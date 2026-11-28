@@ -23,6 +23,84 @@ describe('CsvParser', () => {
 
   const day = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()];
 
+  it('keeps the sign printed after a currency mark or as DR (#635)', async () => {
+    const result = await parse('signs.csv', [
+      'Date,Details,Amount',
+      '02.03.2026,ACME Store,$-12.00',
+      '03.03.2026,ACME Store,USD -13.00',
+      '04.03.2026,ACME Store,14.00 DR',
+      '05.03.2026,Member One,15.00 CR',
+    ]);
+
+    expect(result.transactions.map(t => [t.debit, t.credit])).toEqual([
+      [12, undefined],
+      [13, undefined],
+      [14, undefined],
+      [undefined, 15],
+    ]);
+  });
+
+  it('keeps a signed debit-column figure as a debit, not a dropped row', async () => {
+    const result = await parse('debit-signs.csv', [
+      'Date,Details,Debit,Credit',
+      '02.03.2026,ACME Store,$-12.00,',
+      '03.03.2026,ACME Store,1200 DR,',
+    ]);
+
+    expect(result.transactions.map(t => [t.debit, t.credit])).toEqual([
+      [12, undefined],
+      [1200, undefined],
+    ]);
+  });
+
+  it('reads the ING side column and its year-first dates', async () => {
+    const result = await parse('ing.csv', [
+      '"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen"',
+      '"20260302";"ACME Store";"NL00EXMP0000000001";"";"BA";"Af";"12,50";"Betaalautomaat";""',
+      '"20260303";"Member One";"NL00EXMP0000000001";"NL00EXMP0000000002";"OV";"Bij";"40,00";"Overschrijving";"Refund"',
+    ]);
+
+    expect(result.transactions.map(t => [day(t.transactionDate), t.debit, t.credit])).toEqual([
+      [[2026, 3, 2], 12.5, undefined],
+      [[2026, 3, 3], undefined, 40],
+    ]);
+  });
+
+  /** Writes raw bytes, for files saved in another encoding than UTF-8. */
+  const parseBytes = (name: string, bytes: Uint8Array) => {
+    const filePath = path.join(dir, name);
+    fs.writeFileSync(filePath, bytes);
+    return parser.parse(filePath);
+  };
+  const cp1251 = (text: string) =>
+    Uint8Array.from(
+      [...text].map(char => {
+        const code = char.charCodeAt(0);
+        // А..я are 0xC0..0xFF in Windows-1251.
+        return code >= 0x410 && code <= 0x44f ? code - 0x410 + 0xc0 : code;
+      }),
+    );
+
+  it('reads Windows-1251, Latin-1 and UTF-16 exports (#637)', async () => {
+    const lines = ['Дата;Контрагент;Сумма', '02.03.2026;Магазин Пример;-10,00'];
+    const cyrillic = await parseBytes('cp1251.csv', cp1251(lines.join('\n')));
+    expect(cyrillic.transactions.map(t => [t.counterpartyName, t.debit])).toEqual([
+      ['Магазин Пример', 10],
+    ]);
+
+    const latin = await parseBytes(
+      'latin1.csv',
+      Buffer.from('Date,Payee,Amount\n02.03.2026,Müller,-12.00', 'latin1'),
+    );
+    expect(latin.transactions[0].counterpartyName).toBe('Müller');
+
+    const wide = await parseBytes(
+      'utf16.csv',
+      Uint8Array.from([0xff, 0xfe, ...Buffer.from('Date\tPayee\tAmount\n02.03.2026\tMüller\t-12.00', 'utf16le')]),
+    );
+    expect(wide.transactions.map(t => [t.counterpartyName, t.debit])).toEqual([['Müller', 12]]);
+  });
+
   it('reads every date in a file with one day/month order', async () => {
     // 01/13 can only be month-first, so 01/05 in the same export is January 5th.
     const result = await parse('chase.csv', [

@@ -4,6 +4,7 @@ import * as Schema from 'effect/Schema';
 import { RecurrenceRule } from '../common/recurrence';
 import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
 import { StorageTag } from '../storage/storage';
+import { LateReason } from './late-reasons';
 
 export const PayableStatus = Schema.Literals([
   'to_pay',
@@ -51,6 +52,9 @@ export const Payable = Schema.Struct({
   skippedAt: Schema.NullOr(Timestamp),
   remindDaysBefore: Schema.Number,
   comment: Schema.NullOr(Schema.String),
+  /** Why it was paid late, as the person said it. */
+  lateReason: Schema.NullOr(LateReason),
+  lateReasonNote: Schema.NullOr(Schema.String),
   statementId: Schema.NullOr(Schema.String),
   /** The workspace tags on the bill; on list rows and single reads. */
   tags: Schema.optional(Schema.Array(StorageTag)),
@@ -91,8 +95,10 @@ export const PayablesSummary = Schema.Struct({
   /** Marked paid or received with no money in an account yet, and how many bills. */
   unbookedTotal: Schema.Number,
   unbookedCount: Schema.Number,
-  /** Currencies whose bills were converted into the workspace currency for these totals. */
+  /** Currencies whose bills were converted into the workspace currency for these totals (not those without a rate). */
   convertedCurrencies: Schema.Array(Schema.String),
+  /** Currencies with no rate to the workspace's: counted at face value. Only when there are any. */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type PayablesSummary = Wire<typeof PayablesSummary>;
 

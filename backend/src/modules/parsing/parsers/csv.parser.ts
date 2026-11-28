@@ -1,51 +1,16 @@
 import csv = require('csv-parser');
 
 import * as fs from 'fs';
+import { Readable } from 'stream';
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import { type BankName, FileType } from '../../../entities/statement.entity';
+import { detectDateOrder, parseNumericDate } from '../helpers/numeric-date.helper';
+import { decodeUnlabelledText } from '../helpers/text-encoding.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseTabularParser } from './base-tabular.parser';
-import { type CsvPreset, type DateOrder, findCsvPreset, presetColumnMapping } from './csv-presets';
+import { type CsvPreset, findCsvPreset, presetColumnMapping } from './csv-presets';
 
 const HEADER_SCAN_ROWS = 40;
-const NUMERIC_DATE =
-  /^(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/;
-
-/**
- * 'mdy' when some date only makes sense month-first (01/13/2026), 'dmy' when
- * some date only makes sense day-first (13/01/2026), null when every date in
- * the file reads both ways.
- */
-function detectDateOrder(values: string[]): DateOrder | null {
-  for (const value of values) {
-    const match = value.trim().match(NUMERIC_DATE);
-    if (!match) {
-      continue;
-    }
-    const [first, second] = [Number(match[1]), Number(match[2])];
-    if (first > 12 && second <= 12) {
-      return 'dmy';
-    }
-    if (second > 12 && first <= 12) {
-      return 'mdy';
-    }
-  }
-  return null;
-}
-
-function parseNumericDate(value: string, order: DateOrder): Date | null {
-  const match = value.trim().match(NUMERIC_DATE);
-  if (!match) {
-    return null;
-  }
-  const [, a, b, y, hours = '0', minutes = '0', seconds = '0'] = match;
-  const [day, month] = order === 'mdy' ? [Number(b), Number(a)] : [Number(a), Number(b)];
-  const year = y.length === 2 ? (Number(y) <= 49 ? 2000 : 1900) + Number(y) : Number(y);
-  const date = new Date(year, month - 1, day, Number(hours), Number(minutes), Number(seconds));
-  // Reject rollovers such as 31/02 becoming March 3rd.
-  return date.getMonth() === month - 1 && date.getDate() === day ? date : null;
-}
-
 export class CsvParser extends BaseTabularParser {
   async canParse(
     bankName: BankName,
@@ -58,10 +23,12 @@ export class CsvParser extends BaseTabularParser {
 
   async parse(filePath: string, cachedText?: string): Promise<ParsedStatement> {
     // Detect currency from raw file content before streaming rows
-    const rawContent = fs.readFileSync(filePath, 'utf-8').slice(0, 4096);
+    // Decoded once, whatever the bank saved it in (#637): UTF-16, 1251, 1252…
+    const text = decodeUnlabelledText(fs.readFileSync(filePath));
+    const rawContent = text.slice(0, 4096);
     const detectedCurrency = this.detectCurrency(rawContent) || appDefaultCurrency();
 
-    const rows = await this.readRows(filePath);
+    const rows = await this.readRows(text);
     const { headerIndex, headers, preset, columnMapping } = this.locateHeader(rows);
     const dataRows = rows.slice(headerIndex + 1);
 
@@ -117,11 +84,11 @@ export class CsvParser extends BaseTabularParser {
     };
   }
 
-  private readRows(filePath: string): Promise<string[][]> {
+  private readRows(text: string): Promise<string[][]> {
     return new Promise((resolve, reject) => {
       const rows: string[][] = [];
-      fs.createReadStream(filePath)
-        .pipe(csv({ separator: this.detectSeparator(filePath), headers: false }))
+      Readable.from([text])
+        .pipe(csv({ separator: this.detectSeparator(text), headers: false }))
         .on('data', (row: Record<string, string>) => rows.push(Object.values(row)))
         .on('end', () => resolve(rows))
         .on('error', reject);
@@ -173,12 +140,11 @@ export class CsvParser extends BaseTabularParser {
     };
   }
 
-  private detectSeparator(filePath: string): string {
+  private detectSeparator(content: string): string {
     // Vote over the first lines, not just the first: a preamble line such as
     // "Account statement" has no separator at all. The separator is on
     // (nearly) every line; ties go to ';' because comma-decimal files carry
     // commas inside amounts too.
-    const content = fs.readFileSync(filePath, 'utf-8');
     const lines = content
       .split(/\r?\n/)
       .filter(line => line.trim())
