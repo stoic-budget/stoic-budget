@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { Pencil, X } from '@/app/components/icons';
+import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import type { Habit } from '@/app/lib/contracts';
 import { formatMoney } from '@/app/lib/format-money';
@@ -55,9 +56,11 @@ export function HabitCard({
 
       <div className="seneca-habit__figures">
         <span className="seneca-habit__label">{t.thisMonth}</span>
-        <strong className="seneca-habit__amount">{money(habit.thisMonth)}</strong>
+        <strong className="seneca-habit__amount">
+          <PrivateAmount>{money(habit.thisMonth)}</PrivateAmount>
+        </strong>
         <span className="seneca-habit__muted">
-          {t.average.value.replace('{amount}', money(habit.averageMonth))}
+          {fillTemplateNodes(t.average.value, { amount: money(habit.averageMonth) })}
         </span>
       </div>
       <p className="seneca-habit__since">{since}</p>

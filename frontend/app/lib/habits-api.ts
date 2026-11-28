@@ -1,5 +1,5 @@
 import apiClient from './api';
-import type { HabitList, StorageTag } from './contracts';
+import type { HabitList, HabitPayeeForgotten, StorageTag } from './contracts';
 import { apiQueryDecoded, type ContractInput, checkContract } from './query-fn-schema';
 
 /** The viewer's habits with this month's figures, or `month`'s (`YYYY-MM`). */
@@ -29,7 +29,20 @@ export async function deleteHabit(id: string): Promise<void> {
   await apiClient.delete(`/habits/${id}`);
 }
 
-/** "Not this payee": the habit stops marking its purchases and comes off the ones it marked. */
-export async function forgetHabitPayee(id: string, payeeId: string): Promise<void> {
-  await apiClient.delete(`/habits/${id}/payees/${payeeId}`);
+/**
+ * "Not this payee": the habit stops marking its purchases and comes off the ones
+ * it marked. Answers what came off, for an undo.
+ */
+export async function forgetHabitPayee(id: string, payeeId: string): Promise<HabitPayeeForgotten> {
+  const url = `/habits/${id}/payees/${payeeId}`;
+  const response = await apiClient.delete(url);
+  return checkContract('HabitPayeeForgotten', response.data, url);
+}
+
+/** Undo of `forgetHabitPayee`: the payee and what came off get the habit back. */
+export async function restoreHabitPayee(
+  id: string,
+  body: ContractInput<'RestoreHabitPayeeBody'>,
+): Promise<void> {
+  await apiClient.post(`/habits/${id}/payees`, body);
 }

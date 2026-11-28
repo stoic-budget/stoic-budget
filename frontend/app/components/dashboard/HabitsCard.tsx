@@ -2,7 +2,7 @@
 
 import type React from 'react';
 import { useHabits } from '@/app/(main)/subscriptions/habits/hooks/useHabits';
-import { PrivateAmount } from '@/app/components/ui/private-amount';
+import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { iconComponentFor } from '@/app/lib/icons/icon-component';
@@ -49,7 +49,12 @@ export function HabitsCard(): React.JSX.Element | null {
               </span>
             }
             primary={habit.name}
-            secondary={`${habitsText.average.value.replace('{amount}', money(habit.averageMonth))} · ${since}`}
+            secondary={
+              <>
+                {fillTemplateNodes(habitsText.average.value, { amount: money(habit.averageMonth) })}
+                {` · ${since}`}
+              </>
+            }
             trailing={<PrivateAmount>{money(habit.thisMonth)}</PrivateAmount>}
           />
         );

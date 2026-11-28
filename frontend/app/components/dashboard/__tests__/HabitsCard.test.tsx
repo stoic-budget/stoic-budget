@@ -38,8 +38,11 @@ describe('HabitsCard', () => {
     renderWithQuery(<HabitsCard />);
 
     expect(await screen.findByText('Example Habit')).toBeInTheDocument();
-    expect(screen.getByText('$12.00')).toBeInTheDocument();
-    expect(screen.getByText('Average month: $30.00 · 4 days without')).toBeInTheDocument();
+    // Both amounts hide in privacy mode; the words around them stay.
+    expect(screen.getByText('$12.00')).toHaveClass('seneca-private');
+    const average = screen.getByText('$30.00');
+    expect(average).toHaveClass('seneca-private');
+    expect(average.parentElement).toHaveTextContent('Average month: $30.00 · Days without: 4');
     expect(screen.getByRole('link', { name: /All habits/ })).toHaveAttribute(
       'href',
       expect.stringContaining('/subscriptions/habits'),

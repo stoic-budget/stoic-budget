@@ -10,9 +10,11 @@ import {
   CreateHabitBody,
   HabitList,
   HabitParams,
+  HabitPayeeForgotten,
   HabitPayeeParams,
   HabitsQuery,
   MessageResult,
+  RestoreHabitPayeeBody,
   StorageTag,
   UpdateHabitBody,
 } from '../../contracts';
@@ -75,13 +77,26 @@ export class HabitsController {
   /** "Not this payee": the habit forgets the payee and comes off its rows. */
   @Delete(':id/payees/:payeeId')
   @WorkspaceAuth(Permission.TAG_EDIT)
-  @SchemaResponse(MessageResult)
+  @SchemaResponse(HabitPayeeForgotten)
   async forgetPayee(
     @SchemaParams(HabitPayeeParams) { id, payeeId }: HabitPayeeParams,
     @WorkspaceId() workspaceId: string,
     @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    await this.habitsService.forgetPayee(workspaceId, selfMemberId, id, payeeId);
-    return deletedResponse('Habit payee');
+    return this.habitsService.forgetPayee(workspaceId, selfMemberId, id, payeeId);
+  }
+
+  /** Undo of "not this payee": the payee and what the forget answered come back. */
+  @Post(':id/payees')
+  @WorkspaceAuth(Permission.TAG_EDIT)
+  @SchemaResponse(MessageResult)
+  async restorePayee(
+    @SchemaParams(HabitParams) { id }: HabitParams,
+    @SchemaBody(RestoreHabitPayeeBody) body: RestoreHabitPayeeBody,
+    @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
+  ) {
+    await this.habitsService.restorePayee(workspaceId, selfMemberId, id, body);
+    return { message: 'Habit payee restored' };
   }
 }

@@ -28,3 +28,16 @@ export const HabitPayeeParams = Schema.Struct({
   payeeId: Schema.String.check(Schema.isUUID()),
 });
 export type HabitPayeeParams = Wire<typeof HabitPayeeParams>;
+
+/**
+ * `POST /habits/:id/payees`: undo "not this payee". The payee and the rows and
+ * receipts the forget answered get the habit back, and nothing else does.
+ */
+export const RestoreHabitPayeeBody = Schema.Struct({
+  payeeId: Schema.String.check(Schema.isUUID()),
+  transactionIds: Schema.Array(Schema.String.check(Schema.isUUID())).check(
+    Schema.isMaxLength(10000),
+  ),
+  receiptIds: Schema.Array(Schema.String.check(Schema.isUUID())).check(Schema.isMaxLength(10000)),
+});
+export type RestoreHabitPayeeBody = Wire<typeof RestoreHabitPayeeBody>;

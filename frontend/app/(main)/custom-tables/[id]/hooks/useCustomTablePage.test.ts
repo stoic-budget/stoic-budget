@@ -53,7 +53,7 @@ vi.mock('@/app/lib/invalidate-document-lists', () => ({
   invalidateDocumentLists: () => invalidateLists(),
 }));
 vi.mock('../../exportTable', () => ({ downloadTableExport: (...a: unknown[]) => download(...a) }));
-vi.mock('../components/UndoToast', () => ({ showUndoToast: vi.fn() }));
+vi.mock('@/app/components/ui/undo-toast', () => ({ showUndoToast: vi.fn() }));
 vi.mock('../labels', () => ({
   buildDetailLabels: () => ({
     import: { defaults: {} },

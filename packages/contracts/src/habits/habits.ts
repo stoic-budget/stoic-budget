@@ -30,3 +30,10 @@ export type Habit = Wire<typeof Habit>;
 /** `GET /habits`. */
 export const HabitList = Schema.Array(Habit);
 export type HabitList = Wire<typeof HabitList>;
+
+/** `DELETE /habits/:id/payees/:payeeId`: what came off, for an undo to put back. */
+export const HabitPayeeForgotten = Schema.Struct({
+  transactionIds: Schema.Array(Schema.String),
+  receiptIds: Schema.Array(Schema.String),
+});
+export type HabitPayeeForgotten = Wire<typeof HabitPayeeForgotten>;

@@ -11,13 +11,13 @@ import {
   monthBounds,
   monthLabel,
 } from '@/app/components/charts/MonthBars';
+import { TagGlyph } from '@/app/components/tags/TagGlyph';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { LoadError } from '@/app/components/ui/load-error';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { formatStoredDate } from '@/app/lib/user-format-store';
 import { FilteredTransactions } from '../../statements/transactions/components/FilteredTransactions';
-import { TagGlyph } from '@/app/components/tags/TagGlyph';
 import { TagBreakdown } from '../components/TagBreakdown';
 import { TagFigures } from '../components/TagFigures';
 import { useTagSummary } from '../hooks/useTagSummary';

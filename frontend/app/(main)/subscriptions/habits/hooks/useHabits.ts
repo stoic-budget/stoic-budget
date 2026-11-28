@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
+import { showUndoToast } from '@/app/components/ui/undo-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import {
@@ -9,6 +10,7 @@ import {
   deleteHabit,
   fetchHabits,
   forgetHabitPayee,
+  restoreHabitPayee,
   updateHabit,
 } from '@/app/lib/habits-api';
 import { queryKeys } from '@/app/lib/query-keys';
@@ -53,11 +55,22 @@ export function useHabitActions() {
     },
     onError: failed,
   });
+  const restore = useMutation({
+    mutationFn: (input: Parameters<typeof restoreHabitPayee>[1] & { id: string }) => {
+      const { id, ...body } = input;
+      return restoreHabitPayee(id, body);
+    },
+    onSuccess: refresh,
+    onError: failed,
+  });
+  // One click on the ×, no dialog: the toast offers the way back instead.
   const forget = useMutation({
     mutationFn: (input: { id: string; payeeId: string }) =>
       forgetHabitPayee(input.id, input.payeeId),
-    onSuccess: () => {
-      toast.success(t.toasts.forgotten.value);
+    onSuccess: (forgotten, input) => {
+      showUndoToast(t.toasts.forgotten.value, t.toasts.undo.value, () =>
+        restore.mutate({ ...input, ...forgotten }),
+      );
       return refresh();
     },
     onError: failed,

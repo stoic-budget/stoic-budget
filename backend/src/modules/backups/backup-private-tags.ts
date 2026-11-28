@@ -11,6 +11,12 @@ export function withoutPrivateTagLinks(collections: Record<string, unknown[]>): 
   const kept = new Set(
     (collections.tags ?? []).map(tag => (tag as Record<string, unknown>).id).filter(Boolean),
   );
+  // A habit's remembered payees are its owner's too: which places they mark.
+  if (collections.habit_payees) {
+    collections.habit_payees = collections.habit_payees.filter(row =>
+      kept.has((row as Record<string, unknown>).tagId),
+    );
+  }
   for (const table of TAG_LINK_TABLES) {
     const links = collections[table];
     if (links) {

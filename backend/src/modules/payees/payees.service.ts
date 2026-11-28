@@ -31,8 +31,9 @@ import { AuditService } from '../audit/audit.service';
 import { hasDecidedCategory } from '../classification/engine/category-decision';
 import { ClassificationService } from '../classification/services/classification.service';
 import { ViesService } from '../reference-data/vies.service';
+import { applyRememberedHabits } from '../tags/habit-memory';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
-import { findOrCreatePayeeByName } from './payee-resolution';
+import { findOrCreatePayeeByName, type PayeeChange } from './payee-resolution';
 import { movePayeesInto } from './payee-truncation';
 import { UNDECIDED_CATEGORY_SOURCES } from './payee-undecided';
 
@@ -457,12 +458,7 @@ export class PayeesService {
       : await findOrCreatePayeeByName(this.dataSource.manager, workspaceId, dto.name as string);
 
     // Marked as a person's pick: a rule that names a payee leaves the row alone.
-    const updates: Partial<
-      Pick<
-        Transaction,
-        'payeeId' | 'payeeSource' | 'categoryId' | 'categorySource' | 'categoryReason'
-      >
-    > = { payeeId: payee.id, payeeSource: 'manual' };
+    const updates: PayeeChange = { payeeId: payee.id, payeeSource: 'manual' };
     // A row on a filed tax return keeps its category; only its payee moves.
     if (!(hasDecidedCategory(transaction) || transaction.taxLocked)) {
       const match = await this.classificationService.categoryForPayee(workspaceId, payee.id);
@@ -483,6 +479,8 @@ export class PayeesService {
       }
       // update(), not save(): the subscriber would re-derive the payee from the descriptor.
       await manager.update(Transaction, { id: transaction.id, workspaceId }, updates);
+      // update() reaches no subscriber: a habit that remembers the new payee marks the row here.
+      await applyRememberedHabits(manager, [transaction.id]);
     });
     // Written with update(), so the tax subscriber did not see the new payee or category.
     await this.taxAssignmentService.reassess(workspaceId, { ids: [transaction.id] });

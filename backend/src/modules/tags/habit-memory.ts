@@ -89,24 +89,90 @@ export async function applyRememberedHabits(
 /**
  * "Not this payee": the habit forgets it and comes off the payee's rows. A
  * row marked by hand comes off too; the owner asked for the payee as a whole.
+ * Answers what came off, so an undo can put exactly that back.
  */
 export async function forgetHabitPayee(
   manager: EntityManager,
   workspaceId: string,
   tagId: string,
   payeeId: string,
-): Promise<void> {
+): Promise<{ transactionIds: string[]; receiptIds: string[] }> {
   await manager.query(
     'DELETE FROM habit_payees WHERE workspace_id = $1 AND tag_id = $2 AND payee_id = $3',
     [workspaceId, tagId, payeeId],
   );
-  await manager.query(
+  const [rows] = await manager.query(
     `DELETE FROM transaction_tags tt
       USING transactions tx
       WHERE tt.transaction_id = tx.id
         AND tx.workspace_id = $1
         AND tt.tag_id = $2
-        AND tx.payee_id = $3`,
+        AND tx.payee_id = $3
+      RETURNING tt.transaction_id`,
     [workspaceId, tagId, payeeId],
+  );
+  // A habit put on a receipt of one of those rows comes off too, or the row
+  // would go on counting under the habit through the receipt.
+  const [receipts] = await manager.query(
+    `DELETE FROM receipt_tags rt
+      USING receipts r, transactions tx
+      WHERE rt.receipt_id = r.id
+        AND r.transaction_id = tx.id
+        AND tx.workspace_id = $1
+        AND rt.tag_id = $2
+        AND tx.payee_id = $3
+      RETURNING rt.receipt_id`,
+    [workspaceId, tagId, payeeId],
+  );
+  return {
+    transactionIds: rows.map((row: { transaction_id: string }) => row.transaction_id),
+    receiptIds: receipts.map((row: { receipt_id: string }) => row.receipt_id),
+  };
+}
+
+/**
+ * Undo of `forgetHabitPayee`: the payee is remembered again and the given rows
+ * and receipts get the habit back, as long as they still are this workspace's,
+ * of this payee and readable by the habit's owner. A list from elsewhere can
+ * mark nothing the owner could not have marked by hand.
+ */
+export async function restoreHabitPayee(
+  manager: EntityManager,
+  workspaceId: string,
+  tagId: string,
+  payeeId: string,
+  transactionIds: readonly string[],
+  receiptIds: readonly string[],
+): Promise<void> {
+  await manager.query(
+    `INSERT INTO habit_payees (workspace_id, tag_id, payee_id)
+     SELECT workspace_id, $2, id FROM payees WHERE workspace_id = $1 AND id = $3
+     ON CONFLICT (tag_id, payee_id) DO NOTHING`,
+    [workspaceId, tagId, payeeId],
+  );
+  await manager.query(
+    `INSERT INTO transaction_tags (transaction_id, tag_id)
+     SELECT tx.id, tg.id
+       FROM transactions tx
+       JOIN tags tg ON tg.id = $2 AND tg.workspace_id = tx.workspace_id
+      WHERE tx.workspace_id = $1
+        AND tx.payee_id = $3
+        AND tx.id = ANY($4::uuid[])
+        AND ${READABLE_BY_HABIT_OWNER}
+     ON CONFLICT DO NOTHING`,
+    [workspaceId, tagId, payeeId, [...transactionIds]],
+  );
+  await manager.query(
+    `INSERT INTO receipt_tags (receipt_id, tag_id)
+     SELECT r.id, tg.id
+       FROM receipts r
+       JOIN transactions tx ON tx.id = r.transaction_id AND tx.workspace_id = r.workspace_id
+       JOIN tags tg ON tg.id = $2 AND tg.workspace_id = tx.workspace_id
+      WHERE r.workspace_id = $1
+        AND tx.payee_id = $3
+        AND r.id = ANY($4::uuid[])
+        AND ${READABLE_BY_HABIT_OWNER}
+     ON CONFLICT DO NOTHING`,
+    [workspaceId, tagId, payeeId, [...receiptIds]],
   );
 }

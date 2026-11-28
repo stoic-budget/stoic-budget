@@ -183,6 +183,7 @@ import {
   TagList,
   TagSummary,
   HabitList,
+  HabitPayeeForgotten,
   TransactionTagLinks,
   TaxJurisdictionList,
   TaxRateItem,
@@ -449,6 +450,12 @@ describe('API contracts (e2e)', () => {
         expect.objectContaining({ id: habit.body.id, thisMonth: 42.5, icon: 'lucide:coffee' }),
       ]);
       expect(res.body[0].months).toHaveLength(12);
+      const payeeId = res.body[0].payees[0].id;
+      const forgotten = await send('delete', `/habits/${habit.body.id}/payees/${payeeId}`).expect(
+        200,
+      );
+      matches(HabitPayeeForgotten, forgotten.body);
+      expect(forgotten.body.transactionIds).toEqual([coffee.id]);
       await send('delete', `/habits/${habit.body.id}`).expect(200);
     });
 

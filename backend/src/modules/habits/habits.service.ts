@@ -2,14 +2,20 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import type { CreateHabitBody, Habit, UpdateHabitBody } from '../../contracts';
+import type {
+  CreateHabitBody,
+  Habit,
+  HabitPayeeForgotten,
+  RestoreHabitPayeeBody,
+  UpdateHabitBody,
+} from '../../contracts';
 import { HabitPayee } from '../../entities/habit-payee.entity';
 import { Tag } from '../../entities/tag.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { buildRateMap, convertWith, normalizeCurrency } from '../goals/goal-money.util';
 import { countedFlowsQuery, perTag } from '../reports/tag-flows.util';
-import { forgetHabitPayee } from '../tags/habit-memory';
+import { forgetHabitPayee, restoreHabitPayee } from '../tags/habit-memory';
 import { todayUtc } from '../tags/tag-rhythm.util';
 import { type TagView, tagView } from '../tags/tag-view';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
@@ -155,10 +161,30 @@ export class HabitsService {
     viewer: string | null,
     id: string,
     payeeId: string,
+  ): Promise<HabitPayeeForgotten> {
+    const habit = await this.requireHabit(workspaceId, viewer, id);
+    return this.tagRepository.manager.transaction(manager =>
+      forgetHabitPayee(manager, workspaceId, habit.id, payeeId),
+    );
+  }
+
+  /** Undo of `forgetPayee`, with the lists it answered. */
+  async restorePayee(
+    workspaceId: string,
+    viewer: string | null,
+    id: string,
+    body: RestoreHabitPayeeBody,
   ): Promise<void> {
     const habit = await this.requireHabit(workspaceId, viewer, id);
     await this.tagRepository.manager.transaction(manager =>
-      forgetHabitPayee(manager, workspaceId, habit.id, payeeId),
+      restoreHabitPayee(
+        manager,
+        workspaceId,
+        habit.id,
+        body.payeeId,
+        body.transactionIds,
+        body.receiptIds,
+      ),
     );
   }
 

@@ -13,8 +13,11 @@ import { Transaction } from '../../entities/transaction.entity';
 import { applyRememberedHabits } from '../tags/habit-memory';
 
 /**
- * A new row of a payee a habit remembers gets the habit; so does a row moved
- * to such a payee. Only `save()` reaches a subscriber.
+ * A new row of a payee a habit remembers gets the habit; so does a row whose
+ * payee changes through `save()`. Only `save()` reaches a subscriber: the
+ * row's payee picker writes with `update()` and applies the habits itself
+ * (payees.service), a payee merge carries the memory over (payee-truncation).
+ * A row moved away keeps the habit it had.
  *
  * The habit is added once the row's transaction has committed, never inside
  * it: TypeORM runs every subscriber of an insert at the same time on the same

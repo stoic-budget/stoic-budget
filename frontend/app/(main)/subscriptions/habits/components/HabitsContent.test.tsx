@@ -14,6 +14,8 @@ vi.mock('@/app/contexts/WorkspaceContext', () => ({
   useWorkspace: () => ({ currentWorkspace: { id: 'w1' } }),
 }));
 vi.mock('react-hot-toast', () => ({ default: { error: vi.fn(), success: vi.fn() } }));
+const undo = vi.hoisted(() => ({ showUndoToast: vi.fn() }));
+vi.mock('@/app/components/ui/undo-toast', () => undo);
 vi.mock('@/app/lib/icon-catalog-api', () => ({
   fetchIconNodes: () => Promise.resolve({}),
   fetchIconWords: () => Promise.resolve({}),
@@ -50,7 +52,7 @@ describe('HabitsContent', () => {
     api.post.mockResolvedValue(
       apiResponse({ id: 'habit-2', name: 'Smoking', color: null, isPrivate: true, kind: 'habit' }),
     );
-    api.delete.mockResolvedValue(apiResponse({ message: 'ok' }));
+    api.delete.mockResolvedValue(apiResponse({ transactionIds: ['tx-1'], receiptIds: [] }));
   });
 
   it('shows a habit’s month against an average month, the days without and its places', async () => {
@@ -58,9 +60,12 @@ describe('HabitsContent', () => {
     renderWithQuery(<HabitsContent />);
 
     const card = await screen.findByRole('article', { name: 'Example Habit' });
-    expect(within(card).getByText('$42.50')).toBeInTheDocument();
-    expect(within(card).getByText('Average month: $10.00')).toBeInTheDocument();
-    expect(within(card).getByText('6 days without')).toBeInTheDocument();
+    // Both amounts hide in privacy mode; the words around them stay.
+    expect(within(card).getByText('$42.50')).toHaveClass('seneca-private');
+    const average = within(card).getByText('$10.00');
+    expect(average).toHaveClass('seneca-private');
+    expect(average.parentElement).toHaveTextContent('Average month: $10.00');
+    expect(within(card).getByText('Days without: 6')).toBeInTheDocument();
     expect(within(card).getByText('Example Kiosk')).toBeInTheDocument();
     expect(within(card).getByRole('link', { name: 'Example Habit' })).toHaveAttribute(
       'href',
@@ -68,13 +73,26 @@ describe('HabitsContent', () => {
     );
   });
 
-  it('stops marking a place when asked', async () => {
+  it('stops marking a place when asked, and offers to undo it', async () => {
     serve([smoking]);
     renderWithQuery(<HabitsContent />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Stop marking Example Kiosk' }));
     await waitFor(() =>
       expect(api.delete).toHaveBeenCalledWith('/habits/habit-1/payees/payee-1'),
+    );
+    await waitFor(() => expect(undo.showUndoToast).toHaveBeenCalled());
+    const [message, label, onUndo] = undo.showUndoToast.mock.calls[0];
+    expect([message, label]).toEqual(['No longer marked there', 'Undo']);
+
+    api.post.mockResolvedValue(apiResponse({ message: 'ok' }));
+    onUndo();
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/habits/habit-1/payees', {
+        payeeId: 'payee-1',
+        transactionIds: ['tx-1'],
+        receiptIds: [],
+      }),
     );
   });
 

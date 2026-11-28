@@ -68,6 +68,9 @@ export class TransactionBulkAnnotateService {
       const rows = await this.lockRows(manager, workspaceId, ids);
       const current = await this.currentTags(manager, ids);
       const changed: RowChange[] = [];
+      // Rows by the tags this request put on them: only a habit actually added
+      // remembers a payee, never one the row already had or had taken off.
+      const addedBy = new Map<string, string[]>();
 
       for (const row of rows) {
         const had = current.get(row.id) ?? [];
@@ -100,6 +103,8 @@ export class TransactionBulkAnnotateService {
              ON CONFLICT DO NOTHING`,
             [row.id, added],
           );
+          const key = [...added].sort().join(',');
+          addedBy.set(key, [...(addedBy.get(key) ?? []), row.id]);
           const shared = added.filter(id => sharedIds.has(id));
           if (shared.length > 0) {
             before.tagIds = had;
@@ -118,8 +123,10 @@ export class TransactionBulkAnnotateService {
         }
         changed.push({ id: row.id, before, after });
       }
-      // A habit among the tags remembers these rows' payees (tags/habit-memory).
-      await rememberHabitPayees(manager, workspaceId, viewerMemberId, ids, tagIds);
+      // A habit among the added tags remembers these rows' payees (tags/habit-memory).
+      for (const [key, rowIds] of addedBy) {
+        await rememberHabitPayees(manager, workspaceId, viewerMemberId, rowIds, key.split(','));
+      }
       // In the same transaction: no change is kept without the entry that undoes it.
       await this.audit(manager, workspaceId, userId, changed, batchId);
       return changed;

@@ -1520,44 +1520,6 @@
   }
 }
 
-.seneca-ct__toast {
-  display: flex;
-  align-items: center;
-  gap: $seneca-space-3;
-  padding: 10px 14px;
-  border: 1px solid $seneca-color-ink-150;
-  border-radius: $seneca-radius-md;
-  background-color: $seneca-color-surface;
-  box-shadow: $seneca-shadow-md;
-  font-size: $seneca-font-size-sm;
-  color: $seneca-color-text-primary;
-  transition: opacity 150ms ease;
-
-  @include dark {
-    border-color: $seneca-color-ink-150-dk;
-    background-color: $seneca-color-surface-dk;
-    color: $seneca-color-text-primary-dk;
-  }
-
-  &--hidden {
-    opacity: 0;
-  }
-}
-
-.seneca-ct__toast-undo {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: $seneca-font-weight-semibold;
-  color: var(--primary);
-  cursor: pointer;
-
-  @include dark {
-    color: $seneca-color-primary-dk;
-  }
-}
-
 // A destructive entry in a toolbar menu (Restore to default). The menu is
 // portaled out of the page, so the rule stands on its own.
 .seneca-ct__menu-item--danger {

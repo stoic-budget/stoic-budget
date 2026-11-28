@@ -1,5 +1,7 @@
 'use client';
 
+import { usePrivacyMode } from '@/app/lib/privacy-mode';
+
 /**
  * Twelve months of one habit as quiet bars, the latest on the right in sage.
  * A month without a purchase is a thin line, so a gap reads as a gap.
@@ -13,6 +15,7 @@ export function HabitMonths({
   label: string;
   format: (amount: number) => string;
 }) {
+  const privacy = usePrivacyMode();
   const height = 40;
   const gap = 4;
   const width = 12 * 14 + 11 * gap;
@@ -45,7 +48,8 @@ export function HabitMonths({
                   : 'seneca-habit__bar'
             }
           >
-            <title>{`${month.month}: ${format(month.amount)}`}</title>
+            {/* In privacy mode the bar keeps its month and hides the figure. */}
+            <title>{privacy ? month.month : `${month.month}: ${format(month.amount)}`}</title>
           </rect>
         );
       })}
