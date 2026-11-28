@@ -144,14 +144,10 @@ export class SmbService {
   ): Promise<{ sent: boolean; to: string; reminderCount: number }> {
     const invoice = await this.invoiceRepository.findOne({ where: { id: invoiceId, workspaceId } });
     if (!invoice) throw new NotFoundException(appError('SMB_INVOICE_NOT_FOUND'));
+    const open = invoice.status === InvoiceStatus.SENT || invoice.status === InvoiceStatus.OVERDUE;
     // What is left to pay; null once the receivable is settled.
-    const due = await amountToRemind(this.payableRepository, invoice, workspaceId);
-    if (
-      (invoice.status !== InvoiceStatus.SENT && invoice.status !== InvoiceStatus.OVERDUE) ||
-      due === null
-    ) {
-      throw new BadRequestException(appError('SMB_REMINDER_INVOICE_STATUS'));
-    }
+    const due = open ? await amountToRemind(this.payableRepository, invoice, workspaceId) : null;
+    if (due === null) throw new BadRequestException(appError('SMB_REMINDER_INVOICE_STATUS'));
     const client = await this.clientRepository.findOne({
       where: { id: invoice.clientId, workspaceId },
     });
