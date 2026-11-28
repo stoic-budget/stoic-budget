@@ -47,11 +47,19 @@ import { resolvePayeeId } from '../payees/payee-resolution';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
 import { TransactionAttachmentsService } from '../transactions/services/transaction-attachments.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
+import { bookedRowUpdate } from './booked-row-update';
 import {
   attachReceiptCategories,
   type ReceiptWithCategory,
 } from './helpers/attach-receipt-categories';
+import { attachTarget } from './helpers/attach-target';
+import {
+  categoryChangesOnly,
+  categoryIfEdited,
+  syncStatementCategory,
+} from './receipt-category-sync';
 import { ReceiptProcessorService } from './services/receipt-processor.service';
+import { trashScanStatement } from './trash-scan-statement';
 
 export interface ApproveReceiptOptions {
   /** Bank row to attach to; `null` forces a new transaction; omitted uses the stored suggestion. */
@@ -261,16 +269,18 @@ export class ReceiptsService {
       receipt.status = dto.status;
     }
 
-    if (dto.parsedData) {
+    // The form sends every field: a category equal to the stored one is no choice (#688).
+    const parsedEdits = dto.parsedData && categoryChangesOnly(dto.parsedData, receipt.parsedData);
+    if (parsedEdits) {
       // Where a category came from is the server's to say, never the client's.
-      const { categorySource: _source, categoryReason: _reason, ...edits } = dto.parsedData;
+      const { categorySource: _source, categoryReason: _reason, ...edits } = parsedEdits;
       receipt.parsedData = {
         ...(receipt.parsedData ?? {}),
         ...edits,
       };
       // A category a person picked on the receipt is theirs, and teaches the payee.
-      if (userId && dto.parsedData.categoryId !== undefined) {
-        receipt.parsedData.categorySource = dto.parsedData.categoryId
+      if (userId && parsedEdits.categoryId !== undefined) {
+        receipt.parsedData.categorySource = parsedEdits.categoryId
           ? TransactionCategorySource.MANUAL
           : null;
         receipt.parsedData.categoryReason = null;
@@ -282,9 +292,16 @@ export class ReceiptsService {
     }
 
     const saved = await this.receiptRepository.save(receipt);
-    await this.syncStatementCategory(saved, workspaceId);
-    if (dto.parsedData) {
-      await this.syncBookedTransaction(saved, workspaceId, dto.parsedData);
+    if (parsedEdits?.categoryId !== undefined || dto.statementId !== undefined) {
+      await syncStatementCategory(
+        this.transactionRepository.manager,
+        saved,
+        workspaceId,
+        this.taxAssignmentService,
+      );
+    }
+    if (parsedEdits) {
+      await this.syncBookedTransaction(saved, workspaceId, parsedEdits);
     }
 
     if (userId) {
@@ -401,59 +418,6 @@ export class ReceiptsService {
   }
 
   /**
-   * A scan receipt is converted into a statement before the user ever opens it,
-   * so the statement carries the fallback category picked at conversion time.
-   * When the user then picks a category on the receipt, the statement has to
-   * follow — otherwise the choice is invisible everywhere the statement is shown.
-   */
-  private async syncStatementCategory(receipt: Receipt, workspaceId: string): Promise<void> {
-    const categoryId = receipt.parsedData?.categoryId;
-    if (!(receipt.statementId && categoryId)) {
-      return;
-    }
-
-    const category = await this.categoryRepository.findOne({
-      where: { id: categoryId, workspaceId },
-      select: {
-        id: true,
-      },
-    });
-    if (!category) {
-      return;
-    }
-
-    const statement = await this.statementRepository.findOne({
-      where: { id: receipt.statementId, workspaceId },
-    });
-    if (!statement) {
-      return;
-    }
-
-    await this.statementRepository.update(
-      { id: statement.id, workspaceId },
-      { categoryId: category.id },
-    );
-
-    // The dashboard aggregates by transaction category, so the transaction the
-    // scan produced has to follow the receipt too — otherwise the spend stays
-    // filed under the fallback category picked at conversion time. Statements
-    // parsed from a bank file carry unrelated transactions and are left alone.
-    if (statement.parsingDetails?.detectedBy === 'receipt-scan') {
-      // Rows on a filed tax return keep the category they were filed under.
-      await this.transactionRepository.update(
-        { statementId: statement.id, workspaceId, taxLocked: false },
-        {
-          categoryId: category.id,
-          categorySource: receipt.parsedData?.categorySource ?? null,
-          categoryReason: receipt.parsedData?.categoryReason ?? null,
-        },
-      );
-      // update() skips the tax subscriber; the new category may carry another rate.
-      await this.taxAssignmentService?.reassess(workspaceId, { statementId: statement.id });
-    }
-  }
-
-  /**
    * Every figure sums transactions, not receipts, so an edit to a receipt has
    * to reach the row it stands for, or the documents list shows one date and
    * every number another. The row the receipt booked itself (its scan's row, or
@@ -483,21 +447,23 @@ export class ReceiptsService {
         return;
       }
       const currency = await this.workspaceCurrency.resolve(workspaceId);
-      const fields = receiptTransactionFields(receipt, workspaceId, currency);
+      const fields = categoryIfEdited(
+        edits,
+        receiptTransactionFields(receipt, workspaceId, currency),
+      );
       await assertWorkspaceOwned(
         this.transactionRepository.manager,
         Category,
         [fields.categoryId],
         workspaceId,
       );
-      await this.transactionRepository.update(
-        { id: target.id, workspaceId },
-        {
-          ...scanTransactionUpdate(fields, Boolean(receipt.parsedData?.date)),
-          // update() skips the subscriber: the vendor may have changed.
-          payeeId: await resolvePayeeId(this.transactionRepository.manager, workspaceId, fields),
-        },
-      );
+      // update() skips the subscriber: the vendor may have changed. A split row
+      // takes only what its parts share (#686).
+      const { where, set } = bookedRowUpdate(target, workspaceId, {
+        ...scanTransactionUpdate(fields, Boolean(receipt.parsedData?.date)),
+        payeeId: await resolvePayeeId(this.transactionRepository.manager, workspaceId, fields),
+      });
+      await this.transactionRepository.update(where, set);
     } else if (receipt.parsedData?.categoryId && edits.categoryId !== undefined) {
       await this.transactionRepository.update(
         { id: target.id, workspaceId },
@@ -615,10 +581,7 @@ export class ReceiptsService {
       // Attach to the bank row the receipt documents (the suggestion, or the
       // one the user picked) instead of booking the expense a second time.
       // `attachTo: null` is the explicit "no, this is a new expense".
-      const attachTo =
-        options.attachTo === undefined
-          ? (receipt.metadata?.transactionMatch?.transactionIds?.[0] ?? null)
-          : options.attachTo;
+      const attachTo = attachTarget(options.attachTo, receipt, scanTransaction);
       if (attachTo) {
         const target = await transactions.findOne({ where: { id: attachTo, workspaceId } });
         if (!target) {
@@ -695,15 +658,18 @@ export class ReceiptsService {
       const fields = buildTransaction(receipt);
       await assertWorkspaceOwned(manager, Category, [fields.categoryId], workspaceId);
       if (scanTransaction) {
-        await transactions.update(
-          { id: scanTransaction.id, workspaceId },
-          {
-            ...scanTransactionUpdate(fields, Boolean(receipt.parsedData?.date)),
-            // update() skips the subscriber: the vendor may have been corrected since the upload.
-            payeeId: await resolvePayeeId(manager, workspaceId, fields),
-            isVerified: true,
-          },
-        );
+        // update() skips the subscriber: the vendor may have been corrected since
+        // the upload. A scan row split in Review keeps its parts' money (#686).
+        const { where, set } = bookedRowUpdate(scanTransaction, workspaceId, {
+          // A category the row was given since (Review, the card) is kept (#688).
+          ...scanTransactionUpdate(
+            hasDecidedCategory(scanTransaction) ? categoryIfEdited({}, fields) : fields,
+            Boolean(receipt.parsedData?.date),
+          ),
+          payeeId: await resolvePayeeId(manager, workspaceId, fields),
+          isVerified: true,
+        });
+        await transactions.update(where, set);
         const previousStatus = receipt.status;
         receipt.status = ReceiptStatus.APPROVED;
         receipt.transactionId = scanTransaction.id;
@@ -856,19 +822,14 @@ export class ReceiptsService {
 
   async delete(id: string, workspaceId: string, userId: string) {
     const receipt = await this.receiptRepository.findOne({ where: { id, workspaceId } });
-    let statementDeleted = false;
-
-    if (receipt?.statementId) {
-      const statement = await this.statementRepository.findOne({
-        where: { id: receipt.statementId, workspaceId },
-      });
-
-      if (statement && !statement.deletedAt) {
-        statement.deletedAt = new Date();
-        await this.statementRepository.save(statement);
-        statementDeleted = true;
-      }
-    }
+    const statementDeleted = receipt?.statementId
+      ? await trashScanStatement(
+          this.statementRepository,
+          this.transactionRepository,
+          receipt.statementId,
+          workspaceId,
+        )
+      : false;
 
     for (const attachmentPath of receipt?.attachmentPaths ?? []) {
       try {

@@ -21,6 +21,8 @@ import {
 } from './backup-data.service';
 import { GROUP_KEY_COLUMNS } from './backup-group-keys';
 import { prepareDocumentPaths } from './backup-restore-documents';
+import { UNRESTORABLE_COLLECTIONS } from './unrestorable-collections';
+import { workspaceTaxFields } from './workspace-record';
 
 const RESTORE_ORDER = [
   'categories',
@@ -54,23 +56,6 @@ const REMOVED_COLLECTIONS = new Set([
   'ai_chat_messages',
   'transaction_embeddings',
   'user_ai_settings',
-]);
-
-/**
- * Collections that backups made before they were excluded still carry, and
- * that cannot come back: people and per-member rows rather than workspace
- * data (the restore makes its own owner membership, and every member's row
- * would land on the restorer), and share links whose required token the
- * backup stripped.
- */
-const UNRESTORABLE_COLLECTIONS = new Set([
-  'custom_table_shares',
-  // Derived and regenerated; its dedup key is unique per user, so a copy of
-  // the same user's live insights would collide.
-  'insights',
-  'users',
-  'workspace_invitations',
-  'workspace_members',
 ]);
 
 /**
@@ -239,16 +224,7 @@ export class BackupRestoreService {
         name: options.name,
         kind: options.kind ?? WorkspaceKind.STANDARD,
         versionId: options.versionId ?? null,
-        // Older snapshots carry none of these; the defaults then apply.
-        ...(typeof sourceWorkspace.ledgerBaseCurrency === 'string'
-          ? { ledgerBaseCurrency: sourceWorkspace.ledgerBaseCurrency }
-          : {}),
-        ...(typeof sourceWorkspace.taxJurisdictionId === 'string'
-          ? { taxJurisdictionId: sourceWorkspace.taxJurisdictionId }
-          : {}),
-        ...(typeof sourceWorkspace.vatStatus === 'string'
-          ? { vatStatus: sourceWorkspace.vatStatus as Workspace['vatStatus'] }
-          : {}),
+        ...(await workspaceTaxFields(this.dataSource, sourceWorkspace)),
         description: this.stringOrNull(sourceWorkspace.description),
         icon: this.stringOrNull(sourceWorkspace.icon),
         color: this.stringOrNull(sourceWorkspace.color),

@@ -4,7 +4,29 @@
  * - Removes thousands separators
  * - Converts to number
  */
-export function normalizeNumber(value: string | number | null | undefined): number | null {
+/** "$", "S$", "€" at the start or the end of the figure. */
+const SYMBOL_EDGES = /^[A-Z]{0,3}[$€£¥₸₽₪₹฿]|[$€£¥₸₽₪₹฿]$/g;
+/** Real ISO codes only: "REF-2026" or "INV(2)" are not amounts with a sign. */
+const ISO_CURRENCIES: ReadonlySet<string> = new Set(Intl.supportedValuesOf('currency'));
+
+/** Takes a currency symbol or ISO code off either end: "USD-12.00", "12- USD". */
+function withoutCurrency(text: string): string {
+  let rest = text.replace(SYMBOL_EDGES, '');
+  if (rest.length > 3 && ISO_CURRENCIES.has(rest.slice(0, 3))) {
+    rest = rest.slice(3);
+  }
+  if (rest.length > 3 && ISO_CURRENCIES.has(rest.slice(-3))) {
+    rest = rest.slice(0, -3);
+  }
+  return rest;
+}
+
+export function normalizeNumber(
+  value: string | number | null | undefined,
+  // A lone dot before three digits: grouping on a bank statement ("1.234"), a
+  // decimal point in a table of weights or share counts ("31.103").
+  { loneDotIsDecimal = false }: { loneDotIsDecimal?: boolean } = {},
+): number | null {
   if (value === null || value === undefined) {
     return null;
   }
@@ -22,6 +44,10 @@ export function normalizeNumber(value: string | number | null | undefined): numb
 
   // Unicode minus sign behaves like ASCII minus
   normalized = normalized.replace(/−/g, '-');
+
+  // A currency mark at either end goes first, so a sign behind it still
+  // counts: "$-12.00", "USD-12.00", "-12.00€".
+  normalized = withoutCurrency(normalized);
 
   let negative = false;
 
@@ -67,15 +93,20 @@ export function normalizeNumber(value: string | number | null | undefined): numb
     // (thousands grouping vs. a 3-decimal currency). This codebase only
     // deals with 2-decimal currencies, so treat it as grouping. Revisit if
     // a 3-decimal currency (e.g. KWD) needs support.
-    normalized =
-      digitsAfter === 3 ? normalized.replace(separator, '') : normalized.replace(separator, '.');
+    // "0,125" or "0.125" cannot be grouping: nothing is grouped in front of it.
+    const wholeIsZero = /^0*$/.test(normalized.slice(0, normalized.indexOf(separator)));
+    const grouping = digitsAfter === 3 && !wholeIsZero && !(separator === '.' && loneDotIsDecimal);
+    normalized = grouping ? normalized.replace(separator, '') : normalized.replace(separator, '.');
   } else if (commaCount > 1) {
     // Multiple commas, no dot: all commas are thousands separators.
     normalized = normalized.replace(/,/g, '');
   } else if (dotCount > 1) {
-    // Multiple dots, no comma: keep only the last dot as the decimal separator.
     const parts = normalized.split('.');
-    normalized = `${parts.slice(0, -1).join('')}.${parts[parts.length - 1]}`;
+    // "1.234.567": every group after the first has three digits, all dots group.
+    // Otherwise keep only the last dot as the decimal separator.
+    normalized = parts.slice(1).every(part => part.length === 3)
+      ? parts.join('')
+      : `${parts.slice(0, -1).join('')}.${parts[parts.length - 1]}`;
   }
 
   const parsed = Number.parseFloat(normalized);
@@ -133,6 +164,17 @@ export function normalizeDate(dateStr: string): Date | null {
   }
 
   const trimmed = dateStr.trim();
+  // Year first with slashes or dots, "2026/01/15", "2026.1.5": read before the
+  // short-year pattern below finds "26/01/15" inside it (#674).
+  const yearFirst = trimmed.match(
+    /^(\d{4})[/.](\d{1,2})[/.](\d{1,2})(?![\d])(?:\.?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/,
+  );
+  if (yearFirst) {
+    const [year, month, day] = [Number(yearFirst[1]), Number(yearFirst[2]), Number(yearFirst[3])];
+    const [hh = '0', mm = '0', ss = '0'] = yearFirst.slice(4).map(part => part ?? '0');
+    const date = new Date(year, month - 1, day, Number(hh), Number(mm), Number(ss));
+    return date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+  }
   // Banks print "0:20:11" (one-digit hour) and "09:22" (no seconds) as well.
   const dateTimeMatch = trimmed.match(
     /(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/,
@@ -176,7 +218,7 @@ export function normalizeDate(dateStr: string): Date | null {
   }
 
   // DD/MM/YY (2-digit year)
-  const shortYearMatch = trimmed.match(/(\d{2})\/(\d{2})\/(\d{2})(?!\d)/);
+  const shortYearMatch = trimmed.match(/(?<!\d)(\d{2})\/(\d{2})\/(\d{2})(?!\d)/);
   if (shortYearMatch) {
     const [, dd, mm, yy] = shortYearMatch;
     const year = Number(yy) <= 49 ? 2000 + Number(yy) : 1900 + Number(yy);
