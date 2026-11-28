@@ -238,7 +238,8 @@
       color: var(--foreground);
     }
 
-    &[aria-selected='true'] {
+    &[aria-selected='true'],
+    &[aria-current='page'] {
       color: var(--foreground);
       text-decoration-color: var(--primary);
     }

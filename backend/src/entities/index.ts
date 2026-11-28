@@ -31,6 +31,7 @@ export * from './file-version.entity';
 export * from './folder.entity';
 export * from './goal.entity';
 export * from './goal-item.entity';
+export * from './habit-payee.entity';
 export * from './idempotency-key.entity';
 export * from './import-batch.entity';
 export * from './import-session.entity';

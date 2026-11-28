@@ -55,6 +55,7 @@ vi.mock('@/app/i18n', async () => {
       autoDictionary({
         monthTransactions: value('Transactions in {{month}}'),
         missingRates: value('Not counted: no exchange rate for {{currencies}}'),
+        daysValue: value('{count} days'),
       }),
   };
 });
@@ -79,6 +80,9 @@ const summaryOf = (overrides: Partial<TagSummary> = {}): TagSummary => ({
   months: [],
   categories: [],
   topPayees: [],
+  daysSinceLast: null,
+  longestGapDays: null,
+  years: [],
   missingRates: [],
   ...overrides,
 });
@@ -99,6 +103,12 @@ const used = (): Partial<TagSummary> => ({
     { id: null, name: null, amount: 110 },
   ],
   topPayees: [{ id: 'p-hotel', name: 'Example Hotel', amount: 100, count: 1 }],
+  daysSinceLast: 12,
+  longestGapDays: 30,
+  years: [
+    { year: 2025, amount: 35, count: 1 },
+    { year: 2026, amount: 200, count: 3 },
+  ],
 });
 
 let summary = summaryOf();
@@ -153,6 +163,10 @@ describe('TagPage', () => {
     expect(screen.getByText('Not counted: no exchange rate for ZZM')).toBeTruthy();
     expect(screen.getByText('spentByMonth')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /2026:/ })).toHaveLength(3);
+    // How often it comes back, and each year.
+    expect(screen.getByText('12 days')).toBeTruthy();
+    expect(screen.getByText('30 days')).toBeTruthy();
+    expect(screen.getByText('byYearTitle')).toBeTruthy();
   });
 
   it('narrows the rows to a month when its bar is pressed, and back', async () => {

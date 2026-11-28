@@ -51,6 +51,8 @@ describe('TagsService', () => {
         description: 'Summer',
         tagDate: '2026-07-01',
         isPrivate: false,
+        kind: 'tag',
+        icon: null,
       },
     ]);
     // Nobody in particular: the shared tags only.
@@ -118,6 +120,8 @@ describe('TagsService', () => {
       description: 'Lisbon',
       tagDate: '2026-07-01',
       isPrivate: false,
+      kind: 'tag',
+      icon: null,
     });
     expect(view).not.toHaveProperty('workspaceId');
     expect(view).not.toHaveProperty('ownerMemberId');

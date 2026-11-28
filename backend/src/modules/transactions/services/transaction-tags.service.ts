@@ -5,6 +5,7 @@ import { appError } from '../../../common/errors/app-error';
 import { visibleTags, withHiddenTags } from '../../../common/utils/tag-privacy.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import { Transaction } from '../../../entities/transaction.entity';
+import { rememberHabitPayees } from '../../tags/habit-memory';
 import { type TagView, tagView } from '../../tags/tag-view';
 import { findVisibleTags } from '../../tags/visible-tags';
 
@@ -57,8 +58,17 @@ export class TransactionTagsService {
       throw new BadRequestException(appError('TRANSACTION_TAGS_NOT_FOUND'));
     }
 
+    const had = new Set((transaction.tags ?? []).map(tag => tag.id));
     transaction.tags = withHiddenTags(tags, transaction.tags, viewerMemberId);
     await this.transactionRepository.save(transaction);
+    // A habit just put on the row remembers its payee (tags/habit-memory).
+    await rememberHabitPayees(
+      this.transactionRepository.manager,
+      workspaceId,
+      viewerMemberId,
+      [transactionId],
+      tags.filter(tag => !had.has(tag.id)).map(tag => tag.id),
+    );
     return tags.map(tagView);
   }
 

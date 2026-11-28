@@ -18,6 +18,8 @@ const view = (id: string, isPrivate = false) => ({
   description: null,
   tagDate: null,
   isPrivate,
+  kind: 'tag',
+  icon: null,
 });
 
 describe('TransactionTagsService', () => {

@@ -29,6 +29,18 @@ export class Tag {
   @Column({ type: 'text', nullable: true })
   description: string | null;
 
+  /**
+   * `habit`: a private tag that marks purchases of a habit (smoking, a bar, a
+   * casino) and remembers their payees (habit_payees). Always private: a habit
+   * has an owner. `tag`: everything else.
+   */
+  @Column({ type: 'varchar', length: 16, default: 'tag' })
+  kind: 'tag' | 'habit';
+
+  /** A Lucide icon (`lucide:<name>`), for a habit. */
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  icon: string | null;
+
   /** A day the tag stands for (a trip, an event), YYYY-MM-DD. */
   @Column({ name: 'tag_date', type: 'date', nullable: true })
   tagDate: string | null;

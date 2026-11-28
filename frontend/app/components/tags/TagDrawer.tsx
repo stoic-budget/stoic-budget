@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Check, ChevronLeft, Lock, Plus, Search, Tag } from '@/app/components/icons';
+import { Check, ChevronLeft, Lock, Plus, Search } from '@/app/components/icons';
 import { Button } from '@/app/components/ui/button';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
 import { useTags } from '@/app/hooks/useTags';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import type { StorageTag } from '@/app/lib/contracts';
 import { TagFormDialog } from './TagFormDialog';
+import { TagGlyph } from './TagGlyph';
 
 type TagDrawerProps = {
   open: boolean;
@@ -59,17 +60,34 @@ export function TagDrawer({
 
   const filteredTags = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase(locale);
-    return allTags
-      .filter(tag => !(sharedOnly && tag.isPrivate))
-      .filter(tag => !query || tag.name.toLocaleLowerCase(locale).includes(query))
-      .sort((a, b) => a.name.localeCompare(b.name, locale));
+    return (
+      allTags
+        .filter(tag => !(sharedOnly && tag.isPrivate))
+        .filter(tag => !query || tag.name.toLocaleLowerCase(locale).includes(query))
+        // The viewer's habits first: they are what a purchase is most often marked with.
+        .sort(
+          (a, b) =>
+            Number(b.kind === 'habit') - Number(a.kind === 'habit') ||
+            a.name.localeCompare(b.name, locale),
+        )
+    );
   }, [allTags, searchQuery, locale, sharedOnly]);
 
   const toggle = (tag: StorageTag): void => {
     onChange(
       selectedIds.has(tag.id)
         ? value.filter(other => other.id !== tag.id)
-        : [...value, { id: tag.id, name: tag.name, color: tag.color, isPrivate: tag.isPrivate }],
+        : [
+            ...value,
+            {
+              id: tag.id,
+              name: tag.name,
+              color: tag.color,
+              isPrivate: tag.isPrivate,
+              kind: tag.kind,
+              icon: tag.icon,
+            },
+          ],
     );
   };
 
@@ -133,7 +151,7 @@ export function TagDrawer({
                       onClick={() => toggle(tag)}
                       className={`seneca-cat-drawer__option${isSelected ? ' seneca-cat-drawer__option--selected' : ''}`}
                     >
-                      <Tag size={18} aria-hidden className="seneca-cat-drawer__option-icon" />
+                      <TagGlyph tag={tag} size={18} className="seneca-cat-drawer__option-icon" />
                       <span className="seneca-cat-drawer__option-name">{tag.name}</span>
                       {tag.isPrivate ? (
                         <Lock

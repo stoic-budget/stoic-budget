@@ -11,13 +11,13 @@ import {
   monthBounds,
   monthLabel,
 } from '@/app/components/charts/MonthBars';
-import { Tag } from '@/app/components/icons';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { LoadError } from '@/app/components/ui/load-error';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { formatStoredDate } from '@/app/lib/user-format-store';
 import { FilteredTransactions } from '../../statements/transactions/components/FilteredTransactions';
+import { TagGlyph } from '@/app/components/tags/TagGlyph';
 import { TagBreakdown } from '../components/TagBreakdown';
 import { TagFigures } from '../components/TagFigures';
 import { useTagSummary } from '../hooks/useTagSummary';
@@ -62,7 +62,7 @@ export default function TagPage(): React.JSX.Element {
         <>
           <header className="seneca-category-page__header">
             <span className="seneca-tag-page__badge">
-              <Tag size={22} aria-hidden />
+              <TagGlyph tag={tag} size={22} />
             </span>
             <div className="seneca-category-page__title">
               <h1>{tag.name}</h1>

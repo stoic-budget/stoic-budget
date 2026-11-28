@@ -182,6 +182,7 @@ import {
   SystemUpdateStatus,
   TagList,
   TagSummary,
+  HabitList,
   TransactionTagLinks,
   TaxJurisdictionList,
   TaxRateItem,
@@ -420,6 +421,35 @@ describe('API contracts (e2e)', () => {
       expect(res.body.topPayees).toEqual([
         expect.objectContaining({ name: 'Contract Coffee', amount: 42.5, count: 1 }),
       ]);
+    });
+
+    it('POST, GET /habits, with the row booked in beforeAll marked', async () => {
+      const send = (method: 'post' | 'put' | 'delete', url: string, body: object = {}) =>
+        request(app.getHttpServer())
+          [method](url)
+          .set('Authorization', `Bearer ${owner.token}`)
+          .set('x-workspace-id', owner.workspaceId)
+          .send(body);
+      const habit = await send('post', '/habits', {
+        name: 'Contract Coffee Habit',
+        icon: 'lucide:coffee',
+      }).expect(201);
+      matches(StorageTag, habit.body);
+      const rows = await get('/transactions?limit=100');
+      const coffee = rows.body.data.find(
+        (row: { counterpartyName: string }) => row.counterpartyName === 'Contract Coffee',
+      );
+      await send('put', `/transactions/${coffee.id}/tags`, { tagIds: [habit.body.id] }).expect(
+        200,
+      );
+      const month = String(coffee.transactionDate).slice(0, 7);
+      const res = await get(`/habits?month=${month}`);
+      matches(HabitList, res.body);
+      expect(res.body).toEqual([
+        expect.objectContaining({ id: habit.body.id, thisMonth: 42.5, icon: 'lucide:coffee' }),
+      ]);
+      expect(res.body[0].months).toHaveLength(12);
+      await send('delete', `/habits/${habit.body.id}`).expect(200);
     });
 
     it('GET /tags/:id/summary, with the row booked in beforeAll tagged', async () => {

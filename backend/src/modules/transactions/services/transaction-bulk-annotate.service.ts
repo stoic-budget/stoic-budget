@@ -12,6 +12,7 @@ import { ActorType, AuditAction, EntityType } from '../../../entities/audit-even
 import { Transaction } from '../../../entities/transaction.entity';
 import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { AuditService } from '../../audit/audit.service';
+import { rememberHabitPayees } from '../../tags/habit-memory';
 import { findVisibleTags } from '../../tags/visible-tags';
 import { appendNote, COMMENT_MAX_LENGTH, tagsToAdd } from '../helpers/bulk-annotate-plan';
 
@@ -117,6 +118,8 @@ export class TransactionBulkAnnotateService {
         }
         changed.push({ id: row.id, before, after });
       }
+      // A habit among the tags remembers these rows' payees (tags/habit-memory).
+      await rememberHabitPayees(manager, workspaceId, viewerMemberId, ids, tagIds);
       // In the same transaction: no change is kept without the entry that undoes it.
       await this.audit(manager, workspaceId, userId, changed, batchId);
       return changed;

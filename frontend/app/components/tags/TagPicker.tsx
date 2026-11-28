@@ -1,10 +1,11 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Lock, Plus, Tag, X } from '@/app/components/icons';
+import { Lock, Plus, X } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
 import type { StorageTag } from '@/app/lib/contracts';
 import { TagDrawer } from './TagDrawer';
+import { TagGlyph } from './TagGlyph';
 
 interface TagPickerProps {
   /** The tags the record carries now. */
@@ -38,7 +39,7 @@ export function TagPicker({ value, onChange, disabled, sharedOnly }: TagPickerPr
       <div className="seneca-tag-picker" role="group" aria-labelledby={labelId}>
         {value.map(tag => (
           <span key={tag.id} className="seneca-tag-picker__chip">
-            <Tag size={14} color="var(--text-muted)" aria-hidden />
+            <TagGlyph tag={tag} size={14} />
             {tag.name}
             {tag.isPrivate ? (
               <Lock size={12} color="var(--text-muted)" aria-label={t.privateBadge.value} />

@@ -5,6 +5,7 @@ import { appError } from '../../../common/errors/app-error';
 import { visibleTags } from '../../../common/utils/tag-privacy.util';
 import { Receipt } from '../../../entities/receipt.entity';
 import type { Tag } from '../../../entities/tag.entity';
+import { rememberHabitPayees } from '../../tags/habit-memory';
 import { type TagView, tagView } from '../../tags/tag-view';
 import { findVisibleTags } from '../../tags/visible-tags';
 
@@ -65,6 +66,16 @@ export class ReceiptTagsService {
         uniqueIds.filter(id => !current.has(id)),
         [...current].filter(id => !wanted.has(id)),
       );
+    // A habit just put on a receipt of a row remembers the row's payee (tags/habit-memory).
+    if (receipt.transactionId) {
+      await rememberHabitPayees(
+        this.receiptRepository.manager,
+        workspaceId,
+        viewerMemberId,
+        [receipt.transactionId],
+        uniqueIds.filter(id => !current.has(id)),
+      );
+    }
     return tags.map(tagView);
   }
 

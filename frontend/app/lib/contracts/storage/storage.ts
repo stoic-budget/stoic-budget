@@ -16,6 +16,10 @@ export const StorageTag = Schema.Struct({
   tagDate: Schema.optional(Schema.NullOr(DateOnly)),
   /** Seen by the member who made it alone; absent where a tag is embedded in another record. */
   isPrivate: Schema.optional(Schema.Boolean),
+  /** `habit`: a private tag marking purchases of a habit, with an icon. */
+  kind: Schema.optional(Schema.Literals(['tag', 'habit'])),
+  /** A Lucide icon, `lucide:<name>`; a habit's. */
+  icon: Schema.optional(Schema.NullOr(Schema.String)),
 });
 export type StorageTag = Wire<typeof StorageTag>;
 
