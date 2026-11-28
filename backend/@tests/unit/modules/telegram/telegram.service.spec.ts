@@ -636,11 +636,16 @@ describe('TelegramService report already sent', () => {
     const internals = service as any;
     vi.spyOn(internals, 'isEnabled').mockResolvedValue(true);
     vi.spyOn(internals, 'findExisting').mockResolvedValue({ id: 'rep-1', status: 'sent' });
-    vi.spyOn(internals, 'formatMonthlyReportMessage').mockReturnValue('November report');
     const persistAndSend = vi
       .spyOn(internals, 'persistAndSend')
       .mockResolvedValue({ status: 'sent', report: { id: 'rep-1' } });
-    reportsService.generateMonthlyReport.mockResolvedValue({});
+    reportsService.generateMonthlyReport.mockResolvedValue({
+      currency: 'EUR',
+      summary: { totalIncome: 0, totalExpense: 0, difference: 0, transactionCount: 0 },
+      categoryDistribution: [],
+      counterpartyDistribution: [],
+      missingRates: [],
+    });
     const owner = { id: 'user-1', telegramChatId: 'chat-1', locale: 'en' } as any;
 
     const result = await service.sendReport(
