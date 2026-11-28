@@ -242,6 +242,22 @@ describe('Private tags (e2e)', () => {
       .expect(200);
   });
 
+  it('counts a row that got only a private tag, and leaves no entry of it', async () => {
+    const row = await book(7, 'Example Booth');
+    const res = await as(author, request(server()).post('/transactions/bulk-annotate'))
+      .send({ ids: [row], addTagIds: [ids.habit] })
+      .expect(200);
+    expect(res.body.updated).toBe(1);
+    await as(author, request(server()).put(`/transactions/${row}/tags`))
+      .send({ tagIds: [ids.habit] })
+      .expect(200);
+    const entries = await dataSource.query(
+      'SELECT id FROM audit_events WHERE entity_id = $1 AND entity_type = $2',
+      [row, 'transaction'],
+    );
+    expect(entries).toEqual([]);
+  });
+
   it('keeps the private tag, its name and its id, out of the audit trail', async () => {
     const rows: Array<{ diff: unknown }> = await dataSource.query(
       'SELECT diff FROM audit_events WHERE workspace_id = $1',

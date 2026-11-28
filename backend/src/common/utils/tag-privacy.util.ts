@@ -53,8 +53,15 @@ const isPrivateTagView = (value: unknown): boolean =>
   (value as Record<string, unknown>).isPrivate === true &&
   'name' in (value as Record<string, unknown>);
 
-/** A private tag's own answer (its create or edit): the audit trail keeps no entry of it. */
+/**
+ * An answer the audit trail keeps no entry of: a private tag's own create or
+ * edit, or a record's tag set that holds private tags only (an entry with an
+ * empty set would still hint that something hidden is there).
+ */
 export function isPrivateTagAnswer(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.length > 0 && value.every(isPrivateTagView);
+  }
   return isPrivateTagView(value);
 }
 

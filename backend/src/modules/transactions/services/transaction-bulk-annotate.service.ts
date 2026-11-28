@@ -60,6 +60,7 @@ export class TransactionBulkAnnotateService {
 
     let skippedPrivate = 0;
     let skippedTooLong = 0;
+    let privateOnly = 0;
     const batchId = ids.length > 1 ? randomUUID() : null;
     const changes = await this.transactionRepository.manager.transaction(async manager => {
       const sharedIds = await this.assertTagsVisible(manager, workspaceId, tagIds, viewerMemberId);
@@ -105,7 +106,8 @@ export class TransactionBulkAnnotateService {
           }
         }
         if (comment === null && !('tagIds' in after)) {
-          // Only a private tag went on: nothing for the shared trail to keep.
+          // Only a private tag went on: the row changed, but the shared trail keeps nothing.
+          privateOnly += 1;
           continue;
         }
         if (comment !== null) {
@@ -120,11 +122,12 @@ export class TransactionBulkAnnotateService {
       return changed;
     });
 
-    if (changes.length > 0) {
+    const updated = changes.length + privateOnly;
+    if (updated > 0) {
       // Reports are cached per workspace version; tags feed the By tag figures.
       await this.cacheManager.set(`reports:version:${workspaceId}`, Date.now().toString(), 0);
     }
-    return { updated: changes.length, skippedPrivate, skippedTooLong };
+    return { updated, skippedPrivate, skippedTooLong };
   }
 
   /**
