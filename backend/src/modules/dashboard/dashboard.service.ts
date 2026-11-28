@@ -68,8 +68,8 @@ import {
   parseMonthWindow,
 } from './dashboard-window.util';
 import { spendableBalance } from './opening-balance';
-import { dateKey, withEmptyDays } from './trend-days';
 import { OPEN_BILL_PARAMS, OPEN_BILL_SQL, OWED_COLUMNS } from './owed-bills';
+import { dateKey, withEmptyDays } from './trend-days';
 
 /** How many individual categories the donut shows before folding the rest into "Other". */
 const TOP_CATEGORIES_LIMIT = 8;
