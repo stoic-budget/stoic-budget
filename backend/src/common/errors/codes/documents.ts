@@ -18,6 +18,9 @@ export const DOCUMENTS_ERRORS = {
   STORAGE_FILE_NOT_FOUND: 'File not found',
   STORAGE_TAG_NOT_FOUND: 'Tag not found',
   TAG_NAME_REQUIRED: 'A tag needs a name',
+  TAG_PRIVATE_NEEDS_MEMBER: 'Only a member of the workspace can make a private tag',
+  TAG_PRIVATE_NOT_SHARED_HERE:
+    'A private tag cannot be used here: everyone in the workspace sees it',
   STORAGE_FOLDER_NOT_FOUND: 'Folder not found',
   STORAGE_FILE_NOT_IN_TRASH: 'File is not in trash',
   STORAGE_FILE_IN_TRASH: 'File is in trash',

@@ -275,7 +275,11 @@ export function CreatePayableDrawer({
               />
             </div>
 
-            <TagPicker value={form.tags} onChange={tags => setForm(prev => ({ ...prev, tags }))} />
+            <TagPicker
+              sharedOnly
+              value={form.tags}
+              onChange={tags => setForm(prev => ({ ...prev, tags }))}
+            />
           </div>
 
           <div className="seneca-payable-drawer__footer">

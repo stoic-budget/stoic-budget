@@ -479,9 +479,11 @@ describe('saving a rule that names ids in its conditions', () => {
     const asked: unknown[] = [];
     const manager = {
       getRepository: (entity: unknown) => ({
-        countBy: async ({ id }: { id: { value: string[] } }) => {
-          asked.push([entity, id.value]);
-          return id.value.length;
+        countBy: async (where: { id: { value: string[] }; ownerMemberId?: unknown }) => {
+          // The private-tag check: none of these tags is private.
+          if ('ownerMemberId' in where) return 0;
+          asked.push([entity, where.id.value]);
+          return where.id.value.length;
         },
       }),
     };
@@ -495,6 +497,21 @@ describe('saving a rule that names ids in its conditions', () => {
 
     expect(asked).toContainEqual([Tag, [TAG_WORK]]);
     expect(asked.some(entry => (entry as unknown[])[0] === Payee)).toBe(false);
+  });
+
+  it('refuses a private tag, in a condition or in what the rule adds', async () => {
+    const manager = {
+      getRepository: () => ({
+        countBy: async (where: { id: { value: string[] }; ownerMemberId?: unknown }) =>
+          'ownerMemberId' in where ? 1 : where.id.value.length,
+      }),
+    };
+    await expect(
+      assertRuleRefs(manager as never, members, WORKSPACE, {
+        conditions: [],
+        result: { tagIds: [TAG_WORK] },
+      }),
+    ).rejects.toMatchObject({ response: { code: 'TAG_PRIVATE_NOT_SHARED_HERE' } });
   });
 });
 

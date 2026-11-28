@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
+import { visibleTags } from '../../common/utils/tag-privacy.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import {
   FilePermission,
@@ -94,6 +95,10 @@ export class StorageFilesQueryService {
 
       // Enrich with permissions info
       const workspaceRole = await this.storageAccess.findMembership(workspaceId, userId);
+      // Another member's private tags are not shown, nor filtered on.
+      for (const statement of allStatements) {
+        statement.tags = visibleTags(statement.tags, workspaceRole?.id ?? null);
+      }
 
       const statementsWithFileData = this.fileStorageService.getStatementsWithFileData
         ? await this.fileStorageService.getStatementsWithFileData(allStatements.map(s => s.id))
@@ -267,6 +272,8 @@ export class StorageFilesQueryService {
     const isWorkspacePeer = Boolean(membership);
     // A private row reads as a placeholder to all but its owner, here as in the list.
     redactPrivateRows(transactions, membership?.id ?? null);
+    // And another member's private tags are not shown at all.
+    statement.tags = visibleTags(statement.tags, membership?.id ?? null);
 
     const fileAvailability = await this.fileStorageService.getFileAvailability(statement);
 

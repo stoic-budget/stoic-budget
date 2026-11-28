@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Plus, Tag, X } from '@/app/components/icons';
+import { Lock, Plus, Tag, X } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
 import type { StorageTag } from '@/app/lib/contracts';
 import { TagDrawer } from './TagDrawer';
@@ -12,13 +12,15 @@ interface TagPickerProps {
   /** The complete new set; the caller saves it. */
   onChange: (next: StorageTag[]) => void;
   disabled?: boolean;
+  /** A record the whole workspace shares: no private tags offered (see TagDrawer). */
+  sharedOnly?: boolean;
 }
 
 /**
  * The tags of one record as chips, and a button that opens the tag drawer to
  * attach, detach or create tags.
  */
-export function TagPicker({ value, onChange, disabled }: TagPickerProps) {
+export function TagPicker({ value, onChange, disabled, sharedOnly }: TagPickerProps) {
   const t = useIntlayer('tagsPage');
   const labelId = useId();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -38,6 +40,9 @@ export function TagPicker({ value, onChange, disabled }: TagPickerProps) {
           <span key={tag.id} className="seneca-tag-picker__chip">
             <Tag size={14} color="var(--text-muted)" aria-hidden />
             {tag.name}
+            {tag.isPrivate ? (
+              <Lock size={12} color="var(--text-muted)" aria-label={t.privateBadge.value} />
+            ) : null}
             <button
               type="button"
               className="seneca-tag-picker__remove"
@@ -65,6 +70,7 @@ export function TagPicker({ value, onChange, disabled }: TagPickerProps) {
         value={value}
         onChange={onChange}
         disabled={disabled}
+        sharedOnly={sharedOnly}
       />
     </div>
   );

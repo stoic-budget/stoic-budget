@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Check, ChevronLeft, Plus, Search, Tag } from '@/app/components/icons';
+import { Check, ChevronLeft, Lock, Plus, Search, Tag } from '@/app/components/icons';
 import { Button } from '@/app/components/ui/button';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
 import { useTags } from '@/app/hooks/useTags';
@@ -23,6 +23,11 @@ type TagDrawerProps = {
    * click is saved by the caller at once.
    */
   confirm?: { label: string; onConfirm: () => void };
+  /**
+   * For records the whole workspace shares (a bill, a rule, a folder): the
+   * viewer's private tags are not offered, and a new tag cannot be private.
+   */
+  sharedOnly?: boolean;
 };
 
 /**
@@ -30,7 +35,15 @@ type TagDrawerProps = {
  * drawer: search, every tag of the workspace with the attached ones checked
  * (a click toggles one), and "Create a new tag" pinned under the list.
  */
-export function TagDrawer({ open, onClose, value, onChange, disabled, confirm }: TagDrawerProps) {
+export function TagDrawer({
+  open,
+  onClose,
+  value,
+  onChange,
+  disabled,
+  confirm,
+  sharedOnly = false,
+}: TagDrawerProps) {
   const t = useIntlayer('tagsPage');
   const { locale } = useLocale();
   const { data: allTags = [], isSuccess } = useTags();
@@ -47,15 +60,16 @@ export function TagDrawer({ open, onClose, value, onChange, disabled, confirm }:
   const filteredTags = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase(locale);
     return allTags
+      .filter(tag => !(sharedOnly && tag.isPrivate))
       .filter(tag => !query || tag.name.toLocaleLowerCase(locale).includes(query))
       .sort((a, b) => a.name.localeCompare(b.name, locale));
-  }, [allTags, searchQuery, locale]);
+  }, [allTags, searchQuery, locale, sharedOnly]);
 
   const toggle = (tag: StorageTag): void => {
     onChange(
       selectedIds.has(tag.id)
         ? value.filter(other => other.id !== tag.id)
-        : [...value, { id: tag.id, name: tag.name, color: tag.color }],
+        : [...value, { id: tag.id, name: tag.name, color: tag.color, isPrivate: tag.isPrivate }],
     );
   };
 
@@ -121,6 +135,13 @@ export function TagDrawer({ open, onClose, value, onChange, disabled, confirm }:
                     >
                       <Tag size={18} aria-hidden className="seneca-cat-drawer__option-icon" />
                       <span className="seneca-cat-drawer__option-name">{tag.name}</span>
+                      {tag.isPrivate ? (
+                        <Lock
+                          size={14}
+                          color="var(--text-muted)"
+                          aria-label={t.privateBadge.value}
+                        />
+                      ) : null}
                       {isSelected ? <Check size={18} color="var(--primary)" aria-hidden /> : null}
                     </button>
                   );
@@ -162,8 +183,11 @@ export function TagDrawer({ open, onClose, value, onChange, disabled, confirm }:
         <TagFormDialog
           open
           tag={null}
+          allowPrivate={!sharedOnly}
           onClose={() => setCreating(false)}
-          onCreated={({ id, name, color }) => onChange([...value, { id, name, color }])}
+          onCreated={({ id, name, color, isPrivate }) =>
+            onChange([...value, { id, name, color, isPrivate }])
+          }
         />
       ) : null}
     </>

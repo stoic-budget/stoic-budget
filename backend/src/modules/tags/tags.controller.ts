@@ -32,15 +32,18 @@ export class TagsController {
   @Get()
   @WorkspaceAuth(Permission.TAG_VIEW)
   @SchemaResponse(TagList)
-  async list(@WorkspaceId() workspaceId: string) {
-    return this.tagsService.listWithUsage(workspaceId);
+  async list(@WorkspaceId() workspaceId: string, @WorkspaceMemberId() selfMemberId: string | null) {
+    return this.tagsService.listWithUsage(workspaceId, selfMemberId);
   }
 
   @Get('transaction-links')
   @WorkspaceAuth(Permission.TAG_VIEW)
   @SchemaResponse(TransactionTagLinks)
-  async transactionLinks(@WorkspaceId() workspaceId: string) {
-    return this.tagsService.transactionLinks(workspaceId);
+  async transactionLinks(
+    @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
+  ) {
+    return this.tagsService.transactionLinks(workspaceId, selfMemberId);
   }
 
   /** The tag page: what the tag counted over all time, as Reports' By tag counts it. */
@@ -59,8 +62,12 @@ export class TagsController {
   @WorkspaceAuth(Permission.TAG_CREATE)
   @Audit({ entityType: EntityType.TAG, includeDiff: true })
   @SchemaResponse(StorageTag)
-  async create(@SchemaBody(CreateTagBody) body: CreateTagBody, @WorkspaceId() workspaceId: string) {
-    return this.tagsService.create(body, workspaceId);
+  async create(
+    @SchemaBody(CreateTagBody) body: CreateTagBody,
+    @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
+  ) {
+    return this.tagsService.create(body, workspaceId, selfMemberId);
   }
 
   @Patch(':id')
@@ -71,16 +78,21 @@ export class TagsController {
     @SchemaParams(TagIdParams) { id }: TagIdParams,
     @SchemaBody(UpdateTagBody) body: UpdateTagBody,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    return this.tagsService.update(id, body, workspaceId);
+    return this.tagsService.update(id, body, workspaceId, selfMemberId);
   }
 
   @Delete(':id')
   @WorkspaceAuth(Permission.TAG_DELETE)
   @Audit({ entityType: EntityType.TAG, includeDiff: false })
   @SchemaResponse(MessageResult)
-  async remove(@SchemaParams(TagIdParams) { id }: TagIdParams, @WorkspaceId() workspaceId: string) {
-    await this.tagsService.remove(id, workspaceId);
+  async remove(
+    @SchemaParams(TagIdParams) { id }: TagIdParams,
+    @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
+  ) {
+    await this.tagsService.remove(id, workspaceId, selfMemberId);
     return deletedResponse('Tag');
   }
 }

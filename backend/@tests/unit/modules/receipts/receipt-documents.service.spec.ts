@@ -97,10 +97,15 @@ describe('ReceiptDocumentsService', () => {
       );
     });
 
-    it('loads the receipt tags with the list', async () => {
-      await service.list(workspaceId, {});
+    it('loads the receipt tags the viewer may see with the list', async () => {
+      await service.list(workspaceId, {}, 'member-1');
 
-      expect(queryBuilder.leftJoinAndSelect).toHaveBeenCalledWith('receipt.tags', 'tags');
+      expect(queryBuilder.leftJoinAndSelect).toHaveBeenCalledWith(
+        'receipt.tags',
+        'tags',
+        '(tags.owner_member_id IS NULL OR tags.owner_member_id = :privacyViewerId)',
+        { privacyViewerId: 'member-1' },
+      );
     });
 
     it('resolves the picked category name for listed receipts', async () => {

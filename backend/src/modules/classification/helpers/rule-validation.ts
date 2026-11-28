@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import type { EntityManager, Repository } from 'typeorm';
+import { type EntityManager, In, IsNull, Not, type Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { assertOwnerMemberInWorkspace } from '../../../common/utils/transaction-owner.util';
 import {
@@ -181,7 +181,28 @@ export async function assertRuleRefs(
     assertOwnerMemberInWorkspace(members, workspaceId, rule.result?.ownerMemberId),
     // The one member told about new matches; `null` is every member.
     assertOwnerMemberInWorkspace(members, workspaceId, rule.result?.notify?.memberId),
+    assertNoPrivateTags(manager, [...asked('tags'), ...(rule.result?.tagIds ?? [])]),
   ]);
+}
+
+/**
+ * A rule is the workspace's: it shows its tags to whoever opens Rules, and
+ * every member's rows pass through it. A private tag stays out of it.
+ */
+async function assertNoPrivateTags(
+  manager: EntityManager,
+  tagIds: ReadonlyArray<string | null | undefined>,
+): Promise<void> {
+  const ids = [...new Set(tagIds.filter((id): id is string => Boolean(id)))];
+  if (ids.length === 0) {
+    return;
+  }
+  const privateCount = await manager
+    .getRepository(Tag)
+    .countBy({ id: In(ids), ownerMemberId: Not(IsNull()) });
+  if (privateCount > 0) {
+    throw new BadRequestException(appError('TAG_PRIVATE_NOT_SHARED_HERE'));
+  }
 }
 
 /**

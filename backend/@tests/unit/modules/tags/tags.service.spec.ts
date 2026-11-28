@@ -1,4 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { IsNull } from 'typeorm';
 import { Folder } from '@/entities/folder.entity';
 import { Tag } from '@/entities/tag.entity';
 import { TagsService } from '@/modules/tags/tags.service';
@@ -11,6 +12,7 @@ const storedTag = (overrides: Partial<Tag> = {}): Tag =>
     description: null,
     tagDate: null,
     userId: null,
+    ownerMemberId: null,
     workspaceId: 'ws-1',
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -41,10 +43,37 @@ describe('TagsService', () => {
     const { service, repo } = build();
     repo.find.mockResolvedValue([storedTag({ description: 'Summer', tagDate: '2026-07-01' })]);
 
-    await expect(service.list('ws-1')).resolves.toEqual([
-      { id: 'tag-1', name: 'Trip', color: '#ff0000', description: 'Summer', tagDate: '2026-07-01' },
+    await expect(service.list('ws-1', null)).resolves.toEqual([
+      {
+        id: 'tag-1',
+        name: 'Trip',
+        color: '#ff0000',
+        description: 'Summer',
+        tagDate: '2026-07-01',
+        isPrivate: false,
+      },
     ]);
-    expect(repo.find).toHaveBeenCalledWith({ where: { workspaceId: 'ws-1' }, order: { name: 'ASC' } });
+    // Nobody in particular: the shared tags only.
+    expect(repo.find).toHaveBeenCalledWith({
+      where: [{ workspaceId: 'ws-1', ownerMemberId: IsNull() }],
+      order: { name: 'ASC' },
+    });
+  });
+
+  it('lists a member the shared tags and their own private ones, marked private', async () => {
+    const { service, repo } = build();
+    repo.find.mockResolvedValue([storedTag({ id: 'tag-mine', ownerMemberId: 'member-1' })]);
+
+    const [tag] = await service.list('ws-1', 'member-1');
+
+    expect(tag.isPrivate).toBe(true);
+    expect(repo.find).toHaveBeenCalledWith({
+      where: [
+        { workspaceId: 'ws-1', ownerMemberId: IsNull() },
+        { workspaceId: 'ws-1', ownerMemberId: 'member-1' },
+      ],
+      order: { name: 'ASC' },
+    });
   });
 
   it('adds statement, receipt and transaction usage per tag, zero when unused', async () => {
@@ -52,7 +81,7 @@ describe('TagsService', () => {
     repo.find.mockResolvedValue([storedTag(), storedTag({ id: 'tag-2', name: 'Work' })]);
     repo.query.mockResolvedValue([{ tagId: 'tag-1', count: '7' }]);
 
-    const list = await service.listWithUsage('ws-1');
+    const list = await service.listWithUsage('ws-1', null);
 
     expect(list.map(tag => [tag.id, tag.usageCount])).toEqual([
       ['tag-1', 7],
@@ -71,6 +100,7 @@ describe('TagsService', () => {
     const view = await service.create(
       { name: '  Trip  ', description: '  Lisbon  ', tagDate: '2026-07-01' } as never,
       'ws-1',
+      'member-1',
     );
 
     expect(repo.create).toHaveBeenCalledWith({
@@ -78,6 +108,7 @@ describe('TagsService', () => {
       color: null,
       description: 'Lisbon',
       tagDate: '2026-07-01',
+      ownerMemberId: null,
       workspaceId: 'ws-1',
     });
     expect(view).toEqual({
@@ -86,13 +117,46 @@ describe('TagsService', () => {
       color: null,
       description: 'Lisbon',
       tagDate: '2026-07-01',
+      isPrivate: false,
     });
     expect(view).not.toHaveProperty('workspaceId');
+    expect(view).not.toHaveProperty('ownerMemberId');
+  });
+
+  it('makes a private tag its author’s', async () => {
+    const { service, repo } = build();
+
+    const view = await service.create({ name: 'Smoking', isPrivate: true } as never, 'ws-1', 'member-1');
+
+    expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ ownerMemberId: 'member-1' }));
+    expect(view.isPrivate).toBe(true);
+  });
+
+  it('refuses a private tag without a member to own it', async () => {
+    const { service, repo } = build();
+    await expect(
+      service.create({ name: 'Smoking', isPrivate: true } as never, 'ws-1', null),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('treats another member’s private tag as missing: no update, no delete', async () => {
+    const { service, repo } = build();
+    repo.findOne.mockResolvedValue(storedTag({ ownerMemberId: 'member-2' }));
+
+    await expect(
+      service.update('tag-1', { name: 'X' } as never, 'ws-1', 'member-1'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.remove('tag-1', 'ws-1', 'member-1')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(repo.save).not.toHaveBeenCalled();
+    expect(repo.manager.transaction).not.toHaveBeenCalled();
   });
 
   it('refuses a blank name', async () => {
     const { service, repo } = build();
-    await expect(service.create({ name: '   ' } as never, 'ws-1')).rejects.toBeInstanceOf(
+    await expect(service.create({ name: '   ' } as never, 'ws-1', null)).rejects.toBeInstanceOf(
       BadRequestException,
     );
     expect(repo.save).not.toHaveBeenCalled();
@@ -100,7 +164,7 @@ describe('TagsService', () => {
 
   it('stores a whitespace-only description as none', async () => {
     const { service, repo } = build();
-    await service.create({ name: 'Trip', description: '   ' } as never, 'ws-1');
+    await service.create({ name: 'Trip', description: '   ' } as never, 'ws-1', null);
     expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ description: null }));
   });
 
@@ -114,6 +178,7 @@ describe('TagsService', () => {
       'tag-1',
       { name: null, description: null, tagDate: '2026-02-02' } as never,
       'ws-1',
+      null,
     );
 
     expect(repo.findOne).toHaveBeenCalledWith({ where: { id: 'tag-1', workspaceId: 'ws-1' } });
@@ -131,10 +196,10 @@ describe('TagsService', () => {
     const { service, repo } = build();
     repo.findOne.mockResolvedValue(null);
 
-    await expect(service.update('tag-1', { name: 'X' } as never, 'ws-2')).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
-    await expect(service.remove('tag-1', 'ws-2')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service.update('tag-1', { name: 'X' } as never, 'ws-2', null),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.remove('tag-1', 'ws-2', null)).rejects.toBeInstanceOf(NotFoundException);
     expect(repo.save).not.toHaveBeenCalled();
     expect(repo.manager.transaction).not.toHaveBeenCalled();
   });
@@ -143,7 +208,7 @@ describe('TagsService', () => {
     const { service, repo, folderRepo, txTagRepo } = build();
     repo.findOne.mockResolvedValue(storedTag());
 
-    await service.remove('tag-1', 'ws-1');
+    await service.remove('tag-1', 'ws-1', null);
 
     expect(repo.manager.transaction).toHaveBeenCalledTimes(1);
     expect(folderRepo.update).toHaveBeenCalledWith(

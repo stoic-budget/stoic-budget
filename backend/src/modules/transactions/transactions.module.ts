@@ -33,6 +33,7 @@ import { TransactionBulkController } from './transaction-bulk.controller';
 import { TransactionDeleteController } from './transaction-delete.controller';
 import { TransactionHistoryController } from './transaction-history.controller';
 import { TransactionPairingController } from './transaction-pairing.controller';
+import { TransactionTagsController } from './transaction-tags.controller';
 import { TransactionsController } from './transactions.controller';
 import { TransactionsService } from './transactions.service';
 
@@ -63,6 +64,7 @@ import { TransactionsService } from './transactions.service';
     TransactionPairingController,
     TransactionHistoryController,
     TransactionBulkController,
+    TransactionTagsController,
   ],
   providers: [
     TransactionsService,

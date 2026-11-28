@@ -18,7 +18,7 @@ import { PayablesService } from '@/modules/payables/payables.service';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { IsNull, type Repository } from 'typeorm';
 import { workspaceCurrencyProvider } from '../../../helpers/workspace-currency-stub';
 
 function createRepositoryMock<T extends object>() {
@@ -34,6 +34,8 @@ function createRepositoryMock<T extends object>() {
   // route both back to the same mocks. `find` defaults to empty so a bill with
   // no payments reads as unpaid rather than throwing.
   repository.manager = {
+    // Tag lookups (tags/visible-tags.ts) read through the manager.
+    getRepository: () => repository,
     transaction: vi.fn(async (work: (manager: unknown) => Promise<unknown>) =>
       work({
         getRepository: () => ({
@@ -204,9 +206,10 @@ describe('PayablesService', () => {
         tagIds: [travel.id, travel.id],
       });
 
+      // A bill is the household's: only shared tags are looked up, never a private one.
       expect(tagRepository.find).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ workspaceId: 'workspace-1' }),
+          where: [expect.objectContaining({ workspaceId: 'workspace-1', ownerMemberId: IsNull() })],
         }),
       );
       expect(payableRepository.create).toHaveBeenCalledWith(

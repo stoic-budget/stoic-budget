@@ -128,7 +128,8 @@ export class TransactionsSource implements SourceAdapter {
               WHERE r.transaction_id = ANY($1::uuid[]) AND r.workspace_id = $2
            ) x
            JOIN tags t ON t.id = x.tag_id
-          WHERE t.workspace_id = $2`,
+          -- A table is the workspace's: nobody's private tags go in.
+          WHERE t.workspace_id = $2 AND t.owner_member_id IS NULL`,
         [transactionIds, workspaceId],
       );
     const byTransaction = new Map<string, Set<string>>();

@@ -1,69 +1,117 @@
 import { TransactionTagsService } from '@/modules/transactions/services/transaction-tags.service';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { In } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 
-const createRepoMock = () =>
-  ({
-    find: vi.fn().mockResolvedValue([]),
-    findOne: vi.fn().mockResolvedValue(null),
-    save: vi.fn(async (entity: unknown) => entity),
-  }) as any;
+const tag = (id: string, ownerMemberId: string | null = null) => ({
+  id,
+  name: id,
+  color: null,
+  description: null,
+  tagDate: null,
+  workspaceId: 'ws-1',
+  ownerMemberId,
+});
+const view = (id: string, isPrivate = false) => ({
+  id,
+  name: id,
+  color: null,
+  description: null,
+  tagDate: null,
+  isPrivate,
+});
 
 describe('TransactionTagsService', () => {
-  const transactionRepo = createRepoMock();
-  const tagRepo = createRepoMock();
+  const tagRepo = { find: vi.fn().mockResolvedValue([]) };
+  const transactionRepo = {
+    findOne: vi.fn().mockResolvedValue(null),
+    save: vi.fn(async (entity: unknown) => entity),
+    manager: { getRepository: vi.fn(() => tagRepo) },
+  } as any;
   let service: TransactionTagsService;
 
   beforeEach(() => {
     vi.clearAllMocks();
+    tagRepo.find.mockResolvedValue([]);
     transactionRepo.save.mockImplementation(async (entity: unknown) => entity);
-    service = new TransactionTagsService(transactionRepo, tagRepo);
+    service = new TransactionTagsService(transactionRepo);
   });
 
   it('refuses a transaction from another workspace', async () => {
     transactionRepo.findOne.mockResolvedValue(null);
 
-    await expect(service.setTags('tx-1', 'ws-1', [])).rejects.toBeInstanceOf(NotFoundException);
+    await expect(service.setTags('tx-1', 'ws-1', [], null)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
     expect(transactionRepo.save).not.toHaveBeenCalled();
   });
 
-  it('refuses tag ids that do not belong to the workspace', async () => {
+  it('refuses tag ids it cannot see: another workspace’s, or another member’s private one', async () => {
     transactionRepo.findOne.mockResolvedValue({ id: 'tx-1', workspaceId: 'ws-1', tags: [] });
-    // Only one of the two requested tags is visible inside this workspace.
-    tagRepo.find.mockResolvedValue([{ id: 'tag-mine', workspaceId: 'ws-1' }]);
+    // Only one of the two requested tags is visible to member-1 inside this workspace.
+    tagRepo.find.mockResolvedValue([tag('tag-mine')]);
 
     await expect(
-      service.setTags('tx-1', 'ws-1', ['tag-mine', 'tag-of-another-tenant']),
+      service.setTags('tx-1', 'ws-1', ['tag-mine', 'tag-hidden'], 'member-1'),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(transactionRepo.save).not.toHaveBeenCalled();
+    const id = In(['tag-mine', 'tag-hidden']);
     expect(tagRepo.find).toHaveBeenCalledWith({
-      where: { id: In(['tag-mine', 'tag-of-another-tenant']), workspaceId: 'ws-1' },
+      where: [
+        { id, workspaceId: 'ws-1', ownerMemberId: IsNull() },
+        { id, workspaceId: 'ws-1', ownerMemberId: 'member-1' },
+      ],
+      order: { name: 'ASC' },
     });
   });
 
   it('replaces the tag set and de-duplicates the requested ids', async () => {
-    const transaction = { id: 'tx-1', workspaceId: 'ws-1', tags: [{ id: 'old-tag' }] };
+    const transaction = { id: 'tx-1', workspaceId: 'ws-1', tags: [tag('old-tag')] };
     transactionRepo.findOne.mockResolvedValue(transaction);
-    tagRepo.find.mockResolvedValue([{ id: 'tag-a', workspaceId: 'ws-1' }]);
+    tagRepo.find.mockResolvedValue([tag('tag-a')]);
 
-    const result = await service.setTags('tx-1', 'ws-1', ['tag-a', 'tag-a']);
+    const result = await service.setTags('tx-1', 'ws-1', ['tag-a', 'tag-a'], null);
 
-    expect(tagRepo.find).toHaveBeenCalledWith({
-      where: { id: In(['tag-a']), workspaceId: 'ws-1' },
-    });
-    expect(result).toEqual([{ id: 'tag-a', workspaceId: 'ws-1' }]);
-    expect(transaction.tags).toEqual([{ id: 'tag-a', workspaceId: 'ws-1' }]);
+    expect(result).toEqual([view('tag-a')]);
+    expect(transaction.tags).toEqual([tag('tag-a')]);
   });
 
-  it('clears every tag on an empty payload without querying tags', async () => {
-    const transaction = { id: 'tx-1', workspaceId: 'ws-1', tags: [{ id: 'old-tag' }] };
+  it('keeps another member’s private tag when a set is replaced', async () => {
+    const theirs = tag('their-habit', 'member-2');
+    const transaction = { id: 'tx-1', workspaceId: 'ws-1', tags: [tag('old-tag'), theirs] };
     transactionRepo.findOne.mockResolvedValue(transaction);
 
-    const result = await service.setTags('tx-1', 'ws-1', []);
+    const result = await service.setTags('tx-1', 'ws-1', [], 'member-1');
 
     expect(result).toEqual([]);
-    expect(transaction.tags).toEqual([]);
+    expect(transaction.tags).toEqual([theirs]);
     expect(tagRepo.find).not.toHaveBeenCalled();
     expect(transactionRepo.save).toHaveBeenCalled();
+  });
+
+  it('shows the viewer’s own private tags and hides another member’s', async () => {
+    transactionRepo.findOne.mockResolvedValue({
+      id: 'tx-1',
+      workspaceId: 'ws-1',
+      isPrivate: false,
+      ownerMemberId: null,
+      tags: [tag('shared'), tag('mine', 'member-1'), tag('theirs', 'member-2')],
+    });
+
+    await expect(service.getTags('tx-1', 'ws-1', 'member-1')).resolves.toEqual([
+      view('shared'),
+      view('mine', true),
+    ]);
+  });
+
+  it('shows no tags at all on another member’s private row', async () => {
+    transactionRepo.findOne.mockResolvedValue({
+      id: 'tx-1',
+      workspaceId: 'ws-1',
+      isPrivate: true,
+      ownerMemberId: 'member-2',
+      tags: [tag('shared')],
+    });
+
+    await expect(service.getTags('tx-1', 'ws-1', 'member-1')).resolves.toEqual([]);
   });
 });

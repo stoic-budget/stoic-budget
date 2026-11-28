@@ -3,16 +3,16 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
-import { type EntityManager, In, type Repository } from 'typeorm';
+import type { EntityManager, Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { ensureCanEdit } from '../../../common/utils/ensure-can-edit.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import type { BulkAnnotateResult, BulkAnnotateTransactionsBody } from '../../../contracts';
 import { ActorType, AuditAction, EntityType } from '../../../entities/audit-event.entity';
-import { Tag } from '../../../entities/tag.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { AuditService } from '../../audit/audit.service';
+import { findVisibleTags } from '../../tags/visible-tags';
 import { appendNote, COMMENT_MAX_LENGTH, tagsToAdd } from '../helpers/bulk-annotate-plan';
 
 /** What one row looked like before and after, for its audit entry. */
@@ -62,7 +62,7 @@ export class TransactionBulkAnnotateService {
     let skippedTooLong = 0;
     const batchId = ids.length > 1 ? randomUUID() : null;
     const changes = await this.transactionRepository.manager.transaction(async manager => {
-      await this.assertTagsInWorkspace(manager, workspaceId, tagIds);
+      await this.assertTagsVisible(manager, workspaceId, tagIds, viewerMemberId);
       const rows = await this.lockRows(manager, workspaceId, ids);
       const current = await this.currentTags(manager, ids);
       const changed: RowChange[] = [];
@@ -120,17 +120,21 @@ export class TransactionBulkAnnotateService {
     return { updated: changes.length, skippedPrivate, skippedTooLong };
   }
 
-  /** Another workspace's tag reads as a missing one, so its existence is not given away. */
-  private async assertTagsInWorkspace(
+  /**
+   * Another workspace's tag, or another member's private one, reads as a
+   * missing one, so its existence is not given away.
+   */
+  private async assertTagsVisible(
     manager: EntityManager,
     workspaceId: string,
     tagIds: string[],
+    viewerMemberId: string | null,
   ): Promise<void> {
     if (tagIds.length === 0) {
       return;
     }
-    const found = await manager.count(Tag, { where: { id: In(tagIds), workspaceId } });
-    if (found !== tagIds.length) {
+    const found = await findVisibleTags(manager, tagIds, workspaceId, viewerMemberId);
+    if (found.length !== tagIds.length) {
       throw new BadRequestException(appError('TRANSACTION_TAGS_NOT_FOUND'));
     }
   }

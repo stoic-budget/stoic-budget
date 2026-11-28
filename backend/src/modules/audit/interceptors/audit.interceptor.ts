@@ -9,6 +9,7 @@ import { Reflector } from '@nestjs/core';
 import type { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import type { AuthenticatedRequest } from '../../../common/interfaces/authenticated-request.interface';
+import { withoutPrivateTagNames } from '../../../common/utils/tag-privacy.util';
 import {
   ActorType,
   AuditAction,
@@ -28,9 +29,11 @@ interface AuditMetadata extends AuditOptions {
  * one (the tags a transaction now has) goes under `value`, so the audit trail
  * and its readers deal with one shape.
  */
-function asDiffSide(value: unknown): Record<string, unknown> | null {
-  if (value === undefined || value === null) return null;
-  if (typeof value === 'object' && !Array.isArray(value))
+function asDiffSide(raw: unknown): Record<string, unknown> | null {
+  if (raw === undefined || raw === null) return null;
+  // A private tag's name is its author's alone; the trail keeps its id.
+  const value = withoutPrivateTagNames(raw);
+  if (typeof value === 'object' && value !== null && !Array.isArray(value))
     return Object.fromEntries(Object.entries(value));
   return { value };
 }

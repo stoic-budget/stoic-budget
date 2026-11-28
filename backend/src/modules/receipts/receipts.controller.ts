@@ -47,7 +47,6 @@ import {
   ReceiptUploadResult,
   SetReceiptTaxBody,
   UpdateReceiptBody,
-  UpdateReceiptLocationBody,
   UploadReceiptBody,
 } from '../../contracts';
 import { ReceiptDocumentsPage } from '../../contracts/receipts/receipt-documents';
@@ -56,7 +55,6 @@ import { ReceiptStatus } from '../../entities/receipt.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { ReceiptsService } from './receipts.service';
 import { ReceiptDocumentsService } from './services/receipt-documents.service';
-import { ReceiptLocationService } from './services/receipt-location.service';
 import { ReceiptMatchService } from './services/receipt-match.service';
 import { ReceiptPlaceSuggestionService } from './services/receipt-place-suggestion.service';
 import { ReceiptSplitService } from './services/receipt-split.service';
@@ -67,7 +65,6 @@ type MulterFile = Express.Multer.File;
 export class ReceiptsController {
   constructor(
     private readonly receiptsService: ReceiptsService,
-    private readonly locationService: ReceiptLocationService,
     private readonly receiptMatchService: ReceiptMatchService,
     private readonly receiptSplitService: ReceiptSplitService,
     private readonly placeSuggestionService: ReceiptPlaceSuggestionService,
@@ -181,8 +178,9 @@ export class ReceiptsController {
   async listDocuments(
     @WorkspaceId() workspaceId: string,
     @SchemaQuery(ReceiptDocumentsQuery) query: ReceiptDocumentsQuery,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    return this.documentsService.list(workspaceId, query);
+    return this.documentsService.list(workspaceId, query, selfMemberId);
   }
 
   @Get(':id')
@@ -193,53 +191,6 @@ export class ReceiptsController {
     @WorkspaceId() workspaceId: string,
   ) {
     const receipt = await this.receiptsService.findOne(id, workspaceId);
-    if (!receipt) {
-      throw new BadRequestException(appError('RECEIPT_NOT_FOUND'));
-    }
-    return receipt;
-  }
-
-  @Patch(':id/location')
-  @WorkspaceAuth(Permission.STATEMENT_EDIT)
-  @ApiOperation({ summary: 'Pin the receipt to a point chosen by the user' })
-  @ApiResponse({
-    status: 200,
-    description: 'Receipt with location source "manual", or "place" when a shop was picked',
-  })
-  @ApiResponse({ status: 400, description: 'Receipt not found or coordinates out of range' })
-  @SchemaResponse(ReceiptRecordUpdate)
-  async setLocation(
-    @SchemaParams(ReceiptParams) { id }: ReceiptParams,
-    @WorkspaceId() workspaceId: string,
-    @SchemaBody(UpdateReceiptLocationBody) dto: UpdateReceiptLocationBody,
-    @CurrentUser() user: User,
-  ) {
-    const receipt = await this.locationService.setManual(
-      id,
-      workspaceId,
-      withoutNulls(dto),
-      user.id,
-    );
-    if (!receipt) {
-      throw new BadRequestException(appError('RECEIPT_NOT_FOUND'));
-    }
-    return receipt;
-  }
-
-  @Delete(':id/location')
-  @WorkspaceAuth(Permission.STATEMENT_EDIT)
-  @ApiOperation({
-    summary: 'Drop the manual point and recompute it from the merchant address or photo',
-  })
-  @ApiResponse({ status: 200, description: 'Receipt with the automatically resolved location' })
-  @ApiResponse({ status: 400, description: 'Receipt not found' })
-  @SchemaResponse(ReceiptRecordUpdate)
-  async resetLocation(
-    @SchemaParams(ReceiptParams) { id }: ReceiptParams,
-    @WorkspaceId() workspaceId: string,
-    @CurrentUser() user: User,
-  ) {
-    const receipt = await this.locationService.resetToAuto(id, workspaceId, user.id);
     if (!receipt) {
       throw new BadRequestException(appError('RECEIPT_NOT_FOUND'));
     }

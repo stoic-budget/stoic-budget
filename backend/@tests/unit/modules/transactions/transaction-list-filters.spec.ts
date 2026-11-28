@@ -117,19 +117,27 @@ describe('applyListFilters search filters', () => {
     expect(clauses[0].params).toEqual({ uncategorizedName: 'uncategorized' });
   });
 
-  it('narrows to rows carrying any of the tags, from the workspace’s tag pairs', () => {
+  it('narrows to rows carrying any of the tags the viewer may see, from the workspace’s tag pairs', () => {
     const { query, clauses } = fakeQuery();
-    applyListFilters(query, { tagIds: ['tag-1', 'tag-2'] }, null);
+    applyListFilters(query, { tagIds: ['tag-1', 'tag-2'] }, 'member-1');
     expect(clauses[0].sql).toMatch(/^transaction\.id IN \(SELECT tag_pairs\.transaction_id/);
     expect(clauses[0].sql).toContain('tg.workspace_id = :workspaceId');
+    // Another member's private tag is no pair at all.
+    expect(clauses[0].sql).toContain(
+      '(tg.owner_member_id IS NULL OR tg.owner_member_id = :viewerMemberId)',
+    );
     expect(clauses[0].sql).toContain('tag_pairs.tag_id IN (:...tagIds)');
-    expect(clauses[0].params).toEqual({ tagIds: ['tag-1', 'tag-2'] });
+    expect(clauses[0].params).toEqual({ tagIds: ['tag-1', 'tag-2'], viewerMemberId: 'member-1' });
+    // Which tag another member's private row carries is what it hides.
+    expect(clauses[1].sql).toContain('transaction.isPrivate = false');
   });
 
-  it('keeps rows carrying no tag at all', () => {
+  it('keeps rows carrying no tag the viewer may see, and none of another member’s private rows', () => {
     const { query, clauses } = fakeQuery();
     applyListFilters(query, { untagged: true }, null);
     expect(clauses[0].sql).toMatch(/^transaction\.id NOT IN \(SELECT tag_pairs\.transaction_id/);
+    expect(clauses[0].params).toEqual({ viewerMemberId: null });
+    expect(clauses[1].sql).toContain('transaction.isPrivate = false');
   });
 
   it('keeps readable rows without a payee', () => {
@@ -168,7 +176,8 @@ describe('applyListFilters search filters', () => {
       },
       'member-1',
     );
-    expect(clauses).toHaveLength(11);
+    // The tag filters each also leave out another member's private rows.
+    expect(clauses).toHaveLength(13);
   });
 });
 

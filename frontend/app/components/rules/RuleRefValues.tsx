@@ -93,6 +93,7 @@ export function RuleTagsValue({
         {t.picker.add}
       </button>
       <TagDrawer
+        sharedOnly
         open={open}
         onClose={() => setOpen(false)}
         value={chosen}

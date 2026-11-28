@@ -12,6 +12,8 @@ export const StorageTag = Schema.Struct({
   /** Set on the Tags page; absent where a tag is embedded in another record. */
   description: Schema.optional(Schema.NullOr(Schema.String)),
   tagDate: Schema.optional(Schema.NullOr(DateOnly)),
+  /** Seen by the member who made it alone; absent where a tag is embedded in another record. */
+  isPrivate: Schema.optional(Schema.Boolean),
 });
 export type StorageTag = Wire<typeof StorageTag>;
 

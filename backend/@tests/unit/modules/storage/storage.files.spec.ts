@@ -254,6 +254,25 @@ describe('Storage categories and tags', () => {
       'STORAGE_TAG_NOT_FOUND',
     );
   });
+
+  it('refuses another member’s private tag and keeps it on the file when the set changes', async () => {
+    const theirs = { id: 'tag-theirs', workspaceId: WS, ownerMemberId: 'member-peer' };
+    const { service, deps } = world({
+      statementRepository: memoryRepo([file('st-1', { tags: [theirs] })]),
+      tagRepository: memoryRepo([{ id: 'tag-a', workspaceId: WS }, theirs]),
+    });
+
+    expect(await errorCode(service.updateFileTags('st-1', ME, ['tag-theirs']))).toBe(
+      'STORAGE_TAG_NOT_FOUND',
+    );
+    const saved = await service.updateFileTags('st-1', ME, ['tag-a']);
+    // The answer names what the caller may see; the row keeps the peer's tag too.
+    expect(saved.tags.map((t: any) => t.id)).toEqual(['tag-a']);
+    expect(deps.statementRepository.rows[0].tags.map((t: any) => t.id)).toEqual([
+      'tag-a',
+      'tag-theirs',
+    ]);
+  });
 });
 
 describe('Storage folders and views', () => {
@@ -291,6 +310,24 @@ describe('Storage folders and views', () => {
     expect((await service.createFolder({ name: 'Plain', tagId: '' } as any, ME, WS)).tagId).toBeNull();
     expect(await errorCode(service.createFolder({ name: 'X', tagId: 'tag-b' } as any, ME, WS))).toBe(
       'STORAGE_TAG_NOT_FOUND',
+    );
+  });
+
+  it('never files a folder under a private tag: another member’s is missing, mine is refused', async () => {
+    const { service } = buildStorageService({
+      folderRepository: memoryRepo(folders),
+      tagRepository: memoryRepo([
+        { id: 'tag-mine', workspaceId: WS, ownerMemberId: ME_MEMBER.id },
+        { id: 'tag-theirs', workspaceId: WS, ownerMemberId: 'member-peer' },
+      ]),
+      workspaceMemberRepository: memoryRepo([ME_MEMBER]),
+    });
+
+    expect(await errorCode(service.createFolder({ name: 'X', tagId: 'tag-theirs' } as any, ME, WS))).toBe(
+      'STORAGE_TAG_NOT_FOUND',
+    );
+    expect(await errorCode(service.createFolder({ name: 'X', tagId: 'tag-mine' } as any, ME, WS))).toBe(
+      'TAG_PRIVATE_NOT_SHARED_HERE',
     );
   });
 

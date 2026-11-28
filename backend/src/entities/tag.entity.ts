@@ -13,6 +13,7 @@ import type { Receipt } from './receipt.entity';
 import { Statement } from './statement.entity';
 import { Transaction } from './transaction.entity';
 import { Workspace } from './workspace.entity';
+import { WorkspaceMember } from './workspace-member.entity';
 
 @Entity('tags')
 export class Tag {
@@ -34,6 +35,18 @@ export class Tag {
 
   @Column({ name: 'user_id', type: 'uuid', nullable: true })
   userId: string | null;
+
+  /**
+   * The member who alone sees this tag; NULL is a tag the workspace shares.
+   * Everything that reads tags filters on it (`common/utils/tag-privacy.util.ts`),
+   * and a member who leaves takes their private tags with them (CASCADE).
+   */
+  @ManyToOne(() => WorkspaceMember, { nullable: true, onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'owner_member_id' })
+  ownerMember: Relation<WorkspaceMember | null>;
+
+  @Column({ name: 'owner_member_id', type: 'uuid', nullable: true })
+  ownerMemberId: string | null;
 
   @ManyToOne(() => Workspace, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'workspace_id' })

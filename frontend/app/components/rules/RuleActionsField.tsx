@@ -116,6 +116,8 @@ export function RuleActionsField({
       </div>
       {result.comment && <span className="seneca-rule-dialog__hint">{t.dialog.commentHint}</span>}
       <TagPicker
+        // A rule is the workspace's: it never carries a private tag.
+        sharedOnly
         value={chosenTags}
         onChange={next => {
           const { tagIds: _dropped, ...rest } = result;

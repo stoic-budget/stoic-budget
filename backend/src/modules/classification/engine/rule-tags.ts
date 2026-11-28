@@ -1,10 +1,11 @@
-import { type EntityManager, In } from 'typeorm';
+import { type EntityManager, In, IsNull } from 'typeorm';
 import { Tag } from '../../../entities/tag.entity';
 
 /**
- * The rule's tags that still exist in the workspace. A tag deleted after the
- * rule was saved is dropped rather than failing the import on the foreign key,
- * and the rest of the rule (its category) still applies.
+ * The rule's tags that still exist in the workspace and are shared. A tag
+ * deleted after the rule was saved is dropped rather than failing the import
+ * on the foreign key, and the rest of the rule (its category) still applies.
+ * A rule is the workspace's, so it never applies a private tag.
  */
 export async function ownedTagIds(
   manager: EntityManager,
@@ -17,7 +18,7 @@ export async function ownedTagIds(
   }
   const tags = await manager.getRepository(Tag).find({
     select: { id: true },
-    where: { id: In(unique), workspaceId },
+    where: { id: In(unique), workspaceId, ownerMemberId: IsNull() },
   });
   return tags.map(tag => tag.id);
 }
