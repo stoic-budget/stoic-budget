@@ -9,7 +9,7 @@ import { Reflector } from '@nestjs/core';
 import type { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
 import type { AuthenticatedRequest } from '../../../common/interfaces/authenticated-request.interface';
-import { withoutPrivateTagNames } from '../../../common/utils/tag-privacy.util';
+import { isPrivateTagAnswer, withoutPrivateTagNames } from '../../../common/utils/tag-privacy.util';
 import {
   ActorType,
   AuditAction,
@@ -73,7 +73,8 @@ export class AuditInterceptor implements NestInterceptor<unknown, unknown> {
               ? response.data
               : undefined;
 
-          if (!action) {
+          // A private tag's own create or edit is its author's business alone.
+          if (!action || isPrivateTagAnswer(response)) {
             return;
           }
           const entityId =

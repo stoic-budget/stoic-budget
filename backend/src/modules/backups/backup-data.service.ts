@@ -9,6 +9,7 @@ import {
   collectTransactionAttachmentFiles,
   shareIdenticalAttachmentFiles,
 } from './backup-attachment-files';
+import { withoutPrivateTagLinks } from './backup-private-tags';
 
 export const EXCLUDED_TABLES = new Set([
   'api_keys',
@@ -145,6 +146,7 @@ export class BackupDataService {
       }
     }
     await this.collectRelatedCollections(collections);
+    withoutPrivateTagLinks(collections);
     shareIdenticalAttachmentFiles(collections, files);
     return { collections, files, missingFiles };
   }

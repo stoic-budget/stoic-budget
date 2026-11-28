@@ -47,24 +47,35 @@ export function visibleTagSql(alias: string, param = `:${PRIVACY_VIEWER_PARAM}`)
 
 const MAX_DEPTH = 4;
 
+const isPrivateTagView = (value: unknown): boolean =>
+  Boolean(value) &&
+  typeof value === 'object' &&
+  (value as Record<string, unknown>).isPrivate === true &&
+  'name' in (value as Record<string, unknown>);
+
+/** A private tag's own answer (its create or edit): the audit trail keeps no entry of it. */
+export function isPrivateTagAnswer(value: unknown): boolean {
+  return isPrivateTagView(value);
+}
+
 /**
- * An answer as the audit trail may keep it: a private tag in it (a view with
- * `isPrivate: true`) keeps its id and loses its name and the rest. The trail
- * is read by the workspace's admins, who must not learn what a member chose
- * to keep to themselves.
+ * An answer as the audit trail may keep it: private tags in it (views with
+ * `isPrivate: true`) are left out, id and all. The trail is read by the
+ * workspace's admins, who must not learn what a member keeps to themselves,
+ * nor which rows carry it.
  */
 export function withoutPrivateTagNames(value: unknown, depth = 0): unknown {
   if (depth > MAX_DEPTH || value === null || typeof value !== 'object') {
     return value;
   }
   if (Array.isArray(value)) {
-    return value.map(item => withoutPrivateTagNames(item, depth + 1));
-  }
-  const record = value as Record<string, unknown>;
-  if (record.isPrivate === true && 'name' in record) {
-    return { id: record.id, isPrivate: true };
+    return value
+      .filter(item => !isPrivateTagView(item))
+      .map(item => withoutPrivateTagNames(item, depth + 1));
   }
   return Object.fromEntries(
-    Object.entries(record).map(([key, item]) => [key, withoutPrivateTagNames(item, depth + 1)]),
+    Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => !isPrivateTagView(item))
+      .map(([key, item]) => [key, withoutPrivateTagNames(item, depth + 1)]),
   );
 }

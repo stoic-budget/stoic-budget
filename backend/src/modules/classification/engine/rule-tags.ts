@@ -77,9 +77,12 @@ export async function rowTagIds(
     return byRow;
   }
   const pairs: Array<{ transaction_id: string; tag_id: string }> = await manager.query(
+    // A rule is the workspace's: it reads shared tags only, or a "has a tag"
+    // condition would tell any member which rows carry someone's private one.
     `SELECT tt.transaction_id, tt.tag_id
        FROM transaction_tags tt
        JOIN transactions tx ON tx.id = tt.transaction_id
+       JOIN tags tg ON tg.id = tt.tag_id AND tg.owner_member_id IS NULL
       WHERE tx.workspace_id = $1
         AND tt.transaction_id = ANY($2::uuid[])`,
     [workspaceId, [...transactionIds]],

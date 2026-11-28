@@ -1,5 +1,5 @@
-import { BadRequestException } from '@nestjs/common';
-import { type EntityManager, In, IsNull, Not, type Repository } from 'typeorm';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { type EntityManager, In, IsNull, type Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { assertOwnerMemberInWorkspace } from '../../../common/utils/transaction-owner.util';
 import {
@@ -170,38 +170,35 @@ export async function assertRuleRefs(
   await Promise.all([
     assertWorkspaceOwned(manager, Wallet, asked('wallet'), workspaceId),
     assertWorkspaceOwned(manager, Category, asked('category'), workspaceId),
-    assertWorkspaceOwned(
-      manager,
-      Tag,
-      [...asked('tags'), ...(rule.result?.tagIds ?? [])],
-      workspaceId,
-    ),
+    assertSharedTags(manager, [...asked('tags'), ...(rule.result?.tagIds ?? [])], workspaceId),
     assertWorkspaceOwned(manager, Payee, [...asked('payee'), rule.result?.payeeId], workspaceId),
     assertWorkspaceRefs(manager, workspaceId, rule.result ?? {}),
     assertOwnerMemberInWorkspace(members, workspaceId, rule.result?.ownerMemberId),
     // The one member told about new matches; `null` is every member.
     assertOwnerMemberInWorkspace(members, workspaceId, rule.result?.notify?.memberId),
-    assertNoPrivateTags(manager, [...asked('tags'), ...(rule.result?.tagIds ?? [])]),
   ]);
 }
 
 /**
- * A rule is the workspace's: it shows its tags to whoever opens Rules, and
- * every member's rows pass through it. A private tag stays out of it.
+ * The rule's tags are the workspace's shared ones. A rule is the workspace's:
+ * it shows its tags to whoever opens Rules, and every member's rows pass
+ * through it. A private tag, the caller's own or another member's, reads as
+ * missing like another workspace's, so an id confirms nothing.
  */
-async function assertNoPrivateTags(
+async function assertSharedTags(
   manager: EntityManager,
   tagIds: ReadonlyArray<string | null | undefined>,
+  workspaceId: string,
 ): Promise<void> {
   const ids = [...new Set(tagIds.filter((id): id is string => Boolean(id)))];
   if (ids.length === 0) {
     return;
   }
-  const privateCount = await manager
+  const shared = await manager
     .getRepository(Tag)
-    .countBy({ id: In(ids), ownerMemberId: Not(IsNull()) });
-  if (privateCount > 0) {
-    throw new BadRequestException(appError('TAG_PRIVATE_NOT_SHARED_HERE'));
+    .countBy({ id: In(ids), workspaceId, ownerMemberId: IsNull() });
+  if (shared !== ids.length) {
+    throw new NotFoundException(appError('WORKSPACE_REF_NOT_FOUND'));
   }
 }
 

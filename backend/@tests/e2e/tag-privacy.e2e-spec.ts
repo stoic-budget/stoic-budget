@@ -195,24 +195,71 @@ describe('Private tags (e2e)', () => {
         conditions: [{ field: 'counterparty_name', operator: 'contains', value: 'example kiosk' }],
         result: { tagIds: [ids.habit] },
       })
-      .expect(400);
-    expect(rule.body.error?.code ?? rule.body.code).toBe('TAG_PRIVATE_NOT_SHARED_HERE');
+      .expect(404);
+    // Read as missing, as another member's would be: an id confirms nothing.
+    expect(rule.body.error?.code ?? rule.body.code).toBe('WORKSPACE_REF_NOT_FOUND');
   });
 
-  it('keeps the private tag’s name out of the audit trail', async () => {
+  it('does not let a rule preview tell which rows carry a private tag', async () => {
+    ids.onlyHabit = await book(5, 'Example Stall');
+    await as(author, request(server()).put(`/transactions/${ids.onlyHabit}/tags`))
+      .send({ tagIds: [ids.habit] })
+      .expect(200);
+    const preview = await as(partner, request(server()).post('/categorization-rules/test'))
+      .send({ conditions: [{ field: 'tags', operator: 'is_not_empty', value: '' }] })
+      .expect(200);
+    const matched = preview.body.matches.map((row: { id: string }) => row.id);
+    expect(matched).not.toContain(ids.onlyHabit);
+  });
+
+  it('keeps a private tag out of the bulk audit entry, so nobody can see it there or undo it', async () => {
+    ids.bulkRow = await book(6, 'Example Corner');
+    await as(author, request(server()).post('/transactions/bulk-annotate'))
+      .send({ ids: [ids.bulkRow], addTagIds: [ids.habit, ids.shared] })
+      .expect(200);
+    const history = (
+      await as(partner, request(server()).get(`/transactions/${ids.bulkRow}/history`)).expect(200)
+    ).body;
+    // The shared tag shows in the history, the private one nowhere.
+    expect(JSON.stringify(history)).toContain(SHARED);
+    expect(JSON.stringify(history)).not.toContain(ids.habit);
+    expect(JSON.stringify(history)).not.toContain(HABIT);
+    // Undoing the change takes the shared tag off and leaves the private one.
+    const entry = history.entries.find((item: { changes: Array<{ field: string }> }) =>
+      item.changes.some(change => change.field === 'tags'),
+    );
+    await as(
+      partner,
+      request(server()).post(`/transactions/${ids.bulkRow}/history/${entry.id}/undo`),
+    ).expect(201);
+    const left = (
+      await as(author, request(server()).get(`/transactions/${ids.bulkRow}/tags`)).expect(200)
+    ).body;
+    expect(left.map((tag: { id: string }) => tag.id)).toEqual([ids.habit]);
+    // Put the shared tag back for the backup check below.
+    await as(author, request(server()).put(`/transactions/${ids.bulkRow}/tags`))
+      .send({ tagIds: [ids.habit, ids.shared] })
+      .expect(200);
+  });
+
+  it('keeps the private tag, its name and its id, out of the audit trail', async () => {
     const rows: Array<{ diff: unknown }> = await dataSource.query(
       'SELECT diff FROM audit_events WHERE workspace_id = $1',
       [author.workspaceId],
     );
     expect(JSON.stringify(rows)).not.toContain(HABIT);
+    expect(JSON.stringify(rows)).not.toContain(ids.habit);
     expect(JSON.stringify(rows)).toContain(SHARED);
   });
 
-  it('leaves private tags out of a backup, and their links have nothing to point at', async () => {
+  it('leaves private tags and their links out of a backup', async () => {
     const { collections } = await backups.collect(author.workspaceId);
     const tagIds = (collections.tags as Array<{ id: string }>).map(tag => tag.id);
     expect(tagIds).toContain(ids.shared);
     expect(tagIds).not.toContain(ids.habit);
+    const links = collections.transaction_tags as Array<{ tag_id: string }>;
+    expect(links.some(link => link.tag_id === ids.shared)).toBe(true);
+    expect(links.some(link => link.tag_id === ids.habit)).toBe(false);
   });
 
   it('takes a member’s private tags with them when they leave the workspace', async () => {

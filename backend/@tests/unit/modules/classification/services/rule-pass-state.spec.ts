@@ -475,14 +475,12 @@ describe('saving a rule that names ids in its conditions', () => {
     ).rejects.toThrow();
   });
 
-  it('looks each kind up as what it is', async () => {
+  it('looks each kind up as what it is, tags as the workspace’s shared ones', async () => {
     const asked: unknown[] = [];
     const manager = {
       getRepository: (entity: unknown) => ({
         countBy: async (where: { id: { value: string[] }; ownerMemberId?: unknown }) => {
-          // The private-tag check: none of these tags is private.
-          if ('ownerMemberId' in where) return 0;
-          asked.push([entity, where.id.value]);
+          asked.push([entity, where.id.value, 'ownerMemberId' in where]);
           return where.id.value.length;
         },
       }),
@@ -495,15 +493,16 @@ describe('saving a rule that names ids in its conditions', () => {
       result: {},
     });
 
-    expect(asked).toContainEqual([Tag, [TAG_WORK]]);
+    expect(asked).toContainEqual([Tag, [TAG_WORK], true]);
     expect(asked.some(entry => (entry as unknown[])[0] === Payee)).toBe(false);
   });
 
-  it('refuses a private tag, in a condition or in what the rule adds', async () => {
+  it('reads a private tag, in a condition or in what the rule adds, as missing', async () => {
     const manager = {
       getRepository: () => ({
-        countBy: async (where: { id: { value: string[] }; ownerMemberId?: unknown }) =>
-          'ownerMemberId' in where ? 1 : where.id.value.length,
+        // The tag is in the workspace but private: no shared tag has that id.
+        countBy: async (where: { ownerMemberId?: unknown; id: { value: string[] } }) =>
+          'ownerMemberId' in where ? 0 : where.id.value.length,
       }),
     };
     await expect(
@@ -511,7 +510,7 @@ describe('saving a rule that names ids in its conditions', () => {
         conditions: [],
         result: { tagIds: [TAG_WORK] },
       }),
-    ).rejects.toMatchObject({ response: { code: 'TAG_PRIVATE_NOT_SHARED_HERE' } });
+    ).rejects.toMatchObject({ response: { code: 'WORKSPACE_REF_NOT_FOUND' } });
   });
 });
 

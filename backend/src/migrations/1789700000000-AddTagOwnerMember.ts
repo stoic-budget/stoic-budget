@@ -17,10 +17,14 @@ export class AddTagOwnerMember1789700000000 implements MigrationInterface {
       ALTER TABLE tags
       ADD COLUMN IF NOT EXISTS owner_member_id uuid NULL
     `);
+    // Safe to run again: Postgres has no ADD CONSTRAINT IF NOT EXISTS.
     await queryRunner.query(`
-      ALTER TABLE tags
-      ADD CONSTRAINT "FK_tags_owner_member"
-      FOREIGN KEY (owner_member_id) REFERENCES workspace_members(id) ON DELETE CASCADE
+      DO $$ BEGIN
+        ALTER TABLE tags
+        ADD CONSTRAINT "FK_tags_owner_member"
+        FOREIGN KEY (owner_member_id) REFERENCES workspace_members(id) ON DELETE CASCADE;
+      EXCEPTION WHEN duplicate_object THEN NULL;
+      END $$
     `);
     await queryRunner.query(`
       CREATE INDEX IF NOT EXISTS "IDX_tags_owner_member"
