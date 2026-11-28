@@ -5,7 +5,8 @@ import { type IconNode, lineIcon, Tag } from '../category-line-icons';
 import { useIconNode } from './icon-catalog';
 import { BUNDLED_ICONS } from './icon-value';
 
-const Blank = lineIcon([], 'BlankIcon');
+// A technical name (it is the component's displayName), not text anyone reads.
+const Blank = lineIcon([], 'blank');
 const drawnByName = new Map<string, LucideIcon>();
 const lazyByName = new Map<string, LucideIcon>();
 
