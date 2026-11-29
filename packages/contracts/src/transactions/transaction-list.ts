@@ -85,7 +85,7 @@ export const TransactionListItem = Schema.Struct({
    */
   isPending: Schema.Boolean,
   transferPairId: Schema.NullOr(Schema.String),
-  transferPairSource: Schema.NullOr(Schema.Literals(['auto', 'manual', 'rejected'])),
+  transferPairSource: Schema.NullOr(Schema.Literals(['auto', 'manual', 'rejected', 'mirror'])),
   transferPairKind: Schema.NullOr(
     Schema.Literals(['transfer', 'reimbursement', 'investment', 'adjustment']),
   ),

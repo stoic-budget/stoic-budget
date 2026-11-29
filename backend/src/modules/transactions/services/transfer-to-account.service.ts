@@ -1,8 +1,18 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { IsNull, type Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
-import { Transaction, TransactionType } from '../../../entities/transaction.entity';
+import {
+  Transaction,
+  TransactionType,
+  TransferPairSource,
+} from '../../../entities/transaction.entity';
 import { TransferPairRejection } from '../../../entities/transfer-pair-rejection.entity';
 import { Wallet } from '../../../entities/wallet.entity';
 import { rejectedPairKeys } from './transfer-pair-rejections';
@@ -26,38 +36,110 @@ export class TransferToAccountService {
    * The other leg already in that account (same amount and currency, opposite
    * direction, within a week) is linked, unless the user unlinked those two
    * before; when there is none, as for cash out of an ATM into the Cash
-   * account, it is booked there, confirmed, and linked.
+   * account, it is booked there as a mirror (confirmed only if the row is),
+   * and linked.
+   *
+   * One database transaction with the row locked: a second request for the
+   * same row (two tabs, two members) waits, then finds it paired and is
+   * refused, so it cannot book a second mirror.
    */
   async transferToAccount(
     workspaceId: string,
     transactionId: string,
     walletId: string,
   ): Promise<{ transferPairId: string; createdId: string | null }> {
-    const row = await this.pairing.findOwned(workspaceId, transactionId);
-    // Before anything is booked: a mirror row for a leg `link` then refuses
-    // (a pending row, say) would be left behind on its own.
-    assertFreeLeg(row);
-    const wallet = await this.transactionRepository.manager
-      .getRepository(Wallet)
-      .findOne({ where: { id: walletId, workspaceId } });
-    if (!wallet) {
-      throw new NotFoundException(appError('WALLET_NOT_FOUND'));
-    }
-    if (row.walletId === wallet.id) {
-      throw new BadRequestException(appError('TRANSFER_SAME_ACCOUNT'));
-    }
+    return this.transactionRepository.manager.transaction(async manager => {
+      const repo = manager.getRepository(Transaction);
+      const row = await repo.findOne({
+        where: { id: transactionId, workspaceId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!row) {
+        throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
+      }
+      assertFreeLeg(row);
+      const wallet = await manager
+        .getRepository(Wallet)
+        .findOne({ where: { id: walletId, workspaceId } });
+      if (!wallet) {
+        throw new NotFoundException(appError('WALLET_NOT_FOUND'));
+      }
+      if (row.walletId === wallet.id) {
+        throw new BadRequestException(appError('TRANSFER_SAME_ACCOUNT'));
+      }
 
-    const opposite =
-      row.transactionType === TransactionType.EXPENSE
-        ? TransactionType.INCOME
-        : TransactionType.EXPENSE;
+      const opposite =
+        row.transactionType === TransactionType.EXPENSE
+          ? TransactionType.INCOME
+          : TransactionType.EXPENSE;
+      const existing = await this.counterpartIn(workspaceId, row, wallet.id, opposite);
+      const transferPairId = randomUUID();
+      let createdId: string | null = null;
+      if (existing) {
+        // Not paired or split meanwhile: the counterpart is not locked.
+        const linked = await repo.update(
+          { id: existing.id, workspaceId, transferPairId: IsNull(), splitGroupId: IsNull() },
+          { transferPairId, transferPairSource: TransferPairSource.MANUAL },
+        );
+        if (linked.affected !== 1) {
+          throw new ConflictException(appError('TRANSACTION_PAIRED_MEANWHILE'));
+        }
+      } else {
+        createdId = await this.bookMirror(repo, row, wallet, opposite, transferPairId);
+      }
+      await repo.update(
+        { id: row.id, workspaceId },
+        { transferPairId, transferPairSource: TransferPairSource.MANUAL },
+      );
+      return { transferPairId, createdId };
+    });
+  }
+
+  /** Books the other leg in the account, already in the pair; answers its id. */
+  private async bookMirror(
+    repo: Repository<Transaction>,
+    row: Transaction,
+    wallet: Wallet,
+    opposite: TransactionType,
+    transferPairId: string,
+  ): Promise<string> {
+    const amount = absAmount(row);
+    const mirror = await repo.save(
+      repo.create({
+        workspaceId: row.workspaceId,
+        walletId: wallet.id,
+        ownerMemberId: wallet.ownerMemberId,
+        transactionDate: row.transactionDate,
+        transactionType: opposite,
+        amount,
+        debit: opposite === TransactionType.EXPENSE ? amount : null,
+        credit: opposite === TransactionType.INCOME ? amount : null,
+        currency: row.currency,
+        counterpartyName: row.counterpartyName,
+        paymentPurpose: row.paymentPurpose,
+        // Counted when the row is: a row still in Review moves nothing yet.
+        isVerified: row.isVerified,
+        transferPairId,
+        transferPairSource: TransferPairSource.MIRROR,
+      }),
+    );
+    return mirror.id;
+  }
+
+  /** The closest unpaired opposite row in the account, within a week, not refused before. */
+  private async counterpartIn(
+    workspaceId: string,
+    row: Transaction,
+    walletId: string,
+    opposite: TransactionType,
+  ): Promise<Transaction | undefined> {
     const at = new Date(row.transactionDate).getTime();
     const amount = absAmount(row);
     const rejected = await rejectedPairKeys(this.rejections, workspaceId);
-    const existing = (
+    return (
       await this.pairing
         .unpairedQuery(workspaceId)
-        .andWhere('t.walletId = :walletId', { walletId: wallet.id })
+        .andWhere('t.walletId = :walletId', { walletId })
         .andWhere('t.transactionType = :opposite', { opposite })
         .andWhere('UPPER(t.currency) = UPPER(:currency)', { currency: row.currency })
         .andWhere('t.transactionDate BETWEEN :since AND :until', {
@@ -76,32 +158,5 @@ export class TransferToAccountService {
           daysBetween(a.transactionDate, row.transactionDate) -
           daysBetween(b.transactionDate, row.transactionDate),
       )[0];
-    if (existing) {
-      return {
-        transferPairId: await this.pairing.link(workspaceId, row.id, existing.id),
-        createdId: null,
-      };
-    }
-
-    const mirror = await this.transactionRepository.save(
-      this.transactionRepository.create({
-        workspaceId,
-        walletId: wallet.id,
-        ownerMemberId: wallet.ownerMemberId,
-        transactionDate: row.transactionDate,
-        transactionType: opposite,
-        amount,
-        debit: opposite === TransactionType.EXPENSE ? amount : null,
-        credit: opposite === TransactionType.INCOME ? amount : null,
-        currency: row.currency,
-        counterpartyName: row.counterpartyName,
-        paymentPurpose: row.paymentPurpose,
-        isVerified: true,
-      }),
-    );
-    return {
-      transferPairId: await this.pairing.link(workspaceId, row.id, mirror.id),
-      createdId: mirror.id,
-    };
   }
 }

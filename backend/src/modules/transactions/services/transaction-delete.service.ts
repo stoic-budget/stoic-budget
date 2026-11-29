@@ -28,6 +28,7 @@ import {
   linksOf,
   lockDeleteClosure,
 } from '../helpers/transaction-delete-links';
+import { mirrorLegsOf } from '../helpers/transfer-mirrors';
 
 type RemovedRow = { row: Transaction; links: DeletedRowLinks };
 
@@ -39,6 +40,7 @@ type RemovedRow = { row: Transaction; links: DeletedRowLinks };
  * What hangs on a deleted row is kept true here, not left to the foreign keys:
  * - the other leg of a transfer or full reimbursement is released, or it stays
  *   out of every income and spending figure with no partner to explain it;
+ *   a mirror leg booked by "transfer to account" is deleted with the row;
  * - a row flagged as a duplicate of a deleted one is unflagged, or the charge
  *   disappears from the books with its master (and Review cannot settle a
  *   duplicate whose master is gone);
@@ -82,9 +84,10 @@ export class TransactionDeleteService {
       'canEditStatements',
       'STATEMENTS_EDIT_FORBIDDEN',
     );
-    const unique = await withLoanPaymentLegs(this.transactionRepository.manager, workspaceId, [
-      ...new Set(ids),
-    ]);
+    const manager = this.transactionRepository.manager;
+    const withLegs = await withLoanPaymentLegs(manager, workspaceId, [...new Set(ids)]);
+    // A mirror leg goes with its row, with an audit entry of its own to undo it.
+    const unique = [...withLegs, ...(await mirrorLegsOf(manager, workspaceId, withLegs))];
 
     const removed = await this.transactionRepository.manager.transaction(manager =>
       this.deleteRows(manager, unique, workspaceId),
