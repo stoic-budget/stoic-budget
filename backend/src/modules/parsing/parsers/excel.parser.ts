@@ -71,10 +71,11 @@ export class ExcelParser extends BaseTabularParser {
     const headers = (data[headerIndex] || []).map(h => String(h).toLowerCase().trim());
     const rows = data.slice(headerIndex + 1);
     // A side column is read as nothing else, as for CSV (#1133).
-    const side = sideColumn(headers, rows);
+    const guessedMapping = headerRow?.mapping ?? this.mapColumns(headers);
+    const side = sideColumn(headers, rows, guessedMapping);
     const columnMapping =
       side === undefined
-        ? (headerRow?.mapping ?? this.mapColumns(headers))
+        ? guessedMapping
         : {
             ...this.mapColumns(headers.map((header, index) => (index === side ? '' : header))),
             direction: side,

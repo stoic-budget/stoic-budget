@@ -1,5 +1,5 @@
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
-import { amountSide } from './tabular-amount.helper';
+import { amountSide, tabularAmount } from './tabular-amount.helper';
 
 type ColumnMapping = Record<string, number>;
 
@@ -31,20 +31,47 @@ export function mostCommonCurrency(
   return best;
 }
 
-/** "Type", "Transaction Type", "Dr/Cr", "Debit/Credit", "Direction": a header a side column goes by. */
-const SIDE_HEADER =
-  /^(?:(?:transaction\s+)?type|direction|(?:dr|cr|debit|credit|d|c)\s*\/\s*(?:dr|cr|debit|credit|d|c))$/;
+/** Headers a side column goes by: Type, Dr/Cr, Debit/Credit (Indicator), Direction, Тип, Tipo, Soll/Haben. */
+const SIDE_HEADER = new RegExp(
+  [
+    '(?:transaction\\s+)?type',
+    'тип',
+    'tipo',
+    'direction',
+    '(?:dr|cr|debit|credit|d|c)\\s*\\/\\s*(?:dr|cr|debit|credit|d|c)(?:\\s+indicator)?',
+    'soll\\s*\\/\\s*haben',
+  ]
+    .map(header => `^${header}$`)
+    .join('|'),
+);
+
+/**
+ * A row the side column is judged by: one that reads as a transaction, with a
+ * date cell that holds a figure and an amount. A total, a "Generated on" footer
+ * or a note says nothing about the column.
+ */
+const isTransactionRow = (row: unknown[], mapping: ColumnMapping): boolean =>
+  mapping.date !== undefined &&
+  mapping.amount !== undefined &&
+  /\d/.test(String(row[mapping.date] ?? '')) &&
+  !!tabularAmount(row[mapping.amount]);
 
 /**
  * The column that gives an unsigned amount its side (#1133): its header is one
- * a side column goes by and every value it holds is a side ("debit", "DR").
- * A "Type" column of POS, ATM and Transfer is none, nor is an empty one.
+ * a side column goes by and on every transaction row it says a side ("debit",
+ * "DR", "S"). A "Type" column of POS, ATM and Transfer is none, nor is an empty one.
  */
-export function sideColumn(headers: string[], rows: unknown[][]): number | undefined {
-  const index = headers.findIndex((header, column) => {
-    if (!SIDE_HEADER.test(header)) return false;
-    const values = rows.map(row => String(row[column] ?? '').trim()).filter(Boolean);
-    return values.length > 0 && values.every(value => amountSide(value) !== null);
-  });
+export function sideColumn(
+  headers: string[],
+  rows: unknown[][],
+  mapping: ColumnMapping,
+): number | undefined {
+  const transactions = rows.filter(row => isTransactionRow(row, mapping));
+  const index = headers.findIndex(
+    (header, column) =>
+      SIDE_HEADER.test(header) &&
+      transactions.length > 0 &&
+      transactions.every(row => amountSide(row[column]) !== null),
+  );
   return index === -1 ? undefined : index;
 }

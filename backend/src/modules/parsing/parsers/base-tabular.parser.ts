@@ -104,12 +104,7 @@ export abstract class BaseTabularParser extends BaseParser {
       const lowerHeader = header.toLowerCase();
       // "Deposit No.", "Cheque number", "Payment date" are not money columns
       const looksLikeIdOrDate = /\b(no\.?|number|id|ref|date)\b|#|дата|номер/.test(lowerHeader);
-      if (
-        lowerHeader.includes('дата') ||
-        lowerHeader.includes('date') ||
-        lowerHeader.includes('fecha') ||
-        lowerHeader.includes('data')
-      ) {
+      if (/дата|date|fecha|data|datum/.test(lowerHeader)) {
         mapping.date ??= index;
       }
       if (
@@ -185,7 +180,8 @@ export abstract class BaseTabularParser extends BaseParser {
         (!looksLikeIdOrDate &&
           (lowerHeader.includes('сумма') ||
             lowerHeader.includes('amount') ||
-            lowerHeader.includes('importe')))
+            lowerHeader.includes('importe') ||
+            lowerHeader.includes('betrag')))
       ) {
         mapping.amount ??= index;
       }
@@ -279,15 +275,14 @@ export abstract class BaseTabularParser extends BaseParser {
       // to the caller-provided hint (e.g. a "Withdrawals" section caption).
       if (debit === undefined && credit === undefined && amountIndex !== undefined) {
         const amount = tabularAmount(getValue(amountIndex));
-        // A column of its own can say the side ("Af"/"Bij"); a sign still wins.
+        // A column of its own says the side ("Af"/"Bij", "debit"), over a sign:
+        // "-500.00, credit" is a card payment in, not spending (#1133).
         const side = directionIndex !== undefined ? amountSide(getValue(directionIndex)) : null;
         if (amount !== null && amount !== 0) {
-          if (amount < 0) {
+          if ((side ?? (amount < 0 ? 'debit' : unsignedAmountDirection)) === 'debit') {
             debit = Math.abs(amount);
-          } else if ((side ?? unsignedAmountDirection) === 'debit') {
-            debit = amount;
           } else {
-            credit = amount;
+            credit = Math.abs(amount);
           }
         }
       }

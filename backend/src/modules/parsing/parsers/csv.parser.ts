@@ -142,10 +142,11 @@ export class CsvParser extends BaseTabularParser {
     const headers = normalize(rows[headerIndex] ?? []);
     // A side column is read as nothing else: "Debit/Credit" is no money column,
     // "Transaction Type" no purpose.
-    const side = sideColumn(headers, rows.slice(headerIndex + 1));
+    const guessedMapping = guessed?.mapping ?? this.mapColumns(headers);
+    const side = sideColumn(headers, rows.slice(headerIndex + 1), guessedMapping);
     const mapping =
       side === undefined
-        ? (guessed?.mapping ?? this.mapColumns(headers))
+        ? guessedMapping
         : {
             ...this.mapColumns(headers.map((header, index) => (index === side ? '' : header))),
             direction: side,

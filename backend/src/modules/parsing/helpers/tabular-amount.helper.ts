@@ -39,8 +39,31 @@ export function sideFigure(value: unknown): number | undefined {
   return amount ? Math.abs(amount) : undefined;
 }
 
-const DEBIT_WORDS = new Set(['af', 'debit', 'dr', 'd', 'out', 'withdrawal']);
-const CREDIT_WORDS = new Set(['bij', 'credit', 'cr', 'c', 'in', 'deposit']);
+// German Soll/Haben (S/H), Russian Дебет/Кредит, Spanish Cargo/Abono beside the English words.
+const DEBIT_WORDS = new Set([
+  'af',
+  'debit',
+  'dr',
+  'd',
+  'out',
+  'withdrawal',
+  's',
+  'soll',
+  'дебет',
+  'cargo',
+]);
+const CREDIT_WORDS = new Set([
+  'bij',
+  'credit',
+  'cr',
+  'c',
+  'in',
+  'deposit',
+  'h',
+  'haben',
+  'кредит',
+  'abono',
+]);
 
 /**
  * The side a separate column gives an unsigned amount: ING's "Af"/"Bij",
