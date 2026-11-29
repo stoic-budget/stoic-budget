@@ -43,7 +43,7 @@ interface DropInfo {
   samples?: Array<{ reason: string }>;
 }
 
-const lostOf = (samples: Array<{ reason: string }>) =>
+export const lostOf = (samples: Array<{ reason: string }>) =>
   samples.filter(sample => !sample.reason.includes('no debit/credit')).length;
 
 /** More than this share of parsed rows rejected is a failed parse, not a few bad rows. */
