@@ -1,9 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEInvoiceXml } from '@/modules/e-invoices/einvoice-reader';
+import { vatBreakdownOf } from '@/modules/e-invoices/einvoice-totals';
 import {
   missingForXRechnung,
-  vatBreakdownOf,
   writeXRechnung,
   XRECHNUNG_SPECIFICATION,
   type XRechnungInput,
@@ -160,6 +160,29 @@ describe('writeXRechnung', () => {
       ['S', 19, 45340, 8615],
       ['S', 7, 5980, 419],
     ]);
+  });
+
+  it('owes the quoted tax-inclusive total where no net reaches it, the cent as rounding (BR-CO-16)', () => {
+    // 9.99 including 19 %: the stored net is 8.39, but 8.39 + round(1.5941) = 9.98.
+    const quoted = 9.99;
+    const input = base({
+      payable: quoted,
+      lines: [{ name: 'Wireless Buds', quantity: 1, unitCode: 'C62', net: 8.39, category: 'S', rate: 19, exemptionReason: null }],
+    });
+    const xml = writeXRechnung(input);
+
+    expect(xml).toContain('<ram:TaxTotalAmount currencyID="EUR">1.59</ram:TaxTotalAmount>');
+    expect(xml).toContain(
+      '<ram:RoundingAmount>0.01</ram:RoundingAmount>\n<ram:GrandTotalAmount>9.98</ram:GrandTotalAmount>',
+    );
+    expect(parseEInvoiceXml(xml)).toMatchObject({ grossTotal: 9.98, payable: quoted });
+  });
+
+  it('writes no rounding amount when the breakdown reaches the stored total', () => {
+    const xml = writeXRechnung(base({ payable: 1130.5 }));
+
+    expect(xml).not.toContain('RoundingAmount');
+    expect(xml).toContain('<ram:DuePayableAmount>1130.50</ram:DuePayableAmount>');
   });
 
   it('escapes what XML would misread', () => {

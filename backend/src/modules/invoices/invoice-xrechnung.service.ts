@@ -10,7 +10,6 @@ import { CreditNoteApplication } from '../../entities/credit-note-application.en
 import { CreditNoteLineItem } from '../../entities/credit-note-line-item.entity';
 import { Invoice } from '../../entities/invoice.entity';
 import { InvoiceLineItem } from '../../entities/invoice-line-item.entity';
-import { TaxRateKind } from '../../entities/tax-jurisdiction-rate.entity';
 import { VatStatus, Workspace } from '../../entities/workspace.entity';
 import type { WorkspaceBusinessProfile } from '../../entities/workspace-business-profile.entity';
 import { BusinessProfileService } from '../business-profile/business-profile.service';
@@ -18,24 +17,14 @@ import { embeddedInvoiceXml } from '../e-invoices/einvoice-reader';
 import {
   missingForXRechnung,
   writeXRechnung,
-  type XRechnungCategory,
   type XRechnungInput,
 } from '../e-invoices/xrechnung-writer';
 import { embedXRechnung } from '../e-invoices/zugferd';
-import {
-  type LineTaxRate,
-  type PricableLine,
-  priceLines,
-  taxRatesByLineItems,
-} from './invoice-pricing';
+import { type PricableLine, priceLines, taxRatesByLineItems } from './invoice-pricing';
+import { categoryOf } from './invoice-vat-category';
 
 /** Missing fields, plus what the writer cannot know: a line of a VAT-registered business without a rate. */
 export type XRechnungGap = ReturnType<typeof missingForXRechnung>[number] | 'line_tax_rate';
-
-const SMALL_BUSINESS_REASON = 'Kein Ausweis von Umsatzsteuer, da Kleinunternehmer gemäß § 19 UStG';
-const NOT_REGISTERED_REASON = 'Nicht umsatzsteuerpflichtig';
-const REVERSE_CHARGE_REASON = 'Steuerschuldnerschaft des Leistungsempfängers';
-const INTRA_EU_REASON = 'Steuerfreie innergemeinschaftliche Lieferung';
 
 const looksLikeIban = (value: string | null) =>
   !!value && /^[A-Z]{2}\d{2}[A-Z0-9 ]{10,40}$/i.test(value.trim());
@@ -183,6 +172,7 @@ export class InvoiceXRechnungService {
       note: invoice.notes,
       seller: sellerOf(profile),
       buyer: buyerOf(client),
+      payable: Number(invoice.total),
       lines,
     };
     return outcome(input, untaxed, profile);
@@ -251,6 +241,7 @@ export class InvoiceXRechnungService {
       note: note.reason,
       seller: sellerOf(profile),
       buyer: buyerOf(client),
+      payable: Number(note.total),
       lines,
     };
     return outcome(input, untaxed, profile);
@@ -371,37 +362,5 @@ function sellerOf(profile: WorkspaceBusinessProfile): XRechnungInput['seller'] {
     // SEPA credit transfer needs an IBAN; a local account number is no use here.
     iban: looksLikeIban(profile.bankAccount) ? profile.bankAccount : null,
     bic: profile.bankCode,
-  };
-}
-
-/**
- * The UNCL 5305 category of a line: a reverse-charged rate is a § 13b
- * service (AE) or, for a client supplied with goods, an intra-Community
- * supply (K); an exempt or zero rate says so; a line without a rate is the
- * small business's (§ 19) or an unregistered seller's.
- */
-function categoryOf(
-  rate: LineTaxRate | undefined,
-  client: Client | null,
-  vatStatus: VatStatus,
-): { category: XRechnungCategory; percent: number; reason: string | null } {
-  if (rate?.isReverseCharge) {
-    return client?.supplyType === 'goods'
-      ? { category: 'K', percent: 0, reason: INTRA_EU_REASON }
-      : { category: 'AE', percent: 0, reason: REVERSE_CHARGE_REASON };
-  }
-  if (rate?.kind === TaxRateKind.EXEMPT) {
-    return { category: 'E', percent: 0, reason: rate.name };
-  }
-  if (rate && (rate.kind === TaxRateKind.ZERO || rate.rate === 0)) {
-    return { category: 'Z', percent: 0, reason: null };
-  }
-  if (rate) {
-    return { category: 'S', percent: rate.rate, reason: null };
-  }
-  return {
-    category: 'E',
-    percent: 0,
-    reason: vatStatus === VatStatus.SMALL_BUSINESS ? SMALL_BUSINESS_REASON : NOT_REGISTERED_REASON,
   };
 }

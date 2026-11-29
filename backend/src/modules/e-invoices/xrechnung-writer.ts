@@ -12,6 +12,7 @@
  * a valid XRechnung gets the list of what is missing, never a broken file.
  */
 
+import { type Breakdown, documentTotals } from './einvoice-totals';
 import { parsePeppolId } from './peppol-id';
 
 /** UNCL 5305 categories a Seneca invoice line can be. */
@@ -54,6 +55,8 @@ export interface XRechnungInput {
     bic: string | null;
   };
   buyer: XRechnungParty;
+  /** BT-115, the stored total; the cent the VAT breakdown cannot reach goes in BT-114. */
+  payable?: number | null;
   lines: Array<{
     name: string;
     quantity: number;
@@ -204,35 +207,6 @@ function taxRegistrations(vatId: string | null, taxNumber: string | null): strin
   ].join('');
 }
 
-export interface Breakdown {
-  category: XRechnungCategory;
-  rate: number;
-  baseCents: number;
-  taxCents: number;
-  exemptionReason: string | null;
-}
-
-/** BG-23: one entry per category and rate, tax rounded once on the summed base (BR-CO-17). */
-export function vatBreakdownOf(lines: XRechnungInput['lines']): Breakdown[] {
-  const groups = new Map<string, Breakdown>();
-  for (const line of lines) {
-    const key = `${line.category}:${line.rate}`;
-    const group = groups.get(key) ?? {
-      category: line.category,
-      rate: line.rate,
-      baseCents: 0,
-      taxCents: 0,
-      exemptionReason: line.exemptionReason,
-    };
-    group.baseCents += cents(line.net);
-    groups.set(key, group);
-  }
-  for (const group of groups.values()) {
-    group.taxCents = group.category === 'S' ? Math.round((group.baseCents * group.rate) / 100) : 0;
-  }
-  return [...groups.values()];
-}
-
 function tradeTax(group: Breakdown): string {
   return [
     '<ram:ApplicableTradeTax>',
@@ -342,10 +316,8 @@ export function writeXRechnung(input: XRechnungInput): string {
     throw new Error(`XRechnung is missing: ${missing.join(', ')}`);
   }
   const { seller, buyer } = input;
-  const breakdown = vatBreakdownOf(input.lines);
-  const baseCents = breakdown.reduce((sum, group) => sum + group.baseCents, 0);
-  const taxCents = breakdown.reduce((sum, group) => sum + group.taxCents, 0);
-  const totalCents = baseCents + taxCents;
+  const { breakdown, baseCents, taxCents, totalCents, roundingCents, payableCents } =
+    documentTotals(input);
   const currency = input.currency.toUpperCase();
 
   return [
@@ -408,8 +380,9 @@ export function writeXRechnung(input: XRechnungInput): string {
     `<ram:LineTotalAmount>${money(baseCents)}</ram:LineTotalAmount>`,
     `<ram:TaxBasisTotalAmount>${money(baseCents)}</ram:TaxBasisTotalAmount>`,
     `<ram:TaxTotalAmount currencyID="${escapeXml(currency)}">${money(taxCents)}</ram:TaxTotalAmount>`,
+    roundingCents ? `<ram:RoundingAmount>${money(roundingCents)}</ram:RoundingAmount>` : '',
     `<ram:GrandTotalAmount>${money(totalCents)}</ram:GrandTotalAmount>`,
-    `<ram:DuePayableAmount>${money(totalCents)}</ram:DuePayableAmount>`,
+    `<ram:DuePayableAmount>${money(payableCents)}</ram:DuePayableAmount>`,
     '</ram:SpecifiedTradeSettlementHeaderMonetarySummation>',
     precedingInvoice(input),
     '</ram:ApplicableHeaderTradeSettlement>',
