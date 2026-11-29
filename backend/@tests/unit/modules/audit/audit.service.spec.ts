@@ -5,6 +5,7 @@ import {
   EntityType,
   Severity,
 } from '@/entities/audit-event.entity';
+import { runWithAuditActor } from '@/common/audit-actor.context';
 import { User } from '@/entities/user.entity';
 import { Workspace } from '@/entities/workspace.entity';
 import { AuditDescriptionService } from '@/modules/audit/description/audit-description.service';
@@ -104,6 +105,32 @@ describe('AuditService', () => {
     );
     expect(auditEventRepository.save).toHaveBeenCalledWith(
       expect.objectContaining({ entityId: 'c1', isUndoable: true }),
+    );
+  });
+
+  it('createEvent keeps a change made through an API key undoable, but not one marked final', async () => {
+    const key = { actorType: ActorType.INTEGRATION, actorLabel: 'Example key' };
+    const event = (entityId: string, isUndoable?: boolean) =>
+      service.createEvent({
+        actorType: ActorType.USER,
+        actorId: 'u1',
+        actorLabel: 'user@example.com',
+        entityType: EntityType.TRANSACTION,
+        entityId,
+        action: AuditAction.UPDATE,
+        isUndoable,
+      });
+    await runWithAuditActor(key, async () => {
+      await event('edited');
+      // A split audits itself as not undoable: the parts it inserted stay either way.
+      await event('split', false);
+    });
+
+    expect(auditEventRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ entityId: 'edited', isUndoable: true }),
+    );
+    expect(auditEventRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ entityId: 'split', isUndoable: false }),
     );
   });
 

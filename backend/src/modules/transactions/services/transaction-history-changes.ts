@@ -1,7 +1,13 @@
-import type { TransactionHistoryField, UpdateTransactionBody } from '../../../contracts';
-import type { AuditEvent } from '../../../entities/audit-event.entity';
+import type {
+  TransactionHistory,
+  TransactionHistoryField,
+  UpdateTransactionBody,
+} from '../../../contracts';
+import { AuditAction, type AuditEvent } from '../../../entities/audit-event.entity';
 import type { Transaction } from '../../../entities/transaction.entity';
-import { tagSetKey } from '../helpers/tag-set-restore';
+import { tagSetKey, touchesTags } from '../helpers/tag-set-restore';
+
+type Kind = TransactionHistory['entries'][number]['kind'];
 
 type Snapshot = Record<string, unknown>;
 
@@ -87,4 +93,69 @@ export function changesOf(event: AuditEvent): RawChange[] {
     }
   }
   return changes;
+}
+
+/** What an audit entry of the row was, as the history names it; null for one it does not show. */
+export function kindOf(event: AuditEvent): Kind | null {
+  const path = typeof event.meta?.path === 'string' ? event.meta.path : '';
+  switch (event.action) {
+    case AuditAction.CREATE:
+      return path.includes('/attachments') ? 'attachment' : 'created';
+    case AuditAction.APPLY_RULE:
+      return 'rule';
+    case AuditAction.UPDATE:
+      if (event.meta?.operation === 'split') return 'split';
+      if (event.meta?.operation === 'unsplit') return 'unsplit';
+      return 'changed';
+    case AuditAction.ROLLBACK:
+      return 'changed';
+    default:
+      return null;
+  }
+}
+
+/**
+ * The changes that can be put back: for each field only its latest change,
+ * and only while the row still holds what that change wrote. Undoing it is a
+ * change of its own, so the one before becomes reachable again through it.
+ */
+export function undoableEvents(
+  items: Array<{ event: AuditEvent; kind: Kind | null; changes: RawChange[] }>,
+  transaction: Transaction,
+  tags: string | null,
+): Set<string> {
+  const ids = new Set<string>();
+  const touched = new Set<TransactionHistoryField>();
+  // Newest first, as the audit log hands them over.
+  for (const { event, kind, changes } of items) {
+    // A hand edit of the tags (PUT /:id/tags) shows no change but makes older tag changes final.
+    if (changes.length === 0 && touchesTags(event)) {
+      touched.add('tags');
+    }
+    if (kind !== 'changed' || changes.length === 0) {
+      continue;
+    }
+    const latest = changes.every(change => !touched.has(change.field));
+    if (latest && canUndo(changes, transaction, tags)) {
+      ids.add(event.id);
+    }
+    for (const change of changes) {
+      touched.add(change.field);
+    }
+  }
+  return ids;
+}
+
+/** Every field has a way back and still holds what the change wrote. */
+function canUndo(changes: RawChange[], transaction: Transaction, tags: string | null): boolean {
+  return changes.every(change => {
+    if (change.field === 'tags') {
+      return tags === change.after;
+    }
+    const spec = FIELDS.find(item => item.field === change.field);
+    const back = spec?.undo !== undefined || (change.field === 'payee' && change.before !== null);
+    return (
+      back && spec !== undefined && normalize(change.field, transaction[spec.key]) === change.after
+    );
+  });
 }

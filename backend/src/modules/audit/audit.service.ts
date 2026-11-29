@@ -91,7 +91,8 @@ export class AuditService {
         actorType: actor.actorType,
         actorLabel: actor.actorLabel,
         meta: { ...(dto.meta ?? {}), ...(actor.meta ?? {}), onBehalfOfUserId: dto.actorId ?? null },
-        isUndoable: RollbackService.supports(dto.entityType) ? true : dto.isUndoable,
+        // A change its writer marked final (a split, a write-back) stays final.
+        isUndoable: dto.isUndoable ?? RollbackService.supports(dto.entityType),
       };
     }
     const actorLabel = await this.resolveActorLabel(dto);

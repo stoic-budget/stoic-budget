@@ -21,6 +21,7 @@ import {
   recordedLinks,
   restoreDeletedTransaction,
 } from '../../transactions/helpers/transaction-undo-delete';
+import { restoreEditedFields } from '../../transactions/helpers/transaction-undo-update';
 import type { RollbackResult } from '../interfaces/audit-event.interface';
 
 type SnapshotRecord = Record<string, unknown>;
@@ -96,6 +97,16 @@ export class RollbackService {
   async rollbackTransaction(event: AuditEvent): Promise<RollbackResult> {
     if (event.action === AuditAction.UPDATE && event.meta?.bulk === 'annotate') {
       return this.rollbackBulkAnnotate(event);
+    }
+    if (event.action === AuditAction.UPDATE) {
+      // Only what this edit changed, and only while nothing changed it since.
+      const restored =
+        event.workspaceId !== null &&
+        (await restoreEditedFields(this.transactionRepository.manager, event.workspaceId, event));
+      if (!restored) {
+        throw new ConflictException(appError('TRANSACTION_CHANGE_NOT_UNDOABLE'));
+      }
+      return { success: true, message: 'Update rolled back' };
     }
     if (event.action !== AuditAction.DELETE) {
       return this.applyRollback(event, this.transactionRepository);

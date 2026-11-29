@@ -17,19 +17,19 @@ import {
 import { Category } from '../../../entities/category.entity';
 import { Payee } from '../../../entities/payee.entity';
 import { Statement } from '../../../entities/statement.entity';
-import type { Transaction } from '../../../entities/transaction.entity';
 import { Wallet } from '../../../entities/wallet.entity';
 import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { AuditService } from '../../audit/audit.service';
 import { PayeesService } from '../../payees/payees.service';
-import { tagSetIds, touchesTags } from '../helpers/tag-set-restore';
+import { tagSetIds } from '../helpers/tag-set-restore';
 import { TransactionsService } from '../transactions.service';
 import {
   asSnapshot,
   changesOf,
   FIELDS,
-  normalize,
+  kindOf,
   type RawChange,
+  undoableEvents,
 } from './transaction-history-changes';
 import { TransactionTagHistoryService } from './transaction-tag-history.service';
 
@@ -77,12 +77,12 @@ export class TransactionHistoryService {
         )
       : [];
 
-    // Unfiltered for undoable(): a hand edit of the tags shows no change but still counts.
+    // Unfiltered for undoableEvents(): a hand edit of the tags shows no change but still counts.
     const all = this.itemsOf(events);
     const raw = all.filter(
       item => item.kind !== null && (item.kind !== 'changed' || item.changes.length > 0),
     );
-    const undoable = this.undoable(all, transaction, await this.tagHistory.tagKey(transactionId));
+    const undoable = undoableEvents(all, transaction, await this.tagHistory.tagKey(transactionId));
     const names = await this.namesFor(
       workspaceId,
       raw.flatMap(item => item.changes),
@@ -132,7 +132,7 @@ export class TransactionHistoryService {
     const raw = this.itemsOf(events);
     const target = raw.find(item => item.event.id === eventId);
     const tags = await this.tagHistory.tagKey(transactionId);
-    if (!(target && this.undoable(raw, transaction, tags).has(eventId))) {
+    if (!(target && undoableEvents(raw, transaction, tags).has(eventId))) {
       throw new ConflictException(appError('TRANSACTION_CHANGE_NOT_UNDOABLE'));
     }
     const { changes } = target;
@@ -170,25 +170,7 @@ export class TransactionHistoryService {
   }
 
   private itemsOf(events: AuditEvent[]) {
-    return events.map(event => ({ event, kind: this.kindOf(event), changes: changesOf(event) }));
-  }
-
-  private kindOf(event: AuditEvent): Entry['kind'] | null {
-    const path = typeof event.meta?.path === 'string' ? event.meta.path : '';
-    switch (event.action) {
-      case AuditAction.CREATE:
-        return path.includes('/attachments') ? 'attachment' : 'created';
-      case AuditAction.APPLY_RULE:
-        return 'rule';
-      case AuditAction.UPDATE:
-        if (event.meta?.operation === 'split') return 'split';
-        if (event.meta?.operation === 'unsplit') return 'unsplit';
-        return 'changed';
-      case AuditAction.ROLLBACK:
-        return 'changed';
-      default:
-        return null;
-    }
+    return events.map(event => ({ event, kind: kindOf(event), changes: changesOf(event) }));
   }
 
   private actorOf(event: AuditEvent, userId: string, users: Map<string, string>): Entry['actor'] {
@@ -203,54 +185,6 @@ export class TransactionHistoryService {
       return { kind: 'you', name: null };
     }
     return { kind: 'member', name: users.get(event.actorId) ?? event.actorLabel ?? null };
-  }
-
-  /**
-   * The changes that can be put back: for each field only its latest change,
-   * and only while the row still holds what that change wrote. Undoing it is a
-   * change of its own, so the one before becomes reachable again through it.
-   */
-  private undoable(
-    items: Array<{ event: AuditEvent; kind: Entry['kind'] | null; changes: RawChange[] }>,
-    transaction: Transaction,
-    tags: string | null,
-  ): Set<string> {
-    const ids = new Set<string>();
-    const touched = new Set<TransactionHistoryField>();
-    // Newest first, as the audit log hands them over.
-    for (const { event, kind, changes } of items) {
-      // A hand edit of the tags (PUT /:id/tags) shows no change but makes older tag changes final.
-      if (changes.length === 0 && touchesTags(event)) {
-        touched.add('tags');
-      }
-      if (kind !== 'changed' || changes.length === 0) {
-        continue;
-      }
-      const latest = changes.every(change => !touched.has(change.field));
-      if (latest && this.canUndo(changes, transaction, tags)) {
-        ids.add(event.id);
-      }
-      for (const change of changes) {
-        touched.add(change.field);
-      }
-    }
-    return ids;
-  }
-
-  /** Every field has a way back and still holds what the change wrote. */
-  private canUndo(changes: RawChange[], transaction: Transaction, tags: string | null): boolean {
-    return changes.every(change => {
-      if (change.field === 'tags') {
-        return tags === change.after;
-      }
-      const spec = FIELDS.find(item => item.field === change.field);
-      const back = spec?.undo !== undefined || (change.field === 'payee' && change.before !== null);
-      return (
-        back &&
-        spec !== undefined &&
-        normalize(change.field, transaction[spec.key]) === change.after
-      );
-    });
   }
 
   /** Names for the ids the changes hold, and for the members who made them; all in this workspace. */
