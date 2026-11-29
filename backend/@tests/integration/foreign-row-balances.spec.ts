@@ -128,7 +128,8 @@ describe('a foreign-currency row on an account (real Postgres)', () => {
         isVerified: true,
       }),
     );
-  });
+    // Running every migration can take longer than the default hook timeout on a busy Postgres.
+  }, 300_000);
 
   afterAll(async () => {
     await dataSource?.destroy();
@@ -136,7 +137,7 @@ describe('a foreign-currency row on an account (real Postgres)', () => {
     await admin.connect();
     await admin.query(`DROP DATABASE IF EXISTS ${SCRATCH_DB}`);
     await admin.end();
-  });
+  }, 300_000);
 
   it('the Accounts page rule converts the row at its own day', async () => {
     const ledgers = await walletLedgers(

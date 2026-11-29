@@ -604,6 +604,52 @@ describe('BudgetsService', () => {
       });
     });
 
+    it('reads the account with a row in another currency at its own day, as the Accounts page does', async () => {
+      categoryRepository.findOne.mockResolvedValueOnce({ id: 'groceries', parentId: null });
+      budgetRepository.find.mockResolvedValue([]);
+      categoryRepository.find.mockResolvedValue([]);
+      walletRepository.findOne.mockResolvedValue({
+        id: 'wallet-1',
+        name: 'Checking',
+        currency: 'USD',
+        initialBalance: 2000,
+      });
+      const ledger: Record<string, any> = {};
+      for (const method of ['select', 'addSelect', 'where', 'andWhere', 'groupBy', 'addGroupBy', 'orderBy']) {
+        ledger[method] = vi.fn(() => ledger);
+      }
+      ledger.getRawMany = vi.fn().mockResolvedValue([
+        { walletId: 'wallet-1', currency: 'JPY', date: '2026-05-02', net: '-10000', count: '1' },
+      ]);
+      transactionRepository.createQueryBuilder.mockReturnValueOnce(ledger);
+      const getRateOrNull = vi.fn(async (from: string, to: string, date: string) =>
+        from === 'JPY' && to === 'USD' && date === '2026-05-02' ? 0.0065 : null,
+      );
+      const service = new BudgetsService(
+        budgetRepository as any,
+        transactionRepository as any,
+        goalRepository as any,
+        notificationsService as any,
+        auditService as any,
+        workspaceCurrencyStub() as never,
+        categoryRepository as any,
+        walletRepository as any,
+        { getRateOrNull } as any,
+      );
+
+      const impact = await service.getImpact('workspace-1', {
+        categoryId: 'groceries',
+        amount: 100,
+        currency: 'USD',
+        walletId: 'wallet-1',
+      });
+
+      // 2,000 USD less 10,000 JPY at 0.0065, not less 10,000 USD.
+      expect(impact.account).toEqual(
+        expect.objectContaining({ balance: 1935, balanceAfter: 1835, overdraws: false }),
+      );
+    });
+
     it('touches no account when the expense names none', async () => {
       categoryRepository.findOne.mockResolvedValueOnce({ id: 'groceries', parentId: null });
       budgetRepository.find.mockResolvedValue([]);
