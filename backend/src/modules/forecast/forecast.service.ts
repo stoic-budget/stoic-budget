@@ -13,7 +13,6 @@ import { DashboardService } from '../dashboard/dashboard.service';
 import { hasActiveAccounts } from '../dashboard/opening-balance';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { GoalsService } from '../goals/goals.service';
-import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { TaxReserveService } from '../tax/tax-reserve.service';
 import {
   type AveragedParty,
@@ -61,7 +60,6 @@ export class ForecastService {
     private readonly workspaceRepository: Repository<Workspace>,
     private readonly dashboardService: DashboardService,
     private readonly goalsService: GoalsService,
-    private readonly subscriptionsService: SubscriptionsService,
     private readonly exchangeRatesService: ExchangeRatesService,
     @Optional()
     private readonly taxReserveService?: TaxReserveService,
@@ -124,16 +122,21 @@ export class ForecastService {
     }));
 
     // Everyday spending = what history says leaves the account beyond the
-    // subscriptions the forecast already places on their days. A bill from a
-    // party in that history stands in for its share (see the engine).
-    const subscriptionsMonthly = await this.subscriptionsMonthly(workspaceId, currency);
-    const everydayMonthly = Math.max(0, history.monthlyExpense - subscriptionsMonthly);
+    // subscriptions the forecast already places on their days: what their
+    // vendors cost in that history comes out, not the plans' monthly price,
+    // so a new one lowers the curve and a yearly one paid last month is not
+    // spent again. A bill from a party in that history stands in for its
+    // share (see the engine).
     const subscriptionVendors = commitments.items
       .filter(item => item.source === 'subscription')
       .map(item => item.label);
-    const expenseParties = history.expenseByParty.filter(
-      party => !subscriptionVendors.some(vendor => sameParty(vendor, party.party)),
-    );
+    const isSubscription = (party: AveragedParty) =>
+      subscriptionVendors.some(vendor => sameParty(vendor, party.party));
+    const subscriptionsMonthly = history.expenseByParty
+      .filter(isSubscription)
+      .reduce((sum, party) => sum + party.monthly, 0);
+    const everydayMonthly = Math.max(0, history.monthlyExpense - subscriptionsMonthly);
+    const expenseParties = history.expenseByParty.filter(party => !isSubscription(party));
     // Income beyond the paydays (one-off clients, refunds) is averaged like
     // spending; leaving it out would project only the costs of a freelancer.
     const incomeParties = history.incomeByParty.filter(
@@ -423,11 +426,6 @@ export class ForecastService {
       incomeByParty: perMonth('income'),
       expenseByParty: perMonth('expense'),
     };
-  }
-
-  private async subscriptionsMonthly(workspaceId: string, _currency: string): Promise<number> {
-    const summary = await this.subscriptionsService.getSummary(workspaceId);
-    return Number(summary.totalMonthlyCost) || 0;
   }
 
   private convert(

@@ -1,4 +1,5 @@
 import { ForecastService } from '../../../../src/modules/forecast/forecast.service';
+import { addDays, formatDateOnly } from '../../../../src/modules/forecast/forecast.engine';
 import {
   incomeHistory,
   pendingEvents,
@@ -123,5 +124,77 @@ describe('ForecastService pending rows', () => {
       (call: unknown[]) => call[0] === 't.transactionDate >= :pendingSince',
     )[1];
     expect(params).toEqual({ pendingSince: '2026-09-20' });
+  });
+});
+
+describe('ForecastService everyday spending beside subscriptions', () => {
+  const HISTORY = 2000;
+  const today = formatDateOnly(new Date());
+  const charge = (vendor: string, amount: number, inDays: number) => ({
+    date: addDays(today, inDays),
+    label: vendor,
+    amount,
+    source: 'subscription',
+    sourceId: `sub:${vendor}`,
+    isOverdue: false,
+  });
+  const monthly = (vendor: string, amount: number, firstInDays: number) =>
+    Array.from({ length: 12 }, (_, month) => charge(vendor, amount, firstInDays + month * 30));
+
+  const forecastWith = async (
+    items: unknown[],
+    history: { monthlyExpense: number; expenseByParty: Array<{ party: string; monthly: number }> },
+  ) => {
+    const service = new ForecastService(
+      {
+        createQueryBuilder: vi.fn(() => recordingQuery([])),
+        query: vi.fn(async () => [{ count: 1 }]),
+      } as any,
+      {} as any,
+      {} as any,
+      { findOne: vi.fn(async () => ({ currency: 'EUR' })) } as any,
+      {
+        getCommitments: vi.fn(async () => ({ items, openingBalance: 10_000, unscheduledCommitted: 0 })),
+      } as any,
+      {} as any,
+      { getRateOrNull: vi.fn(async () => 1) } as any,
+    );
+    vi.spyOn(service, 'receivableEvents').mockResolvedValue([]);
+    vi.spyOn(service, 'invoiceEvents').mockResolvedValue([]);
+    vi.spyOn(service as any, 'goalEvents').mockResolvedValue([]);
+    vi.spyOn(service as any, 'monthlyHistory').mockResolvedValue({
+      monthlyIncome: 0,
+      monthsObserved: 3,
+      incomeByParty: [],
+      ...history,
+    });
+    return service.getForecast('ws-1', { days: 90 });
+  };
+  const plain = { monthlyExpense: HISTORY, expenseByParty: [{ party: 'ACME Grocer', monthly: HISTORY }] };
+
+  it('lowers the forecast by a new subscription that history has not seen yet', async () => {
+    const before = await forecastWith([], plain);
+    const after = await forecastWith(monthly('ACME Stream', 500, 7), plain);
+
+    expect(after.everydayMonthly).toBe(HISTORY);
+    expect(after.closingBalance).toBeCloseTo(before.closingBalance - 3 * 500, 0);
+  });
+
+  it('takes a yearly subscription paid last month out of the average whole, not by a twelfth', async () => {
+    const yearly = 1200;
+    const history = {
+      monthlyExpense: HISTORY + yearly / 3,
+      expenseByParty: [...plain.expenseByParty, { party: 'ACME Cloud', monthly: yearly / 3 }],
+    };
+
+    const result = await forecastWith([charge('ACME Cloud', yearly, 330)], history);
+
+    expect(result.everydayMonthly).toBe(HISTORY);
+  });
+
+  it('leaves the average alone for a yearly subscription with no charge in the history', async () => {
+    const result = await forecastWith([charge('ACME Cloud', 1200, 150)], plain);
+
+    expect(result.everydayMonthly).toBe(HISTORY);
   });
 });
