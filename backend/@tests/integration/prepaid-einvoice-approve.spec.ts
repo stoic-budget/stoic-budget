@@ -280,4 +280,16 @@ describe('a prepaid e-invoice approved on its own counts once (real Postgres)', 
     expect(await duplicates.flagRepeats([march], workspaceId)).toBe(0);
     expect(march.isDuplicate).toBe(false);
   });
+
+  it('knows the seller in the cut names a card or PayPal charge carries', async () => {
+    for (const payee of ['PAYPAL *ACMESUPPL', 'ACME SP 1234 MUNICH']) {
+      const id = await invoiceReceipt(0);
+      const result = await receipts.approve(id, workspaceId, userId, { attachTo: null });
+      const charge = bankRow(TOTAL, CHARGED_BEFORE, payee);
+      expect(await duplicates.flagRepeats([charge], workspaceId)).toBe(1);
+      expect(charge.duplicateOfId).toBe(result?.transaction.id);
+      await receiptRepo.delete({ workspaceId });
+      await txRepo.delete({ workspaceId });
+    }
+  });
 });

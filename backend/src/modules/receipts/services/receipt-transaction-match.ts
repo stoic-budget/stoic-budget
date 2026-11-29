@@ -254,9 +254,42 @@ export function matchPrepaidReceipt(
     const ahead = new Date(row.transactionDate).getTime() - at;
     if (ahead > RECEIPT_MATCH_DATE_WINDOW_DAYS * DAY_MS) return false;
     return (
-      ahead >= -RECEIPT_MATCH_DATE_WINDOW_DAYS * DAY_MS ||
-      vendorSimilarity(receipt.vendor, row) >= RECEIPT_SAME_PAYEE_SIMILARITY
+      ahead >= -RECEIPT_MATCH_DATE_WINDOW_DAYS * DAY_MS || looksLikeSeller(receipt.vendor, row)
     );
   });
   return matchReceiptToTransactions(receipt, inSpan, PREPAID_LOOKBACK_DAYS);
+}
+
+/** Legal forms a seller's name carries that a bank's text leaves out. */
+const LEGAL_FORMS = new Set(
+  'gmbh mbh ag kg ohg ug ev ltd limited inc corp llc llp plc co sa sas sarl srl spa bv nv oy ab as aps'.split(
+    ' ',
+  ),
+);
+const SELLER_TOKEN_MIN = 4;
+
+/**
+ * Whether a bank row's text could be a charge from this seller. Banks and
+ * PayPal cut and run names together (`PAYPAL *ACMESOFTW`, `ACME SW 1234
+ * MUNICH` for ACME Software GmbH), so beyond the name similarity a row counts
+ * when its text, letters and digits only, holds a word of the seller's of at
+ * least four letters, or the first four letters of its first word.
+ */
+export function looksLikeSeller(
+  seller: string | null | undefined,
+  row: Pick<MatchCandidate, 'counterpartyName' | 'vendorNormalized'>,
+): boolean {
+  if (vendorSimilarity(seller, row) >= RECEIPT_SAME_PAYEE_SIMILARITY) return true;
+  const words = normalize(seller)
+    .split(' ')
+    .filter(word => word && !LEGAL_FORMS.has(word));
+  const text = [row.counterpartyName, row.vendorNormalized]
+    .map(name => normalize(name).replace(/ /g, ''))
+    .join(' ');
+  if (!(words.length > 0 && text.trim())) return false;
+  const first = words[0];
+  return (
+    (first.length >= SELLER_TOKEN_MIN && text.includes(first.slice(0, SELLER_TOKEN_MIN))) ||
+    words.some(word => word.length >= SELLER_TOKEN_MIN && text.includes(word))
+  );
 }

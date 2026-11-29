@@ -55,7 +55,7 @@ function loadMigrations(): Function[] {
 }
 
 describe('a statement row repeating a hand-booked one (real Postgres)', () => {
-  vi.setConfig({ testTimeout: 180_000 });
+  vi.setConfig({ testTimeout: 180_000, hookTimeout: 180_000 });
 
   let dataSource: DataSource;
   let txRepo: Repository<Transaction>;
@@ -189,6 +189,22 @@ describe('a statement row repeating a hand-booked one (real Postgres)', () => {
     // Two coffees of the same price are two payments; one receipt covers one.
     expect(first).toMatchObject({ isDuplicate: true, duplicateOfId: receiptRow.id });
     expect(second.isDuplicate).toBeFalsy();
+  });
+
+  it('pairs as many as it can, whatever the order of the statement', async () => {
+    const day = (value: string) => ({ transactionDate: new Date(value), debit: 50, amount: 50 });
+    for (const order of [
+      ['2026-09-09', '2026-09-12'],
+      ['2026-09-12', '2026-09-09'],
+    ]) {
+      await txRepo.query('DELETE FROM transactions');
+      await booked(day('2026-09-07'));
+      await booked(day('2026-09-10'));
+      const rows = order.map(value => draft(day(value)));
+
+      expect(await service.flagRepeats(rows, workspaceId)).toBe(2);
+      expect(new Set(rows.map(row => row.duplicateOfId)).size).toBe(2);
+    }
   });
 
   it('leaves a hand-booked row already paired by an earlier import to that pairing', async () => {

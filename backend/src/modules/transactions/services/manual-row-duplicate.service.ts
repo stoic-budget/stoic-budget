@@ -4,10 +4,7 @@ import type { Repository } from 'typeorm';
 import { Receipt } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
-import {
-  RECEIPT_SAME_PAYEE_SIMILARITY,
-  vendorSimilarity,
-} from '../../receipts/services/receipt-transaction-match';
+import { looksLikeSeller } from '../../receipts/services/receipt-transaction-match';
 
 /** A bank row may post a few days after the payment it records. */
 const DAYS_APART = 3;
@@ -91,47 +88,93 @@ export class ManualRowDuplicateService {
       .getMany();
     const prepaid = await this.fullyPrepaidRows(booked, workspaceId);
 
-    // Every pair that may be one payment, then the closest dates first, one
-    // to one: two payments of one price are two payments.
-    const pairs = open
-      .flatMap(draft => {
-        const draftSide = sideOf(draft);
-        const draftDay = dayOf(draft.transactionDate);
-        return (
-          booked
-            .filter(row => row.currency === draft.currency)
-            // Interest split off a loan payment is the loan account's own charge:
-            // only that account's statement can repeat it, not any row of the price.
-            .filter(row => !row.loanInterestOfId || row.walletId === draft.walletId)
-            .filter(row => {
-              const rowSide = sideOf(row);
-              return rowSide?.side === draftSide?.side && rowSide?.cents === draftSide?.cents;
-            })
-            .map(row => ({ draft, row, ahead: dayOf(row.transactionDate) - draftDay }))
-            .filter(
-              ({ row, ahead }) =>
-                Math.abs(ahead) <= DAYS_APART * DAY_MS ||
-                (prepaid.has(row.id) && this.paidBefore(row, draft, ahead)),
-            )
-        );
-      })
-      .sort((left, right) => Math.abs(left.ahead) - Math.abs(right.ahead));
-
     const taken = new Set<string>();
-    const paired = new Set<Transaction>();
     let flagged = 0;
-    for (const { draft, row } of pairs) {
-      if (taken.has(row.id) || paired.has(draft)) {
-        continue;
-      }
+    const flag = (draft: Transaction, row: Transaction) => {
       taken.add(row.id);
-      paired.add(draft);
       draft.isDuplicate = true;
       draft.duplicateOfId = row.id;
       draft.duplicateMatchType = 'manual_entry';
       flagged++;
+    };
+    // Each bank row with a booked row of its money within three days, the
+    // closest first, one to one: two payments of one price are two payments.
+    // A later row may take a pair from an earlier one that has another to go
+    // to (augmenting paths), so the order of the statement loses no repeat.
+    const near = new Map(
+      open.map(draft => {
+        const draftDay = dayOf(draft.transactionDate);
+        const rows = this.samePayment(draft, booked, taken)
+          .map(row => ({ row, apart: Math.abs(dayOf(row.transactionDate) - draftDay) }))
+          .filter(({ apart }) => apart <= DAYS_APART * DAY_MS)
+          .sort((left, right) => left.apart - right.apart)
+          .map(({ row }) => row);
+        return [draft, rows];
+      }),
+    );
+    const holder = new Map<Transaction, Transaction>();
+    const pairUp = (draft: Transaction, seen: Set<Transaction>): boolean => {
+      for (const row of near.get(draft) ?? []) {
+        if (seen.has(row)) {
+          continue;
+        }
+        seen.add(row);
+        const held = holder.get(row);
+        if (!held || pairUp(held, seen)) {
+          holder.set(row, draft);
+          return true;
+        }
+      }
+      return false;
+    };
+    for (const draft of open) {
+      pairUp(draft, new Set());
+    }
+    for (const [row, draft] of holder) {
+      flag(draft, row);
+    }
+
+    // Then a row booked from a fully prepaid e-invoice, still unpaired: its
+    // charge may be weeks before the invoice date (#1130). Closest first.
+    const pairs = open
+      .filter(draft => !draft.isDuplicate)
+      .flatMap(draft =>
+        this.samePayment(draft, booked, taken)
+          .filter(row => prepaid.has(row.id))
+          .map(row => ({
+            draft,
+            row,
+            ahead: dayOf(row.transactionDate) - dayOf(draft.transactionDate),
+          }))
+          .filter(({ row, ahead }) => this.paidBefore(row, draft, ahead)),
+      )
+      .sort((left, right) => Math.abs(left.ahead) - Math.abs(right.ahead));
+    for (const { draft, row } of pairs) {
+      if (!(taken.has(row.id) || draft.isDuplicate)) {
+        flag(draft, row);
+      }
     }
     return flagged;
+  }
+
+  /** Booked rows not yet paired that move the same money as `draft`. */
+  private samePayment(
+    draft: Transaction,
+    booked: Transaction[],
+    taken: Set<string>,
+  ): Transaction[] {
+    const draftSide = sideOf(draft);
+    return (
+      booked
+        .filter(row => !taken.has(row.id) && row.currency === draft.currency)
+        // Interest split off a loan payment is the loan account's own charge:
+        // only that account's statement can repeat it, not any row of the price.
+        .filter(row => !row.loanInterestOfId || row.walletId === draft.walletId)
+        .filter(row => {
+          const rowSide = sideOf(row);
+          return rowSide?.side === draftSide?.side && rowSide?.cents === draftSide?.cents;
+        })
+    );
   }
 
   /**
@@ -143,7 +186,7 @@ export class ManualRowDuplicateService {
     return (
       ahead >= -DAYS_APART * DAY_MS &&
       ahead <= PREPAID_LOOKBACK_DAYS * DAY_MS &&
-      vendorSimilarity(row.counterpartyName, draft) >= RECEIPT_SAME_PAYEE_SIMILARITY
+      looksLikeSeller(row.counterpartyName, draft)
     );
   }
 

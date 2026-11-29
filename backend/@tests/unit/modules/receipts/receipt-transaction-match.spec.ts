@@ -1,5 +1,6 @@
 import {
   findMultiChargeMatch,
+  looksLikeSeller,
   type MatchCandidate,
   matchPrepaidReceipt,
   matchReceiptToTransactions,
@@ -114,6 +115,30 @@ describe('receipt → transaction matcher', () => {
       expect(
         matchPrepaidReceipt(receipt, [row({ id: 'later', transactionDate: '2026-05-15' })]),
       ).toBeNull();
+    });
+  });
+
+  describe('looksLikeSeller', () => {
+    const seller = 'ACME Software GmbH';
+    const bank = (counterpartyName: string) => ({ counterpartyName, vendorNormalized: null });
+
+    it('knows the seller in the names banks and PayPal cut short', () => {
+      expect(looksLikeSeller(seller, bank('PAYPAL *ACMESOFTW'))).toBe(true);
+      expect(looksLikeSeller(seller, bank('ACME SW 1234 MUNICH'))).toBe(true);
+      expect(looksLikeSeller(seller, bank('SOFTWARE HOUSE 12'))).toBe(true);
+    });
+
+    it('does not take another payee, or the legal form alone', () => {
+      expect(looksLikeSeller(seller, bank('Example Streaming'))).toBe(false);
+      expect(looksLikeSeller(seller, bank('OTHER GMBH'))).toBe(false);
+      expect(looksLikeSeller(null, bank('PAYPAL *ACMESOFTW'))).toBe(false);
+    });
+
+    it('lets the prepaid look-back find a PayPal charge', () => {
+      const match = matchPrepaidReceipt({ ...receipt, vendor: seller }, [
+        row({ id: 'paypal', transactionDate: '2026-05-01', counterpartyName: 'PAYPAL *ACMESOFTW' }),
+      ]);
+      expect(match?.transactionIds).toEqual(['paypal']);
     });
   });
 });
