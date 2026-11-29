@@ -22,6 +22,8 @@ export const DashboardFinancialSnapshot = Schema.Struct({
   currency: Schema.String,
   /** Currencies in the period's rows with no rate to `currency`: their amounts count at face value. */
   missingRates: Schema.Array(Schema.String),
+  /** Currencies whose rows were left out of income and spending: their day had no rate. */
+  notCountedRates: Schema.Array(Schema.String),
 });
 export type DashboardFinancialSnapshot = Wire<typeof DashboardFinancialSnapshot>;
 
@@ -149,7 +151,7 @@ export const DashboardMonthlyCashFlowResponse = Schema.Struct({
   totals: Schema.Struct({ income: Schema.Number, expense: Schema.Number, net: Schema.Number }),
   points: Schema.Array(DashboardMonthlyCashFlowPoint),
   /** Currencies left out for want of their day's rate. */
-  missingRates: Schema.Array(Schema.String),
+  notCountedRates: Schema.Array(Schema.String),
 });
 export type DashboardMonthlyCashFlowResponse = Wire<typeof DashboardMonthlyCashFlowResponse>;
 
@@ -211,7 +213,7 @@ export const DashboardTrendsResponse = Schema.Struct({
   effectiveEndDate: Schema.optional(Schema.String),
   effectiveSince: Schema.optional(Schema.String),
   /** Currencies left out of the figures for want of their day's rate. */
-  missingRates: Schema.Array(Schema.String),
+  notCountedRates: Schema.Array(Schema.String),
 });
 export type DashboardTrendsResponse = Wire<typeof DashboardTrendsResponse>;
 

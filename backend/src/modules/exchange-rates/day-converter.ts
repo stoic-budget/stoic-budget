@@ -1,4 +1,4 @@
-import { currencyCodeOrDefault, noteMissingRate } from '../../common/utils/currency.util';
+import { currencyCodeOrDefault, noteLeftOutRate } from '../../common/utils/currency.util';
 import { CurrencyConverter } from './currency-converter';
 import type { ExchangeRatesService } from './exchange-rates.service';
 
@@ -82,11 +82,11 @@ function asDayConvert(converter: CurrencyConverter, fallbackDay: string): DayCon
   return Object.defineProperty(convert, 'missing', { get: () => converter.missing }) as DayConvert;
 }
 
-/** `convert`, also adding each currency it leaves out to the request's record (see `noteMissingRate`). */
+/** `convert`, also adding each currency it leaves out to the request's record (see `noteLeftOutRate`). */
 export function notingMisses(convert: DayConvert): DayConvert {
   const noting = (...args: Parameters<DayConvert>) => {
     const value = convert(...args);
-    if (value === 0) convert.missing.forEach(noteMissingRate);
+    if (value === 0) convert.missing.forEach(noteLeftOutRate);
     return value;
   };
   return Object.defineProperty(noting, 'missing', { get: () => convert.missing }) as DayConvert;

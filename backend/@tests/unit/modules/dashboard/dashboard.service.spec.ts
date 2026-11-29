@@ -1,4 +1,4 @@
-import { noteMissingRate } from '../../../../src/common/utils/currency.util';
+import { noteLeftOutRate, noteMissingRate } from '../../../../src/common/utils/currency.util';
 import type { Mock } from 'vitest';
 import { Between, In, IsNull, MoreThanOrEqual } from 'typeorm';
 import { PayableStatus } from '../../../../src/entities/payable.entity';
@@ -122,6 +122,7 @@ describe('DashboardService', () => {
       totalOverdue: 10,
       currency: 'USD',
       missingRates: [],
+      notCountedRates: [],
     };
     const actions = [{ type: 'statements_pending_review', count: 2, label: '2', href: '/x' }];
     const cashFlow = [{ date: '2026-02-01', income: 100, expense: 40 }];
@@ -533,6 +534,7 @@ describe('DashboardService', () => {
       unapprovedCash: 0,
       currency: 'USD',
       missingRates: [],
+      notCountedRates: [],
     });
     // walletRepo should NOT be used for balance computation
     expect(walletRepo.createQueryBuilder).not.toHaveBeenCalled();
@@ -1339,7 +1341,7 @@ describe('DashboardService', () => {
     expect(result).toEqual({
       dailyTrend: expect.arrayContaining([{ date: '2026-02-10', income: 100, expense: 40 }]),
       forecast: [],
-      missingRates: [],
+      notCountedRates: [],
       categories: [
         { name: 'Utilities', color: '#eab308', icon: 'mdi:flash', amount: 40, count: 1 },
       ],
@@ -1790,7 +1792,7 @@ describe('DashboardService', () => {
         endDate: null,
         totals: { income: 0, expense: 0, net: 0 },
         points: [],
-        missingRates: [],
+        notCountedRates: [],
       });
       expect(earliestQb.getRawMany).not.toHaveBeenCalled();
     });
@@ -2000,7 +2002,9 @@ describe('DashboardService', () => {
       );
 
       expect(result.income30d).toBe(0);
-      expect(result.missingRates).toEqual([salary.currency]);
+      // Left out, not counted at face value: the two lists stay apart.
+      expect(result.notCountedRates).toEqual([salary.currency]);
+      expect(result.missingRates).toEqual([]);
     });
 
     it("getDashboard adds the cards' misses to the snapshot's list", async () => {
@@ -2008,6 +2012,7 @@ describe('DashboardService', () => {
         income30d: 1,
         expense30d: 0,
         missingRates: ['XTS'],
+        notCountedRates: [],
       });
       vi.spyOn(service as any, 'getMemberRole').mockResolvedValue(WorkspaceRole.OWNER);
       for (const method of ['getCashFlow', 'getTopMerchants', 'getRecentTransactions', 'getActions']) {
@@ -2022,7 +2027,8 @@ describe('DashboardService', () => {
 
       const result = await service.getDashboard('user-1', 'ws-1', 'month', '2023-05-15');
 
-      expect(result.snapshot.missingRates).toEqual(['XTS', salary.currency]);
+      expect(result.snapshot.missingRates).toEqual(['XTS']);
+      expect(result.snapshot.notCountedRates).toEqual([salary.currency]);
     });
 
     it('getMonthlyCashFlow returns the currencies it left out', async () => {
@@ -2033,7 +2039,7 @@ describe('DashboardService', () => {
       const result = await service.getMonthlyCashFlow('ws-1', '12m', '2023-05');
 
       expect(result.totals.income).toBe(0);
-      expect(result.missingRates).toEqual([salary.currency]);
+      expect(result.notCountedRates).toEqual([salary.currency]);
     });
 
     it('getMonthlyCashFlow returns none when every row has its rate', async () => {
@@ -2045,7 +2051,7 @@ describe('DashboardService', () => {
       const result = await service.getMonthlyCashFlow('ws-1', '12m', '2023-05');
 
       expect(result.totals.income).toBeCloseTo(110);
-      expect(result.missingRates).toEqual([]);
+      expect(result.notCountedRates).toEqual([]);
     });
 
     it('getTrends returns the currencies it left out', async () => {
@@ -2056,7 +2062,29 @@ describe('DashboardService', () => {
       const result = await service.getTrends('ws-1', 30, '2023-05');
 
       expect(result.sources.statements.income).toBe(0);
-      expect(result.missingRates).toEqual([salary.currency]);
+      expect(result.notCountedRates).toEqual([salary.currency]);
+    });
+
+    it("keeps each endpoint's list its own, not its caller's", async () => {
+      exchangeRatesService.getRateOrNull.mockResolvedValue(1.1);
+      transactionRepo.createQueryBuilder.mockImplementation(() => createQueryBuilderMock([]));
+      payableRepo.createQueryBuilder.mockImplementation(() => createQueryBuilderMock([]));
+      vi.spyOn(service as any, 'getMemberRole').mockResolvedValue(WorkspaceRole.OWNER);
+      vi.spyOn(service as any, 'getActions').mockResolvedValue([]);
+      vi.spyOn(service as any, 'getDataHealth').mockResolvedValue({});
+
+      const cashFlow = service.getMonthlyCashFlow('ws-1', '12m', '2023-05');
+      const trends = service.getTrends('ws-1', 30, '2023-05');
+      const dashboard = service.getDashboard('user-1', 'ws-1', 'month', '2023-05-15');
+      // The caller converts something of its own meanwhile.
+      noteLeftOutRate('LEAK');
+      noteMissingRate('LEAK');
+
+      expect((await cashFlow).notCountedRates).toEqual([]);
+      expect((await trends).notCountedRates).toEqual([]);
+      const { snapshot } = await dashboard;
+      expect(snapshot.notCountedRates).toEqual([]);
+      expect(snapshot.missingRates).toEqual([]);
     });
   });
 });

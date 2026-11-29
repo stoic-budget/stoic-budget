@@ -13,6 +13,7 @@ import {
   beginMissingRates,
   currencyCodeOrDefault,
   noteMissingRate,
+  withLeftOutRates,
   withMissingRates,
 } from '../../common/utils/currency.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
@@ -56,7 +57,7 @@ import {
   unconfirmedRowsQuery,
 } from '../review-inbox/review-queue.queries';
 import { allTimeBalance } from './all-time-balance';
-import { BANK_DISPLAY_NAMES } from './bank-display-names';
+import { BANK_DISPLAY_NAMES, maskAccountNumber } from './bank-display-names';
 import { recentRowHrefs } from './bill-hrefs';
 import {
   newestRecurringPayables,
@@ -95,7 +96,7 @@ interface TrendRows {
   }>;
   counterparties: Array<{ name: string; amount: number; count: number }>;
   totals: { income: number; expense: number; rows: number };
-  missingRates: string[];
+  notCountedRates: string[];
 }
 
 /** The categories and payers a period's trends list. */
@@ -108,15 +109,6 @@ const MAX_COMMITMENT_HORIZON_DAYS = 365;
 
 export function round2(value: number): number {
   return Math.round(value * 100) / 100;
-}
-
-function maskAccountNumber(accountNumber: string | null): string | null {
-  if (!accountNumber) {
-    return null;
-  }
-  const digitsOnly = accountNumber.replace(/\D/g, '');
-  const last4 = digitsOnly.slice(-4) || accountNumber.slice(-4);
-  return `•••• ${last4}`;
 }
 
 @Injectable()
@@ -209,7 +201,11 @@ export class DashboardService {
       ]);
 
     const response: DashboardResponse = {
-      snapshot: { ...snapshot, missingRates: withMissingRates(snapshot.missingRates) },
+      snapshot: {
+        ...snapshot,
+        missingRates: withMissingRates(snapshot.missingRates),
+        notCountedRates: withLeftOutRates(snapshot.notCountedRates),
+      },
       actions,
       cashFlow,
       topMerchants,
@@ -309,7 +305,7 @@ export class DashboardService {
       totalOverdue += await toTarget(row.totalOverdue, row.currency);
     }
 
-    // Rows left out for want of their day's rate, and bills counted at face value; say so.
+    // Balances and bills without today's rate count at face value; rows without their day's are left out.
     const coverage =
       (await this.exchangeRatesService.coverageForWorkspace(workspaceId, targetCurrency)) ?? [];
     const missingRates = withMissingRates(
@@ -326,6 +322,7 @@ export class DashboardService {
       unapprovedCash,
       currency: targetCurrency,
       missingRates,
+      notCountedRates: withLeftOutRates(),
     };
   }
 
@@ -551,7 +548,7 @@ export class DashboardService {
         endDate: null,
         totals: { income: 0, expense: 0, net: 0 },
         points: [],
-        missingRates: [],
+        notCountedRates: [],
       };
     }
 
@@ -580,7 +577,7 @@ export class DashboardService {
       endDate: dateKey(window.endDate),
       totals: { income, expense, net: round2(income - expense) },
       points,
-      missingRates: withMissingRates([]),
+      notCountedRates: withLeftOutRates(),
     };
   }
 
@@ -1117,7 +1114,7 @@ export class DashboardService {
           rows: trendData.totals.rows,
         },
       },
-      missingRates: trendData.missingRates,
+      notCountedRates: trendData.notCountedRates,
     };
   }
 
@@ -1438,7 +1435,7 @@ export class DashboardService {
         rows: Number.parseInt(countRow?.rows ?? '0', 10) || 0,
       },
       // Read before the forecast adds its longer history.
-      missingRates: withMissingRates([]),
+      notCountedRates: withLeftOutRates(),
     };
   }
 
