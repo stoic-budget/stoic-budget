@@ -65,15 +65,22 @@ const CREDIT_WORDS = new Set([
   'abono',
 ]);
 
+const sideWord = (value: unknown): string =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\.$/, '');
+
+/** "D", "C", "S", "H", "DR", "CR": a side in letters, which may mean something else beside a sign. */
+export const isSideLetter = (value: unknown): boolean =>
+  ['d', 'c', 's', 'h', 'dr', 'cr'].includes(sideWord(value));
+
 /**
  * The side a separate column gives an unsigned amount: ING's "Af"/"Bij",
  * "Debit"/"Credit", "DR"/"CR". Null when the cell says neither.
  */
 export function amountSide(value: unknown): 'debit' | 'credit' | null {
-  const word = String(value ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/\.$/, '');
+  const word = sideWord(value);
   if (DEBIT_WORDS.has(word)) {
     return 'debit';
   }

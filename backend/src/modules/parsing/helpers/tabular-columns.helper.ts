@@ -1,5 +1,5 @@
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
-import { amountSide, tabularAmount } from './tabular-amount.helper';
+import { amountSide, isSideLetter, tabularAmount } from './tabular-amount.helper';
 
 type ColumnMapping = Record<string, number>;
 
@@ -45,33 +45,40 @@ const SIDE_HEADER = new RegExp(
     .join('|'),
 );
 
-/**
- * A row the side column is judged by: one that reads as a transaction, with a
- * date cell that holds a figure and an amount. A total, a "Generated on" footer
- * or a note says nothing about the column.
- */
-const isTransactionRow = (row: unknown[], mapping: ColumnMapping): boolean =>
-  mapping.date !== undefined &&
-  mapping.amount !== undefined &&
-  /\d/.test(String(row[mapping.date] ?? '')) &&
-  !!tabularAmount(row[mapping.amount]);
+/** A total or balance line: its date cell starts with the word ("Total 2026", "Saldo"). */
+export const SUMMARY_LINE =
+  /^\s*(total|balance|saldo|summe|итог|сальдо|остаток|всего)(?![\p{L}])/iu;
 
 /**
  * The column that gives an unsigned amount its side (#1133): its header is one
  * a side column goes by and on every transaction row it says a side ("debit",
- * "DR", "S"). A "Type" column of POS, ATM and Transfer is none, nor is an empty one.
+ * "DR", "S"). A transaction row is one whose date reads (`readsDate`, the
+ * parser's own reader), that is no total, and that has an amount: a total, a
+ * footer or a note says nothing about the column. A "Type" column of POS, ATM
+ * and Transfer is none, nor is an empty one. Letters ("C", "S") beside signed
+ * amounts are none either: a sign is the side there, and "C" may mean card.
  */
 export function sideColumn(
   headers: string[],
   rows: unknown[][],
   mapping: ColumnMapping,
+  readsDate: (cell: unknown) => boolean,
 ): number | undefined {
-  const transactions = rows.filter(row => isTransactionRow(row, mapping));
+  const { date, amount } = mapping;
+  if (date === undefined || amount === undefined) return undefined;
+  const transactions = rows.filter(
+    row =>
+      !SUMMARY_LINE.test(String(row[date] ?? '')) &&
+      readsDate(row[date]) &&
+      !!tabularAmount(row[amount]),
+  );
+  const signed = transactions.some(row => (tabularAmount(row[amount]) ?? 0) < 0);
   const index = headers.findIndex(
     (header, column) =>
       SIDE_HEADER.test(header) &&
       transactions.length > 0 &&
-      transactions.every(row => amountSide(row[column]) !== null),
+      transactions.every(row => amountSide(row[column]) !== null) &&
+      !(signed && transactions.every(row => isSideLetter(row[column]))),
   );
   return index === -1 ? undefined : index;
 }

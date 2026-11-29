@@ -5,14 +5,11 @@ import {
   sideFigure,
   tabularAmount,
 } from '../helpers/tabular-amount.helper';
+import { SUMMARY_LINE } from '../helpers/tabular-columns.helper';
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseParser } from './base.parser';
 
 type TabularColumnMapping = Record<string, number>;
-
-/** Words of total and balance lines, which carry no date of their own. */
-/** A total or balance line: its date cell starts with the word ("Total 2026", "Saldo"). */
-const SUMMARY_LINE = /^\s*(total|balance|saldo|summe|итог|сальдо|остаток|всего)(?![\p{L}])/iu;
 
 /**
  * A date cell in a shape the parser does not read: a separator between digits

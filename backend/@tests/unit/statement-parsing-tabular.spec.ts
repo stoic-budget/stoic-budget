@@ -176,7 +176,7 @@ describe('ExcelParser text dates (#674)', () => {
       ['Account: Member One', '', '', ''],
       ['Date', 'Description', 'Amount', 'Dr/Cr'],
       ['03/02/2026', 'ACME Store', 45.1, 'DR'],
-      ['03/03/2026', 'Payroll Example Ltd', -2000, 'CR'],
+      ['03/03/2026', 'Payroll Example Ltd', 2000, 'CR'],
     ]);
     try {
       const parsed = await new ExcelParser().parse(filePath);

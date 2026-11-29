@@ -128,6 +128,46 @@ describe('CsvParser', () => {
     ]);
   });
 
+  it('keeps the sign when a Type column of letters means something else', async () => {
+    const cards = await parse('type-letters.csv', [
+      'Date,Description,Amount,Type',
+      '03/02/2026,ACME Store,-45.10,C',
+      '03/03/2026,Member One,12.00,C',
+      '03/14/2026,Corner Cafe,-3.50,D',
+    ]);
+    const german = await parse('type-sh.csv', [
+      'Date,Description,Amount,Type',
+      '03/02/2026,ACME Store,-45.10,S',
+      '03/03/2026,Payroll Example Ltd,2000.00,S',
+      '03/14/2026,Corner Cafe,-80.00,H',
+    ]);
+
+    expect(cards.transactions.map(t => [t.debit, t.credit])).toEqual([
+      [45.1, undefined],
+      [undefined, 12],
+      [3.5, undefined],
+    ]);
+    expect(german.transactions.map(t => [t.debit, t.credit])).toEqual([
+      [45.1, undefined],
+      [undefined, 2000],
+      [80, undefined],
+    ]);
+  });
+
+  it('reads a side column past a total that names its month', async () => {
+    const result = await parse('side-total-month.csv', [
+      'Date,Description,Amount,Type',
+      '03/02/2026,ACME Store,45.10,debit',
+      '03/03/2026,Payroll Example Ltd,2000.00,credit',
+      'Total March 2026,,2045.10,Total',
+    ]);
+
+    expect(result.transactions.map(t => [t.debit, t.credit])).toEqual([
+      [45.1, undefined],
+      [undefined, 2000],
+    ]);
+  });
+
   it('reads a side column as neither purpose nor payee', async () => {
     const result = await parse('side-first.csv', [
       'Date,Transaction Type,Amount,Description',
