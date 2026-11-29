@@ -59,4 +59,15 @@ describe('ReceiptMatchService.suggest for a prepaid e-invoice', () => {
     const service = serviceWith([{ id: 'zero-row', amount: 0 }]);
     expect(await service.suggest(invoiceReceipt(0))).toBeNull();
   });
+
+  it('the picker scores the row of the amount still due, ahead of rows nearer the total', async () => {
+    const nearTotal = Array.from({ length: 12 }, (_, index) => ({
+      id: `near-${index}`,
+      amount: TOTAL - 5 - index,
+    }));
+    const service = serviceWith([...nearTotal, { id: 'due-row', amount: DUE }]);
+    const picked = await service.candidates(invoiceReceipt(DUE), null);
+    expect(picked[0]?.candidate.id).toBe('due-row');
+    expect(picked[0]?.score).toBeGreaterThan(0);
+  });
 });

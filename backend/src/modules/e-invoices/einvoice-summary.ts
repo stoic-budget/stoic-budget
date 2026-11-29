@@ -27,6 +27,25 @@ export interface EInvoiceSummary {
   prepaid?: number | null;
 }
 
+/**
+ * What a receipt's own row books (no bank row attached). The receipt keeps the
+ * total; a partly prepaid invoice books only what is still due, since the
+ * deposit was paid before and is its own bank row (#1130). Fully prepaid (due
+ * 0) books the total: that payment is the bank row a later import repeats.
+ */
+export function bookedAmountOf({
+  amount,
+  einvoice,
+}: {
+  amount?: number;
+  einvoice?: Pick<EInvoiceSummary, 'amountDue'>;
+}): number | undefined {
+  const due = einvoice?.amountDue;
+  return typeof amount === 'number' && typeof due === 'number' && due > 0 && due < amount
+    ? due
+    : amount;
+}
+
 /** Validation issue codes an e-invoice can raise, shown like any other. */
 export const EINVOICE_ISSUES = {
   notEn16931: 'einvoice_not_en16931',

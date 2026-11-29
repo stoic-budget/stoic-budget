@@ -1,5 +1,9 @@
 import type { EInvoice } from '@/modules/e-invoices/einvoice-reader';
-import { parsedDocumentOf, summarizeEInvoice } from '@/modules/e-invoices/einvoice-summary';
+import {
+  bookedAmountOf,
+  parsedDocumentOf,
+  summarizeEInvoice,
+} from '@/modules/e-invoices/einvoice-summary';
 
 const party = {
   name: 'ACME Supplies GmbH',
@@ -61,5 +65,24 @@ describe('e-invoice amount', () => {
     const invoice = invoiceOf(69, null);
     expect(parsedDocumentOf(invoice).totalAmount).toBe(69);
     expect(summarizeEInvoice(invoice)).toMatchObject({ amountDue: 69, prepaid: null });
+  });
+
+  it('works the prepaid amount out in cents', () => {
+    // 336.9 - 200 is 136.89999… in floating point.
+    expect(summarizeEInvoice(invoiceOf(200, 336.9)).prepaid).toBe(136.9);
+  });
+});
+
+describe('bookedAmountOf', () => {
+  it('books what is still due of a partly prepaid invoice', () => {
+    expect(bookedAmountOf({ amount: GROSS, einvoice: { amountDue: 69 } })).toBe(69);
+  });
+
+  it('books the total when nothing or everything was prepaid, or for any other receipt', () => {
+    expect(bookedAmountOf({ amount: GROSS, einvoice: { amountDue: GROSS } })).toBe(GROSS);
+    expect(bookedAmountOf({ amount: GROSS, einvoice: { amountDue: 0 } })).toBe(GROSS);
+    expect(bookedAmountOf({ amount: GROSS, einvoice: { amountDue: null } })).toBe(GROSS);
+    expect(bookedAmountOf({ amount: GROSS, einvoice: undefined })).toBe(GROSS);
+    expect(bookedAmountOf({ amount: undefined, einvoice: { amountDue: 69 } })).toBeUndefined();
   });
 });

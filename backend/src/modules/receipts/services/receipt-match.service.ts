@@ -6,12 +6,12 @@ import { Receipt } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import {
   type MatchCandidate,
-  matchReceiptToTransactions,
+  matchReceiptOrAmountDue,
   RECEIPT_MULTI_DATE_WINDOW_DAYS,
   type ReceiptMatchInput,
   type ReceiptTransactionMatch,
   type ScoredCandidate,
-  scoreCandidates,
+  scoreCandidatesOrAmountDue,
 } from './receipt-transaction-match';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -111,13 +111,7 @@ export class ReceiptMatchService {
           input,
           RECEIPT_MULTI_DATE_WINDOW_DAYS,
         );
-        match = matchReceiptToTransactions(input, candidates);
-        // A partly prepaid e-invoice is kept at its total; the bank row still to
-        // come is the amount due (a fully prepaid one was paid at the total).
-        const due = receipt.parsedData?.einvoice?.amountDue;
-        if (!match && typeof due === 'number' && due > 0 && due < input.amount) {
-          match = matchReceiptToTransactions({ ...input, amount: due }, candidates);
-        }
+        match = matchReceiptOrAmountDue(input, candidates, receipt.parsedData?.einvoice?.amountDue);
       } catch (error) {
         this.logger.warn(
           `Receipt match failed for ${receipt.id}: ${error instanceof Error ? error.message : String(error)}`,
@@ -139,7 +133,12 @@ export class ReceiptMatchService {
     const input = this.inputOf(receipt);
     if (!input) return [];
     const rows = await this.loadCandidates(receipt, input, PICKER_WINDOW_DAYS, viewerMemberId);
-    const scored = scoreCandidates(input, rows, PICKER_WINDOW_DAYS);
+    const scored = scoreCandidatesOrAmountDue(
+      input,
+      rows,
+      receipt.parsedData?.einvoice?.amountDue,
+      PICKER_WINDOW_DAYS,
+    );
     const seen = new Set(scored.map(entry => entry.candidate.id));
     // Amount mismatches (a tip, a fee) still deserve a place at the bottom of the list.
     const loose = rows

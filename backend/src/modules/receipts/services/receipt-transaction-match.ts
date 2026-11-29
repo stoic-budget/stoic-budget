@@ -196,3 +196,39 @@ export function matchReceiptToTransactions(
   }
   return findMultiChargeMatch(receipt, candidates);
 }
+
+/**
+ * The suggestion for a receipt that may be a partly prepaid e-invoice: kept at
+ * its total, the bank row still to come is the amount due (#1130). The total
+ * is tried first; a fully prepaid invoice (due 0) was paid at the total.
+ */
+export function matchReceiptOrAmountDue(
+  receipt: ReceiptMatchInput,
+  candidates: MatchCandidate[],
+  amountDue: number | null | undefined,
+): ReceiptTransactionMatch | null {
+  const match = matchReceiptToTransactions(receipt, candidates);
+  if (match || !isPartAmountDue(amountDue, receipt.amount)) return match;
+  return matchReceiptToTransactions({ ...receipt, amount: amountDue }, candidates);
+}
+
+/** Candidates scored by the total and, for a partly prepaid invoice, by the amount due: each at its best. */
+export function scoreCandidatesOrAmountDue(
+  receipt: ReceiptMatchInput,
+  candidates: MatchCandidate[],
+  amountDue: number | null | undefined,
+  windowDays = RECEIPT_MATCH_DATE_WINDOW_DAYS,
+): ScoredCandidate[] {
+  const scored = scoreCandidates(receipt, candidates, windowDays);
+  if (!isPartAmountDue(amountDue, receipt.amount)) return scored;
+  const byId = new Map(scored.map(entry => [entry.candidate.id, entry]));
+  for (const entry of scoreCandidates({ ...receipt, amount: amountDue }, candidates, windowDays)) {
+    const known = byId.get(entry.candidate.id);
+    if (!known || entry.score > known.score) byId.set(entry.candidate.id, entry);
+  }
+  return [...byId.values()].sort((a, b) => b.score - a.score || a.daysApart - b.daysApart);
+}
+
+function isPartAmountDue(amountDue: number | null | undefined, total: number): amountDue is number {
+  return typeof amountDue === 'number' && amountDue > 0 && amountDue < total;
+}

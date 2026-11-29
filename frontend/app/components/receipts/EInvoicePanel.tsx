@@ -39,7 +39,7 @@ function Field({
   value,
 }: {
   label: string;
-  value: string | null;
+  value: React.ReactNode;
 }): React.ReactElement | null {
   if (!value) {
     return null;
@@ -131,6 +131,19 @@ export function EInvoicePanel({
         <Field label={t.iban.value} value={einvoice.iban} />
         <Field label={t.dueDate.value} value={einvoice.dueDate} />
         <Field label={t.deliveryDate.value} value={einvoice.deliveryDate} />
+        {/* Only when some of it was paid before: the amount above is the total. */}
+        {einvoice.prepaid ? (
+          <Field
+            label={t.prepaid.value}
+            value={<PrivateAmount>{money(einvoice.prepaid)}</PrivateAmount>}
+          />
+        ) : null}
+        {einvoice.prepaid && typeof einvoice.amountDue === 'number' ? (
+          <Field
+            label={t.amountDue.value}
+            value={<PrivateAmount>{money(einvoice.amountDue)}</PrivateAmount>}
+          />
+        ) : null}
       </Box>
 
       {einvoice.vat.length > 0 ? (
