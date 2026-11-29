@@ -379,12 +379,16 @@ describe('payments marked received before the money shows up (real Postgres)', (
     it('takes nothing from a wallet for a bill already paid in full', async () => {
       const bill = await receivable({ direction: PayableDirection.PAYABLE, vendor: 'ACME Store', amount: 100 });
       await payables.addPayment(bill.id, workspaceId, userId, { amount: 100 });
+      const walletRows = await txRepo.countBy({ walletId });
 
-      expect(
-        await errorOf(
-          payables.markAsPaid(bill.id, workspaceId, userId, { payFromWalletId: walletId } as never),
-        ),
-      ).toEqual({ status: 400, code: 'PAYABLE_PAYMENT_EXCEEDS_OUTSTANDING' });
+      // A repeat of a paid bill changes nothing (#660): no empty wallet row either.
+      const again = await payables.markAsPaid(bill.id, workspaceId, userId, {
+        payFromWalletId: walletId,
+      } as never);
+
+      expect(again.status).toBe(PayableStatus.PAID);
+      expect(await txRepo.countBy({ walletId })).toBe(walletRows);
+      expect((await payables.listPayments(bill.id, workspaceId)).map(p => Number(p.amount))).toEqual([100]);
     });
   });
 
