@@ -44,7 +44,8 @@ const buildContext = (
   userId: USER_ID,
   manager: {
     getRepository: (entity: { name: string }) => {
-      const repo = repos[entity.name];
+      // An import with no account also looks at the workspace's accounts: none by default.
+      const repo = repos[entity.name] ?? (entity.name === 'Wallet' ? repoMock() : undefined);
       if (!repo) {
         throw new Error(`No mock for ${entity.name}`);
       }
@@ -421,6 +422,25 @@ describe('TransactionsTarget', () => {
       const ctx = withAccount(repoMock([{ fingerprint: fingerprintOf(''), walletId: 'another-account' }]));
       const results = await new TransactionsTarget().run([cafe], ctx, true);
       expect(results.map(r => r.status)).toEqual(['created']);
+    });
+
+    it('numbers the account-less shape too, so one old row stands for one of two equal rows', async () => {
+      const transactions = repoMock([{ fingerprint: fingerprintOf(''), walletId: accountId }]);
+      const ctx = withAccount(transactions);
+      vi.spyOn(nodeFs.promises, 'writeFile').mockResolvedValue(undefined);
+      const results = await new TransactionsTarget().run([cafe, cafe], ctx, false);
+      expect(results.map(r => r.status)).toEqual(['skipped', 'created']);
+      const saved = transactions.save.mock.calls[0][0] as Array<{ fingerprint: string }>;
+      expect(saved.map(tx => tx.fingerprint)).toEqual([occurrenceFingerprint(fingerprintOf(accountId), 2)]);
+    });
+
+    it('knows a row imported into an account when the sheet comes again with no account', async () => {
+      const wallets = { ...repoMock([{ id: accountId }]) };
+      const transactions = repoMock([{ fingerprint: fingerprintOf(accountId), walletId: accountId }]);
+      const ctx = buildContext({ date: 0, merchant: 1, amount: 2 }, { Transaction: transactions, Wallet: wallets });
+      const results = await new TransactionsTarget().run([cafe], ctx, true);
+      expect(results.map(r => r.reason)).toEqual(['duplicate']);
+      expect(wallets.find).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId: WORKSPACE_ID } }));
     });
   });
 });

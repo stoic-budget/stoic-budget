@@ -161,6 +161,18 @@ describe('Bank file import (e2e)', () => {
 
     const again = await importTo(accounts[0], [coffee, coffee, fee], true).expect(201);
     expect(again.body.counts).toMatchObject({ created: 0, skipped: 3 });
+    // The same sheet with no account picked and no header row to find one by.
+    const unassigned = await as(owner, request(server()).post('/entity-imports'))
+      .send({
+        target: 'transactions',
+        mapping,
+        rows: [coffee, coffee, fee],
+        fileName: 'repeats.csv',
+        dryRun: true,
+        options: { currency: 'USD', categorize: false },
+      })
+      .expect(201);
+    expect(unassigned.body.counts).toMatchObject({ created: 0, skipped: 3 });
     const totals: Array<{ walletId: string; total: string }> = await dataSource.query(
       `SELECT wallet_id AS "walletId", sum(debit) AS total FROM transactions
         WHERE workspace_id = $1 AND wallet_id = ANY($2) GROUP BY wallet_id`,

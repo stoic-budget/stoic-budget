@@ -1,11 +1,7 @@
-import { In } from 'typeorm';
-import {
-  generateTransactionFingerprint,
-  numberRepeats,
-} from '../../../common/utils/fingerprint.util';
 import { BankName } from '../../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { statementSource } from '../../wallets/wallet-account-match';
+import { splitDuplicates } from '../helpers/import-duplicates';
 import { createImportStatement } from '../helpers/import-statement';
 import {
   detectDateOrder,
@@ -146,52 +142,10 @@ export class TransactionsTarget implements ImportTarget {
           )
         : null;
 
-    // The same row in the same account already in the workspace → skip. Repeats
-    // within the file are numbered, as statement uploads do: two equal coffees are two.
-    const fingerprintOf = (item: ParsedTx, accountNumber: string) =>
-      generateTransactionFingerprint({
-        workspaceId: ctx.workspaceId,
-        accountNumber,
-        date: item.date,
-        amount: item.amount,
-        currency: item.currency,
-        direction: item.type === TransactionType.EXPENSE ? 'debit' : 'credit',
-        merchant: item.merchant,
-      });
-    // Rows imported before the account was part of the fingerprint carry ''.
-    const legacy = parsed.map(item => ({ fingerprint: fingerprintOf(item, '') }));
-    numberRepeats(legacy);
-    for (const item of parsed) {
-      item.fingerprint = fingerprintOf(item, account?.id ?? '');
-    }
-    numberRepeats(parsed);
-    const fingerprints = [...new Set([...parsed, ...legacy].map(item => item.fingerprint))];
-    const existing = fingerprints.length
-      ? await ctx.manager.getRepository(Transaction).find({
-          where: { workspaceId: ctx.workspaceId, fingerprint: In(fingerprints) },
-          select: {
-            fingerprint: true,
-            walletId: true,
-          },
-        })
-      : [];
-    const seen = new Set<string>();
-    const seenLegacy = new Set<string>();
-    for (const item of existing) {
-      if (item.fingerprint) {
-        seen.add(item.fingerprint);
-        if (!item.walletId || item.walletId === account?.id) {
-          seenLegacy.add(item.fingerprint);
-        }
-      }
-    }
-    const fresh: ParsedTx[] = [];
-    for (const [position, item] of parsed.entries()) {
-      if (seen.has(item.fingerprint) || seenLegacy.has(legacy[position].fingerprint)) {
-        results.push({ index: item.index, status: 'skipped', reason: 'duplicate' });
-        continue;
-      }
-      fresh.push(item);
+    // The same row in the same account already in the workspace → skip.
+    const { fresh, duplicates } = await splitDuplicates(ctx, parsed, account?.id ?? null);
+    for (const item of duplicates) {
+      results.push({ index: item.index, status: 'skipped', reason: 'duplicate' });
     }
     if (dryRun || !(fresh.length || quiet)) {
       for (const item of fresh) {
