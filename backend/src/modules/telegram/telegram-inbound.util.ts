@@ -50,8 +50,12 @@ const AMOUNT_PATTERN =
   /(?<![\d.,])((?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d{1,9})(?:[.,]\d{1,2})?)(?![\d.,])/gu;
 const GROUP_SPACE_PATTERN = /[ \u00a0\u202f]/gu;
 // Digits that are never a price: 18:30, 24/7, 50 %, +7 701 123 45 67.
+// A +phone holds at most 15 digits (E.164) and ends on a whole digit run.
 const NOT_AMOUNT_PATTERN =
-  /\d{1,2}:\d{2}|\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?\s*%|\+\d[\d \u00a0\u202f()-]{5,}\d/gu;
+  /\d{1,2}:\d{2}|\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?\s*%|\+\d(?:[ \u00a0\u202f()-]?\d){5,14}(?!\d)/gu;
+const LAST_GROUP_PATTERN = /[ \u00a0\u202f]\d+$/u;
+// A phone without its last group still has this many digits: that group is the price.
+const MIN_PHONE_DIGITS = 10;
 const DATE_LIKE_PATTERN = /^(?:0?[1-9]|[12]\d|3[01])\.(?:0[1-9]|1[0-2])$/u;
 const LETTER_PATTERN = /\p{L}/u;
 // decimal(15,2) holds 13 integer digits.
@@ -132,20 +136,36 @@ function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number
   return { ...base, weak, currency: null, currencyEnd: null, merchantParts: [before, after] };
 }
 
+/**
+ * "+7 701 123 45 67 1500": the phone pattern also swallows the price after
+ * it. Its last group is the price when a currency follows it, or when it ends
+ * the line and the rest is still a whole phone number.
+ */
+function phoneEnd(text: string, from: number, to: number): number {
+  const phone = text.slice(from, to);
+  const cut = phone.search(LAST_GROUP_PATTERN);
+  if (cut < 0) return to;
+  const rest = text.slice(to).trim();
+  const restDigits = phone.slice(0, cut).replace(/\D/g, '').length;
+  const priced = takeCurrency(rest.split(/\s+/)[0]) !== null;
+  return priced || (!rest && restDigits >= MIN_PHONE_DIGITS) ? from + cut : to;
+}
+
 export function parseExpenseText(input: string): ParsedExpenseLine {
   const text = input.trim();
   if (!text || text.startsWith('/')) return null;
 
-  const blocked = [...text.matchAll(NOT_AMOUNT_PATTERN)].map(m => {
+  // Blank out the digits that are never a price, so "67 500" after a phone
+  // is not read as one grouped amount; positions stay those of `text`.
+  let masked = text;
+  for (const m of text.matchAll(NOT_AMOUNT_PATTERN)) {
     const from = m.index ?? 0;
-    return [from, from + m[0].length];
-  });
+    const to = m[0].startsWith('+') ? phoneEnd(text, from, from + m[0].length) : from + m[0].length;
+    masked = masked.slice(0, from) + '_'.repeat(to - from) + masked.slice(to);
+  }
   const candidates: AmountCandidate[] = [];
   let takenUntil = 0;
-  for (const match of text.matchAll(AMOUNT_PATTERN)) {
-    const from = match.index ?? 0;
-    const to = from + match[0].length;
-    if (blocked.some(([start, end]) => from < end && to > start)) continue;
+  for (const match of masked.matchAll(AMOUNT_PATTERN)) {
     const candidate = readCandidate(text, match, takenUntil);
     takenUntil = candidate.currencyEnd ?? takenUntil;
     candidates.push(candidate);
