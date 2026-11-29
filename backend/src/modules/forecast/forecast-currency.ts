@@ -9,6 +9,11 @@ export function normalizeCurrency(currency: string | null | undefined): string {
   return /^[A-Z]{3}$/.test(normalized) ? normalized : 'KZT';
 }
 
+/** Cents. */
+export function round(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
 /**
  * The forecast's amounts in the workspace currency at today's rate. A
  * currency with no rate still counts at face value, as on the dashboard, and

@@ -27,8 +27,7 @@ import {
 } from './forecast.engine';
 import { firstOfNextMonth, monthsUntil } from './forecast-calendar';
 import { forecastCaveats } from './forecast-caveats';
-import { ForecastRates, normalizeCurrency } from './forecast-currency';
-import { round } from './forecast-money';
+import { ForecastRates, normalizeCurrency, round } from './forecast-currency';
 import { inCurrency, incomeHistory, pendingEvents, withAmount } from './forecast-transactions';
 import { withoutInvoicedIncome } from './invoiced-income';
 
