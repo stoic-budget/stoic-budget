@@ -47,6 +47,8 @@ export type Transaction = {
   isPending?: boolean;
   /** A copy of another row (a scan matched to its bank row, an overlapping import): counted nowhere. */
   isDuplicate?: boolean;
+  /** On interest split off a loan payment: that payment. It counts only while the payment does. */
+  loanInterestOfId?: string | null;
   /** One leg of a transfer between own accounts (or a reimbursement): no income or spending. */
   transferPairId?: string | null;
   /** Left out of budgets and every income or spending figure (a one-off such as a car). */

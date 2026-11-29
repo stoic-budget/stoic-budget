@@ -89,4 +89,26 @@ describe('keepConfirmed', () => {
     expect(result.transactions.map(item => item.id)).toEqual(['on-read', 'cash']);
     expect(result.receipts).toEqual([]);
   });
+
+  it("leaves out a loan payment's interest while the payment does not count, as the server does", () => {
+    const statements: StatementMeta[] = [
+      { id: 'read', fileName: 'read.pdf', status: 'completed' },
+      { id: 'failed', fileName: 'failed.pdf', status: 'error' },
+    ];
+    const result = keepConfirmed({
+      statements,
+      transactions: [
+        { id: 'payment-ok', isVerified: true, statementId: 'read', transferPairId: 'pair-1' },
+        { id: 'interest-ok', isVerified: true, loanInterestOfId: 'payment-ok' },
+        { id: 'payment-failed', isVerified: true, statementId: 'failed' },
+        { id: 'interest-failed', isVerified: true, loanInterestOfId: 'payment-failed' },
+        { id: 'payment-dup', isVerified: true, isDuplicate: true },
+        { id: 'interest-dup', isVerified: true, loanInterestOfId: 'payment-dup' },
+        { id: 'interest-trashed', isVerified: true, loanInterestOfId: 'payment-in-trash' },
+      ],
+      receipts: [],
+    });
+
+    expect(result.transactions.map(item => item.id)).toEqual(['interest-ok']);
+  });
 });

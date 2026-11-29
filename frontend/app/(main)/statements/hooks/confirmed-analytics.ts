@@ -39,8 +39,22 @@ export function keepConfirmed(data: {
       .filter(statement => UNREAD_STATEMENT_STATUSES.has(statement.status ?? ''))
       .map(statement => statement.id),
   );
+  const isRead = (row: Transaction): boolean => !(row.statementId && unread.has(row.statementId));
+  const byId = new Map(data.transactions.map(row => [row.id, row]));
+  // Interest split off a loan payment counts only while its payment does. A
+  // payment missing from the list is on a statement in the trash (it is deleted
+  // with its interest otherwise).
+  const paymentCounts = (payment: Transaction | undefined): boolean =>
+    payment !== undefined &&
+    payment.isVerified === true &&
+    payment.isPending !== true &&
+    payment.isDuplicate !== true &&
+    isRead(payment);
   const isCounted = (row: Transaction): boolean =>
-    isFlow(row) && row.isDuplicate !== true && !(row.statementId && unread.has(row.statementId));
+    isFlow(row) &&
+    row.isDuplicate !== true &&
+    isRead(row) &&
+    !(row.loanInterestOfId && !paymentCounts(byId.get(row.loanInterestOfId)));
   // A receipt of a row that does not count stays out with its row: its original is counted already.
   const leftOut = new Set(data.transactions.filter(row => !isCounted(row)).map(row => row.id));
   return {
