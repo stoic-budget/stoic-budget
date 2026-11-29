@@ -4,17 +4,10 @@ import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
-import {
-  FilePermission,
-  SharedLink,
-  Statement,
-  Tag,
-  Transaction,
-  WorkspaceRole,
-} from '../../entities';
+import { FilePermission, SharedLink, Statement, Tag, Transaction } from '../../entities';
 import type { StorageViewFilters } from './interfaces/storage-view-filters.interface';
 import { StorageAccessService } from './storage-access.service';
-import { fileRoleOf } from './storage-file-role.util';
+import { fileAccessOf } from './storage-file-role.util';
 
 const getErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -118,18 +111,13 @@ export class StorageFilesQueryService {
             console.warn('Storage tables may not exist yet:', getErrorMessage(error));
           }
 
-          const permissionType = fileRoleOf({
-            isOwner,
-            workspaceRole: isWorkspacePeer ? workspaceRole?.role : null,
+          const access = fileAccessOf({
+            isUploader: isOwner,
+            membership: isWorkspacePeer ? workspaceRole : null,
             grant: permission,
           });
-
-          const canReshare =
-            isOwner ||
-            (isWorkspacePeer &&
-              workspaceRole &&
-              [WorkspaceRole.OWNER, WorkspaceRole.ADMIN].includes(workspaceRole.role)) ||
-            permission?.canReshare;
+          const permissionType = access.role;
+          const canReshare = access.canShare;
 
           const fileAvailability = this.fileStorageService.buildAvailability
             ? this.fileStorageService.buildAvailability(
@@ -268,6 +256,7 @@ export class StorageFilesQueryService {
     redactPrivateRows(transactions, membership?.id ?? null);
 
     const fileAvailability = await this.fileStorageService.getFileAvailability(statement);
+    const access = fileAccessOf({ isUploader: isOwner, membership, grant: userPermission });
 
     return {
       statement,
@@ -280,12 +269,8 @@ export class StorageFilesQueryService {
       permissions,
       tags: statement.tags || [],
       isOwner,
-      userPermission: fileRoleOf({
-        isOwner,
-        workspaceRole: membership?.role,
-        grant: userPermission,
-      }),
-      canShare: await this.storageAccess.allows(userId, statementId, 'share'),
+      userPermission: access.role,
+      canShare: access.canShare,
       fileAvailability,
       hasFileOnDisk: fileAvailability.onDisk,
       hasFileInDb: fileAvailability.inDb,

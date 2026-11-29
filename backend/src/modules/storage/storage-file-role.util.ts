@@ -1,4 +1,5 @@
-import { FilePermissionType, WorkspaceRole } from '../../entities';
+import { workspaceMemberCanEdit } from '../../common/authz/workspace-permissions';
+import { FilePermissionType, type WorkspaceMemberPermissions, WorkspaceRole } from '../../entities';
 
 const RANK: FilePermissionType[] = [
   FilePermissionType.VIEWER,
@@ -10,35 +11,57 @@ const RANK: FilePermissionType[] = [
 interface Grant {
   permissionType: FilePermissionType;
   isActive: boolean;
+  canReshare?: boolean | null;
   expiresAt?: Date | string | null;
 }
 
+interface Membership {
+  role: WorkspaceRole;
+  permissions?: WorkspaceMemberPermissions | null;
+}
+
 /**
- * The role a file shows its caller, by the rules `StorageAccessService.checkFileAccess`
- * applies: the uploader owns it; a workspace admin or owner edits it, any other member
- * views it; an active grant that has not expired counts when it is the stronger one.
+ * The role a file shows its caller and whether they may share it, branch for
+ * branch as `StorageAccessService.checkFileAccess` decides, so a label or a
+ * Share button never promises what the server refuses:
+ * - the uploader, while a member, owns it if their role lets them edit
+ *   statements, else views it, and shares it with the right to share files;
+ *   a grant does not lift either;
+ * - a workspace admin or owner edits and shares it, any other member views it;
+ * - otherwise (and above a plain member) an active grant that has not expired
+ *   counts, sharing only as an owner grant or with reshare.
  */
-export function fileRoleOf(input: {
-  isOwner: boolean;
-  workspaceRole: WorkspaceRole | null | undefined;
+export function fileAccessOf(input: {
+  isUploader: boolean;
+  membership: Membership | null | undefined;
   grant: Grant | null | undefined;
   now?: Date;
-}): FilePermissionType | undefined {
-  if (input.isOwner) {
-    return FilePermissionType.OWNER;
-  }
-  const roles: FilePermissionType[] = [];
-  if (input.workspaceRole) {
-    roles.push(
-      [WorkspaceRole.ADMIN, WorkspaceRole.OWNER].includes(input.workspaceRole)
-        ? FilePermissionType.EDITOR
+}): { role: FilePermissionType | undefined; canShare: boolean } {
+  const { membership } = input;
+  if (input.isUploader && membership) {
+    const { role, permissions } = membership;
+    return {
+      role: workspaceMemberCanEdit(role, 'canEditStatements', permissions)
+        ? FilePermissionType.OWNER
         : FilePermissionType.VIEWER,
-    );
+      canShare: workspaceMemberCanEdit(role, 'canShareFiles', permissions),
+    };
   }
+  if (membership && [WorkspaceRole.ADMIN, WorkspaceRole.OWNER].includes(membership.role)) {
+    return { role: FilePermissionType.EDITOR, canShare: true };
+  }
+
   const { grant } = input;
   const expired = grant?.expiresAt && new Date(grant.expiresAt) < (input.now ?? new Date());
-  if (grant?.isActive && !expired) {
-    roles.push(grant.permissionType);
-  }
-  return roles.sort((a, b) => RANK.indexOf(b) - RANK.indexOf(a))[0];
+  const usable = grant?.isActive && !expired ? grant : null;
+  const roles = [
+    ...(membership ? [FilePermissionType.VIEWER] : []),
+    ...(usable ? [usable.permissionType] : []),
+  ];
+  return {
+    role: roles.sort((a, b) => RANK.indexOf(b) - RANK.indexOf(a))[0],
+    canShare: Boolean(
+      usable && (usable.permissionType === FilePermissionType.OWNER || usable.canReshare),
+    ),
+  };
 }

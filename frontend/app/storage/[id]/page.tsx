@@ -205,20 +205,9 @@ export default function FileDetailsPage() {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
-  const getPermissionLabel = (permission?: string | null): string => {
-    switch ((permission || '').toLowerCase()) {
-      case 'owner':
-        return t.permission.owner.value;
-      case 'editor':
-        return t.permission.editor.value;
-      case 'viewer':
-        return t.permission.viewer.value;
-      case 'downloader':
-        return t.permission.downloader.value;
-      default:
-        return t.permission.access.value;
-    }
-  };
+  // The role the server works out by the access rules; none for an unexpected answer.
+  const getPermissionLabel = (permission?: keyof typeof t.permission): string =>
+    (permission ? t.permission[permission] : t.permission.access).value;
 
   const getStatusLabel = (status: string): string => {
     switch (status.toLowerCase()) {
@@ -344,8 +333,8 @@ export default function FileDetailsPage() {
     transactions,
     sharedLinks,
     permissions,
-    isOwner,
     userPermission,
+    canShare,
     fileAvailability,
   } = details;
 
@@ -355,7 +344,7 @@ export default function FileDetailsPage() {
       label: `${t.tabs.transactions.value} (${transactions.length})`,
     },
     { key: 'links' as const, label: `${t.tabs.links.value} (${sharedLinks.length})` },
-    ...(isOwner
+    ...(canShare
       ? [
           {
             key: 'permissions' as const,
@@ -423,13 +412,13 @@ export default function FileDetailsPage() {
               {renderAvailabilityBadge(fileAvailability)}
               <Chip
                 icon={
-                  isOwner ? (
+                  userPermission === 'owner' ? (
                     <ShieldCheck style={{ width: 16, height: 16 }} />
                   ) : (
                     <Shield style={{ width: 16, height: 16 }} />
                   )
                 }
-                label={isOwner ? t.permission.owner.value : getPermissionLabel(userPermission)}
+                label={getPermissionLabel(userPermission)}
                 size="small"
                 sx={{
                   borderRadius: tokens.radius.sm,
@@ -468,7 +457,7 @@ export default function FileDetailsPage() {
             <Download style={{ width: 16, height: 16 }} />
             {t.actions.download}
           </Box>
-          {details.canShare && (
+          {canShare && (
             <Box
               component="button"
               type="button"
@@ -782,30 +771,32 @@ export default function FileDetailsPage() {
                 <Typography style={{ fontSize: 18, fontWeight: 600, color: 'var(--foreground)' }}>
                   {t.tabs.links.value}
                 </Typography>
-                <Box sx={{ display: 'flex', gap: 1 }}>
-                  <Box
-                    component="button"
-                    type="button"
-                    onClick={() => setShareDialogOpen(true)}
-                    sx={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 1,
-                      bgcolor: 'var(--primary-fill)',
-                      px: 1.5,
-                      py: 1,
-                      fontSize: 14,
-                      fontWeight: 600,
-                      color: '#fff',
-                      cursor: 'pointer',
-                      border: 'none',
-                      '&:hover': { bgcolor: 'primary.dark' },
-                    }}
-                  >
-                    <Share2 style={{ width: 16, height: 16 }} />
-                    {t.actions.share}
+                {canShare && (
+                  <Box sx={{ display: 'flex', gap: 1 }}>
+                    <Box
+                      component="button"
+                      type="button"
+                      onClick={() => setShareDialogOpen(true)}
+                      sx={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 1,
+                        bgcolor: 'var(--primary-fill)',
+                        px: 1.5,
+                        py: 1,
+                        fontSize: 14,
+                        fontWeight: 600,
+                        color: '#fff',
+                        cursor: 'pointer',
+                        border: 'none',
+                        '&:hover': { bgcolor: 'primary.dark' },
+                      }}
+                    >
+                      <Share2 style={{ width: 16, height: 16 }} />
+                      {t.actions.share}
+                    </Box>
                   </Box>
-                </Box>
+                )}
               </Box>
 
               {sharedLinks.length === 0 ? (
@@ -933,27 +924,29 @@ export default function FileDetailsPage() {
                           >
                             {t.actions.share}
                           </Box>
-                          <Box
-                            component="button"
-                            type="button"
-                            onClick={() => setShareDialogOpen(true)}
-                            sx={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 1,
-                              border: '1px solid var(--border-color)',
-                              bgcolor: 'background.paper',
-                              px: 1.5,
-                              py: 0.75,
-                              fontSize: 12,
-                              fontWeight: 600,
-                              color: 'var(--foreground)',
-                              cursor: 'pointer',
-                              '&:hover': { bgcolor: 'var(--muted)' },
-                            }}
-                          >
-                            {t.preview.refresh}
-                          </Box>
+                          {canShare && (
+                            <Box
+                              component="button"
+                              type="button"
+                              onClick={() => setShareDialogOpen(true)}
+                              sx={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 1,
+                                border: '1px solid var(--border-color)',
+                                bgcolor: 'background.paper',
+                                px: 1.5,
+                                py: 0.75,
+                                fontSize: 12,
+                                fontWeight: 600,
+                                color: 'var(--foreground)',
+                                cursor: 'pointer',
+                                '&:hover': { bgcolor: 'var(--muted)' },
+                              }}
+                            >
+                              {t.preview.refresh}
+                            </Box>
+                          )}
                         </Box>
                       </Box>
                     </Box>
@@ -963,7 +956,7 @@ export default function FileDetailsPage() {
             </Box>
           )}
 
-          {currentTab === 'permissions' && isOwner && (
+          {currentTab === 'permissions' && canShare && (
             <Box sx={{ border: '1px solid var(--muted)', bgcolor: 'background.paper' }}>
               <PermissionsPanel
                 fileId={fileId}

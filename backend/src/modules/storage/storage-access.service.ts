@@ -124,19 +124,6 @@ export class StorageAccessService {
     }
   }
 
-  /** Whether the access rules let the caller do `action` to the file: the same rules, as a yes or no. */
-  async allows(userId: string, statementId: string, action: StorageAction): Promise<boolean> {
-    try {
-      await this.checkFileAccess(userId, statementId, action);
-      return true;
-    } catch (error) {
-      if (error instanceof ForbiddenException) {
-        return false;
-      }
-      throw error;
-    }
-  }
-
   /**
    * Get user permission for a statement
    */

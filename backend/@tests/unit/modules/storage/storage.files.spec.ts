@@ -93,7 +93,8 @@ describe('Storage file list', () => {
     expect(
       list.map(f => [f.id, f.isOwner, f.permissionType, Boolean(f.canReshare), f.sharedLinksCount]),
     ).toEqual([
-      ['st-mine', true, FilePermissionType.OWNER, true, 1],
+      // A plain member may neither edit nor share statements, their own upload included.
+      ['st-mine', true, FilePermissionType.VIEWER, false, 1],
       ['st-peer', false, FilePermissionType.VIEWER, false, 0],
       ['st-shared', false, FilePermissionType.EDITOR, false, 0],
     ]);
@@ -228,8 +229,12 @@ describe('Storage file details and export', () => {
         workspaceMemberRepository: memoryRepo([{ ...ME_MEMBER, permissions }]),
       }).service.getFileDetails('st-1', ME);
 
-    expect(await uploader(null)).toMatchObject({ userPermission: FilePermissionType.OWNER, canShare: false });
+    expect(await uploader(null)).toMatchObject({ userPermission: FilePermissionType.VIEWER, canShare: false });
     expect(await uploader({ canShareFiles: true })).toMatchObject({ canShare: true });
+    expect(await uploader({ canEditStatements: true })).toMatchObject({
+      userPermission: FilePermissionType.OWNER,
+      canShare: false,
+    });
   });
 
   it('exports the rows as CSV, others’ private ones hidden and formulas neutralized', async () => {
