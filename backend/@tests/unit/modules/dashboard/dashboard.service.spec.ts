@@ -1582,6 +1582,56 @@ describe('DashboardService', () => {
       }
     });
 
+    it("projects a loan's bills at its schedule's amounts, the last with the whole balance (#1123)", async () => {
+      vi.useFakeTimers().setSystemTime(new Date(2026, 11, 1));
+      try {
+        primeBalance('200000');
+        // Interest-only, 100,000 at 6% for 8 months: 500 a month, then 100,500.
+        const terms = {
+          workspaceId: 'ws-1',
+          walletId: 'wallet-loan',
+          principal: '100000.00',
+          startDate: '2026-11-01',
+          termMonths: 8,
+          paymentDay: 1,
+          method: 'interest_only',
+          dayCount: '30/360',
+          annualRate: '6.0000',
+          rateChanges: [],
+          extraPayments: [],
+          recurringExtra: null,
+          extraMode: 'reduce_term',
+        };
+        const first = {
+          id: 'p-loan',
+          workspaceId: 'ws-1',
+          vendor: 'ACME Bank Loan',
+          amount: '500.00',
+          baseAmount: null,
+          currency: 'KZT',
+          dueDate: '2026-12-01',
+          occurrenceDate: '2026-12-01',
+          catchUpOnce: false,
+          loanWalletId: 'wallet-loan',
+          recurrence: { frequency: 'monthly', interval: 1, startDate: '2026-12-01', monthDay: 1, count: 8 },
+        };
+        payableRepo.find.mockResolvedValue([first]);
+        payableRepo.query.mockResolvedValueOnce([{ id: 'p-loan' }]);
+        payableRepo.createQueryBuilder.mockReturnValue(createQueryBuilderMock([first]));
+        payableRepo.manager = { getRepository: () => ({ find: vi.fn(async () => [terms]) }) };
+        subscriptionRepo.find.mockResolvedValue([]);
+
+        const result = await service.getCommitments('ws-1', 365);
+
+        expect(result.items.map((item: { amount: number }) => item.amount)).toEqual([
+          500, 500, 500, 500, 500, 500, 500, 100_500,
+        ]);
+        expect(result.totalCommitted).toBe(104_000);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('counts what is left of a partly paid bill', async () => {
       primeBalance('1000');
       payableRepo.find.mockResolvedValue([

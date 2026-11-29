@@ -54,8 +54,8 @@ import { allTimeBalance } from './all-time-balance';
 import { BANK_DISPLAY_NAMES } from './bank-display-names';
 import { recentRowHrefs } from './bill-hrefs';
 import {
-  newestRecurringPayables,
   projectedOccurrences,
+  seriesToProject,
   subscriptionCommitments,
 } from './commitment-projections';
 import {
@@ -1178,7 +1178,7 @@ export class DashboardService {
       this.subscriptionRepo.find({
         where: { workspaceId, status: SubscriptionStatus.ACTIVE },
       }),
-      newestRecurringPayables(this.payableRepo, workspaceId),
+      seriesToProject(this.payableRepo, workspaceId),
     ]);
 
     const [payableItems, subscriptionItems] = await Promise.all([
@@ -1216,7 +1216,7 @@ export class DashboardService {
    */
   private async collectPayableCommitments(
     payables: Payable[],
-    series: Payable[],
+    series: Array<{ newest: Payable; schedule?: Map<string, number> }>,
     currency: string,
     today: Date,
     horizonEnd: Date,
@@ -1255,8 +1255,8 @@ export class DashboardService {
         isOverdue,
       });
     }
-    for (const newest of series) {
-      for (const next of projectedOccurrences(newest, today, horizonEnd)) {
+    for (const { newest, schedule } of series) {
+      for (const next of projectedOccurrences(newest, today, horizonEnd, schedule)) {
         const amount = await this.convertDashboardAmount(
           next.amount,
           newest.currency,
