@@ -177,7 +177,12 @@ describe('Shared links — opening one', () => {
   });
 
   it('opens the link again once the file is restored from the trash', async () => {
-    const { service } = world({ links: [link({ statement: { ...FILE, deletedAt: null } })] });
+    const shared = { ...FILE, deletedAt: new Date('2026-11-01T00:00:00Z') as Date | null };
+    const { service } = world({ files: [shared], links: [link({ statement: shared })] });
+    expect(await errorCode(service.accessSharedLink('token-1'))).toBe('STORAGE_SHARED_LINK_NOT_FOUND');
+
+    shared.deletedAt = null;
+
     expect(await errorCode(service.accessSharedLink('token-1'))).toBe('resolved');
   });
 
