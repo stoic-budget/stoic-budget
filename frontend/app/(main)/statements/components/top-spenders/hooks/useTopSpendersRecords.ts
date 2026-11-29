@@ -1,10 +1,14 @@
 import { useMemo } from 'react';
+import { toDateOnly } from '@/app/(main)/statements/components/filters/statement-filter-internals';
 import {
   applyStatementsFilters,
   type StatementFilterItem,
   type StatementFilters,
 } from '@/app/(main)/statements/components/filters/statement-filters';
-import type { AnalyticsFromOption } from '@/app/(main)/statements/components/shared-analytics.utils';
+import {
+  type AnalyticsFromOption,
+  formatDateISO,
+} from '@/app/(main)/statements/components/shared-analytics.utils';
 import {
   getBankDisplayName,
   mapReceiptToRecord,
@@ -102,31 +106,28 @@ const buildFromOptions = (allRecords: TopSpenderRecord[], userFallback: string):
   return Array.from(seen.values());
 };
 
-type CountedPart = { debit: number; credit: number; from: string; to: string };
+type CountedPart = { debit: number; credit: number };
+type Statement = Params['statements'][number];
 
-/** The day a row is counted on; its first seven characters are the month. */
-const rowDay = (row: Transaction): string => (row.transactionDate ?? '').slice(0, 10);
-
-const addRow = (part: CountedPart, row: Transaction, day: string): void => {
-  part.debit += Number(row.debit) || 0;
-  part.credit += Number(row.credit) || 0;
-  if (day && (!part.from || day < part.from)) part.from = day;
-  if (day && day > part.to) part.to = day;
+/** The day a row is counted on, read as the period filter and Top categories read it. */
+const rowDay = (row: Transaction): string => {
+  const day = toDateOnly(row.transactionDate);
+  return day ? formatDateISO(day) : '';
 };
 
-/** A statement's part: its spending or its income in one month, dated by its own rows. */
+/** A statement's part: its spending or its income on one day, dated by that day. */
 const toPart = (
-  statement: Params['statements'][number],
-  key: string,
+  statement: Statement,
+  day: string,
   part: CountedPart,
   flow: TopSpenderFlowType,
-): Params['statements'][number] => ({
+): Statement => ({
   ...statement,
-  id: `${statement.id}:${key}:${flow}`,
+  id: `${statement.id}:${day}:${flow}`,
   totalDebit: flow === 'spend' ? part.debit : 0,
   totalCredit: flow === 'income' ? part.credit : 0,
-  statementDateFrom: part.from || statement.statementDateFrom,
-  statementDateTo: part.to || statement.statementDateTo,
+  statementDateFrom: day || statement.statementDateFrom,
+  statementDateTo: day || statement.statementDateTo,
 });
 
 /**
@@ -134,33 +135,34 @@ const toPart = (
  * or spending, not the file's own totals (which hold rows still in Review,
  * transfers and duplicates). A row an approved receipt stands for is left to
  * the receipt, so a scan or an attached receipt is counted once. A statement
- * with no such row is not shown. Each month of a statement is counted in that
- * month by its rows' own dates (as Top categories does), and its income apart
- * from its spending, so a statement over several months is not all filed under
- * the month it ends.
+ * with no such row is not shown. The rows are summed per day of their own date
+ * (the period filter then counts each by that date, as Top categories does),
+ * income apart from spending, so a statement over several months or a pay
+ * period is not all filed under the day it ends.
  */
 const asCounted = (
-  statements: Params['statements'],
+  statements: Statement[],
   transactions: Transaction[],
   receipts: ReceiptDocument[],
-): Params['statements'] => {
+): { statementId: string; part: Statement }[] => {
   const byReceipt = new Set(receipts.map(receipt => receipt.transactionId).filter(Boolean));
   const parts = new Map<string, Map<string, CountedPart>>();
   for (const row of transactions) {
     if (!row.statementId || byReceipt.has(row.id)) continue;
     const day = rowDay(row);
-    const months = parts.get(row.statementId) ?? new Map<string, CountedPart>();
-    const key = day.slice(0, 7);
-    const part = months.get(key) ?? { debit: 0, credit: 0, from: '', to: '' };
-    addRow(part, row, day);
-    months.set(key, part);
-    parts.set(row.statementId, months);
+    const days = parts.get(row.statementId) ?? new Map<string, CountedPart>();
+    const part = days.get(day) ?? { debit: 0, credit: 0 };
+    part.debit += Number(row.debit) || 0;
+    part.credit += Number(row.credit) || 0;
+    days.set(day, part);
+    parts.set(row.statementId, days);
   }
   return statements.flatMap(statement =>
-    Array.from(parts.get(statement.id) ?? [], ([key, part]) => [
-      ...(part.debit > 0 ? [toPart(statement, key, part, 'spend')] : []),
-      ...(part.credit > 0 ? [toPart(statement, key, part, 'income')] : []),
-    ]).flat(),
+    Array.from(parts.get(statement.id) ?? [], ([day, part]) =>
+      (['spend', 'income'] as const)
+        .filter(flow => (flow === 'spend' ? part.debit : part.credit) > 0)
+        .map(flow => ({ statementId: statement.id, part: toPart(statement, day, part, flow) })),
+    ).flat(),
   );
 };
 
@@ -174,8 +176,12 @@ export const useTopSpendersRecords = ({
   activeFlowType,
 }: Params): RecordsReturn => {
   const allRecords = useMemo<TopSpenderRecord[]>(() => {
-    const mappedStatements = asCounted(statements, transactions, receipts).map(item =>
-      mapStatementToRecord(item, workspaceCurrency),
+    // Every part of one statement counts as that statement in the Operations column.
+    const mappedStatements = asCounted(statements, transactions, receipts).map(
+      ({ statementId, part }) => ({
+        ...mapStatementToRecord(part, workspaceCurrency),
+        countId: statementId,
+      }),
     );
     const mappedReceipts = receipts.map(r => mapReceiptToRecord(r, workspaceCurrency));
     return [...mappedStatements, ...mappedReceipts];
