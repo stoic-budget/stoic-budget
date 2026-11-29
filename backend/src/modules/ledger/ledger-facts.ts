@@ -1,3 +1,4 @@
+import { Not, type Repository } from 'typeorm';
 import { type Transaction, TransferPairKind } from '../../entities';
 import { LEDGER_ACCOUNT_CODES } from './ledger-default-accounts';
 import type { TransactionFacts } from './ledger-posting.rules';
@@ -8,11 +9,11 @@ export interface PostingFacts extends TransactionFacts {
 }
 
 /**
- * A leg of a transfer between the user's own accounts: paired, of kind
- * `transfer` (null means that too). A reimbursement, an investment contribution
- * and a balance adjustment are pairs of another kind and keep their posting.
+ * Paired, of kind `transfer` (null means that too). A reimbursement, an
+ * investment contribution and a balance adjustment are pairs of another kind
+ * and keep their posting.
  */
-function isOwnTransfer(tx: Pick<Transaction, 'transferPairId' | 'transferPairKind'>): boolean {
+function isTransferPair(tx: Pick<Transaction, 'transferPairId' | 'transferPairKind'>): boolean {
   return (
     tx.transferPairId !== null &&
     (tx.transferPairKind === null || tx.transferPairKind === TransferPairKind.TRANSFER)
@@ -20,12 +21,10 @@ function isOwnTransfer(tx: Pick<Transaction, 'transferPairId' | 'transferPairKin
 }
 
 /**
- * What the posting rules read of a transaction. A leg of an own transfer moves
- * cash and is neither income nor spending, so the category a rule or a hand
- * pick gave it is ignored: it books against the transfers account instead.
+ * What the posting rules read of a transaction, as stored. `ownTransfer` only
+ * says the row is in a transfer pair; `postingFactsOf` decides what it books.
  */
 export function factsOf(tx: Transaction): PostingFacts {
-  const ownTransfer = isOwnTransfer(tx);
   return {
     transactionType: tx.transactionType,
     amount: tx.amount,
@@ -38,8 +37,43 @@ export function factsOf(tx: Transaction): PostingFacts {
     isVerified: tx.isVerified,
     isPending: tx.isPending,
     cryptoWalletId: tx.cryptoWalletId,
-    categoryId: ownTransfer ? null : tx.categoryId,
+    categoryId: tx.categoryId,
     branchId: tx.branchId,
+    ownTransfer: isTransferPair(tx),
+  };
+}
+
+/**
+ * The facts a row is booked by. A leg of a transfer between own accounts
+ * whose other leg exists moves cash and is neither income nor spending, so
+ * its category and tax are ignored (the VAT return leaves paired rows out
+ * too) and it books against the transfers account, where the two legs net to
+ * zero. A pair of one (a crypto move, a trade leg) has no other leg to net
+ * against and keeps its ordinary posting.
+ */
+export async function postingFactsOf(
+  transactions: Repository<Transaction>,
+  tx: Transaction,
+): Promise<PostingFacts> {
+  const facts = factsOf(tx);
+  const ownTransfer =
+    facts.ownTransfer &&
+    (await transactions.exists({
+      where: {
+        workspaceId: tx.workspaceId,
+        transferPairId: tx.transferPairId ?? '',
+        id: Not(tx.id),
+      },
+    }));
+  if (!ownTransfer) {
+    return { ...facts, ownTransfer: false };
+  }
+  return {
+    ...facts,
+    categoryId: null,
+    taxAmount: null,
+    taxReverseCharge: false,
+    taxNotionalAmount: null,
     ownTransfer,
   };
 }
@@ -47,8 +81,13 @@ export function factsOf(tx: Transaction): PostingFacts {
 /**
  * The account a row books against when no category account (and no invoice
  * it settles) names one: the transfers account for a leg of an own transfer,
- * where both legs net to zero; Suspense for anything else uncategorised.
+ * Suspense for anything else uncategorised — and for a transfer leg too in a
+ * workspace whose chart has no system transfers account (its code was taken
+ * by an account the user made before the system one existed).
  */
-export function counterpartFallbackCode(facts: PostingFacts): string {
-  return facts.ownTransfer ? LEDGER_ACCOUNT_CODES.TRANSFERS : LEDGER_ACCOUNT_CODES.SUSPENSE;
+export function counterpartFallback(facts: PostingFacts, system: Record<string, string>): string {
+  return (
+    (facts.ownTransfer && system[LEDGER_ACCOUNT_CODES.TRANSFERS]) ||
+    system[LEDGER_ACCOUNT_CODES.SUSPENSE]
+  );
 }
