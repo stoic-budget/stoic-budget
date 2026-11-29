@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  Logger,
-  Optional,
-} from '@nestjs/common';
+import { ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -40,12 +34,14 @@ import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.servi
 import { claimBudgetAlert } from './budget-alert-claim';
 import { limitAt, limitHistoryAfter, pastPeriods } from './budget-limit-history';
 import {
+  assertWindowOrdered,
   clampToWindow,
   computePeriodRange,
   localDay,
   overlapsWindow,
   parseDateOnly,
   previousPeriods,
+  ROLLOVER_MAX_PERIODS,
 } from './budget-period.util';
 import { type PeriodPosition, periodPosition } from './budget-period-position.util';
 import { type PastPeriod, percentOf, resolveAvailable } from './budget-rollover.util';
@@ -619,21 +615,21 @@ export class BudgetsService {
 
   /**
    * Spending and limit per previous period, oldest first, since the budget began (its
-   * window start, else its creation): every one of them, so an old overspend or saving
-   * never drops out of the carry. One query covers the whole history.
+   * window start, else its creation): all of them up to ROLLOVER_MAX_PERIODS, so an old
+   * overspend or saving never drops out of the carry. One query covers the whole history.
    */
   async previousPeriodsSpent(
     budget: Budget,
     categoryIds: string[],
     currentStart: Date,
-  ): Promise<PastPeriod[]> {
+  ): Promise<Array<PastPeriod & { end: Date }>> {
     const began = budget.startsOn
       ? parseDateOnly(budget.startsOn)
       : budget.createdAt
         ? new Date(budget.createdAt)
         : currentStart;
     const payPeriod = await this.payPeriods?.contextFor(budget.workspaceId);
-    const periods = previousPeriods(budget, currentStart, began, Infinity, payPeriod);
+    const periods = previousPeriods(budget, currentStart, began, ROLLOVER_MAX_PERIODS, payPeriod);
     if (periods.length === 0) return [];
     const rows = await spendingRows(
       this.transactionRepository,
@@ -890,17 +886,4 @@ function budgetSnapshot(budget: Budget) {
     startsOn: budget.startsOn ?? null,
     endsOn: budget.endsOn ?? null,
   };
-}
-
-/**
- * A window that ends before it starts governs nothing, and the two dates are
- * set on different screens often enough that the mistake is easy to make.
- */
-function assertWindowOrdered(
-  startsOn: string | null | undefined,
-  endsOn: string | null | undefined,
-): void {
-  if (startsOn && endsOn && startsOn > endsOn) {
-    throw new BadRequestException(appError('BUDGET_WINDOW_INVALID'));
-  }
 }

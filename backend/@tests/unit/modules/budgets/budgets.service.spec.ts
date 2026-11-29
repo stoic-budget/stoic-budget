@@ -591,6 +591,20 @@ describe('BudgetsService', () => {
       });
     });
 
+    it('ends the carry walk on a window that starts in year 100', async () => {
+      budgetRepository.find.mockResolvedValue([
+        monthly({ rolloverMode: BudgetRolloverMode.CARRY, startsOn: '0100-01-01' }),
+      ]);
+      categoryRepository.find.mockResolvedValue([]);
+      transactionRepository.createQueryBuilder.mockImplementation(() => createQueryBuilderMock('0'));
+
+      const [budget] = await withTree().findAll('workspace-1');
+
+      // Unspent since 0100 is capped at ROLLOVER_MAX_PERIODS months of 100 each.
+      expect(budget.carriedAmount).toBe(300_000);
+      expect(transactionRepository.createQueryBuilder).toHaveBeenCalledTimes(2);
+    });
+
     it('tells what an expense would do to the budgets up the category tree and to the account', async () => {
       categoryRepository.findOne
         .mockResolvedValueOnce({ id: 'groceries', parentId: 'food' })

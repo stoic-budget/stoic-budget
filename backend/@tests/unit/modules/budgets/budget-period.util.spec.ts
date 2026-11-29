@@ -7,6 +7,8 @@ import {
   overlapsWindow,
   parseDateOnly,
   parseMonthKey,
+  previousPeriods,
+  ROLLOVER_MAX_PERIODS,
   toMonthKey,
 } from '@/modules/budgets/budget-period.util';
 
@@ -117,5 +119,28 @@ describe('budget windows', () => {
   // would put the clamp a day off against the locally built period ranges.
   it('parses a date column as local midnight', () => {
     expect(parseDateOnly('2026-05-01')).toEqual(new Date(2026, 4, 1));
+  });
+});
+
+describe('previousPeriods', () => {
+  const window = { startsOn: null, endsOn: null };
+
+  it('stops at year 100 instead of wrapping to 1999 and walking forever', () => {
+    // `new Date(99, 0, 1)` is 1999: the walk past year 100 used to jump forward.
+    const annual = { ...window, periodType: BudgetPeriodType.ANNUAL };
+    const periods = previousPeriods(annual, new Date(2026, 0, 1), new Date(100, 0, 1), ROLLOVER_MAX_PERIODS);
+
+    expect(periods).toHaveLength(2026 - 100);
+    expect(periods[0].start.getFullYear()).toBe(100);
+    expect(periods.at(-1)?.start).toEqual(new Date(2025, 0, 1));
+  });
+
+  it('walks back at most ROLLOVER_MAX_PERIODS, oldest first', () => {
+    const weekly = { ...window, periodType: BudgetPeriodType.WEEKLY };
+    const periods = previousPeriods(weekly, new Date(2026, 4, 4), new Date(1900, 0, 1), ROLLOVER_MAX_PERIODS);
+
+    expect(periods).toHaveLength(ROLLOVER_MAX_PERIODS);
+    expect(periods.at(-1)?.start).toEqual(new Date(2026, 3, 27));
+    expect(periods[0].start).toEqual(new Date(2026, 3, 27 - 7 * (ROLLOVER_MAX_PERIODS - 1)));
   });
 });
