@@ -45,10 +45,9 @@ import {
   type PayablePaidEvent,
 } from '../notifications/events/notification-events';
 import { NotificationsService } from '../notifications/notifications.service';
-import { TaxAssignmentService } from '../tax/tax-assignment.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { ExportFormat, PayablesSortOption } from './dto/filter-payables.dto';
-import { releaseInvoiceTax, writeInvoiceTax } from './invoice-payment-tax';
+import { syncInvoiceTax } from './invoice-payment-tax';
 import { afterPaymentRemoved } from './own-payment-row';
 import { deletePayment, recordCashPayment } from './payable-cash-payment';
 import { outstandingOf, round2, startOfDay, toDateString } from './payable-money';
@@ -118,8 +117,6 @@ export class PayablesService {
     private readonly eventEmitter?: EventEmitter2,
     @Optional()
     private readonly recurrence?: PayableRecurrenceService,
-    @Optional()
-    private readonly taxAssignment?: TaxAssignmentService,
   ) {}
 
   /** Events of a payment change, keyed by the manager of its transaction. */
@@ -558,7 +555,7 @@ export class PayablesService {
 
       const ownTransaction = !dto.linkedTransactionId;
       await payments.update({ id: payment.id }, { transactionId, ownTransaction });
-      await writeInvoiceTax(manager, workspaceId, transactionId);
+      await syncInvoiceTax(manager, workspaceId, id, [transactionId]);
       if (!payable.linkedTransactionId) {
         await manager
           .getRepository(Payable)
@@ -593,8 +590,7 @@ export class PayablesService {
   /** Undoes one payment; the status falls back to whatever the rest adds up to. */
   async removePayment(id: string, paymentId: string, workspaceId: string): Promise<Payable> {
     await this.findOne(id, workspaceId);
-    let released: string | null = null;
-    const result = await this.inPaymentTransaction(async manager => {
+    return this.inPaymentTransaction(async manager => {
       const payments = manager.getRepository(PayablePayment);
       const payment = await payments.findOne({
         where: { id: paymentId, payableId: id, workspaceId },
@@ -603,9 +599,8 @@ export class PayablesService {
         throw new NotFoundException(appError('PAYABLE_PAYMENT_NOT_FOUND'));
       }
       await deletePayment(manager, payment);
-      // A bank row stays, and its VAT is the engine's again once this commits.
-      const row = payment.ownTransaction ? null : payment.transactionId;
-      if (row && (await releaseInvoiceTax(manager, workspaceId, row))) released = row;
+      // The row it stood on, and the shares of the rest, are worked out again.
+      await syncInvoiceTax(manager, workspaceId, id, [payment.transactionId]);
       const payable = await manager
         .getRepository(Payable)
         .findOneOrFail({ where: { id, workspaceId } });
@@ -614,8 +609,6 @@ export class PayablesService {
         this.applyPaymentTotals(manager, payable, workspaceId),
       );
     });
-    if (released) await this.taxAssignment?.reassess(workspaceId, { ids: [released] });
-    return result;
   }
 
   /**
@@ -802,9 +795,7 @@ export class PayablesService {
         createdById: input.createdById,
       }),
     );
-    if (input.transactionId) {
-      await writeInvoiceTax(manager, payable.workspaceId, input.transactionId);
-    }
+    await syncInvoiceTax(manager, payable.workspaceId, payable.id, [input.transactionId]);
   }
 
   /**

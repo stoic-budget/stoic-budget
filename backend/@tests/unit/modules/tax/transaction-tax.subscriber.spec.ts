@@ -124,4 +124,20 @@ describe('TransactionTaxSubscriber on update', () => {
     expect(resolve).not.toHaveBeenCalled();
     expect(entity.taxAmount).toBe(7);
   });
+
+  it("asks the engine again when the row's amount no longer is the invoice's payment", async () => {
+    const resolve = vi.fn(async () => ({ taxSource: TaxSource.DEFAULT, taxAmount: 7.98 }));
+    const subscriber = new TransactionTaxSubscriber(
+      { subscribers: [] } as unknown as DataSource,
+      { resolve } as unknown as TaxAssignmentService,
+    );
+    // An expense pays no invoice of ours: no payment is looked up.
+    const before = { ...payment(), taxSource: TaxSource.PARSED, taxAmount: 7 } as Transaction;
+    const entity = { ...before, amount: 50, debit: 50 } as Transaction;
+
+    await subscriber.beforeUpdate({ entity, databaseEntity: before } as unknown as UpdateEvent<Transaction>);
+
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(entity).toMatchObject({ taxSource: TaxSource.DEFAULT, taxAmount: 7.98 });
+  });
 });

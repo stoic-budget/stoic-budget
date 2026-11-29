@@ -17,7 +17,6 @@ import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
 import { ItemImagesModule } from '../item-images/item-images.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ReferenceDataModule } from '../reference-data/reference-data.module';
-import { TaxModule } from '../tax/tax.module';
 import { WorkspaceCurrencyModule } from '../workspaces/workspace-currency.module';
 import { PayableLateReasonsController } from './payable-late-reasons.controller';
 import { PayableLateReasonsService } from './payable-late-reasons.service';
@@ -53,8 +52,6 @@ import { UnbookedPaymentsService } from './unbooked-payments.service';
     NotificationsModule,
     // Holidays a repeating bill may be moved off.
     ReferenceDataModule,
-    // The VAT an invoice's payment carries, and the engine's again when it is unlinked.
-    TaxModule,
     WorkspaceCurrencyModule,
   ],
   controllers: [PayablesController, PayableLateReasonsController],
