@@ -4,6 +4,7 @@ import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import { assertSafeZipDecompressionRatio } from '../../../common/utils/zip-bomb-guard.util';
 import { type BankName, FileType } from '../../../entities/statement.entity';
 import { detectDateOrder, parseNumericDate } from '../helpers/numeric-date.helper';
+import { sideColumn } from '../helpers/tabular-columns.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseTabularParser } from './base-tabular.parser';
 
@@ -67,10 +68,17 @@ export class ExcelParser extends BaseTabularParser {
     // table, so scan for the header row instead of assuming row 0.
     const headerRow = this.findHeaderRow(data);
     const headerIndex = headerRow?.index ?? 0;
-    const columnMapping =
-      headerRow?.mapping ??
-      this.mapColumns((data[0] || []).map(h => String(h).toLowerCase().trim()));
+    const headers = (data[headerIndex] || []).map(h => String(h).toLowerCase().trim());
     const rows = data.slice(headerIndex + 1);
+    // A side column is read as nothing else, as for CSV (#1133).
+    const side = sideColumn(headers, rows);
+    const columnMapping =
+      side === undefined
+        ? (headerRow?.mapping ?? this.mapColumns(headers))
+        : {
+            ...this.mapColumns(headers.map((header, index) => (index === side ? '' : header))),
+            direction: side,
+          };
 
     // A currency the file states sits above the table, in upper case: a word in a
     // row is not one (#675). None stated leaves it to the wallet, then the workspace.
