@@ -1158,7 +1158,7 @@ export class DashboardService {
     horizonEnd.setDate(horizonEnd.getDate() + horizonDays - 1);
 
     const [openingBalance, payables, subscriptions, series] = await Promise.all([
-      spendableBalance(this.transactionRepo, workspaceId, {
+      spendableBalance(this.transactionRepo, this.exchangeRatesService, workspaceId, {
         convert: (amount, from) => this.convertDashboardAmount(amount, from, currency, workspaceId),
         allTime: () => this.getAllTimeBalance(workspaceId, currency),
       }),

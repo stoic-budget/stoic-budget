@@ -1,4 +1,4 @@
-import { countedSql, flowsSql } from '@/common/utils/counted-transactions.util';
+import { flowsSql } from '@/common/utils/counted-transactions.util';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { AuditAction, EntityType } from '@/entities/audit-event.entity';
 import { BudgetPeriodType, BudgetRolloverMode } from '@/entities/budget.entity';
@@ -472,6 +472,18 @@ describe('BudgetsService', () => {
         categoryRepository as any,
         walletRepository as any,
       );
+    const withRates = () =>
+      new BudgetsService(
+        budgetRepository as any,
+        transactionRepository as any,
+        goalRepository as any,
+        notificationsService as any,
+        auditService as any,
+        workspaceCurrencyStub() as never,
+        categoryRepository as any,
+        walletRepository as any,
+        { getRateOrNull: vi.fn() } as any,
+      );
 
     const monthly = (extra: Record<string, unknown> = {}) => ({
       id: 'budget-1',
@@ -559,16 +571,16 @@ describe('BudgetsService', () => {
         initialBalance: 10,
       });
       const spent = createQueryBuilderMock('80');
-      const sums = {
-        select: vi.fn().mockReturnThis(),
-        addSelect: vi.fn().mockReturnThis(),
-        where: vi.fn().mockReturnThis(),
-        andWhere: vi.fn().mockReturnThis(),
-        getRawOne: vi.fn().mockResolvedValue({ credit: '5', debit: '0' }),
-      };
-      transactionRepository.createQueryBuilder.mockReturnValueOnce(spent).mockReturnValueOnce(sums);
+      const ledger: Record<string, any> = {};
+      for (const method of ['select', 'addSelect', 'where', 'andWhere', 'groupBy', 'addGroupBy', 'orderBy']) {
+        ledger[method] = vi.fn(() => ledger);
+      }
+      ledger.getRawMany = vi.fn().mockResolvedValue([
+        { walletId: 'wallet-1', currency: 'USD', date: '2026-05-02', net: '5', count: '1' },
+      ]);
+      transactionRepository.createQueryBuilder.mockReturnValueOnce(spent).mockReturnValueOnce(ledger);
 
-      const impact = await withTree().getImpact('workspace-1', {
+      const impact = await withRates().getImpact('workspace-1', {
         categoryId: 'groceries',
         amount: 30,
         currency: 'USD',
@@ -584,7 +596,9 @@ describe('BudgetsService', () => {
       expect(impact.account).toEqual(
         expect.objectContaining({ name: 'Cash', balance: 15, balanceAfter: -15, overdraws: true }),
       );
-      expect(sums.andWhere).toHaveBeenCalledWith(countedSql('t'));
+      expect(ledger.where).toHaveBeenCalledWith('transaction.workspaceId = :workspaceId', {
+        workspaceId: 'workspace-1',
+      });
       expect(walletRepository.findOne).toHaveBeenCalledWith({
         where: { id: 'wallet-1', workspaceId: 'workspace-1', isActive: true },
       });

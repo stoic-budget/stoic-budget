@@ -13,7 +13,6 @@ import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
 import { addMonthsClamped } from '../../common/recurrence/date-only';
 import { assertFound } from '../../common/utils/assert-found.util';
-import { countedSql } from '../../common/utils/counted-transactions.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type { BudgetImpactQuery, CreateBudgetBody, UpdateBudgetBody } from '../../contracts';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
@@ -36,6 +35,7 @@ import type { BudgetExceededEvent } from '../notifications/events/notification-e
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { countChargesBetween, paidAheadDays } from '../subscriptions/charge-calendar.util';
+import { walletLedgers } from '../wallets/wallet-ledger';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { claimBudgetAlert } from './budget-alert-claim';
 import { limitAt, limitHistoryAfter, pastPeriods } from './budget-limit-history';
@@ -730,7 +730,7 @@ export class BudgetsService {
     amount: number,
     currency: string,
   ): Promise<BudgetImpact['account']> {
-    if (!(this.walletRepository && walletId)) return null;
+    if (!(this.walletRepository && this.exchangeRatesService && walletId)) return null;
     const wallet = await this.walletRepository.findOne({
       where: { id: walletId, workspaceId, isActive: true },
     });
@@ -743,19 +743,14 @@ export class BudgetsService {
       workspaceId,
     );
     if (converted === null) return null;
-    const sums = await this.transactionRepository
-      .createQueryBuilder('t')
-      .select('COALESCE(SUM(t.credit), 0)', 'credit')
-      .addSelect('COALESCE(SUM(t.debit), 0)', 'debit')
-      .where('t.workspace_id = :workspaceId', { workspaceId })
-      .andWhere('t.wallet_id = :walletId', { walletId: wallet.id })
-      .andWhere('t.is_duplicate = false')
-      .andWhere(countedSql('t'))
-      .getRawOne<{ credit: string; debit: string }>();
-    const balance =
-      Number(wallet.initialBalance) +
-      Number.parseFloat(sums?.credit ?? '0') -
-      Number.parseFloat(sums?.debit ?? '0');
+    // As the Accounts page reads it: a row in another currency at its own day's rate.
+    const ledgers = await walletLedgers(
+      this.transactionRepository,
+      this.exchangeRatesService,
+      workspaceId,
+      [wallet],
+    );
+    const balance = Number(wallet.initialBalance) + (ledgers.get(wallet.id)?.net ?? 0);
     const balanceAfter = Math.round((balance - converted) * 100) / 100;
     return {
       walletId: wallet.id,
