@@ -22,6 +22,18 @@ describe('fileAmountReader', () => {
   it('reads a lone mark before three digits the way the rest of the file goes', () => {
     expect(fileAmountReader(['12,50', '1.500'])('1.500')).toBe(1500);
     expect(fileAmountReader(['12.50', '1,500'])('1,500')).toBe(1500);
+    // The file's own decimal mark before three digits is a decimal, not grouping.
+    const dot = fileAmountReader(['-12.345', '1.250']);
+    expect(dot('-12.345')).toBe(-12.345);
+    expect(dot('1.250')).toBe(1.25);
+    expect(fileAmountReader(['-1,250', '-12,50'])('-1,250')).toBe(-1.25);
+  });
+
+  it('reads a figure that says its own mark on its own, whatever the file votes', () => {
+    const comma = fileAmountReader(['-10,00', '-20,00', '-70,00']);
+    expect(comma('-100.00')).toBe(-100);
+    expect(comma('1,234.56')).toBe(1234.56);
+    expect(fileAmountReader(['-1.00', '-2.00', '2.000,00'])('2.000,00')).toBe(2000);
   });
 
   it('reads nothing from an empty or unreadable value', () => {

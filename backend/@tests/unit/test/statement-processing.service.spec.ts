@@ -769,6 +769,38 @@ describe('StatementProcessingService', () => {
     expect(savedTransactions).toHaveLength(2);
   });
 
+  it('holds a statement without balances for review when a row came with an amount no one could read', async () => {
+    parserFactory.getParser.mockResolvedValueOnce({
+      parse: vi.fn().mockResolvedValue({
+        metadata: parsedStatement.metadata,
+        transactions: [
+          ...parsedStatement.transactions,
+          { transactionDate: new Date('2024-01-05'), counterpartyName: 'ACME Store', paymentPurpose: '', debit: Number.NaN, currency: 'KZT' },
+        ],
+      }),
+      constructor: { name: 'FakeParser' },
+    });
+    await service.processStatement(statement.id);
+    expect(statement.parsingDetails?.droppedSamples?.[0]?.reason).toContain('unreadable amount');
+    expect(statement.status).toBe(StatementStatus.NEEDS_REVIEW);
+  });
+
+  it('completes a statement whose only dropped row carried no money', async () => {
+    parserFactory.getParser.mockResolvedValueOnce({
+      parse: vi.fn().mockResolvedValue({
+        metadata: parsedStatement.metadata,
+        transactions: [
+          ...parsedStatement.transactions,
+          { transactionDate: new Date('2024-01-05'), counterpartyName: 'ACME Store', paymentPurpose: '', debit: 0, currency: 'KZT' },
+        ],
+      }),
+      constructor: { name: 'FakeParser' },
+    });
+    await service.processStatement(statement.id);
+    expect(statement.parsingDetails?.droppedSamples?.[0]?.reason).toContain('no debit/credit amount');
+    expect(statement.status).toBe(StatementStatus.COMPLETED);
+  });
+
   it('does not flag a legitimately empty statement that has no transactions but reconciled balances', async () => {
     parserFactory.getParser.mockResolvedValueOnce({
       parse: vi.fn().mockResolvedValue({

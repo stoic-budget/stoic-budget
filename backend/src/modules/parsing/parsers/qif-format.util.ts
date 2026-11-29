@@ -200,7 +200,10 @@ function readAccount(
   for (const [index, { fields, splits }] of account.records.entries()) {
     const date = fields.D ? parseDate(fields.D) : null;
     if (!date) continue;
-    const amount = readAmount(fields.T ?? fields.U);
+    const written = fields.T ?? fields.U;
+    // No amount at all is no money lost: the record is read past, as before.
+    if (!written?.trim()) continue;
+    const amount = readAmount(written);
     if (amount === null) {
       // Money the file had but no figure read: passed on unreadable, it is counted as a lost row.
       transactions.push({

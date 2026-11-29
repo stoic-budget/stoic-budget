@@ -17,21 +17,25 @@ export function tabularAmount(value: unknown): number | null {
   return parseStatementAmount(value) ?? sidedFigure(value) ?? normalizeNumber(value);
 }
 
+/** One lone mark before exactly three digits, no other mark: "1.250", "-1,250". */
+const LONE_MARK = /^[^.,]*\d([.,])\d{3}(?!\d)[^.,]*$/;
+
 /**
- * A reader of one file's amounts, its decimal mark decided once from all of
- * them: "-25,00" and "2.000,00" in a file a comma-decimal program wrote,
- * "1,234.56" in a dot one. The other mark groups thousands, so a lone mark
- * before three digits ("1.500") reads the way the rest of the file goes.
+ * A reader of one file's amounts. A figure a mark before three digits alone
+ * leaves open ("1.250": a decimal or thousands?) reads by the decimal mark
+ * the rest of the file votes for (`detectDecimalMark`); every other figure
+ * reads on its own, as `tabularAmount` does.
  */
 export function fileAmountReader(values: string[]): (value: string | undefined) => number | null {
   const mark = detectDecimalMark(values, '.');
   return value => {
-    if (!value?.trim()) {
-      return null;
+    const lone = value?.trim() ? LONE_MARK.exec(value) : null;
+    if (!lone) {
+      return value?.trim() ? tabularAmount(value) : null;
     }
-    const plain =
-      mark === ',' ? value.replace(/\./g, '').replace(/,/g, '.') : value.replace(/,/g, '');
-    return tabularAmount(plain);
+    return lone[1] === mark
+      ? normalizeNumber(value?.replace(mark, '.'), { loneDotIsDecimal: true })
+      : tabularAmount(value?.replace(lone[1], ''));
   };
 }
 
