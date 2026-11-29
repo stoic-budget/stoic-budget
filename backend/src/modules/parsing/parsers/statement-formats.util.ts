@@ -153,7 +153,8 @@ export function parseMt940(text: string): ParsedStatement {
     const date = mt940Date(match[1]);
     const amount = mt940Amount(match[5]);
     if (!(date && Number.isFinite(amount))) continue;
-    const isDebit = match[3].endsWith('D');
+    // RD reverses a debit (money back), RC reverses a credit (money out).
+    const isDebit = match[3] === 'D' || match[3] === 'RC';
     const info = fields[i + 1]?.tag === '86' ? fields[i + 1].value.replace(/\s+/g, ' ') : '';
     // Structured :86: (German banks): ?20..?29 purpose, ?32/?33 counterparty name.
     const structured = info.includes('?');
