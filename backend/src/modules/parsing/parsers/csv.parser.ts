@@ -3,7 +3,7 @@ import csv = require('csv-parser');
 import * as fs from 'fs';
 import { Readable } from 'stream';
 import { type BankName, FileType } from '../../../entities/statement.entity';
-import { detectDateOrder, parseNumericDate } from '../helpers/numeric-date.helper';
+import { detectDateOrder, numericDateCell } from '../helpers/numeric-date.helper';
 import { descriptionAsPayee, mostCommonCurrency } from '../helpers/tabular-columns.helper';
 import { decodeUnlabelledText } from '../helpers/text-encoding.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
@@ -49,10 +49,7 @@ export class CsvParser extends BaseTabularParser {
       const transaction = this.parseRow(
         row,
         columnMapping,
-        index =>
-          index === dateIndex
-            ? (parseNumericDate(row[index] ?? '', dateOrder) ?? row[index])
-            : row[index],
+        index => (index === dateIndex ? numericDateCell(row[index] ?? '', dateOrder) : row[index]),
         preset ? `CSV:${preset.name}` : 'CSV',
         preset?.currency ?? detectedCurrency,
         preset?.unsignedAmountDirection ?? 'credit',
@@ -63,7 +60,10 @@ export class CsvParser extends BaseTabularParser {
     }
 
     // CSV exports rarely print the period, so it is the span of the rows.
-    const times = transactions.map(transaction => transaction.transactionDate.getTime());
+    // Read dates only: a row with an unreadable one is counted as lost later.
+    const times = transactions
+      .map(transaction => transaction.transactionDate.getTime())
+      .filter(time => !Number.isNaN(time));
     const dateFrom = times.length ? new Date(Math.min(...times)) : new Date();
     const dateTo = times.length ? new Date(Math.max(...times)) : dateFrom;
 

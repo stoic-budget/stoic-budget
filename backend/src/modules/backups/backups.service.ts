@@ -189,9 +189,16 @@ export class BackupsService {
     const savedRun = await this.runRepository.save(run);
 
     try {
-      const snapshot = await this.dataService.collect(workspace.id);
+      const snapshot = await this.dataService.collect(workspace.id, workspace.backgroundImage);
       const collections = {
-        workspace: [workspaceRecord(workspace)],
+        workspace: [
+          {
+            ...workspaceRecord(workspace),
+            backgroundImage: snapshot.backgroundImage,
+            ownerId: snapshot.ownerId,
+            ownerMemberId: snapshot.ownerMemberId,
+          },
+        ],
         ...snapshot.collections,
       };
       const archive = await this.archiveService.create({
