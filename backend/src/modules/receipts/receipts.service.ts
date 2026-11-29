@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
-import * as path from 'node:path';
 import {
   BadRequestException,
   ConflictException,
@@ -11,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { type EntityManager, type QueryDeepPartialEntity, Repository } from 'typeorm';
+import { type EntityManager, Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import type { CaptureLocation } from '../../common/utils/capture-location.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
@@ -53,26 +52,21 @@ import {
   type ReceiptWithCategory,
 } from './helpers/attach-receipt-categories';
 import { attachTarget } from './helpers/attach-target';
+import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
+import {
+  categoryChangesOnly,
+  categoryIfEdited,
+  syncStatementCategory,
+} from './receipt-category-sync';
+import { copyFileToTransaction } from './receipt-file-copy';
 import { ReceiptProcessorService } from './services/receipt-processor.service';
+import { trashScanStatement } from './trash-scan-statement';
 
 export interface ApproveReceiptOptions {
   /** Bank row to attach to; `null` forces a new transaction; omitted uses the stored suggestion. */
   attachTo?: string | null;
   /** Who approved; needed to record the copied file attachment. */
   userId?: string;
-}
-
-const MIME_BY_EXTENSION: Record<string, string> = {
-  '.pdf': 'application/pdf',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.heic': 'image/heic',
-};
-
-function mimeTypeOf(fileName: string): string {
-  return MIME_BY_EXTENSION[path.extname(fileName).toLowerCase()] ?? 'application/octet-stream';
 }
 
 type UploadParams = {
@@ -263,16 +257,18 @@ export class ReceiptsService {
       receipt.status = dto.status;
     }
 
-    if (dto.parsedData) {
+    // The form sends every field: a category equal to the stored one is no choice (#688).
+    const parsedEdits = dto.parsedData && categoryChangesOnly(dto.parsedData, receipt.parsedData);
+    if (parsedEdits) {
       // Where a category came from is the server's to say, never the client's.
-      const { categorySource: _source, categoryReason: _reason, ...edits } = dto.parsedData;
+      const { categorySource: _source, categoryReason: _reason, ...edits } = parsedEdits;
       receipt.parsedData = {
         ...(receipt.parsedData ?? {}),
         ...edits,
       };
       // A category a person picked on the receipt is theirs, and teaches the payee.
-      if (userId && dto.parsedData.categoryId !== undefined) {
-        receipt.parsedData.categorySource = dto.parsedData.categoryId
+      if (userId && parsedEdits.categoryId !== undefined) {
+        receipt.parsedData.categorySource = parsedEdits.categoryId
           ? TransactionCategorySource.MANUAL
           : null;
         receipt.parsedData.categoryReason = null;
@@ -284,9 +280,16 @@ export class ReceiptsService {
     }
 
     const saved = await this.receiptRepository.save(receipt);
-    await this.syncStatementCategory(saved, workspaceId);
-    if (dto.parsedData) {
-      await this.syncBookedTransaction(saved, workspaceId, dto.parsedData);
+    if (parsedEdits?.categoryId !== undefined || dto.statementId !== undefined) {
+      await syncStatementCategory(
+        this.transactionRepository.manager,
+        saved,
+        workspaceId,
+        this.taxAssignmentService,
+      );
+    }
+    if (parsedEdits) {
+      await this.syncBookedTransaction(saved, workspaceId, parsedEdits);
     }
 
     if (userId) {
@@ -403,59 +406,6 @@ export class ReceiptsService {
   }
 
   /**
-   * A scan receipt is converted into a statement before the user ever opens it,
-   * so the statement carries the fallback category picked at conversion time.
-   * When the user then picks a category on the receipt, the statement has to
-   * follow — otherwise the choice is invisible everywhere the statement is shown.
-   */
-  private async syncStatementCategory(receipt: Receipt, workspaceId: string): Promise<void> {
-    const categoryId = receipt.parsedData?.categoryId;
-    if (!(receipt.statementId && categoryId)) {
-      return;
-    }
-
-    const category = await this.categoryRepository.findOne({
-      where: { id: categoryId, workspaceId },
-      select: {
-        id: true,
-      },
-    });
-    if (!category) {
-      return;
-    }
-
-    const statement = await this.statementRepository.findOne({
-      where: { id: receipt.statementId, workspaceId },
-    });
-    if (!statement) {
-      return;
-    }
-
-    await this.statementRepository.update(
-      { id: statement.id, workspaceId },
-      { categoryId: category.id },
-    );
-
-    // The dashboard aggregates by transaction category, so the transaction the
-    // scan produced has to follow the receipt too — otherwise the spend stays
-    // filed under the fallback category picked at conversion time. Statements
-    // parsed from a bank file carry unrelated transactions and are left alone.
-    if (statement.parsingDetails?.detectedBy === 'receipt-scan') {
-      // Rows on a filed tax return keep the category they were filed under.
-      await this.transactionRepository.update(
-        { statementId: statement.id, workspaceId, taxLocked: false },
-        {
-          categoryId: category.id,
-          categorySource: receipt.parsedData?.categorySource ?? null,
-          categoryReason: receipt.parsedData?.categoryReason ?? null,
-        },
-      );
-      // update() skips the tax subscriber; the new category may carry another rate.
-      await this.taxAssignmentService?.reassess(workspaceId, { statementId: statement.id });
-    }
-  }
-
-  /**
    * Every figure sums transactions, not receipts, so an edit to a receipt has
    * to reach the row it stands for, or the documents list shows one date and
    * every number another. The row the receipt booked itself (its scan's row, or
@@ -485,7 +435,10 @@ export class ReceiptsService {
         return;
       }
       const currency = await this.workspaceCurrency.resolve(workspaceId);
-      const fields = receiptTransactionFields(receipt, workspaceId, currency);
+      const fields = categoryIfEdited(
+        edits,
+        receiptTransactionFields(receipt, workspaceId, currency),
+      );
       await assertWorkspaceOwned(
         this.transactionRepository.manager,
         Category,
@@ -494,11 +447,10 @@ export class ReceiptsService {
       );
       // update() skips the subscriber: the vendor may have changed. A split row
       // takes only what its parts share (#686).
-      const { where, set } = bookedRowUpdate(target, workspaceId, {
+      await updateBookedRow(this.transactionRepository, this.eventEmitter, target, workspaceId, {
         ...scanTransactionUpdate(fields, Boolean(receipt.parsedData?.date)),
         payeeId: await resolvePayeeId(this.transactionRepository.manager, workspaceId, fields),
       });
-      await this.transactionRepository.update(where, set);
     } else if (receipt.parsedData?.categoryId && edits.categoryId !== undefined) {
       await this.transactionRepository.update(
         { id: target.id, workspaceId },
@@ -696,7 +648,11 @@ export class ReceiptsService {
         // update() skips the subscriber: the vendor may have been corrected since
         // the upload. A scan row split in Review keeps its parts' money (#686).
         const { where, set } = bookedRowUpdate(scanTransaction, workspaceId, {
-          ...scanTransactionUpdate(fields, Boolean(receipt.parsedData?.date)),
+          // A category the row was given since (Review, the card) is kept (#688).
+          ...scanTransactionUpdate(
+            hasDecidedCategory(scanTransaction) ? categoryIfEdited({}, fields) : fields,
+            Boolean(receipt.parsedData?.date),
+          ),
           payeeId: await resolvePayeeId(manager, workspaceId, fields),
           isVerified: true,
         });
@@ -736,7 +692,15 @@ export class ReceiptsService {
     });
 
     if (result?.attached) {
-      await this.copyFileToTransaction(result.receipt, result.transaction.id, options.userId);
+      await copyFileToTransaction(
+        this.attachmentsService,
+        this.logger,
+        result.receipt,
+        result.transaction.id,
+        options.userId,
+      );
+      // Attaching wrote the row with update(): the tax subscriber did not see its new category.
+      await this.taxAssignmentService?.reassess(workspaceId, { ids: [result.transaction.id] });
     }
 
     if (result?.mode) {
@@ -853,19 +817,14 @@ export class ReceiptsService {
 
   async delete(id: string, workspaceId: string, userId: string) {
     const receipt = await this.receiptRepository.findOne({ where: { id, workspaceId } });
-    let statementDeleted = false;
-
-    if (receipt?.statementId) {
-      const statement = await this.statementRepository.findOne({
-        where: { id: receipt.statementId, workspaceId },
-      });
-
-      if (statement && !statement.deletedAt) {
-        statement.deletedAt = new Date();
-        await this.statementRepository.save(statement);
-        statementDeleted = true;
-      }
-    }
+    const statementDeleted = receipt?.statementId
+      ? await trashScanStatement(
+          this.statementRepository,
+          this.transactionRepository,
+          receipt.statementId,
+          workspaceId,
+        )
+      : false;
 
     for (const attachmentPath of receipt?.attachmentPaths ?? []) {
       try {
@@ -1070,33 +1029,6 @@ export class ReceiptsService {
    * The receipt image goes onto the bank row as an attachment, so it is found
    * where the expense is. Best effort: a missing file must not undo an approve.
    */
-  private async copyFileToTransaction(
-    receipt: Receipt,
-    transactionId: string,
-    userId: string | undefined,
-  ): Promise<void> {
-    const filePath = receipt.attachmentPaths?.[0];
-    if (!(filePath && userId && this.attachmentsService)) {
-      return;
-    }
-    try {
-      const buffer = await fs.readFile(filePath);
-      const originalname = path.basename(filePath);
-      await this.attachmentsService.attachFromServer(transactionId, receipt.workspaceId, userId, {
-        originalname,
-        mimetype: mimeTypeOf(originalname),
-        size: buffer.length,
-        buffer,
-      });
-    } catch (error) {
-      this.logger.warn(
-        `Could not attach receipt ${receipt.id} file to transaction ${transactionId}: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      );
-    }
-  }
-
   private buildTransactionFromReceipt(
     receipt: Receipt,
     workspaceId: string,
@@ -1176,47 +1108,5 @@ export function receiptAuditSnapshot(receipt: Receipt): Record<string, unknown> 
     categoryId: receipt.parsedData?.categoryId ?? null,
     statementId: receipt.statementId ?? null,
     transactionId: receipt.transactionId ?? null,
-  };
-}
-
-/**
- * The receipt's fields for its scan's transaction. The transaction keeps its
- * statement, and a field the receipt lacks keeps its value: no amount parsed,
- * or no date (the builder would fall back to today).
- */
-function scanTransactionUpdate(
-  fields: Partial<Transaction>,
-  hasDate: boolean,
-): QueryDeepPartialEntity<Transaction> {
-  const { statementId: _statementId, workspaceId: _workspaceId, transactionDate, ...rest } = fields;
-  const update: QueryDeepPartialEntity<Transaction> = Object.fromEntries(
-    Object.entries(rest).filter(([, value]) => value !== null && value !== undefined),
-  );
-  if (hasDate) {
-    update.transactionDate = transactionDate;
-  }
-  return withLedgerSides(update as Partial<Transaction>) as QueryDeepPartialEntity<Transaction>;
-}
-
-/**
- * A booked row carries its amount on the side it moves: debit for spending,
- * credit for income. Every income and spending figure sums those two, so a row
- * with only an amount would count as nothing. A parse may hand the amount over
- * as text; it is a number by the time it is stored.
- */
-function withLedgerSides<T extends Partial<Transaction>>(fields: T): T {
-  if (fields.amount === null || fields.amount === undefined) {
-    return fields;
-  }
-  const amount = Math.round(Math.abs(Number(fields.amount)) * 100) / 100;
-  if (!Number.isFinite(amount)) {
-    return fields;
-  }
-  const isExpense = fields.transactionType !== TransactionType.INCOME;
-  return {
-    ...fields,
-    amount,
-    debit: isExpense ? amount : null,
-    credit: isExpense ? null : amount,
   };
 }
