@@ -13,8 +13,7 @@ import {
 } from '../../entities/transaction.entity';
 import { Wallet } from '../../entities/wallet.entity';
 import { transactionCreatedEvent } from '../notifications/events/notification-events';
-
-const round2 = (value: number) => Math.round(Number(value) * 100) / 100;
+import { outstandingOf, round2 } from './payable-money';
 
 /**
  * Records a payment made in cash or from a wallet as a new transaction of
@@ -68,7 +67,7 @@ export async function recordCashPayment(
 
   const isIncome = payable.direction === PayableDirection.RECEIVABLE;
   // All still owed when not said: part may be paid already.
-  const amount = round2(paidAmount ?? Number(payable.amount) - Number(payable.paidAmount ?? 0));
+  const amount = round2(paidAmount ?? outstandingOf(payable));
   const transactions = manager.getRepository(Transaction);
   if (loan && !wallet) {
     // Cash paid in at the bank: money from no account of the person's reaches the loan.
