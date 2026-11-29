@@ -104,7 +104,7 @@ describe('StatementsService — business logic', () => {
           provide: getRepositoryToken(Transaction),
           useValue: {
             create: vi.fn(),
-            find: vi.fn(),
+            find: vi.fn().mockResolvedValue([]),
             save: vi.fn(),
             update: vi.fn(),
             delete: vi.fn(),
@@ -305,13 +305,22 @@ describe('StatementsService — business logic', () => {
 
     it('lets copies of its rows in other statements stand alone again', async () => {
       statementRepo.findOne.mockResolvedValue(baseStatement());
-      transactionRepo.find.mockResolvedValue([{ id: 'row-1' }, { id: 'row-2' }]);
+      transactionRepo.find.mockResolvedValueOnce([{ id: 'row-1' }, { id: 'row-2' }]);
       vi.mocked(fs.existsSync).mockReturnValue(false);
+      // A copy of row-1 in another statement, with no other original left.
+      const query = vi.fn(async (sql: string) =>
+        sql.includes('duplicate_of_id') ? [{ id: 'copy-1', duplicateOfId: 'row-1', fingerprint: null }] : [],
+      );
+      transactionRepo.manager = {
+        transaction: vi.fn(async (work: (manager: unknown) => unknown) =>
+          work({ query, getRepository: () => transactionRepo }),
+        ),
+      };
 
       await service.permanentDelete(STATEMENT_ID, OWNER_ID, WORKSPACE_ID);
 
       expect(transactionRepo.update).toHaveBeenCalledWith(
-        expect.objectContaining({ workspaceId: WORKSPACE_ID }),
+        expect.objectContaining({ workspaceId: WORKSPACE_ID, id: 'copy-1' }),
         expect.objectContaining({ isDuplicate: false, duplicateOfId: null }),
       );
     });

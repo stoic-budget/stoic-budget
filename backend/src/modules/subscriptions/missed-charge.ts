@@ -1,7 +1,7 @@
 import { Between, type Repository } from 'typeorm';
 import { type Subscription, SubscriptionRiskStatus } from '../../entities/subscription.entity';
 import type { SubscriptionCharge } from '../../entities/subscription-charge.entity';
-import { chargeAt } from './charge-calendar.util';
+import { chargeAt, nextChargeOf } from './charge-calendar.util';
 
 const DAY = 24 * 60 * 60 * 1000;
 /** How early a payment may come before its due date and still count for it. */
@@ -28,7 +28,7 @@ export async function advancePastDue(
   if (!due) return false;
   const dueDate = new Date(due);
   subscription.lastChargeDate = due;
-  subscription.nextChargeDate = chargeAt(dueDate, subscription.frequency, 1);
+  subscription.nextChargeDate = nextChargeOf(dueDate, subscription);
 
   const judged =
     subscription.riskStatus === SubscriptionRiskStatus.NONE ||
