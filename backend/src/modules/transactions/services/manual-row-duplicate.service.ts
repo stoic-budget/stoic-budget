@@ -4,6 +4,10 @@ import type { Repository } from 'typeorm';
 import { Receipt } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
+import {
+  RECEIPT_SAME_PAYEE_SIMILARITY,
+  vendorSimilarity,
+} from '../../receipts/services/receipt-transaction-match';
 
 /** A bank row may post a few days after the payment it records. */
 const DAYS_APART = 3;
@@ -68,6 +72,7 @@ export class ManualRowDuplicateService {
         't.id',
         't.transactionDate',
         't.currency',
+        't.counterpartyName',
         't.debit',
         't.credit',
         't.walletId',
@@ -86,39 +91,60 @@ export class ManualRowDuplicateService {
       .getMany();
     const prepaid = await this.fullyPrepaidRows(booked, workspaceId);
 
+    // Every pair that may be one payment, then the closest dates first, one
+    // to one: two payments of one price are two payments.
+    const pairs = open
+      .flatMap(draft => {
+        const draftSide = sideOf(draft);
+        const draftDay = dayOf(draft.transactionDate);
+        return (
+          booked
+            .filter(row => row.currency === draft.currency)
+            // Interest split off a loan payment is the loan account's own charge:
+            // only that account's statement can repeat it, not any row of the price.
+            .filter(row => !row.loanInterestOfId || row.walletId === draft.walletId)
+            .filter(row => {
+              const rowSide = sideOf(row);
+              return rowSide?.side === draftSide?.side && rowSide?.cents === draftSide?.cents;
+            })
+            .map(row => ({ draft, row, ahead: dayOf(row.transactionDate) - draftDay }))
+            .filter(
+              ({ row, ahead }) =>
+                Math.abs(ahead) <= DAYS_APART * DAY_MS ||
+                (prepaid.has(row.id) && this.paidBefore(row, draft, ahead)),
+            )
+        );
+      })
+      .sort((left, right) => Math.abs(left.ahead) - Math.abs(right.ahead));
+
     const taken = new Set<string>();
+    const paired = new Set<Transaction>();
     let flagged = 0;
-    for (const draft of open) {
-      const draftSide = sideOf(draft);
-      const draftDay = dayOf(draft.transactionDate);
-      // The closest date wins: two payments of one price are two payments.
-      const match = booked
-        .filter(row => !taken.has(row.id) && row.currency === draft.currency)
-        // Interest split off a loan payment is the loan account's own charge:
-        // only that account's statement can repeat it, not any row of the price.
-        .filter(row => !row.loanInterestOfId || row.walletId === draft.walletId)
-        .filter(row => {
-          const rowSide = sideOf(row);
-          return rowSide?.side === draftSide?.side && rowSide?.cents === draftSide?.cents;
-        })
-        .map(row => ({ row, ahead: dayOf(row.transactionDate) - draftDay }))
-        .filter(({ row, ahead }) =>
-          prepaid.has(row.id)
-            ? ahead >= -DAYS_APART * DAY_MS && ahead <= PREPAID_LOOKBACK_DAYS * DAY_MS
-            : Math.abs(ahead) <= DAYS_APART * DAY_MS,
-        )
-        .map(({ row, ahead }) => ({ row, apart: Math.abs(ahead) }))
-        .sort((left, right) => left.apart - right.apart)[0];
-      if (!match) {
+    for (const { draft, row } of pairs) {
+      if (taken.has(row.id) || paired.has(draft)) {
         continue;
       }
-      taken.add(match.row.id);
+      taken.add(row.id);
+      paired.add(draft);
       draft.isDuplicate = true;
-      draft.duplicateOfId = match.row.id;
+      draft.duplicateOfId = row.id;
       draft.duplicateMatchType = 'manual_entry';
       flagged++;
     }
     return flagged;
+  }
+
+  /**
+   * A fully prepaid e-invoice's row carries the invoice date: the charge may be
+   * up to PREPAID_LOOKBACK_DAYS earlier, but that far back only from the seller
+   * itself, not a charge of the same price elsewhere (#1130).
+   */
+  private paidBefore(row: Transaction, draft: Transaction, ahead: number): boolean {
+    return (
+      ahead >= -DAYS_APART * DAY_MS &&
+      ahead <= PREPAID_LOOKBACK_DAYS * DAY_MS &&
+      vendorSimilarity(row.counterpartyName, draft) >= RECEIPT_SAME_PAYEE_SIMILARITY
+    );
   }
 
   /** The booked rows an approved, fully prepaid e-invoice (amount due 0) stands for. */

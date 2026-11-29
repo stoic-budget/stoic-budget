@@ -102,6 +102,14 @@ describe('receipt → transaction matcher', () => {
       expect(match?.transactionIds).toEqual(['order-day']);
     });
 
+    it('looks further back than a few days only for a row of the same payee', () => {
+      expect(
+        matchPrepaidReceipt(receipt, [
+          row({ id: 'elsewhere', transactionDate: '2026-05-01', counterpartyName: 'Example Streaming' }),
+        ]),
+      ).toBeNull();
+    });
+
     it('does not look more than a few days after the invoice', () => {
       expect(
         matchPrepaidReceipt(receipt, [row({ id: 'later', transactionDate: '2026-05-15' })]),

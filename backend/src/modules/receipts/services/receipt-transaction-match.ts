@@ -44,6 +44,8 @@ export const RECEIPT_MATCH_MIN_SCORE = 0.6;
 /** Two candidates this close in score cannot be told apart; neither is suggested. */
 export const RECEIPT_MATCH_MIN_GAP = 0.1;
 const MAX_CHARGES_PER_ORDER = 4;
+/** Names at least this alike are taken for the same payee. */
+export const RECEIPT_SAME_PAYEE_SIMILARITY = 0.6;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function daysBetween(a: Date | string, b: Date | string): number {
@@ -76,7 +78,7 @@ function amountsClose(a: number, b: number, tolerance = RECEIPT_MATCH_AMOUNT_TOL
 
 export function vendorSimilarity(
   receiptVendor: string | null | undefined,
-  candidate: MatchCandidate,
+  candidate: Pick<MatchCandidate, 'counterpartyName' | 'vendorNormalized'>,
 ): number {
   const vendor = normalize(receiptVendor);
   if (!vendor) return 0;
@@ -132,7 +134,7 @@ export function findMultiChargeMatch(
       Math.abs(candidate.amount) < receipt.amount &&
       daysBetween(receipt.date as string, candidate.transactionDate) <=
         RECEIPT_MULTI_DATE_WINDOW_DAYS &&
-      vendorSimilarity(receipt.vendor, candidate) >= 0.6,
+      vendorSimilarity(receipt.vendor, candidate) >= RECEIPT_SAME_PAYEE_SIMILARITY,
   );
   if (pool.length < 2) return null;
 
@@ -238,14 +240,23 @@ function isPartAmountDue(amountDue: number | null | undefined, total: number): a
 /**
  * A fully prepaid e-invoice was paid at the order, up to PREPAID_LOOKBACK_DAYS
  * before it was issued (and the bank may post a few days after): the row is
- * looked for in that span, the closest date first (#1130).
+ * looked for in that span, the closest date first (#1130). Further back than
+ * the usual window only a row of the same payee counts: a monthly charge of
+ * the same price elsewhere is another payment.
  */
 export function matchPrepaidReceipt(
   receipt: ReceiptMatchInput,
   candidates: MatchCandidate[],
 ): ReceiptTransactionMatch | null {
   if (!receipt.date) return null;
-  const latest = new Date(receipt.date).getTime() + RECEIPT_MATCH_DATE_WINDOW_DAYS * DAY_MS;
-  const inSpan = candidates.filter(row => new Date(row.transactionDate).getTime() <= latest);
+  const at = new Date(receipt.date).getTime();
+  const inSpan = candidates.filter(row => {
+    const ahead = new Date(row.transactionDate).getTime() - at;
+    if (ahead > RECEIPT_MATCH_DATE_WINDOW_DAYS * DAY_MS) return false;
+    return (
+      ahead >= -RECEIPT_MATCH_DATE_WINDOW_DAYS * DAY_MS ||
+      vendorSimilarity(receipt.vendor, row) >= RECEIPT_SAME_PAYEE_SIMILARITY
+    );
+  });
   return matchReceiptToTransactions(receipt, inSpan, PREPAID_LOOKBACK_DAYS);
 }

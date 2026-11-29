@@ -100,11 +100,11 @@ describe('a prepaid e-invoice approved on its own counts once (real Postgres)', 
     ).id;
 
   /** The bank's row, as a statement import hands it over: not saved yet. */
-  const bankRow = (amount: number, day = '2026-09-11') =>
+  const bankRow = (amount: number, day = '2026-09-11', payee = VENDOR) =>
     txRepo.create({
       workspaceId,
       transactionDate: new Date(day),
-      counterpartyName: VENDOR,
+      counterpartyName: payee,
       paymentPurpose: 'Invoice',
       currency: 'EUR',
       transactionType: TransactionType.EXPENSE,
@@ -253,5 +253,31 @@ describe('a prepaid e-invoice approved on its own counts once (real Postgres)', 
     }
     const edited = await receiptRepo.findOneByOrFail({ id });
     expect(edited.parsedData?.einvoice).toMatchObject({ amountDue: null, prepaid: null });
+  });
+
+  // A charge of the same price a month before the invoice: another payment.
+  const MONTH_BEFORE = '2026-08-11';
+  const OTHER_PAYEE = 'Example Streaming';
+
+  it('pairs the closest charge, not the first one in the statement', async () => {
+    for (const earlierPayee of [OTHER_PAYEE, VENDOR]) {
+      const id = await invoiceReceipt(0);
+      const result = await receipts.approve(id, workspaceId, userId, { attachTo: null });
+      const earlier = bankRow(TOTAL, MONTH_BEFORE, earlierPayee);
+      const real = bankRow(TOTAL, '2026-09-08');
+      expect(await duplicates.flagRepeats([earlier, real], workspaceId)).toBe(1);
+      expect(real.duplicateOfId).toBe(result?.transaction.id);
+      expect(earlier.isDuplicate).toBe(false);
+      await receiptRepo.delete({ workspaceId });
+      await txRepo.delete({ workspaceId });
+    }
+  });
+
+  it("does not let another payee's charge a month earlier take the invoice's place", async () => {
+    const id = await invoiceReceipt(0);
+    await receipts.approve(id, workspaceId, userId, { attachTo: null });
+    const march = bankRow(TOTAL, MONTH_BEFORE, OTHER_PAYEE);
+    expect(await duplicates.flagRepeats([march], workspaceId)).toBe(0);
+    expect(march.isDuplicate).toBe(false);
   });
 });
