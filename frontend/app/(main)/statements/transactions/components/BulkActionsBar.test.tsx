@@ -96,7 +96,7 @@ describe('BulkActionsBar', () => {
     expect(toast).not.toHaveBeenCalled();
   });
 
-  it('says how many private rows of other members kept their comment', async () => {
+  it('says how many private rows of other members were left as they were', async () => {
     api.post.mockResolvedValue(apiResponse({ updated: 1, skippedPrivate: 1, skippedTooLong: 0 }));
     renderBar();
     fireEvent.click(screen.getByRole('button', { name: 'Add a comment' }));
@@ -106,7 +106,20 @@ describe('BulkActionsBar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add to selected' }));
 
     await waitFor(() =>
-      expect(toast).toHaveBeenCalledWith('Other members’ private rows kept their own comment: 1'),
+      expect(toast).toHaveBeenCalledWith('Other members’ private rows were left as they were: 1'),
+    );
+  });
+
+  it('says so too when only tags were added', async () => {
+    api.post.mockResolvedValue(apiResponse({ updated: 1, skippedPrivate: 2, skippedTooLong: 0 }));
+    renderBar();
+    fireEvent.click(screen.getByRole('button', { name: /Add tags/ }));
+    const drawer = await screen.findByRole('presentation');
+    fireEvent.click(await within(drawer).findByRole('button', { name: trip.name }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Add to selected' }));
+
+    await waitFor(() =>
+      expect(toast).toHaveBeenCalledWith('Other members’ private rows were left as they were: 2'),
     );
   });
 

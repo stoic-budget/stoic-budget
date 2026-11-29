@@ -15,15 +15,12 @@ import { SchemaResponse } from '../../common/effect/schema-response';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
 import { parseOwnerFilter } from '../../common/utils/transaction-owner.util';
-import { redactPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
+import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type { BulkUpdateItemInput } from '../../contracts';
 import {
   BulkUpdateRequestBody,
   DuplicateDetectQuery,
   DuplicateGroups,
-  DuplicatesMarked,
-  MarkDuplicatesBody,
-  MergeDuplicatesBody,
   SplitTransactionBody,
   TransactionListPage,
   TransactionListQuery,
@@ -33,8 +30,6 @@ import {
   UpdateTransactionBody,
 } from '../../contracts';
 import {
-  DuplicatesMerged,
-  DuplicateUnmarked,
   TransactionRecord,
   TransactionRecordList,
 } from '../../contracts/transactions/transaction-record';
@@ -247,76 +242,6 @@ export class TransactionsController {
         })),
         confidence: group.confidence,
       })),
-    };
-  }
-
-  @Post('duplicates/mark')
-  @HttpCode(HttpStatus.OK)
-  @WorkspaceAuth(Permission.TRANSACTION_EDIT)
-  @SchemaResponse(DuplicatesMarked)
-  async markDuplicates(
-    @SchemaBody(MarkDuplicatesBody) body: MarkDuplicatesBody,
-    @CurrentUser() _user: User,
-    @WorkspaceId() workspaceId: string,
-  ) {
-    const duplicateGroups = await this.deduplicationService.findDuplicates(workspaceId);
-
-    // Filter to only the groups specified by the client
-    const groupsToMark = duplicateGroups.filter(group =>
-      body.groups.some(g => g.masterId === group.master.id),
-    );
-
-    const markedCount = await this.deduplicationService.markDuplicates(groupsToMark);
-
-    return {
-      success: true,
-      markedCount,
-    };
-  }
-
-  @Post('duplicates/merge')
-  @HttpCode(HttpStatus.OK)
-  @WorkspaceAuth(Permission.TRANSACTION_EDIT)
-  @SchemaResponse(DuplicatesMerged)
-  async mergeDuplicates(
-    @SchemaBody(MergeDuplicatesBody) body: MergeDuplicatesBody,
-    @CurrentUser() _user: User,
-    @WorkspaceId() workspaceId: string,
-    @WorkspaceMemberId() selfMemberId: string | null,
-  ) {
-    const master = redactPrivate(
-      await this.deduplicationService.mergeDuplicates(body.transactionIds, workspaceId),
-      selfMemberId,
-    );
-
-    return {
-      success: true,
-      master: {
-        id: master.id,
-        date: master.transactionDate,
-        amount: master.debit || master.credit || master.amount,
-        counterparty: master.counterpartyName,
-      },
-    };
-  }
-
-  @Post(':id/unmark-duplicate')
-  @HttpCode(HttpStatus.OK)
-  @WorkspaceAuth(Permission.TRANSACTION_EDIT)
-  @SchemaResponse(DuplicateUnmarked)
-  async unmarkDuplicate(
-    @SchemaParams(TransactionParams) { id }: TransactionParams,
-    @CurrentUser() _user: User,
-    @WorkspaceId() workspaceId: string,
-  ) {
-    const transaction = await this.deduplicationService.unmarkDuplicate(id, workspaceId);
-
-    return {
-      success: true,
-      transaction: {
-        id: transaction.id,
-        isDuplicate: transaction.isDuplicate,
-      },
     };
   }
 }

@@ -1,10 +1,12 @@
 import { Controller, Delete, Get, Patch, Post, Put } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaBody } from '../../common/effect/schema-body';
 import { SchemaParams, SchemaQuery } from '../../common/effect/schema-query';
 import { SchemaResponse } from '../../common/effect/schema-response';
 import { Permission } from '../../common/enums/permissions.enum';
+import { assertWritableRows } from '../../common/utils/private-row-writes.util';
 import {
   MergePayeesBody,
   Payee,
@@ -40,6 +42,7 @@ export class PayeesController {
     private readonly overviewService: PayeesOverviewService,
     private readonly editsService: PayeeEditsService,
     private readonly peersService: PayeePeersService,
+    private readonly dataSource: DataSource,
   ) {}
 
   @Get('payees')
@@ -185,7 +188,9 @@ export class PayeesController {
     @SchemaBody(SetTransactionPayeeBody) body: SetTransactionPayeeBody,
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
+    await assertWritableRows(this.dataSource.manager, workspaceId, [id], selfMemberId);
     return this.payeesService.setTransactionPayee(workspaceId, user.id, id, body);
   }
 }

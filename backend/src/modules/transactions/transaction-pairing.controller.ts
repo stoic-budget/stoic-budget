@@ -1,10 +1,12 @@
 import { Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaBody } from '../../common/effect/schema-body';
 import { SchemaParams } from '../../common/effect/schema-query';
 import { SchemaResponse } from '../../common/effect/schema-response';
 import { Permission } from '../../common/enums/permissions.enum';
+import { assertWritableRows } from '../../common/utils/private-row-writes.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import {
   DetectTransfersBody,
@@ -32,6 +34,7 @@ export class TransactionPairingController {
   constructor(
     private readonly transferPairingService: TransferPairingService,
     private readonly transferToAccountService: TransferToAccountService,
+    private readonly dataSource: DataSource,
   ) {}
 
   /** Pairs the legs of transfers between the user's own accounts and writes them. */
@@ -43,8 +46,13 @@ export class TransactionPairingController {
     @SchemaBody(DetectTransfersBody) body: DetectTransfersBody,
     @CurrentUser() _user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    return this.transferPairingService.detectAndApply(workspaceId, body.statementId ?? undefined);
+    return this.transferPairingService.detectAndApply(
+      workspaceId,
+      body.statementId ?? undefined,
+      selfMemberId,
+    );
   }
 
   @Get(':id/transfer-candidates')
@@ -69,7 +77,14 @@ export class TransactionPairingController {
     @SchemaBody(LinkTransferBody) body: LinkTransferBody,
     @CurrentUser() _user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
+    await assertWritableRows(
+      this.dataSource.manager,
+      workspaceId,
+      [id, body.otherId],
+      selfMemberId,
+    );
     const transferPairId = await this.transferPairingService.link(workspaceId, id, body.otherId);
     return { transferPairId };
   }
@@ -82,7 +97,9 @@ export class TransactionPairingController {
     @SchemaParams(TransactionParams) { id }: TransactionParams,
     @SchemaBody(TransferToAccountBody) body: TransferToAccountBody,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
+    await assertWritableRows(this.dataSource.manager, workspaceId, [id], selfMemberId);
     return this.transferToAccountService.transferToAccount(workspaceId, id, body.walletId);
   }
 
@@ -94,7 +111,11 @@ export class TransactionPairingController {
     @SchemaParams(TransactionParams) { id }: TransactionParams,
     @CurrentUser() _user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
+    await assertWritableRows(this.dataSource.manager, workspaceId, [id], selfMemberId, {
+      transferLegs: true,
+    });
     await this.transferPairingService.unlink(workspaceId, id);
     return { unlinked: true };
   }
@@ -121,7 +142,14 @@ export class TransactionPairingController {
     @SchemaBody(LinkReimbursementBody) body: LinkReimbursementBody,
     @CurrentUser() _user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
+    await assertWritableRows(
+      this.dataSource.manager,
+      workspaceId,
+      [id, body.expenseId],
+      selfMemberId,
+    );
     return this.transferPairingService.linkReimbursement(workspaceId, id, body.expenseId);
   }
 
@@ -133,7 +161,12 @@ export class TransactionPairingController {
     @SchemaParams(TransactionParams) { id }: TransactionParams,
     @CurrentUser() _user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
+    // A full refund is a pair too: unlinking it clears the expense's side as well.
+    await assertWritableRows(this.dataSource.manager, workspaceId, [id], selfMemberId, {
+      transferLegs: true,
+    });
     await this.transferPairingService.unlinkReimbursement(workspaceId, id);
     return { unlinked: true };
   }

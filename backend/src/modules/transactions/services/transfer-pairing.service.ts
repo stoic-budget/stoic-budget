@@ -9,6 +9,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, type Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
+import { onlyWritableBy } from '../../../common/utils/private-row-writes.util';
 import {
   Transaction,
   TransactionType,
@@ -28,7 +29,6 @@ import {
   matchTransferPairs,
   type RateLookup,
   TRANSFER_DATE_WINDOW_DAYS,
-  type TransferPair,
 } from './transfer-pairing.matcher';
 
 /** The manual picker looks further than the matcher: a fee or a slow bank is exactly what it is for. */
@@ -70,7 +70,7 @@ export class TransferPairingService {
    */
   unpairedQuery(
     workspaceId: string,
-    options: { includeRejected?: boolean; includeLoneMoves?: boolean } = {},
+    options: { includeRejected?: boolean; includeLoneMoves?: boolean; writer?: string | null } = {},
   ) {
     const query = this.transactionRepository
       .createQueryBuilder('t')
@@ -89,6 +89,8 @@ export class TransferPairingService {
       // Interest split off a loan payment is spending, never a leg of some transfer.
       .andWhere('t.reimbursementOfId IS NULL AND t.loanInterestOfId IS NULL')
       .andWhere(PAIRABLE_STATEMENT.where, PAIRABLE_STATEMENT.params);
+    // Pairing writes both legs: another member's private row is nobody else's to pair.
+    onlyWritableBy(query, 't', options.writer);
     if (!options.includeRejected) {
       query.andWhere('(t.transferPairSource IS NULL OR t.transferPairSource != :rejected)', {
         rejected: TransferPairSource.REJECTED,
@@ -101,8 +103,8 @@ export class TransferPairingService {
    * Proposes pairs for the workspace, or only for the rows of one statement
    * (the import hook), against every unpaired row in the surrounding window.
    */
-  async detect(workspaceId: string, statementId?: string): Promise<TransferPair<Transaction>[]> {
-    const toCheckQuery = this.unpairedQuery(workspaceId);
+  async detect(workspaceId: string, statementId?: string, viewer: string | null = null) {
+    const toCheckQuery = this.unpairedQuery(workspaceId, { writer: viewer });
     if (statementId) {
       toCheckQuery.andWhere('t.statementId = :statementId', { statementId });
     }
@@ -114,7 +116,7 @@ export class TransferPairingService {
     const times = toCheck.map(row => new Date(row.transactionDate).getTime());
     const since = new Date(Math.min(...times) - TRANSFER_DATE_WINDOW_DAYS * DAY_MS);
     const until = new Date(Math.max(...times) + TRANSFER_DATE_WINDOW_DAYS * DAY_MS);
-    const pool = await this.unpairedQuery(workspaceId)
+    const pool = await this.unpairedQuery(workspaceId, { writer: viewer })
       .andWhere('t.transactionDate BETWEEN :since AND :until', { since, until })
       .getMany();
 
@@ -130,8 +132,9 @@ export class TransferPairingService {
     return writeTransferPairs(this.transactionRepository, pairs, source);
   }
 
-  async detectAndApply(workspaceId: string, statementId?: string): Promise<TransferPairingResult> {
-    const pairs = await this.detect(workspaceId, statementId);
+  /** `viewer` null (an import, a sync) pairs no private row at all. */
+  async detectAndApply(workspaceId: string, statementId?: string, viewer: string | null = null) {
+    const pairs = await this.detect(workspaceId, statementId, viewer);
     const paired = pairs.length > 0 ? await this.apply(pairs) : 0;
     if (pairs.length > 0) {
       this.logger.log(

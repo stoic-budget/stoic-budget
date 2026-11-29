@@ -77,8 +77,15 @@ export function reviewTools(review: ReviewInboxService, bulk: BulkChangeDeps): M
           plan: () =>
             bulk.planner.plan(ctx, args.ids, { categoryId: args.categoryId, approve: true }),
           apply: async ids =>
-            (await review.approveTransactions(ctx.workspaceId, ctx.user.id, ids, args.categoryId))
-              .approved,
+            (
+              await review.approveTransactions(
+                ctx.workspaceId,
+                ctx.user.id,
+                ctx.memberId,
+                ids,
+                args.categoryId,
+              )
+            ).approved,
         }),
     }),
   ];
