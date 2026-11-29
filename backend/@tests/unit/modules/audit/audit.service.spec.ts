@@ -328,7 +328,7 @@ describe('AuditService', () => {
 
     const result = await service.rollback('evt-1', 'u1');
 
-    expect(rollbackService.rollback).toHaveBeenCalledWith(event);
+    expect(rollbackService.rollback).toHaveBeenCalledWith(event, 'u1');
     expect(auditEventRepository.save).toHaveBeenCalledWith(
       expect.objectContaining({
         action: AuditAction.ROLLBACK,

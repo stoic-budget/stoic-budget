@@ -18,7 +18,9 @@ import {
 /**
  * Undo in the activity log puts back what that one edit changed, like the
  * row's own History, and nothing the row went through since: a split, a
- * corrected amount. An edit whose fields have moved on is refused.
+ * corrected amount. An edit whose fields have moved on is refused, and so is
+ * one it could put back only in part. It is an edit like any other: the same
+ * checks, one entry in the row's History.
  */
 describe('Activity log undo of a transaction edit (e2e)', () => {
   let app: INestApplication;
@@ -124,6 +126,99 @@ describe('Activity log undo of a transaction edit (e2e)', () => {
     await rollback(first).expect(409);
 
     expect((await rows().findOneByOrFail({ id: rowId })).categoryId).toBe(categories[2].id);
+  });
+
+  it('meets the checks of a hand edit: a row in a filed return keeps its category', async () => {
+    const rowId = await newRow();
+    await edit(rowId, { categoryId: categories[1].id });
+    const [recategorised] = await edits(rowId);
+    // A filed return has assessed the tax, so the row carries a figure.
+    await dataSource.query(
+      'UPDATE transactions SET tax_locked = true, tax_amount = 0 WHERE id = $1',
+      [rowId],
+    );
+
+    const refused = await rollback(recategorised).expect(400);
+
+    expect(refused.body.error.code).toBe('TRANSACTION_TAX_LOCKED_FIELDS');
+    expect((await rows().findOneByOrFail({ id: rowId })).categoryId).toBe(categories[1].id);
+  });
+
+  it('puts back the descriptive fields an edit changed along with the category', async () => {
+    const rowId = await newRow();
+    await edit(rowId, { categoryId: categories[1].id, documentNumber: 'INV-0001' });
+    await edit(rowId, { article: 'Example article' });
+    const [mixed, articleOnly] = await edits(rowId);
+
+    await rollback(mixed).expect(201);
+    await rollback(articleOnly).expect(201);
+
+    const row = await rows().findOneByOrFail({ id: rowId });
+    expect(row.categoryId).toBe(categories[0].id);
+    expect(row.documentNumber).toBeNull();
+    expect(row.article).toBeNull();
+  });
+
+  it('refuses rather than undoing part of an edit that also moved money', async () => {
+    const rowId = await newRow();
+    await edit(rowId, { documentNumber: 'INV-0002', debit: 120 });
+    const [mixed] = await edits(rowId);
+
+    await rollback(mixed).expect(409);
+
+    const row = await rows().findOneByOrFail({ id: rowId });
+    expect(row.documentNumber).toBe('INV-0002');
+    expect(Number(row.amount)).toBe(120);
+  });
+
+  it('refuses once the field was changed outside the trail', async () => {
+    const rowId = await newRow();
+    await edit(rowId, { categoryId: categories[1].id });
+    const [recategorised] = await edits(rowId);
+    await dataSource.query('UPDATE transactions SET category_id = $2 WHERE id = $1', [
+      rowId,
+      categories[2].id,
+    ]);
+
+    await rollback(recategorised).expect(409);
+
+    expect((await rows().findOneByOrFail({ id: rowId })).categoryId).toBe(categories[2].id);
+  });
+
+  it('undoes one edit once, even when asked twice at the same moment', async () => {
+    const rowId = await newRow();
+    await edit(rowId, { categoryId: categories[1].id });
+    await edit(rowId, { comments: 'Member One paid' });
+    const [recategorised] = await edits(rowId);
+    // Unserialised, both would read the row before either wrote and both "succeed".
+    const statuses = await Promise.all([
+      rollback(recategorised).then(res => res.status),
+      rollback(recategorised).then(res => res.status),
+    ]);
+
+    expect(statuses.sort()).toEqual([201, 409]);
+    const undos: Array<{ count: string }> = await dataSource.query(
+      `SELECT count(*) FROM audit_events WHERE entity_id = $1 AND action = 'update'`,
+      [rowId],
+    );
+    // The two edits and one undo, written as an edit.
+    expect(Number(undos[0].count)).toBe(3);
+  });
+
+  it('shows the undo once in the row History', async () => {
+    const rowId = await newRow();
+    await edit(rowId, { categoryId: categories[1].id });
+    const [recategorised] = await edits(rowId);
+
+    await rollback(recategorised).expect(201);
+
+    const history = (
+      await as(request(server()).get(`/transactions/${rowId}/history`)).expect(200)
+    ).body;
+    expect(history.entries.map((entry: { kind: string }) => entry.kind)).toEqual([
+      'changed',
+      'changed',
+    ]);
   });
 
   it('refuses an amount edit: the amount has no way back from a snapshot', async () => {

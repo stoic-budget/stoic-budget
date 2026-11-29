@@ -16,6 +16,7 @@ import { PayeesModule } from '../payees/payees.module';
 import { TaxModule } from '../tax/tax.module';
 import { CrossStatementDeduplicationService } from './services/cross-statement-deduplication.service';
 import { ManualRowDuplicateService } from './services/manual-row-duplicate.service';
+import { TransactionActivityUndoService } from './services/transaction-activity-undo.service';
 import { TransactionAttachmentSweeperService } from './services/transaction-attachment-sweeper.service';
 import { TransactionAttachmentsService } from './services/transaction-attachments.service';
 import { TransactionBulkAnnotateService } from './services/transaction-bulk-annotate.service';
@@ -80,6 +81,7 @@ import { TransactionsService } from './transactions.service';
     TransactionBulkAnnotateService,
     TransactionTagHistoryService,
     TransactionCommentEditService,
+    TransactionActivityUndoService,
   ],
   exports: [
     TransactionsService,

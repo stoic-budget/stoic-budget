@@ -1,6 +1,6 @@
-import type { EntityManager } from 'typeorm';
-import { AuditEvent, EntityType } from '../../../entities/audit-event.entity';
-import { Transaction } from '../../../entities/transaction.entity';
+import type { UpdateTransactionBody } from '../../../contracts';
+import { AuditAction, type AuditEvent } from '../../../entities/audit-event.entity';
+import type { Transaction } from '../../../entities/transaction.entity';
 import {
   asSnapshot,
   changesOf,
@@ -8,60 +8,102 @@ import {
   kindOf,
   undoableEvents,
 } from '../services/transaction-history-changes';
-import { currentTagIds, tagSetKey } from './tag-set-restore';
 
 /**
- * Puts back the fields one edit of a row changed, by the rule of the row's
- * History: only while the edit is the latest change of each of its fields and
- * the row still holds what it wrote. Whatever else the row went through since
- * (a split, a corrected amount, a transfer pair, a duplicate flag, an approval)
- * stays as it is. False when the edit cannot be put back this way; a payee or
- * tag change goes back from the row's History, which knows how.
+ * Descriptive columns an edit can carry besides the History's fields. None of
+ * them is money or tax: putting one back changes no total.
  */
-export async function restoreEditedFields(
-  manager: EntityManager,
-  workspaceId: string,
-  event: AuditEvent,
-): Promise<boolean> {
-  return manager.transaction(async tx => {
-    const row = await tx.findOne(Transaction, {
-      where: { id: event.entityId, workspaceId },
-      lock: { mode: 'pessimistic_write' },
-    });
-    if (!row) {
-      return false;
+const DESCRIPTIVE = new Set<string>([
+  'branchId',
+  'documentNumber',
+  'article',
+  'activityType',
+  'counterpartyBin',
+  'counterpartyAccount',
+  'counterpartyBank',
+  'taxRelevant',
+] satisfies Array<keyof UpdateTransactionBody & keyof Transaction>);
+
+const text = (value: unknown): string | null =>
+  value === null || value === undefined || value === '' ? null : String(value);
+
+/** A later entry that changed `key`: present on both sides and different. */
+function touches(event: AuditEvent, key: string): boolean {
+  const diff = asSnapshot(event.diff);
+  const before = asSnapshot(diff?.before);
+  const after = asSnapshot(diff?.after);
+  return (
+    Boolean(before && after && key in before && key in after) &&
+    text(before?.[key]) !== text(after?.[key])
+  );
+}
+
+/**
+ * The update that puts back everything one edit of a row changed, or null when
+ * that cannot be done whole. By the rule of the row's History: each field the
+ * edit changed must have a way back, be the latest change of that field and
+ * still hold what the edit wrote. Money, tax, payee and tag changes have no
+ * way back here, so an edit that touched one is refused rather than undone in
+ * part. `events` come newest first, as the audit log hands them over.
+ */
+export function editUndoBody(
+  events: AuditEvent[],
+  eventId: string,
+  row: Transaction,
+  tags: string | null,
+): UpdateTransactionBody | null {
+  const index = events.findIndex(event => event.id === eventId);
+  const target = events[index];
+  const diff = asSnapshot(target?.diff);
+  const before = asSnapshot(diff?.before);
+  const after = asSnapshot(diff?.after);
+  const requested = target?.meta?.updatedFields;
+  if (
+    !(target && before && after && Array.isArray(requested)) ||
+    target.action !== AuditAction.UPDATE ||
+    kindOf(target) !== 'changed'
+  ) {
+    return null;
+  }
+
+  const body: Record<string, unknown> = {};
+  for (const key of requested as string[]) {
+    // A key the trail did not keep cannot be compared, so it cannot be put back.
+    if (!(key in before && key in after)) {
+      return null;
     }
-    // Newest first, as the History reads them.
-    const events = await tx
-      .getRepository(AuditEvent)
-      .createQueryBuilder('event')
-      .where('event.entityType = :type AND event.entityId = :id', {
-        type: EntityType.TRANSACTION,
-        id: row.id,
-      })
-      .andWhere('event.workspaceId = :workspaceId', { workspaceId })
-      .orderBy('event.createdAt', 'DESC')
-      .getMany();
-    const items = events.map(item => ({
-      event: item,
-      kind: kindOf(item),
-      changes: changesOf(item),
+    if (text(before[key]) === text(after[key]) || FIELDS.some(spec => spec.key === key)) {
+      continue;
+    }
+    const later = events.slice(0, index);
+    if (
+      !DESCRIPTIVE.has(key) ||
+      later.some(event => touches(event, key)) ||
+      text(row[key as keyof Transaction]) !== text(after[key])
+    ) {
+      return null;
+    }
+    body[key] = before[key] ?? null;
+  }
+
+  // The History's own fields, including ones the edit changed by side effect.
+  const changes = changesOf(target);
+  if (changes.length > 0) {
+    const items = events.map(event => ({
+      event,
+      kind: kindOf(event),
+      changes: changesOf(event),
     }));
-    const target = items.find(item => item.event.id === event.id);
-    const tags = tagSetKey(await currentTagIds(tx, row.id));
-    if (!(target && undoableEvents(items, row, tags).has(event.id))) {
-      return false;
+    if (!undoableEvents(items, row, tags).has(eventId)) {
+      return null;
     }
-    const before = asSnapshot(asSnapshot(event.diff)?.before) ?? {};
-    const patch: Record<string, unknown> = {};
-    for (const change of target.changes) {
-      const spec = FIELDS.find(item => item.field === change.field);
-      if (!spec?.undo) {
-        return false;
-      }
-      patch[spec.key] = change.field === 'date' ? change.before : (before[spec.key] ?? null);
+  }
+  for (const change of changes) {
+    const spec = FIELDS.find(item => item.field === change.field);
+    if (!spec?.undo) {
+      return null;
     }
-    await tx.update(Transaction, { id: row.id, workspaceId }, patch);
-    return true;
-  });
+    body[spec.undo] = change.field === 'date' ? change.before : (before[spec.key] ?? null);
+  }
+  return Object.keys(body).length > 0 ? (body as UpdateTransactionBody) : null;
 }

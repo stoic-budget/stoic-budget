@@ -108,7 +108,8 @@ export function kindOf(event: AuditEvent): Kind | null {
       if (event.meta?.operation === 'unsplit') return 'unsplit';
       return 'changed';
     case AuditAction.ROLLBACK:
-      return 'changed';
+      // An undo written as an edit shows as that edit, not twice.
+      return event.meta?.recordedAsEdit ? null : 'changed';
     default:
       return null;
   }
