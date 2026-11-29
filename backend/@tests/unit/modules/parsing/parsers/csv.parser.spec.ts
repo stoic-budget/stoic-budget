@@ -154,6 +154,32 @@ describe('CsvParser', () => {
     ]);
   });
 
+  it('lets DR and CR beat a sign, as the words do', async () => {
+    const mixed = await parse('drcr-signed.csv', [
+      'Date,Description,Amount,Dr/Cr',
+      '03/02/2026,ACME Store,45.10,DR',
+      '03/03/2026,Payroll Example Ltd,2000.00,CR',
+      '03/04/2026,ACME Store,-45.10,CR',
+      '03/14/2026,Corner Cafe,3.50,Dr.',
+    ]);
+    const card = await parse('drcr-card.csv', [
+      'Date,Description,Amount,Dr/Cr',
+      '03/02/2026,ACME Store,45.10,DR',
+      '03/03/2026,Card Payment Example,-500.00,CR',
+    ]);
+
+    expect(mixed.transactions.map(t => [t.debit, t.credit])).toEqual([
+      [45.1, undefined],
+      [undefined, 2000],
+      [undefined, 45.1],
+      [3.5, undefined],
+    ]);
+    expect(card.transactions.map(t => [t.debit, t.credit])).toEqual([
+      [45.1, undefined],
+      [undefined, 500],
+    ]);
+  });
+
   it('reads a side column past a total that names its month', async () => {
     const result = await parse('side-total-month.csv', [
       'Date,Description,Amount,Type',

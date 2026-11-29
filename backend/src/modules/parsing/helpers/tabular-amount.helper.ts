@@ -71,9 +71,12 @@ const sideWord = (value: unknown): string =>
     .toLowerCase()
     .replace(/\.$/, '');
 
-/** "D", "C", "S", "H", "DR", "CR": a side in letters, which may mean something else beside a sign. */
+/**
+ * "D", "C", "S", "H": a side in one letter, which may mean something else
+ * beside a sign ("C" for card). "DR"/"CR" say debit and credit, like the words.
+ */
 export const isSideLetter = (value: unknown): boolean =>
-  ['d', 'c', 's', 'h', 'dr', 'cr'].includes(sideWord(value));
+  ['d', 'c', 's', 'h'].includes(sideWord(value));
 
 /**
  * The side a separate column gives an unsigned amount: ING's "Af"/"Bij",
