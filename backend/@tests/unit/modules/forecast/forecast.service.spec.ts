@@ -56,7 +56,6 @@ describe('ForecastService history', () => {
       {} as any,
       {} as any,
       {} as any,
-      {} as any,
       { getRateOrNull: vi.fn(async () => 1) } as any,
     );
     return { service, queries };
@@ -140,14 +139,32 @@ describe('ForecastService everyday spending beside subscriptions', () => {
   });
   const monthly = (vendor: string, amount: number, firstInDays: number) =>
     Array.from({ length: 12 }, (_, month) => charge(vendor, amount, firstInDays + month * 30));
+  /** A row linked to a subscription as its charge, as the charges query answers it. */
+  const linked = (vendor: string, party: string | null, amount: number) => ({
+    subscriptionId: `sub:${vendor}`,
+    currency: 'EUR',
+    party,
+    amount: String(amount),
+  });
 
   const forecastWith = async (
     items: unknown[],
     history: { monthlyExpense: number; expenseByParty: Array<{ party: string; monthly: number }> },
+    charges: unknown[] = [],
   ) => {
+    const queries: any[] = [];
     const service = new ForecastService(
       {
-        createQueryBuilder: vi.fn(() => recordingQuery([])),
+        createQueryBuilder: vi.fn(() => {
+          const query = recordingQuery([]);
+          query.getRawMany = vi.fn(async () =>
+            query.innerJoin.mock.calls.some((call: unknown[]) => call[0] === 'subscription_charges')
+              ? charges
+              : [],
+          );
+          queries.push(query);
+          return query;
+        }),
         query: vi.fn(async () => [{ count: 1 }]),
       } as any,
       {} as any,
@@ -168,7 +185,8 @@ describe('ForecastService everyday spending beside subscriptions', () => {
       incomeByParty: [],
       ...history,
     });
-    return service.getForecast('ws-1', { days: 90 });
+    const result = await service.getForecast('ws-1', { days: 90 });
+    return { result, queries };
   };
   const plain = { monthlyExpense: HISTORY, expenseByParty: [{ party: 'ACME Grocer', monthly: HISTORY }] };
 
@@ -176,8 +194,8 @@ describe('ForecastService everyday spending beside subscriptions', () => {
     const before = await forecastWith([], plain);
     const after = await forecastWith(monthly('ACME Stream', 500, 7), plain);
 
-    expect(after.everydayMonthly).toBe(HISTORY);
-    expect(after.closingBalance).toBeCloseTo(before.closingBalance - 3 * 500, 0);
+    expect(after.result.everydayMonthly).toBe(HISTORY);
+    expect(after.result.closingBalance).toBeCloseTo(before.result.closingBalance - 3 * 500, 0);
   });
 
   it('takes a yearly subscription paid last month out of the average whole, not by a twelfth', async () => {
@@ -187,14 +205,49 @@ describe('ForecastService everyday spending beside subscriptions', () => {
       expenseByParty: [...plain.expenseByParty, { party: 'ACME Cloud', monthly: yearly / 3 }],
     };
 
-    const result = await forecastWith([charge('ACME Cloud', yearly, 330)], history);
+    const { result } = await forecastWith([charge('ACME Cloud', yearly, 330)], history, [
+      linked('ACME Cloud', 'ACME Cloud', yearly),
+    ]);
 
     expect(result.everydayMonthly).toBe(HISTORY);
   });
 
   it('leaves the average alone for a yearly subscription with no charge in the history', async () => {
-    const result = await forecastWith([charge('ACME Cloud', 1200, 150)], plain);
+    const { result } = await forecastWith([charge('ACME Cloud', 1200, 150)], plain);
 
     expect(result.everydayMonthly).toBe(HISTORY);
+  });
+
+  it('takes out a linked charge whose payee reads nothing like the vendor', async () => {
+    const history = {
+      monthlyExpense: HISTORY + 500,
+      expenseByParty: [...plain.expenseByParty, { party: 'PAYPAL *STREAMCO', monthly: 500 }],
+    };
+
+    const { result } = await forecastWith(monthly('Stream Co', 500, 7), history, [
+      linked('Stream Co', 'PAYPAL *STREAMCO', 1500),
+    ]);
+
+    expect(result.everydayMonthly).toBe(HISTORY);
+  });
+
+  it('reads the linked charges of the workspace like the history average', async () => {
+    const { queries } = await forecastWith(monthly('ACME Stream', 500, 7), plain);
+
+    const chargesQuery = queries.find(query =>
+      query.innerJoin.mock.calls.some((call: unknown[]) => call[0] === 'subscription_charges'),
+    );
+    expect(chargesQuery.conditions).toEqual(
+      expect.arrayContaining([
+        't.workspaceId = :workspaceId',
+        't.isVerified = true',
+        't.transactionType = :expense',
+        't.isDuplicate = false',
+        't.transferPairId IS NULL',
+        't.transactionDate >= :since',
+        't.transactionDate <= :until',
+      ]),
+    );
+    expect(chargesQuery.innerJoin.mock.calls[0][2]).toContain('c.workspace_id = t.workspaceId');
   });
 });

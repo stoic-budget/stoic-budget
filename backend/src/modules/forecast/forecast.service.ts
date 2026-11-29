@@ -27,12 +27,16 @@ import {
 import { firstOfNextMonth, monthsUntil } from './forecast-calendar';
 import { forecastCaveats } from './forecast-caveats';
 import { ForecastRates, normalizeCurrency, round } from './forecast-currency';
+import {
+  everydayWithoutSubscriptions,
+  HISTORY_MONTHS,
+  historyWindow,
+} from './forecast-subscriptions';
 import { inCurrency, incomeHistory, pendingEvents, withAmount } from './forecast-transactions';
 import { withoutInvoicedIncome } from './invoiced-income';
 
 export type { ForecastResponse };
 
-const HISTORY_MONTHS = 3;
 /** Dated items are read a year ahead whatever the horizon: the runway is read over a year. */
 const PROJECTION_DAYS = 365;
 const OPEN_PAYABLE_STATUSES = [
@@ -122,21 +126,15 @@ export class ForecastService {
     }));
 
     // Everyday spending = what history says leaves the account beyond the
-    // subscriptions the forecast already places on their days: what their
-    // vendors cost in that history comes out, not the plans' monthly price,
-    // so a new one lowers the curve and a yearly one paid last month is not
-    // spent again. A bill from a party in that history stands in for its
-    // share (see the engine).
-    const subscriptionVendors = commitments.items
-      .filter(item => item.source === 'subscription')
-      .map(item => item.label);
-    const isSubscription = (party: AveragedParty) =>
-      subscriptionVendors.some(vendor => sameParty(vendor, party.party));
-    const subscriptionsMonthly = history.expenseByParty
-      .filter(isSubscription)
-      .reduce((sum, party) => sum + party.monthly, 0);
-    const everydayMonthly = Math.max(0, history.monthlyExpense - subscriptionsMonthly);
-    const expenseParties = history.expenseByParty.filter(party => !isSubscription(party));
+    // subscriptions the forecast already places on their days (see
+    // withoutSubscriptions). A bill from a party in that history stands in for
+    // its share (see the engine).
+    const { everydayMonthly, expenseParties } = await everydayWithoutSubscriptions(
+      this.transactionRepository,
+      { workspaceId, today, viewerMemberId, convert },
+      history,
+      commitments.items,
+    );
     // Income beyond the paydays (one-off clients, refunds) is averaged like
     // spending; leaving it out would project only the costs of a freelancer.
     const incomeParties = history.incomeByParty.filter(
@@ -337,8 +335,7 @@ export class ForecastService {
     incomeByParty: AveragedParty[];
     expenseByParty: AveragedParty[];
   }> {
-    const since = new Date(today.getFullYear(), today.getMonth() - HISTORY_MONTHS, 1);
-    const until = new Date(today.getFullYear(), today.getMonth(), 0);
+    const { since, until } = historyWindow(today);
     // Another member's private rows count under the placeholder, not their party.
     const party = redactedSql('t', 't.counterparty_name');
     const historyQuery = this.transactionRepository
