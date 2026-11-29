@@ -186,7 +186,7 @@ function isForbiddenWorkspaceError(error: Record<string, unknown>): boolean {
   // nothing about the one that is open.
   const headers = (error.config as { headers?: Record<string, unknown> } | undefined)?.headers;
   const asked = headers?.['X-Workspace-Id'] ?? headers?.['x-workspace-id'];
-  return !asked || asked === localStorage.getItem('currentWorkspaceId');
+  return !asked || asked === readOpenWorkspaceId();
 }
 
 function isUnauthorizedRetryable(

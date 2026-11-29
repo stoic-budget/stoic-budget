@@ -214,6 +214,7 @@ describe('api inside a past version', () => {
   afterEach(() => {
     apiClient.defaults.adapter = originalAdapter;
     localStorage.clear();
+    sessionStorage.clear();
     toastMock.mockReset();
   });
 
