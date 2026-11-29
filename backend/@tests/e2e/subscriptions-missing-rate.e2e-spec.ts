@@ -84,6 +84,7 @@ describe('Subscriptions summary with a missing rate (e2e)', () => {
 
     expect(calendar.body.missingRates).toEqual(['XBB', 'XTS']);
     const bill = calendar.body.rows.find((row: { vendorName: string }) => row.vendorName === 'ACME Vault');
-    expect(bill.amounts[0]).toBe(25);
+    // Due in five days: this month or the next, whichever the date falls in.
+    expect(bill.amounts.reduce((sum: number, amount: number) => sum + amount, 0)).toBe(25);
   });
 });
