@@ -56,3 +56,35 @@ export function applyLotEdit(
   }
   return dto.metal !== undefined || dto.priceCurrency !== undefined;
 }
+
+type SpotQuote = { rate: number; rateDate: string };
+
+/** The metal and currency an edit will leave the lot in, to quote before the lock. */
+export function spotTarget(
+  lot: InvestmentHolding,
+  dto: UpsertMetalLotBody,
+): { metal: InvestmentMetal; currency: string } | null {
+  const metal = dto.metal === undefined ? lot.metal : toEnum(InvestmentMetal, dto.metal);
+  if (!metal) return null;
+  return { metal, currency: (dto.priceCurrency ?? lot.priceCurrency).toUpperCase() };
+}
+
+/** Prices the lot at a spot quote; a missing or zero quote leaves it as it was. */
+export function assignSpot(lot: InvestmentHolding, quote: SpotQuote | null): boolean {
+  if (!(quote && quote.rate > 0)) return false;
+  lot.price = quote.rate;
+  lot.priceSource = InvestmentPriceSource.AUTO;
+  lot.pricedAt = new Date(`${quote.rateDate}T00:00:00.000Z`);
+  return true;
+}
+
+/**
+ * Prices the lot at a quote fetched before its lock. A lot whose metal or
+ * currency changed meanwhile keeps its old price rather than a wrong one.
+ */
+export function assignQuotedSpot(
+  lot: InvestmentHolding,
+  spot: { metal: InvestmentMetal; currency: string; quote: SpotQuote | null } | null,
+): void {
+  if (spot?.metal === lot.metal && spot.currency === lot.priceCurrency) assignSpot(lot, spot.quote);
+}

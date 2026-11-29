@@ -67,6 +67,9 @@ describe('selling a metal lot twice at once (real Postgres)', () => {
   const PIECES = 10;
   const PROCEEDS = 25_000;
 
+  const getRateQuote = vi.fn(
+    async (..._args: unknown[]): Promise<{ rate: number; rateDate: string } | null> => null,
+  );
   let dataSource: DataSource;
   let metals: MetalsService;
   let workspaceId: string;
@@ -196,7 +199,7 @@ describe('selling a metal lot twice at once (real Postgres)', () => {
         { provide: BalanceService, useValue: { seedDefaultAccounts: vi.fn() } },
         {
           provide: ExchangeRatesService,
-          useValue: { getRateQuote: vi.fn(async () => null), getRateOrNull: vi.fn(async () => 1) },
+          useValue: { getRateQuote, getRateOrNull: vi.fn(async () => 1) },
         },
         { provide: InvestmentsService, useValue: { writeSnapshot: vi.fn() } },
         ...ENTITIES.map(entity => ({
@@ -317,5 +320,38 @@ describe('selling a metal lot twice at once (real Postgres)', () => {
     expect(codeOf(results[1])).toEqual({ status: 404, code: 'METALS_LOT_NOT_FOUND' });
     // Not written back: a sold-out lot cannot be sold a second time.
     expect(await dataSource.getRepository(InvestmentHolding).findOneBy({ id: lot.id })).toBeNull();
+  });
+
+  it('does not keep a sale waiting while an edit fetches a spot quote', async () => {
+    const lot = await newLot('ACME Mint - Lion Coin');
+    let answer!: (quote: { rate: number; rateDate: string }) => void;
+    let asked!: () => void;
+    const quoteAsked = new Promise<void>(resolve => {
+      asked = resolve;
+    });
+    getRateQuote.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          answer = resolve;
+          asked();
+        }),
+    );
+
+    // A different currency needs a fresh quote; the provider is slow to answer.
+    const edit = metals.updateLot(USER, workspaceId, lot.id, { priceCurrency: 'USD' });
+    await quoteAsked;
+    const sale = metals.sellLot(USER, workspaceId, lot.id, { quantity: 6, proceeds: 1 });
+    const outcome = await Promise.race([
+      sale.then(() => 'sold'),
+      new Promise(resolve => setTimeout(() => resolve('blocked'), 5_000)),
+    ]);
+    answer({ rate: 2_500, rateDate: '2026-11-27' });
+    await Promise.all([edit, sale]);
+
+    expect(outcome).toBe('sold');
+    const left = await dataSource.getRepository(InvestmentHolding).findOneByOrFail({ id: lot.id });
+    expect(Number(left.quantity)).toBe(4);
+    expect(left).toMatchObject({ priceCurrency: 'USD' });
+    expect(Number(left.price)).toBe(2_500);
   });
 });

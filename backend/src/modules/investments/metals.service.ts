@@ -35,7 +35,7 @@ import {
 import { BalanceService } from '../balance/balance.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { InvestmentsService } from './investments.service';
-import { applyLotEdit } from './metal-lot-edit';
+import { applyLotEdit, assignQuotedSpot, assignSpot, spotTarget } from './metal-lot-edit';
 import { round8, splitLotForSale } from './metal-sale';
 import { metalTotals } from './metal-totals';
 import { fineTroyOunces } from './metal-weight.util';
@@ -207,6 +207,7 @@ export class MetalsService {
     const receiptId = dto.receiptId
       ? await this.requireReceiptId(workspaceId, dto.receiptId)
       : null;
+    const spot = await this.spotForEdit(workspaceId, lotId, dto);
     // Under the lot's lock, on the row as it is now: an edit read before a sale
     // committed would otherwise write the sold pieces back (#1131).
     const lot = await this.holdingRepository.manager.transaction(async manager => {
@@ -226,7 +227,7 @@ export class MetalsService {
         }
       }
       if (dto.receiptId !== undefined) lot.receiptId = receiptId;
-      if (needsSpot) await this.applySpot(lot, workspaceId);
+      if (needsSpot) assignQuotedSpot(lot, spot);
       // save() diffs against the locked row, so only the edited columns are written.
       return manager.save(lot);
     });
@@ -385,17 +386,22 @@ export class MetalsService {
   /** Writes today's spot price onto the lot. False when no quote could be found. */
   private async applySpot(lot: InvestmentHolding, workspaceId: string): Promise<boolean> {
     if (!lot.metal) return false;
-    const quote = await this.exchangeRatesService.getRateQuote(
-      lot.metal,
-      lot.priceCurrency,
-      undefined,
-      { workspaceId },
-    );
-    if (!(quote && quote.rate > 0)) return false;
-    lot.price = quote.rate;
-    lot.priceSource = InvestmentPriceSource.AUTO;
-    lot.pricedAt = new Date(`${quote.rateDate}T00:00:00.000Z`);
-    return true;
+    return assignSpot(lot, await this.spotQuote(lot.metal, lot.priceCurrency, workspaceId));
+  }
+
+  private spotQuote(metal: string, currency: string, workspaceId: string) {
+    return this.exchangeRatesService.getRateQuote(metal, currency, undefined, { workspaceId });
+  }
+
+  /**
+   * The quote an edit to another metal or currency needs, fetched before the
+   * lot is locked: the providers can take seconds, and a sale would wait them out.
+   */
+  private async spotForEdit(workspaceId: string, lotId: string, dto: UpsertMetalLotBody) {
+    if (dto.price != null || (dto.metal === undefined && dto.priceCurrency == null)) return null;
+    const target = spotTarget(await this.requireLot(workspaceId, lotId), dto);
+    if (!target) return null;
+    return { ...target, quote: await this.spotQuote(target.metal, target.currency, workspaceId) };
   }
 
   private async lotView(lot: InvestmentHolding, context: ViewContext): Promise<MetalLotView> {
