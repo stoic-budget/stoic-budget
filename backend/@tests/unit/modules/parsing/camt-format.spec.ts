@@ -172,4 +172,58 @@ describe('camt entries', () => {
     expect(parsed.metadata.accountNumber).toBe(IBAN);
     expect(parsed.transactions).toMatchObject([{ credit: 12, counterpartyName: 'Member One' }]);
   });
+
+  describe('a file with several statements', () => {
+    const OTHER_IBAN = 'NL91ABNA0417164300';
+    const balance = (code: string, amount: string) =>
+      `<Bal><Tp><CdOrPrtry><Cd>${code}</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${amount}</Amt><CdtDbtInd>CRDT</CdtDbtInd></Bal>`;
+    const day = (iban: string, open: string, close: string, body: string) =>
+      `<Stmt><Acct><Id><IBAN>${iban}</IBAN></Id><Ccy>EUR</Ccy></Acct>${balance('OPBD', open)}${balance('CLBD', close)}${body}</Stmt>`;
+    const dated = (amount: string, date: string, ref: string) =>
+      entry(amount, 'DBIT', payment({ name: 'ACME Store', purpose: 'Wireless Buds' }), ref).replace(
+        '2026-09-10',
+        date,
+      );
+
+    it('reads every statement of one account: all rows, first opening and last closing balance', () => {
+      const text = document(
+        'BkToCstmrStmt',
+        day(IBAN, '1000.00', '900.00', dated('100.00', '2026-03-02', 'R-1')) +
+          day(IBAN, '900.00', '650.00', dated('250.00', '2026-03-03', 'R-2')),
+      );
+      const parsed = parseCamt053(text);
+      expect(parsed.transactions.map(t => t.debit)).toEqual([100, 250]);
+      expect(parsed.metadata).toMatchObject({ accountNumber: IBAN, balanceStart: 1000, balanceEnd: 650 });
+      expect(parsed.otherAccounts).toBeUndefined();
+    });
+
+    it('returns a statement of another account as one of its other accounts', () => {
+      const text = document(
+        'BkToCstmrStmt',
+        day(IBAN, '1000.00', '900.00', dated('100.00', '2026-03-02', 'R-1')) +
+          day(OTHER_IBAN, '500.00', '250.00', dated('250.00', '2026-03-02', 'R-2')),
+      );
+      const parsed = parseCamt053(text);
+      expect(parsed.metadata).toMatchObject({ accountNumber: IBAN, balanceStart: 1000, balanceEnd: 900 });
+      expect(parsed.transactions.map(t => t.debit)).toEqual([100]);
+      expect(parsed.otherAccounts).toHaveLength(1);
+      expect(parsed.otherAccounts?.[0].metadata).toMatchObject({
+        accountNumber: OTHER_IBAN,
+        balanceStart: 500,
+        balanceEnd: 250,
+      });
+      expect(parsed.otherAccounts?.[0].transactions.map(t => t.debit)).toEqual([250]);
+    });
+
+    it('reads every report of a camt.052 file', () => {
+      const report = (date: string, ref: string) =>
+        `<Rpt>${ACCOUNT}${dated('10.00', date, ref)}</Rpt>`;
+      const text = document(
+        'BkToCstmrAcctRpt',
+        report('2026-03-02', 'R-1') + report('2026-03-03', 'R-2'),
+        'camt.052.001.08',
+      );
+      expect(parseCamt053(text).transactions).toHaveLength(2);
+    });
+  });
 });

@@ -1,4 +1,5 @@
 import { decodeEntities } from '../helpers/markup-entities.helper';
+import { joinStatementBlocks } from '../helpers/statement-blocks.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 
 /**
@@ -160,9 +161,13 @@ function entryRows(entry: string, statementCurrency: string): ParsedTransaction[
   });
 }
 
+/** Every statement (`Stmt`), report (`Rpt`) or notification (`Ntfctn`) of the file. */
 export function parseCamt053(text: string): ParsedStatement {
-  const statement =
-    xmlBlocks(text, 'Stmt')[0] ?? xmlBlocks(text, 'Rpt')[0] ?? xmlBlocks(text, 'Ntfctn')[0] ?? text;
+  const blocks = ['Stmt', 'Rpt', 'Ntfctn'].map(tag => xmlBlocks(text, tag)).find(b => b.length);
+  return joinStatementBlocks((blocks ?? [text]).map(parseCamtBlock));
+}
+
+function parseCamtBlock(statement: string): ParsedStatement {
   const accountBlock = firstBlock(statement, 'Acct');
   const accountNumber = xmlTag(accountBlock, 'IBAN') ?? xmlTag(accountBlock, 'Id') ?? 'Unknown';
   const currency = xmlTag(accountBlock, 'Ccy') ?? xmlAttr(statement, 'Amt', 'Ccy') ?? 'EUR';

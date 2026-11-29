@@ -1,4 +1,5 @@
 import { decodeEntities } from '../helpers/markup-entities.helper';
+import { joinStatementBlocks } from '../helpers/statement-blocks.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 
 /**
@@ -53,10 +54,16 @@ function ofxTag(block: string, tag: string): string | undefined {
  */
 const PENDING_MARK = /<BANKSYNC\.PENDING>\s*Y/i;
 
+/** Every account statement (`STMTRS`, `CCSTMTRS`) of the file, each with its own currency. */
 export function parseOfx(text: string): ParsedStatement {
+  const institution = ofxTag(text, 'ORG');
+  const blocks = text.match(/<(CCSTMTRS|STMTRS)>[\s\S]*?<\/\1>/gi) ?? [text];
+  return joinStatementBlocks(blocks.map(block => parseOfxBlock(block, institution)));
+}
+
+function parseOfxBlock(text: string, institution: string | undefined): ParsedStatement {
   const currency = ofxTag(text, 'CURDEF') ?? 'USD';
   const accountNumber = ofxTag(text, 'ACCTID') ?? 'Unknown';
-  const institution = ofxTag(text, 'ORG');
   const transactions: ParsedTransaction[] = [];
   const blocks =
     text.match(/<STMTTRN>[\s\S]*?(?=<STMTTRN>|<\/BANKTRANLIST>|<\/CCSTMTRS>|<\/STMTRS>|$)/gi) ?? [];
@@ -119,7 +126,13 @@ const mt940Date = (yymmdd: string): Date | null => {
 
 const mt940Amount = (value: string): number => Number.parseFloat(value.replace(',', '.'));
 
+/** Every message of the file; a message starts with its `:20:` reference. */
 export function parseMt940(text: string): ParsedStatement {
+  const messages = text.split(/^(?=:20:)/m).filter(part => /^:20:/.test(part));
+  return joinStatementBlocks((messages.length ? messages : [text]).map(parseMt940Message));
+}
+
+function parseMt940Message(text: string): ParsedStatement {
   // Fields span lines until the next ":NN:" tag.
   const unfolded = text.replace(/\r?\n(?!:\d{2}[A-Z]?:|-\s*$)/g, '\n');
   const fields: Array<{ tag: string; value: string }> = [];

@@ -116,6 +116,64 @@ describe('statement formats', () => {
   });
 });
 
+describe('statement formats with several statements in one file', () => {
+  it('keeps each OFX account apart, with its own number and currency', () => {
+    const stmt = (currency: string, account: string, amount: string, balance: string) => `<STMTTRNRS><STMTRS>
+<CURDEF>${currency}
+<BANKACCTFROM><BANKID>123<ACCTID>${account}<ACCTTYPE>CHECKING</BANKACCTFROM>
+<BANKTRANLIST><DTSTART>20260901<DTEND>20260930
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260903<TRNAMT>${amount}<FITID>${account}-1<NAME>ACME STORE</STMTTRN>
+</BANKTRANLIST>
+<LEDGERBAL><BALAMT>${balance}<DTASOF>20260930</LEDGERBAL>
+</STMTRS></STMTTRNRS>`;
+    const text = `OFXHEADER:100
+<OFX><SIGNONMSGSRSV1><SONRS><FI><ORG>Example Bank</FI></SONRS></SIGNONMSGSRSV1>
+<BANKMSGSRSV1>${stmt('USD', '111', '-10.00', '90.00')}${stmt('EUR', '222', '-20.00', '80.00')}</BANKMSGSRSV1></OFX>`;
+    const parsed = parseOfx(text);
+    expect(parsed.metadata).toMatchObject({ accountNumber: '111', currency: 'USD', balanceEnd: 90, institution: 'Example Bank' });
+    expect(parsed.transactions).toMatchObject([{ debit: 10, currency: 'USD' }]);
+    expect(parsed.otherAccounts).toHaveLength(1);
+    expect(parsed.otherAccounts?.[0].metadata).toMatchObject({ accountNumber: '222', currency: 'EUR', balanceEnd: 80 });
+    expect(parsed.otherAccounts?.[0].transactions).toMatchObject([{ debit: 20, currency: 'EUR' }]);
+  });
+
+  it('joins MT940 messages of one account: first opening, last closing balance', () => {
+    const message = (open: string, close: string, row: string) => `:20:STARTUMS
+:25:12345678/987654321
+:28C:1/1
+:60F:${open}
+:61:${row}
+:86:ACME Store
+:62F:${close}
+-`;
+    const text = `${message('C260302EUR1000,00', 'C260302EUR900,00', '2603020302DR100,00NMSCNONREF')}
+${message('C260303EUR900,00', 'C260303EUR650,00', '2603030303DR250,00NMSCNONREF')}`;
+    const parsed = parseMt940(text);
+    expect(parsed.metadata).toMatchObject({ accountNumber: '12345678', balanceStart: 1000, balanceEnd: 650 });
+    expect(parsed.transactions.map(t => t.debit)).toEqual([100, 250]);
+  });
+
+  it('keeps MT940 messages of another account apart', () => {
+    const message = (account: string, row: string, close: string) => `{1:F01EXAMPLEXXXXX0000000000}{4:
+:20:STARTUMS
+:25:${account}
+:28C:1/1
+:60F:C260302EUR1000,00
+:61:${row}
+:86:ACME Store
+:62F:${close}
+-}`;
+    const parsed = parseMt940(
+      message('12345678', '2603020302DR100,00NMSCNONREF', 'C260302EUR900,00') +
+        message('87654321', '2603020302DR40,00NMSCNONREF', 'C260302EUR960,00'),
+    );
+    expect(parsed.metadata).toMatchObject({ accountNumber: '12345678', balanceEnd: 900 });
+    expect(parsed.transactions.map(t => t.debit)).toEqual([100]);
+    expect(parsed.otherAccounts?.[0].metadata).toMatchObject({ accountNumber: '87654321', balanceEnd: 960 });
+    expect(parsed.otherAccounts?.[0].transactions.map(t => t.debit)).toEqual([40]);
+  });
+});
+
 describe('CSV presets', () => {
   it('recognises a bank by its header row and maps its columns exactly', () => {
     const headers = ['Type', 'Product', 'Started Date', 'Completed Date', 'Description', 'Amount', 'Fee', 'Currency', 'State', 'Balance'];
