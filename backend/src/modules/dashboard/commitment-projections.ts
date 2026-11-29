@@ -11,6 +11,7 @@ import { LoanTerms } from '../../entities/loan-terms.entity';
 import { type Payable, PayableDirection } from '../../entities/payable.entity';
 import type { Subscription, SubscriptionFrequency } from '../../entities/subscription.entity';
 import type { SubscriptionCharge } from '../../entities/subscription-charge.entity';
+import { SPENDABLE_WALLET_TYPES } from '../../entities/wallet.entity';
 import { buildSchedule } from '../loans/engine/loan-plan';
 import { planInputOf } from '../loans/loan-plan-input';
 import { amountsByDate } from '../loans/loan-reminder-series';
@@ -91,10 +92,15 @@ export async function newestRecurringPayables(
     .getMany();
 }
 
-/** A series to project: its newest bill and, for a loan's, what its schedule asks for on each date. */
+/**
+ * A series to project: its newest bill and, for a loan's, what its schedule
+ * asks for on each date; for a loan on a spendable account (a credit card),
+ * also the interest part of each payment (#1119).
+ */
 export interface SeriesToProject {
   newest: Payable;
   schedule?: Map<string, number>;
+  interest?: Map<string, number>;
 }
 
 /**
@@ -111,15 +117,21 @@ export async function seriesToProject(
   const series = await newestRecurringPayables(payables, workspaceId, direction);
   const walletIds = [...new Set(series.flatMap(newest => newest.loanWalletId ?? []))];
   if (walletIds.length === 0) return series.map(newest => ({ newest }));
-  const terms = await payables.manager
-    .getRepository(LoanTerms)
-    .find({ where: { workspaceId, walletId: In(walletIds) } });
+  const terms = await payables.manager.getRepository(LoanTerms).find({
+    where: { workspaceId, walletId: In(walletIds) },
+    relations: { wallet: true },
+  });
   const schedules = new Map(
-    terms.map(loan => [loan.walletId, amountsByDate(buildSchedule(planInputOf(loan)).rows)]),
+    terms.map(loan => {
+      const rows = buildSchedule(planInputOf(loan)).rows;
+      const card = loan.wallet && SPENDABLE_WALLET_TYPES.includes(loan.wallet.type);
+      const interest = card ? new Map(rows.map(row => [row.date, row.interest])) : undefined;
+      return [loan.walletId, { schedule: amountsByDate(rows), interest }];
+    }),
   );
   return series.map(newest => ({
     newest,
-    schedule: newest.loanWalletId ? schedules.get(newest.loanWalletId) : undefined,
+    ...(newest.loanWalletId ? schedules.get(newest.loanWalletId) : undefined),
   }));
 }
 

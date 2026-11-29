@@ -142,6 +142,7 @@ describe('projecting a loan series', () => {
     expect(amounts).toEqual([500, 500, 500, 500, 500, 500, 100_500]);
     expect(find).toHaveBeenCalledWith({
       where: expect.objectContaining({ workspaceId: 'ws-1' }),
+      relations: { wallet: true },
     });
   });
 

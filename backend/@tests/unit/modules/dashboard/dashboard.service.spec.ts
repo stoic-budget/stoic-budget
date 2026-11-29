@@ -1,6 +1,7 @@
 import { noteMissingRate } from '../../../../src/common/utils/currency.util';
 import type { Mock } from 'vitest';
 import { Between, In, IsNull, MoreThanOrEqual } from 'typeorm';
+import { LoanTerms } from '../../../../src/entities/loan-terms.entity';
 import { PayableStatus } from '../../../../src/entities/payable.entity';
 import { ReceiptSource, ReceiptStatus } from '../../../../src/entities/receipt.entity';
 import { BankName, StatementStatus } from '../../../../src/entities/statement.entity';
@@ -12,6 +13,8 @@ import {
 } from '../../../../src/modules/categories/uncategorized-category';
 import { CashFlowEntriesService } from '../../../../src/modules/dashboard/cash-flow-entries.service';
 import { DashboardService } from '../../../../src/modules/dashboard/dashboard.service';
+import { buildSchedule } from '../../../../src/modules/loans/engine/loan-plan';
+import { planInputOf } from '../../../../src/modules/loans/loan-plan-input';
 
 const createRepoMock = () =>
   ({
@@ -1652,6 +1655,75 @@ describe('DashboardService', () => {
         }),
       );
       expect(result.items).toEqual([expect.objectContaining({ sourceId: 'p-part', amount: 300 })]);
+    });
+
+    it('takes only the interest of a card instalment: its debt is in the opening balance already (#1119)', async () => {
+      vi.useFakeTimers().setSystemTime(new Date(2026, 0, 15));
+      try {
+        primeBalance('1800');
+        const terms = (walletId: string) => ({
+          walletId,
+          principal: '1200.00',
+          startDate: '2025-12-20',
+          termMonths: 12,
+          paymentDay: 20,
+          method: 'annuity',
+          dayCount: '30/360',
+          annualRate: '12.00',
+          rateChanges: [],
+          extraPayments: [],
+          recurringExtra: null,
+          extraMode: 'reduce_term',
+        });
+        const schedule = buildSchedule(planInputOf(terms('w-card') as never)).rows;
+        const bill = (id: string, loanWalletId: string) => ({
+          id,
+          workspaceId: 'ws-1',
+          vendor: `ACME ${id}`,
+          amount: String(schedule[0].payment),
+          baseAmount: null,
+          currency: 'KZT',
+          dueDate: schedule[0].date,
+          occurrenceDate: schedule[0].date,
+          loanWalletId,
+          recurrence: { frequency: 'monthly', interval: 1, startDate: schedule[0].date, monthDay: 20, count: 12 },
+        });
+        const card = bill('Card', 'w-card');
+        const loan = bill('Loan', 'w-loan');
+        payableRepo.find.mockResolvedValue([card, loan]);
+        payableRepo.query.mockResolvedValueOnce([{ id: 'Card' }, { id: 'Loan' }]);
+        payableRepo.createQueryBuilder.mockReturnValue(createQueryBuilderMock([card, loan]));
+        subscriptionRepo.find.mockResolvedValue([]);
+        // Both accounts carry terms: the card's is spendable money, the loan's is not.
+        const termsFind = vi.fn(async () => [
+          { ...terms('w-card'), wallet: { id: 'w-card', type: 'credit_card' } },
+          { ...terms('w-loan'), wallet: { id: 'w-loan', type: 'loan' } },
+        ]);
+        payableRepo.manager = {
+          getRepository: (entity: unknown) => (entity === LoanTerms ? { find: termsFind } : undefined),
+        };
+
+        const result = await service.getCommitments('ws-1', 40);
+
+        // Paying the card moves money from checking to the card: only its interest leaves.
+        expect(result.items.filter((item: { sourceId: string }) => item.sourceId === 'Card')).toEqual([
+          expect.objectContaining({ date: schedule[0].date, amount: schedule[0].interest }),
+          expect.objectContaining({ date: schedule[1].date, amount: schedule[1].interest }),
+        ]);
+        // A loan account is not spendable money: its bills take their whole amount.
+        expect(result.items.filter((item: { sourceId: string }) => item.sourceId === 'Loan')).toEqual([
+          expect.objectContaining({ date: schedule[0].date, amount: schedule[0].payment }),
+          expect.objectContaining({ date: schedule[1].date, amount: schedule[1].payment }),
+        ]);
+        // One read of the terms serves the schedule amounts and the interest.
+        expect(termsFind).toHaveBeenCalledTimes(1);
+        expect(termsFind).toHaveBeenCalledWith(
+          expect.objectContaining({ where: expect.objectContaining({ workspaceId: 'ws-1' }) }),
+        );
+      } finally {
+        vi.useRealTimers();
+        delete payableRepo.manager;
+      }
     });
 
     it('projects monthly subscriptions with month-end clamping and flags the shortfall', async () => {

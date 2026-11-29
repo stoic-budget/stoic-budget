@@ -19,7 +19,6 @@ import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transactio
 import type {
   DashboardActionItem,
   DashboardCashFlowPoint,
-  DashboardCommitmentDay,
   DashboardCommitmentItem,
   DashboardCommitmentsResponse,
   DashboardDataHealth,
@@ -53,11 +52,14 @@ import {
 import { allTimeBalance } from './all-time-balance';
 import { BANK_DISPLAY_NAMES } from './bank-display-names';
 import { recentRowHrefs } from './bill-hrefs';
+import { type SpendableShare, spendableShareOf } from './card-loan-bills';
 import {
   projectedOccurrences,
+  type SeriesToProject,
   seriesToProject,
   subscriptionCommitments,
 } from './commitment-projections';
+import { buildRunway } from './commitment-runway';
 import {
   type CashFlowRange,
   type DashboardWindow,
@@ -1181,8 +1183,9 @@ export class DashboardService {
       seriesToProject(this.payableRepo, workspaceId),
     ]);
 
+    const shareOf = spendableShareOf(series);
     const [payableItems, subscriptionItems] = await Promise.all([
-      this.collectPayableCommitments(payables, series, currency, today, horizonEnd),
+      this.collectPayableCommitments(payables, series, currency, { today, horizonEnd, shareOf }),
       subscriptionCommitments({
         charges: this.subscriptionRepo.manager.getRepository(SubscriptionCharge),
         workspaceId,
@@ -1197,7 +1200,7 @@ export class DashboardService {
     const items = [...payableItems.items, ...subscriptionItems].sort((a, b) =>
       a.date.localeCompare(b.date),
     );
-    const runway = this.buildRunway(items, openingBalance, today, horizonDays);
+    const runway = buildRunway(items, openingBalance, today, horizonDays);
 
     return {
       currency,
@@ -1216,10 +1219,9 @@ export class DashboardService {
    */
   private async collectPayableCommitments(
     payables: Payable[],
-    series: Array<{ newest: Payable; schedule?: Map<string, number> }>,
+    series: SeriesToProject[],
     currency: string,
-    today: Date,
-    horizonEnd: Date,
+    { today, horizonEnd, shareOf }: { today: Date; horizonEnd: Date; shareOf: SpendableShare },
   ): Promise<{ items: DashboardCommitmentItem[]; unscheduledCommitted: number }> {
     const items: DashboardCommitmentItem[] = [];
     let unscheduledCommitted = 0;
@@ -1227,7 +1229,11 @@ export class DashboardService {
     for (const payable of payables) {
       // A partly paid bill is still owed, but only what is left of it.
       const amount = await this.convertDashboardAmount(
-        Number(payable.amount) - Number(payable.paidAmount ?? 0),
+        shareOf(
+          payable,
+          payable.occurrenceDate,
+          Number(payable.amount) - Number(payable.paidAmount ?? 0),
+        ),
         payable.currency,
         currency,
         payable.workspaceId,
@@ -1258,11 +1264,12 @@ export class DashboardService {
     for (const { newest, schedule } of series) {
       for (const next of projectedOccurrences(newest, today, horizonEnd, schedule)) {
         const amount = await this.convertDashboardAmount(
-          next.amount,
+          shareOf(newest, next.occurrenceDate, next.amount),
           newest.currency,
           currency,
           newest.workspaceId,
         );
+        if (amount <= 0) continue;
         items.push({
           ...next,
           amount,
@@ -1274,51 +1281,6 @@ export class DashboardService {
     }
 
     return { items, unscheduledCommitted };
-  }
-
-  /** Walks the horizon day by day, draining the opening balance as commitments fall due. */
-  private buildRunway(
-    items: DashboardCommitmentItem[],
-    openingBalance: number,
-    today: Date,
-    horizonDays: number,
-  ): Pick<
-    DashboardCommitmentsResponse,
-    'days' | 'totalCommitted' | 'lowestBalance' | 'lowestBalanceDate' | 'shortfallDate'
-  > {
-    const outflowByDate = new Map<string, number>();
-    for (const item of items) {
-      outflowByDate.set(item.date, (outflowByDate.get(item.date) ?? 0) + item.amount);
-    }
-
-    const days: DashboardCommitmentDay[] = [];
-    let balance = openingBalance;
-    let totalCommitted = 0;
-    let lowestBalance = openingBalance;
-    let lowestBalanceDate = dateKey(today);
-    let shortfallDate: string | null = null;
-
-    for (let offset = 0; offset < horizonDays; offset += 1) {
-      const cursor = new Date(today);
-      cursor.setDate(cursor.getDate() + offset);
-      const date = dateKey(cursor);
-      const outflow = outflowByDate.get(date) ?? 0;
-
-      totalCommitted += outflow;
-      balance -= outflow;
-
-      if (balance < lowestBalance) {
-        lowestBalance = balance;
-        lowestBalanceDate = date;
-      }
-      if (shortfallDate === null && balance < 0) {
-        shortfallDate = date;
-      }
-
-      days.push({ date, outflow, balance });
-    }
-
-    return { days, totalCommitted, lowestBalance, lowestBalanceDate, shortfallDate };
   }
 
   /** Postgres `date` columns arrive as 'YYYY-MM-DD' strings; parse them in local time. */
