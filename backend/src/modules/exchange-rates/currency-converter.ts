@@ -27,11 +27,12 @@ export function addAmount(amounts: CurrencyAmounts, currency: string, amount: nu
  * report to say so.
  */
 export class CurrencyConverter {
-  private readonly missingCurrencies = new Set<string>();
-
   private constructor(
     readonly target: string,
     private readonly rates: Map<string, number | null>,
+    /** Days before a currency's first quote, at that quote: see `withFirstQuoteCarriedBack`. */
+    private readonly beforeFirstQuote = new Map<string, number>(),
+    private readonly missingCurrencies = new Set<string>(),
   ) {}
 
   static async load(
@@ -70,6 +71,7 @@ export class CurrencyConverter {
     workspaceId: string,
   ): Promise<CurrencyConverter> {
     const rates = new Map<string, number | null>();
+    const beforeFirstQuote = new Map<string, number>();
     if (dates.length === 0) {
       return new CurrencyConverter(target, rates);
     }
@@ -91,10 +93,30 @@ export class CurrencyConverter {
           index += 1;
         }
         rates.set(rateKey(currency, date), index >= 0 ? curve[index].rate : null);
+        if (index < 0 && curve.length > 0) {
+          beforeFirstQuote.set(rateKey(currency, date), curve[0].rate);
+        }
       }
     }
 
-    return new CurrencyConverter(target, rates);
+    return new CurrencyConverter(target, rates, beforeFirstQuote);
+  }
+
+  /**
+   * The same rates, but a day before a currency's first quote takes that
+   * quote instead of none. Only for a balance held across the days, such as
+   * net worth: an amount that was already there did not appear from nothing
+   * on the day a rate was first stored. A flow on such a day keeps no rate,
+   * so convert flows with the converter this was made from. Both report
+   * into the same `missing`.
+   */
+  withFirstQuoteCarriedBack(): CurrencyConverter {
+    return new CurrencyConverter(
+      this.target,
+      new Map([...this.rates, ...this.beforeFirstQuote]),
+      new Map(),
+      this.missingCurrencies,
+    );
   }
 
   /** `amount` in the target currency; 0 when no rate was found. */

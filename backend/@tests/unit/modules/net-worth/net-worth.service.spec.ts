@@ -661,7 +661,7 @@ describe('NetWorthService', () => {
       expect(result.attribution.byKind).toEqual([{ kind: 'fx', amount: 1000 }]);
     });
 
-    it('does not blame the rate for a line it could not value at the start', async () => {
+    it('does not count a held balance as new money when its rate starts mid-window', async () => {
       const { service } = createService({
         snapshots: [
           { accountId: 'a-fixed', snapshotDate: daysAgo(200), amount: 10, currency: 'EUR' },
@@ -671,15 +671,43 @@ describe('NetWorthService', () => {
       });
 
       const result = await service.getNetWorth(WORKSPACE_ID, { range: '90d' });
-      const byKind = Object.fromEntries(
-        result.attribution.byKind.map(row => [row.kind, row.amount]),
-      );
 
-      // The line appeared in the figures because a rate appeared, not because
-      // a rate moved: nothing may be charged to the currency.
-      expect(result.change).toBe(5000);
-      expect(byKind.fx ?? 0).toBe(0);
-      expect(byKind.revaluation).toBe(5000);
+      // The same ten euros all window, at the only rate there is: nothing
+      // moved, so nothing may be charged to the line or the currency.
+      expect(result.series[0].value).toBe(5000);
+      expect(result.change).toBe(0);
+      expect(result.changePercent).toBe(0);
+      expect(result.attribution.byKind).toEqual([]);
+      expect(result.missingRates).toEqual([]);
+    });
+
+    it('reports no change for foreign cash that sat still before its first rate', async () => {
+      const { service } = createService({
+        cash: { EUR: 20000 },
+        // A new workspace: the first EUR rate was stored three days ago.
+        rates: { EUR: [{ date: daysAgo(3), rate: 500 }] },
+      });
+
+      const result = await service.getNetWorth(WORKSPACE_ID, { range: '90d' });
+
+      expect(result.previous).toBe(20000 * 500);
+      expect(result.current).toBe(20000 * 500);
+      expect(result.change).toBe(0);
+      expect(result.attribution.byKind).toEqual([]);
+      expect(result.savings.kept).toBe(0);
+    });
+
+    it('still leaves income before the first rate unconverted and names its currency', async () => {
+      const { service } = createService({
+        cash: { EUR: 20000 },
+        income: { [daysAgo(20)]: { amount: 100, currency: 'EUR' } },
+        rates: { EUR: [{ date: daysAgo(3), rate: 500 }] },
+      });
+
+      const result = await service.getNetWorth(WORKSPACE_ID, { range: '90d' });
+
+      expect(result.savings.income).toBe(0);
+      expect(result.missingRates).toEqual(['EUR']);
     });
 
     it('calls money paid into an investment account a contribution, not a gain', async () => {
