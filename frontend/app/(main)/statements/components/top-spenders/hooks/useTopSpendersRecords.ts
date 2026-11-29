@@ -102,12 +102,42 @@ const buildFromOptions = (allRecords: TopSpenderRecord[], userFallback: string):
   return Array.from(seen.values());
 };
 
+type CountedPart = { debit: number; credit: number; from: string; to: string };
+
+/** The day a row is counted on; its first seven characters are the month. */
+const rowDay = (row: Transaction): string => (row.transactionDate ?? '').slice(0, 10);
+
+const addRow = (part: CountedPart, row: Transaction, day: string): void => {
+  part.debit += Number(row.debit) || 0;
+  part.credit += Number(row.credit) || 0;
+  if (day && (!part.from || day < part.from)) part.from = day;
+  if (day && day > part.to) part.to = day;
+};
+
+/** A statement's part: its spending or its income in one month, dated by its own rows. */
+const toPart = (
+  statement: Params['statements'][number],
+  key: string,
+  part: CountedPart,
+  flow: TopSpenderFlowType,
+): Params['statements'][number] => ({
+  ...statement,
+  id: `${statement.id}:${key}:${flow}`,
+  totalDebit: flow === 'spend' ? part.debit : 0,
+  totalCredit: flow === 'income' ? part.credit : 0,
+  statementDateFrom: part.from || statement.statementDateFrom,
+  statementDateTo: part.to || statement.statementDateTo,
+});
+
 /**
  * A statement as the rows of it that count: what was confirmed and is income
  * or spending, not the file's own totals (which hold rows still in Review,
  * transfers and duplicates). A row an approved receipt stands for is left to
  * the receipt, so a scan or an attached receipt is counted once. A statement
- * with no such row is not shown.
+ * with no such row is not shown. Each month of a statement is counted in that
+ * month by its rows' own dates (as Top categories does), and its income apart
+ * from its spending, so a statement over several months is not all filed under
+ * the month it ends.
  */
 const asCounted = (
   statements: Params['statements'],
@@ -115,18 +145,23 @@ const asCounted = (
   receipts: ReceiptDocument[],
 ): Params['statements'] => {
   const byReceipt = new Set(receipts.map(receipt => receipt.transactionId).filter(Boolean));
-  const totals = new Map<string, { debit: number; credit: number }>();
+  const parts = new Map<string, Map<string, CountedPart>>();
   for (const row of transactions) {
     if (!row.statementId || byReceipt.has(row.id)) continue;
-    const sum = totals.get(row.statementId) ?? { debit: 0, credit: 0 };
-    sum.debit += Number(row.debit) || 0;
-    sum.credit += Number(row.credit) || 0;
-    totals.set(row.statementId, sum);
+    const day = rowDay(row);
+    const months = parts.get(row.statementId) ?? new Map<string, CountedPart>();
+    const key = day.slice(0, 7);
+    const part = months.get(key) ?? { debit: 0, credit: 0, from: '', to: '' };
+    addRow(part, row, day);
+    months.set(key, part);
+    parts.set(row.statementId, months);
   }
-  return statements.flatMap(statement => {
-    const sum = totals.get(statement.id);
-    return sum ? [{ ...statement, totalDebit: sum.debit, totalCredit: sum.credit }] : [];
-  });
+  return statements.flatMap(statement =>
+    Array.from(parts.get(statement.id) ?? [], ([key, part]) => [
+      ...(part.debit > 0 ? [toPart(statement, key, part, 'spend')] : []),
+      ...(part.credit > 0 ? [toPart(statement, key, part, 'income')] : []),
+    ]).flat(),
+  );
 };
 
 export const useTopSpendersRecords = ({
