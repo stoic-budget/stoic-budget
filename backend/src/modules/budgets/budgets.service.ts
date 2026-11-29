@@ -617,12 +617,10 @@ export class BudgetsService {
       .map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 }));
   }
 
-  /** How many settled periods rollover looks back on; a year of months, a quarter of weeks. */
-  private static readonly ROLLOVER_LOOKBACK = 12;
-
   /**
    * Spending and limit per previous period, oldest first, since the budget began (its
-   * window start, else its creation) and at most ROLLOVER_LOOKBACK periods back.
+   * window start, else its creation): every one of them, so an old overspend or saving
+   * never drops out of the carry. One query covers the whole history.
    */
   async previousPeriodsSpent(
     budget: Budget,
@@ -635,8 +633,7 @@ export class BudgetsService {
         ? new Date(budget.createdAt)
         : currentStart;
     const payPeriod = await this.payPeriods?.contextFor(budget.workspaceId);
-    const lookback = BudgetsService.ROLLOVER_LOOKBACK;
-    const periods = previousPeriods(budget, currentStart, began, lookback, payPeriod);
+    const periods = previousPeriods(budget, currentStart, began, Infinity, payPeriod);
     if (periods.length === 0) return [];
     const rows = await spendingRows(
       this.transactionRepository,
