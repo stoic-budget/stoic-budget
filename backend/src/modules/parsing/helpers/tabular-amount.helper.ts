@@ -1,4 +1,5 @@
 import { normalizeNumber } from '../../../common/utils/number-normalizer.util';
+import { detectDecimalMark } from '../../entity-imports/apps/app-amounts';
 import { parseStatementAmount } from './statement-amount.helper';
 
 /**
@@ -14,6 +15,24 @@ export function tabularAmount(value: unknown): number | null {
     return null;
   }
   return parseStatementAmount(value) ?? sidedFigure(value) ?? normalizeNumber(value);
+}
+
+/**
+ * A reader of one file's amounts, its decimal mark decided once from all of
+ * them: "-25,00" and "2.000,00" in a file a comma-decimal program wrote,
+ * "1,234.56" in a dot one. The other mark groups thousands, so a lone mark
+ * before three digits ("1.500") reads the way the rest of the file goes.
+ */
+export function fileAmountReader(values: string[]): (value: string | undefined) => number | null {
+  const mark = detectDecimalMark(values, '.');
+  return value => {
+    if (!value?.trim()) {
+      return null;
+    }
+    const plain =
+      mark === ',' ? value.replace(/\./g, '').replace(/,/g, '.') : value.replace(/,/g, '');
+    return tabularAmount(plain);
+  };
 }
 
 /** "1200 DR", "12.5 CR": the side after a figure the statement reader does not take. */

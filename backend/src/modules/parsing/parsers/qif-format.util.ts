@@ -1,11 +1,6 @@
+import { fileAmountReader } from '../helpers/tabular-amount.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
-import {
-  parseAmount,
-  type RawSplit,
-  readQifCategory,
-  readSplits,
-  transferRowKey,
-} from './qif-splits.util';
+import { type RawSplit, readQifCategory, readSplits, transferRowKey } from './qif-splits.util';
 
 /**
  * QIF, the Quicken interchange format desktop money programs still export. A
@@ -185,6 +180,7 @@ function qifRow(
 function readAccount(
   account: QifAccount,
   parseDate: (value: string) => Date | null,
+  readAmount: (value: string | undefined) => number | null,
   currency: string,
 ): Pick<ParsedStatement, 'metadata' | 'transactions' | 'warnings'> {
   const transactions: ParsedTransaction[] = [];
@@ -203,15 +199,26 @@ function readAccount(
   let balanceStart: number | undefined;
   for (const [index, { fields, splits }] of account.records.entries()) {
     const date = fields.D ? parseDate(fields.D) : null;
-    const amount = parseAmount(fields.T ?? fields.U);
-    if (!(date && Number.isFinite(amount))) continue;
+    if (!date) continue;
+    const amount = readAmount(fields.T ?? fields.U);
+    if (amount === null) {
+      // Money the file had but no figure read: passed on unreadable, it is counted as a lost row.
+      transactions.push({
+        ...qifRow(fields, date, 0, currency),
+        credit: undefined,
+        debit: Number.NaN,
+      });
+      continue;
+    }
     const category = readQifCategory(fields.L);
     if (index === 0 && isOpeningBalance(account, fields, category.transferAccount)) {
       balanceStart = amount;
       continue;
     }
     const label = `Row ${index + 1} (${date.toISOString().slice(0, 10)})`;
-    const split = splits.length ? readSplits(splits, amount, label, warnings) : undefined;
+    const split = splits.length
+      ? readSplits(splits, amount, label, warnings, readAmount)
+      : undefined;
     // A part sent to another account is a row of its own under the row's payee.
     for (const transfer of split?.transfers ?? []) {
       const row = qifRow(fields, date, transfer.amount, currency);
@@ -252,11 +259,19 @@ export function parseQif(text: string, currency = 'USD'): ParsedStatement {
   const { accounts, investmentRecords } = readSections(text);
   const dates = accounts.flatMap(account => account.records.map(record => record.fields.D ?? ''));
   const parseDate = qifDateParser(dates.filter(Boolean));
-  const read = accounts.map(account => readAccount(account, parseDate, currency));
+  // The decimal mark is the program's, so one for the whole file: rows and split parts.
+  const records = accounts.flatMap(account => account.records);
+  const readAmount = fileAmountReader(
+    records.flatMap(({ fields, splits }) => [
+      fields.T ?? fields.U ?? '',
+      ...splits.map(split => split.amount ?? ''),
+    ]),
+  );
+  const read = accounts.map(account => readAccount(account, parseDate, readAmount, currency));
   const withRows = read.filter(account => account.transactions.length > 0);
   const [first, ...others] = withRows.length
     ? withRows
-    : [read[0] ?? readAccount({ records: [] }, parseDate, currency)];
+    : [read[0] ?? readAccount({ records: [] }, parseDate, readAmount, currency)];
   if (investmentRecords > 0) {
     first.warnings = [
       `${investmentRecords} investment records (!Type:Invst) were skipped: investment accounts are not imported from QIF`,

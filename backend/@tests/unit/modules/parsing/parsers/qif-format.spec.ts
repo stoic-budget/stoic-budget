@@ -424,6 +424,38 @@ describe('QIF sections that are not transactions', () => {
   });
 });
 
+describe('QIF amounts', () => {
+  const amounts = (...values: string[]) =>
+    parseQif(
+      qif('!Type:Bank', ...values.flatMap((value, i) => [`D09/1${i}/2026`, value, 'PACME Store', '^'])),
+    ).transactions.map(row => (row.debit ? -row.debit : row.credit));
+
+  it('reads amounts written with a decimal comma (#1135)', () => {
+    expect(amounts('T-25,00', 'T2.000,00', 'T-1 234,56')).toEqual([-25, 2000, -1234.56]);
+  });
+
+  it('reads grouping apostrophes and parentheses for money out', () => {
+    expect(amounts("T1'234.50", 'T(12.00)', 'T-1,234.56')).toEqual([1234.5, -12, -1234.56]);
+  });
+
+  it('reads split parts with the same decimal mark as the rows', () => {
+    const parsed = parseQif(
+      qif('!Type:Bank', 'D09/05/2026', 'T-100,00', 'PExample Grocer', 'SFood', '$-60,00', 'SHousehold', '$-40,00', '^'),
+    );
+    expect(parsed.transactions[0].debit).toBe(100);
+    expect(parsed.transactions[0].splits?.map(part => part.amount)).toEqual([60, 40]);
+    expect(parsed.warnings).toBeUndefined();
+  });
+
+  it('passes a row whose amount it cannot read on as unreadable, so it counts as lost', () => {
+    const parsed = parseQif(qif('!Type:Bank', 'D09/06/2026', 'Tunknown', 'PACME Store', '^'));
+    expect(parsed.transactions).toHaveLength(1);
+    expect(parsed.transactions[0].counterpartyName).toBe('ACME Store');
+    expect(parsed.transactions[0].debit).toBeNaN();
+    expect(parsed.transactions[0].credit).toBeUndefined();
+  });
+});
+
 describe('QifParser', () => {
   it('reads a Windows-1251 file', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qif-'));

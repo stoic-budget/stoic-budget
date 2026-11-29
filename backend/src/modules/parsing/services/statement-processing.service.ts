@@ -45,6 +45,7 @@ import { fileExtensionOf } from '../helpers/statement-file.helper';
 import { statementRowFingerprint } from '../helpers/statement-row-fingerprint.helper';
 import { pairStatementTransfers } from '../helpers/statement-transfer-pairing.helper';
 import {
+  noAmountReason,
   type ValidationReasonCode,
   validateParsedStatement,
 } from '../helpers/statement-validation.helper';
@@ -305,16 +306,10 @@ export class StatementProcessingService {
       const debit = Number.isFinite(tx.debit as number) ? Number(tx.debit) : 0;
       const credit = Number.isFinite(tx.credit as number) ? Number(tx.credit) : 0;
 
-      if (debit < 0 || credit < 0) {
-        const msg = `${prefix}: skipped (negative amount)`;
-        warnings.push(msg);
-        log('warn', msg);
-        droppedSamples?.push({ reason: msg, transaction: tx });
-        return;
-      }
-
-      if (debit === 0 && credit === 0) {
-        const msg = `${prefix}: skipped (no debit/credit amount)`;
+      const skip =
+        debit < 0 || credit < 0 ? 'negative amount' : !(debit || credit) && noAmountReason(tx);
+      if (skip) {
+        const msg = `${prefix}: skipped (${skip})`;
         warnings.push(msg);
         log('warn', msg);
         droppedSamples?.push({ reason: msg, transaction: tx });
