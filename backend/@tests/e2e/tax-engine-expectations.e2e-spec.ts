@@ -128,6 +128,8 @@ describe('Tax engine: defects and user expectations (e2e)', () => {
       ]);
     }
     expect(Number(tax?.tax_amount)).toBe(19);
+    // The reserve carries last year's unpaid VAT over: take the sale away again.
+    await auth(api().delete(`/transactions/${paid.body.linkedTransactionId}`)).expect(204);
   });
 
   it('assesses the default rate on a new expense', async () => {
