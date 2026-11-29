@@ -37,6 +37,10 @@ const callers: Array<[string, boolean, Member, Grant]> = [
   ['a member with an owner grant', false, { role: WorkspaceRole.MEMBER }, grant(FilePermissionType.OWNER)],
   ['a member whose reshareable editor grant expired', false, { role: WorkspaceRole.MEMBER }, grant(FilePermissionType.EDITOR, { canReshare: true, expiresAt: new Date('2026-01-01') })],
   ['a member whose editor grant is switched off', false, { role: WorkspaceRole.MEMBER }, grant(FilePermissionType.EDITOR, { isActive: false })],
+  ['an accountant', false, { role: WorkspaceRole.ACCOUNTANT, permissions: { canEditStatements: true, canShareFiles: true } }, null],
+  ['the uploader as an accountant', true, { role: WorkspaceRole.ACCOUNTANT, permissions: { canEditStatements: true, canShareFiles: true } }, null],
+  ['the uploader with the right to share but not to edit', true, { role: WorkspaceRole.MEMBER, permissions: { canShareFiles: true } }, null],
+  ['a member with a reshareable editor grant that runs another month', false, { role: WorkspaceRole.MEMBER }, grant(FilePermissionType.EDITOR, { canReshare: true, expiresAt: new Date(Date.now() + 30 * 86_400_000) })],
   ['a stranger with an editor grant', false, null, grant(FilePermissionType.EDITOR)],
   ['a stranger with a reshareable viewer grant', false, null, grant(FilePermissionType.VIEWER, { canReshare: true })],
 ];
