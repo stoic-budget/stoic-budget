@@ -111,6 +111,9 @@ function build(
       isSale(target) ? saleRepository.save(row as Lot) : holdingRepository.save(target as Lot),
     ),
     remove: vi.fn(async (lot: Lot) => holdingRepository.remove(lot)),
+    update: vi.fn(async (_target: unknown, criteria: Lot, values: Lot) =>
+      saleRepository.update(criteria, values),
+    ),
   };
   Object.assign(holdingRepository, {
     manager: { transaction: vi.fn(async (work: (m: typeof manager) => unknown) => work(manager)) },
@@ -307,6 +310,17 @@ describe('MetalsService', () => {
     expect(result.lot?.costPerOunce).toBe(
       Math.round((18000 / (6 * 0.9167)) * 100) / 100,
     );
+  });
+
+  it('answers a recorded sale when the snapshot after it fails', async () => {
+    const { service, investmentsService, savedSales } = build({ lots: [krugerrands()] });
+    investmentsService.writeSnapshot.mockRejectedValueOnce(new Error('snapshot down'));
+
+    const result = await service.sellLot(USER, WORKSPACE, 'lot-1', { quantity: 4, proceeds: 1 });
+
+    // The sale is committed: a 500 here would make the retry sell again.
+    expect(result.sale).toMatchObject({ quantity: 4 });
+    expect(savedSales).toHaveLength(1);
   });
 
   it('removes the lot when the last piece is sold and keeps the sale', async () => {

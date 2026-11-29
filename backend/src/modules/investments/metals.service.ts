@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, IsNull, Not, type Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
@@ -35,6 +35,7 @@ import {
 import { BalanceService } from '../balance/balance.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { InvestmentsService } from './investments.service';
+import { applyLotEdit } from './metal-lot-edit';
 import { round8, splitLotForSale } from './metal-sale';
 import { metalTotals } from './metal-totals';
 import { fineTroyOunces } from './metal-weight.util';
@@ -72,6 +73,8 @@ interface ViewContext {
  */
 @Injectable()
 export class MetalsService {
+  private readonly logger = new Logger(MetalsService.name);
+
   constructor(
     @InjectRepository(BalanceAccount)
     private readonly accountRepository: Repository<BalanceAccount>,
@@ -197,65 +200,37 @@ export class MetalsService {
     lotId: string,
     dto: UpsertMetalLotBody,
   ): Promise<MetalLotView> {
-    const lot = await this.requireLot(workspaceId, lotId);
     const currency = await this.workspaceCurrency(workspaceId);
-    if (dto.metal !== undefined) lot.metal = toEnum(InvestmentMetal, dto.metal);
-    if (dto.name != null) lot.name = dto.name;
-    if (dto.quantity != null) {
-      if (dto.quantity <= 0) throw new BadRequestException(appError('METALS_LOT_PIECES_REQUIRED'));
-      lot.quantity = dto.quantity;
-    }
-    if (dto.unitWeight != null) {
-      if (dto.unitWeight <= 0) throw new BadRequestException(appError('METALS_WEIGHT_REQUIRED'));
-      lot.unitWeight = dto.unitWeight;
-    }
-    if (dto.weightUnit !== undefined) lot.weightUnit = toEnum(MetalWeightUnit, dto.weightUnit);
-    if (dto.purity !== undefined) lot.purity = dto.purity;
-    if (dto.acquiredOn != null) lot.acquiredOn = dto.acquiredOn.slice(0, 10);
-    if (dto.costTotal !== undefined) {
-      lot.costTotal = dto.costTotal;
-      lot.costCurrency = (dto.costCurrency ?? lot.costCurrency ?? currency).toUpperCase();
-    } else if (dto.costCurrency != null) {
-      lot.costCurrency = dto.costCurrency.toUpperCase();
-    }
-    if (dto.counterparty !== undefined) lot.counterparty = dto.counterparty;
-    if (dto.storageLocation !== undefined) lot.storageLocation = dto.storageLocation || null;
-    if (dto.insuredValue !== undefined) {
-      lot.insuredValue = dto.insuredValue;
-      lot.insuredCurrency = (dto.insuredCurrency ?? lot.insuredCurrency ?? currency).toUpperCase();
-    } else if (dto.insuredCurrency != null) {
-      lot.insuredCurrency = dto.insuredCurrency.toUpperCase();
-    }
-    if (dto.ownerUserId !== undefined) {
-      lot.ownerUserId = dto.ownerUserId
-        ? await this.requireMemberId(workspaceId, dto.ownerUserId)
-        : null;
-      // Sales made before anyone said whose metal it was would otherwise stay
-      // unattributed with no way to fix them. Only the unanswered ones follow:
-      // a sale that already names an owner keeps the one it was given.
-      if (lot.ownerUserId) {
-        await this.saleRepository.update(
-          { workspaceId, lotId: lot.id, ownerUserId: IsNull() },
-          { ownerUserId: lot.ownerUserId },
-        );
+    const ownerUserId = dto.ownerUserId
+      ? await this.requireMemberId(workspaceId, dto.ownerUserId)
+      : null;
+    const receiptId = dto.receiptId
+      ? await this.requireReceiptId(workspaceId, dto.receiptId)
+      : null;
+    // Under the lot's lock, on the row as it is now: an edit read before a sale
+    // committed would otherwise write the sold pieces back (#1131).
+    const lot = await this.holdingRepository.manager.transaction(async manager => {
+      const lot = await this.requireLot(workspaceId, lotId, manager);
+      const needsSpot = applyLotEdit(lot, dto, currency);
+      if (dto.ownerUserId !== undefined) {
+        lot.ownerUserId = ownerUserId;
+        // Sales made before anyone said whose metal it was would otherwise stay
+        // unattributed with no way to fix them. Only the unanswered ones follow:
+        // a sale that already names an owner keeps the one it was given.
+        if (ownerUserId) {
+          await manager.update(
+            MetalSale,
+            { workspaceId, lotId: lot.id, ownerUserId: IsNull() },
+            { ownerUserId },
+          );
+        }
       }
-    }
-    if (dto.receiptId !== undefined) {
-      lot.receiptId = dto.receiptId
-        ? await this.requireReceiptId(workspaceId, dto.receiptId)
-        : null;
-    }
-    if (dto.priceCurrency != null) lot.priceCurrency = dto.priceCurrency.toUpperCase();
-    if (dto.price != null) {
-      lot.price = dto.price;
-      lot.priceSource = InvestmentPriceSource.MANUAL;
-      lot.pricedAt = new Date();
-    } else if (dto.metal !== undefined || dto.priceCurrency !== undefined) {
-      // A different metal or currency makes the old quote meaningless.
-      await this.applySpot(lot, workspaceId);
-    }
-    await this.holdingRepository.save(lot);
-    await this.investmentsService.writeSnapshot(userId, workspaceId, lot.accountId);
+      if (dto.receiptId !== undefined) lot.receiptId = receiptId;
+      if (needsSpot) await this.applySpot(lot, workspaceId);
+      // save() diffs against the locked row, so only the edited columns are written.
+      return manager.save(lot);
+    });
+    await this.snapshotAfterCommit(userId, workspaceId, lot.accountId);
     return this.lotView(lot, await this.context(workspaceId));
   }
 
@@ -300,7 +275,7 @@ export class MetalsService {
       },
     );
     await this.deletePhotoFile(photo, null);
-    await this.investmentsService.writeSnapshot(userId, workspaceId, accountId);
+    await this.snapshotAfterCommit(userId, workspaceId, accountId);
 
     const context = await this.context(workspaceId);
     return {
@@ -589,19 +564,23 @@ export class MetalsService {
    * an orphaned file in the uploads directory is a leak nobody notices.
    */
   async setPhoto(workspaceId: string, lotId: string, fileName: string): Promise<MetalLotView> {
-    const lot = await this.requireLot(workspaceId, lotId);
-    const replaced = lot.photoFile;
-    lot.photoFile = fileName;
-    await this.holdingRepository.save(lot);
+    const { lot, replaced } = await this.holdingRepository.manager.transaction(async manager => {
+      const lot = await this.requireLot(workspaceId, lotId, manager);
+      const replaced = lot.photoFile;
+      lot.photoFile = fileName;
+      return { lot: await manager.save(lot), replaced };
+    });
     await this.deletePhotoFile(replaced, fileName);
     return this.lotView(lot, await this.context(workspaceId));
   }
 
   async removePhoto(workspaceId: string, lotId: string): Promise<MetalLotView> {
-    const lot = await this.requireLot(workspaceId, lotId);
-    const removed = lot.photoFile;
-    lot.photoFile = null;
-    await this.holdingRepository.save(lot);
+    const { lot, removed } = await this.holdingRepository.manager.transaction(async manager => {
+      const lot = await this.requireLot(workspaceId, lotId, manager);
+      const removed = lot.photoFile;
+      lot.photoFile = null;
+      return { lot: await manager.save(lot), removed };
+    });
     await this.deletePhotoFile(removed, null);
     return this.lotView(lot, await this.context(workspaceId));
   }
@@ -688,6 +667,18 @@ export class MetalsService {
       { accountKind: BalanceAccountKind.METALS },
     );
     return this.accountRepository.findOneByOrFail({ id: created.id });
+  }
+
+  /**
+   * The write is committed by now: a failed snapshot must not answer 500 for
+   * it, or a retry repeats a sale. The next write to the account rebuilds it.
+   */
+  private async snapshotAfterCommit(userId: string, workspaceId: string, accountId: string) {
+    try {
+      await this.investmentsService.writeSnapshot(userId, workspaceId, accountId);
+    } catch (error) {
+      this.logger.warn(`Metals snapshot of account ${accountId} failed: ${String(error)}`);
+    }
   }
 
   /** With a `manager`, reads the lot locked for the rest of its transaction. */

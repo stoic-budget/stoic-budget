@@ -7,10 +7,11 @@
  * migrations, the real MetalsService; prices, balance seeding and snapshots are
  * stubbed.
  */
+import type { HttpException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
 import { Client } from 'pg';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
 import {
@@ -94,6 +95,83 @@ describe('selling a metal lot twice at once (real Postgres)', () => {
   const salesOf = (lotName: string) =>
     dataSource.getRepository(MetalSale).find({ where: { workspaceId, lotName } });
 
+  /**
+   * Holds the first read of a lot, locked or not, until `release`: the request
+   * that made it waits there while a second one runs into it.
+   */
+  function holdFirstLotRead() {
+    let release!: () => void;
+    const released = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    let reach!: () => void;
+    const reached = new Promise<void>(resolve => {
+      reach = resolve;
+    });
+    let held = false;
+    const hold = async <T>(read: Promise<T>): Promise<T> => {
+      const row = await read;
+      if (!held) {
+        held = true;
+        reach();
+        await released;
+      }
+      return row;
+    };
+    const manager = dataSource.manager;
+    const transaction = manager.transaction.bind(manager) as (
+      work: (inner: EntityManager) => Promise<unknown>,
+    ) => Promise<unknown>;
+    const lots = dataSource.getRepository(InvestmentHolding);
+    const findLot = lots.findOne.bind(lots);
+    const spies = [
+      vi.spyOn(manager, 'transaction').mockImplementation(((
+        work: (inner: EntityManager) => Promise<unknown>,
+      ) =>
+        transaction(inner => {
+          const findOne = inner.findOne.bind(inner);
+          inner.findOne = ((...args: Parameters<typeof findOne>) =>
+            hold(findOne(...args))) as typeof inner.findOne;
+          return work(inner);
+        })) as never),
+      vi.spyOn(lots, 'findOne').mockImplementation((options => hold(findLot(options))) as never),
+    ];
+    return {
+      reached,
+      release: () => release(),
+      restore: () => {
+        release();
+        for (const spy of spies) spy.mockRestore();
+      },
+    };
+  }
+
+  /** Returns once a query waits on a row lock, or `other` has settled without one. */
+  async function untilWaitingOnLock(other: Promise<unknown>) {
+    let settled = false;
+    other.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    for (let attempt = 0; attempt < 400 && !settled; attempt += 1) {
+      const [{ waiting }] = await dataSource.query(
+        `SELECT count(*)::int AS waiting FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+      );
+      if (waiting > 0) return;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+  }
+
+  const codeOf = (result: PromiseSettledResult<unknown>) => {
+    const error = (result as PromiseRejectedResult).reason as HttpException;
+    return { status: error.getStatus(), code: (error.getResponse() as { code?: string }).code };
+  };
+
   beforeAll(async () => {
     const admin = new Client({ connectionString: scratchUrl('postgres') });
     await admin.connect();
@@ -155,13 +233,22 @@ describe('selling a metal lot twice at once (real Postgres)', () => {
 
   it('records one sale when the whole lot is sold twice at once', async () => {
     const lot = await newLot('ACME Mint - Eagle Coin');
+    const gate = holdFirstLotRead();
+    let results: PromiseSettledResult<unknown>[];
+    try {
+      // The first sale holds the lot after reading it; the second runs into it.
+      const first = metals.sellLot(USER, workspaceId, lot.id, { proceeds: PROCEEDS });
+      await gate.reached;
+      const second = metals.sellLot(USER, workspaceId, lot.id, { proceeds: PROCEEDS });
+      await untilWaitingOnLock(second);
+      gate.release();
+      results = await Promise.allSettled([first, second]);
+    } finally {
+      gate.restore();
+    }
 
-    const results = await Promise.allSettled([
-      metals.sellLot(USER, workspaceId, lot.id, { proceeds: PROCEEDS }),
-      metals.sellLot(USER, workspaceId, lot.id, { proceeds: PROCEEDS }),
-    ]);
-
-    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.map(result => result.status)).toEqual(['fulfilled', 'rejected']);
+    expect(codeOf(results[1])).toEqual({ status: 404, code: 'METALS_LOT_NOT_FOUND' });
     const sales = await salesOf(lot.name);
     expect(sales).toHaveLength(1);
     expect(Number(sales[0].proceeds) - Number(sales[0].costBasis)).toBe(PROCEEDS - COST);
@@ -187,5 +274,48 @@ describe('selling a metal lot twice at once (real Postgres)', () => {
     const left = await dataSource.getRepository(InvestmentHolding).findOneByOrFail({ id: lot.id });
     expect(Number(left.quantity)).toBe(PIECES - part);
     expect(Number(left.costTotal)).toBe((COST * (PIECES - part)) / PIECES);
+  });
+
+  it('keeps a sale that commits while an edit of the lot is open', async () => {
+    const lot = await newLot('ACME Mint - Panda Coin');
+    const part = 6;
+    const gate = holdFirstLotRead();
+    try {
+      // The edit holds the lot after reading it; the sale comes in meanwhile.
+      const edit = metals.updateLot(USER, workspaceId, lot.id, { storageLocation: 'Box 1' });
+      await gate.reached;
+      const sale = metals.sellLot(USER, workspaceId, lot.id, { quantity: part, proceeds: 1 });
+      await untilWaitingOnLock(sale);
+      gate.release();
+      await Promise.all([edit, sale]);
+    } finally {
+      gate.restore();
+    }
+
+    const left = await dataSource.getRepository(InvestmentHolding).findOneByOrFail({ id: lot.id });
+    expect(Number(left.quantity)).toBe(PIECES - part);
+    expect(Number(left.costTotal)).toBe((COST * (PIECES - part)) / PIECES);
+    expect(left.storageLocation).toBe('Box 1');
+  });
+
+  it('answers 404 to an edit of a lot a sale has just sold out', async () => {
+    const lot = await newLot('ACME Mint - Kangaroo Coin');
+    const gate = holdFirstLotRead();
+    let results: PromiseSettledResult<unknown>[];
+    try {
+      const sale = metals.sellLot(USER, workspaceId, lot.id, { proceeds: PROCEEDS });
+      await gate.reached;
+      const edit = metals.updateLot(USER, workspaceId, lot.id, { storageLocation: 'Box 2' });
+      await untilWaitingOnLock(edit);
+      gate.release();
+      results = await Promise.allSettled([sale, edit]);
+    } finally {
+      gate.restore();
+    }
+
+    expect(results[0].status).toBe('fulfilled');
+    expect(codeOf(results[1])).toEqual({ status: 404, code: 'METALS_LOT_NOT_FOUND' });
+    // Not written back: a sold-out lot cannot be sold a second time.
+    expect(await dataSource.getRepository(InvestmentHolding).findOneBy({ id: lot.id })).toBeNull();
   });
 });
