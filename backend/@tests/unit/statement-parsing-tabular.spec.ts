@@ -81,6 +81,94 @@ describe('ExcelParser header scan', () => {
       fs.unlinkSync(filePath);
     }
   });
+
+  it('reads the currency only from above the table, never from a word in a row (#675)', async () => {
+    const xlsx = await import('xlsx');
+    const workbook = (rows: unknown[][]) => {
+      const wb = xlsx.utils.book_new();
+      xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet(rows), 'Statement');
+      const filePath = path.join(os.tmpdir(), `parser-currency-${process.pid}-${rows.length}.xlsx`);
+      xlsx.writeFile(wb, filePath);
+      return filePath;
+    };
+    const table = [
+      ['DATE', 'DESCRIPTION', 'CHARGES', 'CREDITS'],
+      [45424, 'TRY FITNESS CLUB', 30, ''],
+      [45425, 'ACME Store refund of 12 USD', '', 12],
+    ];
+    const unstated = workbook([['ACME Bank'], ['in eur'], ...table]);
+    const stated = workbook([['ACME Bank'], ['Currency: EUR'], ['', ''], ...table]);
+    const inHeader = workbook([['DATE', 'DESCRIPTION', 'CHARGES (GBP)', 'CREDITS'], ...table.slice(1)]);
+
+    try {
+      // None stated (a lower-case "eur" is a word): left to the wallet, then the workspace — not lira, not USD.
+      expect((await new ExcelParser().parse(unstated)).metadata.currency).toBe('');
+      expect((await new ExcelParser().parse(stated)).metadata.currency).toBe('EUR');
+      // A column title states it too.
+      expect((await new ExcelParser().parse(inHeader)).metadata.currency).toBe('GBP');
+    } finally {
+      for (const file of [unstated, stated, inHeader]) fs.unlinkSync(file);
+    }
+  });
+});
+
+describe('ExcelParser text dates (#674)', () => {
+  const sheet = async (name: string, rows: unknown[][]) => {
+    const xlsx = await import('xlsx');
+    const wb = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet(rows), 'Statement');
+    const filePath = path.join(os.tmpdir(), `parser-test-${process.pid}-${name}.xlsx`);
+    xlsx.writeFile(wb, filePath);
+    return filePath;
+  };
+  const day = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()];
+
+  it('reads every text date of the file in one month-first order', async () => {
+    const filePath = await sheet('us', [
+      ['DATE', 'DESCRIPTION', 'CHARGES', 'CREDITS'],
+      ['01/13/2026', 'ACME Store', 10, ''],
+      ['02/05/2026', 'ACME Store', 20, ''],
+    ]);
+    try {
+      const parsed = await new ExcelParser().parse(filePath);
+      expect(parsed.transactions.map(t => day(t.transactionDate))).toEqual([
+        [2026, 1, 13],
+        [2026, 2, 5],
+      ]);
+      // The period is the span of the rows, not today.
+      expect(day(parsed.metadata.dateFrom)).toEqual([2026, 1, 13]);
+    } finally {
+      fs.unlinkSync(filePath);
+    }
+  });
+
+  it('keeps a period the sheet prints above the table', async () => {
+    const filePath = await sheet('period', [
+      ['Period: 01.01.2026 - 31.01.2026', '', '', ''],
+      ['DATE', 'DESCRIPTION', 'CHARGES', 'CREDITS'],
+      ['01/13/2026', 'ACME Store', 10, ''],
+    ]);
+    try {
+      const parsed = await new ExcelParser().parse(filePath);
+      expect(day(parsed.metadata.dateFrom)).toEqual([2026, 1, 1]);
+      expect(day(parsed.metadata.dateTo)).toEqual([2026, 1, 31]);
+    } finally {
+      fs.unlinkSync(filePath);
+    }
+  });
+
+  it('reads year-first dates as they are written', async () => {
+    const filePath = await sheet('iso', [
+      ['DATE', 'DESCRIPTION', 'CHARGES', 'CREDITS'],
+      ['2026/01/15', 'ACME Store', 10, ''],
+    ]);
+    try {
+      const parsed = await new ExcelParser().parse(filePath);
+      expect(day(parsed.transactions[0].transactionDate)).toEqual([2026, 1, 15]);
+    } finally {
+      fs.unlinkSync(filePath);
+    }
+  });
 });
 
 describe('DocxParser', () => {
@@ -105,6 +193,23 @@ describe('DocxParser', () => {
       )
       .join('')}</w:tbl>`;
   }
+
+  it('reads the currency above its tables, never from a row (#675)', async () => {
+    const rows = table([
+      ['DATE', 'DESCRIPTION', 'AMOUNT'],
+      ['09/15', 'TRY FITNESS CLUB', '-30.00'],
+      ['09/16', 'ACME Store refund of 12 USD', '12.00'],
+    ]);
+    const unstated = buildDocx(`<w:p><w:r><w:t>ACME Bank statement</w:t></w:r></w:p>${rows}`);
+    const parsedUnstated = await new DocxParser().parse(unstated);
+    fs.unlinkSync(unstated);
+    const stated = buildDocx(`<w:p><w:r><w:t>Statement in EUR</w:t></w:r></w:p>${rows}`);
+    const parsedStated = await new DocxParser().parse(stated);
+    fs.unlinkSync(stated);
+
+    expect(parsedUnstated.metadata.currency).toBe('');
+    expect(parsedStated.metadata.currency).toBe('EUR');
+  });
 
   it('extracts transactions from statement tables with section-aware direction', async () => {
     const body =

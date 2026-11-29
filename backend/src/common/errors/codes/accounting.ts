@@ -65,6 +65,7 @@ export const ACCOUNTING_ERRORS = {
   TRANSFER_SAME_ACCOUNT: 'The transaction is already in this account',
   // Payables
   PAYABLE_PAYMENT_NOT_POSITIVE: 'A payment must be more than zero',
+  PAYABLE_FEE_NOT_BELOW_PAYMENT: 'The fee must be less than the payment',
   PAYABLE_PAYMENT_EXCEEDS_OUTSTANDING:
     'That is more than the {{outstanding}} still outstanding on this bill',
   PAYABLE_PAYMENT_NOT_FOUND: 'Payment not found',
@@ -80,6 +81,9 @@ export const ACCOUNTING_ERRORS = {
     'That transaction is less than what is still owed; record it as a partial payment',
   PAYABLE_CATEGORY_NOT_FOUND: 'Category not found in this workspace',
   PAYABLE_NOT_RECURRING: 'This bill does not repeat',
+  PAYABLE_LOAN_PAID_FROM_ITSELF: 'A loan payment cannot come from the loan account itself',
+  PAYABLE_LOAN_MANAGED:
+    'This bill is a loan payment: it repeats as the loan schedule does; change the loan terms instead',
   PAYABLE_NOT_LATE: 'This bill was not paid late, so it takes no reason for being late',
   PAYABLE_LATE_REASON_PAYABLES_ONLY: 'Only a bill to pay takes a reason for being late',
   PAYABLE_OCCURRENCE_SETTLED:
