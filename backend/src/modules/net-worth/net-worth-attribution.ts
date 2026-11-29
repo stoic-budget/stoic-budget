@@ -133,6 +133,8 @@ export function buildAttribution(input: {
  * into an account left out of net worth is not counted either: what it keeps
  * is not in `kept`, so its income would only drag the rate down. Once moved
  * on into a counted account it is counted, as it is then part of `kept`.
+ * A crypto row is not income here either, even one that settles a bill: the
+ * coins sit on the crypto line, which `kept` never reads.
  */
 export async function buildSavings(input: {
   transactionRepository: Repository<Transaction>;
@@ -161,6 +163,9 @@ export async function buildSavings(input: {
     .andWhere('(transaction.walletId IS NULL OR transaction.walletId <> ALL(:leftOut))', {
       leftOut: [...leftOut],
     })
+    // Coins that arrive land on the crypto line, whose growth is revaluation,
+    // never in `kept`: counted as income they would only sink the rate.
+    .andWhere('transaction.cryptoWalletId IS NULL')
     // A move between two counted accounts is not income. A move in from an
     // account left out of net worth is: the money came from outside what is
     // counted, and it raises `kept`. The other way round only lowers `kept`.
