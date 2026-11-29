@@ -50,7 +50,7 @@ import {
 } from './helpers/attach-receipt-categories';
 import { attachTarget } from './helpers/attach-target';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
-import { receiptTransactionFields } from './helpers/receipt-transaction-fields';
+import { receiptTransactionFields, withReceiptEdits } from './helpers/receipt-transaction-fields';
 import {
   categoryChangesOnly,
   categoryIfEdited,
@@ -260,10 +260,7 @@ export class ReceiptsService {
     if (parsedEdits) {
       // Where a category came from is the server's to say, never the client's.
       const { categorySource: _source, categoryReason: _reason, ...edits } = parsedEdits;
-      receipt.parsedData = {
-        ...(receipt.parsedData ?? {}),
-        ...edits,
-      };
+      receipt.parsedData = withReceiptEdits(receipt.parsedData, edits);
       // A category a person picked on the receipt is theirs, and teaches the payee.
       if (userId && parsedEdits.categoryId !== undefined) {
         receipt.parsedData.categorySource = parsedEdits.categoryId

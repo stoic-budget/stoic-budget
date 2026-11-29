@@ -48,3 +48,23 @@ export function receiptTransactionFields(
     transactionType,
   };
 }
+
+const cents = (value: unknown) => Math.round(Number(value) * 100);
+
+/**
+ * The receipt's fields with an edit applied. The e-invoice summary is read
+ * from the XML, never taken from the client. An e-invoice whose amount is
+ * changed by hand books what was entered: the XML's amount due and prepaid no
+ * longer describe it, so the prepaid rule is dropped (#1130).
+ */
+export function withReceiptEdits(
+  parsed: Receipt['parsedData'] | null | undefined,
+  { einvoice: _einvoice, ...edits }: Record<string, unknown>,
+): NonNullable<Receipt['parsedData']> {
+  const next = { ...(parsed ?? {}), ...edits } as NonNullable<Receipt['parsedData']>;
+  const amountEdited = edits.amount !== undefined && cents(edits.amount) !== cents(parsed?.amount);
+  if (amountEdited && next.einvoice) {
+    next.einvoice = { ...next.einvoice, amountDue: null, prepaid: null };
+  }
+  return next;
+}

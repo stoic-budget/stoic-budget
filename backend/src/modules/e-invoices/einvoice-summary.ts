@@ -46,6 +46,23 @@ export function bookedAmountOf({
     : amount;
 }
 
+/**
+ * How long before its date a fully prepaid invoice may have been paid: a card
+ * or PayPal charge at the order, days or weeks before the invoice is issued.
+ */
+export const PREPAID_LOOKBACK_DAYS = 30;
+
+/** Paid in full before it came (amount due 0): its bank row may be weeks earlier. */
+export function isFullyPrepaid({
+  amount,
+  einvoice,
+}: {
+  amount?: number;
+  einvoice?: Pick<EInvoiceSummary, 'amountDue'>;
+}): boolean {
+  return typeof amount === 'number' && amount > 0 && einvoice?.amountDue === 0;
+}
+
 /** Validation issue codes an e-invoice can raise, shown like any other. */
 export const EINVOICE_ISSUES = {
   notEn16931: 'einvoice_not_en16931',

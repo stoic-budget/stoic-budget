@@ -1,6 +1,7 @@
 import {
   findMultiChargeMatch,
   type MatchCandidate,
+  matchPrepaidReceipt,
   matchReceiptToTransactions,
   type ReceiptMatchInput,
   scoreCandidates,
@@ -90,5 +91,21 @@ describe('receipt → transaction matcher', () => {
       row({ id: 'half-b', amount: 22.5 }),
     ]);
     expect(match?.transactionIds).toEqual(['whole']);
+  });
+
+  describe('a fully prepaid e-invoice', () => {
+    it('finds the charge weeks before the invoice, the closest first', () => {
+      const match = matchPrepaidReceipt(receipt, [
+        row({ id: 'order-day', transactionDate: '2026-05-05' }),
+        row({ id: 'older', transactionDate: '2026-04-20' }),
+      ]);
+      expect(match?.transactionIds).toEqual(['order-day']);
+    });
+
+    it('does not look more than a few days after the invoice', () => {
+      expect(
+        matchPrepaidReceipt(receipt, [row({ id: 'later', transactionDate: '2026-05-15' })]),
+      ).toBeNull();
+    });
   });
 });

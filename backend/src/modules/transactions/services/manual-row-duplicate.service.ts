@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { Receipt } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
+import { PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
 
 /** A bank row may post a few days after the payment it records. */
 const DAYS_APART = 3;
@@ -53,7 +55,9 @@ export class ManualRowDuplicateService {
     }
     const days = open.map(draft => dayOf(draft.transactionDate));
     const since = new Date(Math.min(...days) - DAYS_APART * DAY_MS);
-    const until = new Date(Math.max(...days) + DAYS_APART * DAY_MS);
+    // A row booked from a fully prepaid e-invoice carries the invoice's date,
+    // which may come weeks after the card charge the statement shows (#1130).
+    const until = new Date(Math.max(...days) + PREPAID_LOOKBACK_DAYS * DAY_MS);
     const currencies = [...new Set(open.map(draft => draft.currency))];
 
     // Hand-booked rows: no statement, confirmed, counting, not crypto, and not
@@ -80,6 +84,7 @@ export class ManualRowDuplicateService {
         'NOT EXISTS (SELECT 1 FROM transactions paired WHERE paired.duplicate_of_id = t.id AND paired.is_duplicate = true)',
       )
       .getMany();
+    const prepaid = await this.fullyPrepaidRows(booked, workspaceId);
 
     const taken = new Set<string>();
     let flagged = 0;
@@ -96,8 +101,13 @@ export class ManualRowDuplicateService {
           const rowSide = sideOf(row);
           return rowSide?.side === draftSide?.side && rowSide?.cents === draftSide?.cents;
         })
-        .map(row => ({ row, apart: Math.abs(dayOf(row.transactionDate) - draftDay) }))
-        .filter(({ apart }) => apart <= DAYS_APART * DAY_MS)
+        .map(row => ({ row, ahead: dayOf(row.transactionDate) - draftDay }))
+        .filter(({ row, ahead }) =>
+          prepaid.has(row.id)
+            ? ahead >= -DAYS_APART * DAY_MS && ahead <= PREPAID_LOOKBACK_DAYS * DAY_MS
+            : Math.abs(ahead) <= DAYS_APART * DAY_MS,
+        )
+        .map(({ row, ahead }) => ({ row, apart: Math.abs(ahead) }))
         .sort((left, right) => left.apart - right.apart)[0];
       if (!match) {
         continue;
@@ -109,5 +119,21 @@ export class ManualRowDuplicateService {
       flagged++;
     }
     return flagged;
+  }
+
+  /** The booked rows an approved, fully prepaid e-invoice (amount due 0) stands for. */
+  private async fullyPrepaidRows(booked: Transaction[], workspaceId: string): Promise<Set<string>> {
+    if (booked.length === 0) {
+      return new Set();
+    }
+    const rows = await this.transactionRepository.manager
+      .getRepository(Receipt)
+      .createQueryBuilder('r')
+      .select('r.transactionId', 'transactionId')
+      .where('r.workspaceId = :workspaceId', { workspaceId })
+      .andWhere('r.transactionId IN (:...ids)', { ids: booked.map(row => row.id) })
+      .andWhere("(r.parsed_data->'einvoice'->>'amountDue')::numeric = 0")
+      .getRawMany<{ transactionId: string }>();
+    return new Set(rows.map(row => row.transactionId));
   }
 }

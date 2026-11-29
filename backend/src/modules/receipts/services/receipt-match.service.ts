@@ -4,8 +4,10 @@ import { type Repository } from 'typeorm';
 import { redactPrivateRows } from '../../../common/utils/transaction-privacy.util';
 import { Receipt } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
+import { isFullyPrepaid, PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
 import {
   type MatchCandidate,
+  matchPrepaidReceipt,
   matchReceiptOrAmountDue,
   RECEIPT_MULTI_DATE_WINDOW_DAYS,
   type ReceiptMatchInput,
@@ -106,12 +108,15 @@ export class ReceiptMatchService {
     let match: ReceiptTransactionMatch | null = null;
     if (input) {
       try {
+        const prepaid = isFullyPrepaid(receipt.parsedData ?? {});
         const candidates = await this.loadCandidates(
           receipt,
           input,
-          RECEIPT_MULTI_DATE_WINDOW_DAYS,
+          prepaid ? PREPAID_LOOKBACK_DAYS : RECEIPT_MULTI_DATE_WINDOW_DAYS,
         );
-        match = matchReceiptOrAmountDue(input, candidates, receipt.parsedData?.einvoice?.amountDue);
+        match = prepaid
+          ? matchPrepaidReceipt(input, candidates)
+          : matchReceiptOrAmountDue(input, candidates, receipt.parsedData?.einvoice?.amountDue);
       } catch (error) {
         this.logger.warn(
           `Receipt match failed for ${receipt.id}: ${error instanceof Error ? error.message : String(error)}`,

@@ -1,4 +1,5 @@
 import { calculateStringSimilarity } from '../../../common/utils/string-similarity.util';
+import { PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
 
 /** What the matcher needs from a receipt. */
 export interface ReceiptMatchInput {
@@ -181,8 +182,9 @@ function findSubset(rows: MatchCandidate[], size: number, target: number): Match
 export function matchReceiptToTransactions(
   receipt: ReceiptMatchInput,
   candidates: MatchCandidate[],
+  windowDays = RECEIPT_MATCH_DATE_WINDOW_DAYS,
 ): ReceiptTransactionMatch | null {
-  const scored = scoreCandidates(receipt, candidates);
+  const scored = scoreCandidates(receipt, candidates, windowDays);
   const [best, second] = scored;
   if (best && best.score >= RECEIPT_MATCH_MIN_SCORE) {
     if (!second || best.score - second.score >= RECEIPT_MATCH_MIN_GAP) {
@@ -231,4 +233,19 @@ export function scoreCandidatesOrAmountDue(
 
 function isPartAmountDue(amountDue: number | null | undefined, total: number): amountDue is number {
   return typeof amountDue === 'number' && amountDue > 0 && amountDue < total;
+}
+
+/**
+ * A fully prepaid e-invoice was paid at the order, up to PREPAID_LOOKBACK_DAYS
+ * before it was issued (and the bank may post a few days after): the row is
+ * looked for in that span, the closest date first (#1130).
+ */
+export function matchPrepaidReceipt(
+  receipt: ReceiptMatchInput,
+  candidates: MatchCandidate[],
+): ReceiptTransactionMatch | null {
+  if (!receipt.date) return null;
+  const latest = new Date(receipt.date).getTime() + RECEIPT_MATCH_DATE_WINDOW_DAYS * DAY_MS;
+  const inSpan = candidates.filter(row => new Date(row.transactionDate).getTime() <= latest);
+  return matchReceiptToTransactions(receipt, inSpan, PREPAID_LOOKBACK_DAYS);
 }

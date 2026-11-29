@@ -27,6 +27,7 @@ import {
 } from '../../src/entities';
 import { AuditService } from '../../src/modules/audit/audit.service';
 import { ReceiptsService } from '../../src/modules/receipts/receipts.service';
+import { ReceiptMatchService } from '../../src/modules/receipts/services/receipt-match.service';
 import { ReceiptProcessorService } from '../../src/modules/receipts/services/receipt-processor.service';
 import { ManualRowDuplicateService } from '../../src/modules/transactions/services/manual-row-duplicate.service';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
@@ -71,6 +72,7 @@ describe('a prepaid e-invoice approved on its own counts once (real Postgres)', 
   let receiptRepo: Repository<Receipt>;
   let receipts: ReceiptsService;
   let duplicates: ManualRowDuplicateService;
+  let matcher: ReceiptMatchService;
   let workspaceId: string;
   let userId: string;
 
@@ -98,10 +100,10 @@ describe('a prepaid e-invoice approved on its own counts once (real Postgres)', 
     ).id;
 
   /** The bank's row, as a statement import hands it over: not saved yet. */
-  const bankRow = (amount: number) =>
+  const bankRow = (amount: number, day = '2026-09-11') =>
     txRepo.create({
       workspaceId,
-      transactionDate: new Date('2026-09-11'),
+      transactionDate: new Date(day),
       counterpartyName: VENDOR,
       paymentPurpose: 'Invoice',
       currency: 'EUR',
@@ -135,6 +137,7 @@ describe('a prepaid e-invoice approved on its own counts once (real Postgres)', 
       providers: [
         ReceiptsService,
         ManualRowDuplicateService,
+        ReceiptMatchService,
         WorkspaceCurrencyService,
         { provide: ReceiptProcessorService, useValue: {} },
         { provide: EventEmitter2, useValue: { emit: vi.fn(() => true), emitAsync: vi.fn(async () => []) } },
@@ -147,6 +150,7 @@ describe('a prepaid e-invoice approved on its own counts once (real Postgres)', 
     }).compile();
     receipts = moduleRef.get(ReceiptsService);
     duplicates = moduleRef.get(ManualRowDuplicateService);
+    matcher = moduleRef.get(ReceiptMatchService);
     txRepo = dataSource.getRepository(Transaction);
     receiptRepo = dataSource.getRepository(Receipt);
 
@@ -198,5 +202,56 @@ describe('a prepaid e-invoice approved on its own counts once (real Postgres)', 
     const later = bankRow(TOTAL);
     expect(await duplicates.flagRepeats([later], workspaceId)).toBe(1);
     expect(later.duplicateOfId).toBe(result?.transaction.id);
+  });
+
+  // The card charge at the order, five days before the invoice was issued.
+  const CHARGED_BEFORE = '2026-09-05';
+
+  it('flags a card charge made days before a fully prepaid invoice, when the statement comes later', async () => {
+    const id = await invoiceReceipt(0);
+    const result = await receipts.approve(id, workspaceId, userId, { attachTo: null });
+
+    const later = bankRow(TOTAL, CHARGED_BEFORE);
+    expect(await duplicates.flagRepeats([later], workspaceId)).toBe(1);
+    expect(later.duplicateOfId).toBe(result?.transaction.id);
+  });
+
+  it('does not reach that far back for a row booked by hand', async () => {
+    await txRepo.save({ ...bankRow(TOTAL, INVOICE_DAY), isVerified: true });
+    const later = bankRow(TOTAL, CHARGED_BEFORE);
+    expect(await duplicates.flagRepeats([later], workspaceId)).toBe(0);
+  });
+
+  it('attaches a fully prepaid invoice to the card charge already in the books', async () => {
+    const charge = await txRepo.save({ ...bankRow(TOTAL, CHARGED_BEFORE), isVerified: true });
+    const id = await invoiceReceipt(0);
+    const receipt = await receiptRepo.findOneByOrFail({ id });
+    expect((await matcher.suggest(receipt))?.transactionIds).toEqual([charge.id]);
+    await receiptRepo.save(receipt);
+
+    const result = await receipts.approve(id, workspaceId, userId);
+    expect(result?.attached).toBe(true);
+    expect(result?.transaction.id).toBe(charge.id);
+    expect(await txRepo.countBy({ workspaceId })).toBe(1);
+  });
+
+  it('books what was entered once the amount of a partly prepaid invoice is edited', async () => {
+    const id = await invoiceReceipt(200);
+    const result = await receipts.approve(id, workspaceId, userId, { attachTo: null });
+    const rowId = result?.transaction.id as string;
+    const receipt = await receiptRepo.findOneByOrFail({ id });
+
+    // The form sends back what it loaded, the XML summary included.
+    for (const entered of [350, 150]) {
+      await receipts.update(
+        id,
+        workspaceId,
+        { parsedData: { ...receipt.parsedData, amount: entered } },
+        userId,
+      );
+      expect(Number((await txRepo.findOneByOrFail({ id: rowId })).amount)).toBe(entered);
+    }
+    const edited = await receiptRepo.findOneByOrFail({ id });
+    expect(edited.parsedData?.einvoice).toMatchObject({ amountDue: null, prepaid: null });
   });
 });
