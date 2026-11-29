@@ -1,6 +1,7 @@
 import {
   descriptionAsPayee,
   mostCommonCurrency,
+  sideColumn,
 } from '@/modules/parsing/helpers/tabular-columns.helper';
 
 describe('descriptionAsPayee', () => {
@@ -30,5 +31,36 @@ describe('mostCommonCurrency', () => {
 
   it('has nothing to say without rows', () => {
     expect(mostCommonCurrency([])).toBeNull();
+  });
+});
+
+describe('sideColumn', () => {
+  const rows = [
+    ['03/02/2026', 'ACME Store', '45.10', 'debit'],
+    ['03/03/2026', 'Member One', '2000.00', 'credit'],
+    ['', 'Total', '2045.10', ''],
+  ];
+
+  it.each([
+    'type',
+    'transaction type',
+    'dr/cr',
+    'debit/credit',
+    'direction',
+  ])('finds a %s column whose values are sides', header => {
+    expect(sideColumn(['date', 'description', 'amount', header], rows)).toBe(3);
+  });
+
+  it('passes over a type column that says something else', () => {
+    const kinds = [['03/02/2026', 'ACME Store', '45.10', 'POS']];
+    expect(sideColumn(['date', 'description', 'amount', 'type'], kinds)).toBeUndefined();
+  });
+
+  it('passes over sides under a header that is no side column', () => {
+    expect(sideColumn(['date', 'description', 'amount', 'memo'], rows)).toBeUndefined();
+  });
+
+  it('passes over an empty column', () => {
+    expect(sideColumn(['date', 'description', 'amount', 'type'], [['03/02/2026', 'ACME Store', '45.10', '']])).toBeUndefined();
   });
 });

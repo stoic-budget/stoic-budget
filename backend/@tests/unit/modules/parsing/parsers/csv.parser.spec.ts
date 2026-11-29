@@ -91,6 +91,41 @@ describe('CsvParser', () => {
     ]);
   });
 
+  // #1133: an unsigned amount whose side sits in a column of its own.
+  it.each([
+    ['Date,Description,Amount,Transaction Type', 'debit', 'credit', false],
+    ['Date,Narration,Amount,Dr/Cr', 'DR', 'CR', false],
+    ['Date,Description,Transaction Type,Transaction Amount', 'Debit', 'Credit', true],
+  ])('reads the side column of %s', async (header, out, into, sideFirst) => {
+    const cells = (side: string, amount: string) =>
+      sideFirst ? `${side},${amount}` : `${amount},${side}`;
+    const result = await parse('side.csv', [
+      header,
+      `03/02/2026,ACME Store,${cells(out, '45.10')}`,
+      `03/03/2026,Payroll Example Ltd,${cells(into, '2000.00')}`,
+      `03/14/2026,Corner Cafe,${cells(out, '3.50')}`,
+    ]);
+
+    expect(result.transactions.map(t => [t.debit, t.credit])).toEqual([
+      [45.1, undefined],
+      [undefined, 2000],
+      [3.5, undefined],
+    ]);
+  });
+
+  it('keeps a Type column of other words a plain column', async () => {
+    const result = await parse('type.csv', [
+      'Date,Description,Amount,Type',
+      '03/02/2026,ACME Store,-45.10,POS',
+      '03/03/2026,Payroll Example Ltd,2000.00,Transfer',
+    ]);
+
+    expect(result.transactions.map(t => [t.debit, t.credit])).toEqual([
+      [45.1, undefined],
+      [undefined, 2000],
+    ]);
+  });
+
   /** Writes raw bytes, for files saved in another encoding than UTF-8. */
   const parseBytes = (name: string, bytes: Uint8Array) => {
     const filePath = path.join(dir, name);
