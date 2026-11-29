@@ -12,7 +12,7 @@ import {
   type TaxReturnSnapshotLine,
   TaxReturnStatus,
 } from '../../entities/tax-return.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { TaxDeadlineResolvedEvent } from '../notifications/events/notification-events';
@@ -28,6 +28,7 @@ import {
   buildTaxReturnXlsx,
   type TaxReturnDocumentInput,
 } from './tax-return-document';
+import { vatFiguresOf } from './vat-figures';
 
 export interface ReturnTotals {
   outputTax: number;
@@ -97,6 +98,7 @@ export class TaxReturnsService {
         transactionDate: Between(new Date(periodStart), new Date(periodEnd)),
         taxAmount: Not(IsNull()),
       }),
+      relations: { category: true },
       order: { transactionDate: 'ASC' },
     });
     // A return is the workspace's document, frozen into a snapshot on filing:
@@ -112,11 +114,10 @@ export class TaxReturnsService {
     for (const transaction of transactions) {
       // Under reverse charge nothing was charged, so the figure the return
       // reports is the notional one — on both sides, where the two entries
-      // cancel and leave the net unchanged.
-      const isReverseCharge = transaction.taxReverseCharge === true;
-      const taxAmount = isReverseCharge
-        ? Number(transaction.taxNotionalAmount ?? 0)
-        : Number(transaction.taxAmount ?? 0);
+      // cancel and leave the net unchanged. The category's type decides the
+      // side, and a refund takes from the side it undoes.
+      const figures = vatFiguresOf(transaction);
+      const taxAmount = figures.tax;
 
       if (!Number.isFinite(taxAmount) || taxAmount === 0) {
         continue;
@@ -145,12 +146,11 @@ export class TaxReturnsService {
 
       // Rounded once, on the converted figure, so the line and the total agree.
       const convertedMinor = roundHalfAwayFromZero(toMinor(taxAmount) * rate);
-      const isOutput = transaction.transactionType === TransactionType.INCOME;
 
-      if (isReverseCharge) {
+      if (figures.reverseCharge) {
         outputMinor += convertedMinor;
         inputMinor += convertedMinor;
-      } else if (isOutput) {
+      } else if (figures.sale) {
         outputMinor += convertedMinor;
       } else {
         inputMinor += convertedMinor;
@@ -160,10 +160,10 @@ export class TaxReturnsService {
         transactionId: transaction.id,
         date: toDateOnly(transaction.transactionDate),
         counterparty: transaction.counterpartyName,
-        direction: isReverseCharge ? 'reverse_charge' : isOutput ? 'output' : 'input',
+        direction: figures.reverseCharge ? 'reverse_charge' : figures.sale ? 'output' : 'input',
         currency: from,
         taxAmount,
-        netAmount: Number(transaction.taxNetAmount ?? 0),
+        netAmount: figures.net,
         exchangeRate: rate,
         taxAmountConverted: fromMinor(convertedMinor),
       });
