@@ -420,7 +420,7 @@ export class BudgetsService {
     const measured = await this.measure(budget, now);
     return Object.assign(budget, {
       ...measured,
-      ...periodPosition(budget, now),
+      ...periodPosition(budget, now, await this.payPeriods?.contextFor(budget.workspaceId)),
       subscriptionReserve: await this.subscriptionReserve(budget, now, linked),
     });
   }
