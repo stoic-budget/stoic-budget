@@ -165,6 +165,22 @@ describe('Shared links — opening one', () => {
     expect(await errorCode(service.accessSharedLink('nope'))).toBe('STORAGE_SHARED_LINK_NOT_FOUND');
   });
 
+  it('answers not found for a link to a file in the trash, and counts no visit', async () => {
+    const trashed = { ...FILE, deletedAt: new Date('2026-11-01T00:00:00Z') };
+    const { service, deps } = world({
+      files: [trashed],
+      links: [link({ statement: trashed, permission: SharePermissionLevel.DOWNLOAD })],
+    });
+
+    expect(await errorCode(service.accessSharedLink('token-1'))).toBe('STORAGE_SHARED_LINK_NOT_FOUND');
+    expect(deps.sharedLinkRepository.rows[0].accessCount).toBe(0);
+  });
+
+  it('opens the link again once the file is restored from the trash', async () => {
+    const { service } = world({ links: [link({ statement: { ...FILE, deletedAt: null } })] });
+    expect(await errorCode(service.accessSharedLink('token-1'))).toBe('resolved');
+  });
+
   it('refuses a link that needs a signed-in visitor', async () => {
     const { service, deps } = world({ links: [link({ allowAnonymous: false })] });
 
