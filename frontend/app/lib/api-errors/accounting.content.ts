@@ -188,6 +188,7 @@ const content = {
       be: 'Гэта плацёж па крэдыце: ён паўтараецца па графіку крэдыту. Змяніце ўмовы крэдыту',
       bs: 'Ovo je rata kredita: ponavlja se prema planu otplate. Umjesto toga promijenite uslove kredita',
       hsb: 'To je rata kredita: wospjetuje so po planje wotpłaćenja. Změńće město toho wuměnjenja kredita',
+    }),
     PAYABLE_NOT_LATE: t({
       ru: 'Этот счёт не был просрочен, причина просрочки ему не нужна',
       en: 'This bill was not paid late, so it takes no reason for being late',
