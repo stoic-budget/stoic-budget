@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, type Repository } from 'typeorm';
+import type { EntityManager, QueryRunner, Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import {
   Transaction,
@@ -20,14 +20,15 @@ import { assertFreeLeg } from './transfer-pair-writer';
 import { absAmount, daysBetween, pairKey } from './transfer-pairing.matcher';
 import { CANDIDATE_WINDOW_DAYS, DAY_MS, TransferPairingService } from './transfer-pairing.service';
 
+/** Postgres: a NOWAIT lock another transaction holds. */
+const LOCK_NOT_AVAILABLE = '55P03';
+
 /** A row moved to (or from) another of the user's own accounts, from the transaction drawer. */
 @Injectable()
 export class TransferToAccountService {
   constructor(
     @InjectRepository(Transaction)
     private readonly transactionRepository: Repository<Transaction>,
-    @InjectRepository(TransferPairRejection)
-    private readonly rejections: Repository<TransferPairRejection>,
     private readonly pairing: TransferPairingService,
   ) {}
 
@@ -72,18 +73,15 @@ export class TransferToAccountService {
         row.transactionType === TransactionType.EXPENSE
           ? TransactionType.INCOME
           : TransactionType.EXPENSE;
-      const existing = await this.counterpartIn(workspaceId, row, wallet.id, opposite);
+      const existing = await this.counterpartIn(manager, workspaceId, row, wallet.id, opposite);
       const transferPairId = randomUUID();
       let createdId: string | null = null;
       if (existing) {
-        // Not paired or split meanwhile: the counterpart is not locked.
-        const linked = await repo.update(
-          { id: existing.id, workspaceId, transferPairId: IsNull(), splitGroupId: IsNull() },
+        await lockCounterpart(manager, workspaceId, existing.id);
+        await repo.update(
+          { id: existing.id, workspaceId },
           { transferPairId, transferPairSource: TransferPairSource.MANUAL },
         );
-        if (linked.affected !== 1) {
-          throw new ConflictException(appError('TRANSACTION_PAIRED_MEANWHILE'));
-        }
       } else {
         createdId = await this.bookMirror(repo, row, wallet, opposite, transferPairId);
       }
@@ -128,6 +126,7 @@ export class TransferToAccountService {
 
   /** The closest unpaired opposite row in the account, within a week, not refused before. */
   private async counterpartIn(
+    manager: EntityManager,
     workspaceId: string,
     row: Transaction,
     walletId: string,
@@ -135,10 +134,15 @@ export class TransferToAccountService {
   ): Promise<Transaction | undefined> {
     const at = new Date(row.transactionDate).getTime();
     const amount = absAmount(row);
-    const rejected = await rejectedPairKeys(this.rejections, workspaceId);
+    // On the transaction's own connection: a second one per request can starve the pool.
+    const rejected = await rejectedPairKeys(
+      manager.getRepository(TransferPairRejection),
+      workspaceId,
+    );
     return (
       await this.pairing
         .unpairedQuery(workspaceId)
+        .setQueryRunner(manager.queryRunner as QueryRunner)
         .andWhere('t.walletId = :walletId', { walletId })
         .andWhere('t.transactionType = :opposite', { opposite })
         .andWhere('UPPER(t.currency) = UPPER(:currency)', { currency: row.currency })
@@ -158,5 +162,34 @@ export class TransferToAccountService {
           daysBetween(a.transactionDate, row.transactionDate) -
           daysBetween(b.transactionDate, row.transactionDate),
       )[0];
+  }
+}
+
+/**
+ * Locks the chosen counterpart without waiting, still free. A request moving
+ * it the other way at the same moment holds it and waits for this row: waiting
+ * here would deadlock, so this one is refused as paired meanwhile.
+ */
+async function lockCounterpart(
+  manager: EntityManager,
+  workspaceId: string,
+  id: string,
+): Promise<void> {
+  const locked: Array<{ id: string }> = await manager
+    .query(
+      `SELECT id FROM transactions
+        WHERE workspace_id = $1 AND id = $2
+          AND transfer_pair_id IS NULL AND split_group_id IS NULL
+        FOR UPDATE NOWAIT`,
+      [workspaceId, id],
+    )
+    .catch((error: { code?: string }) => {
+      if (error.code === LOCK_NOT_AVAILABLE) {
+        return [];
+      }
+      throw error;
+    });
+  if (locked.length === 0) {
+    throw new ConflictException(appError('TRANSACTION_PAIRED_MEANWHILE'));
   }
 }

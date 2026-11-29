@@ -28,7 +28,7 @@ import {
   linksOf,
   lockDeleteClosure,
 } from '../helpers/transaction-delete-links';
-import { mirrorLegsOf } from '../helpers/transfer-mirrors';
+import { foldMirrors, mirrorLegsOf } from '../helpers/transfer-mirrors';
 
 type RemovedRow = { row: Transaction; links: DeletedRowLinks };
 
@@ -86,7 +86,7 @@ export class TransactionDeleteService {
     );
     const manager = this.transactionRepository.manager;
     const withLegs = await withLoanPaymentLegs(manager, workspaceId, [...new Set(ids)]);
-    // A mirror leg goes with its row, with an audit entry of its own to undo it.
+    // A mirror leg goes with its row, and comes back with it on undo.
     const unique = [...withLegs, ...(await mirrorLegsOf(manager, workspaceId, withLegs))];
 
     const removed = await this.transactionRepository.manager.transaction(manager =>
@@ -97,7 +97,7 @@ export class TransactionDeleteService {
 
     // One batch id, so the activity log shows the delete as one step; undo is per row.
     const batchId = removed.length > 1 ? randomUUID() : null;
-    for (const { row: transaction, links } of removed) {
+    for (const { row: transaction, links } of foldMirrors(removed)) {
       // Audit: record deletion for potential rollback, with what the delete
       // took apart around the row, so undo can put exactly that back.
       await this.auditService.createEvent({

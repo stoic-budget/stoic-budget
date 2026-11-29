@@ -1,4 +1,5 @@
 import { In, IsNull, Not, type Repository } from 'typeorm';
+import { assertRowsRemovable } from '../../../common/utils/tax-lock.util';
 import { Transaction } from '../../../entities/transaction.entity';
 import { mirrorLegsOf } from './transfer-mirrors';
 
@@ -32,7 +33,12 @@ export async function deletePromotingCopies(
   await repo.manager.transaction(async manager => {
     const rows = manager.getRepository(Transaction);
     await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`copies:${workspaceId}`]);
-    gone.push(...(await mirrorLegsOf(manager, workspaceId, gone)));
+    const mirrors = await mirrorLegsOf(manager, workspaceId, gone);
+    if (mirrors.length > 0) {
+      // A mirror on a filed return refuses, as the row itself would.
+      await assertRowsRemovable(rows, { workspaceId, id: In(mirrors) });
+      gone.push(...mirrors);
+    }
     const copies = (await manager.query(
       `SELECT t.id, t.duplicate_of_id AS "duplicateOfId", t.fingerprint
          FROM transactions t LEFT JOIN statements s ON s.id = t.statement_id

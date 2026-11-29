@@ -21,7 +21,6 @@ describe('TransferToAccountService and pending bank rows', () => {
     };
     const service = new TransferToAccountService(
       { manager: { transaction: (work: (m: unknown) => unknown) => work(em) } } as never,
-      { find: vi.fn(async () => []) } as never,
       {} as never,
     );
 

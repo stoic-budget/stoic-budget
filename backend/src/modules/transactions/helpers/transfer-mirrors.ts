@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
-import { TransferPairSource } from '../../../entities/transaction.entity';
+import { type Transaction, TransferPairSource } from '../../../entities/transaction.entity';
+import type { DeletedRowLinks } from './transaction-delete-links';
 
 /**
  * The mirror rows paired with the given rows and not among them: the other leg
@@ -12,7 +13,9 @@ export async function mirrorLegsOf(
   workspaceId: string,
   ids: readonly string[],
 ): Promise<string[]> {
-  if (ids.length === 0) return [];
+  if (ids.length === 0) {
+    return [];
+  }
   const rows: Array<{ id: string }> = await manager.query(
     `SELECT DISTINCT mirror.id
        FROM transactions t
@@ -25,4 +28,26 @@ export async function mirrorLegsOf(
     [workspaceId, ids, TransferPairSource.MIRROR],
   );
   return rows.map(row => row.id);
+}
+
+type Removed = { row: Transaction; links: DeletedRowLinks };
+
+/**
+ * The audit entries of a delete: a mirror deleted with the row it mirrors
+ * rides in that row's entry (`links.mirrors`), so one undo brings both back.
+ * A mirror deleted on its own keeps an entry of its own.
+ */
+export function foldMirrors<T extends Removed>(removed: T[]): T[] {
+  const isMirrorOf = (mirror: T, entry: T) =>
+    mirror !== entry &&
+    mirror.row.transferPairSource === TransferPairSource.MIRROR &&
+    mirror.row.transferPairId !== null &&
+    mirror.row.transferPairId === entry.row.transferPairId;
+  const kept = removed.filter(entry => !removed.some(other => isMirrorOf(entry, other)));
+  for (const entry of kept) {
+    entry.links.mirrors = removed
+      .filter(other => isMirrorOf(other, entry))
+      .map(other => ({ ...other.row }) as Record<string, unknown>);
+  }
+  return kept;
 }
