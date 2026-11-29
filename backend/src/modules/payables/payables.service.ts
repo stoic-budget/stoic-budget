@@ -28,13 +28,6 @@ import type {
   PaymentCandidate,
   UpdatePayableBody,
 } from '../../contracts';
-import { EntityType } from '../../entities/audit-event.entity';
-import { Category } from '../../entities/category.entity';
-import {
-  NotificationCategory,
-  NotificationSeverity,
-  NotificationType,
-} from '../../entities/notification.entity';
 import {
   Payable,
   PayableDirection,
@@ -45,23 +38,27 @@ import { PayablePayment } from '../../entities/payable-payment.entity';
 import { Statement } from '../../entities/statement.entity';
 import { Tag } from '../../entities/tag.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
-import { Wallet } from '../../entities/wallet.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import {
   type PayableOverdueEvent,
   type PayablePaidEvent,
-  transactionCreatedEvent,
 } from '../notifications/events/notification-events';
 import { NotificationsService } from '../notifications/notifications.service';
 import { findVisibleTags } from '../tags/visible-tags';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { ExportFormat, PayablesSortOption } from './dto/filter-payables.dto';
+import { afterPaymentRemoved } from './own-payment-row';
+import { deletePayment, recordCashPayment } from './payable-cash-payment';
+import { outstandingOf, round2, startOfDay, toDateString } from './payable-money';
+import { notifyMarkedPaid } from './payable-notifications';
 import { assertOneSource, exactSubset, isClosed, notRejectedSql } from './payable-payments.util';
 import { applyPayableFilters, parsePayableDate } from './payable-query.util';
 import { PayableRecurrenceService } from './payable-recurrence.service';
 import { PayablesExportService } from './payables-export.service';
 import { paymentDayOf } from './payment-day';
+import { assertPaymentFits, assertSomethingOwed } from './payment-guards';
+import { summaryRates } from './summary-rates';
 import { UnbookedPaymentsService } from './unbooked-payments.service';
 
 /** A transaction that may be the payment of a bill. */
@@ -202,7 +199,7 @@ export class PayablesService {
     const saved = await this.inPaymentTransaction(async manager =>
       this.settle(manager, await manager.getRepository(Payable).save(payable), payment, userId),
     );
-    await this.notifyMarkedPaid(saved, userId);
+    await notifyMarkedPaid(this.notificationsService, this.logger, saved, userId);
     return saved;
   }
 
@@ -270,6 +267,7 @@ export class PayablesService {
       dto.linkedTransactionId === undefined ? undefined : (dto.linkedTransactionId ?? null),
       dto.statementId === undefined ? undefined : (dto.statementId ?? null),
     );
+    const amountBefore = Number(payable.amount);
     Object.assign(payable, this.normalizeUpdateDto(dto, payable));
     // Left out keeps the tags; a list (empty or not) is the whole new set.
     if (dto.tagIds !== undefined) {
@@ -277,7 +275,18 @@ export class PayablesService {
     }
     // A bill of a series is saved with its rule, under the series lock.
     const inSeries = this.recurrence?.applyUpdate(payable, dto);
-    return this.asStored(await (inSeries ?? this.payableRepository.save(payable)));
+    const saved = this.asStored(await (inSeries ?? this.payableRepository.save(payable)));
+    if (Number(saved.amount) === amountBefore) return saved;
+    // A new amount means a new status: the payment log decides paid, part paid or
+    // open. Under the row lock, so a payment recorded meanwhile is counted.
+    const recomputed = await this.inPaymentTransaction(async manager => {
+      const locked = await manager.getRepository(Payable).findOneOrFail({
+        where: { id, workspaceId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      return this.applyPaymentTotals(manager, locked, workspaceId);
+    });
+    return Object.assign(recomputed, { tags: saved.tags });
   }
 
   /**
@@ -306,7 +315,7 @@ export class PayablesService {
       });
       return this.settle(manager, payable, payload, userId);
     });
-    await this.notifyMarkedPaid(saved, userId);
+    await notifyMarkedPaid(this.notificationsService, this.logger, saved, userId);
     return saved;
   }
 
@@ -317,23 +326,32 @@ export class PayablesService {
     payload: MarkPayablePaidBody,
     userId: string,
   ): Promise<Payable> {
+    // Part already paid in instalments: this pays the rest, as one more payment
+    // with its own source, not the first instalment's link (#660).
+    const partlyPaid = Number(payable.paidAmount ?? 0) > 0 && outstandingOf(payable) > 0;
+    let transactionId = partlyPaid ? null : payable.linkedTransactionId;
+    // Paid with nothing left: a repeat (a double click, a retry) changes nothing.
+    if (payable.status === PayableStatus.PAID && outstandingOf(payable) <= 0) {
+      return payable;
+    }
     if (payload.payFromWalletId || payload.inHand) {
-      if (payable.status === PayableStatus.PAID && payable.linkedTransactionId) {
-        return payable;
-      }
-      if (payable.linkedTransactionId) {
+      if (payable.linkedTransactionId && !partlyPaid) {
         throw new ConflictException(appError('PAYABLE_ALREADY_LINKED'));
       }
-      payable.linkedTransactionId = await this.recordCashPayment(
+      // Nothing left to pay (and not marked paid): never an empty wallet row.
+      assertSomethingOwed(outstandingOf(payable));
+      transactionId = await this.recordCashPayment(
         manager,
         payable,
         payload.payFromWalletId ?? null,
         payload,
+        outstandingOf(payable),
       );
     }
     // Swapping the payment silently would leave the old one (a recorded cash
     // payment, say) in the books as well: the expense would count twice.
     if (
+      !partlyPaid &&
       payload.linkedTransactionId &&
       payable.linkedTransactionId &&
       payable.linkedTransactionId !== payload.linkedTransactionId
@@ -342,14 +360,15 @@ export class PayablesService {
     }
     if (payload.linkedTransactionId) {
       await this.assertCoversOutstanding(manager, payable, payload.linkedTransactionId);
+      transactionId = payload.linkedTransactionId;
     }
-    payable.linkedTransactionId = payload.linkedTransactionId || payable.linkedTransactionId;
+    payable.linkedTransactionId = payable.linkedTransactionId || transactionId;
     // Settling in full is one payment for everything still outstanding, so
     // the payment log is the whole truth and the status is derived from it.
     await this.recordPayment(manager, payable, {
-      amount: this.outstandingOf(payable),
+      amount: outstandingOf(payable),
       paidOn: payload.paidOn,
-      transactionId: payable.linkedTransactionId,
+      transactionId,
       ownTransaction: Boolean(payload.payFromWalletId || payload.inHand),
       createdById: userId,
     });
@@ -357,30 +376,6 @@ export class PayablesService {
       manager,
       await this.applyPaymentTotals(manager, payable, payable.workspaceId),
     );
-  }
-
-  private async notifyMarkedPaid(saved: Payable, userId: string): Promise<void> {
-    try {
-      await this.notificationsService.createForWorkspaceMembers({
-        workspaceId: saved.workspaceId,
-        actorId: userId,
-        type: NotificationType.PAYABLE_MARKED_PAID,
-        category: NotificationCategory.WORKSPACE_ACTIVITY,
-        severity: NotificationSeverity.INFO,
-        messageKey: 'payable.marked_paid',
-        messageParams: { vendor: saved.vendor },
-        entityType: EntityType.PAYABLE,
-        entityId: saved.id,
-        meta: {
-          payableId: saved.id,
-          direction: saved.direction,
-        },
-      });
-    } catch (error) {
-      this.logger.warn(
-        `Failed to send payable paid notification for ${saved.id}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
   }
 
   /**
@@ -411,75 +406,21 @@ export class PayablesService {
       Number(transaction.debit ?? 0),
       Number(transaction.credit ?? 0),
     );
-    if (Math.round(paid * 100) < Math.round(this.outstandingOf(payable) * 100)) {
+    if (Math.round(paid * 100) < Math.round(outstandingOf(payable) * 100)) {
       throw new BadRequestException(appError('PAYABLE_PAYMENT_SHORT'));
     }
   }
 
-  private async recordCashPayment(
+  private recordCashPayment(
     manager: EntityManager,
     payable: Payable,
-    /** Null: cash handed over in person and kept in no wallet. */
     walletId: string | null,
     payload: Pick<MarkPayablePaidBody, 'paidOn' | 'categoryId'>,
-    /** What was handed over now; the whole bill when not said otherwise. */
     paidAmount?: number,
   ): Promise<string> {
-    const workspaceId = payable.workspaceId;
-    const currency = payable.currency.toUpperCase();
-    const wallet = walletId
-      ? await manager.getRepository(Wallet).findOne({
-          where: { id: walletId, workspaceId },
-          select: { id: true, currency: true },
-        })
-      : null;
-    if (walletId && !wallet) {
-      throw new BadRequestException(appError('PAYABLE_WALLET_NOT_FOUND'));
-    }
-    if (wallet && wallet.currency.toUpperCase() !== currency) {
-      throw new BadRequestException(
-        appError('PAYABLE_WALLET_CURRENCY_MISMATCH', {
-          walletCurrency: wallet.currency.toUpperCase(),
-          currency,
-        }),
-      );
-    }
-    if (payload.categoryId) {
-      const category = await manager.getRepository(Category).exists({
-        where: { id: payload.categoryId, workspaceId },
-      });
-      if (!category) {
-        throw new BadRequestException(appError('PAYABLE_CATEGORY_NOT_FOUND'));
-      }
-    }
-
-    const isIncome = payable.direction === PayableDirection.RECEIVABLE;
-    const amount = this.round2(paidAmount ?? Number(payable.amount));
-    const transactions = manager.getRepository(Transaction);
-    const transaction = await transactions.save(
-      transactions.create({
-        workspaceId,
-        statementId: null,
-        walletId: wallet?.id ?? null,
-        transactionDate: payload.paidOn ? new Date(payload.paidOn) : new Date(),
-        counterpartyName: payable.vendor,
-        paymentPurpose: payable.comment || payable.vendor,
-        amount,
-        debit: isIncome ? null : amount,
-        credit: isIncome ? amount : null,
-        currency,
-        transactionType: isIncome ? TransactionType.INCOME : TransactionType.EXPENSE,
-        categoryId: payload.categoryId ?? null,
-        // The user recorded this payment by hand.
-        isVerified: true,
-      }),
+    return recordCashPayment(manager, payable, walletId, payload, paidAmount, (name, event) =>
+      this.queueEvent(manager, name, event),
     );
-    this.queueEvent(
-      manager,
-      'transaction.created',
-      transactionCreatedEvent(transaction, 'payment'),
-    );
-    return transaction.id;
   }
 
   /**
@@ -507,7 +448,8 @@ export class PayablesService {
   async addPayment(
     id: string,
     workspaceId: string,
-    userId: string,
+    /** Null: a payment the application matched by itself (a loan's). */
+    userId: string | null,
     dto: AddPayablePaymentBody,
   ): Promise<Payable> {
     assertOneSource(dto);
@@ -521,33 +463,25 @@ export class PayablesService {
       });
 
       // An archived bill (a voided invoice's) is closed: nothing is left to pay on it.
-      const outstanding = isClosed(payable) ? 0 : this.outstandingOf(payable);
-      const amount = this.round2(dto.amount);
-      if (amount <= 0) {
-        throw new BadRequestException(appError('PAYABLE_PAYMENT_NOT_POSITIVE'));
-      }
-      if (amount > outstanding + 0.005) {
-        throw new BadRequestException(
-          appError('PAYABLE_PAYMENT_EXCEEDS_OUTSTANDING', {
-            outstanding: outstanding.toFixed(2),
-          }),
-        );
-      }
+      const outstanding = isClosed(payable) ? 0 : outstandingOf(payable);
+      const amount = round2(dto.amount);
+      assertPaymentFits(amount, Number(dto.feeAmount ?? 0), outstanding);
 
       let transactionId = dto.linkedTransactionId ?? null;
       if (dto.payFromWalletId || dto.inHand) {
+        // What reached the wallet: the payment less the processor's fee, as on booking.
         transactionId = await this.recordCashPayment(
           manager,
           payable,
           dto.payFromWalletId ?? null,
           { paidOn: dto.paidOn, categoryId: dto.categoryId },
-          amount,
+          round2(amount - Number(dto.feeAmount ?? 0)),
         );
       }
 
       await this.recordPayment(manager, payable, {
         amount,
-        feeAmount: dto.feeAmount ? this.round2(dto.feeAmount) : 0,
+        feeAmount: dto.feeAmount ? round2(dto.feeAmount) : 0,
         paidOn: dto.paidOn,
         transactionId,
         ownTransaction: Boolean(dto.payFromWalletId || dto.inHand),
@@ -603,7 +537,7 @@ export class PayablesService {
         throw new ConflictException(appError('PAYABLE_ALREADY_LINKED'));
       }
       // What reached the account: the payment less what the processor kept.
-      const net = this.round2(Number(payment.amount) - Number(payment.feeAmount ?? 0));
+      const net = round2(Number(payment.amount) - Number(payment.feeAmount ?? 0));
 
       let transactionId: string;
       if (dto.payFromWalletId || dto.inHand) {
@@ -686,16 +620,14 @@ export class PayablesService {
       if (!payment) {
         throw new NotFoundException(appError('PAYABLE_PAYMENT_NOT_FOUND'));
       }
-      await payments.delete({ id: paymentId });
-
-      const remaining = await payments.find({ where: { payableId: id, workspaceId } });
+      await deletePayment(manager, payment);
       const payable = await manager
         .getRepository(Payable)
         .findOneOrFail({ where: { id, workspaceId } });
-      if (payment.transactionId && payable.linkedTransactionId === payment.transactionId) {
-        payable.linkedTransactionId = remaining[0]?.transactionId ?? null;
-      }
-      return this.applyPaymentTotals(manager, payable, workspaceId);
+      // Relinks the bill, and takes the wallet or cash row the payment booked with it (#661).
+      return afterPaymentRemoved(manager, payment, payable, () =>
+        this.applyPaymentTotals(manager, payable, workspaceId),
+      );
     });
   }
 
@@ -743,7 +675,7 @@ export class PayablesService {
       throw new NotFoundException(appError('PAYABLE_TRANSACTION_NOT_FOUND'));
     }
 
-    const total = this.round2(
+    const total = round2(
       Number(transaction.amount ?? transaction.debit ?? transaction.credit ?? 0),
     );
     const spent = await this.paymentRepository
@@ -752,12 +684,12 @@ export class PayablesService {
       .where('payment.transactionId = :transactionId', { transactionId })
       .andWhere('payment.workspaceId = :workspaceId', { workspaceId })
       .getRawOne<{ sum: string }>();
-    const available = this.round2(total - Number(spent?.sum ?? 0));
+    const available = round2(total - Number(spent?.sum ?? 0));
 
     const empty: AllocationSuggestion = {
       transactionId,
       available,
-      currency: this.normalizeCurrency(transaction.currency),
+      currency: currencyCodeOrDefault(transaction.currency),
       exact: false,
       unallocated: available,
       allocations: [],
@@ -812,7 +744,7 @@ export class PayablesService {
       payableId: row.id,
       vendor: row.vendor,
       dueDate: row.due_date,
-      outstanding: this.round2(Number(row.outstanding)),
+      outstanding: round2(Number(row.outstanding)),
     }));
 
     const exact = exactSubset(
@@ -842,12 +774,12 @@ export class PayablesService {
       const amount = Math.min(left, bill.outstanding);
       allocations.push({
         ...bill,
-        amount: this.round2(amount),
+        amount: round2(amount),
         partial: amount < bill.outstanding - 0.005,
       });
-      left = this.round2(left - amount);
+      left = round2(left - amount);
     }
-    return { ...empty, unallocated: this.round2(left), allocations };
+    return { ...empty, unallocated: round2(left), allocations };
   }
 
   private async recordPayment(
@@ -915,7 +847,7 @@ export class PayablesService {
       .getRepository(PayablePayment)
       .find({ where: { payableId: payable.id, workspaceId } });
 
-    const paid = this.round2(payments.reduce((sum, row) => sum + Number(row.amount), 0));
+    const paid = round2(payments.reduce((sum, row) => sum + Number(row.amount), 0));
     const total = Number(payable.amount);
     const fullyPaid = paid >= total - 0.005;
     const lastPaidOn = payments
@@ -965,7 +897,7 @@ export class PayablesService {
     payable.paidAmount = decimal(payable.paidAmount);
     // A `date` column reads back as YYYY-MM-DD, not as the Date just assigned.
     if (payable.dueDate instanceof Date) {
-      payable.dueDate = this.toDateString(payable.dueDate) as unknown as Date;
+      payable.dueDate = toDateString(payable.dueDate) as unknown as Date;
     }
     return payable;
   }
@@ -975,18 +907,8 @@ export class PayablesService {
     if (payable.status === PayableStatus.SCHEDULED) {
       return PayableStatus.SCHEDULED;
     }
-    const due = payable.dueDate ? this.toDateString(payable.dueDate) : null;
-    return due && due < this.toDateString(new Date())
-      ? PayableStatus.OVERDUE
-      : PayableStatus.TO_PAY;
-  }
-
-  private outstandingOf(payable: Payable): number {
-    return this.round2(Number(payable.amount) - Number(payable.paidAmount ?? 0));
-  }
-
-  private round2(value: number): number {
-    return Math.round(Number(value) * 100) / 100;
+    const due = payable.dueDate ? toDateString(payable.dueDate) : null;
+    return due && due < toDateString(new Date()) ? PayableStatus.OVERDUE : PayableStatus.TO_PAY;
   }
 
   async findPaymentCandidates(
@@ -997,7 +919,7 @@ export class PayablesService {
     const payable = await this.findOne(id, workspaceId);
     const anchor = payable.dueDate ?? payable.createdAt;
     // A bill paid on paper is looking for the money of its unbooked payment, not for a remainder.
-    const outstanding = this.outstandingOf(payable);
+    const outstanding = outstandingOf(payable);
     const unbookedPayment =
       outstanding > 0
         ? null
@@ -1006,7 +928,7 @@ export class PayablesService {
             order: { paidOn: 'ASC' },
           });
     const target = unbookedPayment
-      ? this.round2(Number(unbookedPayment.amount) - Number(unbookedPayment.feeAmount ?? 0))
+      ? round2(Number(unbookedPayment.amount) - Number(unbookedPayment.feeAmount ?? 0))
       : outstanding;
     const rows: Array<{
       id: string;
@@ -1076,8 +998,8 @@ export class PayablesService {
           ? TransactionType.INCOME
           : TransactionType.EXPENSE,
         payable.vendor,
-        this.toDateString(anchor),
-        this.toDateString(payable.createdAt),
+        toDateString(anchor),
+        toDateString(payable.createdAt),
         CANDIDATE_LOOKBACK_DAYS,
         payable.id,
         CANDIDATE_LIMIT,
@@ -1093,10 +1015,6 @@ export class PayablesService {
       paymentPurpose: row.payment_purpose,
       vendorMatch: row.vendor_match,
     }));
-  }
-
-  private toDateString(value: Date | string): string {
-    return typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
   }
 
   async archive(id: string, workspaceId: string, _userId: string): Promise<Payable> {
@@ -1133,14 +1051,13 @@ export class PayablesService {
         currency: true,
       },
     });
-    const targetCurrency = this.normalizeCurrency(workspace?.currency);
-    const rateCache = new Map<string, number>();
+    const targetCurrency = currencyCodeOrDefault(workspace?.currency);
     // What is owed at today's rate; what came in at the rate of the day it came in.
-    const convert = (value: number, currency: string | null | undefined, day?: Date) =>
-      this.convertSummaryAmount(value, currency, targetCurrency, rateCache, workspaceId, day);
+    const rates = summaryRates(this.exchangeRatesService, targetCurrency, workspaceId);
+    const convert = rates.convert;
 
     const now = new Date();
-    const startOfToday = this.startOfDay(now);
+    const startOfToday = startOfDay(now);
     const endOfWeek = new Date(startOfToday);
     endOfWeek.setUTCDate(endOfWeek.getUTCDate() + 6);
     const startOfMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
@@ -1164,7 +1081,7 @@ export class PayablesService {
     const convertedCurrencies = new Set<string>();
 
     for (const row of rows) {
-      const currency = this.normalizeCurrency(row.currency);
+      const currency = currencyCodeOrDefault(row.currency);
       if (currency !== targetCurrency) {
         convertedCurrencies.add(currency);
       }
@@ -1220,7 +1137,8 @@ export class PayablesService {
       dueThisWeekCount,
       unbookedTotal,
       unbookedCount,
-      convertedCurrencies: [...convertedCurrencies].sort(),
+      convertedCurrencies: rates.rated(convertedCurrencies),
+      ...rates.missingRates(),
     };
   }
 
@@ -1264,7 +1182,7 @@ export class PayablesService {
       return false;
     }
 
-    return this.startOfDay(payable.dueDate) < this.startOfDay(new Date());
+    return startOfDay(payable.dueDate) < startOfDay(new Date());
   }
 
   /** Across workspaces, for the daily sweep; a past version keeps the statuses it was copied with. */
@@ -1277,7 +1195,7 @@ export class PayablesService {
         statuses: [PayableStatus.TO_PAY, PayableStatus.SCHEDULED],
       })
       .andWhere('payable.dueDate < :today', {
-        today: this.startOfDay(new Date()),
+        today: startOfDay(new Date()),
       })
       .getMany();
   }
@@ -1289,7 +1207,7 @@ export class PayablesService {
    * argument here once those translations exist.
    */
   async findDueSoonPayables(): Promise<Payable[]> {
-    const today = this.startOfDay(new Date());
+    const today = startOfDay(new Date());
     // Each bill's own reminder lead: due within its `remindDaysBefore` days from today.
     const due = 'payable.dueDate BETWEEN :from AND CAST(:from AS date) + payable.remindDaysBefore';
     return this.payableRepository
@@ -1302,7 +1220,7 @@ export class PayablesService {
       })
       .andWhere('payable.dueSoonNotifiedAt IS NULL')
       .andWhere(due)
-      .setParameter('from', this.toDateString(today))
+      .setParameter('from', toDateString(today))
       .getMany();
   }
 
@@ -1324,9 +1242,9 @@ export class PayablesService {
         direction: saved.direction,
         source: saved.source,
         vendor: saved.vendor,
-        outstanding: this.outstandingOf(saved),
+        outstanding: outstandingOf(saved),
         currency: saved.currency,
-        dueDate: this.toDateString(saved.dueDate as Date),
+        dueDate: toDateString(saved.dueDate as Date),
       } satisfies PayableOverdueEvent);
     }
 
@@ -1463,42 +1381,5 @@ export class PayablesService {
     if (!statement) {
       throw new BadRequestException(appError('PAYABLE_STATEMENT_NOT_FOUND'));
     }
-  }
-
-  private startOfDay(date: Date): Date {
-    const copy = new Date(date);
-    copy.setUTCHours(0, 0, 0, 0);
-    return copy;
-  }
-
-  private normalizeCurrency(currency: string | null | undefined): string {
-    return currencyCodeOrDefault(currency);
-  }
-
-  private async convertSummaryAmount(
-    amount: number,
-    sourceCurrency: string | null | undefined,
-    targetCurrency: string,
-    rateCache: Map<string, number>,
-    workspaceId: string,
-    day?: Date,
-  ): Promise<number> {
-    if (!Number.isFinite(amount) || amount === 0) {
-      return 0;
-    }
-
-    const source = this.normalizeCurrency(sourceCurrency);
-    if (source === targetCurrency) {
-      return amount;
-    }
-
-    const cacheKey = `${source}:${targetCurrency}:${day?.toISOString().slice(0, 10) ?? ''}`;
-    let rate = rateCache.get(cacheKey);
-    if (rate === undefined) {
-      rate = await this.exchangeRatesService.getRate(source, targetCurrency, day, workspaceId);
-      rateCache.set(cacheKey, rate);
-    }
-
-    return amount * rate;
   }
 }
