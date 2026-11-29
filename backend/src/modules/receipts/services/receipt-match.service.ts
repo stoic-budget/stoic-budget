@@ -112,6 +112,12 @@ export class ReceiptMatchService {
           RECEIPT_MULTI_DATE_WINDOW_DAYS,
         );
         match = matchReceiptToTransactions(input, candidates);
+        // A partly prepaid e-invoice is kept at its total; the bank row still to
+        // come is the amount due (a fully prepaid one was paid at the total).
+        const due = receipt.parsedData?.einvoice?.amountDue;
+        if (!match && typeof due === 'number' && due > 0 && due < input.amount) {
+          match = matchReceiptToTransactions({ ...input, amount: due }, candidates);
+        }
       } catch (error) {
         this.logger.warn(
           `Receipt match failed for ${receipt.id}: ${error instanceof Error ? error.message : String(error)}`,

@@ -74,6 +74,10 @@ export const EInvoiceSummary = Schema.Struct({
       exemptionReason: Schema.NullOr(Schema.String),
     }),
   ),
+  /** What is left to pay; the receipt's amount is the invoice total. Missing on older receipts. */
+  amountDue: Schema.optional(Schema.NullOr(Schema.Number)),
+  /** Total minus amount due: a deposit, or paid before the invoice came. */
+  prepaid: Schema.optional(Schema.NullOr(Schema.Number)),
 });
 export type EInvoiceSummary = Wire<typeof EInvoiceSummary>;
 
