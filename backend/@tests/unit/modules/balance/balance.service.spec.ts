@@ -381,9 +381,10 @@ describe('BalanceService', () => {
         return new Map(dates.map(date => [date, new Map([['KZT', 1000]])]));
       });
       vi.spyOn(service, 'getDebtSeries').mockImplementation(
-        async (_ws, dates, _types, _scope, missing) => {
+        async (_ws, dates, _scope, missing) => {
           missing?.add('GBP');
-          return new Map(dates.map(date => [date, new Map()]));
+          const owed = new Map(dates.map(date => [date, new Map<string, number>()]));
+          return { total: owed, cards: owed };
         },
       );
 
@@ -467,9 +468,9 @@ describe('BalanceService', () => {
         )
         .mockReturnValue(queryBuilderReturning([]));
 
-      const series = await service.getDebtSeries('ws-1', ['2026-01-31']);
+      const { total } = await service.getDebtSeries('ws-1', ['2026-01-31']);
 
-      expect(series.get('2026-01-31')).toEqual(new Map([['EUR', 80]]));
+      expect(total.get('2026-01-31')).toEqual(new Map([['EUR', 80]]));
       expect(walletRepository.find.mock.calls[0][0].where.type).toEqual(In(['credit_card', 'loan']));
     });
 
@@ -480,7 +481,7 @@ describe('BalanceService', () => {
       await service.getCashSeries('ws-1', ['2026-01-31']);
       await service.getCashSeries('ws-1', ['2026-01-31'], NET_WORTH_SCOPE);
       await service.getDebtSeries('ws-1', ['2026-01-31']);
-      await service.getDebtSeries('ws-1', ['2026-01-31'], ['credit_card'], NET_WORTH_SCOPE);
+      await service.getDebtSeries('ws-1', ['2026-01-31'], NET_WORTH_SCOPE);
 
       const wheres = walletRepository.find.mock.calls.map(call => call[0].where);
       expect(wheres.map(where => where.includeInNetWorth)).toEqual([undefined, true, undefined, true]);
@@ -628,7 +629,9 @@ describe('BalanceService', () => {
         walletRepository.find.mockResolvedValue([
           { id: 'w-eur', initialBalance: '0', currency: 'EUR' },
         ]);
-        exchangeRatesService.getRateOrNull.mockResolvedValue(0.9);
+        exchangeRatesService.getRateOrNull.mockImplementation(
+          async (_from: string, _to: string, date: string) => (date === '2026-01-10' ? 0.9 : null),
+        );
         transactionRepository.createQueryBuilder
           .mockReturnValueOnce(
             queryBuilderReturning([
@@ -639,12 +642,84 @@ describe('BalanceService', () => {
           .mockReturnValue(queryBuilderReturning([]));
         statementRepository.createQueryBuilder.mockReturnValue(queryBuilderReturning([]));
 
-        await service.getCashSeries('ws-1', ['2026-01-31']);
+        const series = await service.getCashSeries('ws-1', ['2026-01-31']);
 
         expect(exchangeRatesService.getRateOrNull).toHaveBeenCalledWith('USD', 'EUR', '2026-01-10', 'ws-1');
+        // 10 USD at that day's 0.9, not left out for want of the day before's rate.
+        expect(series.get('2026-01-31')?.get('EUR')).toBeCloseTo(-9, 6);
       } finally {
         process.env.TZ = zone;
       }
+    });
+
+    it('places a row on its own local day east of UTC, not the day before', async () => {
+      const zone = process.env.TZ;
+      process.env.TZ = 'Asia/Jerusalem';
+      try {
+        walletRepository.find.mockResolvedValue([
+          { id: 'w-a', initialBalance: '100', currency: 'EUR' },
+          { id: 'w-b', initialBalance: '0', currency: 'EUR' },
+        ]);
+        // Raw `date` columns: local midnight, the day before in UTC.
+        const sentOn = new Date(2026, 0, 10);
+        const landedOn = new Date(2026, 0, 12);
+        transactionRepository.createQueryBuilder
+          .mockReturnValueOnce(
+            queryBuilderReturning([
+              { walletId: 'w-a', date: new Date(2026, 0, 5), currency: 'EUR', credit: '0', debit: '10' },
+              { walletId: 'w-a', date: sentOn, currency: 'EUR', credit: '0', debit: '30' },
+              { walletId: 'w-b', date: landedOn, currency: 'EUR', credit: '30', debit: '0' },
+            ]),
+          )
+          .mockReturnValueOnce(
+            queryBuilderReturning([
+              { pairId: 'p-1', walletId: 'w-a', date: sentOn, currency: 'EUR', credit: '0', debit: '30' },
+              { pairId: 'p-1', walletId: 'w-b', date: landedOn, currency: 'EUR', credit: '30', debit: '0' },
+            ]),
+          );
+        statementRepository.createQueryBuilder.mockReturnValue(queryBuilderReturning([]));
+
+        const series = await service.getCashSeries('ws-1', ['2026-01-04', '2026-01-05', '2026-01-11']);
+
+        expect(series.get('2026-01-04')).toEqual(new Map([['EUR', 100]]));
+        expect(series.get('2026-01-05')).toEqual(new Map([['EUR', 90]]));
+        // The transfer is one event: nothing missing between its legs.
+        expect(series.get('2026-01-11')).toEqual(new Map([['EUR', 90]]));
+      } finally {
+        process.env.TZ = zone;
+      }
+    });
+
+    it('keeps a transfer from a loan to a card one event in the debts and their card part', async () => {
+      walletRepository.find.mockResolvedValue([
+        { id: 'w-card', initialBalance: '-500', currency: 'EUR', type: 'credit_card' },
+        { id: 'w-loan', initialBalance: '-1000', currency: 'EUR', type: 'loan' },
+      ]);
+      // 300 EUR drawn on the loan on the 8th pay the card down on the 10th.
+      transactionRepository.createQueryBuilder
+        .mockReturnValueOnce(
+          queryBuilderReturning([
+            { walletId: 'w-loan', date: '2026-01-08', currency: 'EUR', credit: '0', debit: '300' },
+            { walletId: 'w-card', date: '2026-01-10', currency: 'EUR', credit: '300', debit: '0' },
+          ]),
+        )
+        .mockReturnValueOnce(
+          queryBuilderReturning([
+            { pairId: 'p-1', walletId: 'w-loan', date: '2026-01-08', currency: 'EUR', credit: '0', debit: '300' },
+            { pairId: 'p-1', walletId: 'w-card', date: '2026-01-10', currency: 'EUR', credit: '300', debit: '0' },
+          ]),
+        );
+
+      const { total, cards } = await service.getDebtSeries('ws-1', ['2026-01-07', '2026-01-09', '2026-01-11']);
+
+      for (const date of ['2026-01-07', '2026-01-09', '2026-01-11']) {
+        expect(total.get(date)).toEqual(new Map([['EUR', 1500]]));
+      }
+      expect(cards.get('2026-01-07')).toEqual(new Map([['EUR', 500]]));
+      expect(cards.get('2026-01-09')).toEqual(new Map([['EUR', 200]]));
+      expect(cards.get('2026-01-11')).toEqual(new Map([['EUR', 200]]));
+      // One walk: the card rows are read once, with the loan's.
+      expect(transactionRepository.createQueryBuilder).toHaveBeenCalledTimes(2);
     });
 
     it('holds a transfer whose legs post on different days at one date', async () => {

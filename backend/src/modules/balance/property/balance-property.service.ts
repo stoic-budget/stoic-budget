@@ -28,7 +28,8 @@ import { AuditService } from '../../audit/audit.service';
 import type { CurrencyAmounts } from '../../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { balanceAccountName } from '../balance-account-name';
-import { negateSeries, walletCashSeries } from '../balance-cash-series';
+import { negateSeries } from '../balance-cash-series';
+import { walletCashSeries } from '../balance-wallet-series';
 import { attributesFor, propertyKindOf } from './property-kind';
 
 /** A loan account linked to a property: its name, and what it owes (null once closed). */

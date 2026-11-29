@@ -1,22 +1,11 @@
 import { type FindOptionsWhere, In, Not, type Repository } from 'typeorm';
-import { onlyCounted } from '../../common/utils/counted-transactions.util';
-import {
-  type Statement,
-  StatementStatus,
-  type Transaction,
-  type Wallet,
-  type WorkspaceMember,
-} from '../../entities';
+import { type Statement, StatementStatus, type Wallet, type WorkspaceMember } from '../../entities';
 import { DEBT_WALLET_TYPES } from '../../entities/wallet.entity';
 import {
   addAmount,
   type CurrencyAmounts,
-  CurrencyConverter,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
-import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { toDateOnly as localDateOnly } from '../wallets/wallet-ledger';
-import { alignTransferLegs, type CashMovement, loadTransferLegs } from './balance-transfer-legs';
 
 /** Cash over time for the balance sheet and net worth: from accounts, and from bank statements. */
 
@@ -88,7 +77,7 @@ export function seriesWallets(
         ? {}
         : { includeInNetWorth: scope.includeInNetWorth }),
     },
-    select: { id: true, initialBalance: true, currency: true },
+    select: { id: true, initialBalance: true, currency: true, type: true },
   });
 }
 
@@ -129,147 +118,6 @@ export async function walletsLeftOutOfNetWorth(
     seriesWallets(walletRepository, workspaceId, debts, LEFT_OUT_SCOPE),
   ]);
   return wallets.flat().map(wallet => wallet.id);
-}
-
-/**
- * A net movement on one account on one day, in the row's own currency.
- * `rateDate` is the row's day read by local parts, as `walletLedgers` reads
- * it, so east of UTC a row is not converted at the day before's rate.
- */
-type AccountMovement = CashMovement & { walletId: string; rateDate: string };
-
-/**
- * Each movement in its account's currency at the rate of its own day, as the
- * Accounts page (`walletLedgers`) reads it; one without a rate is left out,
- * never added 1:1, and its currency goes into `missing`. One rate lookup per
- * foreign currency and day, not per chart day.
- */
-async function inAccountCurrency(
-  exchangeRates: ExchangeRatesService,
-  workspaceId: string,
-  currencyOf: Map<string, string>,
-  movements: AccountMovement[],
-  missing?: Set<string>,
-): Promise<CashMovement[]> {
-  const converters = new Map<string, CurrencyConverter>();
-  for (const target of new Set(currencyOf.values())) {
-    const needed = movements
-      .filter(
-        movement => currencyOf.get(movement.walletId) === target && movement.currency !== target,
-      )
-      .map(movement => ({ currency: movement.currency, date: movement.rateDate }));
-    converters.set(
-      target,
-      await CurrencyConverter.load(exchangeRates, target, needed, workspaceId),
-    );
-  }
-  const converted = movements.map(({ walletId, date, rateDate, currency, amount }) => {
-    const converter = converters.get(currencyOf.get(walletId) ?? '') as CurrencyConverter;
-    return {
-      date,
-      currency: converter.target,
-      amount: converter.convert(amount, currency, rateDate),
-    };
-  });
-  for (const converter of converters.values()) {
-    for (const currency of converter.missing) missing?.add(currency);
-  }
-  return converted;
-}
-
-/** Where a wallet series reads its rows and the rates of their days. */
-export type CashSources = {
-  transactions: Repository<Transaction>;
-  exchangeRates: ExchangeRatesService;
-};
-
-/**
- * The balance of `wallets` together at each of `dates`, per currency; empty
- * without wallets. Currencies of rows left out for want of a rate on their
- * day go into `missing`.
- */
-export async function walletCashSeries(
-  { transactions: transactionRepository, exchangeRates }: CashSources,
-  workspaceId: string,
-  wallets: Array<Pick<Wallet, 'id' | 'initialBalance' | 'currency'>>,
-  dates: string[],
-  missing?: Set<string>,
-): Promise<Map<string, CurrencyAmounts>> {
-  if (wallets.length === 0) {
-    return new Map(dates.map(date => [date, new Map()]));
-  }
-  const walletIds = wallets.map(wallet => wallet.id);
-  const to = dates[dates.length - 1];
-
-  const [rows, transferLegs] = await Promise.all([
-    onlyCounted(
-      transactionRepository
-        .createQueryBuilder('transaction')
-        .leftJoin('transaction.statement', 'statement')
-        .select('transaction.walletId', 'walletId')
-        .addSelect('transaction.transactionDate', 'date')
-        .addSelect('transaction.currency', 'currency')
-        .addSelect('COALESCE(SUM(transaction.credit), 0)', 'credit')
-        .addSelect('COALESCE(SUM(transaction.debit), 0)', 'debit')
-        .where('transaction.workspaceId = :workspaceId', { workspaceId }),
-      'transaction',
-    )
-      .andWhere('transaction.walletId IN (:...walletIds)', { walletIds })
-      .andWhere('transaction.transactionDate <= :to', { to })
-      .andWhere('(transaction.statementId IS NULL OR statement.deletedAt IS NULL)')
-      .groupBy('transaction.walletId')
-      .addGroupBy('transaction.transactionDate')
-      .addGroupBy('transaction.currency')
-      .orderBy('transaction.transactionDate', 'ASC')
-      .getRawMany<{
-        walletId: string;
-        date: string;
-        currency: string;
-        credit: string;
-        debit: string;
-      }>(),
-    loadTransferLegs(transactionRepository, workspaceId, walletIds, to),
-  ]);
-
-  // Rows and transfer legs alike in their account's currency, so a leg's
-  // correction moves exactly what its row added.
-  const booked = [...rows, ...transferLegs].map(row => ({
-    walletId: row.walletId,
-    date: toDateOnly(row.date),
-    rateDate: localDateOnly(row.date) as string,
-    currency: normalizeCurrencyCode(row.currency),
-    amount: toNumber(row.credit) - toNumber(row.debit),
-  }));
-  const converted = await inAccountCurrency(
-    exchangeRates,
-    workspaceId,
-    new Map(wallets.map(wallet => [wallet.id, normalizeCurrencyCode(wallet.currency)])),
-    booked,
-    missing,
-  );
-  const movements = converted.slice(0, rows.length);
-  const legs = transferLegs.map((leg, index) => {
-    const { currency, amount } = converted[rows.length + index];
-    return { ...leg, currency, credit: String(amount), debit: '0' };
-  });
-  movements.push(...alignTransferLegs(legs));
-  movements.sort((left, right) => left.date.localeCompare(right.date));
-
-  const running: CurrencyAmounts = new Map();
-  for (const wallet of wallets) {
-    addAmount(running, normalizeCurrencyCode(wallet.currency), toNumber(wallet.initialBalance));
-  }
-
-  const series = new Map<string, CurrencyAmounts>();
-  let index = 0;
-  for (const date of dates) {
-    while (index < movements.length && movements[index].date <= date) {
-      addAmount(running, movements[index].currency, movements[index].amount);
-      index += 1;
-    }
-    series.set(date, new Map(running));
-  }
-  return series;
 }
 
 export async function statementCashSeries(

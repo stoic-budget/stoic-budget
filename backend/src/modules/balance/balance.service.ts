@@ -44,19 +44,17 @@ import {
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { balanceAccountName } from './balance-account-name';
 import {
-  type CashSources,
   cashWallets,
   walletsLeftOutOfNetWorth as leftOutWallets,
-  negateSeries,
   seriesWallets,
   statementCashSeries,
   sumSeries,
   type WalletScope,
-  walletCashSeries,
 } from './balance-cash-series';
 import { defaultAccountsFor } from './balance-default-accounts';
 import { exportBalanceAsExcel, exportBalanceAsPdf } from './balance-export';
 import { ACCOUNTING_ONLY_SECTIONS } from './balance-personal-accounts';
+import { type CashSources, debtSeries, walletCashSeries } from './balance-wallet-series';
 import { BalanceExportFormat } from './dto/export-balance.dto';
 
 /** The one line whose risk is fixed rather than chosen. */
@@ -254,18 +252,17 @@ export class BalanceService {
   /**
    * What the active credit cards and loans owe at each of `dates`, per
    * currency, as positive amounts: the liability side of what cash leaves out.
+   * `total` is all of them, `cards` the cards' part, both from one walk.
    */
   async getDebtSeries(
     workspaceId: string,
     dates: string[],
-    types = DEBT_WALLET_TYPES,
     scope: WalletScope = {},
     missing?: Set<string>,
   ) {
-    const where = { type: In([...types]) };
+    const where = { type: In([...DEBT_WALLET_TYPES]) };
     const debts = await seriesWallets(this.walletRepository, workspaceId, where, scope);
-    const owed = await walletCashSeries(this.cashSources, workspaceId, debts, dates, missing);
-    return negateSeries(owed);
+    return debtSeries(this.cashSources, workspaceId, debts, dates, missing);
   }
 
   /**
@@ -519,8 +516,8 @@ export class BalanceService {
         }),
         this.getLatestSnapshotMap(workspaceId, snapshotDate),
         this.getAutoComputedCashBalance(workspaceId, snapshotDate, leftOutRates),
-        this.getDebtSeries(workspaceId, [snapshotDate], undefined, {}, leftOutRates).then(
-          series => series.get(snapshotDate) ?? new Map<string, number>(),
+        this.getDebtSeries(workspaceId, [snapshotDate], {}, leftOutRates).then(
+          ({ total }) => total.get(snapshotDate) ?? new Map<string, number>(),
         ),
         this.getRetainedEarnings(workspaceId, snapshotDate),
         this.getWorkspaceCurrency(workspaceId),
