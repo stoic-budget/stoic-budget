@@ -6,6 +6,7 @@ import { normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 /** One leg of a paired transfer, as the cash walk reads it. */
 export type TransferLegRow = {
   pairId: string;
+  walletId: string;
   date: string;
   currency: string | null;
   credit: string | null;
@@ -34,6 +35,7 @@ export async function loadTransferLegs(
         .createQueryBuilder('transaction')
         .leftJoin('transaction.statement', 'statement')
         .select('transaction.transferPairId', 'pairId')
+        .addSelect('transaction.walletId', 'walletId')
         .addSelect('transaction.transactionDate', 'date')
         .addSelect('transaction.currency', 'currency')
         .addSelect('COALESCE(transaction.credit, 0)', 'credit')

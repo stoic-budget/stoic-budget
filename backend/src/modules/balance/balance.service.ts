@@ -44,6 +44,7 @@ import {
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { balanceAccountName } from './balance-account-name';
 import {
+  type CashSources,
   cashWallets,
   walletsLeftOutOfNetWorth as leftOutWallets,
   negateSeries,
@@ -84,6 +85,11 @@ export class BalanceService {
     private readonly auditService: AuditService,
     private readonly exchangeRatesService: ExchangeRatesService,
   ) {}
+
+  /** Where the cash and debt series read rows and day rates. */
+  private get cashSources(): CashSources {
+    return { transactions: this.transactionRepository, exchangeRates: this.exchangeRatesService };
+  }
 
   private normalizeCurrency(currency: string | null | undefined): string {
     return currencyCodeOrDefault(currency);
@@ -237,12 +243,10 @@ export class BalanceService {
     );
 
     const [walletSeries, statementSeries] = await Promise.all([
-      wallets.length > 0
-        ? walletCashSeries(this.transactionRepository, workspaceId, wallets, dates)
-        : null,
+      walletCashSeries(this.cashSources, workspaceId, wallets, dates),
       statementCashSeries(this.statementRepository, workspaceId, dates),
     ]);
-    return walletSeries ? sumSeries(dates, walletSeries, statementSeries) : statementSeries;
+    return sumSeries(dates, walletSeries, statementSeries);
   }
 
   /** Ids of the accounts net worth would read but that are set not to count in it. */
@@ -262,12 +266,7 @@ export class BalanceService {
   ) {
     const where = { type: In([...types]) };
     const debts = await seriesWallets(this.walletRepository, workspaceId, where, scope);
-    if (debts.length === 0) {
-      return new Map(dates.map(date => [date, new Map()]));
-    }
-    return negateSeries(
-      await walletCashSeries(this.transactionRepository, workspaceId, debts, dates),
-    );
+    return negateSeries(await walletCashSeries(this.cashSources, workspaceId, debts, dates));
   }
 
   /**

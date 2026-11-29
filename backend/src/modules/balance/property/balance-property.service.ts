@@ -26,6 +26,7 @@ import {
 } from '../../../entities';
 import { AuditService } from '../../audit/audit.service';
 import type { CurrencyAmounts } from '../../exchange-rates/currency-converter';
+import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { balanceAccountName } from '../balance-account-name';
 import { negateSeries, walletCashSeries } from '../balance-cash-series';
 import { attributesFor, propertyKindOf } from './property-kind';
@@ -57,6 +58,7 @@ export class BalancePropertyService {
     @InjectRepository(Wallet) private readonly wallets: Repository<Wallet>,
     @InjectRepository(Transaction) private readonly transactions: Repository<Transaction>,
     private readonly auditService: AuditService,
+    private readonly exchangeRates: ExchangeRatesService,
   ) {}
 
   /** Loan accounts and the debt lines of the sheet, each with the property it is linked to. */
@@ -183,7 +185,12 @@ export class BalancePropertyService {
       const owed =
         wallet.isActive && wallet.includeInNetWorth !== false
           ? (negateSeries(
-              await walletCashSeries(this.transactions, workspaceId, [wallet], [date]),
+              await walletCashSeries(
+                { transactions: this.transactions, exchangeRates: this.exchangeRates },
+                workspaceId,
+                [wallet],
+                [date],
+              ),
             ).get(date) ?? new Map())
           : null;
       result.set(wallet.id, { name: wallet.name, owed });

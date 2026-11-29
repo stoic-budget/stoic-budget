@@ -396,8 +396,8 @@ describe('BalanceService', () => {
         { id: 'w-usd', initialBalance: '5', currency: 'usd' },
       ]);
       const builder = queryBuilderReturning([
-        { date: '2026-01-10', currency: 'KZT', credit: '50', debit: '20' },
-        { date: '2026-02-10', currency: 'USD', credit: '0', debit: '2' },
+        { walletId: 'w-kzt', date: '2026-01-10', currency: 'KZT', credit: '50', debit: '20' },
+        { walletId: 'w-usd', date: '2026-02-10', currency: 'USD', credit: '0', debit: '2' },
       ]);
       transactionRepository.createQueryBuilder
         .mockReturnValueOnce(builder)
@@ -420,7 +420,9 @@ describe('BalanceService', () => {
       walletRepository.find.mockResolvedValue([{ id: 'w-eur', initialBalance: '40', currency: 'EUR' }]);
       transactionRepository.createQueryBuilder
         .mockReturnValueOnce(
-          queryBuilderReturning([{ date: '2026-01-05', currency: 'EUR', credit: '10', debit: '0' }]),
+          queryBuilderReturning([
+            { walletId: 'w-eur', date: '2026-01-05', currency: 'EUR', credit: '10', debit: '0' },
+          ]),
         )
         .mockReturnValue(queryBuilderReturning([]));
       const statements = queryBuilderReturning([
@@ -440,7 +442,9 @@ describe('BalanceService', () => {
       walletRepository.find.mockResolvedValue([{ id: 'w-card', initialBalance: '-50', currency: 'EUR' }]);
       transactionRepository.createQueryBuilder
         .mockReturnValueOnce(
-          queryBuilderReturning([{ date: '2026-01-05', currency: 'EUR', credit: '0', debit: '30' }]),
+          queryBuilderReturning([
+            { walletId: 'w-card', date: '2026-01-05', currency: 'EUR', credit: '0', debit: '30' },
+          ]),
         )
         .mockReturnValue(queryBuilderReturning([]));
 
@@ -496,6 +500,67 @@ describe('BalanceService', () => {
       });
     });
 
+    it("values a row in another currency in its account's currency at its own day's rate", async () => {
+      // The Accounts page way: 110 USD on a day EUR/USD = 1.10 is 100 EUR, for good.
+      const opened = 1000;
+      const spentUsd = 110;
+      const usdPerEur = 1.1;
+      walletRepository.find.mockResolvedValue([
+        { id: 'w-eur', initialBalance: String(opened), currency: 'EUR' },
+      ]);
+      exchangeRatesService.getRateOrNull.mockImplementation(async (from: string, to: string) =>
+        from === 'USD' && to === 'EUR' ? 1 / usdPerEur : null,
+      );
+      transactionRepository.createQueryBuilder
+        .mockReturnValueOnce(
+          queryBuilderReturning([
+            { walletId: 'w-eur', date: '2026-01-10', currency: 'USD', credit: '0', debit: String(spentUsd) },
+            // No rate for this one: left out, never added 1:1.
+            { walletId: 'w-eur', date: '2026-01-11', currency: 'JPY', credit: '0', debit: '5000' },
+          ]),
+        )
+        .mockReturnValue(queryBuilderReturning([]));
+      statementRepository.createQueryBuilder.mockReturnValue(queryBuilderReturning([]));
+
+      const series = await service.getCashSeries('ws-1', ['2026-01-31']);
+
+      expect(series.get('2026-01-31')?.get('EUR')).toBeCloseTo(opened - spentUsd / usdPerEur, 6);
+      expect([...(series.get('2026-01-31')?.keys() ?? [])]).toEqual(['EUR']);
+      expect(exchangeRatesService.getRateOrNull).toHaveBeenCalledWith('USD', 'EUR', '2026-01-10', 'ws-1');
+    });
+
+    it('moves a transfer leg in another currency back by what its row added', async () => {
+      walletRepository.find.mockResolvedValue([
+        { id: 'w-a', initialBalance: '1000', currency: 'EUR' },
+        { id: 'w-b', initialBalance: '0', currency: 'EUR' },
+      ]);
+      exchangeRatesService.getRateOrNull.mockImplementation(async (from: string, to: string) =>
+        from === 'USD' && to === 'EUR' ? 1 / 1.1 : null,
+      );
+      // 110 USD leave account A on the 10th (100 EUR that day) and 100 EUR land in B on the 12th.
+      transactionRepository.createQueryBuilder
+        .mockReturnValueOnce(
+          queryBuilderReturning([
+            { walletId: 'w-a', date: '2026-01-10', currency: 'USD', credit: '0', debit: '110' },
+            { walletId: 'w-b', date: '2026-01-12', currency: 'EUR', credit: '100', debit: '0' },
+          ]),
+        )
+        .mockReturnValueOnce(
+          queryBuilderReturning([
+            { pairId: 'p-1', walletId: 'w-a', date: '2026-01-10', currency: 'USD', credit: '0', debit: '110' },
+            { pairId: 'p-1', walletId: 'w-b', date: '2026-01-12', currency: 'EUR', credit: '100', debit: '0' },
+          ]),
+        );
+      statementRepository.createQueryBuilder.mockReturnValue(queryBuilderReturning([]));
+
+      const series = await service.getCashSeries('ws-1', ['2026-01-09', '2026-01-11', '2026-01-13']);
+
+      for (const amounts of series.values()) {
+        expect([...amounts.keys()]).toEqual(['EUR']);
+        expect(amounts.get('EUR')).toBeCloseTo(1000, 6);
+      }
+    });
+
     it('holds a transfer whose legs post on different days at one date', async () => {
       walletRepository.find.mockResolvedValue([
         { id: 'w-a', initialBalance: '1000', currency: 'KZT' },
@@ -506,14 +571,14 @@ describe('BalanceService', () => {
       transactionRepository.createQueryBuilder
         .mockReturnValueOnce(
           queryBuilderReturning([
-            { date: '2026-01-10', currency: 'KZT', credit: '0', debit: '300' },
-            { date: '2026-01-12', currency: 'KZT', credit: '300', debit: '0' },
+            { walletId: 'w-a', date: '2026-01-10', currency: 'KZT', credit: '0', debit: '300' },
+            { walletId: 'w-b', date: '2026-01-12', currency: 'KZT', credit: '300', debit: '0' },
           ]),
         )
         .mockReturnValueOnce(
           queryBuilderReturning([
-            { pairId: 'p-1', date: '2026-01-10', currency: 'KZT', credit: '0', debit: '300' },
-            { pairId: 'p-1', date: '2026-01-12', currency: 'KZT', credit: '300', debit: '0' },
+            { pairId: 'p-1', walletId: 'w-a', date: '2026-01-10', currency: 'KZT', credit: '0', debit: '300' },
+            { pairId: 'p-1', walletId: 'w-b', date: '2026-01-12', currency: 'KZT', credit: '300', debit: '0' },
           ]),
         );
 
@@ -539,8 +604,8 @@ describe('BalanceService', () => {
       transactionRepository.createQueryBuilder
         .mockReturnValueOnce(
           queryBuilderReturning([
-            { date: '2026-01-10', currency: 'KZT', credit: '0', debit: '300' },
-            { date: '2026-01-12', currency: 'KZT', credit: '300', debit: '0' },
+            { walletId: 'w-a', date: '2026-01-10', currency: 'KZT', credit: '0', debit: '300' },
+            { walletId: 'w-a', date: '2026-01-12', currency: 'KZT', credit: '300', debit: '0' },
           ]),
         )
         .mockReturnValueOnce(legs);

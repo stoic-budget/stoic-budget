@@ -11,9 +11,11 @@ import { DEBT_WALLET_TYPES } from '../../entities/wallet.entity';
 import {
   addAmount,
   type CurrencyAmounts,
+  CurrencyConverter,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
-import { alignTransferLegs, loadTransferLegs } from './balance-transfer-legs';
+import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { alignTransferLegs, type CashMovement, loadTransferLegs } from './balance-transfer-legs';
 
 /** Cash over time for the balance sheet and net worth: from accounts, and from bank statements. */
 
@@ -128,12 +130,52 @@ export async function walletsLeftOutOfNetWorth(
   return wallets.flat().map(wallet => wallet.id);
 }
 
+/** A net movement on one account on one day, in the row's own currency. */
+type AccountMovement = CashMovement & { walletId: string };
+
+/**
+ * Each movement in its account's currency at the rate of its own day, as the
+ * Accounts page (`walletLedgers`) reads it; one without a rate is left out,
+ * never added 1:1. One rate lookup per foreign currency and day, not per chart day.
+ */
+async function inAccountCurrency(
+  exchangeRates: ExchangeRatesService,
+  workspaceId: string,
+  currencyOf: Map<string, string>,
+  movements: AccountMovement[],
+): Promise<CashMovement[]> {
+  const converters = new Map<string, CurrencyConverter>();
+  for (const target of new Set(currencyOf.values())) {
+    const needed = movements.filter(
+      movement => currencyOf.get(movement.walletId) === target && movement.currency !== target,
+    );
+    converters.set(
+      target,
+      await CurrencyConverter.load(exchangeRates, target, needed, workspaceId),
+    );
+  }
+  return movements.map(({ walletId, date, currency, amount }) => {
+    const converter = converters.get(currencyOf.get(walletId) ?? '') as CurrencyConverter;
+    return { date, currency: converter.target, amount: converter.convert(amount, currency, date) };
+  });
+}
+
+/** Where a wallet series reads its rows and the rates of their days. */
+export type CashSources = {
+  transactions: Repository<Transaction>;
+  exchangeRates: ExchangeRatesService;
+};
+
+/** The balance of `wallets` together at each of `dates`, per currency; empty without wallets. */
 export async function walletCashSeries(
-  transactionRepository: Repository<Transaction>,
+  { transactions: transactionRepository, exchangeRates }: CashSources,
   workspaceId: string,
   wallets: Array<Pick<Wallet, 'id' | 'initialBalance' | 'currency'>>,
   dates: string[],
 ): Promise<Map<string, CurrencyAmounts>> {
+  if (wallets.length === 0) {
+    return new Map(dates.map(date => [date, new Map()]));
+  }
   const walletIds = wallets.map(wallet => wallet.id);
   const to = dates[dates.length - 1];
 
@@ -142,7 +184,8 @@ export async function walletCashSeries(
       transactionRepository
         .createQueryBuilder('transaction')
         .leftJoin('transaction.statement', 'statement')
-        .select('transaction.transactionDate', 'date')
+        .select('transaction.walletId', 'walletId')
+        .addSelect('transaction.transactionDate', 'date')
         .addSelect('transaction.currency', 'currency')
         .addSelect('COALESCE(SUM(transaction.credit), 0)', 'credit')
         .addSelect('COALESCE(SUM(transaction.debit), 0)', 'debit')
@@ -152,19 +195,40 @@ export async function walletCashSeries(
       .andWhere('transaction.walletId IN (:...walletIds)', { walletIds })
       .andWhere('transaction.transactionDate <= :to', { to })
       .andWhere('(transaction.statementId IS NULL OR statement.deletedAt IS NULL)')
-      .groupBy('transaction.transactionDate')
+      .groupBy('transaction.walletId')
+      .addGroupBy('transaction.transactionDate')
       .addGroupBy('transaction.currency')
       .orderBy('transaction.transactionDate', 'ASC')
-      .getRawMany<{ date: string; currency: string; credit: string; debit: string }>(),
+      .getRawMany<{
+        walletId: string;
+        date: string;
+        currency: string;
+        credit: string;
+        debit: string;
+      }>(),
     loadTransferLegs(transactionRepository, workspaceId, walletIds, to),
   ]);
 
-  const movements = rows.map(row => ({
+  // Rows and transfer legs alike in their account's currency, so a leg's
+  // correction moves exactly what its row added.
+  const booked = [...rows, ...transferLegs].map(row => ({
+    walletId: row.walletId,
     date: toDateOnly(row.date),
     currency: normalizeCurrencyCode(row.currency),
     amount: toNumber(row.credit) - toNumber(row.debit),
   }));
-  movements.push(...alignTransferLegs(transferLegs));
+  const converted = await inAccountCurrency(
+    exchangeRates,
+    workspaceId,
+    new Map(wallets.map(wallet => [wallet.id, normalizeCurrencyCode(wallet.currency)])),
+    booked,
+  );
+  const movements = converted.slice(0, rows.length);
+  const legs = transferLegs.map((leg, index) => {
+    const { currency, amount } = converted[rows.length + index];
+    return { ...leg, currency, credit: String(amount), debit: '0' };
+  });
+  movements.push(...alignTransferLegs(legs));
   movements.sort((left, right) => left.date.localeCompare(right.date));
 
   const running: CurrencyAmounts = new Map();
