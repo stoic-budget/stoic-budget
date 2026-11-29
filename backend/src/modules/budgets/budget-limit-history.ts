@@ -53,11 +53,15 @@ export function pastPeriods(
 ): PastPeriod[] {
   return periods.map(period => ({
     limit: limitAt(budget, period.end),
-    spent: rows.reduce((sum, row) => {
-      const at = parseDateOnly(row.date).getTime();
-      return row.value !== null && at >= period.start.getTime() && at <= period.end.getTime()
-        ? sum + row.value
-        : sum;
-    }, 0),
+    // At least zero, as the period's own figure is: refunds never carry over as spending.
+    spent: Math.max(
+      0,
+      rows.reduce((sum, row) => {
+        const at = parseDateOnly(row.date).getTime();
+        return row.value !== null && at >= period.start.getTime() && at <= period.end.getTime()
+          ? sum + row.value
+          : sum;
+      }, 0),
+    ),
   }));
 }
