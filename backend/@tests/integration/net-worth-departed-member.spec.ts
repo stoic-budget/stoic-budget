@@ -59,6 +59,9 @@ function loadMigrations(): Function[] {
 
 const CHECKING = 50_000;
 const MORTGAGE = 200_000;
+/** Accounts Member One keeps in a second workspace: in no figure of the first. */
+const OTHER_CHECKING = 7_000;
+const OTHER_CARD = 3_000;
 
 describe('net worth keeps a departed member\'s accounts (real Postgres)', () => {
   vi.setConfig({ testTimeout: 180_000 });
@@ -137,10 +140,15 @@ describe('net worth keeps a departed member\'s accounts (real Postgres)', () => 
       role: WorkspaceRole.MEMBER,
     });
     const walletRepo = dataSource.getRepository(Wallet);
-    const opened = (name: string, type: Wallet['type'], initialBalance: number, count = true) =>
+    const opened = (
+      name: string,
+      type: Wallet['type'],
+      initialBalance: number,
+      count = true,
+      owner = { workspaceId, userId: leaves.id },
+    ) =>
       walletRepo.save({
-        workspaceId,
-        userId: leaves.id,
+        ...owner,
         name,
         type,
         currency: 'USD',
@@ -153,6 +161,20 @@ describe('net worth keeps a departed member\'s accounts (real Postgres)', () => 
     // The member who opened them leaves; the accounts stay in the workspace.
     await memberRepo.delete(departed.id);
 
+    // Member One also belongs to another workspace, with accounts there.
+    const otherWorkspaceId = (
+      await dataSource.getRepository(Workspace).save({ name: 'Other WS', currency: 'USD' })
+    ).id;
+    await memberRepo.save({
+      workspaceId: otherWorkspaceId,
+      userId: stays.id,
+      role: WorkspaceRole.OWNER,
+    });
+    const other = { workspaceId: otherWorkspaceId, userId: stays.id };
+    await opened('Other checking', 'checking', OTHER_CHECKING, true, other);
+    await opened('Other card', 'credit_card', -OTHER_CARD, true, other);
+    await opened('Other parked', 'savings', 500, false, other);
+
     // Every migration runs first: more than the default hook timeout.
   }, 180_000);
 
@@ -164,6 +186,7 @@ describe('net worth keeps a departed member\'s accounts (real Postgres)', () => 
     await admin.end();
   }, 60_000);
 
+  // Exact figures: an account of the other workspace in any of them would show.
   it('counts the checking account and the mortgage, as the Accounts page does', async () => {
     const summary = await wallets.summary(workspaceId);
     const result = await netWorth.getNetWorth(workspaceId, { range: '30d' });
