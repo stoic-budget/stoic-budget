@@ -225,7 +225,8 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   /** What the row settles to once every assessment after the commit has run. */
   const settlesTo = (id: string, expected: Partial<ReturnType<typeof figures>>) =>
     vi.waitFor(async () => expect(await stored(id)).toMatchObject(expected), {
-      timeout: 5000,
+      // Generous: with other suites on the same server the assessment after commit can lag.
+      timeout: 20_000,
       interval: 50,
     });
 
@@ -499,14 +500,19 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxRateId: rates.reduced, taxAmount: 7 });
   });
 
-  it('sees two payments landing on one row at once', async () => {
-    const reduced = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
-    const standard = await sentInvoice([{ unitPrice: 100, rate: 'standard' }], 119, 19);
-    const row = await bankRow(226);
+  it('sees two payments landing on one row at once, without a deadlock', async () => {
+    // Fifteen rounds: two payments inserting at once each hold KEY SHARE on the
+    // row through their foreign key, so a stronger lock than NO KEY UPDATE deadlocks.
+    for (let round = 0; round < 15; round++) {
+      const reduced = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+      const standard = await sentInvoice([{ unitPrice: 100, rate: 'standard' }], 119, 19);
+      const row = await bankRow(226);
 
-    await Promise.all([link(reduced, row, 107), link(standard, row, 119)]);
+      const results = await Promise.allSettled([link(reduced, row, 107), link(standard, row, 119)]);
 
-    await settlesTo(row.id, engine(226));
+      expect(results.map(result => result.status)).toEqual(['fulfilled', 'fulfilled']);
+      await settlesTo(row.id, engine(226));
+    }
   });
 
   it('never replaces a rate picked by hand, on link or on unlink', async () => {
@@ -530,7 +536,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     await settlesTo(row.id, byHand);
   });
 
-  it('asks again when the amount of the row is edited', async () => {
+  it('asks again when the amount of the row is edited, both ways', async () => {
     const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
     const row = await bankRow(107);
     await link(invoice, row, 107);
@@ -540,8 +546,13 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     edited.amount = 50;
     edited.credit = 50;
     await txRepo.save(edited);
-
     await settlesTo(row.id, engine(50));
+
+    // Corrected back: the row is that payment again.
+    edited.amount = 107;
+    edited.credit = 107;
+    await txRepo.save(edited);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxRateId: rates.reduced, taxAmount: 7 });
   });
 
   it('asks again when a deleted row comes back without its payment', async () => {

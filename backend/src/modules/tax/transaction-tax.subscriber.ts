@@ -193,10 +193,13 @@ export class TransactionTaxSubscriber implements EntitySubscriberInterface<Trans
       return;
     }
     const parsed = before.taxSource === TaxSource.PARSED;
-    // The invoice's VAT stays whatever category the row is moved to; a new
-    // amount, currency, side or split asks again whether it still pays that invoice.
-    const inputs = parsed ? INVOICE_INPUTS : TAX_INPUTS;
-    if (!inputs.some(field => changed(entity, before, field))) {
+    // A new amount, currency, side or split asks again whether the row is an
+    // invoice's payment: one that was may no longer be, one that dropped out
+    // may be again. The invoice's VAT stays whatever category the row is moved to.
+    const asInvoice =
+      before.taxSource !== TaxSource.MANUAL &&
+      INVOICE_INPUTS.some(field => changed(entity, before, field));
+    if (!(asInvoice || (!parsed && TAX_INPUTS.some(field => changed(entity, before, field))))) {
       return;
     }
 
@@ -206,7 +209,10 @@ export class TransactionTaxSubscriber implements EntitySubscriberInterface<Trans
         (merged as unknown as Record<string, unknown>)[field] = value;
       }
     }
-    const invoice = parsed ? await invoiceFiguresOf(event.manager, merged) : null;
+    const invoice = asInvoice ? await invoiceFiguresOf(event.manager, merged) : null;
+    if (!(invoice || parsed || TAX_INPUTS.some(field => changed(entity, before, field)))) {
+      return;
+    }
     applyAssignment(
       entity,
       invoice ?? (await this.taxAssignmentService.resolve(assignmentInputOf(merged))),

@@ -121,7 +121,9 @@ export async function invoiceFiguresOf(
  * invoice's figures and no longer qualifies is cleared, then assessed once
  * the transaction commits. A rate picked by hand and a filed row are never
  * touched. Each row is locked first, so two payments landing on one row at
- * once are seen together by whichever comes second.
+ * once are seen together by whichever comes second. `NO KEY UPDATE`, not
+ * `UPDATE`: each payment's insert already holds `KEY SHARE` on the row through
+ * its foreign key, and two of those asking for `UPDATE` deadlock.
  */
 export async function syncInvoiceRows(
   manager: EntityManager,
@@ -131,7 +133,7 @@ export async function syncInvoiceRows(
   const rows = manager.getRepository(Transaction);
   for (const id of [...new Set(ids)].sort()) {
     await manager.query(
-      'SELECT id FROM transactions WHERE id = $1 AND workspace_id = $2 FOR UPDATE',
+      'SELECT id FROM transactions WHERE id = $1 AND workspace_id = $2 FOR NO KEY UPDATE',
       [id, workspaceId],
     );
     const row = await rows.findOne({ where: { id, workspaceId } });
