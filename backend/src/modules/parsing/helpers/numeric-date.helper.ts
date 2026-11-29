@@ -43,3 +43,16 @@ export function parseNumericDate(value: string, order: DateOrder): Date | null {
   // Reject rollovers such as 31/02 becoming March 3rd.
   return date.getMonth() === month - 1 && date.getDate() === day ? date : null;
 }
+
+/**
+ * A date cell as the row parser gets it: a numeric date read in the file's
+ * order; one in that shape that is no real day (31.02.2026) an invalid date,
+ * counted as a lost row rather than rolled over to 3 March; anything else as
+ * it is, for the general date reader.
+ */
+export function numericDateCell(value: string, order: DateOrder): Date | string {
+  if (!NUMERIC_DATE.test(value.trim())) {
+    return value;
+  }
+  return parseNumericDate(value, order) ?? new Date(Number.NaN);
+}

@@ -5,7 +5,7 @@ import { fromMinor, toMinor } from '../../common/utils/money.util';
 import { payeeKeyOf } from '../../common/utils/payee-key.util';
 import { TaxRule } from '../../entities/tax-rule.entity';
 import { TaxSource, Transaction, TransactionType } from '../../entities/transaction.entity';
-import { VatStatus, Workspace } from '../../entities/workspace.entity';
+import { VatStatus, vatStatusOn, Workspace } from '../../entities/workspace.entity';
 import { payeeOfKey } from './assignment-party';
 import { isEuCountry } from './eu-membership';
 import { isOutsideVat } from './outside-vat';
@@ -13,6 +13,7 @@ import { matchingRule } from './rule-direction';
 import { computeTax } from './tax-calculation';
 import { taxPaymentsCategoryId } from './tax-payments-category';
 import { TaxRatesService } from './tax-rates.service';
+import { writeAssignment } from './write-assignment';
 
 /**
  * Operation kinds that are outside the scope of VAT everywhere we support.
@@ -239,13 +240,14 @@ export class TaxAssignmentService {
       explicitTaxRateId,
     } = input;
 
-    // 0. A workspace that does not charge VAT has none to assess — not even on
+    // 0. A workspace that did not charge VAT then has none to assess — not even on
     //    a rate picked by hand, which it could neither charge nor reclaim.
     const workspace = await this.workspaceRepository.findOne({
       where: { id: workspaceId },
       relations: { taxJurisdiction: true },
     });
-    if (!workspace || workspace.vatStatus !== VatStatus.REGISTERED) {
+    // The status on the row's own day: a business registered from July had no VAT in June.
+    if (!workspace || vatStatusOn(workspace, transactionDate) !== VatStatus.REGISTERED) {
       return NOT_ASSESSED;
     }
 
@@ -373,18 +375,7 @@ export class TaxAssignmentService {
         if (hasAssignment(row, assignment)) {
           continue;
         }
-        await this.transactionRepository.update(
-          { id: row.id, workspaceId, taxLocked: false },
-          {
-            taxRateId: assignment.taxRateId,
-            taxRuleId: assignment.taxRuleId,
-            taxSource: assignment.taxSource,
-            taxAmount: assignment.taxAmount,
-            taxNetAmount: assignment.taxNetAmount,
-            taxReverseCharge: assignment.taxReverseCharge,
-            taxNotionalAmount: assignment.taxNotionalAmount,
-          },
-        );
+        await writeAssignment(this.transactionRepository, row, assignment);
         changed++;
       }
       if (rows.length < BATCH) {

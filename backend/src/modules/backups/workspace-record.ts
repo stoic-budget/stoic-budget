@@ -1,10 +1,11 @@
 import type { DataSource } from 'typeorm';
-import { VatStatus, type Workspace } from '../../entities/workspace.entity';
+import { VatStatus, type VatStatusSpan, type Workspace } from '../../entities/workspace.entity';
 
 type RestoredField =
   | 'ledgerBaseCurrency'
   | 'taxJurisdictionId'
   | 'vatStatus'
+  | 'vatStatusHistory'
   | 'backgroundAttribution'
   | 'backgroundSourceUrl';
 
@@ -31,6 +32,16 @@ export async function workspaceTaxFields(
   const vatStatus = Object.values(VatStatus).find(value => value === source.vatStatus);
   if (vatStatus) {
     fields.vatStatus = vatStatus;
+  }
+  // The history goes with the status: without it a reassessment in the copy
+  // would tax the whole past under today's status.
+  if (Array.isArray(source.vatStatusHistory)) {
+    fields.vatStatusHistory = source.vatStatusHistory.filter(
+      (span): span is VatStatusSpan =>
+        typeof span?.until === 'string' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(span.until) &&
+        Object.values(VatStatus).includes(span.status),
+    );
   }
   if (typeof source.taxJurisdictionId === 'string') {
     const [known] = await dataSource.query('SELECT 1 FROM "tax_jurisdictions" WHERE "id" = $1', [
@@ -61,5 +72,6 @@ export function workspaceRecord(workspace: Workspace): Record<string, unknown> {
     ledgerBaseCurrency: workspace.ledgerBaseCurrency,
     taxJurisdictionId: workspace.taxJurisdictionId,
     vatStatus: workspace.vatStatus,
+    vatStatusHistory: workspace.vatStatusHistory,
   };
 }

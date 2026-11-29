@@ -88,7 +88,7 @@ export class VersionSnapshotService {
 
   private async fill(workspace: Workspace, version: WorkspaceVersion): Promise<WorkspaceVersion> {
     try {
-      const snapshot = await this.collector.collect(workspace.id);
+      const snapshot = await this.collector.collect(workspace.id, workspace.backgroundImage);
       if (snapshot.missingFiles.length > 0) {
         this.logger.warn(
           `Version of workspace ${workspace.id} left out missing files: ${snapshot.missingFiles.join(', ')}`,
@@ -102,7 +102,12 @@ export class VersionSnapshotService {
       }
       const payload: VersionPayload = {
         formatVersion: VERSION_FORMAT,
-        workspace: workspaceRecord(workspace),
+        workspace: {
+          ...workspaceRecord(workspace),
+          backgroundImage: snapshot.backgroundImage,
+          ownerId: snapshot.ownerId,
+          ownerMemberId: snapshot.ownerMemberId,
+        },
         collections: snapshot.collections,
         files,
       };
