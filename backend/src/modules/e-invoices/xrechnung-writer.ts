@@ -12,7 +12,8 @@
  * a valid XRechnung gets the list of what is missing, never a broken file.
  */
 
-import { type Breakdown, documentTotals } from './einvoice-totals';
+import { cents, decimal, escapeXml, money, percent } from './einvoice-format';
+import { type Breakdown, documentTotals, totalsOff } from './einvoice-totals';
 import { parsePeppolId } from './peppol-id';
 
 /** UNCL 5305 categories a Seneca invoice line can be. */
@@ -63,6 +64,8 @@ export interface XRechnungInput {
     unitCode: string;
     /** Net line amount, BT-131: after the line's discount or surcharge. */
     net: number;
+    /** The VAT the stored document carries for the line; omitted, the breakdown works it out. */
+    tax?: number;
     /**
      * A discount (negative amount) or surcharge (positive) on the line, as a
      * percentage of the net amount before it (BG-27 / BG-28). Omitted when none.
@@ -98,7 +101,8 @@ export type XRechnungMissing =
   | 'buyer_email'
   | 'buyer_vat_id'
   | 'delivery_date'
-  | 'lines';
+  | 'lines'
+  | 'totals';
 
 export const XRECHNUNG_SPECIFICATION =
   'urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0';
@@ -145,24 +149,12 @@ export function missingForXRechnung(input: XRechnungInput): XRechnungMissing[] {
     // XRechnung 3.0: the buyer's electronic address (BT-49): e-mail or Peppol id.
     ['buyer_email', blank(buyer.email) && !parsePeppolId(buyer.peppolId)],
     ['lines', input.lines.length === 0],
+    ['totals', totalsOff(input)],
   ];
   return checks.filter(([, missing]) => missing).map(([field]) => field);
 }
 
-export const escapeXml = (value: string) =>
-  value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-
-export const cents = (value: number) => Math.round(value * 100);
-export const money = (centsValue: number) => (centsValue / 100).toFixed(2);
 const date102 = (value: string) => value.slice(0, 10).replace(/-/g, '');
-/** Quantities and unit prices keep up to four decimals, without trailing zeros. */
-export const decimal = (value: number) => String(Number(value.toFixed(4)));
-export const percent = (value: number) => String(Number(value.toFixed(2)));
 
 function element(name: string, value: string | null | undefined, attributes = ''): string {
   return value === null || value === undefined || value.trim() === ''

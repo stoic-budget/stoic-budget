@@ -3,7 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { EntityManager } from 'typeorm';
 import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { fromMinor } from '../../common/utils/money.util';
 import { Client } from '../../entities/client.entity';
 import { CreditNote } from '../../entities/credit-note.entity';
 import { CreditNoteApplication } from '../../entities/credit-note-application.entity';
@@ -20,8 +19,7 @@ import {
   type XRechnungInput,
 } from '../e-invoices/xrechnung-writer';
 import { embedXRechnung } from '../e-invoices/zugferd';
-import { type PricableLine, priceLines, taxRatesByLineItems } from './invoice-pricing';
-import { categoryOf } from './invoice-vat-category';
+import { creditedRuns, eInvoiceLines } from './einvoice-lines';
 
 /** Missing fields, plus what the writer cannot know: a line of a VAT-registered business without a rate. */
 export type XRechnungGap = ReturnType<typeof missingForXRechnung>[number] | 'line_tax_rate';
@@ -155,7 +153,7 @@ export class InvoiceXRechnungService {
       this.workspaceRepository.findOne({ where: { id: workspaceId } }),
       manager.find(InvoiceLineItem, { where: { invoiceId }, order: { sortOrder: 'ASC' } }),
     ]);
-    const { lines, untaxed } = await this.linesOf(
+    const { lines, untaxed } = await eInvoiceLines(
       manager,
       invoice.pricesIncludeTax,
       lineItems,
@@ -205,7 +203,7 @@ export class InvoiceXRechnungService {
 
   private async creditNoteInput(manager: EntityManager, note: CreditNote) {
     const { id, workspaceId } = note;
-    const [client, profile, workspace, lineItems, application] = await Promise.all([
+    const [client, profile, workspace, lineItems, applications] = await Promise.all([
       manager.findOne(Client, { where: { id: note.clientId, workspaceId }, withDeleted: true }),
       this.businessProfile.get(workspaceId),
       this.workspaceRepository.findOne({ where: { id: workspaceId } }),
@@ -213,19 +211,24 @@ export class InvoiceXRechnungService {
         where: { creditNoteId: id },
         order: { sortOrder: 'ASC' },
       }),
-      manager.findOne(CreditNoteApplication, {
+      manager.find(CreditNoteApplication, {
         where: { creditNoteId: id, workspaceId },
         relations: { invoice: true },
         order: { createdAt: 'ASC' },
       }),
     ]);
-    const credited = application?.invoice ?? null;
-    const { lines, untaxed } = await this.linesOf(
+    const credited = applications[0]?.invoice ?? null;
+    // Priced per credited invoice, as the note's stored totals were.
+    const { lines, untaxed } = await eInvoiceLines(
       manager,
       note.pricesIncludeTax,
       lineItems,
       client,
       workspace?.vatStatus ?? VatStatus.REGISTERED,
+      creditedRuns(
+        lineItems,
+        applications.map(application => application.invoice),
+      ),
     );
     const input: XRechnungInput = {
       typeCode: '381',
@@ -245,49 +248,6 @@ export class InvoiceXRechnungService {
       lines,
     };
     return outcome(input, untaxed, profile);
-  }
-
-  /** Each line's net, VAT category and rate, as the invoice priced it. */
-  private async linesOf(
-    manager: EntityManager,
-    pricesIncludeTax: boolean,
-    lineItems: Array<PricableLine & { unitCode?: string | null }>,
-    client: Client | null,
-    vatStatus: VatStatus,
-  ): Promise<{ lines: XRechnungInput['lines']; untaxed: boolean }> {
-    const rateById = await taxRatesByLineItems(manager, lineItems);
-    const priced = await priceLines(manager, lineItems, pricesIncludeTax);
-    // The same lines without their discounts or surcharges: the difference in
-    // net is the adjustment the e-invoice states, also for tax-inclusive prices.
-    const unadjusted = await priceLines(
-      manager,
-      lineItems.map(item => ({ ...item, adjustmentPercent: null })),
-      pricesIncludeTax,
-    );
-    let untaxed = false;
-    const lines = lineItems.map((item, index) => {
-      const rate = item.taxRateId ? rateById.get(item.taxRateId) : undefined;
-      const { category, percent, reason } = categoryOf(rate, client, vatStatus);
-      if (!rate && vatStatus === VatStatus.REGISTERED) {
-        untaxed = true;
-      }
-      return {
-        name: item.description,
-        quantity: Number(item.quantity),
-        unitCode: item.unitCode || 'C62',
-        net: fromMinor(priced[index].netMinor),
-        adjustment: Number(item.adjustmentPercent ?? 0)
-          ? {
-              percent: Number(item.adjustmentPercent),
-              amount: fromMinor(priced[index].netMinor - unadjusted[index].netMinor),
-            }
-          : null,
-        category,
-        rate: percent,
-        exemptionReason: reason,
-      };
-    });
-    return { lines, untaxed };
   }
 }
 

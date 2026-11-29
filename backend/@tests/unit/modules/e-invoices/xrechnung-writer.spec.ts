@@ -162,20 +162,35 @@ describe('writeXRechnung', () => {
     ]);
   });
 
-  it('owes the quoted tax-inclusive total where no net reaches it, the cent as rounding (BR-CO-16)', () => {
-    // 9.99 including 19 %: the stored net is 8.39, but 8.39 + round(1.5941) = 9.98.
+  it('states the stored VAT of a tax-inclusive total no rounded net reaches, as the PDF does', () => {
+    // 9.99 including 19 %: stored as 8.39 + 1.60; 8.39 × 19 % rounds to 1.59,
+    // a cent BR-CO-17 tolerates.
     const quoted = 9.99;
-    const input = base({
-      payable: quoted,
-      lines: [{ name: 'Wireless Buds', quantity: 1, unitCode: 'C62', net: 8.39, category: 'S', rate: 19, exemptionReason: null }],
-    });
-    const xml = writeXRechnung(input);
+    const xml = writeXRechnung(
+      base({
+        payable: quoted,
+        lines: [{ name: 'Wireless Buds', quantity: 1, unitCode: 'C62', net: 8.39, tax: 1.6, category: 'S', rate: 19, exemptionReason: null }],
+      }),
+    );
 
-    expect(xml).toContain('<ram:TaxTotalAmount currencyID="EUR">1.59</ram:TaxTotalAmount>');
+    expect(xml).toContain('<ram:CalculatedAmount>1.60</ram:CalculatedAmount>');
+    expect(xml).toContain('<ram:TaxTotalAmount currencyID="EUR">1.60</ram:TaxTotalAmount>');
+    expect(xml).not.toContain('RoundingAmount');
+    expect(parseEInvoiceXml(xml)).toMatchObject({ netTotal: 8.39, taxTotal: 1.6, grossTotal: quoted, payable: quoted });
+  });
+
+  it('writes a cent the lines do not reach as the rounding amount (BR-CO-16)', () => {
+    const xml = writeXRechnung(
+      base({
+        payable: 9.99,
+        lines: [{ name: 'Wireless Buds', quantity: 1, unitCode: 'C62', net: 8.39, tax: 1.59, category: 'S', rate: 19, exemptionReason: null }],
+      }),
+    );
+
     expect(xml).toContain(
       '<ram:RoundingAmount>0.01</ram:RoundingAmount>\n<ram:GrandTotalAmount>9.98</ram:GrandTotalAmount>',
     );
-    expect(parseEInvoiceXml(xml)).toMatchObject({ grossTotal: 9.98, payable: quoted });
+    expect(xml).toContain('<ram:DuePayableAmount>9.99</ram:DuePayableAmount>');
   });
 
   it('writes no rounding amount when the breakdown reaches the stored total', () => {
@@ -183,6 +198,24 @@ describe('writeXRechnung', () => {
 
     expect(xml).not.toContain('RoundingAmount');
     expect(xml).toContain('<ram:DuePayableAmount>1130.50</ram:DuePayableAmount>');
+  });
+
+  it('refuses figures rounding cannot explain instead of hiding them in the rounding amount', () => {
+    // Issued at 19 %, the rate since edited to 7 %: 100.00 + 7.00 against a stored 119.00.
+    const edited = base({
+      payable: 119,
+      lines: [{ name: 'Wireless Buds', quantity: 1, unitCode: 'C62', net: 100, tax: 7, category: 'S', rate: 7, exemptionReason: null }],
+    });
+    expect(missingForXRechnung(edited)).toEqual(['totals']);
+    expect(() => writeXRechnung(edited)).toThrow('totals');
+    // VAT more than a cent per line off the base times the rate.
+    const wrongTax = base({
+      payable: 112,
+      lines: [{ name: 'Wireless Buds', quantity: 1, unitCode: 'C62', net: 100, tax: 12, category: 'S', rate: 7, exemptionReason: null }],
+    });
+    expect(missingForXRechnung(wrongTax)).toEqual(['totals']);
+    // A cent per line is rounding.
+    expect(missingForXRechnung(base({ payable: 1130.51 }))).toEqual([]);
   });
 
   it('escapes what XML would misread', () => {

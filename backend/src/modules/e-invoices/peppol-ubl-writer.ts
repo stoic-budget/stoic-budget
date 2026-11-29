@@ -10,18 +10,14 @@
  * without an IBAN the invoice simply names no payment means.
  */
 
-import { type Breakdown, documentTotals } from './einvoice-totals';
+import { cents, decimal, escapeXml, money, percent } from './einvoice-format';
+import { type Breakdown, documentTotals, totalsOff } from './einvoice-totals';
 import { parsePeppolId } from './peppol-id';
 import {
   blank,
-  cents,
-  decimal,
   EXEMPTION_CODES,
-  escapeXml,
-  money,
   PEPPOL_BILLING,
   paymentTermsText,
-  percent,
   type XRechnungInput,
   type XRechnungParty,
 } from './xrechnung-writer';
@@ -50,7 +46,8 @@ export type PeppolMissing =
   | 'buyer_vat_id'
   | 'buyer_peppol_id'
   | 'delivery_date'
-  | 'lines';
+  | 'lines'
+  | 'totals';
 
 /** What the document still needs before it can go over Peppol; empty when nothing. */
 export function missingForPeppol(input: XRechnungInput): PeppolMissing[] {
@@ -71,6 +68,7 @@ export function missingForPeppol(input: XRechnungInput): PeppolMissing[] {
     ['buyer_peppol_id', !parsePeppolId(buyer.peppolId)],
     ['delivery_date', categories.has('K') && blank(input.deliveryDate)],
     ['lines', input.lines.length === 0],
+    ['totals', totalsOff(input)],
   ];
   return checks.filter(([, missing]) => missing).map(([field]) => field);
 }
