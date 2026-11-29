@@ -167,7 +167,8 @@ export function buildCashFlowMap(
   let transfers = 0;
   for (const row of rows) {
     if (row.isTransfer) {
-      transfers += row.amount;
+      // Both legs of a transfer are one movement: the outgoing leg tells it.
+      if (row.type === 'expense') transfers += row.amount;
       continue;
     }
     if (row.type !== 'income' || isRefund(row)) continue;
