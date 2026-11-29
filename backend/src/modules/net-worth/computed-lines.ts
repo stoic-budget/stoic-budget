@@ -4,7 +4,7 @@ import {
   CASH_ACCOUNT_CODE,
   DEBTS_ACCOUNT_CODE,
 } from '../balance/balance.service';
-import { NET_WORTH_SCOPE } from '../balance/balance-cash-series';
+import { NET_WORTH_SCOPE, sumSeries } from '../balance/balance-cash-series';
 import type { CurrencyAmounts, CurrencyConverter } from '../exchange-rates/currency-converter';
 
 /** Per balance line code, its amounts at each date: the lines kept up from the books rather than from snapshots. */
@@ -27,17 +27,22 @@ export async function loadComputedLines(
   balanceService: BalanceService,
   workspaceId: string,
   dates: string[],
-): Promise<ComputedLines> {
-  const [cash, debts, cardDebts] = await Promise.all([
-    balanceService.getCashSeries(workspaceId, dates, NET_WORTH_SCOPE),
-    balanceService.getDebtSeries(workspaceId, dates, DEBT_WALLET_TYPES, NET_WORTH_SCOPE),
-    balanceService.getDebtSeries(workspaceId, dates, ['credit_card'], NET_WORTH_SCOPE),
+): Promise<{ lines: ComputedLines; missing: string[] }> {
+  // Currencies of account rows left out for want of a rate on their own day.
+  const missing = new Set<string>();
+  // Cards and the other debts read apart and added up, so no account is read twice.
+  const otherDebtTypes = DEBT_WALLET_TYPES.filter(type => type !== 'credit_card');
+  const [cash, cardDebts, otherDebts] = await Promise.all([
+    balanceService.getCashSeries(workspaceId, dates, NET_WORTH_SCOPE, missing),
+    balanceService.getDebtSeries(workspaceId, dates, ['credit_card'], NET_WORTH_SCOPE, missing),
+    balanceService.getDebtSeries(workspaceId, dates, otherDebtTypes, NET_WORTH_SCOPE, missing),
   ]);
-  return new Map([
+  const lines: ComputedLines = new Map([
     [CASH_ACCOUNT_CODE, cash],
-    [DEBTS_ACCOUNT_CODE, debts],
+    [DEBTS_ACCOUNT_CODE, sumSeries(dates, cardDebts, otherDebts)],
     [CARD_DEBTS_CODE, cardDebts],
   ]);
+  return { lines, missing: [...missing] };
 }
 
 /** Every currency the computed lines hold on any date. */

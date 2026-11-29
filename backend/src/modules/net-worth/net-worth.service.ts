@@ -139,7 +139,7 @@ export class NetWorthService {
       to,
     );
 
-    const [accounts, snapshots, computedByCode, currency, leftOut] = await Promise.all([
+    const [accounts, snapshots, computed, currency, leftOut] = await Promise.all([
       this.balanceAccountRepository.find({ where: { workspaceId } }),
       this.loadSnapshots(workspaceId, to),
       loadComputedLines(this.balanceService, workspaceId, dates),
@@ -157,7 +157,7 @@ export class NetWorthService {
     // currency — a lookup per day would be thousands of round trips.
     const currencies = [
       ...snapshots.map(snapshot => normalizeCurrencyCode(snapshot.currency || currency)),
-      ...computedCurrencyCodes(computedByCode),
+      ...computedCurrencyCodes(computed.lines),
     ];
     const converter = await CurrencyConverter.loadRange(
       this.exchangeRatesService,
@@ -170,7 +170,7 @@ export class NetWorthService {
     const { valuation, valueAt, nativeAt } = valueReaders({
       accounts,
       snapshotsByAccount,
-      computedByCode,
+      computedByCode: computed.lines,
       converter,
       currency,
     });
@@ -287,7 +287,7 @@ export class NetWorthService {
           .reduce((sum, item) => sum + item.percent, 0),
       ),
       assetLines,
-      missingRates: converter.missing,
+      missingRates: [...new Set([...converter.missing, ...computed.missing])].sort(),
       excluded: [...excluded],
       accountsLeftOut: leftOut.length,
       attribution,

@@ -98,9 +98,7 @@ export class BalanceService {
   private async getWorkspaceCurrency(workspaceId: string): Promise<string> {
     const workspace = await this.workspaceRepository.findOne({
       where: { id: workspaceId },
-      select: {
-        currency: true,
-      },
+      select: { currency: true },
     });
     return this.normalizeCurrency(workspace?.currency);
   }
@@ -206,11 +204,8 @@ export class BalanceService {
     return earnings;
   }
 
-  private async getAutoComputedCashBalance(
-    workspaceId: string,
-    date: string,
-  ): Promise<CurrencyAmounts> {
-    const series = await this.getCashSeries(workspaceId, [date]);
+  private async getAutoComputedCashBalance(workspaceId: string, date: string, noRate: Set<string>) {
+    const series = await this.getCashSeries(workspaceId, [date], {}, noRate);
     return series.get(date) ?? new Map();
   }
 
@@ -229,11 +224,13 @@ export class BalanceService {
    * loans) are liabilities, not negative cash. Statements in the trash, and
    * their rows, are left out. Net worth asks with `NET_WORTH_SCOPE`, which
    * leaves out the accounts set not to count in it; the sheet keeps them all.
+   * Currencies of account rows left out for want of a rate go into `missing`.
    */
   async getCashSeries(
     workspaceId: string,
     dates: string[],
     scope: WalletScope = {},
+    missing?: Set<string>,
   ): Promise<Map<string, CurrencyAmounts>> {
     const wallets = await cashWallets(
       this.walletRepository,
@@ -243,7 +240,7 @@ export class BalanceService {
     );
 
     const [walletSeries, statementSeries] = await Promise.all([
-      walletCashSeries(this.cashSources, workspaceId, wallets, dates),
+      walletCashSeries(this.cashSources, workspaceId, wallets, dates, missing),
       statementCashSeries(this.statementRepository, workspaceId, dates),
     ]);
     return sumSeries(dates, walletSeries, statementSeries);
@@ -263,10 +260,12 @@ export class BalanceService {
     dates: string[],
     types = DEBT_WALLET_TYPES,
     scope: WalletScope = {},
+    missing?: Set<string>,
   ) {
     const where = { type: In([...types]) };
     const debts = await seriesWallets(this.walletRepository, workspaceId, where, scope);
-    return negateSeries(await walletCashSeries(this.cashSources, workspaceId, debts, dates));
+    const owed = await walletCashSeries(this.cashSources, workspaceId, debts, dates, missing);
+    return negateSeries(owed);
   }
 
   /**
@@ -507,7 +506,8 @@ export class BalanceService {
     await this.ensureSeeded(workspaceId);
 
     const snapshotDate = this.resolveDate(date);
-
+    // Account rows left out of cash or debts for want of a rate on their day.
+    const leftOutRates = new Set<string>();
     const [accounts, snapshotsMap, cash, debts, retainedEarnings, currency, profile] =
       await Promise.all([
         this.balanceAccountRepository.find({
@@ -518,8 +518,8 @@ export class BalanceService {
           },
         }),
         this.getLatestSnapshotMap(workspaceId, snapshotDate),
-        this.getAutoComputedCashBalance(workspaceId, snapshotDate),
-        this.getDebtSeries(workspaceId, [snapshotDate]).then(
+        this.getAutoComputedCashBalance(workspaceId, snapshotDate, leftOutRates),
+        this.getDebtSeries(workspaceId, [snapshotDate], undefined, {}, leftOutRates).then(
           series => series.get(snapshotDate) ?? new Map<string, number>(),
         ),
         this.getRetainedEarnings(workspaceId, snapshotDate),
@@ -642,7 +642,7 @@ export class BalanceService {
       },
       difference,
       isBalanced: Math.abs(difference) < 0.01,
-      missingRates: converter.missing,
+      missingRates: [...new Set([...converter.missing, ...leftOutRates])].sort(),
       // A household still filed under the accounting chart can be moved onto
       // the one written in its own words; the page offers it, nothing forces it.
       personalLayoutAvailable:

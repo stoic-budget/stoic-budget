@@ -142,9 +142,15 @@ function createService(options: {
         ]),
       );
     }),
+    // `debts` are a loan's; the cards owe nothing unless a test says so.
     getDebtSeries: vi.fn(
-      async (_workspaceId: string, dates: string[]) =>
-        new Map(dates.map(date => [date, new Map(Object.entries(options.debts ?? {}))])),
+      async (_workspaceId: string, dates: string[], types: readonly string[]) =>
+        new Map(
+          dates.map(date => [
+            date,
+            new Map(types.includes('loan') ? Object.entries(options.debts ?? {}) : []),
+          ]),
+        ),
     ),
     walletsLeftOutOfNetWorth: vi.fn(async () => options.leftOut ?? []),
   } as any;
@@ -758,9 +764,10 @@ describe('NetWorthService', () => {
         call[3],
       ]);
       expect(cashScopes).toEqual([NET_WORTH_SCOPE]);
+      // Cards and loans each read once, the debts line being both added up.
       expect(debtCalls).toEqual([
-        [DEBT_WALLET_TYPES, NET_WORTH_SCOPE],
         [['credit_card'], NET_WORTH_SCOPE],
+        [DEBT_WALLET_TYPES.filter(type => type !== 'credit_card'), NET_WORTH_SCOPE],
       ]);
     });
 

@@ -75,6 +75,7 @@ describe('net worth values a foreign row at its own day (real Postgres)', () => 
   let dataSource: DataSource;
   let workspaceId: string;
   let netWorth: NetWorthService;
+  let balance: BalanceService;
 
   beforeAll(async () => {
     const admin = new Client({ connectionString: scratchUrl('postgres') });
@@ -96,9 +97,10 @@ describe('net worth values a foreign row at its own day (real Postgres)', () => 
 
     const usdPerEur = (date: string) => (date < TODAY ? USD_PER_EUR_THEN : USD_PER_EUR_TODAY);
     const rates = {
-      getRateOrNull: vi.fn(async (from: string, to: string, date: string) =>
-        from === 'USD' && to === 'EUR' ? 1 / usdPerEur(date) : null,
-      ),
+      getRateOrNull: vi.fn(async (from: string, to: string, date: string) => {
+        if (from === 'USD' && to === 'EUR') return 1 / usdPerEur(date);
+        return from === 'EUR' && to === 'USD' ? usdPerEur(date) : null;
+      }),
       getRateCurve: vi.fn(async (from: string, to: string, fromDate: string) =>
         from === 'EUR' && to === 'USD'
           ? [
@@ -124,6 +126,7 @@ describe('net worth values a foreign row at its own day (real Postgres)', () => 
       ],
     }).compile();
     netWorth = moduleRef.get(NetWorthService);
+    balance = moduleRef.get(BalanceService);
 
     workspaceId = (
       await dataSource.getRepository(Workspace).save({ name: 'Dollars WS', currency: 'USD' })
@@ -167,6 +170,22 @@ describe('net worth values a foreign row at its own day (real Postgres)', () => 
         isVerified: true,
       }),
     );
+    // No pound rate on any day: left out of every figure, and listed.
+    await txRepo.save(
+      txRepo.create({
+        workspaceId,
+        walletId,
+        transactionDate: new Date(SPENT_ON),
+        counterpartyName: 'ACME Store',
+        paymentPurpose: 'Wireless Buds',
+        currency: 'GBP',
+        transactionType: TransactionType.EXPENSE,
+        amount: 40,
+        debit: 40,
+        credit: null,
+        isVerified: true,
+      }),
+    );
     // Every migration runs first: more than the default hook timeout.
   }, 180_000);
 
@@ -183,6 +202,14 @@ describe('net worth values a foreign row at its own day (real Postgres)', () => 
 
     expect(result.currency).toBe('USD');
     expect(result.current).toBeCloseTo(BALANCE_EUR * USD_PER_EUR_TODAY, 2);
-    expect(result.missingRates).toEqual([]);
+    expect(result.missingRates).toEqual(['GBP']);
+  });
+
+  it('the balance sheet reads the same cash and lists the pound', async () => {
+    const sheet = await balance.getBalanceSheet(workspaceId);
+
+    expect(sheet.currency).toBe('USD');
+    expect(sheet.assets.total).toBeCloseTo(BALANCE_EUR * USD_PER_EUR_TODAY, 2);
+    expect(sheet.missingRates).toEqual(['GBP']);
   });
 });

@@ -373,6 +373,25 @@ describe('BalanceService', () => {
       expect(result.assets.total).toBe(1000);
       expect(result.missingRates).toEqual(['CHF']);
     });
+
+    it('lists the currencies of account rows left out of cash or debts for want of their day rate', async () => {
+      vi.spyOn(service as any, 'getLatestSnapshotMap').mockResolvedValue(new Map());
+      vi.spyOn(service, 'getCashSeries').mockImplementation(async (_ws, dates, _scope, missing) => {
+        missing?.add('JPY');
+        return new Map(dates.map(date => [date, new Map([['KZT', 1000]])]));
+      });
+      vi.spyOn(service, 'getDebtSeries').mockImplementation(
+        async (_ws, dates, _types, _scope, missing) => {
+          missing?.add('GBP');
+          return new Map(dates.map(date => [date, new Map()]));
+        },
+      );
+
+      const result = await service.getBalanceSheet('ws-1', '2026-02-15');
+
+      expect(result.assets.total).toBe(1000);
+      expect(result.missingRates).toEqual(['GBP', 'JPY']);
+    });
   });
 
   it('counts only confirmed transactions in retained earnings', async () => {
@@ -522,10 +541,13 @@ describe('BalanceService', () => {
         .mockReturnValue(queryBuilderReturning([]));
       statementRepository.createQueryBuilder.mockReturnValue(queryBuilderReturning([]));
 
-      const series = await service.getCashSeries('ws-1', ['2026-01-31']);
+      const missing = new Set<string>();
+      const series = await service.getCashSeries('ws-1', ['2026-01-31'], {}, missing);
 
       expect(series.get('2026-01-31')?.get('EUR')).toBeCloseTo(opened - spentUsd / usdPerEur, 6);
       expect([...(series.get('2026-01-31')?.keys() ?? [])]).toEqual(['EUR']);
+      // Left out, but said so: the page lists the currency it had no rate for.
+      expect([...missing]).toEqual(['JPY']);
       expect(exchangeRatesService.getRateOrNull).toHaveBeenCalledWith('USD', 'EUR', '2026-01-10', 'ws-1');
     });
 
@@ -558,6 +580,70 @@ describe('BalanceService', () => {
       for (const amounts of series.values()) {
         expect([...amounts.keys()]).toEqual(['EUR']);
         expect(amounts.get('EUR')).toBeCloseTo(1000, 6);
+      }
+    });
+
+    it('moves a later foreign leg back by what its row added, rows and legs not one-to-one', async () => {
+      walletRepository.find.mockResolvedValue([
+        { id: 'w-usd', initialBalance: '1000', currency: 'USD' },
+        { id: 'w-eur', initialBalance: '0', currency: 'EUR' },
+      ]);
+      exchangeRatesService.getRateOrNull.mockImplementation(
+        async (from: string, to: string, date: string) =>
+          from === 'USD' && to === 'EUR' && date === '2026-01-10' ? 1 / 1.2 : null,
+      );
+      // A card payment of 10 USD with no pair, then 120 USD sent on the 8th
+      // that lands in the euro account, still in dollars, on the 10th (100 EUR that day).
+      transactionRepository.createQueryBuilder
+        .mockReturnValueOnce(
+          queryBuilderReturning([
+            { walletId: 'w-usd', date: '2026-01-05', currency: 'USD', credit: '0', debit: '10' },
+            { walletId: 'w-usd', date: '2026-01-08', currency: 'USD', credit: '0', debit: '120' },
+            { walletId: 'w-eur', date: '2026-01-10', currency: 'USD', credit: '120', debit: '0' },
+          ]),
+        )
+        .mockReturnValueOnce(
+          queryBuilderReturning([
+            { pairId: 'p-1', walletId: 'w-usd', date: '2026-01-08', currency: 'USD', credit: '0', debit: '120' },
+            { pairId: 'p-1', walletId: 'w-eur', date: '2026-01-10', currency: 'USD', credit: '120', debit: '0' },
+          ]),
+        );
+      statementRepository.createQueryBuilder.mockReturnValue(queryBuilderReturning([]));
+
+      const series = await service.getCashSeries('ws-1', ['2026-01-07', '2026-01-09', '2026-01-11']);
+
+      const at = (date: string) => Object.fromEntries(series.get(date) ?? new Map());
+      expect(at('2026-01-07')).toEqual({ USD: 990, EUR: 0 });
+      // From the day the money left it is in the euro account, at the rate of the day it landed.
+      for (const date of ['2026-01-09', '2026-01-11']) {
+        expect(at(date).USD).toBeCloseTo(870, 6);
+        expect(at(date).EUR).toBeCloseTo(100, 6);
+      }
+    });
+
+    it("converts a row at its own local day's rate east of UTC", async () => {
+      const zone = process.env.TZ;
+      process.env.TZ = 'Asia/Almaty';
+      try {
+        walletRepository.find.mockResolvedValue([
+          { id: 'w-eur', initialBalance: '0', currency: 'EUR' },
+        ]);
+        exchangeRatesService.getRateOrNull.mockResolvedValue(0.9);
+        transactionRepository.createQueryBuilder
+          .mockReturnValueOnce(
+            queryBuilderReturning([
+              // A raw `date` column: local midnight, the day before in UTC.
+              { walletId: 'w-eur', date: new Date(2026, 0, 10), currency: 'USD', credit: '0', debit: '10' },
+            ]),
+          )
+          .mockReturnValue(queryBuilderReturning([]));
+        statementRepository.createQueryBuilder.mockReturnValue(queryBuilderReturning([]));
+
+        await service.getCashSeries('ws-1', ['2026-01-31']);
+
+        expect(exchangeRatesService.getRateOrNull).toHaveBeenCalledWith('USD', 'EUR', '2026-01-10', 'ws-1');
+      } finally {
+        process.env.TZ = zone;
       }
     });
 
