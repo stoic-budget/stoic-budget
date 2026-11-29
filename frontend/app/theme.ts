@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { APP_NAME } from '@/app/lib/brand';
 import { tokens } from '@/lib/theme-tokens';
 import { selectMenuComponents } from './components/ui/select-menu-theme';
+import { appTypography, springTransitions } from './theme-type-motion';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -67,21 +68,12 @@ const CheckboxIndeterminateIcon = createSvgIcon(
 
 const getSharedOptions = (
   mode: ThemeMode,
-): Pick<ThemeOptions, 'shape' | 'typography' | 'components'> => {
+): Pick<ThemeOptions, 'shape' | 'typography' | 'components' | 'transitions'> => {
   const c = mode === 'dark' ? tokens.dark.color : tokens.color;
   return {
     shape: { borderRadius: 12 },
-    typography: {
-      fontFamily:
-        'var(--font-geist), "Geist", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif',
-      h1: { fontWeight: 700, fontSize: '2.5rem', letterSpacing: '-0.025em' },
-      h2: { fontWeight: 700, fontSize: '2rem', letterSpacing: '-0.02em' },
-      h3: { fontWeight: 680, fontSize: '1.75rem', letterSpacing: '-0.015em' },
-      h4: { fontWeight: 660, fontSize: '1.5rem', letterSpacing: '-0.01em' },
-      h5: { fontWeight: 640, fontSize: '1.25rem' },
-      h6: { fontWeight: 620, fontSize: '1rem' },
-      button: { textTransform: 'none', fontWeight: 600 },
-    },
+    transitions: springTransitions,
+    typography: appTypography,
     components: {
       MuiButton: {
         styleOverrides: {
@@ -94,8 +86,8 @@ const getSharedOptions = (
             fontWeight: 600,
             letterSpacing: '-0.005em',
             whiteSpace: 'nowrap',
-            transition: 'background-color .15s, border-color .15s, color .15s, transform .06s',
-            '&:active': { transform: 'translateY(1px)' },
+            // The press itself (scale on pointer-down, spring back) lives in styles/themes/_fluid.scss.
+            transition: 'background-color .15s, border-color .15s, color .15s',
             // v9 dropped the compound classes (containedPrimary, outlinedPrimary);
             // the same overrides go here as variants.
             variants: [

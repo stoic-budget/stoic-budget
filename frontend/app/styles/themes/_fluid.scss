@@ -1,0 +1,261 @@
+// app/styles/themes/_fluid.scss
+// The fluid layer (Apple's "Designing Fluid Interfaces", translated for the web):
+// motion that starts on press and settles on a spring, floating surfaces made of a
+// translucent material, depth that grows with a surface's size, and type whose
+// tracking and leading change with its size. Colours come from the theme tokens;
+// this file only mixes them.
+// stylelint-disable declaration-no-important -- MUI's emotion classes outrank these selectors.
+@use '../abstracts' as *;
+
+// ── Tokens ────────────────────────────────────────────────────
+:root {
+  // A critically damped spring (damping 1.0), sampled into linear(). The same curve
+  // serves response 0.3 s (--dur-spring-fast) and 0.4 s (--dur-spring): it settles
+  // in ~400 / ~540 ms. No overshoot: nothing here was flicked.
+  --ease-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-spring-fast: 400ms;
+  --dur-spring: 540ms;
+  // What the press does. Reduced motion sets these to "nothing moves".
+  --press-scale: 0.97;
+  --press-scale-row: 0.985;
+  --materialize-scale: 0.96;
+  --materialize-blur: 6px;
+
+  // Materials: the card tone, let through. Heavier for chrome, lighter for menus.
+  --material-regular: color-mix(in srgb, var(--card) 78%, transparent);
+  --material-thick: color-mix(in srgb, var(--card) 88%, transparent);
+  // Bars that sit on the page itself take the page's tone, not the card's.
+  --material-chrome: color-mix(in srgb, var(--background) 80%, transparent);
+  --material-filter: blur(24px) saturate(160%);
+  // The bright edge where light catches a material, in place of a grey hairline.
+  --material-edge: color-mix(in srgb, var(--foreground) 9%, transparent);
+
+  // Depth: a small chip barely lifts, a sheet floats. Warm ink, never blue-black.
+  --shadow-ink: #{$seneca-color-figure};
+  --shadow-rest: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 4%, transparent);
+  --shadow-float:
+    0 12px 32px -10px color-mix(in srgb, var(--shadow-ink) 22%, transparent),
+    0 2px 6px color-mix(in srgb, var(--shadow-ink) 6%, transparent);
+  --shadow-sheet:
+    0 32px 80px -24px color-mix(in srgb, var(--shadow-ink) 34%, transparent),
+    0 8px 20px -6px color-mix(in srgb, var(--shadow-ink) 10%, transparent);
+}
+
+.dark {
+  // On graphite a warm shadow disappears; depth needs real dark.
+  --shadow-ink: #{$seneca-color-bg-dk};
+  --material-edge: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-spring: linear(
+      0, 0.0494, 0.1577, 0.2857, 0.412, 0.5263, 0.6246, 0.7064, 0.7727, 0.8255, 0.867,
+      0.8993, 0.9241, 0.9431, 0.9575, 0.9683, 0.9765, 0.9826, 0.9872, 0.9905, 0.9931,
+      0.9949, 0.9963, 0.9973, 1
+    );
+  }
+}
+
+// ── Response: feedback on pointer-down, a spring back on release ──
+// The press is instant (80 ms); letting go hands the element to the spring, which
+// starts from wherever the press left it, so a quick tap never jumps.
+.MuiButton-root,
+.MuiIconButton-root,
+.MuiFab-root,
+.MuiToggleButton-root,
+.MuiChip-clickable,
+.seneca-bottom-bar__tab,
+.seneca-sidebar__brand-action {
+  transition-property: background-color, border-color, color, box-shadow, transform !important;
+  transition-duration: 150ms, 150ms, 150ms, 150ms, var(--dur-spring-fast) !important;
+  transition-timing-function: ease, ease, ease, ease, var(--ease-spring) !important;
+
+  &:active:not(:disabled, .Mui-disabled) {
+    transform: scale(var(--press-scale)) !important;
+    transition-duration: 80ms !important;
+    transition-timing-function: ease-out !important;
+  }
+}
+
+// Rows highlight rather than shrink: a full-width row scaling reads as a wobble.
+.seneca-sidebar__nav-item,
+.seneca-sidebar__support-link,
+.seneca-sidebar__group-toggle,
+.MuiMenuItem-root,
+.MuiListItemButton-root {
+  transition-property: background-color, color, transform;
+  transition-duration: 100ms, 100ms, var(--dur-spring-fast);
+  transition-timing-function: ease, ease, var(--ease-spring);
+
+  &:active {
+    transform: scale(var(--press-scale-row));
+    transition-duration: 0ms, 0ms, 80ms;
+    background-color: var(--surface-soft);
+  }
+}
+
+// ── Materials: floating chrome over content ───────────────────
+// Menus, popovers and select lists float over the page as one translucent layer,
+// grown from their trigger (MUI's Grow already anchors transform-origin there).
+.MuiMenu-paper,
+.MuiPopover-paper,
+.MuiAutocomplete-paper {
+  background-color: var(--material-regular) !important;
+  -webkit-backdrop-filter: var(--material-filter);
+  backdrop-filter: var(--material-filter);
+  border-color: var(--material-edge) !important;
+  box-shadow: var(--shadow-float) !important;
+}
+
+// The phone's tab bar: content scrolls on under it instead of stopping at a strip.
+.seneca-bottom-bar {
+  @media (max-width: 1023px) {
+    background: var(--material-thick) !important;
+    -webkit-backdrop-filter: var(--material-filter);
+    backdrop-filter: var(--material-filter);
+    border-top-color: var(--material-edge) !important;
+  }
+}
+
+// The dashboard's title and month strip stay on top while the cards scroll under
+// them. At rest the bar is just the page; the material and its soft edge come in
+// only once content actually passes beneath (a scroll edge effect, not a divider).
+.seneca-dashboard-header {
+  position: sticky;
+  top: var(--seneca-banners-height, 0px);
+  z-index: 30;
+  padding-bottom: 8px;
+  background-color: var(--material-chrome);
+  -webkit-backdrop-filter: var(--material-filter);
+  backdrop-filter: var(--material-filter);
+
+  // The edge: the material fading into the content, where a hairline used to be.
+  &::after {
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 12px;
+    content: '';
+    pointer-events: none;
+    background: linear-gradient(var(--material-chrome), transparent);
+  }
+
+  @supports (animation-timeline: scroll()) {
+    animation: fluid-scroll-edge linear both;
+    animation-timeline: scroll(root block);
+    animation-range: 0 48px;
+
+    &::after {
+      animation: fluid-scroll-edge-fade linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0 48px;
+    }
+  }
+}
+
+@keyframes fluid-scroll-edge {
+  from {
+    background-color: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@keyframes fluid-scroll-edge-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+// ── Sheets and dialogs: materialize, then leave the way they came ──
+// MUI fades the dialog's container with an inline opacity (0 while entering from
+// nothing and while exiting). The paper follows that same state: blurred and a
+// little smaller at 0, crisp at full size otherwise. Being a transition, it can be
+// reversed mid-way, and the exit retraces the entrance.
+.MuiDialog-paper {
+  box-shadow: var(--shadow-sheet) !important;
+  transition:
+    transform var(--dur-spring) var(--ease-spring),
+    filter var(--dur-spring-fast) var(--ease-spring) !important;
+
+  @media (max-width: 599px) {
+    transform-origin: 50% 100%;
+  }
+}
+
+.MuiDialog-container[style*='opacity: 0'] > .MuiDialog-paper {
+  transform: scale(var(--materialize-scale));
+  filter: blur(var(--materialize-blur));
+}
+
+// Dim to focus: the page behind a modal task steps back a little further.
+.MuiDialog-root .MuiBackdrop-root {
+  transition-timing-function: var(--ease-spring) !important;
+}
+
+// ── Depth: cards rest on the page, they do not float ──────────
+.seneca-dashboard__card,
+.MuiCard-root {
+  box-shadow: var(--shadow-rest) !important;
+}
+
+// ── Typography: tracking and leading follow size ──────────────
+// Large type tightens and closes up; small type opens a touch. One letter-spacing
+// for every size is wrong somewhere.
+.seneca-figure__value {
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+
+.seneca-page-title__heading {
+  letter-spacing: -0.012em;
+}
+
+.MuiTooltip-tooltip {
+  letter-spacing: 0.01em;
+}
+
+body {
+  font-optical-sizing: auto;
+}
+
+// ── Accessibility: the same feedback, without the motion or the glass ──
+@mixin still-motion {
+  --press-scale: 1;
+  --press-scale-row: 1;
+  --materialize-scale: 1;
+  --materialize-blur: 0px;
+}
+
+html[data-reduce-motion='true'] {
+  @include still-motion;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    @include still-motion;
+  }
+}
+
+@mixin solid-material {
+  --material-regular: var(--card);
+  --material-thick: var(--card);
+  --material-chrome: var(--background);
+  --material-filter: none;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  .dark {
+    @include solid-material;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root,
+  .dark {
+    @include solid-material;
+    --material-edge: var(--border);
+  }
+}
