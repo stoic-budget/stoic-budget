@@ -1,5 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import type { Payable } from '../../entities/payable.entity';
 
 /**
  * A payment recorded on a bill: more than zero, with a fee below it (some
@@ -25,5 +27,28 @@ export function assertSomethingOwed(outstanding: number): void {
     throw new BadRequestException(
       appError('PAYABLE_PAYMENT_EXCEEDS_OUTSTANDING', { outstanding: '0.00' }),
     );
+  }
+}
+
+/** A row may pay several bills, but not more than its own amount, in the bill's currency. */
+export async function assertRowHasRoomFor(
+  manager: EntityManager,
+  payable: Payable,
+  transactionId: string,
+  amount: number,
+): Promise<void> {
+  const [row]: Array<{ currency: string; total: string; used: string }> = await manager.query(
+    `SELECT t.currency,
+            GREATEST(ABS(COALESCE(t.amount, 0)), COALESCE(t.debit, 0), COALESCE(t.credit, 0)) AS total,
+            COALESCE((SELECT SUM(pp.amount - pp.fee_amount) FROM payable_payments pp
+                      WHERE pp.transaction_id = t.id), 0) AS used
+       FROM transactions t WHERE t.id = $1 AND t.workspace_id = $2`,
+    [transactionId, payable.workspaceId],
+  );
+  if (!row || row.currency.toUpperCase() !== payable.currency.toUpperCase()) {
+    throw new BadRequestException(appError('PAYABLE_BOOK_NEEDS_SOURCE'));
+  }
+  if (Math.round((Number(row.total) - Number(row.used)) * 100) < Math.round(amount * 100)) {
+    throw new BadRequestException(appError('PAYABLE_PAYMENT_SHORT'));
   }
 }

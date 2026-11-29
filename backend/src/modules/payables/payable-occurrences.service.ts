@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
@@ -13,6 +14,8 @@ import { Payable, PayableStatus } from '../../entities/payable.entity';
 import { PayableMatchRejection } from '../../entities/payable-match-rejection.entity';
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { releaseInvoiceTax } from './invoice-payment-tax';
 import { PayableRecurrenceService } from './payable-recurrence.service';
 import { lockSeries } from './series-lock';
 
@@ -28,6 +31,8 @@ export class PayableOccurrencesService {
     @InjectRepository(Transaction)
     private readonly transactionRepository: Repository<Transaction>,
     private readonly recurrence: PayableRecurrenceService,
+    @Optional()
+    private readonly taxAssignment?: TaxAssignmentService,
   ) {}
 
   /**
@@ -131,7 +136,7 @@ export class PayableOccurrencesService {
       where: { payableId: id, workspaceId, transactionId, ownTransaction: true },
     });
     if (own) throw new ConflictException(appError('PAYABLE_REJECT_OWN_PAYMENT'));
-    await this.payableRepository.manager.transaction(async manager => {
+    const released = await this.payableRepository.manager.transaction(async manager => {
       await manager
         .createQueryBuilder()
         .insert()
@@ -149,7 +154,10 @@ export class PayableOccurrencesService {
           WHERE "id" = $1 AND "workspace_id" = $2 AND "linked_transaction_id" = $3`,
         [id, workspaceId, transactionId],
       );
+      return releaseInvoiceTax(manager, workspaceId, transactionId);
     });
+    // The row is no invoice's payment any more: its VAT is the engine's again.
+    if (released) await this.taxAssignment?.reassess(workspaceId, { ids: [transactionId] });
     return this.load(id, workspaceId);
   }
 

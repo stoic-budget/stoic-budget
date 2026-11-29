@@ -6,6 +6,9 @@ export enum TaxSource {
   RULE = 'rule',
   /** Fell through to the workspace default for that date. */
   DEFAULT = 'default',
-  /** Read off the source document by the parser. */
+  /**
+   * Read off the source document: by the parser, or from the invoice a payment
+   * settles. The engine (`reassess`, an edit of the row) leaves these figures alone.
+   */
   PARSED = 'parsed',
 }

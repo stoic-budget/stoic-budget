@@ -9,7 +9,7 @@ import type {
   TransactionRollbackEvent,
   UpdateEvent,
 } from 'typeorm';
-import { Transaction } from '../../entities/transaction.entity';
+import { TaxSource, Transaction } from '../../entities/transaction.entity';
 import { toDateOnly } from './jurisdictions.service';
 import { applyAssignment, assignmentInputOf, TaxAssignmentService } from './tax-assignment.service';
 
@@ -162,6 +162,10 @@ export class TransactionTaxSubscriber implements EntitySubscriberInterface<Trans
     const entity = event.entity as Transaction | undefined;
     const before = event.databaseEntity;
     if (!(entity?.workspaceId && before) || before.taxLocked || entity.taxLocked) {
+      return;
+    }
+    // The invoice's VAT stays whatever the row is moved to; a rate picked by hand still replaces it.
+    if (before.taxSource === TaxSource.PARSED) {
       return;
     }
     if (!TAX_INPUTS.some(field => changed(entity, before, field))) {

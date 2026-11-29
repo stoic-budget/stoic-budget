@@ -72,6 +72,8 @@ describe('TaxAssignmentService', () => {
     });
     workspaceRepo.findOne.mockImplementation(async () => workspace);
     transactionRepo = createRepoMock();
+    // As TypeORM answers an update: how many rows it matched.
+    transactionRepo.update.mockResolvedValue({ affected: 1 });
     service = new TaxAssignmentService(
       ruleRepo,
       workspaceRepo as never,
@@ -725,6 +727,19 @@ describe('TaxAssignmentService', () => {
         expect.objectContaining({ id: 'tx-new', workspaceId: 'ws-1', taxLocked: false, categoryId: 'cat-1' }),
         expect.objectContaining({ taxRateId: 'rate-standard', taxAmount: 12, taxNetAmount: 100 }),
       );
+    });
+
+    it('never writes over figures read off a document, and does not count the row', async () => {
+      ratesService.findDefaultForDate.mockResolvedValue(STANDARD_RATE);
+      transactionRepo.find.mockResolvedValueOnce([
+        stored({ taxRateId: 'rate-invoice', taxSource: TaxSource.PARSED, taxAmount: 7 as never }),
+      ]);
+      // The database matches no row: the invoice's figures are not the engine's to replace.
+      transactionRepo.update.mockResolvedValueOnce({ affected: 0 });
+
+      expect(await service.reassess('ws-1')).toBe(0);
+      const [where] = transactionRepo.update.mock.calls[0];
+      expect(String(where.taxSource.type)).toBe('or');
     });
 
     it('only ever reads unlocked rows of the workspace', async () => {
