@@ -178,18 +178,24 @@ export async function buildSavings(input: {
     .getRawMany<{ date: string; currency: string; credit: string }>();
 
   let income = 0;
+  // Income left out for want of a rate would make the rate a share of part
+  // of what came in: both figures still show, the rate does not.
+  let incomplete = false;
   for (const row of rows) {
-    income += converter.convert(
-      toNumber(row.credit),
+    const credit = toNumber(row.credit);
+    const converted = converter.convert(
+      credit,
       normalizeCurrencyCode(row.currency || converter.target),
       isoDate(new Date(row.date)),
     );
+    incomplete ||= converted === 0 && credit !== 0;
+    income += converted;
   }
 
   const rounded = round2(income);
   return {
     income: rounded,
     kept,
-    rate: rounded > 0 ? round2((kept / rounded) * 100) : null,
+    rate: rounded > 0 && !incomplete ? round2((kept / rounded) * 100) : null,
   };
 }

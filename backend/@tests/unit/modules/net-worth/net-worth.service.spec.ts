@@ -678,7 +678,8 @@ describe('NetWorthService', () => {
       expect(result.change).toBe(0);
       expect(result.changePercent).toBe(0);
       expect(result.attribution.byKind).toEqual([]);
-      expect(result.missingRates).toEqual([]);
+      // Still named: the days before the first quote had no rate of their own.
+      expect(result.missingRates).toEqual(['EUR']);
     });
 
     it('reports no change for foreign cash that sat still before its first rate', async () => {
@@ -695,6 +696,24 @@ describe('NetWorthService', () => {
       expect(result.change).toBe(0);
       expect(result.attribution.byKind).toEqual([]);
       expect(result.savings.kept).toBe(0);
+      expect(result.missingRates).toEqual(['EUR']);
+    });
+
+    it('values a day before the first quote at the first quote, not a later one', async () => {
+      const { service } = createService({
+        cash: { EUR: 10 },
+        rates: {
+          EUR: [
+            { date: daysAgo(3), rate: 500 },
+            { date: daysAgo(1), rate: 600 },
+          ],
+        },
+      });
+
+      const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
+
+      expect(result.series.find(point => point.date === daysAgo(10))?.value).toBe(5000);
+      expect(result.current).toBe(6000);
     });
 
     it('still leaves income before the first rate unconverted and names its currency', async () => {
@@ -708,6 +727,24 @@ describe('NetWorthService', () => {
 
       expect(result.savings.income).toBe(0);
       expect(result.missingRates).toEqual(['EUR']);
+    });
+
+    it('gives no savings rate when income it could not convert came in', async () => {
+      const { service } = createService({
+        // 1000 KZT and 100 EUR came in; the EUR arrived before its first rate.
+        cash: { KZT: date => (date >= daysAgo(20) ? 1600 : 1000), EUR: 100 },
+        income: {
+          [daysAgo(20)]: { amount: 1000 },
+          [daysAgo(10)]: { amount: 100, currency: 'EUR' },
+        },
+        rates: { EUR: [{ date: daysAgo(3), rate: 500 }] },
+      });
+
+      const result = await service.getNetWorth(WORKSPACE_ID, { range: '90d' });
+
+      expect(result.savings.income).toBe(1000);
+      expect(result.savings.kept).toBe(600);
+      expect(result.savings.rate).toBeNull();
     });
 
     it('calls money paid into an investment account a contribution, not a gain', async () => {
