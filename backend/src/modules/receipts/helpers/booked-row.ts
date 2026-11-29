@@ -2,25 +2,28 @@ import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { QueryDeepPartialEntity, Repository } from 'typeorm';
 import { type Transaction, TransactionType } from '../../../entities/transaction.entity';
 import type { TransactionsPostedEvent } from '../../notifications/events/notification-events';
+import { bookedRowUpdate } from '../booked-row-update';
 
 /** A row's money changed through `update()`, which no subscriber sees (#609). */
 export const TRANSACTIONS_MONEY_CHANGED = 'transactions.money-changed';
 
 /**
- * Writes a receipt's edits onto the row it booked and says so: `update()`
- * reaches no subscriber, so what follows a row's money (a goal contribution)
- * is told here.
+ * Writes a receipt's edits onto the row it booked (a split: what its parts
+ * share, `bookedRowUpdate`) and says so: `update()` reaches no subscriber, so
+ * what follows a row's money (a goal contribution) is told here.
  */
 export async function updateBookedRow(
   transactions: Repository<Transaction>,
   events: EventEmitter2,
-  where: { id: string; workspaceId: string },
+  target: Pick<Transaction, 'id' | 'splitGroupId'>,
+  workspaceId: string,
   values: QueryDeepPartialEntity<Transaction>,
 ): Promise<void> {
-  await transactions.update(where, values);
+  const { where, set } = bookedRowUpdate(target, workspaceId, values);
+  await transactions.update(where, set);
   events.emit(TRANSACTIONS_MONEY_CHANGED, {
-    workspaceId: where.workspaceId,
-    transactionIds: [where.id],
+    workspaceId,
+    transactionIds: [target.id],
   } satisfies TransactionsPostedEvent);
 }
 
