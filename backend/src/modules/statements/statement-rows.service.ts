@@ -7,7 +7,7 @@ import { Statement, StatementStatus } from '../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { recheckedChecks } from '../parsing/helpers/statement-recheck.helper';
-import { validateParsedStatement } from '../parsing/helpers/statement-validation.helper';
+import { lostOf, validateParsedStatement } from '../parsing/helpers/statement-validation.helper';
 import type { ParseCheck } from '../parsing/interfaces/parsed-statement.interface';
 import { ensureCanModifyStatement } from './statement-access';
 import { StatementsService } from './statements.service';
@@ -113,9 +113,18 @@ export class StatementRowsService {
     // The rows the parse could not read are still missing: a statement held for
     // them stays held until enough are added back by hand.
     // Counted as the parse counted them: every saved row, a flagged duplicate too.
-    const dropped = details.droppedSamples?.length ?? 0;
+    const samples = details.droppedSamples ?? [];
+    const dropped = samples.length;
+    // Without balances a lost row holds the statement (#636) until a row is
+    // added back by hand for it: the rows beyond those the parse kept.
+    const added = Math.max(0, all.length - (details.transactionsFound ?? all.length));
     const dropInfo = dropped
-      ? { rawCount: all.length + dropped, droppedCount: dropped, keptCount: all.length }
+      ? {
+          rawCount: all.length + dropped,
+          droppedCount: dropped,
+          lostCount: Math.max(0, lostOf(samples) - added),
+          keptCount: all.length,
+        }
       : undefined;
     const validation = validateParsedStatement(balances, moved, {
       tolerance: TOLERANCE,
