@@ -76,26 +76,34 @@ export class UnbookedPaymentsService {
       [workspaceId],
     );
 
+    if (candidates.length === 0) return 0;
+    // The bills before their payments, as every payment writer locks them: a
+    // removal holding a bill would otherwise wait on its payment while this
+    // waits on the bill (#1132). A bill another writer holds is skipped, not
+    // waited for, or two writers each holding a bill would wait on each other;
+    // its payment is linked by the next run.
+    const locked: Array<{ id: string }> = await run.query(
+      `SELECT id FROM payables WHERE workspace_id = $1 AND id = ANY($2::uuid[])
+        ORDER BY id FOR UPDATE SKIP LOCKED`,
+      [workspaceId, [...new Set(candidates.map(candidate => candidate.payable_id))]],
+    );
+    const lockedBills = new Set(locked.map(row => row.id));
+
     const takenPayments = new Set<string>();
     const takenRows = new Set<string>();
     const picked: Candidate[] = [];
     for (const candidate of candidates) {
-      if (takenPayments.has(candidate.payment_id) || takenRows.has(candidate.transaction_id)) {
+      if (
+        !lockedBills.has(candidate.payable_id) ||
+        takenPayments.has(candidate.payment_id) ||
+        takenRows.has(candidate.transaction_id)
+      ) {
         continue;
       }
       takenPayments.add(candidate.payment_id);
       takenRows.add(candidate.transaction_id);
       picked.push(candidate);
     }
-    if (picked.length === 0) return 0;
-    // The bills before their payments, in id order, as every payment writer locks
-    // them: a removal holding a bill would otherwise wait on its payment while
-    // this waits on the bill (#1132).
-    await run.query(
-      `SELECT id FROM payables WHERE workspace_id = $1 AND id = ANY($2::uuid[])
-        ORDER BY id FOR UPDATE`,
-      [workspaceId, [...new Set(picked.map(candidate => candidate.payable_id))]],
-    );
     let linked = 0;
     for (const candidate of picked) {
       const [, updated]: [unknown, number] = await run.query(
@@ -103,7 +111,7 @@ export class UnbookedPaymentsService {
         'UPDATE payable_payments SET transaction_id = $2, own_transaction = false WHERE id = $1 AND transaction_id IS NULL',
         [candidate.payment_id, candidate.transaction_id],
       );
-      // Removed or linked while this waited for its bill: the bill keeps its link.
+      // Removed or linked since the candidates were read: the bill keeps its link.
       if (updated === 0) continue;
       // The bill points at its payment too, unless an earlier one already does.
       await run.query(

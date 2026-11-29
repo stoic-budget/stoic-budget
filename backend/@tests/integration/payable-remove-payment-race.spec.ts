@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Client as PgClient } from 'pg';
-import { DataSource, EntityManager, Repository } from 'typeorm';
+import { DataSource, EntityManager, IsNull, Not, Repository } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
 import {
@@ -68,6 +68,7 @@ describe('removing a bill payment while another is recorded (real Postgres)', ()
   let dataSource: DataSource;
   let payables: PayablesService;
   let occurrences: PayableOccurrencesService;
+  let unbooked: UnbookedPaymentsService;
   let workspaceId: string;
   let userId: string;
   let walletId: string;
@@ -108,6 +109,7 @@ describe('removing a bill payment while another is recorded (real Postgres)', ()
     }).compile();
     payables = moduleRef.get(PayablesService);
     occurrences = moduleRef.get(PayableOccurrencesService);
+    unbooked = moduleRef.get(UnbookedPaymentsService);
 
     workspaceId = (
       await dataSource.getRepository(Workspace).save({ name: 'Race WS', currency: 'EUR' })
@@ -172,8 +174,8 @@ describe('removing a bill payment while another is recorded (real Postgres)', ()
     );
   };
 
-  /** A bank row of 40 spent today, as an unbooked payment of 40 would be matched to. */
-  const bankRow = () => {
+  /** A bank row spent today, as an unbooked payment of the same amount is matched to. */
+  const bankRow = (amount = 40) => {
     const rows = dataSource.getRepository(Transaction);
     return rows.save(
       rows.create({
@@ -183,8 +185,8 @@ describe('removing a bill payment while another is recorded (real Postgres)', ()
         paymentPurpose: 'Wireless Buds',
         currency: 'EUR',
         transactionType: TransactionType.EXPENSE,
-        amount: 40,
-        debit: 40,
+        amount,
+        debit: amount,
         isVerified: true,
       }),
     );
@@ -192,9 +194,12 @@ describe('removing a bill payment while another is recorded (real Postgres)', ()
 
   /**
    * Holds the first raw query whose SQL contains `marker` (before it runs)
-   * until another session waits on a lock, and only then lets it go on.
+   * until `release` settles (by default: another session waits on a lock).
    */
-  function holdQuery(marker: string): Promise<void> {
+  function holdQuery(
+    marker: string,
+    release: () => Promise<unknown> = someoneWaitsOnALock,
+  ): Promise<void> {
     let reached!: () => void;
     const held = new Promise<void>(resolve => {
       reached = resolve;
@@ -208,7 +213,7 @@ describe('removing a bill payment while another is recorded (real Postgres)', ()
       if (!done && String(args[0]).includes(marker)) {
         done = true;
         reached();
-        await someoneWaitsOnALock();
+        await release().catch(() => undefined);
       }
       return originalQuery.apply(this, args);
     });
@@ -317,5 +322,70 @@ describe('removing a bill payment while another is recorded (real Postgres)', ()
     expect(
       await dataSource.getRepository(PayablePayment).count({ where: { payableId: payable.id } }),
     ).toBe(0);
+  });
+
+  it('links what it can while another payment holds a bill, and the rest on a later run', async () => {
+    const first = await bill();
+    const second = await bill('Example Utilities');
+    await payables.addPayment(first.id, workspaceId, userId, { amount: 40 });
+    await payables.addPayment(second.id, workspaceId, userId, { amount: 30 });
+    await bankRow(40);
+    await bankRow(30);
+    const payments = dataSource.getRepository(PayablePayment);
+
+    // A payment on the second bill holds that bill and is about to link both
+    // unbooked payments; meanwhile an import links in a transaction of its own.
+    let importRun!: Promise<number>;
+    let importStarted!: () => void;
+    const started = new Promise<void>(resolve => {
+      importStarted = resolve;
+    });
+    const paymentHeld = holdQuery('SELECT id FROM payables WHERE workspace_id = $1', async () => {
+      await started;
+      await Promise.race([importRun, someoneWaitsOnALock()]);
+    });
+    const payment = payables.addPayment(second.id, workspaceId, userId, { amount: 10 });
+    await paymentHeld;
+    importRun = unbooked.linkUnbooked(workspaceId);
+    importStarted();
+
+    const [linkedByImport, paid] = await Promise.all([importRun, payment]);
+    // The second bill was held: the import linked only the first one's payment.
+    expect(linkedByImport).toBe(1);
+    expect(Number(paid.paidAmount)).toBe(40);
+    // The payment's own run picked up the one the import skipped.
+    const unlinked = await payments.count({
+      where: { workspaceId, transactionId: IsNull(), amount: Not(10) },
+    });
+    expect(unlinked).toBe(0);
+    expect(await unbooked.linkUnbooked(workspaceId)).toBe(0);
+  });
+
+  it('leaves the bill unlinked when its payment is removed after the candidates were read', async () => {
+    const payable = await bill();
+    await payables.addPayment(payable.id, workspaceId, userId, { amount: 40 });
+    const [payment] = await payables.listPayments(payable.id, workspaceId);
+    await bankRow();
+
+    let removal!: Promise<Payable>;
+    let removalStarted!: () => void;
+    const started = new Promise<void>(resolve => {
+      removalStarted = resolve;
+    });
+    const linkerHeld = holdQuery('SELECT id FROM payables WHERE workspace_id = $1', async () => {
+      await started;
+      await removal;
+    });
+    const linking = unbooked.linkUnbooked(workspaceId);
+    await linkerHeld;
+    removal = payables.removePayment(payable.id, payment.id, workspaceId);
+    removalStarted();
+
+    const [linked] = await Promise.all([linking, removal]);
+    expect(linked).toBe(0);
+    const stored = await dataSource
+      .getRepository(Payable)
+      .findOneByOrFail({ id: payable.id, workspaceId });
+    expect(stored.linkedTransactionId).toBeNull();
   });
 });
