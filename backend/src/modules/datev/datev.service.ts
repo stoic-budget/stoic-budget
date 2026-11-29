@@ -340,6 +340,7 @@ export class DatevService {
         this.transactionRepository
           .createQueryBuilder('t')
           .leftJoinAndSelect('t.category', 'c')
+          .leftJoinAndSelect('t.privateCategory', 'pc')
           .leftJoinAndSelect('t.taxRate', 'r')
           .leftJoinAndSelect('t.statement', 'st')
           .where('t.workspaceId = :workspaceId', { workspaceId })

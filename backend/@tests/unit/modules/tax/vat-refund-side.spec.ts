@@ -72,6 +72,23 @@ describe('refunds on the UStVA', () => {
   });
 });
 
+// The supplier's refund, made private by its owner: it sits in `Private` (of its own type, income).
+const privateRefund = {
+  ...(supplierRefund as object),
+  isPrivate: true,
+  category: { type: 'income' },
+  privateCategory: { type: 'expense' },
+} as never;
+
+describe('private refunds', () => {
+  it('stay on the side of the category they had before going private', () => {
+    const form = ustvaOf([sale, purchase, privateRefund]);
+    expect(kz(form, '81')).toBe(1000);
+    expect(kz(form, '66')).toBe(57);
+    expect(datevTaxKey(privateRefund, '03', '4210', [])).toBe('401');
+  });
+});
+
 describe('refunds in the DATEV export', () => {
   const key = (row: never) => datevTaxKey(row, '03', '4210', []);
 

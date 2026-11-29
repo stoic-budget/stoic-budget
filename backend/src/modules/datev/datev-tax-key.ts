@@ -1,5 +1,5 @@
 import type { Transaction } from '../../entities/transaction.entity';
-import { vatSideOf } from '../tax/rule-direction';
+import { vatSideOfRow } from '../tax/vat-figures';
 import type { DatevIssue } from './datev.service';
 import { automaticRate, type DatevChart } from './datev-accounts';
 
@@ -11,7 +11,8 @@ import { automaticRate, type DatevChart } from './datev-accounts';
  *
  * The row's category's type picks the side, as on the VAT return: a
  * supplier's refund keeps the input-tax key of the purchase it undoes, and
- * money refunded to a customer the output-tax key.
+ * money refunded to a customer the output-tax key; a private row counts by
+ * the category it had before.
  */
 export function datevTaxKey(
   row: Transaction,
@@ -39,7 +40,7 @@ export function datevTaxKey(
   if (rate === 0) {
     return null;
   }
-  const isIncome = vatSideOf(row.transactionType, row.category?.type).sale;
+  const isIncome = vatSideOfRow(row).sale;
   if (row.taxReverseCharge) {
     if (!isIncome && (rate === 19 || rate === 7)) {
       return rate === 19 ? '506' : '507';

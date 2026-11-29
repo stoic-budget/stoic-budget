@@ -5,7 +5,7 @@ import { Between, IsNull, Not, Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { countedWhere } from '../../common/utils/counted-transactions.util';
 import { fromMinor, roundHalfAwayFromZero, toMinor } from '../../common/utils/money.util';
-import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
+import { redactPrivate } from '../../common/utils/transaction-privacy.util';
 import { Severity } from '../../entities/audit-event.entity';
 import {
   TaxReturn,
@@ -98,12 +98,9 @@ export class TaxReturnsService {
         transactionDate: Between(new Date(periodStart), new Date(periodEnd)),
         taxAmount: Not(IsNull()),
       }),
-      relations: { category: true },
+      relations: { category: true, privateCategory: true },
       order: { transactionDate: 'ASC' },
     });
-    // A return is the workspace's document, frozen into a snapshot on filing:
-    // a private row's tax counts, its counterparty is nobody's to read there.
-    redactPrivateRows(transactions, null);
 
     const currency = jurisdiction.currency;
     let outputMinor = 0;
@@ -117,6 +114,10 @@ export class TaxReturnsService {
       // cancel and leave the net unchanged. The category's type decides the
       // side, and a refund takes from the side it undoes.
       const figures = vatFiguresOf(transaction);
+      // A return is the workspace's document, frozen into a snapshot on filing:
+      // a private row's tax counts, its counterparty is nobody's to read there.
+      // Redacted once its side is known: redaction drops the category it had.
+      redactPrivate(transaction, null);
       const taxAmount = figures.tax;
 
       if (!Number.isFinite(taxAmount) || taxAmount === 0) {

@@ -107,7 +107,7 @@ export class UstvaService {
         transactionDate: Between(new Date(periodStart), new Date(periodEnd)),
         taxRateId: Not(IsNull()),
       }),
-      relations: { taxRate: true, category: true },
+      relations: { taxRate: true, category: true, privateCategory: true },
       order: { transactionDate: 'ASC' },
     });
 
