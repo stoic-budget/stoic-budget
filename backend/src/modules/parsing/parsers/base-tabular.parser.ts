@@ -274,13 +274,14 @@ export abstract class BaseTabularParser extends BaseParser {
           ? currencyFromColumn
           : defaultCurrency;
 
-      let debit = debitIndex !== undefined ? sideFigure(getValue(debitIndex)) : undefined;
-      let credit = creditIndex !== undefined ? sideFigure(getValue(creditIndex)) : undefined;
+      let debit = debitIndex !== undefined ? sideFigure(getValue(debitIndex), currency) : undefined;
+      let credit =
+        creditIndex !== undefined ? sideFigure(getValue(creditIndex), currency) : undefined;
 
       // Single "Amount" column: sign decides direction; unsigned amounts fall
       // to the caller-provided hint (e.g. a "Withdrawals" section caption).
       if (debit === undefined && credit === undefined && amountIndex !== undefined) {
-        const amount = tabularAmount(getValue(amountIndex));
+        const amount = tabularAmount(getValue(amountIndex), currency);
         // A column of its own can say the side ("Af"/"Bij"); a sign still wins.
         const side = directionIndex !== undefined ? amountSide(getValue(directionIndex)) : null;
         if (amount !== null && amount !== 0) {

@@ -65,6 +65,15 @@ describe('CsvParser', () => {
     ]);
   });
 
+  it('reads a KWD amount to the fils, not a thousand times larger (#1139)', async () => {
+    const result = await parse('kwd.csv', [
+      'Date,Details,Amount,Currency',
+      '02.03.2026,ACME Store,-12.345,KWD',
+    ]);
+
+    expect(result.transactions.map(t => [t.debit, t.currency])).toEqual([[12.345, 'KWD']]);
+  });
+
   it('takes the Amount column, not the Balance Amount before it (#1139)', async () => {
     const result = await parse('balance-amount.csv', [
       'Date,Details,Balance Amount,Amount',
