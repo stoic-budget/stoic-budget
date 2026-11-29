@@ -5,6 +5,7 @@ import {
   InvestmentPriceSource,
   MetalWeightUnit,
 } from '@/entities/investment-holding.entity';
+import { MetalSale } from '@/entities/metal-sale.entity';
 import { MetalsService } from '@/modules/investments/metals.service';
 
 const WORKSPACE = 'ws-1';
@@ -101,6 +102,19 @@ function build(
     }),
   };
   const investmentsService = { writeSnapshot: vi.fn(async () => undefined) };
+  // A sale runs in a transaction: its manager hands each call to the mocks above.
+  const isSale = (target: unknown) => target === MetalSale;
+  const manager = {
+    findOne: vi.fn(async () => holdingRepository.findOne()),
+    create: vi.fn((_target: unknown, sale: Lot) => saleRepository.create(sale)),
+    save: vi.fn(async (target: unknown, row?: Lot) =>
+      isSale(target) ? saleRepository.save(row as Lot) : holdingRepository.save(target as Lot),
+    ),
+    remove: vi.fn(async (lot: Lot) => holdingRepository.remove(lot)),
+  };
+  Object.assign(holdingRepository, {
+    manager: { transaction: vi.fn(async (work: (m: typeof manager) => unknown) => work(manager)) },
+  });
   const service = new MetalsService(
     accountRepository as never,
     holdingRepository as never,
