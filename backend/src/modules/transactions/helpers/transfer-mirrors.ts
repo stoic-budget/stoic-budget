@@ -1,4 +1,5 @@
-import type { EntityManager } from 'typeorm';
+import { type EntityManager, In, type Repository } from 'typeorm';
+import { assertRowsRemovable } from '../../../common/utils/tax-lock.util';
 import { type Transaction, TransferPairSource } from '../../../entities/transaction.entity';
 import type { DeletedRowLinks } from './transaction-delete-links';
 
@@ -28,6 +29,30 @@ export async function mirrorLegsOf(
     [workspaceId, ids, TransferPairSource.MIRROR],
   );
   return rows.map(row => row.id);
+}
+
+/**
+ * Before replacing a statement's rows: neither they nor their mirror legs (which
+ * the database deletes with them) may be on a filed return.
+ */
+export async function assertStatementRowsRemovable(
+  transactions: Repository<Transaction>,
+  workspaceId: string,
+  statementId: string,
+): Promise<void> {
+  await assertRowsRemovable(transactions, { statementId, workspaceId });
+  const rows = await transactions.find({
+    where: { statementId, workspaceId },
+    select: { id: true },
+  });
+  const mirrors = await mirrorLegsOf(
+    transactions.manager,
+    workspaceId,
+    rows.map(row => row.id),
+  );
+  if (mirrors.length > 0) {
+    await assertRowsRemovable(transactions, { workspaceId, id: In(mirrors) });
+  }
 }
 
 type Removed = { row: Transaction; links: DeletedRowLinks };

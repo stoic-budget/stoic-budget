@@ -106,7 +106,9 @@ export class TransferToAccountService {
       repo.create({
         workspaceId: row.workspaceId,
         walletId: wallet.id,
-        ownerMemberId: wallet.ownerMemberId,
+        // A private row's mirror stays private, and so stays its owner's.
+        ownerMemberId: row.isPrivate ? row.ownerMemberId : wallet.ownerMemberId,
+        isPrivate: row.isPrivate,
         transactionDate: row.transactionDate,
         transactionType: opposite,
         amount,

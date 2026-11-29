@@ -30,6 +30,7 @@ import {
   Wallet,
   Workspace,
   WorkspaceMember,
+  WorkspaceRole,
 } from '../../src/entities';
 import type { ImportBatch } from '../../src/entities/import-batch.entity';
 import { removeImportBatch } from '../../src/modules/entity-imports/helpers/import-undo';
@@ -39,6 +40,7 @@ import {
   recordedLinks,
   restoreDeletedTransaction,
 } from '../../src/modules/transactions/helpers/transaction-undo-delete';
+import { assertStatementRowsRemovable } from '../../src/modules/transactions/helpers/transfer-mirrors';
 import { TransactionDeleteService } from '../../src/modules/transactions/services/transaction-delete.service';
 import { TransferPairingService } from '../../src/modules/transactions/services/transfer-pairing.service';
 import { TransferToAccountService } from '../../src/modules/transactions/services/transfer-to-account.service';
@@ -269,6 +271,47 @@ describe('the other leg booked by "transfer to account" (real Postgres)', () => 
     });
     expect(await rowsOnCash()).toHaveLength(1);
   });
+  it('keeps the mirror of a private row private, and its owner', async () => {
+    const memberId = (
+      await dataSource
+        .getRepository(WorkspaceMember)
+        .save({ workspaceId, userId, role: WorkspaceRole.OWNER })
+    ).id;
+    try {
+      const { mirrorId } = await movedToCash({ isPrivate: true, ownerMemberId: memberId });
+
+      expect(await reload(mirrorId)).toMatchObject({ isPrivate: true, ownerMemberId: memberId });
+    } finally {
+      await txRepo.query('DELETE FROM transactions');
+      await dataSource.getRepository(WorkspaceMember).delete({ id: memberId });
+    }
+  });
+
+  it('refuses to convert a table again while a mirror of its rows is on a filed return', async () => {
+    const statement = await dataSource.getRepository(Statement).save(
+      dataSource.getRepository(Statement).create({
+        userId,
+        workspaceId,
+        fileName: 'acme-table.csv',
+        filePath: '/tmp/acme-table.csv',
+        fileType: FileType.CSV,
+        fileSize: 1,
+        fileHash: randomUUID(),
+        bankName: BankName.OTHER,
+        status: StatementStatus.COMPLETED,
+        currency: 'EUR',
+        totalTransactions: 1,
+      }),
+    );
+    const { mirrorId } = await movedToCash({ statementId: statement.id });
+    await txRepo.update({ id: mirrorId, workspaceId }, { taxAmount: 0, taxLocked: true });
+
+    // What re-converting a custom table checks before it touches anything.
+    await expect(
+      assertStatementRowsRemovable(txRepo, workspaceId, statement.id),
+    ).rejects.toMatchObject({ status: 409 });
+  });
+
   it('removes the mirror when an import of the bank row is undone', async () => {
     const statement = await dataSource.getRepository(Statement).save(
       dataSource.getRepository(Statement).create({
@@ -353,7 +396,7 @@ describe('the other leg booked by "transfer to account" (real Postgres)', () => 
     expect(await rowsOnCash()).toHaveLength(0);
   });
 
-  it('refuses one of two crossing requests instead of deadlocking', async () => {
+  it('answers crossing requests without a 500: at most one pair, no stray mirror', async () => {
     const checkingOut = await atmWithdrawal();
     const cashIn = await atmWithdrawal({
       walletId: cashId,

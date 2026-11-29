@@ -14,8 +14,8 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * - confirming (or un-confirming) a leg does the same to its mirror, so the
  *   two accounts move together and Review settles both at once.
  */
-export class TransferMirrorFollowsPair1789540000000 implements MigrationInterface {
-  name = 'TransferMirrorFollowsPair1789540000000';
+export class TransferMirrorFollowsPair1789541140000 implements MigrationInterface {
+  name = 'TransferMirrorFollowsPair1789541140000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`
