@@ -5,6 +5,19 @@ import {
 } from '@/common/utils/number-normalizer.util';
 
 describe('normalizeNumber', () => {
+  it('keeps a sign written after a currency mark (#635)', () => {
+    expect(normalizeNumber('$-12.00')).toBe(-12);
+    expect(normalizeNumber('USD -12.00')).toBe(-12);
+    expect(normalizeNumber('S$-5.50')).toBe(-5.5);
+    expect(normalizeNumber('-12,00€')).toBe(-12);
+    expect(normalizeNumber('12.00 EUR')).toBe(12);
+    expect(normalizeNumber('AB-123')).toBe(123);
+    // Three capitals that are no currency stay text, as before.
+    expect(normalizeNumber('ABC-123')).toBe(123);
+    expect(normalizeNumber('REF-2026')).toBe(2026);
+    expect(normalizeNumber('12- USD')).toBe(-12);
+  });
+
   it('returns null for null/undefined', () => {
     expect(normalizeNumber(null)).toBeNull();
     expect(normalizeNumber(undefined)).toBeNull();
@@ -191,6 +204,18 @@ describe('normalizeDate', () => {
     const result = normalizeDate('25/04/95');
     expect(result).not.toBeNull();
     expect(result!.getFullYear()).toBe(1995);
+  });
+
+  it('reads year-first dates, not a short year found inside them (#674)', () => {
+    const day = (date: Date | null) => date && [date.getFullYear(), date.getMonth() + 1, date.getDate()];
+    expect(day(normalizeDate('2026/01/15'))).toEqual([2026, 1, 15]);
+    expect(day(normalizeDate('2026.1.5'))).toEqual([2026, 1, 5]);
+    expect(normalizeDate('2026/02/30')).toBeNull();
+    // Not at the start: the short year is not found inside it either.
+    expect(day(normalizeDate('Saldo 2026/01/15'))).toEqual([2026, 1, 15]);
+    // A time after it is kept, as for day-first dates.
+    expect(normalizeDate('2026/01/15 10:30')?.getHours()).toBe(10);
+    expect(day(normalizeDate('15/01/26'))).toEqual([2026, 1, 15]);
   });
 
   it('returns null for garbage input', () => {
