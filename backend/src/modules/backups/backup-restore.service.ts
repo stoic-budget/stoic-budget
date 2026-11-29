@@ -22,6 +22,7 @@ import { GROUP_KEY_COLUMNS } from './backup-group-keys';
 import { prepareDocumentPaths } from './backup-restore-documents';
 import { restoredWorkspace, restoreOwnerMembership } from './backup-restore-workspace';
 import { UNRESTORABLE_COLLECTIONS } from './unrestorable-collections';
+import { workspaceTaxFields } from './workspace-record';
 
 const RESTORE_ORDER = [
   'categories',
@@ -219,7 +220,11 @@ export class BackupRestoreService {
       await this.restorableCollections(withRestorableAttachments({ ...opened, files })),
     );
     const workspace = await this.workspaceRepository.save(
-      this.workspaceRepository.create(restoredWorkspace(sourceWorkspace, user, options)),
+      this.workspaceRepository.create({
+        ...restoredWorkspace(sourceWorkspace, user, options),
+        // Checked as the app would write them (a crafted archive).
+        ...(await workspaceTaxFields(this.dataSource, sourceWorkspace)),
+      }),
     );
     const stagedFiles: Array<{ stagedPath: string; targetPath: string }> = [];
     const restoreDirectory = await fs.mkdtemp(path.join(resolveUploadsDir(), '.restore-'));

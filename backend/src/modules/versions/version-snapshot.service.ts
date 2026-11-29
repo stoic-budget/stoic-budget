@@ -11,6 +11,7 @@ import {
 } from '../../entities/workspace-version.entity';
 import { BackupDataService } from '../backups/backup-data.service';
 import { BackupKeyService } from '../backups/backup-key.service';
+import { workspaceRecord } from '../backups/workspace-record';
 import { VersionBlobStore } from './version-blob-store';
 import { encodePayload } from './version-payload';
 
@@ -102,7 +103,8 @@ export class VersionSnapshotService {
       const payload: VersionPayload = {
         formatVersion: VERSION_FORMAT,
         workspace: {
-          ...this.workspaceRecord(workspace, snapshot.backgroundImage),
+          ...workspaceRecord(workspace),
+          backgroundImage: snapshot.backgroundImage,
           ownerId: snapshot.ownerId,
           ownerMemberId: snapshot.ownerMemberId,
         },
@@ -154,27 +156,5 @@ export class VersionSnapshotService {
       .andWhere('version.id <> :exceptId', { exceptId })
       .orderBy('version.takenAt', 'DESC')
       .getOne();
-  }
-
-  /** What a restore needs of the workspace row itself, beside its tables. */
-  private workspaceRecord(
-    workspace: Workspace,
-    backgroundImage: string | null,
-  ): Record<string, unknown> {
-    return {
-      id: workspace.id,
-      name: workspace.name,
-      description: workspace.description,
-      icon: workspace.icon,
-      color: workspace.color,
-      backgroundImage,
-      backgroundAttribution: workspace.backgroundAttribution,
-      backgroundSourceUrl: workspace.backgroundSourceUrl,
-      currency: workspace.currency,
-      settings: workspace.settings,
-      ledgerBaseCurrency: workspace.ledgerBaseCurrency,
-      taxJurisdictionId: workspace.taxJurisdictionId,
-      vatStatus: workspace.vatStatus,
-    };
   }
 }

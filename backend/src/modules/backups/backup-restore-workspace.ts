@@ -22,16 +22,7 @@ export function restoredWorkspace(
     name: options.name,
     kind: options.kind ?? WorkspaceKind.STANDARD,
     versionId: options.versionId ?? null,
-    // Older snapshots carry none of these; the defaults then apply.
-    ...(typeof source.ledgerBaseCurrency === 'string'
-      ? { ledgerBaseCurrency: source.ledgerBaseCurrency }
-      : {}),
-    ...(typeof source.taxJurisdictionId === 'string'
-      ? { taxJurisdictionId: source.taxJurisdictionId }
-      : {}),
-    ...(typeof source.vatStatus === 'string'
-      ? { vatStatus: source.vatStatus as Workspace['vatStatus'] }
-      : {}),
+    // Ledger, VAT and tax settings: workspaceTaxFields, checked.
     description: stringOrNull(source.description),
     icon: stringOrNull(source.icon),
     color: stringOrNull(source.color),

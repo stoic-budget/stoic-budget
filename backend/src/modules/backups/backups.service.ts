@@ -28,6 +28,7 @@ import { BACKUP_FILE_EXTENSION, BackupArchiveService } from './backup-archive.se
 import { BackupDataService } from './backup-data.service';
 import { BackupDestinationService } from './backup-destination.service';
 import { BackupKeyService } from './backup-key.service';
+import { workspaceRecord } from './workspace-record';
 
 export type UpdateBackupConfiguration = Omit<UpdateBackupConfigurationBody, 'destinationKind'> & {
   destinationKind: BackupDestinationKind;
@@ -192,16 +193,8 @@ export class BackupsService {
       const collections = {
         workspace: [
           {
-            id: workspace.id,
-            name: workspace.name,
-            description: workspace.description,
-            icon: workspace.icon,
-            color: workspace.color,
+            ...workspaceRecord(workspace),
             backgroundImage: snapshot.backgroundImage,
-            backgroundAttribution: workspace.backgroundAttribution,
-            backgroundSourceUrl: workspace.backgroundSourceUrl,
-            currency: workspace.currency,
-            settings: workspace.settings,
             ownerId: snapshot.ownerId,
             ownerMemberId: snapshot.ownerMemberId,
           },
