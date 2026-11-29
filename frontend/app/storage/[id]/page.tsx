@@ -468,7 +468,7 @@ export default function FileDetailsPage() {
             <Download style={{ width: 16, height: 16 }} />
             {t.actions.download}
           </Box>
-          {(isOwner || userPermission === 'editor') && (
+          {details.canShare && (
             <Box
               component="button"
               type="button"

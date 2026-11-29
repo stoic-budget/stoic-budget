@@ -6,7 +6,6 @@ import { FileStorageService } from '../../common/services/file-storage.service';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import {
   FilePermission,
-  FilePermissionType,
   SharedLink,
   Statement,
   Tag,
@@ -15,6 +14,7 @@ import {
 } from '../../entities';
 import type { StorageViewFilters } from './interfaces/storage-view-filters.interface';
 import { StorageAccessService } from './storage-access.service';
+import { fileRoleOf } from './storage-file-role.util';
 
 const getErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -118,11 +118,11 @@ export class StorageFilesQueryService {
             console.warn('Storage tables may not exist yet:', getErrorMessage(error));
           }
 
-          const permissionType = isOwner
-            ? FilePermissionType.OWNER
-            : isWorkspacePeer
-              ? FilePermissionType.VIEWER
-              : permission?.permissionType;
+          const permissionType = fileRoleOf({
+            isOwner,
+            workspaceRole: isWorkspacePeer ? workspaceRole?.role : null,
+            grant: permission,
+          });
 
           const canReshare =
             isOwner ||
@@ -264,7 +264,6 @@ export class StorageFilesQueryService {
       statementId,
     );
     const membership = await this.storageAccess.findMembership(statement.workspaceId, userId);
-    const isWorkspacePeer = Boolean(membership);
     // A private row reads as a placeholder to all but its owner, here as in the list.
     redactPrivateRows(transactions, membership?.id ?? null);
 
@@ -281,11 +280,12 @@ export class StorageFilesQueryService {
       permissions,
       tags: statement.tags || [],
       isOwner,
-      userPermission: isOwner
-        ? FilePermissionType.OWNER
-        : isWorkspacePeer
-          ? FilePermissionType.VIEWER
-          : userPermission?.permissionType,
+      userPermission: fileRoleOf({
+        isOwner,
+        workspaceRole: membership?.role,
+        grant: userPermission,
+      }),
+      canShare: await this.storageAccess.allows(userId, statementId, 'share'),
       fileAvailability,
       hasFileOnDisk: fileAvailability.onDisk,
       hasFileInDb: fileAvailability.inDb,
