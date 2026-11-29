@@ -106,6 +106,32 @@ describe('Tax engine: defects and user expectations (e2e)', () => {
     expect(twin).toMatchObject({ isReverseCharge: true, isDefault: false });
   });
 
+  it('assesses the VAT of an invoice paid in cash once the payment is saved', async () => {
+    const bill = await auth(api().post('/payables'))
+      .send({ direction: 'receivable', vendor: 'ACME Client', amount: 119, currency: 'EUR' })
+      .expect(201);
+    const [sales] = await dataSource.query(
+      `SELECT id FROM categories WHERE workspace_id = $1 AND system_key = 'sales'`,
+      [workspaceId],
+    );
+    const paid = await auth(api().put(`/payables/${bill.body.id}/mark-paid`))
+      // Last year: the reserve and threshold below measure this one.
+      .send({ inHand: true, paidOn: '2025-03-12', categoryId: sales.id })
+      .expect(200);
+
+    // Assessed right after the payment's transaction commits.
+    let tax: { tax_amount: string | null } | undefined;
+    for (let attempt = 0; attempt < 20 && !tax?.tax_amount; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      [tax] = await dataSource.query('SELECT tax_amount FROM transactions WHERE id = $1', [
+        paid.body.linkedTransactionId,
+      ]);
+    }
+    expect(Number(tax?.tax_amount)).toBe(19);
+    // The reserve carries last year's unpaid VAT over: take the sale away again.
+    await auth(api().delete(`/transactions/${paid.body.linkedTransactionId}`)).expect(204);
+  });
+
   it('assesses the default rate on a new expense', async () => {
     const figures = await row();
     expect(Number(figures.tax_amount)).toBe(19);
@@ -135,6 +161,99 @@ describe('Tax engine: defects and user expectations (e2e)', () => {
 
     await auth(api().put('/tax/settings/vat-status')).send({ status: 'registered' }).expect(200);
     expect(Number((await row()).tax_amount)).toBe(7.79);
+  });
+
+  it('counts the rows of the period a category would bring into the return (#669)', async () => {
+    const preview = async () =>
+      (await auth(api().get('/tax/returns/preview?periodStart=2026-01-01&periodEnd=2026-03-31')).expect(200))
+        .body.uncategorized;
+    const [{ category_id: categoryId }] = await dataSource.query(
+      'SELECT category_id FROM transactions WHERE id = $1',
+      [transactionId],
+    );
+    const before = await preview();
+    // Removing the category clears the tax worked out from it: the row leaves the return.
+    await auth(api().put(`/transactions/${transactionId}`)).send({ categoryId: null }).expect(200);
+    try {
+      expect(await preview()).toBe(before + 1);
+      // A hand-picked rate keeps it in the return; a salary is never taxable.
+      await dataSource.query("UPDATE transactions SET tax_amount = 7.79, tax_source = 'manual' WHERE id = $1", [
+        transactionId,
+      ]);
+      expect(await preview()).toBe(before);
+      await dataSource.query(
+        "UPDATE transactions SET tax_amount = NULL, tax_source = NULL, transaction_nature = 'salary' WHERE id = $1",
+        [transactionId],
+      );
+      expect(await preview()).toBe(before);
+      await dataSource.query('UPDATE transactions SET transaction_nature = NULL WHERE id = $1', [transactionId]);
+      // A workspace not registered for VAT has no return for a category to change.
+      await auth(api().put('/tax/settings/vat-status')).send({ status: 'not_registered' }).expect(200);
+      expect(await preview()).toBe(0);
+      await auth(api().put('/tax/settings/vat-status')).send({ status: 'registered' }).expect(200);
+      expect(await preview()).toBe(before + 1);
+    } finally {
+      await auth(api().put(`/transactions/${transactionId}`)).send({ categoryId }).expect(200);
+    }
+  });
+
+  it('counts the rows with tax still waiting in Review, which the return leaves out', async () => {
+    const preview = () =>
+      auth(api().get('/tax/returns/preview?periodStart=2026-01-01&periodEnd=2026-03-31')).expect(200);
+    const before = (await preview()).body.awaitingReview;
+    await dataSource.query('UPDATE transactions SET is_verified = false WHERE id = $1', [transactionId]);
+    try {
+      expect((await preview()).body.awaitingReview).toBe(before + 1);
+      // A suspected duplicate, or a row whose tax is zero, changes nothing by approval.
+      await dataSource.query('UPDATE transactions SET is_duplicate = true WHERE id = $1', [transactionId]);
+      expect((await preview()).body.awaitingReview).toBe(before);
+      await dataSource.query(
+        'UPDATE transactions SET is_duplicate = false, tax_amount = 0, tax_reverse_charge = false WHERE id = $1',
+        [transactionId],
+      );
+      expect((await preview()).body.awaitingReview).toBe(before);
+    } finally {
+      // Back as it was: confirmed, and reassessed for the cases after this one.
+      await dataSource.query('UPDATE transactions SET is_verified = true WHERE id = $1', [transactionId]);
+      await auth(api().post('/tax/settings/reassess')).send({}).expect(201);
+    }
+  });
+
+  it('leaves the rows before the registration day without VAT, through any later reassessment', async () => {
+    const vatStatus = (body: { status: string; effectiveFrom?: string }) =>
+      auth(api().put('/tax/settings/vat-status')).send(body).expect(200);
+    // The row is dated 2026-03-10; the business registers from 1 July.
+    await vatStatus({ status: 'not_registered' });
+    await vatStatus({ status: 'registered', effectiveFrom: '2026-07-01' });
+    expect((await row()).tax_amount).toBeNull();
+
+    await auth(api().post('/tax/settings/reassess')).send({}).expect(201);
+    expect((await row()).tax_amount).toBeNull();
+
+    // Registered from before the row's day, it is taxed again.
+    await vatStatus({ status: 'not_registered' });
+    await vatStatus({ status: 'registered', effectiveFrom: '2026-03-01' });
+    expect(Number((await row()).tax_amount)).toBe(7.79);
+
+    // Deregistered from July: the first quarter, registered then, still has a return.
+    await vatStatus({ status: 'not_registered', effectiveFrom: '2026-07-01' });
+    const q1 = await auth(api().get('/tax/returns/ustva?periodStart=2026-01-01&periodEnd=2026-03-31')).expect(200);
+    expect(q1.body.unsupported).toBeNull();
+    const q3 = await auth(api().get('/tax/returns/ustva?periodStart=2026-07-01&periodEnd=2026-09-30')).expect(200);
+    expect(q3.body.unsupported).toBe('not_registered');
+
+    // Registered for the whole past again, as the cases after this one expect.
+    await vatStatus({ status: 'registered' });
+  });
+
+  it('takes the day a status applies from as a past date only', async () => {
+    const put = (effectiveFrom: string) =>
+      auth(api().put('/tax/settings/vat-status')).send({ status: 'not_registered', effectiveFrom });
+
+    await put('2026-07-01T00:00:00Z').expect(400);
+    await put(`${new Date().getUTCFullYear() + 1}-01-01`).expect(400);
+    const settings = await auth(api().get('/tax/settings')).expect(200);
+    expect(settings.body.vatStatus).toBe('registered');
   });
 
   it("reverse-charges purchases from a payee with an EU VAT id in another country", async () => {
@@ -356,9 +475,10 @@ describe('Tax engine: defects and user expectations (e2e)', () => {
     const [sale] = await dataSource.query('SELECT id FROM transactions WHERE statement_id = $1', [
       created.body.id,
     ]);
-    const income = await auth(api().get('/categories?type=income')).expect(200);
-    const incomeCategory = (income.body as Array<{ id: string; name: string; parentId: string | null }>)
-      .find(category => !category.parentId && category.name !== 'Uncategorized');
+    const [incomeCategory] = await dataSource.query(
+      `SELECT id FROM categories WHERE workspace_id = $1 AND system_key = 'sales'`,
+      [workspaceId],
+    );
     await auth(api().put(`/transactions/${sale.id}`))
       .send({ debit: 0, credit: 20000, categoryId: incomeCategory?.id })
       .expect(200);
@@ -372,6 +492,49 @@ describe('Tax engine: defects and user expectations (e2e)', () => {
     const watched = await auth(api().get('/tax/settings/threshold')).expect(200);
     expect(watched.body).toMatchObject({ threshold: 25000, turnover: 20000, currency: 'EUR' });
     expect(watched.body.percentUsed).toBe(80);
+
+    // Wages, and a loan left in Uncategorized, are no sales.
+    const [salary] = await dataSource.query(
+      `SELECT id FROM categories WHERE workspace_id = $1 AND system_key = 'salary'`,
+      [workspaceId],
+    );
+    // The income Uncategorized fallback, made here if no import made it yet.
+    await dataSource.query(
+      `INSERT INTO categories (workspace_id, user_id, name, type)
+       SELECT $1, owner_id, 'Uncategorized', 'income' FROM workspaces WHERE id = $1
+       ON CONFLICT DO NOTHING`,
+      [workspaceId],
+    );
+    const [uncategorized] = await dataSource.query(
+      `SELECT id FROM categories WHERE workspace_id = $1 AND name = 'Uncategorized' AND type = 'income'`,
+      [workspaceId],
+    );
+    expect(uncategorized?.id).toBeTruthy();
+    const [bonus] = await dataSource.query(
+      `INSERT INTO categories (workspace_id, user_id, name, type, parent_id)
+       SELECT $1, owner_id, 'Bonus', 'income', $2 FROM workspaces WHERE id = $1 RETURNING id`,
+      [workspaceId, salary.id],
+    );
+    const [yearEnd] = await dataSource.query(
+      `INSERT INTO categories (workspace_id, user_id, name, type, parent_id)
+       SELECT $1, owner_id, 'Year-end bonus', 'income', $2 FROM workspaces WHERE id = $1 RETURNING id`,
+      [workspaceId, bonus.id],
+    );
+    const reserveBefore = (await auth(api().get('/tax/settings/reserve/amount')).expect(200)).body;
+    // A supplier's refund, filed under the expense category it undoes.
+    for (const categoryId of [salary.id, uncategorized.id, yearEnd.id, groceries]) {
+      await dataSource.query(
+        `INSERT INTO transactions (workspace_id, transaction_date, counterparty_name, payment_purpose,
+           amount, credit, currency, transaction_type, is_verified, category_id)
+         VALUES ($1, '2026-05-20', 'ACME Employer', 'Salary', 8000, 8000, 'EUR', 'income', true, $2)`,
+        [workspaceId, categoryId],
+      );
+    }
+    const still = await auth(api().get('/tax/settings/threshold')).expect(200);
+    expect(still.body).toMatchObject({ turnover: 20000 });
+    // Nor are they earnings the reserve holds tax back for.
+    const reserveAfter = (await auth(api().get('/tax/settings/reserve/amount')).expect(200)).body;
+    expect(reserveAfter.incomeTax).toEqual(reserveBefore.incomeTax);
   });
 
   it('turns VAT off when the workspace becomes a household', async () => {

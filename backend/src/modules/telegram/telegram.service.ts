@@ -150,22 +150,22 @@ export class TelegramService {
    * The bot to talk through: the one the update being handled came in on, else
    * the bot of the workspace the user's chat is connected in (the only bot that
    * chat has started, so the only one allowed to write to it), else the server
-   * default.
+   * default. None while that workspace has Telegram switched off.
    */
   private async resolveBot(
     user?: User | null,
   ): Promise<{ botToken: string | null; timeoutMs?: number }> {
-    const inbound = this.inboundBot.getStore();
-    if (inbound) {
-      return { botToken: inbound };
-    }
     const settings = await this.applicationSettingsService?.getTelegramSettings(
       user,
       user?.telegramWorkspaceId ?? undefined,
     );
+    if (settings?.paused) {
+      return { botToken: null };
+    }
+    const inbound = this.inboundBot.getStore();
     return {
-      botToken: settings?.botToken || this.botToken || null,
-      timeoutMs: settings?.timeoutMs,
+      botToken: inbound || settings?.botToken || this.botToken || null,
+      timeoutMs: inbound ? undefined : settings?.timeoutMs,
     };
   }
 
@@ -281,11 +281,9 @@ export class TelegramService {
 
   private async handleDailyReport(user: User, workspaceId: string, chatId: string, date: string) {
     const reportDate = this.toDateOnly(date);
+    // Asked for (the /report command, the button), it is built and sent again;
+    // the schedule checks first and skips a period already delivered.
     const existing = await this.findExisting(user.id, ReportType.DAILY, reportDate);
-
-    if (existing?.status === ReportStatus.SENT) {
-      return { status: 'already_sent', report: existing };
-    }
 
     const dailyReport = await this.reportsService.generateDailyReport(workspaceId, date);
     const message = formatDailyReportMessage(user.locale || 'en', date, dailyReport);
@@ -301,11 +299,9 @@ export class TelegramService {
     month: number,
   ) {
     const reportDate = this.toDateOnly(`${year}-${String(month).padStart(2, '0')}-01`);
+    // Asked for (the /report command, the button), it is built and sent again;
+    // the schedule checks first and skips a period already delivered.
     const existing = await this.findExisting(user.id, ReportType.MONTHLY, reportDate);
-
-    if (existing?.status === ReportStatus.SENT) {
-      return { status: 'already_sent', report: existing };
-    }
 
     const monthlyReport = await this.reportsService.generateMonthlyReport(workspaceId, year, month);
     const message = formatMonthlyReportMessage(user.locale || 'en', year, month, monthlyReport);
@@ -346,7 +342,8 @@ export class TelegramService {
       const report = { ...savedRecord, reportDate: this.formatDateOnly(reportDate) };
       return { status: 'sent', report };
     } catch (error) {
-      savedRecord.status = ReportStatus.FAILED;
+      // A report that reached the user once (sentAt) stays delivered if a resend fails.
+      savedRecord.status = savedRecord.sentAt ? ReportStatus.SENT : ReportStatus.FAILED;
       await this.telegramReportRepository.save(savedRecord);
       throw error;
     }
@@ -464,24 +461,23 @@ export class TelegramService {
     }
 
     const message = update?.message;
-    if (!message) {
+    const chatId = message?.chat?.id ? String(message.chat.id) : null;
+    if (!(message && chatId)) {
       return;
     }
     const updateId = update.update_id;
-
-    const chatId = message.chat?.id ? String(message.chat.id) : null;
     const text: string | undefined = message.text?.trim();
     const telegramId = message.from?.id ? String(message.from.id) : null;
-
-    if (!chatId) {
-      return;
-    }
 
     // Telegram's own client language is the only signal available before a
     // user is matched to an account — once matched, their in-app locale
     // choice (User.locale) always wins, see resolveLocale().
     const fallbackLocale = resolveTelegramLocale(message.from?.language_code);
     const knownUser = telegramId ? await this.findLinkedUser(telegramId, chatId) : null;
+    // A chat connected in a workspace that switched Telegram off is not answered.
+    if (knownUser && !(await this.isEnabled(knownUser))) {
+      return;
+    }
     const locale = knownUser?.locale || fallbackLocale;
 
     if (text?.startsWith('/start')) {
