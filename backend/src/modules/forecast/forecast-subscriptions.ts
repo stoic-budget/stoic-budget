@@ -1,7 +1,9 @@
 import type { Repository } from 'typeorm';
 import { onlyFlows } from '../../common/utils/counted-transactions.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
+import type { SubscriptionFrequency } from '../../entities/subscription.entity';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
+import { chargeAt } from '../subscriptions/charge-calendar.util';
 import type { AveragedParty } from './forecast.engine';
 import { partyKey } from './forecast-parties';
 
@@ -29,6 +31,81 @@ export interface PlacedSubscription {
   vendor: string;
   /** Its dated charges over the next year ÷ 12, workspace currency. */
   planMonthly: number;
+  /** Whether its own schedule says it was charged inside the history window. */
+  chargedInWindow?: boolean;
+}
+
+/** What a subscription row says about when it is charged. */
+export interface SubscriptionSchedule {
+  frequency: SubscriptionFrequency;
+  nextChargeDate: Date | null;
+  lastChargeDate: Date | null;
+  createdAt: Date;
+}
+
+/**
+ * Whether a subscription's schedule puts a charge inside the history window:
+ * its last charge is in it, or a charge stepped back from its next one lands
+ * in it on or after the day the subscription is first known (created, or its
+ * last charge if earlier). A new subscription, or a yearly one not due in the
+ * window, has none.
+ */
+export function chargedInWindow(
+  schedule: SubscriptionSchedule,
+  window: { since: Date; until: Date },
+): boolean {
+  const { since, until } = window;
+  const { lastChargeDate, nextChargeDate } = schedule;
+  if (lastChargeDate && lastChargeDate >= since && lastChargeDate <= until) return true;
+  if (!nextChargeDate) return false;
+  const known =
+    lastChargeDate && lastChargeDate < schedule.createdAt ? lastChargeDate : schedule.createdAt;
+  const knownDay = new Date(known.getFullYear(), known.getMonth(), known.getDate());
+  for (let index = 0; ; index -= 1) {
+    const date = chargeAt(nextChargeDate, schedule.frequency, index);
+    if (date < since || date < knownDay) return false;
+    if (date <= until) return true;
+  }
+}
+
+const localDay = (key: string): Date => {
+  const [year, month, day] = key.split('-').map(Number);
+  return new Date(year, month - 1, day);
+};
+
+/** The schedules of the given subscriptions of the workspace. */
+async function readSchedules(
+  repo: Repository<Transaction>,
+  workspaceId: string,
+  ids: string[],
+): Promise<Map<string, SubscriptionSchedule>> {
+  if (ids.length === 0) return new Map();
+  const rows: Array<{
+    id: string;
+    frequency: SubscriptionFrequency;
+    next: string | null;
+    last: string | null;
+    created: string;
+  }> = await repo.query(
+    `SELECT id, frequency::text AS frequency,
+            TO_CHAR(next_charge_date, 'YYYY-MM-DD') AS next,
+            TO_CHAR(last_charge_date, 'YYYY-MM-DD') AS last,
+            TO_CHAR(created_at, 'YYYY-MM-DD') AS created
+       FROM subscriptions
+      WHERE workspace_id = $1 AND id = ANY($2::uuid[])`,
+    [workspaceId, ids],
+  );
+  return new Map(
+    rows.map(row => [
+      row.id,
+      {
+        frequency: row.frequency,
+        nextChargeDate: row.next ? localDay(row.next) : null,
+        lastChargeDate: row.last ? localDay(row.last) : null,
+        createdAt: localDay(row.created),
+      },
+    ]),
+  );
 }
 
 /** The subscriptions among the commitments (read a year ahead), each with a year of charges ÷ 12. */
@@ -103,11 +180,17 @@ export async function subscriptionChargesInHistory(
 
 /**
  * Everyday spending without the subscriptions the forecast already places on
- * their days. A subscription with charges linked in the window gives back
- * exactly those, from its party's share too, so a vendor's other spending
- * stays. One without gives back at most its plan's monthly cost from a party
- * of exactly its name: never more than history holds there, never a shop's
- * whole spending, and nothing for a subscription history has not seen.
+ * their days, one subscription at a time:
+ * 1. charges linked to it inside the window come out, from their party's
+ *    share too, so a vendor's other spending stays;
+ * 2. else, from a party of exactly its name, at most its plan's monthly cost:
+ *    never more than history holds there, never a shop's other spending;
+ * 3. else its plan's monthly cost, only if its schedule was charged inside
+ *    the window (the payee reads unlike the vendor, or has no name). Nothing
+ *    for a new one or a yearly one not due then. A yearly one paid in the
+ *    window gives back a twelfth of its charge, not the whole: the cautious
+ *    direction.
+ * The total never goes below zero.
  */
 export function withoutSubscriptions(
   history: { monthlyExpense: number; monthsObserved: number; expenseByParty: AveragedParty[] },
@@ -134,7 +217,10 @@ export function withoutSubscriptions(
       continue;
     }
     const share = shares.get(partyKey(subscription.vendor));
-    if (!share) continue;
+    if (!share) {
+      if (subscription.chargedInWindow) taken += subscription.planMonthly;
+      continue;
+    }
     const monthly = Math.min(Math.max(0, share.monthly), subscription.planMonthly);
     taken += monthly;
     share.monthly -= monthly;
@@ -165,5 +251,19 @@ export async function everydayWithoutSubscriptions(
     viewerMemberId,
     convert,
   );
-  return withoutSubscriptions(history, charges, placedSubscriptions(commitments));
+  const placed = placedSubscriptions(commitments);
+  const unlinked = placed.filter(
+    subscription => !charges.some(charge => charge.subscriptionId === subscription.subscriptionId),
+  );
+  const schedules = await readSchedules(
+    repo,
+    workspaceId,
+    unlinked.map(subscription => subscription.subscriptionId),
+  );
+  const window = historyWindow(today);
+  for (const subscription of unlinked) {
+    const schedule = schedules.get(subscription.subscriptionId);
+    subscription.chargedInWindow = schedule ? chargedInWindow(schedule, window) : false;
+  }
+  return withoutSubscriptions(history, charges, placed);
 }

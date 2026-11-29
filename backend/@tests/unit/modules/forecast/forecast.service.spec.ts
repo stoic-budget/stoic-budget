@@ -151,8 +151,12 @@ describe('ForecastService everyday spending beside subscriptions', () => {
     items: unknown[],
     history: { monthlyExpense: number; expenseByParty: Array<{ party: string; monthly: number }> },
     charges: unknown[] = [],
+    schedules: unknown[] = [],
   ) => {
     const queries: any[] = [];
+    const rawQuery = vi.fn(async (sql: string) =>
+      sql.includes('FROM subscriptions') ? schedules : [{ count: 1 }],
+    );
     const service = new ForecastService(
       {
         createQueryBuilder: vi.fn(() => {
@@ -165,7 +169,7 @@ describe('ForecastService everyday spending beside subscriptions', () => {
           queries.push(query);
           return query;
         }),
-        query: vi.fn(async () => [{ count: 1 }]),
+        query: rawQuery,
       } as any,
       {} as any,
       {} as any,
@@ -186,7 +190,7 @@ describe('ForecastService everyday spending beside subscriptions', () => {
       ...history,
     });
     const result = await service.getForecast('ws-1', { days: 90 });
-    return { result, queries };
+    return { result, queries, rawQuery };
   };
   const plain = { monthlyExpense: HISTORY, expenseByParty: [{ party: 'ACME Grocer', monthly: HISTORY }] };
 
@@ -229,6 +233,71 @@ describe('ForecastService everyday spending beside subscriptions', () => {
     ]);
 
     expect(result.everydayMonthly).toBe(HISTORY);
+  });
+
+  /** A subscription row as the schedules query answers it, dates relative to today. */
+  const schedule = (vendor: string, frequency: string, nextInDays: number, createdInDays: number) => ({
+    id: `sub:${vendor}`,
+    frequency,
+    next: addDays(today, nextInDays),
+    last: null,
+    created: addDays(today, createdInDays),
+  });
+  const mismatched = (payee: string, monthly: number) => ({
+    monthlyExpense: HISTORY + monthly,
+    expenseByParty: [...plain.expenseByParty, { party: payee, monthly }],
+  });
+
+  it('takes out an unlinked subscription its schedule charged, whatever its payee reads', async () => {
+    const { result } = await forecastWith(
+      monthly('Stream Co', 500, 7),
+      mismatched('PAYPAL *STREAMCO', 500),
+      [],
+      [schedule('Stream Co', 'monthly', 7, -400)],
+    );
+
+    expect(result.everydayMonthly).toBe(HISTORY);
+  });
+
+  it('reads the schedules of the unlinked subscriptions of the workspace only', async () => {
+    const { rawQuery } = await forecastWith(
+      [...monthly('Stream Co', 500, 7), ...monthly('ACME Cloud', 50, 3)],
+      plain,
+      [linked('ACME Cloud', 'ACME Cloud', 150)],
+    );
+
+    const [sql, params] = rawQuery.mock.calls.find(([text]) => text.includes('FROM subscriptions'))!;
+    expect(sql).toContain('workspace_id = $1 AND id = ANY($2::uuid[])');
+    expect(params).toEqual(['ws-1', ['sub:Stream Co']]);
+  });
+
+  it('takes nothing out for an unlinked subscription added after the history', async () => {
+    const before = await forecastWith([], plain);
+    const after = await forecastWith(monthly('Stream Co', 500, 7), plain, [], [
+      schedule('Stream Co', 'monthly', 7, -1),
+    ]);
+
+    expect(after.result.everydayMonthly).toBe(HISTORY);
+    expect(after.result.closingBalance).toBeCloseTo(before.result.closingBalance - 3 * 500, 0);
+  });
+
+  it('takes nothing out for an unlinked yearly subscription not due in the history', async () => {
+    const { result } = await forecastWith([charge('Stream Co', 1200, 150)], plain, [], [
+      schedule('Stream Co', 'annual', 150, -800),
+    ]);
+
+    expect(result.everydayMonthly).toBe(HISTORY);
+  });
+
+  it('takes a twelfth out for an unlinked yearly subscription paid in the history, as before', async () => {
+    const { result } = await forecastWith(
+      [charge('Stream Co', 1200, 330)],
+      mismatched('PAYPAL *STREAMCO', 400),
+      [],
+      [schedule('Stream Co', 'annual', 330, -800)],
+    );
+
+    expect(result.everydayMonthly).toBeCloseTo(HISTORY + 400 - 100, 6);
   });
 
   it('reads the linked charges of the workspace like the history average', async () => {

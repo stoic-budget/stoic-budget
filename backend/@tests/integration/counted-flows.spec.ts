@@ -439,6 +439,26 @@ describe('one rule for income and spending (real Postgres)', () => {
     );
 
     expect(charges).toEqual([{ subscriptionId: subscription.id, party: 'Someone', amount: 200 }]);
+
+    // Placed on their days: the linked charge comes out of the average, and a
+    // subscription added today with nothing linked (its schedule read from its
+    // row) takes nothing out.
+    const soon = new Date();
+    soon.setDate(soon.getDate() + 7);
+    const subscriptions = dataSource.getRepository(Subscription);
+    await subscriptions.update(subscription.id, { nextChargeDate: soon });
+    await subscriptions.save({
+      workspaceId,
+      vendorName: 'Stream Co',
+      amount: 50,
+      currency: 'EUR',
+      frequency: SubscriptionFrequency.MONTHLY,
+      status: SubscriptionStatus.ACTIVE,
+      nextChargeDate: soon,
+    });
+    const result = await forecast.getForecast(workspaceId, { days: 30 });
+    expect(result.monthsObserved).toBe(1);
+    expect(result.everydayMonthly).toBe(EXPENSE - 200);
   });
 
   it('a budget on the spending category', async () => {
