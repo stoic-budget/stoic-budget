@@ -40,7 +40,12 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { Workspace } from '../../entities/workspace.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { BudgetWithinLimitService } from '../budgets/budget-within-limit.service';
-import { DAY_SQL, type DayRow, loadDayConverter } from '../exchange-rates/day-converter';
+import {
+  DAY_SQL,
+  type DayRow,
+  loadDayConverter,
+  notingMisses,
+} from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import {
@@ -69,12 +74,9 @@ import {
 } from './dashboard-window.util';
 import { spendableBalance } from './opening-balance';
 import { OPEN_BILL_PARAMS, OPEN_BILL_SQL, OWED_COLUMNS } from './owed-bills';
+import { foldTopCategories, OTHER_CATEGORY_COLOR } from './top-categories';
 import { dateKey, withEmptyDays } from './trend-days';
 
-/** How many individual categories the donut shows before folding the rest into "Other". */
-const TOP_CATEGORIES_LIMIT = 8;
-/** Neutral swatch for categories with no color set and for the "Other" bucket. */
-const OTHER_CATEGORY_COLOR = '#898781';
 /** Internal grouping key for transactions with no category — never sent to the client. */
 const UNCATEGORIZED_KEY = '__uncategorized__';
 /**
@@ -93,6 +95,7 @@ interface TrendRows {
   }>;
   counterparties: Array<{ name: string; amount: number; count: number }>;
   totals: { income: number; expense: number; rows: number };
+  missingRates: string[];
 }
 
 /** The categories and payers a period's trends list. */
@@ -153,6 +156,8 @@ export class DashboardService {
     const anchorDate = new Date(endDateParam ?? today ?? Date.now());
 
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
+    // The cards' rows without a rate join the snapshot's list below.
+    beginMissingRates();
     const requestedWindow = dashboardWindow(isMonth, days, anchorDate, payPeriod, !!endDateParam);
 
     const [initialSnapshot, memberRole] = await Promise.all([
@@ -204,7 +209,7 @@ export class DashboardService {
       ]);
 
     const response: DashboardResponse = {
-      snapshot,
+      snapshot: { ...snapshot, missingRates: withMissingRates(snapshot.missingRates) },
       actions,
       cashFlow,
       topMerchants,
@@ -304,7 +309,7 @@ export class DashboardService {
       totalOverdue += await toTarget(row.totalOverdue, row.currency);
     }
 
-    // Rows and bills in a currency with no rate were counted at face value above; say so.
+    // Rows left out for want of their day's rate, and bills counted at face value; say so.
     const coverage =
       (await this.exchangeRatesService.coverageForWorkspace(workspaceId, targetCurrency)) ?? [];
     const missingRates = withMissingRates(
@@ -335,13 +340,15 @@ export class DashboardService {
     return currencyCodeOrDefault(currency);
   }
 
-  /** Flows convert at each row's own day, as Reports do; see `loadDayConverter`. */
-  dayConverter(
+  /** Flows convert at each row's own day, as Reports do; what it leaves out joins `missingRates`. */
+  async dayConverter(
     target: string,
     rows: Array<{ currency: string; day: string }>,
     workspaceId: string,
   ) {
-    return loadDayConverter(this.exchangeRatesService, target, rows, workspaceId);
+    return notingMisses(
+      await loadDayConverter(this.exchangeRatesService, target, rows, workspaceId),
+    );
   }
 
   /** Today's rate, 1:1 without one: for balances and what is still to come, not for flows. */
@@ -533,6 +540,7 @@ export class DashboardService {
       this.getWorkspaceCurrency(workspaceId),
       range === 'all' ? this.getEarliestTransactionDate(workspaceId) : Promise.resolve(null),
     ]);
+    beginMissingRates();
     const anchor = parseMonthWindow(month)?.since ?? new Date();
     const window = getCashFlowRangeBounds(range, anchor, earliest);
     if (!window) {
@@ -543,6 +551,7 @@ export class DashboardService {
         endDate: null,
         totals: { income: 0, expense: 0, net: 0 },
         points: [],
+        missingRates: [],
       };
     }
 
@@ -571,6 +580,7 @@ export class DashboardService {
       endDate: dateKey(window.endDate),
       totals: { income, expense, net: round2(income - expense) },
       points,
+      missingRates: withMissingRates([]),
     };
   }
 
@@ -712,40 +722,7 @@ export class DashboardService {
       rows.set(key, existing);
     }
 
-    const sorted = Array.from(rows.values()).sort((a, b) => b.amount - a.amount);
-    const total = sorted.reduce((sum, row) => sum + row.amount, 0);
-    if (total <= 0) {
-      return [];
-    }
-
-    const top = sorted.slice(0, TOP_CATEGORIES_LIMIT);
-    const rest = sorted.slice(TOP_CATEGORIES_LIMIT);
-
-    const withPercent: DashboardTopCategory[] = top.map(row => ({
-      ...row,
-      percent: round2((row.amount / total) * 100),
-    }));
-
-    if (rest.length > 0) {
-      const otherAmount = rest.reduce((sum, row) => sum + row.amount, 0);
-      const otherCount = rest.reduce((sum, row) => sum + row.count, 0);
-      // Absorbing the rounding remainder here (rather than computing this
-      // bucket's percent from its own amount) guarantees the displayed
-      // percentages always sum to exactly 100.
-      const otherPercent = round2(100 - withPercent.reduce((sum, row) => sum + row.percent, 0));
-      withPercent.push({
-        id: null,
-        name: null,
-        isOther: true,
-        color: OTHER_CATEGORY_COLOR,
-        icon: null,
-        amount: otherAmount,
-        count: otherCount,
-        percent: otherPercent,
-      });
-    }
-
-    return withPercent;
+    return foldTopCategories([...rows.values()]);
   }
 
   private async getRecentTransactions(
@@ -1027,6 +1004,7 @@ export class DashboardService {
     viewerMemberId: string | null = null,
   ): Promise<DashboardTrendsResponse> {
     const monthWindow = parseMonthWindow(month, await this.payPeriods?.contextFor(workspaceId));
+    beginMissingRates();
     if (monthWindow) {
       return this.getMonthTrends(workspaceId, monthWindow, viewerMemberId);
     }
@@ -1139,6 +1117,7 @@ export class DashboardService {
           rows: trendData.totals.rows,
         },
       },
+      missingRates: trendData.missingRates,
     };
   }
 
@@ -1458,6 +1437,8 @@ export class DashboardService {
         expense: points.reduce((sum, point) => sum + point.expense, 0),
         rows: Number.parseInt(countRow?.rows ?? '0', 10) || 0,
       },
+      // Read before the forecast adds its longer history.
+      missingRates: withMissingRates([]),
     };
   }
 

@@ -113,6 +113,7 @@ const trends = {
   categories: [{ name: 'Groceries', color: null, icon: null, amount: 400, count: 12 }],
   counterparties: [{ name: 'ACME Payroll', amount: 3000, count: 1 }],
   sources: { statements: { income: 3000, expense: 1200, rows: 20 } },
+  missingRates: [],
 };
 
 const forecast = (overrides: Record<string, unknown> = {}) => ({
