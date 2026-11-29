@@ -59,6 +59,11 @@ const DAY = `${new Date().getFullYear() - 1}-03-15`;
 const SALARY = 5000;
 const SPENT = 4000;
 const COIN_RECEIVED = 60000;
+/** A later window for a crypto row booked to an account. */
+const BOOKED_FROM = `${new Date().getFullYear() - 1}-04-30`;
+const BOOKED_TO = `${new Date().getFullYear() - 1}-05-31`;
+const BOOKED_DAY = `${new Date().getFullYear() - 1}-05-15`;
+const COIN_SOLD = 1000;
 
 describe('net worth savings rate and crypto rows (real Postgres)', () => {
   vi.setConfig({ testTimeout: 180_000 });
@@ -67,6 +72,7 @@ describe('net worth savings rate and crypto rows (real Postgres)', () => {
   let txRepo: Repository<Transaction>;
   let workspaceId: string;
   let walletId: string;
+  let cryptoWalletId: string;
 
   beforeAll(async () => {
     const admin = new Client({ connectionString: scratchUrl('postgres') });
@@ -105,7 +111,7 @@ describe('net worth savings rate and crypto rows (real Postgres)', () => {
         .getRepository(Wallet)
         .save({ workspaceId, userId, name: 'Everyday', currency: 'USD' })
     ).id;
-    const cryptoWalletId = (
+    cryptoWalletId = (
       await dataSource.getRepository(CryptoWallet).save({ workspaceId, address: '0xabc' })
     ).id;
 
@@ -156,33 +162,66 @@ describe('net worth savings rate and crypto rows (real Postgres)', () => {
     await admin.end();
   }, 60_000);
 
-  it('counts only the income whose money the cash line keeps', async () => {
-    // What `kept` is built from: the cash line's own rows over the window.
+  /** `kept` from the cash line's own rows over the window, and the savings built on it. */
+  async function savingsOver(from: string, to: string) {
     const cash = await walletCashSeries(
       txRepo,
       workspaceId,
       [{ id: walletId, initialBalance: 0, currency: 'USD' }],
-      [FROM, TO],
+      [from, to],
     );
-    const kept = (cash.get(TO)?.get('USD') ?? 0) - (cash.get(FROM)?.get('USD') ?? 0);
-    expect(kept).toBe(SALARY - SPENT);
-
+    const kept = (cash.get(to)?.get('USD') ?? 0) - (cash.get(from)?.get('USD') ?? 0);
     const converter = await CurrencyConverter.load(
       {} as ExchangeRatesService,
       'USD',
       [],
       workspaceId,
     );
-    const savings = await buildSavings({
+    return buildSavings({
       transactionRepository: txRepo,
       workspaceId,
       converter,
-      from: FROM,
-      to: TO,
+      from,
+      to,
       kept,
       leftOut: [],
     });
+  }
 
-    expect(savings).toEqual({ income: SALARY, kept: SALARY - SPENT, rate: 20 });
+  it('counts only the income whose money the cash line keeps', async () => {
+    expect(await savingsOver(FROM, TO)).toEqual({
+      income: SALARY,
+      kept: SALARY - SPENT,
+      rate: 20,
+    });
+  });
+
+  it('counts a crypto row booked to an account, as the cash line does', async () => {
+    // A rule or an edit set the account: the cash line reads the row now.
+    await txRepo.save(
+      txRepo.create({
+        workspaceId,
+        walletId,
+        cryptoWalletId,
+        cryptoAsset: 'ETH',
+        cryptoAmount: '1',
+        cryptoTxHash: `0x${randomUUID().replace(/-/g, '')}`,
+        cryptoLeg: 'value',
+        transactionDate: new Date(BOOKED_DAY),
+        counterpartyName: 'ACME Exchange',
+        paymentPurpose: 'Payment',
+        currency: 'USD',
+        isVerified: true,
+        transactionType: TransactionType.INCOME,
+        amount: COIN_SOLD,
+        credit: COIN_SOLD,
+      }),
+    );
+
+    expect(await savingsOver(BOOKED_FROM, BOOKED_TO)).toEqual({
+      income: COIN_SOLD,
+      kept: COIN_SOLD,
+      rate: 100,
+    });
   });
 });
