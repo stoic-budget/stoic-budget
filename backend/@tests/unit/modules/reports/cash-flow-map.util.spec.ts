@@ -115,13 +115,15 @@ describe('buildCashFlowMap', () => {
   });
 
   it('counts a paired transfer once, by its outgoing leg', () => {
+    // A cross-currency pair: the legs differ, so the test tells which one counts.
     const moved = 500;
+    const arrived = 450;
     const map = buildCashFlowMap(
       [
         row({ type: 'income', amount: 3000, counterpartyName: 'ACME' }),
         row({ amount: 1000, categoryId: 'rent' }),
         row({ amount: moved, isTransfer: true }),
-        row({ type: 'income', amount: moved, isTransfer: true }),
+        row({ type: 'income', amount: arrived, isTransfer: true }),
       ],
       null,
       categories,
