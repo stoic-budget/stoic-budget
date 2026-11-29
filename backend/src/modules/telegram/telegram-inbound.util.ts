@@ -1,7 +1,8 @@
 /**
  * Turns a chat line like "coffee 4.50", "4,50 € кофе" or "lunch 12.30 EUR"
  * into an expense. One number is the amount; a currency may sit next to it;
- * everything else is the merchant.
+ * everything else is the merchant. With several numbers ("ACME Phone 15 case
+ * 20") the one next to a currency wins, else the last one.
  */
 export interface ParsedExpenseText {
   amount: number;
@@ -36,7 +37,10 @@ const CURRENCY_ALIASES: Record<string, string> = {
   '₺': 'TRY',
 };
 
-const AMOUNT_PATTERN = /(?<![\d.,])(\d{1,9}(?:[.,]\d{1,2})?)(?![\d.,])/u;
+// "1 500" / "1\u00a0299,99": thousands grouped by a space, NBSP or narrow NBSP.
+const AMOUNT_PATTERN =
+  /(?<![\d.,])((?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d{1,9})(?:[.,]\d{1,2})?)(?![\d.,])/gu;
+const GROUP_SPACE_PATTERN = /[ \u00a0\u202f]/gu;
 const CURRENCY_PATTERN = /^(€|\$|£|₸|₽|₴|₺|[a-zа-яё]{2,5})$/iu;
 const SEPARATOR_PATTERN = /[\s\-–—:,;]/u;
 
@@ -54,41 +58,57 @@ function trimSeparators(value: string): string {
   return value.slice(start, end);
 }
 
-export function parseExpenseText(input: string): ParsedExpenseText | null {
-  const text = input.trim();
-  if (!text || text.startsWith('/')) return null;
+interface AmountCandidate {
+  amount: number;
+  currency: string | null;
+  merchantParts: string[];
+}
 
-  const match = AMOUNT_PATTERN.exec(text);
-  if (!match || match.index === undefined) return null;
-  const amount = Number(match[1].replace(',', '.'));
-  if (!(amount > 0)) return null;
+const takeCurrency = (token: string | undefined): string | null => {
+  if (!token) return null;
+  const normalised = token.toLowerCase();
+  return CURRENCY_PATTERN.test(token) && CURRENCY_ALIASES[normalised]
+    ? CURRENCY_ALIASES[normalised]
+    : null;
+};
 
-  const before = text.slice(0, match.index).trim();
-  const after = text.slice(match.index + match[0].length).trim();
-  let currency: string | null = null;
-  let merchantParts = [before, after];
+function readCandidate(text: string, match: RegExpMatchArray): AmountCandidate {
+  const index = match.index ?? 0;
+  const amount = Number(match[1].replace(GROUP_SPACE_PATTERN, '').replace(',', '.'));
+  const before = text.slice(0, index).trim();
+  const after = text.slice(index + match[0].length).trim();
 
   // A currency glued to the amount ("4.50€", "450тг") or the next/previous token.
   const afterTokens = after.split(/\s+/).filter(Boolean);
   const beforeTokens = before.split(/\s+/).filter(Boolean);
-  const takeCurrency = (token: string | undefined): string | null => {
-    if (!token) return null;
-    const normalised = token.toLowerCase();
-    return CURRENCY_PATTERN.test(token) && CURRENCY_ALIASES[normalised]
-      ? CURRENCY_ALIASES[normalised]
-      : null;
-  };
   const afterCurrency = takeCurrency(afterTokens[0]);
-  const beforeCurrency = afterCurrency ? null : takeCurrency(beforeTokens[beforeTokens.length - 1]);
   if (afterCurrency) {
-    currency = afterCurrency;
-    merchantParts = [before, afterTokens.slice(1).join(' ')];
-  } else if (beforeCurrency) {
-    currency = beforeCurrency;
-    merchantParts = [beforeTokens.slice(0, -1).join(' '), after];
+    return {
+      amount,
+      currency: afterCurrency,
+      merchantParts: [before, afterTokens.slice(1).join(' ')],
+    };
   }
+  const beforeCurrency = takeCurrency(beforeTokens[beforeTokens.length - 1]);
+  if (beforeCurrency) {
+    return {
+      amount,
+      currency: beforeCurrency,
+      merchantParts: [beforeTokens.slice(0, -1).join(' '), after],
+    };
+  }
+  return { amount, currency: null, merchantParts: [before, after] };
+}
 
-  const merchant = trimSeparators(merchantParts.join(' ')).replace(/\s+/g, ' ');
+export function parseExpenseText(input: string): ParsedExpenseText | null {
+  const text = input.trim();
+  if (!text || text.startsWith('/')) return null;
 
-  return { amount: Math.round(amount * 100) / 100, currency, merchant };
+  const candidates = [...text.matchAll(AMOUNT_PATTERN)].map(match => readCandidate(text, match));
+  const chosen = candidates.filter(c => c.currency).pop() ?? candidates.pop();
+  if (!(chosen && chosen.amount > 0)) return null;
+
+  const merchant = trimSeparators(chosen.merchantParts.join(' ')).replace(/\s+/g, ' ');
+
+  return { amount: Math.round(chosen.amount * 100) / 100, currency: chosen.currency, merchant };
 }
