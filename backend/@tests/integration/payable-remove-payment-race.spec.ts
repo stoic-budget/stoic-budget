@@ -11,21 +11,26 @@ import { randomUUID } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Client as PgClient } from 'pg';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
 import {
   Payable,
   PayablePayment,
   PayableStatus,
+  Transaction,
+  TransactionType,
   User,
   Wallet,
   Workspace,
 } from '../../src/entities';
 import { ExchangeRatesService } from '../../src/modules/exchange-rates/exchange-rates.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
+import { PayableOccurrencesService } from '../../src/modules/payables/payable-occurrences.service';
+import { PayableRecurrenceService } from '../../src/modules/payables/payable-recurrence.service';
 import { PayablesService } from '../../src/modules/payables/payables.service';
 import { PayablesExportService } from '../../src/modules/payables/payables-export.service';
+import { UnbookedPaymentsService } from '../../src/modules/payables/unbooked-payments.service';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
 
 const BASE_URL = process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
@@ -62,6 +67,7 @@ describe('removing a bill payment while another is recorded (real Postgres)', ()
 
   let dataSource: DataSource;
   let payables: PayablesService;
+  let occurrences: PayableOccurrencesService;
   let workspaceId: string;
   let userId: string;
   let walletId: string;
@@ -87,7 +93,10 @@ describe('removing a bill payment while another is recorded (real Postgres)', ()
     const moduleRef = await Test.createTestingModule({
       providers: [
         PayablesService,
+        PayableOccurrencesService,
+        UnbookedPaymentsService,
         WorkspaceCurrencyService,
+        { provide: PayableRecurrenceService, useValue: {} },
         { provide: ExchangeRatesService, useValue: { getRateQuote: vi.fn(), getRate: vi.fn() } },
         { provide: NotificationsService, useValue: { createForWorkspaceMembers: vi.fn() } },
         { provide: PayablesExportService, useValue: {} },
@@ -98,6 +107,7 @@ describe('removing a bill payment while another is recorded (real Postgres)', ()
       ],
     }).compile();
     payables = moduleRef.get(PayablesService);
+    occurrences = moduleRef.get(PayableOccurrencesService);
 
     workspaceId = (
       await dataSource.getRepository(Workspace).save({ name: 'Race WS', currency: 'EUR' })
@@ -139,19 +149,75 @@ describe('removing a bill payment while another is recorded (real Postgres)', ()
     }
   }
 
-  it('keeps the payment recorded meanwhile in the paid amount', async () => {
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await dataSource.query('DELETE FROM "payable_match_rejections"');
+    await dataSource.query('DELETE FROM "payable_payments"');
+    await dataSource.query('DELETE FROM "payables"');
+    await dataSource.query('DELETE FROM "transactions" WHERE "workspace_id" = $1', [workspaceId]);
+  });
+
+  const bill = (vendor = 'ACME Store') => {
     const payableRepo = dataSource.getRepository(Payable);
-    const payable = await payableRepo.save(
+    return payableRepo.save(
       payableRepo.create({
         workspaceId,
         createdById: userId,
-        vendor: 'ACME Store',
+        vendor,
         amount: 100,
         currency: 'EUR',
         dueDate: new Date(),
         status: PayableStatus.TO_PAY,
       }),
     );
+  };
+
+  /** A bank row of 40 spent today, as an unbooked payment of 40 would be matched to. */
+  const bankRow = () => {
+    const rows = dataSource.getRepository(Transaction);
+    return rows.save(
+      rows.create({
+        workspaceId,
+        transactionDate: new Date(),
+        counterpartyName: 'ACME Store',
+        paymentPurpose: 'Wireless Buds',
+        currency: 'EUR',
+        transactionType: TransactionType.EXPENSE,
+        amount: 40,
+        debit: 40,
+        isVerified: true,
+      }),
+    );
+  };
+
+  /**
+   * Holds the first raw query whose SQL contains `marker` (before it runs)
+   * until another session waits on a lock, and only then lets it go on.
+   */
+  function holdQuery(marker: string): Promise<void> {
+    let reached!: () => void;
+    const held = new Promise<void>(resolve => {
+      reached = resolve;
+    });
+    const originalQuery = EntityManager.prototype.query;
+    let done = false;
+    vi.spyOn(EntityManager.prototype, 'query').mockImplementation(async function (
+      this: EntityManager,
+      ...args: Parameters<EntityManager['query']>
+    ) {
+      if (!done && String(args[0]).includes(marker)) {
+        done = true;
+        reached();
+        await someoneWaitsOnALock();
+      }
+      return originalQuery.apply(this, args);
+    });
+    return held;
+  }
+
+  it('keeps the payment recorded meanwhile in the paid amount', async () => {
+    const payableRepo = dataSource.getRepository(Payable);
+    const payable = await bill();
     await payables.addPayment(payable.id, workspaceId, userId, { amount: 40 });
     const [first] = await payables.listPayments(payable.id, workspaceId);
 
@@ -198,5 +264,58 @@ describe('removing a bill payment while another is recorded (real Postgres)', ()
     expect(left.map(row => Number(row.amount))).toEqual([60]);
     expect(Number(stored.paidAmount)).toBe(60);
     expect(stored.status).toBe(PayableStatus.PARTIALLY_PAID);
+  });
+
+  it('removes a payment while another bill links it to its bank row, without a deadlock', async () => {
+    const payable = await bill();
+    const other = await bill('Example Utilities');
+    await payables.addPayment(payable.id, workspaceId, userId, { amount: 40 });
+    const [unbooked] = await payables.listPayments(payable.id, workspaceId);
+    await bankRow();
+
+    // Recording a payment on the other bill links the unbooked one; it is held
+    // just before it points the first bill at the row, until the removal waits.
+    const linkerHeld = holdQuery('UPDATE payables SET linked_transaction_id');
+    const linking = payables.addPayment(other.id, workspaceId, userId, { amount: 10 });
+    await linkerHeld;
+    const removal = payables.removePayment(payable.id, unbooked.id, workspaceId);
+
+    const [linked, removed] = await Promise.all([linking, removal]);
+    expect(Number(linked.paidAmount)).toBe(10);
+    expect(Number(removed.paidAmount)).toBe(0);
+    expect(removed.linkedTransactionId).toBeNull();
+    expect(
+      await dataSource.getRepository(PayablePayment).count({ where: { payableId: payable.id } }),
+    ).toBe(0);
+  });
+
+  it('removes a payment while its bank row is refused for the bill, without a deadlock', async () => {
+    const payable = await bill();
+    const row = await bankRow();
+    await payables.addPayment(payable.id, workspaceId, userId, {
+      amount: 40,
+      linkedTransactionId: row.id,
+    });
+    const [payment] = await payables.listPayments(payable.id, workspaceId);
+    // Refused once already (and linked again by hand since): the refusal is not
+    // inserted again, so nothing but an explicit lock takes the bill first.
+    await dataSource.query(
+      `INSERT INTO "payable_match_rejections" ("workspace_id", "payable_id", "transaction_id")
+       VALUES ($1, $2, $3)`,
+      [workspaceId, payable.id, row.id],
+    );
+
+    // "Not this payment" is held after it unlinked the payment, before the bill.
+    const rejectHeld = holdQuery('UPDATE "payables" SET "linked_transaction_id" = NULL');
+    const rejecting = occurrences.reject(payable.id, workspaceId, userId, row.id);
+    await rejectHeld;
+    const removal = payables.removePayment(payable.id, payment.id, workspaceId);
+
+    const [, removed] = await Promise.all([rejecting, removal]);
+    expect(Number(removed.paidAmount)).toBe(0);
+    expect(removed.linkedTransactionId).toBeNull();
+    expect(
+      await dataSource.getRepository(PayablePayment).count({ where: { payableId: payable.id } }),
+    ).toBe(0);
   });
 });
