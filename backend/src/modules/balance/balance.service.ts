@@ -31,7 +31,6 @@ import {
   Transaction,
   Wallet,
   Workspace,
-  WorkspaceMember,
 } from '../../entities';
 import { DEBT_WALLET_TYPES } from '../../entities/wallet.entity';
 import { AuditService } from '../audit/audit.service';
@@ -76,8 +75,6 @@ export class BalanceService {
     private readonly transactionRepository: Repository<Transaction>,
     @InjectRepository(Statement)
     private readonly statementRepository: Repository<Statement>,
-    @InjectRepository(WorkspaceMember)
-    private readonly workspaceMemberRepository: Repository<WorkspaceMember>,
     @InjectRepository(Workspace)
     private readonly workspaceRepository: Repository<Workspace>,
     private readonly auditService: AuditService,
@@ -212,8 +209,8 @@ export class BalanceService {
    * one query per date. The balance sheet asks for one date, the net worth
    * chart for its sample points; both read the same rule from here:
    *
-   * - every active account that is not a debt: its opening balance plus the
-   *   movements booked to it;
+   * - every active account that is not a debt, whoever created it: its
+   *   opening balance plus the movements booked to it;
    * - plus, for bank statements no account holds, the closing balance of the
    *   latest statement of each bank account.
    *
@@ -230,12 +227,7 @@ export class BalanceService {
     scope: WalletScope = {},
     missing?: Set<string>,
   ): Promise<Map<string, CurrencyAmounts>> {
-    const wallets = await cashWallets(
-      this.walletRepository,
-      this.workspaceMemberRepository,
-      workspaceId,
-      scope,
-    );
+    const wallets = await cashWallets(this.walletRepository, workspaceId, scope);
 
     const [walletSeries, statementSeries] = await Promise.all([
       walletCashSeries(this.cashSources, workspaceId, wallets, dates, missing),
@@ -246,7 +238,7 @@ export class BalanceService {
 
   /** Ids of the accounts net worth would read but that are set not to count in it. */
   walletsLeftOutOfNetWorth(workspaceId: string): Promise<string[]> {
-    return leftOutWallets(this.walletRepository, this.workspaceMemberRepository, workspaceId);
+    return leftOutWallets(this.walletRepository, workspaceId);
   }
 
   /**
