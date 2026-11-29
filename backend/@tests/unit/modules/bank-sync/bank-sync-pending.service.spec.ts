@@ -32,7 +32,12 @@ describe('BankSyncPendingService posting a hold', () => {
   const setUp = (twins: { statement?: string; manual?: string }) => {
     const update = vi.fn();
     const manager = {
-      findOne: vi.fn(async () => (twins.statement ? { id: twins.statement } : null)),
+      // The statement row holds the first occurrence of the booked row's fingerprint.
+      find: vi.fn(async (_entity: unknown, { where }: { where: { fingerprint: { value: string[] } } }) =>
+        twins.statement
+          ? [{ id: twins.statement, fingerprint: where.fingerprint.value[0], documentNumber: null }]
+          : [],
+      ),
       update,
       delete: vi.fn(),
     };

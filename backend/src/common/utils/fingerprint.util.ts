@@ -83,3 +83,44 @@ export function numberRepeats(rows: Array<{ fingerprint?: string | null }>): voi
     }
   }
 }
+
+/** More repeats of one payment than any statement prints; past it a row keeps no fingerprint. */
+const MAX_OCCURRENCE = 50;
+
+/** A counted row holding one occurrence of a fingerprint. */
+export interface OccurrenceHolder {
+  id: string;
+  fingerprint: string | null;
+  documentNumber: string | null;
+}
+
+/** Every occurrence fingerprint of `base`, the first one first. */
+export function occurrencesOf(base: string): string[] {
+  return Array.from({ length: MAX_OCCURRENCE }, (_, index) =>
+    occurrenceFingerprint(base, index + 1),
+  );
+}
+
+/**
+ * Where a row lands among the counted rows holding occurrences of its
+ * fingerprint. A holder that is another payment (`isOtherPayment`) is passed
+ * over, so the row takes the next free occurrence: the one a statement printing
+ * both rows would give it. The first other holder is this payment stored
+ * before, and the row becomes its duplicate. `taken` are occurrences other new
+ * rows already hold.
+ */
+export function placeAmongRepeats(
+  base: string,
+  holders: OccurrenceHolder[],
+  isOtherPayment: (holder: OccurrenceHolder) => boolean,
+  taken: ReadonlySet<string> = new Set(),
+): { fingerprint: string | null; duplicateOfId: string | null } {
+  const byFingerprint = new Map(holders.map(holder => [holder.fingerprint, holder]));
+  for (const fingerprint of occurrencesOf(base)) {
+    if (taken.has(fingerprint)) continue;
+    const holder = byFingerprint.get(fingerprint);
+    if (!holder) return { fingerprint, duplicateOfId: null };
+    if (!isOtherPayment(holder)) return { fingerprint, duplicateOfId: holder.id };
+  }
+  return { fingerprint: null, duplicateOfId: null };
+}
