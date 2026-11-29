@@ -49,3 +49,20 @@ export function buildRunway(
 
   return { days, totalCommitted, lowestBalance, lowestBalanceDate, shortfallDate };
 }
+
+/** Postgres `date` columns arrive as 'YYYY-MM-DD' strings; parse them in local time. */
+export function parseDateOnly(value: Date | string | null): Date | null {
+  if (!value) {
+    return null;
+  }
+  if (value instanceof Date) {
+    const copy = new Date(value);
+    copy.setHours(0, 0, 0, 0);
+    return Number.isNaN(copy.getTime()) ? null : copy;
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
+  if (!match) {
+    return null;
+  }
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}

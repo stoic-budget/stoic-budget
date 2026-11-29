@@ -52,14 +52,14 @@ import {
 import { allTimeBalance } from './all-time-balance';
 import { BANK_DISPLAY_NAMES } from './bank-display-names';
 import { recentRowHrefs } from './bill-hrefs';
-import { type SpendableShare, spendableShareOf } from './card-loan-bills';
+import { loanBills, type SpendableShare } from './card-loan-bills';
 import {
+  newestRecurringPayables,
   projectedOccurrences,
   type SeriesToProject,
-  seriesToProject,
   subscriptionCommitments,
 } from './commitment-projections';
-import { buildRunway } from './commitment-runway';
+import { buildRunway, parseDateOnly } from './commitment-runway';
 import {
   type CashFlowRange,
   type DashboardWindow,
@@ -1148,9 +1148,14 @@ export class DashboardService {
    * Forward-looking cash runway built from commitments the workspace has already
    * recorded — unpaid payables and active subscriptions — rather than from
    * extrapolated history like {@link computeForecast}. Answers "what is left on
-   * the 15th" instead of "what does the trend suggest".
+   * the 15th" instead of "what does the trend suggest". `inOpening`: the
+   * accounts a caller starts from instead of the opening balance (#1119).
    */
-  async getCommitments(workspaceId: string, days = 60): Promise<DashboardCommitmentsResponse> {
+  async getCommitments(
+    workspaceId: string,
+    days = 60,
+    inOpening?: ReadonlySet<string> | null,
+  ): Promise<DashboardCommitmentsResponse> {
     const horizonDays = Math.min(Math.max(Math.trunc(days) || 0, 1), MAX_COMMITMENT_HORIZON_DAYS);
     const currency = await this.getWorkspaceCurrency(workspaceId);
 
@@ -1159,7 +1164,7 @@ export class DashboardService {
     const horizonEnd = new Date(today);
     horizonEnd.setDate(horizonEnd.getDate() + horizonDays - 1);
 
-    const [openingBalance, payables, subscriptions, series] = await Promise.all([
+    const [openingBalance, payables, subscriptions, newest] = await Promise.all([
       spendableBalance(this.transactionRepo, workspaceId, {
         convert: (amount, from) => this.convertDashboardAmount(amount, from, currency, workspaceId),
         allTime: () => this.getAllTimeBalance(workspaceId, currency),
@@ -1180,10 +1185,14 @@ export class DashboardService {
       this.subscriptionRepo.find({
         where: { workspaceId, status: SubscriptionStatus.ACTIVE },
       }),
-      seriesToProject(this.payableRepo, workspaceId),
+      newestRecurringPayables(this.payableRepo, workspaceId),
     ]);
-
-    const shareOf = spendableShareOf(series);
+    const { series, shareOf } = await loanBills(
+      this.payableRepo.manager,
+      workspaceId,
+      { open: payables, newest },
+      inOpening,
+    );
     const [payableItems, subscriptionItems] = await Promise.all([
       this.collectPayableCommitments(payables, series, currency, { today, horizonEnd, shareOf }),
       subscriptionCommitments({
@@ -1191,7 +1200,7 @@ export class DashboardService {
         workspaceId,
         subscriptions,
         window: { today, horizonEnd, maxSteps: MAX_COMMITMENT_HORIZON_DAYS },
-        nextChargeOf: subscription => this.parseDateOnly(subscription.nextChargeDate),
+        nextChargeOf: subscription => parseDateOnly(subscription.nextChargeDate),
         amountOf: ({ amount, currency: from }) =>
           this.convertDashboardAmount(amount, from, currency, workspaceId),
       }),
@@ -1241,7 +1250,7 @@ export class DashboardService {
       if (amount <= 0) {
         continue;
       }
-      const dueDate = this.parseDateOnly(payable.dueDate);
+      const dueDate = parseDateOnly(payable.dueDate);
       if (!dueDate) {
         // Owed, but there is no day to place it on — reported separately.
         unscheduledCommitted += amount;
@@ -1281,23 +1290,6 @@ export class DashboardService {
     }
 
     return { items, unscheduledCommitted };
-  }
-
-  /** Postgres `date` columns arrive as 'YYYY-MM-DD' strings; parse them in local time. */
-  private parseDateOnly(value: Date | string | null): Date | null {
-    if (!value) {
-      return null;
-    }
-    if (value instanceof Date) {
-      const copy = new Date(value);
-      copy.setHours(0, 0, 0, 0);
-      return Number.isNaN(copy.getTime()) ? null : copy;
-    }
-    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
-    if (!match) {
-      return null;
-    }
-    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
   }
 
   private async getLatestTransactionDate(workspaceId: string): Promise<Date | null> {

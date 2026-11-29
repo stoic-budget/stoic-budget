@@ -1,4 +1,4 @@
-import { In, MoreThanOrEqual, type Repository } from 'typeorm';
+import { type EntityManager, In, MoreThanOrEqual, type Repository } from 'typeorm';
 import { addMonthsClamped, localDay } from '../../common/recurrence/date-only';
 import {
   nextOccurrence,
@@ -11,7 +11,6 @@ import { LoanTerms } from '../../entities/loan-terms.entity';
 import { type Payable, PayableDirection } from '../../entities/payable.entity';
 import type { Subscription, SubscriptionFrequency } from '../../entities/subscription.entity';
 import type { SubscriptionCharge } from '../../entities/subscription-charge.entity';
-import { SPENDABLE_WALLET_TYPES } from '../../entities/wallet.entity';
 import { buildSchedule } from '../loans/engine/loan-plan';
 import { planInputOf } from '../loans/loan-plan-input';
 import { amountsByDate } from '../loans/loan-reminder-series';
@@ -92,15 +91,35 @@ export async function newestRecurringPayables(
     .getMany();
 }
 
-/**
- * A series to project: its newest bill and, for a loan's, what its schedule
- * asks for on each date; for a loan on a spendable account (a credit card),
- * also the interest part of each payment (#1119).
- */
+/** A series to project: its newest bill and, for a loan's, what its schedule asks for on each date. */
 export interface SeriesToProject {
   newest: Payable;
   schedule?: Map<string, number>;
-  interest?: Map<string, number>;
+}
+
+/** A loan's schedule by payment date: what each bill asks for, and the interest part of it. */
+export interface LoanSchedule {
+  amounts: Map<string, number>;
+  interest: Map<string, number>;
+}
+
+/** The schedules of these loan accounts that still have terms, read in one query. */
+export async function loanSchedules(
+  manager: EntityManager,
+  workspaceId: string,
+  walletIds: readonly string[],
+): Promise<Map<string, LoanSchedule>> {
+  if (walletIds.length === 0) return new Map();
+  const terms = await manager
+    .getRepository(LoanTerms)
+    .find({ where: { workspaceId, walletId: In([...walletIds]) } });
+  return new Map(
+    terms.map(loan => {
+      const rows = buildSchedule(planInputOf(loan)).rows;
+      const interest = new Map(rows.map(row => [row.date, row.interest]));
+      return [loan.walletId, { amounts: amountsByDate(rows), interest }];
+    }),
+  );
 }
 
 /**
@@ -116,23 +135,17 @@ export async function seriesToProject(
 ): Promise<SeriesToProject[]> {
   const series = await newestRecurringPayables(payables, workspaceId, direction);
   const walletIds = [...new Set(series.flatMap(newest => newest.loanWalletId ?? []))];
-  if (walletIds.length === 0) return series.map(newest => ({ newest }));
-  const terms = await payables.manager.getRepository(LoanTerms).find({
-    where: { workspaceId, walletId: In(walletIds) },
-    relations: { wallet: true },
-  });
-  const schedules = new Map(
-    terms.map(loan => {
-      const rows = buildSchedule(planInputOf(loan)).rows;
-      const card = loan.wallet && SPENDABLE_WALLET_TYPES.includes(loan.wallet.type);
-      const interest = card ? new Map(rows.map(row => [row.date, row.interest])) : undefined;
-      return [loan.walletId, { schedule: amountsByDate(rows), interest }];
-    }),
-  );
-  return series.map(newest => ({
-    newest,
-    ...(newest.loanWalletId ? schedules.get(newest.loanWalletId) : undefined),
-  }));
+  const schedules = await loanSchedules(payables.manager, workspaceId, walletIds);
+  return series.map(newest => withSchedule(newest, schedules));
+}
+
+/** A series' newest bill with its loan's schedule amounts, when it has one. */
+export function withSchedule(
+  newest: Payable,
+  schedules: ReadonlyMap<string, LoanSchedule>,
+): SeriesToProject {
+  const loan = newest.loanWalletId ? schedules.get(newest.loanWalletId) : undefined;
+  return loan ? { newest, schedule: loan.amounts } : { newest };
 }
 
 /**

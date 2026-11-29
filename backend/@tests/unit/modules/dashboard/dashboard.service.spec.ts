@@ -1657,73 +1657,160 @@ describe('DashboardService', () => {
       expect(result.items).toEqual([expect.objectContaining({ sourceId: 'p-part', amount: 300 })]);
     });
 
-    it('takes only the interest of a card instalment: its debt is in the opening balance already (#1119)', async () => {
-      vi.useFakeTimers().setSystemTime(new Date(2026, 0, 15));
-      try {
+    describe('bills of a loan on a card (#1119)', () => {
+      const terms = (walletId: string, annualRate = '12.00') => ({
+        walletId,
+        principal: '1200.00',
+        startDate: '2025-12-20',
+        termMonths: 12,
+        paymentDay: 20,
+        method: 'annuity',
+        dayCount: '30/360',
+        annualRate,
+        rateChanges: [],
+        extraPayments: [],
+        recurringExtra: null,
+        extraMode: 'reduce_term',
+      });
+      const schedule = buildSchedule(planInputOf(terms('w-card') as never)).rows;
+      const bill = (id: string, loanWalletId: string, extra: Record<string, unknown> = {}) => ({
+        id,
+        workspaceId: 'ws-1',
+        vendor: `ACME ${id}`,
+        amount: String(schedule[0].payment),
+        baseAmount: null,
+        currency: 'KZT',
+        dueDate: schedule[0].date,
+        occurrenceDate: schedule[0].date,
+        loanWalletId,
+        recurrence: { frequency: 'monthly', interval: 1, startDate: schedule[0].date, monthDay: 20, count: 12 },
+        ...extra,
+      });
+      type Account = { id: string; type: string; isActive: boolean };
+      const card: Account = { id: 'w-card', type: 'credit_card', isActive: true };
+      const loanAccount: Account = { id: 'w-loan', type: 'loan', isActive: true };
+      let termsFind: Mock;
+      let walletFind: Mock;
+
+      /** Open bills, the series' newest bills, the accounts and the terms there are. */
+      const prime = (open: unknown[], newest: unknown[], accounts: Account[], loans: unknown[]) => {
         primeBalance('1800');
-        const terms = (walletId: string) => ({
-          walletId,
-          principal: '1200.00',
-          startDate: '2025-12-20',
-          termMonths: 12,
-          paymentDay: 20,
-          method: 'annuity',
-          dayCount: '30/360',
-          annualRate: '12.00',
-          rateChanges: [],
-          extraPayments: [],
-          recurringExtra: null,
-          extraMode: 'reduce_term',
-        });
-        const schedule = buildSchedule(planInputOf(terms('w-card') as never)).rows;
-        const bill = (id: string, loanWalletId: string) => ({
-          id,
-          workspaceId: 'ws-1',
-          vendor: `ACME ${id}`,
-          amount: String(schedule[0].payment),
-          baseAmount: null,
-          currency: 'KZT',
-          dueDate: schedule[0].date,
-          occurrenceDate: schedule[0].date,
-          loanWalletId,
-          recurrence: { frequency: 'monthly', interval: 1, startDate: schedule[0].date, monthDay: 20, count: 12 },
-        });
-        const card = bill('Card', 'w-card');
-        const loan = bill('Loan', 'w-loan');
-        payableRepo.find.mockResolvedValue([card, loan]);
-        payableRepo.query.mockResolvedValueOnce([{ id: 'Card' }, { id: 'Loan' }]);
-        payableRepo.createQueryBuilder.mockReturnValue(createQueryBuilderMock([card, loan]));
+        payableRepo.find.mockResolvedValue(open);
+        payableRepo.query.mockResolvedValueOnce(newest.map(row => ({ id: (row as { id: string }).id })));
+        payableRepo.createQueryBuilder.mockReturnValue(createQueryBuilderMock(newest));
         subscriptionRepo.find.mockResolvedValue([]);
-        // Both accounts carry terms: the card's is spendable money, the loan's is not.
-        const termsFind = vi.fn(async () => [
-          { ...terms('w-card'), wallet: { id: 'w-card', type: 'credit_card' } },
-          { ...terms('w-loan'), wallet: { id: 'w-loan', type: 'loan' } },
-        ]);
+        termsFind = vi.fn(async () => loans);
+        walletFind = vi.fn(async () => accounts);
         payableRepo.manager = {
-          getRepository: (entity: unknown) => (entity === LoanTerms ? { find: termsFind } : undefined),
+          getRepository: (entity: unknown) => ({ find: entity === LoanTerms ? termsFind : walletFind }),
         };
+      };
+      const of = (items: Array<{ sourceId: string }>, id: string) =>
+        items.filter(item => item.sourceId === id);
+
+      beforeEach(() => {
+        vi.useFakeTimers().setSystemTime(new Date(2026, 0, 15));
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+        delete payableRepo.manager;
+      });
+
+      it('takes only the interest of a card instalment: its debt is in the opening balance already', async () => {
+        const cardBill = bill('Card', 'w-card');
+        const loanBill = bill('Loan', 'w-loan');
+        prime([cardBill, loanBill], [cardBill, loanBill], [card, loanAccount], [terms('w-card'), terms('w-loan')]);
 
         const result = await service.getCommitments('ws-1', 40);
 
         // Paying the card moves money from checking to the card: only its interest leaves.
-        expect(result.items.filter((item: { sourceId: string }) => item.sourceId === 'Card')).toEqual([
+        expect(of(result.items, 'Card')).toEqual([
           expect.objectContaining({ date: schedule[0].date, amount: schedule[0].interest }),
           expect.objectContaining({ date: schedule[1].date, amount: schedule[1].interest }),
         ]);
         // A loan account is not spendable money: its bills take their whole amount.
-        expect(result.items.filter((item: { sourceId: string }) => item.sourceId === 'Loan')).toEqual([
+        expect(of(result.items, 'Loan')).toEqual([
           expect.objectContaining({ date: schedule[0].date, amount: schedule[0].payment }),
           expect.objectContaining({ date: schedule[1].date, amount: schedule[1].payment }),
         ]);
-        // One read of the terms serves the schedule amounts and the interest.
+        // One read of the terms serves the open bills and the series, in the workspace.
         expect(termsFind).toHaveBeenCalledTimes(1);
         expect(termsFind).toHaveBeenCalledWith(
           expect.objectContaining({ where: expect.objectContaining({ workspaceId: 'ws-1' }) }),
         );
-      } finally {
-        vi.useRealTimers();
-        delete payableRepo.manager;
-      }
+        expect(walletFind).toHaveBeenCalledWith(
+          expect.objectContaining({ where: expect.objectContaining({ workspaceId: 'ws-1' }) }),
+        );
+      });
+
+      it('counts a card in full when the accounts started from leave it out, and its interest when they hold it', async () => {
+        const cardBill = bill('Card', 'w-card');
+        prime([cardBill], [cardBill], [card], [terms('w-card')]);
+        const without = await service.getCommitments('ws-1', 40, new Set(['w-checking']));
+        expect(of(without.items, 'Card').map(item => (item as { amount: number }).amount)).toEqual([
+          schedule[0].payment,
+          schedule[1].payment,
+        ]);
+
+        prime([cardBill], [cardBill], [card], [terms('w-card')]);
+        const holding = await service.getCommitments('ws-1', 40, new Set(['w-checking', 'w-card']));
+        expect(of(holding.items, 'Card').map(item => (item as { amount: number }).amount)).toEqual([
+          schedule[0].interest,
+          schedule[1].interest,
+        ]);
+      });
+
+      it('takes only the interest of a card bill kept after its reminders stopped', async () => {
+        // Part paid, so it stayed when the series ended: no series is left to project.
+        const kept = bill('Kept', 'w-card', { paidAmount: '30.00', recurrence: null });
+        prime([kept], [], [card], [terms('w-card')]);
+
+        const result = await service.getCommitments('ws-1', 40);
+
+        expect(result.items).toEqual([
+          expect.objectContaining({ sourceId: 'Kept', amount: schedule[0].interest }),
+        ]);
+      });
+
+      it('takes nothing for a card bill whose terms are gone: there is no interest to tell', async () => {
+        const kept = bill('Kept', 'w-card', { paidAmount: '30.00', recurrence: null });
+        prime([kept], [], [card], []);
+
+        const result = await service.getCommitments('ws-1', 40);
+
+        expect(result.items).toEqual([]);
+        expect(result.totalCommitted).toBe(0);
+      });
+
+      it('takes nothing for a card bill on a day the schedule has no payment', async () => {
+        const moved = bill('Moved', 'w-card', { occurrenceDate: '2026-01-21', dueDate: '2026-01-21', recurrence: null });
+        prime([moved], [], [card], [terms('w-card')]);
+
+        const result = await service.getCommitments('ws-1', 40);
+
+        expect(result.items).toEqual([]);
+      });
+
+      it('leaves out the coming bills of an interest-free card', async () => {
+        const cardBill = bill('Card', 'w-card', { status: 'paid', dueDate: null });
+        prime([], [cardBill], [card], [terms('w-card', '0.00')]);
+
+        const result = await service.getCommitments('ws-1', 40);
+
+        expect(result.items).toEqual([]);
+      });
+
+      it('counts an archived card in full: its debt is not in the opening balance', async () => {
+        const cardBill = bill('Card', 'w-card');
+        prime([cardBill], [cardBill], [{ ...card, isActive: false }], [terms('w-card')]);
+
+        const result = await service.getCommitments('ws-1', 40);
+
+        expect(of(result.items, 'Card').map(item => (item as { amount: number }).amount)).toEqual([
+          schedule[0].payment,
+          schedule[1].payment,
+        ]);
+      });
     });
 
     it('projects monthly subscriptions with month-end clamping and flags the shortfall', async () => {
