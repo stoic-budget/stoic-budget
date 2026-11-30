@@ -83,6 +83,7 @@ function harness(options: {
   const writes = {
     update: vi.fn(async () => ({ affected: 1 })),
     delete: vi.fn(async () => ({ affected: 1 })),
+    query: vi.fn(),
     find: vi.fn(async (_entity: unknown, { where }: { where: { fingerprint: { value: string[] } } }) =>
       options.fingerprintTaken
         ? [{ id: 'tx-uploaded', fingerprint: where.fingerprint.value[0], documentNumber: null }]

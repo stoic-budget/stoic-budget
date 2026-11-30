@@ -33,7 +33,6 @@ import { flagFingerprintDuplicates } from '../../src/modules/parsing/helpers/fin
 import type { IntelligentDeduplicationService } from '../../src/modules/parsing/services/intelligent-deduplication.service';
 import type { TaxAssignmentService } from '../../src/modules/tax/tax-assignment.service';
 import { ManualRowDuplicateService } from '../../src/modules/transactions/services/manual-row-duplicate.service';
-import { TransactionFingerprintService } from '../../src/modules/transactions/services/transaction-fingerprint.service';
 
 const BASE_URL =
   process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
@@ -71,7 +70,6 @@ describe('alike bank-sync payments with their own bank ids (real Postgres)', () 
   let dataSource: DataSource;
   let txRepo: Repository<Transaction>;
   let pending: BankSyncPendingService;
-  let fingerprints: TransactionFingerprintService;
   let workspaceId: string;
   let statement: Statement;
   let base: string;
@@ -124,6 +122,14 @@ describe('alike bank-sync payments with their own bank ids (real Postgres)', () 
     pending: false,
   });
 
+  /** A pull's statement import of `rows`: placed and saved in one transaction, as the pipeline does. */
+  const importRows = (rows: Transaction[]) =>
+    dataSource.transaction(async manager => {
+      const flagged = await flagFingerprintDuplicates(manager, rows, statement, () => {});
+      await manager.save(Transaction, rows);
+      return flagged;
+    });
+
   /** What the workspace spends: counted rows only. */
   const spent = async () =>
     Number(
@@ -154,7 +160,6 @@ describe('alike bank-sync payments with their own bank ids (real Postgres)', () 
     await dataSource.initialize();
     await dataSource.runMigrations();
     txRepo = dataSource.getRepository(Transaction);
-    fingerprints = new TransactionFingerprintService(txRepo);
     pending = new BankSyncPendingService(
       txRepo,
       // Rows here keep their bank id when they book: no look-alike is ever compared.
@@ -258,8 +263,7 @@ describe('alike bank-sync payments with their own bank ids (real Postgres)', () 
     await stored({ fingerprint: base, documentNumber: `${ACCOUNT}:FARE-A` });
     const fareB = draft(`${ACCOUNT}:FARE-B`);
 
-    const flagged = await flagFingerprintDuplicates(fingerprints, [fareB], statement, () => {});
-    await txRepo.save(fareB);
+    const flagged = await importRows([fareB]);
 
     expect(flagged).toBe(0);
     expect(fareB).toMatchObject({ isDuplicate: false, fingerprint: occurrenceFingerprint(base, 2) });
@@ -270,8 +274,7 @@ describe('alike bank-sync payments with their own bank ids (real Postgres)', () 
     await stored({ fingerprint: base, documentNumber: `${ACCOUNT}:FARE-A` });
     const fares = [draft(`${ACCOUNT}:FARE-B`), draft(`${ACCOUNT}:FARE-C`)];
 
-    const flagged = await flagFingerprintDuplicates(fingerprints, fares, statement, () => {});
-    await txRepo.save(fares);
+    const flagged = await importRows(fares);
 
     expect(flagged).toBe(0);
     expect(await spent()).toBeCloseTo(8.7);
@@ -281,7 +284,7 @@ describe('alike bank-sync payments with their own bank ids (real Postgres)', () 
     const fareA = await stored({ fingerprint: base, documentNumber: `${ACCOUNT}:FARE-A` });
     const again = draft(`${ACCOUNT}:FARE-A`);
 
-    const flagged = await flagFingerprintDuplicates(fingerprints, [again], statement, () => {});
+    const flagged = await importRows([again]);
 
     expect(flagged).toBe(1);
     expect(again).toMatchObject({ isDuplicate: true, duplicateOfId: fareA.id, fingerprint: base });
@@ -291,9 +294,21 @@ describe('alike bank-sync payments with their own bank ids (real Postgres)', () 
     const fareA = await stored({ fingerprint: base, documentNumber: `${ACCOUNT}:FARE-A` });
     const printed = draft('000123');
 
-    const flagged = await flagFingerprintDuplicates(fingerprints, [printed], statement, () => {});
+    const flagged = await importRows([printed]);
 
     expect(flagged).toBe(1);
     expect(printed).toMatchObject({ isDuplicate: true, duplicateOfId: fareA.id });
+  });
+
+  it('places the same new fare once when two pulls of the account are imported at once', async () => {
+    await stored({ fingerprint: base, documentNumber: `${ACCOUNT}:FARE-A` });
+
+    const imports = await Promise.allSettled([
+      importRows([draft(`${ACCOUNT}:FARE-B`)]),
+      importRows([draft(`${ACCOUNT}:FARE-B`)]),
+    ]);
+
+    expect(imports.map(result => result.status)).toEqual(['fulfilled', 'fulfilled']);
+    expect(await spent()).toBeCloseTo(5.8);
   });
 });

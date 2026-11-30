@@ -1051,28 +1051,24 @@ export class StatementProcessingService {
       }
     }
 
-    const fingerprintRepeats = await flagFingerprintDuplicates(
-      this.transactionFingerprintService,
-      drafts,
-      statement,
-      log,
-    );
-    // A cash payment or an approved receipt has no fingerprint to match; its
-    // bank row is caught by amount and date instead, so it is not counted twice.
-    const repeatsOfManualRows =
-      statement.workspaceId && this.manualRowDuplicates
-        ? await this.manualRowDuplicates.flagRepeats(drafts, statement.workspaceId)
-        : 0;
-    if (repeatsOfManualRows) {
-      log('warn', `${repeatsOfManualRows} transactions repeat a row booked by hand`);
-    }
-    const duplicatesFlagged = fingerprintRepeats + repeatsOfManualRows;
-
     // Single atomic write. A half-imported statement marked COMPLETED is worse
     // than a failed one: totals and balance checks would silently be wrong.
-    const saved = await this.dataSource.transaction(manager =>
-      manager.save(Transaction, drafts, { chunk: 200 }),
-    );
+    // Flagged inside it, where imports of one account queue up (see the helper).
+    let duplicatesFlagged = 0;
+    const saved = await this.dataSource.transaction(async manager => {
+      const fingerprintRepeats = await flagFingerprintDuplicates(manager, drafts, statement, log);
+      // A cash payment or an approved receipt has no fingerprint to match; its
+      // bank row is caught by amount and date instead, so it is not counted twice.
+      const repeatsOfManualRows =
+        statement.workspaceId && this.manualRowDuplicates
+          ? await this.manualRowDuplicates.flagRepeats(drafts, statement.workspaceId)
+          : 0;
+      if (repeatsOfManualRows) {
+        log('warn', `${repeatsOfManualRows} transactions repeat a row booked by hand`);
+      }
+      duplicatesFlagged = fingerprintRepeats + repeatsOfManualRows;
+      return manager.save(Transaction, drafts, { chunk: 200 });
+    });
     const transactions = await this.rowHints.applySplits(statement, saved, deduped, log);
 
     log('info', `Successfully created ${transactions.length}/${deduped.length} transactions`);

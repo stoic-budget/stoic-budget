@@ -101,26 +101,40 @@ export function occurrencesOf(base: string): string[] {
   );
 }
 
+/** How a new row relates to a counted row holding an occurrence of its fingerprint. */
+export interface RepeatJudge {
+  /** The same payment by its own id (a provider row pulled again): always its duplicate. */
+  isSame: (holder: OccurrenceHolder) => boolean;
+  /** Another payment, however alike (another provider id of the account): passed over. */
+  isOther: (holder: OccurrenceHolder) => boolean;
+}
+
 /**
  * Where a row lands among the counted rows holding occurrences of its
- * fingerprint. A holder that is another payment (`isOtherPayment`) is passed
- * over, so the row takes the next free occurrence: the one a statement printing
- * both rows would give it. The first other holder is this payment stored
- * before, and the row becomes its duplicate. `taken` are occurrences other new
- * rows already hold.
+ * fingerprint. A holder with the row's own id makes it that holder's
+ * duplicate, wherever it sits. Otherwise a holder that is another payment is
+ * passed over, so the row takes the next free occurrence: the one a statement
+ * printing both rows would give it; the first other holder is this payment
+ * stored before (an uploaded statement's row), and the row becomes its
+ * duplicate. `taken` are occurrences other new rows already hold.
  */
 export function placeAmongRepeats(
   base: string,
   holders: OccurrenceHolder[],
-  isOtherPayment: (holder: OccurrenceHolder) => boolean,
+  judge: RepeatJudge,
   taken: ReadonlySet<string> = new Set(),
 ): { fingerprint: string | null; duplicateOfId: string | null } {
   const byFingerprint = new Map(holders.map(holder => [holder.fingerprint, holder]));
-  for (const fingerprint of occurrencesOf(base)) {
+  const occurrences = occurrencesOf(base);
+  const same = occurrences
+    .map(fingerprint => byFingerprint.get(fingerprint))
+    .find(holder => holder && judge.isSame(holder));
+  if (same) return { fingerprint: same.fingerprint, duplicateOfId: same.id };
+  for (const fingerprint of occurrences) {
     if (taken.has(fingerprint)) continue;
     const holder = byFingerprint.get(fingerprint);
     if (!holder) return { fingerprint, duplicateOfId: null };
-    if (!isOtherPayment(holder)) return { fingerprint, duplicateOfId: holder.id };
+    if (!judge.isOther(holder)) return { fingerprint, duplicateOfId: holder.id };
   }
   return { fingerprint: null, duplicateOfId: null };
 }

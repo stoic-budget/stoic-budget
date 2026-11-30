@@ -9,6 +9,7 @@ import {
 } from '../../common/utils/fingerprint.util';
 import { Transaction, TransactionType } from '../../entities';
 import type { TransactionsPostedEvent } from '../notifications/events/notification-events';
+import { lockAccountFingerprints } from '../parsing/helpers/fingerprint-duplicates.helper';
 import { IntelligentDeduplicationService } from '../parsing/services/intelligent-deduplication.service';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
 import { ManualRowDuplicateService } from '../transactions/services/manual-row-duplicate.service';
@@ -175,6 +176,7 @@ export class BankSyncPendingService {
       merchant: stored.counterpartyName ?? '',
     });
     const key = providerRowKey(accountId, row.id);
+    await lockAccountFingerprints(manager, workspaceId, stored.statement?.accountNumber);
     // The booked row may already be in the workspace, from a statement upload
     // (same fingerprint) or booked by hand (same money within a few days): then
     // it is a duplicate of that row, as an import would have flagged it. A row
@@ -189,9 +191,10 @@ export class BankSyncPendingService {
       },
       select: { id: true, fingerprint: true, documentNumber: true },
     });
-    const { fingerprint, duplicateOfId } = placeAmongRepeats(base, holders, holder =>
-      isOtherProviderRow(accountId, key, holder.documentNumber),
-    );
+    const { fingerprint, duplicateOfId } = placeAmongRepeats(base, holders, {
+      isSame: holder => holder.documentNumber === key,
+      isOther: holder => isOtherProviderRow(accountId, key, holder.documentNumber),
+    });
     const draft = { ...money, currency: stored.currency, isDuplicate: false } as Transaction;
     if (!duplicateOfId) await this.manualRows.flagRepeats([draft], workspaceId);
     const original = duplicateOfId

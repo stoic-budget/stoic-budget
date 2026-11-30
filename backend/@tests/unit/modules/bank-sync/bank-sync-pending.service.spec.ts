@@ -40,6 +40,7 @@ describe('BankSyncPendingService posting a hold', () => {
       ),
       update,
       delete: vi.fn(),
+      query: vi.fn(),
     };
     const repository = {
       find: vi.fn(async ({ where }: { where: { isPending: boolean } }) => (where.isPending ? [hold] : [])),
