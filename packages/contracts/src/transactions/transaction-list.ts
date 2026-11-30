@@ -85,7 +85,7 @@ export const TransactionListItem = Schema.Struct({
    */
   isPending: Schema.Boolean,
   transferPairId: Schema.NullOr(Schema.String),
-  transferPairSource: Schema.NullOr(Schema.Literals(['auto', 'manual', 'rejected'])),
+  transferPairSource: Schema.NullOr(Schema.Literals(['auto', 'manual', 'rejected', 'mirror'])),
   transferPairKind: Schema.NullOr(
     Schema.Literals(['transfer', 'reimbursement', 'investment', 'adjustment']),
   ),
@@ -112,6 +112,14 @@ export type TransactionList = Wire<typeof TransactionList>;
 const ListedTransaction = Schema.Struct({
   ...TransactionListItem.fields,
   reimbursementOf: Schema.NullOr(Schema.Struct({ id: Schema.String })),
+  /**
+   * A copy of another row (a scan matched to its bank row, an overlapping
+   * import): listed, but counted in no figure. The server always sends it;
+   * optional so rows built by hand (fixtures, the edit page) need not.
+   */
+  isDuplicate: Schema.optional(Schema.Boolean),
+  /** On interest split off a loan payment: that payment. It counts only while the payment does. */
+  loanInterestOfId: Schema.optional(Schema.NullOr(Schema.String)),
   /**
    * The wallet's balance right after this row, with `running_balance=1`; null
    * for a row without a wallet or one that does not count yet.

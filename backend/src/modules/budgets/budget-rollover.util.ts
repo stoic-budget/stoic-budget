@@ -1,5 +1,8 @@
 import { BudgetRolloverMode } from '../../entities/budget.entity';
 
+/** A settled period: what was spent, and the limit it had. */
+export type PastPeriod = { spent: number; limit: number };
+
 /**
  * How much a period has to spend once the previous periods are settled.
  *
@@ -11,21 +14,29 @@ import { BudgetRolloverMode } from '../../entities/budget.entity';
 export function resolveAvailable(
   limit: number,
   mode: BudgetRolloverMode | undefined,
-  previousSpent: number[],
+  previous: PastPeriod[],
+  carriedIn = 0,
 ): { carriedAmount: number; availableAmount: number } {
   if (!mode || mode === BudgetRolloverMode.NONE) {
     return { carriedAmount: 0, availableAmount: limit };
   }
-  let carried = 0;
-  for (const spent of previousSpent) {
-    const available = availableWith(limit, mode, carried);
-    carried = available - spent;
+  let carried = carriedIn;
+  for (const period of previous) {
+    carried = carryAfter(mode, carried, period);
   }
   const availableAmount = availableWith(limit, mode, carried);
   return {
     carriedAmount: round(availableAmount - limit),
     availableAmount: round(availableAmount),
   };
+}
+
+/**
+ * What one settled period hands the next: what it had (at the limit it had then,
+ * not today's) less what it spent. `carriedIn` on resolveAvailable picks up from here.
+ */
+export function carryAfter(mode: BudgetRolloverMode, carried: number, period: PastPeriod): number {
+  return availableWith(period.limit, mode, carried) - period.spent;
 }
 
 function availableWith(limit: number, mode: BudgetRolloverMode, carried: number): number {

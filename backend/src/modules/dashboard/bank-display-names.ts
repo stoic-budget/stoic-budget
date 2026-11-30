@@ -131,3 +131,13 @@ export const BANK_DISPLAY_NAMES: Record<BankName, string> = {
   [BankName.WOODFOREST]: 'Woodforest National Bank',
   [BankName.ZENITH]: 'Zenith Bank',
 };
+
+/** An account number shown by its last four digits only. */
+export function maskAccountNumber(accountNumber: string | null): string | null {
+  if (!accountNumber) {
+    return null;
+  }
+  const digitsOnly = accountNumber.replace(/\D/g, '');
+  const last4 = digitsOnly.slice(-4) || accountNumber.slice(-4);
+  return `•••• ${last4}`;
+}

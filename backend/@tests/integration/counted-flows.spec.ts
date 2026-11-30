@@ -23,6 +23,7 @@ import { countedSql } from '../../src/common/utils/counted-transactions.util';
 import * as entityIndex from '../../src/entities';
 import {
   BankName,
+  Budget,
   Category,
   CategoryType,
   CryptoWallet,
@@ -33,6 +34,11 @@ import {
   PayableStatus,
   Statement,
   StatementStatus,
+  Subscription,
+  SubscriptionCharge,
+  SubscriptionChargeMatchStatus,
+  SubscriptionFrequency,
+  SubscriptionStatus,
   Transaction,
   TransactionType,
   User,
@@ -46,6 +52,7 @@ import { BudgetsService } from '../../src/modules/budgets/budgets.service';
 import { DashboardService } from '../../src/modules/dashboard/dashboard.service';
 import { ExchangeRatesService } from '../../src/modules/exchange-rates/exchange-rates.service';
 import { ForecastService } from '../../src/modules/forecast/forecast.service';
+import { subscriptionChargesInHistory } from '../../src/modules/forecast/forecast-subscriptions';
 import { GoalsService } from '../../src/modules/goals/goals.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import { CashFlowMapService } from '../../src/modules/reports/cash-flow-map.service';
@@ -126,6 +133,8 @@ describe('one rule for income and spending (real Postgres)', () => {
   let spendFlow: SpendFlowService;
   let forecast: ForecastService;
   let budgets: BudgetsService;
+  /** Rows a subscription's charges link to: one counted, the rest not. */
+  let linkedRows: { counted: string; notCounted: string[] };
 
   const statement = async (status: StatementStatus, deletedAt: Date | null = null) =>
     (
@@ -286,7 +295,7 @@ describe('one rule for income and spending (real Postgres)', () => {
 
     // Counted.
     const paid = await income(1000, { statementId: bank });
-    await expense(200, { statementId: bank });
+    const subscribed = await expense(200, { statementId: bank });
     await income(150, { walletId }); // a cash payment: no statement
     await expense(60, { walletId });
     const settling = await income(40, { cryptoWalletId, cryptoAsset: 'USDT' });
@@ -296,9 +305,14 @@ describe('one rule for income and spending (real Postgres)', () => {
     const binned = await income(500, { statementId: trashed });
     const unread = await expense(300, { statementId: failed });
     const repeated = await expense(80, { statementId: bank, isDuplicate: true });
-    await expense(500, { statementId: bank, transferPairId: randomUUID() });
+    const moved = await expense(500, { statementId: bank, transferPairId: randomUUID() });
     await income(70, { cryptoWalletId, cryptoAsset: 'ETH' }); // a swap leg
     await expense(25, { cryptoWalletId, cryptoAsset: 'USDT' });
+
+    linkedRows = {
+      counted: subscribed.id,
+      notCounted: [waiting.id, binned.id, unread.id, repeated.id, moved.id],
+    };
 
     // Interest split off a payment (no statement of its own): counted with the
     // first payment, left out with each of the others.
@@ -394,6 +408,59 @@ describe('one rule for income and spending (real Postgres)', () => {
     expect(result.monthlyExpense).toBe(EXPENSE);
   });
 
+  it("a subscription's charges in the forecast history", async () => {
+    const subscription = await dataSource.getRepository(Subscription).save({
+      workspaceId,
+      vendorName: 'ACME Stream',
+      amount: 200,
+      currency: 'EUR',
+      frequency: SubscriptionFrequency.MONTHLY,
+      status: SubscriptionStatus.ACTIVE,
+    });
+    for (const transactionId of [linkedRows.counted, ...linkedRows.notCounted]) {
+      await dataSource.getRepository(SubscriptionCharge).save({
+        workspaceId,
+        subscriptionId: subscription.id,
+        transactionId,
+        amount: 200,
+        currency: 'EUR',
+        chargeDate: new Date(DAY),
+        expectedAmount: 200,
+        matchStatus: SubscriptionChargeMatchStatus.MATCHED,
+      });
+    }
+
+    const charges = await subscriptionChargesInHistory(
+      txRepo,
+      workspaceId,
+      new Date(),
+      null,
+      async amount => amount,
+    );
+
+    expect(charges).toEqual([{ subscriptionId: subscription.id, party: 'Someone', amount: 200 }]);
+
+    // Placed on their days: the linked charge comes out of the average, and a
+    // subscription added today with nothing linked (its schedule read from its
+    // row) takes nothing out.
+    const soon = new Date();
+    soon.setDate(soon.getDate() + 7);
+    const subscriptions = dataSource.getRepository(Subscription);
+    await subscriptions.update(subscription.id, { nextChargeDate: soon });
+    await subscriptions.save({
+      workspaceId,
+      vendorName: 'Stream Co',
+      amount: 50,
+      currency: 'EUR',
+      frequency: SubscriptionFrequency.MONTHLY,
+      status: SubscriptionStatus.ACTIVE,
+      nextChargeDate: soon,
+    });
+    const result = await forecast.getForecast(workspaceId, { days: 30 });
+    expect(result.monthsObserved).toBe(1);
+    expect(result.everydayMonthly).toBe(EXPENSE - 200);
+  });
+
   it('a budget on the spending category', async () => {
     await budgets.create(workspaceId, userId, {
       name: 'Groceries',
@@ -416,7 +483,15 @@ describe('one rule for income and spending (real Postgres)', () => {
 
     const [budget] = await budgets.findAll(workspaceId, new Date(DAY));
     const limit = EXPENSE - 50;
+    // Lowered today: last month ended under the old limit, which had room for all of it.
     await budgets.update(budget.id, workspaceId, userId, { limitAmount: limit });
+    expect(await budgeted()).toBe(EXPENSE);
+
+    // Last month ended under the lower limit (it was raised only today): the share stops there.
+    await dataSource.getRepository(Budget).update(budget.id, {
+      limitAmount: 1000,
+      limitHistory: [{ until: isoDay(now), amount: limit }],
+    });
     expect(await budgeted()).toBe(limit);
   });
 

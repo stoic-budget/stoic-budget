@@ -3,15 +3,17 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, MoreThanOrEqual, Repository } from 'typeorm';
 import { fromMinor, toMinor } from '../../common/utils/money.util';
 import { payeeKeyOf } from '../../common/utils/payee-key.util';
-import { TaxRule, TaxRuleDirection } from '../../entities/tax-rule.entity';
+import { TaxRule } from '../../entities/tax-rule.entity';
 import { TaxSource, Transaction, TransactionType } from '../../entities/transaction.entity';
-import { VatStatus, Workspace } from '../../entities/workspace.entity';
+import { VatStatus, vatStatusOn, Workspace } from '../../entities/workspace.entity';
 import { payeeOfKey } from './assignment-party';
 import { isEuCountry } from './eu-membership';
 import { isOutsideVat } from './outside-vat';
+import { matchingRule } from './rule-direction';
 import { computeTax } from './tax-calculation';
 import { taxPaymentsCategoryId } from './tax-payments-category';
 import { TaxRatesService } from './tax-rates.service';
+import { writeAssignment } from './write-assignment';
 
 /**
  * Operation kinds that are outside the scope of VAT everywhere we support.
@@ -24,7 +26,7 @@ import { TaxRatesService } from './tax-rates.service';
  * These values come from the AI classifier, which is why they are a safety net
  * and not the only guard — see `resolve` for the rest.
  */
-const NON_TAXABLE_NATURES: ReadonlySet<string> = new Set(['transfer', 'salary', 'loan', 'tax']);
+export const NON_TAXABLE_NATURES = new Set(['transfer', 'salary', 'loan', 'tax']);
 
 export interface AssignmentInput {
   workspaceId: string;
@@ -238,13 +240,14 @@ export class TaxAssignmentService {
       explicitTaxRateId,
     } = input;
 
-    // 0. A workspace that does not charge VAT has none to assess — not even on
+    // 0. A workspace that did not charge VAT then has none to assess — not even on
     //    a rate picked by hand, which it could neither charge nor reclaim.
     const workspace = await this.workspaceRepository.findOne({
       where: { id: workspaceId },
       relations: { taxJurisdiction: true },
     });
-    if (!workspace || workspace.vatStatus !== VatStatus.REGISTERED) {
+    // The status on the row's own day: a business registered from July had no VAT in June.
+    if (!workspace || vatStatusOn(workspace, transactionDate) !== VatStatus.REGISTERED) {
       return NOT_ASSESSED;
     }
 
@@ -291,7 +294,11 @@ export class TaxAssignmentService {
     }
 
     // 4. The best matching rule.
-    const rule = await this.findMatchingRule(workspaceId, categoryId, transactionType);
+    const rule = await matchingRule(this.taxRuleRepository, this.workspaceRepository.manager, {
+      workspaceId,
+      categoryId,
+      transactionType,
+    });
     if (rule) {
       const rate = await this.taxRatesService.findByCodeForDate(
         workspaceId,
@@ -368,18 +375,7 @@ export class TaxAssignmentService {
         if (hasAssignment(row, assignment)) {
           continue;
         }
-        await this.transactionRepository.update(
-          { id: row.id, workspaceId, taxLocked: false },
-          {
-            taxRateId: assignment.taxRateId,
-            taxRuleId: assignment.taxRuleId,
-            taxSource: assignment.taxSource,
-            taxAmount: assignment.taxAmount,
-            taxNetAmount: assignment.taxNetAmount,
-            taxReverseCharge: assignment.taxReverseCharge,
-            taxNotionalAmount: assignment.taxNotionalAmount,
-          },
-        );
+        await writeAssignment(this.transactionRepository, row, assignment);
         changed++;
       }
       if (rows.length < BATCH) {
@@ -407,46 +403,6 @@ export class TaxAssignmentService {
       [categoryId, workspaceId],
     );
     return category?.parent_id === paymentsCategoryId;
-  }
-
-  /**
-   * Highest priority wins. A rule naming a category beats a catch-all at the
-   * same priority, since it is the more specific statement of intent.
-   */
-  private async findMatchingRule(
-    workspaceId: string,
-    categoryId: string,
-    transactionType: TransactionType,
-  ): Promise<TaxRule | null> {
-    const direction =
-      transactionType === TransactionType.INCOME
-        ? TaxRuleDirection.INCOME
-        : TaxRuleDirection.EXPENSE;
-
-    const rules = await this.taxRuleRepository.find({
-      where: { workspaceId, isEnabled: true },
-    });
-
-    const matches = rules.filter(
-      rule =>
-        (rule.direction === TaxRuleDirection.BOTH || rule.direction === direction) &&
-        (rule.categoryId === null || rule.categoryId === categoryId),
-    );
-
-    if (matches.length === 0) {
-      return null;
-    }
-
-    matches.sort((a, b) => {
-      if (a.priority !== b.priority) {
-        return b.priority - a.priority;
-      }
-      const aSpecific = a.categoryId === null ? 0 : 1;
-      const bSpecific = b.categoryId === null ? 0 : 1;
-      return bSpecific - aSpecific;
-    });
-
-    return matches[0];
   }
 
   private assess(

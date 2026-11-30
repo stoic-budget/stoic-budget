@@ -8,7 +8,6 @@ import { DashboardModule } from '../dashboard/dashboard.module';
 import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
 import { GoalsModule } from '../goals/goals.module';
 import { PayPeriodModule } from '../pay-period/pay-period.module';
-import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import { TaxModule } from '../tax/tax.module';
 import { ForecastController } from './forecast.controller';
 import { ForecastService } from './forecast.service';
@@ -21,7 +20,6 @@ import { PaycheckPlannerService } from './paycheck-planner.service';
     ExchangeRatesModule,
     GoalsModule,
     PayPeriodModule,
-    SubscriptionsModule,
     TaxModule,
   ],
   controllers: [ForecastController],

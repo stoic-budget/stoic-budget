@@ -5,17 +5,10 @@ import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
 import { visibleTags } from '../../common/utils/tag-privacy.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
-import {
-  FilePermission,
-  FilePermissionType,
-  SharedLink,
-  Statement,
-  Tag,
-  Transaction,
-  WorkspaceRole,
-} from '../../entities';
+import { FilePermission, SharedLink, Statement, Tag, Transaction } from '../../entities';
 import type { StorageViewFilters } from './interfaces/storage-view-filters.interface';
 import { StorageAccessService } from './storage-access.service';
+import { fileAccessOf } from './storage-file-role.util';
 
 const getErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -123,18 +116,13 @@ export class StorageFilesQueryService {
             console.warn('Storage tables may not exist yet:', getErrorMessage(error));
           }
 
-          const permissionType = isOwner
-            ? FilePermissionType.OWNER
-            : isWorkspacePeer
-              ? FilePermissionType.VIEWER
-              : permission?.permissionType;
-
-          const canReshare =
-            isOwner ||
-            (isWorkspacePeer &&
-              workspaceRole &&
-              [WorkspaceRole.OWNER, WorkspaceRole.ADMIN].includes(workspaceRole.role)) ||
-            permission?.canReshare;
+          const access = fileAccessOf({
+            isUploader: isOwner,
+            membership: isWorkspacePeer ? workspaceRole : null,
+            grant: permission,
+          });
+          const permissionType = access.role;
+          const canReshare = access.canShare;
 
           const fileAvailability = this.fileStorageService.buildAvailability
             ? this.fileStorageService.buildAvailability(
@@ -269,13 +257,13 @@ export class StorageFilesQueryService {
       statementId,
     );
     const membership = await this.storageAccess.findMembership(statement.workspaceId, userId);
-    const isWorkspacePeer = Boolean(membership);
     // A private row reads as a placeholder to all but its owner, here as in the list.
     redactPrivateRows(transactions, membership?.id ?? null);
     // And another member's private tags are not shown at all.
     statement.tags = visibleTags(statement.tags, membership?.id ?? null);
 
     const fileAvailability = await this.fileStorageService.getFileAvailability(statement);
+    const access = fileAccessOf({ isUploader: isOwner, membership, grant: userPermission });
 
     return {
       statement,
@@ -288,11 +276,8 @@ export class StorageFilesQueryService {
       permissions,
       tags: statement.tags || [],
       isOwner,
-      userPermission: isOwner
-        ? FilePermissionType.OWNER
-        : isWorkspacePeer
-          ? FilePermissionType.VIEWER
-          : userPermission?.permissionType,
+      userPermission: access.role,
+      canShare: access.canShare,
       fileAvailability,
       hasFileOnDisk: fileAvailability.onDisk,
       hasFileInDb: fileAvailability.inDb,

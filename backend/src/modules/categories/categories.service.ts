@@ -16,23 +16,19 @@ import { toEnum } from '../../common/effect/to-enum';
 import { withoutNulls } from '../../common/effect/without-nulls';
 import { appError } from '../../common/errors/app-error';
 import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
-import { assertNoTaxLockedTransactions } from '../../common/utils/tax-lock.util';
+import {
+  assertCategoryTypeChangeable,
+  assertNoTaxLockedTransactions,
+} from '../../common/utils/tax-lock.util';
 import type { CreateCategoryBody, UpdateCategoryBody } from '../../contracts';
 import { Statement, Transaction, User, WorkspaceMember } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Category, CategorySource, CategoryType, StoicClass } from '../../entities/category.entity';
 import { AuditService } from '../audit/audit.service';
 import type { CategoryChangedEvent } from '../notifications/events/notification-events';
+import { categoryChangesOf } from './category-changes';
 import { type CategoryUsage, mergeCategoryUsage } from './category-usage';
 import { DEFAULT_SYSTEM_CATEGORIES } from './system-categories';
-
-/** Columns an update may not empty: a null sent for them leaves them as they are. */
-const REQUIRED_CATEGORY_FIELDS: ReadonlySet<string> = new Set([
-  'name',
-  'type',
-  'isEnabled',
-  'taxRelevant',
-]);
 
 @Injectable()
 export class CategoriesService {
@@ -292,13 +288,10 @@ export class CategoriesService {
       }
     }
 
-    // null clears what may be empty (parent, colour, icon, the judgements); on a
-    // required column it can only mean "leave it", and saving it failed NOT NULL.
-    const changes = Object.fromEntries(
-      Object.entries(updateDto).filter(
-        ([key, value]) => !(value === null && REQUIRED_CATEGORY_FIELDS.has(key)),
-      ),
-    ) as UpdateCategoryBody;
+    const changes = categoryChangesOf(updateDto);
+    if (changes.type && changes.type !== category.type) {
+      await assertCategoryTypeChangeable(this.transactionRepository, workspaceId, id);
+    }
 
     if (changes.parentId) {
       if (changes.parentId === id) {

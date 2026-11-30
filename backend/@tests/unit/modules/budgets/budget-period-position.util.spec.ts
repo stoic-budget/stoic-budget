@@ -51,4 +51,18 @@ describe('periodPosition', () => {
 
     expect(position).toMatchObject({ periodStart: '2024-01-01', periodEnd: '2024-03-31' });
   });
+
+  it('follows the workspace month start, like the spent and remaining figures', () => {
+    const day25 = { monthStart: { kind: 'day' as const, day: 25 } };
+    const monthly = { periodType: BudgetPeriodType.MONTHLY, ...open };
+
+    expect(periodPosition(monthly, new Date(2026, 10, 27), day25)).toMatchObject({
+      periodStart: '2026-11-25',
+      periodEnd: '2026-12-24',
+    });
+    expect(periodPosition(monthly, new Date(2026, 10, 20), day25)).toMatchObject({
+      periodStart: '2026-10-25',
+      periodEnd: '2026-11-24',
+    });
+  });
 });

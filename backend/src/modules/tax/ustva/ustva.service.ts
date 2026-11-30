@@ -5,10 +5,11 @@ import { appError } from '../../../common/errors/app-error';
 import { countedWhere } from '../../../common/utils/counted-transactions.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import { TaxFilingPeriod } from '../../../entities/tax-jurisdiction.entity';
-import { Transaction, TransactionType } from '../../../entities/transaction.entity';
-import { VatStatus, Workspace } from '../../../entities/workspace.entity';
+import { Transaction } from '../../../entities/transaction.entity';
+import { VatStatus, vatStatusOn, Workspace } from '../../../entities/workspace.entity';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { toDateOnly } from '../jurisdictions.service';
+import { vatFiguresOf } from '../vat-figures';
 import { WorkspaceTaxSettingsService } from '../workspace-tax-settings.service';
 import { buildUstva, type SupplyType, type UstvaForm, type UstvaRow } from './ustva-form';
 
@@ -68,7 +69,11 @@ export class UstvaService {
     if (workspace?.taxJurisdiction?.code !== 'DE') {
       return result('not_germany');
     }
-    if (workspace.vatStatus !== VatStatus.REGISTERED) {
+    // Registered on either end of the period: a return stays possible for a
+    // quarter registered then, after a later switch away.
+    if (
+      ![periodStart, periodEnd].some(day => vatStatusOn(workspace, day) === VatStatus.REGISTERED)
+    ) {
       return result('not_registered');
     }
     const year = Number(periodStart.slice(0, 4));
@@ -102,7 +107,7 @@ export class UstvaService {
         transactionDate: Between(new Date(periodStart), new Date(periodEnd)),
         taxRateId: Not(IsNull()),
       }),
-      relations: { taxRate: true },
+      relations: { taxRate: true, category: true, privateCategory: true },
       order: { transactionDate: 'ASC' },
     });
 
@@ -152,23 +157,25 @@ export class UstvaService {
   }
 }
 
-/** One assessed transaction in euros; the notional tax under reverse charge. */
-function rowOf(
+/**
+ * One assessed transaction in euros; the notional tax under reverse charge.
+ * Its category's type decides the side, so a refund lowers the side it undoes.
+ */
+export function rowOf(
   transaction: Transaction,
   rate: number,
   payee: { id: string; name: string; supply_type: SupplyType | null } | undefined,
 ): UstvaRow {
-  const reverseCharge = transaction.taxReverseCharge === true;
-  const tax = Number((reverseCharge ? transaction.taxNotionalAmount : transaction.taxAmount) ?? 0);
+  const { reverseCharge, sale, tax, net } = vatFiguresOf(transaction);
   // Like the VAT return, the form is the workspace's: a private row still lands
   // on its Kennzahl (the supply type decides which), but without its payee.
   const named = canReadPrivate(transaction, null);
   return {
     transactionId: transaction.id,
-    direction: transaction.transactionType === TransactionType.INCOME ? 'income' : 'expense',
+    direction: sale ? 'income' : 'expense',
     reverseCharge,
     ratePercent: Number(transaction.taxRate?.rate ?? 0),
-    net: Math.round(Number(transaction.taxNetAmount ?? 0) * rate * 100) / 100,
+    net: Math.round(net * rate * 100) / 100,
     tax: Math.round(tax * rate * 100) / 100,
     payeeId: named ? (payee?.id ?? null) : null,
     payeeName: named ? (payee?.name ?? null) : null,

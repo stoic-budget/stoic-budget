@@ -37,7 +37,12 @@ export class UnbookedPaymentsService {
    * the closest date first. Returns how many it linked.
    */
   async linkUnbooked(workspaceId: string, manager?: EntityManager): Promise<number> {
-    const run = manager ?? this.paymentRepository.manager;
+    if (!manager) {
+      return this.paymentRepository.manager.transaction(inner =>
+        this.linkUnbooked(workspaceId, inner),
+      );
+    }
+    const run = manager;
     const candidates: Candidate[] = await run.query(
       `
       SELECT pp.id AS payment_id, pp.payable_id, t.id AS transaction_id
@@ -71,19 +76,43 @@ export class UnbookedPaymentsService {
       [workspaceId],
     );
 
+    if (candidates.length === 0) return 0;
+    // The bills before their payments, as every payment writer locks them: a
+    // removal holding a bill would otherwise wait on its payment while this
+    // waits on the bill (#1132). A bill another writer holds is skipped, not
+    // waited for, or two writers each holding a bill would wait on each other;
+    // its payment is linked by the next run.
+    const locked: Array<{ id: string }> = await run.query(
+      `SELECT id FROM payables WHERE workspace_id = $1 AND id = ANY($2::uuid[])
+        ORDER BY id FOR UPDATE SKIP LOCKED`,
+      [workspaceId, [...new Set(candidates.map(candidate => candidate.payable_id))]],
+    );
+    const lockedBills = new Set(locked.map(row => row.id));
+
     const takenPayments = new Set<string>();
     const takenRows = new Set<string>();
-    let linked = 0;
+    const picked: Candidate[] = [];
     for (const candidate of candidates) {
-      if (takenPayments.has(candidate.payment_id) || takenRows.has(candidate.transaction_id)) {
+      if (
+        !lockedBills.has(candidate.payable_id) ||
+        takenPayments.has(candidate.payment_id) ||
+        takenRows.has(candidate.transaction_id)
+      ) {
         continue;
       }
       takenPayments.add(candidate.payment_id);
       takenRows.add(candidate.transaction_id);
-      await run.query(
-        'UPDATE payable_payments SET transaction_id = $2 WHERE id = $1 AND transaction_id IS NULL',
+      picked.push(candidate);
+    }
+    let linked = 0;
+    for (const candidate of picked) {
+      const [, updated]: [unknown, number] = await run.query(
+        // A bank row now: whatever the payment booked itself is gone, so it is no longer its own.
+        'UPDATE payable_payments SET transaction_id = $2, own_transaction = false WHERE id = $1 AND transaction_id IS NULL',
         [candidate.payment_id, candidate.transaction_id],
       );
+      // Removed or linked since the candidates were read: the bill keeps its link.
+      if (updated === 0) continue;
       // The bill points at its payment too, unless an earlier one already does.
       await run.query(
         `UPDATE payables SET linked_transaction_id = $2

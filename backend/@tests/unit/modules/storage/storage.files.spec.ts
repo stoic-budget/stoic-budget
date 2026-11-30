@@ -93,9 +93,10 @@ describe('Storage file list', () => {
     expect(
       list.map(f => [f.id, f.isOwner, f.permissionType, Boolean(f.canReshare), f.sharedLinksCount]),
     ).toEqual([
-      ['st-mine', true, FilePermissionType.OWNER, true, 1],
+      // A plain member may neither edit nor share statements, their own upload included.
+      ['st-mine', true, FilePermissionType.VIEWER, false, 1],
       ['st-peer', false, FilePermissionType.VIEWER, false, 0],
-      ['st-shared', false, FilePermissionType.VIEWER, false, 0],
+      ['st-shared', false, FilePermissionType.EDITOR, false, 0],
     ]);
     expect(list[0]).toMatchObject({
       fileAvailability: { onDisk: true, inDb: false, status: 'disk' },
@@ -111,6 +112,15 @@ describe('Storage file list', () => {
     const [peer] = await service.getStorageFiles(ME, WS);
 
     expect(peer.canReshare).toBe(true);
+  });
+
+  it('shows an admin a peer’s file as editor, as the access rules treat it', async () => {
+    const admin = { ...ME_MEMBER, role: WorkspaceRole.ADMIN };
+    const { service } = listWorld([file('st-peer', { userId: 'user-peer' })], { members: [admin] });
+
+    const [peer] = await service.getStorageFiles(ME, WS);
+
+    expect(peer.permissionType).toBe(FilePermissionType.EDITOR);
   });
 
   it('works out availability from disk and stored bytes when it can', async () => {
@@ -178,9 +188,52 @@ describe('Storage file details and export', () => {
     expect(details).toMatchObject({
       isOwner: false,
       userPermission: FilePermissionType.VIEWER,
+      canShare: false,
       fileAvailability: { onDisk: true, inDb: false, status: 'disk' },
       hasFileOnDisk: true,
       hasFileInDb: false,
+    });
+  });
+
+  function roleWorld(member: Record<string, unknown>, grant?: Record<string, unknown>) {
+    return buildStorageService({
+      statementRepository: memoryRepo([file('st-1', { userId: 'user-peer' })]),
+      workspaceMemberRepository: memoryRepo([{ ...ME_MEMBER, ...member }]),
+      filePermissionRepository: memoryRepo(
+        grant ? [{ id: 'perm-1', statementId: 'st-1', userId: ME, isActive: true, canReshare: false, expiresAt: null, ...grant }] : [],
+      ),
+    });
+  }
+
+  it.each<[string, Record<string, unknown>, Record<string, unknown> | undefined, FilePermissionType, boolean]>([
+    ['a member', {}, undefined, FilePermissionType.VIEWER, false],
+    ['an admin', { role: WorkspaceRole.ADMIN }, undefined, FilePermissionType.EDITOR, true],
+    ['a workspace owner', { role: WorkspaceRole.OWNER }, undefined, FilePermissionType.EDITOR, true],
+    ['a member with an editor grant', {}, { permissionType: FilePermissionType.EDITOR }, FilePermissionType.EDITOR, false],
+    ['a member with a download grant', {}, { permissionType: FilePermissionType.DOWNLOADER }, FilePermissionType.DOWNLOADER, false],
+    ['a member with a reshareable grant', {}, { permissionType: FilePermissionType.VIEWER, canReshare: true }, FilePermissionType.VIEWER, true],
+    ['an admin with a viewer grant', { role: WorkspaceRole.ADMIN }, { permissionType: FilePermissionType.VIEWER }, FilePermissionType.EDITOR, true],
+    ['a member whose editor grant expired', {}, { permissionType: FilePermissionType.EDITOR, expiresAt: new Date('2026-01-01') }, FilePermissionType.VIEWER, false],
+  ])('shows %s the role and share right the access rules give', async (_name, member, grant, role, canShare) => {
+    const { service } = roleWorld(member, grant);
+
+    const details = await service.getFileDetails('st-1', ME);
+
+    expect([details.userPermission, details.canShare]).toEqual([role, canShare]);
+  });
+
+  it('lets the uploader share only with the right to share files', async () => {
+    const uploader = (permissions: unknown) =>
+      buildStorageService({
+        statementRepository: memoryRepo([file('st-1')]),
+        workspaceMemberRepository: memoryRepo([{ ...ME_MEMBER, permissions }]),
+      }).service.getFileDetails('st-1', ME);
+
+    expect(await uploader(null)).toMatchObject({ userPermission: FilePermissionType.VIEWER, canShare: false });
+    expect(await uploader({ canShareFiles: true })).toMatchObject({ canShare: true });
+    expect(await uploader({ canEditStatements: true })).toMatchObject({
+      userPermission: FilePermissionType.OWNER,
+      canShare: false,
     });
   });
 

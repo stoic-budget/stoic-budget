@@ -1,4 +1,4 @@
-import { buildOfxStatement, ofxFileName } from '../../../../src/modules/bank-sync/bank-sync-ofx.util';
+import { buildOfxStatement, isOtherProviderRow, ofxFileName } from '../../../../src/modules/bank-sync/bank-sync-ofx.util';
 import type { BankSyncAccount } from '../../../../src/modules/bank-sync/bank-sync-provider.interface';
 import { parseOfx, sniffStatementFormat } from '../../../../src/modules/parsing/parsers/statement-formats.util';
 
@@ -95,5 +95,17 @@ describe('buildOfxStatement', () => {
     expect(ofxFileName(account, new Date('2026-10-01T00:00:00Z'))).toBe(
       'demo-bank-everyday-checking-more-20261001.ofx',
     );
+  });
+});
+
+describe('isOtherProviderRow', () => {
+  it('is another payment only for two different provider ids of the same account', () => {
+    expect(isOtherProviderRow('ACT-1', 'ACT-1:F-2', 'ACT-1:F-1')).toBe(true);
+    expect(isOtherProviderRow('ACT-1', 'ACT-1:F-1', 'ACT-1:F-1')).toBe(false);
+    expect(isOtherProviderRow('ACT-1', 'ACT-1:F-2', 'ACT-9:F-1')).toBe(false);
+    expect(isOtherProviderRow('ACT-1', 'ACT-1:F-2', '000123')).toBe(false);
+    expect(isOtherProviderRow('ACT-1', 'ACT-1:F-2', null)).toBe(false);
+    expect(isOtherProviderRow('ACT-1', null, 'ACT-1:F-1')).toBe(false);
+    expect(isOtherProviderRow(null, ':F-2', ':F-1')).toBe(false);
   });
 });
