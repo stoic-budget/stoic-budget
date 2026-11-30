@@ -8,6 +8,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { Transaction, TransactionType } from '../../src/entities/transaction.entity';
+import { UNDO_LOCK_WAIT_MS } from '../../src/modules/transactions/helpers/row-undo-lock';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -253,6 +254,30 @@ describe('Activity log undo of a transaction edit (e2e)', () => {
 
     expect(statuses.sort()).toEqual([201, 409]);
     expect((await rows().findOneByOrFail({ id: rowId })).categoryId).toBe(categories[0].id);
+  });
+
+  it('asks to try again when the row is locked elsewhere, and other rows go on', async () => {
+    const [heldRow, freeRow] = [await newRow(), await newRow()];
+    await edit(heldRow, { categoryId: categories[1].id });
+    await edit(freeRow, { categoryId: categories[1].id });
+    const [[heldEdit], [freeEdit]] = [await edits(heldRow), await edits(freeRow)];
+    // Another instance in the middle of an undo of the same row.
+    const elsewhere = dataSource.createQueryRunner();
+    await elsewhere.connect();
+    const key = [`transaction-undo:${heldRow}`];
+    await elsewhere.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', key);
+    try {
+      const started = Date.now();
+      const refused = await rollback(heldEdit).expect(409);
+      expect(refused.body.error.code).toBe('REQUEST_IN_PROGRESS');
+      expect(Date.now() - started).toBeLessThan(UNDO_LOCK_WAIT_MS + 5_000);
+
+      await rollback(freeEdit).expect(201);
+    } finally {
+      await elsewhere.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', key);
+      await elsewhere.release();
+    }
+    expect((await rows().findOneByOrFail({ id: heldRow })).categoryId).toBe(categories[1].id);
   });
 
   it("leaves another member's private row alone", async () => {
