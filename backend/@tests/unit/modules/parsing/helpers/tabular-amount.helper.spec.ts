@@ -27,20 +27,6 @@ describe('tabularAmount', () => {
   });
 });
 
-describe('tabularAmount in a currency with three decimals (#1139)', () => {
-  it('reads the three digits after a lone separator as fils, not thousands', () => {
-    expect(tabularAmount('-12.345', 'KWD')).toBe(-12.345);
-    expect(tabularAmount('12,345', 'BHD')).toBe(12.345);
-    expect(tabularAmount('1,234.500', 'KWD')).toBe(1234.5);
-    expect(sideFigure('-12.345', 'KWD')).toBe(12.345);
-  });
-
-  it('still reads them as thousands in a two-decimal currency', () => {
-    expect(tabularAmount('-12.345', 'EUR')).toBe(-12345);
-    expect(tabularAmount('-12.345')).toBe(-12345);
-  });
-});
-
 describe('amountSide', () => {
   it('names the side of an unsigned amount', () => {
     expect(amountSide('Af')).toBe('debit');
