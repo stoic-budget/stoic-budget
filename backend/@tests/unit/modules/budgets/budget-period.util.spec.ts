@@ -7,6 +7,8 @@ import {
   overlapsWindow,
   parseDateOnly,
   parseMonthKey,
+  previousPeriods,
+  ROLLOVER_MAX_PERIODS,
   toMonthKey,
 } from '@/modules/budgets/budget-period.util';
 
@@ -117,5 +119,42 @@ describe('budget windows', () => {
   // would put the clamp a day off against the locally built period ranges.
   it('parses a date column as local midnight', () => {
     expect(parseDateOnly('2026-05-01')).toEqual(new Date(2026, 4, 1));
+  });
+});
+
+describe('previousPeriods', () => {
+  const window = { startsOn: null, endsOn: null };
+
+  it('stops at year 100 instead of wrapping to 1999 and walking forever', () => {
+    // `new Date(99, 0, 1)` is 1999: the walk past year 100 used to jump forward.
+    const annual = { ...window, periodType: BudgetPeriodType.ANNUAL };
+    const periods = previousPeriods(annual, new Date(2026, 0, 1), new Date(100, 0, 1), ROLLOVER_MAX_PERIODS);
+
+    expect(periods).toHaveLength(2026 - 100);
+    expect(periods[0].start.getFullYear()).toBe(100);
+    expect(periods.at(-1)?.start).toEqual(new Date(2025, 0, 1));
+  });
+
+  it('stops a weekly walk whose day before wraps from year 99 to 1999', () => {
+    // A Monday in year 99 is the start of the week 0100-01-01 falls in; the day before it wraps.
+    const near = new Date(2000, 5, 15);
+    near.setFullYear(102);
+    const weekly = { startsOn: '0100-01-01', endsOn: null, periodType: BudgetPeriodType.WEEKLY };
+    const currentStart = computePeriodRange(BudgetPeriodType.WEEKLY, near).start;
+    const periods = previousPeriods(weekly, currentStart, parseDateOnly('0100-01-01'), 20_000);
+
+    expect(periods.length).toBeLessThan(200);
+    expect(periods.every(period => period.start.getFullYear() <= 102)).toBe(true);
+    const starts = periods.map(period => period.start.getTime());
+    expect(starts).toEqual([...starts].sort((a, b) => a - b));
+  });
+
+  it('walks back at most ROLLOVER_MAX_PERIODS, oldest first', () => {
+    const weekly = { ...window, periodType: BudgetPeriodType.WEEKLY };
+    const periods = previousPeriods(weekly, new Date(2026, 4, 4), new Date(1900, 0, 1), ROLLOVER_MAX_PERIODS);
+
+    expect(periods).toHaveLength(ROLLOVER_MAX_PERIODS);
+    expect(periods.at(-1)?.start).toEqual(new Date(2026, 3, 27));
+    expect(periods[0].start).toEqual(new Date(2026, 3, 27 - 7 * (ROLLOVER_MAX_PERIODS - 1)));
   });
 });

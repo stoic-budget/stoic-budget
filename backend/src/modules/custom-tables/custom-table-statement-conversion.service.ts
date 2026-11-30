@@ -8,7 +8,6 @@ import { type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { appDefaultCurrency, currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { normalizeFilename } from '../../common/utils/filename.util';
-import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
 import { AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { CustomTableColumn } from '../../entities/custom-table-column.entity';
@@ -17,6 +16,7 @@ import { BankName, FileType, Statement, StatementStatus } from '../../entities/s
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import type { TransactionsImportedEvent } from '../notifications/events/notification-events';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { assertStatementRowsRemovable } from '../transactions/helpers/transfer-mirrors';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { CustomTableConvertedStatementsService } from './custom-table-converted-statements.service';
 import { CustomTableSupportService } from './custom-table-support.service';
@@ -218,12 +218,13 @@ export class CustomTableStatementConversionService {
       },
     };
 
-    // Re-converting replaces the statement's rows, and rows on a filed return may not go.
+    // Re-converting replaces the statement's rows, and rows on a filed return may not go (mirrors either).
     if (existingStatement) {
-      await assertRowsRemovable(this.transactionRepository, {
-        statementId: existingStatement.id,
+      await assertStatementRowsRemovable(
+        this.transactionRepository,
         workspaceId,
-      });
+        existingStatement.id,
+      );
     }
 
     const beforeStatement = existingStatement ? { ...existingStatement } : null;

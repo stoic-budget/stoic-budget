@@ -331,5 +331,16 @@ describe('Telegram Connect (e2e)', () => {
       expect(await receiptExists()).toBe(false);
       expect(await statementDeleted()).toBe(true);
     });
+
+    it('books nothing and asks for the currency when a line holds several bare numbers', async () => {
+      const before = await statementsIn(victim.workspaceId);
+      await onBot(BOT_TOKEN, message(VICTIM_TG, VICTIM_TG, 'pizza 2 for 18.90'));
+
+      expect(sent.map(reply => reply.text)).toEqual([expect.stringContaining('several numbers')]);
+      expect(await statementsIn(victim.workspaceId)).toBe(before);
+
+      await onBot(BOT_TOKEN, message(VICTIM_TG, VICTIM_TG, 'pizza 2 for 18.90 EUR'));
+      expect(await statementsIn(victim.workspaceId)).toBe(before + 1);
+    });
   });
 });

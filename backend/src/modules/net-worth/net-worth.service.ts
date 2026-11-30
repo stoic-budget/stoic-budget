@@ -151,25 +151,28 @@ export class NetWorthService {
     // allocation — or the page would contradict itself.
     const excluded = new Set(query.exclude ?? []);
     const leaves = findLeaves(accounts).filter(leaf => !excluded.has(leaf.id));
-    const snapshotsByAccount = groupSnapshots(snapshots);
 
     // Each day is converted at the rate of that day, read off one curve per
-    // currency — a lookup per day would be thousands of round trips.
+    // currency — a lookup per day would be thousands of round trips. A
+    // balance takes a currency's first quote on the days before it, or an
+    // account that sat still would read as appearing the day a rate was first
+    // stored; income keeps `flows`, where such a day has no rate.
     const currencies = [
       ...snapshots.map(snapshot => normalizeCurrencyCode(snapshot.currency || currency)),
       ...computedCurrencyCodes(computedByCode),
     ];
-    const converter = await CurrencyConverter.loadRange(
+    const flows = await CurrencyConverter.loadRange(
       this.exchangeRatesService,
       currency,
       currencies,
       dates,
       workspaceId,
     );
+    const converter = flows.withFirstQuoteCarriedBack();
 
     const { valuation, valueAt, nativeAt } = valueReaders({
       accounts,
-      snapshotsByAccount,
+      snapshotsByAccount: groupSnapshots(snapshots),
       computedByCode,
       converter,
       currency,
@@ -227,7 +230,7 @@ export class NetWorthService {
     const savings = await buildSavings({
       transactionRepository: this.transactionRepository,
       workspaceId,
-      converter,
+      converter: flows,
       from: windowFrom,
       to,
       kept: attribution.byKind.find(row => row.kind === 'money')?.amount ?? 0,

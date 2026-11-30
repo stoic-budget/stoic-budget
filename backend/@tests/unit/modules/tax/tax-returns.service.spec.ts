@@ -105,6 +105,64 @@ describe('TaxReturnsService', () => {
       expect(totals.netPayable).toBe(-90);
     });
 
+    it('takes a refund from the side its category puts it on (#1128)', async () => {
+      // A sale of 1,190, a purchase of 595, and the supplier refunds 238 of it.
+      transactionRepo.find.mockResolvedValue([
+        tx({ id: 'sale', transactionType: TransactionType.INCOME, category: { type: 'income' }, taxAmount: '190.00', taxNetAmount: '1000.00' }),
+        tx({ id: 'buy', category: { type: 'expense' }, taxAmount: '95.00', taxNetAmount: '500.00' }),
+        tx({ id: 'refund', transactionType: TransactionType.INCOME, category: { type: 'expense' }, taxAmount: '38.00', taxNetAmount: '200.00' }),
+      ]);
+
+      const totals = await service.computeTotals('ws-1', '2026-01-01', '2026-03-31');
+
+      expect(totals).toMatchObject({ outputTax: 190, inputTax: 57, netPayable: 133 });
+      expect(totals.lines.find(line => line.transactionId === 'refund')).toMatchObject({
+        direction: 'input',
+        taxAmount: -38,
+        netAmount: -200,
+        taxAmountConverted: -38,
+      });
+      expect(transactionRepo.find.mock.calls[0][0].relations).toEqual({
+        category: true,
+        privateCategory: true,
+      });
+    });
+
+    it('keeps a private refund on the side of the category it had, then redacts it', async () => {
+      transactionRepo.find.mockResolvedValue([
+        tx({ id: 'buy', category: { type: 'expense' }, taxAmount: '95.00' }),
+        tx({
+          id: 'refund',
+          transactionType: TransactionType.INCOME,
+          isPrivate: true,
+          ownerMemberId: 'member-1',
+          category: { type: 'income' },
+          privateCategory: { type: 'expense' },
+          privateCategoryId: 'cat-supplies',
+          taxAmount: '38.00',
+        }),
+      ]);
+
+      const totals = await service.computeTotals('ws-1', '2026-01-01', '2026-03-31');
+
+      expect(totals).toMatchObject({ outputTax: 0, inputTax: 57 });
+      const line = totals.lines.find(item => item.transactionId === 'refund');
+      expect(line).toMatchObject({ direction: 'input', taxAmount: -38 });
+      expect(line?.counterparty).not.toBe('Magnum');
+    });
+
+    it('lowers the output tax by money refunded to a customer (#1128)', async () => {
+      transactionRepo.find.mockResolvedValue([
+        tx({ id: 'sale', transactionType: TransactionType.INCOME, category: { type: 'income' }, taxAmount: '190.00' }),
+        tx({ id: 'buy', category: { type: 'expense' }, taxAmount: '95.00' }),
+        tx({ id: 'payback', category: { type: 'income' }, taxAmount: '19.00' }),
+      ]);
+
+      const totals = await service.computeTotals('ws-1', '2026-01-01', '2026-03-31');
+
+      expect(totals).toMatchObject({ outputTax: 171, inputTax: 95, netPayable: 76 });
+    });
+
     it('skips rows carrying no tax', async () => {
       transactionRepo.find.mockResolvedValue([tx({ taxAmount: '0.00' }), tx({ taxAmount: null })]);
 

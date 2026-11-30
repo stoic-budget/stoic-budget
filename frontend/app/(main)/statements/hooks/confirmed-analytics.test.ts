@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ReceiptDocument, Transaction } from '../types/statement-types';
+import type { ReceiptDocument, StatementMeta, Transaction } from '../types/statement-types';
 import { keepConfirmed } from './confirmed-analytics';
 
 const transaction = (id: string, isVerified?: boolean): Transaction => ({ id, isVerified });
@@ -54,5 +54,61 @@ describe('keepConfirmed', () => {
     });
 
     expect(result.receipts).toEqual([]);
+  });
+
+  it('counts a purchase once when its scan row became a confirmed duplicate of the bank row', () => {
+    const result = keepConfirmed({
+      transactions: [
+        { id: 'bank-row', isVerified: true, isDuplicate: false },
+        { id: 'scan-row', isVerified: true, isDuplicate: true },
+      ],
+      receipts: [{ ...receipt('rc-scan', 'approved'), transactionId: 'scan-row' }],
+    });
+
+    expect(result.transactions.map(item => item.id)).toEqual(['bank-row']);
+    expect(result.receipts).toEqual([]);
+  });
+
+  it('leaves out rows of a statement still being read or that failed, as the server does', () => {
+    const statements: StatementMeta[] = [
+      { id: 'read', fileName: 'read.pdf', status: 'completed' },
+      { id: 'reading', fileName: 'reading.pdf', status: 'processing' },
+      { id: 'failed', fileName: 'failed.pdf', status: 'error' },
+    ];
+    const result = keepConfirmed({
+      statements,
+      transactions: [
+        { id: 'on-read', isVerified: true, statementId: 'read' },
+        { id: 'on-reading', isVerified: true, statementId: 'reading' },
+        { id: 'on-failed', isVerified: true, statementId: 'failed' },
+        { id: 'cash', isVerified: true, statementId: null },
+      ],
+      receipts: [{ ...receipt('rc-failed', 'approved'), transactionId: 'on-failed' }],
+    });
+
+    expect(result.transactions.map(item => item.id)).toEqual(['on-read', 'cash']);
+    expect(result.receipts).toEqual([]);
+  });
+
+  it("leaves out a loan payment's interest while the payment does not count, as the server does", () => {
+    const statements: StatementMeta[] = [
+      { id: 'read', fileName: 'read.pdf', status: 'completed' },
+      { id: 'failed', fileName: 'failed.pdf', status: 'error' },
+    ];
+    const result = keepConfirmed({
+      statements,
+      transactions: [
+        { id: 'payment-ok', isVerified: true, statementId: 'read', transferPairId: 'pair-1' },
+        { id: 'interest-ok', isVerified: true, loanInterestOfId: 'payment-ok' },
+        { id: 'payment-failed', isVerified: true, statementId: 'failed' },
+        { id: 'interest-failed', isVerified: true, loanInterestOfId: 'payment-failed' },
+        { id: 'payment-dup', isVerified: true, isDuplicate: true },
+        { id: 'interest-dup', isVerified: true, loanInterestOfId: 'payment-dup' },
+        { id: 'interest-trashed', isVerified: true, loanInterestOfId: 'payment-in-trash' },
+      ],
+      receipts: [],
+    });
+
+    expect(result.transactions.map(item => item.id)).toEqual(['interest-ok']);
   });
 });

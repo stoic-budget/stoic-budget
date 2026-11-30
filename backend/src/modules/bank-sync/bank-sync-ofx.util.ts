@@ -10,6 +10,27 @@ export function providerRowKey(accountId: string, transactionId: string): string
 }
 
 /**
+ * Two rows the provider sent for one account under different ids: two
+ * payments, however alike (two fares of one day). A row without a provider
+ * key, such as one from an uploaded statement, is never one.
+ */
+export function isOtherProviderRow(
+  accountId: string | null | undefined,
+  own: string | null | undefined,
+  other: string | null | undefined,
+): boolean {
+  const prefix = providerRowKey(accountId ?? '', '');
+  return !!(
+    accountId &&
+    own &&
+    other &&
+    own !== other &&
+    own.startsWith(prefix) &&
+    other.startsWith(prefix)
+  );
+}
+
+/**
  * A pulled account becomes an OFX statement and goes through the same import
  * as a file the user uploads: the OFX parser, dedupe, rules, the review inbox.
  * The aggregator's transaction id travels as FITID, so a row already in the
