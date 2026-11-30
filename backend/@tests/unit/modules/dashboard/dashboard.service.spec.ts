@@ -1444,21 +1444,30 @@ describe('DashboardService', () => {
 
     it('starts from the everyday accounts and the banks no account holds, once there are accounts', async () => {
       const query = (transactionRepo as any).query as Mock;
-      query
-        .mockResolvedValueOnce([{ count: 2 }])
-        .mockResolvedValueOnce([
-          { currency: 'KZT', balance: '700' },
-          { currency: 'KZT', balance: '-200' },
-          { currency: 'KZT', balance: '150' },
-        ]);
+      query.mockImplementation(async (sql: string) =>
+        sql.includes('COUNT(*)')
+          ? [{ count: 2 }]
+          : sql.includes('FROM wallets')
+            ? [
+                { id: 'wallet-1', name: 'Checking', currency: 'KZT', initial_balance: '700' },
+                { id: 'wallet-2', name: 'Card', currency: 'KZT', initial_balance: '-250' },
+              ]
+            : [{ currency: 'KZT', balance: '150' }],
+      );
+      // The card's rows, read as the Accounts page reads them.
+      transactionRepo.createQueryBuilder.mockReturnValue(
+        createQueryBuilderMock([
+          { walletId: 'wallet-2', currency: 'KZT', date: '2026-01-05', net: '50', count: '1' },
+        ]),
+      );
       payableRepo.find.mockResolvedValue([]);
       subscriptionRepo.find.mockResolvedValue([]);
 
       const result = await service.getCommitments('ws-1', 10);
 
       expect(result.openingBalance).toBe(650);
-      expect(query.mock.calls[1][1]).toEqual(['ws-1', ['checking', 'cash', 'credit_card']]);
-      expect(transactionRepo.createQueryBuilder).not.toHaveBeenCalled();
+      const wallets = query.mock.calls.find(([sql]) => String(sql).includes('initial_balance'));
+      expect(wallets?.[1]).toEqual(['ws-1', ['checking', 'cash', 'credit_card']]);
     });
 
     it('pulls overdue payables to today and keeps undated ones off the curve', async () => {
