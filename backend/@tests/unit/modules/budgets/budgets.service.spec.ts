@@ -131,6 +131,50 @@ describe('BudgetsService', () => {
     );
   });
 
+  it('gives the days left in the same pay period the spending is measured in', async () => {
+    const payPeriods = { contextFor: vi.fn().mockResolvedValue({ monthStart: { kind: 'day', day: 25 } }) };
+    const withPayPeriod = new BudgetsService(
+      budgetRepository as any,
+      transactionRepository as any,
+      goalRepository as any,
+      notificationsService as any,
+      auditService as any,
+      workspaceCurrencyStub() as never,
+      categoryRepository as any,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      payPeriods as never,
+    );
+    budgetRepository.find.mockResolvedValue([
+      {
+        id: 'budget-1',
+        workspaceId: 'workspace-1',
+        categoryId: 'category-1',
+        name: 'Groceries',
+        limitAmount: 600,
+        currency: 'USD',
+        periodType: BudgetPeriodType.MONTHLY,
+      },
+    ]);
+    const query = createQueryBuilderMock('20');
+    transactionRepository.createQueryBuilder.mockReturnValue(query);
+
+    const [budget] = await withPayPeriod.findAll('workspace-1', new Date(2026, 10, 27));
+
+    const start = query.andWhere.mock.calls.find(([sql]) => String(sql).includes(':start'));
+    expect(start?.[1].start).toEqual(new Date(2026, 10, 25));
+    expect(budget).toEqual(
+      expect.objectContaining({
+        spentAmount: 20,
+        periodStart: '2026-11-25',
+        periodEnd: '2026-12-24',
+      }),
+    );
+  });
+
   it('creates a budget with correct fields', async () => {
     budgetRepository.findOne.mockResolvedValue(null);
 
