@@ -198,19 +198,19 @@ describe('Who edited a transaction comment (e2e)', () => {
     expect(await commentEdit(owner, rowId)).toEqual({ edit: null });
   });
 
-  it('names nobody once a rollback of an older change put an older comment back', async () => {
+  it('still names the partner once a rollback of an older change left their comment', async () => {
     const rowId = await newRow(null);
     await as(owner, request(server()).put(`/transactions/${rowId}`))
-      .send({ counterpartyName: 'ACME Store Online' })
+      .send({ excludedFromBudgets: true })
       .expect(200);
     await setComment(partner, rowId, 'Lunch');
-    const [renamed] = await updateEvents(rowId);
+    const [excluded] = await updateEvents(rowId);
 
-    await rollback(renamed);
+    await rollback(excluded);
 
-    // The change it undid had no comment in it, but its snapshot did.
-    expect(await storedComment(rowId)).toBeNull();
-    expect(await commentEdit(owner, rowId)).toEqual({ edit: null });
+    // The change it undid had no comment in it: only that field goes back.
+    expect(await storedComment(rowId)).toBe('Lunch');
+    expect((await commentEdit(owner, rowId)).edit).toMatchObject({ name: names.partner });
   });
 
   it('names whoever rolled the comment back, as an edit of their own', async () => {

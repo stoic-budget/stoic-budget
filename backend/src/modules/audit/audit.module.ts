@@ -33,6 +33,6 @@ import { RollbackService } from './rollback/rollback.service';
   ],
   controllers: [AuditController],
   providers: [AuditService, AuditDescriptionService, RollbackService, AuditInterceptor],
-  exports: [AuditService],
+  exports: [AuditService, RollbackService],
 })
 export class AuditModule {}

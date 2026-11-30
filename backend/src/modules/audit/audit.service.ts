@@ -91,7 +91,8 @@ export class AuditService {
         actorType: actor.actorType,
         actorLabel: actor.actorLabel,
         meta: { ...(dto.meta ?? {}), ...(actor.meta ?? {}), onBehalfOfUserId: dto.actorId ?? null },
-        isUndoable: RollbackService.supports(dto.entityType) ? true : dto.isUndoable,
+        // A change its writer marked final (a split, a write-back) stays final.
+        isUndoable: dto.isUndoable ?? RollbackService.supports(dto.entityType),
       };
     }
     const actorLabel = await this.resolveActorLabel(dto);
@@ -292,7 +293,7 @@ export class AuditService {
       throw new BadRequestException(appError('AUDIT_EVENT_NOT_UNDOABLE'));
     }
 
-    const rollbackResult = await this.rollbackService.rollback(event);
+    const rollbackResult = await this.rollbackService.rollback(event, userId);
 
     if (!rollbackResult.success) {
       return rollbackResult;
@@ -300,7 +301,6 @@ export class AuditService {
 
     // Listeners bring derived state up to date (a table's formulas and cache).
     await announceRollback(this.eventEmitter, event);
-    const rollbackDiff = reversedDiff(event.diff);
 
     // Audit: record rollback action referencing the original event.
     const rollbackEvent = await this.createEvent({
@@ -310,10 +310,11 @@ export class AuditService {
       entityType: event.entityType,
       entityId: event.entityId,
       action: AuditAction.ROLLBACK,
-      diff: rollbackDiff,
+      diff: reversedDiff(event.diff),
       meta: {
         rollbackOf: event.id,
         originalAction: event.action,
+        recordedAsEdit: rollbackResult.recordedAsEdit,
       },
       severity: Severity.INFO,
       isUndoable: false,

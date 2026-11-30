@@ -150,7 +150,7 @@ describe('API key scopes and trusted agents (e2e)', () => {
     );
   });
 
-  it('audits what a writing key does as that key, undoable', async () => {
+  it('audits what a writing key does as that key, final where its writer says so', async () => {
     await withKey(writeKey, request(server()).post('/statements/manual-expense'))
       .field('amount', '7')
       .field('currency', 'USD')
@@ -168,6 +168,7 @@ describe('API key scopes and trusted agents (e2e)', () => {
     expect(mine).toBeDefined();
     expect(mine.actorType).toBe('integration');
     expect(mine.meta.onBehalfOfUserId).toBeTruthy();
-    expect(mine.isUndoable).toBe(true);
+    // The manual expense marks its import final, for a key as for a person (#1113).
+    expect(mine.isUndoable).toBe(false);
   });
 });
