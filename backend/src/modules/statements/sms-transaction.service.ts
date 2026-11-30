@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, type Repository } from 'typeorm';
+import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { toMinor } from '../../common/utils/money.util';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
@@ -26,6 +26,7 @@ import { splitSmsBatch } from '../parsing/helpers/bank-sms.helper';
 import { accountFields } from '../parsing/helpers/statement-account.helper';
 import { partyOf } from '../tax/assignment-party';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { bankRowFor, SMS_COPY } from '../transactions/helpers/sms-copies';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { bookingOf, type SmsChannel, smsFile, smsHash, smsRow, smsStatement } from './sms-booking';
 import { ensureCanEditStatements } from './statement-access';
@@ -136,7 +137,7 @@ export class SmsTransactionService {
     const wallet = context.wallets.find(item => item.id === booking.walletId) ?? null;
     const { currency, direction } = booking.sms;
 
-    const hash = smsHash(workspaceId, message);
+    const hash = smsHash(workspaceId, message, booking.sms.date);
     const earlier = await this.bookedBefore(hash, workspaceId);
     if (earlier) {
       return { reason: 'duplicate', transactionId: earlier };
@@ -167,23 +168,39 @@ export class SmsTransactionService {
     };
     await fs.promises.writeFile(file.path, data);
 
-    const saved = await this.statementRepository.manager.transaction(async manager => {
-      await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`sms:${hash}`]);
-      const raced = await this.bookedBefore(hash, workspaceId, manager.getRepository(Statement));
-      if (raced) {
-        return { duplicateOf: raced };
-      }
-      const statement = await manager
-        .getRepository(Statement)
-        .save(
-          manager
-            .getRepository(Statement)
-            .create(smsStatement(booking, file, { userId: user.id, workspaceId })),
-        );
-      row.statementId = statement.id;
-      const transaction = await manager.getRepository(Transaction).save(row);
-      return { statement, transaction };
-    });
+    const saved = await this.statementRepository.manager
+      .transaction(async manager => {
+        await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+          `sms:${hash}`,
+        ]);
+        const raced = await this.bookedBefore(hash, workspaceId, manager.getRepository(Statement));
+        if (raced) {
+          return { duplicateOf: raced };
+        }
+        // The bank's row came first (a statement or a sync): the message's row is its copy.
+        const bankRow = await bankRowFor(manager, workspaceId, row);
+        if (bankRow) {
+          Object.assign(row, {
+            isDuplicate: true,
+            duplicateOfId: bankRow,
+            duplicateMatchType: SMS_COPY,
+          });
+        }
+        const statement = await manager
+          .getRepository(Statement)
+          .save(
+            manager
+              .getRepository(Statement)
+              .create(smsStatement(booking, file, { userId: user.id, workspaceId })),
+          );
+        row.statementId = statement.id;
+        const transaction = await manager.getRepository(Transaction).save(row);
+        return { statement, transaction };
+      })
+      .catch(async (error: unknown) => {
+        await fs.promises.rm(file.path, { force: true });
+        throw error;
+      });
     if ('duplicateOf' in saved) {
       await fs.promises.rm(file.path, { force: true });
       return { reason: 'duplicate', transactionId: saved.duplicateOf };
@@ -198,6 +215,7 @@ export class SmsTransactionService {
       direction,
       date: booking.sms.date,
       merchant: booking.sms.merchant,
+      repeatsBankRow: saved.transaction.isDuplicate,
       walletId: saved.transaction.walletId ?? null,
       walletName:
         context.wallets.find(item => item.id === saved.transaction.walletId)?.name ?? null,
@@ -205,14 +223,18 @@ export class SmsTransactionService {
     };
   }
 
-  /** The row booked from the same message, while its statement is not in the trash. */
+  /**
+   * The row booked from the same message, its document in the trash too:
+   * booking it again and then restoring the trashed one would count it twice.
+   * Undo deletes the document for good, so the message can be booked again.
+   */
   private async bookedBefore(
     hash: string,
     workspaceId: string,
     statements: Repository<Statement> = this.statementRepository,
   ): Promise<string | null> {
     const statement = await statements.findOne({
-      where: { workspaceId, fileHash: hash, deletedAt: IsNull() },
+      where: { workspaceId, fileHash: hash },
       select: { id: true },
     });
     if (!statement) {

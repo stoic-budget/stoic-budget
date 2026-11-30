@@ -12,6 +12,7 @@ import type { TransactionsPostedEvent } from '../notifications/events/notificati
 import { lockAccountFingerprints } from '../parsing/helpers/fingerprint-duplicates.helper';
 import { IntelligentDeduplicationService } from '../parsing/services/intelligent-deduplication.service';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { settleSmsCopies } from '../transactions/helpers/sms-copies';
 import { ManualRowDuplicateService } from '../transactions/services/manual-row-duplicate.service';
 import type { BankSyncAccountSetting } from './bank-sync.config';
 import { asComparable, asParsedTransaction } from './bank-sync-dedupe.service';
@@ -215,5 +216,17 @@ export class BankSyncPendingService {
         ...(amountMoved ? { isVerified: false } : {}),
       },
     );
+    if (!original) {
+      // A bank's text message booked before the row posted is now its copy.
+      await settleSmsCopies(manager, workspaceId, [
+        {
+          ...money,
+          id: stored.id,
+          currency: stored.currency,
+          walletId: stored.walletId,
+          isDuplicate: false,
+        },
+      ]);
+    }
   }
 }

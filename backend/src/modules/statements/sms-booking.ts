@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { BadRequestException } from '@nestjs/common';
+import { appError } from '../../common/errors/app-error';
 import type { SmsSkipReason } from '../../contracts';
 import {
   BankName,
@@ -12,6 +14,18 @@ import { pickWalletByCardTail } from '../wallets/wallet-account-match';
 
 /** `parsingDetails.detectedBy` of a statement made from a bank's text message. */
 export const SMS_DETECTOR = 'sms';
+
+/**
+ * A statement whose file can be read again: not a message's, whose file holds
+ * what was read from it, not the message (read as a CSV, the direction, the
+ * payee and the message would be lost).
+ */
+export function rereadable<S extends Pick<Statement, 'parsingDetails'>>(statement: S): S {
+  if (statement.parsingDetails?.detectedBy === SMS_DETECTOR) {
+    throw new BadRequestException(appError('STATEMENT_SMS_NOT_REREAD'));
+  }
+  return statement;
+}
 
 /** Where the message came in; kept on the statement for Review and the audit trail. */
 export type SmsChannel = 'paste' | 'share' | 'telegram' | 'webhook';
@@ -64,12 +78,14 @@ export function bookingOf(
 }
 
 /**
- * One message is one booking, whatever the spaces: the same text pasted
- * twice, or forwarded once and pasted once, is the same payment.
+ * One message on one day is one booking, whatever the spaces: the same text
+ * pasted twice, or forwarded once and pasted once, is the same payment. A
+ * message that prints no date ("USD 4.50 at Example Cafe") sent again another
+ * day is another payment.
  */
-export function smsHash(workspaceId: string, message: string): string {
+export function smsHash(workspaceId: string, message: string, day: string): string {
   const text = message.replace(/\s+/g, ' ').trim();
-  return createHash('sha256').update(`${workspaceId}\n${text}`).digest('hex');
+  return createHash('sha256').update(`${workspaceId}\n${day}\n${text}`).digest('hex');
 }
 
 const csvValue = (value: string) =>

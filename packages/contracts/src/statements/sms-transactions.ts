@@ -24,6 +24,8 @@ export const SmsTransactionCreated = Schema.Struct({
   direction: Schema.Literals(['debit', 'credit']),
   date: DateOnly,
   merchant: Schema.NullOr(Schema.String),
+  /** The bank's row for this money was already here: the new row waits in Review as its copy. */
+  repeatsBankRow: Schema.Boolean,
   walletId: Schema.NullOr(Schema.String),
   walletName: Schema.NullOr(Schema.String),
   categoryName: Schema.NullOr(Schema.String),
@@ -32,13 +34,14 @@ export type SmsTransactionCreated = Wire<typeof SmsTransactionCreated>;
 
 /**
  * Why a message made no row: a one-time code, an offer, a payment still to
- * come, no amount, no word saying which way the money went, a currency its
+ * come, a payment that failed, no amount, no word saying which way the money went, a currency its
  * account does not hold, the same message booked before, or past the batch limit.
  */
 export const SmsSkipReason = Schema.Literals([
   'otp',
   'promo',
   'notice',
+  'failed',
   'no_amount',
   'no_direction',
   'wallet_currency',

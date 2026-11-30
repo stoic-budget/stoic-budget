@@ -245,6 +245,44 @@ describe('alike bank-sync payments with their own bank ids (real Postgres)', () 
     expect(await spent()).toBeCloseTo(5.8);
   });
 
+  it("makes a bank text message's row the copy of the fare it announced once that fare books", async () => {
+    const statements = dataSource.getRepository(Statement);
+    const message = await statements.save(
+      statements.create({
+        userId: statement.userId,
+        workspaceId,
+        fileName: 'sms-fare.csv',
+        filePath: `/tmp/${randomUUID()}.csv`,
+        fileType: FileType.CSV,
+        fileSize: 1,
+        fileHash: randomUUID(),
+        bankName: BankName.OTHER,
+        status: StatementStatus.COMPLETED,
+        currency: fare.currency,
+        parsingDetails: { detectedBy: 'sms' },
+      }),
+    );
+    const announced = await stored({ statementId: message.id });
+    await stored({ isPending: true, documentNumber: `${ACCOUNT}:AUTH-A` });
+
+    await pending.settle(
+      workspaceId,
+      { id: ACCOUNT } as never,
+      [booked('AUTH-A')],
+      fare.currency,
+      new Date(`${DAY}T12:00:00Z`),
+    );
+
+    const synced = await txRepo.findOneByOrFail({ documentNumber: `${ACCOUNT}:AUTH-A` });
+    expect(synced.isDuplicate).toBe(false);
+    expect(await txRepo.findOneByOrFail({ id: announced.id })).toMatchObject({
+      isDuplicate: true,
+      duplicateOfId: synced.id,
+      duplicateMatchType: 'sms',
+    });
+    expect(await spent()).toBeCloseTo(fare.amount);
+  });
+
   it('still flags a booked fare already uploaded from a statement', async () => {
     const uploaded = await stored({ fingerprint: base, documentNumber: null });
     await stored({ isPending: true, documentNumber: `${ACCOUNT}:AUTH-A` });

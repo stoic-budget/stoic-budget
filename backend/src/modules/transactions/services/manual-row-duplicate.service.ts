@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, type EntityManager, type Repository } from 'typeorm';
+import type { EntityManager, Repository } from 'typeorm';
 import { Transaction } from '../../../entities/transaction.entity';
 
 /** A bank row may post a few days after the payment it records. */
@@ -37,10 +37,6 @@ const dayOf = (value: Date | string): number => {
  * currency, side, amount to the cent and a date at most three days apart, and
  * flagged as a suspected duplicate of the hand-booked row: kept, out of every
  * figure, and in Review, where "keep both" undoes it.
- *
- * A row booked from a bank's text message stands for the same money before the
- * statement arrives, confirmed or still in Review; when both rows name an
- * account, it has to be the same one.
  */
 @Injectable()
 export class ManualRowDuplicateService {
@@ -68,9 +64,8 @@ export class ManualRowDuplicateService {
     const until = new Date(Math.max(...days) + DAYS_APART * DAY_MS);
     const currencies = [...new Set(open.map(draft => draft.currency))];
 
-    // Hand-booked rows (no statement, confirmed) and rows from a bank's text
-    // message: counting, not crypto, and not already standing in for a row an
-    // earlier import flagged.
+    // Hand-booked rows: no statement, confirmed, counting, not crypto, and not
+    // already standing in for a row an earlier import flagged.
     const repository = manager?.getRepository(Transaction) ?? this.transactionRepository;
     const booked = await repository
       .createQueryBuilder('t')
@@ -81,21 +76,12 @@ export class ManualRowDuplicateService {
         't.debit',
         't.credit',
         't.walletId',
-        't.statementId',
         't.loanInterestOfId',
       ])
-      .leftJoin('t.statement', 's')
       .where('t.workspaceId = :workspaceId', { workspaceId })
-      .andWhere(
-        new Brackets(own =>
-          own.where('t.statementId IS NULL AND t.isVerified = true').orWhere(
-            `s.deletedAt IS NULL AND "s"."parsing_details"->>'detectedBy' = :smsDetector`,
-            // `SMS_DETECTOR` of statements/sms-booking.
-            { smsDetector: 'sms' },
-          ),
-        ),
-      )
+      .andWhere('t.statementId IS NULL')
       .andWhere('t.cryptoWalletId IS NULL')
+      .andWhere('t.isVerified = true')
       .andWhere('t.isDuplicate = false')
       .andWhere('t.currency IN (:...currencies)', { currencies })
       .andWhere('t.transactionDate BETWEEN :since AND :until', { since, until })
@@ -115,11 +101,6 @@ export class ManualRowDuplicateService {
         // Interest split off a loan payment is the loan account's own charge:
         // only that account's statement can repeat it, not any row of the price.
         .filter(row => !row.loanInterestOfId || row.walletId === draft.walletId)
-        // A message names its card: another account's payment of the same price is not it.
-        .filter(
-          row =>
-            !(row.statementId && row.walletId && draft.walletId) || row.walletId === draft.walletId,
-        )
         .filter(row => {
           const rowSide = sideOf(row);
           return rowSide?.side === draftSide?.side && rowSide?.cents === draftSide?.cents;
