@@ -1,30 +1,34 @@
+import { type Money, moneyIn, paymentOf } from './bank-sms-money.helper';
 import {
   blank,
   cardTailOf,
   dayOfMessage,
   hasStandaloneCode,
   notMoneySpans,
-  type Span,
 } from './bank-sms-text.helper';
-import { CURRENCY_ALIASES } from './currency-aliases.helper';
 import {
+  CREDIT_MARK,
   CREDIT_WORDS,
+  CREDITED_WORDS,
+  DEBIT_MARK,
   DEBIT_WORDS,
+  DEBITED_WORDS,
   firstIndexOf,
   NOT_PAYMENT_WORDS,
+  NOTICE_WORDS,
   OTP_WORDS,
   PROMO_WORDS,
   SHARE_WARNING,
 } from './money-direction-words.helper';
-import { CURRENCY_CODES } from './statement-currency-codes.helper';
 
 /**
  * Reads the text message a bank sends after a payment ("Rs.450.00 debited
  * from A/c XX0001 on 30-11-26 to VPA acme.store@okbank") into one
  * transaction. No bank's own wording is assumed: the amount is the figure
  * beside a currency that no balance, limit or fee word comes right before;
- * the direction is the first debit or credit word; the payee follows "at",
- * "to", "from" and their kin, or the amount itself.
+ * the direction is the first word saying money moved ("debited", "received"),
+ * else a printed DR or CR, else the first noun ("Purchase"); the payee
+ * follows "at", "to", "from" and their kin, or the amount itself.
  */
 export interface ParsedSms {
   /** Always positive; `direction` says which way it went. */
@@ -41,110 +45,67 @@ export interface ParsedSms {
 
 /** A message that is not a payment. A one-time code is never kept, not even its text. */
 export interface SkippedSms {
-  ignored: 'otp' | 'promo' | 'no_amount';
+  ignored: 'otp' | 'promo' | 'notice' | 'no_amount';
 }
 
 export type SmsReading = ParsedSms | SkippedSms;
 
 export const isSkippedSms = (reading: SmsReading): reading is SkippedSms => 'ignored' in reading;
 
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const CURRENCY = [...Object.keys(CURRENCY_ALIASES), ...CURRENCY_CODES]
-  .sort((a, b) => b.length - a.length)
-  .map(token =>
-    /^\p{L}/u.test(token) ? `(?<![\\p{L}])${escapeRegExp(token)}(?![\\p{L}])` : escapeRegExp(token),
-  )
-  .concat('(?<![\\p{L}])R(?=\\d)')
-  .join('|');
-const NUMBER = "(?:\\d{1,2}(?:,\\d{2})+,\\d{3}|\\d{1,3}(?:[ ,.'’]\\d{3})+|\\d+)(?:[.,]\\d{1,2})?";
-const MONEY = new RegExp(
-  `(?<c1>${CURRENCY})\\s?(?<n1>${NUMBER})(?!\\d)|(?<![\\d.,])(?<n2>${NUMBER})(?!\\d)\\s?(?<c2>${CURRENCY})`,
-  'giu',
-);
-/** With no currency anywhere, a figure with two decimals is the next best thing. */
-const BARE_MONEY = /(?<![\d.,])(?:\d{1,3}(?:[ ,.'’]\d{3})+|\d+)[.,]\d{2}(?![\d.,]?\d)/gu;
+type Direction = ParsedSms['direction'];
 
-interface Money extends Span {
-  amount: number;
-  currency: string | null;
-}
-
-/** "1,02,801.86", "1 250,00", "1.250", "45.90": the last separator before one or two digits is the decimal one. */
-function amountOf(figure: string): number {
-  const decimals = figure.match(/[.,](\d{1,2})$/);
-  const whole = (decimals ? figure.slice(0, decimals.index) : figure).replace(/[^\d]/g, '');
-  return Number(`${whole}.${decimals?.[1] ?? '0'}`);
-}
-
-function currencyOf(token: string): string {
-  const upper = token.toUpperCase();
-  return CURRENCY_CODES.has(upper) ? upper : (CURRENCY_ALIASES[token.toLowerCase()] ?? 'ZAR');
-}
-
-function moneyIn(masked: string): Money[] {
-  const tagged = Array.from(masked.matchAll(MONEY))
-    // The rand's "R" glued to a figure is upper case; "r123" is a reference.
-    .filter(match => (match.groups?.c1 ?? match.groups?.c2) !== 'r')
-    .map(match => {
-      const groups = match.groups ?? {};
-      const start = match.index ?? 0;
-      return {
-        start,
-        end: start + match[0].length,
-        amount: amountOf(groups.n1 ?? groups.n2),
-        currency: currencyOf(groups.c1 ?? groups.c2),
-      };
-    });
-  if (tagged.length > 0) {
-    return tagged;
+function firstOf(debit: RegExp, credit: RegExp, text: string): Direction {
+  const debitAt = firstIndexOf(debit, text);
+  const creditAt = firstIndexOf(credit, text);
+  if (debitAt < 0 && creditAt < 0) {
+    return null;
   }
-  return Array.from(masked.matchAll(BARE_MONEY), match => ({
-    start: match.index ?? 0,
-    end: (match.index ?? 0) + match[0].length,
-    amount: amountOf(match[0]),
-    currency: null,
-  }));
+  return creditAt < 0 || (debitAt >= 0 && debitAt < creditAt) ? 'debit' : 'credit';
 }
 
-/** Words close before a figure that make it a balance, a limit or a fee. */
-const LOOK_BACK = 30;
-
-function paymentOf(text: string, money: Money[]): Money | null {
+/** Whether the message says money has moved: a past tense, or a printed DR or CR. */
+function moved(text: string): boolean {
   return (
-    money.find((candidate, index) => {
-      const from = Math.max(money[index - 1]?.end ?? 0, candidate.start - LOOK_BACK);
-      return (
-        candidate.amount > 0 &&
-        firstIndexOf(NOT_PAYMENT_WORDS, text.slice(from, candidate.start)) < 0
-      );
-    }) ?? null
+    firstOf(DEBITED_WORDS, CREDITED_WORDS, text) !== null ||
+    firstOf(DEBIT_MARK, CREDIT_MARK, text) !== null
   );
 }
 
-function directionOf(text: string): ParsedSms['direction'] {
-  const debit = firstIndexOf(DEBIT_WORDS, text);
-  const credit = firstIndexOf(CREDIT_WORDS, text);
-  if (debit < 0 && credit < 0) {
-    return null;
-  }
-  return credit < 0 || (debit >= 0 && debit < credit) ? 'debit' : 'credit';
+function directionOf(text: string): Direction {
+  return (
+    firstOf(DEBITED_WORDS, CREDITED_WORDS, text) ??
+    firstOf(DEBIT_MARK, CREDIT_MARK, text) ??
+    firstOf(DEBIT_WORDS, CREDIT_WORDS, text)
+  );
 }
 
-const PAYEE_MARK =
-  /(?<![\p{L}])(?:at|to|from|by|towards|info:?|merchant:?|payee:?|в|у|от|אצל|בבית\s+העסק)\s+|(?<![\p{L}])ב-/giu;
+/** Words a payee follows, the ones a payment uses first; a credit reads them the other way round. */
+const PAID_TO =
+  /(?<![\p{L}])(?:at|to|towards|info:?|merchant:?|payee:?|desc(?:ription)?:?|narration:?|в|у|אצל|בבית\s+העסק)\s+|(?<![\p{L}])ב-/giu;
+const PAID_BY = /(?<![\p{L}])(?:from|by|от|מאת)\s+/giu;
 const PAYEE_END =
-  /\s+(?:on|via|using|ref|avl|available|bal|balance|thru|through|with|is|was|has|for|upi|txn|date|dt|at|not)(?![\p{L}])|\s+(?:בתאריך|ביום|יתרה|יתרת)|[;,!\n(]|\.(?:\s|$)|\s\+?\d{6,}|\s\d{1,2}[./-]\d{1,2}/iu;
-const NOT_A_PAYEE = new RegExp(
-  `^(?:a\\/c|acc|account|your|you|card|xx|the\\s+account|ваш|счет|счёт|карт|${CURRENCY})`,
-  'iu',
-);
+  /\s+(?:on|via|using|ref|avl|available|bal|balance|thru|through|with|is|was|has|for|upi|txn|date|dt|at|not|to|from|by)(?![\p{L}])|\s+(?:בתאריך|ביום|יתרה|יתרת|הוא)|[;,!\n(]|\.(?:\s|$)|\s\+?\d{6,}|\s\d{1,2}[./-]\d{1,2}/iu;
+/** What a bank names after "from" or "to" that is the person's own account, not the other side. */
+const OWN_ACCOUNT =
+  /^(?:your|you|card|xx|the\s+account|ваш|счет|счёт|карт|dr|cr)(?![\p{L}])|(?<![\p{L}])(?:a\/c|acc|acct|account)(?![\p{L}])|[x*•]{2,}\d|\*\d/iu;
+/** A figure with its currency: "Rs 500", "USD 12". */
+const STARTS_WITH_MONEY = /^(?:[A-Z]{3}|rs\.?|[$€£₹₪₦₸₽])\s?\d/iu;
 
 function payeeAt(text: string, from: number): string | null {
-  const rest = text.slice(from, from + 80);
+  const rest = text.slice(from, from + 80).replace(/^[\s:.\-–—]+/, '');
   const end = rest.search(PAYEE_END);
   let payee = (end < 0 ? rest : rest.slice(0, end))
-    .replace(/^[\s:.\-–—]+|[\s:.\-–—]+$/g, '')
-    .replace(/^(?:vpa|upi[-/]?|pos)\s*/i, '');
+    .replace(/[\s:.\-–—]+$/, '')
+    .replace(/^(?:vpa|upi|pos)(?:[-/\s]+|$)/i, '');
+  // "UPI/412345678901/ACME STORE": the last part that has a letter.
+  if (payee.includes('/') && !/^a\/c/i.test(payee)) {
+    payee =
+      payee
+        .split('/')
+        .filter(part => /\p{L}/u.test(part))
+        .pop()
+        ?.trim() ?? '';
+  }
   const handle = payee.match(/^([\w.-]+)@[\w.-]+$/);
   if (handle) {
     payee = handle[1].replace(/[._-]+/g, ' ');
@@ -153,18 +114,24 @@ function payeeAt(text: string, from: number): string | null {
     payee.length >= 2 &&
     /\p{L}/u.test(payee) &&
     !/^\d/.test(payee) &&
-    !NOT_A_PAYEE.test(payee) &&
+    !OWN_ACCOUNT.test(payee) &&
+    !STARTS_WITH_MONEY.test(payee) &&
     firstIndexOf(DEBIT_WORDS, payee) !== 0 &&
     firstIndexOf(CREDIT_WORDS, payee) !== 0 &&
+    firstIndexOf(DEBITED_WORDS, payee) !== 0 &&
+    firstIndexOf(CREDITED_WORDS, payee) !== 0 &&
     firstIndexOf(NOT_PAYMENT_WORDS, payee) !== 0;
   return ok ? payee : null;
 }
 
-function merchantOf(text: string, payment: Money): string | null {
-  for (const mark of text.matchAll(PAYEE_MARK)) {
-    const payee = payeeAt(text, (mark.index ?? 0) + mark[0].length);
-    if (payee) {
-      return payee;
+function merchantOf(text: string, payment: Money, direction: Direction): string | null {
+  const marks = direction === 'credit' ? [PAID_BY, PAID_TO] : [PAID_TO, PAID_BY];
+  for (const pattern of marks) {
+    for (const mark of text.matchAll(pattern)) {
+      const payee = payeeAt(text, (mark.index ?? 0) + mark[0].length);
+      if (payee) {
+        return payee;
+      }
     }
   }
   return payeeAt(text, payment.end);
@@ -178,35 +145,41 @@ export function splitSmsBatch(text: string): string[] {
     .filter(Boolean);
 }
 
-/** Reads one message; `received` is when it arrived, the date when it prints none. */
+/**
+ * Reads one message; `received` is when it arrived, the date when it prints
+ * none. A code, an offer or a reminder is a payment only when the message
+ * also says money moved ("Rs 500 debited … never share your OTP").
+ */
 export function parseBankSms(input: string, received: Date): SmsReading {
   const text = input.replace(/[  ]/g, ' ').replace(/−/g, '-').replace(/\r/g, '');
   const warnings = Array.from(text.matchAll(SHARE_WARNING), match => ({
     start: match.index ?? 0,
     end: (match.index ?? 0) + match[0].length,
   }));
+  const said = blank(text, warnings);
   const masked = blank(text, [...warnings, ...notMoneySpans(text)]);
   const money = moneyIn(masked);
-  if (
-    firstIndexOf(OTP_WORDS, blank(text, warnings)) >= 0 &&
-    hasStandaloneCode(blank(masked, money))
-  ) {
+  const hasMoved = moved(said);
+  if (!hasMoved && firstIndexOf(OTP_WORDS, said) >= 0 && hasStandaloneCode(blank(masked, money))) {
     return { ignored: 'otp' };
   }
-  const direction = directionOf(blank(text, warnings));
-  if (direction === null && firstIndexOf(PROMO_WORDS, text) >= 0) {
+  if (!hasMoved && firstIndexOf(PROMO_WORDS, said) >= 0) {
     return { ignored: 'promo' };
+  }
+  if (!hasMoved && firstIndexOf(NOTICE_WORDS, said) >= 0) {
+    return { ignored: 'notice' };
   }
   const payment = paymentOf(text, money);
   if (!payment) {
     return { ignored: 'no_amount' };
   }
+  const direction = directionOf(said);
   return {
     amount: Math.round(payment.amount * 100) / 100,
     currency: payment.currency,
     direction,
     date: dayOfMessage(text, received),
-    merchant: merchantOf(text, payment),
+    merchant: merchantOf(text, payment, direction),
     cardTail: cardTailOf(text),
   };
 }

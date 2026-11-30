@@ -9,53 +9,84 @@
  */
 
 const START = '(?<![\\p{L}\\p{N}])';
+/** "can be credited", "will be debited", "будет списано": an offer or a notice, not money that moved. */
+const NOT_YET = '(?<!(?:(?:will|to|can|may|shall|would)\\s+be|будет|будут)\\s+)';
 
-function stems(latinAndCyrillic: string[], hebrew: string[]): RegExp {
-  const words = latinAndCyrillic.map(word => `${START}${word}`);
+function stems(latinAndCyrillic: string[], hebrew: string[], prefix = START): RegExp {
+  const words = latinAndCyrillic.map(word => `${prefix}${word}`);
   return new RegExp([...words, ...hebrew].join('|'), 'giu');
 }
 
-/** Money left the account. */
+/**
+ * Money that has moved, said in the past tense: these settle the direction
+ * whatever else the message names ("Purchase reversal: … credited").
+ */
+export const DEBITED_WORDS = stems(
+  [
+    'debited',
+    'spent',
+    'paid',
+    // Not "OTP sent to your mobile".
+    'sent(?!\\s+you)(?!\\s+to\\s+your\\s+(?:registered\\s+)?(?:mobile|phone|number|e-?mail))',
+    'withdrawn',
+    'charged',
+    'deducted',
+    'was\\s+used',
+    'transferred\\s+to',
+    'purchased',
+    'списан',
+    'оплачен',
+    'снят[аоы]?(?![\\p{L}])',
+    'переведен',
+  ],
+  ['חויב', 'נמשך'],
+  START + NOT_YET,
+);
+
+export const CREDITED_WORDS = stems(
+  [
+    'credited',
+    'received',
+    'deposited',
+    'refunded',
+    'reversed',
+    'reversal',
+    'sent\\s+you',
+    'зачислен',
+    'поступ',
+    'получен',
+    'возврат',
+  ],
+  ['זוכה', 'זיכוי', 'הופקד', 'התקבל'],
+  START + NOT_YET,
+);
+
+/** The side printed after a figure: "NGN5,000.00 DR", "Rs 500 CR". */
+export const DEBIT_MARK = /(?<![\p{L}])DR(?![\p{L}])/u;
+export const CREDIT_MARK = /(?<![\p{L}])CR(?![\p{L}])/u;
+
+/** Nouns that say which way when no past tense does: "Purchase", "Покупка", "עסקה". */
 export const DEBIT_WORDS = stems(
   [
     'debit(?!\\s*card)',
-    'spent',
     'purchase',
-    'paid',
-    'payment\\s+of',
-    'sent',
+    'payment',
     'withdraw',
-    'charged',
-    'deducted',
     'used\\s+for',
-    'transferred\\s+to',
-    'списан',
     'списание',
     'покупка',
     'оплата',
     'снятие',
     'выдача',
-    'перевод\\s+на',
+    'перевод',
   ],
-  ['חויב', 'חיוב', 'עסקה', 'משיכה', 'תשלום'],
+  ['חיוב', 'עסקה', 'משיכה', 'תשלום'],
 );
 
-/** Money came in. "Credit card" names a card, not a credit. */
+/** "Credit card" names a card, not a credit. */
 export const CREDIT_WORDS = stems(
-  [
-    'credit(?!\\s*card)',
-    'received',
-    'deposit',
-    'refund',
-    'revers',
-    'зачислен',
-    'зачисление',
-    'поступлен',
-    'пополнение',
-    'возврат',
-    'получен',
-  ],
-  ['זוכה', 'זיכוי', 'הופקד', 'הפקדה', 'התקבל'],
+  ['credit(?!\\s*card)', 'deposit', 'refund', 'зачисление', 'пополнение'],
+  ['הפקדה'],
 );
 
 /** A figure after one of these is what the account holds, or what the bank charged on top. */
@@ -79,35 +110,38 @@ export const NOT_PAYMENT_WORDS = stems(
   ['יתרה', 'יתרת', 'מסגרת', 'עמלה'],
 );
 
-/** A one-time code, which is never stored. */
+/** Words of a one-time code message, which is never stored. */
 export const OTP_WORDS = stems(
   [
     'otp',
-    'one[\\s-]time\\s+(?:password|passcode|code)',
-    'verification\\s+code',
-    'security\\s+code',
-    'код\\s+подтверждения',
-    'одноразовый',
+    'one[\\s-]time\\s+(?:password|passcode|pin|code)',
+    '(?:verification|confirmation|authentication|authorization|security|auth)\\s+code',
+    'passcode',
+    'код',
     'пароль',
   ],
-  ['קוד אימות', 'סיסמה חד'],
+  ['קוד', 'סיסמה'],
 );
 
 /** The warning many payment messages end with: it names a code without carrying one. */
 export const SHARE_WARNING =
-  /(?:never|do\s+not|don['’]t)\s+share[^.!\n]*|не\s+сообщайте[^.!\n]*|אין\s+למסור[^.!\n]*/giu;
+  /(?:never|do\s+not|don['’]t|won['’]t)\s+(?:share|ask|disclose|reveal)[^.!\n]*|beware[^.!\n]*|не\s+сообщайте[^.!\n]*|никому\s+не[^.!\n]*|אין\s+למסור[^.!\n]*/giu;
 
-/** An offer, not a payment. */
+/** A payment still to come: a reminder, a due date, an auto-debit announced. */
+export const NOTICE_WORDS =
+  /(?:will|shall|would|to)\s+be\s+(?:debited|credited|charged|deducted|paid)|(?<![\p{L}])(?:is\s+due|due\s+(?:on|date|by)|reminder)(?![\p{L}])|будет\s+списан|напоминани|יחויב/giu;
+
+/** An offer, not a payment, unless the message also says money moved. */
 export const PROMO_WORDS = stems(
   [
-    'offer',
-    'win',
-    'discount',
-    'sale',
+    'offers?(?![\\p{L}])',
     'apply\\s+now',
     'pre-?approved',
     'eligible',
-    'up\\s*to',
+    'valid\\s+(?:till|until|upto|up\\s+to)',
+    't\\s*&\\s*c',
+    'win(?![\\p{L}])',
+    'cashback\\s+on',
     'скидк',
     'акци',
     'выгод',

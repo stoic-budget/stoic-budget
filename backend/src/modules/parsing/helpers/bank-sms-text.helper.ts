@@ -65,8 +65,10 @@ function isoDay(date: Date): string {
 }
 
 /**
- * The day the message names, or the day it arrived. A date after the day it
- * arrived is a misread (a reference shaped like a date) and gives way to it.
+ * The day the message names, or the day it arrived (in the server's time
+ * zone: a caller that knows the person's passes that day). A date more than a
+ * day after it, the slack for time zones, is a misread (a reference shaped
+ * like a date) and gives way to it.
  */
 export function dayOfMessage(text: string, received: Date): string {
   const order = detectNumericDateOrder([text]) ?? 'dmy';
@@ -97,7 +99,7 @@ export function notMoneySpans(text: string): Span[] {
   ];
 }
 
-/** A code of four to eight digits standing alone: what a one-time password message carries. */
+/** A code of four to eight digits standing alone ("482913", "482 913"): what a one-time password message carries. */
 export function hasStandaloneCode(text: string): boolean {
-  return /(?<![\p{L}\d.,])\d{4,8}(?![\d.,]?\d)/u.test(text);
+  return /(?<![\p{L}\d.,])(?:\d{4,8}|\d{3}\s\d{3})(?![\d.,]?\d)/u.test(text);
 }
