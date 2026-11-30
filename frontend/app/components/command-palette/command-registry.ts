@@ -101,7 +101,8 @@ function actionCommands(deps: CommandDeps): Command[] {
       group: 'actions',
       label: labels.pasteSms,
       icon: React.createElement(MessageCircle, { size: 18 }),
-      permission: 'statement.upload',
+      // No permission here: the palette reads the global role, where an ordinary member has no
+      // upload right; the workspace role decides on the server, which refuses a viewer.
       run: () => openSmsPaste(),
     },
     ...(deps.pathname.startsWith('/statements/submit')

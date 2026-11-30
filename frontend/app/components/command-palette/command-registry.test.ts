@@ -70,7 +70,7 @@ describe('buildCommands', () => {
     window.addEventListener('sms-paste:open', heard);
     const command = buildCommands(deps()).find(item => item.id === 'action.paste-sms');
     expect(command?.label).toBe('Paste a bank SMS');
-    expect(command?.permission).toBe('statement.upload');
+    expect(command?.permission).toBeUndefined();
     command?.run();
     expect(heard).toHaveBeenCalledTimes(1);
     window.removeEventListener('sms-paste:open', heard);

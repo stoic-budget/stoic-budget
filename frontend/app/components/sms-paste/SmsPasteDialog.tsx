@@ -12,6 +12,7 @@ import { useIntlayer, useLocale } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import type { SmsTransactions } from '@/app/lib/contracts';
 import { formatMoney } from '@/app/lib/format-money';
+import { localizeStatementCategoryName } from '@/app/lib/statement-categories';
 import { useSmsPaste } from './useSmsPaste';
 
 type Created = SmsTransactions['created'][number];
@@ -22,7 +23,11 @@ const MUTED = { color: 'var(--text-muted)', fontSize: 13 } as const;
 function CreatedRow({ row, locale }: { row: Created; locale: string }) {
   const t = useIntlayer('smsPaste');
   const money = formatMoney(row.amount, row.currency, locale);
-  const details = [row.date, row.walletName, row.categoryName].filter(Boolean).join(' · ');
+  // A default category is stored in the workspace's first language: shown in the person's own.
+  const category = row.categoryName
+    ? localizeStatementCategoryName(row.categoryName, locale)
+    : null;
+  const details = [row.date, row.walletName, category].filter(Boolean).join(' · ');
   return (
     <Box sx={{ py: 1.25, borderBottom: '1px solid var(--border)' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
@@ -57,8 +62,11 @@ function Result({ result, locale }: { result: SmsTransactions; locale: string })
         <CreatedRow key={row.transactionId} row={row} locale={locale} />
       ))}
       {result.skipped.length > 0 ? (
-        <Box sx={{ mt: 2 }}>
-          <Typography sx={{ fontSize: 15, fontWeight: 500 }}>{t.notAdded.value}</Typography>
+        <Box sx={{ mt: result.created.length > 0 ? 2 : 0 }}>
+          {/* With nothing added the dialog's title already says so. */}
+          {result.created.length > 0 ? (
+            <Typography sx={{ fontSize: 15, fontWeight: 500 }}>{t.notAdded.value}</Typography>
+          ) : null}
           {result.skipped.map(item => (
             <Typography key={item.index} sx={MUTED}>
               {t.message.value} {item.index + 1}: {reasons[item.reason]}
@@ -121,7 +129,9 @@ export function SmsPasteDialog(props: {
     <ModalShell
       isOpen={props.open}
       onClose={props.onClose}
-      title={result ? t.resultTitle.value : t.title.value}
+      title={
+        !result ? t.title.value : result.created.length > 0 ? t.resultTitle.value : t.notAdded.value
+      }
       size="sm"
       paperSx={FULL_SCREEN_ON_PHONE}
       footer={footer}
