@@ -114,6 +114,22 @@ describe('statement formats', () => {
     expect(parsed.transactions[0].transactionDate.toISOString().slice(0, 10)).toBe('2026-09-03');
     expect(parsed.transactions[1]).toMatchObject({ credit: 3000, paymentPurpose: 'Salary ACME' });
   });
+
+  it('reads RD (a debit reversed) as money back and RC (a credit reversed) as money out (#1139)', () => {
+    const parsed = parseMt940(`:20:STARTUMS
+:25:12345678/987654321
+:60F:C260901EUR100,00
+:61:2609030903RD42,50NMSCNONREF
+:86:Refund ACME Store
+:61:2609040904RC10,00NMSCNONREF
+:86:Returned Member One
+:62F:C260930EUR132,50
+-`);
+    expect(parsed.transactions.map(t => [t.debit, t.credit])).toEqual([
+      [undefined, 42.5],
+      [10, undefined],
+    ]);
+  });
 });
 
 describe('CSV presets', () => {
