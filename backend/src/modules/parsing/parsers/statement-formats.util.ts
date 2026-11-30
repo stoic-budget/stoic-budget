@@ -125,15 +125,48 @@ const mt940Date = (yymmdd: string): Date | null => {
 const mt940Amount = (value: string): number => Number.parseFloat(value.replace(',', '.'));
 
 /** A line that ends a message: `-`, or `-}` with the SWIFT trailer after it. */
-const MT940_MESSAGE_END = /^-(?:\}.*)?[^\S\n]*$/m;
+const MT940_MESSAGE_END = /^-(?:\}.*)?\s*$/;
 
-/** Every message of the file, cut where one ends. */
+/**
+ * The messages of a file. A message ends with its closing balance: the `-`
+ * line after it, or the next `:20:` when the bank writes no `-`. Before the
+ * closing balance a `-` or `:20:` line is text of the `:86:` above it.
+ */
+function mt940Messages(text: string): string[] {
+  const parts: string[][] = [[]];
+  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const current = parts[parts.length - 1];
+    const closed = current.some(item => /^:62[FM]:/.test(item));
+    if (closed && MT940_MESSAGE_END.test(line)) {
+      parts.push([]);
+    } else if (closed && line.startsWith(':20:')) {
+      parts.push([line]);
+    } else {
+      current.push(line);
+    }
+  }
+  return parts.map(lines => lines.join('\n')).filter(part => /^:\d{2}[A-Z]?:/m.test(part));
+}
+
+/**
+ * Every message of the file. An account is named by its bank code, the part of
+ * `:25:` before the slash, as it always was; the whole `:25:` tells apart two
+ * accounts of one bank in the same file.
+ */
 export function parseMt940(text: string): ParsedStatement {
-  const messages = text
-    .replace(/\r\n?/g, '\n')
-    .split(MT940_MESSAGE_END)
-    .filter(part => /^:\d{2}[A-Z]?:/m.test(part));
-  return joinStatementBlocks((messages.length ? messages : [text]).map(parseMt940Message));
+  const messages = mt940Messages(text);
+  const blocks = (messages.length ? messages : [text]).map(parseMt940Message);
+  const bankCode = (account: string) => account.split('/')[0].trim();
+  const accounts = blocks.map(block => block.metadata.accountNumber);
+  return joinStatementBlocks(
+    blocks.map((block, index) => {
+      const code = bankCode(accounts[index]);
+      const sharing = new Set(accounts.filter(account => bankCode(account) === code));
+      return sharing.size > 1
+        ? block
+        : { ...block, metadata: { ...block.metadata, accountNumber: code } };
+    }),
+  );
 }
 
 /** Statement and page number (`:28C:00123/001`) as one sortable number. */
@@ -152,8 +185,8 @@ function parseMt940Message(text: string): StatementBlock {
     fields.push({ tag: match[1], value: match[2].trim() });
   }
   const field = (tag: string) => fields.find(item => item.tag === tag)?.value;
-  // The whole account field: "BLZ/Konto" cut at the slash leaves the bank code.
-  const accountNumber = field('25')?.trim() || 'Unknown';
+  // The whole field; `parseMt940` shortens it to the bank code when that is enough.
+  const accountNumber = (field('25') ?? 'Unknown').trim();
   const opening = field('60F') ?? field('60M') ?? '';
   const closing = field('62F') ?? field('62M') ?? '';
   const balance = (value: string) => {

@@ -26,22 +26,27 @@ function periodOf(block: StatementBlock): { from?: number; to?: number } {
 
 /**
  * The blocks of one account oldest first, whatever order the file has: by
- * period, then by the bank's sequence, then by place in the file. A block
- * without dates stays right after the block before it.
+ * period start, then end, then by the bank's sequence, then by place in the
+ * file. A block without dates stays right after the block before it.
  */
 function inPeriodOrder(blocks: StatementBlock[]): StatementBlock[] {
-  const keyed = blocks.map((block, index) => ({ block, index, start: periodOf(block).from }));
-  const firstStart = keyed.find(item => item.start !== undefined)?.start ?? 0;
-  let previous = firstStart;
+  const keyed = blocks.map((block, index) => ({ block, index, ...periodOf(block) }));
+  let previous = keyed.find(item => item.from !== undefined)?.from ?? 0;
   for (const item of keyed) {
-    item.start ??= previous;
-    previous = item.start;
+    item.from ??= previous;
+    item.to ??= item.from;
+    previous = item.from;
   }
   return keyed
     .sort((a, b) => {
       const [x, y] = [a.block.sequence, b.block.sequence];
       const bySequence = x !== undefined && y !== undefined ? x - y : 0;
-      return (a.start ?? 0) - (b.start ?? 0) || bySequence || a.index - b.index;
+      return (
+        (a.from ?? 0) - (b.from ?? 0) ||
+        (a.to ?? 0) - (b.to ?? 0) ||
+        bySequence ||
+        a.index - b.index
+      );
     })
     .map(item => item.block);
 }

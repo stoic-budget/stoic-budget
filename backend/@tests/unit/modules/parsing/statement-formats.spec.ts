@@ -108,7 +108,7 @@ describe('statement formats', () => {
 
   it('parses MT940 :61:/:86: pairs, structured German details and balances', () => {
     const parsed = parseMt940(MT940);
-    expect(parsed.metadata).toMatchObject({ accountNumber: '12345678/987654321', currency: 'EUR', balanceStart: 100, balanceEnd: 3057.5 });
+    expect(parsed.metadata).toMatchObject({ accountNumber: '12345678', currency: 'EUR', balanceStart: 100, balanceEnd: 3057.5 });
     expect(parsed.transactions).toHaveLength(2);
     expect(parsed.transactions[0]).toMatchObject({ debit: 42.5, counterpartyName: 'Coffee und Co', paymentPurpose: 'Latte Coffee' });
     expect(parsed.transactions[0].transactionDate.toISOString().slice(0, 10)).toBe('2026-09-03');
@@ -149,7 +149,7 @@ describe('statement formats with several statements in one file', () => {
     const text = `${message('C260302EUR1000,00', 'C260302EUR900,00', '2603020302DR100,00NMSCNONREF')}
 ${message('C260303EUR900,00', 'C260303EUR650,00', '2603030303DR250,00NMSCNONREF')}`;
     const parsed = parseMt940(text);
-    expect(parsed.metadata).toMatchObject({ accountNumber: '12345678/987654321', balanceStart: 1000, balanceEnd: 650 });
+    expect(parsed.metadata).toMatchObject({ accountNumber: '12345678', balanceStart: 1000, balanceEnd: 650 });
     expect(parsed.transactions.map(t => t.debit)).toEqual([100, 250]);
   });
 
@@ -199,7 +199,7 @@ ${mt940({ seq: '7/1', open: 'C260302EUR1000,00', close: 'C260302EUR900,00', rows
       }),
     );
     expect(parsed.otherAccounts).toBeUndefined();
-    expect(parsed.metadata).toMatchObject({ accountNumber: '12345678/987654321', balanceEnd: 900 });
+    expect(parsed.metadata).toMatchObject({ accountNumber: '12345678', balanceEnd: 900 });
     expect(parsed.transactions).toHaveLength(1);
   });
 
@@ -210,6 +210,50 @@ ${mt940({ account: '12345678/2222', open: 'C260302EUR500,00', close: 'C260302EUR
     );
     expect(parsed.metadata).toMatchObject({ accountNumber: '12345678/1111', balanceEnd: 900 });
     expect(parsed.otherAccounts?.[0].metadata).toMatchObject({ accountNumber: '12345678/2222', balanceEnd: 460 });
+  });
+
+  it('names a lone MT940 account by its bank code, as before', () => {
+    const parsed = parseMt940(
+      mt940({ account: '12345678/0123456789', open: 'C260302EUR1000,00', close: 'C260302EUR900,00', rows: ['2603020302DR100,00NMSCNONREF'] }),
+    );
+    expect(parsed.metadata.accountNumber).toBe('12345678');
+  });
+
+  it('cuts MT940 messages the bank does not close with a - line at the next :20:', () => {
+    const unclosed = (account: string, row: string, close: string) =>
+      mt940({ account, open: 'C260302EUR1000,00', close, rows: [row] }).replace(/\n-$/, '');
+    const parsed = parseMt940(
+      `${unclosed('11111111/1', '2603020302DR100,00NMSCNONREF', 'C260302EUR900,00')}
+${unclosed('22222222/2', '2603020302DR40,00NMSCNONREF', 'C260302EUR960,00')}`,
+    );
+    expect(parsed.metadata).toMatchObject({ accountNumber: '11111111', balanceEnd: 900 });
+    expect(parsed.transactions.map(t => t.debit)).toEqual([100]);
+    expect(parsed.otherAccounts?.[0].metadata).toMatchObject({ accountNumber: '22222222', balanceEnd: 960 });
+  });
+
+  it('does not cut an MT940 message at a lone - line inside :86: text', () => {
+    const parsed = parseMt940(
+      mt940({
+        open: 'C260302EUR1000,00',
+        close: 'C260302EUR900,00',
+        rows: ['2603020302DR100,00NMSCNONREF'],
+        info: 'Wireless Buds\n-\nACME Store',
+      }),
+    );
+    expect(parsed.otherAccounts).toBeUndefined();
+    expect(parsed.metadata).toMatchObject({ balanceStart: 1000, balanceEnd: 900 });
+  });
+
+  it('orders OFX statements that start the same day by their end', () => {
+    const stmt = (end: string, balance: string) => `<STMTTRNRS><STMTRS><CURDEF>USD
+<BANKACCTFROM><ACCTID>111</BANKACCTFROM>
+<BANKTRANLIST><DTSTART>20260901<DTEND>${end}
+<STMTTRN><DTPOSTED>20260903<TRNAMT>-10.00<FITID>${end}<NAME>ACME STORE</STMTTRN>
+</BANKTRANLIST><LEDGERBAL><BALAMT>${balance}</LEDGERBAL></STMTRS></STMTTRNRS>`;
+    const parsed = parseOfx(
+      `<OFX><BANKMSGSRSV1>${stmt('20260930', '70.00')}${stmt('20260915', '90.00')}</BANKMSGSRSV1></OFX>`,
+    );
+    expect(parsed.metadata.balanceEnd).toBe(70);
   });
 
   it('takes the newest OFX statement\'s balance when the file is newest first', () => {
