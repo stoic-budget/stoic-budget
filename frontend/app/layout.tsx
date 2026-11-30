@@ -42,6 +42,8 @@ export async function generateMetadata(): Promise<Metadata> {
         { url: '/images/favicon.svg', type: 'image/svg+xml' },
         { url: '/images/favicon-new.png', type: 'image/png' },
       ],
+      // iOS rounds the home-screen icon itself, so this one is a full square.
+      apple: '/images/apple-touch-icon.png',
     },
   };
 }

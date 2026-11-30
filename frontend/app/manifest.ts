@@ -27,6 +27,13 @@ export default function manifest(): MetadataRoute.Manifest {
         type: 'image/png',
         purpose: 'any',
       },
+      {
+        // Full-bleed square with the hourglass inside the safe zone: Android crops it to its own shape.
+        src: '/images/icon-maskable.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
     ],
     // Long-press on the home-screen icon: straight into the two things people do on the go.
     shortcuts: [

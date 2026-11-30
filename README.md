@@ -1,5 +1,5 @@
 <div align="center">
-<img width="150" height="150" alt="N (6)" src="https://github.com/user-attachments/assets/05bf21c1-922b-4a95-8423-ab0964946029" />
+<img width="150" height="150" alt="Stoic Budget logo: an hourglass" src="frontend/public/images/favicon-new.png" />
 
 
 
