@@ -7,6 +7,7 @@ import {
   BarChart2,
   FileText,
   LayoutDashboard,
+  MessageCircle,
   Plus,
   Receipt,
   ScanLine,
@@ -18,6 +19,7 @@ import { useIntlayer } from '@/app/i18n';
 import { AUTH_ROUTE_PREFIXES } from '@/app/lib/auth-routes';
 import { normalizeAvatarUrl } from '@/app/lib/avatar-url';
 import { avatarInitial, avatarTone } from '@/app/lib/initial-avatar';
+import { openSmsPaste } from '@/app/lib/sms-paste';
 import { isNavItemActive } from '../navigation/helpers/navigation-config';
 import { MobileMenuDrawer } from './MobileMenuDrawer';
 import { usePageQuickActions } from './quick-actions-store';
@@ -43,6 +45,8 @@ const FAB_ACTIONS = [
     icon: Receipt,
     href: '/statements/submit?openExpenseDrawer=manual',
   },
+  // Opens over the page it is on: no address to go to.
+  { id: 'sms', labelKey: 'fabSms', icon: MessageCircle, href: null },
 ] as const;
 
 export default function MobileBottomBar() {
@@ -85,7 +89,7 @@ export default function MobileBottomBar() {
       id: action.id,
       label: shell[action.labelKey].value,
       icon: action.icon,
-      run: () => router.push(action.href),
+      run: () => (action.href ? router.push(action.href) : openSmsPaste()),
     }));
 
   return (

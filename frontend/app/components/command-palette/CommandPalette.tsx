@@ -28,6 +28,7 @@ const REPORT_BUG_URL = 'https://github.com/stoic-budget/stoic-budget/issues/new'
 
 function PaletteBody({ onOpenHelp }: { onOpenHelp: () => void }): React.JSX.Element {
   const t = useIntlayer('commandPalette');
+  const sms = useIntlayer('smsPaste');
   const { nav, shell, userMenu } = useIntlayer('navigation');
   const notifications = useIntlayer('notificationDropdown');
   const { labels: shortcutLabels } = useIntlayer('keyboardShortcutsModal');
@@ -45,6 +46,7 @@ function PaletteBody({ onOpenHelp }: { onOpenHelp: () => void }): React.JSX.Elem
   const commands = buildCommands({
     labels: {
       uploadStatement: t.uploadStatement.value,
+      pasteSms: sms.title.value,
       openFilters: t.openFilters.value,
       toggleLeftNav: t.toggleLeftNav.value,
       toggleTheme: t.toggleTheme.value,

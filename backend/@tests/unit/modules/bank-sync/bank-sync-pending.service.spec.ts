@@ -40,7 +40,8 @@ describe('BankSyncPendingService posting a hold', () => {
       ),
       update,
       delete: vi.fn(),
-      query: vi.fn(),
+      // Postgres answers a list: no rows booked from text messages here.
+      query: vi.fn(async () => []),
     };
     const repository = {
       find: vi.fn(async ({ where }: { where: { isPending: boolean } }) => (where.isPending ? [hold] : [])),

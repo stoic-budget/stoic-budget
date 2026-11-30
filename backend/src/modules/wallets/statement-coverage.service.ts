@@ -74,7 +74,7 @@ const STATEMENTS_SQL = `
     AND s.status NOT IN ('error', 'processing')
     AND s.file_type NOT IN ('image', 'xml')
     AND s.file_name NOT LIKE 'manual-expense-%'
-    AND COALESCE(s.parsing_details ->> 'detectedBy', '') <> 'receipt-scan'`;
+    AND COALESCE(s.parsing_details ->> 'detectedBy', '') NOT IN ('receipt-scan', 'sms')`;
 
 /** Rows dedupe flagged in each statement, counted by the statement of the row they copy. */
 const DUPLICATE_ROWS_SQL = `

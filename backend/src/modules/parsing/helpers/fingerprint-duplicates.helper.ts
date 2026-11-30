@@ -7,6 +7,8 @@ import {
 import type { Statement } from '../../../entities/statement.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { isOtherProviderRow } from '../../bank-sync/bank-sync-ofx.util';
+import { isOwnEntry } from '../../ledger/moved-rows';
+import { settleSmsCopies } from '../../transactions/helpers/sms-copies';
 
 /**
  * Marks drafts whose fingerprint already exists — either in the workspace or
@@ -118,4 +120,21 @@ export async function lockAccountFingerprints(
   await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
     `fingerprints:${workspaceId}:${accountNumber ?? ''}`,
   ]);
+}
+
+/**
+ * Saves an import's rows; a bank's rows then take the place of the rows booked
+ * from its text messages before them, which become their copies (see
+ * `sms-copies`). A manual expense, a scan or a message is no bank's row.
+ */
+export async function saveImported(
+  manager: EntityManager,
+  statement: Pick<Statement, 'workspaceId' | 'parsingDetails'>,
+  drafts: Transaction[],
+): Promise<Transaction[]> {
+  const rows = await manager.save(Transaction, drafts, { chunk: 200 });
+  if (statement.workspaceId && !isOwnEntry(statement)) {
+    await settleSmsCopies(manager, statement.workspaceId, rows);
+  }
+  return rows;
 }
