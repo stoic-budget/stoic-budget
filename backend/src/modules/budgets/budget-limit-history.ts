@@ -45,23 +45,29 @@ export function limitHistoryAfter(
   return { limitHistory: [...(budget.limitHistory ?? []), change] };
 }
 
-/** Each settled period's spending (rows in the budget's currency) and the limit it had. */
+/**
+ * Each settled period's spending (rows in the budget's currency) and the limit it had.
+ * `periods` are oldest first and do not overlap, as previousPeriods gives them: the rows
+ * are sorted once and dealt out in a single pass, so a long history stays linear.
+ */
 export function pastPeriods(
   budget: Pick<Budget, 'limitAmount' | 'limitHistory'>,
   periods: Array<{ start: Date; end: Date }>,
   rows: Array<{ date: string | Date; value: number | null }>,
-): PastPeriod[] {
-  return periods.map(period => ({
-    limit: limitAt(budget, period.end),
+): Array<PastPeriod & { end: Date }> {
+  const days = rows
+    .filter(row => row.value !== null)
+    .map(row => ({ at: parseDateOnly(row.date).getTime(), value: row.value as number }))
+    .sort((a, b) => a.at - b.at);
+  let next = 0;
+  return periods.map(period => {
+    while (next < days.length && days[next].at < period.start.getTime()) next++;
+    let spent = 0;
+    while (next < days.length && days[next].at <= period.end.getTime()) {
+      spent += days[next].value;
+      next++;
+    }
     // At least zero, as the period's own figure is: refunds never carry over as spending.
-    spent: Math.max(
-      0,
-      rows.reduce((sum, row) => {
-        const at = parseDateOnly(row.date).getTime();
-        return row.value !== null && at >= period.start.getTime() && at <= period.end.getTime()
-          ? sum + row.value
-          : sum;
-      }, 0),
-    ),
-  }));
+    return { limit: limitAt(budget, period.end), spent: Math.max(0, spent), end: period.end };
+  });
 }

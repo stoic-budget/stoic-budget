@@ -546,6 +546,65 @@ describe('BudgetsService', () => {
       expect(history.andWhere).toHaveBeenCalledWith(flowsSql('t'));
     });
 
+    it.each([
+      // Overspent by 300 in the first week, then on the limit: the dent stays until covered.
+      { first: '400', rest: '100', carried: -300, available: -200 },
+      // Twenty saved every week keeps adding up past a dozen weeks.
+      { first: '80', rest: '80', carried: 280, available: 380 },
+    ])('carries from the budget\'s first period, not just the last dozen ($available)', async ({
+      first,
+      rest,
+      carried,
+      available,
+    }) => {
+      // Fourteen settled weeks before the current one (Mon 4 May 2026): the first began 26 Jan.
+      const weeks = Array.from({ length: 14 }, (_, index) => new Date(2026, 0, 26 + index * 7));
+      budgetRepository.find.mockResolvedValue([
+        monthly({
+          periodType: BudgetPeriodType.WEEKLY,
+          rolloverMode: BudgetRolloverMode.CARRY,
+          createdAt: weeks[0],
+        }),
+      ]);
+      categoryRepository.find.mockResolvedValue([]);
+      const history = {
+        ...createQueryBuilderMock('0'),
+        getRawMany: vi.fn().mockResolvedValue(
+          weeks.map((monday, index) => ({
+            date: new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 1),
+            amount: index === 0 ? first : rest,
+          })),
+        ),
+      };
+      transactionRepository.createQueryBuilder
+        .mockReturnValueOnce(createQueryBuilderMock('0'))
+        .mockReturnValueOnce(history);
+
+      const [budget] = await withTree().findAll('workspace-1');
+
+      expect(budget.carriedAmount).toBe(carried);
+      expect(budget.availableAmount).toBe(available);
+      // The whole history is one query, however long the budget has run.
+      expect(transactionRepository.createQueryBuilder).toHaveBeenCalledTimes(2);
+      expect(history.andWhere).toHaveBeenCalledWith('t.transaction_date >= :start', {
+        start: weeks[0],
+      });
+    });
+
+    it('ends the carry walk on a window that starts in year 100', async () => {
+      budgetRepository.find.mockResolvedValue([
+        monthly({ rolloverMode: BudgetRolloverMode.CARRY, startsOn: '0100-01-01' }),
+      ]);
+      categoryRepository.find.mockResolvedValue([]);
+      transactionRepository.createQueryBuilder.mockImplementation(() => createQueryBuilderMock('0'));
+
+      const [budget] = await withTree().findAll('workspace-1');
+
+      // Unspent since 0100 is capped at ROLLOVER_MAX_PERIODS months of 100 each.
+      expect(budget.carriedAmount).toBe(300_000);
+      expect(transactionRepository.createQueryBuilder).toHaveBeenCalledTimes(2);
+    });
+
     it('tells what an expense would do to the budgets up the category tree and to the account', async () => {
       categoryRepository.findOne
         .mockResolvedValueOnce({ id: 'groceries', parentId: 'food' })
