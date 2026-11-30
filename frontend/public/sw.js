@@ -81,7 +81,8 @@ self.addEventListener('push', event => {
     self.registration.showNotification(title, {
       body: data.body || '',
       icon: '/images/favicon-new.png',
-      badge: '/images/favicon-new.png',
+      // Android draws the badge from its alpha alone, so it gets the bare silhouette, not the app icon.
+      badge: '/images/badge.png',
       tag: data.tag || undefined,
       data: { url: data.url || '/dashboard' },
     }),

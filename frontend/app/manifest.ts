@@ -23,7 +23,7 @@ export default function manifest(): MetadataRoute.Manifest {
     icons: [
       {
         src: '/images/favicon-new.png',
-        sizes: '192x192 512x512 1024x1024',
+        sizes: '512x512',
         type: 'image/png',
         purpose: 'any',
       },
@@ -42,14 +42,14 @@ export default function manifest(): MetadataRoute.Manifest {
         // biome-ignore lint/style/useNamingConvention: key name is fixed by the web app manifest spec
         short_name: 'Expense',
         url: '/statements/submit?openExpenseDrawer=manual',
-        icons: [{ src: '/images/favicon-new.png', sizes: '192x192', type: 'image/png' }],
+        icons: [{ src: '/images/favicon-new.png', sizes: '512x512', type: 'image/png' }],
       },
       {
         name: 'Scan receipt',
         // biome-ignore lint/style/useNamingConvention: key name is fixed by the web app manifest spec
         short_name: 'Receipt',
         url: '/statements/submit?openExpenseDrawer=scan',
-        icons: [{ src: '/images/favicon-new.png', sizes: '192x192', type: 'image/png' }],
+        icons: [{ src: '/images/favicon-new.png', sizes: '512x512', type: 'image/png' }],
       },
     ],
   };
