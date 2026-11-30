@@ -134,6 +134,56 @@ describe('Bank file import (e2e)', () => {
     expect(count).toBe(1);
   });
 
+  it('keeps a row repeated in the file and the same row of another account, once each', async () => {
+    const coffee = ['03/10/2026', 'Corner Cafe', '3.50', ''];
+    const fee = ['03/31/2026', 'Monthly Fee', '5.00', ''];
+    const accounts: string[] = [];
+    for (const name of ['Checking One', 'Checking Two']) {
+      const wallet = await as(owner, request(server()).post('/wallets'))
+        .send({ name, currency: 'USD', initialBalance: 0 })
+        .expect(201);
+      accounts.push(wallet.body.id);
+    }
+    const importTo = (walletId: string, sheet: string[][], dryRun = false) =>
+      as(owner, request(server()).post('/entity-imports')).send({
+        target: 'transactions',
+        mapping,
+        rows: sheet,
+        fileName: 'repeats.csv',
+        dryRun,
+        options: { currency: 'USD', categorize: false, walletId },
+      });
+
+    const first = await importTo(accounts[0], [coffee, coffee, fee]).expect(201);
+    expect(first.body.counts).toMatchObject({ created: 3, skipped: 0 });
+    const second = await importTo(accounts[1], [fee]).expect(201);
+    expect(second.body.counts).toMatchObject({ created: 1, skipped: 0 });
+
+    const again = await importTo(accounts[0], [coffee, coffee, fee], true).expect(201);
+    expect(again.body.counts).toMatchObject({ created: 0, skipped: 3 });
+    // The same sheet with no account picked and no header row to find one by.
+    const unassigned = await as(owner, request(server()).post('/entity-imports'))
+      .send({
+        target: 'transactions',
+        mapping,
+        rows: [coffee, coffee, fee],
+        fileName: 'repeats.csv',
+        dryRun: true,
+        options: { currency: 'USD', categorize: false },
+      })
+      .expect(201);
+    expect(unassigned.body.counts).toMatchObject({ created: 0, skipped: 3 });
+    const totals: Array<{ walletId: string; total: string }> = await dataSource.query(
+      `SELECT wallet_id AS "walletId", sum(debit) AS total FROM transactions
+        WHERE workspace_id = $1 AND wallet_id = ANY($2) GROUP BY wallet_id`,
+      [owner.workspaceId, accounts],
+    );
+    expect(Object.fromEntries(totals.map(row => [row.walletId, Number(row.total)]))).toEqual({
+      [accounts[0]]: 3.5 * 2 + 5,
+      [accounts[1]]: 5,
+    });
+  });
+
   it('remembers the mapping for the header row and finds it again', async () => {
     const empty = await as(owner, request(server()).post('/entity-imports/mapping-profiles/match'))
       .send({ target: 'transactions', headers })

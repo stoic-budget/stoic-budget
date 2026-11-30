@@ -1,8 +1,7 @@
-import { In } from 'typeorm';
-import { generateTransactionFingerprint } from '../../../common/utils/fingerprint.util';
 import { BankName } from '../../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { statementSource } from '../../wallets/wallet-account-match';
+import { splitDuplicates } from '../helpers/import-duplicates';
 import { createImportStatement } from '../helpers/import-statement';
 import {
   detectDateOrder,
@@ -116,15 +115,6 @@ export class TransactionsTarget implements ImportTarget {
       const amount = Math.abs(value);
       const currency =
         normalizeCurrencyCode(ctx.cell(row, 'currency')) ?? cellCurrency ?? ctx.currency;
-      const fingerprint = generateTransactionFingerprint({
-        workspaceId: ctx.workspaceId,
-        accountNumber: '',
-        date,
-        amount,
-        currency,
-        direction: type === TransactionType.EXPENSE ? 'debit' : 'credit',
-        merchant,
-      });
       parsed.push({
         index,
         date,
@@ -134,39 +124,29 @@ export class TransactionsTarget implements ImportTarget {
         purpose: ctx.cell(row, 'purpose').trim(),
         currency,
         categoryName: ctx.cell(row, 'category').trim(),
-        fingerprint,
+        fingerprint: '',
       });
     }
 
-    // Same date+amount+merchant already in the workspace, or twice in the file → skip.
-    const seen = new Set<string>();
-    const fingerprints = [...new Set(parsed.map(item => item.fingerprint))];
-    const existing = fingerprints.length
-      ? await ctx.manager.getRepository(Transaction).find({
-          where: { workspaceId: ctx.workspaceId, fingerprint: In(fingerprints) },
-          select: {
-            fingerprint: true,
-          },
-        })
-      : [];
-    for (const item of existing) {
-      if (item.fingerprint) {
-        seen.add(item.fingerprint);
-      }
-    }
-    const fresh: ParsedTx[] = [];
-    for (const item of parsed) {
-      if (seen.has(item.fingerprint)) {
-        results.push({ index: item.index, status: 'skipped', reason: 'duplicate' });
-        continue;
-      }
-      seen.add(item.fingerprint);
-      fresh.push(item);
-    }
     // A sheet reaching past both ends of the period with nothing new inside it
     // still shows the period was quiet: an empty statement records that.
     const quiet =
       reaches.before && reaches.after && !results.some(result => result.status === 'error');
+    const header = importHeader(ctx.headers);
+    const account =
+      parsed.length || (quiet && !dryRun)
+        ? await accountOfImport(
+            ctx,
+            parsed[0]?.currency ?? ctx.currency,
+            statementSource(BankName.OTHER, null, header),
+          )
+        : null;
+
+    // The same row in the same account already in the workspace → skip.
+    const { fresh, duplicates } = await splitDuplicates(ctx, parsed, account?.id ?? null);
+    for (const item of duplicates) {
+      results.push({ index: item.index, status: 'skipped', reason: 'duplicate' });
+    }
     if (dryRun || !(fresh.length || quiet)) {
       for (const item of fresh) {
         results.push({ index: item.index, status: 'created' });
@@ -174,12 +154,6 @@ export class TransactionsTarget implements ImportTarget {
       return results.sort((a, b) => a.index - b.index);
     }
 
-    const header = importHeader(ctx.headers);
-    const account = await accountOfImport(
-      ctx,
-      fresh[0]?.currency ?? ctx.currency,
-      statementSource(BankName.OTHER, null, header),
-    );
     const statement = await createImportStatement(
       ctx,
       fresh,
