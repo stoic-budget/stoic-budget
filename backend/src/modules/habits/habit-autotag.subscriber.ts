@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type {
   DataSource,
+  EntityManager,
   EntitySubscriberInterface,
   InsertEvent,
   QueryRunner,
@@ -63,7 +64,10 @@ export class HabitAutoTagSubscriber implements EntitySubscriberInterface<Transac
     const ids = this.pending.get(event.queryRunner);
     this.pending.delete(event.queryRunner);
     if (ids?.size) {
-      await this.apply([...ids]);
+      // On the connection that just committed, which this commit still holds:
+      // asking the pool for another while every connection waits here would
+      // leave it empty for good.
+      await this.apply(event.queryRunner.manager, [...ids]);
     }
   }
 
@@ -75,7 +79,7 @@ export class HabitAutoTagSubscriber implements EntitySubscriberInterface<Transac
 
   private async after(queryRunner: QueryRunner | undefined, id: string): Promise<void> {
     if (!queryRunner?.isTransactionActive) {
-      await this.apply([id]);
+      await this.apply(queryRunner?.manager ?? this.dataSource.manager, [id]);
       return;
     }
     const ids = this.pending.get(queryRunner) ?? new Set<string>();
@@ -83,9 +87,9 @@ export class HabitAutoTagSubscriber implements EntitySubscriberInterface<Transac
     this.pending.set(queryRunner, ids);
   }
 
-  private async apply(ids: string[]): Promise<void> {
+  private async apply(manager: EntityManager, ids: string[]): Promise<void> {
     try {
-      await applyRememberedHabits(this.dataSource.manager, ids);
+      await applyRememberedHabits(manager, ids);
     } catch (error) {
       this.logger.warn(
         `Could not apply remembered habits to ${ids.length} transaction(s): ${
