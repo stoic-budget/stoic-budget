@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { DeepPartial, Repository } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { appError, ERR } from '../../../common/errors/app-error';
+import { assertCategoryTypeChangeable } from '../../../common/utils/tax-lock.util';
 import {
   AuditAction,
   AuditEvent,
@@ -207,7 +208,25 @@ export class RollbackService {
     return this.applyRollback(event, this.statementRepository);
   }
 
+  /**
+   * A category's type puts its rows on the sale or purchase side of the VAT
+   * return: putting an old type back is refused, as editing it is, while a
+   * filed return holds those rows (409 TAX_LOCKED).
+   */
   async rollbackCategory(event: AuditEvent): Promise<RollbackResult> {
+    const type = this.extractSnapshots(event.diff)?.before?.type;
+    if (event.action === AuditAction.UPDATE && event.workspaceId && type !== undefined) {
+      const current = await this.categoryRepository.findOne({
+        where: { id: event.entityId, workspaceId: event.workspaceId },
+      });
+      if (current && current.type !== type) {
+        await assertCategoryTypeChangeable(
+          this.transactionRepository,
+          current.workspaceId,
+          current.id,
+        );
+      }
+    }
     return this.applyRollback(event, this.categoryRepository);
   }
 

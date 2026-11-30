@@ -58,7 +58,7 @@ export interface Transaction {
   payee?: { id: string; name: string } | null;
   // Transfer between the user's own accounts (both legs share the id)
   transferPairId?: string | null;
-  transferPairSource?: 'auto' | 'manual' | 'rejected' | null;
+  transferPairSource?: 'auto' | 'manual' | 'rejected' | 'mirror' | null;
   transferPairKind?: 'transfer' | 'reimbursement' | 'investment' | 'adjustment' | null;
   // The investment account the row is linked to: an expense moved into it or income taken
   // out of it (a one-leg transfer of kind `investment`), or a dividend it paid (no pair)

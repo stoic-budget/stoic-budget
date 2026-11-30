@@ -65,6 +65,12 @@ export enum TransferPairSource {
   MANUAL = 'manual',
   /** The user unlinked the row; auto-pairing leaves it alone from then on. */
   REJECTED = 'rejected',
+  /**
+   * A row "transfer to account" booked as the other leg because that account
+   * had none. It exists only for its pair and goes with it (unlink, or its
+   * other leg deleted); left behind it would be money nobody moved.
+   */
+  MIRROR = 'mirror',
 }
 
 /** A column only database triggers write: never selected by default, never saved back. */

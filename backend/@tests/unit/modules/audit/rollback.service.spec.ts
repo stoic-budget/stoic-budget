@@ -76,6 +76,62 @@ describe('RollbackService', () => {
     expect(result.success).toBe(true);
   });
 
+  describe('a category type put back (#1128)', () => {
+    const event = {
+      id: 'evt-type',
+      workspaceId: 'ws-1',
+      entityId: 'cat-1',
+      entityType: EntityType.CATEGORY,
+      action: AuditAction.UPDATE,
+      diff: { before: { type: 'expense' }, after: { type: 'income' } },
+    } as unknown as AuditEvent;
+
+    beforeEach(() => {
+      (categoryRepository.findOne as Mock).mockResolvedValue({
+        id: 'cat-1',
+        workspaceId: 'ws-1',
+        type: 'income',
+      });
+    });
+
+    it('is refused while a filed return holds its rows', async () => {
+      transactionRepository.count = vi.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+
+      await expect(service.rollback(event)).rejects.toMatchObject({
+        status: 409,
+        response: expect.objectContaining({ code: 'TAX_LOCKED' }),
+      });
+
+      expect(categoryRepository.findOne).toHaveBeenCalledWith({
+        where: { id: 'cat-1', workspaceId: 'ws-1' },
+      });
+      expect(categoryRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('goes ahead when no filed return holds them', async () => {
+      transactionRepository.count = vi.fn().mockResolvedValue(0);
+
+      const result = await service.rollback(event);
+
+      expect(categoryRepository.update).toHaveBeenCalledWith('cat-1', { type: 'expense' });
+      expect(result.success).toBe(true);
+    });
+
+    it('does not ask when the type stays the same', async () => {
+      transactionRepository.count = vi.fn();
+      (categoryRepository.findOne as Mock).mockResolvedValue({
+        id: 'cat-1',
+        workspaceId: 'ws-1',
+        type: 'expense',
+      });
+
+      await service.rollback(event);
+
+      expect(transactionRepository.count).not.toHaveBeenCalled();
+      expect(categoryRepository.update).toHaveBeenCalled();
+    });
+  });
+
   it('rolls back category create by deleting entity', async () => {
     const event: AuditEvent = {
       id: 'evt-3',

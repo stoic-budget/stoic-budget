@@ -49,7 +49,11 @@ export type TopSpendersAggregationReturn = {
   trendChart: unknown;
 };
 
-const buildTotals = (records: TopSpenderRecord[]): Totals => ({
+/** How many documents the records come from: a statement counts once however many days it has. */
+const countDocuments = (records: TopSpenderRecord[]): number =>
+  new Set(records.map(r => r.countId ?? r.id)).size;
+
+export const buildTotals = (records: TopSpenderRecord[]): Totals => ({
   total:
     records.filter(r => r.sourceType === 'statement').reduce((s, r) => s + r.amount, 0) +
     records.filter(r => r.sourceType === 'receipt').reduce((s, r) => s + r.amount, 0),
@@ -57,15 +61,17 @@ const buildTotals = (records: TopSpenderRecord[]): Totals => ({
     .filter(r => r.sourceType === 'statement')
     .reduce((s, r) => s + r.amount, 0),
   receiptTotal: records.filter(r => r.sourceType === 'receipt').reduce((s, r) => s + r.amount, 0),
-  operations: records.length,
+  operations: countDocuments(records),
 });
 
 const updateAggregateEntry = (
   existing: TopSpenderAggregateRow,
   record: TopSpenderRecord,
   date: string,
+  documents: Set<string>,
 ): void => {
-  existing.count += 1;
+  documents.add(record.countId ?? record.id);
+  existing.count = documents.size;
   existing.total += record.amount;
   existing.average = existing.total / existing.count;
   existing.lastDate =
@@ -74,11 +80,12 @@ const updateAggregateEntry = (
       : existing.lastDate;
 };
 
-const computeAggregatedRows = (
+export const computeAggregatedRows = (
   records: TopSpenderRecord[],
   workspaceCurrency: string,
 ): TopSpenderAggregateRow[] => {
   const aggregate = new Map<string, TopSpenderAggregateRow>();
+  const documents = new Map<string, Set<string>>();
   records.forEach(record => {
     const normalizedCompany = (record.company || '').trim() || 'Unknown';
     const recordCurrency = resolveCurrencyCode(record.currencyValue, workspaceCurrency);
@@ -86,6 +93,7 @@ const computeAggregatedRows = (
     const existing = aggregate.get(key);
     const date = record.dateValue || record.createdAt || '';
     if (!existing) {
+      documents.set(key, new Set([record.countId ?? record.id]));
       aggregate.set(key, {
         id: key,
         company: normalizedCompany,
@@ -100,7 +108,7 @@ const computeAggregatedRows = (
       });
       return;
     }
-    updateAggregateEntry(existing, record, date);
+    updateAggregateEntry(existing, record, date, documents.get(key) as Set<string>);
   });
   return Array.from(aggregate.values());
 };

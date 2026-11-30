@@ -22,7 +22,6 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { toDateOnly } from '../tax/jurisdictions.service';
 import {
   accountFor,
-  automaticRate,
   DATEV_CONCEPTS,
   type DatevChart,
   type DatevConceptKey,
@@ -30,6 +29,7 @@ import {
 } from './datev-accounts';
 import { assertBankAccounts, bankForChart } from './datev-bank';
 import { type DatevBooking, datevFileContent, encodeWindows1252 } from './datev-format';
+import { datevTaxKey } from './datev-tax-key';
 
 /** DATEV is a German (and Austrian) adviser system; elsewhere the export is not offered. */
 const DATEV_COUNTRIES: ReadonlySet<string> = new Set(['DE', 'AT']);
@@ -340,6 +340,7 @@ export class DatevService {
         this.transactionRepository
           .createQueryBuilder('t')
           .leftJoinAndSelect('t.category', 'c')
+          .leftJoinAndSelect('t.privateCategory', 'pc')
           .leftJoinAndSelect('t.taxRate', 'r')
           .leftJoinAndSelect('t.statement', 'st')
           .where('t.workspaceId = :workspaceId', { workspaceId })
@@ -411,7 +412,7 @@ export class DatevService {
         side: isIncome ? 'S' : 'H',
         account: settings.bankAccounts[row.statement?.accountNumber ?? ''] ?? settings.bankAccount,
         contraAccount,
-        taxKey: vatRegistered ? this.taxKey(row, settings.chart, contraAccount, issues) : null,
+        taxKey: vatRegistered ? datevTaxKey(row, settings.chart, contraAccount, issues) : null,
         date,
         documentNumber: row.documentNumber,
         text: `${(row.counterpartyName || row.paymentPurpose).slice(0, 60 - suffix.length)}${suffix}`,
@@ -435,55 +436,6 @@ export class DatevService {
         ],
       },
     };
-  }
-
-  /**
-   * The DATEV tax key (Steuerschlüssel, 2026 table) for a row's VAT: 401/402
-   * input tax at 19/7 %, 101/102 output tax, 506/507 for an EU service the
-   * buyer accounts for. An automatic account takes no key — DATEV books its
-   * VAT itself — but if its rate is not the row's, the row is flagged.
-   */
-  private taxKey(
-    row: Transaction,
-    chart: DatevChart,
-    contraAccount: string,
-    issues: DatevIssue[],
-  ): string | null {
-    if (!row.taxRate || row.taxAmount === null) {
-      return null;
-    }
-    const rate = Number(row.taxRate.rate);
-    const automatic = automaticRate(chart, contraAccount);
-    if (automatic !== null) {
-      if (automatic !== rate && !row.taxReverseCharge) {
-        issues.push({
-          kind: 'automatic_rate_mismatch',
-          transactionId: row.id,
-          account: contraAccount,
-          accountRate: automatic,
-          rate,
-        });
-      }
-      return null;
-    }
-    if (rate === 0) {
-      return null;
-    }
-    const isIncome = row.transactionType === TransactionType.INCOME;
-    if (row.taxReverseCharge) {
-      if (!isIncome && (rate === 19 || rate === 7)) {
-        return rate === 19 ? '506' : '507';
-      }
-      return null;
-    }
-    if (rate === 19) {
-      return isIncome ? '101' : '401';
-    }
-    if (rate === 7) {
-      return isIncome ? '102' : '402';
-    }
-    issues.push({ kind: 'unsupported_rate', transactionId: row.id, rate });
-    return null;
   }
 
   private async loadWorkspace(workspaceId: string): Promise<Workspace> {

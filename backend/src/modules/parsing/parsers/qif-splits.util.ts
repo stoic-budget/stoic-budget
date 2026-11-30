@@ -24,9 +24,6 @@ export interface SplitReading {
   transfers: TransferPart[];
 }
 
-export const parseAmount = (value: string | undefined) =>
-  Number.parseFloat((value ?? '').replace(/,/g, ''));
-
 const round2 = (value: number) => Math.round(value * 100) / 100;
 
 const money = (value: number) => Math.abs(value).toFixed(2);
@@ -84,10 +81,11 @@ export function readSplits(
   total: number,
   label: string,
   warnings: string[],
+  readAmount: (value: string | undefined) => number | null,
 ): SplitReading | undefined {
   let parts = raw
     .map(split => ({
-      amount: parseAmount(split.amount),
+      amount: readAmount(split.amount) ?? Number.NaN,
       ...readQifCategory(split.category),
       ...(split.memo ? { memo: split.memo } : {}),
     }))
