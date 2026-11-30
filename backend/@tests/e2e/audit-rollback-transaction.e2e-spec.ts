@@ -25,12 +25,16 @@ import {
 describe('Activity log undo of a transaction edit (e2e)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
-  const email = `tx-rollback-${Date.now()}@example.com`;
+  const stamp = Date.now();
+  const email = `tx-rollback-${stamp}@example.com`;
+  const partnerEmail = `tx-rollback-partner-${stamp}@example.com`;
   let owner: E2eAccount;
+  let partner: E2eAccount;
+  let partnerMemberId: string;
   let categories: Array<{ id: string }>;
 
-  const as = (req: request.Test) =>
-    req.set('Authorization', `Bearer ${owner.token}`).set('x-workspace-id', owner.workspaceId);
+  const as = (req: request.Test, account = owner) =>
+    req.set('Authorization', `Bearer ${account.token}`).set('x-workspace-id', owner.workspaceId);
   const server = () => app.getHttpServer();
   const rows = () => dataSource.getRepository(Transaction);
   const amount = 100;
@@ -78,11 +82,26 @@ describe('Activity log undo of a transaction edit (e2e)', () => {
     // Undo from the activity log is for admins.
     await dataSource.query(`UPDATE users SET role = 'admin' WHERE id = $1`, [owner.userId]);
     categories = (await as(request(server()).get('/categories?type=expense')).expect(200)).body;
+
+    partner = await registerAccount(app, partnerEmail, 'Member Two');
+    const invite = await as(request(server()).post(`/workspaces/${owner.workspaceId}/invitations`))
+      .send({ email: partner.email, role: 'member', permissions: { canEditStatements: true } })
+      .expect(201);
+    await request(server())
+      .post(`/workspaces/invitations/${invite.body.invitation.token}/accept`)
+      .set('Authorization', `Bearer ${partner.token}`)
+      .expect(200);
+    const [member] = await dataSource.query(
+      'SELECT id FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
+      [owner.workspaceId, partner.userId],
+    );
+    partnerMemberId = member.id;
   });
 
   afterAll(async () => {
     if (dataSource) {
       await deleteUserByEmail(dataSource, email);
+      await deleteUserByEmail(dataSource, partnerEmail);
     }
     await app.close();
   });
@@ -203,6 +222,68 @@ describe('Activity log undo of a transaction edit (e2e)', () => {
     );
     // The two edits and one undo, written as an edit.
     expect(Number(undos[0].count)).toBe(3);
+  });
+
+  it('lets ten undos of different rows run at once without starving the pool', async () => {
+    const edited = await Promise.all(
+      Array.from({ length: 10 }, async () => {
+        const rowId = await newRow();
+        await edit(rowId, { categoryId: categories[1].id });
+        return rowId;
+      }),
+    );
+    const events = await Promise.all(edited.map(async rowId => (await edits(rowId))[0]));
+
+    const statuses = await Promise.all(events.map(id => rollback(id).then(res => res.status)));
+
+    expect(statuses).toEqual(Array(10).fill(201));
+  });
+
+  it('undoes one edit once when the row History and the activity log both try', async () => {
+    const rowId = await newRow();
+    await edit(rowId, { categoryId: categories[1].id });
+    const [recategorised] = await edits(rowId);
+
+    const statuses = await Promise.all([
+      rollback(recategorised).then(res => res.status),
+      as(request(server()).post(`/transactions/${rowId}/history/${recategorised}/undo`)).then(
+        res => res.status,
+      ),
+    ]);
+
+    expect(statuses.sort()).toEqual([201, 409]);
+    expect((await rows().findOneByOrFail({ id: rowId })).categoryId).toBe(categories[0].id);
+  });
+
+  it("leaves another member's private row alone", async () => {
+    const rowId = await newRow();
+    await rows().update({ id: rowId }, { ownerMemberId: partnerMemberId });
+    await edit(rowId, { comments: 'Team lunch' });
+    const [commented] = await edits(rowId);
+    // The owner of the row hides it: what it was is theirs from now on.
+    await as(request(server()).put(`/transactions/${rowId}`), partner)
+      .send({ isPrivate: true })
+      .expect(200);
+
+    await rollback(commented).expect(409);
+
+    const row = await rows().findOneByOrFail({ id: rowId });
+    expect(row.isPrivate).toBe(true);
+    expect(row.comments).toBe('Team lunch');
+  });
+
+  it('refuses once a descriptive field was changed outside the trail', async () => {
+    const rowId = await newRow();
+    await edit(rowId, { counterpartyBank: 'Example Bank' });
+    const [named] = await edits(rowId);
+    await dataSource.query('UPDATE transactions SET counterparty_bank = $2 WHERE id = $1', [
+      rowId,
+      'Example Bank Two',
+    ]);
+
+    await rollback(named).expect(409);
+
+    expect((await rows().findOneByOrFail({ id: rowId })).counterpartyBank).toBe('Example Bank Two');
   });
 
   it('shows the undo once in the row History', async () => {

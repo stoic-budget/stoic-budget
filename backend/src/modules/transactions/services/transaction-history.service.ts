@@ -1,6 +1,6 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, type Repository } from 'typeorm';
+import { DataSource, In, type Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import type {
@@ -21,6 +21,7 @@ import { Wallet } from '../../../entities/wallet.entity';
 import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { AuditService } from '../../audit/audit.service';
 import { PayeesService } from '../../payees/payees.service';
+import { withRowUndoLock } from '../helpers/row-undo-lock';
 import { tagSetIds } from '../helpers/tag-set-restore';
 import { TransactionsService } from '../transactions.service';
 import {
@@ -53,6 +54,7 @@ export class TransactionHistoryService {
     private readonly memberRepository: Repository<WorkspaceMember>,
     @InjectRepository(Statement) private readonly statementRepository: Repository<Statement>,
     private readonly tagHistory: TransactionTagHistoryService,
+    private readonly dataSource: DataSource,
   ) {}
 
   async history(
@@ -121,6 +123,20 @@ export class TransactionHistoryService {
     eventId: string,
     viewerMemberId: string | null,
   ): Promise<TransactionHistory> {
+    // The same lock as the activity log's undo: one edit is not put back twice.
+    await withRowUndoLock(this.dataSource, transactionId, () =>
+      this.putBack(workspaceId, userId, transactionId, eventId, viewerMemberId),
+    );
+    return this.history(workspaceId, userId, transactionId, viewerMemberId);
+  }
+
+  private async putBack(
+    workspaceId: string,
+    userId: string,
+    transactionId: string,
+    eventId: string,
+    viewerMemberId: string | null,
+  ): Promise<void> {
     const transaction = await this.transactionsService.findOne(transactionId, workspaceId);
     const events = canReadPrivate(transaction, viewerMemberId)
       ? await this.auditService.findEventsByEntity(
@@ -166,7 +182,6 @@ export class TransactionHistoryService {
         viewerMemberId,
       );
     }
-    return this.history(workspaceId, userId, transactionId, viewerMemberId);
   }
 
   private itemsOf(events: AuditEvent[]) {

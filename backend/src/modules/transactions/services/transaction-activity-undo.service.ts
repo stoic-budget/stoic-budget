@@ -7,6 +7,7 @@ import { Transaction } from '../../../entities/transaction.entity';
 import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { AuditService } from '../../audit/audit.service';
 import { RollbackService } from '../../audit/rollback/rollback.service';
+import { withRowUndoLock } from '../helpers/row-undo-lock';
 import { currentTagIds, tagSetKey } from '../helpers/tag-set-restore';
 import { editUndoBody } from '../helpers/transaction-undo-update';
 import { TransactionsService } from '../transactions.service';
@@ -40,11 +41,9 @@ export class TransactionActivityUndoService implements OnModuleInit {
     if (!workspaceId) {
       return false;
     }
+    const manager = this.transactionRepository.manager;
     // One undo of a row at a time: the second one then finds the row moved on.
-    return this.transactionRepository.manager.transaction(async manager => {
-      await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-        `transaction-undo:${event.entityId}`,
-      ]);
+    return withRowUndoLock(manager.connection, event.entityId, async () => {
       const member = await this.memberRepository.findOne({
         where: { userId, workspaceId },
         select: { id: true },
