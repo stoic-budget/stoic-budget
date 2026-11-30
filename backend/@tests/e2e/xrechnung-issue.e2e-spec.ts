@@ -191,6 +191,68 @@ describe('Issuing XRechnung (e2e)', () => {
     });
   });
 
+  it('states the stored VAT and total of a tax-inclusive 9.99, and of its credit note', async () => {
+    const quoted = 9.99;
+    const client = await auth(api().post('/clients'))
+      .send({ name: 'ACME Store', email: 'billing@example.com', street: 'Weg 1', postalCode: '10115', city: 'Berlin', countryCode: 'DE', buyerReference: 'PO-1', currency: 'EUR' })
+      .expect(201);
+    const invoice = await auth(api().post('/invoices'))
+      .send({
+        clientId: client.body.id,
+        issueDate: '2026-10-11',
+        currency: 'EUR',
+        pricesIncludeTax: true,
+        lineItems: [{ description: 'Wireless Buds', quantity: 1, unitPrice: quoted, taxRateId: await rateId('DE_STANDARD') }],
+      })
+      .expect(201);
+    await auth(api().put(`/invoices/${invoice.body.id}/send`)).expect(200);
+    const stored = (await auth(api().get(`/invoices/${invoice.body.id}`)).expect(200)).body;
+    // No net reaches 9.99 with 19 % rounded once: the lines keep 8.39 + 1.60.
+    expect([Number(stored.subtotal), Number(stored.taxTotal), Number(stored.total)]).toEqual([8.39, 1.6, quoted]);
+
+    const xml = (await auth(api().get(`/invoices/${invoice.body.id}/xrechnung`)).expect(200)).text;
+    expect(parseEInvoiceXml(xml)).toMatchObject({ netTotal: 8.39, taxTotal: 1.6, grossTotal: quoted, payable: quoted });
+    expect(xml).not.toContain('RoundingAmount');
+
+    const note = await auth(api().post('/credit-notes'))
+      .send({ issueDate: '2026-10-20', reason: 'Retour', applications: [{ invoiceId: invoice.body.id }] })
+      .expect(201);
+    const credit = (await auth(api().get(`/credit-notes/${note.body.id}/xrechnung`)).expect(200)).text;
+    expect(parseEInvoiceXml(credit)).toMatchObject({ taxTotal: 1.6, payable: quoted });
+  });
+
+  it("states a credit note of two invoices with each invoice's VAT, as it is stored", async () => {
+    const client = await auth(api().post('/clients'))
+      .send({ name: 'ACME Store Two', email: 'billing@example.com', street: 'Weg 2', postalCode: '10115', city: 'Berlin', countryCode: 'DE', buyerReference: 'PO-2', currency: 'EUR' })
+      .expect(201);
+    const issued = async () => {
+      const invoice = await auth(api().post('/invoices'))
+        .send({
+          clientId: client.body.id,
+          issueDate: '2026-10-11',
+          currency: 'EUR',
+          lineItems: [{ description: 'Sticker', quantity: 1, unitPrice: 0.03, taxRateId: await rateId('DE_STANDARD') }],
+        })
+        .expect(201);
+      await auth(api().put(`/invoices/${invoice.body.id}/send`)).expect(200);
+      return invoice.body.id as string;
+    };
+    const invoiceIds = [await issued(), await issued()];
+    const note = await auth(api().post('/credit-notes'))
+      .send({ issueDate: '2026-10-20', reason: 'Retour', applications: invoiceIds.map(invoiceId => ({ invoiceId })) })
+      .expect(201);
+    // Each 0.03 carries a cent of VAT of its own: 0.08 with 0.02, not 0.06 × 19 % = 0.01.
+    const stored = (await auth(api().get(`/credit-notes/${note.body.id}`)).expect(200)).body;
+    expect([Number(stored.taxTotal), Number(stored.total)]).toEqual([0.02, 0.08]);
+
+    const credit = (await auth(api().get(`/credit-notes/${note.body.id}/xrechnung`)).expect(200)).text;
+    if (process.env.XRECHNUNG_OUT) {
+      writeFileSync(join(process.env.XRECHNUNG_OUT, 'e2e-credit-two-invoices.xml'), credit);
+    }
+    expect(parseEInvoiceXml(credit)).toMatchObject({ netTotal: 0.06, taxTotal: 0.02, payable: 0.08 });
+    expect(credit).not.toContain('RoundingAmount');
+  });
+
   it('writes a reverse-charged service to an EU business as category AE', async () => {
     const client = await auth(api().post('/clients'))
       .send({

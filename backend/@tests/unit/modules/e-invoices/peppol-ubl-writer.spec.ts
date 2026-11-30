@@ -138,6 +138,29 @@ describe('writePeppolUbl', () => {
     }
   });
 
+  it('states the stored VAT of a tax-inclusive total no rounded net reaches, as the PDF does', () => {
+    // 10.00 including 21 %: stored as 8.26 + 1.74; 8.26 × 21 % rounds to 1.73.
+    const quoted = 10;
+    const xml = writePeppolUbl(
+      base({
+        payable: quoted,
+        lines: [{ name: 'Wireless Buds', quantity: 1, unitCode: 'C62', net: 8.26, tax: 1.74, category: 'S', rate: 21, exemptionReason: null }],
+      }),
+    );
+
+    expect(xml).toContain('<cbc:TaxAmount currencyID="EUR">1.74</cbc:TaxAmount>');
+    expect(xml).not.toContain('PayableRoundingAmount');
+    expect(parseEInvoiceXml(xml)).toMatchObject({ taxTotal: 1.74, grossTotal: quoted, payable: quoted });
+  });
+
+  it('writes a cent the lines do not reach as PayableRoundingAmount, and refuses more', () => {
+    const lines = [{ name: 'Wireless Buds', quantity: 1, unitCode: 'C62', net: 8.26, tax: 1.73, category: 'S' as const, rate: 21, exemptionReason: null }];
+    expect(writePeppolUbl(base({ payable: 10, lines }))).toContain(
+      '<cbc:TaxInclusiveAmount currencyID="EUR">9.99</cbc:TaxInclusiveAmount>\n<cbc:PayableRoundingAmount currencyID="EUR">0.01</cbc:PayableRoundingAmount>\n<cbc:PayableAmount currencyID="EUR">10.00</cbc:PayableAmount>',
+    );
+    expect(missingForPeppol(base({ payable: 10.02, lines }))).toEqual(['totals']);
+  });
+
   it('addresses both parties by their Peppol id', () => {
     const xml = writePeppolUbl(SCENARIOS['be-domestic']);
     expect(xml).toContain('<cbc:EndpointID schemeID="0208">0123456749</cbc:EndpointID>');
