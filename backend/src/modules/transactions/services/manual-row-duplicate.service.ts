@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import type { EntityManager, Repository } from 'typeorm';
 import { Receipt } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
@@ -48,8 +48,16 @@ export class ManualRowDuplicateService {
     private readonly transactionRepository: Repository<Transaction>,
   ) {}
 
-  /** Flags `drafts` (rows about to be saved) in place; returns how many it flagged. */
-  async flagRepeats(drafts: Transaction[], workspaceId: string): Promise<number> {
+  /**
+   * Flags `drafts` (rows about to be saved) in place; returns how many it flagged.
+   * Given the caller's transaction (`manager`), it reads on that connection:
+   * one holding a lock never waits on the pool for another.
+   */
+  async flagRepeats(
+    drafts: Transaction[],
+    workspaceId: string,
+    manager?: EntityManager,
+  ): Promise<number> {
     const open = drafts.filter(draft => !draft.isDuplicate && sideOf(draft));
     if (open.length === 0) {
       return 0;
@@ -63,7 +71,8 @@ export class ManualRowDuplicateService {
 
     // Hand-booked rows: no statement, confirmed, counting, not crypto, and not
     // already standing in for a row an earlier import flagged.
-    const booked = await this.transactionRepository
+    const repository = manager?.getRepository(Transaction) ?? this.transactionRepository;
+    const booked = await repository
       .createQueryBuilder('t')
       .select([
         't.id',

@@ -50,6 +50,7 @@ const data: DashboardData = {
     unapprovedCash: 0,
     currency: 'KZT',
     missingRates: [],
+    notCountedRates: [],
   },
   actions: [
     { type: 'payments_overdue', count: 2, label: 'Overdue payments', href: '/statements/pay' },

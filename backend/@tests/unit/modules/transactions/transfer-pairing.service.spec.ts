@@ -264,7 +264,7 @@ describe('TransferPairingService', () => {
       expect(repository.manager.transaction).toHaveBeenCalledTimes(1);
       expect(tx.find).toHaveBeenCalledWith(Transaction, {
         where: { workspaceId: WORKSPACE, transferPairId: 'pair-1' },
-        select: { id: true },
+        select: { id: true, transferPairSource: true },
       });
       expect(tx.update).toHaveBeenCalledWith(
         Transaction,

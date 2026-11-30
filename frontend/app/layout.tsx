@@ -40,8 +40,10 @@ export async function generateMetadata(): Promise<Metadata> {
       // The SVG follows the browser's light or dark scheme; the PNG is for browsers without SVG icons.
       icon: [
         { url: '/images/favicon.svg', type: 'image/svg+xml' },
-        { url: '/images/favicon-new.png', type: 'image/png' },
+        { url: '/images/favicon.png', type: 'image/png', sizes: '64x64' },
       ],
+      // iOS rounds the home-screen icon itself, so this one is a full square.
+      apple: '/images/apple-touch-icon.png',
     },
   };
 }

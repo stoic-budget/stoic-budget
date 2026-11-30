@@ -173,7 +173,11 @@ export function useAnalyticsDataFetch(
         return;
       }
       // Every number built from these is a statistic: unconfirmed rows stay out.
-      const confirmed = keepConfirmed({ transactions: allTransactions, receipts: allReceipts });
+      const confirmed = keepConfirmed({
+        transactions: allTransactions,
+        receipts: allReceipts,
+        statements: allStatements,
+      });
       setStatements(allStatements);
       setTransactions(confirmed.transactions);
       setReceipts(confirmed.receipts);

@@ -29,6 +29,8 @@ export interface DeletedRowLinks {
   splitSiblings: Array<{ id: string; splitGroupId: string; splitIndex: number | null }>;
   /** Incoming rows that pay it back (a partial reimbursement links without a pair). */
   reimbursements: string[];
+  /** Snapshots of its mirror legs deleted with it (see `foldMirrors`), restored with it. */
+  mirrors: Array<Record<string, unknown>>;
 }
 
 type Linked = Pick<
@@ -122,6 +124,7 @@ export function linksOf(row: Linked, closure: Linked[]): DeletedRowLinks {
         : [],
     ),
     reimbursements: others.filter(other => other.reimbursementOfId === row.id).map(o => o.id),
+    mirrors: [],
   };
 }
 

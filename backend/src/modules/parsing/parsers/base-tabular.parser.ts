@@ -104,6 +104,10 @@ export abstract class BaseTabularParser extends BaseParser {
       const lowerHeader = header.toLowerCase();
       // "Deposit No.", "Cheque number", "Payment date" are not money columns
       const looksLikeIdOrDate = /\b(no\.?|number|id|ref|date)\b|#|дата|номер/.test(lowerHeader);
+      // "Balance Amount", "Saldo importe": the running balance, not the row's amount;
+      // "Amount (balance currency)" is still the row's amount.
+      const looksLikeBalance =
+        /balance|saldo|остаток/.test(lowerHeader) && !/balance currency/.test(lowerHeader);
       if (
         lowerHeader.includes('дата') ||
         lowerHeader.includes('date') ||
@@ -182,7 +186,7 @@ export abstract class BaseTabularParser extends BaseParser {
         lowerHeader === 'amount' ||
         lowerHeader === 'monto' ||
         lowerHeader === 'importe' ||
-        (!looksLikeIdOrDate &&
+        (!(looksLikeIdOrDate || looksLikeBalance) &&
           (lowerHeader.includes('сумма') ||
             lowerHeader.includes('amount') ||
             lowerHeader.includes('importe')))

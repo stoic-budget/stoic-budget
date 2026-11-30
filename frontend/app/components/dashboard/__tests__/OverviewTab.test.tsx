@@ -85,6 +85,7 @@ const baseData: DashboardData = {
     unapprovedCash: 0,
     currency: 'KZT',
     missingRates: [],
+    notCountedRates: [],
   },
   actions: [],
   cashFlow: [],

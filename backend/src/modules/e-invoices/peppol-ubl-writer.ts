@@ -10,19 +10,14 @@
  * without an IBAN the invoice simply names no payment means.
  */
 
+import { cents, decimal, escapeXml, money, percent } from './einvoice-format';
+import { type Breakdown, documentTotals, totalsOff } from './einvoice-totals';
 import { parsePeppolId } from './peppol-id';
 import {
-  type Breakdown,
   blank,
-  cents,
-  decimal,
   EXEMPTION_CODES,
-  escapeXml,
-  money,
   PEPPOL_BILLING,
   paymentTermsText,
-  percent,
-  vatBreakdownOf,
   type XRechnungInput,
   type XRechnungParty,
 } from './xrechnung-writer';
@@ -51,7 +46,8 @@ export type PeppolMissing =
   | 'buyer_vat_id'
   | 'buyer_peppol_id'
   | 'delivery_date'
-  | 'lines';
+  | 'lines'
+  | 'totals';
 
 /** What the document still needs before it can go over Peppol; empty when nothing. */
 export function missingForPeppol(input: XRechnungInput): PeppolMissing[] {
@@ -72,6 +68,7 @@ export function missingForPeppol(input: XRechnungInput): PeppolMissing[] {
     ['buyer_peppol_id', !parsePeppolId(buyer.peppolId)],
     ['delivery_date', categories.has('K') && blank(input.deliveryDate)],
     ['lines', input.lines.length === 0],
+    ['totals', totalsOff(input)],
   ];
   return checks.filter(([, missing]) => missing).map(([field]) => field);
 }
@@ -236,10 +233,8 @@ export function writePeppolUbl(input: XRechnungInput): string {
   const creditNote = input.typeCode === '381';
   const root = creditNote ? 'CreditNote' : 'Invoice';
   const currency = input.currency.toUpperCase();
-  const breakdown = vatBreakdownOf(input.lines);
-  const baseCents = breakdown.reduce((sum, group) => sum + group.baseCents, 0);
-  const taxCents = breakdown.reduce((sum, group) => sum + group.taxCents, 0);
-  const totalCents = baseCents + taxCents;
+  const { breakdown, baseCents, taxCents, totalCents, roundingCents, payableCents } =
+    documentTotals(input);
   const preceding = input.precedingInvoice;
 
   return [
@@ -275,7 +270,8 @@ export function writePeppolUbl(input: XRechnungInput): string {
     amount('cbc:LineExtensionAmount', baseCents, currency),
     amount('cbc:TaxExclusiveAmount', baseCents, currency),
     amount('cbc:TaxInclusiveAmount', totalCents, currency),
-    amount('cbc:PayableAmount', totalCents, currency),
+    roundingCents ? amount('cbc:PayableRoundingAmount', roundingCents, currency) : '',
+    amount('cbc:PayableAmount', payableCents, currency),
     '</cac:LegalMonetaryTotal>',
     ...input.lines.map((item, index) => line(item, index, currency, creditNote)),
     `</${root}>`,

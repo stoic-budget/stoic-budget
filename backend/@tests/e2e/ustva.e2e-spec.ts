@@ -118,6 +118,55 @@ describe('UStVA Kennzahlen (e2e)', () => {
       .expect(400);
   });
 
+  it("lowers line 38 by a supplier's refund, also once the refund is private (#1128)", async () => {
+    const categories = await auth(api().get('/categories?type=expense')).expect(200);
+    const supplies = (
+      categories.body as Array<{ id: string; parentId: string | null; name: string }>
+    ).find(item => !item.parentId && item.name !== 'Uncategorized');
+    const book = async (amount: string) => {
+      const created = await auth(api().post('/statements/manual-expense'))
+        .field('amount', amount)
+        .field('currency', 'EUR')
+        .field('merchant', 'ACME Store')
+        .field('categoryId', supplies?.id ?? '')
+        .field('date', '2026-04-10')
+        .expect(201);
+      const [row] = await dataSource.query('SELECT id FROM transactions WHERE statement_id = $1', [
+        created.body.id,
+      ]);
+      return row.id as string;
+    };
+    await book('238');
+    // The supplier pays 119 of it back: income, filed under the purchase's category.
+    const refund = await book('119');
+    await auth(api().put(`/transactions/${refund}`))
+      .send({ debit: 0, credit: 119, categoryId: supplies?.id })
+      .expect(200);
+
+    const kzOf = async () =>
+      Object.fromEntries(
+        ((await ustva('2026-04-01', '2026-04-30')).body.form.fields as Array<{
+          kz: string;
+          amount: number;
+        }>).map(f => [f.kz, f.amount]),
+      );
+    expect(await kzOf()).toEqual({ '66': 19 });
+
+    // Made private, it sits in the income `Private` category and keeps its own as before.
+    const [hidden] = await dataSource.query(
+      `INSERT INTO categories (workspace_id, user_id, name, type, is_system)
+       SELECT $1, owner_id, 'Private', 'income', true FROM workspaces WHERE id = $1
+       ON CONFLICT DO NOTHING RETURNING id`,
+      [workspaceId],
+    );
+    await dataSource.query(
+      `UPDATE transactions SET is_private = true, private_category_id = category_id, category_id = $2
+        WHERE id = $1`,
+      [refund, hidden.id],
+    );
+    expect(await kzOf()).toEqual({ '66': 19 });
+  });
+
   it('says so for a year whose form was not read, and for a period across two years', async () => {
     expect((await ustva('2025-12-01', '2025-12-31')).body).toMatchObject({
       unsupported: 'form_year_unknown',
