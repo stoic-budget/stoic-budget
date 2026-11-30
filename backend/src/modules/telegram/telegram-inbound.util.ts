@@ -2,12 +2,21 @@
  * Turns a chat line like "coffee 4.50", "4,50 € кофе" or "lunch 12.30 EUR"
  * into an expense. One number is the amount; a currency may sit next to it;
  * everything else is the merchant.
+ *
+ * A line is never booked on a guess: with several numbers the one carrying a
+ * currency is the price; several bare numbers ("pizza 2 for 18.90") are
+ * refused with a reply asking for the currency next to the price. Times,
+ * 24/7, 50 % and +phone numbers are not candidates; a date-like "05.11" or a
+ * number glued to a word ("7up") counts only when nothing better is there.
  */
 export interface ParsedExpenseText {
   amount: number;
   currency: string | null;
   merchant: string;
 }
+
+/** A refusal names the bot reply to send; null is "no amount found". */
+export type ParsedExpenseLine = ParsedExpenseText | 'expense_text_ambiguous' | null;
 
 const CURRENCY_ALIASES: Record<string, string> = {
   '€': 'EUR',
@@ -36,7 +45,21 @@ const CURRENCY_ALIASES: Record<string, string> = {
   '₺': 'TRY',
 };
 
-const AMOUNT_PATTERN = /(?<![\d.,])(\d{1,9}(?:[.,]\d{1,2})?)(?![\d.,])/u;
+// "1 500" / "1\u00a0299,99": thousands grouped by a space, NBSP or narrow NBSP.
+const AMOUNT_PATTERN =
+  /(?<![\d.,])((?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d{1,9})(?:[.,]\d{1,2})?)(?![\d.,])/gu;
+const GROUP_SPACE_PATTERN = /[ \u00a0\u202f]/gu;
+// Digits that are never a price: 18:30, 24/7, 50 %, +7 701 123 45 67.
+// A +phone holds at most 15 digits (E.164) and ends on a whole digit run.
+const NOT_AMOUNT_PATTERN =
+  /\d{1,2}:\d{2}|\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?\s*%|\+\d(?:[ \u00a0\u202f()-]?\d){5,14}(?!\d)/gu;
+const LAST_GROUP_PATTERN = /[ \u00a0\u202f]\d+$/u;
+// A phone without its last group still has this many digits: that group is the price.
+const MIN_PHONE_DIGITS = 10;
+const DATE_LIKE_PATTERN = /^(?:0?[1-9]|[12]\d|3[01])\.(?:0[1-9]|1[0-2])$/u;
+const LETTER_PATTERN = /\p{L}/u;
+// decimal(15,2) holds 13 integer digits.
+const MAX_INTEGER_DIGITS = 13;
 const CURRENCY_PATTERN = /^(€|\$|£|₸|₽|₴|₺|[a-zа-яё]{2,5})$/iu;
 const SEPARATOR_PATTERN = /[\s\-–—:,;]/u;
 
@@ -54,41 +77,108 @@ function trimSeparators(value: string): string {
   return value.slice(start, end);
 }
 
-export function parseExpenseText(input: string): ParsedExpenseText | null {
-  const text = input.trim();
-  if (!text || text.startsWith('/')) return null;
+interface AmountCandidate {
+  amount: number;
+  integerDigits: number;
+  currency: string | null;
+  /** End of a currency token after the number: it is not the next number's. */
+  currencyEnd: number | null;
+  /** A date-like or word-glued number: the price only when nothing else is. */
+  weak: boolean;
+  merchantParts: string[];
+}
 
-  const match = AMOUNT_PATTERN.exec(text);
-  if (!match || match.index === undefined) return null;
-  const amount = Number(match[1].replace(',', '.'));
-  if (!(amount > 0)) return null;
+const takeCurrency = (token: string | undefined): string | null => {
+  if (!token) return null;
+  const normalised = token.toLowerCase();
+  return CURRENCY_PATTERN.test(token) && CURRENCY_ALIASES[normalised]
+    ? CURRENCY_ALIASES[normalised]
+    : null;
+};
 
-  const before = text.slice(0, match.index).trim();
-  const after = text.slice(match.index + match[0].length).trim();
-  let currency: string | null = null;
-  let merchantParts = [before, after];
+function readCandidate(text: string, match: RegExpMatchArray, takenUntil: number): AmountCandidate {
+  const start = match.index ?? 0;
+  const end = start + match[0].length;
+  const digits = match[1].replace(GROUP_SPACE_PATTERN, '');
+  const amount = Number(digits.replace(',', '.'));
+  const integerDigits = digits.split(/[.,]/)[0].length;
+  const before = text.slice(0, start).trim();
+  const after = text.slice(end).trim();
+  const base = { amount, integerDigits, weak: false };
 
   // A currency glued to the amount ("4.50€", "450тг") or the next/previous token.
   const afterTokens = after.split(/\s+/).filter(Boolean);
   const beforeTokens = before.split(/\s+/).filter(Boolean);
-  const takeCurrency = (token: string | undefined): string | null => {
-    if (!token) return null;
-    const normalised = token.toLowerCase();
-    return CURRENCY_PATTERN.test(token) && CURRENCY_ALIASES[normalised]
-      ? CURRENCY_ALIASES[normalised]
-      : null;
-  };
   const afterCurrency = takeCurrency(afterTokens[0]);
-  const beforeCurrency = afterCurrency ? null : takeCurrency(beforeTokens[beforeTokens.length - 1]);
   if (afterCurrency) {
-    currency = afterCurrency;
-    merchantParts = [before, afterTokens.slice(1).join(' ')];
-  } else if (beforeCurrency) {
-    currency = beforeCurrency;
-    merchantParts = [beforeTokens.slice(0, -1).join(' '), after];
+    return {
+      ...base,
+      currency: afterCurrency,
+      currencyEnd: text.indexOf(afterTokens[0], end) + afterTokens[0].length,
+      merchantParts: [before, afterTokens.slice(1).join(' ')],
+    };
+  }
+  const lastBefore = beforeTokens[beforeTokens.length - 1];
+  const lastBeforeStart = text.slice(0, start).trimEnd().length - (lastBefore?.length ?? 0);
+  const beforeCurrency = lastBeforeStart >= takenUntil ? takeCurrency(lastBefore) : null;
+  if (beforeCurrency) {
+    return {
+      ...base,
+      currency: beforeCurrency,
+      currencyEnd: null,
+      merchantParts: [beforeTokens.slice(0, -1).join(' '), after],
+    };
+  }
+  const weak =
+    DATE_LIKE_PATTERN.test(match[1]) ||
+    LETTER_PATTERN.test(text[start - 1] ?? '') ||
+    LETTER_PATTERN.test(text[end] ?? '');
+  return { ...base, weak, currency: null, currencyEnd: null, merchantParts: [before, after] };
+}
+
+/**
+ * "+7 701 123 45 67 1500": the phone pattern also swallows the price after
+ * it. Its last group is the price when a currency follows it, or when it ends
+ * the line and the rest is still a whole phone number.
+ */
+function phoneEnd(text: string, from: number, to: number): number {
+  const phone = text.slice(from, to);
+  const cut = phone.search(LAST_GROUP_PATTERN);
+  if (cut < 0) return to;
+  const rest = text.slice(to).trim();
+  const restDigits = phone.slice(0, cut).replace(/\D/g, '').length;
+  const priced = takeCurrency(rest.split(/\s+/)[0]) !== null;
+  return priced || (!rest && restDigits >= MIN_PHONE_DIGITS) ? from + cut : to;
+}
+
+export function parseExpenseText(input: string): ParsedExpenseLine {
+  const text = input.trim();
+  if (!text || text.startsWith('/')) return null;
+
+  // Blank out the digits that are never a price, so "67 500" after a phone
+  // is not read as one grouped amount; positions stay those of `text`.
+  let masked = text;
+  for (const m of text.matchAll(NOT_AMOUNT_PATTERN)) {
+    const from = m.index ?? 0;
+    const to = m[0].startsWith('+') ? phoneEnd(text, from, from + m[0].length) : from + m[0].length;
+    masked = masked.slice(0, from) + '_'.repeat(to - from) + masked.slice(to);
+  }
+  const candidates: AmountCandidate[] = [];
+  let takenUntil = 0;
+  for (const match of masked.matchAll(AMOUNT_PATTERN)) {
+    const candidate = readCandidate(text, match, takenUntil);
+    takenUntil = candidate.currencyEnd ?? takenUntil;
+    candidates.push(candidate);
   }
 
-  const merchant = trimSeparators(merchantParts.join(' ')).replace(/\s+/g, ' ');
+  const withCurrency = candidates.filter(c => c.currency);
+  const strong = candidates.filter(c => !c.weak);
+  const pool = withCurrency.length ? withCurrency : strong.length ? strong : candidates;
+  if (pool.length > 1) return 'expense_text_ambiguous';
+  const chosen = pool[0];
+  if (!(chosen && chosen.amount > 0) || chosen.integerDigits > MAX_INTEGER_DIGITS) return null;
 
-  return { amount: Math.round(amount * 100) / 100, currency, merchant };
+  const merchant = trimSeparators(chosen.merchantParts.join(' ')).replace(/\s+/g, ' ');
+
+  return { amount: Math.round(chosen.amount * 100) / 100, currency: chosen.currency, merchant };
 }
