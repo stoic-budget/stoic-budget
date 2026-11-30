@@ -99,7 +99,7 @@ export class PaycheckPlannerService {
       this.forecastService.receivableEvents(workspaceId, currency, today, horizonEnd),
       this.forecastService.goalEvents(workspaceId, currency, today, horizonEnd),
       readIncomeRows(this.transactionRepository, workspaceId, viewerMemberId, since),
-      readSpendingAccounts(this.transactionRepository, workspaceId),
+      readSpendingAccounts(this.transactionRepository, this.exchangeRatesService, workspaceId),
       this.payPeriods ? this.payPeriods.contextFor(workspaceId, now) : null,
     ]);
 

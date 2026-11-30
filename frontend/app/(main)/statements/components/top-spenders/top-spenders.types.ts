@@ -22,6 +22,8 @@ export type TopSpenderRecord = StatementFilterItem & {
   amount: number;
   currencyValue: string;
   dateValue: string;
+  /** The document a record is part of: a statement's days count as one statement. */
+  countId?: string;
   workspaceId?: string;
   workspaceName?: string;
 };

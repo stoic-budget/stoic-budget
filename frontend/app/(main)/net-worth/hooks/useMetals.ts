@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import { getApiErrorMessage } from '@/app/lib/api-error';
 import type { Metal, MetalWeightUnit as WeightUnit } from '@/app/lib/contracts';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { apiQueryDecoded, checkContract } from '@/app/lib/query-fn-schema';
@@ -76,7 +77,12 @@ export function useMetals() {
   const mutation = useMutation({
     mutationFn: (run: () => Promise<unknown>) => run(),
     onSuccess: invalidate,
-    onError: () => toast.error(failed),
+    // The reason by its code (a lot already sold, too many pieces), and the
+    // list re-read: a refusal usually means it changed elsewhere.
+    onError: error => {
+      toast.error(getApiErrorMessage(error, failed));
+      return invalidate();
+    },
   });
 
   const addLot = useCallback(

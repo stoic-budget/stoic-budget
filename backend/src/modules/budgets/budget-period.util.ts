@@ -1,3 +1,5 @@
+import { BadRequestException } from '@nestjs/common';
+import { appError } from '../../common/errors/app-error';
 import type { PayPeriodContext } from '../../contracts';
 import { BudgetPeriodType } from '../../entities/budget.entity';
 import {
@@ -177,10 +179,29 @@ export function clampToWindow(
   return start.getTime() > end.getTime() ? null : { start, end };
 }
 
+/**
+ * A window that ends before it starts governs nothing, and the two dates are
+ * set on different screens often enough that the mistake is easy to make.
+ */
+export function assertWindowOrdered(
+  startsOn: string | null | undefined,
+  endsOn: string | null | undefined,
+): void {
+  if (startsOn && endsOn && startsOn > endsOn) {
+    throw new BadRequestException(appError('BUDGET_WINDOW_INVALID'));
+  }
+}
+
 /** Whether the budget governs any part of `range`. */
 export function overlapsWindow(range: { start: Date; end: Date }, window: BudgetWindow): boolean {
   return clampToWindow(range, window) !== null;
 }
+
+/**
+ * How far back rollover walks at most: 3000 periods is 57 years of weeks. A guard
+ * against an absurd start date, not a window a real budget ever reaches.
+ */
+export const ROLLOVER_MAX_PERIODS = 3000;
 
 /**
  * The budget's periods before the one starting on `currentStart`, oldest
@@ -198,12 +219,18 @@ export function previousPeriods(
   const dayBefore = (date: Date) =>
     new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1);
   let cursor = dayBefore(currentStart);
+  // Bounded three ways: by `began`, by `lookback`, and by time running backwards. `new
+  // Date(99, …)` is 1999, so below year 100 a period or the day before one can land in the
+  // future; the walk stops there instead of going round forever or out of order.
   while (periods.length < lookback) {
     const range = computePeriodRange(budget.periodType, cursor, payPeriod);
     if (range.end.getTime() < began.getTime()) break;
+    if (range.start.getTime() > cursor.getTime()) break;
     const clamped = clampToWindow(range, budget);
     if (clamped) periods.unshift(clamped);
-    cursor = dayBefore(range.start);
+    const previous = dayBefore(range.start);
+    if (previous.getTime() >= range.start.getTime()) break;
+    cursor = previous;
   }
   return periods;
 }

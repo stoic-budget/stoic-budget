@@ -19,7 +19,7 @@ import {
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { LedgerAccountsService } from './ledger-accounts.service';
 import { LEDGER_ACCOUNT_CODES } from './ledger-default-accounts';
-import { factsOf } from './ledger-facts';
+import { counterpartFallback, factsOf, postingFactsOf } from './ledger-facts';
 import {
   type BaseLine,
   fromLineColumns,
@@ -774,7 +774,7 @@ export class LedgerPostingService {
     tx: Transaction,
     baseCurrency: string,
   ): Promise<EntryPlan | { skip: NotBooked }> {
-    const facts = factsOf(tx);
+    const facts = await postingFactsOf(this.transactionRepository, tx);
     const early = skipReason(facts) ?? (await interestSkip(this.transactionRepository, tx));
     if (early) {
       return { skip: early };
@@ -819,14 +819,14 @@ export class LedgerPostingService {
     );
     const counterpart = settles
       ? system[LEDGER_ACCOUNT_CODES.RECEIVABLES]
-      : tx.categoryId
-        ? await this.accountsService.categoryAccountId(tx.workspaceId, tx.categoryId)
+      : facts.categoryId
+        ? await this.accountsService.categoryAccountId(tx.workspaceId, facts.categoryId)
         : null;
     const cash = await this.cashAccountOf(tx, cashHome, currency);
 
     const result = transactionLegs(facts, {
       cash: cash ?? system[LEDGER_ACCOUNT_CODES.CASH_UNALLOCATED],
-      counterpart: counterpart ?? system[LEDGER_ACCOUNT_CODES.SUSPENSE],
+      counterpart: counterpart ?? counterpartFallback(facts, system),
       vatReceivable: system[LEDGER_ACCOUNT_CODES.VAT_RECEIVABLE],
       vatPayable: system[LEDGER_ACCOUNT_CODES.VAT_PAYABLE],
     });

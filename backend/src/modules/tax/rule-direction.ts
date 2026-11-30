@@ -18,9 +18,25 @@ export async function ruleDirectionOf(
     'SELECT "type" FROM "categories" WHERE "id" = $1 AND "workspace_id" = $2',
     [categoryId, workspaceId],
   );
-  if (category?.type === 'income') return TaxRuleDirection.INCOME;
-  if (category?.type === 'expense') return TaxRuleDirection.EXPENSE;
-  return directionOfRow(transactionType);
+  return vatSideOf(transactionType, category?.type).sale
+    ? TaxRuleDirection.INCOME
+    : TaxRuleDirection.EXPENSE;
+}
+
+/**
+ * Where a row goes on a VAT return, decided the same way: by its category's
+ * type when it has one, else by the row. `sale` is the output side, and
+ * `sign` is -1 when the money moved against that side: a supplier's refund
+ * (income in an expense category) lowers the input tax, and money refunded to
+ * a customer (an expense in an income category) lowers the output tax.
+ */
+export function vatSideOf(
+  transactionType: TransactionType,
+  categoryType: string | null | undefined,
+): { sale: boolean; sign: 1 | -1 } {
+  const incoming = transactionType === TransactionType.INCOME;
+  const sale = categoryType === 'income' || (categoryType !== 'expense' && incoming);
+  return { sale, sign: sale === incoming ? 1 : -1 };
 }
 
 /** The direction money moved in: in for income, out for anything else. */

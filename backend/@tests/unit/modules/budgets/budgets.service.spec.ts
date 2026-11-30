@@ -1,4 +1,4 @@
-import { countedSql, flowsSql } from '@/common/utils/counted-transactions.util';
+import { flowsSql } from '@/common/utils/counted-transactions.util';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { AuditAction, EntityType } from '@/entities/audit-event.entity';
 import { BudgetPeriodType, BudgetRolloverMode } from '@/entities/budget.entity';
@@ -127,6 +127,50 @@ describe('BudgetsService', () => {
         // The bounds are of the day asked for too, not of today (May).
         periodStart: '2026-03-01',
         periodEnd: '2026-03-31',
+      }),
+    );
+  });
+
+  it('gives the days left in the same pay period the spending is measured in', async () => {
+    const payPeriods = { contextFor: vi.fn().mockResolvedValue({ monthStart: { kind: 'day', day: 25 } }) };
+    const withPayPeriod = new BudgetsService(
+      budgetRepository as any,
+      transactionRepository as any,
+      goalRepository as any,
+      notificationsService as any,
+      auditService as any,
+      workspaceCurrencyStub() as never,
+      categoryRepository as any,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      payPeriods as never,
+    );
+    budgetRepository.find.mockResolvedValue([
+      {
+        id: 'budget-1',
+        workspaceId: 'workspace-1',
+        categoryId: 'category-1',
+        name: 'Groceries',
+        limitAmount: 600,
+        currency: 'USD',
+        periodType: BudgetPeriodType.MONTHLY,
+      },
+    ]);
+    const query = createQueryBuilderMock('20');
+    transactionRepository.createQueryBuilder.mockReturnValue(query);
+
+    const [budget] = await withPayPeriod.findAll('workspace-1', new Date(2026, 10, 27));
+
+    const start = query.andWhere.mock.calls.find(([sql]) => String(sql).includes(':start'));
+    expect(start?.[1].start).toEqual(new Date(2026, 10, 25));
+    expect(budget).toEqual(
+      expect.objectContaining({
+        spentAmount: 20,
+        periodStart: '2026-11-25',
+        periodEnd: '2026-12-24',
       }),
     );
   });
@@ -472,6 +516,18 @@ describe('BudgetsService', () => {
         categoryRepository as any,
         walletRepository as any,
       );
+    const withRates = () =>
+      new BudgetsService(
+        budgetRepository as any,
+        transactionRepository as any,
+        goalRepository as any,
+        notificationsService as any,
+        auditService as any,
+        workspaceCurrencyStub() as never,
+        categoryRepository as any,
+        walletRepository as any,
+        { getRateOrNull: vi.fn() } as any,
+      );
 
     const monthly = (extra: Record<string, unknown> = {}) => ({
       id: 'budget-1',
@@ -546,6 +602,65 @@ describe('BudgetsService', () => {
       expect(history.andWhere).toHaveBeenCalledWith(flowsSql('t'));
     });
 
+    it.each([
+      // Overspent by 300 in the first week, then on the limit: the dent stays until covered.
+      { first: '400', rest: '100', carried: -300, available: -200 },
+      // Twenty saved every week keeps adding up past a dozen weeks.
+      { first: '80', rest: '80', carried: 280, available: 380 },
+    ])('carries from the budget\'s first period, not just the last dozen ($available)', async ({
+      first,
+      rest,
+      carried,
+      available,
+    }) => {
+      // Fourteen settled weeks before the current one (Mon 4 May 2026): the first began 26 Jan.
+      const weeks = Array.from({ length: 14 }, (_, index) => new Date(2026, 0, 26 + index * 7));
+      budgetRepository.find.mockResolvedValue([
+        monthly({
+          periodType: BudgetPeriodType.WEEKLY,
+          rolloverMode: BudgetRolloverMode.CARRY,
+          createdAt: weeks[0],
+        }),
+      ]);
+      categoryRepository.find.mockResolvedValue([]);
+      const history = {
+        ...createQueryBuilderMock('0'),
+        getRawMany: vi.fn().mockResolvedValue(
+          weeks.map((monday, index) => ({
+            date: new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 1),
+            amount: index === 0 ? first : rest,
+          })),
+        ),
+      };
+      transactionRepository.createQueryBuilder
+        .mockReturnValueOnce(createQueryBuilderMock('0'))
+        .mockReturnValueOnce(history);
+
+      const [budget] = await withTree().findAll('workspace-1');
+
+      expect(budget.carriedAmount).toBe(carried);
+      expect(budget.availableAmount).toBe(available);
+      // The whole history is one query, however long the budget has run.
+      expect(transactionRepository.createQueryBuilder).toHaveBeenCalledTimes(2);
+      expect(history.andWhere).toHaveBeenCalledWith('t.transaction_date >= :start', {
+        start: weeks[0],
+      });
+    });
+
+    it('ends the carry walk on a window that starts in year 100', async () => {
+      budgetRepository.find.mockResolvedValue([
+        monthly({ rolloverMode: BudgetRolloverMode.CARRY, startsOn: '0100-01-01' }),
+      ]);
+      categoryRepository.find.mockResolvedValue([]);
+      transactionRepository.createQueryBuilder.mockImplementation(() => createQueryBuilderMock('0'));
+
+      const [budget] = await withTree().findAll('workspace-1');
+
+      // Unspent since 0100 is capped at ROLLOVER_MAX_PERIODS months of 100 each.
+      expect(budget.carriedAmount).toBe(300_000);
+      expect(transactionRepository.createQueryBuilder).toHaveBeenCalledTimes(2);
+    });
+
     it('tells what an expense would do to the budgets up the category tree and to the account', async () => {
       categoryRepository.findOne
         .mockResolvedValueOnce({ id: 'groceries', parentId: 'food' })
@@ -559,16 +674,16 @@ describe('BudgetsService', () => {
         initialBalance: 10,
       });
       const spent = createQueryBuilderMock('80');
-      const sums = {
-        select: vi.fn().mockReturnThis(),
-        addSelect: vi.fn().mockReturnThis(),
-        where: vi.fn().mockReturnThis(),
-        andWhere: vi.fn().mockReturnThis(),
-        getRawOne: vi.fn().mockResolvedValue({ credit: '5', debit: '0' }),
-      };
-      transactionRepository.createQueryBuilder.mockReturnValueOnce(spent).mockReturnValueOnce(sums);
+      const ledger: Record<string, any> = {};
+      for (const method of ['select', 'addSelect', 'where', 'andWhere', 'groupBy', 'addGroupBy', 'orderBy']) {
+        ledger[method] = vi.fn(() => ledger);
+      }
+      ledger.getRawMany = vi.fn().mockResolvedValue([
+        { walletId: 'wallet-1', currency: 'USD', date: '2026-05-02', net: '5', count: '1' },
+      ]);
+      transactionRepository.createQueryBuilder.mockReturnValueOnce(spent).mockReturnValueOnce(ledger);
 
-      const impact = await withTree().getImpact('workspace-1', {
+      const impact = await withRates().getImpact('workspace-1', {
         categoryId: 'groceries',
         amount: 30,
         currency: 'USD',
@@ -584,10 +699,58 @@ describe('BudgetsService', () => {
       expect(impact.account).toEqual(
         expect.objectContaining({ name: 'Cash', balance: 15, balanceAfter: -15, overdraws: true }),
       );
-      expect(sums.andWhere).toHaveBeenCalledWith(countedSql('t'));
+      expect(ledger.where).toHaveBeenCalledWith('transaction.workspaceId = :workspaceId', {
+        workspaceId: 'workspace-1',
+      });
       expect(walletRepository.findOne).toHaveBeenCalledWith({
         where: { id: 'wallet-1', workspaceId: 'workspace-1', isActive: true },
       });
+    });
+
+    it('reads the account with a row in another currency at its own day, as the Accounts page does', async () => {
+      categoryRepository.findOne.mockResolvedValueOnce({ id: 'groceries', parentId: null });
+      budgetRepository.find.mockResolvedValue([]);
+      categoryRepository.find.mockResolvedValue([]);
+      walletRepository.findOne.mockResolvedValue({
+        id: 'wallet-1',
+        name: 'Checking',
+        currency: 'USD',
+        initialBalance: 2000,
+      });
+      const ledger: Record<string, any> = {};
+      for (const method of ['select', 'addSelect', 'where', 'andWhere', 'groupBy', 'addGroupBy', 'orderBy']) {
+        ledger[method] = vi.fn(() => ledger);
+      }
+      ledger.getRawMany = vi.fn().mockResolvedValue([
+        { walletId: 'wallet-1', currency: 'JPY', date: '2026-05-02', net: '-10000', count: '1' },
+      ]);
+      transactionRepository.createQueryBuilder.mockReturnValueOnce(ledger);
+      const getRateOrNull = vi.fn(async (from: string, to: string, date: string) =>
+        from === 'JPY' && to === 'USD' && date === '2026-05-02' ? 0.0065 : null,
+      );
+      const service = new BudgetsService(
+        budgetRepository as any,
+        transactionRepository as any,
+        goalRepository as any,
+        notificationsService as any,
+        auditService as any,
+        workspaceCurrencyStub() as never,
+        categoryRepository as any,
+        walletRepository as any,
+        { getRateOrNull } as any,
+      );
+
+      const impact = await service.getImpact('workspace-1', {
+        categoryId: 'groceries',
+        amount: 100,
+        currency: 'USD',
+        walletId: 'wallet-1',
+      });
+
+      // 2,000 USD less 10,000 JPY at 0.0065, not less 10,000 USD.
+      expect(impact.account).toEqual(
+        expect.objectContaining({ balance: 1935, balanceAfter: 1835, overdraws: false }),
+      );
     });
 
     it('touches no account when the expense names none', async () => {

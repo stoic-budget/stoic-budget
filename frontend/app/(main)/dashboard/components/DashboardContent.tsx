@@ -72,7 +72,10 @@ export function DashboardContent({
   return (
     <div className="seneca-dashboard__content">
       {header}
-      <MissingRatesBanner currencies={data.snapshot?.missingRates ?? []} />
+      <MissingRatesBanner
+        currencies={data.snapshot?.missingRates ?? []}
+        notCounted={data.snapshot?.notCountedRates}
+      />
       <div className="seneca-dashboard__attention">
         <AlertBanner placement="page" />
       </div>

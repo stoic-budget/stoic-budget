@@ -5,6 +5,7 @@ import {
   ContractResponseInterceptor,
   projectToContract,
 } from '@/common/effect/schema-response';
+import { TransactionListPage } from '@/contracts';
 
 const Person = Schema.Struct({ id: Schema.String, name: Schema.String });
 const Row = Schema.Struct({
@@ -102,6 +103,72 @@ describe('ContractResponseInterceptor', () => {
       await expect(answer({ id: 'r1', filePath: '/x' })).resolves.toEqual({ id: 'r1' });
     } finally {
       process.env.NODE_ENV = previous;
+    }
+  });
+});
+
+/** A stored row as the list query loads it, before the answer is cut to its contract. */
+const transactionRow = {
+  id: 'tx-1',
+  statementId: null,
+  cryptoWalletId: null,
+  transactionDate: '2026-02-01',
+  transactionType: 'expense',
+  isVerified: true,
+  documentNumber: null,
+  counterpartyName: 'ACME Store',
+  counterpartyBin: null,
+  counterpartyAccount: null,
+  counterpartyBank: null,
+  paymentPurpose: 'Purchase',
+  debit: '40.00',
+  credit: null,
+  currency: 'USD',
+  exchangeRate: null,
+  amountForeign: null,
+  categoryId: null,
+  branchId: null,
+  walletId: null,
+  article: null,
+  comments: null,
+  category: null,
+  branch: null,
+  wallet: null,
+  amount: '-40.00',
+  ownerMemberId: null,
+  isPrivate: false,
+  privateCategoryId: null,
+  excludedFromBudgets: false,
+  isPending: false,
+  transferPairId: null,
+  transferPairSource: null,
+  transferPairKind: null,
+  reimbursementOfId: null,
+  createdAt: '2026-02-01T00:00:00.000Z',
+  updatedAt: '2026-02-01T00:00:00.000Z',
+};
+
+describe('GET /transactions answer', () => {
+  it('keeps the duplicate flag and the loan payment link, so the browser can leave such rows out', () => {
+    const row = {
+      ...transactionRow,
+      isDuplicate: true,
+      loanInterestOfId: 'payment-1',
+      reimbursementOf: null,
+      workspaceId: 'ws-1',
+    };
+    const projected = projectToContract(SchemaAST.toEncoded(TransactionListPage.ast), {
+      data: [row],
+      items: [row],
+      total: 1,
+      page: 1,
+      limit: 50,
+    }) as { data: Record<string, unknown>[]; items: Record<string, unknown>[] };
+
+    for (const listed of [projected.data[0], projected.items[0]]) {
+      expect(listed.isDuplicate).toBe(true);
+      expect(listed.loanInterestOfId).toBe('payment-1');
+      expect(listed).not.toHaveProperty('workspaceId');
     }
   });
 });

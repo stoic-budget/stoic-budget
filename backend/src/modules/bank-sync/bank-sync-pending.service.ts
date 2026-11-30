@@ -2,15 +2,20 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, Not, type Repository } from 'typeorm';
-import { generateTransactionFingerprint } from '../../common/utils/fingerprint.util';
+import {
+  generateTransactionFingerprint,
+  occurrencesOf,
+  placeAmongRepeats,
+} from '../../common/utils/fingerprint.util';
 import { Transaction, TransactionType } from '../../entities';
 import type { TransactionsPostedEvent } from '../notifications/events/notification-events';
+import { lockAccountFingerprints } from '../parsing/helpers/fingerprint-duplicates.helper';
 import { IntelligentDeduplicationService } from '../parsing/services/intelligent-deduplication.service';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
 import { ManualRowDuplicateService } from '../transactions/services/manual-row-duplicate.service';
 import type { BankSyncAccountSetting } from './bank-sync.config';
 import { asComparable, asParsedTransaction } from './bank-sync-dedupe.service';
-import { providerRowKey } from './bank-sync-ofx.util';
+import { isOtherProviderRow, providerRowKey } from './bank-sync-ofx.util';
 import { planPendingRows } from './bank-sync-pending';
 import type { BankSyncTransaction } from './bank-sync-provider.interface';
 
@@ -161,7 +166,7 @@ export class BankSyncPendingService {
     row: BankSyncTransaction,
   ): Promise<void> {
     const money = moneyOf(row);
-    const fingerprint = generateTransactionFingerprint({
+    const base = generateTransactionFingerprint({
       workspaceId,
       accountNumber: stored.statement?.accountNumber || '',
       date: String(money.transactionDate),
@@ -170,22 +175,30 @@ export class BankSyncPendingService {
       direction: money.debit === null ? 'credit' : 'debit',
       merchant: stored.counterpartyName ?? '',
     });
+    const key = providerRowKey(accountId, row.id);
+    await lockAccountFingerprints(manager, workspaceId, stored.statement?.accountNumber);
     // The booked row may already be in the workspace, from a statement upload
     // (same fingerprint) or booked by hand (same money within a few days): then
-    // it is a duplicate of that row, as an import would have flagged it.
-    const fromStatement = await manager.findOne(Transaction, {
+    // it is a duplicate of that row, as an import would have flagged it. A row
+    // the bank sent under another id of this account is another payment (two
+    // fares of one day): this one takes the next occurrence of the fingerprint.
+    const holders = await manager.find(Transaction, {
       where: {
         workspaceId,
-        fingerprint,
+        fingerprint: In(occurrencesOf(base)),
         isDuplicate: false,
         id: Not(stored.id),
       },
-      select: { id: true },
+      select: { id: true, fingerprint: true, documentNumber: true },
+    });
+    const { fingerprint, duplicateOfId } = placeAmongRepeats(base, holders, {
+      isSame: holder => holder.documentNumber === key,
+      isOther: holder => isOtherProviderRow(accountId, key, holder.documentNumber),
     });
     const draft = { ...money, currency: stored.currency, isDuplicate: false } as Transaction;
-    if (!fromStatement) await this.manualRows.flagRepeats([draft], workspaceId);
-    const original = fromStatement
-      ? { duplicateOfId: fromStatement.id }
+    if (!duplicateOfId) await this.manualRows.flagRepeats([draft], workspaceId, manager);
+    const original = duplicateOfId
+      ? { duplicateOfId }
       : draft.isDuplicate
         ? { duplicateOfId: draft.duplicateOfId, duplicateMatchType: draft.duplicateMatchType }
         : null;
@@ -196,7 +209,7 @@ export class BankSyncPendingService {
       {
         ...money,
         isPending: false,
-        documentNumber: providerRowKey(accountId, row.id),
+        documentNumber: key,
         fingerprint,
         ...(original ? { isDuplicate: true, ...original } : {}),
         ...(amountMoved ? { isVerified: false } : {}),

@@ -98,15 +98,20 @@ export class WealthAnalyzer implements InsightAnalyzer {
       return null;
     }
     const { currency } = history;
-    const cash = await spendableBalance(this.transactionRepository, workspaceId, {
-      convert: async (amount, from) =>
-        convertWith(
-          await buildRateMap(this.exchangeRatesService, [from], currency, workspaceId),
-          amount,
-          from,
-        ),
-      allTime: async () => 0,
-    });
+    const cash = await spendableBalance(
+      this.transactionRepository,
+      this.exchangeRatesService,
+      workspaceId,
+      {
+        convert: async (amount, from) =>
+          convertWith(
+            await buildRateMap(this.exchangeRatesService, [from], currency, workspaceId),
+            amount,
+            from,
+          ),
+        allTime: async () => 0,
+      },
+    );
     const months = idleCashMonths({
       cash,
       monthlySpending,

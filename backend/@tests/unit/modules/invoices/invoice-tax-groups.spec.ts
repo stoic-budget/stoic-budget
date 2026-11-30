@@ -1,4 +1,4 @@
-import { vatBreakdownOf } from '@/modules/e-invoices/xrechnung-writer';
+import { vatBreakdownOf } from '@/modules/e-invoices/einvoice-totals';
 import { roundByRateGroup } from '@/modules/invoices/invoice-tax-groups';
 import { computeTax } from '@/modules/tax/tax-calculation';
 

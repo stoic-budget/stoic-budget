@@ -17,7 +17,6 @@
   --dur-spring: 540ms;
   // What the press does. Reduced motion sets these to "nothing moves".
   --press-scale: 0.97;
-  --press-scale-row: 0.985;
   --materialize-scale: 0.96;
   --materialize-blur: 6px;
 
@@ -70,28 +69,38 @@
   transition-property: background-color, border-color, color, box-shadow, transform !important;
   transition-duration: 150ms, 150ms, 150ms, 150ms, var(--dur-spring-fast) !important;
   transition-timing-function: ease, ease, ease, ease, var(--ease-spring) !important;
+}
 
-  &:active:not(:disabled, .Mui-disabled) {
-    transform: scale(var(--press-scale)) !important;
-    transition-duration: 80ms !important;
-    transition-timing-function: ease-out !important;
+// Reduced motion (the system setting or the app's own) skips the press entirely,
+// colour timing included. Autocomplete's chevron keeps its open/closed rotation.
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduce-motion='true']) {
+    :is(
+        .MuiButton-root,
+        .MuiIconButton-root,
+        .MuiFab-root,
+        .MuiToggleButton-root,
+        .MuiChip-clickable,
+        .seneca-bottom-bar__tab,
+        .seneca-sidebar__brand-action
+      ):active:not(:disabled, .Mui-disabled, .MuiAutocomplete-popupIndicator) {
+      transform: scale(var(--press-scale)) !important;
+      transition-duration: 80ms !important;
+      transition-timing-function: ease-out !important;
+    }
   }
 }
 
 // Rows highlight rather than shrink: a full-width row scaling reads as a wobble.
+// The sidebar's own hover background (light and dark) would win without !important.
 .seneca-sidebar__nav-item,
 .seneca-sidebar__support-link,
 .seneca-sidebar__group-toggle,
 .MuiMenuItem-root,
 .MuiListItemButton-root {
-  transition-property: background-color, color, transform;
-  transition-duration: 100ms, 100ms, var(--dur-spring-fast);
-  transition-timing-function: ease, ease, var(--ease-spring);
-
   &:active {
-    transform: scale(var(--press-scale-row));
-    transition-duration: 0ms, 0ms, 80ms;
-    background-color: var(--surface-soft);
+    background-color: var(--surface-soft) !important;
+    transition-duration: 0ms !important;
   }
 }
 
@@ -125,7 +134,8 @@
   position: sticky;
   top: var(--seneca-banners-height, 0px);
   z-index: 30;
-  padding-bottom: 8px;
+  // The dashboard's own `padding` shorthand loads later; !important keeps the gap.
+  padding-bottom: 8px !important;
   background-color: var(--material-chrome);
   -webkit-backdrop-filter: var(--material-filter);
   backdrop-filter: var(--material-filter);
@@ -223,7 +233,6 @@ body {
 // ── Accessibility: the same feedback, without the motion or the glass ──
 @mixin still-motion {
   --press-scale: 1;
-  --press-scale-row: 1;
   --materialize-scale: 1;
   --materialize-blur: 0px;
 }

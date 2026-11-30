@@ -42,6 +42,15 @@ export type RevaluationResult =
   | { status: 'posted' | 'unchanged'; revaluation: Revaluation }
   | { status: 'nothing_to_revalue'; entryDate: string };
 
+/**
+ * System accounts that are not money held. SUSPENSE holds uncategorised
+ * income and expenses, which stay at their historical rates like the
+ * categorised ones. TRANSFERS holds both legs of a transfer between own
+ * accounts: in two currencies, its foreign balance is offset by the other
+ * leg's, and the cash accounts at either end are the ones to revalue.
+ */
+const NOT_REVALUED = [LEDGER_ACCOUNT_CODES.SUSPENSE, LEDGER_ACCOUNT_CODES.TRANSFERS];
+
 const toDate = (value: Date | string): string =>
   typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
 
@@ -225,16 +234,15 @@ export class LedgerRevaluationService {
          JOIN "ledger_accounts" a ON a."id" = l."account_id"
         WHERE e."workspace_id" = $1 AND e."status" <> 'draft' AND e."entry_date" <= $2
           AND l."currency" <> $3 AND a."account_type" IN ('asset', 'liability')
-          AND a."code" <> $4`,
-      [workspaceId, date, baseCurrency, LEDGER_ACCOUNT_CODES.SUSPENSE],
+          AND NOT (a."is_system" AND a."code" = ANY($4))`,
+      [workspaceId, date, baseCurrency, NOT_REVALUED],
     );
     return rows.map(row => row.currency);
   }
 
   /**
    * Asset and liability balances per account and foreign currency, as booked
-   * up to `date`. SUSPENSE is left out: it holds uncategorised income and
-   * expenses, which stay at their historical rates like the categorised ones.
+   * up to `date`, leaving out the accounts in `NOT_REVALUED`.
    */
   private async foreignBalances(
     manager: EntityManager,
@@ -253,11 +261,11 @@ export class LedgerRevaluationService {
            JOIN "ledger_accounts" a ON a."id" = l."account_id"
           WHERE e."workspace_id" = $1 AND e."status" <> 'draft' AND e."entry_date" <= $2
             AND l."currency" <> $3 AND a."account_type" IN ('asset', 'liability')
-            AND a."code" <> $5
+            AND NOT (a."is_system" AND a."code" = ANY($5))
             AND e."id" IS DISTINCT FROM $4
           GROUP BY l."account_id", l."currency"
           ORDER BY l."account_id", l."currency"`,
-        [workspaceId, date, baseCurrency, excludeEntryId, LEDGER_ACCOUNT_CODES.SUSPENSE],
+        [workspaceId, date, baseCurrency, excludeEntryId, NOT_REVALUED],
       );
     return rows.map(row => ({
       accountId: row.account_id,

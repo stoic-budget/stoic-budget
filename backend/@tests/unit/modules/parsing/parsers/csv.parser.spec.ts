@@ -65,6 +65,29 @@ describe('CsvParser', () => {
     ]);
   });
 
+  it('takes the Amount column, not the Balance Amount before it (#1139)', async () => {
+    const result = await parse('balance-amount.csv', [
+      'Date,Details,Balance Amount,Amount',
+      '02.03.2026,ACME Store,954.90,-45.10',
+    ]);
+
+    expect(result.transactions.map(t => [t.debit, t.credit])).toEqual([[45.1, undefined]]);
+  });
+
+  it('still takes a sole Amount column named after the balance currency (#1139)', async () => {
+    const result = await parse('balance-currency.csv', [
+      'Date,Details,Amount (balance currency)',
+      '02.03.2026,ACME Store,-45.10',
+    ]);
+    const second = await parse('balance-currency-2.csv', [
+      'Date,Details,Amount in balance currency',
+      '02.03.2026,ACME Store,-45.10',
+    ]);
+
+    expect(result.transactions.map(t => [t.debit, t.credit])).toEqual([[45.1, undefined]]);
+    expect(second.transactions.map(t => [t.debit, t.credit])).toEqual([[45.1, undefined]]);
+  });
+
   it('keeps a signed debit-column figure as a debit, not a dropped row', async () => {
     const result = await parse('debit-signs.csv', [
       'Date,Details,Debit,Credit',
