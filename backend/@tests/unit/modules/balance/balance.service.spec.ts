@@ -61,7 +61,6 @@ describe('BalanceService', () => {
   const walletRepository = createRepoMock();
   const transactionRepository = createRepoMock();
   const statementRepository = createRepoMock();
-  const workspaceMemberRepository = createRepoMock();
   const workspaceRepository = createRepoMock();
   const auditService = { createEvent: vi.fn() } as any;
   const exchangeRatesService = { getRateOrNull: vi.fn() } as any;
@@ -79,7 +78,6 @@ describe('BalanceService', () => {
       walletRepository,
       transactionRepository,
       statementRepository,
-      workspaceMemberRepository,
       workspaceRepository,
       auditService,
       exchangeRatesService,
@@ -406,10 +404,6 @@ describe('BalanceService', () => {
   });
 
   describe('getCashSeries', () => {
-    beforeEach(() => {
-      workspaceMemberRepository.find.mockResolvedValue([{ userId: 'user-1' }]);
-    });
-
     it('keeps wallet balances per currency and skips rows of trashed statements', async () => {
       walletRepository.find.mockResolvedValue([
         { id: 'w-kzt', initialBalance: '100', currency: 'KZT' },
@@ -492,7 +486,7 @@ describe('BalanceService', () => {
     });
 
     it('counts as left out only the accounts net worth would otherwise read', async () => {
-      // Cash reads current members' accounts only (a former member's is in no figure); debts read every active one.
+      // Cash and debts both read every active account of the workspace, whoever created it.
       walletRepository.find.mockImplementation(async ({ where }: { where: { type: unknown } }) =>
         JSON.stringify(where.type) === JSON.stringify(Not(In(['credit_card', 'loan'])))
           ? [{ id: 'w-held' }]
@@ -502,11 +496,9 @@ describe('BalanceService', () => {
       await expect(service.walletsLeftOutOfNetWorth('ws-1')).resolves.toEqual(['w-held', 'w-loan']);
 
       const wheres = walletRepository.find.mock.calls.map(call => call[0].where);
-      const cash = wheres.find(where => 'userId' in where);
-      const debts = wheres.find(where => !('userId' in where));
+      const [cash, debts] = wheres;
       expect(wheres).toHaveLength(2);
       expect(cash).toEqual({
-        userId: In(['user-1']),
         type: Not(In(['credit_card', 'loan'])),
         workspaceId: 'ws-1',
         isActive: true,
