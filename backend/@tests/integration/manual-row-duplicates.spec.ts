@@ -207,6 +207,37 @@ describe('a statement row repeating a hand-booked one (real Postgres)', () => {
     }
   });
 
+  it('flags the closest bank row, whatever the order of the statement', async () => {
+    const day = (value: string) => ({ transactionDate: new Date(value), debit: 50, amount: 50 });
+    for (const order of [
+      ['2026-09-12', '2026-09-10'],
+      ['2026-09-10', '2026-09-12'],
+    ]) {
+      await txRepo.query('DELETE FROM transactions');
+      const receiptRow = await booked(day('2026-09-10'));
+      const rows = order.map(value => draft(day(value)));
+      await service.flagRepeats(rows, workspaceId);
+      const sameDay = rows[order.indexOf('2026-09-10')];
+      expect(sameDay).toMatchObject({ isDuplicate: true, duplicateOfId: receiptRow.id });
+      expect(rows.filter(row => row.isDuplicate)).toHaveLength(1);
+    }
+
+    for (const order of [
+      ['2026-09-10', '2026-09-11', '2026-09-12'],
+      ['2026-09-12', '2026-09-11', '2026-09-10'],
+    ]) {
+      await txRepo.query('DELETE FROM transactions');
+      const tenth = await booked(day('2026-09-10'));
+      const twelfth = await booked(day('2026-09-12'));
+      const rows = order.map(value => draft(day(value)));
+      await service.flagRepeats(rows, workspaceId);
+      const on = (value: string) => rows[order.indexOf(value)];
+      expect(on('2026-09-10').duplicateOfId).toBe(tenth.id);
+      expect(on('2026-09-12').duplicateOfId).toBe(twelfth.id);
+      expect(on('2026-09-11').isDuplicate).toBeFalsy();
+    }
+  });
+
   it('leaves a hand-booked row already paired by an earlier import to that pairing', async () => {
     const receiptRow = await booked({});
     await txRepo.save(draft({ isDuplicate: true, duplicateOfId: receiptRow.id }));

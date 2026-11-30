@@ -97,22 +97,52 @@ export class ManualRowDuplicateService {
       draft.duplicateMatchType = 'manual_entry';
       flagged++;
     };
-    // Each bank row with a booked row of its money within three days, the
-    // closest first, one to one: two payments of one price are two payments.
-    // A later row may take a pair from an earlier one that has another to go
-    // to (augmenting paths), so the order of the statement loses no repeat.
-    const near = new Map(
-      open.map(draft => {
-        const draftDay = dayOf(draft.transactionDate);
-        const rows = this.samePayment(draft, booked, taken)
-          .map(row => ({ row, apart: Math.abs(dayOf(row.transactionDate) - draftDay) }))
-          .filter(({ apart }) => apart <= DAYS_APART * DAY_MS)
-          .sort((left, right) => left.apart - right.apart)
-          .map(({ row }) => row);
-        return [draft, rows];
-      }),
+    // A fully prepaid e-invoice's row that a charge from the seller itself
+    // could pay: another payee's row of the price does not take it (#1130).
+    const sellerPaid = new Set(
+      booked
+        .filter(row => prepaid.has(row.id))
+        .filter(row =>
+          open.some(
+            draft =>
+              this.samePayment(draft, [row], taken).length > 0 &&
+              this.paidBefore(
+                row,
+                draft,
+                dayOf(row.transactionDate) - dayOf(draft.transactionDate),
+              ),
+          ),
+        )
+        .map(row => row.id),
     );
+    // Each bank row with a booked row of its money within three days, one to
+    // one: two payments of one price are two payments. The closest pairs go
+    // first; then a row left over may take a pair from one that has another to
+    // go to (augmenting paths), so the statement's order loses no repeat.
+    const edges = open
+      .flatMap(draft =>
+        this.samePayment(draft, booked, taken)
+          .filter(row => !sellerPaid.has(row.id) || looksLikeSeller(row.counterpartyName, draft))
+          .map(row => ({
+            draft,
+            row,
+            apart: Math.abs(dayOf(row.transactionDate) - dayOf(draft.transactionDate)),
+          }))
+          .filter(({ apart }) => apart <= DAYS_APART * DAY_MS),
+      )
+      .sort((left, right) => left.apart - right.apart);
+    const near = new Map<Transaction, Transaction[]>();
+    for (const { draft, row } of edges) {
+      near.set(draft, [...(near.get(draft) ?? []), row]);
+    }
     const holder = new Map<Transaction, Transaction>();
+    const paired = new Set<Transaction>();
+    for (const { draft, row } of edges) {
+      if (!(holder.has(row) || paired.has(draft))) {
+        holder.set(row, draft);
+        paired.add(draft);
+      }
+    }
     const pairUp = (draft: Transaction, seen: Set<Transaction>): boolean => {
       for (const row of near.get(draft) ?? []) {
         if (seen.has(row)) {
@@ -127,7 +157,7 @@ export class ManualRowDuplicateService {
       }
       return false;
     };
-    for (const draft of open) {
+    for (const draft of open.filter(draft => !paired.has(draft))) {
       pairUp(draft, new Set());
     }
     for (const [row, draft] of holder) {

@@ -257,39 +257,77 @@ export function matchPrepaidReceipt(
       ahead >= -RECEIPT_MATCH_DATE_WINDOW_DAYS * DAY_MS || looksLikeSeller(receipt.vendor, row)
     );
   });
-  return matchReceiptToTransactions(receipt, inSpan, PREPAID_LOOKBACK_DAYS);
+  // A charge from the seller itself goes before another payee's of the price.
+  const fromSeller = inSpan.filter(row => looksLikeSeller(receipt.vendor, row));
+  return matchReceiptToTransactions(
+    receipt,
+    fromSeller.length > 0 ? fromSeller : inSpan,
+    PREPAID_LOOKBACK_DAYS,
+  );
 }
 
 /** Legal forms a seller's name carries that a bank's text leaves out. */
 const LEGAL_FORMS = new Set(
-  'gmbh mbh ag kg ohg ug ev ltd limited inc corp llc llp plc co sa sas sarl srl spa bv nv oy ab as aps'.split(
+  'gmbh mbh ag kg kgaa ohg ug gbr ev se ltd limited inc corp llc llp plc co sa sas sarl srl spa bv b v nv oy ab as aps'.split(
     ' ',
   ),
 );
-const SELLER_TOKEN_MIN = 4;
+/** Words many companies share: a name that has only them in common is another company. */
+const GENERIC_WORDS = new Set(
+  `software services service online digital media solutions solution store stores shop shops
+  group europe european international intl global deutsche deutschland germany post bank pay
+  payment payments web systems system technologies technology tech consulting company trading
+  holding emea uk us eu marketplace mktplace net com www the and und et de der die das la le of`.split(
+    /\s+/,
+  ),
+);
+const SELLER_PREFIX_MIN = 4;
+/** What `calculateStringSimilarity` gives one name inside another. */
+const SUBSTRING_SIMILARITY = 0.8;
+
+const distinctive = (name: string | null | undefined): string =>
+  normalize(name)
+    .split(' ')
+    .filter(word => word && !LEGAL_FORMS.has(word) && !GENERIC_WORDS.has(word))
+    .join(' ');
 
 /**
- * Whether a bank row's text could be a charge from this seller. Banks and
- * PayPal cut and run names together (`PAYPAL *ACMESOFTW`, `ACME SW 1234
- * MUNICH` for ACME Software GmbH), so beyond the name similarity a row counts
- * when its text, letters and digits only, holds a word of the seller's of at
- * least four letters, or the first four letters of its first word.
+ * Whether a bank row's text could be a charge from this seller. Only the
+ * seller's first distinctive word counts (no legal form, no generic word like
+ * "software" or "services"): a bank word that is it, starts with it and goes on
+ * with the seller's next words (`ACMESOFTW` for ACME Software), or is a cut
+ * of it of four letters or more. A near-identical name (a typo) counts too,
+ * on the distinctive words only.
  */
 export function looksLikeSeller(
   seller: string | null | undefined,
   row: Pick<MatchCandidate, 'counterpartyName' | 'vendorNormalized'>,
 ): boolean {
-  if (vendorSimilarity(seller, row) >= RECEIPT_SAME_PAYEE_SIMILARITY) return true;
   const words = normalize(seller)
     .split(' ')
     .filter(word => word && !LEGAL_FORMS.has(word));
-  const text = [row.counterpartyName, row.vendorNormalized]
-    .map(name => normalize(name).replace(/ /g, ''))
-    .join(' ');
-  if (!(words.length > 0 && text.trim())) return false;
-  const first = words[0];
-  return (
-    (first.length >= SELLER_TOKEN_MIN && text.includes(first.slice(0, SELLER_TOKEN_MIN))) ||
-    words.some(word => word.length >= SELLER_TOKEN_MIN && text.includes(word))
+  const index = words.findIndex(word => !GENERIC_WORDS.has(word));
+  if (index < 0) return false;
+  const first = words[index];
+  const rest = words.slice(index + 1).join('');
+  const tokens = [row.counterpartyName, row.vendorNormalized]
+    .flatMap(name => normalize(name).split(' '))
+    .filter(Boolean);
+  const named = tokens.some(
+    token =>
+      token === first ||
+      (first.length >= SELLER_PREFIX_MIN &&
+        token.startsWith(first) &&
+        rest.startsWith(token.slice(first.length))) ||
+      (token.length >= SELLER_PREFIX_MIN && first.startsWith(token)),
   );
+  if (named) return true;
+  // Near-identical names only: the similarity gives any substring 0.8
+  // (`exampleville` holds `example`), and that is no evidence.
+  const own = distinctive(seller);
+  return [row.counterpartyName, row.vendorNormalized]
+    .map(distinctive)
+    .some(
+      name => Boolean(own && name) && calculateStringSimilarity(own, name) > SUBSTRING_SIMILARITY,
+    );
 }

@@ -292,4 +292,21 @@ describe('a prepaid e-invoice approved on its own counts once (real Postgres)', 
       await txRepo.delete({ workspaceId });
     }
   });
+
+  it("pairs the seller's charge, not another payee's of the price nearer the invoice", async () => {
+    const id = await invoiceReceipt(0);
+    const result = await receipts.approve(id, workspaceId, userId, { attachTo: null });
+    const other = bankRow(TOTAL, '2026-09-09', OTHER_PAYEE);
+    const paypal = bankRow(TOTAL, CHARGED_BEFORE, 'PAYPAL *ACMESUPPL');
+    expect(await duplicates.flagRepeats([other, paypal], workspaceId)).toBe(1);
+    expect(paypal.duplicateOfId).toBe(result?.transaction.id);
+    expect(other.isDuplicate).toBe(false);
+  });
+
+  it("does not take a company sharing a generic word for the seller", async () => {
+    const id = await invoiceReceipt(0);
+    await receipts.approve(id, workspaceId, userId, { attachTo: null });
+    const globex = bankRow(TOTAL, CHARGED_BEFORE, 'Globex Software Ltd');
+    expect(await duplicates.flagRepeats([globex], workspaceId)).toBe(0);
+  });
 });
