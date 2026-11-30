@@ -1,6 +1,5 @@
 import { BalanceAccountType, CapitalRole, RiskLevel } from '@/entities/balance-account.entity';
 import { NetWorthService } from '@/modules/net-worth/net-worth.service';
-import { DEBT_WALLET_TYPES } from '@/entities/wallet.entity';
 import { NET_WORTH_SCOPE } from '@/modules/balance/balance-cash-series';
 
 const WORKSPACE_ID = 'workspace-1';
@@ -142,10 +141,11 @@ function createService(options: {
         ]),
       );
     }),
-    getDebtSeries: vi.fn(
-      async (_workspaceId: string, dates: string[]) =>
-        new Map(dates.map(date => [date, new Map(Object.entries(options.debts ?? {}))])),
-    ),
+    // `debts` are a loan's; the cards owe nothing.
+    getDebtSeries: vi.fn(async (_workspaceId: string, dates: string[]) => ({
+      total: new Map(dates.map(date => [date, new Map(Object.entries(options.debts ?? {}))])),
+      cards: new Map(dates.map(date => [date, new Map()])),
+    })),
     walletsLeftOutOfNetWorth: vi.fn(async () => options.leftOut ?? []),
   } as any;
 
@@ -818,15 +818,10 @@ describe('NetWorthService', () => {
       await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
 
       const cashScopes = balanceService.getCashSeries.mock.calls.map((call: unknown[]) => call[2]);
-      const debtCalls = balanceService.getDebtSeries.mock.calls.map((call: unknown[]) => [
-        call[2],
-        call[3],
-      ]);
+      const debtScopes = balanceService.getDebtSeries.mock.calls.map((call: unknown[]) => call[2]);
       expect(cashScopes).toEqual([NET_WORTH_SCOPE]);
-      expect(debtCalls).toEqual([
-        [DEBT_WALLET_TYPES, NET_WORTH_SCOPE],
-        [['credit_card'], NET_WORTH_SCOPE],
-      ]);
+      // Cards and loans in one read: the debts line and its card part.
+      expect(debtScopes).toEqual([NET_WORTH_SCOPE]);
     });
 
     it('says how many accounts are left out', async () => {

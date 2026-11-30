@@ -1,4 +1,3 @@
-import { DEBT_WALLET_TYPES } from '../../entities/wallet.entity';
 import {
   type BalanceService,
   CASH_ACCOUNT_CODE,
@@ -27,17 +26,19 @@ export async function loadComputedLines(
   balanceService: BalanceService,
   workspaceId: string,
   dates: string[],
-): Promise<ComputedLines> {
-  const [cash, debts, cardDebts] = await Promise.all([
-    balanceService.getCashSeries(workspaceId, dates, NET_WORTH_SCOPE),
-    balanceService.getDebtSeries(workspaceId, dates, DEBT_WALLET_TYPES, NET_WORTH_SCOPE),
-    balanceService.getDebtSeries(workspaceId, dates, ['credit_card'], NET_WORTH_SCOPE),
+): Promise<{ lines: ComputedLines; missing: string[] }> {
+  // Currencies of account rows left out for want of a rate on their own day.
+  const missing = new Set<string>();
+  const [cash, debts] = await Promise.all([
+    balanceService.getCashSeries(workspaceId, dates, NET_WORTH_SCOPE, missing),
+    balanceService.getDebtSeries(workspaceId, dates, NET_WORTH_SCOPE, missing),
   ]);
-  return new Map([
+  const lines: ComputedLines = new Map([
     [CASH_ACCOUNT_CODE, cash],
-    [DEBTS_ACCOUNT_CODE, debts],
-    [CARD_DEBTS_CODE, cardDebts],
+    [DEBTS_ACCOUNT_CODE, debts.total],
+    [CARD_DEBTS_CODE, debts.cards],
   ]);
+  return { lines, missing: [...missing] };
 }
 
 /** Every currency the computed lines hold on any date. */

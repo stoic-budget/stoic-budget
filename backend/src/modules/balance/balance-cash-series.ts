@@ -1,19 +1,11 @@
 import { type FindOptionsWhere, In, Not, type Repository } from 'typeorm';
-import { onlyCounted } from '../../common/utils/counted-transactions.util';
-import {
-  type Statement,
-  StatementStatus,
-  type Transaction,
-  type Wallet,
-  type WorkspaceMember,
-} from '../../entities';
+import { type Statement, StatementStatus, type Wallet } from '../../entities';
 import { DEBT_WALLET_TYPES } from '../../entities/wallet.entity';
 import {
   addAmount,
   type CurrencyAmounts,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
-import { alignTransferLegs, loadTransferLegs } from './balance-transfer-legs';
 
 /** Cash over time for the balance sheet and net worth: from accounts, and from bank statements. */
 
@@ -85,29 +77,21 @@ export function seriesWallets(
         ? {}
         : { includeInNetWorth: scope.includeInNetWorth }),
     },
-    select: { id: true, initialBalance: true, currency: true },
+    select: { id: true, initialBalance: true, currency: true, type: true },
   });
 }
 
-/** The accounts the cash line walks: every active one that is not a debt, of a current member. */
-export async function cashWallets(
+/**
+ * The accounts the cash line walks: every active one of the workspace that is
+ * not a debt, whoever created it, as the debts and the Accounts page read them.
+ */
+export function cashWallets(
   walletRepository: Repository<Wallet>,
-  memberRepository: Repository<WorkspaceMember>,
   workspaceId: string,
   scope: WalletScope,
 ) {
-  const members = await memberRepository.find({ where: { workspaceId }, select: { userId: true } });
-  const memberIds = [...new Set(members.map(member => member.userId))];
-  // Обязательно фильтруем по workspaceId: участник может состоять в нескольких
-  // воркспейсах, и без фильтра сюда утекали бы кошельки чужого тенанта.
-  return memberIds.length > 0
-    ? seriesWallets(
-        walletRepository,
-        workspaceId,
-        { userId: In(memberIds), type: Not(In([...DEBT_WALLET_TYPES])) },
-        scope,
-      )
-    : [];
+  const where = { type: Not(In([...DEBT_WALLET_TYPES])) };
+  return seriesWallets(walletRepository, workspaceId, where, scope);
 }
 
 /**
@@ -117,71 +101,14 @@ export async function cashWallets(
  */
 export async function walletsLeftOutOfNetWorth(
   walletRepository: Repository<Wallet>,
-  memberRepository: Repository<WorkspaceMember>,
   workspaceId: string,
 ): Promise<string[]> {
   const debts = { type: In([...DEBT_WALLET_TYPES]) };
   const wallets = await Promise.all([
-    cashWallets(walletRepository, memberRepository, workspaceId, LEFT_OUT_SCOPE),
+    cashWallets(walletRepository, workspaceId, LEFT_OUT_SCOPE),
     seriesWallets(walletRepository, workspaceId, debts, LEFT_OUT_SCOPE),
   ]);
   return wallets.flat().map(wallet => wallet.id);
-}
-
-export async function walletCashSeries(
-  transactionRepository: Repository<Transaction>,
-  workspaceId: string,
-  wallets: Array<Pick<Wallet, 'id' | 'initialBalance' | 'currency'>>,
-  dates: string[],
-): Promise<Map<string, CurrencyAmounts>> {
-  const walletIds = wallets.map(wallet => wallet.id);
-  const to = dates[dates.length - 1];
-
-  const [rows, transferLegs] = await Promise.all([
-    onlyCounted(
-      transactionRepository
-        .createQueryBuilder('transaction')
-        .leftJoin('transaction.statement', 'statement')
-        .select('transaction.transactionDate', 'date')
-        .addSelect('transaction.currency', 'currency')
-        .addSelect('COALESCE(SUM(transaction.credit), 0)', 'credit')
-        .addSelect('COALESCE(SUM(transaction.debit), 0)', 'debit')
-        .where('transaction.workspaceId = :workspaceId', { workspaceId }),
-      'transaction',
-    )
-      .andWhere('transaction.walletId IN (:...walletIds)', { walletIds })
-      .andWhere('transaction.transactionDate <= :to', { to })
-      .andWhere('(transaction.statementId IS NULL OR statement.deletedAt IS NULL)')
-      .groupBy('transaction.transactionDate')
-      .addGroupBy('transaction.currency')
-      .orderBy('transaction.transactionDate', 'ASC')
-      .getRawMany<{ date: string; currency: string; credit: string; debit: string }>(),
-    loadTransferLegs(transactionRepository, workspaceId, walletIds, to),
-  ]);
-
-  const movements = rows.map(row => ({
-    date: toDateOnly(row.date),
-    currency: normalizeCurrencyCode(row.currency),
-    amount: toNumber(row.credit) - toNumber(row.debit),
-  }));
-  movements.push(...alignTransferLegs(transferLegs));
-  movements.sort((left, right) => left.date.localeCompare(right.date));
-
-  const running: CurrencyAmounts = new Map();
-  for (const wallet of wallets) {
-    addAmount(running, normalizeCurrencyCode(wallet.currency), toNumber(wallet.initialBalance));
-  }
-
-  const series = new Map<string, CurrencyAmounts>();
-  let index = 0;
-  for (const date of dates) {
-    while (index < movements.length && movements[index].date <= date) {
-      addAmount(running, movements[index].currency, movements[index].amount);
-      index += 1;
-    }
-    series.set(date, new Map(running));
-  }
-  return series;
 }
 
 export async function statementCashSeries(

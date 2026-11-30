@@ -6,6 +6,7 @@ import { normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 /** One leg of a paired transfer, as the cash walk reads it. */
 export type TransferLegRow = {
   pairId: string;
+  walletId: string;
   date: string;
   currency: string | null;
   credit: string | null;
@@ -34,6 +35,7 @@ export async function loadTransferLegs(
         .createQueryBuilder('transaction')
         .leftJoin('transaction.statement', 'statement')
         .select('transaction.transferPairId', 'pairId')
+        .addSelect('transaction.walletId', 'walletId')
         .addSelect('transaction.transactionDate', 'date')
         .addSelect('transaction.currency', 'currency')
         .addSelect('COALESCE(transaction.credit, 0)', 'credit')
@@ -65,7 +67,9 @@ export async function loadTransferLegs(
  * happened and that nobody can explain afterwards. A transfer is one event,
  * so it gets one date.
  */
-export function alignTransferLegs(legs: TransferLegRow[]): CashMovement[] {
+export function alignTransferLegs(
+  legs: TransferLegRow[],
+): Array<CashMovement & { walletId: string }> {
   const byPair = new Map<string, TransferLegRow[]>();
   for (const leg of legs) {
     const bucket = byPair.get(leg.pairId);
@@ -76,7 +80,7 @@ export function alignTransferLegs(legs: TransferLegRow[]): CashMovement[] {
     }
   }
 
-  const corrections: CashMovement[] = [];
+  const corrections: Array<CashMovement & { walletId: string }> = [];
   for (const pair of byPair.values()) {
     const dates = pair.map(leg => toDateOnly(leg.date));
     const start = dates.reduce((earliest, date) => (date < earliest ? date : earliest));
@@ -87,8 +91,8 @@ export function alignTransferLegs(legs: TransferLegRow[]): CashMovement[] {
       }
       const currency = normalizeCurrencyCode(leg.currency);
       const amount = toNumber(leg.credit) - toNumber(leg.debit);
-      corrections.push({ date: start, currency, amount });
-      corrections.push({ date, currency, amount: -amount });
+      corrections.push({ walletId: leg.walletId, date: start, currency, amount });
+      corrections.push({ walletId: leg.walletId, date, currency, amount: -amount });
     });
   }
   return corrections;
