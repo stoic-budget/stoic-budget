@@ -1,5 +1,5 @@
-import type { DataSource, InsertEvent, TransactionCommitEvent } from 'typeorm';
-import type { Transaction } from '@/entities/transaction.entity';
+import type { DataSource, InsertEvent, TransactionCommitEvent, UpdateEvent } from 'typeorm';
+import { TaxSource, type Transaction } from '@/entities/transaction.entity';
 import type { TaxAssignmentService } from '@/modules/tax/tax-assignment.service';
 import { TransactionTaxSubscriber } from '@/modules/tax/transaction-tax.subscriber';
 
@@ -106,5 +106,38 @@ describe('TransactionTaxSubscriber on insert', () => {
     commit();
     await settle();
     expect(reassess).toHaveBeenCalledWith('ws-1', { ids: ['outer'] });
+  });
+});
+
+describe('TransactionTaxSubscriber on update', () => {
+  it("keeps the invoice's VAT when the row moves to another category", async () => {
+    const resolve = vi.fn();
+    const subscriber = new TransactionTaxSubscriber(
+      { subscribers: [] } as unknown as DataSource,
+      { resolve } as unknown as TaxAssignmentService,
+    );
+    const before = { ...payment(), taxSource: TaxSource.PARSED, taxAmount: 7 } as Transaction;
+    const entity = { ...before, categoryId: 'cat-sales' } as Transaction;
+
+    await subscriber.beforeUpdate({ entity, databaseEntity: before } as unknown as UpdateEvent<Transaction>);
+
+    expect(resolve).not.toHaveBeenCalled();
+    expect(entity.taxAmount).toBe(7);
+  });
+
+  it("asks the engine again when the row's amount no longer is the invoice's payment", async () => {
+    const resolve = vi.fn(async () => ({ taxSource: TaxSource.DEFAULT, taxAmount: 7.98 }));
+    const subscriber = new TransactionTaxSubscriber(
+      { subscribers: [] } as unknown as DataSource,
+      { resolve } as unknown as TaxAssignmentService,
+    );
+    // An expense pays no invoice of ours: no payment is looked up.
+    const before = { ...payment(), taxSource: TaxSource.PARSED, taxAmount: 7 } as Transaction;
+    const entity = { ...before, amount: 50, debit: 50 } as Transaction;
+
+    await subscriber.beforeUpdate({ entity, databaseEntity: before } as unknown as UpdateEvent<Transaction>);
+
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(entity).toMatchObject({ taxSource: TaxSource.DEFAULT, taxAmount: 7.98 });
   });
 });

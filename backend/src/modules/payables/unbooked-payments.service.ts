@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { EntityManager, Repository } from 'typeorm';
 import { PayablePayment } from '../../entities/payable-payment.entity';
+import { syncInvoiceTax } from './invoice-payment-tax';
 import { notRejectedSql } from './payable-payments.util';
 
 /** A bank row may post up to a week either side of the day a payment was marked. */
@@ -119,6 +120,7 @@ export class UnbookedPaymentsService {
          WHERE id = $1 AND linked_transaction_id IS NULL`,
         [candidate.payable_id, candidate.transaction_id],
       );
+      await syncInvoiceTax(run, workspaceId, candidate.payable_id, [candidate.transaction_id]);
       linked++;
     }
     return linked;

@@ -375,8 +375,7 @@ export class TaxAssignmentService {
         if (hasAssignment(row, assignment)) {
           continue;
         }
-        await writeAssignment(this.transactionRepository, row, assignment);
-        changed++;
+        changed += await writeAssignment(this.transactionRepository, row, assignment);
       }
       if (rows.length < BATCH) {
         break;
