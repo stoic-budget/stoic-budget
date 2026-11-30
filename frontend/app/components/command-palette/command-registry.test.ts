@@ -17,6 +17,7 @@ function deps(overrides: Partial<CommandDeps> = {}): CommandDeps {
   return {
     labels: {
       uploadStatement: 'Upload a document',
+      pasteSms: 'Paste a bank SMS',
       openFilters: 'Open filters',
       toggleLeftNav: 'Toggle left navigation',
       toggleTheme: 'Toggle theme',
@@ -62,6 +63,17 @@ describe('buildCommands', () => {
     const commands = buildCommands(deps());
     expect(commands.find(command => command.id === 'nav./dashboard')?.binding).toBe('KeyG KeyD');
     expect(commands.find(command => command.id === 'nav./ledger')?.binding).toBeUndefined();
+  });
+
+  it('opens the bank message dialog over the page it is on', () => {
+    const heard = vi.fn();
+    window.addEventListener('sms-paste:open', heard);
+    const command = buildCommands(deps()).find(item => item.id === 'action.paste-sms');
+    expect(command?.label).toBe('Paste a bank SMS');
+    expect(command?.permission).toBe('statement.upload');
+    command?.run();
+    expect(heard).toHaveBeenCalledTimes(1);
+    window.removeEventListener('sms-paste:open', heard);
   });
 
   it('navigates through the injected router', () => {

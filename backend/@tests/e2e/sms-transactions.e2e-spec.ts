@@ -267,6 +267,13 @@ describe('Transactions from bank text messages (e2e)', () => {
     expect((await on('2026-11-27T09:00:00Z')).created).toHaveLength(1);
   });
 
+  it("books a message that prints no date on the sender's own day", async () => {
+    const res = await paste('USD 7.00 debited from A/c XX0011 at Example Stall', {
+      receivedOn: '2026-11-15',
+    }).expect(201);
+    expect(res.body.created[0].date).toBe('2026-11-15');
+  });
+
   it('skips a payment that failed', async () => {
     const res = await paste('Your payment of Rs 900.00 to ACME Store has failed. No money was debited.');
     expect(res.body.skipped).toEqual([{ index: 0, reason: 'failed' }]);

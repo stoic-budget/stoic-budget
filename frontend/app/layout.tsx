@@ -11,6 +11,7 @@ import MobileBottomBar from './components/mobile/MobileBottomBar';
 import { AppPanels } from './components/panels/AppPanels';
 import { ReceiptPlaceFollowupHost } from './components/receipts/place-followup/ReceiptPlaceFollowupHost';
 import { SidePanelProvider } from './components/side-panel/SidePanelContext';
+import { SmsPasteHost } from './components/sms-paste/SmsPasteHost';
 import { WelcomeTutorialHost } from './components/welcome-tutorial/WelcomeTutorialHost';
 import { WhatsNewHost } from './components/whats-new/WhatsNewHost';
 import { FONT_FAMILY_VARIABLES } from './font-faces';
@@ -113,6 +114,7 @@ export default async function RootLayout({
                     <WelcomeTutorialHost />
                     <WhatsNewHost />
                     <ReceiptPlaceFollowupHost />
+                    <SmsPasteHost />
                     <div
                       id="fab-portal"
                       style={{ position: 'fixed', inset: 0, zIndex: 300, pointerEvents: 'none' }}

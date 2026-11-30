@@ -39,6 +39,8 @@ export class SmsTransactionsController {
           text: body.text,
           walletId: body.walletId,
           channel: 'paste',
+          // Noon of that day: whatever the server's zone, it stays the same day.
+          received: body.receivedOn ? new Date(`${body.receivedOn}T12:00:00Z`) : undefined,
         }),
     );
     return cached ? { ...data, cached: true } : data;

@@ -12,6 +12,8 @@ export const CreateFromSmsBody = Schema.Struct({
   text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4000)),
   /** The account every message goes to; empty lets each find its account by the card's last digits. */
   walletId: optionalNullable(Schema.String.check(Schema.isUUID())),
+  /** The sender's own day: a message that prints no date is booked on it, not on the server's. */
+  receivedOn: optionalNullable(DateOnly),
 });
 export type CreateFromSmsBody = Wire<typeof CreateFromSmsBody>;
 
