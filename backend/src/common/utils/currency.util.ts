@@ -47,24 +47,37 @@ function normalize(value: string | null | undefined): string | null {
  * context) so two requests at once never mix them. `beginMissingRates` starts
  * the record; `noteMissingRate` adds a currency and answers the face-value
  * rate (1) the caller used to get silently; `withMissingRates` adds the
- * record to a list already found. Outside a started record, nothing is kept.
+ * record to a list already found. `noteLeftOutRate` and `withLeftOutRates` do
+ * the same for amounts left out (counted 0) instead (#1116). Outside a started
+ * record, nothing is kept.
  *
  * Start it after the function's first `await`: before it, `enterWith` would
  * also mark the caller's context and the work it starts next.
  */
-const missingRatesStore = new AsyncLocalStorage<Set<string>>();
+const missingRatesStore = new AsyncLocalStorage<{ faceValue: Set<string>; leftOut: Set<string> }>();
 
 export function beginMissingRates(): void {
-  missingRatesStore.enterWith(new Set());
+  missingRatesStore.enterWith({ faceValue: new Set(), leftOut: new Set() });
 }
 
 export function noteMissingRate(currency: string): number {
-  missingRatesStore.getStore()?.add(currency.toUpperCase());
+  missingRatesStore.getStore()?.faceValue.add(currency.toUpperCase());
   return 1;
 }
 
+export function noteLeftOutRate(currency: string): void {
+  missingRatesStore.getStore()?.leftOut.add(currency.toUpperCase());
+}
+
+/** `found` and the currencies noted as left out, sorted. */
+export function withLeftOutRates(found: readonly string[] = []): string[] {
+  return [...new Set([...found, ...(missingRatesStore.getStore()?.leftOut ?? [])])].sort();
+}
+
 export function withMissingRates(found: string[]): string[] {
-  const noted = [...(missingRatesStore.getStore() ?? [])].filter(code => !found.includes(code));
+  const noted = [...(missingRatesStore.getStore()?.faceValue ?? [])].filter(
+    code => !found.includes(code),
+  );
   // The list as found keeps its order (most rows first); the noted ones follow.
   return [...found, ...noted.sort()];
 }
