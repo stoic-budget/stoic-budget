@@ -309,6 +309,7 @@ export const XRechnungCheck = Schema.Struct({
       'buyer_vat_id',
       'delivery_date',
       'lines',
+      'totals',
       'line_tax_rate',
     ]),
   ),

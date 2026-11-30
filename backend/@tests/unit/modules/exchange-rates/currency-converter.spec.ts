@@ -60,6 +60,46 @@ describe('CurrencyConverter.loadRange', () => {
     expect(converter.missing).toEqual(['EUR']);
   });
 
+  it('carries the first quote back for a balance, leaving the flow rates as they were', async () => {
+    const exchangeRates = ratesWithCurves({
+      EUR: [
+        { date: '2026-03-02', rate: 500 },
+        { date: '2026-03-04', rate: 600 },
+      ],
+    });
+
+    const flows = await CurrencyConverter.loadRange(exchangeRates, 'KZT', ['EUR'], DATES, 'ws-1');
+    const balances = flows.withFirstQuoteCarriedBack();
+
+    // The first quote, not the last, and only on the day before it.
+    expect(DATES.map(date => balances.convert(1, 'EUR', date))).toEqual([500, 500, 500, 600]);
+    expect(flows.convert(1, 'EUR', '2026-03-01')).toBe(0);
+  });
+
+  it('names a currency read at a carried quote, so the page can say so', async () => {
+    const exchangeRates = ratesWithCurves({ EUR: [{ date: '2026-03-02', rate: 500 }] });
+
+    const flows = await CurrencyConverter.loadRange(exchangeRates, 'KZT', ['EUR'], DATES, 'ws-1');
+    const balances = flows.withFirstQuoteCarriedBack();
+
+    balances.convert(1, 'EUR', '2026-03-04');
+    expect(balances.missing).toEqual([]);
+    balances.convert(1, 'EUR', '2026-03-01');
+    expect(balances.missing).toEqual(['EUR']);
+    // One list for the page, whichever side read it.
+    expect(flows.missing).toEqual(['EUR']);
+  });
+
+  it('carries nothing back for a currency that has no quote at all', async () => {
+    const exchangeRates = ratesWithCurves({});
+
+    const converter = await CurrencyConverter.loadRange(exchangeRates, 'KZT', ['CHF'], DATES, 'ws-1');
+    const balances = converter.withFirstQuoteCarriedBack();
+
+    expect(balances.convert(1, 'CHF', '2026-03-04')).toBe(0);
+    expect(balances.missing).toEqual(['CHF']);
+  });
+
   it('never asks for a rate from the target to itself', async () => {
     const exchangeRates = ratesWithCurves({});
 

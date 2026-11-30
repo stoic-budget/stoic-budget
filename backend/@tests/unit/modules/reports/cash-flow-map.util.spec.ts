@@ -114,6 +114,26 @@ describe('buildCashFlowMap', () => {
     expect(map.sankey.links).toContainEqual({ source: 'total', target: 'transfers', value: 500 });
   });
 
+  it('counts a paired transfer once, by its outgoing leg', () => {
+    // A cross-currency pair: the legs differ, so the test tells which one counts.
+    const moved = 500;
+    const arrived = 450;
+    const map = buildCashFlowMap(
+      [
+        row({ type: 'income', amount: 3000, counterpartyName: 'ACME' }),
+        row({ amount: 1000, categoryId: 'rent' }),
+        row({ amount: moved, isTransfer: true }),
+        row({ type: 'income', amount: arrived, isTransfer: true }),
+      ],
+      null,
+      categories,
+      { labels },
+    );
+    expect(map.transfers).toBe(moved);
+    expect(map.sankey.links).toContainEqual({ source: 'total', target: 'transfers', value: moved });
+    expect(map.sankey.links).toContainEqual({ source: 'total', target: 'saved', value: 3000 - 1000 - moved });
+  });
+
   it('draws spending beyond income as coming from the balance', () => {
     const map = buildCashFlowMap([row({ amount: 300, categoryId: 'rent' })], null, categories, { labels });
     expect(map.sankey.nodes).toContainEqual({ id: 'balance', name: 'From your balance', kind: 'balance' });

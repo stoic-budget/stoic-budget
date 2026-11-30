@@ -63,6 +63,8 @@ export class PayableOccurrencesService {
       if (!locked) throw new NotFoundException(appError('PAYABLE_NOT_FOUND'));
       if (!locked.seriesId) throw new BadRequestException(appError('PAYABLE_NOT_RECURRING'));
       if (body.action === 'stop') {
+        // A loan's bills stop with its reminders, in the loan terms.
+        if (locked.loanWalletId) throw new BadRequestException(appError('PAYABLE_LOAN_MANAGED'));
         await this.recurrence.stopSeries(workspaceId, locked.seriesId, manager);
         return locked;
       }
@@ -130,6 +132,11 @@ export class PayableOccurrencesService {
     });
     if (own) throw new ConflictException(appError('PAYABLE_REJECT_OWN_PAYMENT'));
     await this.payableRepository.manager.transaction(async manager => {
+      // The bill before its payments, as every payment writer locks them (#1132).
+      await manager.query(
+        'SELECT id FROM "payables" WHERE "id" = $1 AND "workspace_id" = $2 FOR UPDATE',
+        [id, workspaceId],
+      );
       await manager
         .createQueryBuilder()
         .insert()

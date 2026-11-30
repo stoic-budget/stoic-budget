@@ -3,6 +3,7 @@ import * as xlsx from 'xlsx';
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import { assertSafeZipDecompressionRatio } from '../../../common/utils/zip-bomb-guard.util';
 import { type BankName, FileType } from '../../../entities/statement.entity';
+import { detectDateOrder, parseNumericDate } from '../helpers/numeric-date.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseTabularParser } from './base-tabular.parser';
 
@@ -71,15 +72,25 @@ export class ExcelParser extends BaseTabularParser {
       this.mapColumns((data[0] || []).map(h => String(h).toLowerCase().trim()));
     const rows = data.slice(headerIndex + 1);
 
-    // Detect currency from header rows before building transactions
+    // A currency the file states sits above the table, in upper case: a word in a
+    // row is not one (#675). None stated leaves it to the wallet, then the workspace.
     const headerSample = data
-      .slice(0, 5)
+      // Through the header row: "AMOUNT (EUR)" states it too.
+      .slice(0, Math.max(headerIndex, 0) + 1)
       .map(r => (r || []).join(' '))
       .join(' ');
-    const detectedCurrency = this.detectCurrency(headerSample) || appDefaultCurrency();
+    const detectedCurrency = this.detectCurrency(headerSample, { caseSensitive: true }) ?? '';
 
     // Extract metadata from first few rows or filename
     const metadata = this.extractMetadata(filePath, data, detectedCurrency);
+
+    // Day and month order is the file's, decided once from the whole date
+    // column, as for CSV: text dates are not read row by row (#674).
+    const dateIndex = columnMapping.date;
+    const dateOrder =
+      dateIndex === undefined
+        ? 'dmy'
+        : (detectDateOrder(rows.map(row => String(row?.[dateIndex] ?? ''))) ?? 'dmy');
 
     // Extract transactions
     const transactions: ParsedTransaction[] = [];
@@ -92,13 +103,25 @@ export class ExcelParser extends BaseTabularParser {
       const transaction = this.parseRow(
         row,
         columnMapping,
-        index => row[index],
+        index =>
+          index === dateIndex && typeof row[index] === 'string'
+            ? (parseNumericDate(row[index] as string, dateOrder) ?? row[index])
+            : row[index],
         'Excel',
         detectedCurrency,
       );
       if (transaction) {
         transactions.push(transaction);
       }
+    }
+
+    // No period printed above the table: the span of the rows, not today.
+    const times = transactions
+      .map(transaction => transaction.transactionDate.getTime())
+      .filter(time => !Number.isNaN(time));
+    if (!this.extractDateRangeFromData(data).from && times.length) {
+      metadata.dateFrom = new Date(Math.min(...times));
+      metadata.dateTo = new Date(Math.max(...times));
     }
 
     return {

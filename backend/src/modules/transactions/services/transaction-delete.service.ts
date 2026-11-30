@@ -21,12 +21,14 @@ import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { AuditService } from '../../audit/audit.service';
 import type { DataDeletedEvent } from '../../notifications/events/notification-events';
 import { recountStatementTotals } from '../../statements/helpers/statement-totals';
+import { withLoanPaymentLegs } from '../helpers/loan-payment-legs';
 import {
   type DeletedRowLinks,
   deleteAndDetach,
   linksOf,
   lockDeleteClosure,
 } from '../helpers/transaction-delete-links';
+import { foldMirrors, mirrorLegsOf } from '../helpers/transfer-mirrors';
 
 type RemovedRow = { row: Transaction; links: DeletedRowLinks };
 
@@ -38,6 +40,7 @@ type RemovedRow = { row: Transaction; links: DeletedRowLinks };
  * What hangs on a deleted row is kept true here, not left to the foreign keys:
  * - the other leg of a transfer or full reimbursement is released, or it stays
  *   out of every income and spending figure with no partner to explain it;
+ *   a mirror leg booked by "transfer to account" is deleted with the row;
  * - a row flagged as a duplicate of a deleted one is unflagged, or the charge
  *   disappears from the books with its master (and Review cannot settle a
  *   duplicate whose master is gone);
@@ -81,7 +84,10 @@ export class TransactionDeleteService {
       'canEditStatements',
       'STATEMENTS_EDIT_FORBIDDEN',
     );
-    const unique = [...new Set(ids)];
+    const manager = this.transactionRepository.manager;
+    const withLegs = await withLoanPaymentLegs(manager, workspaceId, [...new Set(ids)]);
+    // A mirror leg goes with its row, and comes back with it on undo.
+    const unique = [...withLegs, ...(await mirrorLegsOf(manager, workspaceId, withLegs))];
 
     const removed = await this.transactionRepository.manager.transaction(manager =>
       this.deleteRows(manager, unique, workspaceId),
@@ -91,7 +97,7 @@ export class TransactionDeleteService {
 
     // One batch id, so the activity log shows the delete as one step; undo is per row.
     const batchId = removed.length > 1 ? randomUUID() : null;
-    for (const { row: transaction, links } of removed) {
+    for (const { row: transaction, links } of foldMirrors(removed)) {
       // Audit: record deletion for potential rollback, with what the delete
       // took apart around the row, so undo can put exactly that back.
       await this.auditService.createEvent({

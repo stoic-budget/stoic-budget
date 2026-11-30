@@ -31,13 +31,13 @@ import type {
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Budget } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
-import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
+import { Invoice } from '../../entities/invoice.entity';
 import {
   NotificationCategory,
   NotificationSeverity,
   NotificationType,
 } from '../../entities/notification.entity';
-import { Payable, PayableDirection, PayableStatus } from '../../entities/payable.entity';
+import { Payable } from '../../entities/payable.entity';
 import {
   Subscription,
   SubscriptionFrequency,
@@ -84,6 +84,7 @@ import {
 import { payeeMatchesVendor } from './payee-match.util';
 import type { BusinessSubscriptionsReport } from './subscription-business-report';
 import { rememberDismissedVendors } from './subscription-dismissals';
+import { dueRows } from './subscription-due-rows';
 import {
   costPerUse,
   describePriceChange,
@@ -550,7 +551,7 @@ export class SubscriptionsService {
         for (
           let charge = new Date(sub.nextChargeDate);
           charge <= monthAhead;
-          charge = this.addInterval(charge, sub.frequency)
+          charge = this.addInterval(charge, sub)
         ) {
           if (charge >= startOfToday) count += 1;
         }
@@ -618,6 +619,12 @@ export class SubscriptionsService {
     ]);
 
     const workspaceCurrency = workspace?.currency?.toUpperCase() ?? null;
+    // One converter for the plans and the bills: what has no rate counts as it is and is named (#787).
+    const toWorkspace = summaryConverter(
+      this.exchangeRatesService,
+      workspaceCurrency ?? undefined,
+      workspaceId,
+    );
     const from = new Date();
     const monthLabels = Array.from({ length: horizon }, (_, index) => {
       const date = new Date(from.getFullYear(), from.getMonth() + index, 1);
@@ -633,17 +640,7 @@ export class SubscriptionsService {
           horizon,
         );
 
-        let amount = Number(sub.amount);
-        if (workspaceCurrency && sub.currency.toUpperCase() !== workspaceCurrency) {
-          const converted = await this.exchangeRatesService.convert(
-            amount,
-            sub.currency,
-            workspaceCurrency,
-            new Date(),
-            workspaceId,
-          );
-          amount = converted.converted;
-        }
+        const amount = await toWorkspace.convert(Number(sub.amount), sub.currency);
 
         return {
           subscriptionId: sub.id,
@@ -654,7 +651,15 @@ export class SubscriptionsService {
         };
       }),
     );
-    rows.push(...(await this.dueRows(workspaceId, from, horizon, workspaceCurrency)));
+    rows.push(
+      ...(await dueRows(
+        { payables: this.payableRepository, invoices: this.invoiceRepository },
+        workspaceId,
+        from,
+        horizon,
+        toWorkspace.convert,
+      )),
+    );
 
     const visibleRows = rows
       .filter(row => row.amounts.some(value => value > 0))
@@ -674,7 +679,13 @@ export class SubscriptionsService {
         ) / 100,
     );
 
-    return { currency: workspaceCurrency, months: monthLabels, monthTotals, rows: visibleRows };
+    return {
+      currency: workspaceCurrency,
+      months: monthLabels,
+      monthTotals,
+      rows: visibleRows,
+      ...toWorkspace.missingRates(),
+    };
   }
 
   /**
@@ -757,99 +768,6 @@ export class SubscriptionsService {
       items,
       ...money.missing(),
     };
-  }
-
-  /** Open bills and sent invoices due inside the horizon, one row each, bucketed by due month. */
-  private async dueRows(
-    workspaceId: string,
-    from: Date,
-    horizon: number,
-    workspaceCurrency: string | null,
-  ): Promise<
-    Array<{
-      subscriptionId: string;
-      vendorName: string;
-      vendorDomain: string | null;
-      amounts: number[];
-      kind: 'payable' | 'invoice';
-    }>
-  > {
-    const start = new Date(from.getFullYear(), from.getMonth(), 1);
-    const end = new Date(from.getFullYear(), from.getMonth() + horizon, 1);
-    const bucket = (due: Date | string | null): number => {
-      if (!due) return -1;
-      const date = new Date(due);
-      if (date < start || date >= end) return -1;
-      return (date.getFullYear() - start.getFullYear()) * 12 + date.getMonth() - start.getMonth();
-    };
-    const convert = async (amount: number, currency: string): Promise<number> => {
-      if (!workspaceCurrency || currency.toUpperCase() === workspaceCurrency) return amount;
-      return (
-        await this.exchangeRatesService.convert(
-          amount,
-          currency,
-          workspaceCurrency,
-          new Date(),
-          workspaceId,
-        )
-      ).converted;
-    };
-    const rows: Array<{
-      subscriptionId: string;
-      vendorName: string;
-      vendorDomain: string | null;
-      amounts: number[];
-      kind: 'payable' | 'invoice';
-    }> = [];
-
-    const payables = this.payableRepository
-      ? await this.payableRepository.find({
-          where: {
-            workspaceId,
-            direction: PayableDirection.PAYABLE,
-            status: In([PayableStatus.TO_PAY, PayableStatus.SCHEDULED, PayableStatus.OVERDUE]),
-          },
-        })
-      : [];
-    for (const payable of payables) {
-      const index = bucket(payable.dueDate);
-      if (index < 0 || (payable as { deletedAt?: Date | null }).deletedAt) continue;
-      const amounts = Array.from({ length: horizon }, () => 0);
-      amounts[index] =
-        Math.round((await convert(Number(payable.amount), payable.currency)) * 100) / 100;
-      rows.push({
-        subscriptionId: payable.id,
-        vendorName: payable.vendor,
-        vendorDomain: null,
-        amounts,
-        kind: 'payable',
-      });
-    }
-
-    const invoices = this.invoiceRepository
-      ? await this.invoiceRepository.find({
-          where: { workspaceId, status: In([InvoiceStatus.SENT, InvoiceStatus.OVERDUE]) },
-          relations: {
-            client: true,
-          },
-        })
-      : [];
-    for (const invoice of invoices) {
-      const index = bucket(invoice.dueDate);
-      if (index < 0) continue;
-      const amounts = Array.from({ length: horizon }, () => 0);
-      amounts[index] =
-        Math.round((await convert(Number(invoice.total), invoice.currency)) * 100) / 100;
-      const client = (invoice as { client?: { name?: string } }).client;
-      rows.push({
-        subscriptionId: invoice.id,
-        vendorName: client?.name || invoice.invoiceNumber || 'Invoice',
-        vendorDomain: null,
-        amounts,
-        kind: 'invoice',
-      });
-    }
-    return rows;
   }
 
   /** One "I used it" tap. The counter starts on the first tap, so cost per use is honest from then on. */
@@ -1533,7 +1451,7 @@ export class SubscriptionsService {
     if (next && next > chargeDay) return;
     let date = new Date(chargeDay);
     do {
-      date = this.addInterval(date, subscription.frequency);
+      date = this.addInterval(date, subscription);
     } while ((toDay(date) ?? '') <= chargeDay);
     subscription.nextChargeDate = toDay(date) as unknown as Date;
   }
@@ -1555,9 +1473,9 @@ export class SubscriptionsService {
     }
   }
 
-  /** One step on: a month-end clamps to a shorter month (31 Jan, 28 Feb) instead of overflowing. */
-  private addInterval(date: Date, frequency: SubscriptionFrequency): Date {
-    return calendar.chargeAt(date, frequency, 1);
+  /** One step on, back on the billing day after a short month (31 Jan, 28 Feb, 31 Mar). */
+  private addInterval(date: Date, sub: Pick<Subscription, 'frequency' | 'billingDay'>): Date {
+    return calendar.nextChargeOf(date, sub);
   }
 
   private async recordDetectedCharges(subscription: Subscription): Promise<void> {

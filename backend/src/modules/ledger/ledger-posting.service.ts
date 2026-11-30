@@ -17,9 +17,9 @@ import {
   Workspace,
 } from '../../entities';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { LedgerAccountsService, statementCashKey } from './ledger-accounts.service';
+import { LedgerAccountsService } from './ledger-accounts.service';
 import { LEDGER_ACCOUNT_CODES } from './ledger-default-accounts';
-import { factsOf } from './ledger-facts';
+import { counterpartFallback, factsOf, postingFactsOf } from './ledger-facts';
 import {
   type BaseLine,
   fromLineColumns,
@@ -33,7 +33,7 @@ import {
   toLineColumns,
   transactionLegs,
 } from './ledger-posting.rules';
-import { cashHomeOf, interestSkip, mirrorsAStatement } from './moved-rows';
+import { cashHomeOf, earliestBankStatements, interestSkip, mirrorsAStatement } from './moved-rows';
 
 export type LedgerPostingErrorCode =
   | 'LEDGER_DISABLED'
@@ -464,18 +464,12 @@ export class LedgerPostingService {
         balanceStart: true,
         statementDateFrom: true,
         createdAt: true,
+        parsingDetails: true,
       },
       order: { statementDateFrom: 'ASC', createdAt: 'ASC' },
     });
 
-    // Undated statements sort last in Postgres, so the first seen per key is the earliest.
-    const earliest = new Map<string, Statement>();
-    for (const statement of statements) {
-      const key = statementCashKey(statement.bankName, statement.accountNumber, statement.currency);
-      if (!earliest.has(key)) {
-        earliest.set(key, statement);
-      }
-    }
+    const earliest = earliestBankStatements(statements);
 
     const openingAccountId = system[LEDGER_ACCOUNT_CODES.OPENING_BALANCE];
     const results: OpeningResult[] = [];
@@ -780,7 +774,7 @@ export class LedgerPostingService {
     tx: Transaction,
     baseCurrency: string,
   ): Promise<EntryPlan | { skip: NotBooked }> {
-    const facts = factsOf(tx);
+    const facts = await postingFactsOf(this.transactionRepository, tx);
     const early = skipReason(facts) ?? (await interestSkip(this.transactionRepository, tx));
     if (early) {
       return { skip: early };
@@ -794,6 +788,7 @@ export class LedgerPostingService {
             accountNumber: true,
             walletId: true,
             deletedAt: true,
+            parsingDetails: true,
           },
         })
       : null;
@@ -822,17 +817,16 @@ export class LedgerPostingService {
        ) AS "settles"`,
       [tx.workspaceId, PayableSource.INVOICE, tx.id],
     );
-    const settlesInvoice = settles;
-    const counterpart = settlesInvoice
+    const counterpart = settles
       ? system[LEDGER_ACCOUNT_CODES.RECEIVABLES]
-      : tx.categoryId
-        ? await this.accountsService.categoryAccountId(tx.workspaceId, tx.categoryId)
+      : facts.categoryId
+        ? await this.accountsService.categoryAccountId(tx.workspaceId, facts.categoryId)
         : null;
     const cash = await this.cashAccountOf(tx, cashHome, currency);
 
     const result = transactionLegs(facts, {
       cash: cash ?? system[LEDGER_ACCOUNT_CODES.CASH_UNALLOCATED],
-      counterpart: counterpart ?? system[LEDGER_ACCOUNT_CODES.SUSPENSE],
+      counterpart: counterpart ?? counterpartFallback(facts, system),
       vatReceivable: system[LEDGER_ACCOUNT_CODES.VAT_RECEIVABLE],
       vatPayable: system[LEDGER_ACCOUNT_CODES.VAT_PAYABLE],
     });

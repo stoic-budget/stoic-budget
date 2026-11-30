@@ -4,6 +4,13 @@ import type { Wire } from '../common/wire';
 
 const Uuid = Schema.String.check(Schema.isUUID());
 
+/** A window day from 1900 on: an older one is a typo, and rollover would walk back to it. */
+const WindowDay = IsoDateString.check(
+  Schema.makeFilter<string>(value =>
+    value >= '1900' ? undefined : 'Expected a date from 1900 on',
+  ),
+);
+
 export const CreateBudgetBody = Schema.Struct({
   name: Schema.String,
   categoryId: Schema.String.check(Schema.isUUID()),
@@ -18,8 +25,8 @@ export const CreateBudgetBody = Schema.Struct({
    * The window the budget applies in, `YYYY-MM-DD`. Both omitted — the norm —
    * means it runs forever, which is how budgets behaved before these existed.
    */
-  startsOn: optionalNullable(IsoDateString),
-  endsOn: optionalNullable(IsoDateString),
+  startsOn: optionalNullable(WindowDay),
+  endsOn: optionalNullable(WindowDay),
 });
 export type CreateBudgetBody = Wire<typeof CreateBudgetBody>;
 
@@ -31,8 +38,8 @@ export const UpdateBudgetBody = Schema.Struct({
   /** Explicit null detaches the budget from its goal; omitting it changes nothing. */
   goalId: optionalNullable(Schema.String.check(Schema.isUUID())),
   /** Explicit null makes the budget open-ended again; omitting it changes nothing. */
-  startsOn: optionalNullable(IsoDateString),
-  endsOn: optionalNullable(IsoDateString),
+  startsOn: optionalNullable(WindowDay),
+  endsOn: optionalNullable(WindowDay),
 });
 export type UpdateBudgetBody = Wire<typeof UpdateBudgetBody>;
 

@@ -52,9 +52,16 @@ const filterDrillDownRecords = (
     r.flowType === selectedRow.flowType &&
     r.sourceChannel === selectedRow.sourceChannel &&
     r.company.trim().toLowerCase() === company;
-  return records
-    .filter(matches)
-    .sort((a, b) => (getRecordDate(b)?.getTime() ?? 0) - (getRecordDate(a)?.getTime() ?? 0));
+  const byDate = (a: TopSpenderRecord, b: TopSpenderRecord): number =>
+    (getRecordDate(b)?.getTime() ?? 0) - (getRecordDate(a)?.getTime() ?? 0);
+  // A statement's days are one line, as in the Operations count: its sum, by its latest day.
+  const documents = new Map<string, TopSpenderRecord>();
+  for (const record of records.filter(matches).sort(byDate)) {
+    const id = record.countId ?? record.id;
+    const seen = documents.get(id);
+    documents.set(id, seen ? { ...seen, amount: seen.amount + record.amount } : record);
+  }
+  return Array.from(documents.values());
 };
 
 export const useTopSpendersData = ({
@@ -67,13 +74,14 @@ export const useTopSpendersData = ({
   month,
   state,
 }: Params): TopSpendersDataReturn => {
-  const { statements, receipts, loading } = useAnalyticsData({
+  const { statements, transactions, receipts, loading } = useAnalyticsData({
     user,
     currentWorkspace,
     workspaces,
     workspaceFilter: state.workspaceFilter,
     currentWorkspaceLabel: labels.currentWorkspace,
-    includeTransactions: false,
+    // The companies are summed from their confirmed rows, not the files' totals.
+    includeTransactions: true,
     errorToastMessage: labels.loadError,
   });
 
@@ -81,6 +89,7 @@ export const useTopSpendersData = ({
   const { flowFilteredRecords, flowRecordsWithoutDateFilter, fromOptions, currencyOptions } =
     useTopSpendersRecords({
       statements,
+      transactions,
       receipts,
       workspaceCurrency,
       appliedFilters: monthFilters,

@@ -6,6 +6,8 @@ import {
 } from '../../common/utils/transaction-privacy.util';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
 import { SPENDABLE_WALLET_TYPES } from '../../entities/wallet.entity';
+import { accountBalances } from '../dashboard/opening-balance';
+import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { SubscriptionPayments } from './paycheck-commitments';
 
 export interface IncomeHistoryRow {
@@ -51,23 +53,13 @@ export interface AccountRow {
 }
 
 /** Active spending accounts with today's counted balance, as `spendableBalance` reads them. */
-export function readSpendingAccounts(
+export async function readSpendingAccounts(
   repo: Repository<Transaction>,
+  exchangeRates: ExchangeRatesService,
   workspaceId: string,
 ): Promise<AccountRow[]> {
-  return repo.query(
-    `SELECT w.id, w.name, w.currency, w.initial_balance + COALESCE(moved.net, 0) AS balance
-       FROM wallets w
-       LEFT JOIN (
-         SELECT t.wallet_id, SUM(COALESCE(t.credit, 0) - COALESCE(t.debit, 0)) AS net
-           FROM transactions t
-          WHERE t.workspace_id = $1 AND ${countedSql('t')}
-          GROUP BY t.wallet_id
-       ) moved ON moved.wallet_id = w.id
-      WHERE w.workspace_id = $1 AND w.is_active AND w.type = ANY($2)
-      ORDER BY w.name, w.id`,
-    [workspaceId, [...SPENDABLE_WALLET_TYPES]],
-  );
+  const accounts = await accountBalances(repo, exchangeRates, workspaceId, SPENDABLE_WALLET_TYPES);
+  return accounts.map(account => ({ ...account, balance: account.balance.toFixed(2) }));
 }
 
 /**

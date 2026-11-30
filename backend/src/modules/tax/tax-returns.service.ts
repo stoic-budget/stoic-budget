@@ -5,20 +5,22 @@ import { Between, IsNull, Not, Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { countedWhere } from '../../common/utils/counted-transactions.util';
 import { fromMinor, roundHalfAwayFromZero, toMinor } from '../../common/utils/money.util';
-import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
-import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
+import { redactPrivate } from '../../common/utils/transaction-privacy.util';
+import { Severity } from '../../entities/audit-event.entity';
 import {
   TaxReturn,
   type TaxReturnSnapshotLine,
   TaxReturnStatus,
 } from '../../entities/tax-return.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { TaxDeadlineResolvedEvent } from '../notifications/events/notification-events';
+import { returnGaps } from './awaiting-review';
 import { assertFilable, idsToUnlock } from './filed-periods';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { JurisdictionsService, toDateOnly } from './jurisdictions.service';
+import { recordStatusChange } from './tax-return-audit';
 import {
   buildFileName,
   buildTaxReturnCsv,
@@ -26,6 +28,7 @@ import {
   buildTaxReturnXlsx,
   type TaxReturnDocumentInput,
 } from './tax-return-document';
+import { vatFiguresOf } from './vat-figures';
 
 export interface ReturnTotals {
   outputTax: number;
@@ -38,6 +41,10 @@ export interface ReturnTotals {
    * with any of these is incomplete and cannot be filed.
    */
   missingRates: Array<{ transactionId: string; date: string; currency: string }>;
+  /** Rows of the period with tax still waiting in Review: not in the return. */
+  awaitingReview: number;
+  /** Counted rows of the period with no category, so no tax (#669). */
+  uncategorized: number;
 }
 
 /**
@@ -67,44 +74,6 @@ export class TaxReturnsService {
   ) {}
 
   /**
-   * Records a filing-status change against the persisted return row. Audit
-   * failure is logged, never allowed to undo a filing that already committed.
-   */
-  private async recordStatusChange(
-    workspaceId: string,
-    userId: string | undefined,
-    before: TaxReturn | null,
-    after: TaxReturn,
-    severity?: Severity,
-  ): Promise<void> {
-    const snapshot = (row: TaxReturn) => ({
-      status: row.status,
-      filedAt: row.filedAt ?? null,
-      outputTax: row.outputTax,
-      inputTax: row.inputTax,
-      netPayable: row.netPayable,
-      currency: row.currency,
-    });
-
-    try {
-      await this.auditService.createEvent({
-        workspaceId,
-        actorType: ActorType.USER,
-        actorId: userId ?? null,
-        entityType: EntityType.TAX_RETURN,
-        entityId: after.id,
-        action: AuditAction.UPDATE,
-        diff: { before: before ? snapshot(before) : null, after: snapshot(after) },
-        meta: { periodStart: after.periodStart, periodEnd: after.periodEnd, status: after.status },
-        ...(severity ? { severity } : {}),
-      });
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Audit event failed for tax return ${after.id}: ${message}`);
-    }
-  }
-
-  /**
    * Totals for a period, in the jurisdiction's currency.
    *
    * Every transaction is converted at the rate for its own date. Converting at
@@ -129,11 +98,9 @@ export class TaxReturnsService {
         transactionDate: Between(new Date(periodStart), new Date(periodEnd)),
         taxAmount: Not(IsNull()),
       }),
+      relations: { category: true, privateCategory: true },
       order: { transactionDate: 'ASC' },
     });
-    // A return is the workspace's document, frozen into a snapshot on filing:
-    // a private row's tax counts, its counterparty is nobody's to read there.
-    redactPrivateRows(transactions, null);
 
     const currency = jurisdiction.currency;
     let outputMinor = 0;
@@ -144,11 +111,14 @@ export class TaxReturnsService {
     for (const transaction of transactions) {
       // Under reverse charge nothing was charged, so the figure the return
       // reports is the notional one — on both sides, where the two entries
-      // cancel and leave the net unchanged.
-      const isReverseCharge = transaction.taxReverseCharge === true;
-      const taxAmount = isReverseCharge
-        ? Number(transaction.taxNotionalAmount ?? 0)
-        : Number(transaction.taxAmount ?? 0);
+      // cancel and leave the net unchanged. The category's type decides the
+      // side, and a refund takes from the side it undoes.
+      const figures = vatFiguresOf(transaction);
+      // A return is the workspace's document, frozen into a snapshot on filing:
+      // a private row's tax counts, its counterparty is nobody's to read there.
+      // Redacted once its side is known: redaction drops the category it had.
+      redactPrivate(transaction, null);
+      const taxAmount = figures.tax;
 
       if (!Number.isFinite(taxAmount) || taxAmount === 0) {
         continue;
@@ -177,12 +147,11 @@ export class TaxReturnsService {
 
       // Rounded once, on the converted figure, so the line and the total agree.
       const convertedMinor = roundHalfAwayFromZero(toMinor(taxAmount) * rate);
-      const isOutput = transaction.transactionType === TransactionType.INCOME;
 
-      if (isReverseCharge) {
+      if (figures.reverseCharge) {
         outputMinor += convertedMinor;
         inputMinor += convertedMinor;
-      } else if (isOutput) {
+      } else if (figures.sale) {
         outputMinor += convertedMinor;
       } else {
         inputMinor += convertedMinor;
@@ -192,10 +161,10 @@ export class TaxReturnsService {
         transactionId: transaction.id,
         date: toDateOnly(transaction.transactionDate),
         counterparty: transaction.counterpartyName,
-        direction: isReverseCharge ? 'reverse_charge' : isOutput ? 'output' : 'input',
+        direction: figures.reverseCharge ? 'reverse_charge' : figures.sale ? 'output' : 'input',
         currency: from,
         taxAmount,
-        netAmount: Number(transaction.taxNetAmount ?? 0),
+        netAmount: figures.net,
         exchangeRate: rate,
         taxAmountConverted: fromMinor(convertedMinor),
       });
@@ -208,6 +177,7 @@ export class TaxReturnsService {
       currency,
       lines,
       missingRates,
+      ...(await returnGaps(this.transactionRepository, workspaceId, periodStart, periodEnd)),
     };
   }
 
@@ -329,7 +299,12 @@ export class TaxReturnsService {
       return saved;
     });
 
-    await this.recordStatusChange(workspaceId, userId, existing, filed);
+    await recordStatusChange(this.auditService, this.logger, {
+      workspaceId,
+      userId,
+      before: existing,
+      after: filed,
+    });
     this.eventEmitter.emit('tax.deadline.resolved', {
       workspaceId,
       kind: 'vat_return',
@@ -381,7 +356,13 @@ export class TaxReturnsService {
 
     // Reopening unlocks transactions and discards what was submitted, so it is
     // flagged for review rather than logged as routine.
-    await this.recordStatusChange(workspaceId, userId, existing, reopened, Severity.WARN);
+    await recordStatusChange(this.auditService, this.logger, {
+      workspaceId,
+      userId,
+      before: existing,
+      after: reopened,
+      severity: Severity.WARN,
+    });
     return reopened;
   }
 

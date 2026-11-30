@@ -1,4 +1,3 @@
-import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import { ocrPdfLayout } from '../../../common/utils/pdf-ocr.util';
 import {
   extractTablesFromPdf,
@@ -88,10 +87,10 @@ export class GenericPdfParser extends BaseParser {
     const localeInfo = this.detectLocale(text);
     const reading = this.readingFor(text);
     const layoutTransactions = this.checkedReading(layoutRows, reading, text);
-    // A currency every row's account heading names stands for the statement.
+    // A currency every row's account heading names stands for the statement;
+    // none stated leaves it to the wallet, then the workspace (#675).
     const detectedCurrency =
-      sharedAccountCurrency(layoutTransactions) ??
-      (detectStatementCurrency(text) || appDefaultCurrency());
+      sharedAccountCurrency(layoutTransactions) ?? (detectStatementCurrency(text) || '');
     // The generic reading of the same rows: its sections' totals and the layout's words.
     const table = readLayoutTable(layoutRows, reading);
     const layout = statementLayout(table.layout, text);
