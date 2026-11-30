@@ -9,6 +9,7 @@ export const LEDGER_ACCOUNT_CODES = {
   RECEIVABLES: 'ASSET_RECEIVABLES',
   SUSPENSE: 'ASSET_SUSPENSE',
   CRYPTO: 'ASSET_CRYPTO',
+  TRANSFERS: 'ASSET_TRANSFERS',
   LIABILITIES: 'LIABILITIES',
   VAT_PAYABLE: 'LIABILITY_VAT_PAYABLE',
   PAYABLES: 'LIABILITY_PAYABLES',
@@ -93,6 +94,15 @@ export const DEFAULT_LEDGER_ACCOUNTS: DefaultLedgerAccountDefinition[] = [
     parentCode: C.ASSETS,
     position: 4,
     isPostable: false,
+  },
+  // Both legs of a transfer between own accounts book against it, so it nets to zero.
+  {
+    code: C.TRANSFERS,
+    name: 'Transfers between own accounts',
+    accountType: LedgerAccountType.ASSET,
+    parentCode: C.ASSETS,
+    position: 5,
+    isPostable: true,
   },
 
   {
