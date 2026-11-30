@@ -13,6 +13,7 @@ import {
   DEBIT_MARK,
   DEBIT_WORDS,
   DEBITED_WORDS,
+  FAILED_WORDS,
   firstIndexOf,
   NOT_PAYMENT_WORDS,
   NOTICE_WORDS,
@@ -45,7 +46,7 @@ export interface ParsedSms {
 
 /** A message that is not a payment. A one-time code is never kept, not even its text. */
 export interface SkippedSms {
-  ignored: 'otp' | 'promo' | 'notice' | 'no_amount';
+  ignored: 'otp' | 'promo' | 'notice' | 'failed' | 'no_amount';
 }
 
 export type SmsReading = ParsedSms | SkippedSms;
@@ -160,6 +161,9 @@ export function parseBankSms(input: string, received: Date): SmsReading {
   const masked = blank(text, [...warnings, ...notMoneySpans(text)]);
   const money = moneyIn(masked);
   const hasMoved = moved(said);
+  if (firstIndexOf(FAILED_WORDS, said) >= 0) {
+    return { ignored: 'failed' };
+  }
   if (!hasMoved && firstIndexOf(OTP_WORDS, said) >= 0 && hasStandaloneCode(blank(masked, money))) {
     return { ignored: 'otp' };
   }

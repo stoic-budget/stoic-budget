@@ -127,6 +127,10 @@ export const OTP_WORDS = stems(
 export const SHARE_WARNING =
   /(?:never|do\s+not|don['’]t|won['’]t)\s+(?:share|ask|disclose|reveal)[^.!\n]*|beware[^.!\n]*|не\s+сообщайте[^.!\n]*|никому\s+не[^.!\n]*|אין\s+למסור[^.!\n]*/giu;
 
+/** A payment that did not go through: no money moved, whatever else the message says. */
+export const FAILED_WORDS =
+  /(?<![\p{L}])(?:failed|declined|unsuccessful|was\s+not\s+(?:processed|completed)|could\s+not\s+be\s+(?:processed|completed)|no\s+money\s+was\s+debited|отклонен|отказ|не\s+выполнен|не\s+прошл)|נדחת|לא\s+אושר|נכשל/giu;
+
 /** A payment still to come: a reminder, a due date, an auto-debit announced. */
 export const NOTICE_WORDS =
   /(?:will|shall|would|to)\s+be\s+(?:debited|credited|charged|deducted|paid)|(?<![\p{L}])(?:is\s+due|due\s+(?:on|date|by)|reminder)(?![\p{L}])|будет\s+списан|напоминани|יחויב/giu;

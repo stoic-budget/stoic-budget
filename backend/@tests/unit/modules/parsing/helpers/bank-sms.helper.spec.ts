@@ -323,6 +323,15 @@ describe('parseBankSms on harder shapes', () => {
     expect(skipped(text)).toEqual({ ignored: 'notice' });
   });
 
+  it.each([
+    'Your payment of Rs 900.00 to ACME Store has failed. No money was debited.',
+    'Transaction declined: USD 45.00 at ACME Store, card XX0003',
+    'Покупка 1 250,00 ₸ ACME Store отклонена: недостаточно средств',
+    'עסקה בסך 45.90 ש"ח ב-ACME Store נדחתה',
+  ])('drops a payment that did not go through: %s', text => {
+    expect(skipped(text)).toEqual({ ignored: 'failed' });
+  });
+
   it('refuses an amount no money column holds', () => {
     expect(skipped(`Rs 1${',000'.repeat(120)}.00 debited`)).toEqual({ ignored: 'no_amount' });
     expect(skipped('Rs 12,345,678,901,234.00 debited')).toEqual({ ignored: 'no_amount' });
