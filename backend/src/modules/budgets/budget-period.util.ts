@@ -219,14 +219,18 @@ export function previousPeriods(
   const dayBefore = (date: Date) =>
     new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1);
   let cursor = dayBefore(currentStart);
+  // Bounded three ways: by `began`, by `lookback`, and by time running backwards. `new
+  // Date(99, …)` is 1999, so below year 100 a period or the day before one can land in the
+  // future; the walk stops there instead of going round forever or out of order.
   while (periods.length < lookback) {
     const range = computePeriodRange(budget.periodType, cursor, payPeriod);
     if (range.end.getTime() < began.getTime()) break;
-    // `new Date(99, …)` is 1999: below year 100 the walk would jump forward and never end.
     if (range.start.getTime() > cursor.getTime()) break;
     const clamped = clampToWindow(range, budget);
     if (clamped) periods.unshift(clamped);
-    cursor = dayBefore(range.start);
+    const previous = dayBefore(range.start);
+    if (previous.getTime() >= range.start.getTime()) break;
+    cursor = previous;
   }
   return periods;
 }

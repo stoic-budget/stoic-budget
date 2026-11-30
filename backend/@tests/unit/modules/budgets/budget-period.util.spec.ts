@@ -135,6 +135,20 @@ describe('previousPeriods', () => {
     expect(periods.at(-1)?.start).toEqual(new Date(2025, 0, 1));
   });
 
+  it('stops a weekly walk whose day before wraps from year 99 to 1999', () => {
+    // A Monday in year 99 is the start of the week 0100-01-01 falls in; the day before it wraps.
+    const near = new Date(2000, 5, 15);
+    near.setFullYear(102);
+    const weekly = { startsOn: '0100-01-01', endsOn: null, periodType: BudgetPeriodType.WEEKLY };
+    const currentStart = computePeriodRange(BudgetPeriodType.WEEKLY, near).start;
+    const periods = previousPeriods(weekly, currentStart, parseDateOnly('0100-01-01'), 20_000);
+
+    expect(periods.length).toBeLessThan(200);
+    expect(periods.every(period => period.start.getFullYear() <= 102)).toBe(true);
+    const starts = periods.map(period => period.start.getTime());
+    expect(starts).toEqual([...starts].sort((a, b) => a - b));
+  });
+
   it('walks back at most ROLLOVER_MAX_PERIODS, oldest first', () => {
     const weekly = { ...window, periodType: BudgetPeriodType.WEEKLY };
     const periods = previousPeriods(weekly, new Date(2026, 4, 4), new Date(1900, 0, 1), ROLLOVER_MAX_PERIODS);
