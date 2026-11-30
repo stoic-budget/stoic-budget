@@ -5,7 +5,7 @@
  * the network is gone. Data requests are never cached here: the page keeps its
  * own offline queue for manual entries and receipt photos.
  */
-const VERSION = 'seneca-sw-v4';
+const VERSION = 'seneca-sw-v5';
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 const OFFLINE_URL = '/offline';
@@ -81,7 +81,8 @@ self.addEventListener('push', event => {
     self.registration.showNotification(title, {
       body: data.body || '',
       icon: '/images/favicon-new.png',
-      badge: '/images/favicon-new.png',
+      // Android draws the badge from its alpha alone, so it gets the bare silhouette, not the app icon.
+      badge: '/images/badge.png',
       tag: data.tag || undefined,
       data: { url: data.url || '/dashboard' },
     }),
