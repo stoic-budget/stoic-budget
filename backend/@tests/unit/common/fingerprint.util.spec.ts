@@ -1,6 +1,10 @@
 import {
   generateTransactionFingerprint,
   normalizeForFingerprint,
+  type OccurrenceHolder,
+  occurrenceFingerprint,
+  occurrencesOf,
+  placeAmongRepeats,
 } from '../../../src/common/utils/fingerprint.util';
 
 describe('Fingerprint Utility', () => {
@@ -260,5 +264,67 @@ describe('Fingerprint Utility', () => {
     it('should handle strings with only whitespace', () => {
       expect(normalizeForFingerprint('   ')).toBe('');
     });
+  });
+});
+
+describe('placeAmongRepeats', () => {
+  const base = 'a'.repeat(32);
+  const at = (occurrence: number, id: string, documentNumber: string | null): OccurrenceHolder => ({
+    id,
+    fingerprint: occurrenceFingerprint(base, occurrence),
+    documentNumber,
+  });
+  /** Judged as the pull of provider row ACT-1:F-2 would judge it. */
+  const judge = {
+    isSame: (holder: OccurrenceHolder) => holder.documentNumber === 'ACT-1:F-2',
+    isOther: (holder: OccurrenceHolder) =>
+      !!holder.documentNumber?.startsWith('ACT-1:') && holder.documentNumber !== 'ACT-1:F-2',
+  };
+
+  it('lists fifty occurrences, the plain fingerprint first', () => {
+    expect(occurrencesOf(base)).toHaveLength(50);
+    expect(occurrencesOf(base)[0]).toBe(base);
+  });
+
+  it('takes the first occurrence when nothing holds it', () => {
+    expect(placeAmongRepeats(base, [], judge)).toEqual({ fingerprint: base, duplicateOfId: null });
+  });
+
+  it('passes over another payment and takes the next occurrence', () => {
+    expect(placeAmongRepeats(base, [at(1, 'fare-1', 'ACT-1:F-1')], judge)).toEqual({
+      fingerprint: occurrenceFingerprint(base, 2),
+      duplicateOfId: null,
+    });
+  });
+
+  it('passes over occurrences other new rows already took', () => {
+    const taken = new Set([occurrenceFingerprint(base, 2)]);
+    expect(placeAmongRepeats(base, [at(1, 'fare-1', 'ACT-1:F-1')], judge, taken).fingerprint).toBe(
+      occurrenceFingerprint(base, 3),
+    );
+  });
+
+  it('is a duplicate of a holder that is not another payment, such as an uploaded row', () => {
+    expect(placeAmongRepeats(base, [at(1, 'printed-1', '000123')], judge)).toEqual({
+      fingerprint: base,
+      duplicateOfId: 'printed-1',
+    });
+  });
+
+  it('is a duplicate of a holder with its own id, even past a free occurrence', () => {
+    const holders = [at(1, 'fare-1', 'ACT-1:F-1'), at(3, 'fare-2', 'ACT-1:F-2')];
+    expect(placeAmongRepeats(base, holders, judge)).toEqual({
+      fingerprint: occurrenceFingerprint(base, 3),
+      duplicateOfId: 'fare-2',
+    });
+  });
+
+  it('keeps no fingerprint once every occurrence is another payment', () => {
+    const holders = occurrencesOf(base).map((fingerprint, index) => ({
+      id: `fare-${index}`,
+      fingerprint,
+      documentNumber: `ACT-1:X-${index}`,
+    }));
+    expect(placeAmongRepeats(base, holders, judge)).toEqual({ fingerprint: null, duplicateOfId: null });
   });
 });

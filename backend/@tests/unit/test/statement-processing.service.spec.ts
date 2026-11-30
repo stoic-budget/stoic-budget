@@ -103,8 +103,9 @@ describe('StatementProcessingService', () => {
     generateFingerprint: vi.fn(
       (tx: Partial<Transaction>) => `fp-${tx.documentNumber ?? 'none'}`,
     ),
-    findByFingerprints: vi.fn(async () => [] as Transaction[]),
   };
+  /** The counted rows the import's transaction finds holding the drafts' fingerprints. */
+  const countedRows = vi.fn(async () => [] as Transaction[]);
 
   // Runs the callback against a manager whose save() feeds the same
   // savedTransactions array the repository mock uses.
@@ -117,6 +118,8 @@ describe('StatementProcessingService', () => {
     getRepository: vi.fn(() => walletRepository),
     transaction: vi.fn(async (run: (manager: unknown) => Promise<unknown>) =>
       run({
+        query: vi.fn(async () => []),
+        find: countedRows,
         save: vi.fn(async (_entity: unknown, rows: Partial<Transaction>[]) =>
           rows.map(row => {
             const saved = { id: `tx-${savedTransactions.length + 1}`, ...row } as Transaction;
@@ -355,7 +358,7 @@ describe('StatementProcessingService', () => {
   });
 
   it('flags transactions whose fingerprint already exists in the workspace', async () => {
-    transactionFingerprintService.findByFingerprints.mockResolvedValueOnce([
+    countedRows.mockResolvedValueOnce([
       { id: 'tx-existing', fingerprint: 'fp-DOC-1' } as Transaction,
     ]);
 
@@ -414,6 +417,8 @@ describe('StatementProcessingService', () => {
     expect(manualRowDuplicates.flagRepeats).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ documentNumber: 'DOC-1' })]),
       statement.workspaceId,
+      // Read on the import's own transaction, which holds the account's lock.
+      expect.objectContaining({ save: expect.any(Function) }),
     );
     expect(savedTransactions[0]).toMatchObject({ isDuplicate: true, duplicateOfId: 'tx-receipt' });
     // The statement's count includes these, next to any the fingerprint found.

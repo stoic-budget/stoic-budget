@@ -12,7 +12,6 @@ import { DataSource } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { appError } from '../../../common/errors/app-error';
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
-import { numberRepeats } from '../../../common/utils/fingerprint.util';
 import { toMinor } from '../../../common/utils/money.util';
 import { extractTextFromPdf } from '../../../common/utils/pdf-parser.util';
 import { Semaphore } from '../../../common/utils/semaphore.util';
@@ -35,6 +34,7 @@ import { CrossStatementDeduplicationService } from '../../transactions/services/
 import { ManualRowDuplicateService } from '../../transactions/services/manual-row-duplicate.service';
 import { TransactionFingerprintService } from '../../transactions/services/transaction-fingerprint.service';
 import { TransferPairingService } from '../../transactions/services/transfer-pairing.service';
+import { flagFingerprintDuplicates } from '../helpers/fingerprint-duplicates.helper';
 import { parsedRowFields } from '../helpers/parsed-row-fields.helper';
 import {
   accountFields,
@@ -1051,82 +1051,29 @@ export class StatementProcessingService {
       }
     }
 
-    const fingerprintRepeats = await this.flagFingerprintDuplicates(drafts, statement, log);
-    // A cash payment or an approved receipt has no fingerprint to match; its
-    // bank row is caught by amount and date instead, so it is not counted twice.
-    const repeatsOfManualRows =
-      statement.workspaceId && this.manualRowDuplicates
-        ? await this.manualRowDuplicates.flagRepeats(drafts, statement.workspaceId)
-        : 0;
-    if (repeatsOfManualRows) {
-      log('warn', `${repeatsOfManualRows} transactions repeat a row booked by hand`);
-    }
-    const duplicatesFlagged = fingerprintRepeats + repeatsOfManualRows;
-
     // Single atomic write. A half-imported statement marked COMPLETED is worse
     // than a failed one: totals and balance checks would silently be wrong.
-    const saved = await this.dataSource.transaction(manager =>
-      manager.save(Transaction, drafts, { chunk: 200 }),
-    );
+    // Flagged inside it, where imports of one account queue up (see the helper).
+    let duplicatesFlagged = 0;
+    const saved = await this.dataSource.transaction(async manager => {
+      const fingerprintRepeats = await flagFingerprintDuplicates(manager, drafts, statement, log);
+      // A cash payment or an approved receipt has no fingerprint to match; its
+      // bank row is caught by amount and date instead, so it is not counted twice.
+      const repeatsOfManualRows =
+        statement.workspaceId && this.manualRowDuplicates
+          ? await this.manualRowDuplicates.flagRepeats(drafts, statement.workspaceId, manager)
+          : 0;
+      if (repeatsOfManualRows) {
+        log('warn', `${repeatsOfManualRows} transactions repeat a row booked by hand`);
+      }
+      duplicatesFlagged = fingerprintRepeats + repeatsOfManualRows;
+      return manager.save(Transaction, drafts, { chunk: 200 });
+    });
     const transactions = await this.rowHints.applySplits(statement, saved, deduped, log);
 
     log('info', `Successfully created ${transactions.length}/${deduped.length} transactions`);
     const duplicatesSkipped = parsedTransactions.length - deduped.length;
     return { transactions, duplicatesSkipped, duplicatesFlagged };
-  }
-
-  /**
-   * Marks drafts whose fingerprint already exists — either in the workspace or
-   * earlier in this same batch — as duplicates. They are still persisted (nothing
-   * is silently dropped), but `isDuplicate = true` keeps them out of the unique
-   * index and out of totals downstream.
-   */
-  private async flagFingerprintDuplicates(
-    drafts: Transaction[],
-    statement: Statement,
-    log: (level: string, message: string) => void,
-  ): Promise<number> {
-    numberRepeats(drafts);
-    const fingerprints = drafts
-      .map(draft => draft.fingerprint)
-      .filter((value): value is string => !!value);
-
-    if (!(fingerprints.length && statement.workspaceId)) {
-      return 0;
-    }
-
-    const existing = await this.transactionFingerprintService.findByFingerprints(
-      statement.workspaceId,
-      fingerprints,
-    );
-
-    const existingByFingerprint = new Map<string, Transaction>();
-    existing.forEach(transaction => {
-      if (transaction.fingerprint && !existingByFingerprint.has(transaction.fingerprint)) {
-        existingByFingerprint.set(transaction.fingerprint, transaction);
-      }
-    });
-
-    let flagged = 0;
-
-    drafts.forEach(draft => {
-      if (!draft.fingerprint) {
-        return;
-      }
-
-      const previous = existingByFingerprint.get(draft.fingerprint);
-      if (previous) {
-        draft.isDuplicate = true;
-        draft.duplicateOfId = previous.id;
-        flagged++;
-      }
-    });
-
-    if (flagged) {
-      log('warn', `${flagged}/${drafts.length} transactions flagged as duplicates by fingerprint`);
-    }
-
-    return flagged;
   }
 
   private hydratePreviewTransactions(raw: unknown): ParsedTransaction[] {
