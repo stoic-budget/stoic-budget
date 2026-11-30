@@ -58,7 +58,7 @@ describe('SmsPasteDialog', () => {
 
     expect(await screen.findByText('ACME Store')).toBeTruthy();
     expect(api.create).toHaveBeenCalledWith(MESSAGE, expect.any(String));
-    expect(screen.getByText('2026-11-29 · Everyday card · Groceries')).toBeTruthy();
+    expect(screen.getByText(/Everyday card · Groceries$/).textContent).toMatch(/29/);
     expect(screen.getByText(/t\.message 2: t\.reasons\.otp/)).toBeTruthy();
   });
 

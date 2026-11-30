@@ -6,6 +6,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import Link from 'next/link';
 import { useState } from 'react';
+import { formatDate } from '@/app/components/transactions/helpers/transactionFormatters';
 import { FULL_SCREEN_ON_PHONE, ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -27,7 +28,9 @@ function CreatedRow({ row, locale }: { row: Created; locale: string }) {
   const category = row.categoryName
     ? localizeStatementCategoryName(row.categoryName, locale)
     : null;
-  const details = [row.date, row.walletName, category].filter(Boolean).join(' · ');
+  const details = [formatDate(row.date, locale), row.walletName, category]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <Box sx={{ py: 1.25, borderBottom: '1px solid var(--border)' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}>
