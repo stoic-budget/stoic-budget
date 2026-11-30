@@ -196,7 +196,7 @@ export class BankSyncPendingService {
       isOther: holder => isOtherProviderRow(accountId, key, holder.documentNumber),
     });
     const draft = { ...money, currency: stored.currency, isDuplicate: false } as Transaction;
-    if (!duplicateOfId) await this.manualRows.flagRepeats([draft], workspaceId);
+    if (!duplicateOfId) await this.manualRows.flagRepeats([draft], workspaceId, manager);
     const original = duplicateOfId
       ? { duplicateOfId }
       : draft.isDuplicate

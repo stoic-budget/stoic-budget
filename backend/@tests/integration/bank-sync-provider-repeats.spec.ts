@@ -27,10 +27,13 @@ import {
   User,
   Workspace,
 } from '../../src/entities';
+import { ConfigService } from '@nestjs/config';
+import { BankSyncDedupeService } from '../../src/modules/bank-sync/bank-sync-dedupe.service';
 import { BankSyncPendingService } from '../../src/modules/bank-sync/bank-sync-pending.service';
 import type { BankSyncTransaction } from '../../src/modules/bank-sync/bank-sync-provider.interface';
 import { flagFingerprintDuplicates } from '../../src/modules/parsing/helpers/fingerprint-duplicates.helper';
-import type { IntelligentDeduplicationService } from '../../src/modules/parsing/services/intelligent-deduplication.service';
+import { ImportConfigService } from '../../src/modules/import/config/import.config';
+import { IntelligentDeduplicationService } from '../../src/modules/parsing/services/intelligent-deduplication.service';
 import type { TaxAssignmentService } from '../../src/modules/tax/tax-assignment.service';
 import { ManualRowDuplicateService } from '../../src/modules/transactions/services/manual-row-duplicate.service';
 
@@ -311,4 +314,76 @@ describe('alike bank-sync payments with their own bank ids (real Postgres)', () 
     expect(imports.map(result => result.status)).toEqual(['fulfilled', 'fulfilled']);
     expect(await spent()).toBeCloseTo(5.8);
   });
+
+  describe('a pull of an account without a wallet', () => {
+    /** An account id with LIKE wildcards in it: they must match only themselves. */
+    const odd = 'ACT_1%';
+    let dedupe: BankSyncDedupeService;
+
+    beforeAll(() => {
+      const importConfig = new ImportConfigService(new ConfigService());
+      dedupe = new BankSyncDedupeService(
+        txRepo,
+        new IntelligentDeduplicationService(importConfig),
+        importConfig,
+      );
+    });
+
+    const pulled = (ids: string[], listed: string[]) =>
+      dedupe.withoutKnownRows(
+        workspaceId,
+        { id: odd, walletId: null } as never,
+        ids.map(booked),
+        fare.currency,
+        listed.map(booked),
+      );
+
+    it('drops a fare the bank renumbered, compared with the rows the account sent before', async () => {
+      // Stored as a pull stores it: the payee is the purpose too.
+      await stored({ fingerprint: base, documentNumber: `${odd}:F-1`, paymentPurpose: fare.payee });
+
+      expect(await pulled(['F-1R'], ['F-1R'])).toEqual([]);
+    });
+
+    it("keeps a fare when only another account's id matches the escaped pattern", async () => {
+      await stored({ fingerprint: base, documentNumber: 'ACTX1Q:G-1', paymentPurpose: fare.payee });
+
+      expect((await pulled(['F-2'], ['F-2'])).map(row => row.id)).toEqual(['F-2']);
+    });
+
+    it('keeps a fare beside an alike one the same pull listed and just booked', async () => {
+      // Booked from its pending row a moment ago: the provider lists it, so it is another payment.
+      await stored({ fingerprint: base, documentNumber: `${odd}:A`, paymentPurpose: fare.payee });
+
+      expect((await pulled(['B'], ['A', 'B'])).map(row => row.id)).toEqual(['B']);
+    });
+  });
+
+  it('finishes five imports of one account at once on a pool of three connections', async () => {
+    const small = new DataSource({
+      type: 'postgres',
+      url: scratchUrl(SCRATCH_DB),
+      entities: ENTITIES,
+      synchronize: false,
+      logging: false,
+      extra: { max: 3 },
+    });
+    await small.initialize();
+    try {
+      const manualRows = new ManualRowDuplicateService(small.getRepository(Transaction));
+      // As the import does: every read while the account's lock is held is on its own connection.
+      const imports = Array.from({ length: 5 }, (_, index) =>
+        small.transaction(async manager => {
+          const rows = [draft(`${ACCOUNT}:FARE-${index}`)];
+          await flagFingerprintDuplicates(manager, rows, statement, () => {});
+          await manualRows.flagRepeats(rows, workspaceId, manager);
+          await manager.save(Transaction, rows);
+        }),
+      );
+      await Promise.all(imports);
+      expect(await spent()).toBeCloseTo(14.5);
+    } finally {
+      await small.destroy();
+    }
+  }, 60_000);
 });

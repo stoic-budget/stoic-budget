@@ -70,6 +70,8 @@ describe('BankSyncPendingService posting a hold', () => {
     expect(flagRepeats).toHaveBeenCalledWith(
       [expect.objectContaining({ debit: 15, credit: null, currency: 'USD' })],
       workspaceId,
+      // Read on the posting's own transaction, which holds the account's lock.
+      expect.objectContaining({ update: expect.any(Function) }),
     );
     expect(written()).toMatchObject({
       isPending: false,

@@ -69,11 +69,13 @@ export class BankSyncDedupeService {
     account: BankSyncAccountSetting,
     rows: BankSyncTransaction[],
     currency: string,
+    /** Every row the provider listed in this pull, those settled as pending rows too. */
+    listed: BankSyncTransaction[] = rows,
   ): Promise<BankSyncTransaction[]> {
     if (rows.length === 0) return rows;
     const byId = await this.withoutKnownIds(workspaceId, account.id, rows);
     if (byId.length === 0) return byId;
-    const answered = new Set(rows.map(row => providerRowKey(account.id, row.id)));
+    const answered = new Set(listed.map(row => providerRowKey(account.id, row.id)));
     // Scoped to the account: its wallet, or without one the rows it sent before.
     // Matching across the whole workspace would drop honest look-alikes from
     // other accounts. Skipping it would let a renumbered row count twice, since

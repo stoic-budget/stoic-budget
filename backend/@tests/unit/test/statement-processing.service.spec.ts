@@ -417,6 +417,8 @@ describe('StatementProcessingService', () => {
     expect(manualRowDuplicates.flagRepeats).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ documentNumber: 'DOC-1' })]),
       statement.workspaceId,
+      // Read on the import's own transaction, which holds the account's lock.
+      expect.objectContaining({ save: expect.any(Function) }),
     );
     expect(savedTransactions[0]).toMatchObject({ isDuplicate: true, duplicateOfId: 'tx-receipt' });
     // The statement's count includes these, next to any the fingerprint found.

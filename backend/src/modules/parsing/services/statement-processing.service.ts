@@ -1061,7 +1061,7 @@ export class StatementProcessingService {
       // bank row is caught by amount and date instead, so it is not counted twice.
       const repeatsOfManualRows =
         statement.workspaceId && this.manualRowDuplicates
-          ? await this.manualRowDuplicates.flagRepeats(drafts, statement.workspaceId)
+          ? await this.manualRowDuplicates.flagRepeats(drafts, statement.workspaceId, manager)
           : 0;
       if (repeatsOfManualRows) {
         log('warn', `${repeatsOfManualRows} transactions repeat a row booked by hand`);

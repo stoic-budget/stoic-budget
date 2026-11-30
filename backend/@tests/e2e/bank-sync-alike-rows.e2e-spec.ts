@@ -31,9 +31,22 @@ const bridge = {
   claimUrl: 'https://bridge-f.example.org/simplefin/claim/demo',
   accessUrl: 'https://demo:secret-f@bridge-f.example.org/simplefin',
 };
-let feed = [fare('F-1')];
+interface FeedRow {
+  id: string;
+  posted: number;
+  transacted_at?: number;
+  amount: string;
+  description: string;
+  payee: string;
+  pending?: boolean;
+}
+/** SimpleFIN sends a hold with `posted: 0` and its day in `transacted_at`. */
+const hold = (id: string): FeedRow => ({ ...fare(id), posted: 0, transacted_at: yesterday, pending: true });
 
-/** A stand-in for SimpleFIN Bridge that serves whatever `feed` holds. Nothing leaves the process. */
+/** What each account's feed lists: ACT-F has no wallet, ACT-W has one. */
+const feeds: Record<string, FeedRow[]> = { 'ACT-F': [fare('F-1')], 'ACT-W': [] };
+
+/** A stand-in for SimpleFIN Bridge that serves whatever `feeds` hold. Nothing leaves the process. */
 async function standIn(url: string, init: RequestInit = {}): Promise<Response> {
   if (url === bridge.claimUrl && init.method === 'POST') {
     return new Response(bridge.accessUrl, { status: 200 });
@@ -43,17 +56,15 @@ async function standIn(url: string, init: RequestInit = {}): Promise<Response> {
     return new Response(
       JSON.stringify({
         errors: [],
-        accounts: [
-          {
-            org: { name: 'Demo Bank', domain: 'demo.example' },
-            id: 'ACT-F',
-            name: 'Travel card',
-            currency: 'USD',
-            balance: '100.00',
-            'balance-date': now,
-            transactions: balancesOnly ? [] : feed,
-          },
-        ],
+        accounts: Object.entries(feeds).map(([id, transactions]) => ({
+          org: { name: 'Demo Bank', domain: 'demo.example' },
+          id,
+          name: id === 'ACT-F' ? 'Travel card' : 'Checking',
+          currency: 'USD',
+          balance: '100.00',
+          'balance-date': now,
+          transactions: balancesOnly ? [] : transactions,
+        })),
       }),
       { status: 200, headers: { 'content-type': 'application/json' } },
     );
@@ -64,6 +75,7 @@ async function standIn(url: string, init: RequestInit = {}): Promise<Response> {
 /**
  * Alike rows of an account linked to no wallet: two fares the bank sent under
  * their own ids both count, and a fare the bank renumbers is not counted again.
+ * The same holds for an account with a wallet.
  */
 describe('Bank sync alike rows (e2e)', () => {
   let app: INestApplication;
@@ -101,18 +113,20 @@ describe('Bank sync alike rows (e2e)', () => {
     const res = await as(
       request(server()).post(`/integrations/bank-sync/connections/${connectionId}/sync`),
     ).expect(201);
-    const statementId = res.body.accounts[0].statementId as string | null;
-    if (statementId) await awaitParsed(statementId);
+    for (const account of res.body.accounts as Array<{ statementId: string | null }>) {
+      if (account.statementId) await awaitParsed(account.statementId);
+    }
     return res.body;
   };
-  /** What the workspace spends: counted rows only. */
-  const spent = async () =>
+  /** What the workspace spends from one account's rows (`<account>:<id>`): counted rows only. */
+  const spent = async (account = 'ACT-F') =>
     Number(
       (
         await dataSource.query(
           `SELECT COALESCE(SUM(debit), 0) AS total FROM transactions
-            WHERE workspace_id = $1 AND is_duplicate = false AND is_pending = false`,
-          [owner.workspaceId],
+            WHERE workspace_id = $1 AND is_duplicate = false AND is_pending = false
+              AND document_number LIKE $2`,
+          [owner.workspaceId, `${account}:%`],
         )
       )[0].total,
     );
@@ -145,6 +159,14 @@ describe('Bank sync alike rows (e2e)', () => {
     )
       .send({ enabled: true })
       .expect(200);
+    const wallet = await as(request(server()).post('/wallets'))
+      .send({ name: 'Checking', currency: 'USD' })
+      .expect(201);
+    await as(
+      request(server()).patch(`/integrations/bank-sync/connections/${connectionId}/accounts/ACT-W`),
+    )
+      .send({ enabled: true, walletId: wallet.body.id })
+      .expect(200);
   }, 180_000);
 
   afterAll(async () => {
@@ -156,13 +178,29 @@ describe('Bank sync alike rows (e2e)', () => {
     await pull();
     expect(await spent()).toBeCloseTo(2.9);
 
-    feed = [fare('F-1'), fare('F-2')];
+    feeds['ACT-F'] = [fare('F-1'), fare('F-2')];
     await pull();
     expect(await spent()).toBeCloseTo(5.8);
 
     // The bank renumbers the first fare: the same payment, not a third one.
-    feed = [fare('F-1R'), fare('F-2')];
+    feeds['ACT-F'] = [fare('F-1R'), fare('F-2')];
     await pull();
     expect(await spent()).toBeCloseTo(5.8);
+  }, 240_000);
+
+  it('counts a new fare beside an alike hold the same pull books, with and without a wallet', async () => {
+    feeds['ACT-F'] = [hold('H-1')];
+    feeds['ACT-W'] = [hold('W-1')];
+    await dataSource.query('DELETE FROM transactions WHERE workspace_id = $1', [owner.workspaceId]);
+    await pull();
+    expect(await spent('ACT-F')).toBe(0);
+    expect(await spent('ACT-W')).toBe(0);
+
+    // The hold books under its own id, and a second alike fare comes with it.
+    feeds['ACT-F'] = [fare('H-1'), fare('H-2')];
+    feeds['ACT-W'] = [fare('W-1'), fare('W-2')];
+    await pull();
+    expect(await spent('ACT-F')).toBeCloseTo(5.8);
+    expect(await spent('ACT-W')).toBeCloseTo(5.8);
   }, 240_000);
 });
