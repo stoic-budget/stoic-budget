@@ -11,6 +11,7 @@ import {
   periodsFromPaydays,
   planPeriods,
 } from '@/modules/forecast/paycheck-planner';
+import { PaycheckPlannerService } from '@/modules/forecast/paycheck-planner.service';
 import { projectPaydays, scheduleOf } from '@/modules/forecast/paycheck-schedule';
 import { assembleStreams, chooseStreams } from '@/modules/forecast/paycheck-streams';
 
@@ -373,5 +374,41 @@ describe('toPlanCommitments', () => {
     // Half-yearly, the December charge paid early in November: nothing left to pay.
     const halfYear = { paymentDates: ['2026-11-10', '2026-06-15'], frequency: 'semiannual' };
     expect(toPlanCommitments([charge('2026-12-15')], new Map([['sub-1', halfYear]]), '2026-11-22')).toEqual([]);
+  });
+});
+
+describe('paycheck planner starting cash', () => {
+  const accounts = [
+    { id: 'w-checking', name: 'Checking', currency: 'USD', balance: '3000.00' },
+    { id: 'w-card', name: 'ACME Card', currency: 'USD', balance: '-1200.00' },
+  ];
+  /** A query builder answering no rows, whatever is chained on it. */
+  const noRows = (): unknown =>
+    new Proxy({}, { get: (_t, key) => (key === 'getRawMany' ? async () => [] : () => noRows()) });
+
+  const plan = async (walletIds?: string[]) => {
+    const getCommitments = vi.fn(async () => ({ openingBalance: 1800, items: [], unscheduledCommitted: 0 }));
+    const service = new PaycheckPlannerService(
+      {
+        query: vi.fn(async (sql: string) => (sql.includes('initial_balance') ? accounts : [])),
+        createQueryBuilder: () => noRows(),
+      } as never,
+      { getWorkspaceCurrency: async () => 'USD', getCommitments } as never,
+      { receivableEvents: async () => [], goalEvents: async () => [] } as never,
+      { getRateQuote: async () => null } as never,
+    );
+    await service.plan('ws-1', walletIds ? ({ walletIds } as never) : ({} as never), null);
+    return getCommitments.mock.calls[0] as unknown[];
+  };
+
+  // A card bill costs only its interest when the card's debt is in the starting cash (#1119).
+  it('asks for commitments against the accounts picked, the card among them or not', async () => {
+    expect((await plan(['w-checking']))[2]).toEqual(new Set(['w-checking']));
+    expect((await plan(['w-checking', 'w-card']))[2]).toEqual(new Set(['w-checking', 'w-card']));
+  });
+
+  it('asks against the opening balance when no account is picked, or none of the picked is known', async () => {
+    expect((await plan())[2]).toBeNull();
+    expect((await plan(['w-unknown']))[2]).toBeNull();
   });
 });

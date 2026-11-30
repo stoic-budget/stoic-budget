@@ -4,7 +4,7 @@ import type { Repository } from 'typeorm';
 import { addDays, parseDay, toDay } from '../../common/recurrence/date-only';
 import { readablePrivateSql } from '../../common/utils/transaction-privacy.util';
 import { Payable, PayableDirection, PayableStatus } from '../../entities/payable.entity';
-import { newestRecurringPayables, projectedOccurrences } from '../dashboard/commitment-projections';
+import { projectedOccurrences, seriesToProject } from '../dashboard/commitment-projections';
 import {
   FEED_AHEAD_DAYS,
   FEED_MAX_ROWS,
@@ -105,17 +105,17 @@ export class CalendarFeedPayablesService {
    * not looked at, as on the Payables page.
    */
   private async projected(context: FeedContext): Promise<IcsEvent[]> {
-    const series = await newestRecurringPayables(this.payableRepository, context.workspaceId, null);
+    const series = await seriesToProject(this.payableRepository, context.workspaceId, null);
     const hidden = await this.privateToOthers(
       context,
-      series.map(newest => newest.id),
+      series.map(({ newest }) => newest.id),
     );
     const today = parseLocalDay(context.today);
     const horizon = parseLocalDay(addDays(context.today, FEED_PROJECTION_DAYS));
     return series
-      .filter(newest => !hidden.has(newest.id))
-      .flatMap(newest =>
-        projectedOccurrences(newest, today, horizon).map(next => ({
+      .filter(({ newest }) => !hidden.has(newest.id))
+      .flatMap(({ newest, schedule }) =>
+        projectedOccurrences(newest, today, horizon, schedule).map(next => ({
           uid: feedUid(context, 'payable', newest.seriesId ?? newest.id, next.occurrenceDate),
           date: next.date,
           summary: this.summary(context, newest, next.amount, false),
