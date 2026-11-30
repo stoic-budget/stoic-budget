@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { localDay, looksLikeBankSms, OPEN_SMS_PASTE_EVENT, openSmsPaste } from './sms-paste';
 
 // Invented messages in the shape banks send them.
@@ -23,8 +23,15 @@ describe('looksLikeBankSms', () => {
 });
 
 describe('localDay', () => {
+  const zone = process.env.TZ;
+  afterEach(() => {
+    process.env.TZ = zone;
+  });
+
   it("is the sender's own calendar day, not the UTC one", () => {
-    expect(localDay(new Date(2026, 10, 30, 0, 30))).toBe('2026-11-30');
+    // Half past midnight in Jerusalem is still the evening before in UTC.
+    process.env.TZ = 'Asia/Jerusalem';
+    expect(localDay(new Date('2026-11-29T22:30:00Z'))).toBe('2026-11-30');
   });
 });
 

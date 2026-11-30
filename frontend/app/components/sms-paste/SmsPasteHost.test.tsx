@@ -41,6 +41,13 @@ describe('SmsPasteHost', () => {
     expect(screen.getByText(`dialog: ${MESSAGE}`)).toBeTruthy();
   });
 
+  it('keeps an open dialog when asked to open again', () => {
+    render(<SmsPasteHost />);
+    act(() => openSmsPaste(MESSAGE));
+    act(() => openSmsPaste('Another message'));
+    expect(screen.getByText(`dialog: ${MESSAGE}`)).toBeTruthy();
+  });
+
   it('offers a bank message pasted on a transactions page', () => {
     render(<SmsPasteHost />);
     paste(MESSAGE);

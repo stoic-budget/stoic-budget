@@ -268,10 +268,19 @@ describe('Transactions from bank text messages (e2e)', () => {
   });
 
   it("books a message that prints no date on the sender's own day", async () => {
+    const today = new Date();
+    const yesterday = new Date(today.getTime() - 86_400_000).toISOString().slice(0, 10);
     const res = await paste('USD 7.00 debited from A/c XX0011 at Example Stall', {
-      receivedOn: '2026-11-15',
+      receivedOn: yesterday,
     }).expect(201);
-    expect(res.body.created[0].date).toBe('2026-11-15');
+    expect(res.body.created[0].date).toBe(yesterday);
+    // An impossible date is refused; a day far from today is a wrong clock and gives way.
+    await paste('USD 7.01 debited from A/c XX0011 at Example Stall', { receivedOn: '2026-13-01' }).expect(400);
+    await paste('USD 7.02 debited from A/c XX0011 at Example Stall', { receivedOn: '2026-02-31' }).expect(400);
+    const far = await paste('USD 7.03 debited from A/c XX0011 at Example Stall', {
+      receivedOn: '1999-01-01',
+    }).expect(201);
+    expect(far.body.created[0].date).toBe(today.toISOString().slice(0, 10));
   });
 
   it('skips a payment that failed', async () => {

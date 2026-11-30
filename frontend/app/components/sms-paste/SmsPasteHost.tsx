@@ -47,7 +47,8 @@ export function SmsPasteHost(): React.JSX.Element | null {
   useEffect(() => {
     const open = (event: Event) => {
       const text = (event as CustomEvent<OpenSmsPasteDetail>).detail?.text ?? '';
-      setOpened({ text, key: Date.now() });
+      // An open dialog stays: a second opening would drop the answer and its Undo.
+      setOpened(current => current ?? { text, key: Date.now() });
     };
     window.addEventListener(OPEN_SMS_PASTE_EVENT, open);
     return () => window.removeEventListener(OPEN_SMS_PASTE_EVENT, open);
@@ -93,7 +94,8 @@ export function SmsPasteHost(): React.JSX.Element | null {
             </MuiButton>
           </span>
         ),
-        { id: 'sms-paste-offer', duration: 8000 },
+        // Long enough to reach by keyboard; hovering keeps it.
+        { id: 'sms-paste-offer', duration: 20_000 },
       );
     };
     document.addEventListener('paste', onPaste);
