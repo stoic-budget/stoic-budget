@@ -26,6 +26,7 @@ import { CrossStatementDeduplicationService } from '../transactions/services/cro
 import { TransactionsService } from '../transactions/transactions.service';
 import { afterApproval } from './after-approval';
 import { DuplicateDecision, ReviewInboxKind } from './dto/review-inbox.dto';
+import { resolveDuplicate } from './resolve-duplicate';
 import {
   pendingReceiptsQuery,
   QUEUE_DATE_COLUMN,
@@ -365,25 +366,18 @@ export class ReviewInboxService {
     return { approved, uncategorized: rows.length - ready.length };
   }
 
-  async resolveDuplicate(
+  resolveDuplicate(
     workspaceId: string,
     id: string,
     decision: DuplicateDecision,
   ): Promise<{ id: string; isDuplicate: boolean }> {
-    const row = await this.transactionRepository.findOne({
-      // Rows flagged before in-file repeats were told apart have no original; Keep must still work.
-      where: { id, workspaceId, isDuplicate: true },
-    });
-    if (!row) {
-      throw new NotFoundException(appError('REVIEW_DUPLICATE_NOT_FOUND'));
-    }
-    if (decision === DuplicateDecision.KEEP) {
-      await this.deduplicationService.unmarkDuplicate(id, workspaceId);
-      return { id, isDuplicate: false };
-    }
-    // A confirmed duplicate stays flagged and excluded; "reviewed" just stops the asking.
-    await this.transactionRepository.update({ id, workspaceId }, { isVerified: true });
-    return { id, isDuplicate: true };
+    return resolveDuplicate(
+      this.transactionRepository,
+      (rowId, ws) => this.deduplicationService.unmarkDuplicate(rowId, ws),
+      workspaceId,
+      id,
+      decision,
+    );
   }
 }
 
