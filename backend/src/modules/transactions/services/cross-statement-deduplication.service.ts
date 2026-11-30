@@ -7,7 +7,7 @@ import { redactPrivateRows } from '../../../common/utils/transaction-privacy.uti
 import { Transaction } from '../../../entities/transaction.entity';
 import { compareReferences, type ReferenceSide } from '../helpers/reference-match';
 import {
-  isDifferentAccount,
+  isComparable,
   loadStatementSources,
   type StatementSource,
 } from '../helpers/statement-sources';
@@ -49,12 +49,15 @@ export class CrossStatementDeduplicationService {
    * @param viewerMemberId When given, rows are compared as this member may see
    *   them: another member's private row matches on date and amount only, so a
    *   group (or its `matchedFields`) cannot tell what that row was.
+   * @param otherStatementsOnly Pair a row only with rows of other statements
+   *   (or entered by hand), each original with one row at most.
    */
   async findDuplicates(
     workspaceId: string,
     statementId?: string,
     threshold = 0.85,
     viewerMemberId?: string | null,
+    otherStatementsOnly = false,
   ): Promise<DuplicateGroup[]> {
     this.logger.log(
       `Finding duplicates in workspace ${workspaceId}${statementId ? ` for statement ${statementId}` : ''}`,
@@ -114,14 +117,15 @@ export class CrossStatementDeduplicationService {
             t.id !== transaction.id &&
             !processedIds.has(t.id) &&
             !(t.isDuplicate || t.isPending) &&
-            !this.isSameSplitGroup(transaction, t) &&
-            !isDifferentAccount(transaction, t, sources),
+            isComparable(transaction, t, sources, otherStatementsOnly),
         )
         .map(candidate => ({
           candidate,
           ...this.calculateSimilarity(transaction, candidate, sources),
         }))
-        .filter(result => result.similarity >= threshold);
+        .filter(result => result.similarity >= threshold)
+        .sort((a, b) => (otherStatementsOnly ? b.similarity - a.similarity : 0))
+        .slice(0, otherStatementsOnly ? 1 : undefined);
 
       if (candidates.length > 0) {
         const master = transaction; // First occurrence is master
@@ -251,15 +255,6 @@ export class CrossStatementDeduplicationService {
         createdAt: 'ASC',
       },
     });
-  }
-
-  /**
-   * Parts of the same split share date, counterparty and purpose by construction,
-   * and an even split makes them identical — an exact 1.0 match. They are never
-   * duplicates of each other, but they stay comparable against unrelated rows.
-   */
-  private isSameSplitGroup(t1: Transaction, t2: Transaction): boolean {
-    return Boolean(t1.splitGroupId) && t1.splitGroupId === t2.splitGroupId;
   }
 
   /**

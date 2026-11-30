@@ -190,8 +190,8 @@ describe('CrossStatementDeduplicationService', () => {
 
       it('one reference makes a duplicate even when the bank words the row differently', async () => {
         const rows = [
-          withReference(createMockTransaction('tx1', date, 4500, payee, 'Card purchase', 'stmt1'), 'TX-0001'),
-          withReference(createMockTransaction('tx2', new Date('2024-01-17'), 4500, 'ACME', 'POS 4471', 'stmt2'), 'TX-0001'),
+          withReference(createMockTransaction('tx1', date, 4500, payee, 'Card purchase', 'stmt1'), `${syncAccount}:TX-0001`),
+          withReference(createMockTransaction('tx2', new Date('2024-01-17'), 4500, 'ACME', 'POS 4471', 'stmt2'), `${syncAccount}:TX-0001`),
         ];
         mockRepository.find.mockResolvedValueOnce(rows.slice(0, 1));
         mockRepository.find.mockResolvedValueOnce(rows);
@@ -226,6 +226,68 @@ describe('CrossStatementDeduplicationService', () => {
 
         expect(groups).toHaveLength(1);
         expect(groups[0].duplicates[0].matchedFields).not.toContain('documentNumber');
+      });
+    });
+
+    describe('with the statements the rows came from', () => {
+      type StatementRow = { id: string; accountNumber: string; fileType: string; deletedAt: Date | null };
+      const withStatements = (statements: StatementRow[]) => {
+        (mockRepository.manager as any).getRepository = () => ({ find: async () => statements });
+      };
+      const statement = (id: string, fileType = 'pdf', deletedAt: Date | null = null): StatementRow => ({
+        id,
+        accountNumber: 'CZ01',
+        fileType,
+        deletedAt,
+      });
+      afterEach(() => {
+        delete (mockRepository.manager as any).getRepository;
+      });
+
+      it("a PDF's repeated variable symbol does not make next month's rent a duplicate", async () => {
+        withStatements([statement('jan'), statement('feb')]);
+        const landlord = 'ACME Property s.r.o.';
+        const rows = [
+          { ...createMockTransaction('jan-rent', new Date('2026-01-28'), 15000, landlord, 'Rent', 'jan'), documentNumber: '2026001' },
+          { ...createMockTransaction('feb-rent', new Date('2026-02-27'), 15000, landlord, 'Rent', 'feb'), documentNumber: '2026001' },
+        ];
+        mockRepository.find.mockResolvedValueOnce(rows.slice(1));
+        mockRepository.find.mockResolvedValueOnce(rows);
+
+        expect(await service.findDuplicates('workspace-123', 'feb')).toEqual([]);
+      });
+
+      it('never takes a row of a statement in the trash for an original', async () => {
+        withStatements([statement('trashed', 'pdf', new Date('2026-03-20')), statement('right')]);
+        const rows = [
+          createMockTransaction('old', new Date('2026-03-10'), 4500, 'ACME Store - Wireless Buds', 'Card', 'trashed'),
+          createMockTransaction('new', new Date('2026-03-10'), 4500, 'ACME Store - Wireless Buds', 'Card', 'right'),
+        ];
+        mockRepository.find.mockResolvedValueOnce(rows.slice(1));
+        mockRepository.find.mockResolvedValueOnce(rows);
+
+        expect(await service.findDuplicates('workspace-123', 'right')).toEqual([]);
+      });
+
+      it('pairs two identical payments of a new export each with its own original', async () => {
+        withStatements([statement('old', 'csv'), statement('new', 'csv')]);
+        const coffee = (id: string, statementId: string, payee: string) =>
+          createMockTransaction(id, new Date('2026-03-10'), 350, payee, 'Coffee', statementId);
+        const rows = [
+          coffee('old-1', 'old', 'ACME Coffee Store 12'),
+          coffee('old-2', 'old', 'ACME Coffee Store 12'),
+          coffee('new-1', 'new', 'ACME COFFEE STORE'),
+          coffee('new-2', 'new', 'ACME COFFEE STORE'),
+        ];
+        mockRepository.find.mockResolvedValueOnce(rows.slice(2));
+        mockRepository.find.mockResolvedValueOnce(rows);
+
+        const groups = await service.findDuplicates('workspace-123', 'new', 0.85, undefined, true);
+
+        expect(groups.map(group => [group.master.id, group.duplicates.map(d => d.transaction.id)])).toEqual([
+          ['new-1', ['old-1']],
+          ['new-2', ['old-2']],
+        ]);
       });
     });
 

@@ -22,11 +22,11 @@ type Line = { date: string; amount: string; name: string; fitid?: string };
 const BUDS = { amount: '-45.00', name: 'ACME Store - Wireless Buds' };
 const TAXI = { amount: '-12.40', fitid: 'TX-0002' };
 
-const ofx = (end: string, lines: Line[]) => `OFXHEADER:100
+const ofx = (end: string, lines: Line[], account = 'OVERLAP1') => `OFXHEADER:100
 DATA:OFXSGML
 <OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS>
 <CURDEF>EUR
-<BANKACCTFROM><ACCTID>OVERLAP1</BANKACCTFROM>
+<BANKACCTFROM><ACCTID>${account}</BANKACCTFROM>
 <BANKTRANLIST><DTSTART>20260301<DTEND>${end}
 ${lines
   .map(
@@ -79,6 +79,9 @@ describe('Overlapping statements worded differently (e2e)', () => {
 
   let uploads = 0;
   async function upload(file: string): Promise<Row[]> {
+    return rowsOf(await send(file));
+  }
+  async function send(file: string): Promise<string> {
     const uploaded = await as(request(server()).post('/statements'))
       .attach('file', Buffer.from(file, 'utf-8'), {
         filename: `overlap-${++uploads}.ofx`,
@@ -100,6 +103,9 @@ describe('Overlapping statements worded differently (e2e)', () => {
       }
       await new Promise(resolve => setTimeout(resolve, 250));
     }
+    return id;
+  }
+  function rowsOf(id: string): Promise<Row[]> {
     return dataSource.query(
       `SELECT id, counterparty_name, is_duplicate, duplicate_of_id, duplicate_confidence
        FROM transactions WHERE statement_id = $1 ORDER BY transaction_date, id`,
@@ -169,5 +175,17 @@ describe('Overlapping statements worded differently (e2e)', () => {
       [buds.id],
     );
     expect(kept).toMatchObject({ is_duplicate: false, duplicate_of_id: null });
+  });
+
+  it('two overlapping exports read at once leave exactly one copy of each payment counted', async () => {
+    const line = (name: string, date: string) => [{ date, amount: '-61.00', name }];
+    const [a, b] = await Promise.all([
+      send(ofx('20260415', line('Contoso Garden - Seeds', '20260410'), 'OVERLAP2')),
+      send(ofx('20260416', line('CONTOSO GARDEN SEEDS', '20260411'), 'OVERLAP2')),
+    ]);
+    const rows = [...(await rowsOf(a)), ...(await rowsOf(b))];
+
+    expect(rows).toHaveLength(2);
+    expect(rows.filter(row => !row.is_duplicate)).toHaveLength(1);
   });
 });
