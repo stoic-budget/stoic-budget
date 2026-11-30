@@ -13,9 +13,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import type { CaptureLocation } from '../../common/utils/capture-location.util';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
-import { payeeKeyOf } from '../../common/utils/payee-key.util';
 import { taxLockedConflict } from '../../common/utils/tax-lock.util';
 import { assertWorkspaceOwned } from '../../common/utils/workspace-refs.util';
 import type { ReceiptsQuery } from '../../contracts';
@@ -29,7 +27,6 @@ import {
   Statement,
   TaxRate,
   Transaction,
-  TransactionType,
   VatStatus,
   Workspace,
 } from '../../entities';
@@ -53,6 +50,7 @@ import {
 } from './helpers/attach-receipt-categories';
 import { attachTarget } from './helpers/attach-target';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
+import { receiptTransactionFields, withReceiptEdits } from './helpers/receipt-transaction-fields';
 import {
   categoryChangesOnly,
   categoryIfEdited,
@@ -262,10 +260,7 @@ export class ReceiptsService {
     if (parsedEdits) {
       // Where a category came from is the server's to say, never the client's.
       const { categorySource: _source, categoryReason: _reason, ...edits } = parsedEdits;
-      receipt.parsedData = {
-        ...(receipt.parsedData ?? {}),
-        ...edits,
-      };
+      receipt.parsedData = withReceiptEdits(receipt.parsedData, edits);
       // A category a person picked on the receipt is theirs, and teaches the payee.
       if (userId && parsedEdits.categoryId !== undefined) {
         receipt.parsedData.categorySource = parsedEdits.categoryId
@@ -1053,47 +1048,6 @@ const SYNCED_RECEIPT_FIELDS = new Set([
   'transactionType',
   'categoryId',
 ]);
-
-/**
- * The row a receipt books, from its fields as they stand. Without a date the
- * transaction date is today's; callers that may lack one leave it out
- * (`scanTransactionUpdate`).
- */
-function receiptTransactionFields(
-  receipt: Receipt,
-  workspaceId: string,
-  workspaceCurrency: string,
-  categoryId?: string,
-): Partial<Transaction> {
-  const transactionType =
-    receipt.parsedData?.transactionType === 'income'
-      ? TransactionType.INCOME
-      : TransactionType.EXPENSE;
-
-  const counterpartyName = receipt.parsedData?.vendor || receipt.subject || 'Unknown';
-  const paymentPurpose = receipt.parsedData?.vendor || receipt.subject || '';
-  return {
-    statementId: null,
-    workspaceId,
-    transactionDate: receipt.parsedData?.date ? new Date(receipt.parsedData.date) : new Date(),
-    counterpartyName,
-    paymentPurpose,
-    // Set here because a scan's row is confirmed with update(), which skips
-    // the entity hook: the vendor may have been corrected since the upload.
-    payeeKey: payeeKeyOf({ counterpartyName, paymentPurpose }),
-    amount: receipt.parsedData?.amount ?? null,
-    currency: currencyCodeOrDefault(receipt.parsedData?.currency, workspaceCurrency),
-    // A category passed in is the one the person picked while approving.
-    ...(categoryId
-      ? { categoryId, categorySource: TransactionCategorySource.MANUAL, categoryReason: null }
-      : {
-          categoryId: receipt.parsedData?.categoryId || null,
-          categorySource: receipt.parsedData?.categorySource ?? null,
-          categoryReason: receipt.parsedData?.categoryReason ?? null,
-        }),
-    transactionType,
-  };
-}
 
 /** Plain fields of a receipt for the audit diff: no file paths, metadata or relations. */
 export function receiptAuditSnapshot(receipt: Receipt): Record<string, unknown> {

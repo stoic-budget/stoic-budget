@@ -3,7 +3,7 @@ import { type Receipt, ReceiptStatus } from '../../../entities/receipt.entity';
 import type { Transaction } from '../../../entities/transaction.entity';
 import {
   type MatchCandidate,
-  matchReceiptToTransactions,
+  matchReceiptOrAmountDue,
   RECEIPT_MULTI_DATE_WINDOW_DAYS,
 } from '../../receipts/services/receipt-transaction-match';
 
@@ -69,7 +69,7 @@ export async function receiptEvidence(
     if (receipt.transactionId) {
       rowId = rowIds.has(receipt.transactionId) ? receipt.transactionId : undefined;
     } else if (Number(data.amount) > 0 && data.date) {
-      const match = matchReceiptToTransactions(
+      const match = matchReceiptOrAmountDue(
         {
           amount: Number(data.amount),
           currency: data.currency ?? null,
@@ -78,6 +78,7 @@ export async function receiptEvidence(
           transactionType: data.transactionType,
         },
         candidates,
+        data.einvoice?.amountDue,
       );
       rowId = match?.kind === 'single' ? match.transactionIds[0] : undefined;
     }
