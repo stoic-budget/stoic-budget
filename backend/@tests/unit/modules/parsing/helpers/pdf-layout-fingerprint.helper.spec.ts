@@ -145,6 +145,8 @@ describe('pdf-layout-fingerprint.helper', () => {
     expect(mentionedBank('Laurentian Bank of Canada')).toBe(BankName.LAURENTIAN);
     expect(mentionedBank('LLOYDS BASIC ACCT 18 May 2023 to 18 Aug 2023')).toBe(BankName.LLOYDS);
     expect(mentionedBank('Manufacturers and Traders Trust Company, member FDIC')).toBe(BankName.M_AND_T);
+    expect(mentionedBank('mBank S.A., organizační složka')).toBe(BankName.MBANK);
+    expect(mentionedBank('Platba na účet 670100-2200000001/6210 BIC BREXCZPP')).toBeUndefined();
     expect(mentionedBank('Customer Service Information Marcus.com')).toBe(BankName.MARCUS);
     expect(mentionedBank('MERRICK ACCOUNT SUMMARY Account Number')).toBe(BankName.MERRICK);
     expect(mentionedBank('Metro Bank PLC is registered in England and Wales')).toBe(BankName.METRO_BANK);
@@ -163,6 +165,7 @@ describe('pdf-layout-fingerprint.helper', () => {
     expect(mentionedBank('MEMBER FDIC NYSE Symbol "PB"')).toBe(BankName.PROSPERITY);
     expect(mentionedBank('Qatar National Bank (Q.P.S.C.)')).toBe(BankName.QNB);
     expect(mentionedBank('Cod BIC Raiffeisen Bank: RZBRROBU')).toBe(BankName.RAIFFEISEN);
+    expect(mentionedBank('Raiffeisenbank a.s., Hvězdova 1716/2b, BIC: RZBCCZPP')).toBe(BankName.RAIFFEISENBANK_CZ);
     expect(mentionedBank('Your RBC personal banking account statement')).toBe(BankName.RBC);
     expect(mentionedBank('please call 1-800-REGIONS (734-4667)')).toBe(BankName.REGIONS);
     expect(mentionedBank('Revolut Ltd (No. 08804411) is authorised by the FCA')).toBe(BankName.REVOLUT);
@@ -188,6 +191,7 @@ describe('pdf-layout-fingerprint.helper', () => {
     expect(mentionedBank('IFSC Code UCBA0002025')).toBe(BankName.UCO);
     expect(mentionedBank('Manage your statements online at www.ulsterbank.co.uk')).toBe(BankName.ULSTER);
     expect(mentionedBank('Codice BIC SWIFT: UNCRITM1AG0')).toBe(BankName.UNICREDIT);
+    expect(mentionedBank('UniCredit Bank Czech Republic and Slovakia, a.s., BIC BACXCZPP')).toBe(BankName.UNICREDIT_CZ);
     expect(mentionedBank('IFSC : UBIN0567221')).toBe(BankName.UNION_BANK_OF_INDIA);
     expect(mentionedBank('USAA Federal Savings Bank 10750 McDermott Freeway')).toBe(BankName.USAA);
     expect(mentionedBank('U.S. Bank National Association Member FDIC')).toBe(BankName.US_BANK);
