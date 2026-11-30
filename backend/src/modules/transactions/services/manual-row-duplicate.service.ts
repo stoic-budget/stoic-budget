@@ -95,7 +95,7 @@ export class ManualRowDuplicateService {
         'NOT EXISTS (SELECT 1 FROM transactions paired WHERE paired.duplicate_of_id = t.id AND paired.is_duplicate = true)',
       )
       .getMany();
-    const prepaid = await this.fullyPrepaidRows(booked, workspaceId);
+    const prepaid = await this.fullyPrepaidRows(booked, workspaceId, manager);
 
     const taken = new Set<string>();
     let flagged = 0;
@@ -230,11 +230,15 @@ export class ManualRowDuplicateService {
   }
 
   /** The booked rows an approved, fully prepaid e-invoice (amount due 0) stands for. */
-  private async fullyPrepaidRows(booked: Transaction[], workspaceId: string): Promise<Set<string>> {
+  private async fullyPrepaidRows(
+    booked: Transaction[],
+    workspaceId: string,
+    manager?: EntityManager,
+  ): Promise<Set<string>> {
     if (booked.length === 0) {
       return new Set();
     }
-    const rows = await this.transactionRepository.manager
+    const rows = await (manager ?? this.transactionRepository.manager)
       .getRepository(Receipt)
       .createQueryBuilder('r')
       .select('r.transactionId', 'transactionId')
