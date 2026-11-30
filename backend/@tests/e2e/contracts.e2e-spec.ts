@@ -174,6 +174,7 @@ import {
   SubscriptionChargeCalendar,
   SubscriptionChargeCandidates,
   SubscriptionChargeRow,
+  SmsTransactions,
   SubscriptionDetail,
   SubscriptionDuplicateGroups,
   SubscriptionList,
@@ -2646,6 +2647,17 @@ describe('API contracts (e2e)', () => {
         .set('x-workspace-id', owner.workspaceId);
       return body ? req.send(body) : req;
     };
+
+    it('a bank text message booked and one skipped', async () => {
+      const text = [
+        'Rs.450.00 debited from A/c XX0001 on 29-11-26 at ACME Store',
+        'OTP for txn of Rs 1.00 at ACME Store is 482913',
+      ].join('\n\n');
+      const res = await call('post', '/statements/sms', { text }).expect(201);
+      matches(SmsTransactions, res.body);
+      expect(res.body.created).toHaveLength(1);
+      expect(res.body.skipped).toEqual([{ index: 1, reason: 'otp' }]);
+    });
 
     it('settings, storage and tags', async () => {
       const transactionId = (await get('/transactions')).body.data[0].id;

@@ -94,12 +94,26 @@ export class PaycheckPlannerService {
     const convert = async (amount: number, code: string | null | undefined) =>
       amount * ((await rateOf(code)).rate ?? 1);
 
+    const asked = query.walletIds ? new Set(query.walletIds) : null;
+    const reading = readSpendingAccounts(
+      this.transactionRepository,
+      this.exchangeRatesService,
+      workspaceId,
+    );
     const [commitments, receivables, goals, incomeRows, accounts, context] = await Promise.all([
-      this.dashboardService.getCommitments(workspaceId, PROJECTION_DAYS),
+      // Bills of a card the starting cash holds cost only their interest (#1119).
+      reading.then(found => {
+        const ids = found.filter(account => asked?.has(account.id)).map(account => account.id);
+        return this.dashboardService.getCommitments(
+          workspaceId,
+          PROJECTION_DAYS,
+          ids.length > 0 ? new Set(ids) : null,
+        );
+      }),
       this.forecastService.receivableEvents(workspaceId, currency, today, horizonEnd),
       this.forecastService.goalEvents(workspaceId, currency, today, horizonEnd),
       readIncomeRows(this.transactionRepository, workspaceId, viewerMemberId, since),
-      readSpendingAccounts(this.transactionRepository, this.exchangeRatesService, workspaceId),
+      reading,
       this.payPeriods ? this.payPeriods.contextFor(workspaceId, now) : null,
     ]);
 
@@ -134,7 +148,6 @@ export class PaycheckPlannerService {
     );
     const periods = fromPaydays.length > 0 ? fromPaydays : monthPeriods(context, today);
 
-    const asked = query.walletIds ? new Set(query.walletIds) : null;
     const picked = asked ? accounts.filter(account => asked.has(account.id)) : [];
     let cash = commitments.openingBalance;
     if (picked.length > 0) {

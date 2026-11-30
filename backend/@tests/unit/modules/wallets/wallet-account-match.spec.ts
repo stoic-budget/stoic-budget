@@ -1,5 +1,6 @@
 import {
   normalizeAccountNumber,
+  pickWalletByCardTail,
   pickWalletBySource,
   pickWalletForAccount,
   realAccountNumber,
@@ -86,6 +87,28 @@ describe('wallet account matching', () => {
       expect(
         pickWalletBySource([wallet('w1', null, 'EUR', false)], [linked('w1')], source, 'EUR'),
       ).toBeNull();
+    });
+  });
+
+  describe('pickWalletByCardTail', () => {
+    const card = wallet('card', statementNumber);
+    const other = wallet('other', 'DE00 1234 5678 0000 0002');
+
+    it('finds the one wallet whose number ends in the card tail', () => {
+      expect(pickWalletByCardTail([card, other], '0001', 'EUR')?.id).toBe('card');
+      expect(pickWalletByCardTail([card, other], '0001', null)?.id).toBe('card');
+    });
+
+    it('leaves the choice open when the tail fits none, several, or another currency', () => {
+      expect(pickWalletByCardTail([card, other], '9999', 'EUR')).toBeNull();
+      expect(pickWalletByCardTail([card, wallet('twin', '0001')], '0001', 'EUR')).toBeNull();
+      expect(pickWalletByCardTail([card], '0001', 'USD')).toBeNull();
+      expect(pickWalletByCardTail([wallet('old', statementNumber, 'EUR', false)], '0001', 'EUR')).toBeNull();
+    });
+
+    it('needs at least three digits to go on', () => {
+      expect(pickWalletByCardTail([card], '01', 'EUR')).toBeNull();
+      expect(pickWalletByCardTail([card], null, 'EUR')).toBeNull();
     });
   });
 });

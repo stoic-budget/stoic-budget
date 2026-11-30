@@ -9,13 +9,11 @@ import type {
   TransactionRollbackEvent,
   UpdateEvent,
 } from 'typeorm';
-import { Transaction } from '../../entities/transaction.entity';
+import { TaxSource, Transaction } from '../../entities/transaction.entity';
+import { invoiceFiguresOf, syncInvoiceRows } from '../payables/invoice-payment-tax';
+import { depthOf, type PendingRow, pendingAssessments, setAssessor } from './assess-after-commit';
 import { toDateOnly } from './jurisdictions.service';
 import { applyAssignment, assignmentInputOf, TaxAssignmentService } from './tax-assignment.service';
-
-/** How deep in nested transactions (savepoints) the runner is; TypeORM keeps it, untyped. */
-const depthOf = (runner: QueryRunner): number =>
-  (runner as unknown as { transactionDepth?: number }).transactionDepth ?? 0;
 
 /** What the tax on a row depends on. */
 const TAX_INPUTS = [
@@ -33,6 +31,16 @@ const TAX_INPUTS = [
 
 /** Tax figures a caller may have set itself in the same write (a split does). */
 const TAX_OUTPUTS = ['taxRateId', 'taxAmount', 'taxSource'] as const;
+
+/** What decides whether a row is still exactly an invoice's payment (`invoiceFiguresOf`). */
+const INVOICE_INPUTS = [
+  'amount',
+  'debit',
+  'credit',
+  'currency',
+  'transactionType',
+  'splitGroupId',
+] as const satisfies ReadonlyArray<keyof Transaction>;
 
 function comparable(value: unknown): unknown {
   if (value instanceof Date) {
@@ -62,22 +70,21 @@ function changed(entity: Transaction, before: Transaction, field: keyof Transact
 @Injectable()
 export class TransactionTaxSubscriber implements EntitySubscriberInterface<Transaction> {
   constructor(
-    @InjectDataSource() dataSource: DataSource,
+    @InjectDataSource() private readonly dataSource: DataSource,
     private readonly taxAssignmentService: TaxAssignmentService,
   ) {
     dataSource.subscribers.push(this);
+    setAssessor(rows => this.assess(rows));
   }
 
   listenTo() {
     return Transaction;
   }
 
-  /** New rows created without their tax, and the inserts' query runners waiting to commit. */
-  private readonly needsTax = new WeakSet<object>();
-  private readonly pending = new WeakMap<
-    QueryRunner,
-    Array<{ workspaceId: string; id: string; depth: number }>
-  >();
+  /** New rows created without their tax, or restored with an invoice's (`invoice`). */
+  private readonly needsTax = new WeakMap<object, { invoice: boolean }>();
+  /** The inserts' query runners waiting to commit: shared with writers outside this module. */
+  private readonly pending = pendingAssessments;
   private readonly logger = new Logger(TransactionTaxSubscriber.name);
 
   /**
@@ -93,20 +100,27 @@ export class TransactionTaxSubscriber implements EntitySubscriberInterface<Trans
     if (!entity?.workspaceId || entity.taxLocked || entity.loanInterestOfId) {
       return;
     }
+    // Restored with an invoice's figures (an undone delete): whether the row
+    // still pays that invoice is checked once it is back.
+    if (entity.taxSource === TaxSource.PARSED) {
+      this.needsTax.set(entity, { invoice: true });
+      return;
+    }
     if (TAX_OUTPUTS.some(field => entity[field] !== undefined)) {
       return;
     }
-    this.needsTax.add(entity);
+    this.needsTax.set(entity, { invoice: false });
   }
 
   afterInsert(event: InsertEvent<Transaction>): void {
     const entity = event.entity as Transaction | undefined;
-    if (!(entity?.id && this.needsTax.has(entity))) {
+    const need = entity ? this.needsTax.get(entity) : undefined;
+    if (!(entity?.id && need)) {
       return;
     }
     const runner = event.queryRunner;
     const rows = this.pending.get(runner) ?? [];
-    rows.push({ workspaceId: entity.workspaceId, id: entity.id, depth: depthOf(runner) });
+    rows.push({ workspaceId: entity.workspaceId, id: entity.id, depth: depthOf(runner), ...need });
     this.pending.set(runner, rows);
     if (!runner.isTransactionActive) {
       this.assessLater(runner);
@@ -136,14 +150,24 @@ export class TransactionTaxSubscriber implements EntitySubscriberInterface<Trans
   private assessLater(runner: QueryRunner): void {
     const rows = this.pending.get(runner);
     this.pending.delete(runner);
-    if (!rows?.length) {
-      return;
+    if (rows?.length) {
+      this.assess(rows);
     }
+  }
+
+  private assess(rows: PendingRow[]): void {
+    const restored = rows.filter(row => row.invoice);
     const byWorkspace = new Map<string, string[]>();
-    for (const row of rows) {
+    for (const row of rows.filter(row => !row.invoice)) {
       byWorkspace.set(row.workspaceId, [...(byWorkspace.get(row.workspaceId) ?? []), row.id]);
     }
     setImmediate(() => {
+      for (const row of restored) {
+        // Cleared there when it no longer pays the invoice, and assessed through `assess` again.
+        syncInvoiceRows(this.dataSource.manager, row.workspaceId, [row.id]).catch(error =>
+          this.logger.warn(`Could not check the invoice of a restored row: ${String(error)}`),
+        );
+      }
       for (const [workspaceId, all] of byWorkspace) {
         // In parts: one query takes at most 65,535 parameters.
         for (let start = 0; start < all.length; start += 1000) {
@@ -164,10 +188,18 @@ export class TransactionTaxSubscriber implements EntitySubscriberInterface<Trans
     if (!(entity?.workspaceId && before) || before.taxLocked || entity.taxLocked) {
       return;
     }
-    if (!TAX_INPUTS.some(field => changed(entity, before, field))) {
+    // A caller that set the figures itself (a split, a rate picked by hand) keeps them.
+    if (TAX_OUTPUTS.some(field => changed(entity, before, field))) {
       return;
     }
-    if (TAX_OUTPUTS.some(field => changed(entity, before, field))) {
+    const parsed = before.taxSource === TaxSource.PARSED;
+    // A new amount, currency, side or split asks again whether the row is an
+    // invoice's payment: one that was may no longer be, one that dropped out
+    // may be again. The invoice's VAT stays whatever category the row is moved to.
+    const asInvoice =
+      before.taxSource !== TaxSource.MANUAL &&
+      INVOICE_INPUTS.some(field => changed(entity, before, field));
+    if (!(asInvoice || (!parsed && TAX_INPUTS.some(field => changed(entity, before, field))))) {
       return;
     }
 
@@ -177,6 +209,13 @@ export class TransactionTaxSubscriber implements EntitySubscriberInterface<Trans
         (merged as unknown as Record<string, unknown>)[field] = value;
       }
     }
-    applyAssignment(entity, await this.taxAssignmentService.resolve(assignmentInputOf(merged)));
+    const invoice = asInvoice ? await invoiceFiguresOf(event.manager, merged) : null;
+    if (!(invoice || parsed || TAX_INPUTS.some(field => changed(entity, before, field)))) {
+      return;
+    }
+    applyAssignment(
+      entity,
+      invoice ?? (await this.taxAssignmentService.resolve(assignmentInputOf(merged))),
+    );
   }
 }

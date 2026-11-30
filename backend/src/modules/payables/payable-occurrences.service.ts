@@ -13,6 +13,7 @@ import { Payable, PayableStatus } from '../../entities/payable.entity';
 import { PayableMatchRejection } from '../../entities/payable-match-rejection.entity';
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import { syncInvoiceTax } from './invoice-payment-tax';
 import { PayableRecurrenceService } from './payable-recurrence.service';
 import { lockSeries } from './series-lock';
 
@@ -154,6 +155,8 @@ export class PayableOccurrencesService {
           WHERE "id" = $1 AND "workspace_id" = $2 AND "linked_transaction_id" = $3`,
         [id, workspaceId, transactionId],
       );
+      // The row no longer pays this bill: its VAT is worked out again.
+      await syncInvoiceTax(manager, workspaceId, id, [transactionId]);
     });
     return this.load(id, workspaceId);
   }

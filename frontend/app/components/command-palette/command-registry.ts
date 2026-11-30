@@ -6,6 +6,7 @@ import {
   FlaskConical,
   HelpCircle,
   Info,
+  MessageCircle,
   Moon,
   PanelLeftClose,
   Search,
@@ -26,6 +27,7 @@ import {
   SHORTCUT_OPEN_FILTERS,
   SHORTCUT_PREVIOUS_MONTH,
 } from '@/app/lib/keyboard-shortcuts';
+import { openSmsPaste } from '@/app/lib/sms-paste';
 import { openScanUpload } from '@/app/lib/statement-expense-drawer';
 
 /** `page` holds the commands the current page lends the palette (see page-commands-store). */
@@ -52,6 +54,7 @@ export interface Command {
 /** The handful of labels that have no string anywhere else in the app. */
 export interface CommandLabels {
   uploadStatement: string;
+  pasteSms: string;
   openFilters: string;
   toggleLeftNav: string;
   toggleTheme: string;
@@ -92,6 +95,15 @@ function actionCommands(deps: CommandDeps): Command[] {
       binding: 'Shift+KeyA',
       permission: 'statement.upload',
       run: () => openScanUpload(deps.push),
+    },
+    {
+      id: 'action.paste-sms',
+      group: 'actions',
+      label: labels.pasteSms,
+      icon: React.createElement(MessageCircle, { size: 18 }),
+      // No permission here: the palette reads the global role, where an ordinary member has no
+      // upload right; the workspace role decides on the server, which refuses a viewer.
+      run: () => openSmsPaste(),
     },
     ...(deps.pathname.startsWith('/statements/submit')
       ? [

@@ -58,4 +58,29 @@ describe('EInvoicePanel', () => {
     expect(screen.getByText('totalsDisagree')).toBeInTheDocument();
     expect(screen.getByText('reverseCharge')).toBeInTheDocument();
   });
+
+  it('shows what was prepaid and what is still due, only when something was prepaid', () => {
+    const { unmount } = render(
+      <EInvoicePanel
+        einvoice={{ ...INVOICE, prepaid: 50, amountDue: 69 }}
+        issues={[]}
+        currency="EUR"
+      />,
+    );
+    expect(screen.getByText('prepaid')).toBeInTheDocument();
+    expect(screen.getByText('50.00 EUR')).toHaveClass('seneca-private');
+    expect(screen.getByText('amountDue')).toBeInTheDocument();
+    expect(screen.getByText('69.00 EUR')).toBeInTheDocument();
+    unmount();
+
+    render(
+      <EInvoicePanel
+        einvoice={{ ...INVOICE, prepaid: 0, amountDue: 119 }}
+        issues={[]}
+        currency="EUR"
+      />,
+    );
+    expect(screen.queryByText('prepaid')).not.toBeInTheDocument();
+    expect(screen.queryByText('amountDue')).not.toBeInTheDocument();
+  });
 });

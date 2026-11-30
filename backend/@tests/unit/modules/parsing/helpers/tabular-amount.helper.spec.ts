@@ -73,6 +73,9 @@ describe('amountSide', () => {
     expect(amountSide(' DR. ')).toBe('debit');
     expect(amountSide('Credit')).toBe('credit');
     expect(amountSide('Betaalautomaat')).toBeNull();
+    expect([amountSide('S'), amountSide('H')]).toEqual(['debit', 'credit']);
+    expect([amountSide('Дебет'), amountSide('Кредит')]).toEqual(['debit', 'credit']);
+    expect([amountSide('Cargo'), amountSide('Abono')]).toEqual(['debit', 'credit']);
   });
 });
 

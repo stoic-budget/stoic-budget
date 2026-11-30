@@ -7,7 +7,6 @@ import {
   Transaction,
   Wallet,
   Workspace,
-  WorkspaceMember,
 } from '../../entities';
 import { AuditModule } from '../audit/audit.module';
 import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
@@ -27,7 +26,6 @@ import { BalancePropertyService } from './property/balance-property.service';
       Transaction,
       Statement,
       Workspace,
-      WorkspaceMember,
     ]),
     AuditModule,
     ExchangeRatesModule,

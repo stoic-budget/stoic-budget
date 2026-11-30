@@ -1,4 +1,4 @@
-import { In, MoreThanOrEqual, type Repository } from 'typeorm';
+import { type EntityManager, In, MoreThanOrEqual, type Repository } from 'typeorm';
 import { addMonthsClamped, localDay } from '../../common/recurrence/date-only';
 import {
   nextOccurrence,
@@ -7,9 +7,13 @@ import {
   shiftOffNonWorkingDays,
 } from '../../common/recurrence/recurrence';
 import type { DashboardCommitmentItem } from '../../contracts';
+import { LoanTerms } from '../../entities/loan-terms.entity';
 import { type Payable, PayableDirection } from '../../entities/payable.entity';
 import type { Subscription, SubscriptionFrequency } from '../../entities/subscription.entity';
 import type { SubscriptionCharge } from '../../entities/subscription-charge.entity';
+import { buildSchedule } from '../loans/engine/loan-plan';
+import { planInputOf } from '../loans/loan-plan-input';
+import { amountsByDate } from '../loans/loan-reminder-series';
 import { chargeAt, paidAheadDays, subscriptionStep } from '../subscriptions/charge-calendar.util';
 
 /** Every charge date of a subscription, from its next charge, that falls inside [today, horizonEnd]. */
@@ -87,9 +91,67 @@ export async function newestRecurringPayables(
     .getMany();
 }
 
+/** A series to project: its newest bill and, for a loan's, what its schedule asks for on each date. */
+export interface SeriesToProject {
+  newest: Payable;
+  schedule?: Map<string, number>;
+}
+
+/** A loan's schedule by payment date: what each bill asks for, and the interest part of it. */
+export interface LoanSchedule {
+  amounts: Map<string, number>;
+  interest: Map<string, number>;
+}
+
+/** The schedules of these loan accounts that still have terms, read in one query. */
+export async function loanSchedules(
+  manager: EntityManager,
+  workspaceId: string,
+  walletIds: readonly string[],
+): Promise<Map<string, LoanSchedule>> {
+  if (walletIds.length === 0) return new Map();
+  const terms = await manager
+    .getRepository(LoanTerms)
+    .find({ where: { workspaceId, walletId: In([...walletIds]) } });
+  return new Map(
+    terms.map(loan => {
+      const rows = buildSchedule(planInputOf(loan)).rows;
+      const interest = new Map(rows.map(row => [row.date, row.interest]));
+      return [loan.walletId, { amounts: amountsByDate(rows), interest }];
+    }),
+  );
+}
+
+/**
+ * The newest bill of each repeating series (`newestRecurringPayables`), each
+ * loan's with its loan's schedule: the bills of a loan follow it (#1123), the
+ * last one taking the whole balance, so the newest bill's amount does not
+ * stand for the ones to come.
+ */
+export async function seriesToProject(
+  payables: Repository<Payable>,
+  workspaceId: string,
+  direction: PayableDirection | null = PayableDirection.PAYABLE,
+): Promise<SeriesToProject[]> {
+  const series = await newestRecurringPayables(payables, workspaceId, direction);
+  const walletIds = [...new Set(series.flatMap(newest => newest.loanWalletId ?? []))];
+  const schedules = await loanSchedules(payables.manager, workspaceId, walletIds);
+  return series.map(newest => withSchedule(newest, schedules));
+}
+
+/** A series' newest bill with its loan's schedule amounts, when it has one. */
+export function withSchedule(
+  newest: Payable,
+  schedules: ReadonlyMap<string, LoanSchedule>,
+): SeriesToProject {
+  const loan = newest.loanWalletId ? schedules.get(newest.loanWalletId) : undefined;
+  return loan ? { newest, schedule: loan.amounts } : { newest };
+}
+
 /**
  * The occurrences of a series not made yet, inside [today, horizonEnd]: the
- * dates the job will make (`nextToMake`), at the series amount, moved off
+ * dates the job will make (`nextToMake`), at the series amount (a loan's at
+ * what its `schedule` asks for on the date), moved off
  * weekends as the rule says (public holidays are not looked up here; the bill
  * made later is). The one an upgraded series missed is owed already, so it
  * lands on today, overdue, like any overdue bill. `occurrenceDate` is the day
@@ -99,6 +161,7 @@ export function projectedOccurrences(
   newest: Payable,
   today: Date,
   horizonEnd: Date,
+  schedule?: Map<string, number>,
 ): Array<{ date: string; occurrenceDate: string; amount: number; isOverdue: boolean }> {
   const rule = newest.recurrence as RecurrenceRule | null;
   if (!(rule && newest.occurrenceDate)) return [];
@@ -115,7 +178,7 @@ export function projectedOccurrences(
     items.push({
       date: due < from ? from : due,
       occurrenceDate: day,
-      amount,
+      amount: schedule?.get(day) ?? amount,
       isOverdue: due < from,
     });
     day = nextOccurrence(rule, day);

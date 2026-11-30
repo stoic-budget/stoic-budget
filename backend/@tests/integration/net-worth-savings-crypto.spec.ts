@@ -20,7 +20,7 @@ import {
   Wallet,
   Workspace,
 } from '../../src/entities';
-import { walletCashSeries } from '../../src/modules/balance/balance-cash-series';
+import { walletCashSeries } from '../../src/modules/balance/balance-wallet-series';
 import { CurrencyConverter } from '../../src/modules/exchange-rates/currency-converter';
 import type { ExchangeRatesService } from '../../src/modules/exchange-rates/exchange-rates.service';
 import { buildSavings } from '../../src/modules/net-worth/net-worth-attribution';
@@ -165,7 +165,8 @@ describe('net worth savings rate and crypto rows (real Postgres)', () => {
   /** `kept` from the cash line's own rows over the window, and the savings built on it. */
   async function savingsOver(from: string, to: string) {
     const cash = await walletCashSeries(
-      txRepo,
+      // Every row here is in the account's own currency: no rate is looked up.
+      { transactions: txRepo, exchangeRates: {} as ExchangeRatesService },
       workspaceId,
       [{ id: walletId, initialBalance: 0, currency: 'USD' }],
       [from, to],

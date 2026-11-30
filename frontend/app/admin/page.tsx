@@ -12,6 +12,7 @@ import { rollbackEvent } from '@/lib/api/audit';
 import { AuditEventModal } from '../audit/components/AuditEventModal';
 import { AuditFilterBar } from '../audit/components/AuditFilterBar';
 import { AuditTimeline, AuditTimelineSkeleton } from '../audit/components/AuditTimeline';
+import { getErrorMessage } from '../audit/helpers/audit-helpers';
 import { useAuditLoader } from '../audit/hooks/useAuditLoader';
 import { assertRollbackSucceeded } from '../audit/utils/rollback-result';
 import { AdminHeader } from './components/AdminGroup';
@@ -41,8 +42,8 @@ export default function AdminPage() {
         setSelectedEvent(null);
         loader.reload();
       })
-      .catch(() => {
-        toast.error(t.toasts.rollbackFailed.value);
+      .catch((error: unknown) => {
+        toast.error(getErrorMessage({ error, fallback: t.toasts.rollbackFailed.value }));
       })
       .finally(() => {
         setRollbackLoading(false);

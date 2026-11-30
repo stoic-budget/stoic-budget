@@ -128,6 +128,7 @@ export * from './settings/system-update';
 export * from './settings/versions';
 export * from './statements/layout-teach';
 export * from './statements/parser-health';
+export * from './statements/sms-transactions';
 export * from './statements/statement-list';
 export * from './statements/statement-writes';
 export * from './storage/storage';

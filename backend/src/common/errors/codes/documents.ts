@@ -100,6 +100,7 @@ export const DOCUMENTS_ERRORS = {
   STATEMENT_TRANSACTION_DATE_INVALID: 'Transaction date is invalid',
   STATEMENT_AMOUNT_REQUIRED: 'Either debit or credit amount is required',
   STATEMENT_FILE_RESTORE_UNAVAILABLE: 'File data is unavailable for restore',
+  STATEMENT_SMS_NOT_REREAD: 'A bank text message has no file to read again',
   STATEMENT_FILE_DATA_UNAVAILABLE: 'File data not available',
   STATEMENT_THUMBNAIL_PDF_ONLY: 'Thumbnails are only available for PDF files',
   STATEMENT_THUMBNAIL_FAILED: 'Failed to generate thumbnail',

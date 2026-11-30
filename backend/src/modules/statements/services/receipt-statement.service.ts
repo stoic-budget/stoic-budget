@@ -24,7 +24,7 @@ import { TaxRate } from '../../../entities/tax-rate.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { User } from '../../../entities/user.entity';
 import { AuditService } from '../../audit/audit.service';
-import type { EInvoiceSummary } from '../../e-invoices/einvoice-summary';
+import { bookedAmountOf, type EInvoiceSummary } from '../../e-invoices/einvoice-summary';
 import { transactionCreatedEvent } from '../../notifications/events/notification-events';
 import { ReceiptsService } from '../../receipts/receipts.service';
 import { partyOf } from '../../tax/assignment-party';
@@ -249,7 +249,7 @@ export class ReceiptStatementService {
     }
 
     const parsed = receipt.parsedData ?? {};
-    const amountValue = this.normalizePositiveAmount(parsed.amount);
+    const amountValue = this.normalizePositiveAmount(bookedAmountOf(parsed));
 
     const merchant =
       String(parsed.vendor || receipt.subject || fileName).trim() || 'Unknown merchant';

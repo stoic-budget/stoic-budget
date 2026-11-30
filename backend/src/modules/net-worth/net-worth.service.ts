@@ -139,7 +139,7 @@ export class NetWorthService {
       to,
     );
 
-    const [accounts, snapshots, computedByCode, currency, leftOut] = await Promise.all([
+    const [accounts, snapshots, computed, currency, leftOut] = await Promise.all([
       this.balanceAccountRepository.find({ where: { workspaceId } }),
       this.loadSnapshots(workspaceId, to),
       loadComputedLines(this.balanceService, workspaceId, dates),
@@ -159,7 +159,7 @@ export class NetWorthService {
     // stored; income keeps `flows`, where such a day has no rate.
     const currencies = [
       ...snapshots.map(snapshot => normalizeCurrencyCode(snapshot.currency || currency)),
-      ...computedCurrencyCodes(computedByCode),
+      ...computedCurrencyCodes(computed.lines),
     ];
     const flows = await CurrencyConverter.loadRange(
       this.exchangeRatesService,
@@ -173,7 +173,7 @@ export class NetWorthService {
     const { valuation, valueAt, nativeAt } = valueReaders({
       accounts,
       snapshotsByAccount: groupSnapshots(snapshots),
-      computedByCode,
+      computedByCode: computed.lines,
       converter,
       currency,
     });
@@ -290,7 +290,7 @@ export class NetWorthService {
           .reduce((sum, item) => sum + item.percent, 0),
       ),
       assetLines,
-      missingRates: converter.missing,
+      missingRates: [...new Set([...converter.missing, ...computed.missing])].sort(),
       excluded: [...excluded],
       accountsLeftOut: leftOut.length,
       attribution,

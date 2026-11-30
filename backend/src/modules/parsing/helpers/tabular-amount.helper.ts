@@ -62,18 +62,51 @@ export function sideFigure(value: unknown): number | undefined {
   return amount ? Math.abs(amount) : undefined;
 }
 
-const DEBIT_WORDS = new Set(['af', 'debit', 'dr', 'd', 'out', 'withdrawal']);
-const CREDIT_WORDS = new Set(['bij', 'credit', 'cr', 'c', 'in', 'deposit']);
+// German Soll/Haben (S/H), Russian Дебет/Кредит, Spanish Cargo/Abono beside the English words.
+const DEBIT_WORDS = new Set([
+  'af',
+  'debit',
+  'dr',
+  'd',
+  'out',
+  'withdrawal',
+  's',
+  'soll',
+  'дебет',
+  'cargo',
+]);
+const CREDIT_WORDS = new Set([
+  'bij',
+  'credit',
+  'cr',
+  'c',
+  'in',
+  'deposit',
+  'h',
+  'haben',
+  'кредит',
+  'abono',
+]);
+
+const sideWord = (value: unknown): string =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\.$/, '');
+
+/**
+ * "D", "C", "S", "H": a side in one letter, which may mean something else
+ * beside a sign ("C" for card). "DR"/"CR" say debit and credit, like the words.
+ */
+export const isSideLetter = (value: unknown): boolean =>
+  ['d', 'c', 's', 'h'].includes(sideWord(value));
 
 /**
  * The side a separate column gives an unsigned amount: ING's "Af"/"Bij",
  * "Debit"/"Credit", "DR"/"CR". Null when the cell says neither.
  */
 export function amountSide(value: unknown): 'debit' | 'credit' | null {
-  const word = String(value ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/\.$/, '');
+  const word = sideWord(value);
   if (DEBIT_WORDS.has(word)) {
     return 'debit';
   }

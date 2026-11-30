@@ -34,7 +34,7 @@ import { CrossStatementDeduplicationService } from '../../transactions/services/
 import { ManualRowDuplicateService } from '../../transactions/services/manual-row-duplicate.service';
 import { TransactionFingerprintService } from '../../transactions/services/transaction-fingerprint.service';
 import { TransferPairingService } from '../../transactions/services/transfer-pairing.service';
-import { flagFingerprintDuplicates } from '../helpers/fingerprint-duplicates.helper';
+import { flagFingerprintDuplicates, saveImported } from '../helpers/fingerprint-duplicates.helper';
 import { parsedRowFields } from '../helpers/parsed-row-fields.helper';
 import {
   accountFields,
@@ -1062,7 +1062,7 @@ export class StatementProcessingService {
         log('warn', `${repeatsOfManualRows} transactions repeat a row booked by hand`);
       }
       duplicatesFlagged = fingerprintRepeats + repeatsOfManualRows;
-      return manager.save(Transaction, drafts, { chunk: 200 });
+      return saveImported(manager, statement, drafts);
     });
     const transactions = await this.rowHints.applySplits(statement, saved, deduped, log);
 
