@@ -132,6 +132,7 @@ export class BankSyncPullService {
       account,
       incoming,
       remote.currency,
+      candidates,
     );
     let statementId: string | null = null;
     let error: string | undefined;

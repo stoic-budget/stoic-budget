@@ -1,6 +1,7 @@
 import type { PayPeriodContext } from '@/contracts';
 import { BudgetPeriodType } from '@/entities/budget.entity';
 import { SubscriptionFrequency } from '@/entities/subscription.entity';
+import { periodPosition } from '@/modules/budgets/budget-period-position.util';
 import {
   computeMonthRange,
   computePeriodRange,
@@ -58,6 +59,15 @@ describe('budgets: computePeriodRange / computeMonthRange / resolveMonth', () =>
     expect(resolveMonth('2026-11', NOW, DAY_15).window).toEqual({
       start: local(2026, 11, 15),
       end: local(2026, 12, 14),
+    });
+  });
+
+  it('the period a budget card counts its days left in shifts too', () => {
+    const budget = { periodType: BudgetPeriodType.MONTHLY, startsOn: null, endsOn: null };
+    expect(periodPosition(budget, NOW, DAY_1)).toEqual(periodPosition(budget, NOW));
+    expect(periodPosition(budget, NOW, DAY_15)).toMatchObject({
+      periodStart: '2026-10-15',
+      periodEnd: '2026-11-14',
     });
   });
 

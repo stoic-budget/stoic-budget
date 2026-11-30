@@ -63,6 +63,20 @@ describe('pdf-layout-table.helper', () => {
     ]);
   });
 
+  it("reads amounts grouped by an apostrophe in every column (#1139)", () => {
+    const transactions = readLayoutTransactions([
+      header,
+      row(120, [['01.03.2026', 40], ['ACME', 110], ['Store', 135], ["1'234.56", 300], ["8'765.44", 480]]),
+      row(140, [['02.03.2026', 40], ['ACME', 110], ['Cafe', 135], ['3.50', 320], ["8'761.94", 480]]),
+      row(160, [['03.03.2026', 40], ['Member', 110], ['One', 145], ["5'000.00", 390], ["13'761.94", 475]]),
+    ]);
+    expect(transactions.map(t => [t.description, t.debit, t.credit, t.balance])).toEqual([
+      ['ACME Store', 1234.56, undefined, 8765.44],
+      ['ACME Cafe', 3.5, undefined, 8761.94],
+      ['Member One', undefined, 5000, 13761.94],
+    ]);
+  });
+
   it('needs all three money headings to read a header without date or text', () => {
     expect(readHeaderRow(row(50, [['Withdrawals', 290], ['Deposits', 390]]))).toBeNull();
     expect(readHeaderRow(row(50, [['Deposits', 290], ['Balance', 390], ['Total', 450]]))).toBeNull();

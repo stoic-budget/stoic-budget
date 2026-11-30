@@ -95,7 +95,11 @@ export class PaycheckPlannerService {
       amount * ((await rateOf(code)).rate ?? 1);
 
     const asked = query.walletIds ? new Set(query.walletIds) : null;
-    const reading = readSpendingAccounts(this.transactionRepository, workspaceId);
+    const reading = readSpendingAccounts(
+      this.transactionRepository,
+      this.exchangeRatesService,
+      workspaceId,
+    );
     const [commitments, receivables, goals, incomeRows, accounts, context] = await Promise.all([
       // Bills of a card the starting cash holds cost only their interest (#1119).
       reading.then(found => {

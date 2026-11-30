@@ -57,6 +57,14 @@ describe('parseStatementAmount', () => {
     expect(parseStatementAmount('-$503.00')).toBe(-503);
     expect(isAmountPart('R2D2')).toBe(false);
   });
+
+  it("reads thousands grouped by an apostrophe, the Swiss way: 1'234.56 (#1139)", () => {
+    expect(parseStatementAmount("1'234.56")).toBe(1234.56);
+    expect(parseStatementAmount("-5'000.00")).toBe(-5000);
+    expect(parseStatementAmount('10’000.00')).toBe(10000);
+    expect(isAmountPart("1'234.56")).toBe(true);
+    expect(findStatementAmounts("Saldo 10'000.00 Belastung 1'234.56")).toEqual([10000, 1234.56]);
+  });
 });
 
 describe('statement-metadata.helper', () => {
