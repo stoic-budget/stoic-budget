@@ -1,3 +1,5 @@
+import { CURRENCY_ALIASES } from '../parsing/helpers/currency-aliases.helper';
+
 /**
  * Turns a chat line like "coffee 4.50", "4,50 € кофе" or "lunch 12.30 EUR"
  * into an expense. One number is the amount; a currency may sit next to it;
@@ -17,33 +19,6 @@ export interface ParsedExpenseText {
 
 /** A refusal names the bot reply to send; null is "no amount found". */
 export type ParsedExpenseLine = ParsedExpenseText | 'expense_text_ambiguous' | null;
-
-const CURRENCY_ALIASES: Record<string, string> = {
-  '€': 'EUR',
-  eur: 'EUR',
-  евро: 'EUR',
-  $: 'USD',
-  usd: 'USD',
-  '£': 'GBP',
-  gbp: 'GBP',
-  '₸': 'KZT',
-  kzt: 'KZT',
-  тг: 'KZT',
-  тенге: 'KZT',
-  '₽': 'RUB',
-  rub: 'RUB',
-  руб: 'RUB',
-  '₴': 'UAH',
-  uah: 'UAH',
-  грн: 'UAH',
-  pln: 'PLN',
-  zł: 'PLN',
-  chf: 'CHF',
-  czk: 'CZK',
-  sek: 'SEK',
-  try: 'TRY',
-  '₺': 'TRY',
-};
 
 // "1 500" / "1\u00a0299,99": thousands grouped by a space, NBSP or narrow NBSP.
 const AMOUNT_PATTERN =
