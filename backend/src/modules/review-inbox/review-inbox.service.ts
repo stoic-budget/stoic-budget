@@ -22,7 +22,6 @@ import { Statement } from '../../entities/statement.entity';
 import { Subscription, SubscriptionStatus } from '../../entities/subscription.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { isUncategorizedName } from '../categories/uncategorized-category';
-import { CrossStatementDeduplicationService } from '../transactions/services/cross-statement-deduplication.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { afterApproval } from './after-approval';
 import { DuplicateDecision, ReviewInboxKind } from './dto/review-inbox.dto';
@@ -62,7 +61,6 @@ export class ReviewInboxService {
     @InjectRepository(Statement)
     private readonly statementRepository: Repository<Statement>,
     private readonly transactionsService: TransactionsService,
-    private readonly deduplicationService: CrossStatementDeduplicationService,
     @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
@@ -371,13 +369,7 @@ export class ReviewInboxService {
     id: string,
     decision: DuplicateDecision,
   ): Promise<{ id: string; isDuplicate: boolean }> {
-    return resolveDuplicate(
-      this.transactionRepository,
-      (rowId, ws) => this.deduplicationService.unmarkDuplicate(rowId, ws),
-      workspaceId,
-      id,
-      decision,
-    );
+    return resolveDuplicate(this.transactionRepository, workspaceId, id, decision);
   }
 }
 

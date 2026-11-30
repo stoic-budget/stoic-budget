@@ -1,4 +1,4 @@
-import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -19,7 +19,6 @@ import { getLocalHour, isWithinQuietHours } from '../notifications/quiet-hours.u
 import { DuplicateDecision } from '../review-inbox/dto/review-inbox.dto';
 import { resolveDuplicate } from '../review-inbox/resolve-duplicate';
 import { reviewDuplicatesQuery } from '../review-inbox/review-queue.queries';
-import { unmarkDuplicate } from '../transactions/helpers/unmark-duplicate';
 import { TelegramService } from './telegram.service';
 import { callBotApi, type TelegramButtonHandler } from './telegram-bot-api';
 import { renderTelegramMessage, type TelegramMessageKey } from './telegram-translations';
@@ -88,6 +87,7 @@ export class TelegramDuplicateQuestionsService implements OnModuleInit {
 
     const [rows, total] = await reviewDuplicatesQuery(this.transactions, workspaceId)
       .andWhere('t.statementId = :statementId', { statementId })
+      .andWhere('t.duplicateOfId IS NOT NULL')
       .andWhere("(t.duplicateConfidence < :sure OR t.duplicateMatchType = 'manual_entry')", {
         sure: SURE,
       })
@@ -169,20 +169,14 @@ export class TelegramDuplicateQuestionsService implements OnModuleInit {
 
     const row = await this.transactions.findOneBy({ id, workspaceId });
     if (!row) return ack(reply('dup_failed'));
-    if (!row.isDuplicate || row.isVerified) {
-      await ack(reply('dup_already'));
-      return this.settle(user, chatId, query, reply('dup_already'));
-    }
+    // Settled in the app, by the other button, or a redelivered tap: the keyboard keeps its answer.
+    if (!row.isDuplicate || row.isVerified) return ack(reply('dup_already'));
     const decision = choice === 'y' ? DuplicateDecision.CONFIRM : DuplicateDecision.KEEP;
     try {
-      await resolveDuplicate(
-        this.transactions,
-        (rowId, ws) => unmarkDuplicate(this.transactions, rowId, ws),
-        workspaceId,
-        id,
-        decision,
-      );
+      await resolveDuplicate(this.transactions, workspaceId, id, decision);
     } catch (error) {
+      // The other button won the race for the same row.
+      if (error instanceof NotFoundException) return ack(reply('dup_already'));
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(`Telegram duplicate answer failed for ${id}: ${message}`);
       return ack(reply('dup_failed'));

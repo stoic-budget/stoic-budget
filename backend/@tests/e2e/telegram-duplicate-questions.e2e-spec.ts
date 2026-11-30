@@ -31,6 +31,8 @@ const PAYEES = [
   'Litware Cafe - Flat White',
 ];
 const DOUBTFUL = PAYEES.length;
+/** The bank's own id on both exports: a sure duplicate, nobody is asked. */
+const SURE_REFERENCE = 'TX-0007';
 
 const ofx = (first: boolean) => `OFXHEADER:100
 DATA:OFXSGML
@@ -43,6 +45,7 @@ ${PAYEES.map((payee, index) => {
   const name = first ? payee : payee.toUpperCase().replace(' - ', ' ');
   return `<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>202603${day}<TRNAMT>-${20 + index}.00<NAME>${name}</STMTTRN>`;
 }).join('\n')}
+<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260318<TRNAMT>-55.00<FITID>${SURE_REFERENCE}<NAME>${first ? 'Woodgrove Gym - March' : 'WOODGROVE GYM 0318'}</STMTTRN>
 </BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`;
 
 type BotCall = { method: string; body: Record<string, any> };
@@ -174,10 +177,11 @@ describe('Telegram questions about doubtful duplicates (e2e)', () => {
 
   let questions: BotCall[];
   let secondStatementId: string;
+  let firstStatementId: string;
 
   it('asks at most five questions after an upload, and says how many more wait in Review', async () => {
     await link(owner, chatId);
-    await upload(owner, ofx(true));
+    firstStatementId = await upload(owner, ofx(true));
     expect(sent()).toHaveLength(0);
 
     secondStatementId = await upload(owner, ofx(false));
@@ -192,6 +196,12 @@ describe('Telegram questions about doubtful duplicates (e2e)', () => {
       expect(question.body.text).toMatch(/% alike/);
     }
     expect(questions[0].body.text).toContain(PAYEES[0]);
+    const [sure]: Array<{ id: string; is_duplicate: boolean }> = await dataSource.query(
+      'SELECT id, is_duplicate FROM transactions WHERE statement_id = $1 AND document_number = $2',
+      [secondStatementId, SURE_REFERENCE],
+    );
+    expect(sure.is_duplicate).toBe(true);
+    expect(sent().some(call => JSON.stringify(call.body).includes(sure.id))).toBe(false);
     const more = sent().find(call => !call.body.reply_markup);
     expect(more?.body.text).toContain(`${DOUBTFUL - MAX_DUPLICATE_QUESTIONS} more`);
   });
@@ -221,6 +231,17 @@ describe('Telegram questions about doubtful duplicates (e2e)', () => {
     expect(answers.at(-1)?.body.text).toBe('Already settled in the app');
   });
 
+  it('Yes and No tapped at once: one answer wins, the row is never left counted and reviewed', async () => {
+    const id = idOf(questions[2].body.reply_markup.inline_keyboard[0][0].callback_data);
+    await Promise.all([tap(`dup:y:${id}`), tap(`dup:n:${id}`)]);
+
+    const settled = await row(id);
+    expect([
+      { is_duplicate: true, is_verified: true },
+      { is_duplicate: false, is_verified: false },
+    ]).toContainEqual({ is_duplicate: settled.is_duplicate, is_verified: settled.is_verified });
+  });
+
   it("refuses a row of another workspace, whatever the button says", async () => {
     await upload(other, ofx(true));
     await upload(other, ofx(false));
@@ -243,6 +264,8 @@ describe('Telegram questions about doubtful duplicates (e2e)', () => {
       [owner.workspaceId],
     );
     const questionsService = app.get(TelegramDuplicateQuestionsService);
+    // Only the statement asked about: the first export flagged nothing.
+    expect(await questionsService.ask(owner.workspaceId, firstStatementId, userId)).toBe(0);
     // Still doubtful rows left in the second export: asked again while linked here.
     expect(await questionsService.ask(owner.workspaceId, secondStatementId, userId)).toBeGreaterThan(0);
 

@@ -393,7 +393,8 @@ describe('API contracts: documents (e2e)', () => {
 
     it('POST /review-inbox/duplicates/:id/resolve', async () => {
       await dataSource.query(
-        'UPDATE transactions SET is_duplicate = true, duplicate_of_id = $2 WHERE id = $1',
+        // As an import flags one: Review resolves only rows still waiting for an answer.
+        'UPDATE transactions SET is_duplicate = true, is_verified = false, duplicate_of_id = $2 WHERE id = $1',
         [sampleTransactionId, transactionId],
       );
       const res = await send('post', `/review-inbox/duplicates/${sampleTransactionId}/resolve`, {
