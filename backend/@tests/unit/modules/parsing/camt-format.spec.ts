@@ -215,6 +215,48 @@ describe('camt entries', () => {
       expect(parsed.otherAccounts?.[0].transactions.map(t => t.debit)).toEqual([250]);
     });
 
+    it('takes the oldest opening and newest closing balance when statements come newest first', () => {
+      const text = document(
+        'BkToCstmrStmt',
+        day(IBAN, '900.00', '650.00', dated('250.00', '2026-03-03', 'R-2')) +
+          day(IBAN, '1000.00', '900.00', dated('100.00', '2026-03-02', 'R-1')),
+      );
+      expect(parseCamt053(text).metadata).toMatchObject({ balanceStart: 1000, balanceEnd: 650 });
+    });
+
+    it('orders statements of one day by their electronic sequence number', () => {
+      const numbered = (seq: string, open: string, close: string, amount: string, ref: string) =>
+        day(IBAN, open, close, dated(amount, '2026-03-02', ref)).replace(
+          '<Stmt>',
+          `<Stmt><ElctrncSeqNb>${seq}</ElctrncSeqNb>`,
+        );
+      const text = document(
+        'BkToCstmrStmt',
+        numbered('2', '900.00', '650.00', '250.00', 'R-2') + numbered('1', '1000.00', '900.00', '100.00', 'R-1'),
+      );
+      expect(parseCamt053(text).metadata).toMatchObject({ balanceStart: 1000, balanceEnd: 650 });
+    });
+
+    it('does not date the statement today for a statement without entries or period', () => {
+      const text = document(
+        'BkToCstmrStmt',
+        day(IBAN, '1000.00', '900.00', dated('100.00', '2026-03-02', 'R-1')) + day(IBAN, '900.00', '900.00', ''),
+      );
+      const parsed = parseCamt053(text);
+      expect(parsed.metadata.dateTo.toISOString().slice(0, 10)).toBe('2026-03-02');
+      expect(parsed.metadata.balanceEnd).toBe(900);
+    });
+
+    it('makes the first account with entries the statement', () => {
+      const text = document(
+        'BkToCstmrStmt',
+        day(OTHER_IBAN, '500.00', '500.00', '') + day(IBAN, '1000.00', '900.00', dated('100.00', '2026-03-02', 'R-1')),
+      );
+      const parsed = parseCamt053(text);
+      expect(parsed.metadata.accountNumber).toBe(IBAN);
+      expect(parsed.otherAccounts).toBeUndefined();
+    });
+
     it('reads every report of a camt.052 file', () => {
       const report = (date: string, ref: string) =>
         `<Rpt>${ACCOUNT}${dated('10.00', date, ref)}</Rpt>`;

@@ -1,5 +1,5 @@
 import { decodeEntities } from '../helpers/markup-entities.helper';
-import { joinStatementBlocks } from '../helpers/statement-blocks.helper';
+import { joinStatementBlocks, type StatementBlock } from '../helpers/statement-blocks.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 
 /**
@@ -167,7 +167,7 @@ export function parseCamt053(text: string): ParsedStatement {
   return joinStatementBlocks((blocks ?? [text]).map(parseCamtBlock));
 }
 
-function parseCamtBlock(statement: string): ParsedStatement {
+function parseCamtBlock(statement: string): StatementBlock {
   const accountBlock = firstBlock(statement, 'Acct');
   const accountNumber = xmlTag(accountBlock, 'IBAN') ?? xmlTag(accountBlock, 'Id') ?? 'Unknown';
   const currency = xmlTag(accountBlock, 'Ccy') ?? xmlAttr(statement, 'Amt', 'Ccy') ?? 'EUR';
@@ -181,19 +181,20 @@ function parseCamtBlock(statement: string): ParsedStatement {
     return (xmlTag(block, 'CdtDbtInd') ?? '').toUpperCase() === 'DBIT' ? -value : value;
   };
   const period = firstBlock(statement, 'FrToDt');
-  const dates = transactions.map(t => t.transactionDate.getTime());
   const from = xmlTag(period, 'FrDtTm');
   const to = xmlTag(period, 'ToDtTm');
+  const sequence = Number.parseInt(xmlTag(statement, 'ElctrncSeqNb') ?? '', 10);
   return {
     metadata: {
       accountNumber,
       currency,
       institution: xmlTag(firstBlock(accountBlock, 'Svcr'), 'Nm'),
-      dateFrom: from ? new Date(from) : new Date(dates.length ? Math.min(...dates) : Date.now()),
-      dateTo: to ? new Date(to) : new Date(dates.length ? Math.max(...dates) : Date.now()),
+      ...(from && { dateFrom: new Date(from) }),
+      ...(to && { dateTo: new Date(to) }),
       balanceStart: balanceOf('OPBD'),
       balanceEnd: balanceOf('CLBD'),
     },
     transactions,
+    ...(Number.isFinite(sequence) && { sequence }),
   };
 }

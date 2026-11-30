@@ -1,45 +1,89 @@
-import type { ParsedStatement } from '../interfaces/parsed-statement.interface';
+import type {
+  ParsedStatement,
+  ParsedStatementMetadata,
+} from '../interfaces/parsed-statement.interface';
 
-type Block = Pick<ParsedStatement, 'metadata' | 'transactions'>;
+/**
+ * One statement of a file that holds several. Its period is what it prints;
+ * without one, its rows give it, and a block with neither has no dates.
+ */
+export interface StatementBlock extends Pick<ParsedStatement, 'transactions'> {
+  metadata: Omit<ParsedStatementMetadata, 'dateFrom' | 'dateTo'> & {
+    dateFrom?: Date;
+    dateTo?: Date;
+  };
+  /** Its number in the bank's own sequence (MT940 `:28C:`, camt `ElctrncSeqNb`). */
+  sequence?: number;
+}
 
-/** Blocks of one account and currency, in file order, read as one statement. */
-function joinAccount(blocks: Block[]): Block {
-  if (blocks.length === 1) return blocks[0];
-  const first = blocks[0].metadata;
-  const last = blocks[blocks.length - 1].metadata;
+function periodOf(block: StatementBlock): { from?: number; to?: number } {
+  const times = block.transactions.map(row => row.transactionDate.getTime());
   return {
-    metadata: {
-      ...first,
-      institution: blocks.find(block => block.metadata.institution)?.metadata.institution,
-      dateFrom: new Date(Math.min(...blocks.map(block => block.metadata.dateFrom.getTime()))),
-      dateTo: new Date(Math.max(...blocks.map(block => block.metadata.dateTo.getTime()))),
-      // The opening of a later block and the closing of an earlier one leave rows out.
-      balanceStart: first.balanceStart,
-      balanceEnd: last.balanceEnd,
-    },
-    transactions: blocks.flatMap(block => block.transactions),
+    from: block.metadata.dateFrom?.getTime() ?? (times.length ? Math.min(...times) : undefined),
+    to: block.metadata.dateTo?.getTime() ?? (times.length ? Math.max(...times) : undefined),
   };
 }
 
 /**
- * Reads the statements a file holds one after another (camt `Stmt`/`Rpt`/
- * `Ntfctn`, OFX `STMTRS`, MT940 messages). The blocks of one account and
- * currency are one statement: every row, the period they span, the first
- * block's opening balance and the last one's closing. Each other account with
- * rows is a statement of its own: the first account is the result, the rest
- * its `otherAccounts`, as with a QIF or PDF that prints several.
+ * The blocks of one account oldest first, whatever order the file has: by
+ * period, then by the bank's sequence, then by place in the file. A block
+ * without dates stays right after the block before it.
  */
-export function joinStatementBlocks(blocks: Block[]): ParsedStatement {
-  if (blocks.length === 1) return blocks[0];
-  const accounts = new Map<string, Block[]>();
+function inPeriodOrder(blocks: StatementBlock[]): StatementBlock[] {
+  const keyed = blocks.map((block, index) => ({ block, index, start: periodOf(block).from }));
+  const firstStart = keyed.find(item => item.start !== undefined)?.start ?? 0;
+  let previous = firstStart;
+  for (const item of keyed) {
+    item.start ??= previous;
+    previous = item.start;
+  }
+  return keyed
+    .sort((a, b) => {
+      const [x, y] = [a.block.sequence, b.block.sequence];
+      const bySequence = x !== undefined && y !== undefined ? x - y : 0;
+      return (a.start ?? 0) - (b.start ?? 0) || bySequence || a.index - b.index;
+    })
+    .map(item => item.block);
+}
+
+/** Blocks of one account and currency read as one statement. */
+function joinAccount(blocks: StatementBlock[]): ParsedStatement {
+  const ordered = inPeriodOrder(blocks);
+  const first = ordered[0].metadata;
+  const last = ordered[ordered.length - 1].metadata;
+  const periods = ordered.map(periodOf);
+  const froms = periods.flatMap(period => (period.from === undefined ? [] : [period.from]));
+  const tos = periods.flatMap(period => (period.to === undefined ? [] : [period.to]));
+  return {
+    metadata: {
+      ...first,
+      institution: ordered.find(block => block.metadata.institution)?.metadata.institution,
+      dateFrom: new Date(froms.length ? Math.min(...froms) : Date.now()),
+      dateTo: new Date(tos.length ? Math.max(...tos) : Date.now()),
+      // The opening of a later block and the closing of an earlier one leave rows out.
+      balanceStart: first.balanceStart,
+      balanceEnd: last.balanceEnd,
+    },
+    transactions: ordered.flatMap(block => block.transactions),
+  };
+}
+
+/**
+ * Reads the statements a file holds (camt `Stmt`/`Rpt`/`Ntfctn`, OFX
+ * `STMTRS`, MT940 messages). The blocks of one account and currency are one
+ * statement: every row, the period they span, the oldest block's opening
+ * balance and the newest one's closing. Each account with rows is a statement
+ * of its own: the first is the result, the rest its `otherAccounts`, as with
+ * a QIF or PDF that prints several.
+ */
+export function joinStatementBlocks(blocks: StatementBlock[]): ParsedStatement {
+  const accounts = new Map<string, StatementBlock[]>();
   for (const block of blocks) {
     const key = `${block.metadata.accountNumber}\u0000${block.metadata.currency}`;
     accounts.set(key, [...(accounts.get(key) ?? []), block]);
   }
   const joined = [...accounts.values()].map(joinAccount);
-  const [first, ...others] = [
-    joined[0],
-    ...joined.slice(1).filter(account => account.transactions.length > 0),
-  ];
+  const withRows = joined.filter(account => account.transactions.length > 0);
+  const [first, ...others] = withRows.length ? withRows : joined;
   return others.length ? { ...first, otherAccounts: others } : first;
 }

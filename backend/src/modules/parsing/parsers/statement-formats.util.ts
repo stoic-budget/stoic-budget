@@ -1,5 +1,5 @@
 import { decodeEntities } from '../helpers/markup-entities.helper';
-import { joinStatementBlocks } from '../helpers/statement-blocks.helper';
+import { joinStatementBlocks, type StatementBlock } from '../helpers/statement-blocks.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 
 /**
@@ -61,7 +61,7 @@ export function parseOfx(text: string): ParsedStatement {
   return joinStatementBlocks(blocks.map(block => parseOfxBlock(block, institution)));
 }
 
-function parseOfxBlock(text: string, institution: string | undefined): ParsedStatement {
+function parseOfxBlock(text: string, institution: string | undefined): StatementBlock {
   const currency = ofxTag(text, 'CURDEF') ?? 'USD';
   const accountNumber = ofxTag(text, 'ACCTID') ?? 'Unknown';
   const transactions: ParsedTransaction[] = [];
@@ -83,18 +83,16 @@ function parseOfxBlock(text: string, institution: string | undefined): ParsedSta
       ...(PENDING_MARK.test(block) ? { pending: true } : {}),
     });
   }
-  const dates = transactions.map(t => t.transactionDate.getTime());
   const balanceEnd = Number.parseFloat(ofxTag(text, 'BALAMT') ?? '');
+  const dateFrom = ofxDate(ofxTag(text, 'DTSTART'));
+  const dateTo = ofxDate(ofxTag(text, 'DTEND'));
   return {
     metadata: {
       accountNumber,
       currency,
       institution,
-      dateFrom:
-        ofxDate(ofxTag(text, 'DTSTART')) ??
-        new Date(dates.length ? Math.min(...dates) : Date.now()),
-      dateTo:
-        ofxDate(ofxTag(text, 'DTEND')) ?? new Date(dates.length ? Math.max(...dates) : Date.now()),
+      ...(dateFrom && { dateFrom }),
+      ...(dateTo && { dateTo }),
       ...(Number.isFinite(balanceEnd) ? { balanceEnd } : {}),
     },
     transactions,
@@ -126,13 +124,25 @@ const mt940Date = (yymmdd: string): Date | null => {
 
 const mt940Amount = (value: string): number => Number.parseFloat(value.replace(',', '.'));
 
-/** Every message of the file; a message starts with its `:20:` reference. */
+/** A line that ends a message: `-`, or `-}` with the SWIFT trailer after it. */
+const MT940_MESSAGE_END = /^-(?:\}.*)?[^\S\n]*$/m;
+
+/** Every message of the file, cut where one ends. */
 export function parseMt940(text: string): ParsedStatement {
-  const messages = text.split(/^(?=:20:)/m).filter(part => /^:20:/.test(part));
+  const messages = text
+    .replace(/\r\n?/g, '\n')
+    .split(MT940_MESSAGE_END)
+    .filter(part => /^:\d{2}[A-Z]?:/m.test(part));
   return joinStatementBlocks((messages.length ? messages : [text]).map(parseMt940Message));
 }
 
-function parseMt940Message(text: string): ParsedStatement {
+/** Statement and page number (`:28C:00123/001`) as one sortable number. */
+function mt940Sequence(value: string | undefined): number | undefined {
+  const match = /^(\d+)(?:\/(\d+))?/.exec(value ?? '');
+  return match ? Number(match[1]) * 100_000 + Number(match[2] ?? 0) : undefined;
+}
+
+function parseMt940Message(text: string): StatementBlock {
   // Fields span lines until the next ":NN:" tag.
   const unfolded = text.replace(/\r?\n(?!:\d{2}[A-Z]?:|-\s*$)/g, '\n');
   const fields: Array<{ tag: string; value: string }> = [];
@@ -142,7 +152,8 @@ function parseMt940Message(text: string): ParsedStatement {
     fields.push({ tag: match[1], value: match[2].trim() });
   }
   const field = (tag: string) => fields.find(item => item.tag === tag)?.value;
-  const accountNumber = (field('25') ?? 'Unknown').split('/')[0].trim();
+  // The whole account field: "BLZ/Konto" cut at the slash leaves the bank code.
+  const accountNumber = field('25')?.trim() || 'Unknown';
   const opening = field('60F') ?? field('60M') ?? '';
   const closing = field('62F') ?? field('62M') ?? '';
   const balance = (value: string) => {
@@ -191,16 +202,15 @@ function parseMt940Message(text: string): ParsedStatement {
       currency,
     });
   }
-  const dates = transactions.map(t => t.transactionDate.getTime());
+  const sequence = mt940Sequence(field('28C') ?? field('28'));
   return {
     metadata: {
       accountNumber,
       currency,
-      dateFrom: new Date(dates.length ? Math.min(...dates) : Date.now()),
-      dateTo: new Date(dates.length ? Math.max(...dates) : Date.now()),
       balanceStart: openingBalance.amount,
       balanceEnd: closingBalance.amount,
     },
     transactions,
+    ...(sequence !== undefined && { sequence }),
   };
 }

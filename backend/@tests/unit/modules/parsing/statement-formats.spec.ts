@@ -108,7 +108,7 @@ describe('statement formats', () => {
 
   it('parses MT940 :61:/:86: pairs, structured German details and balances', () => {
     const parsed = parseMt940(MT940);
-    expect(parsed.metadata).toMatchObject({ accountNumber: '12345678', currency: 'EUR', balanceStart: 100, balanceEnd: 3057.5 });
+    expect(parsed.metadata).toMatchObject({ accountNumber: '12345678/987654321', currency: 'EUR', balanceStart: 100, balanceEnd: 3057.5 });
     expect(parsed.transactions).toHaveLength(2);
     expect(parsed.transactions[0]).toMatchObject({ debit: 42.5, counterpartyName: 'Coffee und Co', paymentPurpose: 'Latte Coffee' });
     expect(parsed.transactions[0].transactionDate.toISOString().slice(0, 10)).toBe('2026-09-03');
@@ -149,8 +149,91 @@ describe('statement formats with several statements in one file', () => {
     const text = `${message('C260302EUR1000,00', 'C260302EUR900,00', '2603020302DR100,00NMSCNONREF')}
 ${message('C260303EUR900,00', 'C260303EUR650,00', '2603030303DR250,00NMSCNONREF')}`;
     const parsed = parseMt940(text);
-    expect(parsed.metadata).toMatchObject({ accountNumber: '12345678', balanceStart: 1000, balanceEnd: 650 });
+    expect(parsed.metadata).toMatchObject({ accountNumber: '12345678/987654321', balanceStart: 1000, balanceEnd: 650 });
     expect(parsed.transactions.map(t => t.debit)).toEqual([100, 250]);
+  });
+
+  const mt940 = (opts: { account?: string; seq?: string; open: string; close: string; rows?: string[]; info?: string }) =>
+    [
+      ':20:STARTUMS',
+      `:25:${opts.account ?? '12345678/987654321'}`,
+      `:28C:${opts.seq ?? '1/1'}`,
+      `:60F:${opts.open}`,
+      ...(opts.rows ?? []).flatMap(row => [`:61:${row}`, `:86:${opts.info ?? 'ACME Store'}`]),
+      `:62F:${opts.close}`,
+      '-',
+    ].join('\n');
+
+  it('does not date an MT940 statement today for a quiet day without rows', () => {
+    const parsed = parseMt940(
+      `${mt940({ open: 'C260302EUR1000,00', close: 'C260302EUR900,00', rows: ['2603020302DR100,00NMSCNONREF'] })}
+${mt940({ seq: '2/1', open: 'C260303EUR900,00', close: 'C260303EUR900,00' })}`,
+    );
+    expect(parsed.metadata.dateTo.toISOString().slice(0, 10)).toBe('2026-03-02');
+    expect(parsed.metadata).toMatchObject({ balanceStart: 1000, balanceEnd: 900 });
+  });
+
+  it('takes the MT940 balances of the oldest and newest message when the file is newest first', () => {
+    const parsed = parseMt940(
+      `${mt940({ seq: '2/1', open: 'C260303EUR900,00', close: 'C260303EUR650,00', rows: ['2603030303DR250,00NMSCNONREF'] })}
+${mt940({ seq: '1/1', open: 'C260302EUR1000,00', close: 'C260302EUR900,00', rows: ['2603020302DR100,00NMSCNONREF'] })}`,
+    );
+    expect(parsed.metadata).toMatchObject({ balanceStart: 1000, balanceEnd: 650 });
+  });
+
+  it('orders MT940 pages of one day by :28C:', () => {
+    const parsed = parseMt940(
+      `${mt940({ seq: '7/2', open: 'C260302EUR900,00', close: 'C260302EUR650,00', rows: ['2603020302DR250,00NMSCNONREF'] })}
+${mt940({ seq: '7/1', open: 'C260302EUR1000,00', close: 'C260302EUR900,00', rows: ['2603020302DR100,00NMSCNONREF'] })}`,
+    );
+    expect(parsed.metadata).toMatchObject({ balanceStart: 1000, balanceEnd: 650 });
+  });
+
+  it('does not cut an MT940 message at a :86: line that starts with :20:', () => {
+    const parsed = parseMt940(
+      mt940({
+        open: 'C260302EUR1000,00',
+        close: 'C260302EUR900,00',
+        rows: ['2603020302DR100,00NMSCNONREF'],
+        info: 'Wireless Buds\n:20:00 Uhr ACME Store',
+      }),
+    );
+    expect(parsed.otherAccounts).toBeUndefined();
+    expect(parsed.metadata).toMatchObject({ accountNumber: '12345678/987654321', balanceEnd: 900 });
+    expect(parsed.transactions).toHaveLength(1);
+  });
+
+  it('keeps two MT940 accounts at one bank apart', () => {
+    const parsed = parseMt940(
+      `${mt940({ account: '12345678/1111', open: 'C260302EUR1000,00', close: 'C260302EUR900,00', rows: ['2603020302DR100,00NMSCNONREF'] })}
+${mt940({ account: '12345678/2222', open: 'C260302EUR500,00', close: 'C260302EUR460,00', rows: ['2603020302DR40,00NMSCNONREF'] })}`,
+    );
+    expect(parsed.metadata).toMatchObject({ accountNumber: '12345678/1111', balanceEnd: 900 });
+    expect(parsed.otherAccounts?.[0].metadata).toMatchObject({ accountNumber: '12345678/2222', balanceEnd: 460 });
+  });
+
+  it('takes the newest OFX statement\'s balance when the file is newest first', () => {
+    const stmt = (start: string, end: string, balance: string) => `<STMTTRNRS><STMTRS><CURDEF>USD
+<BANKACCTFROM><ACCTID>111</BANKACCTFROM>
+<BANKTRANLIST><DTSTART>${start}<DTEND>${end}
+<STMTTRN><DTPOSTED>${start}<TRNAMT>-10.00<FITID>${start}<NAME>ACME STORE</STMTTRN>
+</BANKTRANLIST><LEDGERBAL><BALAMT>${balance}</LEDGERBAL></STMTRS></STMTTRNRS>`;
+    const parsed = parseOfx(
+      `<OFX><BANKMSGSRSV1>${stmt('20261001', '20261031', '70.00')}${stmt('20260901', '20260930', '90.00')}</BANKMSGSRSV1></OFX>`,
+    );
+    expect(parsed.metadata.balanceEnd).toBe(70);
+    expect(parsed.metadata.dateTo.toISOString().slice(0, 10)).toBe('2026-10-31');
+  });
+
+  it('does not date an OFX statement today for a block without a period or rows', () => {
+    const parsed = parseOfx(`<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD
+<BANKACCTFROM><ACCTID>111</BANKACCTFROM>
+<BANKTRANLIST><DTSTART>20260901<DTEND>20260930
+<STMTTRN><DTPOSTED>20260903<TRNAMT>-10.00<FITID>T1<NAME>ACME STORE</STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS><STMTTRNRS><STMTRS><CURDEF>USD
+<BANKACCTFROM><ACCTID>111</BANKACCTFROM>
+<BANKTRANLIST></BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`);
+    expect(parsed.metadata.dateTo.toISOString().slice(0, 10)).toBe('2026-09-30');
   });
 
   it('keeps MT940 messages of another account apart', () => {
