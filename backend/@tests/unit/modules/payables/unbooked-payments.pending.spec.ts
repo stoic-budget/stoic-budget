@@ -3,7 +3,9 @@ import { UnbookedPaymentsService } from '../../../../src/modules/payables/unbook
 describe('UnbookedPaymentsService and pending bank rows', () => {
   it('never settles a bill with a row the bank has not booked yet', async () => {
     const query = vi.fn(async () => []);
-    const service = new UnbookedPaymentsService({ manager: { query } } as never);
+    // Without a caller's transaction, it links in one of its own.
+    const manager = { query, transaction: (work: (inner: unknown) => unknown) => work({ query }) };
+    const service = new UnbookedPaymentsService({ manager } as never);
 
     await service.linkUnbooked('ws-1');
 
