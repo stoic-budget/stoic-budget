@@ -46,6 +46,15 @@ interface DropInfo {
 export const lostOf = (samples: Array<{ reason: string }>) =>
   samples.filter(sample => !sample.reason.includes('no debit/credit')).length;
 
+/**
+ * Why a row without money is dropped. A figure the parser could not read
+ * (NaN) carried money the file had: the row is lost, unlike an empty one.
+ */
+export const noAmountReason = (tx: Pick<ParsedTransaction, 'debit' | 'credit'>) =>
+  Number.isNaN(tx.debit) || Number.isNaN(tx.credit)
+    ? 'unreadable amount'
+    : 'no debit/credit amount';
+
 /** More than this share of parsed rows rejected is a failed parse, not a few bad rows. */
 const HIGH_DROP_RATIO_THRESHOLD = 0.5;
 

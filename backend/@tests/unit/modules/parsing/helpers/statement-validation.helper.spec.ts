@@ -1,4 +1,8 @@
-import { validateParsedStatement } from '@/modules/parsing/helpers/statement-validation.helper';
+import {
+  lostOf,
+  noAmountReason,
+  validateParsedStatement,
+} from '@/modules/parsing/helpers/statement-validation.helper';
 import type { ParsedTransaction } from '@/modules/parsing/interfaces/parsed-statement.interface';
 
 const row = (amounts: Partial<ParsedTransaction>): ParsedTransaction => ({
@@ -93,5 +97,15 @@ describe('validateParsedStatement', () => {
     expect(validateParsedStatement(balances, mixed, { tolerance: 0.01 }).reasonCodes).toEqual([
       'mixed_currencies',
     ]);
+  });
+});
+
+describe('noAmountReason', () => {
+  it('counts a figure the parser could not read as a lost row, an empty one not', () => {
+    const unreadable = noAmountReason(row({ debit: Number.NaN }));
+    const empty = noAmountReason(row({}));
+    expect(unreadable).toBe('unreadable amount');
+    expect(empty).toBe('no debit/credit amount');
+    expect(lostOf([{ reason: `tx#1: skipped (${unreadable})` }, { reason: `tx#2: skipped (${empty})` }])).toBe(1);
   });
 });
