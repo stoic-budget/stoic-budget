@@ -1,4 +1,5 @@
 import { normalizeNumber } from '../../../common/utils/number-normalizer.util';
+import { detectDecimalMark } from '../../entity-imports/apps/app-amounts';
 import { parseStatementAmount } from './statement-amount.helper';
 
 /**
@@ -14,6 +15,28 @@ export function tabularAmount(value: unknown): number | null {
     return null;
   }
   return parseStatementAmount(value) ?? sidedFigure(value) ?? normalizeNumber(value);
+}
+
+/** One lone mark before exactly three digits, no other mark: "1.250", "-1,250". */
+const LONE_MARK = /^[^.,]*\d([.,])\d{3}(?!\d)[^.,]*$/;
+
+/**
+ * A reader of one file's amounts. A figure a mark before three digits alone
+ * leaves open ("1.250": a decimal or thousands?) reads by the decimal mark
+ * the rest of the file votes for (`detectDecimalMark`); every other figure
+ * reads on its own, as `tabularAmount` does.
+ */
+export function fileAmountReader(values: string[]): (value: string | undefined) => number | null {
+  const mark = detectDecimalMark(values, '.');
+  return value => {
+    const lone = value?.trim() ? LONE_MARK.exec(value) : null;
+    if (!lone) {
+      return value?.trim() ? tabularAmount(value) : null;
+    }
+    return lone[1] === mark
+      ? normalizeNumber(value?.replace(mark, '.'), { loneDotIsDecimal: true })
+      : tabularAmount(value?.replace(lone[1], ''));
+  };
 }
 
 /** "1200 DR", "12.5 CR": the side after a figure the statement reader does not take. */

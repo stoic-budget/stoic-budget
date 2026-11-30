@@ -1,3 +1,4 @@
+import type { PayPeriodContext } from '../../contracts';
 import type { Budget } from '../../entities/budget.entity';
 import { clampToWindow, computePeriodRange, localDay, overlapsWindow } from './budget-period.util';
 
@@ -10,6 +11,7 @@ export interface PeriodPosition {
    * the budget's window; null when the window misses the period entirely.
    * The client counts the days left from these instead of assuming a calendar
    * month, so a weekly budget or one that ends mid-month divides by its own days.
+   * A monthly budget follows the workspace's month start, as its figures do.
    */
   periodStart: string | null;
   periodEnd: string | null;
@@ -18,8 +20,9 @@ export interface PeriodPosition {
 export function periodPosition(
   budget: Pick<Budget, 'periodType' | 'startsOn' | 'endsOn'>,
   now: Date,
+  payPeriod?: PayPeriodContext | null,
 ): PeriodPosition {
-  const period = clampToWindow(computePeriodRange(budget.periodType, now), budget);
+  const period = clampToWindow(computePeriodRange(budget.periodType, now, payPeriod), budget);
   return {
     isActive: overlapsWindow({ start: now, end: now }, budget),
     periodStart: period ? localDay(period.start) : null,

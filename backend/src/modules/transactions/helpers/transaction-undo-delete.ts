@@ -1,5 +1,7 @@
+import { ConflictException } from '@nestjs/common';
 import { type DeepPartial, type EntityManager, In } from 'typeorm';
-import { Transaction } from '../../../entities/transaction.entity';
+import { appError } from '../../../common/errors/app-error';
+import { Transaction, TransferPairSource } from '../../../entities/transaction.entity';
 import { lockStatements, recountStatementTotals } from '../../statements/helpers/statement-totals';
 import { type DeletedRowLinks, restoreLinks } from './transaction-delete-links';
 
@@ -11,6 +13,7 @@ export function recordedLinks(meta: Record<string, unknown> | null | undefined):
     copies: links?.copies ?? [],
     splitSiblings: links?.splitSiblings ?? [],
     reimbursements: links?.reimbursements ?? [],
+    mirrors: links?.mirrors ?? [],
   };
 }
 
@@ -25,7 +28,8 @@ export function recordedLinks(meta: Record<string, unknown> | null | undefined):
  *
  * A link to a row that is gone meanwhile is dropped from the restored row: the
  * foreign key would refuse it, and a duplicate flag without its master would
- * hide the charge for good.
+ * hide the charge for good. A mirror leg comes back only with the row it
+ * mirrors: on its own it would be income or spending nobody had.
  */
 export async function restoreDeletedTransaction(
   manager: EntityManager,
@@ -59,6 +63,8 @@ export async function restoreDeletedTransaction(
     );
     await lockStatements(tx, workspaceId, [row.statementId]);
 
+    assertMirrorHasPartner(row, links, present);
+
     if (row.duplicateOfId && !present.has(row.duplicateOfId)) {
       row.isDuplicate = false;
       row.duplicateOfId = null;
@@ -90,6 +96,7 @@ export async function restoreDeletedTransaction(
         )[0] as Array<{ id: string }>)
       : [];
     const saved = await repo.save(row);
+    await restoreMirrors(tx, workspaceId, links);
     await restoreLinks(tx, workspaceId, saved, links);
     if (stepped.length > 0) {
       // Back only on a copy flagged again; one split meanwhile stays without it.
@@ -101,4 +108,28 @@ export async function restoreDeletedTransaction(
     }
     await recountStatementTotals(tx, workspaceId, [saved.statementId]);
   });
+}
+
+/** A mirror leg comes back only next to the row it mirrors. */
+function assertMirrorHasPartner(
+  row: Transaction,
+  links: DeletedRowLinks,
+  present: ReadonlySet<string>,
+): void {
+  const partnerBack = links.partners.some(partner => present.has(partner.id));
+  if (row.transferPairSource === TransferPairSource.MIRROR && !partnerBack) {
+    throw new ConflictException(appError('TRANSACTION_CHANGE_NOT_UNDOABLE'));
+  }
+}
+
+/** The mirror legs deleted with the row, back in its pair. */
+async function restoreMirrors(
+  manager: EntityManager,
+  workspaceId: string,
+  links: DeletedRowLinks,
+): Promise<void> {
+  const repo = manager.getRepository(Transaction);
+  for (const mirror of links.mirrors) {
+    await repo.save(repo.create({ ...mirror, workspaceId } as DeepPartial<Transaction>));
+  }
 }

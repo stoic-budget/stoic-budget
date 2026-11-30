@@ -19,12 +19,25 @@ describe('invoice totals in the wizard (#684)', () => {
     });
   });
 
-  it("rounds each line's tax to the cent, as the server stores it", () => {
-    const lines = [line(9.99, 'standard'), line(9.99, 'standard'), line(9.99, 'standard')];
+  it('rounds the tax of each rate once, on the summed lines, as the server stores it', () => {
+    // 3 × 12.35 at 19 %: 7.04 of tax on 37.05, not 3 × 2.35 = 7.05.
+    const lines = [line(12.35, 'standard'), line(12.35, 'standard'), line(12.35, 'standard')];
     expect(computeTotals(lines, [STANDARD], false)).toEqual({
-      subtotal: 29.97,
-      taxTotal: 5.7,
-      total: 35.67,
+      subtotal: 37.05,
+      taxTotal: 7.04,
+      total: 44.09,
+    });
+  });
+
+  it('keeps a tax-inclusive total, with its tax rounded once where a net reaches it', () => {
+    // 3 × 10.00 including 19 %: 25.21 + 4.79, not 3 × (8.40 + 1.60).
+    const lines = [line(10, 'standard'), line(10, 'standard'), line(10, 'standard')];
+    expect(computeTotals(lines, [STANDARD], true)).toEqual({ subtotal: 25.21, taxTotal: 4.79, total: 30 });
+    // 9.99 including 19 %: no net reaches it once rounded, so the line's own split stays.
+    expect(computeTotals([line(9.99, 'standard')], [STANDARD], true)).toEqual({
+      subtotal: 8.39,
+      taxTotal: 1.6,
+      total: 9.99,
     });
   });
 

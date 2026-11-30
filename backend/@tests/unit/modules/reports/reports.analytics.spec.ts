@@ -249,4 +249,63 @@ describe('ReportsService — spend over time labels', () => {
     expect(result.dateFrom).toBe('2025-01-06');
     expect(result.dateTo).toBe('2025-01-19');
   });
+
+  // #1118: a range that starts mid-week or mid-quarter kept its last period out.
+  it('keeps the last ISO week of a range that starts mid-week', async () => {
+    const lastWeek = { period: '2026-W04', income: '0', expense: '40', count: '2' };
+    const service = spendService([
+      { period: '2026-W02', income: '0', expense: '10', count: '1' },
+      lastWeek,
+    ]);
+
+    const result = await service.getSpendOverTimeReport(WS_ID, {
+      groupBy: 'week',
+      dateFrom: '2026-01-07',
+      dateTo: '2026-01-20',
+    } as any);
+
+    expect(result.points.map(p => [p.period, p.expense])).toEqual([
+      ['2026-W02', 10],
+      ['2026-W03', 0],
+      ['2026-W04', Number(lastWeek.expense)],
+    ]);
+    expect(result.totals.expense).toBe(10 + Number(lastWeek.expense));
+    expect(result.totals.count).toBe(3);
+  });
+
+  it('walks ISO weeks across the year end the way Postgres IYYY-IW buckets them', async () => {
+    const service = spendService([
+      { period: '2026-W53', income: '0', expense: '5', count: '1' },
+      { period: '2027-W01', income: '0', expense: '7', count: '1' },
+    ]);
+
+    const result = await service.getSpendOverTimeReport(WS_ID, {
+      groupBy: 'week',
+      dateFrom: '2026-12-30',
+      dateTo: '2027-01-05',
+    } as any);
+
+    expect(result.points.map(p => p.period)).toEqual(['2026-W53', '2027-W01']);
+    expect(result.totals.expense).toBe(12);
+  });
+
+  it('keeps the last quarter of a range that starts mid-quarter', async () => {
+    const april = { period: '2026-Q2', income: '25', expense: '60', count: '3' };
+    const service = spendService([
+      { period: '2026-Q1', income: '0', expense: '15', count: '1' },
+      april,
+    ]);
+
+    const result = await service.getSpendOverTimeReport(WS_ID, {
+      groupBy: 'quarter',
+      dateFrom: '2026-02-15',
+      dateTo: '2026-04-20',
+    } as any);
+
+    expect(result.points.map(p => [p.period, p.label, p.expense])).toEqual([
+      ['2026-Q1', 'Q1 2026', 15],
+      ['2026-Q2', 'Q2 2026', Number(april.expense)],
+    ]);
+    expect(result.totals).toMatchObject({ income: 25, expense: 75, net: -50, count: 4 });
+  });
 });

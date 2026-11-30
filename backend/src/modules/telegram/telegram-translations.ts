@@ -19,6 +19,7 @@ export type TelegramMessageKey =
   | 'receipt_photo_failed'
   | 'expense_text_done'
   | 'expense_text_unparsed'
+  | 'expense_text_ambiguous'
   | 'expense_text_failed'
   | 'delete_button'
   | 'deleted'
@@ -75,6 +76,8 @@ const ru: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} записано. Категорию можно выбрать в разборе.',
   expense_text_unparsed: 'Не понял сумму. Напишите, например: «кофе 4.50» или «такси 1500 тг».',
+  expense_text_ambiguous:
+    'Здесь несколько чисел — какое из них цена? Поставьте валюту рядом с ценой, например: «кофе 2 шт 900 тг».',
   expense_text_failed: 'Не удалось записать расход. Попробуйте ещё раз.',
   delete_button: '🗑 Удалить',
   deleted: 'Удалено.',
@@ -135,6 +138,8 @@ const en: TranslationMap = {
     '✅ {{merchant}} — {{amount}} {{currency}} recorded. Pick a category in the review inbox.',
   expense_text_unparsed:
     'I could not find an amount. Try something like “coffee 4.50” or “taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'There are several numbers here — which one is the price? Put the currency next to it, e.g. “pizza 2 for 18.90 EUR”.',
   expense_text_failed: 'Could not record the expense. Please try again.',
   delete_button: '🗑 Delete',
   deleted: 'Deleted.',
@@ -193,6 +198,8 @@ const kk: TranslationMap = {
     'Фотоны өңдеу мүмкін болмады. Қайталап көріңіз немесе веб-қосымша арқылы жүктеңіз.',
   expense_text_done: '✅ {{merchant}} — {{amount}} {{currency}} жазылды. Санатты қарауда таңдаңыз.',
   expense_text_unparsed: 'Соманы таба алмадым. Мысалы: «кофе 4.50» немесе «такси 1500 тг».',
+  expense_text_ambiguous:
+    'Мұнда бірнеше сан бар — қайсысы баға? Валютаны бағаның жанына жазыңыз, мысалы: «кофе 2 дана 900 тг».',
   expense_text_failed: 'Шығынды жазу мүмкін болмады. Қайталап көріңіз.',
   delete_button: '🗑 Жою',
   deleted: 'Жойылды.',
@@ -254,6 +261,8 @@ const de: TranslationMap = {
     '✅ {{merchant}} — {{amount}} {{currency}} erfasst. Die Kategorie wählen Sie im Prüf-Posteingang.',
   expense_text_unparsed:
     'Ich habe keinen Betrag gefunden. Versuchen Sie z. B. „Kaffee 4,50“ oder „Taxi 15 EUR“.',
+  expense_text_ambiguous:
+    'Hier stehen mehrere Zahlen — welche ist der Preis? Schreiben Sie die Währung daneben, z. B. „Pizza 2 für 18,90 EUR“.',
   expense_text_failed: 'Die Ausgabe konnte nicht erfasst werden. Bitte erneut versuchen.',
   delete_button: '🗑 Löschen',
   deleted: 'Gelöscht.',
@@ -315,6 +324,8 @@ const fr: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} enregistré. Choisissez la catégorie dans la boîte de revue.',
   expense_text_unparsed: 'Je n’ai pas trouvé de montant. Essayez « café 4.50 » ou « taxi 15 EUR ».',
+  expense_text_ambiguous:
+    'Il y a plusieurs nombres — lequel est le prix ? Mettez la devise à côté, par ex. « pizza 2 pour 18.90 EUR ».',
   expense_text_failed: 'Impossible d’enregistrer la dépense. Réessayez.',
   delete_button: '🗑 Supprimer',
   deleted: 'Supprimé.',
@@ -375,6 +386,8 @@ const es: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrado. Elige la categoría en la bandeja de revisión.',
   expense_text_unparsed: 'No encontré un importe. Prueba con «café 4.50» o «taxi 15 EUR».',
+  expense_text_ambiguous:
+    'Hay varios números: ¿cuál es el precio? Pon la moneda a su lado, p. ej. «pizza 2 por 18.90 EUR».',
   expense_text_failed: 'No se pudo registrar el gasto. Inténtalo de nuevo.',
   delete_button: '🗑 Eliminar',
   deleted: 'Eliminado.',
@@ -435,6 +448,8 @@ const pt: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registado. Escolha a categoria na caixa de revisão.',
   expense_text_unparsed: 'Não encontrei um valor. Tente «café 4.50» ou «táxi 15 EUR».',
+  expense_text_ambiguous:
+    'Há vários números — qual é o preço? Coloque a moeda ao lado, por ex. «pizza 2 por 18.90 EUR».',
   expense_text_failed: 'Não foi possível registar a despesa. Tente novamente.',
   delete_button: '🗑 Eliminar',
   deleted: 'Eliminado.',
@@ -495,6 +510,8 @@ const tr: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} kaydedildi. Kategoriyi inceleme gelen kutusunda seçin.',
   expense_text_unparsed: 'Tutar bulamadım. Örneğin “kahve 4.50” veya “taksi 15 EUR” yazın.',
+  expense_text_ambiguous:
+    'Birkaç sayı var — hangisi fiyat? Para birimini fiyatın yanına yazın, örneğin “pizza 2 adet 18.90 EUR”.',
   expense_text_failed: 'Harcama kaydedilemedi. Tekrar deneyin.',
   delete_button: '🗑 Sil',
   deleted: 'Silindi.',
@@ -553,6 +570,8 @@ const uk: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} записано. Категорію можна вибрати в розборі.',
   expense_text_unparsed: 'Не зрозумів суму. Напишіть, наприклад: «кава 4.50» або «таксі 15 EUR».',
+  expense_text_ambiguous:
+    'Тут кілька чисел — яке з них ціна? Поставте валюту поруч із ціною, наприклад: «піца 2 шт 18.90 EUR».',
   expense_text_failed: 'Не вдалося записати витрату. Спробуйте ще раз.',
   delete_button: '🗑 Видалити',
   deleted: 'Видалено.',
@@ -609,6 +628,8 @@ const zh: TranslationMap = {
   receipt_photo_failed: '无法处理照片。请重试或通过网页应用上传。',
   expense_text_done: '✅ 已记录 {{merchant}} — {{amount}} {{currency}}。请在审核收件箱中选择类别。',
   expense_text_unparsed: '没有找到金额。试试“咖啡 4.50”或“出租车 15 EUR”。',
+  expense_text_ambiguous:
+    '这里有好几个数字，哪个是价格？请把货币写在价格旁边，例如“披萨 2 个 18.90 EUR”。',
   expense_text_failed: '无法记录支出，请重试。',
   delete_button: '🗑 删除',
   deleted: '已删除。',
@@ -666,6 +687,8 @@ const pl: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zapisane. Kategorię wybierz w skrzynce przeglądu.',
   expense_text_unparsed: 'Nie znalazłem kwoty. Spróbuj np. „kawa 4.50” lub „taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'Jest tu kilka liczb — która to cena? Wpisz walutę obok niej, np. „pizza 2 szt. 18.90 EUR”.',
   expense_text_failed: 'Nie udało się zapisać wydatku. Spróbuj ponownie.',
   delete_button: '🗑 Usuń',
   deleted: 'Usunięto.',
@@ -725,6 +748,8 @@ const it: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrato. Scegli la categoria nella posta di revisione.',
   expense_text_unparsed: 'Non ho trovato un importo. Prova con “caffè 4.50” o “taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'Ci sono più numeri: qual è il prezzo? Metti la valuta accanto, ad es. “pizza 2 per 18.90 EUR”.',
   expense_text_failed: 'Impossibile registrare la spesa. Riprova.',
   delete_button: '🗑 Elimina',
   deleted: 'Eliminato.',
@@ -785,6 +810,8 @@ const sk: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zapísané. Kategóriu vyberte v schránke na kontrolu.',
   expense_text_unparsed: 'Nenašiel som sumu. Skúste napr. „káva 4.50“ alebo „taxi 15 EUR“.',
+  expense_text_ambiguous:
+    'Je tu viac čísel — ktoré je cena? Napíšte menu vedľa ceny, napr. „pizza 2 ks 18.90 EUR“.',
   expense_text_failed: 'Výdavok sa nepodarilo zapísať. Skúste znova.',
   delete_button: '🗑 Zmazať',
   deleted: 'Zmazané.',
@@ -846,6 +873,8 @@ const ja: TranslationMap = {
     '✅ {{merchant}} — {{amount}} {{currency}} を記録しました。カテゴリは確認用受信箱で選べます。',
   expense_text_unparsed:
     '金額が見つかりません。「コーヒー 4.50」や「タクシー 15 EUR」のように送ってください。',
+  expense_text_ambiguous:
+    '数字が複数あります。どれが金額ですか？金額の隣に通貨を書いてください。例:「ピザ 2枚 18.90 EUR」。',
   expense_text_failed: '支出を記録できませんでした。もう一度お試しください。',
   delete_button: '🗑 削除',
   deleted: '削除しました。',
@@ -906,6 +935,8 @@ const ko: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} 기록됨. 카테고리는 검토함에서 선택하세요.',
   expense_text_unparsed: '금액을 찾지 못했습니다. “커피 4.50” 또는 “택시 15 EUR”처럼 보내 보세요.',
+  expense_text_ambiguous:
+    '숫자가 여러 개 있습니다. 어느 것이 가격인가요? “피자 2개 18.90 EUR”처럼 가격 옆에 통화를 적어 주세요.',
   expense_text_failed: '지출을 기록하지 못했습니다. 다시 시도하세요.',
   delete_button: '🗑 삭제',
   deleted: '삭제되었습니다.',
@@ -963,6 +994,8 @@ const hi: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} दर्ज किया गया। श्रेणी समीक्षा इनबॉक्स में चुनें।',
   expense_text_unparsed: 'राशि नहीं मिली। जैसे “coffee 4.50” या “taxi 15 EUR” लिखें।',
+  expense_text_ambiguous:
+    'यहाँ कई संख्याएँ हैं — इनमें कीमत कौन-सी है? कीमत के साथ मुद्रा लिखें, जैसे “pizza 2 for 18.90 EUR”।',
   expense_text_failed: 'खर्च दर्ज नहीं हो सका। फिर कोशिश करें।',
   delete_button: '🗑 हटाएँ',
   deleted: 'हटा दिया गया।',
@@ -1020,6 +1053,8 @@ const nl: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} vastgelegd. Kies een categorie in het beoordelingspostvak.',
   expense_text_unparsed: 'Ik vond geen bedrag. Probeer “koffie 4.50” of “taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'Er staan meerdere getallen — welk is de prijs? Zet de valuta ernaast, bijv. “pizza 2 voor 18.90 EUR”.',
   expense_text_failed: 'De uitgave kon niet worden vastgelegd. Probeer het opnieuw.',
   delete_button: '🗑 Verwijderen',
   deleted: 'Verwijderd.',
@@ -1079,6 +1114,8 @@ const sv: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrerat. Välj kategori i granskningsinkorgen.',
   expense_text_unparsed: 'Jag hittade inget belopp. Prova ”kaffe 4.50” eller ”taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'Här finns flera tal — vilket är priset? Skriv valutan bredvid, t.ex. ”pizza 2 för 18.90 EUR”.',
   expense_text_failed: 'Utgiften kunde inte registreras. Försök igen.',
   delete_button: '🗑 Ta bort',
   deleted: 'Borttaget.',
@@ -1138,6 +1175,8 @@ const vi: TranslationMap = {
   expense_text_done:
     '✅ Đã ghi {{merchant}} — {{amount}} {{currency}}. Chọn danh mục trong hộp thư xem xét.',
   expense_text_unparsed: 'Không tìm thấy số tiền. Thử “cà phê 4.50” hoặc “taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'Có nhiều số — số nào là giá? Hãy ghi đơn vị tiền ngay cạnh giá, ví dụ “pizza 2 cái 18.90 EUR”.',
   expense_text_failed: 'Không ghi được khoản chi. Vui lòng thử lại.',
   delete_button: '🗑 Xóa',
   deleted: 'Đã xóa.',
@@ -1195,6 +1234,8 @@ const id: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} dicatat. Pilih kategori di kotak masuk peninjauan.',
   expense_text_unparsed: 'Jumlah tidak ditemukan. Coba “kopi 4.50” atau “taksi 15 EUR”.',
+  expense_text_ambiguous:
+    'Ada beberapa angka — mana harganya? Tulis mata uang di sebelah harga, misalnya “pizza 2 buah 18.90 EUR”.',
   expense_text_failed: 'Pengeluaran tidak dapat dicatat. Coba lagi.',
   delete_button: '🗑 Hapus',
   deleted: 'Dihapus.',
@@ -1292,6 +1333,8 @@ const da: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registreret. Vælg en kategori i gennemgangsindbakken.',
   expense_text_unparsed: 'Jeg kunne ikke finde et beløb. Prøv fx “kaffe 4.50” eller “taxa 15 EUR”.',
+  expense_text_ambiguous:
+    'Der er flere tal — hvilket er prisen? Skriv valutaen ved siden af, fx “pizza 2 for 18.90 EUR”.',
   expense_text_failed: 'Udgiften kunne ikke registreres. Prøv igen.',
   delete_button: '🗑 Slet',
   deleted: 'Slettet.',
@@ -1350,6 +1393,8 @@ const nb: TranslationMap = {
     '✅ {{merchant}} — {{amount}} {{currency}} registrert. Velg en kategori i gjennomgangsinnboksen.',
   expense_text_unparsed:
     'Jeg fant ikke noe beløp. Prøv for eksempel “kaffe 4.50” eller “taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'Det er flere tall her — hvilket er prisen? Skriv valutaen ved siden av, f.eks. “pizza 2 for 18.90 EUR”.',
   expense_text_failed: 'Kunne ikke registrere utgiften. Prøv igjen.',
   delete_button: '🗑 Slett',
   deleted: 'Slettet.',
@@ -1409,6 +1454,8 @@ const nn: TranslationMap = {
     '✅ {{merchant}} — {{amount}} {{currency}} registrert. Vel ein kategori i gjennomgangsinnboksen.',
   expense_text_unparsed:
     'Eg fann ikkje noko beløp. Prøv til dømes “kaffi 4.50” eller “taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'Det er fleire tal her — kva for eit er prisen? Skriv valutaen ved sida av, t.d. “pizza 2 for 18.90 EUR”.',
   expense_text_failed: 'Kunne ikkje registrere utgifta. Prøv igjen.',
   delete_button: '🗑 Slett',
   deleted: 'Sletta.',
@@ -1469,6 +1516,8 @@ const fi: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} kirjattu. Valitse luokka tarkistuslaatikossa.',
   expense_text_unparsed: 'En löytänyt summaa. Kokeile esimerkiksi “kahvi 4.50” tai “taksi 15 EUR”.',
+  expense_text_ambiguous:
+    'Viestissä on useita lukuja — mikä niistä on hinta? Kirjoita valuutta hinnan viereen, esim. “pizza 2 kpl 18.90 EUR”.',
   expense_text_failed: 'Kulua ei voitu kirjata. Yritä uudelleen.',
   delete_button: '🗑 Poista',
   deleted: 'Poistettu.',
@@ -1529,6 +1578,8 @@ const is: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} skráð. Veldu flokk í yfirferðarhólfinu.',
   expense_text_unparsed: 'Ég fann enga upphæð. Prófaðu t.d. „kaffi 4.50“ eða „leigubíll 15 EUR“.',
+  expense_text_ambiguous:
+    'Hér eru nokkrar tölur — hver þeirra er verðið? Settu gjaldmiðilinn við hliðina, t.d. „pítsa 2 stk 18.90 EUR“.',
   expense_text_failed: 'Ekki tókst að skrá útgjöldin. Reyndu aftur.',
   delete_button: '🗑 Eyða',
   deleted: 'Eytt.',
@@ -1587,6 +1638,8 @@ const fo: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} skrásett. Vel ein bólk í eftirkanningarinnbakkanum.',
   expense_text_unparsed: 'Eg fann onga upphædd. Royn t.d. “kaffi 4.50” ella “taksi 15 EUR”.',
+  expense_text_ambiguous:
+    'Her eru fleiri tøl — hvat er prísurin? Skriva gjaldoyra við síðuna av, t.d. “pizza 2 fyri 18.90 EUR”.',
   expense_text_failed: 'Útreiðslan kundi ikki skrásetast. Royn aftur.',
   delete_button: '🗑 Strika',
   deleted: 'Strikað.',
@@ -1647,6 +1700,8 @@ const cs: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zaznamenáno. Kategorii vyberte ve schránce ke kontrole.',
   expense_text_unparsed: 'Nenašel jsem částku. Zkuste třeba „káva 4.50“ nebo „taxi 15 EUR“.',
+  expense_text_ambiguous:
+    'Je tu víc čísel — které je cena? Napište měnu vedle ceny, třeba „pizza 2 ks 18.90 EUR“.',
   expense_text_failed: 'Výdaj se nepodařilo zaznamenat. Zkuste to znovu.',
   delete_button: '🗑 Smazat',
   deleted: 'Smazáno.',
@@ -1707,6 +1762,8 @@ const bg: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} записано. Изберете категория в кутията за преглед.',
   expense_text_unparsed: 'Не намерих сума. Опитайте например „кафе 4.50“ или „такси 15 EUR“.',
+  expense_text_ambiguous:
+    'Тук има няколко числа — кое е цената? Напишете валутата до нея, например „пица 2 бр 18.90 EUR“.',
   expense_text_failed: 'Разходът не можа да бъде записан. Опитайте отново.',
   delete_button: '🗑 Изтрий',
   deleted: 'Изтрито.',
@@ -1768,6 +1825,8 @@ const hr: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zabilježeno. Odaberite kategoriju u sandučiću za pregled.',
   expense_text_unparsed: 'Nisam pronašao iznos. Pokušajte npr. „kava 4.50” ili „taksi 15 EUR”.',
+  expense_text_ambiguous:
+    'Ovdje ima više brojeva — koji je cijena? Napišite valutu uz cijenu, npr. „pizza 2 kom 18.90 EUR”.',
   expense_text_failed: 'Trošak nije bilo moguće zabilježiti. Pokušajte ponovno.',
   delete_button: '🗑 Izbriši',
   deleted: 'Izbrisano.',
@@ -1828,6 +1887,8 @@ const sr: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} забележено. Изаберите категорију у сандучету за преглед.',
   expense_text_unparsed: 'Нисам пронашао износ. Покушајте нпр. „кафа 4.50” или „такси 15 EUR”.',
+  expense_text_ambiguous:
+    'Овде има више бројева — који је цена? Напишите валуту поред цене, нпр. „пица 2 ком 18.90 EUR”.',
   expense_text_failed: 'Трошак није могао да се забележи. Покушајте поново.',
   delete_button: '🗑 Обриши',
   deleted: 'Обрисано.',
@@ -1889,6 +1950,8 @@ const sl: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zabeleženo. Izberite kategorijo v nabiralniku za pregled.',
   expense_text_unparsed: 'Zneska nisem našel. Poskusite npr. »kava 4.50« ali »taksi 15 EUR«.',
+  expense_text_ambiguous:
+    'Tu je več števil — katero je cena? Valuto napišite ob ceni, npr. »pica 2 kos 18.90 EUR«.',
   expense_text_failed: 'Stroška ni bilo mogoče zabeležiti. Poskusite znova.',
   delete_button: '🗑 Izbriši',
   deleted: 'Izbrisano.',
@@ -1949,6 +2012,8 @@ const mk: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} евидентирано. Изберете категорија во сандачето за преглед.',
   expense_text_unparsed: 'Не најдов износ. Обидете се на пр. „кафе 4.50“ или „такси 15 EUR“.',
+  expense_text_ambiguous:
+    'Тука има повеќе броеви — кој е цената? Напишете ја валутата до цената, на пр. „пица 2 парчиња 18.90 EUR“.',
   expense_text_failed: 'Трошокот не можеше да се евидентира. Обидете се повторно.',
   delete_button: '🗑 Избриши',
   deleted: 'Избришано.',
@@ -2010,6 +2075,8 @@ const be: TranslationMap = {
     '✅ {{merchant}} — {{amount}} {{currency}} запісана. Выберыце катэгорыю ў скрыні праверкі.',
   expense_text_unparsed:
     'Я не знайшоў суму. Паспрабуйце, напрыклад, «кава 4.50» або «таксі 15 EUR».',
+  expense_text_ambiguous:
+    'Тут некалькі лікаў — які з іх цана? Пастаўце валюту побач з цаной, напрыклад: «піца 2 шт 18.90 EUR».',
   expense_text_failed: 'Не ўдалося запісаць выдатак. Паспрабуйце яшчэ раз.',
   delete_button: '🗑 Выдаліць',
   deleted: 'Выдалена.',
@@ -2070,6 +2137,8 @@ const bs: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zabilježeno. Odaberite kategoriju u sandučetu za pregled.',
   expense_text_unparsed: 'Nisam pronašao iznos. Pokušajte npr. „kafa 4.50” ili „taksi 15 EUR”.',
+  expense_text_ambiguous:
+    'Ovdje ima više brojeva — koji je cijena? Napišite valutu uz cijenu, npr. „pizza 2 kom 18.90 EUR”.',
   expense_text_failed: 'Trošak nije bilo moguće zabilježiti. Pokušajte ponovo.',
   delete_button: '🗑 Izbriši',
   deleted: 'Izbrisano.',
@@ -2129,6 +2198,8 @@ const hsb: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zapisane. Wubjerće kategoriju w kašćiku za přepruwowanje.',
   expense_text_unparsed: 'Njejsym sumu namakał. Spytajće na př. „kofej 4.50“ abo „taksi 15 EUR“.',
+  expense_text_ambiguous:
+    'Tu je wjacore ličby — kotra je płaćizna? Napisajće měnu pódla płaćizny, na př. „pizza 2 kusaj 18.90 EUR“.',
   expense_text_failed: 'Wudawk njeda so zapisać. Spytajće hišće raz.',
   delete_button: '🗑 Zhašeć',
   deleted: 'Zhašane.',

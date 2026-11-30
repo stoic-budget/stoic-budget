@@ -1,6 +1,8 @@
 import type { EntityManager, Repository } from 'typeorm';
+import { assertRowsRemovable } from '../../../common/utils/tax-lock.util';
 import { Transaction, TransferPairSource } from '../../../entities/transaction.entity';
 import { TransferPairRejection } from '../../../entities/transfer-pair-rejection.entity';
+import { deletePromotingCopies } from '../helpers/promote-copies';
 import { pairKey } from './transfer-pairing.matcher';
 
 /**
@@ -24,6 +26,8 @@ export async function rejectedPairKeys(
  * "never paired", so each can still pair automatically with another row.
  * A pair of one (a crypto row that is simply not spending) has no partner to
  * refuse, so that row is marked `rejected` and stays out of automatic runs.
+ * A mirror leg (booked by "transfer to account") is deleted instead: without
+ * its pair it is money nobody moved.
  */
 export async function unlinkAndRemember(
   manager: EntityManager,
@@ -33,8 +37,13 @@ export async function unlinkAndRemember(
   await manager.transaction(async em => {
     const legs = await em.find(Transaction, {
       where: { workspaceId, transferPairId },
-      select: { id: true },
+      select: { id: true, transferPairSource: true },
     });
+    const mirror = legs.find(leg => leg.transferPairSource === TransferPairSource.MIRROR);
+    if (mirror) {
+      // A mirror on a filed return stays, and so does its pair.
+      await assertRowsRemovable(em.getRepository(Transaction), { workspaceId, id: mirror.id });
+    }
     await em.update(
       Transaction,
       { workspaceId, transferPairId },
@@ -45,6 +54,10 @@ export async function unlinkAndRemember(
         reimbursementOfId: null,
       },
     );
+    if (mirror) {
+      await deletePromotingCopies(em.getRepository(Transaction), workspaceId, [mirror.id]);
+      return;
+    }
     if (legs.length !== 2) return;
     const [txLowId, txHighId] = [legs[0].id, legs[1].id].sort();
     await em

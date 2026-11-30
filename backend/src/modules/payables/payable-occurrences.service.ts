@@ -133,6 +133,11 @@ export class PayableOccurrencesService {
     });
     if (own) throw new ConflictException(appError('PAYABLE_REJECT_OWN_PAYMENT'));
     await this.payableRepository.manager.transaction(async manager => {
+      // The bill before its payments, as every payment writer locks them (#1132).
+      await manager.query(
+        'SELECT id FROM "payables" WHERE "id" = $1 AND "workspace_id" = $2 FOR UPDATE',
+        [id, workspaceId],
+      );
       await manager
         .createQueryBuilder()
         .insert()

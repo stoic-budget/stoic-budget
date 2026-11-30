@@ -68,7 +68,7 @@ function createTransactionRepository(options: {
     : coverageFrom(options.firstDate === undefined ? '2026-01-01' : options.firstDate);
   const createQueryBuilder = vi.fn(() => {
     const builder: any = { selects: [] as string[] };
-    for (const method of ['leftJoin', 'where', 'andWhere', 'groupBy', 'addGroupBy']) {
+    for (const method of ['leftJoin', 'where', 'andWhere', 'groupBy', 'addGroupBy', 'orderBy']) {
       builder[method] = vi.fn(() => builder);
     }
     for (const method of ['select', 'addSelect']) {
@@ -82,10 +82,18 @@ function createTransactionRepository(options: {
     );
     return builder;
   });
+  // Each balance is one account holding it, with no rows of its own.
   const query = vi.fn(async (sql: string) =>
     sql.includes('COUNT(*)')
       ? [{ count: options.accounts ?? 0 }]
-      : (options.balances ?? []),
+      : sql.includes('FROM wallets')
+        ? (options.balances ?? []).map((row, index) => ({
+            id: `wallet-${index}`,
+            name: `Account ${index}`,
+            currency: row.currency,
+            initial_balance: row.balance,
+          }))
+        : [],
   );
   return { createQueryBuilder, query } as any;
 }
