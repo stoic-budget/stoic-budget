@@ -10,6 +10,7 @@ import {
 } from '../../entities/statement.entity';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
 import { isSkippedSms, type ParsedSms, parseBankSms } from '../parsing/helpers/bank-sms.helper';
+import { withoutPrivateFigures } from '../parsing/helpers/bank-sms-privacy.helper';
 import { pickWalletByCardTail } from '../wallets/wallet-account-match';
 
 /** `parsingDetails.detectedBy` of a statement made from a bank's text message. */
@@ -142,8 +143,9 @@ export function smsStatement(
 }
 
 /**
- * The row, unconfirmed so it waits in Review. The message itself is its
- * purpose: what the bank wrote is what the person checks it against.
+ * The row, unconfirmed so it waits in Review. The message is its purpose,
+ * what the person checks the row against, with the balance, the limit and any
+ * code hidden: every member who sees the row, an export and a backup see it.
  */
 export function smsRow(booking: SmsBooking, workspaceId: string): Partial<Transaction> {
   const { sms, message } = booking;
@@ -152,7 +154,7 @@ export function smsRow(booking: SmsBooking, workspaceId: string): Partial<Transa
     workspaceId,
     transactionDate: new Date(sms.date),
     counterpartyName: sms.merchant ?? '',
-    paymentPurpose: message,
+    paymentPurpose: withoutPrivateFigures(message),
     debit: debit ? sms.amount : null,
     credit: debit ? null : sms.amount,
     amount: sms.amount,

@@ -102,7 +102,8 @@ describe('Transactions from bank text messages (e2e)', () => {
       isVerified: false,
       transactionType: 'expense',
       counterpartyName: SHOP,
-      paymentPurpose: SPEND,
+      // The balance is hidden: every member who sees the row sees its purpose.
+      paymentPurpose: SPEND.replace('9,550.00', '•••'),
     });
     expect(Number(row.debit)).toBe(450);
 
