@@ -31,10 +31,12 @@ export async function removeImportBatch(
     batch.createdRefs.filter(ref => ref.kind === kind).map(ref => ref.id);
   const statements = byKind('statement');
   if (statements.length) {
-    // A leg left behind (a row of another import or statement this batch paired) is no transfer any more.
+    // A leg left behind (a row of another import or statement this batch paired) is no transfer
+    // any more. A mirror leg stays paired: the database deletes it with its row.
     await manager.query(
       `UPDATE transactions SET transfer_pair_id = NULL, transfer_pair_source = NULL
         WHERE workspace_id = $1 AND (statement_id IS NULL OR statement_id <> ALL($2::uuid[]))
+          AND transfer_pair_source IS DISTINCT FROM 'mirror'
           AND transfer_pair_id IN (SELECT transfer_pair_id FROM transactions
                                     WHERE workspace_id = $1 AND statement_id = ANY($2::uuid[]))`,
       [workspaceId, statements],

@@ -20,6 +20,7 @@ import { CryptoIconsService } from './crypto-icons.service';
 import { CryptoImportService } from './crypto-import.service';
 import { CryptoOwnMovesSubscriber } from './crypto-own-moves.subscriber';
 import { CryptoPriceService } from './crypto-price.service';
+import { CryptoSnapshotScheduler } from './crypto-snapshot.scheduler';
 import { CryptoSyncService } from './crypto-sync.service';
 import { SolanaRpcClient } from './solana-rpc.client';
 import { TronGridClient } from './tron-grid.client';
@@ -48,6 +49,7 @@ import { TronGridClient } from './tron-grid.client';
     CryptoHoldingsService,
     CryptoBalanceService,
     CryptoOwnMovesSubscriber,
+    CryptoSnapshotScheduler,
     CryptoImportService,
     CryptoIconsService,
     TronGridClient,

@@ -21,8 +21,11 @@
  */
 
 import type { ForecastEventKind } from '../../contracts';
+import { sameParty } from './forecast-parties';
+import { incomeStreams } from './income-streams';
 
 export type { ForecastEventKind };
+export { sameParty };
 
 export interface ForecastEvent {
   /** YYYY-MM-DD */
@@ -34,6 +37,8 @@ export interface ForecastEvent {
   /** The row behind the event; `exclude` in a scenario names these. */
   sourceId: string;
   isOverdue?: boolean;
+  /** An invoice that is a regular payer's next payment: it ends "safe to spend" as a payday. */
+  standsForIncome?: boolean;
 }
 
 export interface ForecastScenario {
@@ -253,28 +258,6 @@ function averageLayer(
 }
 
 /**
- * Whether two counterparty names mean the same payer or payee: the shorter
- * one's words open the longer one ("WeWork" / "WeWork Kurfürstendamm"),
- * ignoring case, accents and punctuation.
- */
-export function sameParty(a: string, b: string): boolean {
-  const left = partyWords(a);
-  const right = partyWords(b);
-  if (left.length === 0 || right.length === 0) return false;
-  const [short, long] = left.length <= right.length ? [left, right] : [right, left];
-  return short.every((word, index) => long[index] === word);
-}
-
-function partyWords(name: string): string[] {
-  return name
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean);
-}
-
-/**
  * Cash now, minus every committed outflow before the next payday, plus any
  * committed inflow that lands first. Never below zero: "nothing" is the
  * honest answer, a negative number is not.
@@ -285,7 +268,9 @@ function safeToSpend(
   openingBalance: number,
   events: ForecastEvent[],
 ): ForecastResult['safeToSpend'] {
-  const nextIncome = events.find(event => event.kind === 'income' && event.date > today);
+  const nextIncome = events.find(
+    event => (event.kind === 'income' || event.standsForIncome) && event.date > today,
+  );
   const untilDate = nextIncome ? addDays(nextIncome.date, -1) : horizonEnd;
   let balance = openingBalance;
   let lowest = openingBalance;
@@ -342,7 +327,9 @@ function round(value: number): number {
 
 export interface IncomeRow {
   counterpartyName: string | null;
+  /** In the row's own currency: a fixed salary stays fixed whatever the rate did. */
   amount: number;
+  currency?: string | null;
   /** YYYY-MM-DD or Date */
   transactionDate: string | Date;
 }
@@ -351,6 +338,8 @@ export interface RecurringIncome {
   label: string;
   /** What the latest paydays brought (median of the last three), so a raise shows. */
   amount: number;
+  /** The currency the payer pays in; `amount` is in it. */
+  currency: string | null;
   intervalDays: number;
   /** Monthly payers are paid on a day of the month, not every N days; null otherwise. */
   dayOfMonth: number | null;
@@ -373,12 +362,7 @@ const RECENT_PAYDAYS = 3;
  * not projected at all.
  */
 export function detectRecurringIncome(rows: IncomeRow[], today: string): RecurringIncome[] {
-  const groups = new Map<string, IncomeRow[]>();
-  for (const row of rows) {
-    const key = (row.counterpartyName ?? '').trim().toLowerCase();
-    if (!key) continue;
-    groups.set(key, [...(groups.get(key) ?? []), row]);
-  }
+  const groups = incomeStreams(rows);
   const result: RecurringIncome[] = [];
   for (const group of groups.values()) {
     const sorted = group
@@ -406,6 +390,7 @@ export function detectRecurringIncome(rows: IncomeRow[], today: string): Recurri
     result.push({
       label: (last.counterpartyName ?? '').trim(),
       amount: round(median(amounts.slice(-RECENT_PAYDAYS))),
+      currency: last.currency ?? null,
       ...income,
       lastDate: last.date,
       nextDate: next,

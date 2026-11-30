@@ -1,9 +1,10 @@
 import { decodeEntities } from '../helpers/markup-entities.helper';
+import { joinStatementBlocks, type StatementBlock } from '../helpers/statement-blocks.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 
 /**
  * Pure parsers for the interchange formats banks export besides CSV:
- * OFX/QFX (SGML or XML), QIF, ISO 20022 camt.053 and SWIFT MT940. Each takes
+ * OFX/QFX (SGML or XML), QIF, ISO 20022 camt.052/053/054 and SWIFT MT940. Each takes
  * the file's text and returns the same shape the bank parsers do, so the
  * import pipeline (dedupe, rules, review) does not know the difference.
  */
@@ -19,7 +20,8 @@ export function sniffStatementFormat(sample: string): TextStatementFormat | null
   const head = sample.slice(0, 8192);
   if (/OFXHEADER|<OFX>|<\?OFX/i.test(head)) return 'ofx';
   if (/^\s*!(Type|Account|Option)/i.test(head)) return 'qif';
-  if (/BkToCstmrStmt|BkToCstmrAcctRpt|camt\.05[23]/i.test(head)) return 'camt';
+  if (/BkToCstmrStmt|BkToCstmrAcctRpt|BkToCstmrDbtCdtNtfctn|camt\.05[234]/i.test(head))
+    return 'camt';
   if (/^\s*(\{1:|:20:)/.test(head) && /:61:/.test(sample)) return 'mt940';
   return null;
 }
@@ -52,10 +54,16 @@ function ofxTag(block: string, tag: string): string | undefined {
  */
 const PENDING_MARK = /<BANKSYNC\.PENDING>\s*Y/i;
 
+/** Every account statement (`STMTRS`, `CCSTMTRS`) of the file, each with its own currency. */
 export function parseOfx(text: string): ParsedStatement {
+  const institution = ofxTag(text, 'ORG');
+  const blocks = text.match(/<(CCSTMTRS|STMTRS)>[\s\S]*?<\/\1>/gi) ?? [text];
+  return joinStatementBlocks(blocks.map(block => parseOfxBlock(block, institution)));
+}
+
+function parseOfxBlock(text: string, institution: string | undefined): StatementBlock {
   const currency = ofxTag(text, 'CURDEF') ?? 'USD';
   const accountNumber = ofxTag(text, 'ACCTID') ?? 'Unknown';
-  const institution = ofxTag(text, 'ORG');
   const transactions: ParsedTransaction[] = [];
   const blocks =
     text.match(/<STMTTRN>[\s\S]*?(?=<STMTTRN>|<\/BANKTRANLIST>|<\/CCSTMTRS>|<\/STMTRS>|$)/gi) ?? [];
@@ -75,18 +83,16 @@ export function parseOfx(text: string): ParsedStatement {
       ...(PENDING_MARK.test(block) ? { pending: true } : {}),
     });
   }
-  const dates = transactions.map(t => t.transactionDate.getTime());
   const balanceEnd = Number.parseFloat(ofxTag(text, 'BALAMT') ?? '');
+  const dateFrom = ofxDate(ofxTag(text, 'DTSTART'));
+  const dateTo = ofxDate(ofxTag(text, 'DTEND'));
   return {
     metadata: {
       accountNumber,
       currency,
       institution,
-      dateFrom:
-        ofxDate(ofxTag(text, 'DTSTART')) ??
-        new Date(dates.length ? Math.min(...dates) : Date.now()),
-      dateTo:
-        ofxDate(ofxTag(text, 'DTEND')) ?? new Date(dates.length ? Math.max(...dates) : Date.now()),
+      ...(dateFrom && { dateFrom }),
+      ...(dateTo && { dateTo }),
       ...(Number.isFinite(balanceEnd) ? { balanceEnd } : {}),
     },
     transactions,
@@ -100,97 +106,10 @@ export function parseOfx(text: string): ParsedStatement {
 export { parseQif } from './qif-format.util';
 
 /* ----------------------------------------------------------------------- */
-/* camt.053 (ISO 20022)                                                      */
+/* camt.052 / camt.053 / camt.054 (ISO 20022)                                */
 /* ----------------------------------------------------------------------- */
 
-function xmlTag(block: string, tag: string): string | undefined {
-  const match = new RegExp(
-    `<(?:\\w+:)?${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</(?:\\w+:)?${tag}>`,
-    'i',
-  ).exec(block);
-  return match ? decodeEntities(match[1].trim()) : undefined;
-}
-
-function xmlBlocks(text: string, tag: string): string[] {
-  return (
-    text.match(new RegExp(`<(?:\\w+:)?${tag}(?:\\s[^>]*)?>[\\s\\S]*?</(?:\\w+:)?${tag}>`, 'gi')) ??
-    []
-  );
-}
-
-function xmlAttr(block: string, tag: string, attr: string): string | undefined {
-  const match = new RegExp(`<(?:\\w+:)?${tag}\\s[^>]*${attr}="([^"]*)"`, 'i').exec(block);
-  return match ? match[1] : undefined;
-}
-
-export function parseCamt053(text: string): ParsedStatement {
-  const statement = xmlBlocks(text, 'Stmt')[0] ?? text;
-  const accountBlock = xmlBlocks(statement, 'Acct')[0] ?? '';
-  const accountNumber = xmlTag(accountBlock, 'IBAN') ?? xmlTag(accountBlock, 'Id') ?? 'Unknown';
-  const currency = xmlTag(accountBlock, 'Ccy') ?? xmlAttr(statement, 'Amt', 'Ccy') ?? 'EUR';
-  const transactions: ParsedTransaction[] = [];
-  for (const entry of xmlBlocks(statement, 'Ntry')) {
-    const amount = Number.parseFloat(xmlTag(entry, 'Amt') ?? '');
-    const indicator = (xmlTag(entry, 'CdtDbtInd') ?? '').toUpperCase();
-    const dateText =
-      xmlTag(xmlBlocks(entry, 'BookgDt')[0] ?? xmlBlocks(entry, 'ValDt')[0] ?? '', 'Dt') ??
-      xmlTag(xmlBlocks(entry, 'BookgDt')[0] ?? '', 'DtTm');
-    const date = dateText
-      ? new Date(dateText.length === 10 ? `${dateText}T00:00:00Z` : dateText)
-      : null;
-    if (!date || Number.isNaN(date.getTime()) || !Number.isFinite(amount)) continue;
-    const details = xmlBlocks(entry, 'TxDtls')[0] ?? entry;
-    const parties = xmlBlocks(details, 'RltdPties')[0] ?? '';
-    const counterparty =
-      indicator === 'DBIT'
-        ? (xmlTag(xmlBlocks(parties, 'Cdtr')[0] ?? '', 'Nm') ?? xmlTag(parties, 'Nm'))
-        : (xmlTag(xmlBlocks(parties, 'Dbtr')[0] ?? '', 'Nm') ?? xmlTag(parties, 'Nm'));
-    const purpose =
-      xmlBlocks(details, 'RmtInf')
-        .map(block =>
-          xmlBlocks(block, 'Ustrd')
-            .map(item => xmlTag(item, 'Ustrd') ?? '')
-            .join(' '),
-        )
-        .join(' ')
-        .trim() ||
-      xmlTag(entry, 'AddtlNtryInf') ||
-      '';
-    const reference = xmlTag(entry, 'AcctSvcrRef') ?? xmlTag(details, 'EndToEndId');
-    transactions.push({
-      transactionDate: date,
-      documentNumber: reference,
-      counterpartyName: counterparty || purpose || '',
-      paymentPurpose: purpose || counterparty || '',
-      ...(indicator === 'DBIT' ? { debit: amount } : { credit: amount }),
-      currency: xmlAttr(entry, 'Amt', 'Ccy') ?? currency,
-    });
-  }
-  const balances = xmlBlocks(statement, 'Bal');
-  const balanceOf = (code: string) => {
-    const block = balances.find(item => (xmlTag(item, 'Cd') ?? '').toUpperCase() === code);
-    if (!block) return undefined;
-    const value = Number.parseFloat(xmlTag(block, 'Amt') ?? '');
-    if (!Number.isFinite(value)) return undefined;
-    return (xmlTag(block, 'CdtDbtInd') ?? '').toUpperCase() === 'DBIT' ? -value : value;
-  };
-  const period = xmlBlocks(statement, 'FrToDt')[0] ?? '';
-  const dates = transactions.map(t => t.transactionDate.getTime());
-  const from = xmlTag(period, 'FrDtTm');
-  const to = xmlTag(period, 'ToDtTm');
-  return {
-    metadata: {
-      accountNumber,
-      currency,
-      institution: xmlTag(xmlBlocks(accountBlock, 'Svcr')[0] ?? '', 'Nm'),
-      dateFrom: from ? new Date(from) : new Date(dates.length ? Math.min(...dates) : Date.now()),
-      dateTo: to ? new Date(to) : new Date(dates.length ? Math.max(...dates) : Date.now()),
-      balanceStart: balanceOf('OPBD'),
-      balanceEnd: balanceOf('CLBD'),
-    },
-    transactions,
-  };
-}
+export { parseCamt053 } from './camt-format.util';
 
 /* ----------------------------------------------------------------------- */
 /* MT940                                                                     */
@@ -205,7 +124,58 @@ const mt940Date = (yymmdd: string): Date | null => {
 
 const mt940Amount = (value: string): number => Number.parseFloat(value.replace(',', '.'));
 
+/** A line that ends a message: `-`, or `-}` with the SWIFT trailer after it. */
+const MT940_MESSAGE_END = /^-(?:\}.*)?\s*$/;
+
+/**
+ * The messages of a file. A message ends with its closing balance: the `-`
+ * line after it, or the next `:20:` when the bank writes no `-`. Before the
+ * closing balance a `-` or `:20:` line is text of the `:86:` above it.
+ */
+function mt940Messages(text: string): string[] {
+  const parts: string[][] = [[]];
+  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const current = parts[parts.length - 1];
+    const closed = current.some(item => /^:62[FM]:/.test(item));
+    if (closed && MT940_MESSAGE_END.test(line)) {
+      parts.push([]);
+    } else if (closed && line.startsWith(':20:')) {
+      parts.push([line]);
+    } else {
+      current.push(line);
+    }
+  }
+  return parts.map(lines => lines.join('\n')).filter(part => /^:\d{2}[A-Z]?:/m.test(part));
+}
+
+/**
+ * Every message of the file. An account is named by its bank code, the part of
+ * `:25:` before the slash, as it always was; the whole `:25:` tells apart two
+ * accounts of one bank in the same file.
+ */
 export function parseMt940(text: string): ParsedStatement {
+  const messages = mt940Messages(text);
+  const blocks = (messages.length ? messages : [text]).map(parseMt940Message);
+  const bankCode = (account: string) => account.split('/')[0].trim();
+  const accounts = blocks.map(block => block.metadata.accountNumber);
+  return joinStatementBlocks(
+    blocks.map((block, index) => {
+      const code = bankCode(accounts[index]);
+      const sharing = new Set(accounts.filter(account => bankCode(account) === code));
+      return sharing.size > 1
+        ? block
+        : { ...block, metadata: { ...block.metadata, accountNumber: code } };
+    }),
+  );
+}
+
+/** Statement and page number (`:28C:00123/001`) as one sortable number. */
+function mt940Sequence(value: string | undefined): number | undefined {
+  const match = /^(\d+)(?:\/(\d+))?/.exec(value ?? '');
+  return match ? Number(match[1]) * 100_000 + Number(match[2] ?? 0) : undefined;
+}
+
+function parseMt940Message(text: string): StatementBlock {
   // Fields span lines until the next ":NN:" tag.
   const unfolded = text.replace(/\r?\n(?!:\d{2}[A-Z]?:|-\s*$)/g, '\n');
   const fields: Array<{ tag: string; value: string }> = [];
@@ -215,7 +185,8 @@ export function parseMt940(text: string): ParsedStatement {
     fields.push({ tag: match[1], value: match[2].trim() });
   }
   const field = (tag: string) => fields.find(item => item.tag === tag)?.value;
-  const accountNumber = (field('25') ?? 'Unknown').split('/')[0].trim();
+  // The whole field; `parseMt940` shortens it to the bank code when that is enough.
+  const accountNumber = (field('25') ?? 'Unknown').trim();
   const opening = field('60F') ?? field('60M') ?? '';
   const closing = field('62F') ?? field('62M') ?? '';
   const balance = (value: string) => {
@@ -239,7 +210,8 @@ export function parseMt940(text: string): ParsedStatement {
     const date = mt940Date(match[1]);
     const amount = mt940Amount(match[5]);
     if (!(date && Number.isFinite(amount))) continue;
-    const isDebit = match[3].endsWith('D');
+    // RD reverses a debit (money back), RC reverses a credit (money out).
+    const isDebit = match[3] === 'D' || match[3] === 'RC';
     const info = fields[i + 1]?.tag === '86' ? fields[i + 1].value.replace(/\s+/g, ' ') : '';
     // Structured :86: (German banks): ?20..?29 purpose, ?32/?33 counterparty name.
     const structured = info.includes('?');
@@ -264,16 +236,15 @@ export function parseMt940(text: string): ParsedStatement {
       currency,
     });
   }
-  const dates = transactions.map(t => t.transactionDate.getTime());
+  const sequence = mt940Sequence(field('28C') ?? field('28'));
   return {
     metadata: {
       accountNumber,
       currency,
-      dateFrom: new Date(dates.length ? Math.min(...dates) : Date.now()),
-      dateTo: new Date(dates.length ? Math.max(...dates) : Date.now()),
       balanceStart: openingBalance.amount,
       balanceEnd: closingBalance.amount,
     },
     transactions,
+    ...(sequence !== undefined && { sequence }),
   };
 }

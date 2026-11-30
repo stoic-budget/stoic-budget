@@ -65,6 +65,12 @@ export enum TransferPairSource {
   MANUAL = 'manual',
   /** The user unlinked the row; auto-pairing leaves it alone from then on. */
   REJECTED = 'rejected',
+  /**
+   * A row "transfer to account" booked as the other leg because that account
+   * had none. It exists only for its pair and goes with it (unlink, or its
+   * other leg deleted); left behind it would be money nobody moved.
+   */
+  MIRROR = 'mirror',
 }
 
 /** A column only database triggers write: never selected by default, never saved back. */
@@ -275,7 +281,8 @@ export class Transaction {
   @Column({ name: 'crypto_amount', type: 'decimal', precision: 38, scale: 18, nullable: true })
   cryptoAmount: string | null;
 
-  @Column({ name: 'crypto_tx_hash', type: 'varchar', length: 66, nullable: true })
+  // 120: a Solana signature is 88 characters, an EVM hash 66.
+  @Column({ name: 'crypto_tx_hash', type: 'varchar', length: 120, nullable: true })
   cryptoTxHash: string | null;
 
   /**

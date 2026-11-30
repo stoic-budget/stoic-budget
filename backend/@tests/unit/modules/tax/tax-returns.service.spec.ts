@@ -36,6 +36,8 @@ describe('TaxReturnsService', () => {
     transactionRepo = createRepoMock();
     transactionRepo.find.mockResolvedValue([]);
     returnRepo.findOne.mockResolvedValue(null);
+    // Other filed returns: none.
+    returnRepo.find.mockResolvedValue([]);
     returnRepo.create.mockImplementation((input: unknown) => input);
     returnRepo.save.mockImplementation(async (input: unknown) => (stored = input));
     Object.assign(returnRepo, { findOneByOrFail: vi.fn(async () => stored) });
@@ -101,6 +103,64 @@ describe('TaxReturnsService', () => {
 
       const totals = await service.computeTotals('ws-1', '2026-01-01', '2026-03-31');
       expect(totals.netPayable).toBe(-90);
+    });
+
+    it('takes a refund from the side its category puts it on (#1128)', async () => {
+      // A sale of 1,190, a purchase of 595, and the supplier refunds 238 of it.
+      transactionRepo.find.mockResolvedValue([
+        tx({ id: 'sale', transactionType: TransactionType.INCOME, category: { type: 'income' }, taxAmount: '190.00', taxNetAmount: '1000.00' }),
+        tx({ id: 'buy', category: { type: 'expense' }, taxAmount: '95.00', taxNetAmount: '500.00' }),
+        tx({ id: 'refund', transactionType: TransactionType.INCOME, category: { type: 'expense' }, taxAmount: '38.00', taxNetAmount: '200.00' }),
+      ]);
+
+      const totals = await service.computeTotals('ws-1', '2026-01-01', '2026-03-31');
+
+      expect(totals).toMatchObject({ outputTax: 190, inputTax: 57, netPayable: 133 });
+      expect(totals.lines.find(line => line.transactionId === 'refund')).toMatchObject({
+        direction: 'input',
+        taxAmount: -38,
+        netAmount: -200,
+        taxAmountConverted: -38,
+      });
+      expect(transactionRepo.find.mock.calls[0][0].relations).toEqual({
+        category: true,
+        privateCategory: true,
+      });
+    });
+
+    it('keeps a private refund on the side of the category it had, then redacts it', async () => {
+      transactionRepo.find.mockResolvedValue([
+        tx({ id: 'buy', category: { type: 'expense' }, taxAmount: '95.00' }),
+        tx({
+          id: 'refund',
+          transactionType: TransactionType.INCOME,
+          isPrivate: true,
+          ownerMemberId: 'member-1',
+          category: { type: 'income' },
+          privateCategory: { type: 'expense' },
+          privateCategoryId: 'cat-supplies',
+          taxAmount: '38.00',
+        }),
+      ]);
+
+      const totals = await service.computeTotals('ws-1', '2026-01-01', '2026-03-31');
+
+      expect(totals).toMatchObject({ outputTax: 0, inputTax: 57 });
+      const line = totals.lines.find(item => item.transactionId === 'refund');
+      expect(line).toMatchObject({ direction: 'input', taxAmount: -38 });
+      expect(line?.counterparty).not.toBe('Magnum');
+    });
+
+    it('lowers the output tax by money refunded to a customer (#1128)', async () => {
+      transactionRepo.find.mockResolvedValue([
+        tx({ id: 'sale', transactionType: TransactionType.INCOME, category: { type: 'income' }, taxAmount: '190.00' }),
+        tx({ id: 'buy', category: { type: 'expense' }, taxAmount: '95.00' }),
+        tx({ id: 'payback', category: { type: 'income' }, taxAmount: '19.00' }),
+      ]);
+
+      const totals = await service.computeTotals('ws-1', '2026-01-01', '2026-03-31');
+
+      expect(totals).toMatchObject({ outputTax: 171, inputTax: 95, netPayable: 76 });
     });
 
     it('skips rows carrying no tax', async () => {
@@ -234,6 +294,9 @@ describe('TaxReturnsService', () => {
     const manager = {
       save: vi.fn(async (_entity: unknown, row: unknown) => (stored = row)),
       createQueryBuilder: vi.fn(),
+      // The filing lock, and the returns read under it.
+      query: vi.fn(async () => []),
+      getRepository: () => returnRepo,
     };
 
     beforeEach(() => {
@@ -314,7 +377,8 @@ describe('TaxReturnsService', () => {
     });
 
     it('audits the filing against the persisted return row', async () => {
-      returnRepo.findOne.mockResolvedValue({ id: 'ret-1', status: TaxReturnStatus.DRAFT });
+      // The period's draft; then no filed return overlapping it.
+      returnRepo.findOne.mockResolvedValueOnce({ id: 'ret-1', status: TaxReturnStatus.DRAFT });
 
       await service.file('ws-1', '2026-01-01', '2026-03-31', 'user-1');
 
@@ -352,6 +416,9 @@ describe('TaxReturnsService', () => {
     const manager = {
       save: vi.fn(async (_entity: unknown, row: unknown) => (stored = row)),
       createQueryBuilder: vi.fn(),
+      // The filing lock, and the returns read under it.
+      query: vi.fn(async () => []),
+      getRepository: () => returnRepo,
     };
 
     beforeEach(() => {
@@ -373,6 +440,21 @@ describe('TaxReturnsService', () => {
       await expect(service.reopen('ws-1', '2026-01-01', '2026-03-31')).rejects.toThrow(
         BadRequestException,
       );
+    });
+
+    it('keeps locked the rows another filed return holds', async () => {
+      returnRepo.findOne.mockResolvedValue({
+        id: 'ret-1',
+        workspaceId: 'ws-1',
+        status: TaxReturnStatus.FILED,
+        snapshot: [{ transactionId: 'a' }, { transactionId: 'b' }],
+      });
+      returnRepo.find.mockResolvedValue([{ id: 'ret-year', snapshot: [{ transactionId: 'b' }] }]);
+
+      await service.reopen('ws-1', '2026-01-01', '2026-03-31');
+
+      const builder = manager.createQueryBuilder.mock.results.at(-1)?.value;
+      expect(builder.whereInIds).toHaveBeenCalledWith(['a']);
     });
 
     it('unlocks the transactions and clears the submission record', async () => {

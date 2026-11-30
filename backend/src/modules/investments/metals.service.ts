@@ -1,13 +1,12 @@
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, Not, type Repository } from 'typeorm';
+import { type EntityManager, In, IsNull, Not, type Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
-import { resolveUploadsDir } from '../../common/utils/uploads.util';
+import { fileStillNamed, resolveUploadsDir } from '../../common/utils/uploads.util';
 import type {
-  Metal,
   MetalLot as MetalLotView,
   MetalReceipt as MetalReceiptView,
   MetalSale as MetalSaleView,
@@ -36,6 +35,9 @@ import {
 import { BalanceService } from '../balance/balance.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { InvestmentsService } from './investments.service';
+import { applyLotEdit, assignQuotedSpot, assignSpot, spotTarget } from './metal-lot-edit';
+import { round8, splitLotForSale } from './metal-sale';
+import { metalTotals } from './metal-totals';
 import { fineTroyOunces } from './metal-weight.util';
 
 const INVESTMENTS_SECTION_CODE = 'ASSET_INVESTMENTS';
@@ -71,6 +73,8 @@ interface ViewContext {
  */
 @Injectable()
 export class MetalsService {
+  private readonly logger = new Logger(MetalsService.name);
+
   constructor(
     @InjectRepository(BalanceAccount)
     private readonly accountRepository: Repository<BalanceAccount>,
@@ -115,62 +119,21 @@ export class MetalsService {
       },
     });
 
-    const byMetal = new Map<Metal, MetalTotalsView>();
-    const totalsFor = (metal: Metal): MetalTotalsView => {
-      const existing = byMetal.get(metal);
-      if (existing) return existing;
-      const created: MetalTotalsView = {
-        metal,
-        fineOunces: 0,
-        price: 0,
-        pricedAt: null,
-        value: 0,
-        cost: 0,
-        gain: 0,
-        costPerOunce: null,
-        dealerValue: 0,
-        dealerDiscount: context.discounts[metal],
-        realized: 0,
-      };
-      byMetal.set(metal, created);
-      return created;
-    };
-
-    for (const lot of lots) {
-      const totals = totalsFor(lot.metal);
-      totals.fineOunces = round8(totals.fineOunces + lot.fineOunces);
-      totals.value = round2(totals.value + lot.value);
-      totals.cost = round2(totals.cost + (lot.cost ?? 0));
-      totals.dealerValue = round2(totals.dealerValue + lot.dealerValue);
-      totals.gain = round2(totals.value - totals.cost);
-      totals.price = lot.price;
-      // The oldest quote wins: a total is only as fresh as its stalest lot.
-      // ISO timestamps order the same way as the instants they name.
-      if (lot.pricedAt && (!totals.pricedAt || lot.pricedAt < totals.pricedAt)) {
-        totals.pricedAt = lot.pricedAt;
-      }
-    }
-    for (const totals of byMetal.values()) {
-      totals.costPerOunce =
-        totals.fineOunces > 0 && totals.cost > 0 ? round2(totals.cost / totals.fineOunces) : null;
-    }
-    for (const sale of sales) {
-      totalsFor(sale.metal).realized = round2(
-        totalsFor(sale.metal).realized + (sale.realized ?? 0),
-      );
-    }
-
-    const value = round2(lots.reduce((sum, lot) => sum + lot.value, 0));
-    const cost = round2(lots.reduce((sum, lot) => sum + (lot.cost ?? 0), 0));
+    const { byMetal, value, cost, gain, unpricedLots } = metalTotals(
+      lots,
+      sales,
+      context.discounts,
+    );
     return {
       currency,
       value,
       cost,
-      gain: round2(value - cost),
+      gain,
+      unpricedLots,
       dealerValue: round2(lots.reduce((sum, lot) => sum + lot.dealerValue, 0)),
       realized: round2(sales.reduce((sum, sale) => sum + (sale.realized ?? 0), 0)),
       insured: round2(lots.reduce((sum, lot) => sum + (lot.insured ?? 0), 0)),
-      byMetal: [...byMetal.values()].sort((a, b) => b.value - a.value),
+      byMetal,
       lots,
       sales,
       dealerDiscount: context.discounts,
@@ -237,65 +200,38 @@ export class MetalsService {
     lotId: string,
     dto: UpsertMetalLotBody,
   ): Promise<MetalLotView> {
-    const lot = await this.requireLot(workspaceId, lotId);
     const currency = await this.workspaceCurrency(workspaceId);
-    if (dto.metal !== undefined) lot.metal = toEnum(InvestmentMetal, dto.metal);
-    if (dto.name != null) lot.name = dto.name;
-    if (dto.quantity != null) {
-      if (dto.quantity <= 0) throw new BadRequestException(appError('METALS_LOT_PIECES_REQUIRED'));
-      lot.quantity = dto.quantity;
-    }
-    if (dto.unitWeight != null) {
-      if (dto.unitWeight <= 0) throw new BadRequestException(appError('METALS_WEIGHT_REQUIRED'));
-      lot.unitWeight = dto.unitWeight;
-    }
-    if (dto.weightUnit !== undefined) lot.weightUnit = toEnum(MetalWeightUnit, dto.weightUnit);
-    if (dto.purity !== undefined) lot.purity = dto.purity;
-    if (dto.acquiredOn != null) lot.acquiredOn = dto.acquiredOn.slice(0, 10);
-    if (dto.costTotal !== undefined) {
-      lot.costTotal = dto.costTotal;
-      lot.costCurrency = (dto.costCurrency ?? lot.costCurrency ?? currency).toUpperCase();
-    } else if (dto.costCurrency != null) {
-      lot.costCurrency = dto.costCurrency.toUpperCase();
-    }
-    if (dto.counterparty !== undefined) lot.counterparty = dto.counterparty;
-    if (dto.storageLocation !== undefined) lot.storageLocation = dto.storageLocation || null;
-    if (dto.insuredValue !== undefined) {
-      lot.insuredValue = dto.insuredValue;
-      lot.insuredCurrency = (dto.insuredCurrency ?? lot.insuredCurrency ?? currency).toUpperCase();
-    } else if (dto.insuredCurrency != null) {
-      lot.insuredCurrency = dto.insuredCurrency.toUpperCase();
-    }
-    if (dto.ownerUserId !== undefined) {
-      lot.ownerUserId = dto.ownerUserId
-        ? await this.requireMemberId(workspaceId, dto.ownerUserId)
-        : null;
-      // Sales made before anyone said whose metal it was would otherwise stay
-      // unattributed with no way to fix them. Only the unanswered ones follow:
-      // a sale that already names an owner keeps the one it was given.
-      if (lot.ownerUserId) {
-        await this.saleRepository.update(
-          { workspaceId, lotId: lot.id, ownerUserId: IsNull() },
-          { ownerUserId: lot.ownerUserId },
-        );
+    const ownerUserId = dto.ownerUserId
+      ? await this.requireMemberId(workspaceId, dto.ownerUserId)
+      : null;
+    const receiptId = dto.receiptId
+      ? await this.requireReceiptId(workspaceId, dto.receiptId)
+      : null;
+    const spot = await this.spotForEdit(workspaceId, lotId, dto);
+    // Under the lot's lock, on the row as it is now: an edit read before a sale
+    // committed would otherwise write the sold pieces back (#1131).
+    const lot = await this.holdingRepository.manager.transaction(async manager => {
+      const lot = await this.requireLot(workspaceId, lotId, manager);
+      const needsSpot = applyLotEdit(lot, dto, currency);
+      if (dto.ownerUserId !== undefined) {
+        lot.ownerUserId = ownerUserId;
+        // Sales made before anyone said whose metal it was would otherwise stay
+        // unattributed with no way to fix them. Only the unanswered ones follow:
+        // a sale that already names an owner keeps the one it was given.
+        if (ownerUserId) {
+          await manager.update(
+            MetalSale,
+            { workspaceId, lotId: lot.id, ownerUserId: IsNull() },
+            { ownerUserId },
+          );
+        }
       }
-    }
-    if (dto.receiptId !== undefined) {
-      lot.receiptId = dto.receiptId
-        ? await this.requireReceiptId(workspaceId, dto.receiptId)
-        : null;
-    }
-    if (dto.priceCurrency != null) lot.priceCurrency = dto.priceCurrency.toUpperCase();
-    if (dto.price != null) {
-      lot.price = dto.price;
-      lot.priceSource = InvestmentPriceSource.MANUAL;
-      lot.pricedAt = new Date();
-    } else if (dto.metal !== undefined || dto.priceCurrency !== undefined) {
-      // A different metal or currency makes the old quote meaningless.
-      await this.applySpot(lot, workspaceId);
-    }
-    await this.holdingRepository.save(lot);
-    await this.investmentsService.writeSnapshot(userId, workspaceId, lot.accountId);
+      if (dto.receiptId !== undefined) lot.receiptId = receiptId;
+      if (needsSpot) assignQuotedSpot(lot, spot);
+      // save() diffs against the locked row, so only the edited columns are written.
+      return manager.save(lot);
+    });
+    await this.snapshotAfterCommit(userId, workspaceId, lot.accountId);
     return this.lotView(lot, await this.context(workspaceId));
   }
 
@@ -321,50 +257,26 @@ export class MetalsService {
     lotId: string,
     dto: SellMetalLotBody,
   ): Promise<{ sale: MetalSaleView; lot: MetalLotView | null }> {
-    const lot = await this.requireLot(workspaceId, lotId);
-    const held = Number(lot.quantity);
-    const pieces = dto.quantity ?? held;
-    if (!(pieces > 0)) throw new BadRequestException(appError('METALS_SALE_PIECES_REQUIRED'));
-    if (pieces > held) throw new BadRequestException(appError('METALS_SALE_EXCEEDS_LOT'));
-
     const currency = await this.workspaceCurrency(workspaceId);
-    const share = pieces / held;
-    const costTotal = lot.costTotal === null ? null : Number(lot.costTotal);
-    const costBasis = costTotal === null ? null : round6(costTotal * share);
-    const sale = await this.saleRepository.save(
-      this.saleRepository.create({
-        workspaceId,
-        lotId: lot.id,
-        metal: lot.metal as InvestmentMetal,
-        lotName: lot.name,
-        quantity: pieces,
-        fineOunces: round8(fineTroyOunces(lot) * share),
-        proceeds: dto.proceeds ?? 0,
-        proceedsCurrency: (dto.proceedsCurrency ?? currency).toUpperCase(),
-        costBasis,
-        costCurrency: lot.costCurrency,
-        soldOn: (dto.soldOn ?? new Date().toISOString()).slice(0, 10),
-        // Copied, not referenced: selling the last piece deletes the lot.
-        acquiredOn: lot.acquiredOn ? String(lot.acquiredOn).slice(0, 10) : null,
-        counterparty: dto.counterparty ?? null,
-        ownerUserId: lot.ownerUserId,
-      }),
+    // Under a lock on the lot, so two sales at once cannot both pass the
+    // quantity check and sell the same pieces twice (#1131).
+    const { sale, left, accountId, photo } = await this.holdingRepository.manager.transaction(
+      async manager => {
+        const lot = await this.requireLot(workspaceId, lotId, manager);
+        const split = splitLotForSale(lot, dto, currency);
+        const saved = await manager.save(MetalSale, manager.create(MetalSale, split.sale));
+        if (split.remaining <= 0) {
+          await manager.remove(lot);
+          return { sale: saved, left: null, accountId: lot.accountId, photo: lot.photoFile };
+        }
+        lot.quantity = split.remaining;
+        lot.costTotal = split.remainingCost;
+        const kept = await manager.save(lot);
+        return { sale: saved, left: kept, accountId: lot.accountId, photo: null };
+      },
     );
-
-    const accountId = lot.accountId;
-    const remaining = round8(held - pieces);
-    let left: InvestmentHolding | null = null;
-    if (remaining > 0) {
-      lot.quantity = remaining;
-      lot.costTotal =
-        costTotal === null || costBasis === null ? null : round6(costTotal - costBasis);
-      left = await this.holdingRepository.save(lot);
-    } else {
-      const photo = lot.photoFile;
-      await this.holdingRepository.remove(lot);
-      await this.deletePhotoFile(photo, null);
-    }
-    await this.investmentsService.writeSnapshot(userId, workspaceId, accountId);
+    await this.deletePhotoFile(photo, null);
+    await this.snapshotAfterCommit(userId, workspaceId, accountId);
 
     const context = await this.context(workspaceId);
     return {
@@ -377,7 +289,7 @@ export class MetalsService {
    * Re-quotes every lot whose price was not hand-entered and rewrites the
    * account's snapshot. Returns how many lots got a price.
    */
-  async refreshPrices(userId: string, workspaceId: string): Promise<number> {
+  async refreshPrices(userId: string | null, workspaceId: string): Promise<number> {
     const lots = await this.holdingRepository.find({
       where: { workspaceId, metal: Not(IsNull()) },
     });
@@ -474,17 +386,22 @@ export class MetalsService {
   /** Writes today's spot price onto the lot. False when no quote could be found. */
   private async applySpot(lot: InvestmentHolding, workspaceId: string): Promise<boolean> {
     if (!lot.metal) return false;
-    const quote = await this.exchangeRatesService.getRateQuote(
-      lot.metal,
-      lot.priceCurrency,
-      undefined,
-      { workspaceId },
-    );
-    if (!(quote && quote.rate > 0)) return false;
-    lot.price = quote.rate;
-    lot.priceSource = InvestmentPriceSource.AUTO;
-    lot.pricedAt = new Date(`${quote.rateDate}T00:00:00.000Z`);
-    return true;
+    return assignSpot(lot, await this.spotQuote(lot.metal, lot.priceCurrency, workspaceId));
+  }
+
+  private spotQuote(metal: string, currency: string, workspaceId: string) {
+    return this.exchangeRatesService.getRateQuote(metal, currency, undefined, { workspaceId });
+  }
+
+  /**
+   * The quote an edit to another metal or currency needs, fetched before the
+   * lot is locked: the providers can take seconds, and a sale would wait them out.
+   */
+  private async spotForEdit(workspaceId: string, lotId: string, dto: UpsertMetalLotBody) {
+    if (dto.price != null || (dto.metal === undefined && dto.priceCurrency == null)) return null;
+    const target = spotTarget(await this.requireLot(workspaceId, lotId), dto);
+    if (!target) return null;
+    return { ...target, quote: await this.spotQuote(target.metal, target.currency, workspaceId) };
   }
 
   private async lotView(lot: InvestmentHolding, context: ViewContext): Promise<MetalLotView> {
@@ -496,18 +413,19 @@ export class MetalsService {
     const value = round2(
       await this.convert(fineOunces * price, lot.priceCurrency, currency, lot.workspaceId),
     );
-    const cost =
+    // No rate for the purchase day: the cost is unknown, and the lot counts as
+    // unpriced rather than bought for nothing (#655).
+    const converted =
       lot.costTotal === null
         ? null
-        : round2(
-            await this.convert(
-              Number(lot.costTotal),
-              lot.costCurrency ?? currency,
-              currency,
-              lot.workspaceId,
-              acquiredOn,
-            ),
+        : await this.convertOrNull(
+            Number(lot.costTotal),
+            lot.costCurrency ?? currency,
+            currency,
+            lot.workspaceId,
+            acquiredOn,
           );
+    const cost = converted === null ? null : round2(converted);
     const discount = context.discounts[metal] ?? 0;
     const premium = await this.premiumAtPurchase(lot, cost, fineOunces, acquiredOn, context);
     const dealerValue = round2(value * (1 - discount / 100));
@@ -652,19 +570,23 @@ export class MetalsService {
    * an orphaned file in the uploads directory is a leak nobody notices.
    */
   async setPhoto(workspaceId: string, lotId: string, fileName: string): Promise<MetalLotView> {
-    const lot = await this.requireLot(workspaceId, lotId);
-    const replaced = lot.photoFile;
-    lot.photoFile = fileName;
-    await this.holdingRepository.save(lot);
+    const { lot, replaced } = await this.holdingRepository.manager.transaction(async manager => {
+      const lot = await this.requireLot(workspaceId, lotId, manager);
+      const replaced = lot.photoFile;
+      lot.photoFile = fileName;
+      return { lot: await manager.save(lot), replaced };
+    });
     await this.deletePhotoFile(replaced, fileName);
     return this.lotView(lot, await this.context(workspaceId));
   }
 
   async removePhoto(workspaceId: string, lotId: string): Promise<MetalLotView> {
-    const lot = await this.requireLot(workspaceId, lotId);
-    const removed = lot.photoFile;
-    lot.photoFile = null;
-    await this.holdingRepository.save(lot);
+    const { lot, removed } = await this.holdingRepository.manager.transaction(async manager => {
+      const lot = await this.requireLot(workspaceId, lotId, manager);
+      const removed = lot.photoFile;
+      lot.photoFile = null;
+      return { lot: await manager.save(lot), removed };
+    });
     await this.deletePhotoFile(removed, null);
     return this.lotView(lot, await this.context(workspaceId));
   }
@@ -718,11 +640,11 @@ export class MetalsService {
 
   private async deletePhotoFile(fileName: string | null, keep: string | null): Promise<void> {
     if (!fileName || fileName === keep) return;
-    try {
-      await fs.unlink(path.join(resolveUploadsDir(), PHOTO_DIRECTORY, path.basename(fileName)));
-    } catch {
-      // Already gone, or never written: nothing left to clean up.
-    }
+    if (await fileStillNamed(this.holdingRepository, 'photoFile', fileName)) return;
+    // Already gone, or never written: nothing left to clean up.
+    await fs
+      .unlink(path.join(resolveUploadsDir(), PHOTO_DIRECTORY, path.basename(fileName)))
+      .catch(() => undefined);
   }
 
   /**
@@ -753,10 +675,28 @@ export class MetalsService {
     return this.accountRepository.findOneByOrFail({ id: created.id });
   }
 
-  private async requireLot(workspaceId: string, lotId: string): Promise<InvestmentHolding> {
-    const lot = await this.holdingRepository.findOne({
-      where: { id: lotId, workspaceId, metal: Not(IsNull()) },
-    });
+  /**
+   * The write is committed by now: a failed snapshot must not answer 500 for
+   * it, or a retry repeats a sale. The next write to the account rebuilds it.
+   */
+  private async snapshotAfterCommit(userId: string, workspaceId: string, accountId: string) {
+    try {
+      await this.investmentsService.writeSnapshot(userId, workspaceId, accountId);
+    } catch (error) {
+      this.logger.warn(`Metals snapshot of account ${accountId} failed: ${String(error)}`);
+    }
+  }
+
+  /** With a `manager`, reads the lot locked for the rest of its transaction. */
+  private async requireLot(
+    workspaceId: string,
+    lotId: string,
+    manager?: EntityManager,
+  ): Promise<InvestmentHolding> {
+    const where = { id: lotId, workspaceId, metal: Not(IsNull()) };
+    const lot = manager
+      ? await manager.findOne(InvestmentHolding, { where, lock: { mode: 'pessimistic_write' } })
+      : await this.holdingRepository.findOne({ where });
     if (!lot) throw new NotFoundException(appError('METALS_LOT_NOT_FOUND'));
     return lot;
   }
@@ -783,13 +723,18 @@ export class MetalsService {
    * March amount, and a sale made then fetched what it fetched then. Today's
    * rate belongs only to what is worth something today.
    */
-  private async convert(
+  private async convert(...args: Parameters<MetalsService['convertOrNull']>): Promise<number> {
+    return (await this.convertOrNull(...args)) ?? 0;
+  }
+
+  /** Null when no rate is known: a cost that cannot be converted is unknown, not zero. */
+  private async convertOrNull(
     amount: number,
     from: string,
     to: string,
     workspaceId: string,
     on?: string | null,
-  ): Promise<number> {
+  ): Promise<number | null> {
     if (!Number.isFinite(amount) || amount === 0) return 0;
     const source = (from || to).toUpperCase();
     if (source === to) return amount;
@@ -799,7 +744,7 @@ export class MetalsService {
       on ?? undefined,
       workspaceId,
     );
-    return rate === null ? 0 : amount * rate;
+    return rate === null ? null : amount * rate;
   }
 }
 
@@ -833,12 +778,4 @@ function oneYearOn(date: string): string {
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
-}
-
-function round6(value: number): number {
-  return Math.round(value * 1e6) / 1e6;
-}
-
-function round8(value: number): number {
-  return Math.round(value * 1e8) / 1e8;
 }

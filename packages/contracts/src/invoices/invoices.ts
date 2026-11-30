@@ -260,6 +260,8 @@ export const PublicInvoiceView = Schema.Struct({
       description: Schema.String,
       quantity: Schema.String,
       unitPrice: Schema.String,
+      /** The line's discount (negative) or surcharge (positive) in percent, null without one. */
+      adjustmentPercent: Schema.NullOr(Schema.String),
       amount: Schema.String,
     }),
   ),
@@ -307,6 +309,7 @@ export const XRechnungCheck = Schema.Struct({
       'buyer_vat_id',
       'delivery_date',
       'lines',
+      'totals',
       'line_tax_rate',
     ]),
   ),

@@ -3,14 +3,17 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, MoreThanOrEqual, Repository } from 'typeorm';
 import { fromMinor, toMinor } from '../../common/utils/money.util';
 import { payeeKeyOf } from '../../common/utils/payee-key.util';
-import { TaxRule, TaxRuleDirection } from '../../entities/tax-rule.entity';
+import { TaxRule } from '../../entities/tax-rule.entity';
 import { TaxSource, Transaction, TransactionType } from '../../entities/transaction.entity';
-import { VatStatus, Workspace } from '../../entities/workspace.entity';
-import { findPayeeId } from '../payees/payee-resolution';
+import { VatStatus, vatStatusOn, Workspace } from '../../entities/workspace.entity';
+import { payeeOfKey } from './assignment-party';
 import { isEuCountry } from './eu-membership';
+import { isOutsideVat } from './outside-vat';
+import { matchingRule } from './rule-direction';
 import { computeTax } from './tax-calculation';
 import { taxPaymentsCategoryId } from './tax-payments-category';
 import { TaxRatesService } from './tax-rates.service';
+import { writeAssignment } from './write-assignment';
 
 /**
  * Operation kinds that are outside the scope of VAT everywhere we support.
@@ -23,20 +26,7 @@ import { TaxRatesService } from './tax-rates.service';
  * These values come from the AI classifier, which is why they are a safety net
  * and not the only guard — see `resolve` for the rest.
  */
-const NON_TAXABLE_NATURES: ReadonlySet<string> = new Set(['transfer', 'salary', 'loan', 'tax']);
-
-/**
- * Seeded system categories whose rows carry no VAT anywhere we tax: interest
- * is an exempt financial service (VAT Directive art. 135(1)(b)), and wages
- * and staff benefits are not a supply at all. Insurance (art. 135(1)(a)) is
- * handled beside it, since the UAE charges VAT on general insurance.
- */
-const OUTSIDE_VAT_SYSTEM_CATEGORIES: ReadonlySet<string> = new Set([
-  'Interest income',
-  'Interest',
-  'Payroll',
-  'Benefits and compensation',
-]);
+export const NON_TAXABLE_NATURES = new Set(['transfer', 'salary', 'loan', 'tax']);
 
 export interface AssignmentInput {
   workspaceId: string;
@@ -45,7 +35,7 @@ export interface AssignmentInput {
   amountMinor: number;
   categoryId: string | null;
   transactionType: TransactionType;
-  transactionNature: string | null;
+  transactionNature?: string | null;
   /** A rate the user chose explicitly, which always wins. */
   explicitTaxRateId?: string | null;
   /** ISO-3166-1 alpha-2 of the other party, when it is known. */
@@ -224,7 +214,7 @@ export class TaxAssignmentService {
     let payeeId = input.payeeId ?? null;
     if (!payeeId) {
       const key = payeeKeyOf(input);
-      payeeId = key ? await findPayeeId(manager, input.workspaceId, key) : null;
+      payeeId = key ? await payeeOfKey(manager, input.workspaceId, key) : null;
     }
     if (!payeeId) {
       return { country: null, vatId: null };
@@ -250,13 +240,14 @@ export class TaxAssignmentService {
       explicitTaxRateId,
     } = input;
 
-    // 0. A workspace that does not charge VAT has none to assess — not even on
+    // 0. A workspace that did not charge VAT then has none to assess — not even on
     //    a rate picked by hand, which it could neither charge nor reclaim.
     const workspace = await this.workspaceRepository.findOne({
       where: { id: workspaceId },
       relations: { taxJurisdiction: true },
     });
-    if (!workspace || workspace.vatStatus !== VatStatus.REGISTERED) {
+    // The status on the row's own day: a business registered from July had no VAT in June.
+    if (!workspace || vatStatusOn(workspace, transactionDate) !== VatStatus.REGISTERED) {
       return NOT_ASSESSED;
     }
 
@@ -303,7 +294,11 @@ export class TaxAssignmentService {
     }
 
     // 4. The best matching rule.
-    const rule = await this.findMatchingRule(workspaceId, categoryId, transactionType);
+    const rule = await matchingRule(this.taxRuleRepository, this.workspaceRepository.manager, {
+      workspaceId,
+      categoryId,
+      transactionType,
+    });
     if (rule) {
       const rate = await this.taxRatesService.findByCodeForDate(
         workspaceId,
@@ -324,11 +319,15 @@ export class TaxAssignmentService {
       return NOT_ASSESSED;
     }
 
-    // 4b. Kinds of spending and income outside VAT everywhere we tax: interest
-    //     (exempt financial services), wages (not a supply) and, except in the
-    //     UAE, insurance. Only the workspace default stops here — a rule the
-    //     user wrote for the category was applied above.
-    if (await this.isOutsideVat(workspaceId, categoryId, workspace.taxJurisdiction?.code ?? null)) {
+    // 4b. Kinds of spending and income outside VAT everywhere we tax (see
+    //     outside-vat.ts): interest, wages, cash, transfers to people, the
+    //     Uncategorized fallback and, except in the UAE, insurance. Only the
+    //     workspace default stops here — a rule the user wrote for the category
+    //     was applied above.
+    const jurisdiction = workspace.taxJurisdiction?.code ?? null;
+    if (
+      await isOutsideVat(this.workspaceRepository.manager, workspaceId, categoryId, jurisdiction)
+    ) {
       return NOT_ASSESSED;
     }
 
@@ -376,18 +375,7 @@ export class TaxAssignmentService {
         if (hasAssignment(row, assignment)) {
           continue;
         }
-        await this.transactionRepository.update(
-          { id: row.id, workspaceId, taxLocked: false },
-          {
-            taxRateId: assignment.taxRateId,
-            taxRuleId: assignment.taxRuleId,
-            taxSource: assignment.taxSource,
-            taxAmount: assignment.taxAmount,
-            taxNetAmount: assignment.taxNetAmount,
-            taxReverseCharge: assignment.taxReverseCharge,
-            taxNotionalAmount: assignment.taxNotionalAmount,
-          },
-        );
+        await writeAssignment(this.transactionRepository, row, assignment);
         changed++;
       }
       if (rows.length < BATCH) {
@@ -399,31 +387,6 @@ export class TaxAssignmentService {
       this.logger.log(`Re-assessed ${changed} transactions in workspace ${workspaceId}`);
     }
     return changed;
-  }
-
-  /**
-   * Whether a system category (or one under it) books something no VAT is
-   * charged on. Matched by name, which is safe only because a system
-   * category's name cannot be changed.
-   */
-  private async isOutsideVat(
-    workspaceId: string,
-    categoryId: string,
-    jurisdictionCode: string | null,
-  ): Promise<boolean> {
-    const rows: Array<{ name: string; is_system: boolean }> =
-      await this.workspaceRepository.manager.query(
-        `SELECT c.name, c.is_system FROM categories c
-        WHERE c.workspace_id = $2
-          AND (c.id = $1 OR c.id = (SELECT parent_id FROM categories WHERE id = $1 AND workspace_id = $2))`,
-        [categoryId, workspaceId],
-      );
-    return rows.some(
-      row =>
-        row.is_system &&
-        (OUTSIDE_VAT_SYSTEM_CATEGORIES.has(row.name) ||
-          (row.name === 'Insurance' && jurisdictionCode?.toUpperCase() !== 'AE')),
-    );
   }
 
   private async isTaxPayment(workspaceId: string, categoryId: string): Promise<boolean> {
@@ -440,46 +403,6 @@ export class TaxAssignmentService {
       [categoryId, workspaceId],
     );
     return category?.parent_id === paymentsCategoryId;
-  }
-
-  /**
-   * Highest priority wins. A rule naming a category beats a catch-all at the
-   * same priority, since it is the more specific statement of intent.
-   */
-  private async findMatchingRule(
-    workspaceId: string,
-    categoryId: string,
-    transactionType: TransactionType,
-  ): Promise<TaxRule | null> {
-    const direction =
-      transactionType === TransactionType.INCOME
-        ? TaxRuleDirection.INCOME
-        : TaxRuleDirection.EXPENSE;
-
-    const rules = await this.taxRuleRepository.find({
-      where: { workspaceId, isEnabled: true },
-    });
-
-    const matches = rules.filter(
-      rule =>
-        (rule.direction === TaxRuleDirection.BOTH || rule.direction === direction) &&
-        (rule.categoryId === null || rule.categoryId === categoryId),
-    );
-
-    if (matches.length === 0) {
-      return null;
-    }
-
-    matches.sort((a, b) => {
-      if (a.priority !== b.priority) {
-        return b.priority - a.priority;
-      }
-      const aSpecific = a.categoryId === null ? 0 : 1;
-      const bSpecific = b.categoryId === null ? 0 : 1;
-      return bSpecific - aSpecific;
-    });
-
-    return matches[0];
   }
 
   private assess(

@@ -28,11 +28,13 @@ import type {
   TransactionsUncategorizedEvent,
 } from '../../notifications/events/notification-events';
 import { MetricsService } from '../../observability/metrics.service';
+import { partyOf } from '../../tax/assignment-party';
 import { TaxAssignmentService } from '../../tax/tax-assignment.service';
 import { CrossStatementDeduplicationService } from '../../transactions/services/cross-statement-deduplication.service';
 import { ManualRowDuplicateService } from '../../transactions/services/manual-row-duplicate.service';
 import { TransactionFingerprintService } from '../../transactions/services/transaction-fingerprint.service';
 import { TransferPairingService } from '../../transactions/services/transfer-pairing.service';
+import { flagFingerprintDuplicates } from '../helpers/fingerprint-duplicates.helper';
 import { parsedRowFields } from '../helpers/parsed-row-fields.helper';
 import {
   accountFields,
@@ -43,6 +45,7 @@ import { fileExtensionOf } from '../helpers/statement-file.helper';
 import { statementRowFingerprint } from '../helpers/statement-row-fingerprint.helper';
 import { pairStatementTransfers } from '../helpers/statement-transfer-pairing.helper';
 import {
+  noAmountReason,
   type ValidationReasonCode,
   validateParsedStatement,
 } from '../helpers/statement-validation.helper';
@@ -155,8 +158,9 @@ export class StatementProcessingService {
         : enrichedMetadata.dateTo,
       balanceStart: parserMetadata.balanceStart ?? enrichedMetadata.balanceStart,
       balanceEnd: parserMetadata.balanceEnd ?? enrichedMetadata.balanceEnd,
-      currency:
-        parserMetadata.currency?.trim() || enrichedMetadata.currency || appDefaultCurrency(),
+      // The file's own, as its parser reads it. The extractor scans every row, where
+      // a word like "TRY" or "USD" in a description is not the currency (#675).
+      currency: parserMetadata.currency?.trim() || '',
       rawHeader: enrichedMetadata.rawHeader || parserMetadata.rawHeader,
       normalizedHeader: enrichedMetadata.normalizedHeader || parserMetadata.normalizedHeader,
       periodLabel: enrichedMetadata.periodLabel || parserMetadata.periodLabel,
@@ -302,16 +306,10 @@ export class StatementProcessingService {
       const debit = Number.isFinite(tx.debit as number) ? Number(tx.debit) : 0;
       const credit = Number.isFinite(tx.credit as number) ? Number(tx.credit) : 0;
 
-      if (debit < 0 || credit < 0) {
-        const msg = `${prefix}: skipped (negative amount)`;
-        warnings.push(msg);
-        log('warn', msg);
-        droppedSamples?.push({ reason: msg, transaction: tx });
-        return;
-      }
-
-      if (debit === 0 && credit === 0) {
-        const msg = `${prefix}: skipped (no debit/credit amount)`;
+      const skip =
+        debit < 0 || credit < 0 ? 'negative amount' : !(debit || credit) && noAmountReason(tx);
+      if (skip) {
+        const msg = `${prefix}: skipped (${skip})`;
         warnings.push(msg);
         log('warn', msg);
         droppedSamples?.push({ reason: msg, transaction: tx });
@@ -756,7 +754,7 @@ export class StatementProcessingService {
         parsedStatement.transactions,
         {
           tolerance: StatementProcessingService.BALANCE_EPS,
-          dropInfo: { rawCount: rawTransactionCount, droppedCount: droppedSamples.length },
+          dropInfo: { rawCount: rawTransactionCount, samples: droppedSamples },
           checks: parsedStatement.checks,
         },
       );
@@ -887,11 +885,11 @@ export class StatementProcessingService {
 
     const account = await accountOfStatement(this.dataSource, statement, log);
 
-    // In-file duplicates are not dropped here: flagFingerprintDuplicates below
-    // already detects same-batch fingerprint collisions (and cross-statement
-    // ones) and marks them isDuplicate=true instead — still persisted, still
-    // visible/reversible via the duplicates review UI, just excluded from
-    // totals. A row silently dropped here could never be recovered.
+    // In-file repeats are not dropped here: identical rows of one file are
+    // separate payments (flagFingerprintDuplicates numbers them), and a row
+    // seen in an earlier statement is flagged as its duplicate there, still
+    // persisted and reversible in Review. A row silently dropped here could
+    // never be recovered.
     const deduped: ParsedTransaction[] = parsedTransactions;
 
     log(
@@ -991,8 +989,7 @@ export class StatementProcessingService {
         amountMinor: toMinor(amount ?? 0),
         categoryId: classification.categoryId ?? null,
         transactionType,
-        transactionNature: null,
-        explicitTaxRateId: null,
+        ...partyOf(transaction),
       });
 
       transaction.taxRateId = taxAssignment.taxRateId;
@@ -1049,91 +1046,29 @@ export class StatementProcessingService {
       }
     }
 
-    const fingerprintRepeats = await this.flagFingerprintDuplicates(drafts, statement, log);
-    // A cash payment or an approved receipt has no fingerprint to match; its
-    // bank row is caught by amount and date instead, so it is not counted twice.
-    const repeatsOfManualRows =
-      statement.workspaceId && this.manualRowDuplicates
-        ? await this.manualRowDuplicates.flagRepeats(drafts, statement.workspaceId)
-        : 0;
-    if (repeatsOfManualRows) {
-      log('warn', `${repeatsOfManualRows} transactions repeat a row booked by hand`);
-    }
-    const duplicatesFlagged = fingerprintRepeats + repeatsOfManualRows;
-
     // Single atomic write. A half-imported statement marked COMPLETED is worse
     // than a failed one: totals and balance checks would silently be wrong.
-    const saved = await this.dataSource.transaction(manager =>
-      manager.save(Transaction, drafts, { chunk: 200 }),
-    );
+    // Flagged inside it, where imports of one account queue up (see the helper).
+    let duplicatesFlagged = 0;
+    const saved = await this.dataSource.transaction(async manager => {
+      const fingerprintRepeats = await flagFingerprintDuplicates(manager, drafts, statement, log);
+      // A cash payment or an approved receipt has no fingerprint to match; its
+      // bank row is caught by amount and date instead, so it is not counted twice.
+      const repeatsOfManualRows =
+        statement.workspaceId && this.manualRowDuplicates
+          ? await this.manualRowDuplicates.flagRepeats(drafts, statement.workspaceId, manager)
+          : 0;
+      if (repeatsOfManualRows) {
+        log('warn', `${repeatsOfManualRows} transactions repeat a row booked by hand`);
+      }
+      duplicatesFlagged = fingerprintRepeats + repeatsOfManualRows;
+      return manager.save(Transaction, drafts, { chunk: 200 });
+    });
     const transactions = await this.rowHints.applySplits(statement, saved, deduped, log);
 
     log('info', `Successfully created ${transactions.length}/${deduped.length} transactions`);
     const duplicatesSkipped = parsedTransactions.length - deduped.length;
     return { transactions, duplicatesSkipped, duplicatesFlagged };
-  }
-
-  /**
-   * Marks drafts whose fingerprint already exists — either in the workspace or
-   * earlier in this same batch — as duplicates. They are still persisted (nothing
-   * is silently dropped), but `isDuplicate = true` keeps them out of the unique
-   * index and out of totals downstream.
-   */
-  private async flagFingerprintDuplicates(
-    drafts: Transaction[],
-    statement: Statement,
-    log: (level: string, message: string) => void,
-  ): Promise<number> {
-    const fingerprints = drafts
-      .map(draft => draft.fingerprint)
-      .filter((value): value is string => !!value);
-
-    if (!(fingerprints.length && statement.workspaceId)) {
-      return 0;
-    }
-
-    const existing = await this.transactionFingerprintService.findByFingerprints(
-      statement.workspaceId,
-      fingerprints,
-    );
-
-    const existingByFingerprint = new Map<string, Transaction>();
-    existing.forEach(transaction => {
-      if (transaction.fingerprint && !existingByFingerprint.has(transaction.fingerprint)) {
-        existingByFingerprint.set(transaction.fingerprint, transaction);
-      }
-    });
-
-    const seenInBatch = new Set<string>();
-    let flagged = 0;
-
-    drafts.forEach(draft => {
-      if (!draft.fingerprint) {
-        return;
-      }
-
-      const previous = existingByFingerprint.get(draft.fingerprint);
-      if (previous) {
-        draft.isDuplicate = true;
-        draft.duplicateOfId = previous.id;
-        flagged++;
-        return;
-      }
-
-      if (seenInBatch.has(draft.fingerprint)) {
-        draft.isDuplicate = true;
-        flagged++;
-        return;
-      }
-
-      seenInBatch.add(draft.fingerprint);
-    });
-
-    if (flagged) {
-      log('warn', `${flagged}/${drafts.length} transactions flagged as duplicates by fingerprint`);
-    }
-
-    return flagged;
   }
 
   private hydratePreviewTransactions(raw: unknown): ParsedTransaction[] {

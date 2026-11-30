@@ -1,18 +1,12 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-  Logger,
-  Optional,
-} from '@nestjs/common';
+import { ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, MoreThanOrEqual, type Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
+import { addMonthsClamped } from '../../common/recurrence/date-only';
 import { assertFound } from '../../common/utils/assert-found.util';
-import { countedSql, flowsSql } from '../../common/utils/counted-transactions.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type { BudgetImpactQuery, CreateBudgetBody, UpdateBudgetBody } from '../../contracts';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
@@ -26,7 +20,7 @@ import {
 } from '../../entities/notification.entity';
 import { Subscription, SubscriptionStatus } from '../../entities/subscription.entity';
 import { SubscriptionCharge } from '../../entities/subscription-charge.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { Wallet } from '../../entities/wallet.entity';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
@@ -34,18 +28,24 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { BudgetExceededEvent } from '../notifications/events/notification-events';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
-import { countChargesBetween } from '../subscriptions/charge-calendar.util';
+import { countChargesBetween, paidAheadDays } from '../subscriptions/charge-calendar.util';
+import { walletLedgers } from '../wallets/wallet-ledger';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
+import { claimBudgetAlert } from './budget-alert-claim';
+import { limitAt, limitHistoryAfter, pastPeriods } from './budget-limit-history';
 import {
+  assertWindowOrdered,
   clampToWindow,
   computePeriodRange,
   localDay,
   overlapsWindow,
   parseDateOnly,
   previousPeriods,
+  ROLLOVER_MAX_PERIODS,
 } from './budget-period.util';
 import { type PeriodPosition, periodPosition } from './budget-period-position.util';
-import { percentOf, resolveAvailable } from './budget-rollover.util';
+import { type PastPeriod, percentOf, resolveAvailable } from './budget-rollover.util';
+import { type SpendingRow, spendingRows } from './spending-rows';
 
 export interface BudgetWithSpending extends Budget, PeriodPosition {
   spentAmount: number;
@@ -80,13 +80,6 @@ interface LinkedSubscriptions {
 export interface UnconvertedSpending {
   currency: string;
   amount: number;
-}
-
-/** One row a budget covers, as read: its own amount, currency and day. */
-interface SpendingRow {
-  date: string | Date;
-  currency: string | null;
-  amount: string;
 }
 
 @Injectable()
@@ -225,7 +218,8 @@ export class BudgetsService {
     );
     await this.assertGoalInWorkspace(dto.goalId, workspaceId);
     const before = budgetSnapshot(budget);
-    Object.assign(budget, dto);
+    // The history is worked out from the limit before the update is assigned.
+    Object.assign(budget, dto, limitHistoryAfter(budget, dto));
     const saved = await this.budgetRepository.save(budget);
     await this.audit({
       workspaceId,
@@ -265,9 +259,10 @@ export class BudgetsService {
   }
 
   async checkBudgetAlerts(workspaceId: string, categoryId?: string): Promise<void> {
+    // A spend in a subcategory counts against the budgets up its tree too.
     const where: Record<string, unknown> = { workspaceId };
     if (categoryId) {
-      where.categoryId = categoryId;
+      where.categoryId = In(await this.categoryChainFor(workspaceId, categoryId));
     }
 
     const budgets = await this.budgetRepository.find({
@@ -287,9 +282,8 @@ export class BudgetsService {
       }
       const { spentAmount, percentUsed } = await this.measure(budget, new Date());
 
-      if (percentUsed >= 100 && !budget.alertAt100Sent) {
-        budget.alertAt100Sent = true;
-        await this.budgetRepository.save(budget);
+      // Each alert claimed by a conditional write: two checks at once send it once.
+      if (percentUsed >= 100 && (await claimBudgetAlert(this.budgetRepository, budget.id, 100))) {
         await this.notificationsService.createForWorkspaceMembers({
           workspaceId,
           type: NotificationType.BUDGET_EXCEEDED,
@@ -318,9 +312,10 @@ export class BudgetsService {
           percentUsed: Math.round(percentUsed),
           currency: budget.currency,
         } satisfies BudgetExceededEvent);
-      } else if (percentUsed >= 80 && !budget.alertAt80Sent) {
-        budget.alertAt80Sent = true;
-        await this.budgetRepository.save(budget);
+      } else if (
+        percentUsed >= 80 &&
+        (await claimBudgetAlert(this.budgetRepository, budget.id, 80))
+      ) {
         await this.notificationsService.createForWorkspaceMembers({
           workspaceId,
           type: NotificationType.BUDGET_WARNING,
@@ -421,7 +416,7 @@ export class BudgetsService {
     const measured = await this.measure(budget, now);
     return Object.assign(budget, {
       ...measured,
-      ...periodPosition(budget, now),
+      ...periodPosition(budget, now, await this.payPeriods?.contextFor(budget.workspaceId)),
       subscriptionReserve: await this.subscriptionReserve(budget, now, linked),
     });
   }
@@ -455,21 +450,15 @@ export class BudgetsService {
       order: { vendorName: 'ASC' },
     });
     if (!this.subscriptionChargeRepository || linked.subscriptions.length === 0) return linked;
-    const today = new Date();
     const charges = await this.subscriptionChargeRepository.find({
       where: {
         workspaceId,
         subscriptionId: In(linked.subscriptions.map(subscription => subscription.id)),
-        expectedDate: MoreThanOrEqual(localDay(today) as unknown as Date),
+        chargeDate: MoreThanOrEqual(addMonthsClamped(localDay(new Date()), -19) as unknown as Date),
       },
-      select: { subscriptionId: true, expectedDate: true },
+      select: { subscriptionId: true, expectedDate: true, chargeDate: true },
     });
-    for (const charge of charges) {
-      if (!charge.expectedDate) continue;
-      const days = linked.paidAhead.get(charge.subscriptionId) ?? new Set<string>();
-      days.add(String(charge.expectedDate).slice(0, 10));
-      linked.paidAhead.set(charge.subscriptionId, days);
-    }
+    linked.paidAhead = paidAheadDays(charges, linked.subscriptions, localDay(new Date()));
     return linked;
   }
 
@@ -547,8 +536,9 @@ export class BudgetsService {
       | 'beforeStartSpending'
     >
   > {
-    const limitAmount = Number(budget.limitAmount);
     const range = await this.periodRange(budget, now);
+    // A past period (a budget seen as of an earlier day) at the limit it had then.
+    const limitAmount = limitAt(budget, range.end);
     const period = clampToWindow(range, budget);
     if (!period) {
       return {
@@ -605,54 +595,51 @@ export class BudgetsService {
       budgetStart.getMonth(),
       budgetStart.getDate() - 1,
     );
-    const rows = await this.spendingRows(budget.workspaceId, categoryIds, periodStart, dayBefore);
+    const rows = await spendingRows(
+      this.transactionRepository,
+      budget.workspaceId,
+      categoryIds,
+      periodStart,
+      dayBefore,
+    );
     const byCurrency = new Map<string, number>();
     for (const row of rows) {
       const currency = (row.currency || budget.currency).toUpperCase();
       byCurrency.set(currency, (byCurrency.get(currency) ?? 0) + Number.parseFloat(row.amount));
     }
-    return [...byCurrency].map(([currency, amount]) => ({
-      currency,
-      amount: Math.round(amount * 100) / 100,
-    }));
+    // Refunds can net a currency to nothing or below: such a line says nothing.
+    return [...byCurrency]
+      .filter(([, amount]) => amount > 0.005)
+      .map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 }));
   }
 
-  /** How many settled periods rollover looks back on; a year of months, a quarter of weeks. */
-  private static readonly ROLLOVER_LOOKBACK = 12;
-
   /**
-   * Spending per previous period, oldest first, since the budget began (its
-   * window start, else its creation) and at most ROLLOVER_LOOKBACK periods back.
+   * Spending and limit per previous period, oldest first, since the budget began (its
+   * window start, else its creation): all of them up to ROLLOVER_MAX_PERIODS, so an old
+   * overspend or saving never drops out of the carry. One query covers the whole history.
    */
   async previousPeriodsSpent(
     budget: Budget,
     categoryIds: string[],
     currentStart: Date,
-  ): Promise<number[]> {
+  ): Promise<Array<PastPeriod & { end: Date }>> {
     const began = budget.startsOn
       ? parseDateOnly(budget.startsOn)
       : budget.createdAt
         ? new Date(budget.createdAt)
         : currentStart;
     const payPeriod = await this.payPeriods?.contextFor(budget.workspaceId);
-    const lookback = BudgetsService.ROLLOVER_LOOKBACK;
-    const periods = previousPeriods(budget, currentStart, began, lookback, payPeriod);
+    const periods = previousPeriods(budget, currentStart, began, ROLLOVER_MAX_PERIODS, payPeriod);
     if (periods.length === 0) return [];
-    const rows = await this.spendingRows(
+    const rows = await spendingRows(
+      this.transactionRepository,
       budget.workspaceId,
       categoryIds,
       periods[0].start,
       periods[periods.length - 1].end,
     );
     const converted = await this.inBudgetCurrency(budget, rows);
-    return periods.map(period =>
-      converted.reduce((sum, row) => {
-        const at = parseDateOnly(row.date).getTime();
-        return row.value !== null && at >= period.start.getTime() && at <= period.end.getTime()
-          ? sum + row.value
-          : sum;
-      }, 0),
-    );
+    return pastPeriods(budget, periods, converted);
   }
 
   /** The category and every category under it; just the category when the tree is not available. */
@@ -736,7 +723,7 @@ export class BudgetsService {
     amount: number,
     currency: string,
   ): Promise<BudgetImpact['account']> {
-    if (!(this.walletRepository && walletId)) return null;
+    if (!(this.walletRepository && this.exchangeRatesService && walletId)) return null;
     const wallet = await this.walletRepository.findOne({
       where: { id: walletId, workspaceId, isActive: true },
     });
@@ -749,19 +736,14 @@ export class BudgetsService {
       workspaceId,
     );
     if (converted === null) return null;
-    const sums = await this.transactionRepository
-      .createQueryBuilder('t')
-      .select('COALESCE(SUM(t.credit), 0)', 'credit')
-      .addSelect('COALESCE(SUM(t.debit), 0)', 'debit')
-      .where('t.workspace_id = :workspaceId', { workspaceId })
-      .andWhere('t.wallet_id = :walletId', { walletId: wallet.id })
-      .andWhere('t.is_duplicate = false')
-      .andWhere(countedSql('t'))
-      .getRawOne<{ credit: string; debit: string }>();
-    const balance =
-      Number(wallet.initialBalance) +
-      Number.parseFloat(sums?.credit ?? '0') -
-      Number.parseFloat(sums?.debit ?? '0');
+    // As the Accounts page reads it: a row in another currency at its own day's rate.
+    const ledgers = await walletLedgers(
+      this.transactionRepository,
+      this.exchangeRatesService,
+      workspaceId,
+      [wallet],
+    );
+    const balance = Number(wallet.initialBalance) + (ledgers.get(wallet.id)?.net ?? 0);
     const balanceAfter = Math.round((balance - converted) * 100) / 100;
     return {
       walletId: wallet.id,
@@ -810,7 +792,13 @@ export class BudgetsService {
     start: Date,
     end: Date,
   ): Promise<{ spent: number; unconverted: UnconvertedSpending[] }> {
-    const rows = await this.spendingRows(budget.workspaceId, categoryIds, start, end);
+    const rows = await spendingRows(
+      this.transactionRepository,
+      budget.workspaceId,
+      categoryIds,
+      start,
+      end,
+    );
     const converted = await this.inBudgetCurrency(budget, rows);
     let spent = 0;
     const missing = new Map<string, number>();
@@ -821,36 +809,11 @@ export class BudgetsService {
         missing.set(row.currency, (missing.get(row.currency) ?? 0) + row.amount);
       }
     }
-    const unconverted = [...missing].map(([currency, amount]) => ({
-      currency,
-      amount: Math.round(amount * 100) / 100,
-    }));
-    return { spent, unconverted };
-  }
-
-  /** The budget's rows between two days, summed per currency and day. */
-  private spendingRows(
-    workspaceId: string,
-    categoryIds: string[],
-    start: Date,
-    end: Date,
-  ): Promise<SpendingRow[]> {
-    return this.transactionRepository
-      .createQueryBuilder('t')
-      .select('t.transaction_date', 'date')
-      .addSelect('t.currency', 'currency')
-      .addSelect('SUM(ABS(t.amount))', 'amount')
-      .where('t.workspace_id = :workspaceId', { workspaceId })
-      .andWhere('t.category_id IN (:...categoryIds)', { categoryIds })
-      .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
-      .andWhere('t.transaction_date >= :start', { start })
-      .andWhere('t.transaction_date <= :end', { end })
-      .andWhere('t.is_duplicate = false')
-      .andWhere('t.transfer_pair_id IS NULL')
-      .andWhere(flowsSql('t'))
-      .groupBy('t.transaction_date')
-      .addGroupBy('t.currency')
-      .getRawMany<SpendingRow>();
+    const unconverted = [...missing]
+      .filter(([, amount]) => amount > 0.005)
+      .map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 }));
+    // Refunds may outweigh a period's spending; nothing is spent below zero.
+    return { spent: Math.max(0, spent), unconverted };
   }
 
   /**
@@ -918,17 +881,4 @@ function budgetSnapshot(budget: Budget) {
     startsOn: budget.startsOn ?? null,
     endsOn: budget.endsOn ?? null,
   };
-}
-
-/**
- * A window that ends before it starts governs nothing, and the two dates are
- * set on different screens often enough that the mistake is easy to make.
- */
-function assertWindowOrdered(
-  startsOn: string | null | undefined,
-  endsOn: string | null | undefined,
-): void {
-  if (startsOn && endsOn && startsOn > endsOn) {
-    throw new BadRequestException(appError('BUDGET_WINDOW_INVALID'));
-  }
 }

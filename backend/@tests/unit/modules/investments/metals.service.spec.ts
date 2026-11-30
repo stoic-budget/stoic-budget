@@ -5,6 +5,7 @@ import {
   InvestmentPriceSource,
   MetalWeightUnit,
 } from '@/entities/investment-holding.entity';
+import { MetalSale } from '@/entities/metal-sale.entity';
 import { MetalsService } from '@/modules/investments/metals.service';
 
 const WORKSPACE = 'ws-1';
@@ -36,6 +37,8 @@ function build(
     update: vi.fn(async () => undefined),
   };
   const holdingRepository = {
+    // No other lot names the photo: a copy of a past version would (#789).
+    exists: vi.fn().mockResolvedValue(false),
     create: vi.fn((lot: Lot) => ({ ...lot, id: 'lot-1' })),
     save: vi.fn(async (lot: Lot) => {
       saved.push(lot);
@@ -99,6 +102,22 @@ function build(
     }),
   };
   const investmentsService = { writeSnapshot: vi.fn(async () => undefined) };
+  // A sale runs in a transaction: its manager hands each call to the mocks above.
+  const isSale = (target: unknown) => target === MetalSale;
+  const manager = {
+    findOne: vi.fn(async () => holdingRepository.findOne()),
+    create: vi.fn((_target: unknown, sale: Lot) => saleRepository.create(sale)),
+    save: vi.fn(async (target: unknown, row?: Lot) =>
+      isSale(target) ? saleRepository.save(row as Lot) : holdingRepository.save(target as Lot),
+    ),
+    remove: vi.fn(async (lot: Lot) => holdingRepository.remove(lot)),
+    update: vi.fn(async (_target: unknown, criteria: Lot, values: Lot) =>
+      saleRepository.update(criteria, values),
+    ),
+  };
+  Object.assign(holdingRepository, {
+    manager: { transaction: vi.fn(async (work: (m: typeof manager) => unknown) => work(manager)) },
+  });
   const service = new MetalsService(
     accountRepository as never,
     holdingRepository as never,
@@ -173,6 +192,16 @@ describe('MetalsService', () => {
     expect(lot.cost).toBe(30000);
     expect(lot.gain).toBe(Math.round((9.167 * SPOT_EUR - 30000) * 100) / 100);
     expect(investmentsService.writeSnapshot).toHaveBeenCalledWith(USER, WORKSPACE, 'acc-1');
+  });
+
+  it('counts a lot bought in a currency with no rate as unpriced, not free (#655)', async () => {
+    const bought = krugerrands({ costTotal: '30000', costCurrency: 'USD' });
+    const { service } = build({ lots: [bought], ratesByDate: { today: 1 } });
+
+    const summary = await service.getSummary(WORKSPACE);
+
+    expect(summary.lots[0].cost).toBeNull();
+    expect(summary).toMatchObject({ gain: 0, unpricedLots: 1 });
   });
 
   it('names a lot after its metal and weight when no name is given', async () => {
@@ -281,6 +310,17 @@ describe('MetalsService', () => {
     expect(result.lot?.costPerOunce).toBe(
       Math.round((18000 / (6 * 0.9167)) * 100) / 100,
     );
+  });
+
+  it('answers a recorded sale when the snapshot after it fails', async () => {
+    const { service, investmentsService, savedSales } = build({ lots: [krugerrands()] });
+    investmentsService.writeSnapshot.mockRejectedValueOnce(new Error('snapshot down'));
+
+    const result = await service.sellLot(USER, WORKSPACE, 'lot-1', { quantity: 4, proceeds: 1 });
+
+    // The sale is committed: a 500 here would make the retry sell again.
+    expect(result.sale).toMatchObject({ quantity: 4 });
+    expect(savedSales).toHaveLength(1);
   });
 
   it('removes the lot when the last piece is sold and keeps the sale', async () => {
@@ -483,6 +523,28 @@ describe('MetalsService', () => {
     expect(summary.lots[0].cost).toBe(36000);
     // Proceeds at the September rate, the cost it carried away at the March one.
     expect(summary.sales[0]).toMatchObject({ proceeds: 16000, costBasis: 14400, realized: 1600 });
+  });
+
+  it('keeps the photo while another lot still names it, as a copy does (#789)', async () => {
+    const unlink = vi.spyOn(nodeFs.promises, 'unlink').mockResolvedValue(undefined);
+    const shared = build({ lots: [krugerrands({ photoFile: 'shared.jpg' })] });
+    shared.holdingRepository.exists.mockResolvedValueOnce(true);
+
+    await shared.service.deleteLot(USER, WORKSPACE, 'lot-1');
+
+    expect(unlink).not.toHaveBeenCalled();
+    unlink.mockRestore();
+  });
+
+  it('keeps the photo, and the delete, when asking about it fails', async () => {
+    const unlink = vi.spyOn(nodeFs.promises, 'unlink').mockResolvedValue(undefined);
+    const failing = build({ lots: [krugerrands({ photoFile: 'unsure.jpg' })] });
+    failing.holdingRepository.exists.mockRejectedValueOnce(new Error('db down'));
+
+    await expect(failing.service.deleteLot(USER, WORKSPACE, 'lot-1')).resolves.not.toThrow();
+
+    expect(unlink).not.toHaveBeenCalled();
+    unlink.mockRestore();
   });
 
   it('takes the photo with the lot, whether it is deleted or sold out', async () => {

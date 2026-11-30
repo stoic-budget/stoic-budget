@@ -210,6 +210,9 @@ export function payableRow(overrides: Partial<Payable> & Pick<Payable, 'id' | 'v
     skippedAt: null,
     remindDaysBefore: 3,
     comment: null,
+    loanWalletId: null,
+    lateReason: null,
+    lateReasonNote: null,
     statementId: null,
     paidAt: null,
     dueSoonNotifiedAt: null,
@@ -439,6 +442,7 @@ export function storageFileDetails(id: string, tags: StorageTag[] = []): Storage
     permissions: [],
     tags,
     isOwner: true,
+    canShare: true,
     fileAvailability: { onDisk: true, inDb: false, status: 'disk' },
   };
 }

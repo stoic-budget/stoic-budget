@@ -23,6 +23,132 @@ describe('CsvParser', () => {
 
   const day = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()];
 
+  it('passes a row with an unreadable date on to be counted, not an empty one (#636)', async () => {
+    const result = await parse('bad-date.csv', [
+      'Date,Payee,Amount',
+      '02.03.2026,ACME Store,-12.00',
+      '31.02.2026,Member One,-5.00',
+      '15 марта 2026,Member One,-7.00',
+      '31.03.2026 Balance transfer,Member One,-2.00',
+      ',Total,-17.00',
+      'Total 2026,,-17.00',
+      'Page 2 of 5,,',
+      '12:30,Member One,-5.00',
+      '123456,Member One,-5.00',
+    ]);
+
+    // Kept: the read rows; lost and counted: 31.02 and "15 марта"; quiet: the rest.
+    expect(result.transactions.map(t => t.debit)).toEqual([12, 5, 7, 2]);
+    expect(result.transactions.map(t => Number.isNaN(t.transactionDate.getTime()))).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+    expect(result.metadata.dateFrom.getTime()).not.toBeNaN();
+  });
+
+  it('keeps the sign printed after a currency mark or as DR (#635)', async () => {
+    const result = await parse('signs.csv', [
+      'Date,Details,Amount',
+      '02.03.2026,ACME Store,$-12.00',
+      '03.03.2026,ACME Store,USD -13.00',
+      '04.03.2026,ACME Store,14.00 DR',
+      '05.03.2026,Member One,15.00 CR',
+    ]);
+
+    expect(result.transactions.map(t => [t.debit, t.credit])).toEqual([
+      [12, undefined],
+      [13, undefined],
+      [14, undefined],
+      [undefined, 15],
+    ]);
+  });
+
+  it('takes the Amount column, not the Balance Amount before it (#1139)', async () => {
+    const result = await parse('balance-amount.csv', [
+      'Date,Details,Balance Amount,Amount',
+      '02.03.2026,ACME Store,954.90,-45.10',
+    ]);
+
+    expect(result.transactions.map(t => [t.debit, t.credit])).toEqual([[45.1, undefined]]);
+  });
+
+  it('still takes a sole Amount column named after the balance currency (#1139)', async () => {
+    const result = await parse('balance-currency.csv', [
+      'Date,Details,Amount (balance currency)',
+      '02.03.2026,ACME Store,-45.10',
+    ]);
+    const second = await parse('balance-currency-2.csv', [
+      'Date,Details,Amount in balance currency',
+      '02.03.2026,ACME Store,-45.10',
+    ]);
+
+    expect(result.transactions.map(t => [t.debit, t.credit])).toEqual([[45.1, undefined]]);
+    expect(second.transactions.map(t => [t.debit, t.credit])).toEqual([[45.1, undefined]]);
+  });
+
+  it('keeps a signed debit-column figure as a debit, not a dropped row', async () => {
+    const result = await parse('debit-signs.csv', [
+      'Date,Details,Debit,Credit',
+      '02.03.2026,ACME Store,$-12.00,',
+      '03.03.2026,ACME Store,1200 DR,',
+    ]);
+
+    expect(result.transactions.map(t => [t.debit, t.credit])).toEqual([
+      [12, undefined],
+      [1200, undefined],
+    ]);
+  });
+
+  it('reads the ING side column and its year-first dates', async () => {
+    const result = await parse('ing.csv', [
+      '"Datum";"Naam / Omschrijving";"Rekening";"Tegenrekening";"Code";"Af Bij";"Bedrag (EUR)";"Mutatiesoort";"Mededelingen"',
+      '"20260302";"ACME Store";"NL00EXMP0000000001";"";"BA";"Af";"12,50";"Betaalautomaat";""',
+      '"20260303";"Member One";"NL00EXMP0000000001";"NL00EXMP0000000002";"OV";"Bij";"40,00";"Overschrijving";"Refund"',
+    ]);
+
+    expect(result.transactions.map(t => [day(t.transactionDate), t.debit, t.credit])).toEqual([
+      [[2026, 3, 2], 12.5, undefined],
+      [[2026, 3, 3], undefined, 40],
+    ]);
+  });
+
+  /** Writes raw bytes, for files saved in another encoding than UTF-8. */
+  const parseBytes = (name: string, bytes: Uint8Array) => {
+    const filePath = path.join(dir, name);
+    fs.writeFileSync(filePath, bytes);
+    return parser.parse(filePath);
+  };
+  const cp1251 = (text: string) =>
+    Uint8Array.from(
+      [...text].map(char => {
+        const code = char.charCodeAt(0);
+        // А..я are 0xC0..0xFF in Windows-1251.
+        return code >= 0x410 && code <= 0x44f ? code - 0x410 + 0xc0 : code;
+      }),
+    );
+
+  it('reads Windows-1251, Latin-1 and UTF-16 exports (#637)', async () => {
+    const lines = ['Дата;Контрагент;Сумма', '02.03.2026;Магазин Пример;-10,00'];
+    const cyrillic = await parseBytes('cp1251.csv', cp1251(lines.join('\n')));
+    expect(cyrillic.transactions.map(t => [t.counterpartyName, t.debit])).toEqual([
+      ['Магазин Пример', 10],
+    ]);
+
+    const latin = await parseBytes(
+      'latin1.csv',
+      Buffer.from('Date,Payee,Amount\n02.03.2026,Müller,-12.00', 'latin1'),
+    );
+    expect(latin.transactions[0].counterpartyName).toBe('Müller');
+
+    const wide = await parseBytes(
+      'utf16.csv',
+      Uint8Array.from([0xff, 0xfe, ...Buffer.from('Date\tPayee\tAmount\n02.03.2026\tMüller\t-12.00', 'utf16le')]),
+    );
+    expect(wide.transactions.map(t => [t.counterpartyName, t.debit])).toEqual([['Müller', 12]]);
+  });
+
   it('reads every date in a file with one day/month order', async () => {
     // 01/13 can only be month-first, so 01/05 in the same export is January 5th.
     const result = await parse('chase.csv', [
@@ -53,6 +179,40 @@ describe('CsvParser', () => {
     ]);
 
     expect(day(result.transactions[0].transactionDate)).toEqual([2026, 2, 1]);
+  });
+
+  it('reads a plain "Date, Description, Amount" file as no bank, with its own currency', async () => {
+    const result = await parse('plain.csv', [
+      'Date,Description,Amount,Currency',
+      '03/04/2026,ACME Store,-25.00,EUR',
+    ]);
+
+    expect(result.metadata.institution).toBeUndefined();
+    expect(result.metadata.currency).toBe('EUR');
+    expect(result.transactions[0].currency).toBe('EUR');
+    expect(result.transactions[0].counterpartyName).toBe('ACME Store');
+    expect(day(result.transactions[0].transactionDate)).toEqual([2026, 4, 3]);
+  });
+
+  it('does not read a currency out of an ordinary word in a description', async () => {
+    const result = await parse('plain-try.csv', [
+      'Date,Description,Amount',
+      '03/04/2026,Try Again Cafe,-25.00',
+    ]);
+
+    expect(result.metadata.currency).not.toBe('TRY');
+    expect(result.transactions[0].currency).not.toBe('TRY');
+  });
+
+  it("lets a file's Currency column beat a bank preset's hint", async () => {
+    const result = await parse('santander-eur.csv', [
+      'Date,Description,Money In,Money Out,Currency',
+      '03/04/2026,ACME Store,,25.00,EUR',
+    ]);
+
+    expect(result.metadata.institution).toBe('Santander UK');
+    expect(result.metadata.currency).toBe('EUR');
+    expect(result.transactions[0].currency).toBe('EUR');
   });
 
   it('skips account details printed above the transaction table', async () => {
@@ -105,5 +265,27 @@ describe('CsvParser', () => {
     ]);
 
     expect(result.transactions).toHaveLength(1);
+  });
+
+  it('reads no currency from a word in a row, and leaves it to the wallet and workspace (#675)', async () => {
+    const parsed = await parse('no-currency.csv', [
+      'Date,Description,Amount',
+      '05/01/2026,Try Fitness,-30.00',
+      '06/01/2026,TRY FITNESS CLUB - ACME Store refund of 12 USD,-12.50',
+    ]);
+
+    expect(parsed.metadata.currency).toBe('');
+    expect(parsed.transactions.map(row => row.currency)).toEqual(['', '']);
+  });
+
+  it('takes a currency the file states above its table', async () => {
+    const parsed = await parse('stated.csv', [
+      'Account statement,EUR',
+      'Date,Description,Amount',
+      '05/01/2026,Try Fitness,-30.00',
+    ]);
+
+    expect(parsed.metadata.currency).toBe('EUR');
+    expect(parsed.transactions[0].currency).toBe('EUR');
   });
 });

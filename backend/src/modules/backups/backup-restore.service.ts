@@ -5,14 +5,13 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import type { DataSource, EntityManager, EntityMetadata, Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { appDefaultCurrency } from '../../common/utils/currency.util';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
-import { WorkspaceRole } from '../../entities';
 import type { User } from '../../entities/user.entity';
 import { Workspace, WorkspaceKind } from '../../entities/workspace.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { BackupArchiveService, type OpenedBackup } from './backup-archive.service';
 import { withLegacyAttachmentFiles, withRestorableAttachments } from './backup-attachment-files';
+import { stageBackground } from './backup-background';
 import {
   EXCLUDED_TABLES,
   isWorkspaceScoped,
@@ -21,6 +20,9 @@ import {
 } from './backup-data.service';
 import { GROUP_KEY_COLUMNS } from './backup-group-keys';
 import { prepareDocumentPaths } from './backup-restore-documents';
+import { restoredWorkspace, restoreOwnerMembership } from './backup-restore-workspace';
+import { UNRESTORABLE_COLLECTIONS } from './unrestorable-collections';
+import { workspaceTaxFields } from './workspace-record';
 
 const RESTORE_ORDER = [
   'categories',
@@ -54,23 +56,6 @@ const REMOVED_COLLECTIONS = new Set([
   'ai_chat_messages',
   'transaction_embeddings',
   'user_ai_settings',
-]);
-
-/**
- * Collections that backups made before they were excluded still carry, and
- * that cannot come back: people and per-member rows rather than workspace
- * data (the restore makes its own owner membership, and every member's row
- * would land on the restorer), and share links whose required token the
- * backup stripped.
- */
-const UNRESTORABLE_COLLECTIONS = new Set([
-  'custom_table_shares',
-  // Derived and regenerated; its dedup key is unique per user, so a copy of
-  // the same user's live insights would collide.
-  'insights',
-  'users',
-  'workspace_invitations',
-  'workspace_members',
 ]);
 
 /**
@@ -236,45 +221,36 @@ export class BackupRestoreService {
     );
     const workspace = await this.workspaceRepository.save(
       this.workspaceRepository.create({
-        name: options.name,
-        kind: options.kind ?? WorkspaceKind.STANDARD,
-        versionId: options.versionId ?? null,
-        // Older snapshots carry none of these; the defaults then apply.
-        ...(typeof sourceWorkspace.ledgerBaseCurrency === 'string'
-          ? { ledgerBaseCurrency: sourceWorkspace.ledgerBaseCurrency }
-          : {}),
-        ...(typeof sourceWorkspace.taxJurisdictionId === 'string'
-          ? { taxJurisdictionId: sourceWorkspace.taxJurisdictionId }
-          : {}),
-        ...(typeof sourceWorkspace.vatStatus === 'string'
-          ? { vatStatus: sourceWorkspace.vatStatus as Workspace['vatStatus'] }
-          : {}),
-        description: this.stringOrNull(sourceWorkspace.description),
-        icon: this.stringOrNull(sourceWorkspace.icon),
-        color: this.stringOrNull(sourceWorkspace.color),
-        backgroundImage: this.stringOrNull(sourceWorkspace.backgroundImage),
-        // The column is required; a backup taken before that falls back the same
-        // way the RequireWorkspaceCurrency migration backfilled missing ones.
-        currency: this.stringOrNull(sourceWorkspace.currency) ?? appDefaultCurrency(),
-        settings: this.objectOrNull(sourceWorkspace.settings),
-        ownerId: user.id,
-        isFavorite: false,
+        ...restoredWorkspace(sourceWorkspace, user, options),
+        // Checked as the app would write them (a crafted archive).
+        ...(await workspaceTaxFields(this.dataSource, sourceWorkspace)),
       }),
     );
     const stagedFiles: Array<{ stagedPath: string; targetPath: string }> = [];
     const restoreDirectory = await fs.mkdtemp(path.join(resolveUploadsDir(), '.restore-'));
 
     try {
-      await this.workspaceMemberRepository.save(
-        this.workspaceMemberRepository.create({
-          workspaceId: workspace.id,
-          userId: user.id,
-          role: WorkspaceRole.OWNER,
-          permissions: null,
-          invitedById: user.id,
-        }),
+      // An uploaded background comes back as the copy's own picture (#677).
+      const background = await stageBackground(
+        sourceWorkspace.backgroundImage,
+        files,
+        restoreDirectory,
+        stagedFiles,
       );
-      const idMap = this.buildIdMap(collections, sourceWorkspace.id, workspace.id);
+      if (background) {
+        workspace.backgroundImage = background;
+        await this.workspaceRepository.update(workspace.id, { backgroundImage: background });
+      }
+      const own = await restoreOwnerMembership(
+        this.workspaceMemberRepository,
+        workspace.id,
+        user,
+        sourceWorkspace,
+      );
+      const idMap = new Map([
+        ...this.buildIdMap(collections, sourceWorkspace.id, workspace.id),
+        ...own,
+      ]);
       const prepared = await this.prepareCollections(
         collections,
         files,
@@ -655,15 +631,5 @@ export class BackupRestoreService {
       (value as Record<string, unknown>).encoding === 'base64' &&
       typeof (value as Record<string, unknown>).value === 'string'
     );
-  }
-
-  private stringOrNull(value: unknown): string | null {
-    return typeof value === 'string' ? value : null;
-  }
-
-  private objectOrNull(value: unknown): Record<string, unknown> | null {
-    return value && typeof value === 'object' && !Array.isArray(value)
-      ? (value as Record<string, unknown>)
-      : null;
   }
 }

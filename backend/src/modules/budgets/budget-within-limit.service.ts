@@ -5,8 +5,9 @@ import { flowsSql } from '../../common/utils/counted-transactions.util';
 import { Budget, BudgetRolloverMode } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { limitAt } from './budget-limit-history';
 import { clampToWindow, localDay, overlapsWindow, parseDateOnly } from './budget-period.util';
-import { resolveAvailable } from './budget-rollover.util';
+import { carryAfter, resolveAvailable } from './budget-rollover.util';
 import {
   allocateWithinLimit,
   type WithinLimitAmount,
@@ -52,19 +53,41 @@ export class BudgetWithinLimitService {
     const planned = await Promise.all(
       budgets.map(async budget => {
         const categoryIds = await this.budgets.categoryIdsFor(workspaceId, budget.categoryId);
-        const periods: WithinLimitBudget['periods'] = [];
+        const ranges: Array<{ start: Date; end: Date }> = [];
         let range = await this.budgets.periodRange(budget, from);
         while (range.start.getTime() <= to.getTime()) {
-          const period = clampToWindow(range, budget);
+          ranges.push(range);
+          range = await this.budgets.periodRange(
+            budget,
+            new Date(range.end.getFullYear(), range.end.getMonth(), range.end.getDate() + 1),
+          );
+        }
+        // The history before the last period, read once and carried forward period by period.
+        const history =
+          budget.rolloverMode &&
+          budget.rolloverMode !== BudgetRolloverMode.NONE &&
+          ranges.length > 0
+            ? await this.budgets.previousPeriodsSpent(
+                budget,
+                categoryIds,
+                ranges[ranges.length - 1].start,
+              )
+            : [];
+        let carried = 0;
+        let settled = 0;
+        const periods: WithinLimitBudget['periods'] = [];
+        for (const current of ranges) {
+          while (settled < history.length && history[settled].end < current.start) {
+            carried = carryAfter(budget.rolloverMode, carried, history[settled++]);
+          }
+          const period = clampToWindow(current, budget);
           if (period) {
-            const previousSpent =
-              budget.rolloverMode && budget.rolloverMode !== BudgetRolloverMode.NONE
-                ? await this.budgets.previousPeriodsSpent(budget, categoryIds, range.start)
-                : [];
+            // Each period at the limit it had: a raise today leaves last month's overspend over.
             const { availableAmount } = resolveAvailable(
-              Number(budget.limitAmount),
+              limitAt(budget, current.end),
               budget.rolloverMode,
-              previousSpent,
+              [],
+              carried,
             );
             const spentBefore =
               period.start.getTime() < from.getTime()
@@ -77,10 +100,6 @@ export class BudgetWithinLimitService {
               remaining: availableAmount - spentBefore,
             });
           }
-          range = await this.budgets.periodRange(
-            budget,
-            new Date(range.end.getFullYear(), range.end.getMonth(), range.end.getDate() + 1),
-          );
         }
         return {
           budget,

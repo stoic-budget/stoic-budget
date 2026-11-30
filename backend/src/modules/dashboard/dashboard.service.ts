@@ -9,7 +9,13 @@ import {
   type SelectQueryBuilder,
 } from 'typeorm';
 import { flowsSql, onlyFlows } from '../../common/utils/counted-transactions.util';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import {
+  beginMissingRates,
+  currencyCodeOrDefault,
+  noteMissingRate,
+  withLeftOutRates,
+  withMissingRates,
+} from '../../common/utils/currency.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
 import type {
   DashboardActionItem,
@@ -30,11 +36,17 @@ import { Payable, PayableDirection, PayableStatus } from '../../entities/payable
 import { Receipt, ReceiptStatus } from '../../entities/receipt.entity';
 import { BankName, Statement, StatementStatus } from '../../entities/statement.entity';
 import { Subscription, SubscriptionStatus } from '../../entities/subscription.entity';
+import { SubscriptionCharge } from '../../entities/subscription-charge.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { BudgetWithinLimitService } from '../budgets/budget-within-limit.service';
-import { DAY_SQL, type DayRow, loadDayConverter } from '../exchange-rates/day-converter';
+import {
+  DAY_SQL,
+  type DayRow,
+  loadDayConverter,
+  notingMisses,
+} from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import {
@@ -45,12 +57,12 @@ import {
   unconfirmedRowsQuery,
 } from '../review-inbox/review-queue.queries';
 import { allTimeBalance } from './all-time-balance';
-import { BANK_DISPLAY_NAMES } from './bank-display-names';
+import { BANK_DISPLAY_NAMES, maskAccountNumber } from './bank-display-names';
 import { recentRowHrefs } from './bill-hrefs';
 import {
   newestRecurringPayables,
   projectedOccurrences,
-  projectSubscriptionCharges,
+  subscriptionCommitments,
 } from './commitment-projections';
 import {
   type CashFlowRange,
@@ -62,11 +74,10 @@ import {
   parseMonthWindow,
 } from './dashboard-window.util';
 import { spendableBalance } from './opening-balance';
+import { OPEN_BILL_PARAMS, OPEN_BILL_SQL, OWED_COLUMNS } from './owed-bills';
+import { foldTopCategories, OTHER_CATEGORY_COLOR } from './top-categories';
+import { dateKey, withEmptyDays } from './trend-days';
 
-/** How many individual categories the donut shows before folding the rest into "Other". */
-const TOP_CATEGORIES_LIMIT = 8;
-/** Neutral swatch for categories with no color set and for the "Other" bucket. */
-const OTHER_CATEGORY_COLOR = '#898781';
 /** Internal grouping key for transactions with no category — never sent to the client. */
 const UNCATEGORIZED_KEY = '__uncategorized__';
 /**
@@ -85,6 +96,7 @@ interface TrendRows {
   }>;
   counterparties: Array<{ name: string; amount: number; count: number }>;
   totals: { income: number; expense: number; rows: number };
+  notCountedRates: string[];
 }
 
 /** The categories and payers a period's trends list. */
@@ -97,15 +109,6 @@ const MAX_COMMITMENT_HORIZON_DAYS = 365;
 
 export function round2(value: number): number {
   return Math.round(value * 100) / 100;
-}
-
-function maskAccountNumber(accountNumber: string | null): string | null {
-  if (!accountNumber) {
-    return null;
-  }
-  const digitsOnly = accountNumber.replace(/\D/g, '');
-  const last4 = digitsOnly.slice(-4) || accountNumber.slice(-4);
-  return `•••• ${last4}`;
 }
 
 @Injectable()
@@ -137,12 +140,16 @@ export class DashboardService {
     range: '7d' | '30d' | '90d' | 'month' = '30d',
     endDateParam?: string,
     viewerMemberId: string | null = null,
+    /** The viewer's own day: "this month" is theirs, not the server's (UTC). */
+    today?: string,
   ): Promise<DashboardResponse> {
     const isMonth = range === 'month';
     const days = range === '7d' ? 7 : range === '90d' ? 90 : 30;
-    const anchorDate = endDateParam ? new Date(endDateParam) : new Date();
+    const anchorDate = new Date(endDateParam ?? today ?? Date.now());
 
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
+    // The cards' rows without a rate join the snapshot's list below.
+    beginMissingRates();
     const requestedWindow = dashboardWindow(isMonth, days, anchorDate, payPeriod, !!endDateParam);
 
     const [initialSnapshot, memberRole] = await Promise.all([
@@ -159,11 +166,8 @@ export class DashboardService {
 
       if (latestTransactionDate) {
         effectiveWindow = dashboardWindow(isMonth, days, latestTransactionDate, payPeriod);
-        snapshot = await this.getSnapshot(
-          workspaceId,
-          effectiveWindow.since,
-          effectiveWindow.endDate,
-        );
+        const { since, endDate } = effectiveWindow;
+        snapshot = await this.getSnapshot(workspaceId, since, endDate);
         autoShifted = true;
       }
     }
@@ -197,7 +201,11 @@ export class DashboardService {
       ]);
 
     const response: DashboardResponse = {
-      snapshot,
+      snapshot: {
+        ...snapshot,
+        missingRates: withMissingRates(snapshot.missingRates),
+        notCountedRates: withLeftOutRates(snapshot.notCountedRates),
+      },
       actions,
       cashFlow,
       topMerchants,
@@ -209,8 +217,8 @@ export class DashboardService {
     };
 
     if (autoShifted) {
-      response.effectiveEndDate = this.formatDateOnly(effectiveWindow.endDate);
-      response.effectiveSince = this.formatDateOnly(effectiveWindow.since);
+      response.effectiveEndDate = dateKey(effectiveWindow.endDate);
+      response.effectiveSince = dateKey(effectiveWindow.since);
     }
 
     return response;
@@ -227,6 +235,8 @@ export class DashboardService {
         currency: true,
       },
     });
+    // After the first await: the record belongs to this call, not to its caller.
+    beginMissingRates();
     const targetCurrency = this.normalizeCurrency(workspace?.currency);
 
     // Grouped by currency and day, so each sum converts at its own day's rate.
@@ -278,40 +288,29 @@ export class DashboardService {
 
     const payableRows = await this.payableRepo
       .createQueryBuilder('p')
-      .select([
-        'p.currency AS currency',
-        'COALESCE(SUM(CASE WHEN p.status IN (:...payStatuses) THEN p.amount ELSE 0 END), 0) AS "totalPayable"',
-        'COALESCE(SUM(CASE WHEN p.status = :overdue THEN p.amount ELSE 0 END), 0) AS "totalOverdue"',
-      ])
+      .select(['p.currency AS currency', ...OWED_COLUMNS])
       .where('p.workspaceId = :workspaceId', { workspaceId })
       .andWhere('p.deletedAt IS NULL')
       .andWhere('p.direction = :direction', { direction: PayableDirection.PAYABLE })
-      .setParameter('payStatuses', [PayableStatus.TO_PAY, PayableStatus.SCHEDULED])
-      .setParameter('overdue', PayableStatus.OVERDUE)
+      .andWhere(OPEN_BILL_SQL, OPEN_BILL_PARAMS)
       .groupBy('p.currency')
       .getRawMany<{ currency: string; totalPayable: string; totalOverdue: string }>();
 
     let totalPayable = 0;
     let totalOverdue = 0;
+    const toTarget = (amount: string, from: string) =>
+      this.convertDashboardAmount(amount, from, targetCurrency, workspaceId);
     for (const row of payableRows) {
-      totalPayable += await this.convertDashboardAmount(
-        row.totalPayable,
-        row.currency,
-        targetCurrency,
-        workspaceId,
-      );
-      totalOverdue += await this.convertDashboardAmount(
-        row.totalOverdue,
-        row.currency,
-        targetCurrency,
-        workspaceId,
-      );
+      totalPayable += await toTarget(row.totalPayable, row.currency);
+      totalOverdue += await toTarget(row.totalOverdue, row.currency);
     }
 
-    // Rows in a currency with no rate were counted at face value above; say so.
+    // Balances and bills without today's rate count at face value; rows without their day's are left out.
     const coverage =
       (await this.exchangeRatesService.coverageForWorkspace(workspaceId, targetCurrency)) ?? [];
-    const missingRates = coverage.filter(item => item.rate === null).map(item => item.currency);
+    const missingRates = withMissingRates(
+      coverage.filter(item => item.rate === null).map(item => item.currency),
+    );
 
     return {
       totalBalance,
@@ -323,6 +322,7 @@ export class DashboardService {
       unapprovedCash,
       currency: targetCurrency,
       missingRates,
+      notCountedRates: withLeftOutRates(),
     };
   }
 
@@ -337,13 +337,15 @@ export class DashboardService {
     return currencyCodeOrDefault(currency);
   }
 
-  /** Flows convert at each row's own day, as Reports do; see `loadDayConverter`. */
-  dayConverter(
+  /** Flows convert at each row's own day, as Reports do; what it leaves out joins `missingRates`. */
+  async dayConverter(
     target: string,
     rows: Array<{ currency: string; day: string }>,
     workspaceId: string,
   ) {
-    return loadDayConverter(this.exchangeRatesService, target, rows, workspaceId);
+    return notingMisses(
+      await loadDayConverter(this.exchangeRatesService, target, rows, workspaceId),
+    );
   }
 
   /** Today's rate, 1:1 without one: for balances and what is still to come, not for flows. */
@@ -361,13 +363,13 @@ export class DashboardService {
     if (source === targetCurrency) {
       return value;
     }
-    const rate = await this.exchangeRatesService.getRate(
+    const rate = await this.exchangeRatesService.getRateOrNull(
       source,
       targetCurrency,
       undefined,
       workspaceId,
     );
-    return value * rate;
+    return value * (rate ?? noteMissingRate(source));
   }
 
   async getWorkspaceCurrency(workspaceId: string): Promise<string> {
@@ -535,6 +537,7 @@ export class DashboardService {
       this.getWorkspaceCurrency(workspaceId),
       range === 'all' ? this.getEarliestTransactionDate(workspaceId) : Promise.resolve(null),
     ]);
+    beginMissingRates();
     const anchor = parseMonthWindow(month)?.since ?? new Date();
     const window = getCashFlowRangeBounds(range, anchor, earliest);
     if (!window) {
@@ -545,6 +548,7 @@ export class DashboardService {
         endDate: null,
         totals: { income: 0, expense: 0, net: 0 },
         points: [],
+        notCountedRates: [],
       };
     }
 
@@ -569,10 +573,11 @@ export class DashboardService {
     return {
       range,
       currency,
-      since: this.formatDateOnly(window.since),
-      endDate: this.formatDateOnly(window.endDate),
+      since: dateKey(window.since),
+      endDate: dateKey(window.endDate),
       totals: { income, expense, net: round2(income - expense) },
       points,
+      notCountedRates: withLeftOutRates(),
     };
   }
 
@@ -714,40 +719,7 @@ export class DashboardService {
       rows.set(key, existing);
     }
 
-    const sorted = Array.from(rows.values()).sort((a, b) => b.amount - a.amount);
-    const total = sorted.reduce((sum, row) => sum + row.amount, 0);
-    if (total <= 0) {
-      return [];
-    }
-
-    const top = sorted.slice(0, TOP_CATEGORIES_LIMIT);
-    const rest = sorted.slice(TOP_CATEGORIES_LIMIT);
-
-    const withPercent: DashboardTopCategory[] = top.map(row => ({
-      ...row,
-      percent: round2((row.amount / total) * 100),
-    }));
-
-    if (rest.length > 0) {
-      const otherAmount = rest.reduce((sum, row) => sum + row.amount, 0);
-      const otherCount = rest.reduce((sum, row) => sum + row.count, 0);
-      // Absorbing the rounding remainder here (rather than computing this
-      // bucket's percent from its own amount) guarantees the displayed
-      // percentages always sum to exactly 100.
-      const otherPercent = round2(100 - withPercent.reduce((sum, row) => sum + row.percent, 0));
-      withPercent.push({
-        id: null,
-        name: null,
-        isOther: true,
-        color: OTHER_CATEGORY_COLOR,
-        icon: null,
-        amount: otherAmount,
-        count: otherCount,
-        percent: otherPercent,
-      });
-    }
-
-    return withPercent;
+    return foldTopCategories([...rows.values()]);
   }
 
   private async getRecentTransactions(
@@ -898,12 +870,9 @@ export class DashboardService {
         QUEUE_DATE_COLUMN.receipt,
         window,
       ).getCount(),
-      // parsing warnings: actual warnings captured in parsing details
-      this.withinWindow(
-        this.createParsingWarningsQuery(workspaceId),
-        's.createdAt',
-        window,
-      ).getCount(),
+      // Parsing warnings of every month: a warning stays until it is dealt with,
+      // and the dashboard's link opens all of them (`?has=warnings`).
+      this.createParsingWarningsQuery(workspaceId).getCount(),
       // latest statement upload date
       this.statementRepo.findOne({
         where: { workspaceId, deletedAt: IsNull() },
@@ -1032,6 +1001,7 @@ export class DashboardService {
     viewerMemberId: string | null = null,
   ): Promise<DashboardTrendsResponse> {
     const monthWindow = parseMonthWindow(month, await this.payPeriods?.contextFor(workspaceId));
+    beginMissingRates();
     if (monthWindow) {
       return this.getMonthTrends(workspaceId, monthWindow, viewerMemberId);
     }
@@ -1068,8 +1038,8 @@ export class DashboardService {
     const response = this.buildTrendsResponse(trendData, dailyTrend, forecast);
 
     if (autoShifted) {
-      response.effectiveEndDate = this.formatDateOnly(effectiveWindow.endDate);
-      response.effectiveSince = this.formatDateOnly(effectiveWindow.since);
+      response.effectiveEndDate = dateKey(effectiveWindow.endDate);
+      response.effectiveSince = dateKey(effectiveWindow.since);
     }
 
     return response;
@@ -1144,6 +1114,7 @@ export class DashboardService {
           rows: trendData.totals.rows,
         },
       },
+      notCountedRates: trendData.notCountedRates,
     };
   }
 
@@ -1163,7 +1134,7 @@ export class DashboardService {
     horizonEnd.setDate(horizonEnd.getDate() + horizonDays - 1);
 
     const [openingBalance, payables, subscriptions, series] = await Promise.all([
-      spendableBalance(this.transactionRepo, workspaceId, {
+      spendableBalance(this.transactionRepo, this.exchangeRatesService, workspaceId, {
         convert: (amount, from) => this.convertDashboardAmount(amount, from, currency, workspaceId),
         allTime: () => this.getAllTimeBalance(workspaceId, currency),
       }),
@@ -1188,7 +1159,15 @@ export class DashboardService {
 
     const [payableItems, subscriptionItems] = await Promise.all([
       this.collectPayableCommitments(payables, series, currency, today, horizonEnd),
-      this.collectSubscriptionCommitments(subscriptions, currency, today, horizonEnd),
+      subscriptionCommitments({
+        charges: this.subscriptionRepo.manager.getRepository(SubscriptionCharge),
+        workspaceId,
+        subscriptions,
+        window: { today, horizonEnd, maxSteps: MAX_COMMITMENT_HORIZON_DAYS },
+        nextChargeOf: subscription => this.parseDateOnly(subscription.nextChargeDate),
+        amountOf: ({ amount, currency: from }) =>
+          this.convertDashboardAmount(amount, from, currency, workspaceId),
+      }),
     ]);
 
     const items = [...payableItems.items, ...subscriptionItems].sort((a, b) =>
@@ -1244,7 +1223,7 @@ export class DashboardService {
       // Anything already past due is still owed today, so it lands on day zero.
       const isOverdue = dueDate < today;
       items.push({
-        date: this.formatDateOnly(isOverdue ? today : dueDate),
+        date: dateKey(isOverdue ? today : dueDate),
         label: payable.vendor,
         amount,
         source: 'payable',
@@ -1273,46 +1252,6 @@ export class DashboardService {
     return { items, unscheduledCommitted };
   }
 
-  /** Every charge each active subscription will raise inside the horizon. */
-  private async collectSubscriptionCommitments(
-    subscriptions: Subscription[],
-    currency: string,
-    today: Date,
-    horizonEnd: Date,
-  ): Promise<DashboardCommitmentItem[]> {
-    const items: DashboardCommitmentItem[] = [];
-
-    for (const subscription of subscriptions) {
-      const amount = await this.convertDashboardAmount(
-        subscription.amount,
-        subscription.currency,
-        currency,
-        subscription.workspaceId,
-      );
-      if (amount === 0) {
-        continue;
-      }
-      for (const chargeDate of projectSubscriptionCharges(
-        this.parseDateOnly(subscription.nextChargeDate),
-        subscription.frequency,
-        today,
-        horizonEnd,
-        MAX_COMMITMENT_HORIZON_DAYS,
-      )) {
-        items.push({
-          date: this.formatDateOnly(chargeDate),
-          label: subscription.vendorName,
-          amount,
-          source: 'subscription',
-          sourceId: subscription.id,
-          isOverdue: false,
-        });
-      }
-    }
-
-    return items;
-  }
-
   /** Walks the horizon day by day, draining the opening balance as commitments fall due. */
   private buildRunway(
     items: DashboardCommitmentItem[],
@@ -1332,13 +1271,13 @@ export class DashboardService {
     let balance = openingBalance;
     let totalCommitted = 0;
     let lowestBalance = openingBalance;
-    let lowestBalanceDate = this.formatDateOnly(today);
+    let lowestBalanceDate = dateKey(today);
     let shortfallDate: string | null = null;
 
     for (let offset = 0; offset < horizonDays; offset += 1) {
       const cursor = new Date(today);
       cursor.setDate(cursor.getDate() + offset);
-      const date = this.formatDateOnly(cursor);
+      const date = dateKey(cursor);
       const outflow = outflowByDate.get(date) ?? 0;
 
       totalCommitted += outflow;
@@ -1395,13 +1334,6 @@ export class DashboardService {
       .getRawOne<{ earliestTransactionDate: Date | string | null }>();
 
     return result?.earliestTransactionDate ? new Date(result.earliestTransactionDate) : null;
-  }
-
-  private formatDateOnly(date: Date): string {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
   }
 
   /**
@@ -1502,6 +1434,8 @@ export class DashboardService {
         expense: points.reduce((sum, point) => sum + point.expense, 0),
         rows: Number.parseInt(countRow?.rows ?? '0', 10) || 0,
       },
+      // Read before the forecast adds its longer history.
+      notCountedRates: withLeftOutRates(),
     };
   }
 
@@ -1540,7 +1474,7 @@ export class DashboardService {
     last.setHours(0, 0, 0, 0);
 
     while (cursor <= last) {
-      buckets.push(this.formatDateOnly(cursor));
+      buckets.push(dateKey(cursor));
       cursor.setDate(cursor.getDate() + 1);
     }
 
@@ -1552,7 +1486,7 @@ export class DashboardService {
     const cursor = new Date(since.getFullYear(), since.getMonth(), 1);
 
     while (cursor <= endDate) {
-      buckets.push(this.formatDateOnly(cursor).slice(0, 7));
+      buckets.push(dateKey(cursor).slice(0, 7));
       cursor.setMonth(cursor.getMonth() + 1);
     }
 
@@ -1615,14 +1549,15 @@ export class DashboardService {
     days: number,
   ): Promise<Array<{ date: string; income: number; expense: number }>> {
     const isWeekly = days >= 90;
-    const forecastCount = days <= 7 ? 3 : days <= 30 ? 7 : 2;
-    const historyMultiplier = days <= 7 ? 4 : days <= 30 ? 3 : 2;
+    // A month of 31 days is a month like the others: daysInMonth comes in here.
+    const forecastCount = days <= 7 ? 3 : days <= 31 ? 7 : 2;
+    const historyMultiplier = days <= 7 ? 4 : days <= 31 ? 3 : 2;
 
     const extendedSince = new Date(currentWindow.since);
     extendedSince.setDate(extendedSince.getDate() - days * historyMultiplier);
 
     // In the workspace currency, as the days it continues.
-    const history = [
+    const booked = [
       ...(
         await this.sumCashFlowByBucket(
           workspaceId,
@@ -1633,10 +1568,10 @@ export class DashboardService {
         )
       ).values(),
     ];
-
-    if (history.length < 3) {
+    if (booked.length < 3) {
       return [];
     }
+    const history = withEmptyDays(booked, extendedSince, currentWindow.endDate);
 
     if (isWeekly) {
       return this.forecastWeekly(history, currentTrend, forecastCount);
@@ -1649,11 +1584,11 @@ export class DashboardService {
     currentTrend: Array<{ date: string; income: number; expense: number }>,
     forecastDays: number,
   ): Array<{ date: string; income: number; expense: number }> {
-    const windowSize = Math.min(7, history.length);
-    const recent = history.slice(-windowSize);
-
-    const wmaIncome = this.weightedMovingAverage(recent.map(d => d.income));
-    const wmaExpense = this.weightedMovingAverage(recent.map(d => d.expense));
+    // A month's mean of every day, spent on or not: a weighted week of a few
+    // purchases reads as a spike or as nothing.
+    const recent = history.slice(-Math.min(30, history.length));
+    const wmaIncome = recent.reduce((sum, d) => sum + d.income, 0) / recent.length;
+    const wmaExpense = recent.reduce((sum, d) => sum + d.expense, 0) / recent.length;
 
     const dowFactors = this.computeDayOfWeekFactors(history);
 
@@ -1670,7 +1605,7 @@ export class DashboardService {
       const dow = d.getDay();
       const factor = dowFactors[dow];
       forecast.push({
-        date: this.formatDateOnly(d),
+        date: dateKey(d),
         income: Math.max(0, Math.round(wmaIncome * factor * 100) / 100),
         expense: Math.max(0, Math.round(wmaExpense * factor * 100) / 100),
       });

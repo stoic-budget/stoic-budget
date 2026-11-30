@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, In, type Repository } from 'typeorm';
+import { Between, type FindOptionsWhere, In, Like, type Repository } from 'typeorm';
 import { Transaction } from '../../entities';
 import { ImportConfigService } from '../import/config/import.config';
 import type { ParsedTransaction } from '../parsing/interfaces/parsed-statement.interface';
@@ -69,14 +69,22 @@ export class BankSyncDedupeService {
     account: BankSyncAccountSetting,
     rows: BankSyncTransaction[],
     currency: string,
+    /** Every row the provider listed in this pull, those settled as pending rows too. */
+    listed: BankSyncTransaction[] = rows,
   ): Promise<BankSyncTransaction[]> {
     if (rows.length === 0) return rows;
     const byId = await this.withoutKnownIds(workspaceId, account.id, rows);
-    // Without a wallet there is nothing to scope the comparison to, and matching
-    // across the whole workspace would drop honest look-alikes from other accounts.
-    if (byId.length === 0 || !account.walletId) return byId;
-    const answered = new Set(rows.map(row => providerRowKey(account.id, row.id)));
-    return this.withoutTolerantMatches(workspaceId, account.walletId, byId, answered, currency);
+    if (byId.length === 0) return byId;
+    const answered = new Set(listed.map(row => providerRowKey(account.id, row.id)));
+    // Scoped to the account: its wallet, or without one the rows it sent before.
+    // Matching across the whole workspace would drop honest look-alikes from
+    // other accounts. Skipping it would let a renumbered row count twice, since
+    // import counts a row under a new id beside an alike one (two fares).
+    const prefix = providerRowKey(account.id, '');
+    const scope = account.walletId
+      ? { walletId: account.walletId }
+      : { documentNumber: Like(`${prefix.replace(/[\\%_]/g, '\\$&')}%`) };
+    return this.withoutTolerantMatches(workspaceId, scope, byId, answered, currency);
   }
 
   private async withoutKnownIds(
@@ -100,7 +108,7 @@ export class BankSyncDedupeService {
 
   private async withoutTolerantMatches(
     workspaceId: string,
-    walletId: string,
+    scope: FindOptionsWhere<Transaction>,
     rows: BankSyncTransaction[],
     answered: Set<string>,
     currency: string,
@@ -110,7 +118,7 @@ export class BankSyncDedupeService {
     const from = new Date(Math.min(...times) - tolerance * DAY_MS);
     const to = new Date(Math.max(...times) + tolerance * DAY_MS);
     const existing = await this.transactionRepository.find({
-      where: { workspaceId, walletId, transactionDate: Between(from, to) },
+      where: { ...scope, workspaceId, transactionDate: Between(from, to) },
     });
     // A stored row the provider still lists under its own id is a different
     // purchase, however alike: the same fare twice in three days is two fares.

@@ -30,6 +30,7 @@ import {
   Statement,
   StatementStatus,
   Transaction,
+  TransactionCategorySource,
   TransactionType,
   User,
   Workspace,
@@ -43,6 +44,7 @@ import { ExchangeRatesService } from '../../src/modules/exchange-rates/exchange-
 import { GoalsService } from '../../src/modules/goals/goals.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import { ReceiptProcessorService } from '../../src/modules/receipts/services/receipt-processor.service';
+import { TRANSACTIONS_MONEY_CHANGED } from '../../src/modules/receipts/helpers/booked-row';
 import { ReceiptsService } from '../../src/modules/receipts/receipts.service';
 import { SubscriptionsService } from '../../src/modules/subscriptions/subscriptions.service';
 import { TaxReserveService } from '../../src/modules/tax/tax-reserve.service';
@@ -96,6 +98,8 @@ describe('editing an approved receipt reaches the figures (real Postgres)', () =
   let travelId: string;
   let receipts: ReceiptsService;
   let dashboard: DashboardService;
+  // `emit` tells what follows a row's money (a goal contribution) that the row moved.
+  const events = { emit: vi.fn(() => true), emitAsync: vi.fn(async () => []) };
 
   const statement = async (fields: Partial<Statement> = {}) =>
     (
@@ -192,7 +196,7 @@ describe('editing an approved receipt reaches the figures (real Postgres)', () =
         BudgetWithinLimitService,
         WorkspaceCurrencyService,
         { provide: ReceiptProcessorService, useValue: {} },
-        { provide: EventEmitter2, useValue: { emitAsync: vi.fn(async () => []) } },
+        { provide: EventEmitter2, useValue: events },
         { provide: AuditService, useValue: { createEvent: vi.fn(), createBatch: vi.fn() } },
         { provide: ExchangeRatesService, useValue: rates },
         { provide: GoalsService, useValue: { findAll: vi.fn(async () => []) } },
@@ -272,6 +276,10 @@ describe('editing an approved receipt reaches the figures (real Postgres)', () =
     expect(moved.counterpartyName).toBe('Renamed');
     expect(await spentIn(LAST_MONTH)).toBe(0);
     expect(await spentIn(MONTH_BEFORE)).toBe(300);
+    expect(events.emit).toHaveBeenCalledWith(TRANSACTIONS_MONEY_CHANGED, {
+      workspaceId,
+      transactionIds: [id],
+    });
     await txRepo.delete({ id });
   });
 
@@ -342,6 +350,162 @@ describe('editing an approved receipt reaches the figures (real Postgres)', () =
     // The date was not edited and stays.
     expect(String(edited.transactionDate).slice(0, 10)).toBe(LAST_MONTH);
     await txRepo.delete({ id });
+  });
+
+  it('does not put back a category the row was given elsewhere when the form resends it (#688)', async () => {
+    const id = await row({ amount: 12, debit: 12, categoryId: softwareId });
+    const receiptId = await approvedReceipt({
+      source: ReceiptSource.IMAP,
+      transactionId: id,
+      parsedData: { date: LAST_MONTH, amount: 12, currency: 'USD', vendor: 'ACME Stor', categoryId: softwareId },
+    });
+    // Recategorised in Review, after the receipt was approved.
+    await txRepo.update({ id }, { categoryId: travelId });
+
+    // The receipt page resends every field: the same old category with a vendor fix.
+    await receipts.update(
+      receiptId,
+      workspaceId,
+      { parsedData: { vendor: 'ACME Store', amount: 12, categoryId: softwareId } },
+      userId,
+    );
+
+    const edited = await txRepo.findOneByOrFail({ id });
+    expect(edited.categoryId).toBe(travelId);
+    expect(edited.counterpartyName).toBe('ACME Store');
+    const receipt = await receiptRepo.findOneByOrFail({ id: receiptId });
+    expect(receipt.parsedData?.categorySource ?? null).not.toBe('manual');
+    await txRepo.delete({ id });
+  });
+
+  it("keeps a scan row's Review category through an edit and through approval (#688)", async () => {
+    const scan = await statement({
+      fileName: 'scan.jpg',
+      parsingDetails: { detectedBy: 'receipt-scan' } as Statement['parsingDetails'],
+    });
+    const id = await row({ statementId: scan, isVerified: false, categoryId: softwareId });
+    const receiptId = await approvedReceipt({
+      statementId: scan,
+      status: ReceiptStatus.DRAFT,
+      parsedData: { date: LAST_MONTH, amount: 50, currency: 'USD', vendor: 'ACME Stor', categoryId: softwareId },
+    });
+    await txRepo.update({ id }, { categoryId: travelId, categorySource: TransactionCategorySource.MANUAL });
+
+    await receipts.update(
+      receiptId,
+      workspaceId,
+      { parsedData: { vendor: 'ACME Store', amount: 50, categoryId: softwareId } },
+      userId,
+    );
+    expect((await txRepo.findOneByOrFail({ id })).categoryId).toBe(travelId);
+
+    await receipts.approve(receiptId, workspaceId, userId);
+    const approved = await txRepo.findOneByOrFail({ id });
+    expect(approved.categoryId).toBe(travelId);
+    expect(approved.counterpartyName).toBe('ACME Store');
+    await txRepo.delete({ id });
+  });
+
+  it("copies the receipt's category to its scan statement when it is linked", async () => {
+    const scan = await statement({
+      fileName: 'scan.jpg',
+      parsingDetails: { detectedBy: 'receipt-scan' } as Statement['parsingDetails'],
+    });
+    const id = await row({ statementId: scan, isVerified: false, categoryId: softwareId });
+    const receiptId = await approvedReceipt({
+      status: ReceiptStatus.DRAFT,
+      parsedData: { date: LAST_MONTH, amount: 50, currency: 'USD', vendor: 'ACME Store', categoryId: travelId },
+    });
+
+    // The scan linking its own statement passes no user.
+    await receipts.update(receiptId, workspaceId, { statementId: scan });
+
+    expect((await txRepo.findOneByOrFail({ id })).categoryId).toBe(travelId);
+    await txRepo.delete({ id });
+  });
+
+  it('keeps the amounts of a row split by items and renames every part (#686)', async () => {
+    const group = randomUUID();
+    const first = await row({ amount: 30, debit: 30, splitGroupId: group, splitIndex: 0 });
+    const second = await row({ amount: 20, debit: 20, splitGroupId: group, splitIndex: 1 });
+    const receiptId = await approvedReceipt({
+      source: ReceiptSource.IMAP,
+      transactionId: first,
+      parsedData: { date: LAST_MONTH, amount: 50, currency: 'USD', vendor: 'ACME Stor' },
+    });
+
+    await receipts.update(
+      receiptId,
+      workspaceId,
+      { parsedData: { vendor: 'ACME Store', amount: 50, categoryId: travelId } },
+      userId,
+    );
+
+    const parts = await txRepo.find({ where: { splitGroupId: group }, order: { splitIndex: 'ASC' } });
+    expect(parts.map(part => Number(part.debit))).toEqual([30, 20]);
+    expect(parts.map(part => part.counterpartyName)).toEqual(['ACME Store', 'ACME Store']);
+    // Each part keeps its own category.
+    expect(parts.map(part => part.categoryId)).toEqual([softwareId, softwareId]);
+    await txRepo.delete({ splitGroupId: group });
+  });
+
+  it("keeps each part's own purpose and leaves a filed part as filed (#686)", async () => {
+    const group = randomUUID();
+    const first = await row({
+      amount: 30,
+      debit: 30,
+      splitGroupId: group,
+      splitIndex: 0,
+      paymentPurpose: 'ACME Stor: Wireless Buds',
+    });
+    await row({
+      amount: 20,
+      debit: 20,
+      splitGroupId: group,
+      splitIndex: 1,
+      paymentPurpose: 'ACME Stor: Cable',
+      counterpartyName: 'Filed Name',
+      taxLocked: true,
+      taxAmount: 0,
+    });
+    const receiptId = await approvedReceipt({
+      source: ReceiptSource.IMAP,
+      transactionId: first,
+      parsedData: { date: LAST_MONTH, amount: 50, currency: 'USD', vendor: 'ACME Stor' },
+    });
+
+    await receipts.update(receiptId, workspaceId, { parsedData: { vendor: 'ACME Store' } }, userId);
+
+    const parts = await txRepo.find({ where: { splitGroupId: group }, order: { splitIndex: 'ASC' } });
+    expect(parts.map(part => part.paymentPurpose)).toEqual([
+      'ACME Stor: Wireless Buds',
+      'ACME Stor: Cable',
+    ]);
+    expect(parts.map(part => part.counterpartyName)).toEqual(['ACME Store', 'Filed Name']);
+    await txRepo.update({ splitGroupId: group }, { taxLocked: false });
+    await txRepo.delete({ splitGroupId: group });
+  });
+
+  it('approves a scan whose row was split in Review without counting the whole on one part (#686)', async () => {
+    const scan = await statement({
+      fileName: 'scan.jpg',
+      parsingDetails: { detectedBy: 'receipt-scan' } as Statement['parsingDetails'],
+    });
+    const group = randomUUID();
+    await row({ statementId: scan, amount: 60, debit: 60, splitGroupId: group, splitIndex: 0, isVerified: false });
+    await row({ statementId: scan, amount: 40, debit: 40, splitGroupId: group, splitIndex: 1, isVerified: false });
+    const receiptId = await approvedReceipt({
+      statementId: scan,
+      status: ReceiptStatus.DRAFT,
+      parsedData: { date: LAST_MONTH, amount: 100, currency: 'USD', vendor: 'ACME Store' },
+    });
+
+    await receipts.approve(receiptId, workspaceId, userId);
+
+    const parts = await txRepo.find({ where: { splitGroupId: group }, order: { splitIndex: 'ASC' } });
+    expect(parts.map(part => Number(part.debit))).toEqual([60, 40]);
+    expect(parts.every(part => part.isVerified)).toBe(true);
+    await txRepo.delete({ splitGroupId: group });
   });
 
   it("keeps the bank's date and amount on a bank row and takes only the category", async () => {

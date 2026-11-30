@@ -13,7 +13,7 @@ import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transactio
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Client } from '../../entities/client.entity';
 import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
-import { Payable, PayableDirection, PayableStatus } from '../../entities/payable.entity';
+import { Payable, PayableDirection } from '../../entities/payable.entity';
 import { StatementStatus } from '../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import type { User } from '../../entities/user.entity';
@@ -22,6 +22,7 @@ import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { MailerService } from '../mailer/mailer.service';
 import { PayablesService } from '../payables/payables.service';
+import { OPEN_STATUSES, settleWithRow } from './open-bills';
 import {
   type AgeingRow,
   ageing,
@@ -32,8 +33,8 @@ import {
   type OpenItem,
   type ReconciliationMatch,
 } from './reconciliation.util';
+import { amountToRemind, openSentence } from './reminder-amount';
 
-const OPEN_STATUSES = [PayableStatus.TO_PAY, PayableStatus.SCHEDULED, PayableStatus.OVERDUE];
 const LOOKBACK_DAYS = 120;
 
 export interface ReconciliationResponse {
@@ -48,11 +49,11 @@ export interface ReconciliationResponse {
 const REMINDER_TEXT: Record<string, { subject: string; body: string }> = {
   en: {
     subject: 'Reminder: invoice {{number}} of {{total}} is {{state}}',
-    body: 'Hello {{client}},\n\nThis is a friendly reminder that invoice {{number}} for {{total}} was due on {{due}} and is {{state}}.\n\nIf you have already paid, please disregard this message.\n\nThank you,\n{{sender}}',
+    body: 'Hello {{client}},\n\nThis is a friendly reminder that invoice {{number}} for {{total}} was due on {{due}} and is {{state}}.{{open}}\n\nIf you have already paid, please disregard this message.\n\nThank you,\n{{sender}}',
   },
   ru: {
     subject: 'Напоминание: счёт {{number}} на {{total}} {{state}}',
-    body: 'Здравствуйте, {{client}}!\n\nНапоминаем, что счёт {{number}} на {{total}} со сроком оплаты {{due}} {{state}}.\n\nЕсли вы уже оплатили его, просто проигнорируйте это письмо.\n\nСпасибо,\n{{sender}}',
+    body: 'Здравствуйте, {{client}}!\n\nНапоминаем, что счёт {{number}} на {{total}} со сроком оплаты {{due}} {{state}}.{{open}}\n\nЕсли вы уже оплатили его, просто проигнорируйте это письмо.\n\nСпасибо,\n{{sender}}',
   },
 };
 
@@ -116,9 +117,8 @@ export class SmbService {
     payableId: string,
     transactionId: string,
   ): Promise<Payable> {
-    return this.payablesService.markAsPaid(payableId, workspaceId, userId, {
-      linkedTransactionId: transactionId,
-    });
+    const target = { payableId, workspaceId, userId, transactionId };
+    return settleWithRow(this.payableRepository, this.payablesService, target);
   }
 
   async getAgeing(workspaceId: string): Promise<{ currency: string; ageing: AgeingRow[] }> {
@@ -144,9 +144,10 @@ export class SmbService {
   ): Promise<{ sent: boolean; to: string; reminderCount: number }> {
     const invoice = await this.invoiceRepository.findOne({ where: { id: invoiceId, workspaceId } });
     if (!invoice) throw new NotFoundException(appError('SMB_INVOICE_NOT_FOUND'));
-    if (invoice.status !== InvoiceStatus.SENT && invoice.status !== InvoiceStatus.OVERDUE) {
-      throw new BadRequestException(appError('SMB_REMINDER_INVOICE_STATUS'));
-    }
+    const open = invoice.status === InvoiceStatus.SENT || invoice.status === InvoiceStatus.OVERDUE;
+    // What is left to pay; null once the receivable is settled.
+    const due = open ? await amountToRemind(this.payableRepository, invoice, workspaceId) : null;
+    if (due === null) throw new BadRequestException(appError('SMB_REMINDER_INVOICE_STATUS'));
     const client = await this.clientRepository.findOne({
       where: { id: invoice.clientId, workspaceId },
     });
@@ -170,6 +171,7 @@ export class SmbService {
       template
         .replaceAll('{{number}}', invoice.invoiceNumber ?? invoice.id.slice(0, 8))
         .replaceAll('{{total}}', `${Number(invoice.total).toFixed(2)} ${invoice.currency}`)
+        .replaceAll('{{open}}', openSentence(locale, due, invoice))
         .replaceAll('{{due}}', String(invoice.dueDate).slice(0, 10))
         .replaceAll('{{state}}', state)
         .replaceAll('{{client}}', client.name)
@@ -214,7 +216,8 @@ export class SmbService {
     });
     const items: OpenItem[] = [];
     for (const payable of payables) {
-      const amount = Number(payable.amount);
+      // A partly paid bill is matched against what is left of it.
+      const amount = Math.max(Number(payable.amount) - Number(payable.paidAmount ?? 0), 0);
       items.push({
         id: payable.id,
         direction: payable.direction === PayableDirection.RECEIVABLE ? 'receivable' : 'payable',
@@ -261,8 +264,13 @@ export class SmbService {
       .andWhere('t.transferPairId IS NULL')
       .andWhere(flowsSql('t'))
       .andWhere('t.transactionDate >= :since', { since })
+      // A row already paying a bill, as its link or as one of its part payments.
       .andWhere(
         'NOT EXISTS (SELECT 1 FROM payables p WHERE p.linked_transaction_id = t.id AND p.deleted_at IS NULL)',
+      )
+      .andWhere(
+        `NOT EXISTS (SELECT 1 FROM payable_payments pp JOIN payables p ON p.id = pp.payable_id
+          WHERE pp.transaction_id = t.id AND p.deleted_at IS NULL)`,
       )
       .getRawMany<{
         id: string;

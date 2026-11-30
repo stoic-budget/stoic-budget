@@ -1,5 +1,6 @@
+import { noteLeftOutRate, noteMissingRate } from '../../../../src/common/utils/currency.util';
 import type { Mock } from 'vitest';
-import { Between, In, IsNull } from 'typeorm';
+import { Between, In, IsNull, MoreThanOrEqual } from 'typeorm';
 import { PayableStatus } from '../../../../src/entities/payable.entity';
 import { ReceiptSource, ReceiptStatus } from '../../../../src/entities/receipt.entity';
 import { BankName, StatementStatus } from '../../../../src/entities/statement.entity';
@@ -81,6 +82,9 @@ describe('DashboardService', () => {
   const memberRepo = createRepoMock();
   const workspaceRepo = createRepoMock();
   const subscriptionRepo = createRepoMock();
+  // A subscription's linked payments, read through the repository's manager.
+  const chargeRepo = { find: vi.fn(async (): Promise<unknown[]> => []) };
+  Object.assign(subscriptionRepo, { manager: { getRepository: () => chargeRepo } });
   const exchangeRatesService = {
     getRate: vi.fn(),
     getRateOrNull: vi.fn(),
@@ -117,6 +121,8 @@ describe('DashboardService', () => {
       totalPayable: 75,
       totalOverdue: 10,
       currency: 'USD',
+      missingRates: [],
+      notCountedRates: [],
     };
     const actions = [{ type: 'statements_pending_review', count: 2, label: '2', href: '/x' }];
     const cashFlow = [{ date: '2026-02-01', income: 100, expense: 40 }];
@@ -191,7 +197,7 @@ describe('DashboardService', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-03-19T12:00:00Z'));
 
-    vi.spyOn(service as any, 'getSnapshot').mockResolvedValue({} as any);
+    vi.spyOn(service as any, 'getSnapshot').mockResolvedValue({ missingRates: [] } as any);
     vi.spyOn(service as any, 'getActions').mockResolvedValue([]);
     vi.spyOn(service as any, 'getCashFlow').mockResolvedValue([]);
     vi.spyOn(service as any, 'getTopMerchants').mockResolvedValue([]);
@@ -214,7 +220,7 @@ describe('DashboardService', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-03-19T12:00:00Z'));
 
-    vi.spyOn(service as any, 'getSnapshot').mockResolvedValue({} as any);
+    vi.spyOn(service as any, 'getSnapshot').mockResolvedValue({ missingRates: [] } as any);
     vi.spyOn(service as any, 'getActions').mockResolvedValue([]);
     vi.spyOn(service as any, 'getCashFlow').mockResolvedValue([]);
     vi.spyOn(service as any, 'getTopMerchants').mockResolvedValue([]);
@@ -237,7 +243,7 @@ describe('DashboardService', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-03-19T12:00:00Z'));
 
-    vi.spyOn(service as any, 'getSnapshot').mockResolvedValue({} as any);
+    vi.spyOn(service as any, 'getSnapshot').mockResolvedValue({ missingRates: [] } as any);
     vi.spyOn(service as any, 'getActions').mockResolvedValue([]);
     vi.spyOn(service as any, 'getCashFlow').mockResolvedValue([]);
     vi.spyOn(service as any, 'getTopMerchants').mockResolvedValue([]);
@@ -265,7 +271,7 @@ describe('DashboardService', () => {
   });
 
   it('getDashboard resolves an explicit date=YYYY-MM-DD to that date’s calendar month', async () => {
-    vi.spyOn(service as any, 'getSnapshot').mockResolvedValue({} as any);
+    vi.spyOn(service as any, 'getSnapshot').mockResolvedValue({ missingRates: [] } as any);
     vi.spyOn(service as any, 'getActions').mockResolvedValue([]);
     vi.spyOn(service as any, 'getCashFlow').mockResolvedValue([]);
     vi.spyOn(service as any, 'getTopMerchants').mockResolvedValue([]);
@@ -301,6 +307,7 @@ describe('DashboardService', () => {
       totalOverdue: 0,
       unapprovedCash: 0,
       currency: 'USD',
+      missingRates: [],
     };
     const shiftedSnapshot = { ...emptySnapshot, income30d: 200, expense30d: 50, netFlow30d: 150 };
     const latestTransactionDate = new Date('2026-01-10T08:30:00Z');
@@ -346,6 +353,7 @@ describe('DashboardService', () => {
       totalOverdue: 0,
       unapprovedCash: 0,
       currency: 'USD',
+      missingRates: [],
     };
 
     vi.spyOn(service as any, 'getSnapshot').mockResolvedValue(emptySnapshot);
@@ -381,6 +389,7 @@ describe('DashboardService', () => {
       totalOverdue: 10,
       unapprovedCash: 0,
       currency: 'USD',
+      missingRates: [],
     };
     const shiftedSnapshot = {
       ...emptySnapshot,
@@ -472,6 +481,7 @@ describe('DashboardService', () => {
       totalOverdue: 10,
       unapprovedCash: 0,
       currency: 'USD',
+      missingRates: [],
     };
 
     vi.spyOn(service as any, 'getSnapshot').mockResolvedValue(emptySnapshot);
@@ -524,6 +534,7 @@ describe('DashboardService', () => {
       unapprovedCash: 0,
       currency: 'USD',
       missingRates: [],
+      notCountedRates: [],
     });
     // walletRepo should NOT be used for balance computation
     expect(walletRepo.createQueryBuilder).not.toHaveBeenCalled();
@@ -609,8 +620,44 @@ describe('DashboardService', () => {
       totalOverdue: 550,
       unapprovedCash: 500,
       currency: 'KZT',
+      missingRates: [],
     });
-    expect(exchangeRatesService.getRate).toHaveBeenCalledWith('USD', 'KZT', undefined, 'ws-1');
+    expect(exchangeRatesService.getRateOrNull).toHaveBeenCalledWith('USD', 'KZT', undefined, 'ws-1');
+  });
+
+  it("getSnapshot's list is its own, not its caller's (#787)", async () => {
+    transactionRepo.createQueryBuilder
+      .mockReturnValueOnce(createQueryBuilderMock([]))
+      .mockReturnValueOnce(createQueryBuilderMock([]));
+    payableRepo.createQueryBuilder.mockReturnValue(createQueryBuilderMock([]));
+    workspaceRepo.findOne.mockResolvedValue({ currency: 'KZT' });
+
+    const pending = (service as any).getSnapshot('ws-1', new Date('2026-02-01'), new Date('2026-03-01'));
+    // The caller converts something of its own meanwhile.
+    noteMissingRate('LEAK');
+
+    expect((await pending).missingRates).toEqual([]);
+  });
+
+  it('getSnapshot names a bill currency without a rate, counted at face value (#787)', async () => {
+    transactionRepo.createQueryBuilder
+      .mockReturnValueOnce(createQueryBuilderMock([]))
+      .mockReturnValueOnce(createQueryBuilderMock([]));
+    payableRepo.createQueryBuilder.mockReturnValue(
+      createQueryBuilderMock([{ currency: 'XTS', totalPayable: '40', totalOverdue: '0' }]),
+    );
+    workspaceRepo.findOne.mockResolvedValue({ currency: 'KZT' });
+    exchangeRatesService.getRateOrNull.mockResolvedValue(null);
+
+    const result = await (service as any).getSnapshot(
+      'ws-1',
+      new Date('2026-02-01'),
+      new Date('2026-03-01'),
+    );
+
+    // No transaction in XTS, so only the bill can tell the banner.
+    expect(result.totalPayable).toBe(40);
+    expect(result.missingRates).toEqual(['XTS']);
   });
 
   it("getSnapshot converts each day's income and spending at that day's rate", async () => {
@@ -1294,6 +1341,7 @@ describe('DashboardService', () => {
     expect(result).toEqual({
       dailyTrend: expect.arrayContaining([{ date: '2026-02-10', income: 100, expense: 40 }]),
       forecast: [],
+      notCountedRates: [],
       categories: [
         { name: 'Utilities', color: '#eab308', icon: 'mdi:flash', amount: 40, count: 1 },
       ],
@@ -1396,21 +1444,30 @@ describe('DashboardService', () => {
 
     it('starts from the everyday accounts and the banks no account holds, once there are accounts', async () => {
       const query = (transactionRepo as any).query as Mock;
-      query
-        .mockResolvedValueOnce([{ count: 2 }])
-        .mockResolvedValueOnce([
-          { currency: 'KZT', balance: '700' },
-          { currency: 'KZT', balance: '-200' },
-          { currency: 'KZT', balance: '150' },
-        ]);
+      query.mockImplementation(async (sql: string) =>
+        sql.includes('COUNT(*)')
+          ? [{ count: 2 }]
+          : sql.includes('FROM wallets')
+            ? [
+                { id: 'wallet-1', name: 'Checking', currency: 'KZT', initial_balance: '700' },
+                { id: 'wallet-2', name: 'Card', currency: 'KZT', initial_balance: '-250' },
+              ]
+            : [{ currency: 'KZT', balance: '150' }],
+      );
+      // The card's rows, read as the Accounts page reads them.
+      transactionRepo.createQueryBuilder.mockReturnValue(
+        createQueryBuilderMock([
+          { walletId: 'wallet-2', currency: 'KZT', date: '2026-01-05', net: '50', count: '1' },
+        ]),
+      );
       payableRepo.find.mockResolvedValue([]);
       subscriptionRepo.find.mockResolvedValue([]);
 
       const result = await service.getCommitments('ws-1', 10);
 
       expect(result.openingBalance).toBe(650);
-      expect(query.mock.calls[1][1]).toEqual(['ws-1', ['checking', 'cash', 'credit_card']]);
-      expect(transactionRepo.createQueryBuilder).not.toHaveBeenCalled();
+      const wallets = query.mock.calls.find(([sql]) => String(sql).includes('initial_balance'));
+      expect(wallets?.[1]).toEqual(['ws-1', ['checking', 'cash', 'credit_card']]);
     });
 
     it('pulls overdue payables to today and keeps undated ones off the curve', async () => {
@@ -1586,12 +1643,52 @@ describe('DashboardService', () => {
         expect(result.items.map(item => item.date)).toEqual([
           '2026-01-31',
           '2026-02-28',
-          '2026-03-28',
+          '2026-03-31',
         ]);
         expect(result.totalCommitted).toBe(300);
-        expect(result.shortfallDate).toBe('2026-03-28');
+        expect(result.shortfallDate).toBe('2026-03-31');
         expect(result.lowestBalance).toBe(-50);
       } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("leaves out a charge already paid ahead, but not one a past period's payment was recorded against (#601)", async () => {
+      vi.useFakeTimers().setSystemTime(new Date(2026, 10, 5));
+      try {
+        primeBalance('1000');
+        payableRepo.find.mockResolvedValue([]);
+        const cloud = { vendorName: 'ACME Cloud', amount: '100', currency: 'KZT', frequency: 'monthly', nextChargeDate: '2026-11-20' };
+        subscriptionRepo.find.mockResolvedValue([
+          { ...cloud, id: 'paid-ahead' },
+          { ...cloud, id: 'paid-late' },
+          { ...cloud, id: 'october-unpaid' },
+        ]);
+        chargeRepo.find.mockResolvedValue([
+          // Paid on 5 Nov for the 20 Nov charge, after paying October's on its day.
+          { subscriptionId: 'paid-ahead', chargeDate: '2026-11-05', expectedDate: '2026-11-20' },
+          { subscriptionId: 'paid-ahead', chargeDate: '2026-10-20', expectedDate: '2026-10-20' },
+          // October's payment, posted a day late and recorded against 20 Nov.
+          { subscriptionId: 'paid-late', chargeDate: '2026-10-21', expectedDate: '2026-11-20' },
+          // Nearest the 20 Nov charge, but October's has no payment: this is October's, late.
+          { subscriptionId: 'october-unpaid', chargeDate: '2026-11-08', expectedDate: '2026-11-20' },
+        ]);
+
+        const result = await service.getCommitments('ws-1', 60);
+
+        const datesOf = (id: string) =>
+          result.items.filter(item => item.sourceId === id).map(item => item.date);
+        expect(datesOf('paid-ahead')).toEqual(['2026-12-20']);
+        expect(datesOf('paid-late')).toEqual(['2026-11-20', '2026-12-20']);
+        expect(datesOf('october-unpaid')).toEqual(['2026-11-20', '2026-12-20']);
+        // This workspace's payments, 19 months back: an annual charge paid early last year included.
+        expect(chargeRepo.find).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({ workspaceId: 'ws-1', chargeDate: MoreThanOrEqual('2025-04-05') }),
+          }),
+        );
+      } finally {
+        chargeRepo.find.mockResolvedValue([]);
         vi.useRealTimers();
       }
     });
@@ -1704,6 +1801,7 @@ describe('DashboardService', () => {
         endDate: null,
         totals: { income: 0, expense: 0, net: 0 },
         points: [],
+        notCountedRates: [],
       });
       expect(earliestQb.getRawMany).not.toHaveBeenCalled();
     });
@@ -1754,7 +1852,8 @@ describe('DashboardService', () => {
         `receipt.receivedAt ${inJuly[0]}`,
         inJuly[1],
       );
-      expect(warningsQb.andWhere).toHaveBeenCalledWith(`s.createdAt ${inJuly[0]}`, inJuly[1]);
+      // Parsing warnings count every month: the dashboard's link lists all of them.
+      expect(warningsQb.andWhere).not.toHaveBeenCalledWith(`s.createdAt ${inJuly[0]}`, inJuly[1]);
       // The "never uploaded" empty state must not depend on the picked month.
       expect(statementRepo.findOne).toHaveBeenCalledWith(
         expect.objectContaining({ where: { workspaceId: 'ws-1', deletedAt: IsNull() } }),
@@ -1781,7 +1880,7 @@ describe('DashboardService', () => {
     });
 
     it('getDashboard scopes queues to the month only in month mode', async () => {
-      vi.spyOn(service as any, 'getSnapshot').mockResolvedValue({ income30d: 1, expense30d: 0 });
+      vi.spyOn(service as any, 'getSnapshot').mockResolvedValue({ income30d: 1, expense30d: 0, missingRates: [] });
       vi.spyOn(service as any, 'getMemberRole').mockResolvedValue('member');
       vi.spyOn(service as any, 'getCashFlow').mockResolvedValue([]);
       vi.spyOn(service as any, 'getTopMerchants').mockResolvedValue([]);
@@ -1860,6 +1959,141 @@ describe('DashboardService', () => {
       );
       expect(result.dailyTrend).toHaveLength(19);
       expect(result.forecast).toEqual([{ date: '2026-03-20', income: 1, expense: 1 }]);
+    });
+
+    it('forecasts a month of 31 days a week ahead, counting the days nothing was spent', async () => {
+      // Three purchases of 1,000 in a month: about 100 a day, not 1,000.
+      vi.spyOn(service as any, 'getWorkspaceCurrency').mockResolvedValue('EUR');
+      vi.spyOn(service as any, 'sumCashFlowByBucket').mockResolvedValue(
+        new Map(
+          ['2026-11-20', '2026-12-01', '2026-12-10'].map(date => [date, { date, income: 0, expense: 1000 }]),
+        ),
+      );
+
+      const forecast = await (service as any).computeForecast(
+        'ws-1',
+        [{ date: '2026-12-15', income: 0, expense: 0 }],
+        { since: new Date(2026, 11, 1), endDate: new Date(2026, 11, 15, 23, 59) },
+        31,
+      );
+
+      expect(forecast).toHaveLength(7);
+      // 3,000 over the last 30 days: the week ahead is about 700, not 7,000 or 0.
+      const week = forecast.reduce((sum: number, day: { expense: number }) => sum + day.expense, 0);
+      expect(week).toBeGreaterThan(400);
+      expect(week).toBeLessThan(1000);
+    });
+  });
+
+  describe('rows whose day has no rate (#1116)', () => {
+    // A 2023 salary in EUR: EUR has a rate today, but none for that day.
+    const salary = { currency: 'EUR', day: '2023-05-10', date: '2023-05-10', name: 'ACME Corp' };
+    const rateOnlyToday = async (_from: string, _to: string, date?: string) =>
+      date === salary.day ? null : 1.1;
+
+    beforeEach(() => {
+      workspaceRepo.findOne.mockResolvedValue({ currency: 'USD' });
+      exchangeRatesService.getRateOrNull.mockImplementation(rateOnlyToday);
+    });
+
+    it('getSnapshot names the currency it left out', async () => {
+      transactionRepo.createQueryBuilder
+        .mockReturnValueOnce(
+          createQueryBuilderMock([{ ...salary, income: '12000', expense: '0', unapprovedCash: '0' }]),
+        )
+        .mockReturnValueOnce(createQueryBuilderMock([]));
+      payableRepo.createQueryBuilder.mockReturnValue(createQueryBuilderMock([]));
+
+      const result = await (service as any).getSnapshot(
+        'ws-1',
+        new Date('2023-05-01'),
+        new Date('2023-05-31'),
+      );
+
+      expect(result.income30d).toBe(0);
+      // Left out, not counted at face value: the two lists stay apart.
+      expect(result.notCountedRates).toEqual([salary.currency]);
+      expect(result.missingRates).toEqual([]);
+    });
+
+    it("getDashboard adds the cards' misses to the snapshot's list", async () => {
+      vi.spyOn(service as any, 'getSnapshot').mockResolvedValue({
+        income30d: 1,
+        expense30d: 0,
+        missingRates: ['XTS'],
+        notCountedRates: [],
+      });
+      vi.spyOn(service as any, 'getMemberRole').mockResolvedValue(WorkspaceRole.OWNER);
+      for (const method of ['getCashFlow', 'getTopMerchants', 'getRecentTransactions', 'getActions']) {
+        vi.spyOn(service as any, method).mockResolvedValue([]);
+      }
+      vi.spyOn(service as any, 'getDataHealth').mockResolvedValue({});
+      vi.spyOn(service as any, 'getTopCategories').mockImplementation(async () => {
+        const convert = await service.dayConverter('USD', [salary], 'ws-1');
+        convert('100', salary.currency, salary.day);
+        return [];
+      });
+
+      const result = await service.getDashboard('user-1', 'ws-1', 'month', '2023-05-15');
+
+      expect(result.snapshot.missingRates).toEqual(['XTS']);
+      expect(result.snapshot.notCountedRates).toEqual([salary.currency]);
+    });
+
+    it('getMonthlyCashFlow returns the currencies it left out', async () => {
+      transactionRepo.createQueryBuilder.mockReturnValue(
+        createQueryBuilderMock([{ ...salary, date: '2023-05', income: '12000', expense: '0' }]),
+      );
+
+      const result = await service.getMonthlyCashFlow('ws-1', '12m', '2023-05');
+
+      expect(result.totals.income).toBe(0);
+      expect(result.notCountedRates).toEqual([salary.currency]);
+    });
+
+    it('getMonthlyCashFlow returns none when every row has its rate', async () => {
+      exchangeRatesService.getRateOrNull.mockResolvedValue(1.1);
+      transactionRepo.createQueryBuilder.mockReturnValue(
+        createQueryBuilderMock([{ ...salary, date: '2023-05', income: '100', expense: '0' }]),
+      );
+
+      const result = await service.getMonthlyCashFlow('ws-1', '12m', '2023-05');
+
+      expect(result.totals.income).toBeCloseTo(110);
+      expect(result.notCountedRates).toEqual([]);
+    });
+
+    it('getTrends returns the currencies it left out', async () => {
+      transactionRepo.createQueryBuilder.mockReturnValue(
+        createQueryBuilderMock([{ ...salary, income: '12000', expense: '0', amount: '12000', count: '1' }]),
+      );
+
+      const result = await service.getTrends('ws-1', 30, '2023-05');
+
+      expect(result.sources.statements.income).toBe(0);
+      expect(result.notCountedRates).toEqual([salary.currency]);
+    });
+
+    it("keeps each endpoint's list its own, not its caller's", async () => {
+      exchangeRatesService.getRateOrNull.mockResolvedValue(1.1);
+      transactionRepo.createQueryBuilder.mockImplementation(() => createQueryBuilderMock([]));
+      payableRepo.createQueryBuilder.mockImplementation(() => createQueryBuilderMock([]));
+      vi.spyOn(service as any, 'getMemberRole').mockResolvedValue(WorkspaceRole.OWNER);
+      vi.spyOn(service as any, 'getActions').mockResolvedValue([]);
+      vi.spyOn(service as any, 'getDataHealth').mockResolvedValue({});
+
+      const cashFlow = service.getMonthlyCashFlow('ws-1', '12m', '2023-05');
+      const trends = service.getTrends('ws-1', 30, '2023-05');
+      const dashboard = service.getDashboard('user-1', 'ws-1', 'month', '2023-05-15');
+      // The caller converts something of its own meanwhile.
+      noteLeftOutRate('LEAK');
+      noteMissingRate('LEAK');
+
+      expect((await cashFlow).notCountedRates).toEqual([]);
+      expect((await trends).notCountedRates).toEqual([]);
+      const { snapshot } = await dashboard;
+      expect(snapshot.notCountedRates).toEqual([]);
+      expect(snapshot.missingRates).toEqual([]);
     });
   });
 });

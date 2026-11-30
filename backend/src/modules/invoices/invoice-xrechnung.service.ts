@@ -3,14 +3,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { EntityManager } from 'typeorm';
 import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { fromMinor } from '../../common/utils/money.util';
 import { Client } from '../../entities/client.entity';
 import { CreditNote } from '../../entities/credit-note.entity';
 import { CreditNoteApplication } from '../../entities/credit-note-application.entity';
 import { CreditNoteLineItem } from '../../entities/credit-note-line-item.entity';
 import { Invoice } from '../../entities/invoice.entity';
 import { InvoiceLineItem } from '../../entities/invoice-line-item.entity';
-import { TaxRateKind } from '../../entities/tax-jurisdiction-rate.entity';
 import { VatStatus, Workspace } from '../../entities/workspace.entity';
 import type { WorkspaceBusinessProfile } from '../../entities/workspace-business-profile.entity';
 import { BusinessProfileService } from '../business-profile/business-profile.service';
@@ -18,24 +16,13 @@ import { embeddedInvoiceXml } from '../e-invoices/einvoice-reader';
 import {
   missingForXRechnung,
   writeXRechnung,
-  type XRechnungCategory,
   type XRechnungInput,
 } from '../e-invoices/xrechnung-writer';
 import { embedXRechnung } from '../e-invoices/zugferd';
-import {
-  type LineTaxRate,
-  type PricableLine,
-  priceLines,
-  taxRatesByLineItems,
-} from './invoice-pricing';
+import { creditedRuns, eInvoiceLines } from './einvoice-lines';
 
 /** Missing fields, plus what the writer cannot know: a line of a VAT-registered business without a rate. */
 export type XRechnungGap = ReturnType<typeof missingForXRechnung>[number] | 'line_tax_rate';
-
-const SMALL_BUSINESS_REASON = 'Kein Ausweis von Umsatzsteuer, da Kleinunternehmer gemäß § 19 UStG';
-const NOT_REGISTERED_REASON = 'Nicht umsatzsteuerpflichtig';
-const REVERSE_CHARGE_REASON = 'Steuerschuldnerschaft des Leistungsempfängers';
-const INTRA_EU_REASON = 'Steuerfreie innergemeinschaftliche Lieferung';
 
 const looksLikeIban = (value: string | null) =>
   !!value && /^[A-Z]{2}\d{2}[A-Z0-9 ]{10,40}$/i.test(value.trim());
@@ -166,7 +153,7 @@ export class InvoiceXRechnungService {
       this.workspaceRepository.findOne({ where: { id: workspaceId } }),
       manager.find(InvoiceLineItem, { where: { invoiceId }, order: { sortOrder: 'ASC' } }),
     ]);
-    const { lines, untaxed } = await this.linesOf(
+    const { lines, untaxed } = await eInvoiceLines(
       manager,
       invoice.pricesIncludeTax,
       lineItems,
@@ -183,6 +170,7 @@ export class InvoiceXRechnungService {
       note: invoice.notes,
       seller: sellerOf(profile),
       buyer: buyerOf(client),
+      payable: Number(invoice.total),
       lines,
     };
     return outcome(input, untaxed, profile);
@@ -215,7 +203,7 @@ export class InvoiceXRechnungService {
 
   private async creditNoteInput(manager: EntityManager, note: CreditNote) {
     const { id, workspaceId } = note;
-    const [client, profile, workspace, lineItems, application] = await Promise.all([
+    const [client, profile, workspace, lineItems, applications] = await Promise.all([
       manager.findOne(Client, { where: { id: note.clientId, workspaceId }, withDeleted: true }),
       this.businessProfile.get(workspaceId),
       this.workspaceRepository.findOne({ where: { id: workspaceId } }),
@@ -223,19 +211,24 @@ export class InvoiceXRechnungService {
         where: { creditNoteId: id },
         order: { sortOrder: 'ASC' },
       }),
-      manager.findOne(CreditNoteApplication, {
+      manager.find(CreditNoteApplication, {
         where: { creditNoteId: id, workspaceId },
         relations: { invoice: true },
         order: { createdAt: 'ASC' },
       }),
     ]);
-    const credited = application?.invoice ?? null;
-    const { lines, untaxed } = await this.linesOf(
+    const credited = applications[0]?.invoice ?? null;
+    // Priced per credited invoice, as the note's stored totals were.
+    const { lines, untaxed } = await eInvoiceLines(
       manager,
       note.pricesIncludeTax,
       lineItems,
       client,
       workspace?.vatStatus ?? VatStatus.REGISTERED,
+      creditedRuns(
+        lineItems,
+        applications.map(application => application.invoice),
+      ),
     );
     const input: XRechnungInput = {
       typeCode: '381',
@@ -251,52 +244,10 @@ export class InvoiceXRechnungService {
       note: note.reason,
       seller: sellerOf(profile),
       buyer: buyerOf(client),
+      payable: Number(note.total),
       lines,
     };
     return outcome(input, untaxed, profile);
-  }
-
-  /** Each line's net, VAT category and rate, as the invoice priced it. */
-  private async linesOf(
-    manager: EntityManager,
-    pricesIncludeTax: boolean,
-    lineItems: Array<PricableLine & { unitCode?: string | null }>,
-    client: Client | null,
-    vatStatus: VatStatus,
-  ): Promise<{ lines: XRechnungInput['lines']; untaxed: boolean }> {
-    const rateById = await taxRatesByLineItems(manager, lineItems);
-    const priced = await priceLines(manager, lineItems, pricesIncludeTax);
-    // The same lines without their discounts or surcharges: the difference in
-    // net is the adjustment the e-invoice states, also for tax-inclusive prices.
-    const unadjusted = await priceLines(
-      manager,
-      lineItems.map(item => ({ ...item, adjustmentPercent: null })),
-      pricesIncludeTax,
-    );
-    let untaxed = false;
-    const lines = lineItems.map((item, index) => {
-      const rate = item.taxRateId ? rateById.get(item.taxRateId) : undefined;
-      const { category, percent, reason } = categoryOf(rate, client, vatStatus);
-      if (!rate && vatStatus === VatStatus.REGISTERED) {
-        untaxed = true;
-      }
-      return {
-        name: item.description,
-        quantity: Number(item.quantity),
-        unitCode: item.unitCode || 'C62',
-        net: fromMinor(priced[index].netMinor),
-        adjustment: Number(item.adjustmentPercent ?? 0)
-          ? {
-              percent: Number(item.adjustmentPercent),
-              amount: fromMinor(priced[index].netMinor - unadjusted[index].netMinor),
-            }
-          : null,
-        category,
-        rate: percent,
-        exemptionReason: reason,
-      };
-    });
-    return { lines, untaxed };
   }
 }
 
@@ -371,37 +322,5 @@ function sellerOf(profile: WorkspaceBusinessProfile): XRechnungInput['seller'] {
     // SEPA credit transfer needs an IBAN; a local account number is no use here.
     iban: looksLikeIban(profile.bankAccount) ? profile.bankAccount : null,
     bic: profile.bankCode,
-  };
-}
-
-/**
- * The UNCL 5305 category of a line: a reverse-charged rate is a § 13b
- * service (AE) or, for a client supplied with goods, an intra-Community
- * supply (K); an exempt or zero rate says so; a line without a rate is the
- * small business's (§ 19) or an unregistered seller's.
- */
-function categoryOf(
-  rate: LineTaxRate | undefined,
-  client: Client | null,
-  vatStatus: VatStatus,
-): { category: XRechnungCategory; percent: number; reason: string | null } {
-  if (rate?.isReverseCharge) {
-    return client?.supplyType === 'goods'
-      ? { category: 'K', percent: 0, reason: INTRA_EU_REASON }
-      : { category: 'AE', percent: 0, reason: REVERSE_CHARGE_REASON };
-  }
-  if (rate?.kind === TaxRateKind.EXEMPT) {
-    return { category: 'E', percent: 0, reason: rate.name };
-  }
-  if (rate && (rate.kind === TaxRateKind.ZERO || rate.rate === 0)) {
-    return { category: 'Z', percent: 0, reason: null };
-  }
-  if (rate) {
-    return { category: 'S', percent: rate.rate, reason: null };
-  }
-  return {
-    category: 'E',
-    percent: 0,
-    reason: vatStatus === VatStatus.SMALL_BUSINESS ? SMALL_BUSINESS_REASON : NOT_REGISTERED_REASON,
   };
 }

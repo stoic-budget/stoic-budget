@@ -23,14 +23,18 @@ function topCategoriesService(rows: any[]) {
   return { service, qb };
 }
 
-function spendService(rows: Array<{ period: string; income: string; expense: string; count: string }>) {
+function spendService(
+  rows: Array<{ period: string; income: string; expense: string; count: string; currency?: string; day?: string }>,
+  exchangeRatesService?: unknown,
+) {
   const qb: any = {};
-  for (const method of ['where', 'andWhere', 'leftJoin', 'select', 'addSelect', 'groupBy', 'orderBy']) {
+  for (const method of ['where', 'andWhere', 'leftJoin', 'select', 'addSelect', 'groupBy', 'addGroupBy', 'orderBy']) {
     qb[method] = vi.fn().mockReturnValue(qb);
   }
   qb.getRawMany = vi.fn().mockResolvedValue(rows);
   return buildReportsService({
     transactionRepository: { createQueryBuilder: vi.fn().mockReturnValue(qb) },
+    ...(exchangeRatesService ? { exchangeRatesService } : {}),
   });
 }
 
@@ -124,7 +128,7 @@ describe('ReportsService — top categories', () => {
     expect(result.period).toEqual({ from: '2026-09-01', to: '2026-09-30' });
   });
 
-  it('cuts every list to the limit and reads at most 5000 rows', async () => {
+  it('cuts every list to the limit and reads every row of the period (#598)', async () => {
     const { service, qb } = topCategoriesService(rows);
 
     const result = await service.getTopCategoriesReport(WS_ID, { limit: 1 } as any);
@@ -132,7 +136,7 @@ describe('ReportsService — top categories', () => {
     expect(result.categories).toHaveLength(1);
     expect(result.banks).toHaveLength(1);
     expect(result.counterparties).toHaveLength(1);
-    expect(qb.take).toHaveBeenCalledWith(5000);
+    expect(qb.take).not.toHaveBeenCalled();
   });
 
   it('keeps 20 lines when the limit is 0', async () => {
@@ -157,6 +161,54 @@ describe('ReportsService — top categories', () => {
     const result = await service.getTopCategoriesReport(WS_ID, { dateTo: '2026-09-30' } as any);
 
     expect(result.period).toEqual({ from: '2026-08-31', to: '2026-09-30' });
+  });
+});
+
+describe('ReportsService — reports in the workspace currency (#598)', () => {
+  // The workspace is in EUR; 1 USD = 0.90 EUR; no rate for XAU.
+  const rates = { getRateOrNull: vi.fn(async (from: string) => (from === 'USD' ? 0.9 : null)) };
+
+  it('converts spend over time per currency and day before adding a period up', async () => {
+    const service = spendService(
+      [
+        { period: '2025-01', income: '0', expense: '100', count: '1', currency: 'USD', day: '2025-01-10' },
+        { period: '2025-01', income: '0', expense: '100', count: '1', currency: 'EUR', day: '2025-01-11' },
+        { period: '2025-01', income: '0', expense: '50', count: '1', currency: 'XAU', day: '2025-01-12' },
+      ],
+      rates,
+    );
+
+    const result = await service.getSpendOverTimeReport(WS_ID, {
+      groupBy: 'month',
+      dateFrom: '2025-01-01',
+      dateTo: '2025-01-31',
+    } as any);
+
+    expect(result.points[0].expense).toBe(190);
+    expect(result.points[0].count).toBe(3);
+    expect([result.currency, result.missingRates]).toEqual(['EUR', ['XAU']]);
+  });
+
+  it('converts the statements summary and the top categories', async () => {
+    const day = new Date('2025-01-10');
+    const row = (id: string, currency: string) => ({
+      id, amount: 100, currency, transactionType: TransactionType.EXPENSE, transactionDate: day,
+      updatedAt: day, createdAt: day, counterpartyName: 'ACME Store', category: { name: 'Shopping' }, categoryId: 'cat-shop',
+    });
+    const qb: any = {};
+    for (const method of ['leftJoinAndSelect', 'where', 'andWhere', 'orderBy', 'take']) qb[method] = vi.fn().mockReturnValue(qb);
+    qb.getMany = vi.fn(async () => [row('1', 'USD'), row('2', 'EUR')]);
+    const service = buildReportsService({
+      transactionRepository: { createQueryBuilder: vi.fn().mockReturnValue(qb) },
+      exchangeRatesService: rates,
+    });
+
+    const summary = await service.getStatementsSummary(WS_ID, 30);
+    const top = await service.getTopCategoriesReport(WS_ID, {} as any);
+
+    expect(summary.totals.expense).toBe(190);
+    expect(top.totals.expense).toBe(190);
+    expect([summary.currency, top.currency]).toEqual(['EUR', 'EUR']);
   });
 });
 
@@ -196,5 +248,64 @@ describe('ReportsService — spend over time labels', () => {
     ]);
     expect(result.dateFrom).toBe('2025-01-06');
     expect(result.dateTo).toBe('2025-01-19');
+  });
+
+  // #1118: a range that starts mid-week or mid-quarter kept its last period out.
+  it('keeps the last ISO week of a range that starts mid-week', async () => {
+    const lastWeek = { period: '2026-W04', income: '0', expense: '40', count: '2' };
+    const service = spendService([
+      { period: '2026-W02', income: '0', expense: '10', count: '1' },
+      lastWeek,
+    ]);
+
+    const result = await service.getSpendOverTimeReport(WS_ID, {
+      groupBy: 'week',
+      dateFrom: '2026-01-07',
+      dateTo: '2026-01-20',
+    } as any);
+
+    expect(result.points.map(p => [p.period, p.expense])).toEqual([
+      ['2026-W02', 10],
+      ['2026-W03', 0],
+      ['2026-W04', Number(lastWeek.expense)],
+    ]);
+    expect(result.totals.expense).toBe(10 + Number(lastWeek.expense));
+    expect(result.totals.count).toBe(3);
+  });
+
+  it('walks ISO weeks across the year end the way Postgres IYYY-IW buckets them', async () => {
+    const service = spendService([
+      { period: '2026-W53', income: '0', expense: '5', count: '1' },
+      { period: '2027-W01', income: '0', expense: '7', count: '1' },
+    ]);
+
+    const result = await service.getSpendOverTimeReport(WS_ID, {
+      groupBy: 'week',
+      dateFrom: '2026-12-30',
+      dateTo: '2027-01-05',
+    } as any);
+
+    expect(result.points.map(p => p.period)).toEqual(['2026-W53', '2027-W01']);
+    expect(result.totals.expense).toBe(12);
+  });
+
+  it('keeps the last quarter of a range that starts mid-quarter', async () => {
+    const april = { period: '2026-Q2', income: '25', expense: '60', count: '3' };
+    const service = spendService([
+      { period: '2026-Q1', income: '0', expense: '15', count: '1' },
+      april,
+    ]);
+
+    const result = await service.getSpendOverTimeReport(WS_ID, {
+      groupBy: 'quarter',
+      dateFrom: '2026-02-15',
+      dateTo: '2026-04-20',
+    } as any);
+
+    expect(result.points.map(p => [p.period, p.label, p.expense])).toEqual([
+      ['2026-Q1', 'Q1 2026', 15],
+      ['2026-Q2', 'Q2 2026', Number(april.expense)],
+    ]);
+    expect(result.totals).toMatchObject({ income: 25, expense: 75, net: -50, count: 4 });
   });
 });

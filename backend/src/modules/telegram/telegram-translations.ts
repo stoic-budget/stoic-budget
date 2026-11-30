@@ -19,6 +19,7 @@ export type TelegramMessageKey =
   | 'receipt_photo_failed'
   | 'expense_text_done'
   | 'expense_text_unparsed'
+  | 'expense_text_ambiguous'
   | 'expense_text_failed'
   | 'delete_button'
   | 'deleted'
@@ -39,6 +40,7 @@ export type TelegramMessageKey =
   | 'help'
   | 'daily_header'
   | 'income_line'
+  | 'report_missing_rates'
   | 'expense_line'
   | 'daily_total'
   | 'top_income_header'
@@ -74,6 +76,8 @@ const ru: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} записано. Категорию можно выбрать в разборе.',
   expense_text_unparsed: 'Не понял сумму. Напишите, например: «кофе 4.50» или «такси 1500 тг».',
+  expense_text_ambiguous:
+    'Здесь несколько чисел — какое из них цена? Поставьте валюту рядом с ценой, например: «кофе 2 шт 900 тг».',
   expense_text_failed: 'Не удалось записать расход. Попробуйте ещё раз.',
   delete_button: '🗑 Удалить',
   deleted: 'Удалено.',
@@ -97,6 +101,7 @@ const ru: TranslationMap = {
   help: `Доступные команды:\n/start — как подключить этот чат к ${APP_NAME}\n/help — эта подсказка\n/report — ежедневный отчёт за сегодня\n/report YYYY-MM-DD — отчёт за указанную дату\n/report monthly — отчёт за текущий месяц\n/goals — прогресс по целям накоплений\n/networth — текущие чистые активы`,
   daily_header: '📅 Ежедневный отчёт — {{date}}',
   income_line: '➕ Приход: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Без курса, не учтено: {{currencies}}',
   expense_line: '➖ Расход: {{amount}} ({{count}})',
   daily_total: '📊 Итог дня: {{amount}}',
   top_income_header: 'Топ контрагентов по приходу:',
@@ -133,6 +138,8 @@ const en: TranslationMap = {
     '✅ {{merchant}} — {{amount}} {{currency}} recorded. Pick a category in the review inbox.',
   expense_text_unparsed:
     'I could not find an amount. Try something like “coffee 4.50” or “taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'There are several numbers here — which one is the price? Put the currency next to it, e.g. “pizza 2 for 18.90 EUR”.',
   expense_text_failed: 'Could not record the expense. Please try again.',
   delete_button: '🗑 Delete',
   deleted: 'Deleted.',
@@ -156,6 +163,7 @@ const en: TranslationMap = {
   help: `Available commands:\n/start — how to connect this chat to ${APP_NAME}\n/help — this help message\n/report — today's daily report\n/report YYYY-MM-DD — report for a specific date\n/report monthly — report for the current month\n/goals — progress on your savings goals\n/networth — your current net worth`,
   daily_header: '📅 Daily report — {{date}}',
   income_line: '➕ Income: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Left out, no exchange rate: {{currencies}}',
   expense_line: '➖ Expense: {{amount}} ({{count}})',
   daily_total: '📊 Day total: {{amount}}',
   top_income_header: 'Top counterparties by income:',
@@ -190,6 +198,8 @@ const kk: TranslationMap = {
     'Фотоны өңдеу мүмкін болмады. Қайталап көріңіз немесе веб-қосымша арқылы жүктеңіз.',
   expense_text_done: '✅ {{merchant}} — {{amount}} {{currency}} жазылды. Санатты қарауда таңдаңыз.',
   expense_text_unparsed: 'Соманы таба алмадым. Мысалы: «кофе 4.50» немесе «такси 1500 тг».',
+  expense_text_ambiguous:
+    'Мұнда бірнеше сан бар — қайсысы баға? Валютаны бағаның жанына жазыңыз, мысалы: «кофе 2 дана 900 тг».',
   expense_text_failed: 'Шығынды жазу мүмкін болмады. Қайталап көріңіз.',
   delete_button: '🗑 Жою',
   deleted: 'Жойылды.',
@@ -213,6 +223,7 @@ const kk: TranslationMap = {
   help: `Қолжетімді командалар:\n/start — осы чатты ${APP_NAME}-ға қалай қосу керек\n/help — осы анықтама\n/report — бүгінгі күндік есеп\n/report YYYY-MM-DD — көрсетілген күнгі есеп\n/report monthly — ағымдағы айдың есебі\n/goals — жинақтау мақсаттары бойынша прогресс\n/networth — ағымдағы таза активтер`,
   daily_header: '📅 Күндік есеп — {{date}}',
   income_line: '➕ Кіріс: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Бағам жоқ, есепке алынбады: {{currencies}}',
   expense_line: '➖ Шығыс: {{amount}} ({{count}})',
   daily_total: '📊 Күн қорытындысы: {{amount}}',
   top_income_header: 'Кіріс бойынша топ контрагенттер:',
@@ -250,6 +261,8 @@ const de: TranslationMap = {
     '✅ {{merchant}} — {{amount}} {{currency}} erfasst. Die Kategorie wählen Sie im Prüf-Posteingang.',
   expense_text_unparsed:
     'Ich habe keinen Betrag gefunden. Versuchen Sie z. B. „Kaffee 4,50“ oder „Taxi 15 EUR“.',
+  expense_text_ambiguous:
+    'Hier stehen mehrere Zahlen — welche ist der Preis? Schreiben Sie die Währung daneben, z. B. „Pizza 2 für 18,90 EUR“.',
   expense_text_failed: 'Die Ausgabe konnte nicht erfasst werden. Bitte erneut versuchen.',
   delete_button: '🗑 Löschen',
   deleted: 'Gelöscht.',
@@ -274,6 +287,7 @@ const de: TranslationMap = {
   help: `Verfügbare Befehle:\n/start — so verbinden Sie diesen Chat mit ${APP_NAME}\n/help — diese Hilfe\n/report — Tagesbericht für heute\n/report YYYY-MM-DD — Bericht für ein bestimmtes Datum\n/report monthly — Bericht für den aktuellen Monat\n/goals — Fortschritt deiner Sparziele\n/networth — dein aktuelles Nettovermögen`,
   daily_header: '📅 Tagesbericht — {{date}}',
   income_line: '➕ Eingang: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Ohne Wechselkurs, nicht berücksichtigt: {{currencies}}',
   expense_line: '➖ Ausgang: {{amount}} ({{count}})',
   daily_total: '📊 Tagesbilanz: {{amount}}',
   top_income_header: 'Top-Kontrahenten nach Eingang:',
@@ -310,6 +324,8 @@ const fr: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} enregistré. Choisissez la catégorie dans la boîte de revue.',
   expense_text_unparsed: 'Je n’ai pas trouvé de montant. Essayez « café 4.50 » ou « taxi 15 EUR ».',
+  expense_text_ambiguous:
+    'Il y a plusieurs nombres — lequel est le prix ? Mettez la devise à côté, par ex. « pizza 2 pour 18.90 EUR ».',
   expense_text_failed: 'Impossible d’enregistrer la dépense. Réessayez.',
   delete_button: '🗑 Supprimer',
   deleted: 'Supprimé.',
@@ -333,6 +349,7 @@ const fr: TranslationMap = {
   help: `Commandes disponibles :\n/start — comment connecter ce chat à ${APP_NAME}\n/help — cette aide\n/report — rapport quotidien du jour\n/report YYYY-MM-DD — rapport pour une date précise\n/report monthly — rapport du mois en cours\n/goals — progression de vos objectifs d'épargne\n/networth — votre valeur nette actuelle`,
   daily_header: '📅 Rapport quotidien — {{date}}',
   income_line: '➕ Entrées : {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Non compté, sans taux de change : {{currencies}}',
   expense_line: '➖ Sorties : {{amount}} ({{count}})',
   daily_total: '📊 Total du jour : {{amount}}',
   top_income_header: 'Meilleurs contreparties par entrées :',
@@ -369,6 +386,8 @@ const es: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrado. Elige la categoría en la bandeja de revisión.',
   expense_text_unparsed: 'No encontré un importe. Prueba con «café 4.50» o «taxi 15 EUR».',
+  expense_text_ambiguous:
+    'Hay varios números: ¿cuál es el precio? Pon la moneda a su lado, p. ej. «pizza 2 por 18.90 EUR».',
   expense_text_failed: 'No se pudo registrar el gasto. Inténtalo de nuevo.',
   delete_button: '🗑 Eliminar',
   deleted: 'Eliminado.',
@@ -392,6 +411,7 @@ const es: TranslationMap = {
   help: `Comandos disponibles:\n/start — cómo conectar este chat a ${APP_NAME}\n/help — esta ayuda\n/report — informe diario de hoy\n/report YYYY-MM-DD — informe de una fecha concreta\n/report monthly — informe del mes actual\n/goals — progreso de tus metas de ahorro\n/networth — tu patrimonio neto actual`,
   daily_header: '📅 Informe diario — {{date}}',
   income_line: '➕ Ingresos: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Sin tipo de cambio, no incluido: {{currencies}}',
   expense_line: '➖ Gastos: {{amount}} ({{count}})',
   daily_total: '📊 Total del día: {{amount}}',
   top_income_header: 'Principales contrapartes por ingresos:',
@@ -428,6 +448,8 @@ const pt: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registado. Escolha a categoria na caixa de revisão.',
   expense_text_unparsed: 'Não encontrei um valor. Tente «café 4.50» ou «táxi 15 EUR».',
+  expense_text_ambiguous:
+    'Há vários números — qual é o preço? Coloque a moeda ao lado, por ex. «pizza 2 por 18.90 EUR».',
   expense_text_failed: 'Não foi possível registar a despesa. Tente novamente.',
   delete_button: '🗑 Eliminar',
   deleted: 'Eliminado.',
@@ -452,6 +474,7 @@ const pt: TranslationMap = {
   help: `Comandos disponíveis:\n/start — como conectar este chat ao ${APP_NAME}\n/help — esta ajuda\n/report — relatório diário de hoje\n/report YYYY-MM-DD — relatório de uma data específica\n/report monthly — relatório do mês atual\n/goals — progresso das suas metas de poupança\n/networth — o seu património líquido atual`,
   daily_header: '📅 Relatório diário — {{date}}',
   income_line: '➕ Receitas: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Sem taxa de câmbio, não incluído: {{currencies}}',
   expense_line: '➖ Despesas: {{amount}} ({{count}})',
   daily_total: '📊 Total do dia: {{amount}}',
   top_income_header: 'Principais contrapartes por receita:',
@@ -487,6 +510,8 @@ const tr: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} kaydedildi. Kategoriyi inceleme gelen kutusunda seçin.',
   expense_text_unparsed: 'Tutar bulamadım. Örneğin “kahve 4.50” veya “taksi 15 EUR” yazın.',
+  expense_text_ambiguous:
+    'Birkaç sayı var — hangisi fiyat? Para birimini fiyatın yanına yazın, örneğin “pizza 2 adet 18.90 EUR”.',
   expense_text_failed: 'Harcama kaydedilemedi. Tekrar deneyin.',
   delete_button: '🗑 Sil',
   deleted: 'Silindi.',
@@ -509,6 +534,7 @@ const tr: TranslationMap = {
   help: `Kullanılabilir komutlar:\n/start — bu sohbet ${APP_NAME}'ya nasıl bağlanır\n/help — bu yardım\n/report — bugünün günlük raporu\n/report YYYY-MM-DD — belirli bir tarihin raporu\n/report monthly — geçerli ayın raporu\n/goals — birikim hedeflerinizdeki ilerleme\n/networth — güncel net değeriniz`,
   daily_header: '📅 Günlük rapor — {{date}}',
   income_line: '➕ Gelir: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Döviz kuru yok, hesaba katılmadı: {{currencies}}',
   expense_line: '➖ Gider: {{amount}} ({{count}})',
   daily_total: '📊 Gün toplamı: {{amount}}',
   top_income_header: 'Gelire göre en iyi karşı taraflar:',
@@ -544,6 +570,8 @@ const uk: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} записано. Категорію можна вибрати в розборі.',
   expense_text_unparsed: 'Не зрозумів суму. Напишіть, наприклад: «кава 4.50» або «таксі 15 EUR».',
+  expense_text_ambiguous:
+    'Тут кілька чисел — яке з них ціна? Поставте валюту поруч із ціною, наприклад: «піца 2 шт 18.90 EUR».',
   expense_text_failed: 'Не вдалося записати витрату. Спробуйте ще раз.',
   delete_button: '🗑 Видалити',
   deleted: 'Видалено.',
@@ -566,6 +594,7 @@ const uk: TranslationMap = {
   help: `Доступні команди:\n/start — як підключити цей чат до ${APP_NAME}\n/help — ця довідка\n/report — щоденний звіт за сьогодні\n/report YYYY-MM-DD — звіт за вказану дату\n/report monthly — звіт за поточний місяць\n/goals — прогрес за цілями накопичень\n/networth — поточні чисті активи`,
   daily_header: '📅 Щоденний звіт — {{date}}',
   income_line: '➕ Надходження: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Без курсу, не враховано: {{currencies}}',
   expense_line: '➖ Витрати: {{amount}} ({{count}})',
   daily_total: '📊 Підсумок дня: {{amount}}',
   top_income_header: 'Топ контрагентів за надходженнями:',
@@ -599,6 +628,8 @@ const zh: TranslationMap = {
   receipt_photo_failed: '无法处理照片。请重试或通过网页应用上传。',
   expense_text_done: '✅ 已记录 {{merchant}} — {{amount}} {{currency}}。请在审核收件箱中选择类别。',
   expense_text_unparsed: '没有找到金额。试试“咖啡 4.50”或“出租车 15 EUR”。',
+  expense_text_ambiguous:
+    '这里有好几个数字，哪个是价格？请把货币写在价格旁边，例如“披萨 2 个 18.90 EUR”。',
   expense_text_failed: '无法记录支出，请重试。',
   delete_button: '🗑 删除',
   deleted: '已删除。',
@@ -620,6 +651,7 @@ const zh: TranslationMap = {
   help: `可用命令：\n/start — 如何将此聊天连接到 ${APP_NAME}\n/help — 本帮助信息\n/report — 今日的每日报告\n/report YYYY-MM-DD — 指定日期的报告\n/report monthly — 本月报告\n/goals — 储蓄目标进度\n/networth — 当前净资产`,
   daily_header: '📅 每日报告 — {{date}}',
   income_line: '➕ 收入：{{amount}}（{{count}}）',
+  report_missing_rates: '⚠️ 无汇率，未计入：{{currencies}}',
   expense_line: '➖ 支出：{{amount}}（{{count}}）',
   daily_total: '📊 当日合计：{{amount}}',
   top_income_header: '按收入排名的主要往来方：',
@@ -655,6 +687,8 @@ const pl: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zapisane. Kategorię wybierz w skrzynce przeglądu.',
   expense_text_unparsed: 'Nie znalazłem kwoty. Spróbuj np. „kawa 4.50” lub „taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'Jest tu kilka liczb — która to cena? Wpisz walutę obok niej, np. „pizza 2 szt. 18.90 EUR”.',
   expense_text_failed: 'Nie udało się zapisać wydatku. Spróbuj ponownie.',
   delete_button: '🗑 Usuń',
   deleted: 'Usunięto.',
@@ -678,6 +712,7 @@ const pl: TranslationMap = {
   help: `Dostępne polecenia:\n/start — jak połączyć ten czat z ${APP_NAME}\n/help — ta pomoc\n/report — dzienny raport na dziś\n/report YYYY-MM-DD — raport za wskazaną datę\n/report monthly — raport za bieżący miesiąc\n/goals — postęp celów oszczędnościowych\n/networth — Twoja aktualna wartość netto`,
   daily_header: '📅 Raport dzienny — {{date}}',
   income_line: '➕ Przychód: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Bez kursu, nieuwzględnione: {{currencies}}',
   expense_line: '➖ Wydatki: {{amount}} ({{count}})',
   daily_total: '📊 Podsumowanie dnia: {{amount}}',
   top_income_header: 'Najlepsi kontrahenci wg przychodu:',
@@ -713,6 +748,8 @@ const it: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrato. Scegli la categoria nella posta di revisione.',
   expense_text_unparsed: 'Non ho trovato un importo. Prova con “caffè 4.50” o “taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'Ci sono più numeri: qual è il prezzo? Metti la valuta accanto, ad es. “pizza 2 per 18.90 EUR”.',
   expense_text_failed: 'Impossibile registrare la spesa. Riprova.',
   delete_button: '🗑 Elimina',
   deleted: 'Eliminato.',
@@ -736,6 +773,7 @@ const it: TranslationMap = {
   help: `Comandi disponibili:\n/start — come collegare questa chat a ${APP_NAME}\n/help — questo aiuto\n/report — report giornaliero di oggi\n/report YYYY-MM-DD — report per una data specifica\n/report monthly — report del mese corrente\n/goals — avanzamento dei tuoi obiettivi di risparmio\n/networth — il tuo patrimonio netto attuale`,
   daily_header: '📅 Report giornaliero — {{date}}',
   income_line: '➕ Entrate: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Senza tasso di cambio, escluso: {{currencies}}',
   expense_line: '➖ Uscite: {{amount}} ({{count}})',
   daily_total: '📊 Totale giornaliero: {{amount}}',
   top_income_header: 'Migliori controparti per entrate:',
@@ -772,6 +810,8 @@ const sk: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zapísané. Kategóriu vyberte v schránke na kontrolu.',
   expense_text_unparsed: 'Nenašiel som sumu. Skúste napr. „káva 4.50“ alebo „taxi 15 EUR“.',
+  expense_text_ambiguous:
+    'Je tu viac čísel — ktoré je cena? Napíšte menu vedľa ceny, napr. „pizza 2 ks 18.90 EUR“.',
   expense_text_failed: 'Výdavok sa nepodarilo zapísať. Skúste znova.',
   delete_button: '🗑 Zmazať',
   deleted: 'Zmazané.',
@@ -795,6 +835,7 @@ const sk: TranslationMap = {
   help: `Dostupné príkazy:\n/start — ako pripojiť tento čet k ${APP_NAME}\n/help — táto pomoc\n/report — denná správa za dnešok\n/report YYYY-MM-DD — správa za zadaný dátum\n/report monthly — správa za aktuálny mesiac\n/goals — pokrok v sporiacich cieľoch\n/networth — tvoje aktuálne čisté imanie`,
   daily_header: '📅 Denná správa — {{date}}',
   income_line: '➕ Príjem: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Bez kurzu, nezapočítané: {{currencies}}',
   expense_line: '➖ Výdavok: {{amount}} ({{count}})',
   daily_total: '📊 Súhrn dňa: {{amount}}',
   top_income_header: 'Najlepší partneri podľa príjmu:',
@@ -832,6 +873,8 @@ const ja: TranslationMap = {
     '✅ {{merchant}} — {{amount}} {{currency}} を記録しました。カテゴリは確認用受信箱で選べます。',
   expense_text_unparsed:
     '金額が見つかりません。「コーヒー 4.50」や「タクシー 15 EUR」のように送ってください。',
+  expense_text_ambiguous:
+    '数字が複数あります。どれが金額ですか？金額の隣に通貨を書いてください。例:「ピザ 2枚 18.90 EUR」。',
   expense_text_failed: '支出を記録できませんでした。もう一度お試しください。',
   delete_button: '🗑 削除',
   deleted: '削除しました。',
@@ -856,6 +899,7 @@ const ja: TranslationMap = {
   help: `利用可能なコマンド:\n/start — このチャットを ${APP_NAME} に接続する方法\n/help — このヘルプ\n/report — 本日の日次レポート\n/report YYYY-MM-DD — 指定日のレポート\n/report monthly — 今月のレポート\n/goals — 貯蓄目標の進捗\n/networth — 現在の純資産`,
   daily_header: '📅 日次レポート — {{date}}',
   income_line: '➕ 収入：{{amount}}（{{count}}件）',
+  report_missing_rates: '⚠️ 為替レートがないため除外：{{currencies}}',
   expense_line: '➖ 支出：{{amount}}（{{count}}件）',
   daily_total: '📊 本日の合計：{{amount}}',
   top_income_header: '収入トップの取引先:',
@@ -891,6 +935,8 @@ const ko: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} 기록됨. 카테고리는 검토함에서 선택하세요.',
   expense_text_unparsed: '금액을 찾지 못했습니다. “커피 4.50” 또는 “택시 15 EUR”처럼 보내 보세요.',
+  expense_text_ambiguous:
+    '숫자가 여러 개 있습니다. 어느 것이 가격인가요? “피자 2개 18.90 EUR”처럼 가격 옆에 통화를 적어 주세요.',
   expense_text_failed: '지출을 기록하지 못했습니다. 다시 시도하세요.',
   delete_button: '🗑 삭제',
   deleted: '삭제되었습니다.',
@@ -914,6 +960,7 @@ const ko: TranslationMap = {
   help: `사용 가능한 명령:\n/start — 이 채팅을 ${APP_NAME}에 연결하는 방법\n/help — 이 도움말\n/report — 오늘의 일일 리포트\n/report YYYY-MM-DD — 지정한 날짜의 리포트\n/report monthly — 이번 달 리포트\n/goals — 저축 목표 진행 상황\n/networth — 현재 순자산`,
   daily_header: '📅 일일 리포트 — {{date}}',
   income_line: '➕ 수입: {{amount}} ({{count}}건)',
+  report_missing_rates: '⚠️ 환율이 없어 제외됨: {{currencies}}',
   expense_line: '➖ 지출: {{amount}} ({{count}}건)',
   daily_total: '📊 오늘의 합계: {{amount}}',
   top_income_header: '수입 기준 상위 거래처:',
@@ -947,6 +994,8 @@ const hi: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} दर्ज किया गया। श्रेणी समीक्षा इनबॉक्स में चुनें।',
   expense_text_unparsed: 'राशि नहीं मिली। जैसे “coffee 4.50” या “taxi 15 EUR” लिखें।',
+  expense_text_ambiguous:
+    'यहाँ कई संख्याएँ हैं — इनमें कीमत कौन-सी है? कीमत के साथ मुद्रा लिखें, जैसे “pizza 2 for 18.90 EUR”।',
   expense_text_failed: 'खर्च दर्ज नहीं हो सका। फिर कोशिश करें।',
   delete_button: '🗑 हटाएँ',
   deleted: 'हटा दिया गया।',
@@ -968,6 +1017,7 @@ const hi: TranslationMap = {
   help: `उपलब्ध कमांड:\n/start — इस चैट को ${APP_NAME} से कैसे जोड़ें\n/help — यह सहायता\n/report — आज की दैनिक रिपोर्ट\n/report YYYY-MM-DD — निर्दिष्ट तिथि की रिपोर्ट\n/report monthly — चालू माह की रिपोर्ट\n/goals — बचत लक्ष्यों की प्रगति\n/networth — आपकी वर्तमान निवल संपत्ति`,
   daily_header: '📅 दैनिक रिपोर्ट — {{date}}',
   income_line: '➕ आय: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ विनिमय दर नहीं, शामिल नहीं: {{currencies}}',
   expense_line: '➖ व्यय: {{amount}} ({{count}})',
   daily_total: '📊 दिन का योग: {{amount}}',
   top_income_header: 'आय के अनुसार शीर्ष प्रतिपक्ष:',
@@ -1003,6 +1053,8 @@ const nl: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} vastgelegd. Kies een categorie in het beoordelingspostvak.',
   expense_text_unparsed: 'Ik vond geen bedrag. Probeer “koffie 4.50” of “taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'Er staan meerdere getallen — welk is de prijs? Zet de valuta ernaast, bijv. “pizza 2 voor 18.90 EUR”.',
   expense_text_failed: 'De uitgave kon niet worden vastgelegd. Probeer het opnieuw.',
   delete_button: '🗑 Verwijderen',
   deleted: 'Verwijderd.',
@@ -1026,6 +1078,7 @@ const nl: TranslationMap = {
   help: `Beschikbare commando's:\n/start — hoe je deze chat aan ${APP_NAME} koppelt\n/help — deze hulp\n/report — dagrapport van vandaag\n/report YYYY-MM-DD — rapport voor een specifieke datum\n/report monthly — rapport van de huidige maand\n/goals — voortgang van je spaardoelen\n/networth — je huidige nettovermogen`,
   daily_header: '📅 Dagrapport — {{date}}',
   income_line: '➕ Inkomsten: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Zonder wisselkoers, niet meegeteld: {{currencies}}',
   expense_line: '➖ Uitgaven: {{amount}} ({{count}})',
   daily_total: '📊 Dagtotaal: {{amount}}',
   top_income_header: 'Topcontacten naar inkomsten:',
@@ -1061,6 +1114,8 @@ const sv: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registrerat. Välj kategori i granskningsinkorgen.',
   expense_text_unparsed: 'Jag hittade inget belopp. Prova ”kaffe 4.50” eller ”taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'Här finns flera tal — vilket är priset? Skriv valutan bredvid, t.ex. ”pizza 2 för 18.90 EUR”.',
   expense_text_failed: 'Utgiften kunde inte registreras. Försök igen.',
   delete_button: '🗑 Ta bort',
   deleted: 'Borttaget.',
@@ -1084,6 +1139,7 @@ const sv: TranslationMap = {
   help: `Tillgängliga kommandon:\n/start — hur du ansluter den här chatten till ${APP_NAME}\n/help — den här hjälpen\n/report — dagens rapport\n/report YYYY-MM-DD — rapport för ett visst datum\n/report monthly — rapport för aktuell månad\n/goals — framsteg för dina sparmål\n/networth — din aktuella nettoförmögenhet`,
   daily_header: '📅 Dagsrapport — {{date}}',
   income_line: '➕ Inkomst: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Utan växelkurs, inte medräknat: {{currencies}}',
   expense_line: '➖ Utgift: {{amount}} ({{count}})',
   daily_total: '📊 Dagens totalt: {{amount}}',
   top_income_header: 'Toppmotparter efter inkomst:',
@@ -1119,6 +1175,8 @@ const vi: TranslationMap = {
   expense_text_done:
     '✅ Đã ghi {{merchant}} — {{amount}} {{currency}}. Chọn danh mục trong hộp thư xem xét.',
   expense_text_unparsed: 'Không tìm thấy số tiền. Thử “cà phê 4.50” hoặc “taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'Có nhiều số — số nào là giá? Hãy ghi đơn vị tiền ngay cạnh giá, ví dụ “pizza 2 cái 18.90 EUR”.',
   expense_text_failed: 'Không ghi được khoản chi. Vui lòng thử lại.',
   delete_button: '🗑 Xóa',
   deleted: 'Đã xóa.',
@@ -1140,6 +1198,7 @@ const vi: TranslationMap = {
   help: `Các lệnh khả dụng:\n/start — cách kết nối cuộc trò chuyện này với ${APP_NAME}\n/help — trợ giúp này\n/report — báo cáo hằng ngày của hôm nay\n/report YYYY-MM-DD — báo cáo cho một ngày cụ thể\n/report monthly — báo cáo của tháng hiện tại\n/goals — tiến độ mục tiêu tiết kiệm\n/networth — giá trị ròng hiện tại của bạn`,
   daily_header: '📅 Báo cáo hằng ngày — {{date}}',
   income_line: '➕ Thu: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Không có tỷ giá, chưa tính: {{currencies}}',
   expense_line: '➖ Chi: {{amount}} ({{count}})',
   daily_total: '📊 Tổng trong ngày: {{amount}}',
   top_income_header: 'Đối tác hàng đầu theo khoản thu:',
@@ -1175,6 +1234,8 @@ const id: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} dicatat. Pilih kategori di kotak masuk peninjauan.',
   expense_text_unparsed: 'Jumlah tidak ditemukan. Coba “kopi 4.50” atau “taksi 15 EUR”.',
+  expense_text_ambiguous:
+    'Ada beberapa angka — mana harganya? Tulis mata uang di sebelah harga, misalnya “pizza 2 buah 18.90 EUR”.',
   expense_text_failed: 'Pengeluaran tidak dapat dicatat. Coba lagi.',
   delete_button: '🗑 Hapus',
   deleted: 'Dihapus.',
@@ -1197,6 +1258,7 @@ const id: TranslationMap = {
   help: `Perintah yang tersedia:\n/start — cara menghubungkan obrolan ini ke ${APP_NAME}\n/help — bantuan ini\n/report — laporan harian hari ini\n/report YYYY-MM-DD — laporan untuk tanggal tertentu\n/report monthly — laporan bulan berjalan\n/goals — progres target tabungan Anda\n/networth — kekayaan bersih Anda saat ini`,
   daily_header: '📅 Laporan harian — {{date}}',
   income_line: '➕ Pemasukan: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Tanpa kurs, tidak dihitung: {{currencies}}',
   expense_line: '➖ Pengeluaran: {{amount}} ({{count}})',
   daily_total: '📊 Total hari ini: {{amount}}',
   top_income_header: 'Mitra teratas berdasarkan pemasukan:',
@@ -1238,6 +1300,7 @@ const da: TranslationMap = {
   help: `Tilgængelige kommandoer:\n/start — sådan forbinder du denne chat med ${APP_NAME}\n/help — denne hjælp\n/report — dagens rapport\n/report ÅÅÅÅ-MM-DD — rapport for en bestemt dato\n/report monthly — rapport for den aktuelle måned\n/goals — fremgang på dine opsparingsmål\n/networth — din aktuelle formue`,
   daily_header: '📅 Daglig rapport — {{date}}',
   income_line: '➕ Indtægter: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Uden valutakurs, ikke medregnet: {{currencies}}',
   expense_line: '➖ Udgifter: {{amount}} ({{count}})',
   daily_total: '📊 Dagens total: {{amount}}',
   top_income_header: 'Største modparter efter indtægt:',
@@ -1270,6 +1333,8 @@ const da: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} registreret. Vælg en kategori i gennemgangsindbakken.',
   expense_text_unparsed: 'Jeg kunne ikke finde et beløb. Prøv fx “kaffe 4.50” eller “taxa 15 EUR”.',
+  expense_text_ambiguous:
+    'Der er flere tal — hvilket er prisen? Skriv valutaen ved siden af, fx “pizza 2 for 18.90 EUR”.',
   expense_text_failed: 'Udgiften kunne ikke registreres. Prøv igen.',
   delete_button: '🗑 Slet',
   deleted: 'Slettet.',
@@ -1294,6 +1359,7 @@ const nb: TranslationMap = {
   help: `Tilgjengelige kommandoer:\n/start — slik kobler du denne chatten til ${APP_NAME}\n/help — denne hjelpen\n/report — dagens rapport\n/report ÅÅÅÅ-MM-DD — rapport for en bestemt dato\n/report monthly — rapport for inneværende måned\n/goals — framgang på sparemålene dine\n/networth — din nåværende nettoformue`,
   daily_header: '📅 Daglig rapport — {{date}}',
   income_line: '➕ Inntekter: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Uten valutakurs, ikke regnet med: {{currencies}}',
   expense_line: '➖ Kostnader: {{amount}} ({{count}})',
   daily_total: '📊 Dagens sum: {{amount}}',
   top_income_header: 'Største motparter etter inntekt:',
@@ -1327,6 +1393,8 @@ const nb: TranslationMap = {
     '✅ {{merchant}} — {{amount}} {{currency}} registrert. Velg en kategori i gjennomgangsinnboksen.',
   expense_text_unparsed:
     'Jeg fant ikke noe beløp. Prøv for eksempel “kaffe 4.50” eller “taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'Det er flere tall her — hvilket er prisen? Skriv valutaen ved siden av, f.eks. “pizza 2 for 18.90 EUR”.',
   expense_text_failed: 'Kunne ikke registrere utgiften. Prøv igjen.',
   delete_button: '🗑 Slett',
   deleted: 'Slettet.',
@@ -1352,6 +1420,7 @@ const nn: TranslationMap = {
   help: `Tilgjengelege kommandoar:\n/start — korleis du koplar denne chatten til ${APP_NAME}\n/help — denne hjelpa\n/report — rapporten for i dag\n/report ÅÅÅÅ-MM-DD — rapport for ein bestemt dato\n/report monthly — rapport for denne månaden\n/goals — framgang på sparemåla dine\n/networth — din noverande nettoformue`,
   daily_header: '📅 Dagleg rapport — {{date}}',
   income_line: '➕ Inntekter: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Utan valutakurs, ikkje rekna med: {{currencies}}',
   expense_line: '➖ Kostnader: {{amount}} ({{count}})',
   daily_total: '📊 Sum for dagen: {{amount}}',
   top_income_header: 'Største motpartar etter inntekt:',
@@ -1385,6 +1454,8 @@ const nn: TranslationMap = {
     '✅ {{merchant}} — {{amount}} {{currency}} registrert. Vel ein kategori i gjennomgangsinnboksen.',
   expense_text_unparsed:
     'Eg fann ikkje noko beløp. Prøv til dømes “kaffi 4.50” eller “taxi 15 EUR”.',
+  expense_text_ambiguous:
+    'Det er fleire tal her — kva for eit er prisen? Skriv valutaen ved sida av, t.d. “pizza 2 for 18.90 EUR”.',
   expense_text_failed: 'Kunne ikkje registrere utgifta. Prøv igjen.',
   delete_button: '🗑 Slett',
   deleted: 'Sletta.',
@@ -1411,6 +1482,7 @@ const fi: TranslationMap = {
   help: `Käytettävissä olevat komennot:\n/start — näin yhdistät tämän keskustelun ${APP_NAME}-sovellukseen\n/help — tämä ohje\n/report — tämän päivän raportti\n/report VVVV-KK-PP — raportti tietyltä päivältä\n/report monthly — kuluvan kuukauden raportti\n/goals — säästötavoitteidesi edistyminen\n/networth — nykyinen nettovarallisuutesi`,
   daily_header: '📅 Päivän raportti — {{date}}',
   income_line: '➕ Tulot: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Ei vaihtokurssia, jätetty pois: {{currencies}}',
   expense_line: '➖ Menot: {{amount}} ({{count}})',
   daily_total: '📊 Päivän summa: {{amount}}',
   top_income_header: 'Suurimmat vastapuolet tulojen mukaan:',
@@ -1444,6 +1516,8 @@ const fi: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} kirjattu. Valitse luokka tarkistuslaatikossa.',
   expense_text_unparsed: 'En löytänyt summaa. Kokeile esimerkiksi “kahvi 4.50” tai “taksi 15 EUR”.',
+  expense_text_ambiguous:
+    'Viestissä on useita lukuja — mikä niistä on hinta? Kirjoita valuutta hinnan viereen, esim. “pizza 2 kpl 18.90 EUR”.',
   expense_text_failed: 'Kulua ei voitu kirjata. Yritä uudelleen.',
   delete_button: '🗑 Poista',
   deleted: 'Poistettu.',
@@ -1470,6 +1544,7 @@ const is: TranslationMap = {
   help: `Tiltækar skipanir:\n/start — hvernig á að tengja þetta samtal við ${APP_NAME}\n/help — þessi hjálp\n/report — skýrsla dagsins\n/report ÁÁÁÁ-MM-DD — skýrsla fyrir tiltekna dagsetningu\n/report monthly — skýrsla fyrir yfirstandandi mánuð\n/goals — framgangur sparnaðarmarkmiða\n/networth — núverandi hrein eign`,
   daily_header: '📅 Dagsskýrsla — {{date}}',
   income_line: '➕ Tekjur: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Ekkert gengi, ekki talið með: {{currencies}}',
   expense_line: '➖ Gjöld: {{amount}} ({{count}})',
   daily_total: '📊 Samtala dagsins: {{amount}}',
   top_income_header: 'Helstu gagnaðilar eftir tekjum:',
@@ -1503,6 +1578,8 @@ const is: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} skráð. Veldu flokk í yfirferðarhólfinu.',
   expense_text_unparsed: 'Ég fann enga upphæð. Prófaðu t.d. „kaffi 4.50“ eða „leigubíll 15 EUR“.',
+  expense_text_ambiguous:
+    'Hér eru nokkrar tölur — hver þeirra er verðið? Settu gjaldmiðilinn við hliðina, t.d. „pítsa 2 stk 18.90 EUR“.',
   expense_text_failed: 'Ekki tókst að skrá útgjöldin. Reyndu aftur.',
   delete_button: '🗑 Eyða',
   deleted: 'Eytt.',
@@ -1528,6 +1605,7 @@ const fo: TranslationMap = {
   help: `Tøk stýriboð:\n/start — soleiðis knýtir tú hetta kjakið at ${APP_NAME}\n/help — henda hjálp\n/report — frágreiðing fyri í dag\n/report ÁÁÁÁ-MM-DD — frágreiðing fyri ein ávísan dag\n/report monthly — frágreiðing fyri henda mánaðin\n/goals — framgongd á sparimálunum tínum\n/networth — tín verandi nettoogn`,
   daily_header: '📅 Daglig frágreiðing — {{date}}',
   income_line: '➕ Inntøkur: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Einki gjaldoyrakós, ikki roknað við: {{currencies}}',
   expense_line: '➖ Útgjøld: {{amount}} ({{count}})',
   daily_total: '📊 Samlað fyri dagin: {{amount}}',
   top_income_header: 'Størstu mótpartar eftir inntøku:',
@@ -1560,6 +1638,8 @@ const fo: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} skrásett. Vel ein bólk í eftirkanningarinnbakkanum.',
   expense_text_unparsed: 'Eg fann onga upphædd. Royn t.d. “kaffi 4.50” ella “taksi 15 EUR”.',
+  expense_text_ambiguous:
+    'Her eru fleiri tøl — hvat er prísurin? Skriva gjaldoyra við síðuna av, t.d. “pizza 2 fyri 18.90 EUR”.',
   expense_text_failed: 'Útreiðslan kundi ikki skrásetast. Royn aftur.',
   delete_button: '🗑 Strika',
   deleted: 'Strikað.',
@@ -1586,6 +1666,7 @@ const cs: TranslationMap = {
   help: `Dostupné příkazy:\n/start — jak připojit tento chat k ${APP_NAME}\n/help — tato nápověda\n/report — dnešní denní report\n/report RRRR-MM-DD — report pro určité datum\n/report monthly — report za aktuální měsíc\n/goals — pokrok vašich spořicích cílů\n/networth — vaše aktuální čisté jmění`,
   daily_header: '📅 Denní report — {{date}}',
   income_line: '➕ Příjmy: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Bez kurzu, nezapočteno: {{currencies}}',
   expense_line: '➖ Výdaje: {{amount}} ({{count}})',
   daily_total: '📊 Celkem za den: {{amount}}',
   top_income_header: 'Největší protistrany podle příjmu:',
@@ -1619,6 +1700,8 @@ const cs: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zaznamenáno. Kategorii vyberte ve schránce ke kontrole.',
   expense_text_unparsed: 'Nenašel jsem částku. Zkuste třeba „káva 4.50“ nebo „taxi 15 EUR“.',
+  expense_text_ambiguous:
+    'Je tu víc čísel — které je cena? Napište měnu vedle ceny, třeba „pizza 2 ks 18.90 EUR“.',
   expense_text_failed: 'Výdaj se nepodařilo zaznamenat. Zkuste to znovu.',
   delete_button: '🗑 Smazat',
   deleted: 'Smazáno.',
@@ -1645,6 +1728,7 @@ const bg: TranslationMap = {
   help: `Налични команди:\n/start — как да свържете този чат с ${APP_NAME}\n/help — тази помощ\n/report — днешният дневен отчет\n/report ГГГГ-ММ-ДД — отчет за конкретна дата\n/report monthly — отчет за текущия месец\n/goals — напредък по вашите цели за спестяване\n/networth — вашата текуща нетна стойност`,
   daily_header: '📅 Дневен отчет — {{date}}',
   income_line: '➕ Приходи: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Без курс, не е включено: {{currencies}}',
   expense_line: '➖ Разходи: {{amount}} ({{count}})',
   daily_total: '📊 Общо за деня: {{amount}}',
   top_income_header: 'Най-големи контрагенти по приход:',
@@ -1678,6 +1762,8 @@ const bg: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} записано. Изберете категория в кутията за преглед.',
   expense_text_unparsed: 'Не намерих сума. Опитайте например „кафе 4.50“ или „такси 15 EUR“.',
+  expense_text_ambiguous:
+    'Тук има няколко числа — кое е цената? Напишете валутата до нея, например „пица 2 бр 18.90 EUR“.',
   expense_text_failed: 'Разходът не можа да бъде записан. Опитайте отново.',
   delete_button: '🗑 Изтрий',
   deleted: 'Изтрито.',
@@ -1705,6 +1791,7 @@ const hr: TranslationMap = {
   help: `Dostupne naredbe:\n/start — kako povezati ovaj razgovor s aplikacijom ${APP_NAME}\n/help — ova pomoć\n/report — današnji dnevni izvještaj\n/report GGGG-MM-DD — izvještaj za određeni datum\n/report monthly — izvještaj za tekući mjesec\n/goals — napredak vaših ciljeva štednje\n/networth — vaša trenutna neto vrijednost`,
   daily_header: '📅 Dnevni izvještaj — {{date}}',
   income_line: '➕ Prihodi: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Bez tečaja, nije uračunato: {{currencies}}',
   expense_line: '➖ Troškovi: {{amount}} ({{count}})',
   daily_total: '📊 Ukupno za dan: {{amount}}',
   top_income_header: 'Najveće druge strane po prihodu:',
@@ -1738,6 +1825,8 @@ const hr: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zabilježeno. Odaberite kategoriju u sandučiću za pregled.',
   expense_text_unparsed: 'Nisam pronašao iznos. Pokušajte npr. „kava 4.50” ili „taksi 15 EUR”.',
+  expense_text_ambiguous:
+    'Ovdje ima više brojeva — koji je cijena? Napišite valutu uz cijenu, npr. „pizza 2 kom 18.90 EUR”.',
   expense_text_failed: 'Trošak nije bilo moguće zabilježiti. Pokušajte ponovno.',
   delete_button: '🗑 Izbriši',
   deleted: 'Izbrisano.',
@@ -1764,6 +1853,7 @@ const sr: TranslationMap = {
   help: `Доступне команде:\n/start — како да повежете овај чет са ${APP_NAME}-ом\n/help — ова помоћ\n/report — данашњи дневни извештај\n/report ГГГГ-ММ-ДД — извештај за одређени датум\n/report monthly — извештај за текући месец\n/goals — напредак ваших циљева штедње\n/networth — ваша тренутна нето вредност`,
   daily_header: '📅 Дневни извештај — {{date}}',
   income_line: '➕ Приходи: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Без курса, није урачунато: {{currencies}}',
   expense_line: '➖ Трошкови: {{amount}} ({{count}})',
   daily_total: '📊 Укупно за дан: {{amount}}',
   top_income_header: 'Највеће друге стране по приходу:',
@@ -1797,6 +1887,8 @@ const sr: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} забележено. Изаберите категорију у сандучету за преглед.',
   expense_text_unparsed: 'Нисам пронашао износ. Покушајте нпр. „кафа 4.50” или „такси 15 EUR”.',
+  expense_text_ambiguous:
+    'Овде има више бројева — који је цена? Напишите валуту поред цене, нпр. „пица 2 ком 18.90 EUR”.',
   expense_text_failed: 'Трошак није могао да се забележи. Покушајте поново.',
   delete_button: '🗑 Обриши',
   deleted: 'Обрисано.',
@@ -1824,6 +1916,7 @@ const sl: TranslationMap = {
   help: `Razpoložljivi ukazi:\n/start — kako povezati ta klepet z aplikacijo ${APP_NAME}\n/help — ta pomoč\n/report — današnje dnevno poročilo\n/report LLLL-MM-DD — poročilo za določen datum\n/report monthly — poročilo za tekoči mesec\n/goals — napredek vaših ciljev varčevanja\n/networth — vaša trenutna neto vrednost`,
   daily_header: '📅 Dnevno poročilo — {{date}}',
   income_line: '➕ Prihodki: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Brez tečaja, ni upoštevano: {{currencies}}',
   expense_line: '➖ Stroški: {{amount}} ({{count}})',
   daily_total: '📊 Skupaj za dan: {{amount}}',
   top_income_header: 'Največje nasprotne stranke po prihodku:',
@@ -1857,6 +1950,8 @@ const sl: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zabeleženo. Izberite kategorijo v nabiralniku za pregled.',
   expense_text_unparsed: 'Zneska nisem našel. Poskusite npr. »kava 4.50« ali »taksi 15 EUR«.',
+  expense_text_ambiguous:
+    'Tu je več števil — katero je cena? Valuto napišite ob ceni, npr. »pica 2 kos 18.90 EUR«.',
   expense_text_failed: 'Stroška ni bilo mogoče zabeležiti. Poskusite znova.',
   delete_button: '🗑 Izbriši',
   deleted: 'Izbrisano.',
@@ -1883,6 +1978,7 @@ const mk: TranslationMap = {
   help: `Достапни команди:\n/start — како да го поврзете овој разговор со ${APP_NAME}\n/help — оваа помош\n/report — денешниот дневен извештај\n/report ГГГГ-ММ-ДД — извештај за одреден датум\n/report monthly — извештај за тековниот месец\n/goals — напредок на вашите цели за штедење\n/networth — вашата тековна нето вредност`,
   daily_header: '📅 Дневен извештај — {{date}}',
   income_line: '➕ Приходи: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Без курс, не е вклучено: {{currencies}}',
   expense_line: '➖ Трошоци: {{amount}} ({{count}})',
   daily_total: '📊 Вкупно за денот: {{amount}}',
   top_income_header: 'Најголеми други страни по приход:',
@@ -1916,6 +2012,8 @@ const mk: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} евидентирано. Изберете категорија во сандачето за преглед.',
   expense_text_unparsed: 'Не најдов износ. Обидете се на пр. „кафе 4.50“ или „такси 15 EUR“.',
+  expense_text_ambiguous:
+    'Тука има повеќе броеви — кој е цената? Напишете ја валутата до цената, на пр. „пица 2 парчиња 18.90 EUR“.',
   expense_text_failed: 'Трошокот не можеше да се евидентира. Обидете се повторно.',
   delete_button: '🗑 Избриши',
   deleted: 'Избришано.',
@@ -1942,6 +2040,7 @@ const be: TranslationMap = {
   help: `Даступныя каманды:\n/start — як падключыць гэты чат да ${APP_NAME}\n/help — гэтая даведка\n/report — сённяшні дзённы звет\n/report ГГГГ-ММ-ДД — звет за пэўную дату\n/report monthly — звет за цяперашні месяц\n/goals — прагрэс вашых мэтаў заашчаджэння\n/networth — ваш цяперашні чысты капітал`,
   daily_header: '📅 Дзённы звет — {{date}}',
   income_line: '➕ Прыбыткі: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Без курсу, не ўлічана: {{currencies}}',
   expense_line: '➖ Выдаткі: {{amount}} ({{count}})',
   daily_total: '📊 Разам за дзень: {{amount}}',
   top_income_header: 'Найбуйнейшыя кантрагенты па прыбытку:',
@@ -1976,6 +2075,8 @@ const be: TranslationMap = {
     '✅ {{merchant}} — {{amount}} {{currency}} запісана. Выберыце катэгорыю ў скрыні праверкі.',
   expense_text_unparsed:
     'Я не знайшоў суму. Паспрабуйце, напрыклад, «кава 4.50» або «таксі 15 EUR».',
+  expense_text_ambiguous:
+    'Тут некалькі лікаў — які з іх цана? Пастаўце валюту побач з цаной, напрыклад: «піца 2 шт 18.90 EUR».',
   expense_text_failed: 'Не ўдалося запісаць выдатак. Паспрабуйце яшчэ раз.',
   delete_button: '🗑 Выдаліць',
   deleted: 'Выдалена.',
@@ -2002,6 +2103,7 @@ const bs: TranslationMap = {
   help: `Dostupne komande:\n/start — kako povezati ovaj razgovor s aplikacijom ${APP_NAME}\n/help — ova pomoć\n/report — današnji dnevni izvještaj\n/report GGGG-MM-DD — izvještaj za određeni datum\n/report monthly — izvještaj za tekući mjesec\n/goals — napredak vaših ciljeva štednje\n/networth — vaša trenutna neto vrijednost`,
   daily_header: '📅 Dnevni izvještaj — {{date}}',
   income_line: '➕ Prihodi: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Bez kursa, nije uračunato: {{currencies}}',
   expense_line: '➖ Troškovi: {{amount}} ({{count}})',
   daily_total: '📊 Ukupno za dan: {{amount}}',
   top_income_header: 'Najveće druge strane po prihodu:',
@@ -2035,6 +2137,8 @@ const bs: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zabilježeno. Odaberite kategoriju u sandučetu za pregled.',
   expense_text_unparsed: 'Nisam pronašao iznos. Pokušajte npr. „kafa 4.50” ili „taksi 15 EUR”.',
+  expense_text_ambiguous:
+    'Ovdje ima više brojeva — koji je cijena? Napišite valutu uz cijenu, npr. „pizza 2 kom 18.90 EUR”.',
   expense_text_failed: 'Trošak nije bilo moguće zabilježiti. Pokušajte ponovo.',
   delete_button: '🗑 Izbriši',
   deleted: 'Izbrisano.',
@@ -2060,6 +2164,7 @@ const hsb: TranslationMap = {
   help: `K dispoziciji stejace přikazy:\n/start — kak tutón chat z ${APP_NAME} zwjazać\n/help — tuta pomoc\n/report — dźensniša dnjowa rozprawa\n/report LLLL-MM-DD — rozprawa za wěsty datum\n/report monthly — rozprawa za nětčiši měsac\n/goals — postup wašich lutowanskich cilow\n/networth — waša nětčiša netto-hódnota`,
   daily_header: '📅 Dnjowa rozprawa — {{date}}',
   income_line: '➕ Dochody: {{amount}} ({{count}})',
+  report_missing_rates: '⚠️ Bjez kursa, njewobličene: {{currencies}}',
   expense_line: '➖ Wudawki: {{amount}} ({{count}})',
   daily_total: '📊 Dohromady za dźeń: {{amount}}',
   top_income_header: 'Najwjetše přećiwne strony po dochodźe:',
@@ -2093,6 +2198,8 @@ const hsb: TranslationMap = {
   expense_text_done:
     '✅ {{merchant}} — {{amount}} {{currency}} zapisane. Wubjerće kategoriju w kašćiku za přepruwowanje.',
   expense_text_unparsed: 'Njejsym sumu namakał. Spytajće na př. „kofej 4.50“ abo „taksi 15 EUR“.',
+  expense_text_ambiguous:
+    'Tu je wjacore ličby — kotra je płaćizna? Napisajće měnu pódla płaćizny, na př. „pizza 2 kusaj 18.90 EUR“.',
   expense_text_failed: 'Wudawk njeda so zapisać. Spytajće hišće raz.',
   delete_button: '🗑 Zhašeć',
   deleted: 'Zhašane.',

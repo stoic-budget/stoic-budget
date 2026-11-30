@@ -1,9 +1,17 @@
 import { normalizeNumber } from '../../../common/utils/number-normalizer.util';
+import { CURRENCY_CODE_PATTERN } from './statement-currency-codes.helper';
 
 const CURRENCY_SYMBOLS = '$€£¥₸₽₪₹฿';
 
-/** "S$", "HK$", "€", or an ISO code such as "SGD" printed next to the figure. */
-const CURRENCY_MARK = new RegExp(`(?:[A-Z]{0,3}[${CURRENCY_SYMBOLS}]|\\b[A-Z]{3}\\b)`, 'g');
+/**
+ * "S$", "HK$", "€", or an ISO code such as "SGD" printed next to the figure;
+ * glued on only when it is a currency's code ("-3,40EUR", not the merchant in
+ * "44,91LIU JO"); the koruna's "Kč" as Czech statements print it.
+ */
+const CURRENCY_MARK = new RegExp(
+  `(?:[A-Z]{0,3}[${CURRENCY_SYMBOLS}]|\\b[A-Z]{3}\\b|(?<=\\d)(?:${CURRENCY_CODE_PATTERN})\\b|(?:\\b|(?<=\\d))Kč(?![\\p{L}]))`,
+  'gu',
+);
 
 /**
  * A currency sign written with letters and glued to the figure, the sign of
@@ -15,13 +23,13 @@ const LETTER_SIGNS = new RegExp(LETTER_SIGN.source, 'g');
 
 /**
  * A money figure as statements print it: optional sign or parentheses, digits
- * grouped by space, dot or comma, and exactly two decimals ("1,902.69",
- * "-1.450,77", "1 200,45", "(12.00)", "100.00-", ".11" for 0.11). Requiring the decimals keeps
+ * grouped by space, dot, comma or apostrophe, and exactly two decimals ("1,902.69",
+ * "-1.450,77", "1 200,45", "1'234.56", "(12.00)", "100.00-", ".11" for 0.11). Requiring the decimals keeps
  * reference numbers such as "8373579" out.
  */
 /** Thousands in threes, or the Indian way (lakhs and crores in twos): "1,02,801.86". */
 const AMOUNT_SHAPE =
-  /^[-+(]?(?:(?:\d{1,2}(?:,\d{2})+,\d{3}|\d{1,3}(?:[ .,  ]\d{3})+|\d+)[.,]\d{2}|\.\d{2})\)?[-+]?$/;
+  /^[-+(]?(?:(?:\d{1,2}(?:,\d{2})+,\d{3}|\d{1,3}(?:[ .,  '’]\d{3})+|\d+)[.,]\d{2}|\.\d{2})\)?[-+]?$/;
 
 /** Parses a printed amount, currency marks included; null when it is not one. */
 /**
@@ -69,9 +77,9 @@ export function isAmountPart(word: string): boolean {
     .replace(/\([+-]\)$/, '')
     .replace(/(\d)[CcDd][Rr]\.?$/, '$1');
   return (
-    /^[-+(−]?[\d.,]*\d[\d.,]*\)?[-+]?$/.test(figure) ||
+    /^[-+(−]?[\d.,'’]*\d[\d.,'’]*\)?[-+]?$/.test(figure) ||
     new RegExp(
-      `^(?:[A-Z]{0,3}[${CURRENCY_SYMBOLS}]|[A-Z]{3}|[-+=]|\\([+-]\\)|\\(?[CcDd][Rr]\\.?\\)?)$`,
+      `^(?:[A-Z]{0,3}[${CURRENCY_SYMBOLS}]|[A-Z]{3}|Kč|[-+=]|\\([+-]\\)|\\(?[CcDd][Rr]\\.?\\)?)$`,
     ).test(word)
   );
 }
@@ -83,7 +91,7 @@ export function isAmountPart(word: string): boolean {
 export function findStatementAmounts(text: string): number[] {
   // A minus after the figure ("$3.22-") is its sign; not a hyphen into a word ("12.50-ACME").
   const pattern = new RegExp(
-    `[-+]?(?:${LETTER_SIGN.source})?(?:\\d{1,2}(?:,\\d{2})+,\\d{3}|\\d{1,3}(?:[ .,  ]\\d{3})+|\\d+)[.,]\\d{2}(?!\\d)(?:\\s?\\([+-]\\)|-(?![\\w-]))?`,
+    `[-+]?(?:${LETTER_SIGN.source})?(?:\\d{1,2}(?:,\\d{2})+,\\d{3}|\\d{1,3}(?:[ .,  '’]\\d{3})+|\\d+)[.,]\\d{2}(?!\\d)(?:\\s?\\([+-]\\)|-(?![\\w-]))?`,
     'g',
   );
   return Array.from(text.matchAll(pattern), match => parseStatementAmount(match[0])).filter(

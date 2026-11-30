@@ -26,13 +26,12 @@ import { ClassificationService } from '../classification/services/classification
 import { GoalsService } from '../goals/goals.service';
 import { NetWorthService } from '../net-worth/net-worth.service';
 import { ReceiptsService } from '../receipts/receipts.service';
-import type { DailyReport } from '../reports/interfaces/daily-report.interface';
-import type { MonthlyReport } from '../reports/interfaces/monthly-report.interface';
 import { ReportsService } from '../reports/reports.service';
 import { StatementsService } from '../statements/statements.service';
 import { telegramConnectionOf } from './telegram-connection.util';
 import { parseExpenseText } from './telegram-inbound.util';
 import { TelegramLinkCodes } from './telegram-link-codes';
+import { formatDailyReportMessage, formatMonthlyReportMessage } from './telegram-report-messages';
 import {
   renderTelegramMessage,
   resolveTelegramLocale,
@@ -151,22 +150,22 @@ export class TelegramService {
    * The bot to talk through: the one the update being handled came in on, else
    * the bot of the workspace the user's chat is connected in (the only bot that
    * chat has started, so the only one allowed to write to it), else the server
-   * default.
+   * default. None while that workspace has Telegram switched off.
    */
   private async resolveBot(
     user?: User | null,
   ): Promise<{ botToken: string | null; timeoutMs?: number }> {
-    const inbound = this.inboundBot.getStore();
-    if (inbound) {
-      return { botToken: inbound };
-    }
     const settings = await this.applicationSettingsService?.getTelegramSettings(
       user,
       user?.telegramWorkspaceId ?? undefined,
     );
+    if (settings?.paused) {
+      return { botToken: null };
+    }
+    const inbound = this.inboundBot.getStore();
     return {
-      botToken: settings?.botToken || this.botToken || null,
-      timeoutMs: settings?.timeoutMs,
+      botToken: inbound || settings?.botToken || this.botToken || null,
+      timeoutMs: inbound ? undefined : settings?.timeoutMs,
     };
   }
 
@@ -282,14 +281,12 @@ export class TelegramService {
 
   private async handleDailyReport(user: User, workspaceId: string, chatId: string, date: string) {
     const reportDate = this.toDateOnly(date);
+    // Asked for (the /report command, the button), it is built and sent again;
+    // the schedule checks first and skips a period already delivered.
     const existing = await this.findExisting(user.id, ReportType.DAILY, reportDate);
 
-    if (existing?.status === ReportStatus.SENT) {
-      return { status: 'already_sent', report: existing };
-    }
-
     const dailyReport = await this.reportsService.generateDailyReport(workspaceId, date);
-    const message = this.formatDailyReportMessage(user.locale || 'en', date, dailyReport);
+    const message = formatDailyReportMessage(user.locale || 'en', date, dailyReport);
 
     return this.persistAndSend(user, chatId, ReportType.DAILY, reportDate, message, existing);
   }
@@ -302,19 +299,12 @@ export class TelegramService {
     month: number,
   ) {
     const reportDate = this.toDateOnly(`${year}-${String(month).padStart(2, '0')}-01`);
+    // Asked for (the /report command, the button), it is built and sent again;
+    // the schedule checks first and skips a period already delivered.
     const existing = await this.findExisting(user.id, ReportType.MONTHLY, reportDate);
 
-    if (existing?.status === ReportStatus.SENT) {
-      return { status: 'already_sent', report: existing };
-    }
-
     const monthlyReport = await this.reportsService.generateMonthlyReport(workspaceId, year, month);
-    const message = this.formatMonthlyReportMessage(
-      user.locale || 'en',
-      year,
-      month,
-      monthlyReport,
-    );
+    const message = formatMonthlyReportMessage(user.locale || 'en', year, month, monthlyReport);
 
     return this.persistAndSend(user, chatId, ReportType.MONTHLY, reportDate, message, existing);
   }
@@ -352,7 +342,8 @@ export class TelegramService {
       const report = { ...savedRecord, reportDate: this.formatDateOnly(reportDate) };
       return { status: 'sent', report };
     } catch (error) {
-      savedRecord.status = ReportStatus.FAILED;
+      // A report that reached the user once (sentAt) stays delivered if a resend fails.
+      savedRecord.status = savedRecord.sentAt ? ReportStatus.SENT : ReportStatus.FAILED;
       await this.telegramReportRepository.save(savedRecord);
       throw error;
     }
@@ -470,24 +461,23 @@ export class TelegramService {
     }
 
     const message = update?.message;
-    if (!message) {
+    const chatId = message?.chat?.id ? String(message.chat.id) : null;
+    if (!(message && chatId)) {
       return;
     }
     const updateId = update.update_id;
-
-    const chatId = message.chat?.id ? String(message.chat.id) : null;
     const text: string | undefined = message.text?.trim();
     const telegramId = message.from?.id ? String(message.from.id) : null;
-
-    if (!chatId) {
-      return;
-    }
 
     // Telegram's own client language is the only signal available before a
     // user is matched to an account — once matched, their in-app locale
     // choice (User.locale) always wins, see resolveLocale().
     const fallbackLocale = resolveTelegramLocale(message.from?.language_code);
     const knownUser = telegramId ? await this.findLinkedUser(telegramId, chatId) : null;
+    // A chat connected in a workspace that switched Telegram off is not answered.
+    if (knownUser && !(await this.isEnabled(knownUser))) {
+      return;
+    }
     const locale = knownUser?.locale || fallbackLocale;
 
     if (text?.startsWith('/start')) {
@@ -764,11 +754,11 @@ export class TelegramService {
     updateId?: number,
   ): Promise<void> {
     const parsed = parseExpenseText(text);
-    if (!parsed) {
+    if (!parsed || typeof parsed === 'string') {
       const user = telegramId ? await this.findLinkedUser(telegramId, chatId) : null;
       await this.sendMessage(
         chatId,
-        renderTelegramMessage(user?.locale || fallbackLocale, 'expense_text_unparsed'),
+        renderTelegramMessage(user?.locale || fallbackLocale, parsed || 'expense_text_unparsed'),
         user,
       );
       return;
@@ -1317,119 +1307,6 @@ export class TelegramService {
     }
 
     return payload.result?.file_path || '';
-  }
-
-  private formatDailyReportMessage(locale: string, date: string, report: DailyReport): string {
-    const lines: string[] = [];
-    lines.push(renderTelegramMessage(locale, 'daily_header', { date }));
-    lines.push(
-      renderTelegramMessage(locale, 'income_line', {
-        amount: this.formatAmount(report.income.totalAmount, locale),
-        count: report.income.transactionCount,
-      }),
-    );
-    lines.push(
-      renderTelegramMessage(locale, 'expense_line', {
-        amount: this.formatAmount(report.expense.totalAmount, locale),
-        count: report.expense.transactionCount,
-      }),
-    );
-    lines.push(
-      renderTelegramMessage(locale, 'daily_total', {
-        amount: this.formatAmount(report.summary.difference, locale),
-      }),
-    );
-
-    if (report.income.topCounterparties.length > 0) {
-      lines.push('', renderTelegramMessage(locale, 'top_income_header'));
-      report.income.topCounterparties.slice(0, 5).forEach((item, idx) => {
-        lines.push(
-          renderTelegramMessage(locale, 'list_item', {
-            index: idx + 1,
-            name: item.name,
-            amount: this.formatAmount(item.amount, locale),
-            count: item.count,
-          }),
-        );
-      });
-    }
-
-    if (report.expense.topCategories.length > 0) {
-      lines.push('', renderTelegramMessage(locale, 'top_expense_header'));
-      report.expense.topCategories.slice(0, 5).forEach((item, idx) => {
-        lines.push(
-          renderTelegramMessage(locale, 'list_item', {
-            index: idx + 1,
-            name: item.categoryName,
-            amount: this.formatAmount(item.amount, locale),
-            count: item.count,
-          }),
-        );
-      });
-    }
-
-    return lines.join('\n');
-  }
-
-  private formatMonthlyReportMessage(
-    locale: string,
-    year: number,
-    month: number,
-    report: MonthlyReport,
-  ): string {
-    const lines: string[] = [];
-    const period = `${String(month).padStart(2, '0')}.${year}`;
-    lines.push(renderTelegramMessage(locale, 'monthly_header', { period }));
-    lines.push(
-      renderTelegramMessage(locale, 'monthly_income', {
-        amount: this.formatAmount(report.summary.totalIncome, locale),
-      }),
-    );
-    lines.push(
-      renderTelegramMessage(locale, 'monthly_expense', {
-        amount: this.formatAmount(report.summary.totalExpense, locale),
-      }),
-    );
-    lines.push(
-      renderTelegramMessage(locale, 'monthly_diff', {
-        amount: this.formatAmount(report.summary.difference, locale),
-        count: report.summary.transactionCount,
-      }),
-    );
-
-    if (report.categoryDistribution.length > 0) {
-      lines.push('', renderTelegramMessage(locale, 'top_categories_header'));
-      report.categoryDistribution.slice(0, 5).forEach((item, idx) => {
-        lines.push(
-          renderTelegramMessage(locale, 'category_item', {
-            index: idx + 1,
-            name: item.categoryName,
-            amount: this.formatAmount(item.amount, locale),
-            percent: item.percentage.toFixed(1),
-          }),
-        );
-      });
-    }
-
-    if (report.counterpartyDistribution.length > 0) {
-      lines.push('', renderTelegramMessage(locale, 'top_counterparties_header'));
-      report.counterpartyDistribution.slice(0, 5).forEach((item, idx) => {
-        lines.push(
-          renderTelegramMessage(locale, 'counterparty_item', {
-            index: idx + 1,
-            name: item.counterpartyName,
-            amount: this.formatAmount(item.amount, locale),
-            percent: item.percentage.toFixed(1),
-          }),
-        );
-      });
-    }
-
-    return lines.join('\n');
-  }
-
-  private formatAmount(value: number | null | undefined, locale: string): string {
-    return formatMoney(value || 0, locale);
   }
 
   private toDateOnly(dateLike: string | Date): Date {

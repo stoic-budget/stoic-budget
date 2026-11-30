@@ -17,6 +17,10 @@ import type {
 import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { getApiErrorMessage, isReadOnlyError } from './api-error';
 import { CSRF_HEADER, clearCsrfCookie, getCsrfHeaders, getCsrfToken } from './csrf';
+import { clearOpenWorkspaceId, readOpenWorkspaceId } from './open-workspace';
+
+export { tabWorkspace } from './open-workspace';
+
 import { isPublicPath } from './public-paths';
 import { getQueryClient } from './query-client';
 
@@ -64,7 +68,7 @@ rawClient.interceptors.request.use(
 
     // Add workspace context header, unless the caller picked a workspace itself
     // (an upload pinned to where it started, a per-workspace analytics fetch).
-    const workspaceId = localStorage.getItem('currentWorkspaceId');
+    const workspaceId = readOpenWorkspaceId();
     if (workspaceId && !config.headers.has('X-Workspace-Id')) {
       config.headers['X-Workspace-Id'] = workspaceId;
     }
@@ -77,7 +81,7 @@ rawClient.interceptors.request.use(
 );
 
 async function handleForbiddenError(error: unknown): Promise<never> {
-  localStorage.removeItem('currentWorkspaceId');
+  clearOpenWorkspaceId();
   window.location.href = '/workspaces';
   return Promise.reject(error);
 }
@@ -165,13 +169,24 @@ function isAuthRetryExcludedRequest(originalRequest: Record<string, unknown>): b
   }
 }
 
+/**
+ * The caller is no longer a member of the open workspace (removed, or the
+ * workspace is gone): the one refusal that sends them back to the list. A
+ * missing permission or a read-only version is refused too, but the workspace
+ * stays theirs. The error filter answers `{ error: { code, message } }`.
+ */
 function isForbiddenWorkspaceError(error: Record<string, unknown>): boolean {
-  const response = error.response as { status?: number; data?: { message?: string } } | undefined;
-  return (
-    response?.status === 403 &&
-    typeof response?.data?.message === 'string' &&
-    response.data.message.includes('workspace')
-  );
+  const response = error.response as
+    | { status?: number; data?: { error?: { code?: unknown } } }
+    | undefined;
+  if (response?.status !== 403 || response.data?.error?.code !== 'WORKSPACE_NOT_A_MEMBER') {
+    return false;
+  }
+  // A request pinned to another workspace (analytics over all of them) says
+  // nothing about the one that is open.
+  const headers = (error.config as { headers?: Record<string, unknown> } | undefined)?.headers;
+  const asked = headers?.['X-Workspace-Id'] ?? headers?.['x-workspace-id'];
+  return !asked || asked === readOpenWorkspaceId();
 }
 
 function isUnauthorizedRetryable(
@@ -212,7 +227,7 @@ rawClient.interceptors.response.use(
       try {
         return await refreshAccessToken(originalRequest);
       } catch (refreshError) {
-        localStorage.removeItem('currentWorkspaceId');
+        clearOpenWorkspaceId();
         // Обязательно: пока эта кука на месте, AuthProvider считает, что сессия
         // есть, снова зовёт /auth/me, снова получает 401 — и страница логина
         // перезагружается по кругу.

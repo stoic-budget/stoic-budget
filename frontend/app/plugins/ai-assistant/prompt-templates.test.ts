@@ -46,6 +46,7 @@ const dashboard = (overrides: Record<string, unknown> = {}) => ({
     unapprovedCash: 0,
     currency: CURRENCY,
     missingRates: [] as string[],
+    notCountedRates: [] as string[],
   },
   actions: [],
   cashFlow: [
@@ -113,6 +114,7 @@ const trends = {
   categories: [{ name: 'Groceries', color: null, icon: null, amount: 400, count: 12 }],
   counterparties: [{ name: 'ACME Payroll', amount: 3000, count: 1 }],
   sources: { statements: { income: 3000, expense: 1200, rows: 20 } },
+  notCountedRates: [],
 };
 
 const forecast = (overrides: Record<string, unknown> = {}) => ({
@@ -499,6 +501,7 @@ describe('AI assistant prompts', () => {
         },
       ],
       total: { income: 50000, expense: 9600 },
+      carriedOver: 0,
       missingRateCurrencies: [],
     };
     responses.set(`/tax/year-report?year=${year}`, report);

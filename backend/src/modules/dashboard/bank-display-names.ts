@@ -38,6 +38,7 @@ export const BANK_DISPLAY_NAMES: Record<BankName, string> = {
   [BankName.COMMERCIAL_BANK]: 'Commercial Bank',
   [BankName.CREDIT_AGRICOLE]: 'Crédit Agricole',
   [BankName.CREDIT_ONE]: 'Credit One',
+  [BankName.CSOB]: 'ČSOB',
   [BankName.DCU]: 'DCU',
   [BankName.OTHER]: 'Bank',
   [BankName.BANK_OF_AMERICA]: 'Bank of America',
@@ -47,6 +48,7 @@ export const BANK_DISPLAY_NAMES: Record<BankName, string> = {
   [BankName.EQ_BANK]: 'EQ Bank',
   [BankName.FIDELITY_BANK]: 'Fidelity Bank',
   [BankName.FIFTH_THIRD]: 'Fifth Third',
+  [BankName.FIO]: 'Fio banka',
   [BankName.FIRST_CITIZENS]: 'First Citizens',
   [BankName.FIRST_DIRECT]: 'first direct',
   [BankName.FNB]: 'FNB',
@@ -129,3 +131,13 @@ export const BANK_DISPLAY_NAMES: Record<BankName, string> = {
   [BankName.WOODFOREST]: 'Woodforest National Bank',
   [BankName.ZENITH]: 'Zenith Bank',
 };
+
+/** An account number shown by its last four digits only. */
+export function maskAccountNumber(accountNumber: string | null): string | null {
+  if (!accountNumber) {
+    return null;
+  }
+  const digitsOnly = accountNumber.replace(/\D/g, '');
+  const last4 = digitsOnly.slice(-4) || accountNumber.slice(-4);
+  return `•••• ${last4}`;
+}

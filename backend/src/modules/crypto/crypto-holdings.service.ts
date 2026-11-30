@@ -7,6 +7,7 @@ import { CryptoWallet, CryptoWalletKind } from '../../entities/crypto-wallet.ent
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { closedGains } from './crypto-closed-gains';
 import {
   type AssetBasis,
   computeBasisWithDisposals,
@@ -47,6 +48,11 @@ export interface CryptoHoldingsResult {
    * instead of quietly showing a smaller portfolio than the user has.
    */
   unpriced: { asset: string; amount: string }[];
+  /** Gains realised on coins no priced holding carries: sold out, or held unpriced (#655). */
+  realizedClosed: number;
+  closedBasisIncomplete: boolean;
+  /** ['USD'] when there is no USD rate to the workspace currency: values are then in USD at face value (#787). */
+  missingRates?: string[];
 }
 
 /**
@@ -116,16 +122,23 @@ export class CryptoHoldingsService {
     }
 
     if (amountByAsset.size === 0) {
-      return { currency, holdings: [], unpriced: [] };
+      // Nothing held, maybe all of it sold: no prices are needed, the gains still count.
+      const basis = wallets.length > 0 ? await this.costBasis(workspaceId, wallets) : new Map();
+      return { currency, holdings: [], unpriced: [], ...closedGains(basis, new Set()) };
     }
 
-    const [usdPrices, usdToCurrency, basis] = await Promise.all([
+    const [usdPrices, usdRate, basis] = await Promise.all([
       this.priceService.getCurrentUsdPrices([...amountByAsset.keys()]),
-      this.exchangeRatesService.getRate('USD', currency, undefined, workspaceId),
+      this.exchangeRatesService.getRateOrNull('USD', currency, undefined, workspaceId),
       this.costBasis(workspaceId, wallets),
     ]);
 
     const held = [...amountByAsset.entries()].filter(([, amount]) => Number(amount) > 0);
+    const shown = new Set(
+      held.map(([asset]) => asset).filter(asset => usdPrices[asset] !== undefined),
+    );
+    // No rate: prices stay in USD, as they used to silently, and the answer says so.
+    const usdToCurrency = usdRate ?? 1;
 
     return {
       currency,
@@ -145,6 +158,8 @@ export class CryptoHoldingsService {
       unpriced: held
         .filter(([asset]) => usdPrices[asset] === undefined)
         .map(([asset, amount]) => ({ asset, amount })),
+      ...closedGains(basis, shown),
+      ...(usdRate === null && currency.toUpperCase() !== 'USD' ? { missingRates: ['USD'] } : {}),
     };
   }
 

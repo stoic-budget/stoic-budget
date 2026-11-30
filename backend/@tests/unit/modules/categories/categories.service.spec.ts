@@ -457,6 +457,37 @@ describe('CategoriesService', () => {
       );
     });
 
+    it('refuses to change the type while a filed return holds its rows', async () => {
+      // The type puts the rows on the sale or purchase side of the return (#1128).
+      const transactionRepository = testingModule.get(getRepositoryToken(Transaction));
+      (transactionRepository.count as Mock).mockResolvedValueOnce(0).mockResolvedValueOnce(2);
+      vi.spyOn(categoryRepository, 'save').mockClear();
+
+      await expect(
+        service.update('cat-1', '1', '1', { type: CategoryType.INCOME }),
+      ).rejects.toThrow(ConflictException);
+
+      expect(transactionRepository.count).toHaveBeenCalledWith({
+        where: { workspaceId: '1', categoryId: 'cat-1', taxLocked: true },
+      });
+      expect(transactionRepository.count).toHaveBeenCalledWith({
+        where: { workspaceId: '1', privateCategoryId: 'cat-1', taxLocked: true },
+      });
+      expect(categoryRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('changes the type when no filed return holds its rows', async () => {
+      const transactionRepository = testingModule.get(getRepositoryToken(Transaction));
+      (transactionRepository.count as Mock).mockResolvedValue(0);
+      vi.spyOn(categoryRepository, 'save').mockImplementation(async saved => saved as Category);
+
+      await service.update('cat-1', '1', '1', { type: CategoryType.INCOME });
+
+      expect(categoryRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ type: CategoryType.INCOME }),
+      );
+    });
+
     it('writes no audit event when the save changes nothing', async () => {
       vi.spyOn(categoryRepository, 'findOne').mockResolvedValue(mockCategory as Category);
       vi.spyOn(categoryRepository, 'save').mockResolvedValue(mockCategory as Category);

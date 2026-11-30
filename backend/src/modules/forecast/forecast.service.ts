@@ -13,7 +13,6 @@ import { DashboardService } from '../dashboard/dashboard.service';
 import { hasActiveAccounts } from '../dashboard/opening-balance';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { GoalsService } from '../goals/goals.service';
-import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { TaxReserveService } from '../tax/tax-reserve.service';
 import {
   type AveragedParty,
@@ -27,11 +26,17 @@ import {
 } from './forecast.engine';
 import { firstOfNextMonth, monthsUntil } from './forecast-calendar';
 import { forecastCaveats } from './forecast-caveats';
-import { incomeHistory, pendingEvents } from './forecast-transactions';
+import { ForecastRates, normalizeCurrency, round } from './forecast-currency';
+import {
+  everydayWithoutSubscriptions,
+  HISTORY_MONTHS,
+  historyWindow,
+} from './forecast-subscriptions';
+import { inCurrency, incomeHistory, pendingEvents, withAmount } from './forecast-transactions';
+import { withoutInvoicedIncome } from './invoiced-income';
 
 export type { ForecastResponse };
 
-const HISTORY_MONTHS = 3;
 /** Dated items are read a year ahead whatever the horizon: the runway is read over a year. */
 const PROJECTION_DAYS = 365;
 const OPEN_PAYABLE_STATUSES = [
@@ -59,11 +64,16 @@ export class ForecastService {
     private readonly workspaceRepository: Repository<Workspace>,
     private readonly dashboardService: DashboardService,
     private readonly goalsService: GoalsService,
-    private readonly subscriptionsService: SubscriptionsService,
     private readonly exchangeRatesService: ExchangeRatesService,
     @Optional()
     private readonly taxReserveService?: TaxReserveService,
   ) {}
+
+  private ratesHelper?: ForecastRates;
+  private get forecastRates(): ForecastRates {
+    this.ratesHelper ??= new ForecastRates(this.exchangeRatesService);
+    return this.ratesHelper;
+  }
 
   async getForecast(
     workspaceId: string,
@@ -76,6 +86,7 @@ export class ForecastService {
     const todayKey = formatDateOnly(today);
     const projectionDays = Math.max(horizonDays, PROJECTION_DAYS);
     const projectionEnd = addDays(todayKey, projectionDays - 1);
+    this.forecastRates.begin();
 
     const workspace = await this.workspaceRepository.findOne({ where: { id: workspaceId } });
     const currency = normalizeCurrency(workspace?.currency);
@@ -95,15 +106,14 @@ export class ForecastService {
         pendingEvents(this.transactionRepository, workspaceId, todayKey, viewerMemberId, convert),
       ]);
 
-    const recurring = detectRecurringIncome(
-      incomeRows.map(row => ({ ...row, amount: Number.parseFloat(row.amount) })),
-      todayKey,
-    ).map((income, index) => ({
-      ...income,
-      sourceId: `income:${index}`,
-    }));
-    const incomeEvents = recurring.flatMap(income =>
-      projectIncome(income, income.sourceId, todayKey, projectionEnd),
+    // Detected in the payer's own currency, projected at today's rate as the rest is.
+    const detected = detectRecurringIncome(incomeRows.map(withAmount), todayKey);
+    const recurring = await inCurrency(detected, currency, convert);
+    // An open invoice of a regular payer is that payer's next payment, not one more.
+    const incomeEvents = withoutInvoicedIncome(
+      recurring.flatMap(income => projectIncome(income, income.sourceId, todayKey, projectionEnd)),
+      [...receivables, ...invoices],
+      sourceId => recurring.find(income => income.sourceId === sourceId)?.intervalDays ?? 30,
     );
 
     const committed: ForecastEvent[] = commitments.items.map(item => ({
@@ -116,15 +126,14 @@ export class ForecastService {
     }));
 
     // Everyday spending = what history says leaves the account beyond the
-    // subscriptions the forecast already places on their days. A bill from a
-    // party in that history stands in for its share (see the engine).
-    const subscriptionsMonthly = await this.subscriptionsMonthly(workspaceId, currency);
-    const everydayMonthly = Math.max(0, history.monthlyExpense - subscriptionsMonthly);
-    const subscriptionVendors = commitments.items
-      .filter(item => item.source === 'subscription')
-      .map(item => item.label);
-    const expenseParties = history.expenseByParty.filter(
-      party => !subscriptionVendors.some(vendor => sameParty(vendor, party.party)),
+    // subscriptions the forecast already places on their days (see
+    // withoutSubscriptions). A bill from a party in that history stands in for
+    // its share (see the engine).
+    const { everydayMonthly, expenseParties } = await everydayWithoutSubscriptions(
+      this.transactionRepository,
+      { workspaceId, today, viewerMemberId, convert },
+      history,
+      commitments.items,
     );
     // Income beyond the paydays (one-off clients, refunds) is averaged like
     // spending; leaving it out would project only the costs of a freelancer.
@@ -177,6 +186,7 @@ export class ForecastService {
       caveats: forecastCaveats(history.monthsObserved < HISTORY_MONTHS, everydayMonthly, hasWallet),
       recurringIncome: recurring,
       unscheduledCommitted: commitments.unscheduledCommitted,
+      ...this.forecastRates.finish(),
     };
   }
 
@@ -325,8 +335,7 @@ export class ForecastService {
     incomeByParty: AveragedParty[];
     expenseByParty: AveragedParty[];
   }> {
-    const since = new Date(today.getFullYear(), today.getMonth() - HISTORY_MONTHS, 1);
-    const until = new Date(today.getFullYear(), today.getMonth(), 0);
+    const { since, until } = historyWindow(today);
     // Another member's private rows count under the placeholder, not their party.
     const party = redactedSql('t', 't.counterparty_name');
     const historyQuery = this.transactionRepository
@@ -416,32 +425,12 @@ export class ForecastService {
     };
   }
 
-  private async subscriptionsMonthly(workspaceId: string, _currency: string): Promise<number> {
-    const summary = await this.subscriptionsService.getSummary(workspaceId);
-    return Number(summary.totalMonthlyCost) || 0;
-  }
-
-  private async convert(
+  private convert(
     amount: number,
     from: string | null | undefined,
     to: string,
     workspaceId: string,
-  ): Promise<number> {
-    if (!Number.isFinite(amount) || amount === 0) return 0;
-    const source = normalizeCurrency(from);
-    if (source === to) return amount;
-    const rate = await this.exchangeRatesService.getRate(source, to, undefined, workspaceId);
-    return amount * rate;
+  ) {
+    return this.forecastRates.convert(amount, from, to, workspaceId);
   }
-}
-
-function normalizeCurrency(currency: string | null | undefined): string {
-  const normalized = String(currency || '')
-    .trim()
-    .toUpperCase();
-  return /^[A-Z]{3}$/.test(normalized) ? normalized : 'KZT';
-}
-
-function round(value: number): number {
-  return Math.round(value * 100) / 100;
 }

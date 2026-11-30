@@ -33,3 +33,83 @@ describe('SmbService bank rows', () => {
     expect(qb.andWhere).toHaveBeenCalledWith(flowsSql('t'));
   });
 });
+
+describe('SmbService invoice reminder', () => {
+  const invoice = {
+    id: 'inv-1',
+    invoiceNumber: 'INV-1',
+    status: 'sent',
+    total: '1000.00',
+    currency: 'EUR',
+    dueDate: '2026-01-01',
+    clientId: 'client-1',
+    payableId: 'payable-1',
+  };
+  const remind = async (receivable: object) => {
+    const mailer = { isConfigured: vi.fn(async () => true), send: vi.fn(async () => true) };
+    const service = new SmbService(
+      { findOne: vi.fn(async () => receivable) } as never,
+      {} as never,
+      { findOne: vi.fn(async () => ({ ...invoice })), update: vi.fn(async () => ({ affected: 1 })) } as never,
+      { findOne: vi.fn(async () => ({ name: 'ACME Store', email: 'billing@example.com' })) } as never,
+      {} as never,
+      {} as never,
+      mailer as never,
+      {} as never,
+      { createEvent: vi.fn(async () => undefined) } as never,
+    );
+    const result = await service.sendInvoiceReminder('ws-1', { name: 'Member One', locale: 'en' } as never, 'inv-1');
+    return { result, mail: mailer.send.mock.calls[0]?.[0] as { subject: string; text: string } | undefined };
+  };
+
+  it("keeps the invoice's total and says what is still open of it", async () => {
+    const { mail } = await remind({ status: 'partially_paid', amount: '1000.00', paidAmount: '900.00' });
+
+    expect(mail?.subject).toContain('1000.00 EUR');
+    expect(mail?.text).toContain('Of this, 100.00 EUR is still open.');
+  });
+
+  it('refuses a reminder for a paid invoice, whatever its stored status says', async () => {
+    await expect(remind({ status: 'paid', amount: '1000.00', paidAmount: '1000.00' })).rejects.toThrow();
+  });
+});
+
+describe('SmbService open items', () => {
+  it('keeps a partly paid bill open, at what is left of it', async () => {
+    const find = vi.fn(async () => [
+      {
+        id: 'bill-1',
+        direction: 'payable',
+        vendor: 'ACME Store',
+        amount: '1000.00',
+        paidAmount: '400.00',
+        currency: 'EUR',
+        dueDate: '2026-11-01',
+        createdAt: new Date('2026-10-01T00:00:00Z'),
+        status: 'partially_paid',
+      },
+    ]);
+    const service = new SmbService(
+      { find } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    const items = await (
+      service as unknown as {
+        openItems(id: string, currency: string): Promise<Array<{ amount: number }>>;
+      }
+    ).openItems('ws-1', 'EUR');
+
+    const where = (find.mock.calls[0] as unknown as [{ where: { status: { value: string[] } } }])[0]
+      .where;
+    expect(where.status.value).toContain('partially_paid');
+    expect(items).toEqual([expect.objectContaining({ id: 'bill-1', amount: 600, amountInWorkspace: 600 })]);
+  });
+});

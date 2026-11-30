@@ -28,6 +28,7 @@ import { BACKUP_FILE_EXTENSION, BackupArchiveService } from './backup-archive.se
 import { BackupDataService } from './backup-data.service';
 import { BackupDestinationService } from './backup-destination.service';
 import { BackupKeyService } from './backup-key.service';
+import { workspaceRecord } from './workspace-record';
 
 export type UpdateBackupConfiguration = Omit<UpdateBackupConfigurationBody, 'destinationKind'> & {
   destinationKind: BackupDestinationKind;
@@ -188,18 +189,14 @@ export class BackupsService {
     const savedRun = await this.runRepository.save(run);
 
     try {
-      const snapshot = await this.dataService.collect(workspace.id);
+      const snapshot = await this.dataService.collect(workspace.id, workspace.backgroundImage);
       const collections = {
         workspace: [
           {
-            id: workspace.id,
-            name: workspace.name,
-            description: workspace.description,
-            icon: workspace.icon,
-            color: workspace.color,
-            backgroundImage: workspace.backgroundImage,
-            currency: workspace.currency,
-            settings: workspace.settings,
+            ...workspaceRecord(workspace),
+            backgroundImage: snapshot.backgroundImage,
+            ownerId: snapshot.ownerId,
+            ownerMemberId: snapshot.ownerMemberId,
           },
         ],
         ...snapshot.collections,
@@ -222,6 +219,7 @@ export class BackupsService {
       savedRun.payloadSha256 = crypto.createHash('sha256').update(archive).digest('hex');
       savedRun.sizeBytes = String(archive.length);
       savedRun.status = BackupRunStatus.SUCCEEDED;
+      savedRun.errorMessage = missingFilesNote(snapshot.missingFiles);
       savedRun.finishedAt = new Date();
       configuration.lastSuccessfulAt = savedRun.finishedAt;
       await this.configurationRepository.save(configuration);
@@ -283,4 +281,12 @@ export class BackupsService {
       passwordConfigured: Boolean(configuration.encryptedDataKey && configuration.passwordEnvelope),
     };
   }
+}
+
+/** What a finished backup left out, named so the owner can find it (#639). */
+function missingFilesNote(missing: string[]): string | null {
+  if (missing.length === 0) return null;
+  const shown = missing.slice(0, 5).join(', ');
+  const more = missing.length > 5 ? ` and ${missing.length - 5} more` : '';
+  return `Saved without ${missing.length} missing file(s): ${shown}${more}`;
 }
