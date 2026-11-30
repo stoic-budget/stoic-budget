@@ -145,7 +145,8 @@ export type TransactionCreatedSource =
   | 'receipt_scan'
   | 'receipt_approval'
   | 'payment'
-  | 'dropped_sample';
+  | 'dropped_sample'
+  | 'sms';
 
 export interface TransactionCreatedEvent {
   workspaceId: string;

@@ -51,6 +51,28 @@ export function pickWalletForAccount<
 }
 
 /**
+ * The one active wallet whose account number ends in the last digits a bank's
+ * text message names ("card XX0001"), in the message's currency when it states
+ * one. Null when none or several fit: the user picks the account in Review.
+ */
+export function pickWalletByCardTail<
+  W extends { id: string; accountNumber: string | null; currency: string; isActive: boolean },
+>(wallets: W[], cardTail: string | null | undefined, currency: string | null | undefined) {
+  const tail = normalizeAccountNumber(cardTail);
+  if (tail.length < 3) {
+    return null;
+  }
+  const messageCurrency = currency ? normalizeCurrencyCode(currency) : null;
+  const matches = wallets.filter(
+    wallet =>
+      wallet.isActive &&
+      (!messageCurrency || normalizeCurrencyCode(wallet.currency) === messageCurrency) &&
+      normalizeAccountNumber(wallet.accountNumber).endsWith(tail),
+  );
+  return matches.length === 1 ? matches[0] : null;
+}
+
+/**
  * Where a statement with no account number came from: its bank and the export
  * layout (a known preset's name, else the CSV header). Null when nothing tells
  * one source from another.
