@@ -118,6 +118,7 @@ export function XRechnungMissingAlert({
     delivery_date: t.missingDeliveryDate.value,
     line_tax_rate: t.missingLineTaxRate.value,
     lines: t.missingLines.value,
+    totals: t.missingTotals.value,
     seller_peppol_id: t.missingSellerPeppolId.value,
     buyer_peppol_id: t.missingBuyerPeppolId.value,
   };

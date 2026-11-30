@@ -27,11 +27,13 @@ export function addAmount(amounts: CurrencyAmounts, currency: string, amount: nu
  * report to say so.
  */
 export class CurrencyConverter {
-  private readonly missingCurrencies = new Set<string>();
-
   private constructor(
     readonly target: string,
     private readonly rates: Map<string, number | null>,
+    /** Days before a currency's first quote, at that quote: see `withFirstQuoteCarriedBack`. */
+    private readonly beforeFirstQuote = new Map<string, number>(),
+    private readonly carryBack = false,
+    private readonly missingCurrencies = new Set<string>(),
   ) {}
 
   static async load(
@@ -70,6 +72,7 @@ export class CurrencyConverter {
     workspaceId: string,
   ): Promise<CurrencyConverter> {
     const rates = new Map<string, number | null>();
+    const beforeFirstQuote = new Map<string, number>();
     if (dates.length === 0) {
       return new CurrencyConverter(target, rates);
     }
@@ -92,9 +95,29 @@ export class CurrencyConverter {
         }
         rates.set(rateKey(currency, date), index >= 0 ? curve[index].rate : null);
       }
+      carryFirstQuote(beforeFirstQuote, currency, dates, curve);
     }
 
-    return new CurrencyConverter(target, rates);
+    return new CurrencyConverter(target, rates, beforeFirstQuote);
+  }
+
+  /**
+   * The same rates, but a day before a currency's first quote takes that
+   * quote instead of none. Only for a balance held across the days, such as
+   * net worth: an amount that was already there did not appear from nothing
+   * on the day a rate was first stored. A flow on such a day keeps no rate,
+   * so convert flows with the converter this was made from. Both report
+   * into the same `missing`, and a currency read at a carried quote is named
+   * there too: the day had no rate of its own, and the user should know.
+   */
+  withFirstQuoteCarriedBack(): CurrencyConverter {
+    return new CurrencyConverter(
+      this.target,
+      this.rates,
+      this.beforeFirstQuote,
+      true,
+      this.missingCurrencies,
+    );
   }
 
   /** `amount` in the target currency; 0 when no rate was found. */
@@ -102,7 +125,13 @@ export class CurrencyConverter {
     if (currency === this.target || amount === 0) {
       return amount;
     }
-    const rate = this.rates.get(rateKey(currency, date));
+    const key = rateKey(currency, date);
+    const carried = this.carryBack ? this.beforeFirstQuote.get(key) : undefined;
+    if (carried !== undefined) {
+      this.missingCurrencies.add(currency);
+      return amount * carried;
+    }
+    const rate = this.rates.get(key);
     if (rate === null || rate === undefined) {
       this.missingCurrencies.add(currency);
       return 0;
@@ -118,9 +147,25 @@ export class CurrencyConverter {
     return total;
   }
 
-  /** Currencies whose amounts were left out, sorted. */
+  /** Currencies whose amounts were left out, or read at a carried quote, sorted. */
   get missing(): string[] {
     return [...this.missingCurrencies].sort();
+  }
+}
+
+/** Each of `dates` before the curve's first quote, at that quote. */
+function carryFirstQuote(
+  into: Map<string, number>,
+  currency: string,
+  dates: string[],
+  curve: Array<{ date: string; rate: number }>,
+): void {
+  const first = curve[0];
+  for (const date of dates) {
+    if (!first || date >= first.date) {
+      return;
+    }
+    into.set(rateKey(currency, date), first.rate);
   }
 }
 

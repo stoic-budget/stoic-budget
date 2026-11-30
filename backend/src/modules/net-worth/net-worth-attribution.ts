@@ -133,6 +133,9 @@ export function buildAttribution(input: {
  * into an account left out of net worth is not counted either: what it keeps
  * is not in `kept`, so its income would only drag the rate down. Once moved
  * on into a counted account it is counted, as it is then part of `kept`.
+ * A crypto row without an account is not income here either, even one that
+ * settles a bill: the coins sit on the crypto line, which `kept` never reads.
+ * Booked to an account (a rule, an edit), the cash line reads it, so it counts.
  */
 export async function buildSavings(input: {
   transactionRepository: Repository<Transaction>;
@@ -161,6 +164,10 @@ export async function buildSavings(input: {
     .andWhere('(transaction.walletId IS NULL OR transaction.walletId <> ALL(:leftOut))', {
       leftOut: [...leftOut],
     })
+    // Coins that arrive land on the crypto line, whose growth is revaluation,
+    // never in `kept`: counted as income they would only sink the rate. A
+    // crypto row booked to an account is the cash line's, so it counts.
+    .andWhere('(transaction.cryptoWalletId IS NULL OR transaction.walletId IS NOT NULL)')
     // A move between two counted accounts is not income. A move in from an
     // account left out of net worth is: the money came from outside what is
     // counted, and it raises `kept`. The other way round only lowers `kept`.
@@ -178,18 +185,24 @@ export async function buildSavings(input: {
     .getRawMany<{ date: string; currency: string; credit: string }>();
 
   let income = 0;
+  // Income left out for want of a rate would make the rate a share of part
+  // of what came in: both figures still show, the rate does not.
+  let incomplete = false;
   for (const row of rows) {
-    income += converter.convert(
-      toNumber(row.credit),
+    const credit = toNumber(row.credit);
+    const converted = converter.convert(
+      credit,
       normalizeCurrencyCode(row.currency || converter.target),
       isoDate(new Date(row.date)),
     );
+    incomplete ||= converted === 0 && credit !== 0;
+    income += converted;
   }
 
   const rounded = round2(income);
   return {
     income: rounded,
     kept,
-    rate: rounded > 0 ? round2((kept / rounded) * 100) : null,
+    rate: rounded > 0 && !incomplete ? round2((kept / rounded) * 100) : null,
   };
 }

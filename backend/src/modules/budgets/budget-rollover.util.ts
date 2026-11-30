@@ -15,21 +15,28 @@ export function resolveAvailable(
   limit: number,
   mode: BudgetRolloverMode | undefined,
   previous: PastPeriod[],
+  carriedIn = 0,
 ): { carriedAmount: number; availableAmount: number } {
   if (!mode || mode === BudgetRolloverMode.NONE) {
     return { carriedAmount: 0, availableAmount: limit };
   }
-  let carried = 0;
+  let carried = carriedIn;
   for (const period of previous) {
-    // Each past period at the limit it had then, not today's.
-    const available = availableWith(period.limit, mode, carried);
-    carried = available - period.spent;
+    carried = carryAfter(mode, carried, period);
   }
   const availableAmount = availableWith(limit, mode, carried);
   return {
     carriedAmount: round(availableAmount - limit),
     availableAmount: round(availableAmount),
   };
+}
+
+/**
+ * What one settled period hands the next: what it had (at the limit it had then,
+ * not today's) less what it spent. `carriedIn` on resolveAvailable picks up from here.
+ */
+export function carryAfter(mode: BudgetRolloverMode, carried: number, period: PastPeriod): number {
+  return availableWith(period.limit, mode, carried) - period.spent;
 }
 
 function availableWith(limit: number, mode: BudgetRolloverMode, carried: number): number {

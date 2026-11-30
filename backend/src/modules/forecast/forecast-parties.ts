@@ -19,3 +19,8 @@ function partyWords(name: string): string[] {
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean);
 }
+
+/** A name as the words it is made of, so one name matches whatever its case, accents or punctuation. */
+export function partyKey(name: string): string {
+  return partyWords(name).join(' ');
+}

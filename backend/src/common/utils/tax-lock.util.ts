@@ -24,6 +24,20 @@ export async function assertNoTaxLockedTransactions(
 }
 
 /**
+ * Refuses to change a category's type while a filed return holds its rows:
+ * the type puts them on the sale or purchase side of the return (vatSideOf),
+ * so the filed boxes would move. A private row counts by the category it had.
+ */
+export async function assertCategoryTypeChangeable(
+  repository: Repository<Transaction>,
+  workspaceId: string,
+  categoryId: string,
+): Promise<void> {
+  await assertNoTaxLockedTransactions(repository, { workspaceId, categoryId });
+  await assertNoTaxLockedTransactions(repository, { workspaceId, privateCategoryId: categoryId });
+}
+
+/**
  * The same for rows about to be deleted or taken out of the counts (a
  * statement read again, trashed or deleted, a row deleted): besides a locked
  * row of their own, a row whose loan interest (loans/loan-interest-row) is

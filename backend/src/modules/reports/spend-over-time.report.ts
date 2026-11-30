@@ -128,6 +128,13 @@ export class SpendOverTimeReport {
 
     const cursor = toStartOfUtcDay(from);
     const endCursor = toStartOfUtcDay(to);
+    // Start on the first day of the period `from` falls in, so the fixed steps
+    // below visit every week or quarter of the range, the last one included (#1118).
+    if (groupBy === 'week') {
+      cursor.setUTCDate(cursor.getUTCDate() - ((cursor.getUTCDay() + 6) % 7));
+    } else if (groupBy === 'quarter') {
+      cursor.setUTCMonth(cursor.getUTCMonth() - (cursor.getUTCMonth() % 3), 1);
+    }
     const totals = { income: 0, expense: 0, net: 0, count: 0 };
 
     while (cursor <= endCursor) {

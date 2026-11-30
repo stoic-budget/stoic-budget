@@ -754,11 +754,11 @@ export class TelegramService {
     updateId?: number,
   ): Promise<void> {
     const parsed = parseExpenseText(text);
-    if (!parsed) {
+    if (!parsed || typeof parsed === 'string') {
       const user = telegramId ? await this.findLinkedUser(telegramId, chatId) : null;
       await this.sendMessage(
         chatId,
-        renderTelegramMessage(user?.locale || fallbackLocale, 'expense_text_unparsed'),
+        renderTelegramMessage(user?.locale || fallbackLocale, parsed || 'expense_text_unparsed'),
         user,
       );
       return;

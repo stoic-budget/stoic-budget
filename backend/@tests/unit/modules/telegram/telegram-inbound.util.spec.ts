@@ -42,7 +42,86 @@ describe('parseExpenseText', () => {
   it('stays linear on a long run of separators inside the merchant', () => {
     const text = `coffee${' -'.repeat(50_000)}x 4.50`;
     const startedAt = Date.now();
-    expect(parseExpenseText(text)?.amount).toBe(4.5);
+    expect(parseExpenseText(text)).toMatchObject({ amount: 4.5 });
     expect(Date.now() - startedAt).toBeLessThan(1000);
+  });
+
+  // Lines parsed correctly before #1138: they must keep their reading.
+  it.each([
+    ['coffee 4.50', 4.5, null, 'coffee'],
+    ['4,50 € кофе', 4.5, 'EUR', 'кофе'],
+    ['lunch at Lido 12.30 EUR', 12.3, 'EUR', 'lunch at Lido'],
+    ['такси 1500тг', 1500, 'KZT', 'такси'],
+    ['25', 25, null, ''],
+    ['$5 coffee', 5, 'USD', 'coffee'],
+    ['coffee 4.5€', 4.5, 'EUR', 'coffee'],
+    ['ACME Store 120 грн', 120, 'UAH', 'ACME Store'],
+    ['rent 1500', 1500, null, 'rent'],
+    ['7up', 7, null, 'up'],
+  ])('keeps reading %j as before', (text, amount, currency, merchant) => {
+    expect(parseExpenseText(text)).toEqual({ amount, currency, merchant });
+  });
+
+  it.each(['rent 1,500', 'rent 1.500'])('still refuses the ambiguous thousand %j', (text) => {
+    expect(parseExpenseText(text)).toBeNull();
+  });
+
+  // #1138: space-grouped thousands; a number that may not be the price is never booked.
+  const AMBIGUOUS = 'expense_text_ambiguous';
+  it.each([
+    ['rent 1 500', 1500, null, 'rent'],
+    ['rent 1\u00a0500', 1500, null, 'rent'],
+    ['rent 1\u202f500', 1500, null, 'rent'],
+    ['laptop 1 299,99 EUR', 1299.99, 'EUR', 'laptop'],
+    ['7up 2.50', 2.5, null, '7up'],
+    ['ACME Phone 15 case 20 EUR', 20, 'EUR', 'ACME Phone 15 case'],
+    ['€20 ACME Phone 15 case', 20, 'EUR', 'ACME Phone 15 case'],
+    ['2 coffees 4.50 EUR at Lido 3', 4.5, 'EUR', '2 coffees at Lido 3'],
+    ['кофе 450 тг 2 шт', 450, 'KZT', 'кофе 2 шт'],
+    ['lunch 12 EUR 3 people', 12, 'EUR', 'lunch 3 people'],
+    ['coffee 4.50 € 2 cups', 4.5, 'EUR', 'coffee 2 cups'],
+    ['taxi 12 at 18:30', 12, null, 'taxi at 18:30'],
+    ['taxi 12 on 05.11', 12, null, 'taxi on 05.11'],
+    ['topup 500 to +7 701 123 45 67', 500, null, 'topup to +7 701 123 45 67'],
+    ['taxi +7 701 123 45 67 1500', 1500, null, 'taxi +7 701 123 45 67'],
+    ['topup +7 701 123 45 67 500 тг', 500, 'KZT', 'topup +7 701 123 45 67'],
+    ['phone +1 555 0100 20 EUR', 20, 'EUR', 'phone +1 555 0100'],
+    ['topup +77011234567 500', 500, null, 'topup +77011234567'],
+    ['topup +7 701 123 45 67 15000', 15000, null, 'topup +7 701 123 45 67'],
+    ['24/7 gym 30', 30, null, '24/7 gym'],
+    ['shoes 50% off 40', 40, null, 'shoes 50% off'],
+    ['rent 1 500 on 05.11', 1500, null, 'rent on 05.11'],
+    ['coffee 12.10', 12.1, null, 'coffee'],
+    // The examples the ambiguity reply gives.
+    ['pizza 2 for 18.90 EUR', 18.9, 'EUR', 'pizza 2 for'],
+    ['кофе 2 шт 900 тг', 900, 'KZT', 'кофе 2 шт'],
+    // A lone grouped sequence reads as one amount: "rent 1 500" and these look the same.
+    ['ACME Phone 15 999 EUR', 15999, 'EUR', 'ACME Phone'],
+    ['Room 101 250', 101250, null, 'Room'],
+    ['ACME Pixel 8 799', 8799, null, 'ACME Pixel'],
+  ])('reads %j as the price', (text, amount, currency, merchant) => {
+    expect(parseExpenseText(text)).toEqual({ amount, currency, merchant });
+  });
+
+  it.each([
+    'ACME Phone 15 case 20',
+    'pizza 2 for 18.90',
+    'apples 4.50 2 kg',
+    'coffee 5 card 4242',
+    'coffee 5 0',
+    'Room 101 250 2',
+    'coffee 4.50 EUR tip 1 EUR',
+    '€5 coffee €3',
+  ])('asks for the currency next to the price in %j', (text) => {
+    expect(parseExpenseText(text)).toBe(AMBIGUOUS);
+  });
+
+  it('refuses an amount past 13 integer digits', () => {
+    expect(parseExpenseText('ACME 12 345 678 901 234')).toBeNull();
+    expect(parseExpenseText('ACME 1 234 567 890 123 EUR')).toEqual({
+      amount: 1234567890123,
+      currency: 'EUR',
+      merchant: 'ACME',
+    });
   });
 });

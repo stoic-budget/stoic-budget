@@ -612,17 +612,19 @@ export class PayablesService {
   async removePayment(id: string, paymentId: string, workspaceId: string): Promise<Payable> {
     await this.findOne(id, workspaceId);
     return this.inPaymentTransaction(async manager => {
-      const payments = manager.getRepository(PayablePayment);
-      const payment = await payments.findOne({
+      // Locked before the payment log is read, as every payment writer does: a
+      // payment recorded meanwhile is then in the totals, not written over (#1132).
+      const payable = await manager.getRepository(Payable).findOneOrFail({
+        where: { id, workspaceId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      const payment = await manager.getRepository(PayablePayment).findOne({
         where: { id: paymentId, payableId: id, workspaceId },
       });
       if (!payment) {
         throw new NotFoundException(appError('PAYABLE_PAYMENT_NOT_FOUND'));
       }
       await deletePayment(manager, payment);
-      const payable = await manager
-        .getRepository(Payable)
-        .findOneOrFail({ where: { id, workspaceId } });
       // Relinks the bill, and takes the wallet or cash row the payment booked with it (#661).
       return afterPaymentRemoved(manager, payment, payable, () =>
         this.applyPaymentTotals(manager, payable, workspaceId),
