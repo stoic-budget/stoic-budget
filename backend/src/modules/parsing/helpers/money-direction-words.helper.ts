@@ -89,25 +89,29 @@ export const CREDIT_WORDS = stems(
   ['הפקדה'],
 );
 
-/** A figure after one of these is what the account holds, or what the bank charged on top. */
-export const NOT_PAYMENT_WORDS = stems(
-  [
+const BALANCE = {
+  latin: [
     'bal(?:ance)?',
     'avl',
     'avail',
     'available',
     'limit',
     'lmt',
-    'transaction\\s+cost',
-    'fee',
-    'charges',
     'остаток',
     'баланс',
     'доступно',
-    'комисси',
     'лимит',
   ],
-  ['יתרה', 'יתרת', 'מסגרת', 'עמלה'],
+  hebrew: ['יתרה', 'יתרת', 'מסגרת'],
+};
+
+/** A figure after one of these is what the account holds or may spend: private, never stored. */
+export const BALANCE_WORDS = stems(BALANCE.latin, BALANCE.hebrew);
+
+/** A figure after one of these is what the account holds, or what the bank charged on top. */
+export const NOT_PAYMENT_WORDS = stems(
+  [...BALANCE.latin, 'transaction\\s+cost', 'fee', 'charges', 'комисси'],
+  [...BALANCE.hebrew, 'עמלה'],
 );
 
 /** Words of a one-time code message, which is never stored. */
