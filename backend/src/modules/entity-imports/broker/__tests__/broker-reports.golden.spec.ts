@@ -1,14 +1,13 @@
+/// <reference types="vitest/globals" />
+
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { BadRequestException } from '@nestjs/common';
-import {
-  brokerStatementTable,
-  rejectBrokerReports,
-} from '@/modules/entity-imports/broker/broker-statement';
+import { brokerStatementTable, rejectBrokerReports } from '../broker-statement';
 
-const FIXTURE = path.join(__dirname, '../../fixtures/parsing/revolut-trading-made-up.pdf');
-const BANK = path.join(__dirname, '../../../golden/revolut/sample2.pdf');
+const FIXTURE = path.resolve(__dirname, '../../../../../@tests/fixtures/parsing/revolut-trading-made-up.pdf');
+const BANK = path.resolve(__dirname, '../../../../../golden/revolut/sample2.pdf');
 
 /** A copy the check may delete, as multer leaves uploads on disk. */
 function upload(source: string, name: string): Express.Multer.File {
