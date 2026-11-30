@@ -4,8 +4,13 @@ import { Between, type FindOptionsWhere, In, Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { assertRowsRemovable } from '../../../common/utils/tax-lock.util';
 import { redactPrivateRows } from '../../../common/utils/transaction-privacy.util';
-import { Statement } from '../../../entities/statement.entity';
 import { Transaction } from '../../../entities/transaction.entity';
+import { compareReferences, type ReferenceSide } from '../helpers/reference-match';
+import {
+  isDifferentAccount,
+  loadStatementSources,
+  type StatementSource,
+} from '../helpers/statement-sources';
 import { unmarkDuplicate } from '../helpers/unmark-duplicate';
 
 export interface DuplicateCandidate {
@@ -88,7 +93,7 @@ export class CrossStatementDeduplicationService {
       redactPrivateRows(potentialDuplicates, viewerMemberId);
     }
 
-    const accountByStatement = await this.loadAccountNumbers([
+    const sources = await loadStatementSources(this.transactionRepository.manager, [
       ...transactionsToCheck,
       ...potentialDuplicates,
     ]);
@@ -110,11 +115,11 @@ export class CrossStatementDeduplicationService {
             !processedIds.has(t.id) &&
             !(t.isDuplicate || t.isPending) &&
             !this.isSameSplitGroup(transaction, t) &&
-            !this.isDifferentAccount(transaction, t, accountByStatement),
+            !isDifferentAccount(transaction, t, sources),
         )
         .map(candidate => ({
           candidate,
-          ...this.calculateSimilarity(transaction, candidate),
+          ...this.calculateSimilarity(transaction, candidate, sources),
         }))
         .filter(result => result.similarity >= threshold);
 
@@ -249,53 +254,6 @@ export class CrossStatementDeduplicationService {
   }
 
   /**
-   * Two cards charged the same coffee on the same day are two coffees. A row
-   * can only duplicate a row from the same account (an overlapping re-import)
-   * or from an account we cannot name. The wallet is not used: classification
-   * puts the default wallet on every row, so it would merge all accounts.
-   */
-  private isDifferentAccount(
-    t1: Transaction,
-    t2: Transaction,
-    accountByStatement: Map<string, string>,
-  ): boolean {
-    const key = (t: Transaction): string | null => {
-      if (t.cryptoWalletId) return `crypto:${t.cryptoWalletId}`;
-      const account = t.statementId ? accountByStatement.get(t.statementId) : undefined;
-      return account ? `account:${account}` : null;
-    };
-    const key1 = key(t1);
-    const key2 = key(t2);
-    return key1 !== null && key2 !== null && key1 !== key2;
-  }
-
-  /** statementId → account number, for the statements the rows came from. */
-  private async loadAccountNumbers(transactions: Transaction[]): Promise<Map<string, string>> {
-    const ids = [...new Set(transactions.map(t => t.statementId).filter(Boolean))] as string[];
-    const result = new Map<string, string>();
-    const manager = this.transactionRepository.manager;
-    // Unit tests hand in a bare repository mock without a manager; without
-    // account numbers every row simply counts as "unknown account".
-    if (ids.length === 0 || typeof manager?.getRepository !== 'function') {
-      return result;
-    }
-    const statements = await manager.getRepository(Statement).find({
-      where: { id: In(ids) },
-      select: {
-        id: true,
-        accountNumber: true,
-      },
-    });
-    for (const statement of statements) {
-      const account = statement.accountNumber?.trim();
-      if (account) {
-        result.set(statement.id, account);
-      }
-    }
-    return result;
-  }
-
-  /**
    * Parts of the same split share date, counterparty and purpose by construction,
    * and an even split makes them identical — an exact 1.0 match. They are never
    * duplicates of each other, but they stay comparable against unrelated rows.
@@ -332,6 +290,7 @@ export class CrossStatementDeduplicationService {
   private calculateSimilarity(
     t1: Transaction,
     t2: Transaction,
+    sources: Map<string, StatementSource> = new Map(),
   ): {
     similarity: number;
     matchType: 'exact' | 'fuzzy' | 'semantic' | 'hybrid';
@@ -387,12 +346,15 @@ export class CrossStatementDeduplicationService {
       matchedFields.push('purpose');
     }
 
-    // Document number (if both have it)
-    if (t1.documentNumber && t2.documentNumber) {
-      scores.documentNumber = t1.documentNumber === t2.documentNumber ? 1.0 : 0;
-      if (scores.documentNumber === 1.0) {
-        matchedFields.push('documentNumber');
-      }
+    // The bank's own reference settles it either way (see compareReferences).
+    const side = (t: Transaction): ReferenceSide => ({
+      reference: t.documentNumber,
+      fileType: t.statementId ? sources.get(t.statementId)?.fileType : null,
+    });
+    const reference = compareReferences(side(t1), side(t2));
+    if (reference === 'same') {
+      matchedFields.push('documentNumber');
+      if (scores.amount === 1.0) return { similarity: 1, matchType: 'exact', matchedFields };
     }
 
     // Calculate weighted overall similarity
@@ -404,10 +366,11 @@ export class CrossStatementDeduplicationService {
     };
 
     const overallSimilarity =
-      scores.date * weights.date +
-      scores.amount * weights.amount +
-      scores.counterparty * weights.counterparty +
-      scores.purpose * weights.purpose;
+      (scores.date * weights.date +
+        scores.amount * weights.amount +
+        scores.counterparty * weights.counterparty +
+        scores.purpose * weights.purpose) *
+      (reference === 'different' ? 0.5 : 1);
 
     // Determine match type
     let matchType: 'exact' | 'fuzzy' | 'semantic' | 'hybrid' = 'fuzzy';

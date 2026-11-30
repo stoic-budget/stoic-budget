@@ -179,6 +179,56 @@ describe('CrossStatementDeduplicationService', () => {
       expect(await service.findDuplicates('workspace-123')).toEqual([]);
     });
 
+    describe('bank reference', () => {
+      const date = new Date('2024-01-15');
+      const payee = 'ACME Store - Wireless Buds';
+      const syncAccount = '0b8f4c1e-5a7d-4e2b-9c3f-1a2b3c4d5e6f';
+      const withReference = (row: Partial<Transaction>, documentNumber: string) => ({
+        ...row,
+        documentNumber,
+      });
+
+      it('one reference makes a duplicate even when the bank words the row differently', async () => {
+        const rows = [
+          withReference(createMockTransaction('tx1', date, 4500, payee, 'Card purchase', 'stmt1'), 'TX-0001'),
+          withReference(createMockTransaction('tx2', new Date('2024-01-17'), 4500, 'ACME', 'POS 4471', 'stmt2'), 'TX-0001'),
+        ];
+        mockRepository.find.mockResolvedValueOnce(rows.slice(0, 1));
+        mockRepository.find.mockResolvedValueOnce(rows);
+
+        const groups = await service.findDuplicates('workspace-123');
+
+        expect(groups).toHaveLength(1);
+        expect(groups[0].duplicates[0]).toMatchObject({ similarity: 1, matchType: 'exact' });
+        expect(groups[0].duplicates[0].matchedFields).toContain('documentNumber');
+      });
+
+      it('two provider ids of one account are two payments, however alike', async () => {
+        const rows = [
+          withReference(createMockTransaction('tx1', date, 4500, payee, 'Card purchase', 'stmt1'), `${syncAccount}:TX-0001`),
+          withReference(createMockTransaction('tx2', date, 4500, payee, 'Card purchase', 'stmt2'), `${syncAccount}:TX-0002`),
+        ];
+        mockRepository.find.mockResolvedValueOnce(rows.slice(0, 1));
+        mockRepository.find.mockResolvedValueOnce(rows);
+
+        expect(await service.findDuplicates('workspace-123')).toEqual([]);
+      });
+
+      it('a synced row and an uploaded file of the same payment still match on the rest', async () => {
+        const rows = [
+          withReference(createMockTransaction('tx1', date, 4500, payee, 'Card purchase', 'stmt1'), `${syncAccount}:TX-0001`),
+          withReference(createMockTransaction('tx2', date, 4500, payee, 'Card purchase', 'stmt2'), 'TX-0001-FILE'),
+        ];
+        mockRepository.find.mockResolvedValueOnce(rows.slice(0, 1));
+        mockRepository.find.mockResolvedValueOnce(rows);
+
+        const groups = await service.findDuplicates('workspace-123');
+
+        expect(groups).toHaveLength(1);
+        expect(groups[0].duplicates[0].matchedFields).not.toContain('documentNumber');
+      });
+    });
+
     it('should find fuzzy duplicates with similar counterparty names', async () => {
       const date = new Date('2024-01-15');
       const transactions = [
