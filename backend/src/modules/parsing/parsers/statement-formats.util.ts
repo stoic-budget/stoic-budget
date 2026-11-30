@@ -1,4 +1,5 @@
 import { decodeEntities } from '../helpers/markup-entities.helper';
+import { joinStatementBlocks, type StatementBlock } from '../helpers/statement-blocks.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 
 /**
@@ -53,10 +54,16 @@ function ofxTag(block: string, tag: string): string | undefined {
  */
 const PENDING_MARK = /<BANKSYNC\.PENDING>\s*Y/i;
 
+/** Every account statement (`STMTRS`, `CCSTMTRS`) of the file, each with its own currency. */
 export function parseOfx(text: string): ParsedStatement {
+  const institution = ofxTag(text, 'ORG');
+  const blocks = text.match(/<(CCSTMTRS|STMTRS)>[\s\S]*?<\/\1>/gi) ?? [text];
+  return joinStatementBlocks(blocks.map(block => parseOfxBlock(block, institution)));
+}
+
+function parseOfxBlock(text: string, institution: string | undefined): StatementBlock {
   const currency = ofxTag(text, 'CURDEF') ?? 'USD';
   const accountNumber = ofxTag(text, 'ACCTID') ?? 'Unknown';
-  const institution = ofxTag(text, 'ORG');
   const transactions: ParsedTransaction[] = [];
   const blocks =
     text.match(/<STMTTRN>[\s\S]*?(?=<STMTTRN>|<\/BANKTRANLIST>|<\/CCSTMTRS>|<\/STMTRS>|$)/gi) ?? [];
@@ -76,18 +83,16 @@ export function parseOfx(text: string): ParsedStatement {
       ...(PENDING_MARK.test(block) ? { pending: true } : {}),
     });
   }
-  const dates = transactions.map(t => t.transactionDate.getTime());
   const balanceEnd = Number.parseFloat(ofxTag(text, 'BALAMT') ?? '');
+  const dateFrom = ofxDate(ofxTag(text, 'DTSTART'));
+  const dateTo = ofxDate(ofxTag(text, 'DTEND'));
   return {
     metadata: {
       accountNumber,
       currency,
       institution,
-      dateFrom:
-        ofxDate(ofxTag(text, 'DTSTART')) ??
-        new Date(dates.length ? Math.min(...dates) : Date.now()),
-      dateTo:
-        ofxDate(ofxTag(text, 'DTEND')) ?? new Date(dates.length ? Math.max(...dates) : Date.now()),
+      ...(dateFrom && { dateFrom }),
+      ...(dateTo && { dateTo }),
       ...(Number.isFinite(balanceEnd) ? { balanceEnd } : {}),
     },
     transactions,
@@ -119,7 +124,58 @@ const mt940Date = (yymmdd: string): Date | null => {
 
 const mt940Amount = (value: string): number => Number.parseFloat(value.replace(',', '.'));
 
+/** A line that ends a message: `-`, or `-}` with the SWIFT trailer after it. */
+const MT940_MESSAGE_END = /^-(?:\}.*)?\s*$/;
+
+/**
+ * The messages of a file. A message ends with its closing balance: the `-`
+ * line after it, or the next `:20:` when the bank writes no `-`. Before the
+ * closing balance a `-` or `:20:` line is text of the `:86:` above it.
+ */
+function mt940Messages(text: string): string[] {
+  const parts: string[][] = [[]];
+  for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const current = parts[parts.length - 1];
+    const closed = current.some(item => /^:62[FM]:/.test(item));
+    if (closed && MT940_MESSAGE_END.test(line)) {
+      parts.push([]);
+    } else if (closed && line.startsWith(':20:')) {
+      parts.push([line]);
+    } else {
+      current.push(line);
+    }
+  }
+  return parts.map(lines => lines.join('\n')).filter(part => /^:\d{2}[A-Z]?:/m.test(part));
+}
+
+/**
+ * Every message of the file. An account is named by its bank code, the part of
+ * `:25:` before the slash, as it always was; the whole `:25:` tells apart two
+ * accounts of one bank in the same file.
+ */
 export function parseMt940(text: string): ParsedStatement {
+  const messages = mt940Messages(text);
+  const blocks = (messages.length ? messages : [text]).map(parseMt940Message);
+  const bankCode = (account: string) => account.split('/')[0].trim();
+  const accounts = blocks.map(block => block.metadata.accountNumber);
+  return joinStatementBlocks(
+    blocks.map((block, index) => {
+      const code = bankCode(accounts[index]);
+      const sharing = new Set(accounts.filter(account => bankCode(account) === code));
+      return sharing.size > 1
+        ? block
+        : { ...block, metadata: { ...block.metadata, accountNumber: code } };
+    }),
+  );
+}
+
+/** Statement and page number (`:28C:00123/001`) as one sortable number. */
+function mt940Sequence(value: string | undefined): number | undefined {
+  const match = /^(\d+)(?:\/(\d+))?/.exec(value ?? '');
+  return match ? Number(match[1]) * 100_000 + Number(match[2] ?? 0) : undefined;
+}
+
+function parseMt940Message(text: string): StatementBlock {
   // Fields span lines until the next ":NN:" tag.
   const unfolded = text.replace(/\r?\n(?!:\d{2}[A-Z]?:|-\s*$)/g, '\n');
   const fields: Array<{ tag: string; value: string }> = [];
@@ -129,7 +185,8 @@ export function parseMt940(text: string): ParsedStatement {
     fields.push({ tag: match[1], value: match[2].trim() });
   }
   const field = (tag: string) => fields.find(item => item.tag === tag)?.value;
-  const accountNumber = (field('25') ?? 'Unknown').split('/')[0].trim();
+  // The whole field; `parseMt940` shortens it to the bank code when that is enough.
+  const accountNumber = (field('25') ?? 'Unknown').trim();
   const opening = field('60F') ?? field('60M') ?? '';
   const closing = field('62F') ?? field('62M') ?? '';
   const balance = (value: string) => {
@@ -179,16 +236,15 @@ export function parseMt940(text: string): ParsedStatement {
       currency,
     });
   }
-  const dates = transactions.map(t => t.transactionDate.getTime());
+  const sequence = mt940Sequence(field('28C') ?? field('28'));
   return {
     metadata: {
       accountNumber,
       currency,
-      dateFrom: new Date(dates.length ? Math.min(...dates) : Date.now()),
-      dateTo: new Date(dates.length ? Math.max(...dates) : Date.now()),
       balanceStart: openingBalance.amount,
       balanceEnd: closingBalance.amount,
     },
     transactions,
+    ...(sequence !== undefined && { sequence }),
   };
 }
