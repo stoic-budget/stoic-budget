@@ -206,10 +206,11 @@ export default function SharedFilePage() {
     <Container maxWidth="xl" sx={{ mt: 4, mb: 4 }}>
       {/* Header */}
       <Box sx={{ mb: 3 }}>
-        <Typography variant="h4" component="h1" gutterBottom>
+        <Typography variant="h4" component="h1" gutterBottom sx={{ overflowWrap: 'anywhere' }}>
           {statement.fileName}
         </Typography>
-        <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+        {/* Wraps on a phone, Download keeps to the right of its own line. */}
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
           <Chip label={t.header.badge.value} size="small" color="info" />
           <Chip label={statement.bankName} size="small" variant="outlined" />
           <Chip
