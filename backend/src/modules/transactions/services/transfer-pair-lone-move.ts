@@ -93,7 +93,7 @@ export async function linkToLoneMove(
   }
   const other = move === a ? b : a;
   if (!sameCoin(move, other)) {
-    throw new ConflictException(appError('TRANSACTION_LEG_TRANSFERRED', { id: move.id }));
+    throw new ConflictException(appError('TRANSACTION_TRANSFER_DIFFERENT_ASSET'));
   }
   // Every other guard still holds for the move; only its own pair is allowed.
   assertFreeLeg({ ...move, transferPairId: null } as Transaction);

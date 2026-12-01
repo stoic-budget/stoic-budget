@@ -375,8 +375,10 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
 
       const offered = await pairing().candidates(workspaceId, bank.id);
       expect(offered.map(row => row.id)).not.toContain(move.id);
+      // Its own reason, not "already part of a transfer".
       await expect(pairing().link(workspaceId, bank.id, move.id)).rejects.toMatchObject({
         status: 409,
+        response: expect.objectContaining({ code: 'TRANSACTION_TRANSFER_DIFFERENT_ASSET' }),
       });
       expect((await txRepo.findOneByOrFail({ id: bank.id })).transferPairId).toBeNull();
     });

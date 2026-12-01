@@ -78,6 +78,8 @@ export const DOCUMENTS_ERRORS = {
   TRANSACTION_LEG_SPLIT: 'Transaction {{id}} is part of a split',
   TRANSACTION_LEG_TRANSFERRED: 'Transaction {{id}} is already part of a transfer',
   TRANSACTION_PAIRED_MEANWHILE: 'One of the transactions was paired in the meantime',
+  TRANSACTION_TRANSFER_DIFFERENT_ASSET:
+    'A coin moved between exchange and wallet can only be linked to a transfer of the same coin',
   TRANSACTION_NOT_TRANSFER: 'Transaction is not part of a transfer',
   TRANSACTION_ADJUSTMENT_CATEGORY:
     'A balance adjustment takes no category or tax mark: it is neither spending nor income',
