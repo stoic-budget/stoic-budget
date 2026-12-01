@@ -35,4 +35,15 @@ describe('proxy', () => {
   it('keeps the auth screens reachable without a session', () => {
     expect(passedThrough(proxy(requestTo('/login')))).toBe(true);
   });
+
+  it.each(['/shared/token-1', '/shared/tables/token-1', '/shared/invoices/token-1'])(
+    'opens a shared link without a session: %s',
+    path => {
+      expect(passedThrough(proxy(requestTo(path)))).toBe(true);
+    },
+  );
+
+  it('keeps a path that only starts like a shared link behind sign-in', () => {
+    expect(proxy(requestTo('/sharedfiles')).status).toBe(307);
+  });
 });
