@@ -139,9 +139,10 @@ export class LeftToSpendService {
    * The budget's money per day over the days of the month it governs: each of
    * its periods spreads its money over its own days, so a monthly budget gives
    * its limit to its month and a yearly one 1/365 of it a day. With rollover,
-   * the first period's money is what it has once the carry is settled, and the
-   * later ones their limits. Converted at the last day of the period it governs
-   * in the month.
+   * what the carry brings into the month's first period counts in full on its
+   * first day (a weekly budget's October leftover is November's whole, not
+   * the share of the week that spans the 1st). Converted at the last day of
+   * the period it governs in the month.
    */
   private async dailyPlan(
     { budget, days }: Governing,
@@ -156,13 +157,14 @@ export class LeftToSpendService {
       const inMonth = intersect(period, month);
       const part = inMonth ? intersect(inMonth, days) : null;
       if (part) {
-        // The carry comes into the month once, with its first period; a later
-        // period's carry is the same money again, so it brings only its limit.
-        const available =
-          (spans.length === 0 ? carried.get(`${budget.id}:${period.from}`) : undefined) ??
-          limitAt(budget, range.end);
-        const money = await convert(available, budget.currency, part.to);
-        spans.push({ ...part, perDay: money / daysIn(period) });
+        const limit = limitAt(budget, range.end);
+        const perDay = (await convert(limit, budget.currency, part.to)) / daysIn(period);
+        // Money carried in and still unspent when the month starts counts in full,
+        // once, with the month's first period, whatever day of the week it is.
+        const settled = spans.length === 0 ? carried.get(`${budget.id}:${period.from}`) : undefined;
+        const carryIn =
+          settled === undefined ? 0 : await convert(settled - limit, budget.currency, part.to);
+        spans.push({ ...part, perDay, carryIn });
       }
       const next = range.end;
       range = await this.budgets.periodRange(

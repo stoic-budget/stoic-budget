@@ -219,20 +219,39 @@ describe('LeftToSpendService', () => {
     expect(transactionRepository.createQueryBuilder).toHaveBeenCalledTimes(2);
   });
 
-  it("brings a weekly rollover budget's carry into the month once, not with every week", async () => {
+  // Risk probe P9: the leftover carried into November counts whole, not by the
+  // share of the week that spans 1 November; the weeks' own limits count by
+  // their days in the month. The weekday the month starts on changes nothing.
+  it("counts a weekly rollover budget's unspent carry in full, plus the weeks' share of the month", async () => {
     budgetRepository.find.mockResolvedValue([
-      // From Monday 19 October, nothing spent: 70 carried into the week of 26 October.
+      // From Thursday 1 October, nothing spent: 4 weeks' 280 carried into the week of 26 October.
       budget('transport', 'transport', BudgetPeriodType.WEEKLY, 70, {
         rolloverMode: BudgetRolloverMode.CARRY,
-        createdAt: new Date(2026, 9, 19),
+        startsOn: '2026-10-01',
       }),
     ]);
     rows.mockResolvedValue([]);
 
     const result = await service().forMonth('ws-1', '2026-11', now);
 
-    // 1 November: 140 over that week's 7 days; then 28 days and 30 November at 10.
-    expect(result.allowed).toBe(20 + 280 + 10);
+    // 280 carried + 1 November (10) + four whole weeks (280) + 30 November (10).
+    expect(result.allowed).toBe(280 + 10 + 280 + 10);
+  });
+
+  it('gives the same rule to a month that starts on a Monday', async () => {
+    budgetRepository.find.mockResolvedValue([
+      // From Friday 1 May, nothing spent: five weeks' 350 carried into Monday 1 June.
+      budget('transport', 'transport', BudgetPeriodType.WEEKLY, 70, {
+        rolloverMode: BudgetRolloverMode.CARRY,
+        startsOn: '2026-05-01',
+      }),
+    ]);
+    rows.mockResolvedValue([]);
+
+    const result = await service().forMonth('ws-1', '2026-06', new Date(2026, 5, 15));
+
+    // 350 carried + four whole weeks (280) + 29–30 June of the last week (20).
+    expect(result.allowed).toBe(350 + 280 + 20);
   });
 
   it('names a currency it has no rate for instead of counting it one to one', async () => {

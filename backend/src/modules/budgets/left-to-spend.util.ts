@@ -52,7 +52,8 @@ export function countedBudgets<B extends CountedBudget>(budgets: readonly B[]): 
 /** A budget's money per day over a span of days, in the tile's currency. */
 export interface DailyPlan {
   categoryId: string;
-  spans: Array<DaySpan & { perDay: number }>;
+  /** `carryIn`: rollover money brought into the month, counted whole on the span's first day. */
+  spans: Array<DaySpan & { perDay: number; carryIn?: number }>;
 }
 
 /** Every day of a span, `YYYY-MM-DD`. */
@@ -72,7 +73,8 @@ function eachDay(span: DaySpan): string[] {
  * another budget's that governs the same day is part of that one (a parent
  * budget that ends on the 10th leaves its child the rest of the month); and
  * of several budgets on one category (a monthly and a weekly one) the
- * stricter, smaller day's money counts.
+ * stricter, smaller day's money counts. A budget's carry-in counts on the
+ * first day of the span that brings it, with that budget's day.
  */
 export function plannedOverDays(
   plans: readonly DailyPlan[],
@@ -87,16 +89,17 @@ export function plannedOverDays(
         span: plan.spans.find(span => span.from <= day && day <= span.to),
       }))
       .filter(entry => entry.span);
-    const strictest = new Map<string, number>();
+    const strictest = new Map<string, { perDay: number; carryIn: number }>();
     for (const { categoryId, span } of governing) {
       const inside = governing.some(
         other => other.categoryId !== categoryId && isUnder(categoryId, other.categoryId, parentOf),
       );
-      if (inside) continue;
-      const perDay = (span as { perDay: number }).perDay;
-      strictest.set(categoryId, Math.min(strictest.get(categoryId) ?? perDay, perDay));
+      if (inside || !span) continue;
+      const entry = { perDay: span.perDay, carryIn: span.from === day ? (span.carryIn ?? 0) : 0 };
+      const kept = strictest.get(categoryId);
+      if (!kept || entry.perDay < kept.perDay) strictest.set(categoryId, entry);
     }
-    for (const perDay of strictest.values()) total += perDay;
+    for (const { perDay, carryIn } of strictest.values()) total += perDay + carryIn;
   }
   return total;
 }
