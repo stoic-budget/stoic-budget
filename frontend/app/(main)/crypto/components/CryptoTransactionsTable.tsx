@@ -22,6 +22,8 @@ export type CryptoTransactionsTableLabels = {
   counterparty: string;
   amount: string;
   worth: string;
+  /** In the value column when no price exists for the transfer's day. */
+  noPrice: string;
   received: string;
   sent: string;
   /** "Received from {counterparty}". */
@@ -147,7 +149,9 @@ export function CryptoTransactionsTable({
                     className={PRIVATE_CLASS}
                     sx={{ ...numberCell, fontWeight: 400, color: 'var(--foreground)' }}
                   >
-                    {formatMoney(transaction.amount, transaction.currency, locale)}
+                    {transaction.amount === null
+                      ? labels.noPrice
+                      : formatMoney(transaction.amount, transaction.currency, locale)}
                   </TableCell>
                 </TableRow>
               );

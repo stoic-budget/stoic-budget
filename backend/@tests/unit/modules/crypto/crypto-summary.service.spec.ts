@@ -423,6 +423,29 @@ describe('CryptoService.getRecentTransactions', () => {
       },
     ]);
   });
+
+  it('keeps a transfer with no price for its day without a value, not at zero (#692)', async () => {
+    const { service } = build({
+      transactions: [
+        {
+          id: 't-old',
+          transactionDate: new Date('2023-05-10T10:00:00Z'),
+          cryptoWalletId: 'w-1',
+          transactionType: TransactionType.INCOME,
+          cryptoAsset: 'ETH',
+          cryptoAmount: '10',
+          amount: null,
+          currency: 'EUR',
+          counterpartyAccount: '0xdef',
+          cryptoTxHash: '0xold',
+        },
+      ],
+    });
+
+    const [row] = await service.getRecentTransactions(WORKSPACE);
+
+    expect(row).toMatchObject({ cryptoAmount: '10', amount: null });
+  });
 });
 
 describe('CryptoService.connect', () => {

@@ -474,7 +474,7 @@ export class CryptoService {
         direction: transaction.transactionType === TransactionType.INCOME ? 'in' : 'out',
         asset: transaction.cryptoAsset,
         cryptoAmount: transaction.cryptoAmount,
-        amount: Number(transaction.amount),
+        amount: transaction.amount === null ? null : Number(transaction.amount),
         currency: transaction.currency,
         counterparty: transaction.counterpartyAccount ?? transaction.counterpartyName ?? null,
         txHash: transaction.cryptoTxHash,

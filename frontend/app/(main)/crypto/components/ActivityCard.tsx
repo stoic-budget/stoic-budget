@@ -24,14 +24,16 @@ type ActivityCardProps = {
   onGainsYearChange: (year: number | null) => void;
   locale: string;
   money: (value: number) => string;
-  labels: {
-    /** Accessible name of the tab switch. */
-    tabs: string;
-    /** `title` is the tab's label. */
-    transactions: CryptoTransactionsTableLabels;
-    /** `title` is the tab's label; `hint` sits under the tabs on this tab. */
-    gains: GainsCardLabels;
-  };
+  labels: ActivityCardLabels;
+};
+
+export type ActivityCardLabels = {
+  /** Accessible name of the tab switch. */
+  tabs: string;
+  /** `title` is the tab's label. */
+  transactions: CryptoTransactionsTableLabels;
+  /** `title` is the tab's label; `hint` sits under the tabs on this tab. */
+  gains: GainsCardLabels;
 };
 
 /** Wallet activity in one card: the raw transfers, or the sales they add up to. */

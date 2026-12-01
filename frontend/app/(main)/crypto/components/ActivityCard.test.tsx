@@ -11,6 +11,7 @@ const transactionLabels = {
   counterparty: 'Counterparty',
   amount: 'Amount',
   worth: 'Value',
+  noPrice: 'No price',
   received: 'Received',
   sent: 'Sent',
   receivedFrom: 'Received from {counterparty}',

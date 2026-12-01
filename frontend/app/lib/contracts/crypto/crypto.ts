@@ -95,8 +95,8 @@ export const CryptoTransaction = Schema.Struct({
   direction: Schema.Literals(['in', 'out']),
   asset: Schema.NullOr(Schema.String),
   cryptoAmount: Schema.NullOr(CoinAmount),
-  /** Booked value in `currency`. */
-  amount: Schema.Number,
+  /** Booked value in `currency`; null when no price exists for its day (#692). */
+  amount: Schema.NullOr(Schema.Number),
   currency: Schema.String,
   counterparty: Schema.NullOr(Schema.String),
   txHash: Schema.NullOr(Schema.String),
