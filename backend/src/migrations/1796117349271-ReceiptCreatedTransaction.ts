@@ -8,9 +8,12 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * Receipts approved before are filled in where the stored data proves it:
  * - a row on a statement (a bank row, a scan's own) was never booked by
  *   approval, which books a row of its own with no statement;
- * - a row with no statement that came into being with the approval, within a
- *   minute before its audit entry, was booked by it.
- * The rest stays null: deleting such a receipt asks about the expense.
+ * - a row with no statement created in the approval's own transaction, at
+ *   most 5 seconds before its audit entry (it is milliseconds), was booked by
+ *   it, unless the receipt's file was copied onto the row then: attaching
+ *   does that, booking never does.
+ * The rest stays null: deleting such a receipt asks about the expense. A
+ * manual row typed shortly before the receipt was attached to it lands here.
  */
 export class ReceiptCreatedTransaction1796117349271 implements MigrationInterface {
   name = 'ReceiptCreatedTransaction1796117349271';
@@ -41,7 +44,14 @@ export class ReceiptCreatedTransaction1796117349271 implements MigrationInterfac
             AND a."action" = 'update'
             AND a."meta"->>'approved' = 'true'
             AND a."diff"->'after'->>'transactionId' = t."id"::text
-            AND t."created_at" BETWEEN a."created_at" - interval '1 minute' AND a."created_at"
+            AND t."created_at" BETWEEN a."created_at" - interval '5 seconds' AND a."created_at"
+            AND NOT EXISTS (
+              SELECT 1
+              FROM "transaction_attachments" f
+              WHERE f."transaction_id" = t."id"
+                AND f."workspace_id" = t."workspace_id"
+                AND f."created_at" BETWEEN a."created_at" - interval '5 seconds' AND a."created_at"
+            )
         )
     `);
   }

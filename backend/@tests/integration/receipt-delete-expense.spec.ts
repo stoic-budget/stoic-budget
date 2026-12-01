@@ -288,6 +288,26 @@ describe('deleting a receipt and the expense it booked (real Postgres)', () => {
     const onManual = await emailedReceipt({ status: ReceiptStatus.APPROVED, transactionId: manual });
     await approvedAt(onManual, manual);
 
+    // A manual row typed 30 s before the receipt was attached to it: approval
+    // books its row milliseconds before the audit entry, so this one is unknown.
+    const typed = await row();
+    await dataSource.query(
+      `UPDATE transactions SET created_at = created_at - interval '30 seconds' WHERE id = $1`,
+      [typed],
+    );
+    const onTyped = await emailedReceipt({ status: ReceiptStatus.APPROVED, transactionId: typed });
+    await approvedAt(onTyped, typed);
+
+    // Attaching copies the receipt's file onto the row; booking never does.
+    const filed = await row();
+    await dataSource.query(
+      `INSERT INTO transaction_attachments (workspace_id, transaction_id, file_name, stored_file_name, mime_type, file_size)
+       VALUES ($1, $2, 'receipt.pdf', 'stored.pdf', 'application/pdf', 1)`,
+      [workspaceId, filed],
+    );
+    const onFiled = await emailedReceipt({ status: ReceiptStatus.APPROVED, transactionId: filed });
+    await approvedAt(onFiled, filed);
+
     const migration = new ReceiptCreatedTransaction1796117349271();
     const runner = dataSource.createQueryRunner();
     try {
@@ -302,5 +322,7 @@ describe('deleting a receipt and the expense it booked (real Postgres)', () => {
     expect(await marker(onBank)).toBe(false);
     expect(await marker(bookedReceipt)).toBe(true);
     expect(await marker(onManual)).toBeNull();
+    expect(await marker(onTyped)).toBeNull();
+    expect(await marker(onFiled)).toBeNull();
   });
 });
