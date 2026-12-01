@@ -1,18 +1,6 @@
 'use client';
 
-import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  Typography,
-} from '@mui/material';
+import { Alert, Box, Button, Chip, Stack, Typography } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type React from 'react';
 import { useState } from 'react';
@@ -27,6 +15,7 @@ import { blobOf } from '@/app/lib/blob-of';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { tokens } from '@/lib/theme-tokens';
+import { ReturnLines } from './ReturnLines';
 import { mayFile, ReturnWarnings } from './ReturnWarnings';
 import { TaxThresholdCard } from './TaxThresholdCard';
 import {
@@ -51,15 +40,6 @@ const MONTH_PRESETS = [
   { key: 'lastMonth', label: 'presetLastMonth' },
   { key: 'thisYear', label: 'presetThisYear' },
 ] as const satisfies ReadonlyArray<{ key: PeriodPreset; label: string }>;
-
-const DIRECTION_LABEL: Record<
-  string,
-  'directionOutput' | 'directionInput' | 'directionReverseCharge'
-> = {
-  output: 'directionOutput',
-  input: 'directionInput',
-  reverse_charge: 'directionReverseCharge',
-};
 
 function Figure({
   label,
@@ -383,44 +363,7 @@ export function TaxReturnView(): React.ReactElement {
           {isFiled ? null : <ReturnWarnings totals={totals} />}
 
           {totals && totals.lines.length > 0 ? (
-            <Box sx={{ overflowX: 'auto' }}>
-              <Table size="small">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>{t.colDate}</TableCell>
-                    <TableCell>{t.colCounterparty}</TableCell>
-                    <TableCell>{t.colKind}</TableCell>
-                    <TableCell align="right">{t.colTax}</TableCell>
-                    <TableCell align="right">{t.colRate}</TableCell>
-                    <TableCell align="right">
-                      {t.colInCurrency.value.replace('{currency}', currency)}
-                    </TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {totals.lines.map(line => (
-                    <TableRow key={line.transactionId}>
-                      <TableCell>{line.date}</TableCell>
-                      <TableCell>{line.counterparty}</TableCell>
-                      <TableCell>
-                        {DIRECTION_LABEL[line.direction]
-                          ? t[DIRECTION_LABEL[line.direction]]
-                          : line.direction}
-                      </TableCell>
-                      <TableCell align="right" className={PRIVATE_CLASS}>
-                        {formatMoney(line.taxAmount, line.currency)}
-                      </TableCell>
-                      <TableCell align="right">
-                        {line.exchangeRate === 1 ? '—' : line.exchangeRate}
-                      </TableCell>
-                      <TableCell align="right" className={PRIVATE_CLASS}>
-                        {formatMoney(line.taxAmountConverted, currency)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </Box>
+            <ReturnLines lines={totals.lines} currency={currency} />
           ) : (
             <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>{t.noLines}</Typography>
           )}

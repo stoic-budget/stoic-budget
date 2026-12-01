@@ -21,8 +21,23 @@ export interface InvoicePart {
 
 export type RowFacts = Pick<
   Transaction,
-  'id' | 'workspaceId' | 'amount' | 'credit' | 'currency' | 'transactionType'
+  'id' | 'workspaceId' | 'amount' | 'credit' | 'currency' | 'transactionType' | 'transactionDate'
 >;
+
+/** The rate of a day, `from` → `to`; null when none is known. Never 1 for want of one. */
+export type DayRate = (
+  from: string,
+  to: string,
+  date: Date,
+  workspaceId: string,
+) => Promise<number | null>;
+
+let dayRate: DayRate | null = null;
+
+/** Set once by the tax module, which has the exchange rates (see `TransactionTaxSubscriber`). */
+export function setInvoiceDayRate(lookup: DayRate): void {
+  dayRate = lookup;
+}
 
 interface Group {
   taxRateId: string | null;
@@ -93,10 +108,13 @@ async function groupsOf(manager: EntityManager, invoice: Invoice): Promise<Group
  * - A row in the invoices' currency must hold the payments (less their fees);
  *   money on it beyond them is not the invoices' and carries no VAT here. A row
  *   in another currency (a bank that converted the payment) takes the
- *   invoices' figures at the rate the row itself was converted at: its amount
- *   over what the payments brought in.
+ *   invoices' figures at the rate the bank converted at (its amount over what
+ *   the payments brought in), but never above the day's rate: a row carrying
+ *   other money too would otherwise lend that money's VAT to the invoices. With
+ *   no rate for the day the row is the engine's.
  * - Lines with no tax rate are what the invoice said: no VAT.
- * - Reverse charge: no tax, the notional tax the invoice states.
+ * - Reverse charge: no tax and no notional tax. The seller owes none; the
+ *   buyer accounts for it (#1158), whatever rate the line names.
  */
 export async function invoicePartsOf(
   manager: EntityManager,
@@ -128,7 +146,10 @@ export async function invoicePartsOf(
   );
   const sameCurrency = currencies.has(row.currency.toUpperCase());
   if (receivedMinor <= 0 || (sameCurrency && rowMinor < receivedMinor)) return null;
-  const factor = sameCurrency ? 1 : rowMinor / receivedMinor;
+  const factor = sameCurrency
+    ? 1
+    : await factorOf(row, [...currencies][0], rowMinor / receivedMinor);
+  if (factor === null) return null;
 
   const parts = new Map<string | null, Group & { netMinor: number }>();
   for (const payment of onRow) {
@@ -190,8 +211,19 @@ export async function invoicePartsOf(
       ratePercent: rate ? Number(rate.rate) : null,
       reverseCharge: rate?.isReverseCharge ?? false,
       taxMinor: converted(part.taxMinor),
-      notionalMinor: converted(part.notionalMinor),
+      notionalMinor: rate?.isReverseCharge ? 0 : converted(part.notionalMinor),
       netMinor: converted(part.netMinor),
     };
   });
+}
+
+/** The bank's rate for the invoices' money on a row in another currency, capped at the day's rate. */
+async function factorOf(row: RowFacts, from: string, bank: number): Promise<number | null> {
+  const day = await dayRate?.(
+    from,
+    row.currency.toUpperCase(),
+    new Date(row.transactionDate),
+    row.workspaceId,
+  );
+  return day ? Math.min(bank, day) : null;
 }

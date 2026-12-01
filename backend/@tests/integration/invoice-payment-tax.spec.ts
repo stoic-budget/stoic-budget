@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
 import { Client as PgClient } from 'pg';
-import { DataSource, In, type Repository } from 'typeorm';
+import { DataSource, In, IsNull, type Repository } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
 import {
@@ -55,6 +55,8 @@ import { UnbookedPaymentsService } from '../../src/modules/payables/unbooked-pay
 import { TaxAssignmentService } from '../../src/modules/tax/tax-assignment.service';
 import { TaxRatesService } from '../../src/modules/tax/tax-rates.service';
 import { TaxReturnsService } from '../../src/modules/tax/tax-returns.service';
+import { buildUstva, type UstvaRow } from '../../src/modules/tax/ustva/ustva-form';
+import { UstvaService } from '../../src/modules/tax/ustva/ustva.service';
 import { vatRowsOf } from '../../src/modules/tax/vat-parts';
 import { TransactionTaxSubscriber } from '../../src/modules/tax/transaction-tax.subscriber';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
@@ -270,7 +272,26 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   }
 
   /** The VAT return of March, in euros, at `usdRate` euros a dollar. */
-  const returnOf = (usdRate = 1) =>
+  /** The day's rate the mocked exchange rates answer to the invoice parts. */
+  let dayRate: number | null = 1.12;
+
+  /** The UStVA rows and form of March, every row in euros. */
+  async function ustvaOf() {
+    const service = new UstvaService(
+      {} as never,
+      txRepo,
+      { getRateOrNull: async () => 1 } as never,
+      {} as never,
+    );
+    const { rows } = await (
+      service as unknown as {
+        rowsOf: (id: string, from: string, to: string) => Promise<{ rows: UstvaRow[] }>;
+      }
+    ).rowsOf(workspaceId, '2026-03-01', '2026-03-31');
+    return buildUstva(2026, rows);
+  }
+
+  const returnOf = (usdRate: number | null = 1) =>
     new TaxReturnsService(
       {} as never,
       txRepo,
@@ -312,7 +333,11 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
         TaxAssignmentService,
         TaxRatesService,
         { provide: AuditService, useValue: { createEvent: vi.fn() } },
-        { provide: ExchangeRatesService, useValue: { getRate: vi.fn(async () => 1) } },
+        {
+          provide: ExchangeRatesService,
+          // The day's rate of an invoice's currency into a row's (see invoicePartsOf).
+          useValue: { getRate: vi.fn(async () => 1), getRateOrNull: vi.fn(async () => dayRate) },
+        },
         { provide: NotificationsService, useValue: { createForWorkspaceMembers: vi.fn() } },
         { provide: PayablesExportService, useValue: {} },
         ...ENTITIES.map(entity => ({
@@ -387,6 +412,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   }, HOOK_TIMEOUT);
 
   beforeEach(async () => {
+    dayRate = 1.12;
     // A payment left without its money would be linked to the next case's bank row.
     for (const entity of [PayablePayment, PayableMatchRejection, InvoiceLineItem, Invoice, Payable, Transaction]) {
       await dataSource.query(`DELETE FROM "${dataSource.getMetadata(entity).tableName}"`);
@@ -783,5 +809,134 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       taxNotionalAmount: 0,
     });
     expect(await returnOf()).toMatchObject({ outputTax: 0, lines: [] });
+  });
+
+  it('keeps a reverse-charged sale at no notional VAT on a non-zero reverse-charge rate', async () => {
+    // The twin jurisdiction adoption creates: 19 %, reverse charged.
+    const twin = (
+      await dataSource
+        .getRepository(TaxRate)
+        .save({ workspaceId, name: 'Standard 19% reverse charge', rate: 19, isReverseCharge: true })
+    ).id;
+    const payable = await sentInvoice([{ unitPrice: 1000, rate: null }], 1000, 0);
+    await dataSource.getRepository(InvoiceLineItem).update({ taxRateId: IsNull() }, { taxRateId: twin });
+
+    const row = await receive(payable, 1000);
+
+    expect(figures(row)).toEqual({
+      taxRateId: twin,
+      taxSource: TaxSource.PARSED,
+      taxAmount: 0,
+      taxNetAmount: 1000,
+      taxReverseCharge: true,
+      taxNotionalAmount: 0,
+    });
+    expect(await returnOf()).toMatchObject({ outputTax: 0, inputTax: 0 });
+  });
+
+  it("makes each payment's parts add up to the payment, cent rounding included", async () => {
+    // Two groups of 107.00; a payment of 107.01 rounds each half up to 53.51.
+    const payable = await sentInvoice(
+      [
+        { unitPrice: 100, rate: 'reduced' },
+        { unitPrice: 107, rate: null },
+      ],
+      214,
+      7,
+    );
+
+    const row = await receive(payable, 107.01);
+
+    expect(figures(row)).toMatchObject({ taxAmount: 3.5, taxNetAmount: 103.51 });
+  });
+
+  it('converts at no more than the day rate a row in another currency that carries other money too', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'standard' }], 119, 19);
+    // 300 dollars came in; 119 euros of it were the invoice, at 1.10 dollars a euro.
+    dayRate = 1.1;
+    const row = await bankRow(300, 'USD');
+
+    await payables.markAsPaid(invoice.id, workspaceId, userId, {
+      paidOn: '2026-03-10',
+      linkedTransactionId: row.id,
+    } as never);
+
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 20.9, taxNetAmount: 110 });
+  });
+
+  it('boxes a mixed row by rate on the UStVA', async () => {
+    const first = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const second = await sentInvoice([{ unitPrice: 100, rate: 'standard' }], 119, 19);
+    const row = await bankRow(226);
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    await payables.allocateTransaction(workspaceId, userId, {
+      transactionId: row.id,
+      paidOn: '2026-03-10',
+      allocations: [
+        { payableId: first.id, amount: 107 },
+        { payableId: second.id, amount: 119 },
+      ],
+    } as never);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxRateId: null, taxAmount: 26 });
+
+    const form = await ustvaOf();
+
+    expect(form?.fields.map(field => [field.kz, field.amount])).toEqual([
+      ['81', 100],
+      ['86', 100],
+    ]);
+    expect(form?.kz83).toBe(26);
+  });
+
+  it('keeps a filed mixed row at its stored figures when its payments change after filing', async () => {
+    const first = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const second = await sentInvoice([{ unitPrice: 100, rate: 'standard' }], 119, 19);
+    const row = await bankRow(226);
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    await payables.allocateTransaction(workspaceId, userId, {
+      transactionId: row.id,
+      paidOn: '2026-03-10',
+      allocations: [
+        { payableId: first.id, amount: 107 },
+        { payableId: second.id, amount: 119 },
+      ],
+    } as never);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxRateId: null, taxAmount: 26 });
+    await txRepo.update({ id: row.id }, { taxLocked: true });
+
+    for (const payable of [second, first]) {
+      const [payment] = await payables.listPayments(payable.id, workspaceId);
+      await payables.removePayment(payable.id, payment.id, workspaceId);
+      await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxRateId: null, taxAmount: 26 });
+
+      expect(await returnOf()).toMatchObject({ outputTax: 26 });
+      const form = await ustvaOf();
+      expect(form?.fields).toEqual([]);
+      expect(form?.open).toEqual([
+        expect.objectContaining({ reason: 'rate_unknown', net: 200, tax: 26, transactionIds: [row.id] }),
+      ]);
+    }
+  });
+
+  it('names a split row with no exchange rate once', async () => {
+    const usd = (
+      await dataSource
+        .getRepository(Wallet)
+        .save({ userId, workspaceId, name: 'Dollar account', currency: 'USD' })
+    ).id;
+    const invoice = await sentInvoice(
+      [
+        { unitPrice: 100, rate: 'twenty' },
+        { unitPrice: 100, rate: 'reduced' },
+      ],
+      227,
+      27,
+      'USD',
+    );
+    const row = await receive(invoice, 227, undefined, usd);
+
+    const totals = await returnOf(null);
+
+    expect(totals.missingRates).toEqual([expect.objectContaining({ transactionId: row.id })]);
   });
 });

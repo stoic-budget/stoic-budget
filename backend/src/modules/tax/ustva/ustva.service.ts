@@ -127,17 +127,19 @@ export class UstvaService {
     const payeeOf = new Map(payees.map(payee => [payee.id, payee]));
 
     const rows: UstvaRow[] = [];
-    const missingRates: UstvaResult['missingRates'] = [];
+    // By row: a row split by rate is one row missing its rate, not one per part.
+    const missingRates = new Map<string, UstvaResult['missingRates'][number]>();
     for (const { transaction, figures } of await vatRowsOf(
       this.transactionRepository.manager,
       transactions,
     )) {
-      // A part with no rate (an invoice's lines without VAT) is not on the form.
-      if (figures.ratePercent === null) continue;
+      // Lines an invoice charged no VAT on are not on the form. A row with tax
+      // and no rate (its split no longer adds up) goes on as an open item.
+      if (figures.ratePercent === null && figures.tax === 0) continue;
       const currency = (transaction.currency || 'EUR').toUpperCase();
       const rate = await this.rateToEuro(currency, transaction, workspaceId);
       if (rate === null) {
-        missingRates.push({
+        missingRates.set(transaction.id, {
           transactionId: transaction.id,
           date: toDateOnly(transaction.transactionDate),
           currency,
@@ -146,7 +148,7 @@ export class UstvaService {
       }
       rows.push(rowOf(transaction, rate, payeeOf.get(transaction.payeeId ?? ''), figures));
     }
-    return { rows, missingRates };
+    return { rows, missingRates: [...missingRates.values()] };
   }
 
   /** Never `getRate`: it answers 1 when it has no rate. */
@@ -187,7 +189,10 @@ export function rowOf(
     transactionId: transaction.id,
     direction: sale ? 'income' : 'expense',
     reverseCharge,
-    ratePercent: Number(figures.ratePercent ?? transaction.taxRate?.rate ?? 0),
+    ratePercent:
+      figures.ratePercent === undefined
+        ? Number(transaction.taxRate?.rate ?? 0)
+        : figures.ratePercent,
     net: Math.round(net * rate * 100) / 100,
     tax: Math.round(tax * rate * 100) / 100,
     payeeId: named ? (payee?.id ?? null) : null,

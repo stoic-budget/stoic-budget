@@ -10,6 +10,8 @@ import type {
   UpdateEvent,
 } from 'typeorm';
 import { TaxSource, Transaction } from '../../entities/transaction.entity';
+import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { setInvoiceDayRate } from '../payables/invoice-payment-parts';
 import { invoiceFiguresOf, syncInvoiceRows } from '../payables/invoice-payment-tax';
 import { depthOf, type PendingRow, pendingAssessments, setAssessor } from './assess-after-commit';
 import { toDateOnly } from './jurisdictions.service';
@@ -72,9 +74,16 @@ export class TransactionTaxSubscriber implements EntitySubscriberInterface<Trans
   constructor(
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly taxAssignmentService: TaxAssignmentService,
+    exchangeRates?: ExchangeRatesService,
   ) {
     dataSource.subscribers.push(this);
     setAssessor(rows => this.assess(rows));
+    // An invoice paid into an account in another currency (`invoicePartsOf`).
+    if (exchangeRates) {
+      setInvoiceDayRate((from, to, date, workspaceId) =>
+        exchangeRates.getRateOrNull(from, to, date, workspaceId),
+      );
+    }
   }
 
   listenTo() {

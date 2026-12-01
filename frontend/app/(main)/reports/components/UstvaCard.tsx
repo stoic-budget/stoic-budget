@@ -70,7 +70,11 @@ export function UstvaCard({
   }
 
   const year = period.periodStart.slice(0, 4);
-  const lineOf = new Map(lines.map(line => [line.transactionId, line]));
+  // A row paying invoices at several rates is one line per rate.
+  const lineOf = new Map<string, TaxReturnLine[]>();
+  for (const line of lines) {
+    lineOf.set(line.transactionId, [...(lineOf.get(line.transactionId) ?? []), line]);
+  }
   const copy = (value: string) => {
     void navigator.clipboard
       ?.writeText(value)
@@ -176,6 +180,18 @@ export function UstvaCard({
   );
 }
 
+/** The form's rate of a Kennzahl that has one. */
+const KZ_RATE: Readonly<Record<string, number>> = { '81': 19, '86': 7, '89': 19, '93': 7 };
+
+/** The part of a row a Kennzahl holds: the line at its rate, when the row has several. */
+export function partFor(kz: string, parts: TaxReturnLine[]): TaxReturnLine | undefined {
+  const rate = KZ_RATE[kz];
+  const other = (part: TaxReturnLine) => part.ratePercent !== 19 && part.ratePercent !== 7;
+  return (
+    parts.find(part => (rate === undefined ? other(part) : part.ratePercent === rate)) ?? parts[0]
+  );
+}
+
 /** One Kennzahl: line, label, the amount as ELSTER takes it, and the rows behind it. */
 function FieldRow({
   field,
@@ -185,7 +201,7 @@ function FieldRow({
   onCopy,
 }: {
   field: UstvaField;
-  lineOf: Map<string, TaxReturnLine>;
+  lineOf: Map<string, TaxReturnLine[]>;
   expanded: boolean;
   onToggle: (key: string) => void;
   onCopy: (value: string) => void;
@@ -221,7 +237,7 @@ function FieldRow({
       {expanded ? (
         <Stack spacing={0.25} sx={{ mt: 0.5, pl: { sm: 15 } }}>
           {field.transactionIds.map(id => {
-            const line = lineOf.get(id);
+            const line = partFor(field.kz, lineOf.get(id) ?? []);
             return (
               <Typography key={id} sx={{ fontSize: 12, color: 'text.secondary' }}>
                 {line ? (
@@ -255,9 +271,11 @@ function OpenItemRow({
   const template =
     item.reason === 'zero_rated'
       ? t.openZeroRated.value
-      : item.direction === 'income'
-        ? t.openSupplyIncome.value
-        : t.openSupplyExpense.value;
+      : item.reason === 'rate_unknown'
+        ? t.openRateUnknown.value
+        : item.direction === 'income'
+          ? t.openSupplyIncome.value
+          : t.openSupplyExpense.value;
   const payeeId = item.reason === 'supply_type_unknown' ? item.payeeId : null;
   return (
     <Box>

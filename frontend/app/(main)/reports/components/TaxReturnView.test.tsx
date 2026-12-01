@@ -84,6 +84,29 @@ describe('TaxReturnView', () => {
     expect(screen.getByText('Reverse charge')).toBeInTheDocument();
   });
 
+  it('lists a row paying invoices at several rates once per rate, told apart by the rate', async () => {
+    const part = (ratePercent: number, tax: number) => ({
+      transactionId: 'mixed',
+      date: '2026-02-12',
+      counterparty: 'Client One GmbH',
+      direction: 'output' as const,
+      currency: 'KZT',
+      taxAmount: tax,
+      netAmount: 100,
+      ratePercent,
+      exchangeRate: 1,
+      taxAmountConverted: tax,
+    });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockApi({ totals: { ...TOTALS, lines: [part(19, 19), part(7, 7)] } });
+    renderWithQuery(<TaxReturnView />);
+
+    expect(await screen.findByText('Client One GmbH · 19 %')).toBeInTheDocument();
+    expect(screen.getByText('Client One GmbH · 7 %')).toBeInTheDocument();
+    expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+    errors.mockRestore();
+  });
+
   it('files the period and reloads', async () => {
     mockApi();
     renderWithQuery(<TaxReturnView />);

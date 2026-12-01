@@ -109,6 +109,8 @@ export const TaxReturnLine = Schema.Struct({
   currency: Schema.String,
   taxAmount: Schema.Number,
   netAmount: Schema.Number,
+  /** The line's VAT rate when known: a row paying invoices at several rates is a line per rate. */
+  ratePercent: Schema.optional(Schema.NullOr(Schema.Number)),
   exchangeRate: Schema.Number,
   taxAmountConverted: Schema.Number,
 });
