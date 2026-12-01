@@ -4,7 +4,7 @@
  * Real tables, real unique index and the real cost-basis query; the chain, the
  * price feed and the rates are stubbed. Invented wallets and amounts.
  *
- * Case 2 of the issue: 1 ETH bought on Kraken when it was worth 1,000, withdrawn
+ * Case 2 of the issue: 1 ETH bought on Coinbase when it was worth 1,000, sent
  * to the user's own wallet when it was worth 3,000. Before, the arrival counted
  * as a second purchase: two lots, an average of 2,000, half the gain.
  */
@@ -66,6 +66,12 @@ const KRAKEN_CSV = [
   '"txid","refid","time","type","subtype","aclass","asset","wallet","amount","fee","balance"',
   '"K1","R1","2026-03-02 09:00:00","trade","","currency","XETH","spot",1,0,1',
   '"K2","R2","2026-06-01 09:00:00","withdrawal","","currency","XETH","spot",-1,0,0',
+].join('\n');
+/** Coinbase writes where a send went into its notes: the evidence a link needs. */
+const COINBASE_CSV = [
+  'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal,Total (inclusive of fees and/or spread),Fees and/or Spread,Notes',
+  'cb1,2026-03-02T09:00:00Z,Buy,ETH,1,USD,1000,1000,1000,0,Bought 1 ETH',
+  `cb2,2026-06-01T09:00:00Z,Send,ETH,-1,USD,3000,,,,Sent 1 ETH to ${MY_WALLET}`,
 ].join('\n');
 const ARRIVAL: ChainTransfer = {
   hash: '0xarrival',
@@ -197,7 +203,7 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
 
   it('an exchange withdrawal to the own wallet carries its cost (export first, then the wallet)', async () => {
     const { workspaceId, userId } = await newWorkspace();
-    await importer.importCsv(workspaceId, userId, KRAKEN_CSV);
+    await importer.importCsv(workspaceId, userId, COINBASE_CSV);
     const wallet = await onchainWallet(workspaceId, MY_WALLET);
 
     await sync.syncWallet(wallet);
@@ -210,14 +216,14 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
     const wallet = await onchainWallet(workspaceId, MY_WALLET);
     await sync.syncWallet(wallet);
 
-    await importer.importCsv(workspaceId, userId, KRAKEN_CSV);
+    await importer.importCsv(workspaceId, userId, COINBASE_CSV);
 
     await expectOneMoveCarryingItsCost(workspaceId);
   });
 
   it('a second sync reads the arrival again and writes nothing new', async () => {
     const { workspaceId, userId } = await newWorkspace();
-    await importer.importCsv(workspaceId, userId, KRAKEN_CSV);
+    await importer.importCsv(workspaceId, userId, COINBASE_CSV);
     const wallet = await onchainWallet(workspaceId, MY_WALLET);
     await sync.syncWallet(wallet);
 
@@ -225,9 +231,21 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
     await expectOneMoveCarryingItsCost(workspaceId);
   });
 
-  it('unlinking a wrong link gives the withdrawal back its own pair, and it is not linked again', async () => {
+  it('does not link a withdrawal the export does not say went to this wallet', async () => {
+    // Kraken's ledger names no address: an arrival that fits is not evidence enough.
     const { workspaceId, userId } = await newWorkspace();
     await importer.importCsv(workspaceId, userId, KRAKEN_CSV);
+    const wallet = await onchainWallet(workspaceId, MY_WALLET);
+
+    await sync.syncWallet(wallet);
+
+    const [arrival] = await txRepo.find({ where: { workspaceId, cryptoTxHash: ARRIVAL.hash } });
+    expect(arrival.transferPairId).toBeNull();
+  });
+
+  it('unlinking a wrong link gives the withdrawal back its own pair, and it is not linked again', async () => {
+    const { workspaceId, userId } = await newWorkspace();
+    await importer.importCsv(workspaceId, userId, COINBASE_CSV);
     const wallet = await onchainWallet(workspaceId, MY_WALLET);
     await sync.syncWallet(wallet);
     const [withdrawal] = await txRepo.find({ where: { workspaceId, cryptoLeg: 'move' } });

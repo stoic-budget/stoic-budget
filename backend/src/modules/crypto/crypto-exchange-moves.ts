@@ -12,15 +12,13 @@ import { pairKey } from '../transactions/services/transfer-pairing.matcher';
  * 1,000 and withdrawn when it was worth 3,000 averaged 2,000). The same holds the
  * other way, for a deposit from the wallet to the exchange.
  *
- * The two are linked automatically only on strong evidence, since a wrong link
- * hides a real purchase or sale:
- * - the export names the chain transfer's hash or the wallet's address; or
- * - exactly one chain transfer fits the move and that transfer fits no other
- *   move: same coin, the other way, arriving the same day or the next (never
- *   before it left), at most 2% short.
- * Anything weaker is left for the user to link by hand. A move inside the
- * exchange (spot to funding, Coinbase to Pro) never leaves it and is no
- * candidate, and a link the user undid is not made again.
+ * The two are linked automatically only when the export names the chain
+ * transfer's hash or the wallet's address, since a wrong link hides a real
+ * purchase or sale. A coin, an amount and a date are not evidence: a client
+ * paying 0.99 ETH the day after 1 ETH left for someone else, or a USDC salary
+ * on the day USDC was withdrawn, fit just as well. Everything else is left for
+ * the user. A move inside the exchange (spot to funding, Coinbase to Pro) never
+ * leaves it and is no candidate, and a link the user undid is not made again.
  *
  * The chain row joins the exchange row's pair. Its leg is left `value`, so the
  * row's unique key does not change and the next sync, which reads the same
@@ -29,13 +27,10 @@ import { pairKey } from '../transactions/services/transfer-pairing.matcher';
  * move as a move (`lotEventsFromRows`).
  */
 
-/** Days the arrival may follow the departure, on strict matching alone. */
-const STRICT_DAYS = 1;
-/** What the network or the exchange may keep on the way, on strict matching alone. */
-const STRICT_FEE_SHARE = 0.02;
-/** With the export naming the transfer, a looser fit still links. */
-const NAMED_DAYS = 2;
-const NAMED_FEE_SHARE = 0.05;
+/** How far apart the two sides' dates may be: the exchange books the day it sent. */
+const WINDOW_DAYS = 2;
+/** What the network or the exchange may keep on the way. */
+const FEE_SHARE = 0.05;
 const DAY_MS = 86_400_000;
 
 /** Operations that move coins between an exchange's own accounts. */
@@ -62,7 +57,8 @@ export function isInternalMove(text: string): boolean {
 }
 
 /**
- * Pairs exchange moves with chain transfers on strong evidence only (see above).
+ * Pairs each exchange move with the one chain transfer the export names, when
+ * it also fits: same coin, the other way, within 2 days, at most 5% short.
  * `rejected` holds the `pairKey`s the user unlinked. Pure, so the rule can be
  * read and tested on its own.
  */
@@ -71,54 +67,34 @@ export function matchExchangeMoves(
   chainRows: MoveSide[],
   rejected: ReadonlySet<string> = new Set(),
 ): Array<{ exchange: MoveSide; chain: MoveSide }> {
-  const moves = exchangeMoves.filter(move => !isInternalMove(move.text ?? ''));
-  const allowed = (move: MoveSide, row: MoveSide) => !rejected.has(pairKey(move.id, row.id));
-  const strict = (move: MoveSide, row: MoveSide) =>
-    allowed(move, row) && fits(move, row, STRICT_DAYS, STRICT_FEE_SHARE, true);
   const used = new Set<string>();
   const pairs: Array<{ exchange: MoveSide; chain: MoveSide }> = [];
-  for (const move of [...moves].sort((a, b) => a.date.localeCompare(b.date))) {
-    const free = chainRows.filter(row => !used.has(row.id));
-    const named = free.filter(
+  for (const move of exchangeMoves.filter(move => !isInternalMove(move.text ?? ''))) {
+    const named = chainRows.filter(
       row =>
-        allowed(move, row) &&
-        fits(move, row, NAMED_DAYS, NAMED_FEE_SHARE, false) &&
+        !(used.has(row.id) || rejected.has(pairKey(move.id, row.id))) &&
+        fits(move, row) &&
         (row.names ?? []).some(name => name.length >= 20 && (move.text ?? '').includes(name)),
     );
-    const candidates = free.filter(row => strict(move, row));
-    const only = candidates.length === 1 ? candidates[0] : undefined;
-    const chain =
-      named.length === 1
-        ? named[0]
-        : only && moves.filter(other => strict(other, only)).length === 1
-          ? only
-          : undefined;
-    if (chain) {
-      used.add(chain.id);
-      pairs.push({ exchange: move, chain });
+    if (named.length === 1) {
+      used.add(named[0].id);
+      pairs.push({ exchange: move, chain: named[0] });
     }
   }
   return pairs;
 }
 
-function fits(
-  move: MoveSide,
-  row: MoveSide,
-  days: number,
-  feeShare: number,
-  inOrder: boolean,
-): boolean {
+function fits(move: MoveSide, row: MoveSide): boolean {
   if (row.asset.toUpperCase() !== move.asset.toUpperCase() || row.direction === move.direction) {
     return false;
   }
   const [sent, arrived] = move.direction === 'out' ? [move, row] : [row, move];
-  const gap =
-    (Date.parse(`${arrived.date}T00:00:00Z`) - Date.parse(`${sent.date}T00:00:00Z`)) / DAY_MS;
+  const days =
+    Math.abs(Date.parse(`${move.date}T00:00:00Z`) - Date.parse(`${row.date}T00:00:00Z`)) / DAY_MS;
   return (
     arrived.amount <= sent.amount * (1 + 1e-9) &&
-    arrived.amount >= sent.amount * (1 - feeShare) &&
-    (inOrder ? gap >= 0 : true) &&
-    Math.abs(gap) <= days
+    arrived.amount >= sent.amount * (1 - FEE_SHARE) &&
+    days <= WINDOW_DAYS
   );
 }
 
