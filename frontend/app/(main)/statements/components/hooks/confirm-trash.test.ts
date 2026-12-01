@@ -18,15 +18,18 @@ describe('confirmTrash', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
   });
 
-  it('says how many rows elsewhere copy the rows going to the trash', async () => {
-    get.mockImplementation(async (url: string) =>
-      apiResponse({ copies: url === '/statements/january/copies' ? 3 : 1 }),
-    );
+  it('asks once for the copies outside the whole selection', async () => {
+    get.mockResolvedValue(apiResponse({ copies: 3 }));
 
     await confirmTrash([{ id: 'january' }, { id: 'february' }], text);
 
+    // February's copies of January's rows go to the trash too: the server leaves them out.
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).toHaveBeenCalledWith('/statements/january/copies', {
+      params: { with: 'february' },
+    });
     expect(window.confirm).toHaveBeenCalledWith(
-      'Move 2 selected item(s) to trash?\n\n4 row(s) in other documents copy rows of these.',
+      'Move 2 selected item(s) to trash?\n\n3 row(s) in other documents copy rows of these.',
     );
   });
 
