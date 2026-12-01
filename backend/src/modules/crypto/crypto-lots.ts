@@ -14,7 +14,11 @@
  * compares against the balance the chain actually reports.
  */
 
-import { daysBetween, type Lot, takeFromLots } from '../../common/lots/lot-book';
+import { daysBetween, type Lot, type LotPiece, takeFromLots } from '../../common/lots/lot-book';
+
+/** Marks a lot bought at no known price: its coins count, its cost does not. */
+const UNPRICED = 'unpriced';
+const isPriced = (lot: Lot | LotPiece): boolean => lot.ref !== UNPRICED;
 
 export interface LotEvent {
   asset: string;
@@ -23,8 +27,13 @@ export interface LotEvent {
   direction: 'in' | 'out';
   /** Coin amount, positive. */
   amount: number;
-  /** What it was worth in the workspace currency at the time. */
-  value: number;
+  /**
+   * What it was worth in the workspace currency at the time; null when no price
+   * exists for its day (#692). The quantity still moves the lots: coins bought
+   * at an unknown price are held at an unknown cost, coins sold at an unknown
+   * price are gone all the same.
+   */
+  value: number | null;
   /**
    * Whose wallet it happened in. Only `disposalsByOwner` reads it: the
    * portfolio is the workspace's, but a tax return is a person's.
@@ -83,7 +92,10 @@ export interface AssetBasis {
   avgCost: number | null;
   /** Gains and losses already taken, over every disposal in the events. */
   realized: number;
-  /** True when a disposal had no purchase behind it: the basis is partial. */
+  /**
+   * True when a disposal had no purchase behind it, or a lot or a sale has no
+   * price: the basis or the realised gain is partial.
+   */
   incomplete: boolean;
 }
 
@@ -147,22 +159,32 @@ export function computeBasisWithDisposals(events: LotEvent[]): BasisResult {
 
     for (const event of ordered) {
       if (event.direction === 'in') {
-        lots.push({
-          quantity: event.amount,
-          unitCost: event.value / event.amount,
-          date: event.date,
-        });
+        lots.push(
+          event.value === null
+            ? { quantity: event.amount, unitCost: 0, date: event.date, ref: UNPRICED }
+            : { quantity: event.amount, unitCost: event.value / event.amount, date: event.date },
+        );
         continue;
       }
 
-      const proceedsPerUnit = event.value / event.amount;
       const taken = takeFromLots(lots, event.amount, 'fifo', dust);
-      for (const piece of taken.pieces) {
+      if (event.value === null) {
+        // Proceeds unknown: the coins leave the lots, no gain can be measured.
+        incomplete = true;
+        continue;
+      }
+      const proceedsPerUnit = event.value / event.amount;
+      const priced = taken.pieces.filter(isPriced);
+      for (const piece of priced) {
         realized += piece.quantity * (proceedsPerUnit - piece.unitCost);
       }
-      const { matched, cost, oldest } = taken;
-      // Sold more than we ever saw bought: the rest has no basis to measure against.
-      const uncovered = taken.uncovered;
+      const unpricedTaken = taken.matched - sum(priced.map(piece => piece.quantity));
+      const matched = taken.matched - unpricedTaken;
+      const cost = sum(priced.map(piece => piece.quantity * piece.unitCost));
+      const { oldest } = taken;
+      // Sold more than we ever saw bought, or coins bought at no known price: the
+      // rest has no basis to measure against.
+      const uncovered = taken.uncovered + (unpricedTaken > dust ? unpricedTaken : 0);
       if (uncovered > 0) {
         incomplete = true;
       }
@@ -188,8 +210,11 @@ export function computeBasisWithDisposals(events: LotEvent[]): BasisResult {
       }
     }
 
-    const quantity = lots.reduce((sum, lot) => sum + lot.quantity, 0);
-    const cost = lots.reduce((sum, lot) => sum + lot.quantity * lot.unitCost, 0);
+    // Coins held at no known cost stay out of the basis; the holding then shows
+    // fewer coins covered than the chain reports (`holdingGain`).
+    const pricedLots = lots.filter(isPriced);
+    const quantity = sum(pricedLots.map(lot => lot.quantity));
+    const cost = sum(pricedLots.map(lot => lot.quantity * lot.unitCost));
     result.set(asset, {
       asset,
       quantity: round(quantity, 18),
@@ -203,6 +228,10 @@ export function computeBasisWithDisposals(events: LotEvent[]): BasisResult {
     byAsset: result,
     disposals: disposals.sort((a, b) => a.date.localeCompare(b.date)),
   };
+}
+
+function sum(values: number[]): number {
+  return values.reduce((total, value) => total + value, 0);
 }
 
 function round(value: number, decimals: number): number {

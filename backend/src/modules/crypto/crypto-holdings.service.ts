@@ -187,9 +187,6 @@ export class CryptoHoldingsService {
       't',
     )
       .andWhere('t.cryptoAmount IS NOT NULL')
-      // A transfer on a day no price is served for has no cost to give a lot (#692);
-      // its coins show up as a balance the lots do not cover (`holdingGain`).
-      .andWhere('t.amount IS NOT NULL')
       // A move carries coins between places the user already owns. It changes
       // where they are and nothing about what they cost, so it is not a lot event.
       .andWhere("(t.cryptoLeg IS NULL OR t.cryptoLeg != 'move')")
@@ -199,6 +196,9 @@ export class CryptoHoldingsService {
     const events: LotEvent[] = [];
     for (const row of rows) {
       const date = isoDate(row.transactionDate);
+      // A transfer on a day no price is served for (#692): its coins move the lots,
+      // its value is unknown.
+      const priced = row.amount !== null;
       const feeFiat = Number(row.cryptoFeeFiat ?? 0);
       const amount = Number(row.cryptoAmount);
       if (amount > 0) {
@@ -208,7 +208,7 @@ export class CryptoHoldingsService {
           direction: row.transactionType === TransactionType.INCOME ? 'in' : 'out',
           amount,
           owner: ownerByWallet?.get(row.cryptoWalletId as string) ?? null,
-          value: Math.max(Number(row.amount ?? 0) - feeFiat, 0),
+          value: priced ? Math.max(Number(row.amount ?? 0) - feeFiat, 0) : null,
         });
       }
       const feeAmount = Number(row.cryptoFeeAmount ?? 0);
@@ -218,7 +218,7 @@ export class CryptoHoldingsService {
           date,
           direction: 'out',
           amount: feeAmount,
-          value: feeFiat,
+          value: priced ? feeFiat : null,
         });
       }
     }
