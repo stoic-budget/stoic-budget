@@ -93,7 +93,7 @@ function checkWarning({ code, detail = {} }: ParseCheck): string {
       return `Row ${detail.row} dated ${detail.date} falls outside the statement period`;
     case 'amount_sides':
       return detail.side === 'credits'
-        ? 'On this credit card the purchases look like money in: the file has one Amount column and most rows are positive. Set the purchases to money out, or import the file with "Import spreadsheet" on its account page and match the columns'
+        ? 'On this credit card the purchases may have been read as money in: the file has one Amount column and its money in outweighs its money out. If so, set the purchases to money out, or import the file with "Import spreadsheet" on its account page and match the columns'
         : 'The file does not show which amounts are money in and which are money out: every row was read as money in. Set the spending rows to money out, or import the file with "Import spreadsheet" on its account page and match the columns';
   }
 }

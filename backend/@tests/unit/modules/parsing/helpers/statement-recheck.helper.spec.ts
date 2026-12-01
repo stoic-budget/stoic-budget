@@ -39,10 +39,12 @@ describe('statement-recheck.helper', () => {
       expect(still).toEqual([unsigned]);
     });
 
-    it("passes a card's once its purchases no longer outnumber money in", () => {
-      const fixed = recheckedChecks([card], { debits: 48.6, credits: 48.6, debitRows: 2, creditRows: 1 }, false);
+    it("passes a card's once money in no longer outweighs money out", () => {
+      const fixed = recheckedChecks([card], { debits: 168.6, credits: 48.6, debitRows: 3, creditRows: 1 }, false);
       expect(fixed).toEqual([{ ...card, passed: true }]);
-      const still = recheckedChecks([card], { debits: 48.6, credits: 48.6, debitRows: 1, creditRows: 2 }, false);
+      const tie = recheckedChecks([card], { debits: 48.6, credits: 48.6, debitRows: 1, creditRows: 2 }, false);
+      expect(tie).toEqual([{ ...card, passed: true }]);
+      const still = recheckedChecks([card], { debits: 48.6, credits: 168.6, debitRows: 3, creditRows: 1 }, false);
       expect(still).toEqual([card]);
     });
   });

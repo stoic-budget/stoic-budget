@@ -29,7 +29,7 @@ const labels = {
     closing: 'The closing balance does not match the one the statement prints.',
     dates: 'A row dated {date} falls outside the statement period.',
     sides: 'This file does not show which amounts are money in and which are money out.',
-    cardSides: 'On this credit card the purchases look like money in.',
+    cardSides: 'On this credit card the purchases may have been read as money in.',
   },
 };
 
@@ -139,7 +139,7 @@ describe('BalanceReviewAlert', () => {
       },
     });
 
-    expect(container.textContent).toContain('On this credit card the purchases look like money in.');
+    expect(container.textContent).toContain('On this credit card the purchases may have been read as money in.');
     expect(container.textContent).not.toContain('This file does not show');
   });
 

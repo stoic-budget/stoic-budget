@@ -123,11 +123,19 @@ export function sideCounts(rows: Pick<ParsedTransaction, 'debit' | 'credit'>[]):
   };
 }
 
+/** Fewer rows than this say too little to judge a card's month by. */
+const CARD_MIN_ROWS = 3;
+
+/** Money within a cent is the same money: a tie says nothing. */
+const CENT = 0.01;
+
 /**
  * A card's export prints purchases positive and the payment negative (#1133):
  * read by sign, the purchases come out as money in. On a credit-card account a
- * sign-only Amount column (a passed `amount_sides` check) with more rows of
- * money in than out is held too, the check saying so with `side: 'credits'`.
+ * sign-only Amount column (a passed `amount_sides` check) whose money in
+ * outweighs its money out, over at least three rows, may be such a file: it is
+ * held too, the check saying so with `side: 'credits'`. Amounts, not rows: a
+ * card month with one big purchase and a refund and a payment is not held.
  */
 export function cardSides(
   checks: ParseCheck[] | undefined,
@@ -137,9 +145,12 @@ export function cardSides(
   if (accountType !== 'credit_card' || !checks?.some(check => check.code === 'amount_sides')) {
     return checks;
   }
-  const { debitRows, creditRows } = sideCounts(rows);
+  const moved = rows.filter(row => row.debit || row.credit);
+  const moneyIn = moved.reduce((sum, row) => sum + (row.debit ? 0 : (row.credit ?? 0)), 0);
+  const moneyOut = moved.reduce((sum, row) => sum + (row.debit ?? 0), 0);
+  const mayBeInverted = moved.length >= CARD_MIN_ROWS && moneyIn > moneyOut + CENT;
   return checks.map(check =>
-    check.code === 'amount_sides' && check.passed && creditRows > debitRows
+    check.code === 'amount_sides' && check.passed && mayBeInverted
       ? { code: 'amount_sides', passed: false, detail: { side: 'credits' } }
       : check,
   );

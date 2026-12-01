@@ -28,10 +28,10 @@ export function recheckedChecks(
       return [];
     }
     // Rows set by hand to money out answer a file that did not say (#1133):
-    // any row of money out, or, on a card, purchases no longer outnumbered.
+    // any row of money out, or, on a card, money in no longer outweighing it.
     if (check.code === 'amount_sides' && sums.debitRows !== undefined) {
       const card = check.detail?.side === 'credits';
-      const answered = card ? (sums.creditRows ?? 0) <= sums.debitRows : sums.debitRows > 0;
+      const answered = card ? sums.credits <= sums.debits + 0.01 : sums.debitRows > 0;
       return [{ ...check, passed: answered }];
     }
     const { side, expected } = check.detail ?? {};
