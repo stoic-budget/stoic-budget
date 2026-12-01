@@ -262,4 +262,24 @@ describe('deleting a workspace deletes its files (real Postgres)', () => {
     await new Promise(resolve => setTimeout(resolve, 300));
     expect(fs.existsSync(victimFile)).toBe(true);
   });
+
+  it('leaves every file in place when the delete rolls back', async () => {
+    const kept = await workspace('ACME Store');
+    const scan = file(`rollback-${randomUUID()}.jpg`);
+    await statement(kept, scan);
+
+    await dataSource
+      .transaction(async manager => {
+        const repository = manager.getRepository(Workspace);
+        await repository.remove(await repository.findOneByOrFail({ id: kept }));
+        // Long enough for a removal that did not wait for the commit to run.
+        await new Promise(resolve => setTimeout(resolve, 200));
+        throw new Error('rolled back');
+      })
+      .catch(() => undefined);
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    expect(fs.existsSync(scan)).toBe(true);
+    expect(await sql('SELECT id FROM workspaces WHERE id = $1', [kept])).toHaveLength(1);
+  });
 });
