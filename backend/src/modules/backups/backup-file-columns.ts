@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
 import { LOGO_DIRECTORY } from '../business-profile/business-profile.service';
 import { COVER_DIRECTORY } from '../goals/goal-cover.constants';
+import { PHOTO_DIRECTORY } from '../investments/metals.service';
 import { ITEM_IMAGE_DIRECTORY } from '../item-images/item-images.service';
 
 /**
@@ -21,6 +22,7 @@ export const FILE_COLUMNS = [
     key: 'workspaceId',
   },
   { table: 'goals', column: 'coverFile', directory: COVER_DIRECTORY, key: 'id' },
+  { table: 'investment_holdings', column: 'photoFile', directory: PHOTO_DIRECTORY, key: 'id' },
   // The row is the picture: without its file there is nothing to restore.
   {
     table: 'item_images',
@@ -76,7 +78,7 @@ export function withRestorablePictures<
 >(opened: T): T {
   const collections = { ...opened.collections };
   for (const spec of FILE_COLUMNS) {
-    if (!('rowIsPicture' in spec) || !collections[spec.table]) continue;
+    if (!('rowIsPicture' in spec && collections[spec.table])) continue;
     collections[spec.table] = collections[spec.table].filter(row => {
       const stored = (row as Record<string, unknown> | null)?.[spec.column];
       // The same test a restore applies, so a row that passes is restored with its picture.
