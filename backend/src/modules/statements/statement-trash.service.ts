@@ -16,6 +16,7 @@ import type { DataDeletedEvent } from '../notifications/events/notification-even
 import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
 import {
   copiesElsewhere,
+  handOverCopies,
   setAsideStatementRows,
   takeBackStatementRows,
 } from '../transactions/helpers/take-back-rows';
@@ -137,6 +138,7 @@ export class StatementTrashService {
       }
       await assertRowsRemovable(transactions, { statementId: id, workspaceId });
       // Their copies elsewhere get an original before the rows go.
+      await handOverCopies(manager, workspaceId, id);
       const rowIds = (
         await transactions.find({ where: { statementId: id, workspaceId }, select: { id: true } })
       ).map(row => row.id);

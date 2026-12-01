@@ -43,7 +43,11 @@ type Standing = {
 export const lockCopies = (manager: Pick<EntityManager, 'query'>, workspaceId: string) =>
   manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`copies:${workspaceId}`]);
 
-/** The copies of `originalIds` in statements not in the trash (or in none), earliest first. */
+/**
+ * The copies of `originalIds` in statements not in the trash (or in none),
+ * earliest first: also those left pointing at a stand-in set aside in turn,
+ * reported as copies of that stand-in's original.
+ */
 export const liveCopiesOf = (
   tx: Pick<EntityManager, 'query'>,
   workspaceId: string,
@@ -51,12 +55,16 @@ export const liveCopiesOf = (
   except: readonly string[],
 ): Promise<Copy[]> =>
   tx.query(
-    `SELECT t.id, t.duplicate_of_id AS "duplicateOfId", t.fingerprint,
-            t.duplicate_confidence AS "duplicateConfidence",
+    `SELECT t.id, COALESCE(via.duplicate_of_id, t.duplicate_of_id) AS "duplicateOfId",
+            t.fingerprint, t.duplicate_confidence AS "duplicateConfidence",
             t.duplicate_match_type AS "duplicateMatchType"
        FROM transactions t LEFT JOIN statements s ON s.id = t.statement_id
+       LEFT JOIN transactions via ON via.id = t.duplicate_of_id
+            AND via.workspace_id = t.workspace_id
+            AND ${setAsideAs('via.duplicate_match_type', SET_ASIDE_COPY)}
       WHERE t.workspace_id = $1 AND t.is_duplicate = true
-        AND t.duplicate_of_id = ANY($2::uuid[]) AND NOT (t.id = ANY($3::uuid[]))
+        AND (t.duplicate_of_id = ANY($2::uuid[]) OR via.duplicate_of_id = ANY($2::uuid[]))
+        AND NOT (t.id = ANY($3::uuid[]))
         AND s.deleted_at IS NULL
         AND NOT ${setAsideAs('t.duplicate_match_type', SET_ASIDE)}
         AND NOT ${setAsideAs('t.duplicate_match_type', SET_ASIDE_COPY)}
@@ -119,13 +127,17 @@ export async function setAsideRows(
       );
       if (original) await recordStandIn(tx, workspaceId, original.id, null);
     }
+    // A stand-in's original may have copies of its own left pointing to it:
+    // they are copies of the same payment, and may stand in next.
+    const originals = standing.map(row => row.id);
     const byOriginal = new Map<string, Copy[]>();
-    for (const copy of await liveCopiesOf(tx, workspaceId, ids, rowIds)) {
-      byOriginal.set(copy.duplicateOfId, [...(byOriginal.get(copy.duplicateOfId) ?? []), copy]);
+    for (const copy of await liveCopiesOf(tx, workspaceId, [...ids, ...originals], rowIds)) {
+      const key = originalOf.get(copy.duplicateOfId)?.id ?? copy.duplicateOfId;
+      byOriginal.set(key, [...(byOriginal.get(key) ?? []), copy]);
     }
     let promoted = 0;
     for (const [id, group] of byOriginal) {
-      promoted += await standInFor(tx, workspaceId, originalOf.get(id)?.id ?? id, group);
+      promoted += await standInFor(tx, workspaceId, id, group);
     }
     return promoted;
   });

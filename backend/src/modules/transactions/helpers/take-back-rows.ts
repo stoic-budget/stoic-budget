@@ -186,6 +186,11 @@ const isSetAside = (row: Linked) =>
   !!row.duplicateMatchType &&
   (row.duplicateMatchType === SET_ASIDE || row.duplicateMatchType.startsWith(`${SET_ASIDE}:`));
 
+const isSetAsideCopy = (row: Linked) =>
+  !!row.duplicateMatchType &&
+  (row.duplicateMatchType === SET_ASIDE_COPY ||
+    row.duplicateMatchType.startsWith(`${SET_ASIDE_COPY}:`));
+
 const counts = (row: Linked) => !(row.isDuplicate || row.trashed);
 
 async function linked(
@@ -248,14 +253,76 @@ async function coverOrphans(
     byOriginal.set(copy.duplicateOfId, [...(byOriginal.get(copy.duplicateOfId) ?? []), copy]);
   }
   for (const [id, group] of byOriginal) {
-    const original = await linked(tx, workspaceId, id);
+    let original = await linked(tx, workspaceId, id);
     if (!original || (await countingFor(tx, workspaceId, original))) continue;
+    // A stand-in set aside in turn: its original is the one to stand in for.
+    for (let hop = 0; original && isSetAsideCopy(original) && hop < 5; hop++) {
+      original = original.duplicateOfId
+        ? await linked(tx, workspaceId, original.duplicateOfId)
+        : null;
+    }
+    if (!original) continue;
     if (!original.isDuplicate) {
       // Trashed before rows were set aside: setting it aside promotes its copies.
       await setAsideRows(tx, workspaceId, [original.id]);
     } else if (isSetAside(original)) {
       await standInFor(tx, workspaceId, original.id, group);
     }
+  }
+}
+
+/**
+ * Before a statement in the trash is deleted for good: the copies of its
+ * set-aside rows follow on to the row the payment belongs to, so none of them
+ * is made to count next to it. A stand-in's copies follow its original; an
+ * original's copies follow the copy counting in its place.
+ */
+export async function handOverCopies(
+  manager: Pick<EntityManager, 'query'>,
+  workspaceId: string,
+  statementId: string,
+): Promise<void> {
+  await lockCopies(manager, workspaceId);
+  for (const kind of [SET_ASIDE_COPY, SET_ASIDE]) {
+    await manager.query(
+      `UPDATE transactions c SET duplicate_of_id = r.duplicate_of_id
+         FROM transactions r
+        WHERE r.workspace_id = $1 AND r.statement_id = $2 AND r.is_duplicate = true
+          AND ${setAsideAs('r.duplicate_match_type', kind)} AND r.duplicate_of_id IS NOT NULL
+          AND c.workspace_id = $1 AND c.duplicate_of_id = r.id AND c.is_duplicate = true
+          AND c.id <> r.duplicate_of_id AND c.statement_id IS DISTINCT FROM $2`,
+      [workspaceId, statementId],
+    );
+  }
+  // An original nothing counts for: its copies are all in the trash too. The
+  // first of each set takes its place there, the rest point to it.
+  const heirs = (await manager.query(
+    `SELECT DISTINCT ON (r.id) r.id AS "originalId", c.id
+       FROM transactions r
+       JOIN transactions c ON c.duplicate_of_id = r.id AND c.workspace_id = r.workspace_id
+       JOIN statements s ON s.id = c.statement_id
+      WHERE r.workspace_id = $1 AND r.statement_id = $2 AND r.is_duplicate = true
+        AND ${setAsideAs('r.duplicate_match_type', SET_ASIDE)} AND r.duplicate_of_id IS NULL
+        AND c.is_duplicate = true AND c.statement_id <> $2 AND s.deleted_at IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM transactions l LEFT JOIN statements ls ON ls.id = l.statement_id
+           WHERE l.workspace_id = r.workspace_id AND l.duplicate_of_id = r.id
+             AND ls.deleted_at IS NULL)
+      ORDER BY r.id, c.tax_locked, c.transaction_date, c.id`,
+    [workspaceId, statementId],
+  )) as Array<{ originalId: string; id: string }>;
+  for (const heir of heirs) {
+    await manager.query(
+      `UPDATE transactions SET duplicate_of_id = $3
+        WHERE workspace_id = $1 AND duplicate_of_id = $2 AND id <> $3`,
+      [workspaceId, heir.originalId, heir.id],
+    );
+    await manager.query(
+      `UPDATE transactions SET duplicate_of_id = NULL, duplicate_confidence = NULL,
+              duplicate_match_type = $3
+        WHERE workspace_id = $1 AND id = $2`,
+      [workspaceId, heir.id, SET_ASIDE],
+    );
   }
 }
 
