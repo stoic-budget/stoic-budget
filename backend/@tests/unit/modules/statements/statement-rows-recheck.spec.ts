@@ -128,4 +128,34 @@ describe('StatementRowsService recheck', () => {
       }),
     );
   });
+
+  describe('the currency warning (#675)', () => {
+    const inAccount = (accountCurrency: string) => {
+      const statement = {
+        ...heldStatement(0, { parsedRows: 1 }),
+        currency: 'USD',
+        walletId: 'wallet-1',
+        parsingDetails: { transactionsFound: 1, warnings: [] as string[] },
+      };
+      const { rows, statements } = service(statement as never, 1);
+      (statements as unknown as { manager: unknown }).manager = {
+        findOne: vi.fn(async () => ({ currency: accountCurrency })),
+      };
+      return { rows, statements };
+    };
+    const written = (statements: { update: ReturnType<typeof vi.fn> }) =>
+      (statements.update.mock.calls[0][1] as { parsingDetails: { warnings: string[] } }).parsingDetails.warnings;
+
+    it('is said again after a recheck, naming both currencies', async () => {
+      const { rows, statements } = inAccount('EUR');
+      await rows.recheck('st-1', 'u-1', 'ws-1');
+      expect(written(statements)).toEqual([expect.stringMatching(/statement is in USD, but its account is in EUR/)]);
+    });
+
+    it('is not said when the account is in the statement currency', async () => {
+      const { rows, statements } = inAccount('USD');
+      await rows.recheck('st-1', 'u-1', 'ws-1');
+      expect(written(statements)).toEqual([]);
+    });
+  });
 });

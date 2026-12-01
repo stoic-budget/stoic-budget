@@ -9,7 +9,11 @@ import {
   realAccountNumber,
 } from '../../wallets/wallet-account-match';
 import type { ParsedStatement } from '../interfaces/parsed-statement.interface';
-import { currencyMismatch, currencyMismatchWarning } from './statement-currency.helper';
+import {
+  currencyMismatch,
+  currencyMismatchWarning,
+  withCurrencyWarning,
+} from './statement-currency.helper';
 
 type StatementAccount = Pick<Wallet, 'id' | 'ownerMemberId' | 'type' | 'currency'>;
 
@@ -49,9 +53,11 @@ export async function accountOfStatement(
   }
   const mismatch = account && currencyMismatch(statement.currency, account.currency);
   if (mismatch && statement.parsingDetails) {
-    const warning = currencyMismatchWarning(mismatch);
-    statement.parsingDetails.warnings = [...(statement.parsingDetails.warnings ?? []), warning];
-    log('warn', warning);
+    statement.parsingDetails.warnings = withCurrencyWarning(
+      statement.parsingDetails.warnings,
+      mismatch,
+    );
+    log('warn', currencyMismatchWarning(mismatch));
   }
   return account;
 }

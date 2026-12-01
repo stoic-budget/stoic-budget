@@ -138,4 +138,19 @@ describe('Review and a statement in another currency than its account (real Post
       }),
     ]);
   });
+
+  it("never reads an account of another workspace, even one a statement points at", async () => {
+    const elsewhere = (await dataSource.getRepository(Workspace).save({ name: 'Other WS', currency: 'GBP' })).id;
+    const theirAccount = (
+      await dataSource
+        .getRepository(Wallet)
+        .save({ userId, workspaceId: elsewhere, name: 'Theirs', currency: 'GBP' })
+    ).id;
+    const pointing = await statementOf(theirAccount, 'USD');
+
+    const waiting = await documentsOf(unconfirmedRowsQuery(txRepo, workspaceId));
+    const document = waiting.find(candidate => candidate?.id === pointing);
+    expect(document).toBeDefined();
+    expect(document).not.toHaveProperty('currencyMismatch');
+  });
 });

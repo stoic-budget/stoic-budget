@@ -30,3 +30,19 @@ export function currencyMismatchWarning({
 }: CurrencyMismatch): string {
   return `The statement is in ${statementCurrency}, but its account is in ${accountCurrency}: its rows stay in ${statementCurrency}. Move it to an account in ${statementCurrency}, or check the currency the file states`;
 }
+
+/** The warning above, whatever the two currencies. */
+const MISMATCH_WARNING = /^The statement is in \S+, but its account is in \S+:/;
+
+/**
+ * The statement's warnings with the currency one as it stands now: an earlier
+ * one goes (the account changed, the rows were rechecked), the current one,
+ * if any, is said again.
+ */
+export function withCurrencyWarning(
+  warnings: readonly string[] | undefined,
+  mismatch: CurrencyMismatch | null,
+): string[] {
+  const kept = (warnings ?? []).filter(warning => !MISMATCH_WARNING.test(warning));
+  return mismatch ? [...kept, currencyMismatchWarning(mismatch)] : kept;
+}
