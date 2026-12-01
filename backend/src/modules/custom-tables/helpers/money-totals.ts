@@ -5,7 +5,7 @@ import {
 } from '../../../entities/custom-table-column.entity';
 import type { CustomTableRow } from '../../../entities/custom-table-row.entity';
 import type { CustomTableAggregateFn } from '../dto/list-custom-table-rows.dto';
-import { collectFieldRefs, needsTableContext } from './formula-evaluator';
+import { collectFieldRefs, type Node, needsTableContext, parseFormula } from './formula-evaluator';
 import type { RowCurrency } from './row-query';
 import { buildTypedValueExprs } from './row-query';
 
@@ -37,67 +37,128 @@ export function rowCurrencyOf(
   return code ? { codeKey: code.key, money: new Set(money.map(c => c.key)) } : null;
 }
 
+/** The formula columns with their expressions. */
+export const formulaColumnsIn = (
+  columns: Array<Pick<CustomTableColumn, 'key' | 'type' | 'config'>>,
+): Array<{ key: string; expression: string }> =>
+  columns
+    .filter(
+      c => c.type === CustomTableColumnType.FORMULA && typeof c.config?.expression === 'string',
+    )
+    .map(c => ({ key: c.key, expression: c.config?.expression as string }));
+
 /** A row's currency code, upper case; '' when it has none. */
 export const rowCodeOf = (row: Record<string, unknown>, codeKey: string): string =>
   typeof row[codeKey] === 'string' ? (row[codeKey] as string).trim().toUpperCase() : '';
 
-/** The codes rates are needed for: each row's own, and `fallback` for rows without one. */
-export function codesOf(
-  rows: Array<Record<string, unknown>>,
-  codeKey: string,
-  fallback: string,
-): Set<string> {
-  return new Set(rows.map(row => rowCodeOf(row, codeKey) || fallback));
+/** Whether the rows carry more than one code; a row without one counts as a code of its own. */
+export const mixesCurrencies = (rows: Array<Record<string, unknown>>, codeKey: string): boolean =>
+  new Set(rows.map(row => rowCodeOf(row, codeKey))).size > 1;
+
+/**
+ * The money column a formula's value is a shape of, row by row, or null:
+ * `[money]`, `-[money]`, `[money] ± n`, `[money] * n`, `n * [money]` or
+ * `[money] / n`. Anything that brings in another column (`[amount] * [fx]`,
+ * an IF, a function) is a plain number, never converted: the user may have
+ * converted it already.
+ */
+function moneyShapeOf(node: Node, money: ReadonlyMap<string, string>): string | null {
+  const isNumber = (other: Node) => other.kind === 'number';
+  switch (node.kind) {
+    case 'field':
+      return money.get(node.key) ?? null;
+    case 'unary':
+      return moneyShapeOf(node.arg, money);
+    case 'binary': {
+      const left = moneyShapeOf(node.left, money);
+      const right = moneyShapeOf(node.right, money);
+      if (left && isNumber(node.right) && ['+', '-', '*', '/'].includes(node.op)) return left;
+      if (right && isNumber(node.left) && ['+', '*'].includes(node.op)) return right;
+      return null;
+    }
+    default:
+      return null;
+  }
 }
 
 /**
- * The columns whose cells are in their row's currency: the money the source
- * fills, and a formula over it row by row ([amount] * 2). A formula over the
- * whole table (SUM, RUNNING_SUM) is already in the display currency.
+ * The columns whose cells are in their row's currency, each with the source
+ * money column it is a shape of: the money the source fills, and a formula of
+ * an unambiguous shape over it (see `moneyShapeOf`). A formula over the whole
+ * table (SUM, RUNNING_SUM) is already in the display currency.
  */
 export function moneyKeysOf(
   rowCurrency: RowCurrency,
   formulaColumns: Array<{ key: string; expression: string }>,
-): Set<string> {
-  const keys = new Set(rowCurrency.money);
-  for (const column of formulaColumns) {
-    try {
-      const perRow = !needsTableContext(column.expression);
-      if (perRow && collectFieldRefs(column.expression).some(key => keys.has(key))) {
-        keys.add(column.key);
+): Map<string, string> {
+  const keys = new Map([...rowCurrency.money].map(key => [key, key]));
+  // A formula over another money formula: repeat until nothing new is found.
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const column of formulaColumns) {
+      if (keys.has(column.key)) continue;
+      try {
+        const base = moneyShapeOf(parseFormula(column.expression), keys);
+        if (base) {
+          keys.set(column.key, base);
+          changed = true;
+        }
+      } catch {
+        // An invalid formula has no value to convert.
       }
-    } catch {
-      // An invalid formula has no value to convert.
     }
   }
   return keys;
 }
 
+/** The formula columns that add money up over the table: their cells are in the display currency. */
+export function convertedFormulaKeys(
+  formulaColumns: Array<{ key: string; expression: string }>,
+  money: ReadonlyMap<string, string>,
+): string[] {
+  return formulaColumns
+    .filter(column => {
+      try {
+        return (
+          !money.has(column.key) &&
+          needsTableContext(column.expression) &&
+          collectFieldRefs(column.expression).some(key => money.has(key))
+        );
+      } catch {
+        return false;
+      }
+    })
+    .map(column => column.key);
+}
+
 /** How the evaluator adds money cells of a table whose rows are in several currencies. */
 export interface TableMoney {
-  keys: Set<string>;
+  /** Money columns, each with the source money column it is in. */
+  keys: ReadonlyMap<string, string>;
   currency: string;
-  /** `value`, a cell of `row`, in the display currency; null (left out) without a rate. */
-  convert(row: Record<string, unknown>, value: number): number | null;
+  /** `value`, a cell of `key` in `row`, in the display currency; null (left out) without a rate. */
+  convert(row: Record<string, unknown>, key: string, value: number): number | null;
   /** Currencies left out so far, sorted. */
   readonly missing: string[];
 }
 
-/** Null when the rows share one currency: those tables add as they always did. */
+/**
+ * The evaluator's money for a table whose rows mix currencies (check
+ * `mixesCurrencies` first). A row without a code is in its money column's
+ * own currency (`currencyOf`), as its cell shows and the footer counts it.
+ */
 export function buildTableMoney(
-  rows: Array<Record<string, unknown>>,
-  rowCurrency: RowCurrency,
-  keys: Set<string>,
+  codeKey: string,
+  keys: ReadonlyMap<string, string>,
   rates: TodayRates,
-  fallback: string,
-): TableMoney | null {
-  if (new Set(rows.map(row => rowCodeOf(row, rowCurrency.codeKey))).size < 2) return null;
+  currencyOf: (moneyKey: string) => string,
+): TableMoney {
   const missing = new Set<string>();
   return {
     keys,
     currency: rates.currency,
-    convert: (row, value) => {
-      const code = rowCodeOf(row, rowCurrency.codeKey) || fallback;
+    convert: (row, key, value) => {
+      const code = rowCodeOf(row, codeKey) || currencyOf(keys.get(key) ?? key);
       const rate = rates.rateOf(code);
       if (rate === null) missing.add(code);
       return rate === null ? null : value * rate;
@@ -106,6 +167,16 @@ export function buildTableMoney(
       return [...missing].sort();
     },
   };
+}
+
+/** A money column's own currency (from-source sets the first row's), else `fallback`. */
+export function columnCurrencyOf(
+  columns: Array<Pick<CustomTableColumn, 'key' | 'config'>>,
+  key: string,
+  fallback: string,
+): string {
+  const code = columns.find(column => column.key === key)?.config?.currency;
+  return typeof code === 'string' && /^[A-Za-z]{3}$/.test(code) ? code.toUpperCase() : fallback;
 }
 
 /** One currency's share of a money total, as the database adds it up. */

@@ -113,7 +113,7 @@ export class TableEvaluator {
   /** A cell as a number to add: money in the display currency, null when left out. */
   private addend(row: Record<string, unknown>, key: string): number | null {
     const num = numericOf(row[key]);
-    return num !== null && this.money?.keys.has(key) ? this.money.convert(row, num) : num;
+    return num !== null && this.money?.keys.has(key) ? this.money.convert(row, key, num) : num;
   }
 
   private numbers(key: string, rows = this.rows): number[] {

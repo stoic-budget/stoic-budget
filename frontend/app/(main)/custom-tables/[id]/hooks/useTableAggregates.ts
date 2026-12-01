@@ -36,7 +36,8 @@ export function aggregateValuesOf(
   for (const item of items) {
     next[item.col] = item.mixedCurrencies ? MIXED_CURRENCIES : item.value;
     if (item.currency) next[currencyKey(item.col)] = item.currency;
-    if (item.convertedAtTodayRate)
+    // Converted, or not at all for want of any rate: the currencies left out either way.
+    if (item.convertedAtTodayRate || item.missingRates?.length)
       next[convertedKey(item.col)] = (item.missingRates ?? []).join(',');
   }
   return next;

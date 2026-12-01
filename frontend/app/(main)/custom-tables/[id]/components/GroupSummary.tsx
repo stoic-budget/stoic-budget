@@ -84,7 +84,11 @@ export function GroupSummary({
                 <span key={`${item.col}:${item.fn}`} className="seneca-ct__group-agg">
                   {columns.find(c => c.key === item.col)?.title ?? item.col}:{' '}
                   {item.mixedCurrencies ? (
-                    labels.mixedCurrencies
+                    item.missingRates?.length ? (
+                      labels.noRateFor.replace('{{codes}}', item.missingRates.join(', '))
+                    ) : (
+                      labels.mixedCurrencies
+                    )
                   ) : isMoneyAggregate(item.col, item.value, item.fn) ? (
                     <>
                       <PrivateAmount>

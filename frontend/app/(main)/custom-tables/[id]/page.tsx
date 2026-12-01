@@ -9,6 +9,7 @@ import { useQuickActions } from '@/app/components/mobile/quick-actions-store';
 import { Button } from '@/app/components/ui/button';
 import { rememberRowCount, useSkeletonRows } from '../rowCountMemory';
 import { ColumnDialog } from './components/ColumnDialog';
+import { withConvertedFormulas } from './components/cells/formatCell';
 import { FilterBar } from './components/FilterBar';
 import { GroupSummary } from './components/GroupSummary';
 import { ImportPreviewDialog } from './components/ImportPreviewDialog';
@@ -208,7 +209,7 @@ function TablePage({ state, skeletonRows }: { state: CustomTablePageState; skele
         />
       ) : null}
       <TableGrid
-        columns={columns}
+        columns={withConvertedFormulas(columns, state.moneyTotal)}
         rows={grid.rows}
         loading={grid.loadingRows}
         skeletonRows={skeletonRows}

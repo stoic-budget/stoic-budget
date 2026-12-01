@@ -2,7 +2,9 @@ import { CustomTableMixedMoneyService } from '../../../src/modules/custom-tables
 import {
   buildTableMoney,
   combinePartials,
+  convertedFormulaKeys,
   labelConvertedSummaries,
+  mixesCurrencies,
   moneyKeysOf,
 } from '../../../src/modules/custom-tables/helpers/money-totals';
 import { TableEvaluator } from '../../../src/modules/custom-tables/helpers/table-evaluator';
@@ -24,7 +26,7 @@ const inDisplay = (rows: Row[]) =>
 function evaluate(rows: Row[], formulas: Array<{ key: string; expression: string }> = []) {
   const data = rows.map(row => ({ ...row }));
   const keys = moneyKeysOf(rowCurrency, formulas);
-  const money = buildTableMoney(data, rowCurrency, keys, rates, DISPLAY);
+  const money = mixesCurrencies(data, "code") ? buildTableMoney("code", keys, rates, () => DISPLAY) : null;
   const evaluator = new TableEvaluator(data, money);
   evaluator.computeAll(formulas);
   return { evaluator, money, summary: evaluator.summaryContext() };
@@ -188,5 +190,132 @@ describe('database totals per currency (#648)', () => {
       },
       { col: 'amount', fn: 'count', value: 4 },
     ]);
+  });
+});
+
+describe('review fixes (#648)', () => {
+  const RATES_UAH: Record<string, number> = { EUR: 1, UAH: 0.02, USD: 0.5 };
+  // A source money column whose config currency is UAH, as from-source sets it (the first row's).
+  const columns = [
+    { key: 'amount', type: 'currency', config: { currency: 'UAH', source: { field: 'amount' } } },
+    { key: 'code', type: 'text', config: { source: { field: 'currency' } } },
+    { key: 'fx', type: 'number', config: {} },
+  ];
+  function build(getRateOrNull = vi.fn(async (code: string) => RATES_UAH[code] ?? null)) {
+    const service = new CustomTableMixedMoneyService(
+      { findOne: vi.fn(async () => ({ id: 't', workspaceId: 'ws' })) } as never,
+      { find: vi.fn(async () => columns) } as never,
+      { getRateOrNull } as never,
+      { resolve: vi.fn(async () => 'EUR') } as never,
+    );
+    return { service, getRateOrNull };
+  }
+
+  it('the footer and SUM count a row without a code in the column\'s currency alike', async () => {
+    const rows = [
+      { amount: 1000, code: 'UAH' },
+      { amount: 100, code: 'USD' },
+      { amount: 500, code: '' },
+    ];
+    const { service } = build();
+    const money = await service.forRows('t', columns as never, [], rows);
+    const formulaSum = new TableEvaluator(rows, money).summaryContext().aggregate('sum', 'amount');
+    const shares = [
+      { mm_code: 'UAH', mm_sum_0: '1000', mm_count_0: '1', mm_min_0: '1000', mm_max_0: '1000' },
+      { mm_code: 'USD', mm_sum_0: '100', mm_count_0: '1', mm_min_0: '100', mm_max_0: '100' },
+      { mm_code: '', mm_sum_0: '500', mm_count_0: '1', mm_min_0: '500', mm_max_0: '500' },
+    ];
+    const query: Record<string, unknown> = {};
+    for (const m of ['orderBy', 'setParameter', 'select', 'groupBy', 'addSelect', 'addGroupBy']) query[m] = vi.fn(() => query);
+    query.getRawMany = vi.fn(async () => shares);
+    const totals = await service.totals('ws', 't', async () => query as never);
+    const [footer] = await totals.flat([{ col: 'amount', fn: 'sum', value: 1600 }], { currency_codes: '3', currency_code: '' });
+
+    // The 500 is UAH, as its cell shows: (1000 + 500) * 0.02 + 100 * 0.5.
+    expect(footer.value).toBeCloseTo(80, 10);
+    expect(formulaSum).toBeCloseTo(80, 10);
+  });
+
+  it('never converts a formula that combines the money with another column ([amount] * [fx])', async () => {
+    const rows = [
+      { amount: 1000, code: 'UAH', fx: 0.02 }, // 20 EUR
+      { amount: 100, code: 'USD', fx: 0.5 }, // 50 EUR
+    ];
+    const formulas = [{ key: 'eur', expression: '[amount] * [fx]' }];
+    const { service } = build();
+    const money = await service.forRows('t', columns as never, formulas, rows);
+    const evaluator = new TableEvaluator(rows, money);
+    evaluator.computeAll(formulas);
+
+    expect(evaluator.summaryContext().aggregate('sum', 'eur')).toBeCloseTo(70, 10);
+  });
+
+  it('takes only an unambiguous shape of the money as money in the row\'s currency', () => {
+    const rowCurrency = { codeKey: 'code', money: new Set(['amount']) };
+    const shapes: Record<string, boolean> = {
+      '[amount]': true,
+      '-[amount]': true,
+      '[amount] + 5': true,
+      '[amount] - 5': true,
+      '[amount] * 2': true,
+      '2 * [amount]': true,
+      '[amount] / 4': true,
+      '([amount] * 2)': true,
+      '[amount] * [fx]': false,
+      '[amount] / [fx]': false,
+      '[amount] + [fee]': false,
+      '4 / [amount]': false,
+      'IF([code] = "UAH", [amount] * 0.02, [amount])': false,
+      'ABS([amount])': false,
+    };
+    for (const [expression, money] of Object.entries(shapes)) {
+      const keys = moneyKeysOf(rowCurrency, [{ key: 'f', expression }]);
+      expect([expression, keys.has('f')]).toEqual([expression, money]);
+    }
+  });
+
+  it('looks up no rate for a table in one currency', async () => {
+    const rows = [
+      { amount: 10, code: 'USD' },
+      { amount: 20, code: 'USD' },
+    ];
+    const { service, getRateOrNull } = build();
+
+    await expect(service.forRows('t', columns as never, [], rows)).resolves.toBeNull();
+    expect(getRateOrNull).not.toHaveBeenCalled();
+  });
+
+  it('names the currencies when no rate is known at all, instead of "several currencies"', async () => {
+    const shares = [
+      { mm_code: 'XTS', mm_sum_0: '10', mm_count_0: '1', mm_min_0: '10', mm_max_0: '10' },
+      { mm_code: 'XTB', mm_sum_0: '5', mm_count_0: '1', mm_min_0: '5', mm_max_0: '5' },
+    ];
+    const query: Record<string, unknown> = {};
+    for (const m of ['orderBy', 'setParameter', 'select', 'groupBy', 'addSelect', 'addGroupBy']) query[m] = vi.fn(() => query);
+    query.getRawMany = vi.fn(async () => shares);
+    const { service } = build();
+    const totals = await service.totals('ws', 't', async () => query as never);
+    const [footer] = await totals.flat([{ col: 'amount', fn: 'sum', value: 15 }], { currency_codes: '2', currency_code: 'XTB' });
+
+    expect(footer).toEqual({ col: 'amount', fn: 'sum', value: null, mixedCurrencies: true, missingRates: ['XTB', 'XTS'] });
+  });
+});
+
+describe('formula columns whose cells are converted (#648)', () => {
+  it('are the ones that add the money up over the table', () => {
+    const money = moneyKeysOf({ codeKey: 'code', money: new Set(['amount']) }, [
+      { key: 'double', expression: '[amount] * 2' },
+    ]);
+    const keys = convertedFormulaKeys(
+      [
+        { key: 'total', expression: 'SUM([amount])' },
+        { key: 'running', expression: 'RUNNING_SUM([double])' },
+        { key: 'double', expression: '[amount] * 2' },
+        { key: 'count', expression: 'COUNTA([code])' },
+      ],
+      money,
+    );
+
+    expect(keys).toEqual(['total', 'running']);
   });
 });

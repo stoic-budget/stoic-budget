@@ -126,4 +126,31 @@ describe('CustomTableMoneyTotalService', () => {
     });
     expect(tables.aggregateRows).not.toHaveBeenCalled();
   });
+
+  it('names the formula columns whose cells are converted, only when the rows mix currencies (#648)', async () => {
+    const formula = (key: string, expression: string) => ({
+      key,
+      type: CustomTableColumnType.FORMULA,
+      position: 9,
+      config: { expression },
+    });
+    const columns = [
+      amountColumn,
+      currencyColumn,
+      formula('col_total', `SUM([${amountColumn.key}])`),
+      formula('col_double', `[${amountColumn.key}] * 2`),
+    ];
+    const mixed = build({
+      columns,
+      groups: [
+        { key: 'USD', sum: 10 },
+        { key: 'EUR', sum: 10 },
+      ],
+      rates: { EUR: 1.1 },
+    });
+    const single = build({ columns, groups: [{ key: 'USD', sum: 10 }, { key: ' usd ', sum: 5 }] });
+
+    expect((await mixed.service.getTotal(WORKSPACE_ID, TABLE_ID)).convertedColumns).toEqual(['col_total']);
+    expect((await single.service.getTotal(WORKSPACE_ID, TABLE_ID)).convertedColumns).toBeUndefined();
+  });
 });

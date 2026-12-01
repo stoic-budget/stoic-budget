@@ -41,7 +41,9 @@ export function AggregateFooter({
   const note = leftOut ? convertedNote(labels, leftOut) : undefined;
   const figure =
     typeof raw === 'number' ? formatCellNumber(raw, fn === 'count' ? {} : format) : (raw ?? '');
-  const value = mixed ? labels.mixedCurrencies : note ? `≈ ${figure}` : figure;
+  // No currency had a rate: name them rather than "Several currencies".
+  const noRate = leftOut?.length ? labels.noRateFor.replace('{{codes}}', leftOut.join(', ')) : '';
+  const value = mixed ? noRate || labels.mixedCurrencies : note ? `≈ ${figure}` : figure;
   return (
     <span className={`seneca-ct__footer${fn ? '' : ' seneca-ct__footer--unset'}`}>
       <Select
@@ -64,7 +66,7 @@ export function AggregateFooter({
               ? ` ${PRIVATE_CLASS}`
               : ''
           }`}
-          title={note}
+          title={mixed ? undefined : note}
         >
           {value}
         </span>

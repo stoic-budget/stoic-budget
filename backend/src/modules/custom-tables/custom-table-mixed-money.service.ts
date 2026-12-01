@@ -2,21 +2,21 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type SelectQueryBuilder } from 'typeorm';
 import { CustomTable } from '../../entities/custom-table.entity';
-import {
-  CustomTableColumn,
-  CustomTableColumnType,
-} from '../../entities/custom-table-column.entity';
+import { CustomTableColumn } from '../../entities/custom-table-column.entity';
 import type { CustomTableRow } from '../../entities/custom-table-row.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import type { CustomTableAggregateResult } from './dto/list-custom-table-rows.dto';
 import {
   buildTableMoney,
-  codesOf,
+  columnCurrencyOf,
   combinePartials,
+  formulaColumnsIn,
   type MoneyPartial,
+  mixesCurrencies,
   moneyKeysOf,
   partialOf,
+  rowCodeOf,
   rowCurrencyOf,
   selectMoneyPartials,
   type TableMoney,
@@ -69,20 +69,22 @@ export class CustomTableMixedMoneyService {
     rows: RawRow[],
   ): Promise<TableMoney | null> {
     const rowCurrency = rowCurrencyOf(columns);
-    const table = rowCurrency
-      ? await this.tableRepository.findOne({
-          where: { id: tableId },
-          select: { id: true, workspaceId: true },
-        })
-      : null;
-    if (!(rowCurrency && table)) return null;
-    const fallback = await this.workspaceCurrency.resolve(table.workspaceId);
-    const rates = await this.todayRates(
-      table.workspaceId,
-      codesOf(rows, rowCurrency.codeKey, fallback),
-    );
+    // One currency: nothing to convert, and no rate to look up.
+    if (!(rowCurrency && mixesCurrencies(rows, rowCurrency.codeKey))) return null;
+    const table = await this.tableRepository.findOne({
+      where: { id: tableId },
+      select: { id: true, workspaceId: true },
+    });
+    if (!table) return null;
+    const workspace = await this.workspaceCurrency.resolve(table.workspaceId);
     const keys = moneyKeysOf(rowCurrency, formulaColumns);
-    return buildTableMoney(rows, rowCurrency, keys, rates, fallback);
+    const currencyOf = (key: string) => columnCurrencyOf(columns, key, workspace);
+    const codes = new Set([
+      ...rows.map(row => rowCodeOf(row, rowCurrency.codeKey)).filter(Boolean),
+      ...[...rowCurrency.money].map(currencyOf),
+    ]);
+    const rates = await this.todayRates(table.workspaceId, codes);
+    return buildTableMoney(rowCurrency.codeKey, keys, rates, currencyOf);
   }
 
   /**
@@ -100,20 +102,15 @@ export class CustomTableMixedMoneyService {
       where: { tableId },
       select: { key: true, type: true, config: true },
     });
-    // Formula columns over the money row by row are in the row's currency too.
+    // Formula columns of a money shape row by row are in the row's currency too.
     const base = rowCurrencyOf(columns);
-    const formulas = columns
-      .filter(
-        c => c.type === CustomTableColumnType.FORMULA && typeof c.config?.expression === 'string',
-      )
-      .map(c => ({ key: c.key, expression: c.config?.expression as string }));
-    const rowCurrency = base && { ...base, money: moneyKeysOf(base, formulas) };
-    const fallbackOf = (col: string, workspace: string) => {
-      const code = columns.find(column => column.key === col)?.config?.currency;
-      return typeof code === 'string' && /^[A-Za-z]{3}$/.test(code)
-        ? code.toUpperCase()
-        : workspace;
-    };
+    const moneyKeys = base
+      ? moneyKeysOf(base, formulaColumnsIn(columns))
+      : new Map<string, string>();
+    const rowCurrency = base && { ...base, money: new Set(moneyKeys.keys()) };
+    // A row without a code is in its money column's own currency, as the evaluator counts it.
+    const fallbackOf = (col: string, workspace: string) =>
+      columnCurrencyOf(columns, moneyKeys.get(col) ?? col, workspace);
     const convertMixed = async (marked: CustomTableAggregateResult[][], keys: string[]) => {
       const money = [
         ...new Set(

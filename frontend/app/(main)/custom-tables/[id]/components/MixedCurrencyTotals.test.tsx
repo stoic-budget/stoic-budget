@@ -2,6 +2,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { aggregateValuesOf, MIXED_CURRENCIES } from '../hooks/useTableAggregates';
+import { formatCellText, withConvertedFormulas } from './cells/formatCell';
 import type { CustomTableColumn } from '../utils/types';
 import { AggregateFooter } from './AggregateFooter';
 import { GroupSummary } from './GroupSummary';
@@ -145,5 +146,53 @@ describe('money totals over several currencies (#648)', () => {
     expect(screen.getByText("at today's rate")).toBeTruthy();
     expect(screen.getByText("at today's rate · no rate for XTS")).toBeTruthy();
     expect(screen.getAllByText(/€/).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('names the currencies without a rate when none of them could be converted', () => {
+    render(
+      <AggregateFooter
+        column={amount}
+        fallbackCurrency="USD"
+        aggregates={{ amount: 'sum' }}
+        aggregateValues={aggregateValuesOf([
+          { col: 'amount', value: null, mixedCurrencies: true, missingRates: ['XTB', 'XTS'] },
+        ])}
+        onAggregateChange={vi.fn()}
+        labels={footerLabels}
+      />,
+    );
+    render(
+      <GroupSummary
+        groupColumn={{ ...amount, key: 'shop', title: 'Shop', type: 'text' } as CustomTableColumn}
+        columns={[amount]}
+        groups={[
+          {
+            key: 'ACME Store',
+            count: 2,
+            aggregates: [{ col: 'amount', fn: 'sum', value: null, mixedCurrencies: true, missingRates: ['XTS'] }],
+          },
+        ]}
+        loading={false}
+        fallbackCurrency="USD"
+        onPick={vi.fn()}
+        labels={groupLabels}
+      />,
+    );
+
+    expect(screen.getByText('no rate for XTB, XTS')).toBeTruthy();
+    expect(screen.getByText(/no rate for XTS/)).toBeTruthy();
+    expect(screen.queryByText(mixed)).toBeNull();
+  });
+
+  it('shows a converted formula cell with "≈" and the currency, and leaves others as numbers', () => {
+    const total = { key: 'total', title: 'Total', type: 'formula', config: { expression: 'SUM([amount])' } } as CustomTableColumn;
+    const double = { ...total, key: 'double', config: { expression: '[amount] * 2' } } as CustomTableColumn;
+    const [converted, plain] = withConvertedFormulas([total, double], { currency: 'EUR', convertedColumns: ['total'] });
+    const row = { id: 'r1', data: { total: 1100, double: 40 } } as never;
+    const yesNo = { yes: 'Yes', no: 'No' };
+
+    expect(formatCellText(converted, row, 'USD', yesNo)).toMatch(/^≈ €1,100\.00$/);
+    expect(formatCellText(plain, row, 'USD', yesNo)).toBe('40');
+    expect(withConvertedFormulas([total], null)[0]).toBe(total);
   });
 });

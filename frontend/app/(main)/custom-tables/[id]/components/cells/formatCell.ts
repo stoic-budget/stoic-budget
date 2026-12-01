@@ -18,6 +18,30 @@ const asNumber = (value: CustomTableCellValue): number | null =>
       ? Number(value)
       : null;
 
+/** The currency a formula column's cells were converted to (#648), see `withConvertedFormulas`. */
+const convertedCurrencyOf = (column: CustomTableColumn): string | undefined =>
+  column.type === 'formula' && typeof column.config?.convertedCurrency === 'string'
+    ? column.config.convertedCurrency
+    : undefined;
+
+/**
+ * The formula columns whose cells add money of several currencies up, marked
+ * with the currency they were converted to at today's rate (#648), so they
+ * show it with "≈" as the footer does.
+ */
+export function withConvertedFormulas(
+  columns: CustomTableColumn[],
+  moneyTotal: { currency: string; convertedColumns?: readonly string[] } | null | undefined,
+): CustomTableColumn[] {
+  const converted = moneyTotal?.convertedColumns;
+  if (!(moneyTotal && converted?.length)) return columns;
+  return columns.map(column =>
+    converted.includes(column.key)
+      ? { ...column, config: { ...(column.config ?? {}), convertedCurrency: moneyTotal.currency } }
+      : column,
+  );
+}
+
 export function numberFormatFor(column: CustomTableColumn, fallbackCurrency: string) {
   const config = column.config ?? {};
   return {
@@ -26,7 +50,7 @@ export function numberFormatFor(column: CustomTableColumn, fallbackCurrency: str
         ? typeof config.currency === 'string'
           ? config.currency
           : fallbackCurrency
-        : undefined,
+        : convertedCurrencyOf(column),
     precision: typeof config.precision === 'number' ? config.precision : undefined,
     format: config.format === 'percent' ? ('percent' as const) : ('plain' as const),
   };
@@ -107,10 +131,10 @@ function formatTypedCellText(
     case 'number':
     case 'currency': {
       const n = asNumber(value);
-      return n === null || Number.isNaN(n)
-        ? EMPTY_CELL
-        : // A typographic minus, not a hyphen: the same width as the plus.
-          formatCellNumber(n, numberFormatFor(column, fallbackCurrency)).replace('-', '−');
+      if (n === null || Number.isNaN(n)) return EMPTY_CELL;
+      // A typographic minus, not a hyphen: the same width as the plus.
+      const text = formatCellNumber(n, numberFormatFor(column, fallbackCurrency)).replace('-', '−');
+      return convertedCurrencyOf(column) ? `≈ ${text}` : text;
     }
     case 'date':
       return typeof value === 'string' && value && !Number.isNaN(new Date(value).getTime())
