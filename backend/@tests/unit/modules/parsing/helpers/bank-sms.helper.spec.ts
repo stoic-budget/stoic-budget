@@ -350,9 +350,59 @@ describe('parseBankSms on harder shapes', () => {
   it.each([
     ['a time before the currency', 'Card *0001 29/11 14:05 USD 12.50 ACME Store', 12.5],
     ['a date before the currency', 'On 29-11-2026 INR 500.00 debited from A/c XX0001', 500],
-    ['a reference before the currency', 'UPI Ref 412345678901 INR 500.00 debited from A/c XX0001', 500],
+    [
+      'a reference before the currency',
+      'UPI Ref 412345678901 INR 500.00 debited from A/c XX0001',
+      500,
+    ],
   ])('does not take %s for money', (_label, text, amount) => {
     expect(read(text).amount).toBe(amount);
+  });
+});
+
+describe('parseBankSms on shapes measured against real-shaped corpora', () => {
+  it('names the payee a debit credits after a semicolon', () => {
+    expect(
+      read(
+        `Example Bank Acct XX${TAIL} debited for Rs 756.03 on 04/06/2024; ${SHOP} credited. UPI:123456789012. Call 18001234567 for dispute.`,
+      ),
+    ).toMatchObject({ amount: 756.03, direction: 'debit', merchant: SHOP });
+  });
+
+  it('never takes a joining word for the payee', () => {
+    expect(
+      read(`Example Bank Acct XX${TAIL} debited for Rs 150.00 on 23/04/2024.`).merchant,
+    ).toBeNull();
+  });
+
+  it.each([
+    [
+      `Confirmed. GHS663.00 sent to 0201234567 - ${PERSON} on 2025-12-29 at 07:37:19. Your Example Cash balance is GHS775.67.`,
+      PERSON,
+    ],
+    [
+      `Confirmed. You have transferred GHS1521.00 to EXAMPLE BANK ACCOUNT - 4050234567890 - ${PERSON} on 2026-02-15 at 23:11:25.`,
+      PERSON,
+    ],
+  ])('reads the name after a phone or account number: %s', (text, merchant) => {
+    expect(read(text).merchant).toBe(merchant);
+  });
+
+  it('reads "bought" as money that left', () => {
+    expect(
+      read(
+        'Confirmed. You bought GHS86.02 of airtime for 0201234567 on 2026-02-28 at 04:57:00. Your Example Cash balance is GHS873.37.',
+      ),
+    ).toMatchObject({ amount: 86.02, direction: 'debit', merchant: null });
+  });
+
+  it('keeps a balance a balance when a date and time stand between', () => {
+    expect(
+      parseBankSms(
+        'Confirmed. Your Example Cash balance as of 2025-10-09 05:50:37 is GHS970.19.',
+        RECEIVED,
+      ),
+    ).toEqual({ ignored: 'no_amount' });
   });
 });
 
