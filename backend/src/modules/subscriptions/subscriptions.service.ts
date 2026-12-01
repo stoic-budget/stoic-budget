@@ -787,18 +787,13 @@ export class SubscriptionsService {
       order: { vendorName: 'ASC' },
     });
     const rows: BusinessSubscriptionsReport['rows'] = [];
+    // Today's rate; a currency without one counts at face value and is named (#787).
+    const toWorkspace = summaryConverter(this.exchangeRatesService, currency, workspaceId);
     for (const sub of subs) {
-      let monthly = monthlyCost(Number(sub.amount), sub.frequency);
-      if (sub.currency.toUpperCase() !== currency) {
-        const converted = await this.exchangeRatesService.convert(
-          monthly,
-          sub.currency,
-          currency,
-          new Date(),
-          workspaceId,
-        );
-        monthly = converted.converted;
-      }
+      const monthly = await toWorkspace.convert(
+        monthlyCost(Number(sub.amount), sub.frequency),
+        sub.currency,
+      );
       rows.push({
         id: sub.id,
         vendorName: sub.vendorName,
@@ -831,6 +826,7 @@ export class SubscriptionsService {
       rows,
       byOwner: [...byOwnerMap.values()].sort((a, b) => b.monthlyCost - a.monthlyCost),
       totalMonthlyCost: Math.round(rows.reduce((sum, row) => sum + row.monthlyCost, 0) * 100) / 100,
+      ...toWorkspace.missingRates(),
     };
   }
 

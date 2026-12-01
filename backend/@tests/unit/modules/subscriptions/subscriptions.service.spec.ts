@@ -102,6 +102,46 @@ describe('SubscriptionsService', () => {
     );
   });
 
+  describe('getBusinessReport', () => {
+    it('converts at today\'s rate, and counts a currency without one at face value and names it (#787)', async () => {
+      workspaceRepository.findOne.mockResolvedValue({ currency: 'EUR' });
+      const sub = (vendorName: string, currency: string) => ({
+        id: vendorName,
+        vendorName,
+        amount: 10,
+        currency,
+        frequency: SubscriptionFrequency.MONTHLY,
+        status: SubscriptionStatus.ACTIVE,
+        owner: null,
+        ownerId: null,
+      });
+      subscriptionRepository.find.mockResolvedValue([sub('ACME Cloud', 'USD'), sub('ACME Mail', 'xts')]);
+      exchangeRatesService.getRateOrNull.mockImplementation(async (from: string) =>
+        from.toUpperCase() === 'USD' ? 0.5 : null,
+      );
+
+      const report = await service.getBusinessReport('workspace-1');
+
+      expect(report.rows.map(row => row.monthlyCost)).toEqual([5, 10]);
+      expect(report.totalMonthlyCost).toBe(15);
+      expect(report.missingRates).toEqual(['XTS']);
+      expect(exchangeRatesService.convert).not.toHaveBeenCalled();
+    });
+
+    it('names nothing when every currency has a rate', async () => {
+      workspaceRepository.findOne.mockResolvedValue({ currency: 'EUR' });
+      subscriptionRepository.find.mockResolvedValue([
+        { id: 'a', vendorName: 'ACME Cloud', amount: 10, currency: 'USD', frequency: SubscriptionFrequency.MONTHLY, owner: null },
+      ]);
+      exchangeRatesService.getRateOrNull.mockResolvedValue(0.5);
+
+      const report = await service.getBusinessReport('workspace-1');
+
+      expect(report.totalMonthlyCost).toBe(5);
+      expect(report.missingRates).toBeUndefined();
+    });
+  });
+
   describe('getSummary', () => {
     it('counts every charge due in the next 30 days and what they come to', async () => {
       const today = new Date();

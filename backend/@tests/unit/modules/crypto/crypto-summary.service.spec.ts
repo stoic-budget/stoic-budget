@@ -33,7 +33,7 @@ function build(options: {
   yesterday?: Prices;
   transactions?: unknown[];
   /** The portfolio value the last sync before a day wrote. */
-  valueBefore?: number;
+  portfolioBefore?: { portfolioValue: number; missingRates?: string[] };
   /** USD to the workspace currency; null when no source has one. */
   usdRate?: number | null;
 }) {
@@ -70,7 +70,7 @@ function build(options: {
   };
   const balanceService = {
     writePortfolioSnapshot: vi.fn(),
-    valueBefore: vi.fn(async () => options.valueBefore ?? 0),
+    portfolioBefore: vi.fn(async () => options.portfolioBefore ?? { portfolioValue: 0 }),
   };
 
   // The portfolio side of the summary is the holdings service's answer; it is the
@@ -102,12 +102,12 @@ describe('CryptoService.getSummary', () => {
       balances: [{ asset: 'ETH', amount: '2' }],
       current: { ETH: 3000 },
       yesterday: { ETH: 3000 },
-      valueBefore: 1234.567,
+      portfolioBefore: { portfolioValue: 1234.57 },
     });
 
     const summary = await service.getSummary(WORKSPACE, 30, '2024-02');
 
-    expect(balanceService.valueBefore).toHaveBeenCalledWith(WORKSPACE, '2024-03-01');
+    expect(balanceService.portfolioBefore).toHaveBeenCalledWith(WORKSPACE, '2024-03-01');
     expect(summary).toMatchObject({
       portfolioValue: 1234.57,
       holdings: [],
@@ -126,7 +126,7 @@ describe('CryptoService.getSummary', () => {
 
     const summary = await service.getSummary(WORKSPACE, 30, new Date().toISOString().slice(0, 7));
 
-    expect(balanceService.valueBefore).not.toHaveBeenCalled();
+    expect(balanceService.portfolioBefore).not.toHaveBeenCalled();
     expect(summary.portfolioValue).toBe(3000);
   });
 
@@ -159,6 +159,30 @@ describe('CryptoService.getSummary', () => {
     expect(summary.holdings[0]).toMatchObject({ price: 3000, value: 6000 });
     expect(summary.missingRates).toEqual(['USD']);
     expect(summary.portfolioChangeSinceYesterday).toBeNull();
+  });
+
+  it('names a past month\'s snapshot that had no rate (#787)', async () => {
+    const { service } = build({ portfolioBefore: { portfolioValue: 100, missingRates: ['USD'] } });
+
+    const summary = await service.getSummary(WORKSPACE, 30, '2024-02');
+
+    expect(summary).toMatchObject({ portfolioValue: 100, missingRates: ['USD'] });
+  });
+
+  it('writes the snapshot value as USD, not as the workspace currency, without a USD rate (#787)', async () => {
+    const { holdingsService } = build({
+      balances: [{ asset: 'ETH', amount: '2' }],
+      current: { ETH: 3000 },
+      usdRate: null,
+    });
+
+    await expect(holdingsService.portfolioValue(WORKSPACE)).resolves.toEqual({ currency: 'USD', value: 6000 });
+  });
+
+  it('writes the snapshot in the workspace currency while the USD rate is known', async () => {
+    const { holdingsService } = build({ balances: [{ asset: 'ETH', amount: '2' }], current: { ETH: 3000 } });
+
+    await expect(holdingsService.portfolioValue(WORKSPACE)).resolves.toEqual({ currency: 'EUR', value: 3000 });
   });
 
   it('names no rate while the USD rate is known', async () => {
