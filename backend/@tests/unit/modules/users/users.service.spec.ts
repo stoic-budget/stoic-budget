@@ -7,6 +7,7 @@ import { UserIdentity } from '@/entities/user-identity.entity';
 import { WorkspaceMember } from '@/entities/workspace-member.entity';
 import { Workspace } from '@/entities/workspace.entity';
 import { EmailChangeService } from '@/modules/users/services/email-change.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PAGE_HINTS_MAX_KEYS, UsersService } from '@/modules/users/users.service';
 import { WorkspacesService } from '@/modules/workspaces/workspaces.service';
 import {
@@ -26,6 +27,8 @@ vi.mock('bcrypt', () => ({
 }));
 
 const adminTx = { delete: vi.fn(), update: vi.fn() };
+
+const events = { emit: vi.fn() };
 
 describe('UsersService', () => {
   let testingModule: TestingModule;
@@ -109,6 +112,7 @@ describe('UsersService', () => {
         },
         { provide: AuditService, useValue: auditService },
         { provide: StandingAccessService, useValue: standingAccess },
+        { provide: EventEmitter2, useValue: events },
       ],
     }).compile();
 
@@ -580,6 +584,26 @@ describe('UsersService', () => {
         }),
       );
       expect(result.onboardingCompletedAt).toBeTruthy();
+    });
+
+    it('announces a workspace currency change, as the workspace settings do (#648)', async () => {
+      const user = { ...mockUser, name: 'Member One', onboardingCompletedAt: null } as User;
+      vi.spyOn<any, any>(service as any, 'findOneWithPassword').mockResolvedValue(user);
+      vi.spyOn(workspaceRepository, 'findOne').mockResolvedValue({ id: '1', currency: 'EUR' } as Workspace);
+      vi.spyOn(workspaceRepository, 'save').mockImplementation(async (row: unknown) => row as Workspace);
+      vi.spyOn(repository, 'save').mockResolvedValue(user);
+      events.emit.mockClear();
+
+      await service.completeOnboarding('1', { workspaceCurrency: 'eur' });
+      expect(events.emit).not.toHaveBeenCalled();
+
+      await service.completeOnboarding('1', { workspaceCurrency: 'usd' });
+      expect(events.emit).toHaveBeenCalledWith('workspace.updated', {
+        workspaceId: '1',
+        actorId: '1',
+        actorName: 'Member One',
+        changedFields: ['currency'],
+      });
     });
 
     it('ensures workspace when user has none', async () => {

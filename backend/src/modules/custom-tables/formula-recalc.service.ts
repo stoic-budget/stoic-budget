@@ -151,7 +151,17 @@ export class FormulaRecalcService {
     return run;
   }
 
-  private async runRecalc(tableId: string, rateOnly: boolean): Promise<RecalcResult> {
+  /** Under a database lock per table, so several backends never recalc one table at once. */
+  private runRecalc(tableId: string, rateOnly: boolean): Promise<RecalcResult> {
+    return this.rowRepository.manager.transaction(async manager => {
+      await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+        `custom-table-recalc:${tableId}`,
+      ]);
+      return this.recalcUnderLock(tableId, rateOnly);
+    });
+  }
+
+  private async recalcUnderLock(tableId: string, rateOnly: boolean): Promise<RecalcResult> {
     const { evaluator, rows, formulaColumns, columns } = await this.buildEvaluator(tableId);
     const keys = formulaColumns.map(col => col.key);
     const updates: Array<{ id: string; computed: JsonObject }> = [];

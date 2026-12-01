@@ -11,6 +11,7 @@ import { CustomTablesCacheService } from './custom-tables-cache.service';
 import { FormulaRecalcService } from './formula-recalc.service';
 
 const STARTUP_DELAY_MS = 60_000;
+const JOB_LOCK = 'custom-table-rate-recalc';
 
 /**
  * Table-wide formula cells over money in several currencies hold the day's
@@ -44,9 +45,24 @@ export class CustomTableRateRecalcScheduler implements OnApplicationBootstrap {
     }, STARTUP_DELAY_MS).unref();
   }
 
-  /** Just after midnight UTC, the day the stamps are kept in. */
+  /**
+   * Just after midnight UTC, the day the stamps are kept in. One instance at
+   * a time (a database lock, so several backends do not all run it); a
+   * workspace's own run after a currency change has its own lock.
+   */
   @Cron('20 0 * * *', { timeZone: 'UTC' })
   async recalcStaleTables(workspaceId?: string): Promise<void> {
+    const lock = workspaceId ? `${JOB_LOCK}:${workspaceId}` : JOB_LOCK;
+    await this.tables.manager.transaction(async manager => {
+      const [{ locked }] = await manager.query(
+        'SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS locked',
+        [lock],
+      );
+      if (locked) await this.recalcTables(workspaceId);
+    });
+  }
+
+  private async recalcTables(workspaceId?: string): Promise<void> {
     const rows: Array<{ id: string; workspaceId: string }> = await this.tables.query(
       `SELECT t.id, t.workspace_id AS "workspaceId"
          FROM custom_tables t
@@ -63,7 +79,16 @@ export class CustomTableRateRecalcScheduler implements OnApplicationBootstrap {
       // One table's failure must not stop the others'.
       try {
         const check = await this.mixedMoney.conversionStale(table.id);
-        if (!check?.stale) continue;
+        if (!check) {
+          // Formulas, but none over money to convert: stamped, so not checked again.
+          await this.tables.query(
+            `UPDATE custom_tables SET view_settings = jsonb_set(COALESCE(view_settings, '{}'::jsonb), '{convertedAt}', $1::jsonb)
+             WHERE id = $2`,
+            [JSON.stringify({ mixed: false }), table.id],
+          );
+          continue;
+        }
+        if (!check.stale) continue;
         await this.recalc.recalcTable(table.id, { rateOnly: true });
         await this.cache.bumpRows(table.workspaceId, table.id);
         await this.cache.bumpTable(table.workspaceId, table.id);
