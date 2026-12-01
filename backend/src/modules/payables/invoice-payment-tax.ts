@@ -79,7 +79,17 @@ export async function syncInvoiceRows(
     if (!row || row.taxLocked || row.taxSource === TaxSource.MANUAL) continue;
     const found = await invoiceFiguresOf(manager, row);
     if (found === AFTER_COMMIT) {
-      // Asked again once the transaction commits, with the day's rate.
+      // Asked again once the transaction commits, with the day's rate. Until
+      // then the row is not left with invoice figures that may no longer
+      // hold: cleared, and the engine's meanwhile, so a pass that fails
+      // leaves a row the return names (`countInvoiceVatPending`).
+      if (row.taxSource === TaxSource.PARSED) {
+        await rows.update(
+          { id, workspaceId, taxLocked: false, taxSource: TaxSource.PARSED },
+          NO_FIGURES,
+        );
+        assessAfterCommit(manager, workspaceId, [id]);
+      }
       assessAfterCommit(manager, workspaceId, [id], true);
       continue;
     }

@@ -277,6 +277,8 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   let dayRate: number | null = 1.12;
   /** Holds the day's rate back until a test lets it through. */
   let rateGate: Promise<void> = Promise.resolve();
+  /** The rate service failing, as a network error or a crash would leave it. */
+  let rateFails = false;
 
   /** The UStVA rows and form of March, every row in euros. */
   async function ustvaOf() {
@@ -345,6 +347,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
             getRateOrNull: vi.fn(async () => {
               await dataSource.query('SELECT 1');
               await rateGate;
+              if (rateFails) throw new Error('rates down');
               return dayRate;
             }),
           },
@@ -426,6 +429,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   beforeEach(async () => {
     dayRate = 1.12;
     rateGate = Promise.resolve();
+    rateFails = false;
     // A payment left without its money would be linked to the next case's bank row.
     for (const entity of [PayablePayment, PayableMatchRejection, InvoiceLineItem, Invoice, Payable, Transaction]) {
       await dataSource.query(`DELETE FROM "${dataSource.getMetadata(entity).tableName}"`);
@@ -1031,6 +1035,29 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     await new Promise(resolve => setTimeout(resolve, 300));
     expect((await stored(row.id)).taxSource).toBe(TaxSource.DEFAULT);
 
+    expect((await returnOf(1)).invoiceVatPending).toBe(1);
+  });
+
+  it('names on the return a row whose second invoice could not be priced after commit', async () => {
+    const first = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const second = await sentInvoice([{ unitPrice: 100, rate: 'standard' }], 119, 19);
+    const row = await bankRow(250, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    await payables.markAsPaid(first.id, workspaceId, userId, {
+      paidOn: '2026-03-10',
+      linkedTransactionId: row.id,
+    } as never);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED });
+
+    // The second invoice lands while the rates cannot be read: the pass after commit fails.
+    rateFails = true;
+    await payables.markAsPaid(second.id, workspaceId, userId, {
+      paidOn: '2026-03-10',
+      linkedTransactionId: row.id,
+    } as never);
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    expect((await stored(row.id)).taxSource).not.toBe(TaxSource.PARSED);
     expect((await returnOf(1)).invoiceVatPending).toBe(1);
   });
 });
