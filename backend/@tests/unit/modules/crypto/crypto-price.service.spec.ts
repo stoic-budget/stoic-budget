@@ -157,12 +157,19 @@ describe('CryptoPriceService', () => {
       );
     });
 
-    it('asks once for a date the provider has no price for', async () => {
+    it('asks once per sync cycle for a date the provider has no price for, then again', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
       fetchMock.mockResolvedValue(errorResponse(404));
 
       await expect(service.getUsdPrice('ETH', RECENT)).resolves.toBeNull();
       await expect(service.getUsdPrice('ETH', RECENT)).resolves.toBeNull();
       expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // The next cron sync, six hours on: the day may be priced by now.
+      vi.setSystemTime(Date.now() + 6 * 60 * 60 * 1000 + 1);
+      fetchMock.mockResolvedValue(jsonResponse({ market_data: { current_price: { usd: 3100 } } }));
+      await expect(service.getUsdPrice('ETH', RECENT)).resolves.toBe(3100);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     });
   });
 

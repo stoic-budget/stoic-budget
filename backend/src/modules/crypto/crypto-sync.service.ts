@@ -454,7 +454,10 @@ export class CryptoSyncService {
   ): Promise<string | null> {
     const date = new Date(transfer.timestamp * 1000);
     const usdPrice = await this.priceService.getUsdPrice(transfer.asset, date);
-    if (usdPrice === null && !this.priceService.hasPriceSource(transfer.asset)) {
+    // No price: a token no source knows (spam), or a day the source has not priced
+    // yet, is skipped and asked about again next sync. Only a day older than the
+    // free tier serves, which will never get a price, is written without one (#692).
+    if (usdPrice === null && !this.priceService.neverPriced(transfer.asset, date)) {
       return null;
     }
     let price: TransferPrice | null = null;

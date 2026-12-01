@@ -125,6 +125,20 @@ describe('CryptoSyncService with history older than the free price window (#692)
     });
   });
 
+  it('skips a recent transfer the source has not priced, rather than booking it without an amount', async () => {
+    // Inside the free window a missing price may come later: main's skip-and-retry.
+    const recent = received('0xrecent', daysAgo(10), '1');
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) =>
+      String(input).includes('market_chart')
+        ? new Response(JSON.stringify({ prices: [] }), { status: 200 })
+        : new Response('{}', { status: 404 }),
+    );
+    const { service, wallet, written } = setup([recent]);
+
+    await expect(service.syncWallet(wallet as never)).resolves.toEqual({ imported: 0, skipped: 1 });
+    expect(written).toEqual([]);
+  });
+
   it('does not ask again for an old date on the next sync', async () => {
     const old = received('0xold', daysAgo(800), '10');
     const { service, wallet } = setup([old]);

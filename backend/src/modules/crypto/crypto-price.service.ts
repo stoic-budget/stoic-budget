@@ -12,6 +12,8 @@ import { ATTEMPT_TIMEOUT_MS, requestWithRetry } from './retry.util';
 const COINGECKO_BASE_URL = 'https://api.coingecko.com/api/v3';
 const PRICE_SOURCE = 'coingecko';
 const DAY_MS = 86_400_000;
+/** How long a "no price for that day" answer stands: about one sync cycle. */
+const NO_PRICE_TTL_MS = 6 * 60 * 60 * 1000;
 
 /**
  * How far back the free tier serves history (#692). An older date or window is
@@ -58,11 +60,11 @@ export class CryptoPriceService {
   private readonly logger = new Logger(CryptoPriceService.name);
 
   /**
-   * `TICKER:YYYY-MM-DD` the provider answered without a price. Kept for the life of
-   * the process, so a sync that re-offers the same old transfers does not spend the
-   * five-a-minute budget asking the same question again.
+   * `TICKER:YYYY-MM-DD` the provider answered without a price, and until when that
+   * answer is trusted. Short-lived on purpose: a day the provider has not priced yet
+   * may be priced at the next sync, so the transfer is asked about again then.
    */
-  private readonly noPrice = new Set<string>();
+  private readonly noPriceUntil = new Map<string, number>();
 
   constructor(
     @InjectRepository(ExchangeRate)
@@ -93,9 +95,13 @@ export class CryptoPriceService {
     }
   }
 
-  /** True when the asset is a coin the price source knows, not an unpriceable token. */
-  hasPriceSource(asset: string): boolean {
-    return Boolean(COINGECKO_IDS[asset.toUpperCase()]);
+  /**
+   * True for a coin the price source knows on a day older than the free tier
+   * serves: no price will ever come for it. Not for a token no source knows
+   * (spam), nor for a recent day the source may still price.
+   */
+  neverPriced(asset: string, date: Date): boolean {
+    return Boolean(COINGECKO_IDS[asset.toUpperCase()]) && date < freeHistoryFloor();
   }
 
   /**
@@ -121,13 +127,13 @@ export class CryptoPriceService {
       return Number(cached.rate);
     }
     const key = `${ticker}:${dateOnly}`;
-    if (new Date(dateOnly) < freeHistoryFloor() || this.noPrice.has(key)) {
+    if (new Date(dateOnly) < freeHistoryFloor() || (this.noPriceUntil.get(key) ?? 0) > Date.now()) {
       return null;
     }
 
     const price = await this.fetchHistoricalPrice(coingeckoId, dateOnly);
     if (price === null) {
-      this.noPrice.add(key);
+      this.noPriceUntil.set(key, Date.now() + NO_PRICE_TTL_MS);
       return null;
     }
 
