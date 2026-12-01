@@ -23,7 +23,7 @@ import { Workspace } from '../../entities/workspace.entity';
 import { BalanceService } from '../balance/balance.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { saveHolding, setAssetClass } from './holding-classification';
-import { priceHealthOf, workspaceCurrencyOf } from './holding-queries';
+import { movedAccounts, priceHealthOf, workspaceCurrencyOf } from './holding-queries';
 import { holdingValueIn, holdingView } from './holding-value';
 import { InvestmentFlowsService } from './investment-flows.service';
 import { round2 } from './returns-sources';
@@ -251,8 +251,8 @@ export class InvestmentsService {
 
   /**
    * Fetches a price for every holding with a symbol (stocks and funds from
-   * Yahoo Finance) and rewrites the snapshot of every account it looked at, priced
-   * or not: a move in the exchange rate alone changes the value too (#696). Returns
+   * Yahoo Finance) and rewrites the snapshot of every account whose value can have
+   * moved, priced or not: the exchange rate alone moves it too (#696). Returns
    * how many holdings got a price, of how many were asked for. Coins are not here:
    * they live in `crypto_wallets`.
    */
@@ -270,7 +270,7 @@ export class InvestmentsService {
       priced.map(holding => holding.symbol as string),
     );
 
-    let updated = 0;
+    const quoted = new Set<string>();
     for (const holding of priced) {
       const quote = stocks.get(normalizeStockSymbol(holding.symbol as string));
       if (!quote) continue;
@@ -279,12 +279,12 @@ export class InvestmentsService {
       holding.priceSource = InvestmentPriceSource.AUTO;
       holding.pricedAt = new Date();
       await this.holdingRepository.save(holding);
-      updated += 1;
+      quoted.add(holding.id);
     }
-    for (const accountId of new Set(holdings.map(holding => holding.accountId))) {
-      await this.writeSnapshot(userId, workspaceId, accountId);
+    for (const id of movedAccounts(holdings, quoted, await this.workspaceCurrency(workspaceId))) {
+      await this.writeSnapshot(userId, workspaceId, id);
     }
-    return { updated, asked: priced.length };
+    return { updated: quoted.size, asked: priced.length };
   }
 
   /** Holdings grouped by asset class, valued in the workspace currency; for net worth. */

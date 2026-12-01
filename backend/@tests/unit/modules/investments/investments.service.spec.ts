@@ -231,6 +231,42 @@ describe('InvestmentsService refreshPrices', () => {
   });
 });
 
+describe('InvestmentsService refreshPrices and accounts that cannot move', () => {
+  it('writes no daily snapshot for an account priced by hand in the workspace currency (#696 review)', async () => {
+    const holdings = [
+      { id: 'h-1', workspaceId: 'ws-1', accountId: 'broker', symbol: 'ACME.US', quantity: '2', price: '100', priceCurrency: 'EUR' },
+      { id: 'h-2', workspaceId: 'ws-1', accountId: 'pension', symbol: null, quantity: '1', price: '50', priceCurrency: 'EUR' },
+      { id: 'h-3', workspaceId: 'ws-1', accountId: 'savings', symbol: null, quantity: '1', price: '50', priceCurrency: 'USD' },
+    ];
+    const updateSnapshot = vi.fn(async () => undefined);
+    const service = new InvestmentsService(
+      {} as never,
+      {
+        find: vi.fn(async ({ where }: { where: { accountId?: string } }) =>
+          holdings.filter(holding => !where.accountId || holding.accountId === where.accountId),
+        ),
+        save: vi.fn(),
+      } as never,
+      {} as never,
+      { findOne: vi.fn(async () => ({ currency: 'EUR' })) } as never,
+      { updateSnapshot } as never,
+      { getRateOrNull: vi.fn(async () => 0.9) } as never,
+      {
+        getPrices: vi.fn(
+          async () => new Map([['ACME.US', { symbol: 'ACME.US', price: 7, currency: 'EUR', at: new Date() }]]),
+        ),
+      } as never,
+      {} as never,
+    );
+
+    await expect(service.refreshPrices(null, 'ws-1')).resolves.toEqual({ updated: 1, asked: 1 });
+
+    // A new quote, and a dollar price whose rate moves, are rewritten; a hand-typed euro price cannot have moved.
+    const accounts = updateSnapshot.mock.calls.map(call => ((call as unknown[])[2] as { accountId: string }).accountId);
+    expect(accounts.sort()).toEqual(['broker', 'savings']);
+  });
+});
+
 describe('InvestmentsService refreshPrices and the metals account', () => {
   it('leaves the metal lots\' account to the metal job (#696 review)', async () => {
     const holdings = [
