@@ -2,6 +2,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { aggregateValuesOf, MIXED_CURRENCIES } from '../hooks/useTableAggregates';
+import { formatStoredDate } from '@/app/lib/user-format-store';
 import { formatCellText, withConvertedFormulas } from './cells/formatCell';
 import type { CustomTableColumn } from '../utils/types';
 import { AggregateFooter } from './AggregateFooter';
@@ -12,7 +13,7 @@ const amount = { key: 'amount', title: 'Amount', type: 'currency', config: { cur
 const mixed = 'Several currencies';
 const converted = { atTodayRate: "at today's rate", noRateFor: 'no rate for {{codes}}' };
 const footerLabels = { noTotal: 'No total', mixedCurrencies: mixed, aggregates: { sum: 'Sum' }, ...converted } as never;
-const groupLabels = { title: 'Groups', empty: 'Empty', rows: '{{count}} rows', loading: 'Loading', mixedCurrencies: mixed, ...converted };
+const groupLabels = { title: 'Groups', empty: 'Empty', rows: '{{count}} rows', loading: 'Loading', mixedCurrencies: mixed, atRateOf: 'at the rate of {{date}}', ...converted };
 
 describe('money totals over several currencies (#648)', () => {
   it('shows the footer total as several currencies, not a sum', () => {
@@ -184,18 +185,22 @@ describe('money totals over several currencies (#648)', () => {
     expect(screen.queryByText(mixed)).toBeNull();
   });
 
-  it('shows a converted formula cell with "≈" and the currency, and leaves others as numbers', () => {
+  it('shows a converted formula cell with "≈", the currency and the day of its rate', () => {
     const total = { key: 'total', title: 'Total', type: 'formula', config: { expression: 'SUM([amount])' } } as CustomTableColumn;
     const double = { ...total, key: 'double', config: { expression: '[amount] * 2' } } as CustomTableColumn;
-    const [converted, plain] = withConvertedFormulas([total, double], {
-      convertedColumns: ['total'],
-      convertedCurrency: 'EUR',
-    });
+    const [converted, plain] = withConvertedFormulas(
+      [total, double],
+      { convertedColumns: ['total'], convertedCurrency: 'EUR', convertedDate: '2026-11-30' },
+      'at the rate of {{date}}',
+    );
     const row = { id: 'r1', data: { total: 1100, double: 40 } } as never;
     const yesNo = { yes: 'Yes', no: 'No' };
 
-    expect(formatCellText(converted, row, 'USD', yesNo)).toMatch(/^≈ €1,100\.00$/);
+    expect(formatCellText(converted, row, 'USD', yesNo)).toBe(
+      `≈ €1,100.00 · at the rate of ${formatStoredDate(new Date('2026-11-30T00:00:00'))}`,
+    );
     expect(formatCellText(plain, row, 'USD', yesNo)).toBe('40');
-    expect(withConvertedFormulas([total], null)[0]).toBe(total);
+    expect(withConvertedFormulas([total], null, 'at the rate of {{date}}')[0]).toBe(total);
   });
+
 });

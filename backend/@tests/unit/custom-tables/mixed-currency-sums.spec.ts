@@ -350,3 +350,26 @@ describe('a share of the total is a ratio, never money (#648)', () => {
     expect(summaries.items[0]).not.toHaveProperty('currency');
   });
 });
+
+describe('PREV over money in a table of several currencies (#648)', () => {
+  it('reads the previous row in the display currency too', () => {
+    // 1000 UAH is 20 EUR: the change from it to 100 EUR is 80, not -900.
+    const rows: Row[] = [
+      { amount: 1000, code: 'UAH' },
+      { amount: 100, code: 'EUR' },
+    ];
+    const { evaluator } = evaluate(rows, [{ key: 'change', expression: '[amount] - PREV([amount])' }]);
+
+    expect(evaluator.rows[1].change).toBeCloseTo(80, 10);
+  });
+
+  it('keeps a running balance over PREV of a computed column as it was', () => {
+    const rows: Row[] = [
+      { amount: 1000, code: 'UAH' },
+      { amount: 100, code: 'EUR' },
+    ];
+    const { evaluator } = evaluate(rows, [{ key: 'bal', expression: 'PREV([bal]) + [amount]' }]);
+
+    expect(evaluator.rows.map(row => row.bal)).toEqual([20, 120]);
+  });
+});

@@ -32,6 +32,8 @@ export interface CustomTableMoneyTotal {
   convertedColumns?: string[];
   /** The currency those cells are in: the one the last recalc converted them into. */
   convertedCurrency?: string;
+  /** The day of the rate those cells were converted at (`YYYY-MM-DD`). */
+  convertedDate?: string;
 }
 
 const sourceField = (column: CustomTableColumn): unknown =>
@@ -110,18 +112,20 @@ export class CustomTableMoneyTotalService {
 }
 
 /**
- * The formula columns whose stored cells hold money converted at today's
- * rate, and the currency the last recalc converted them into: the label
- * follows the stored value, even right after the workspace currency changed.
+ * The formula columns whose stored cells hold converted money, with the
+ * currency and the day of the rate the last recalc converted them at: the
+ * label follows the stored value, never claiming today's rate for an older one.
  */
 function convertedCells(
   columns: CustomTableColumn[],
   viewSettings: unknown,
-): { convertedColumns?: string[]; convertedCurrency?: string } {
+): { convertedColumns?: string[]; convertedCurrency?: string; convertedDate?: string } {
   const stamp = readConversionStamp(viewSettings);
   const rowCurrency = rowCurrencyOf(columns);
-  if (!(stamp?.mixed && stamp.currency && rowCurrency)) return {};
+  if (!(stamp?.mixed && stamp.currency && stamp.date && rowCurrency)) return {};
   const formulas = formulaColumnsIn(columns);
   const convertedColumns = convertedFormulaKeys(formulas, moneyKeysOf(rowCurrency, formulas));
-  return convertedColumns.length ? { convertedColumns, convertedCurrency: stamp.currency } : {};
+  return convertedColumns.length
+    ? { convertedColumns, convertedCurrency: stamp.currency, convertedDate: stamp.date }
+    : {};
 }

@@ -127,6 +127,8 @@ export const CustomTableMoneyTotal = Schema.Struct({
   convertedColumns: Schema.optionalKey(Schema.Array(Schema.String)),
   /** The currency those cells are in: the one the last recalc converted them into. */
   convertedCurrency: Schema.optionalKey(Schema.String),
+  /** The day of the rate those cells were converted at (`YYYY-MM-DD`). */
+  convertedDate: Schema.optionalKey(Schema.String),
 });
 export type CustomTableMoneyTotal = Wire<typeof CustomTableMoneyTotal>;
 

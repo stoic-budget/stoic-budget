@@ -25,6 +25,7 @@ export const GROUP_LABEL_KEYS = [
   'mixedCurrencies',
   'atTodayRate',
   'noRateFor',
+  'atRateOf',
 ] as const;
 
 export type GroupSummaryLabels = ConvertedLabels &

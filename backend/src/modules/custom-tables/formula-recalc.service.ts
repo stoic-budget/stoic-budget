@@ -16,6 +16,7 @@ import {
 } from './queue/custom-table-recalc.queue';
 
 type JsonObject = Record<string, unknown>;
+type RecalcResult = { rows: number; updated: number };
 
 /** Up to this many rows the recalc runs inside the request; beyond it goes to the queue. */
 export const RECALC_SYNC_ROW_LIMIT = 5000;
@@ -42,6 +43,8 @@ export const formulaColumnsOf = (columns: CustomTableColumn[]): FormulaColumnLik
 @Injectable()
 export class FormulaRecalcService {
   private readonly logger = new Logger(FormulaRecalcService.name);
+  private readonly running = new Map<string, Promise<RecalcResult>>();
+  private readonly queued = new Map<string, { rateOnly: boolean; run: Promise<RecalcResult> }>();
 
   constructor(
     @InjectRepository(CustomTableRow)
@@ -81,16 +84,6 @@ export class FormulaRecalcService {
     }
   }
 
-  /**
-   * Table-wide formula cells over money in several currencies are stored at
-   * the day's rate: recalculate them before a read once the day or the
-   * workspace currency changed (#648). Tables in one currency are untouched.
-   */
-  async ensureConvertedFresh(tableId: string): Promise<void> {
-    const check = await this.mixedMoney?.conversionStale(tableId);
-    if (check?.stale) await this.scheduleRecalc(tableId, check.workspaceId);
-  }
-
   /** All rows with data and computed merged, plus an evaluator over them (for previews and summaries). */
   async buildEvaluator(
     tableId: string,
@@ -122,7 +115,43 @@ export class FormulaRecalcService {
     return { evaluator, rows, formulaColumns, columns: allColumns };
   }
 
-  async recalcTable(tableId: string): Promise<{ rows: number; updated: number }> {
+  /**
+   * One recalc per table at a time. A call while one runs is queued to run
+   * once after it (it may hold an edit the running one did not read); more
+   * calls meanwhile join the queued one. `rateOnly`: the daily rate refresh
+   * of converted cells (#648), which is no edit and leaves the rows'
+   * `updated_at` alone (reports pick rows by it); an edit joining it wins.
+   */
+  recalcTable(
+    tableId: string,
+    { rateOnly = false }: { rateOnly?: boolean } = {},
+  ): Promise<RecalcResult> {
+    const running = this.running.get(tableId);
+    if (!running) return this.start(tableId, rateOnly);
+    const queued = this.queued.get(tableId);
+    if (queued) {
+      queued.rateOnly &&= rateOnly;
+      return queued.run;
+    }
+    // Read when it starts: an edit that joins meanwhile turns rateOnly off.
+    const next = { rateOnly, run: running as Promise<RecalcResult> };
+    next.run = running
+      .catch(() => undefined)
+      .then(() => {
+        this.queued.delete(tableId);
+        return this.start(tableId, next.rateOnly);
+      });
+    this.queued.set(tableId, next);
+    return next.run;
+  }
+
+  private start(tableId: string, rateOnly: boolean): Promise<RecalcResult> {
+    const run = this.runRecalc(tableId, rateOnly).finally(() => this.running.delete(tableId));
+    this.running.set(tableId, run);
+    return run;
+  }
+
+  private async runRecalc(tableId: string, rateOnly: boolean): Promise<RecalcResult> {
     const { evaluator, rows, formulaColumns, columns } = await this.buildEvaluator(tableId);
     const keys = formulaColumns.map(col => col.key);
     const updates: Array<{ id: string; computed: JsonObject }> = [];
@@ -136,7 +165,7 @@ export class FormulaRecalcService {
       }
     });
     for (let index = 0; index < updates.length; index += UPDATE_CHUNK) {
-      await this.writeComputed(updates.slice(index, index + UPDATE_CHUNK));
+      await this.writeComputed(updates.slice(index, index + UPDATE_CHUNK), !rateOnly);
     }
     // What the converted cells just written are in, so a read knows when they go stale (#648).
     const stamp = this.mixedMoney?.stampFor(columns, evaluator.money) ?? null;
@@ -151,7 +180,10 @@ export class FormulaRecalcService {
   }
 
   /** One statement per chunk: a row-by-row UPDATE would make a 5 000-row recalc crawl. */
-  private async writeComputed(updates: Array<{ id: string; computed: JsonObject }>): Promise<void> {
+  private async writeComputed(
+    updates: Array<{ id: string; computed: JsonObject }>,
+    touch: boolean,
+  ): Promise<void> {
     if (!updates.length) {
       return;
     }
@@ -162,7 +194,7 @@ export class FormulaRecalcService {
       params.push(update.id, JSON.stringify(update.computed));
     });
     await this.rowRepository.query(
-      `UPDATE custom_table_rows AS r SET computed = v.computed, updated_at = NOW()
+      `UPDATE custom_table_rows AS r SET computed = v.computed${touch ? ', updated_at = NOW()' : ''}
        FROM (VALUES ${values.join(', ')}) AS v(id, computed)
        WHERE r.id = v.id`,
       params,

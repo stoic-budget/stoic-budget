@@ -236,10 +236,12 @@ export class TableEvaluator {
     for (let index = 0; index < this.rows.length; index += 1) {
       // Нарастающие суммы по этой же колонке пересчитываются от строки к строке.
       this.prefixSums.delete(column.key);
+      const context = this.contextFor(index);
       this.rows[index][column.key] = evaluateFormula(
         column.expression,
         inDisplay ? this.displayRow(this.rows[index]) : this.rows[index],
-        this.contextFor(index),
+        // PREV([amount]) too: the previous row's money in the display currency.
+        inDisplay && context.prev ? { ...context, prev: this.displayRow(context.prev) } : context,
       );
     }
     this.clearCaches();

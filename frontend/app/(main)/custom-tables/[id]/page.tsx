@@ -209,7 +209,7 @@ function TablePage({ state, skeletonRows }: { state: CustomTablePageState; skele
         />
       ) : null}
       <TableGrid
-        columns={withConvertedFormulas(columns, state.moneyTotal)}
+        columns={withConvertedFormulas(columns, state.moneyTotal, labels.groups.atRateOf)}
         rows={grid.rows}
         loading={grid.loadingRows}
         skeletonRows={skeletonRows}

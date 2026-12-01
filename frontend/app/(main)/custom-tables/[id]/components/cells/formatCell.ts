@@ -26,22 +26,29 @@ const convertedCurrencyOf = (column: CustomTableColumn): string | undefined =>
 
 /**
  * The formula columns whose cells add money of several currencies up, marked
- * with the currency the last recalc converted them into at the day's rate
- * (#648), so they show it with "≈" as the footer does.
+ * with the currency the last recalc converted them into and the day of that
+ * rate (#648): they show "≈ €…" and "at the rate of <day>", so an older value
+ * is never read as today's. `rateOf` is the "at the rate of {{date}}" label.
  */
 export function withConvertedFormulas(
   columns: CustomTableColumn[],
   moneyTotal:
-    | { convertedColumns?: readonly string[]; convertedCurrency?: string }
+    | { convertedColumns?: readonly string[]; convertedCurrency?: string; convertedDate?: string }
     | null
     | undefined,
+  rateOf: string,
 ): CustomTableColumn[] {
   const converted = moneyTotal?.convertedColumns;
   const currency = moneyTotal?.convertedCurrency;
-  if (!(currency && converted?.length)) return columns;
+  const day = moneyTotal?.convertedDate;
+  if (!(currency && day && converted?.length)) return columns;
+  const note = rateOf.replace('{{date}}', formatStoredDate(new Date(`${day}T00:00:00`)));
   return columns.map(column =>
     converted.includes(column.key)
-      ? { ...column, config: { ...(column.config ?? {}), convertedCurrency: currency } }
+      ? {
+          ...column,
+          config: { ...(column.config ?? {}), convertedCurrency: currency, convertedNote: note },
+        }
       : column,
   );
 }
@@ -138,7 +145,9 @@ function formatTypedCellText(
       if (n === null || Number.isNaN(n)) return EMPTY_CELL;
       // A typographic minus, not a hyphen: the same width as the plus.
       const text = formatCellNumber(n, numberFormatFor(column, fallbackCurrency)).replace('-', '−');
-      return convertedCurrencyOf(column) ? `≈ ${text}` : text;
+      const note = column.config?.convertedNote;
+      if (!convertedCurrencyOf(column)) return text;
+      return typeof note === 'string' ? `≈ ${text} · ${note}` : `≈ ${text}`;
     }
     case 'date':
       return typeof value === 'string' && value && !Number.isNaN(new Date(value).getTime())

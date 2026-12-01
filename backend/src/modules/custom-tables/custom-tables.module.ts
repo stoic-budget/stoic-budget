@@ -49,6 +49,7 @@ import { CustomTableFromSourceService } from './custom-table-from-source.service
 import { CustomTableMixedMoneyService } from './custom-table-mixed-money.service';
 import { CustomTableMoneyTotalService } from './custom-table-money-total.service';
 import { CustomTablePaidStatusService } from './custom-table-paid-status.service';
+import { CustomTableRateRecalcScheduler } from './custom-table-rate-recalc.scheduler';
 import { CustomTableRelationsService } from './custom-table-relations.service';
 import { CustomTableRollbackListener } from './custom-table-rollback.listener';
 import { CustomTableRowQueryService } from './custom-table-row-query.service';
@@ -123,6 +124,7 @@ import { SourceWriteBackService } from './write-back/source-write-back.service';
     CustomTableRelationsService,
     CustomTableRowQueryService,
     CustomTableMixedMoneyService,
+    CustomTableRateRecalcScheduler,
     CustomTableViewSettingsService,
     CustomTableExportService,
     CustomTableFormulaColumnsService,

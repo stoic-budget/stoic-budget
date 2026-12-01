@@ -141,9 +141,10 @@ describe('CustomTableMoneyTotalService', () => {
     };
 
     // Stored in EUR while the workspace now works in USD: the label says EUR until the recalc.
-    expect(await total({ mixed: true, currency: 'EUR', date: '2026-12-01' })).toMatchObject({
+    expect(await total({ mixed: true, currency: 'EUR', date: '2026-11-30' })).toMatchObject({
       convertedColumns: ['col_total'],
       convertedCurrency: 'EUR',
+      convertedDate: '2026-11-30',
     });
     const single = await total({ mixed: false });
     expect(single.convertedColumns).toBeUndefined();
