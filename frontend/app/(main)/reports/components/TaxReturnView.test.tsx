@@ -152,9 +152,16 @@ describe('TaxReturnView', () => {
       currency: 'USD',
       confirmedAt: '2026-01-05T09:00:00.000Z',
     };
+    const movedIn = {
+      ...late,
+      transactionId: 'moved-1',
+      reason: 'changed_late' as const,
+      counterparty: 'ACME Supplies',
+      confirmedAt: '2026-01-07T09:00:00.000Z',
+    };
     mockApi({
       status: 'filed',
-      record: { notInFiledReturn: [late, { ...late, transactionId: 'late-2' }, noRate] },
+      record: { notInFiledReturn: [late, { ...late, transactionId: 'late-2' }, movedIn, noRate] },
     });
     renderWithQuery(<TaxReturnView />);
 
@@ -164,6 +171,9 @@ describe('TaxReturnView', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(/their day had no exchange rate: 1\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(/moved into this period or taxed after this return was filed: 1\./),
+    ).toBeInTheDocument();
     expect(screen.queryByText('2026-04-20')).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Show them' }));

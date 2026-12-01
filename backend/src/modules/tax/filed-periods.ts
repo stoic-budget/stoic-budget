@@ -101,8 +101,8 @@ async function lockFilings(manager: EntityManager, workspaceId: string): Promise
 /** A row the return of its period counts today but whose filed snapshot does not hold. */
 export interface NotInFiledReturnRow {
   transactionId: string;
-  /** Why the filed return lacks it: confirmed after filing, or no exchange rate for its day. */
-  reason: 'confirmed_late' | 'no_rate';
+  /** Why the filed return lacks it: confirmed, or moved in or taxed, after filing, or no rate. */
+  reason: 'confirmed_late' | 'changed_late' | 'no_rate';
   date: string;
   counterparty: string;
   /** What the return reports for it: the notional figure under reverse charge. */
@@ -119,11 +119,13 @@ export interface NotInFiledReturnRow {
  * return counts today (`returnRows`, figure not zero) and the snapshot lacks:
  * - a row confirmed after the filing (`verified_at`, stamped by the database
  *   on confirmation only, never by an unrelated edit) is `confirmed_late`;
+ * - a row whose date, tax or counted flags changed after the filing
+ *   (`return_changed_at`, stamped the same way) is `changed_late`: moved into
+ *   the period, taxed, a hold posted, its statement back from the trash;
  * - a row whose day has no exchange rate into the return's currency is
  *   `no_rate`: the return leaves such rows out, so it is listed always.
- * Any other such row was confirmed before the filing and is left out: it is
- * either a row left out by the rules of that time or one that reached the
- * period by a date, tax or flag change, which leaves no mark this can read.
+ * Any other such row is unchanged since the filing and was left out by the
+ * rules of that time (a return filed before a rule changed): not listed.
  */
 export async function notInFiledReturn(
   transactions: Repository<Transaction>,
@@ -178,6 +180,9 @@ async function reasonLeftOut(
 ): Promise<NotInFiledReturnRow['reason'] | null> {
   if ((row.verifiedAt?.getTime() ?? 0) > filedAt) {
     return 'confirmed_late';
+  }
+  if ((row.returnChangedAt?.getTime() ?? 0) > filedAt) {
+    return 'changed_late';
   }
   const from = (row.currency || filed.currency).toUpperCase();
   if (from === filed.currency.toUpperCase()) {

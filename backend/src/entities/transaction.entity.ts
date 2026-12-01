@@ -447,11 +447,7 @@ export class Transaction {
   })
   enrichmentConfidence: number | null;
 
-  @Column({
-    name: 'transaction_type',
-    type: 'enum',
-    enum: TransactionType,
-  })
+  @Column({ name: 'transaction_type', type: 'enum', enum: TransactionType })
   transactionType: TransactionType;
 
   @Column({ type: 'text', nullable: true })
@@ -463,6 +459,10 @@ export class Transaction {
   /** When the row was confirmed; set and cleared by a database trigger. NULL = before #669. */
   @Column({ name: 'verified_at', type: 'timestamptz', nullable: true })
   verifiedAt: Date | null;
+
+  /** When its date, tax or counted flags last changed; set by a database trigger (#669). */
+  @Column({ name: 'return_changed_at', type: 'timestamptz', nullable: true })
+  returnChangedAt: Date | null;
 
   @Column({ name: 'is_duplicate', default: false })
   isDuplicate: boolean;

@@ -19,6 +19,10 @@ import { DataSource, type Repository } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
 import {
+  BankName,
+  FileType,
+  Statement,
+  StatementStatus,
   TaxReturn,
   TaxReturnStatus,
   Transaction,
@@ -143,6 +147,7 @@ describe('rows confirmed after their return was filed (real Postgres)', () => {
   beforeEach(async () => {
     await dataSource.query('DELETE FROM tax_returns');
     await txRepo.query('DELETE FROM transactions');
+    await dataSource.query('DELETE FROM statements');
   });
 
   it('stamps the time a row is confirmed, and clears it when the row goes back', async () => {
@@ -321,6 +326,65 @@ describe('rows confirmed after their return was filed (real Postgres)', () => {
       confirmedAt: expect.any(Date),
     });
     expect(byId.get(reverseCharge.id)?.taxAmount).toBe(22.61);
+  });
+
+  it('lists rows moved into the period, taxed or brought back after filing, not rows only edited', async () => {
+    const users = dataSource.getRepository(User);
+    const member = await users.save(
+      users.create({
+        email: `member-${randomUUID()}@example.com`,
+        passwordHash: 'x',
+        name: 'Member One',
+        workspaceId,
+      }),
+    );
+    const statements = dataSource.getRepository(Statement);
+    const trashed = await statements.save(
+      statements.create({
+        userId: member.id,
+        workspaceId,
+        fileName: 'acme-bank.csv',
+        filePath: '/tmp/acme-bank.csv',
+        fileType: FileType.CSV,
+        fileSize: 1,
+        fileHash: randomUUID(),
+        bankName: BankName.OTHER,
+        status: StatementStatus.COMPLETED,
+        currency: 'EUR',
+        totalTransactions: 1,
+        deletedAt: beforeFiling,
+      }),
+    );
+    const filed = await sale({ isVerified: true });
+    const movedIn = await sale({ isVerified: true, transactionDate: new Date('2026-04-10') });
+    const taxedLater = await sale({ isVerified: true, taxAmount: null });
+    const heldByBank = await sale({ isVerified: true, isPending: true });
+    const inTrash = await sale({ isVerified: true, statementId: trashed.id });
+    // Left out by the rules of the time, then only commented on.
+    const onlyEdited = await sale({ isVerified: true });
+    for (const row of [filed, movedIn, taxedLater, heldByBank, inTrash, onlyEdited]) {
+      await writtenBeforeFiling(row.id);
+    }
+    await fileQ1([filed]);
+
+    await txRepo.update({ id: movedIn.id, workspaceId }, { transactionDate: new Date('2026-03-15') });
+    await txRepo.update({ id: taxedLater.id, workspaceId }, { taxAmount: 19 });
+    await txRepo.update({ id: heldByBank.id, workspaceId }, { isPending: false });
+    await statements.update({ id: trashed.id, workspaceId }, { deletedAt: null });
+    await txRepo.update({ id: onlyEdited.id, workspaceId }, { comments: 'checked' });
+    // A stale entity saved again keeps the time.
+    const stale = await reload(movedIn.id);
+    const stamped = stale.returnChangedAt;
+    stale.comments = 'stale';
+    await txRepo.save(stale);
+    expect((await reload(movedIn.id)).returnChangedAt).toEqual(stamped);
+
+    const late = await notInReturn();
+
+    expect(late?.map(row => row.transactionId).sort()).toEqual(
+      [movedIn, taxedLater, heldByBank, inTrash].map(row => row.id).sort(),
+    );
+    expect(new Set(late?.map(row => row.reason))).toEqual(new Set(['changed_late']));
   });
 
   it('leaves out a filed row confirmed again after filing, and rows only edited since', async () => {

@@ -149,15 +149,15 @@ export const TaxReturnRecord = Schema.Struct({
   createdAt: Timestamp,
   /**
    * Filed returns read by period only: rows the period's return counts today
-   * but the filed one does not hold, confirmed after filing or without an
-   * exchange rate, so in neither this return nor the next one (#669).
+   * but the filed one does not hold: confirmed, moved in or taxed after
+   * filing, or without an exchange rate; in neither this return nor the next (#669).
    */
   notInFiledReturn: Schema.optional(
     Schema.Array(
       Schema.Struct({
         transactionId: Schema.String,
-        /** Confirmed after filing, or left out for want of an exchange rate for its day. */
-        reason: Schema.Literals(['confirmed_late', 'no_rate']),
+        /** Confirmed late, moved in or taxed late, or no exchange rate for its day. */
+        reason: Schema.Literals(['confirmed_late', 'changed_late', 'no_rate']),
         date: DateOnly,
         counterparty: Schema.String,
         /** What the return reports: the notional figure under reverse charge. */

@@ -71,8 +71,9 @@ export function mayFile(
 
 /**
  * A filed period: what was submitted, and the rows the period's return counts
- * today but the filed one does not hold (#669): confirmed after filing, or
- * left out for want of an exchange rate, each with its own sentence. They are in neither this return nor the next one, which
+ * today but the filed one does not hold (#669): confirmed, moved in or taxed
+ * after filing, or left out for want of an exchange rate, each with its own
+ * sentence. They are in neither this return nor the next one, which
  * selects by date, so they are listed with the way to report them: a
  * corrected return, by reopening the period and filing it again.
  */
@@ -88,6 +89,7 @@ export function FiledNotice({
   // One sentence per reason the filed return lacks rows for.
   const notices = [
     { count: count('confirmed_late'), text: t.confirmedLate.value },
+    { count: count('changed_late'), text: t.changedLate.value },
     { count: count('no_rate'), text: t.leftOutNoRate.value },
   ].filter(notice => notice.count > 0);
   return (
