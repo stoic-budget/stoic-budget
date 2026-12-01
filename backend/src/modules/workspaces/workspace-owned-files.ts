@@ -32,7 +32,9 @@ const inFolder = (directory: string) => (value: string) =>
   path.join(resolveUploadsDir(), directory, path.basename(value));
 /** A bare file name, as uploads store it: `x/../name` or `a/name` is someone else's file. */
 const named = (directory: string) => (value: string) =>
-  value && value === path.basename(value) && value !== '..' ? inFolder(directory)(value) : null;
+  value && value === path.basename(value) && value !== '..' && value !== '.'
+    ? inFolder(directory)(value)
+    : null;
 
 const BACKGROUND = `${BACKGROUND_URL_PREFIX}/`;
 
@@ -187,4 +189,19 @@ export async function exportFiles(exportSchedules: string[]): Promise<string[]> 
   return names
     .filter(name => exportSchedules.some(id => name.startsWith(`${id}-`)))
     .map(name => path.join(directory, name));
+}
+
+/**
+ * Removes one file a deleted workspace owned: only a regular file (not a
+ * folder, not a link) inside the uploads directory. A value that resolves to
+ * a folder (a background of ".") or outside uploads is skipped, so the loop
+ * stays safe whatever options a later change gives the removal.
+ */
+export async function removeStoredFile(file: string): Promise<boolean> {
+  const inside = resolveInUploadsDir(file);
+  if (!inside || inside === path.resolve(resolveUploadsDir())) return false;
+  const stat = await fs.lstat(inside).catch(() => null);
+  if (!stat?.isFile()) return false;
+  await fs.rm(inside, { force: true });
+  return true;
 }

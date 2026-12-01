@@ -11,7 +11,13 @@ import type {
 } from 'typeorm';
 import { Workspace } from '../../entities/workspace.entity';
 import { VersionBlobStore } from '../versions/version-blob-store';
-import { exportFiles, type OwnedFiles, orphanedFiles, ownedFiles } from './workspace-owned-files';
+import {
+  exportFiles,
+  type OwnedFiles,
+  orphanedFiles,
+  ownedFiles,
+  removeStoredFile,
+} from './workspace-owned-files';
 
 /**
  * A deleted workspace takes all its files with it (#642): the database cascade
@@ -56,7 +62,7 @@ export class WorkspaceFilesRemovalSubscriber implements EntitySubscriberInterfac
     this.defer(event.queryRunner, async () => {
       const exports = await exportFiles(owned?.exportSchedules ?? []);
       for (const file of [...orphaned, ...exports]) {
-        await fs.rm(file, { force: true }).catch(error => this.warn(file, error));
+        await removeStoredFile(file).catch(error => this.warn(file, error));
       }
       for (const folder of owned?.folders ?? []) {
         await fs
