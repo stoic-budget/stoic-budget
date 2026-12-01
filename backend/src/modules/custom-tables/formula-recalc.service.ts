@@ -8,6 +8,7 @@ import {
   CustomTableColumnType,
 } from '../../entities/custom-table-column.entity';
 import { CustomTableRow } from '../../entities/custom-table-row.entity';
+import { CustomTableMixedMoneyService } from './custom-table-mixed-money.service';
 import { type FormulaColumnLike, TableEvaluator } from './helpers/table-evaluator';
 import {
   CUSTOM_TABLE_RECALC_QUEUE,
@@ -50,6 +51,7 @@ export class FormulaRecalcService {
     @Optional()
     @InjectQueue(CUSTOM_TABLE_RECALC_QUEUE)
     private readonly queue?: Queue<CustomTableRecalcJob>,
+    @Optional() private readonly mixedMoney?: CustomTableMixedMoneyService,
   ) {}
 
   /** Recalculate now for small tables, otherwise enqueue; falls back to sync when Redis is down. */
@@ -101,7 +103,10 @@ export class FormulaRecalcService {
       order: { rowNumber: 'ASC', id: 'ASC' },
     });
     // Formula keys start empty: stale values of a removed or edited formula must not leak in.
-    const evaluator = new TableEvaluator(rows.map(row => ({ ...toRecord(row.data) })));
+    const data = rows.map(row => ({ ...toRecord(row.data) }));
+    // Rows in several currencies: money converts at today's rate before it is added (#648).
+    const money = await this.mixedMoney?.forRows(tableId, allColumns, formulaColumns, data);
+    const evaluator = new TableEvaluator(data, money ?? null);
     evaluator.computeAll(formulaColumns);
     return { evaluator, rows, formulaColumns };
   }

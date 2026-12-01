@@ -5,9 +5,13 @@ import { aggregateValuesOf, MIXED_CURRENCIES } from '../hooks/useTableAggregates
 import type { CustomTableColumn } from '../utils/types';
 import { AggregateFooter } from './AggregateFooter';
 import { GroupSummary } from './GroupSummary';
+import { SummariesBar } from './SummariesBar';
 
 const amount = { key: 'amount', title: 'Amount', type: 'currency', config: { currency: 'USD' } } as CustomTableColumn;
 const mixed = 'Several currencies';
+const converted = { atTodayRate: "at today's rate", noRateFor: 'no rate for {{codes}}' };
+const footerLabels = { noTotal: 'No total', mixedCurrencies: mixed, aggregates: { sum: 'Sum' }, ...converted } as never;
+const groupLabels = { title: 'Groups', empty: 'Empty', rows: '{{count}} rows', loading: 'Loading', mixedCurrencies: mixed, ...converted };
 
 describe('money totals over several currencies (#648)', () => {
   it('shows the footer total as several currencies, not a sum', () => {
@@ -41,7 +45,7 @@ describe('money totals over several currencies (#648)', () => {
         loading={false}
         fallbackCurrency="USD"
         onPick={vi.fn()}
-        labels={{ title: 'Groups', empty: 'Empty', rows: '{{count}} rows', loading: 'Loading', mixedCurrencies: mixed }}
+        labels={groupLabels}
       />,
     );
 
@@ -67,11 +71,79 @@ describe('money totals over several currencies (#648)', () => {
         loading={false}
         fallbackCurrency="USD"
         onPick={vi.fn()}
-        labels={{ title: 'Groups', empty: 'Empty', rows: '{{count}} rows', loading: 'Loading', mixedCurrencies: mixed }}
+        labels={groupLabels}
       />,
     );
 
     expect(screen.getAllByText(/₪/)).toHaveLength(2);
     expect(screen.queryByText(/\$/)).toBeNull();
+  });
+
+  it('shows a total converted at today\'s rate in that currency, and says so with what it left out', () => {
+    render(
+      <AggregateFooter
+        column={amount}
+        fallbackCurrency="USD"
+        aggregates={{ amount: 'sum' }}
+        aggregateValues={aggregateValuesOf([
+          { col: 'amount', value: 1100, currency: 'EUR', convertedAtTodayRate: true, missingRates: ['XTS'] },
+        ])}
+        onAggregateChange={vi.fn()}
+        labels={footerLabels}
+      />,
+    );
+
+    const footer = screen.getByText(/≈/);
+    expect(footer.textContent).toMatch(/€/);
+    expect(footer.getAttribute('title')).toBe("at today's rate · no rate for XTS");
+  });
+
+  it('labels a converted group total and a converted summary', () => {
+    render(
+      <GroupSummary
+        groupColumn={{ ...amount, key: 'shop', title: 'Shop', type: 'text' } as CustomTableColumn}
+        columns={[amount]}
+        groups={[
+          {
+            key: 'ACME Store',
+            count: 2,
+            aggregates: [{ col: 'amount', fn: 'sum', value: 57, currency: 'EUR', convertedAtTodayRate: true }],
+          },
+        ]}
+        loading={false}
+        fallbackCurrency="USD"
+        onPick={vi.fn()}
+        labels={groupLabels}
+      />,
+    );
+    render(
+      <SummariesBar
+        tableId="table-1"
+        columns={[amount]}
+        items={[
+          {
+            id: 's1',
+            title: 'Total',
+            expression: 'SUM([amount])',
+            resultType: 'number',
+            value: 310,
+            error: null,
+            currency: 'EUR',
+            convertedAtTodayRate: true,
+            missingRates: ['XTS'],
+          },
+        ]}
+        saving={false}
+        onUpsert={vi.fn()}
+        onRemove={vi.fn()}
+        draft={null}
+        onDraftChange={vi.fn()}
+        labels={{ title: 'Summaries', edit: 'Edit', remove: 'Remove', ...converted } as never}
+      />,
+    );
+
+    expect(screen.getByText("at today's rate")).toBeTruthy();
+    expect(screen.getByText("at today's rate · no rate for XTS")).toBeTruthy();
+    expect(screen.getAllByText(/€/).length).toBeGreaterThanOrEqual(2);
   });
 });

@@ -2,7 +2,12 @@
 
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { Select } from '@/app/components/ui/select';
-import { aggregateCurrency, MIXED_CURRENCIES } from '../hooks/useTableAggregates';
+import {
+  aggregateConversion,
+  aggregateCurrency,
+  MIXED_CURRENCIES,
+} from '../hooks/useTableAggregates';
+import { convertedNote } from '../utils/convertedNote';
 import { formatCellNumber } from '../utils/numberFormat';
 import { AGGREGATE_FNS, type AggregateFn, type CustomTableColumn } from '../utils/types';
 import { numberFormatFor } from './cells/formatCell';
@@ -30,11 +35,13 @@ export function AggregateFooter({
     fallbackCurrency,
   );
   const mixed = raw === MIXED_CURRENCIES;
-  const value = mixed
-    ? labels.mixedCurrencies
-    : typeof raw === 'number'
-      ? formatCellNumber(raw, fn === 'count' ? {} : format)
-      : (raw ?? '');
+  // Rows in several currencies, each converted at today's rate first (#648): "≈", and
+  // the note (with any currency left out) on hover, as the footer has one line.
+  const leftOut = aggregateConversion(aggregateValues, column.key);
+  const note = leftOut ? convertedNote(labels, leftOut) : undefined;
+  const figure =
+    typeof raw === 'number' ? formatCellNumber(raw, fn === 'count' ? {} : format) : (raw ?? '');
+  const value = mixed ? labels.mixedCurrencies : note ? `≈ ${figure}` : figure;
   return (
     <span className={`seneca-ct__footer${fn ? '' : ' seneca-ct__footer--unset'}`}>
       <Select
@@ -57,6 +64,7 @@ export function AggregateFooter({
               ? ` ${PRIVATE_CLASS}`
               : ''
           }`}
+          title={note}
         >
           {value}
         </span>

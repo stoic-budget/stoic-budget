@@ -18,6 +18,8 @@ export const MIXED_CURRENCIES = '\u0000mixed-currencies';
 
 /** Where a total keeps the one currency its rows share (#648), beside its value. */
 const currencyKey = (col: string) => `${col}\u0000currency`;
+/** Where a converted total keeps the currencies it left out (#648), comma-joined. */
+const convertedKey = (col: string) => `${col}\u0000converted`;
 
 /** The totals as the footer reads them: a value, or several currencies, and the one currency. */
 export function aggregateValuesOf(
@@ -26,15 +28,25 @@ export function aggregateValuesOf(
     value: number | string | null;
     mixedCurrencies?: boolean;
     currency?: string;
+    convertedAtTodayRate?: boolean;
+    missingRates?: readonly string[];
   }>,
 ): AggregateValues {
   const next: AggregateValues = {};
   for (const item of items) {
     next[item.col] = item.mixedCurrencies ? MIXED_CURRENCIES : item.value;
     if (item.currency) next[currencyKey(item.col)] = item.currency;
+    if (item.convertedAtTodayRate)
+      next[convertedKey(item.col)] = (item.missingRates ?? []).join(',');
   }
   return next;
 }
+
+/** For a total converted at today's rate, the currencies it left out; undefined otherwise. */
+export const aggregateConversion = (values: AggregateValues, col: string): string[] | undefined => {
+  const missing = values[convertedKey(col)];
+  return typeof missing === 'string' ? missing.split(',').filter(Boolean) : undefined;
+};
 
 /** The currency a column's total is in, when its rows share one the column does not name. */
 export const aggregateCurrency = (values: AggregateValues, col: string): string | undefined => {

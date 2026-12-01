@@ -104,6 +104,10 @@ export const CustomTableAggregate = Schema.Struct({
   mixedCurrencies: Schema.optionalKey(Schema.Boolean),
   /** The one currency the rows in scope share, when the table keeps a currency per row (#648). */
   currency: Schema.optionalKey(Schema.String),
+  /** Rows in several currencies, each converted to `currency` at today's rate before adding (#648). */
+  convertedAtTodayRate: Schema.optionalKey(Schema.Boolean),
+  /** Currencies with no rate today, left out of the converted total (#648). */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type CustomTableAggregate = Wire<typeof CustomTableAggregate>;
 
@@ -147,8 +151,13 @@ export const CustomTableSummaries = Schema.Struct({
       resultType: Schema.Literals(['number', 'boolean', 'text', 'date']),
       value: Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean])),
       error: Schema.NullOr(Schema.String),
+      /** A number over money in several currencies: in this currency, converted at today's rate (#648). */
+      currency: Schema.optionalKey(Schema.String),
+      convertedAtTodayRate: Schema.optionalKey(Schema.Boolean),
     }),
   ),
+  /** Currencies with no rate today, left out of the converted figures (#648). */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type CustomTableSummaries = Wire<typeof CustomTableSummaries>;
 

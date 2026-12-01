@@ -1,0 +1,185 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, type SelectQueryBuilder } from 'typeorm';
+import { CustomTable } from '../../entities/custom-table.entity';
+import {
+  CustomTableColumn,
+  CustomTableColumnType,
+} from '../../entities/custom-table-column.entity';
+import type { CustomTableRow } from '../../entities/custom-table-row.entity';
+import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
+import type { CustomTableAggregateResult } from './dto/list-custom-table-rows.dto';
+import {
+  buildTableMoney,
+  codesOf,
+  combinePartials,
+  type MoneyPartial,
+  moneyKeysOf,
+  partialOf,
+  rowCurrencyOf,
+  selectMoneyPartials,
+  type TableMoney,
+  type TodayRates,
+} from './helpers/money-totals';
+import { currencyCodesSelection, markMixedCurrencies } from './helpers/row-query';
+
+type RawRow = Record<string, unknown>;
+type GroupItem = { key: string | null; count: number; aggregates: CustomTableAggregateResult[] };
+
+/**
+ * Money totals of a table whose rows are in several currencies (#648),
+ * converted at today's rate into the workspace currency; see
+ * `helpers/money-totals.ts`. Column totals, group totals and formulas
+ * (columns, summaries, export) all go through here.
+ */
+@Injectable()
+export class CustomTableMixedMoneyService {
+  constructor(
+    @InjectRepository(CustomTable)
+    private readonly tableRepository: Repository<CustomTable>,
+    @InjectRepository(CustomTableColumn)
+    private readonly columnRepository: Repository<CustomTableColumn>,
+    private readonly exchangeRates: ExchangeRatesService,
+    private readonly workspaceCurrency: WorkspaceCurrencyService,
+  ) {}
+
+  /** Today's rates from `codes` into the workspace currency. */
+  async todayRates(workspaceId: string, codes: Iterable<string>): Promise<TodayRates> {
+    const currency = await this.workspaceCurrency.resolve(workspaceId);
+    const rates = new Map<string, number | null>();
+    for (const code of codes) {
+      if (rates.has(code)) continue;
+      const known = /^[A-Z]{3}$/.test(code);
+      rates.set(
+        code,
+        known
+          ? await this.exchangeRates.getRateOrNull(code, currency, undefined, workspaceId)
+          : null,
+      );
+    }
+    return { currency, rateOf: code => (code === currency ? 1 : (rates.get(code) ?? null)) };
+  }
+
+  /** For the formula evaluator: how its money converts, or null for a one-currency table. */
+  async forRows(
+    tableId: string,
+    columns: CustomTableColumn[],
+    formulaColumns: Array<{ key: string; expression: string }>,
+    rows: RawRow[],
+  ): Promise<TableMoney | null> {
+    const rowCurrency = rowCurrencyOf(columns);
+    const table = rowCurrency
+      ? await this.tableRepository.findOne({
+          where: { id: tableId },
+          select: { id: true, workspaceId: true },
+        })
+      : null;
+    if (!(rowCurrency && table)) return null;
+    const fallback = await this.workspaceCurrency.resolve(table.workspaceId);
+    const rates = await this.todayRates(
+      table.workspaceId,
+      codesOf(rows, rowCurrency.codeKey, fallback),
+    );
+    const keys = moneyKeysOf(rowCurrency, formulaColumns);
+    return buildTableMoney(rows, rowCurrency, keys, rates, fallback);
+  }
+
+  /**
+   * One query's worth of column or group totals: the selections to add to
+   * it, and the step that turns its money totals over several currencies
+   * into converted ones. `scope` is a fresh query of the same rows.
+   */
+  async totals(
+    workspaceId: string,
+    tableId: string,
+    scope: () => Promise<SelectQueryBuilder<CustomTableRow>>,
+    groupBy?: string,
+  ) {
+    const columns = await this.columnRepository.find({
+      where: { tableId },
+      select: { key: true, type: true, config: true },
+    });
+    // Formula columns over the money row by row are in the row's currency too.
+    const base = rowCurrencyOf(columns);
+    const formulas = columns
+      .filter(
+        c => c.type === CustomTableColumnType.FORMULA && typeof c.config?.expression === 'string',
+      )
+      .map(c => ({ key: c.key, expression: c.config?.expression as string }));
+    const rowCurrency = base && { ...base, money: moneyKeysOf(base, formulas) };
+    const fallbackOf = (col: string, workspace: string) => {
+      const code = columns.find(column => column.key === col)?.config?.currency;
+      return typeof code === 'string' && /^[A-Za-z]{3}$/.test(code)
+        ? code.toUpperCase()
+        : workspace;
+    };
+    const convertMixed = async (marked: CustomTableAggregateResult[][], keys: string[]) => {
+      const money = [
+        ...new Set(
+          marked
+            .flat()
+            .filter(item => item.mixedCurrencies)
+            .map(item => item.col),
+        ),
+      ];
+      if (!(rowCurrency && money.length)) return marked;
+      const raws = (await selectMoneyPartials(
+        await scope(),
+        rowCurrency.codeKey,
+        money,
+        groupBy,
+      ).getRawMany()) as RawRow[];
+      const workspace = await this.workspaceCurrency.resolve(workspaceId);
+      const rates = await this.todayRates(workspaceId, [
+        ...raws.map(raw => String(raw.mm_code ?? '')),
+        ...money.map(col => fallbackOf(col, workspace)),
+      ]);
+      return marked.map((items, index) =>
+        items.map(item => {
+          if (!item.mixedCurrencies || item.fn === 'count') return item;
+          const partials: MoneyPartial[] = raws
+            .filter(raw => !groupBy || groupKeyOf(raw.mm_group) === keys[index])
+            .map(raw => partialOf(raw, money.indexOf(item.col)));
+          const rateOf = (code: string) => rates.rateOf(code || fallbackOf(item.col, workspace));
+          const { value, missing } = combinePartials(item.fn, partials, rateOf);
+          return withConversion(item, value, rates.currency, missing);
+        }),
+      );
+    };
+    return {
+      selections: (query: SelectQueryBuilder<CustomTableRow>) =>
+        currencyCodesSelection(query, rowCurrency),
+      /** The column totals of one scope. */
+      flat: async (items: CustomTableAggregateResult[], raw: RawRow | undefined) =>
+        (await convertMixed([markMixedCurrencies(items, raw, rowCurrency)], ['']))[0],
+      /** The totals of each group, keyed as `groupRows` keys them. */
+      grouped: async (groups: GroupItem[], raws: RawRow[]) => {
+        const marked = groups.map((group, index) =>
+          markMixedCurrencies(group.aggregates, raws[index], rowCurrency),
+        );
+        const converted = await convertMixed(
+          marked,
+          groups.map(group => groupKeyOf(group.key)),
+        );
+        return groups.map((group, index) => ({ ...group, aggregates: converted[index] }));
+      },
+    };
+  }
+}
+
+const groupKeyOf = (key: unknown): string =>
+  key === null || key === undefined ? '\u0000' : String(key);
+
+/** A converted total, in `currency` at today's rate; still "several currencies" without any rate. */
+function withConversion(
+  item: CustomTableAggregateResult,
+  value: number | null,
+  currency: string,
+  missing: string[],
+): CustomTableAggregateResult {
+  const named = missing.length ? { missingRates: missing } : {};
+  if (value === null) return { ...item, ...named };
+  const { mixedCurrencies: _mixed, ...rest } = item;
+  return { ...rest, value, currency, convertedAtTodayRate: true, ...named };
+}

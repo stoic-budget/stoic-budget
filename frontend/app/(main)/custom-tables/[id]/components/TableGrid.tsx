@@ -20,6 +20,9 @@ export interface TableGridLabels extends CellLabels, ColumnHeaderLabels {
   noTotal: string;
   /** A money total over rows in several currencies (#648). */
   mixedCurrencies: string;
+  /** The same total converted at today's rate (#648). */
+  atTodayRate: string;
+  noRateFor: string;
   aggregates: Record<AggregateFn, string>;
   caption: string;
 }

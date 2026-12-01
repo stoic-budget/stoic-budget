@@ -1,6 +1,7 @@
 import { CustomTablesService } from '../../../../src/modules/custom-tables/custom-tables.service';
 import { CustomTableSupportService } from '../../../../src/modules/custom-tables/custom-table-support.service';
 import { CustomTableRelationsService } from '../../../../src/modules/custom-tables/custom-table-relations.service';
+import { CustomTableMixedMoneyService } from '../../../../src/modules/custom-tables/custom-table-mixed-money.service';
 import { CustomTableRowQueryService } from '../../../../src/modules/custom-tables/custom-table-row-query.service';
 import { CustomTableViewSettingsService } from '../../../../src/modules/custom-tables/custom-table-view-settings.service';
 import { CustomTableExportService } from '../../../../src/modules/custom-tables/custom-table-export.service';
@@ -59,11 +60,18 @@ export function buildCustomTablesService(
     deps.customTableRowRepository as never,
     support as never,
   );
+  const mixedMoney = new CustomTableMixedMoneyService(
+    deps.customTableRepository as never,
+    deps.customTableColumnRepository as never,
+    { getRateOrNull: async () => null } as never,
+    (deps.workspaceCurrency ?? { resolve: async () => 'USD' }) as never,
+  );
   const rowQuery = new CustomTableRowQueryService(
     deps.customTableRowRepository as never,
     deps.customTableCellStyleRepository as never,
     support as never,
     relations as never,
+    mixedMoney,
   );
   const views = new CustomTableViewSettingsService(
     deps.customTableRepository as never,

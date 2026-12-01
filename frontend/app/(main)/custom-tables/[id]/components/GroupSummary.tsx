@@ -2,6 +2,7 @@
 
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import type { TableGroup } from '../hooks/useTableGroups';
+import { type ConvertedLabels, convertedNote } from '../utils/convertedNote';
 import { formatCellNumber } from '../utils/numberFormat';
 import type { CustomTableColumn } from '../utils/types';
 import { numberFormatFor } from './cells/formatCell';
@@ -13,8 +14,21 @@ interface GroupSummaryProps {
   loading: boolean;
   fallbackCurrency: string;
   onPick: (key: string | null) => void;
-  labels: { title: string; empty: string; rows: string; loading: string; mixedCurrencies: string };
+  labels: GroupSummaryLabels;
 }
+
+export const GROUP_LABEL_KEYS = [
+  'title',
+  'empty',
+  'rows',
+  'loading',
+  'mixedCurrencies',
+  'atTodayRate',
+  'noRateFor',
+] as const;
+
+export type GroupSummaryLabels = ConvertedLabels &
+  Record<Exclude<(typeof GROUP_LABEL_KEYS)[number], keyof ConvertedLabels>, string>;
 
 const fill = (template: string, count: number) => template.replace('{{count}}', String(count));
 
@@ -72,9 +86,17 @@ export function GroupSummary({
                   {item.mixedCurrencies ? (
                     labels.mixedCurrencies
                   ) : isMoneyAggregate(item.col, item.value, item.fn) ? (
-                    <PrivateAmount>
-                      {formatAggregate(item.col, item.value, item.fn, item.currency)}
-                    </PrivateAmount>
+                    <>
+                      <PrivateAmount>
+                        {formatAggregate(item.col, item.value, item.fn, item.currency)}
+                      </PrivateAmount>
+                      {/* Rows in several currencies, each converted at today's rate (#648). */}
+                      {item.convertedAtTodayRate ? (
+                        <span className="seneca-ct__converted-note">
+                          {convertedNote(labels, item.missingRates)}
+                        </span>
+                      ) : null}
+                    </>
                   ) : (
                     formatAggregate(item.col, item.value, item.fn)
                   )}

@@ -230,7 +230,12 @@ function TablePage({ state, skeletonRows }: { state: CustomTablePageState; skele
         onLoadMore={() => void grid.loadRows()}
         onEditColumn={state.columnEditor.openEdit}
         onDeleteColumn={column => state.setPendingDelete({ kind: 'column', column })}
-        labels={{ ...labels.grid, mixedCurrencies: labels.groups.mixedCurrencies }}
+        labels={{
+          ...labels.grid,
+          mixedCurrencies: labels.groups.mixedCurrencies,
+          atTodayRate: labels.groups.atTodayRate,
+          noRateFor: labels.groups.noRateFor,
+        }}
       />
       <SummariesBar
         tableId={table.id}
@@ -241,7 +246,11 @@ function TablePage({ state, skeletonRows }: { state: CustomTablePageState; skele
         onRemove={state.summaries.remove}
         draft={summaryDraft}
         onDraftChange={setSummaryDraft}
-        labels={labels.summaries}
+        labels={{
+          ...labels.summaries,
+          atTodayRate: labels.groups.atTodayRate,
+          noRateFor: labels.groups.noRateFor,
+        }}
       />
       <Dialogs state={state} />
     </div>

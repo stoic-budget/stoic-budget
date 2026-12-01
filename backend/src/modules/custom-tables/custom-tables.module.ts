@@ -46,6 +46,7 @@ import { CustomTableFormulaColumnsService } from './custom-table-formula-columns
 import { CustomTableFromDataEntryService } from './custom-table-from-data-entry.service';
 import { CustomTableFromDataEntryTabService } from './custom-table-from-data-entry-tab.service';
 import { CustomTableFromSourceService } from './custom-table-from-source.service';
+import { CustomTableMixedMoneyService } from './custom-table-mixed-money.service';
 import { CustomTableMoneyTotalService } from './custom-table-money-total.service';
 import { CustomTablePaidStatusService } from './custom-table-paid-status.service';
 import { CustomTableRelationsService } from './custom-table-relations.service';
@@ -121,6 +122,7 @@ import { SourceWriteBackService } from './write-back/source-write-back.service';
     CustomTableCatalogService,
     CustomTableRelationsService,
     CustomTableRowQueryService,
+    CustomTableMixedMoneyService,
     CustomTableViewSettingsService,
     CustomTableExportService,
     CustomTableFormulaColumnsService,
