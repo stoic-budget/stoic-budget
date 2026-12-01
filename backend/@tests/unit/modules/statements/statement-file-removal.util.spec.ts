@@ -49,7 +49,7 @@ describe('removeStatementFile', () => {
     await removeStatementFile(statements as never, statement(), logger as never);
 
     expect(fs.existsSync(filePath)).toBe(true);
-    // Soft-deleted receipts count too: they can come back.
+    // fileStillNamed's own question; receipts have no soft delete, so it changes nothing here.
     expect(receipts.exists).toHaveBeenCalledWith({
       where: { attachmentPaths: expect.objectContaining({ value: [filePath] }) },
       withDeleted: true,

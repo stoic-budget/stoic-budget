@@ -2,7 +2,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getMetadataArgsStorage } from 'typeorm';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { FILE_COLUMNS } from '../../../../src/modules/backups/backup-file-columns';
+import { FILE_COLUMNS, snake } from '../../../../src/modules/backups/backup-file-columns';
+import { REFERENCES } from '../../../../src/modules/workspaces/workspace-owned-files';
 
 /** A column whose name says it may hold a stored file; sizes, hashes, types and bytes do not. */
 const LOOKS_LIKE_A_FILE = /file|photo|image|logo|cover|picture|path|blob|avatar|attachment|refs/i;
@@ -36,6 +37,16 @@ const NOT_STORED = [
   'import_batches.updatedRefs',
   'users.twoFactorRecoveryCodes', // "re-cover-y"
 ];
+
+/** Handled elsewhere, and how deleting a workspace removes it if not through REFERENCES. */
+const REMOVED_OTHERWISE: Record<string, string> = {
+  'custom_table_export_schedules.lastFilePath': 'every export file, by schedule id',
+  'workspace_versions.payloadBlob': 'VersionBlobStore.removeWorkspace',
+  'workspace_versions.fileRefs': 'VersionBlobStore.removeWorkspace',
+  'backup_configurations.destinationPath': 'the local backup folder, as a whole',
+  'backup_runs.destinationFile': 'inside the local backup folder',
+  'users.avatarUrl': 'not workspace data: it stays with the account',
+};
 
 /**
  * Every column that names a stored file is either carried by FILE_COLUMNS or
@@ -78,5 +89,17 @@ describe('FILE_COLUMNS completeness', () => {
     expect(FILE_COLUMNS.map(spec => `${spec.table}.${spec.column}`)).toContain(
       'investment_holdings.photoFile',
     );
+  });
+
+  it('removes every stored file with its workspace (#642)', () => {
+    const removed = new Set(REFERENCES.map(ref => `${ref.table}.${ref.column}`));
+    const stored = [...FILE_COLUMNS.map(spec => `${spec.table}.${spec.column}`), ...HANDLED_ELSEWHERE];
+    const missing = stored.filter(key => {
+      const [table, column] = key.split('.');
+      return !removed.has(`${table}.${snake(column)}`) && !(key in REMOVED_OTHERWISE);
+    });
+
+    expect(missing).toEqual([]);
+    expect(Object.keys(REMOVED_OTHERWISE).filter(key => !HANDLED_ELSEWHERE.includes(key))).toEqual([]);
   });
 });
