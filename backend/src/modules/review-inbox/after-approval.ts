@@ -2,22 +2,25 @@ import type { EventEmitter2 } from '@nestjs/event-emitter';
 import { In, IsNull, type Repository } from 'typeorm';
 import type { Receipt } from '../../entities/receipt.entity';
 import type { Transaction } from '../../entities/transaction.entity';
-import type { TransactionsPostedEvent } from '../notifications/events/notification-events';
+import { emitPosted } from '../transactions/helpers/emit-posted';
 import { approveScanReceipt } from './scan-receipt-close';
 
 /**
  * What follows confirming rows in Review. A confirmed scan row settles its
  * receipt, the way approving the receipt settles the row; otherwise the
- * receipt would still read as waiting. And the rows count from now on, as a
- * bank row does once booked: `transactions.posted` lets budgets warn,
- * subscriptions be detected and linked, and bills settle (#663).
+ * receipt would still read as waiting. Then the rows that count from now on
+ * are announced (`transactions.posted`, #663): the confirmed ones (`postedIds`)
+ * less a scan's row that became its bank row's duplicate, plus a bank row it
+ * confirmed. Announced only now: before, a scan and its bank row both counted,
+ * and a budget measured the one payment twice.
  */
 export async function afterApproval(
   receipts: Repository<Receipt>,
   events: EventEmitter2 | undefined,
   workspaceId: string,
-  rows: Transaction[],
+  { updated: rows, postedIds }: { updated: Transaction[]; postedIds: string[] },
 ): Promise<void> {
+  const posted = new Set(postedIds);
   const rowByStatement = new Map(
     rows.filter(row => row.statementId).map(row => [row.statementId as string, row.id]),
   );
@@ -29,13 +32,16 @@ export async function afterApproval(
     for (const receipt of scans) {
       // A receipt matched to a bank row documents that row; the scan's is its duplicate (#687).
       const scanRowId = rowByStatement.get(receipt.statementId as string) as string;
-      await approveScanReceipt(receipts.manager, workspaceId, receipt, scanRowId, events);
+      const target = await approveScanReceipt(
+        receipts.manager,
+        workspaceId,
+        receipt,
+        scanRowId,
+        events,
+      );
+      if (target.mode === 'attached_to_bank_row') posted.delete(scanRowId);
+      if (target.confirmed) posted.add(target.transactionId);
     }
   }
-  if (rows.length > 0) {
-    events?.emit('transactions.posted', {
-      workspaceId,
-      transactionIds: rows.map(row => row.id),
-    } satisfies TransactionsPostedEvent);
-  }
+  emitPosted(events, workspaceId, [...posted]);
 }

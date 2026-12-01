@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Budget } from '../../entities/budget.entity';
+import { BudgetPeriodAlert } from '../../entities/budget-period-alert.entity';
 import { Category } from '../../entities/category.entity';
 import { Goal } from '../../entities/goal.entity';
 import { Subscription } from '../../entities/subscription.entity';
@@ -23,6 +24,7 @@ import { StoicLedgerService } from './stoic/stoic-ledger.service';
   imports: [
     TypeOrmModule.forFeature([
       Budget,
+      BudgetPeriodAlert,
       Category,
       Goal,
       Subscription,

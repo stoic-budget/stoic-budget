@@ -1,6 +1,7 @@
 import type { Mock } from 'vitest';
 import { TransactionType } from '@/entities/transaction.entity';
 import { TransactionsService } from '@/modules/transactions/transactions.service';
+import { allocateParts } from '@/modules/transactions/helpers/allocate-split-parts';
 import { NotFoundException } from '@nestjs/common';
 
 const ORIGINAL = {
@@ -972,16 +973,11 @@ describe('TransactionsService.getSplitParts', () => {
   });
 });
 
-describe('TransactionsService.allocateParts', () => {
+describe('allocateParts', () => {
   // The highest-risk arithmetic in split(), exercised directly rather than
   // through eight mocked constructor dependencies.
   const allocate = (total: number, foreignTotal: number | null, amounts: number[]) =>
-    (TransactionsService.prototype as any).allocateParts.call(
-      TransactionsService.prototype,
-      total,
-      foreignTotal,
-      amounts.map(amount => ({ amount })),
-    );
+    allocateParts(total, foreignTotal, amounts.map(amount => ({ amount })) as never);
 
   it('returns the requested amounts when they already sum exactly', () => {
     const { amounts, foreignAmounts } = allocate(12000, null, [8000, 4000]);

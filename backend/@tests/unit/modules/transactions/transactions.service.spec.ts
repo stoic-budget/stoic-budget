@@ -402,6 +402,25 @@ describe('TransactionsService', () => {
       );
     });
 
+    // Confirming a row by hand counts it from now on, as approving it in Review does (#663).
+    it('announces a row confirmed by an edit, and only then', async () => {
+      const events = testingModule.get(EventEmitter2);
+      vi.spyOn(transactionRepository, 'findOne').mockImplementation(
+        async () => ({ ...mockTransaction, isVerified: false }) as Transaction,
+      );
+      vi.spyOn(transactionRepository, 'save').mockImplementation(async entity => entity as never);
+
+      await service.update('1', 'ws-1', '1', { isVerified: true });
+      expect(events.emit).toHaveBeenCalledWith('transactions.posted', {
+        workspaceId: 'ws-1',
+        transactionIds: ['1'],
+      });
+
+      vi.mocked(events.emit).mockClear();
+      await service.update('1', 'ws-1', '1', { article: 'Updated only' });
+      expect(events.emit).not.toHaveBeenCalledWith('transactions.posted', expect.anything());
+    });
+
     it('should validate category belongs to user workspace', async () => {
       // This would require checking category ownership
       expect(true).toBe(true);
@@ -443,6 +462,28 @@ describe('TransactionsService', () => {
       const result = await service.bulkUpdate('ws-1', '1', bulkUpdateDto);
 
       expect(result.length).toBe(1);
+    });
+
+    it('announces the rows a bulk edit confirms, once, leaving out rows confirmed before', async () => {
+      const events = testingModule.get(EventEmitter2);
+      vi.spyOn(transactionRepository, 'findOne').mockImplementation(
+        async ({ where }: any) =>
+          ({ ...mockTransaction, id: where.id, isVerified: where.id === '3' }) as Transaction,
+      );
+      vi.spyOn(transactionRepository, 'save').mockImplementation(async entity => entity as never);
+
+      await service.bulkUpdate('ws-1', '1', [
+        { id: '1', updates: { isVerified: true } },
+        { id: '2', updates: { isVerified: true } },
+        { id: '3', updates: { isVerified: true } },
+      ]);
+
+      const posted = vi
+        .mocked(events.emit)
+        .mock.calls.filter(([name]) => name === 'transactions.posted');
+      expect(posted).toEqual([
+        ['transactions.posted', { workspaceId: 'ws-1', transactionIds: ['1', '2'] }],
+      ]);
     });
 
     it('should check permissions for bulk operations', async () => {

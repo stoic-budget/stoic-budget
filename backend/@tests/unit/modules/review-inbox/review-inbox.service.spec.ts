@@ -14,7 +14,12 @@ import { TransactionsService } from '../../../../src/modules/transactions/transa
 describe('ReviewInboxService', () => {
   let service: ReviewInboxService;
   const transactionRepository = { findOne: vi.fn(), update: vi.fn(), createQueryBuilder: vi.fn() };
-  const transactionsService = { bulkUpdate: vi.fn() };
+  const transactionsService = { bulkUpdateRows: vi.fn() };
+  /** The rows the edit confirmed, every one of them waiting before. */
+  const confirmed = (rows: Array<Record<string, unknown>>) => ({
+    updated: rows,
+    postedIds: rows.map(row => row.id as string),
+  });
   const deduplicationService = { unmarkDuplicate: vi.fn() };
   const receiptRepository: Record<string, unknown> & {
     find: ReturnType<typeof vi.fn>;
@@ -54,19 +59,19 @@ describe('ReviewInboxService', () => {
   });
 
   it('approves through the ordinary update so the pick is manual, learned and audited', async () => {
-    transactionsService.bulkUpdate.mockResolvedValue([{ id: 'a' }, { id: 'b' }]);
+    transactionsService.bulkUpdateRows.mockResolvedValue(confirmed([{ id: 'a' }, { id: 'b' }]));
 
     const result = await service.approveTransactions('ws-1', 'u1', ['a', 'b'], 'cat-1');
 
     expect(result).toEqual({ approved: 2 });
-    expect(transactionsService.bulkUpdate).toHaveBeenCalledWith('ws-1', 'u1', [
+    expect(transactionsService.bulkUpdateRows).toHaveBeenCalledWith('ws-1', 'u1', [
       { id: 'a', updates: { isVerified: true, categoryId: 'cat-1' } },
       { id: 'b', updates: { isVerified: true, categoryId: 'cat-1' } },
     ]);
   });
 
   it('settles the receipt of a confirmed scan row and announces it', async () => {
-    transactionsService.bulkUpdate.mockResolvedValue([{ id: 'row-1', statementId: 'scan-1' }]);
+    transactionsService.bulkUpdateRows.mockResolvedValue(confirmed([{ id: 'row-1', statementId: 'scan-1' }]));
     receiptRepository.find.mockResolvedValueOnce([{ id: 'receipt-1', statementId: 'scan-1' }]);
 
     await service.approveTransactions('ws-1', 'u1', ['row-1']);
@@ -84,7 +89,7 @@ describe('ReviewInboxService', () => {
   });
 
   it("documents the matched bank row and flags the scan's row its duplicate (#687)", async () => {
-    transactionsService.bulkUpdate.mockResolvedValue([{ id: 'row-1', statementId: 'scan-1' }]);
+    transactionsService.bulkUpdateRows.mockResolvedValue(confirmed([{ id: 'row-1', statementId: 'scan-1' }]));
     receiptRepository.find.mockResolvedValueOnce([
       { id: 'receipt-1', statementId: 'scan-1', metadata: { transactionMatch: { transactionIds: ['bank-1'] } } },
     ]);
@@ -106,14 +111,36 @@ describe('ReviewInboxService', () => {
       'receipt.approved',
       expect.objectContaining({ transactionId: 'bank-1', mode: 'attached_to_bank_row' }),
     );
+    // Announced once the scan's row is a duplicate: only the bank row it confirmed counts (#663).
+    expect(eventEmitter.emit).toHaveBeenCalledWith('transactions.posted', {
+      workspaceId: 'ws-1',
+      transactionIds: ['bank-1'],
+    });
+    const order = eventEmitter.emit.mock.calls.map(([name]) => name);
+    expect(order.indexOf('transactions.posted')).toBeGreaterThan(order.indexOf('receipt.approved'));
+  });
+
+  it('announces nothing for a scan matched to a bank row that already counted', async () => {
+    transactionsService.bulkUpdateRows.mockResolvedValue(confirmed([{ id: 'row-1', statementId: 'scan-1' }]));
+    receiptRepository.find.mockResolvedValueOnce([
+      { id: 'receipt-1', statementId: 'scan-1', metadata: { transactionMatch: { transactionIds: ['bank-1'] } } },
+    ]);
+    transactionRepository.findOne.mockImplementation(async ({ where }: { where: { id: string } }) =>
+      where.id === 'bank-1' ? { id: 'bank-1', isVerified: true } : { id: 'row-1', taxLocked: false },
+    );
+
+    await service.approveTransactions('ws-1', 'u1', ['row-1']);
+
+    // The scan's row is the bank row's duplicate, and the bank row counted before.
+    expect(eventEmitter.emit).not.toHaveBeenCalledWith('transactions.posted', expect.anything());
   });
 
   it('approves as is without touching the category', async () => {
-    transactionsService.bulkUpdate.mockResolvedValue([{ id: 'a' }]);
+    transactionsService.bulkUpdateRows.mockResolvedValue(confirmed([{ id: 'a' }]));
 
     await service.approveTransactions('ws-1', 'u1', ['a']);
 
-    expect(transactionsService.bulkUpdate).toHaveBeenCalledWith('ws-1', 'u1', [
+    expect(transactionsService.bulkUpdateRows).toHaveBeenCalledWith('ws-1', 'u1', [
       { id: 'a', updates: { isVerified: true } },
     ]);
   });

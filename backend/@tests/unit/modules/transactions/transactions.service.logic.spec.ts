@@ -130,8 +130,8 @@ describe('TransactionsService', () => {
       workspaceId: null,
     }));
     const updateSpy = vi
-      .spyOn(service, 'update')
-      .mockResolvedValueOnce({ id: 't-ok' } as any)
+      .spyOn(service as any, 'applyUpdate')
+      .mockResolvedValueOnce({ saved: { id: 't-ok' }, posted: false } as any)
       .mockRejectedValueOnce(new Error('boom'));
     const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
