@@ -140,4 +140,5 @@ export async function columnFilesOf(
   );
 }
 
-const snake = (column: string) => column.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
+export const snake = (column: string) =>
+  column.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`);
