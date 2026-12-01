@@ -43,6 +43,27 @@ export async function nearestStoredQuote(
   return closestQuote(candidates, side);
 }
 
+/**
+ * The earliest rate after `rateDate`, from the provider's table and, with a
+ * workspace, its hand-entered one (only for `allowLater` lookups).
+ */
+export async function laterStoredQuote(
+  [provider, manual]: [RateTable, RateTable | null | undefined | ''],
+  workspaceId: string | null,
+  pair: { from: string; to: string },
+  rateDate: string,
+): Promise<RateQuote | null> {
+  return closestQuote(
+    [
+      await nearestStoredQuote(provider, {}, pair, rateDate, 'after'),
+      manual && workspaceId
+        ? await nearestStoredQuote(manual, { workspaceId }, pair, rateDate, 'after')
+        : null,
+    ],
+    'after',
+  );
+}
+
 /** The quote nearest the day among those found on one side of it. */
 export function closestQuote(
   quotes: Array<RateQuote | null>,

@@ -301,7 +301,22 @@ describe('ExchangeRatesService', () => {
       expect(quote).toEqual({ rate: 0.8, rateDate: '2025-03-09', stale: true });
     });
 
-    it('takes the earliest later rate when the pair has none on or before the day (#787)', async () => {
+    it('never borrows a later rate unless asked: tax, the ledger and reports keep "missing" (#787)', async () => {
+      // The pair's only rate is quoted the day after.
+      repo.findOne.mockImplementation(async ({ where }: any) =>
+        where.rateDate?.type === 'moreThan' ? { rate: '0.92', rateDate: '2025-03-11' } : null,
+      );
+
+      await expect(service.getRateQuote('USD', 'EUR', '2025-03-10')).resolves.toBeNull();
+      await expect(service.getRateOrNull('USD', 'EUR', '2025-03-10')).resolves.toBeNull();
+      // The ledger's bound does not open the later side either.
+      await expect(service.getRateQuote('USD', 'EUR', '2025-03-10', { maxStaleDays: 7 })).resolves.toBeNull();
+      for (const [{ where }] of repo.findOne.mock.calls) {
+        expect(where.rateDate?.type).not.toBe('moreThan');
+      }
+    });
+
+    it('takes the earliest later rate, when asked, if the pair has none on or before the day (#787)', async () => {
       // exact, reverse exact, earlier direct, earlier reverse: none; later direct, later reverse.
       noExactRate()
         .mockResolvedValueOnce(null)
@@ -309,7 +324,7 @@ describe('ExchangeRatesService', () => {
         .mockResolvedValueOnce({ rate: '0.92', rateDate: '2025-04-02' })
         .mockResolvedValueOnce({ rate: '1.25', rateDate: '2025-03-20' });
 
-      const quote = await service.getRateQuote('USD', 'EUR', '2025-03-10');
+      const quote = await service.getRateQuote('USD', 'EUR', '2025-03-10', { allowLater: true });
 
       expect(quote).toEqual({ rate: 0.8, rateDate: '2025-03-20', stale: true });
       const laterCall = repo.findOne.mock.calls[4][0];
@@ -339,7 +354,7 @@ describe('ExchangeRatesService', () => {
         .mockResolvedValueOnce(null);
 
       await expect(
-        service.getRateQuote('USD', 'EUR', '2025-03-10', { maxStaleDays: 7 }),
+        service.getRateQuote('USD', 'EUR', '2025-03-10', { maxStaleDays: 7, allowLater: true }),
       ).resolves.toBeNull();
     });
 
@@ -702,13 +717,16 @@ describe('ExchangeRatesService', () => {
       ).resolves.toBeNull();
     });
 
-    it('lends a later manual rate to an earlier day when there is none before it (#787)', async () => {
+    it('lends a later manual rate to an earlier day, when asked, if there is none before it (#787)', async () => {
       await scoped.setManualRate('ws-a', 'ZZX', 'USD', 0.25, '2025-03-20');
 
       await expect(
-        scoped.getRateQuote('ZZX', 'USD', '2025-03-10', { workspaceId: 'ws-a' }),
+        scoped.getRateQuote('ZZX', 'USD', '2025-03-10', { workspaceId: 'ws-a', allowLater: true }),
       ).resolves.toEqual({ rate: 0.25, rateDate: '2025-03-20', stale: true });
-      await expect(scoped.getRateQuote('ZZX', 'USD', '2025-03-10', { workspaceId: 'ws-b' })).resolves.toBeNull();
+      await expect(scoped.getRateQuote('ZZX', 'USD', '2025-03-10', { workspaceId: 'ws-a' })).resolves.toBeNull();
+      await expect(
+        scoped.getRateQuote('ZZX', 'USD', '2025-03-10', { workspaceId: 'ws-b', allowLater: true }),
+      ).resolves.toBeNull();
     });
 
     it('does not query manual rates for a workspace that has none', async () => {
