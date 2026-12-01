@@ -1,4 +1,4 @@
-import type { EntityManager } from 'typeorm';
+import { type EntityManager, IsNull, Not, Or } from 'typeorm';
 import { fromMinor } from '../../common/utils/money.util';
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import { TaxSource, Transaction } from '../../entities/transaction.entity';
@@ -85,7 +85,12 @@ export async function syncInvoiceRows(
     }
     const figures = found;
     if (figures || row.taxSource === TaxSource.PARSED) {
-      await rows.update({ id, workspaceId, taxLocked: false }, figures ?? NO_FIGURES);
+      // Never over a rate picked by hand meanwhile: after a commit this runs
+      // without the row's lock, while the day's rate is looked up.
+      await rows.update(
+        { id, workspaceId, taxLocked: false, taxSource: Or(IsNull(), Not(TaxSource.MANUAL)) },
+        figures ?? NO_FIGURES,
+      );
     }
     if (!figures && row.taxSource === TaxSource.PARSED) {
       assessAfterCommit(manager, workspaceId, [id]);

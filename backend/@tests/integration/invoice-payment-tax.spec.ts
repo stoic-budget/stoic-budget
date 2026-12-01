@@ -96,6 +96,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   let dataSource: DataSource;
   let payables: PayablesService;
   let taxAssignment: TaxAssignmentService;
+  let rateService: { getRateOrNull: ReturnType<typeof vi.fn> };
   let unbooked: UnbookedPaymentsService;
   let occurrences: PayableOccurrencesService;
   let txRepo: Repository<Transaction>;
@@ -274,6 +275,8 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   /** The VAT return of March, in euros, at `usdRate` euros a dollar. */
   /** The day's rate the mocked exchange rates answer to the invoice parts. */
   let dayRate: number | null = 1.12;
+  /** Holds the day's rate back until a test lets it through. */
+  let rateGate: Promise<void> = Promise.resolve();
 
   /** The UStVA rows and form of March, every row in euros. */
   async function ustvaOf() {
@@ -341,6 +344,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
             getRate: vi.fn(async () => 1),
             getRateOrNull: vi.fn(async () => {
               await dataSource.query('SELECT 1');
+              await rateGate;
               return dayRate;
             }),
           },
@@ -357,6 +361,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     unbooked = moduleRef.get(UnbookedPaymentsService);
     occurrences = moduleRef.get(PayableOccurrencesService);
     moduleRef.get(TransactionTaxSubscriber);
+    rateService = moduleRef.get(ExchangeRatesService) as never;
     taxAssignment = moduleRef.get(TaxAssignmentService);
     txRepo = dataSource.getRepository(Transaction);
 
@@ -420,6 +425,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
 
   beforeEach(async () => {
     dayRate = 1.12;
+    rateGate = Promise.resolve();
     // A payment left without its money would be linked to the next case's bank row.
     for (const entity of [PayablePayment, PayableMatchRejection, InvoiceLineItem, Invoice, Payable, Transaction]) {
       await dataSource.query(`DELETE FROM "${dataSource.getMetadata(entity).tableName}"`);
@@ -980,5 +986,51 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     }
 
     await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 7.7, taxNetAmount: 110 });
+  });
+
+  it('never writes over a rate picked by hand while the day rate is looked up', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    let open = () => undefined as void;
+    rateGate = new Promise(resolve => {
+      open = resolve;
+    });
+    const exchangeRates = rateService;
+    const asked = exchangeRates.getRateOrNull.mock.calls.length;
+
+    await payables.markAsPaid(invoice.id, workspaceId, userId, {
+      paidOn: '2026-03-10',
+      linkedTransactionId: row.id,
+    } as never);
+    // The pass after the commit waits for the rate; meanwhile the user picks one.
+    await vi.waitFor(() => expect(exchangeRates.getRateOrNull.mock.calls.length).toBeGreaterThan(asked));
+    const byHand = { taxRateId: rates.standard, taxSource: TaxSource.MANUAL, taxAmount: 18.79 };
+    await txRepo.update({ id: row.id }, byHand);
+    open();
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    expect(await stored(row.id)).toMatchObject(byHand);
+  });
+
+  it("names on the return a payment in another currency still on the engine's VAT", async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    // No rate stored for the day: the invoice's VAT cannot be worked out yet.
+    dayRate = null;
+    const row = await bankRow(117.7, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    const plain = await bankRow(107);
+    await txRepo.update({ id: plain.id }, { isVerified: true });
+    const other = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+
+    await payables.markAsPaid(invoice.id, workspaceId, userId, {
+      paidOn: '2026-03-10',
+      linkedTransactionId: row.id,
+    } as never);
+    await link(other, plain, 107);
+    await settlesTo(plain.id, { taxSource: TaxSource.PARSED, taxAmount: 7 });
+    await new Promise(resolve => setTimeout(resolve, 300));
+    expect((await stored(row.id)).taxSource).toBe(TaxSource.DEFAULT);
+
+    expect((await returnOf(1)).invoiceVatPending).toBe(1);
   });
 });

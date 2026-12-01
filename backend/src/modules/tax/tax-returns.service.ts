@@ -16,7 +16,7 @@ import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { TaxDeadlineResolvedEvent } from '../notifications/events/notification-events';
-import { returnGaps } from './awaiting-review';
+import { type ReturnGaps, returnGaps } from './awaiting-review';
 import { assertFilable, idsToUnlock } from './filed-periods';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { JurisdictionsService, toDateOnly } from './jurisdictions.service';
@@ -30,7 +30,7 @@ import {
 } from './tax-return-document';
 import { vatRowsOf } from './vat-parts';
 
-export interface ReturnTotals {
+export interface ReturnTotals extends ReturnGaps {
   outputTax: number;
   inputTax: number;
   netPayable: number;
@@ -41,10 +41,6 @@ export interface ReturnTotals {
    * with any of these is incomplete and cannot be filed.
    */
   missingRates: Array<{ transactionId: string; date: string; currency: string }>;
-  /** Rows of the period with tax still waiting in Review: not in the return. */
-  awaitingReview: number;
-  /** Counted rows of the period with no category, so no tax (#669). */
-  uncategorized: number;
 }
 
 /**

@@ -140,6 +140,13 @@ describe('TaxReturnView', () => {
     expect(await screen.findByText(/with no category: 4/)).toBeTruthy();
   });
 
+  it("says how many invoice payments in another currency still lack the invoice's VAT", async () => {
+    mockApi({ totals: { ...TOTALS, invoiceVatPending: 2 } });
+    renderWithQuery(<TaxReturnView />);
+
+    expect(await screen.findByText(/Invoice payments in another currency: 2\./)).toBeInTheDocument();
+  });
+
   it('says nothing about categories when every row has one', async () => {
     mockApi({ totals: { ...TOTALS, uncategorized: 0 } });
     renderWithQuery(<TaxReturnView />);

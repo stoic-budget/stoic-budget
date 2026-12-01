@@ -134,6 +134,11 @@ export const TaxReturnPreview = Schema.Struct({
   awaitingReview: Schema.Number,
   /** Counted rows of the period with no category: no tax is worked out for them. */
   uncategorized: Schema.Number,
+  /**
+   * Rows paying invoices in another currency that still carry the category's
+   * VAT, not the invoices': no exchange rate for their day yet.
+   */
+  invoiceVatPending: Schema.Number,
 });
 export type TaxReturnPreview = Wire<typeof TaxReturnPreview>;
 
