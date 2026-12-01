@@ -82,6 +82,16 @@ export async function idsToUnlock(manager: EntityManager, reopening: TaxReturn):
   return own.filter(id => !held.has(id));
 }
 
+/**
+ * The filing time, from the database clock: `verified_at` is stamped by that
+ * clock (`clock_timestamp()`), and the two are compared to tell a row
+ * confirmed after the filing; the app's clock may run apart from it.
+ */
+export async function filingTime(manager: EntityManager): Promise<Date> {
+  const [{ now }] = await manager.query('SELECT clock_timestamp() AS now');
+  return new Date(now);
+}
+
 /** One filing or reopening per workspace at a time, until the transaction ends. */
 async function lockFilings(manager: EntityManager, workspaceId: string): Promise<void> {
   await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`tax-returns:${workspaceId}`]);

@@ -16,7 +16,7 @@ import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { TaxDeadlineResolvedEvent } from '../notifications/events/notification-events';
 import { returnGaps } from './awaiting-review';
-import { assertFilable, idsToUnlock, withNotInFiledReturn } from './filed-periods';
+import { assertFilable, filingTime, idsToUnlock, withNotInFiledReturn } from './filed-periods';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { JurisdictionsService, toDateOnly } from './jurisdictions.service';
 import { returnRows } from './return-rows';
@@ -273,7 +273,7 @@ export class TaxReturnsService {
         inputTax: totals.inputTax,
         netPayable: totals.netPayable,
         currency: totals.currency,
-        filedAt: new Date(),
+        filedAt: await filingTime(manager),
         snapshot: totals.lines,
       });
 

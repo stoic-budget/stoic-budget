@@ -295,10 +295,13 @@ describe('TaxReturnsService', () => {
     const manager = {
       save: vi.fn(async (_entity: unknown, row: unknown) => (stored = row)),
       createQueryBuilder: vi.fn(),
-      // The filing lock, and the returns read under it.
-      query: vi.fn(async () => []),
+      // The filing lock, the database clock, and the returns read under it.
+      query: vi.fn(async (sql: string) =>
+        sql.includes('clock_timestamp') ? [{ now: databaseNow }] : [],
+      ),
       getRepository: () => returnRepo,
     };
+    const databaseNow = new Date('2026-04-10T10:00:00.000Z');
 
     beforeEach(() => {
       const update = {
@@ -341,6 +344,15 @@ describe('TaxReturnsService', () => {
       expect(filed.filedAt).toBeInstanceOf(Date);
       expect(filed.snapshot).toHaveLength(1);
       expect(filed.snapshot?.[0].transactionId).toBe('a');
+    });
+
+    it('takes the filing time from the database clock, which stamps confirmations (#669)', async () => {
+      transactionRepo.find.mockResolvedValue([tx({ id: 'a', taxAmount: '10.00' })]);
+
+      const filed = await service.file('ws-1', '2026-01-01', '2026-03-31');
+
+      // The app clock may differ: a row confirmed just after would look earlier.
+      expect(filed.filedAt).toEqual(databaseNow);
     });
 
     it('locks exactly the transactions it reported', async () => {
