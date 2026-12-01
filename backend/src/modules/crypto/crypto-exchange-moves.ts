@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import type { Repository } from 'typeorm';
-import type { Transaction } from '../../entities/transaction.entity';
+import { type Transaction, TransferPairSource } from '../../entities/transaction.entity';
+import { joinLoneMove } from '../transactions/services/transfer-pair-lone-move';
 import { pairKey } from '../transactions/services/transfer-pairing.matcher';
 
 /**
@@ -178,13 +179,14 @@ async function writeExchangeMovePairs(
     chainRows.map(toSide),
     rejected,
   )) {
-    const [, affected] = await repo.query(
-      `UPDATE transactions
-          SET transfer_pair_id = $1, transfer_pair_source = 'auto', transfer_pair_kind = 'transfer'
-        WHERE id = $2 AND workspace_id = $3 AND transfer_pair_id IS NULL`,
-      [exchange.pairId, chain.id, workspaceId],
+    const joined = await joinLoneMove(
+      repo,
+      workspaceId,
+      exchange.pairId as string,
+      chain.id,
+      TransferPairSource.AUTO,
     );
-    written += Number(affected) || 0;
+    written += joined ? 1 : 0;
   }
   return written;
 }

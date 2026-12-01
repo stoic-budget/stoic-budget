@@ -27,6 +27,8 @@ import { CryptoOwnMovesSubscriber } from '../../src/modules/crypto/crypto-own-mo
 import { CryptoSyncService } from '../../src/modules/crypto/crypto-sync.service';
 import { pairExchangeMoves } from '../../src/modules/crypto/crypto-exchange-moves';
 import { unlinkAndRemember } from '../../src/modules/transactions/services/transfer-pair-rejections';
+import { TransferPairingService } from '../../src/modules/transactions/services/transfer-pairing.service';
+import { TransferPairRejection } from '../../src/entities/transfer-pair-rejection.entity';
 import type { ChainTransfer } from '../../src/modules/crypto/crypto-transfer.mapper';
 
 const BASE_URL = process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
@@ -241,6 +243,80 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
 
     const [arrival] = await txRepo.find({ where: { workspaceId, cryptoTxHash: ARRIVAL.hash } });
     expect(arrival.transferPairId).toBeNull();
+  });
+
+  describe('linking by hand what the export did not name', () => {
+    let pairing: TransferPairingService;
+    let workspaceId: string;
+    let withdrawal: Transaction;
+    let arrival: Transaction;
+
+    beforeAll(async () => {
+      pairing = new TransferPairingService(
+        txRepo,
+        dataSource.getRepository(TransferPairRejection),
+        { getRateOrNull: vi.fn(async () => 1) } as never,
+      );
+      let userId: string;
+      ({ workspaceId, userId } = await newWorkspace());
+      await importer.importCsv(workspaceId, userId, KRAKEN_CSV);
+      await sync.syncWallet(await onchainWallet(workspaceId, MY_WALLET));
+      [withdrawal] = await txRepo.find({ where: { workspaceId, cryptoLeg: 'move' } });
+      [arrival] = await txRepo.find({ where: { workspaceId, cryptoTxHash: ARRIVAL.hash } });
+    });
+
+    it('offers the withdrawal for the arrival, and the link carries its cost', async () => {
+      const offered = await pairing.candidates(workspaceId, arrival.id);
+      expect(offered.map(row => row.id)).toContain(withdrawal.id);
+
+      const pairId = await pairing.link(workspaceId, arrival.id, withdrawal.id);
+
+      // The arrival joins the withdrawal's own pair: no second purchase.
+      expect(pairId).toBe(withdrawal.transferPairId);
+      expect((await txRepo.findOneByOrFail({ id: arrival.id })).transferPairSource).toBe('manual');
+      await expectOneMoveCarryingItsCost(workspaceId);
+    });
+
+    it('still refuses a row in a real two-row pair', async () => {
+      const other = await txRepo.save(
+        txRepo.create({
+          ...arrival,
+          id: undefined,
+          cryptoTxHash: '0xother',
+          transferPairId: null,
+          transferPairSource: null,
+          transferPairKind: null,
+        }),
+      );
+
+      await expect(pairing.link(workspaceId, other.id, withdrawal.id)).rejects.toMatchObject({
+        status: 409,
+      });
+    });
+
+    it('refuses a row of another workspace', async () => {
+      const stranger = await newWorkspace();
+      await importer.importCsv(stranger.workspaceId, stranger.userId, KRAKEN_CSV);
+      const [theirs] = await txRepo.find({
+        where: { workspaceId: stranger.workspaceId, cryptoLeg: 'move' },
+      });
+
+      await expect(pairing.link(workspaceId, arrival.id, theirs.id)).rejects.toMatchObject({
+        status: 404,
+      });
+      expect((await txRepo.findOneByOrFail({ id: theirs.id })).transferPairId).toBe(
+        theirs.transferPairId,
+      );
+    });
+
+    it('unlinking the manual link gives the withdrawal its own pair back', async () => {
+      await pairing.unlink(workspaceId, arrival.id);
+
+      const after = await txRepo.findOneByOrFail({ id: withdrawal.id });
+      expect(after.transferPairId).not.toBeNull();
+      expect(after.transferPairId).not.toBe(withdrawal.transferPairId);
+      expect((await txRepo.findOneByOrFail({ id: arrival.id })).transferPairId).toBeNull();
+    });
   });
 
   it('unlinking a wrong link gives the withdrawal back its own pair, and it is not linked again', async () => {
