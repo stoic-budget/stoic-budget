@@ -319,3 +319,34 @@ describe('formula columns whose cells are converted (#648)', () => {
     expect(keys).toEqual(['total', 'running']);
   });
 });
+
+describe('a share of the total is a ratio, never money (#648)', () => {
+  it('adds up to 1 over a mixed table: the row amount converts like the total', () => {
+    const { evaluator } = evaluate(MIXED, [{ key: 'share', expression: '[amount] / SUM([amount])' }]);
+    const shares = evaluator.rows.map(row => row.share as number);
+
+    expect(shares.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
+    expect(shares[0]).toBeCloseTo((500 * 0.02) / inDisplay(MIXED), 10);
+  });
+
+  it('is not labelled with a currency, while a money figure over the table is', () => {
+    const money = moneyKeysOf(rowCurrency, []);
+    const keys = convertedFormulaKeys(
+      [
+        { key: 'share', expression: '[amount] / SUM([amount])' },
+        { key: 'percent', expression: '[amount] / SUM([amount]) * 100' },
+        { key: 'ratio', expression: 'SUM([amount]) / MAX([amount])' },
+        { key: 'mean', expression: 'SUM([amount]) / COUNT([amount])' },
+        { key: 'running', expression: 'RUNNING_SUM([amount])' },
+      ],
+      money,
+    );
+    const { money: tableMoney } = evaluate(MIXED);
+    const summaries = labelConvertedSummaries(tableMoney, {
+      items: [{ expression: '[amount] / SUM([amount])', resultType: 'number', value: 0.5 }],
+    });
+
+    expect(keys).toEqual(['mean', 'running']);
+    expect(summaries.items[0]).not.toHaveProperty('currency');
+  });
+});

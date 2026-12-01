@@ -123,8 +123,10 @@ export const CustomTableMoneyTotal = Schema.Struct({
   total: Schema.NullOr(Schema.Number),
   /** Currencies left out of the total for want of a rate. */
   missing: Schema.Array(Schema.String),
-  /** Formula columns whose cells add money of several currencies up, in `currency` at today's rate (#648). */
+  /** Formula columns whose cells add money of several currencies up, at today's rate (#648). */
   convertedColumns: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** The currency those cells are in: the one the last recalc converted them into. */
+  convertedCurrency: Schema.optionalKey(Schema.String),
 });
 export type CustomTableMoneyTotal = Wire<typeof CustomTableMoneyTotal>;
 

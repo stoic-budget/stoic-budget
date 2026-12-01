@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository, type SelectQueryBuilder } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
@@ -14,6 +14,7 @@ import {
   type CustomTableRowFilterDto,
   type CustomTableRowSortDto,
 } from './dto/list-custom-table-rows.dto';
+import { FormulaRecalcService } from './formula-recalc.service';
 import { applyFormulaColumns, mergeRowStyles } from './helpers/row-data';
 import { applyRowFilters } from './helpers/row-filters';
 import {
@@ -36,6 +37,8 @@ export class CustomTableRowQueryService {
     private readonly support: CustomTableSupportService,
     private readonly relations: CustomTableRelationsService,
     private readonly mixedMoney: CustomTableMixedMoneyService,
+    // Optional: unit specs build the service by hand and never recalc.
+    @Optional() private readonly formulaRecalc?: FormulaRecalcService,
   ) {}
 
   /**
@@ -47,6 +50,8 @@ export class CustomTableRowQueryService {
     tableId: string,
     params: { filters?: CustomTableRowFilterDto[]; sort?: CustomTableRowSortDto },
   ): Promise<SelectQueryBuilder<CustomTableRow>> {
+    // Converted formula cells read back at today's rate, not a past day's (#648).
+    await this.formulaRecalc?.ensureConvertedFresh(tableId);
     const query = this.customTableRowRepository
       .createQueryBuilder('r')
       .where('r.tableId = :tableId', { tableId })

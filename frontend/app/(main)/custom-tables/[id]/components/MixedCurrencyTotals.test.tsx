@@ -187,7 +187,10 @@ describe('money totals over several currencies (#648)', () => {
   it('shows a converted formula cell with "≈" and the currency, and leaves others as numbers', () => {
     const total = { key: 'total', title: 'Total', type: 'formula', config: { expression: 'SUM([amount])' } } as CustomTableColumn;
     const double = { ...total, key: 'double', config: { expression: '[amount] * 2' } } as CustomTableColumn;
-    const [converted, plain] = withConvertedFormulas([total, double], { currency: 'EUR', convertedColumns: ['total'] });
+    const [converted, plain] = withConvertedFormulas([total, double], {
+      convertedColumns: ['total'],
+      convertedCurrency: 'EUR',
+    });
     const row = { id: 'r1', data: { total: 1100, double: 40 } } as never;
     const yesNo = { yes: 'Yes', no: 'No' };
 

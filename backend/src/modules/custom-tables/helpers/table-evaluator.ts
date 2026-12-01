@@ -3,6 +3,7 @@ import {
   collectFieldRefs,
   evaluateFormula,
   type FormulaValue,
+  needsTableContext,
   type TableContext,
 } from './formula-evaluator';
 import type { TableMoney } from './money-totals';
@@ -22,6 +23,14 @@ const numericOf = (raw: unknown): number | null => {
   }
   const num = typeof raw === 'number' ? raw : Number(String(raw).replace(',', '.').trim());
   return Number.isFinite(num) ? num : null;
+};
+
+const needsTableContextSafe = (expression: string): boolean => {
+  try {
+    return needsTableContext(expression);
+  } catch {
+    return false;
+  }
 };
 
 const isBlank = (raw: unknown): boolean =>
@@ -221,16 +230,28 @@ export class TableEvaluator {
 
   /** Заполняет одну формульную колонку во всех строках, сверху вниз. */
   computeColumn(column: FormulaColumnLike): void {
+    // Over the table in several currencies, the row's own money joins the
+    // table's in the display currency: [amount] / SUM([amount]) adds up to 1 (#648).
+    const inDisplay = this.money && needsTableContextSafe(column.expression);
     for (let index = 0; index < this.rows.length; index += 1) {
       // Нарастающие суммы по этой же колонке пересчитываются от строки к строке.
       this.prefixSums.delete(column.key);
       this.rows[index][column.key] = evaluateFormula(
         column.expression,
-        this.rows[index],
+        inDisplay ? this.displayRow(this.rows[index]) : this.rows[index],
         this.contextFor(index),
       );
     }
     this.clearCaches();
+  }
+
+  /** A row with its money cells in the display currency (null when left out). */
+  private displayRow(row: Record<string, unknown>): Record<string, unknown> {
+    const shown = { ...row };
+    for (const key of this.money?.keys.keys() ?? []) {
+      if (numericOf(row[key]) !== null) shown[key] = this.addend(row, key);
+    }
+    return shown;
   }
 
   computeAll(columns: FormulaColumnLike[]): void {

@@ -81,6 +81,16 @@ export class FormulaRecalcService {
     }
   }
 
+  /**
+   * Table-wide formula cells over money in several currencies are stored at
+   * the day's rate: recalculate them before a read once the day or the
+   * workspace currency changed (#648). Tables in one currency are untouched.
+   */
+  async ensureConvertedFresh(tableId: string): Promise<void> {
+    const check = await this.mixedMoney?.conversionStale(tableId);
+    if (check?.stale) await this.scheduleRecalc(tableId, check.workspaceId);
+  }
+
   /** All rows with data and computed merged, plus an evaluator over them (for previews and summaries). */
   async buildEvaluator(
     tableId: string,
@@ -89,6 +99,7 @@ export class FormulaRecalcService {
     evaluator: TableEvaluator;
     rows: CustomTableRow[];
     formulaColumns: FormulaColumnLike[];
+    columns: CustomTableColumn[];
   }> {
     const allColumns = columns ?? (await this.columnRepository.find({ where: { tableId } }));
     const formulaColumns = formulaColumnsOf(allColumns);
@@ -108,11 +119,11 @@ export class FormulaRecalcService {
     const money = await this.mixedMoney?.forRows(tableId, allColumns, formulaColumns, data);
     const evaluator = new TableEvaluator(data, money ?? null);
     evaluator.computeAll(formulaColumns);
-    return { evaluator, rows, formulaColumns };
+    return { evaluator, rows, formulaColumns, columns: allColumns };
   }
 
   async recalcTable(tableId: string): Promise<{ rows: number; updated: number }> {
-    const { evaluator, rows, formulaColumns } = await this.buildEvaluator(tableId);
+    const { evaluator, rows, formulaColumns, columns } = await this.buildEvaluator(tableId);
     const keys = formulaColumns.map(col => col.key);
     const updates: Array<{ id: string; computed: JsonObject }> = [];
     rows.forEach((row, index) => {
@@ -126,6 +137,15 @@ export class FormulaRecalcService {
     });
     for (let index = 0; index < updates.length; index += UPDATE_CHUNK) {
       await this.writeComputed(updates.slice(index, index + UPDATE_CHUNK));
+    }
+    // What the converted cells just written are in, so a read knows when they go stale (#648).
+    const stamp = this.mixedMoney?.stampFor(columns, evaluator.money) ?? null;
+    if (stamp) {
+      await this.rowRepository.query(
+        `UPDATE custom_tables SET view_settings = jsonb_set(COALESCE(view_settings, '{}'::jsonb), '{convertedAt}', $1::jsonb)
+         WHERE id = $2`,
+        [JSON.stringify(stamp), tableId],
+      );
     }
     return { rows: rows.length, updated: updates.length };
   }

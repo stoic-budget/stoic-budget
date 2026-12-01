@@ -111,6 +111,48 @@ export function moneyKeysOf(
   return keys;
 }
 
+/** Counts are not money: `SUM([amount]) / COUNT([amount])` is still an amount. */
+const COUNTS = new Set(['COUNT', 'COUNTA', 'COUNTIF', 'ROW']);
+
+/** Whether `node` carries an amount of money (outside counts). */
+function carriesMoney(node: Node, money: ReadonlyMap<string, string>): boolean {
+  switch (node.kind) {
+    case 'field':
+      return money.has(node.key);
+    case 'unary':
+    case 'percent':
+      return carriesMoney(node.arg, money);
+    case 'binary':
+      return carriesMoney(node.left, money) || carriesMoney(node.right, money);
+    case 'call':
+      return !COUNTS.has(node.name) && node.args.some(arg => carriesMoney(arg, money));
+    default:
+      return false;
+  }
+}
+
+/**
+ * A formula that divides by money (`[amount] / SUM([amount])`, a share of the
+ * total) is a ratio: no currency, whatever it divides (#648).
+ */
+export function isRatioOverMoney(node: Node, money: ReadonlyMap<string, string>): boolean {
+  switch (node.kind) {
+    case 'unary':
+    case 'percent':
+      return isRatioOverMoney(node.arg, money);
+    case 'binary':
+      return (
+        (node.op === '/' && carriesMoney(node.right, money)) ||
+        isRatioOverMoney(node.left, money) ||
+        isRatioOverMoney(node.right, money)
+      );
+    case 'call':
+      return node.args.some(arg => isRatioOverMoney(arg, money));
+    default:
+      return false;
+  }
+}
+
 /** The formula columns that add money up over the table: their cells are in the display currency. */
 export function convertedFormulaKeys(
   formulaColumns: Array<{ key: string; expression: string }>,
@@ -122,7 +164,8 @@ export function convertedFormulaKeys(
         return (
           !money.has(column.key) &&
           needsTableContext(column.expression) &&
-          collectFieldRefs(column.expression).some(key => money.has(key))
+          collectFieldRefs(column.expression).some(key => money.has(key)) &&
+          !isRatioOverMoney(parseFormula(column.expression), money)
         );
       } catch {
         return false;
@@ -285,7 +328,10 @@ export function labelConvertedSummaries<
   if (!money) return answer;
   const overMoney = (expression: string) => {
     try {
-      return collectFieldRefs(expression).some(key => money.keys.has(key));
+      return (
+        collectFieldRefs(expression).some(key => money.keys.has(key)) &&
+        !isRatioOverMoney(parseFormula(expression), money.keys)
+      );
     } catch {
       return false;
     }
@@ -296,4 +342,22 @@ export function labelConvertedSummaries<
       : item,
   );
   return { items, ...(money.missing.length ? { missingRates: money.missing } : {}) };
+}
+
+/**
+ * What a table's stored table-wide formula cells were converted into, kept in
+ * its view settings by each recalc (#648): `mixed` false for a table in one
+ * currency, whose cells hold no rate; otherwise the currency and the day.
+ */
+export interface ConversionStamp {
+  mixed: boolean;
+  currency?: string;
+  date?: string;
+}
+
+export function readConversionStamp(viewSettings: unknown): ConversionStamp | null {
+  const stamp = (viewSettings as { convertedAt?: unknown } | null)?.convertedAt;
+  return stamp && typeof stamp === 'object' && typeof (stamp as ConversionStamp).mixed === 'boolean'
+    ? (stamp as ConversionStamp)
+    : null;
 }

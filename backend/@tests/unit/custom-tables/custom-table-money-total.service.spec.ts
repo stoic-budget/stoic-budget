@@ -127,30 +127,26 @@ describe('CustomTableMoneyTotalService', () => {
     expect(tables.aggregateRows).not.toHaveBeenCalled();
   });
 
-  it('names the formula columns whose cells are converted, only when the rows mix currencies (#648)', async () => {
-    const formula = (key: string, expression: string) => ({
-      key,
-      type: CustomTableColumnType.FORMULA,
-      position: 9,
-      config: { expression },
-    });
+  it('labels converted formula columns with the currency their stored cells are in (#648)', async () => {
     const columns = [
       amountColumn,
       currencyColumn,
-      formula('col_total', `SUM([${amountColumn.key}])`),
-      formula('col_double', `[${amountColumn.key}] * 2`),
+      { key: 'col_total', type: CustomTableColumnType.FORMULA, position: 9, config: { expression: `SUM([${amountColumn.key}])` } },
+      { key: 'col_double', type: CustomTableColumnType.FORMULA, position: 9, config: { expression: `[${amountColumn.key}] * 2` } },
     ];
-    const mixed = build({
-      columns,
-      groups: [
-        { key: 'USD', sum: 10 },
-        { key: 'EUR', sum: 10 },
-      ],
-      rates: { EUR: 1.1 },
-    });
-    const single = build({ columns, groups: [{ key: 'USD', sum: 10 }, { key: ' usd ', sum: 5 }] });
+    const total = async (convertedAt: unknown) => {
+      const { service, tables } = build({ columns, groups: [{ key: 'USD', sum: 10 }] });
+      tables.getTable.mockResolvedValue({ id: TABLE_ID, columns, viewSettings: { convertedAt } });
+      return service.getTotal(WORKSPACE_ID, TABLE_ID);
+    };
 
-    expect((await mixed.service.getTotal(WORKSPACE_ID, TABLE_ID)).convertedColumns).toEqual(['col_total']);
-    expect((await single.service.getTotal(WORKSPACE_ID, TABLE_ID)).convertedColumns).toBeUndefined();
+    // Stored in EUR while the workspace now works in USD: the label says EUR until the recalc.
+    expect(await total({ mixed: true, currency: 'EUR', date: '2026-12-01' })).toMatchObject({
+      convertedColumns: ['col_total'],
+      convertedCurrency: 'EUR',
+    });
+    const single = await total({ mixed: false });
+    expect(single.convertedColumns).toBeUndefined();
+    expect(single.convertedCurrency).toBeUndefined();
   });
 });

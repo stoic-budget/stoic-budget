@@ -26,18 +26,22 @@ const convertedCurrencyOf = (column: CustomTableColumn): string | undefined =>
 
 /**
  * The formula columns whose cells add money of several currencies up, marked
- * with the currency they were converted to at today's rate (#648), so they
- * show it with "≈" as the footer does.
+ * with the currency the last recalc converted them into at the day's rate
+ * (#648), so they show it with "≈" as the footer does.
  */
 export function withConvertedFormulas(
   columns: CustomTableColumn[],
-  moneyTotal: { currency: string; convertedColumns?: readonly string[] } | null | undefined,
+  moneyTotal:
+    | { convertedColumns?: readonly string[]; convertedCurrency?: string }
+    | null
+    | undefined,
 ): CustomTableColumn[] {
   const converted = moneyTotal?.convertedColumns;
-  if (!(moneyTotal && converted?.length)) return columns;
+  const currency = moneyTotal?.convertedCurrency;
+  if (!(currency && converted?.length)) return columns;
   return columns.map(column =>
     converted.includes(column.key)
-      ? { ...column, config: { ...(column.config ?? {}), convertedCurrency: moneyTotal.currency } }
+      ? { ...column, config: { ...(column.config ?? {}), convertedCurrency: currency } }
       : column,
   );
 }

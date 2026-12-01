@@ -9,13 +9,16 @@ import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.servi
 import type { CustomTableAggregateResult } from './dto/list-custom-table-rows.dto';
 import {
   buildTableMoney,
+  type ConversionStamp,
   columnCurrencyOf,
   combinePartials,
+  convertedFormulaKeys,
   formulaColumnsIn,
   type MoneyPartial,
   mixesCurrencies,
   moneyKeysOf,
   partialOf,
+  readConversionStamp,
   rowCodeOf,
   rowCurrencyOf,
   selectMoneyPartials,
@@ -59,6 +62,46 @@ export class CustomTableMixedMoneyService {
       );
     }
     return { currency, rateOf: code => (code === currency ? 1 : (rates.get(code) ?? null)) };
+  }
+
+  /** The formula columns whose stored cells hold converted money, if the table has a row currency. */
+  convertedFormulas(columns: Array<Pick<CustomTableColumn, 'key' | 'type' | 'config'>>): string[] {
+    const rowCurrency = rowCurrencyOf(columns);
+    if (!rowCurrency) return [];
+    const formulas = formulaColumnsIn(columns);
+    return convertedFormulaKeys(formulas, moneyKeysOf(rowCurrency, formulas));
+  }
+
+  /**
+   * The stamp a recalc leaves for what the table's converted formula cells
+   * are in; null when the table has none to convert.
+   */
+  stampFor(columns: CustomTableColumn[], money: TableMoney | null): ConversionStamp | null {
+    if (!this.convertedFormulas(columns).length) return null;
+    return money ? { mixed: true, currency: money.currency, date: today() } : { mixed: false };
+  }
+
+  /**
+   * Whether the stored converted formula cells are out of date: another day's
+   * rate, another workspace currency, or no stamp at all (#648). Null for a
+   * table that has no such cells; a table in one currency never goes stale.
+   */
+  async conversionStale(tableId: string): Promise<{ stale: boolean; workspaceId: string } | null> {
+    const columns = await this.columnRepository.find({
+      where: { tableId },
+      select: { key: true, type: true, config: true },
+    });
+    if (!this.convertedFormulas(columns).length) return null;
+    const table = await this.tableRepository.findOne({
+      where: { id: tableId },
+      select: { id: true, workspaceId: true, viewSettings: true },
+    });
+    if (!table) return null;
+    const stamp = readConversionStamp(table.viewSettings);
+    if (stamp && !stamp.mixed) return { stale: false, workspaceId: table.workspaceId };
+    const currency = await this.workspaceCurrency.resolve(table.workspaceId);
+    const fresh = stamp?.currency === currency && stamp.date === today();
+    return { stale: !fresh, workspaceId: table.workspaceId };
   }
 
   /** For the formula evaluator: how its money converts, or null for a one-currency table. */
@@ -180,3 +223,5 @@ function withConversion(
   const { mixedCurrencies: _mixed, ...rest } = item;
   return { ...rest, value, currency, convertedAtTodayRate: true, ...named };
 }
+
+const today = (): string => new Date().toISOString().slice(0, 10);

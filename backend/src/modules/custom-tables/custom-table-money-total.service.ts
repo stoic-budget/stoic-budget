@@ -17,6 +17,7 @@ import {
   convertedFormulaKeys,
   formulaColumnsIn,
   moneyKeysOf,
+  readConversionStamp,
   rowCurrencyOf,
 } from './helpers/money-totals';
 
@@ -27,8 +28,10 @@ export interface CustomTableMoneyTotal {
   total: number | null;
   /** Currencies left out of the total for want of a rate, sorted. */
   missing: string[];
-  /** Formula columns whose cells add money of several currencies up, in `currency` at today's rate (#648). */
+  /** Formula columns whose cells add money of several currencies up, at today's rate (#648). */
   convertedColumns?: string[];
+  /** The currency those cells are in: the one the last recalc converted them into. */
+  convertedCurrency?: string;
 }
 
 const sourceField = (column: CustomTableColumn): unknown =>
@@ -70,7 +73,6 @@ export class CustomTableMoneyTotalService {
 
     const amounts: CurrencyAmounts = new Map();
     const sum = { col: money.key, fn: 'sum' as const };
-    let convertedColumns: string[] = [];
     if (codes) {
       const { items } = await this.customTablesService.groupRows(workspaceId, tableId, {
         groupBy: codes.key,
@@ -82,10 +84,6 @@ export class CustomTableMoneyTotalService {
         const currency = normalizeCurrencyCode(group.key) || columnCurrency;
         addAmount(amounts, currency, Number(group.aggregates[0]?.value ?? 0) || 0);
       }
-      convertedColumns = convertedFormulasOf(
-        table.columns,
-        items.map(group => group.key),
-      );
     } else {
       const { items } = await this.customTablesService.aggregateRows(workspaceId, tableId, {
         aggs: [sum],
@@ -106,15 +104,24 @@ export class CustomTableMoneyTotalService {
       currency: target,
       total: Math.round(total * 100) / 100,
       missing: converter.missing,
-      ...(convertedColumns.length ? { convertedColumns } : {}),
+      ...convertedCells(table.columns, table.viewSettings),
     };
   }
 }
 
-/** The formula columns the evaluator converts, when the rows (their `codes`) mix currencies. */
-function convertedFormulasOf(columns: CustomTableColumn[], codes: Array<string | null>): string[] {
+/**
+ * The formula columns whose stored cells hold money converted at today's
+ * rate, and the currency the last recalc converted them into: the label
+ * follows the stored value, even right after the workspace currency changed.
+ */
+function convertedCells(
+  columns: CustomTableColumn[],
+  viewSettings: unknown,
+): { convertedColumns?: string[]; convertedCurrency?: string } {
+  const stamp = readConversionStamp(viewSettings);
   const rowCurrency = rowCurrencyOf(columns);
-  if (!rowCurrency || new Set(codes.map(normalizeCurrencyCode)).size < 2) return [];
+  if (!(stamp?.mixed && stamp.currency && rowCurrency)) return {};
   const formulas = formulaColumnsIn(columns);
-  return convertedFormulaKeys(formulas, moneyKeysOf(rowCurrency, formulas));
+  const convertedColumns = convertedFormulaKeys(formulas, moneyKeysOf(rowCurrency, formulas));
+  return convertedColumns.length ? { convertedColumns, convertedCurrency: stamp.currency } : {};
 }
