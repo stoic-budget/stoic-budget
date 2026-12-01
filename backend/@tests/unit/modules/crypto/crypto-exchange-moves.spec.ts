@@ -7,18 +7,18 @@ import { pairKey } from '@/modules/transactions/services/transfer-pairing.matche
 
 /**
  * #695: an exchange withdrawal and its arrival in the own wallet are one move,
- * linked automatically only when the export names the transfer or the wallet.
+ * linked automatically only when the export names the chain transfer's hash.
  */
 const MY_WALLET = '0x1111111111111111111111111111111111111111';
 const ARRIVAL_HASH = '0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1';
 const WITHDRAWAL: MoveSide = {
-  id: 'coinbase-send',
+  id: 'kraken-withdrawal',
   asset: 'ETH',
   amount: 1,
   direction: 'out',
   date: '2026-06-01',
   pairId: 'pair-1',
-  text: `send — sent 1 eth to ${MY_WALLET}`,
+  text: `withdraw — txid ${ARRIVAL_HASH}`,
 };
 const arrival = (fields: Partial<MoveSide> = {}): MoveSide => ({
   id: 'chain-arrival',
@@ -28,47 +28,40 @@ const arrival = (fields: Partial<MoveSide> = {}): MoveSide => ({
   date: '2026-06-01',
   pairId: null,
   hash: ARRIVAL_HASH,
-  address: MY_WALLET,
   ...fields,
 });
 const ids = (pairs: ReturnType<typeof matchExchangeMoves>) =>
   pairs.map(pair => [pair.exchange.id, pair.chain.id]);
 
 describe('matchExchangeMoves', () => {
-  it('links a withdrawal the export says went to this wallet', () => {
+  it('links a withdrawal whose export names the chain transfer', () => {
     expect(ids(matchExchangeMoves([WITHDRAWAL], [arrival()]))).toEqual([
-      ['coinbase-send', 'chain-arrival'],
+      ['kraken-withdrawal', 'chain-arrival'],
     ]);
   });
 
-  it('links on the export naming the chain transfer', () => {
-    const named = { ...WITHDRAWAL, text: `withdraw — txid ${ARRIVAL_HASH}` };
-
-    expect(matchExchangeMoves([named], [arrival({ address: undefined })])).toHaveLength(1);
-  });
-
-  it('with the hash named, allows the network fee up to 5% and two days either way', () => {
-    const named = { ...WITHDRAWAL, text: `withdraw — txid ${ARRIVAL_HASH}` };
-
-    expect(matchExchangeMoves([named], [arrival({ amount: 0.96, date: '2026-06-03' })])).toHaveLength(1);
-    expect(matchExchangeMoves([named], [arrival({ date: '2026-05-30' })])).toHaveLength(1);
-  });
-
-  it('with only the address named, wants the strict fit: up to 2% short, the same day or the next', () => {
-    expect(matchExchangeMoves([WITHDRAWAL], [arrival({ amount: 0.985, date: '2026-06-02' })])).toHaveLength(1);
-    expect(matchExchangeMoves([WITHDRAWAL], [arrival({ amount: 0.96 })])).toEqual([]);
-    expect(matchExchangeMoves([WITHDRAWAL], [arrival({ date: '2026-06-03' })])).toEqual([]);
-  });
-
-  it('with only the address named, does not take a receipt from before the coins left (N1)', () => {
-    expect(matchExchangeMoves([WITHDRAWAL], [arrival({ amount: 0.97, date: '2026-05-30' })])).toEqual([]);
-    expect(matchExchangeMoves([WITHDRAWAL], [arrival({ date: '2026-05-31' })])).toEqual([]);
+  it('allows the network fee up to 5% and two days either way', () => {
+    expect(matchExchangeMoves([WITHDRAWAL], [arrival({ amount: 0.96, date: '2026-06-03' })])).toHaveLength(1);
+    expect(matchExchangeMoves([WITHDRAWAL], [arrival({ date: '2026-05-30' })])).toHaveLength(1);
   });
 
   it('links a deposit from the wallet the other way round', () => {
-    const deposit = { ...WITHDRAWAL, direction: 'in' as const, amount: 0.9995, text: `receive — from ${MY_WALLET}` };
+    const deposit = { ...WITHDRAWAL, direction: 'in' as const, amount: 0.9995 };
 
     expect(matchExchangeMoves([deposit], [arrival({ direction: 'out' })])).toHaveLength(1);
+  });
+
+  it('does not link on the wallet address alone, however well it fits', () => {
+    const toWallet = { ...WITHDRAWAL, text: `send — sent 1 eth to ${MY_WALLET}` };
+
+    expect(matchExchangeMoves([toWallet], [arrival()])).toEqual([]);
+  });
+
+  it('does not link a USDC salary into the wallet the send names, on the day of the send', () => {
+    const usdc = { ...WITHDRAWAL, asset: 'USDC', amount: 1000, text: `send — sent 1000 usdc to ${MY_WALLET}` };
+    const salary = arrival({ asset: 'USDC', amount: 1000, hash: '0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2' });
+
+    expect(matchExchangeMoves([usdc], [salary])).toEqual([]);
   });
 
   it('does not link an arrival that only fits: a client paying 0.99 ETH the next day', () => {
@@ -88,7 +81,7 @@ describe('matchExchangeMoves', () => {
   it.each([
     ['more arriving than was sent', arrival({ amount: 1.2 })],
     ['far less arriving than was sent', arrival({ amount: 0.9 })],
-    ['an arrival without the wallet named', arrival({ hash: undefined, address: undefined })],
+    ['an arrival the export does not name', arrival({ hash: undefined })],
     ['another coin', arrival({ asset: 'BTC' })],
     ['the same direction', arrival({ direction: 'out' })],
     ['an arrival three days later', arrival({ date: '2026-06-04' })],
@@ -97,13 +90,15 @@ describe('matchExchangeMoves', () => {
   });
 
   it('leaves two named arrivals that both fit for the user to choose', () => {
-    const second = arrival({ id: 'chain-arrival-2', amount: 0.99 });
+    const otherHash = '0xc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3';
+    const both = { ...WITHDRAWAL, text: `withdraw — ${ARRIVAL_HASH} ${otherHash}` };
+    const second = arrival({ id: 'chain-arrival-2', amount: 0.99, hash: otherHash });
 
-    expect(matchExchangeMoves([WITHDRAWAL], [arrival(), second])).toEqual([]);
+    expect(matchExchangeMoves([both], [arrival(), second])).toEqual([]);
   });
 
   it('never takes a move inside the exchange for a withdrawal', () => {
-    const internal = { ...WITHDRAWAL, text: `transfer between main and funding wallet ${MY_WALLET}` };
+    const internal = { ...WITHDRAWAL, text: `transfer between main and funding wallet ${ARRIVAL_HASH}` };
 
     expect(matchExchangeMoves([internal], [arrival()])).toEqual([]);
   });

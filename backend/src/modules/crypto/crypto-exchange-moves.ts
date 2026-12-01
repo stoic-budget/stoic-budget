@@ -14,11 +14,13 @@ import { pairKey } from '../transactions/services/transfer-pairing.matcher';
  * other way, for a deposit from the wallet to the exchange.
  *
  * The two are linked automatically only when the export names the chain
- * transfer's hash or the wallet's address, since a wrong link hides a real
- * purchase or sale. A coin, an amount and a date are not evidence: a client
- * paying 0.99 ETH the day after 1 ETH left for someone else, or a USDC salary
- * on the day USDC was withdrawn, fit just as well. Everything else is left for
- * the user. A move inside the exchange (spot to funding, Coinbase to Pro) never
+ * transfer's hash, since a wrong link changes the tax figures while a missing
+ * one is visible and fixed by hand (`TransferPairingService.link`). A coin,
+ * an amount and a date are not evidence: a client paying 0.99 ETH the day
+ * after 1 ETH left for someone else fits just as well. Nor is the wallet's
+ * address (Coinbase writes it into a send's notes): it says where the coins
+ * went, not which receipt they are, and a 1,000 USDC salary into that wallet
+ * on the day 1,000 USDC was sent there fits too. A move inside the exchange (spot to funding, Coinbase to Pro) never
  * leaves it and is no candidate, and a link the user undid is not made again.
  *
  * The chain row joins the exchange row's pair. Its leg is left `value`, so the
@@ -28,15 +30,10 @@ import { pairKey } from '../transactions/services/transfer-pairing.matcher';
  * move as a move (`lotEventsFromRows`).
  */
 
-/**
- * How close the two sides must be. A named hash is proof, so the fit may be
- * loose. A named address only says where the coins went, not which receipt
- * they are, so the fit is strict: arriving the same day or the next, never
- * before they left, at most 2% short.
- */
-const BY_HASH = { days: 2, feeShare: 0.05, inOrder: false };
-const BY_ADDRESS = { days: 1, feeShare: 0.02, inOrder: true };
-type Fit = typeof BY_HASH;
+/** How far apart the named transfer's date may be: the exchange books the day it sent. */
+const WINDOW_DAYS = 2;
+/** What the network or the exchange may keep on the way. */
+const FEE_SHARE = 0.05;
 const DAY_MS = 86_400_000;
 
 /** Operations that move coins between an exchange's own accounts. */
@@ -55,8 +52,6 @@ export interface MoveSide {
   text?: string;
   /** Chain side: the transfer's hash, lower case. */
   hash?: string;
-  /** Chain side: the wallet's address, lower case. */
-  address?: string;
 }
 
 /** The export's own words for the operation: before Coinbase's " — " notes. */
@@ -65,8 +60,9 @@ export function isInternalMove(text: string): boolean {
 }
 
 /**
- * Pairs each exchange move with the one chain transfer the export names, when
- * it also fits (`BY_HASH`, `BY_ADDRESS`): same coin, the other way.
+ * Pairs each exchange move with the one chain transfer whose hash the export
+ * names, when it also fits: same coin, the other way, within 2 days, at most
+ * 5% short.
  * `rejected` holds the `pairKey`s the user unlinked. Pure, so the rule can be
  * read and tested on its own.
  */
@@ -91,15 +87,11 @@ export function matchExchangeMoves(
 }
 
 function evidenceFits(move: MoveSide, row: MoveSide): boolean {
-  const text = move.text ?? '';
-  const names = (name: string | undefined) =>
-    Boolean(name && name.length >= 20 && text.includes(name));
-  return names(row.hash)
-    ? fits(move, row, BY_HASH)
-    : names(row.address) && fits(move, row, BY_ADDRESS);
+  const named = Boolean(row.hash && row.hash.length >= 20 && (move.text ?? '').includes(row.hash));
+  return named && fits(move, row);
 }
 
-function fits(move: MoveSide, row: MoveSide, fit: Fit): boolean {
+function fits(move: MoveSide, row: MoveSide): boolean {
   if (row.asset.toUpperCase() !== move.asset.toUpperCase() || row.direction === move.direction) {
     return false;
   }
@@ -108,9 +100,8 @@ function fits(move: MoveSide, row: MoveSide, fit: Fit): boolean {
     (Date.parse(`${arrived.date}T00:00:00Z`) - Date.parse(`${sent.date}T00:00:00Z`)) / DAY_MS;
   return (
     arrived.amount <= sent.amount * (1 + 1e-9) &&
-    arrived.amount >= sent.amount * (1 - fit.feeShare) &&
-    (!fit.inOrder || gap >= 0) &&
-    Math.abs(gap) <= fit.days
+    arrived.amount >= sent.amount * (1 - FEE_SHARE) &&
+    Math.abs(gap) <= WINDOW_DAYS
   );
 }
 
@@ -123,7 +114,6 @@ interface SideRow {
   pair_id: string | null;
   text: string | null;
   hash: string | null;
-  address: string | null;
 }
 
 const toSide = (row: SideRow): MoveSide => ({
@@ -135,7 +125,6 @@ const toSide = (row: SideRow): MoveSide => ({
   pairId: row.pair_id,
   text: (row.text ?? '').toLowerCase(),
   hash: row.hash?.toLowerCase(),
-  address: row.address?.toLowerCase(),
 });
 
 /**
@@ -162,7 +151,7 @@ async function writeExchangeMovePairs(
   const select = `SELECT t.id, t.crypto_asset AS asset, t.crypto_amount::text AS amount,
             t.transaction_type AS type, to_char(t.transaction_date, 'YYYY-MM-DD') AS date,
             t.transfer_pair_id AS pair_id, t.payment_purpose AS text,
-            t.crypto_tx_hash AS hash, w.address
+            t.crypto_tx_hash AS hash
        FROM transactions t
        JOIN crypto_wallets w ON w.id = t.crypto_wallet_id AND w.workspace_id = t.workspace_id
       WHERE t.workspace_id = $1 AND t.crypto_asset IS NOT NULL AND t.crypto_amount IS NOT NULL

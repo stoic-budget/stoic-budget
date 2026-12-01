@@ -71,14 +71,21 @@ const KRAKEN_CSV = [
   '"K1","R1","2026-03-02 09:00:00","trade","","currency","XETH","spot",1,0,1',
   '"K2","R2","2026-06-01 09:00:00","withdrawal","","currency","XETH","spot",-1,0,0',
 ].join('\n');
-/** Coinbase writes where a send went into its notes: the evidence a link needs. */
+/** The arrival's hash on the chain: the evidence an automatic link needs. */
+const ARRIVAL_HASH = `0x${'a1'.repeat(32)}`;
+/** Coinbase writes where a send went into its notes: the address, not which transfer. */
 const COINBASE_CSV = [
   'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal,Total (inclusive of fees and/or spread),Fees and/or Spread,Notes',
   'cb1,2026-03-02T09:00:00Z,Buy,ETH,1,USD,1000,1000,1000,0,Bought 1 ETH',
   `cb2,2026-06-01T09:00:00Z,Send,ETH,-1,USD,3000,,,,Sent 1 ETH to ${MY_WALLET}`,
 ].join('\n');
+/** The same send, with the chain transfer's hash in its notes. */
+const COINBASE_TXID_CSV = COINBASE_CSV.replace(
+  `to ${MY_WALLET}`,
+  `to ${MY_WALLET} in transaction ${ARRIVAL_HASH}`,
+);
 const ARRIVAL: ChainTransfer = {
-  hash: '0xarrival',
+  hash: ARRIVAL_HASH,
   timestamp: Date.parse('2026-06-01T12:00:00Z') / 1000,
   asset: 'ETH',
   amount: '1',
@@ -207,7 +214,7 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
 
   it('an exchange withdrawal to the own wallet carries its cost (export first, then the wallet)', async () => {
     const { workspaceId, userId } = await newWorkspace();
-    await importer.importCsv(workspaceId, userId, COINBASE_CSV);
+    await importer.importCsv(workspaceId, userId, COINBASE_TXID_CSV);
     const wallet = await onchainWallet(workspaceId, MY_WALLET);
 
     await sync.syncWallet(wallet);
@@ -220,14 +227,14 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
     const wallet = await onchainWallet(workspaceId, MY_WALLET);
     await sync.syncWallet(wallet);
 
-    await importer.importCsv(workspaceId, userId, COINBASE_CSV);
+    await importer.importCsv(workspaceId, userId, COINBASE_TXID_CSV);
 
     await expectOneMoveCarryingItsCost(workspaceId);
   });
 
   it('a second sync reads the arrival again and writes nothing new', async () => {
     const { workspaceId, userId } = await newWorkspace();
-    await importer.importCsv(workspaceId, userId, COINBASE_CSV);
+    await importer.importCsv(workspaceId, userId, COINBASE_TXID_CSV);
     const wallet = await onchainWallet(workspaceId, MY_WALLET);
     await sync.syncWallet(wallet);
 
@@ -235,16 +242,35 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
     await expectOneMoveCarryingItsCost(workspaceId);
   });
 
-  it('does not link a withdrawal the export does not say went to this wallet', async () => {
-    // Kraken's ledger names no address: an arrival that fits is not evidence enough.
+  it.each([
+    ['Kraken, which names nothing', KRAKEN_CSV],
+    ['Coinbase, which names only the wallet', COINBASE_CSV],
+  ])('does not link automatically a withdrawal the export does not tie to the transfer: %s', async (_case, csv) => {
     const { workspaceId, userId } = await newWorkspace();
-    await importer.importCsv(workspaceId, userId, KRAKEN_CSV);
+    await importer.importCsv(workspaceId, userId, csv);
     const wallet = await onchainWallet(workspaceId, MY_WALLET);
 
     await sync.syncWallet(wallet);
 
     const [arrival] = await txRepo.find({ where: { workspaceId, cryptoTxHash: ARRIVAL.hash } });
     expect(arrival.transferPairId).toBeNull();
+  });
+
+  it('a Coinbase send to the wallet, linked by hand, carries its cost', async () => {
+    const { workspaceId, userId } = await newWorkspace();
+    await importer.importCsv(workspaceId, userId, COINBASE_CSV);
+    await sync.syncWallet(await onchainWallet(workspaceId, MY_WALLET));
+    const [withdrawal] = await txRepo.find({ where: { workspaceId, cryptoLeg: 'move' } });
+    const [arrival] = await txRepo.find({ where: { workspaceId, cryptoTxHash: ARRIVAL.hash } });
+    const pairing = new TransferPairingService(
+      txRepo,
+      dataSource.getRepository(TransferPairRejection),
+      { getRateOrNull: vi.fn(async () => 1) } as never,
+    );
+
+    await pairing.link(workspaceId, arrival.id, withdrawal.id);
+
+    await expectOneMoveCarryingItsCost(workspaceId);
   });
 
   describe('links racing for one move, and rows that are no coin', () => {
@@ -277,7 +303,7 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
             isVerified: true,
           }),
         );
-      const first = await received('0xfirst', '1');
+      const first = await received(ARRIVAL_HASH, '1');
       const second = await received('0xsecond', '0.5');
       const [move] = await txRepo.find({ where: { workspaceId, cryptoLeg: 'move' } });
       const legs = () =>
@@ -320,7 +346,7 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
 
     it('a manual link during auto-linking never makes a pair of three', async () => {
       for (let run = 0; run < 5; run += 1) {
-        const { workspaceId, move, second, legs } = await racingSetup(COINBASE_CSV);
+        const { workspaceId, move, second, legs } = await racingSetup(COINBASE_TXID_CSV);
 
         await Promise.allSettled([
           pairExchangeMoves(txRepo, workspaceId),
@@ -455,7 +481,7 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
 
   it('unlinking a wrong link gives the withdrawal back its own pair, and it is not linked again', async () => {
     const { workspaceId, userId } = await newWorkspace();
-    await importer.importCsv(workspaceId, userId, COINBASE_CSV);
+    await importer.importCsv(workspaceId, userId, COINBASE_TXID_CSV);
     const wallet = await onchainWallet(workspaceId, MY_WALLET);
     await sync.syncWallet(wallet);
     const [withdrawal] = await txRepo.find({ where: { workspaceId, cryptoLeg: 'move' } });
