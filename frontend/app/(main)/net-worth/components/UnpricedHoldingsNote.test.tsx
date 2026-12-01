@@ -54,11 +54,13 @@ describe('UnpricedHoldingsNote', () => {
         holding({}),
         holding({ id: 'h2', symbol: 'ACMB', name: 'Example Fund', pricedAt: '2026-11-30T06:00:00Z', price: 5 }),
         holding({ id: 'h3', symbol: null, name: 'Cash pot' }),
+        // Imported cash keeps price 1 and no quote date, and it is counted.
+        holding({ id: 'h4', symbol: 'USD', name: 'Cash USD', assetClass: 'cash', price: 1, quantity: 500, value: 500 }),
       ]),
     ];
     render(<UnpricedHoldingsNote />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent(
+    expect(screen.getByRole('alert').textContent).toBe(
       'No price, left out of the totals: ACME Corp',
     );
   });

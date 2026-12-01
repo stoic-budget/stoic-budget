@@ -19,11 +19,15 @@ describe('isStaleQuote', () => {
 
 describe('isUnpriced', () => {
   it('flags a ticker the source has never priced', () => {
-    expect(isUnpriced({ symbol: 'ACME', pricedAt: null })).toBe(true);
+    expect(isUnpriced({ symbol: 'ACME', pricedAt: null, price: 0 })).toBe(true);
   });
 
   it('leaves a priced ticker and a holding without a ticker alone', () => {
-    expect(isUnpriced({ symbol: 'ACME', pricedAt: '2026-10-08T00:00:00Z' })).toBe(false);
-    expect(isUnpriced({ symbol: null, pricedAt: null })).toBe(false);
+    expect(isUnpriced({ symbol: 'ACME', pricedAt: '2026-10-08T00:00:00Z', price: 7 })).toBe(false);
+    expect(isUnpriced({ symbol: null, pricedAt: null, price: 0 })).toBe(false);
+  });
+
+  it('leaves alone a holding that carries its own price, such as imported cash (#696 review)', () => {
+    expect(isUnpriced({ symbol: 'USD', pricedAt: null, price: 1 })).toBe(false);
   });
 });
