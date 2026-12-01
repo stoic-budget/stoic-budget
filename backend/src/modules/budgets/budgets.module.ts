@@ -18,6 +18,7 @@ import { BudgetEventsListener } from './budget-events.listener';
 import { BudgetWithinLimitService } from './budget-within-limit.service';
 import { BudgetsController } from './budgets.controller';
 import { BudgetsService } from './budgets.service';
+import { LeftToSpendService } from './left-to-spend.service';
 import { StoicLedgerService } from './stoic/stoic-ledger.service';
 
 @Module({
@@ -40,7 +41,13 @@ import { StoicLedgerService } from './stoic/stoic-ledger.service';
     PayPeriodModule,
   ],
   controllers: [BudgetsController],
-  providers: [BudgetsService, BudgetWithinLimitService, BudgetEventsListener, StoicLedgerService],
+  providers: [
+    BudgetsService,
+    BudgetWithinLimitService,
+    BudgetEventsListener,
+    StoicLedgerService,
+    LeftToSpendService,
+  ],
   exports: [BudgetsService, BudgetWithinLimitService, StoicLedgerService],
 })
 export class BudgetsModule {}

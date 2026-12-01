@@ -1,0 +1,118 @@
+import type { Budget } from '../../entities/budget.entity';
+
+/** An inclusive span of days, `YYYY-MM-DD`. */
+export interface DaySpan {
+  from: string;
+  to: string;
+}
+
+const dayNumber = (day: string): number => {
+  const [year, month, date] = day.split('-').map(Number);
+  return Date.UTC(year, month - 1, date) / 86_400_000;
+};
+
+/** Days in an inclusive span; 0 when it is empty. */
+export function daysIn(span: DaySpan | null): number {
+  return span ? Math.max(0, dayNumber(span.to) - dayNumber(span.from) + 1) : 0;
+}
+
+/** The days two spans share, or null. A missing bound does not limit. */
+export function intersect(
+  a: DaySpan,
+  b: { from: string | null; to: string | null },
+): DaySpan | null {
+  const from = b.from && b.from > a.from ? b.from : a.from;
+  const to = b.to && b.to < a.to ? b.to : a.to;
+  return to < from ? null : { from, to };
+}
+
+type CountedBudget = Pick<Budget, 'id' | 'categoryId' | 'goalId'> & {
+  createdAt?: Date | string | null;
+};
+
+/**
+ * The budgets that plan the month's money. A goal's budget beside a standalone
+ * one on the same category is the same money, and of several goals' budgets on
+ * one category one counts: the oldest, so the choice does not change between
+ * loads. Which budget plans which day (a subcategory's budget under a parent's,
+ * two periods on one category) is settled day by day in `plannedOverDays`.
+ */
+export function countedBudgets<B extends CountedBudget>(budgets: readonly B[]): B[] {
+  const created = (b: CountedBudget) => (b.createdAt ? new Date(b.createdAt).getTime() : 0);
+  const ordered = [...budgets].sort((a, b) => created(a) - created(b) || a.id.localeCompare(b.id));
+  const covered = new Set(ordered.filter(b => !b.goalId).map(b => b.categoryId));
+  return ordered.filter(b => {
+    if (!b.goalId) return true;
+    if (covered.has(b.categoryId)) return false;
+    covered.add(b.categoryId);
+    return true;
+  });
+}
+
+/** A budget's money per day over a span of days, in the tile's currency. */
+export interface DailyPlan {
+  categoryId: string;
+  spans: Array<DaySpan & { perDay: number }>;
+}
+
+/** Every day of a span, `YYYY-MM-DD`. */
+function eachDay(span: DaySpan): string[] {
+  const days: string[] = [];
+  const [year, month, date] = span.from.split('-').map(Number);
+  for (let d = new Date(Date.UTC(year, month - 1, date)); ; d.setUTCDate(d.getUTCDate() + 1)) {
+    const day = d.toISOString().slice(0, 10);
+    if (day > span.to) return days;
+    days.push(day);
+  }
+}
+
+/**
+ * The month's plan, summed day by day so no money is planned twice. On each
+ * day only the budgets governing it count; a budget whose category lies under
+ * another budget's that governs the same day is part of that one (a parent
+ * budget that ends on the 10th leaves its child the rest of the month); and
+ * of several budgets on one category (a monthly and a weekly one) the
+ * stricter, smaller day's money counts.
+ */
+export function plannedOverDays(
+  plans: readonly DailyPlan[],
+  month: DaySpan,
+  parentOf: ReadonlyMap<string, string | null>,
+): number {
+  let total = 0;
+  for (const day of eachDay(month)) {
+    const governing = plans
+      .map(plan => ({
+        categoryId: plan.categoryId,
+        span: plan.spans.find(span => span.from <= day && day <= span.to),
+      }))
+      .filter(entry => entry.span);
+    const strictest = new Map<string, number>();
+    for (const { categoryId, span } of governing) {
+      const inside = governing.some(
+        other => other.categoryId !== categoryId && isUnder(categoryId, other.categoryId, parentOf),
+      );
+      if (inside) continue;
+      const perDay = (span as { perDay: number }).perDay;
+      strictest.set(categoryId, Math.min(strictest.get(categoryId) ?? perDay, perDay));
+    }
+    for (const perDay of strictest.values()) total += perDay;
+  }
+  return total;
+}
+
+/** Whether a category is the budget's own or lies anywhere under it. */
+export function isUnder(
+  categoryId: string,
+  budgetCategoryId: string,
+  parentOf: ReadonlyMap<string, string | null>,
+): boolean {
+  const seen = new Set<string>();
+  let cursor: string | null | undefined = categoryId;
+  while (cursor && !seen.has(cursor)) {
+    if (cursor === budgetCategoryId) return true;
+    seen.add(cursor);
+    cursor = parentOf.get(cursor);
+  }
+  return false;
+}

@@ -106,6 +106,7 @@ import {
   LedgerAccountList,
   LedgerIntegrity,
   LedgerSettings,
+  LeftToSpend,
   LoginResponse,
   MapStyles,
   MetalReceiptList,
@@ -566,6 +567,12 @@ describe('API contracts (e2e)', () => {
       const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
       expect(res.body[0].periodStart).toBe(`${monthKey}-01`);
       expect(res.body[0].periodEnd).toBe(`${monthKey}-${lastDay}`);
+    });
+
+    it('GET /budgets/left-to-spend', async () => {
+      const res = await get(`/budgets/left-to-spend?month=${month}`);
+      matches(LeftToSpend, res.body);
+      expect(res.body).toMatchObject({ month, currency: 'USD', budgeted: true, allowed: 250.5 });
     });
 
     it('GET /goals and /goals?month=', async () => {
