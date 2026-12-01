@@ -3,12 +3,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
-import { CryptoWallet, CryptoWalletKind } from '../../entities/crypto-wallet.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { CryptoWallet } from '../../entities/crypto-wallet.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { closedGains } from './crypto-closed-gains';
 import { holdingGain, roundPrice } from './crypto-holding-gain';
+import { type LotWallet, lotEventsFromRows } from './crypto-lot-events';
 import {
   type AssetBasis,
   computeBasisWithDisposals,
@@ -103,6 +104,8 @@ export class CryptoHoldingsService {
         balances: true,
         kind: true,
         createdAt: true,
+        address: true,
+        chainId: true,
       },
     });
 
@@ -167,7 +170,7 @@ export class CryptoHoldingsService {
    */
   private async costBasis(
     workspaceId: string,
-    wallets: Pick<CryptoWallet, 'balances' | 'kind' | 'createdAt'>[],
+    wallets: LotWallet[],
   ): Promise<Map<string, AssetBasis>> {
     return computeBasisWithDisposals(await this.lotEvents(workspaceId, wallets)).byAsset;
   }
@@ -175,7 +178,7 @@ export class CryptoHoldingsService {
   /** The acquisitions and disposals both the cost basis and the gains report read. */
   private async lotEvents(
     workspaceId: string,
-    wallets: Pick<CryptoWallet, 'balances' | 'kind' | 'createdAt'>[],
+    wallets: LotWallet[],
     ownerByWallet?: Map<string, string | null>,
   ): Promise<LotEvent[]> {
     const rows = await onlyCounted(
@@ -187,62 +190,10 @@ export class CryptoHoldingsService {
       't',
     )
       .andWhere('t.cryptoAmount IS NOT NULL')
-      // A move carries coins between places the user already owns. It changes
-      // where they are and nothing about what they cost, so it is not a lot event.
-      .andWhere("(t.cryptoLeg IS NULL OR t.cryptoLeg != 'move')")
       .orderBy('t.transactionDate', 'ASC')
       .getMany();
 
-    const events: LotEvent[] = [];
-    for (const row of rows) {
-      const date = isoDate(row.transactionDate);
-      // A transfer on a day no price is served for (#692): its coins move the lots,
-      // its value is unknown.
-      const priced = row.amount !== null;
-      const feeFiat = Number(row.cryptoFeeFiat ?? 0);
-      const amount = Number(row.cryptoAmount);
-      if (amount > 0) {
-        events.push({
-          asset: row.cryptoAsset as string,
-          date,
-          direction: row.transactionType === TransactionType.INCOME ? 'in' : 'out',
-          amount,
-          owner: ownerByWallet?.get(row.cryptoWalletId as string) ?? null,
-          value: priced ? Math.max(Number(row.amount ?? 0) - feeFiat, 0) : null,
-        });
-      }
-      const feeAmount = Number(row.cryptoFeeAmount ?? 0);
-      if (feeAmount > 0 && row.cryptoFeeAsset) {
-        events.push({
-          asset: row.cryptoFeeAsset,
-          date,
-          direction: 'out',
-          amount: feeAmount,
-          value: priced ? feeFiat : null,
-        });
-      }
-    }
-
-    // A hand-kept holding carries its own purchase price, and nothing else records it.
-    for (const wallet of wallets) {
-      if (wallet.kind !== CryptoWalletKind.MANUAL) {
-        continue;
-      }
-      for (const balance of wallet.balances ?? []) {
-        if (balance.costPerUnit === undefined) {
-          continue;
-        }
-        events.push({
-          asset: balance.asset,
-          date: isoDate(wallet.createdAt),
-          direction: 'in',
-          amount: Number(balance.amount),
-          value: Number(balance.amount) * balance.costPerUnit,
-        });
-      }
-    }
-
-    return events;
+    return lotEventsFromRows(rows, wallets, ownerByWallet);
   }
 
   /**
@@ -271,6 +222,8 @@ export class CryptoHoldingsService {
         balances: true,
         kind: true,
         createdAt: true,
+        address: true,
+        chainId: true,
       },
     });
     const { disposals } = computeBasisWithDisposals(await this.lotEvents(workspaceId, wallets));
@@ -312,6 +265,8 @@ export class CryptoHoldingsService {
         balances: true,
         kind: true,
         createdAt: true,
+        address: true,
+        chainId: true,
         connectedByUserId: true,
       },
     });
@@ -338,10 +293,6 @@ export class CryptoHoldingsService {
       value: round2(holdings.reduce((total, holding) => total + holding.value, 0)),
     };
   }
-}
-
-function isoDate(value: Date | string): string {
-  return typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
 }
 
 function round2(value: number): number {

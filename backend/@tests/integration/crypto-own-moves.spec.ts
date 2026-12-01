@@ -1,0 +1,325 @@
+/**
+ * Integration test — moves between the user's own places are not sales (#695).
+ *
+ * Real tables, real unique index and the real cost-basis query; the chain, the
+ * price feed and the rates are stubbed. Invented wallets and amounts.
+ *
+ * Case 2 of the issue: 1 ETH bought on Kraken when it was worth 1,000, withdrawn
+ * to the user's own wallet when it was worth 3,000. Before, the arrival counted
+ * as a second purchase: two lots, an average of 2,000, half the gain.
+ */
+import { randomUUID } from 'node:crypto';
+import { Client } from 'pg';
+import { DataSource, type Repository } from 'typeorm';
+
+import * as entityIndex from '../../src/entities';
+import {
+  CryptoWallet,
+  CryptoWalletKind,
+  Transaction,
+  TransactionType,
+  User,
+  Workspace,
+} from '../../src/entities';
+import { CryptoHoldingsService } from '../../src/modules/crypto/crypto-holdings.service';
+import { CryptoImportService } from '../../src/modules/crypto/crypto-import.service';
+import { CryptoOwnMovesSubscriber } from '../../src/modules/crypto/crypto-own-moves.subscriber';
+import { CryptoSyncService } from '../../src/modules/crypto/crypto-sync.service';
+import type { ChainTransfer } from '../../src/modules/crypto/crypto-transfer.mapper';
+
+const BASE_URL = process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
+const SCRATCH_DB = `seneca_crypto_own_moves_${process.pid}`;
+
+function scratchUrl(database: string): string {
+  const url = new URL(BASE_URL);
+  url.pathname = `/${database}`;
+  return url.toString();
+}
+
+const ENTITIES = Object.values(entityIndex).filter(
+  (value): value is Function => typeof value === 'function',
+);
+
+function loadMigrations(): Function[] {
+  const modules = import.meta.glob<Record<string, unknown>>('../../src/migrations/*.ts', {
+    eager: true,
+  });
+  return Object.keys(modules)
+    .sort()
+    .flatMap(file =>
+      Object.values(modules[file]).filter(
+        (value): value is Function => typeof value === 'function',
+      ),
+    );
+}
+
+const BOUGHT_AT = 1000;
+const WORTH_NOW = 3000;
+/** ETH was worth 1,000 until May, 3,000 after. */
+const priceOn = (date: Date): number => (date < new Date('2026-05-01') ? BOUGHT_AT : WORTH_NOW);
+
+const MY_WALLET = '0x1111111111111111111111111111111111111111';
+const KRAKEN_HOT_WALLET = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
+const KRAKEN_CSV = [
+  '"txid","refid","time","type","subtype","aclass","asset","wallet","amount","fee","balance"',
+  '"K1","R1","2026-03-02 09:00:00","trade","","currency","XETH","spot",1,0,1',
+  '"K2","R2","2026-06-01 09:00:00","withdrawal","","currency","XETH","spot",-1,0,0',
+].join('\n');
+const ARRIVAL: ChainTransfer = {
+  hash: '0xarrival',
+  timestamp: Date.parse('2026-06-01T12:00:00Z') / 1000,
+  asset: 'ETH',
+  amount: '1',
+  direction: 'in',
+  counterparty: KRAKEN_HOT_WALLET,
+};
+
+describe('own moves in the cost basis (real Postgres, #695)', () => {
+  vi.setConfig({ testTimeout: 180_000, hookTimeout: 180_000 });
+
+  let dataSource: DataSource;
+  let txRepo: Repository<Transaction>;
+  let walletRepo: Repository<CryptoWallet>;
+  let holdings: CryptoHoldingsService;
+  let importer: CryptoImportService;
+  let sync: CryptoSyncService;
+
+  beforeAll(async () => {
+    const admin = new Client({ connectionString: scratchUrl('postgres') });
+    await admin.connect();
+    await admin.query(`DROP DATABASE IF EXISTS ${SCRATCH_DB}`);
+    await admin.query(`CREATE DATABASE ${SCRATCH_DB}`);
+    await admin.end();
+
+    dataSource = new DataSource({
+      type: 'postgres',
+      url: scratchUrl(SCRATCH_DB),
+      entities: ENTITIES,
+      migrations: loadMigrations(),
+      synchronize: false,
+      logging: false,
+    });
+    await dataSource.initialize();
+    await dataSource.runMigrations();
+
+    txRepo = dataSource.getRepository(Transaction);
+    walletRepo = dataSource.getRepository(CryptoWallet);
+    const workspaceRepo = dataSource.getRepository(Workspace);
+    const prices = {
+      getUsdPrice: vi.fn(async (_asset: string, date: Date) => priceOn(date)),
+      getCurrentUsdPrices: vi.fn(async () => ({ ETH: WORTH_NOW })),
+      primeHistoricalPrices: vi.fn().mockResolvedValue(undefined),
+      neverPriced: vi.fn(() => false),
+    };
+    const rates = { getRateOrNull: vi.fn(async () => 1) };
+    const balance = { writePortfolioSnapshot: vi.fn().mockResolvedValue(undefined) };
+    holdings = new CryptoHoldingsService(
+      walletRepo,
+      txRepo,
+      workspaceRepo,
+      prices as never,
+      rates as never,
+    );
+    importer = new CryptoImportService(
+      walletRepo,
+      txRepo,
+      prices as never,
+      rates as never,
+      holdings,
+      balance as never,
+    );
+    sync = new CryptoSyncService(
+      walletRepo,
+      txRepo,
+      workspaceRepo,
+      prices as never,
+      rates as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { detectAndApply: vi.fn().mockResolvedValue({ found: 0, paired: 0 }) } as never,
+      balance as never,
+    );
+    (sync as unknown as { readChain: () => Promise<unknown> }).readChain = async () => ({
+      balances: [{ asset: 'ETH', amount: '1' }],
+      transfers: [ARRIVAL],
+    });
+  });
+
+  afterAll(async () => {
+    await dataSource?.destroy();
+    const admin = new Client({ connectionString: scratchUrl('postgres') });
+    await admin.connect();
+    await admin.query(`DROP DATABASE IF EXISTS ${SCRATCH_DB}`);
+    await admin.end();
+  });
+
+  async function newWorkspace(): Promise<{ workspaceId: string; userId: string }> {
+    const workspaceId = (
+      await dataSource.getRepository(Workspace).save({ name: 'Own moves', currency: 'USD' })
+    ).id;
+    const users = dataSource.getRepository(User);
+    const userId = (
+      await users.save(
+        users.create({
+          email: `member-${randomUUID()}@example.com`,
+          passwordHash: 'x',
+          name: 'Member One',
+          workspaceId,
+        }),
+      )
+    ).id;
+    return { workspaceId, userId };
+  }
+
+  const onchainWallet = (workspaceId: string, address: string, chainId = 1) =>
+    walletRepo.save(
+      walletRepo.create({ workspaceId, address, chainId, label: 'Mine', balances: [] }),
+    );
+
+  async function expectOneMoveCarryingItsCost(workspaceId: string): Promise<void> {
+    const { holdings: held } = await holdings.getHoldings(workspaceId, 'USD');
+    const eth = held.find(holding => holding.asset === 'ETH');
+
+    // One coin, bought for 1,000 and worth 3,000: 2,000 of gain, not 1,000.
+    expect(eth).toMatchObject({ amount: '1', avgCost: BOUGHT_AT, cost: BOUGHT_AT });
+    expect(eth?.unrealized).toBeCloseTo(WORTH_NOW - BOUGHT_AT, 2);
+    expect((await holdings.realizedGains(workspaceId)).disposals).toEqual([]);
+
+    // The arrival is the other half of the withdrawal's pair: no income.
+    const [withdrawal] = await txRepo.find({ where: { workspaceId, cryptoLeg: 'move' } });
+    const [arrival] = await txRepo.find({ where: { workspaceId, cryptoTxHash: ARRIVAL.hash } });
+    expect(arrival.transferPairId).toBe(withdrawal.transferPairId);
+    expect(arrival.cryptoLeg).toBe('value');
+  }
+
+  it('an exchange withdrawal to the own wallet carries its cost (export first, then the wallet)', async () => {
+    const { workspaceId, userId } = await newWorkspace();
+    await importer.importCsv(workspaceId, userId, KRAKEN_CSV);
+    const wallet = await onchainWallet(workspaceId, MY_WALLET);
+
+    await sync.syncWallet(wallet);
+
+    await expectOneMoveCarryingItsCost(workspaceId);
+  });
+
+  it('pairs the same way when the wallet was synced before the export came in', async () => {
+    const { workspaceId, userId } = await newWorkspace();
+    const wallet = await onchainWallet(workspaceId, MY_WALLET);
+    await sync.syncWallet(wallet);
+
+    await importer.importCsv(workspaceId, userId, KRAKEN_CSV);
+
+    await expectOneMoveCarryingItsCost(workspaceId);
+  });
+
+  it('a second sync reads the arrival again and writes nothing new', async () => {
+    const { workspaceId, userId } = await newWorkspace();
+    await importer.importCsv(workspaceId, userId, KRAKEN_CSV);
+    const wallet = await onchainWallet(workspaceId, MY_WALLET);
+    await sync.syncWallet(wallet);
+
+    await expect(sync.syncWallet(wallet)).resolves.toEqual({ imported: 0, skipped: 1 });
+    await expectOneMoveCarryingItsCost(workspaceId);
+  });
+
+  it('reads a send to another own wallet as a move, gas still a disposal, with no rows rewritten', async () => {
+    // Stored before wallet B was connected, and never marked: existing data.
+    const { workspaceId } = await newWorkspace();
+    const walletA = await onchainWallet(workspaceId, MY_WALLET);
+    const walletB = await onchainWallet(workspaceId, `0x${'2'.repeat(40)}`);
+    await walletRepo.update(walletB.id, { balances: [{ asset: 'ETH', amount: '1' }] });
+    const row = (fields: Partial<Transaction>) =>
+      txRepo.save(
+        txRepo.create({
+          workspaceId,
+          cryptoWalletId: walletA.id,
+          cryptoAsset: 'ETH',
+          cryptoLeg: 'value',
+          counterpartyName: 'Ethereum address',
+          paymentPurpose: 'Sent ETH',
+          currency: 'USD',
+          isVerified: true,
+          ...fields,
+        }),
+      );
+    await row({
+      cryptoTxHash: '0xbuy',
+      cryptoAmount: '1.001',
+      counterpartyAccount: KRAKEN_HOT_WALLET,
+      transactionDate: new Date('2026-03-02'),
+      transactionType: TransactionType.INCOME,
+      amount: 1001,
+    });
+    await row({
+      cryptoTxHash: '0xsend',
+      cryptoAmount: '1',
+      cryptoFeeAmount: '0.001',
+      cryptoFeeAsset: 'ETH',
+      cryptoFeeFiat: 3,
+      counterpartyAccount: walletB.address,
+      transactionDate: new Date('2026-06-01'),
+      transactionType: TransactionType.EXPENSE,
+      amount: 3003,
+    });
+
+    const { holdings: held } = await holdings.getHoldings(workspaceId, 'USD');
+    const { disposals } = await holdings.realizedGains(workspaceId);
+
+    // B holds the coin at what A paid for it; the only thing sold is the gas.
+    expect(held.find(holding => holding.asset === 'ETH')).toMatchObject({
+      cost: BOUGHT_AT,
+      basisIncomplete: false,
+    });
+    expect(disposals).toHaveLength(1);
+    expect(disposals[0]).toMatchObject({ amount: 0.001, proceeds: 3, cost: 1 });
+  });
+
+  describe('marking sends when a wallet is connected', () => {
+    it('marks only rows on the new wallet\'s chain, and one collision does not block the rest', async () => {
+      const { workspaceId } = await newWorkspace();
+      const target = `0x${'3'.repeat(40)}`;
+      const onEthereum = await onchainWallet(workspaceId, MY_WALLET, 1);
+      const onPolygon = await onchainWallet(workspaceId, MY_WALLET, 137);
+      const send = (walletId: string, hash: string, leg: 'value' | 'move') =>
+        txRepo.save(
+          txRepo.create({
+            workspaceId,
+            cryptoWalletId: walletId,
+            cryptoAsset: 'ETH',
+            cryptoAmount: '0.1',
+            cryptoTxHash: hash,
+            cryptoLeg: leg,
+            counterpartyAccount: target,
+            counterpartyName: 'Ethereum address',
+          paymentPurpose: 'Sent ETH',
+            transactionDate: new Date('2026-06-01'),
+            transactionType: TransactionType.EXPENSE,
+            amount: 300,
+            currency: 'USD',
+            isVerified: true,
+          }),
+        );
+      const plain = await send(onEthereum.id, '0xplain', 'value');
+      // Marked once, the wallet removed and the send read again: a value twin.
+      await send(onEthereum.id, '0xtwice', 'move');
+      const twin = await send(onEthereum.id, '0xtwice', 'value');
+      const otherChain = await send(onPolygon.id, '0xpolygon', 'value');
+
+      // Connected on Ethereum; written straight in so the test controls the call.
+      const subscriber = new CryptoOwnMovesSubscriber(dataSource);
+      dataSource.subscribers.splice(dataSource.subscribers.indexOf(subscriber), 1);
+      const [connected] = await dataSource.query(
+        `INSERT INTO crypto_wallets (workspace_id, address, chain_id, kind, label)
+         VALUES ($1, $2, 1, $3, 'New') RETURNING id`,
+        [workspaceId, target, CryptoWalletKind.ONCHAIN],
+      );
+      await subscriber.markMoves(workspaceId, connected.id, target, 1);
+
+      const legOf = async (id: string) => (await txRepo.findOneByOrFail({ id })).cryptoLeg;
+      expect(await legOf(plain.id)).toBe('move');
+      expect(await legOf(twin.id)).toBe('value');
+      expect(await legOf(otherChain.id)).toBe('value');
+    });
+  });
+});

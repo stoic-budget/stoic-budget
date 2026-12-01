@@ -19,6 +19,7 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { TransactionsImportedEvent } from '../notifications/events/notification-events';
 import { CryptoBalanceService } from './crypto-balance.service';
 import { type ExchangeEntry, type ExchangeName, parseExchangeCsv } from './crypto-exchange-csv';
+import { pairExchangeMoves } from './crypto-exchange-moves';
 import { CryptoHoldingsService } from './crypto-holdings.service';
 import { CryptoPriceService } from './crypto-price.service';
 import { addDecimals } from './crypto-transfer.mapper';
@@ -102,6 +103,8 @@ export class CryptoImportService {
     });
     await this.balanceService.writePortfolioSnapshot(workspaceId, userId);
     if (imported > 0) {
+      // A withdrawal to the user's own wallet is one move with its arrival there (#695).
+      await pairExchangeMoves(this.transactionRepo, workspaceId);
       this.eventEmitter?.emit('transactions.imported', {
         workspaceId,
         source: 'crypto_import',

@@ -1,9 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, type Repository } from 'typeorm';
+import type { Repository } from 'typeorm';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import {
@@ -11,12 +10,7 @@ import {
   type CryptoWalletBalance,
   CryptoWalletKind,
 } from '../../entities/crypto-wallet.entity';
-import {
-  Transaction,
-  TransactionType,
-  TransferPairKind,
-  TransferPairSource,
-} from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { TransactionsImportedEvent } from '../notifications/events/notification-events';
@@ -38,11 +32,13 @@ import {
   TRON_TOKENS,
 } from './crypto.constants';
 import { CryptoBalanceService } from './crypto-balance.service';
+import { pairExchangeMoves } from './crypto-exchange-moves';
 import {
   CryptoPriceService,
   freeHistoryFloor,
   PriceUnavailableError,
 } from './crypto-price.service';
+import { pairTradeLegs } from './crypto-trade-legs';
 import {
   type ChainTransfer,
   type EtherscanTokenBalance,
@@ -219,12 +215,13 @@ export class CryptoSyncService {
     // A swap's two legs are linked so neither counts as income or spending, and the
     // fiat side of a purchase ("card paid 1000 EUR" against "wallet received ETH")
     // is matched by the same pairing the bank import uses.
-    await this.pairTradeLegs(wallet, [
+    await pairTradeLegs(this.transactionRepo, wallet, [
       ...new Set(transfers.filter(transfer => transfer.isTrade).map(transfer => transfer.hash)),
     ]);
     if (imported > 0) {
-      await this.transferPairing
-        .detectAndApply(wallet.workspaceId)
+      // An exchange withdrawal and its arrival here are one move first (#695).
+      await pairExchangeMoves(this.transactionRepo, wallet.workspaceId)
+        .then(() => this.transferPairing.detectAndApply(wallet.workspaceId))
         .catch(error => this.logger.warn(`Transfer pairing after crypto sync failed: ${error}`));
     }
     if (priceError) {
@@ -514,54 +511,6 @@ export class CryptoSyncService {
       amount: transfer.fee.amount,
       usdValue: Number(transfer.fee.amount) * usdPrice,
     };
-  }
-
-  /**
-   * Links the two legs of a swap, so the asset that left and the asset that
-   * arrived cancel out of income and spending the same way a transfer between two
-   * of the user's accounts does. Only a clean one-in-one-out swap is linked: a
-   * multi-leg transaction is left alone rather than guessed at.
-   */
-  private async pairTradeLegs(wallet: CryptoWallet, hashes: string[]): Promise<void> {
-    if (hashes.length === 0) {
-      return;
-    }
-    const legs = await this.transactionRepo.find({
-      where: {
-        workspaceId: wallet.workspaceId,
-        cryptoWalletId: wallet.id,
-        cryptoTxHash: In(hashes),
-        cryptoLeg: 'value',
-        transferPairId: IsNull(),
-      },
-      select: {
-        id: true,
-        cryptoTxHash: true,
-        transactionType: true,
-      },
-    });
-
-    const byHash = new Map<string, Transaction[]>();
-    for (const leg of legs) {
-      const hash = leg.cryptoTxHash as string;
-      byHash.set(hash, [...(byHash.get(hash) ?? []), leg]);
-    }
-
-    for (const group of byHash.values()) {
-      const incoming = group.filter(leg => leg.transactionType === TransactionType.INCOME);
-      const outgoing = group.filter(leg => leg.transactionType === TransactionType.EXPENSE);
-      if (incoming.length !== 1 || outgoing.length !== 1) {
-        continue;
-      }
-      await this.transactionRepo.update(
-        { id: In([incoming[0].id, outgoing[0].id]), transferPairId: IsNull() },
-        {
-          transferPairId: randomUUID(),
-          transferPairSource: TransferPairSource.AUTO,
-          transferPairKind: TransferPairKind.TRANSFER,
-        },
-      );
-    }
   }
 
   /** Every address the workspace watches on this chain — the internal-transfer filter. */
