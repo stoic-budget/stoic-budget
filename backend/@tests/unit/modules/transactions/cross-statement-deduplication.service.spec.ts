@@ -269,6 +269,22 @@ describe('CrossStatementDeduplicationService', () => {
         expect(await service.findDuplicates('workspace-123', 'right')).toEqual([]);
       });
 
+      it("a file that names no account is compared with the account's own export", async () => {
+        withStatements([statement('ofx', 'ofx'), { ...statement('qif', 'qif'), accountNumber: 'Unknown' }]);
+        const rows = [
+          createMockTransaction('old', new Date('2026-03-12'), 1820, 'Contoso Bakery - Rye Loaf', 'Card', 'ofx'),
+          createMockTransaction('new', new Date('2026-03-12'), 1820, 'CONTOSO BAKERY RYE LOAF', 'Card', 'qif'),
+        ];
+        mockRepository.find.mockResolvedValueOnce(rows.slice(1));
+        mockRepository.find.mockResolvedValueOnce(rows);
+
+        const groups = await service.findDuplicates('workspace-123', 'qif', 0.85, undefined, true);
+
+        expect(groups.map(group => [group.master.id, group.duplicates.map(d => d.transaction.id)])).toEqual([
+          ['new', ['old']],
+        ]);
+      });
+
       it('pairs two identical payments of a new export each with its own original', async () => {
         withStatements([statement('old', 'csv'), statement('new', 'csv')]);
         const coffee = (id: string, statementId: string, payee: string) =>

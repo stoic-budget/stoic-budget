@@ -1,6 +1,7 @@
 import { type EntityManager, In } from 'typeorm';
 import { Statement } from '../../../entities/statement.entity';
 import type { Transaction } from '../../../entities/transaction.entity';
+import { realAccountNumber } from '../../wallets/wallet-account-match';
 
 /** What a row's statement says about it: the account, the kind of file, whether it is in the trash. */
 export type StatementSource = { account?: string; fileType: string; trashed: boolean };
@@ -23,7 +24,8 @@ export async function loadStatementSources(
     withDeleted: true,
   });
   for (const statement of statements) {
-    const account = statement.accountNumber?.trim() || undefined;
+    // A file that names no account (QIF, a bare CSV) is stored as 'Unknown': no account, not one called so.
+    const account = realAccountNumber(statement.accountNumber) ?? undefined;
     result.set(statement.id, {
       account,
       fileType: statement.fileType,
