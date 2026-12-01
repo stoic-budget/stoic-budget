@@ -5,7 +5,6 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   ArrowLeft,
-  Download,
   ExternalLink,
   RefreshCcw,
   Share2,
@@ -28,6 +27,7 @@ import { blobOf } from '../../lib/blob-of';
 import type { StorageFileDetails } from '../../lib/contracts';
 import { checkContract } from '../../lib/query-fn-schema';
 import { FileDetailsSkeleton } from './FileDetailsSkeleton';
+import { FileDownloadButton } from './FileDownloadButton';
 
 type FileDetails = StorageFileDetails;
 type FileAvailability = FileDetails['fileAvailability'];
@@ -335,6 +335,7 @@ export default function FileDetailsPage() {
     permissions,
     userPermission,
     canShare,
+    canDownload,
     fileAvailability,
   } = details;
 
@@ -434,29 +435,13 @@ export default function FileDetailsPage() {
         </Box>
 
         <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-          <Box
-            component="button"
-            type="button"
-            onClick={handleDownload}
-            title={t.actions.downloadTooltip.value}
-            sx={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 1,
-              border: '1px solid var(--border-color)',
-              bgcolor: 'background.paper',
-              px: 1.5,
-              py: 1,
-              fontSize: 14,
-              fontWeight: 600,
-              color: 'var(--foreground)',
-              cursor: 'pointer',
-              '&:hover': { bgcolor: 'var(--muted)' },
-            }}
-          >
-            <Download style={{ width: 16, height: 16 }} />
-            {t.actions.download}
-          </Box>
+          {canDownload && (
+            <FileDownloadButton
+              onClick={handleDownload}
+              title={t.actions.downloadTooltip.value}
+              label={t.actions.download}
+            />
+          )}
           {canShare && (
             <Box
               component="button"
