@@ -134,27 +134,44 @@ describe('TaxReturnView', () => {
     expect(screen.getByText(/transactions behind it are locked/)).toBeInTheDocument();
   });
 
-  it('lists the rows confirmed after the return was filed, with the way to report them (#669)', async () => {
+  it('lists the rows the filed return lacks, one sentence per reason (#669)', async () => {
     const late = {
       transactionId: 'late-1',
+      reason: 'confirmed_late' as const,
       date: '2026-02-12',
       counterparty: 'ACME Store - Wireless Buds',
       taxAmount: 19,
       currency: 'EUR',
       confirmedAt: '2026-04-20T09:00:00.000Z',
     };
-    mockApi({ status: 'filed', record: { notInFiledReturn: [late, { ...late, transactionId: 'late-2' }] } });
+    const noRate = {
+      ...late,
+      transactionId: 'usd-1',
+      reason: 'no_rate' as const,
+      counterparty: 'ACME Imports',
+      currency: 'USD',
+      confirmedAt: '2026-01-05T09:00:00.000Z',
+    };
+    mockApi({
+      status: 'filed',
+      record: { notInFiledReturn: [late, { ...late, transactionId: 'late-2' }, noRate] },
+    });
     renderWithQuery(<TaxReturnView />);
 
     expect(
-      await screen.findByText(/not in this filed return: 2\..*reopen the period and file it again/),
+      await screen.findByText(
+        /confirmed after this return was filed: 2\..*reopen the period and file it again/,
+      ),
     ).toBeInTheDocument();
+    expect(screen.getByText(/their day had no exchange rate: 1\./)).toBeInTheDocument();
     expect(screen.queryByText('2026-04-20')).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: 'Show them' }));
 
     expect(screen.getAllByText('ACME Store - Wireless Buds')).toHaveLength(2);
     expect(screen.getAllByText('2026-04-20')).toHaveLength(2);
+    // The row the return left out says why, not when it was confirmed.
+    expect(screen.getByText('ACME Imports').closest('tr')?.textContent).toMatch(/no exchange rate$/);
   });
 
   it("shows the confirm day in the reader's own time zone, and a dash when unknown", async () => {
@@ -163,6 +180,7 @@ describe('TaxReturnView', () => {
     try {
       const row = {
         transactionId: 'late-1',
+        reason: 'confirmed_late' as const,
         date: '2026-02-12',
         counterparty: 'ACME Store - Wireless Buds',
         taxAmount: 19,
@@ -192,7 +210,7 @@ describe('TaxReturnView', () => {
     renderWithQuery(<TaxReturnView />);
 
     await screen.findByRole('button', { name: 'Reopen period' });
-    expect(screen.queryByText(/not in this filed return/)).toBeNull();
+    expect(screen.queryByText(/after this return was filed|no exchange rate/)).toBeNull();
   });
 
   it('reopens the period', async () => {

@@ -204,7 +204,7 @@ export class TaxReturnsService {
     });
 
     if (existing?.status === TaxReturnStatus.FILED) {
-      return withNotInFiledReturn(this.transactionRepository, existing);
+      return withNotInFiledReturn(this.transactionRepository, existing, this.exchangeRatesService);
     }
 
     const totals = await this.computeTotals(workspaceId, periodStart, periodEnd);

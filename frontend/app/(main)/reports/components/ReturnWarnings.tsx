@@ -71,8 +71,8 @@ export function mayFile(
 
 /**
  * A filed period: what was submitted, and the rows the period's return counts
- * today but the filed one does not hold (#669): confirmed, dated in or taxed
- * after filing. They are in neither this return nor the next one, which
+ * today but the filed one does not hold (#669): confirmed after filing, or
+ * left out for want of an exchange rate, each with its own sentence. They are in neither this return nor the next one, which
  * selects by date, so they are listed with the way to report them: a
  * corrected return, by reopening the period and filing it again.
  */
@@ -84,6 +84,12 @@ export function FiledNotice({
   const t = useIntlayer('taxReturnView');
   const [open, setOpen] = useState(false);
   const late = record.notInFiledReturn ?? [];
+  const count = (reason: string) => late.filter(row => row.reason === reason).length;
+  // One sentence per reason the filed return lacks rows for.
+  const notices = [
+    { count: count('confirmed_late'), text: t.confirmedLate.value },
+    { count: count('no_rate'), text: t.leftOutNoRate.value },
+  ].filter(notice => notice.count > 0);
   return (
     <>
       <Alert severity="info">{t.filedNotice}</Alert>
@@ -97,7 +103,9 @@ export function FiledNotice({
           }
         >
           <Stack spacing={1}>
-            <span>{t.notInFiledReturn.value.replace('{count}', String(late.length))}</span>
+            {notices.map(notice => (
+              <span key={notice.text}>{notice.text.replace('{count}', String(notice.count))}</span>
+            ))}
             {open ? (
               <Table size="small">
                 <TableHead>
@@ -118,7 +126,11 @@ export function FiledNotice({
                       </TableCell>
                       <TableCell>
                         {/* The reader's own calendar day, as the period pickers use. */}
-                        {row.confirmedAt ? toDateInput(new Date(row.confirmedAt)) : '—'}
+                        {row.reason === 'no_rate'
+                          ? t.reasonNoRate
+                          : row.confirmedAt
+                            ? toDateInput(new Date(row.confirmedAt))
+                            : '—'}
                       </TableCell>
                     </TableRow>
                   ))}
