@@ -11,9 +11,15 @@ import type {
 } from 'typeorm';
 import { TaxSource, Transaction } from '../../entities/transaction.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { setInvoiceDayRate } from '../payables/invoice-payment-parts';
+import { AFTER_COMMIT, setInvoiceDayRate } from '../payables/invoice-payment-parts';
 import { invoiceFiguresOf, syncInvoiceRows } from '../payables/invoice-payment-tax';
-import { depthOf, type PendingRow, pendingAssessments, setAssessor } from './assess-after-commit';
+import {
+  assessAfterCommit,
+  depthOf,
+  type PendingRow,
+  pendingAssessments,
+  setAssessor,
+} from './assess-after-commit';
 import { toDateOnly } from './jurisdictions.service';
 import { applyAssignment, assignmentInputOf, TaxAssignmentService } from './tax-assignment.service';
 
@@ -218,7 +224,13 @@ export class TransactionTaxSubscriber implements EntitySubscriberInterface<Trans
         (merged as unknown as Record<string, unknown>)[field] = value;
       }
     }
-    const invoice = asInvoice ? await invoiceFiguresOf(event.manager, merged) : null;
+    const found = asInvoice ? await invoiceFiguresOf(event.manager, merged) : null;
+    // A row in another currency than its invoices: the engine's for now, its
+    // invoices' once the save commits and the day's rate can be looked up.
+    if (found === AFTER_COMMIT) {
+      assessAfterCommit(event.manager, merged.workspaceId, [merged.id], true);
+    }
+    const invoice = found === AFTER_COMMIT ? null : found;
     if (!(invoice || parsed || TAX_INPUTS.some(field => changed(entity, before, field)))) {
       return;
     }

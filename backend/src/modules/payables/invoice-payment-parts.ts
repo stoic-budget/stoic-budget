@@ -34,6 +34,12 @@ export type DayRate = (
 
 let dayRate: DayRate | null = null;
 
+/**
+ * A row in another currency than its invoices, met inside a transaction: its
+ * figures need the day's rate, looked up once the transaction has committed.
+ */
+export const AFTER_COMMIT = 'after-commit';
+
 /** Set once by the tax module, which has the exchange rates (see `TransactionTaxSubscriber`). */
 export function setInvoiceDayRate(lookup: DayRate): void {
   dayRate = lookup;
@@ -111,7 +117,8 @@ async function groupsOf(manager: EntityManager, invoice: Invoice): Promise<Group
  *   invoices' figures at the rate the bank converted at (its amount over what
  *   the payments brought in), but never above the day's rate: a row carrying
  *   other money too would otherwise lend that money's VAT to the invoices. With
- *   no rate for the day the row is the engine's.
+ *   no rate for the day the row is the engine's. Inside a transaction the
+ *   answer is `AFTER_COMMIT`: the caller asks again once it has committed.
  * - Lines with no tax rate are what the invoice said: no VAT.
  * - Reverse charge: no tax and no notional tax. The seller owes none; the
  *   buyer accounts for it (#1158), whatever rate the line names.
@@ -119,7 +126,7 @@ async function groupsOf(manager: EntityManager, invoice: Invoice): Promise<Group
 export async function invoicePartsOf(
   manager: EntityManager,
   row: RowFacts,
-): Promise<InvoicePart[] | null> {
+): Promise<InvoicePart[] | null | typeof AFTER_COMMIT> {
   const { workspaceId } = row;
   if (row.transactionType !== TransactionType.INCOME) return null;
   const payments = manager.getRepository(PayablePayment);
@@ -146,6 +153,10 @@ export async function invoicePartsOf(
   );
   const sameCurrency = currencies.has(row.currency.toUpperCase());
   if (receivedMinor <= 0 || (sameCurrency && rowMinor < receivedMinor)) return null;
+  // The day's rate is read on connections of its own and may be fetched from
+  // the network: never while this manager holds a transaction, whose locks
+  // and connection would be held through it (pool starvation).
+  if (!sameCurrency && manager.queryRunner?.isTransactionActive) return AFTER_COMMIT;
   const factor = sameCurrency
     ? 1
     : await factorOf(row, [...currencies][0], rowMinor / receivedMinor);

@@ -3,7 +3,7 @@ import { fromMinor } from '../../common/utils/money.util';
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import { TaxSource, Transaction } from '../../entities/transaction.entity';
 import { assessAfterCommit } from '../tax/assess-after-commit';
-import { invoicePartsOf, type RowFacts } from './invoice-payment-parts';
+import { AFTER_COMMIT, invoicePartsOf, type RowFacts } from './invoice-payment-parts';
 
 /** The tax figures a row stores, as `resolve` returns them. */
 export type InvoiceFigures = Pick<
@@ -38,9 +38,9 @@ const NO_FIGURES: InvoiceFigures = {
 export async function invoiceFiguresOf(
   manager: EntityManager,
   row: RowFacts,
-): Promise<InvoiceFigures | null> {
+): Promise<InvoiceFigures | null | typeof AFTER_COMMIT> {
   const parts = await invoicePartsOf(manager, row);
-  if (!parts) return null;
+  if (!parts || parts === AFTER_COMMIT) return parts;
   const sum = (field: 'taxMinor' | 'notionalMinor' | 'netMinor') =>
     fromMinor(parts.reduce((total, part) => total + part[field], 0));
   return {
@@ -77,7 +77,13 @@ export async function syncInvoiceRows(
     );
     const row = await rows.findOne({ where: { id, workspaceId } });
     if (!row || row.taxLocked || row.taxSource === TaxSource.MANUAL) continue;
-    const figures = await invoiceFiguresOf(manager, row);
+    const found = await invoiceFiguresOf(manager, row);
+    if (found === AFTER_COMMIT) {
+      // Asked again once the transaction commits, with the day's rate.
+      assessAfterCommit(manager, workspaceId, [id], true);
+      continue;
+    }
+    const figures = found;
     if (figures || row.taxSource === TaxSource.PARSED) {
       await rows.update({ id, workspaceId, taxLocked: false }, figures ?? NO_FIGURES);
     }

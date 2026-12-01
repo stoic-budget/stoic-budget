@@ -33,7 +33,7 @@ export async function vatRowsOf<T extends Transaction>(
       transaction.taxSource === TaxSource.PARSED && !transaction.taxRateId
         ? await invoicePartsOf(manager, transaction)
         : null;
-    const parts = live && addsUp(live, transaction) ? live : null;
+    const parts = Array.isArray(live) && addsUp(live, transaction) ? live : null;
     if (!parts) {
       const ratePercent = transaction.taxRate ? Number(transaction.taxRate.rate) : null;
       result.push({ transaction, figures: { ...vatFiguresOf(transaction), ratePercent } });

@@ -16,7 +16,7 @@ import { randomUUID } from 'node:crypto';
 import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
 import { Client as PgClient } from 'pg';
-import { DataSource, In, IsNull, type Repository } from 'typeorm';
+import { DataSource, In, IsNull, type QueryRunner, type Repository } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
 import {
@@ -336,7 +336,14 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
         {
           provide: ExchangeRatesService,
           // The day's rate of an invoice's currency into a row's (see invoicePartsOf).
-          useValue: { getRate: vi.fn(async () => 1), getRateOrNull: vi.fn(async () => dayRate) },
+          // It reads on a pool connection of its own, as ExchangeRatesService does.
+          useValue: {
+            getRate: vi.fn(async () => 1),
+            getRateOrNull: vi.fn(async () => {
+              await dataSource.query('SELECT 1');
+              return dayRate;
+            }),
+          },
         },
         { provide: NotificationsService, useValue: { createForWorkspaceMembers: vi.fn() } },
         { provide: PayablesExportService, useValue: {} },
@@ -938,5 +945,40 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     const totals = await returnOf(null);
 
     expect(totals.missingRates).toEqual([expect.objectContaining({ transactionId: row.id })]);
+  });
+
+  it('links a row in another currency on a pool with one connection left', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    await new Promise(resolve => setTimeout(resolve, 300));
+
+    const poolSize =
+      (dataSource.driver as unknown as { master: { options: { max?: number } } }).master.options
+        .max ?? 10;
+    const held: QueryRunner[] = [];
+    try {
+      for (let index = 0; index < poolSize - 1; index += 1) {
+        const runner = dataSource.createQueryRunner();
+        await runner.connect();
+        held.push(runner);
+      }
+      // The payment's transaction takes the last connection: the day's rate
+      // must not ask the pool for another while it holds it.
+      const linked = payables
+        .markAsPaid(invoice.id, workspaceId, userId, {
+          paidOn: '2026-03-10',
+          linkedTransactionId: row.id,
+        } as never)
+        .then(() => 'linked');
+      const outcome = await Promise.race([
+        linked,
+        new Promise(resolve => setTimeout(() => resolve('stuck'), 5_000)),
+      ]);
+      expect(outcome).toBe('linked');
+    } finally {
+      await Promise.all(held.map(runner => runner.release()));
+    }
+
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 7.7, taxNetAmount: 110 });
   });
 });
