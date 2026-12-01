@@ -108,6 +108,13 @@ describe('ReceiptsService', () => {
       remove: vi.fn().mockResolvedValue(undefined),
       update: vi.fn().mockResolvedValue({ affected: 1 }),
     };
+    // Trashing a scan's statement sets its rows aside in a transaction: none have copies here.
+    const statementManager = {
+      query: vi.fn(async () => []),
+      transaction: vi.fn(async (work: (manager: unknown) => unknown) => work(statementManager)),
+      save: (entity: unknown) => statementRepository.save(entity),
+    };
+    statementRepository.manager = statementManager;
     // An edit finds a draft scan's row through the transaction repository's manager.
     Object.assign(transactionRepository, {
       manager: {

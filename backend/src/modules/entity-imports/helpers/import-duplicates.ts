@@ -1,4 +1,4 @@
-import { In } from 'typeorm';
+import { In, IsNull } from 'typeorm';
 import {
   generateTransactionFingerprint,
   numberRepeats,
@@ -63,8 +63,13 @@ export async function splitDuplicates<T extends FingerprintedRow>(
   const inAccounts = accounts.map(account => numbered(account.id));
 
   const fingerprints = [...new Set([own, legacy, ...inAccounts].flat())];
+  // A row in the trash counts nowhere: the same row imported again is no repeat of it.
+  const scope = { workspaceId: ctx.workspaceId, fingerprint: In(fingerprints) };
   const existing = await ctx.manager.getRepository(Transaction).find({
-    where: { workspaceId: ctx.workspaceId, fingerprint: In(fingerprints) },
+    where: [
+      { ...scope, statementId: IsNull() },
+      { ...scope, statement: { deletedAt: IsNull() } },
+    ],
     select: { fingerprint: true, walletId: true },
   });
   const seen = new Set<string>();

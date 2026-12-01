@@ -162,6 +162,7 @@ import {
   SourcePreview,
   SpendFlow,
   StatementApproved,
+  StatementCopies,
   StatementDetail,
   StoicBalance,
   StorageFileDetails,
@@ -2052,6 +2053,12 @@ describe('API contracts (e2e)', () => {
 
     it('GET /statements/:id', async () => {
       matches(StatementDetail, (await get(`/statements/${statementId}`)).body);
+    });
+
+    it('GET /statements/:id/copies', async () => {
+      const res = await get(`/statements/${statementId}/copies`);
+      matches(StatementCopies, res.body);
+      expect(res.body).toEqual({ copies: 0 });
     });
 
     it('GET /transactions/:id/tags and /attachments', async () => {

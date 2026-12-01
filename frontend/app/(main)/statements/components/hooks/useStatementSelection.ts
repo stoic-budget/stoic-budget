@@ -18,6 +18,7 @@ import {
   isScanReceiptStatement,
   type StatementLike,
 } from '../StatementsListView.utils';
+import { confirmTrash } from './confirm-trash';
 
 // ---------------------------------------------------------------------------
 // Shared types (re-exported for use in StatementsListView)
@@ -278,9 +279,7 @@ export function useStatementSelection({
       return;
     }
 
-    const confirmed = window.confirm(
-      selectionText.confirmDelete.value.replace('{count}', String(deletableStatements.length)),
-    );
+    const confirmed = await confirmTrash(deletableStatements, selectionText);
     if (!confirmed) {
       return;
     }

@@ -291,8 +291,8 @@ describe('dedupe', () => {
   const manager = (known: (prints: string[]) => string[]) =>
     ({
       getRepository: () => ({
-        find: vi.fn(async ({ where }: { where: { fingerprint: { value: string[] } } }) =>
-          known(where.fingerprint.value).map(fingerprint => ({ fingerprint })),
+        find: vi.fn(async ({ where }: { where: Array<{ fingerprint: { value: string[] } }> }) =>
+          known(where[0].fingerprint.value).map(fingerprint => ({ fingerprint })),
         ),
       }),
     }) as never;
