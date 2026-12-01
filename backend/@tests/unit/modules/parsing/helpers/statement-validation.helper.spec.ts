@@ -109,3 +109,15 @@ describe('noAmountReason', () => {
     expect(lostOf([{ reason: `tx#1: skipped (${unreadable})` }, { reason: `tx#2: skipped (${empty})` }])).toBe(1);
   });
 });
+
+describe('validateParsedStatement and the sides check', () => {
+  it('holds a statement whose file does not say money in or out (#1133)', () => {
+    const result = validateParsedStatement({}, rows, {
+      tolerance: 0.01,
+      checks: [{ code: 'amount_sides', passed: false }],
+    });
+    expect(result.passed).toBe(false);
+    expect(result.reasonCodes).toEqual(['amount_sides']);
+    expect(result.warnings[0]).toMatch(/does not show which amounts are money in and which are money out/);
+  });
+});

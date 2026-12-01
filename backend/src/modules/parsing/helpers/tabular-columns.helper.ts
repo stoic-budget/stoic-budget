@@ -1,4 +1,4 @@
-import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
+import type { ParseCheck, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { amountSide, isSideLetter, tabularAmount } from './tabular-amount.helper';
 
 type ColumnMapping = Record<string, number>;
@@ -81,4 +81,25 @@ export function sideColumn(
       !(signed && transactions.every(row => isSideLetter(row[column]))),
   );
   return index === -1 ? undefined : index;
+}
+
+/**
+ * Whether the file says which rows are money in and which money out (#1133).
+ * It applies to a single Amount column whose side no column and no bank layout
+ * (`layoutSide`) gives: there only a sign tells, and an unsigned amount is read
+ * as money in. With not one row of money out the file never said, and the
+ * failed check holds the statement for a person to look at.
+ */
+export function amountSidesCheck(
+  mapping: ColumnMapping,
+  transactions: Pick<ParsedTransaction, 'debit' | 'credit'>[],
+  layoutSide?: 'debit' | 'credit',
+): ParseCheck | null {
+  const { amount, debit, credit, direction } = mapping;
+  const sideGiven = [debit, credit, direction, layoutSide].some(value => value !== undefined);
+  const moved = transactions.filter(row => row.debit || row.credit);
+  if (amount === undefined || sideGiven || moved.length === 0) {
+    return null;
+  }
+  return { code: 'amount_sides', passed: moved.some(row => row.debit) };
 }

@@ -5,6 +5,7 @@ import { Readable } from 'stream';
 import { type BankName, FileType } from '../../../entities/statement.entity';
 import { detectDateOrder, numericDateCell } from '../helpers/numeric-date.helper';
 import {
+  amountSidesCheck,
   descriptionAsPayee,
   mostCommonCurrency,
   sideColumn,
@@ -71,6 +72,7 @@ export class CsvParser extends BaseTabularParser {
     const dateFrom = times.length ? new Date(Math.min(...times)) : new Date();
     const dateTo = times.length ? new Date(Math.max(...times)) : dateFrom;
 
+    const sides = amountSidesCheck(columnMapping, transactions, preset?.unsignedAmountDirection);
     const headerText = headers.join(' ').trim();
     const normalizedHeader = this.normalizeHeader(headerText);
     const localeInfo = this.detectLocale(headerText);
@@ -89,6 +91,7 @@ export class CsvParser extends BaseTabularParser {
         locale: localeInfo.locale !== 'unknown' ? localeInfo.locale : undefined,
       },
       transactions,
+      ...(sides && { checks: [sides] }),
     };
   }
 
