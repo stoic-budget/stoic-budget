@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, type Repository } from 'typeorm';
+import { In, IsNull, type Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
 import { notInVersionWorkspace } from '../../common/workspaces/version-workspaces';
@@ -261,8 +261,9 @@ export class InvestmentsService {
     workspaceId: string,
     onlyIds?: string[],
   ): Promise<PriceRefreshCount> {
+    // Metal lots and their account belong to the metal job, which runs at the same hour.
     const holdings = await this.holdingRepository.find({
-      where: onlyIds ? { workspaceId, id: In(onlyIds) } : { workspaceId },
+      where: { workspaceId, metal: IsNull(), ...(onlyIds ? { id: In(onlyIds) } : {}) },
     });
     const priced = holdings.filter(holding => holding.symbol);
     const stocks = await this.stockPriceService.getPrices(

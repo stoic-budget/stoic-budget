@@ -231,6 +231,41 @@ describe('InvestmentsService refreshPrices', () => {
   });
 });
 
+describe('InvestmentsService refreshPrices and the metals account', () => {
+  it('leaves the metal lots\' account to the metal job (#696 review)', async () => {
+    const holdings = [
+      { id: 'h-1', workspaceId: 'ws-1', accountId: 'broker', symbol: 'ACME.US', metal: null, quantity: '2', price: '100', priceCurrency: 'EUR' },
+      { id: 'lot-1', workspaceId: 'ws-1', accountId: 'vault', symbol: null, metal: 'XAU', quantity: '1', unitWeight: '1', weightUnit: 'ozt', purity: '1', price: '2000', priceCurrency: 'EUR' },
+    ];
+    const updateSnapshot = vi.fn(async () => undefined);
+    const service = new InvestmentsService(
+      {} as never,
+      {
+        // Honours the filters a real query would: the account, and `metal IS NULL`.
+        find: vi.fn(async ({ where }: { where: { accountId?: string; metal?: { type?: string } } }) =>
+          holdings.filter(
+            holding =>
+              (!where.accountId || holding.accountId === where.accountId) &&
+              (where.metal?.type !== 'isNull' || holding.metal === null),
+          ),
+        ),
+        save: vi.fn(),
+      } as never,
+      {} as never,
+      { findOne: vi.fn(async () => ({ currency: 'EUR' })) } as never,
+      { updateSnapshot } as never,
+      { getRateOrNull: vi.fn(async () => 1) } as never,
+      { getPrices: vi.fn(async () => new Map()) } as never,
+      {} as never,
+    );
+
+    await service.refreshPrices(null, 'ws-1');
+
+    const accounts = updateSnapshot.mock.calls.map(call => (call as unknown[])[2] as { accountId: string });
+    expect(accounts.map(account => account.accountId)).not.toContain('vault');
+  });
+});
+
 describe('InvestmentsService contributionsBetween', () => {
   it('nets withdrawals against contributions and leaves dividends out', async () => {
     const { flows, qb } = createService();
