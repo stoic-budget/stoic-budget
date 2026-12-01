@@ -46,7 +46,6 @@ function createWorkspaceRateRepo() {
     Object.entries(where).every(([key, expected]: [string, any]) => {
       if (key !== 'rateDate') return row[key] === expected;
       if (expected?.type === 'lessThanOrEqual') return day(row.rateDate) <= day(expected.value);
-      if (expected?.type === 'moreThan') return day(row.rateDate) > day(expected.value);
       return day(row.rateDate) === day(expected);
     });
   return {
@@ -54,7 +53,6 @@ function createWorkspaceRateRepo() {
     findOne: vi.fn(async ({ where, order }: any) => {
       const found = rows.filter(row => matches(row, where));
       if (order?.rateDate === 'DESC') found.sort((a, b) => day(b.rateDate).localeCompare(day(a.rateDate)));
-      if (order?.rateDate === 'ASC') found.sort((a, b) => day(a.rateDate).localeCompare(day(b.rateDate)));
       return found[0] ?? null;
     }),
     count: vi.fn(async ({ where }: any) => rows.filter(row => matches(row, where)).length),
@@ -301,7 +299,7 @@ describe('ExchangeRatesService', () => {
       expect(quote).toEqual({ rate: 0.8, rateDate: '2025-03-09', stale: true });
     });
 
-    it('never borrows a later rate unless asked: tax, the ledger and reports keep "missing" (#787)', async () => {
+    it('never borrows a later rate: tax, the ledger and reports keep "missing" (#787)', async () => {
       // The pair's only rate is quoted the day after.
       repo.findOne.mockImplementation(async ({ where }: any) =>
         where.rateDate?.type === 'moreThan' ? { rate: '0.92', rateDate: '2025-03-11' } : null,
@@ -314,48 +312,6 @@ describe('ExchangeRatesService', () => {
       for (const [{ where }] of repo.findOne.mock.calls) {
         expect(where.rateDate?.type).not.toBe('moreThan');
       }
-    });
-
-    it('takes the earliest later rate, when asked, if the pair has none on or before the day (#787)', async () => {
-      // exact, reverse exact, earlier direct, earlier reverse: none; later direct, later reverse.
-      noExactRate()
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce({ rate: '0.92', rateDate: '2025-04-02' })
-        .mockResolvedValueOnce({ rate: '1.25', rateDate: '2025-03-20' });
-
-      const quote = await service.getRateQuote('USD', 'EUR', '2025-03-10', { allowLater: true });
-
-      expect(quote).toEqual({ rate: 0.8, rateDate: '2025-03-20', stale: true });
-      const laterCall = repo.findOne.mock.calls[4][0];
-      expect(laterCall.where.rateDate).toMatchObject({
-        type: 'moreThan',
-        value: new Date('2025-03-10'),
-      });
-      expect(laterCall.order).toEqual({ rateDate: 'ASC' });
-    });
-
-    it('prefers an earlier rate over a later one, however close the later is', async () => {
-      noExactRate()
-        .mockResolvedValueOnce({ rate: '0.90', rateDate: '2024-01-01' })
-        .mockResolvedValueOnce(null)
-        .mockResolvedValue({ rate: '0.95', rateDate: '2025-03-11' });
-
-      const quote = await service.getRateQuote('USD', 'EUR', '2025-03-10');
-
-      expect(quote).toEqual({ rate: 0.9, rateDate: '2024-01-01', stale: true });
-    });
-
-    it('bounds a later rate by maxStaleDays too', async () => {
-      noExactRate()
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce(null)
-        .mockResolvedValueOnce({ rate: '0.92', rateDate: '2025-04-02' })
-        .mockResolvedValueOnce(null);
-
-      await expect(
-        service.getRateQuote('USD', 'EUR', '2025-03-10', { maxStaleDays: 7, allowLater: true }),
-      ).resolves.toBeNull();
     });
 
     it('refuses a borrowed rate older than maxStaleDays', async () => {
@@ -717,16 +673,10 @@ describe('ExchangeRatesService', () => {
       ).resolves.toBeNull();
     });
 
-    it('lends a later manual rate to an earlier day, when asked, if there is none before it (#787)', async () => {
+    it('never lends a later manual rate to an earlier day (#787)', async () => {
       await scoped.setManualRate('ws-a', 'ZZX', 'USD', 0.25, '2025-03-20');
 
-      await expect(
-        scoped.getRateQuote('ZZX', 'USD', '2025-03-10', { workspaceId: 'ws-a', allowLater: true }),
-      ).resolves.toEqual({ rate: 0.25, rateDate: '2025-03-20', stale: true });
       await expect(scoped.getRateQuote('ZZX', 'USD', '2025-03-10', { workspaceId: 'ws-a' })).resolves.toBeNull();
-      await expect(
-        scoped.getRateQuote('ZZX', 'USD', '2025-03-10', { workspaceId: 'ws-b', allowLater: true }),
-      ).resolves.toBeNull();
     });
 
     it('does not query manual rates for a workspace that has none', async () => {

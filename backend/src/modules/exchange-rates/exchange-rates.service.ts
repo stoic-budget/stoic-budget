@@ -12,7 +12,7 @@ import { Transaction } from '../../entities/transaction.entity';
 import { WorkspaceExchangeRate } from '../../entities/workspace-exchange-rate.entity';
 import { type CurrencyCoverage, currencyCoverage } from './exchange-rate-coverage';
 import { collectRateQuotes, foldRateCurve, type RatePoint } from './exchange-rate-curve';
-import { closestQuote, laterStoredQuote, nearestStoredQuote } from './exchange-rate-nearest';
+import { closestQuote, nearestStoredQuote } from './exchange-rate-nearest';
 import { LatestRatesResponse, PublicRatesResponse } from './exchange-rates.http';
 
 /**
@@ -30,12 +30,6 @@ export interface RateQuoteOptions {
   maxStaleDays?: number;
   /** Whose hand-entered rates apply; without it only provider rates are used. */
   workspaceId?: string;
-  /**
-   * With no rate on or before the day, borrow the earliest one after it (#787).
-   * Off by default: tax, the ledger and reports keep "missing" for such a day.
-   * A caller that turns it on names the borrowed rate's date to the user.
-   */
-  allowLater?: boolean;
 }
 
 const FALLBACK_CACHE_TTL_MS = 3600 * 1000;
@@ -86,11 +80,11 @@ export class ExchangeRatesService {
   }
 
   /**
-   * The rate for `date`, or failing that the latest rate quoted on or before
-   * it. A rate from after the day is used only with `allowLater` (#787):
-   * converting a March payment at a September rate is wrong for a tax figure
-   * or a posting. A borrowed rate is `stale`; `maxStaleDays` bounds how far
-   * from the day it may be.
+   * The rate for `date`, or failing that the latest rate quoted on or before it.
+   *
+   * A rate from after the requested day is never used: converting a March
+   * payment at a September rate would be silently wrong. `maxStaleDays` bounds
+   * how far back the borrowed rate may be.
    */
   async getRateQuote(
     from: string,
@@ -145,22 +139,13 @@ export class ExchangeRatesService {
     const manualQuote = manualWorkspace
       ? await this.findEarlierManualRate(manualWorkspace, normalizedFrom, normalizedTo, rateDate)
       : null;
-    // The closer of the two to the requested day; only without either, and if asked, a later one.
-    const quote =
-      closestQuote([providerQuote, manualQuote], 'before') ??
-      (options.allowLater
-        ? await laterStoredQuote(
-            [this.exchangeRateRepository, manualWorkspace && this.workspaceRateRepository],
-            manualWorkspace,
-            { from: normalizedFrom, to: normalizedTo },
-            rateDate,
-          )
-        : null);
+    // The closer of the two to the requested day.
+    const quote = closestQuote([providerQuote, manualQuote]);
     if (!quote) {
       return null;
     }
-    const ageDays = Math.abs(
-      Math.round((new Date(rateDate).getTime() - new Date(quote.rateDate).getTime()) / DAY_MS),
+    const ageDays = Math.round(
+      (new Date(rateDate).getTime() - new Date(quote.rateDate).getTime()) / DAY_MS,
     );
     if (options.maxStaleDays !== undefined && ageDays > options.maxStaleDays) {
       return null;
@@ -330,7 +315,7 @@ export class ExchangeRatesService {
     rateDate: string,
   ): Promise<RateQuote | null> {
     const pair = { from: normalizedFrom, to: normalizedTo };
-    return nearestStoredQuote(this.exchangeRateRepository, {}, pair, rateDate, 'before');
+    return nearestStoredQuote(this.exchangeRateRepository, {}, pair, rateDate);
   }
 
   /**
@@ -431,7 +416,7 @@ export class ExchangeRatesService {
   ): Promise<RateQuote | null> {
     const repository = this.workspaceRateRepository as Repository<WorkspaceExchangeRate>;
     const pair = { from: normalizedFrom, to: normalizedTo };
-    return nearestStoredQuote(repository, { workspaceId }, pair, rateDate, 'before');
+    return nearestStoredQuote(repository, { workspaceId }, pair, rateDate);
   }
 
   /**
