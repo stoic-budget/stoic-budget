@@ -33,6 +33,7 @@ import {
 import { ReceiptCreatedTransaction1796117349271 } from '../../src/migrations/1796117349271-ReceiptCreatedTransaction';
 import { AuditService } from '../../src/modules/audit/audit.service';
 import { ReceiptsService } from '../../src/modules/receipts/receipts.service';
+import { approveScanReceipt } from '../../src/modules/review-inbox/scan-receipt-close';
 import { ReceiptProcessorService } from '../../src/modules/receipts/services/receipt-processor.service';
 import { TransactionDeleteService } from '../../src/modules/transactions/services/transaction-delete.service';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
@@ -254,6 +255,31 @@ describe('deleting a receipt and the expense it booked (real Postgres)', () => {
     const bankReceipt = await emailedReceipt({ status: ReceiptStatus.APPROVED, transactionId: bank });
     await receipts.delete(bankReceipt, workspaceId, userId, true);
     expect(await txRepo.findOneBy({ id: bank })).not.toBeNull();
+  });
+
+  it('never deletes a row on a statement, whatever the receipt says', async () => {
+    const bank = await row({ statementId: await statement() });
+    const id = await emailedReceipt({
+      status: ReceiptStatus.APPROVED,
+      transactionId: bank,
+      createdTransaction: true,
+    });
+
+    await receipts.delete(id, workspaceId, userId);
+
+    expect(await receiptRepo.findOneBy({ id })).toBeNull();
+    expect(await txRepo.findOneBy({ id: bank })).not.toBeNull();
+  });
+
+  it('marks a scan confirmed in Review as attached, so its delete keeps the row', async () => {
+    const scanRow = await row({ statementId: await statement() });
+    const id = await emailedReceipt({ source: ReceiptSource.SCAN });
+
+    await approveScanReceipt(dataSource.manager, workspaceId, { id, metadata: null }, scanRow);
+
+    const approved = await receiptRepo.findOneByOrFail({ id });
+    expect(approved.transactionId).toBe(scanRow);
+    expect(approved.createdTransaction).toBe(false);
   });
 
   it('fills in old receipts where the stored data proves it', async () => {

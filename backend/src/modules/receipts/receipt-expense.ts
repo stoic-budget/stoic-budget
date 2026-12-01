@@ -9,7 +9,8 @@ import type { Transaction } from '../../entities/transaction.entity';
  * booked, with the other parts once it was split. A row it was only attached
  * to (a bank or manual row, its scan's own) stays. For a receipt approved
  * before that was kept, `withExpense` is the person's answer; without one the
- * row stays, and a row on a statement always does. Refused (409) when a filed
+ * row stays. A row on a statement always stays, whatever the marker says:
+ * approval never books one there (a bank row, a scan's own). Refused (409) when a filed
  * return holds one of them, before anything is deleted (#649).
  */
 export async function expenseRowsOf(
@@ -26,7 +27,7 @@ export async function expenseRowsOf(
     where: { id: receipt.transactionId, workspaceId },
     select: { id: true, statementId: true, splitGroupId: true },
   });
-  if (!row || (known == null && row.statementId)) {
+  if (!row || row.statementId) {
     return [];
   }
   const ids = row.splitGroupId
