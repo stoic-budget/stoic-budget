@@ -209,9 +209,13 @@ export default function SharedFilePage() {
         <Typography variant="h4" component="h1" gutterBottom sx={{ overflowWrap: 'anywhere' }}>
           {statement.fileName}
         </Typography>
-        {/* Wraps on a phone, Download keeps to the right of its own line. */}
+        {/* On a phone the badges wrap and Download takes a full-width line of its own. */}
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-          <Chip label={t.header.badge.value} size="small" color="info" />
+          <Chip
+            label={t.header.badge.value}
+            size="small"
+            sx={{ bgcolor: 'var(--primary-50)', color: 'var(--primary)' }}
+          />
           <Chip label={statement.bankName} size="small" variant="outlined" />
           <Chip
             label={`${t.permission.prefix.value}: ${getPermissionLabel(permission)}`}
@@ -223,7 +227,12 @@ export default function SharedFilePage() {
               size="small"
               startIcon={<DownloadIcon size={18} />}
               onClick={handleDownload}
-              sx={{ ml: 'auto' }}
+              sx={{
+                ml: { xs: 0, sm: 'auto' },
+                width: { xs: '100%', sm: 'auto' },
+                minHeight: { xs: 40, sm: 'auto' },
+                mt: { xs: 1, sm: 0 },
+              }}
             >
               {t.header.download}
             </Button>
