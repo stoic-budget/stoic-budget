@@ -32,14 +32,18 @@ export function tabularAmount(
 
 /**
  * The decimal mark of a file in a three-decimal currency, where "12,345" or
- * "1,500" alone say nothing. A figure says it with both marks ("1.234,567":
- * the last), with spaces grouping before a mark ("1 234,567"), with four or
- * more digits before a lone mark ("1234,567"), with one or two digits after it
- * ("12,5"), or by repeating a mark that then
- * groups ("1,234,567"). The dot otherwise, as Gulf banks write.
+ * "1,500" alone say nothing. A figure says it for sure with both marks
+ * ("1.234,567": the last), with spaces grouping before a mark ("1 234,567"),
+ * with four or more digits before a lone mark ("1234,567"), or by repeating a
+ * mark that then groups ("1,234,567"); those decide. One or two digits after
+ * a mark ("0,50") only hint, and a hint does not hold against a figure that
+ * reads the other mark before three digits ("-12.345"). The dot otherwise,
+ * as Gulf banks write.
  */
 export function threeDecimalMark(values: unknown[]): DecimalMark {
-  const votes: DecimalMark[] = [];
+  const sure: DecimalMark[] = [];
+  const hints: DecimalMark[] = [];
+  const beforeThree = new Set<DecimalMark>();
   for (const value of values) {
     const match = /^(.*?)([.,])(\d+)$/.exec(
       String(value ?? '')
@@ -52,16 +56,17 @@ export function threeDecimalMark(values: unknown[]): DecimalMark {
     const [, whole, mark, fraction] = match as unknown as [string, string, DecimalMark, string];
     const other: DecimalMark = mark === '.' ? ',' : '.';
     if (whole.includes(mark)) {
-      votes.push(other);
-    } else if (
-      whole.includes(other) ||
-      /\s/.test(whole) ||
-      /^\d{4,}$/.test(whole) ||
-      fraction.length < 3
-    ) {
-      votes.push(mark);
+      sure.push(other);
+    } else if (whole.includes(other) || /\s/.test(whole) || /^\d{4,}$/.test(whole)) {
+      sure.push(mark);
+    } else if (fraction.length < 3) {
+      hints.push(mark);
+    } else if (fraction.length === 3) {
+      beforeThree.add(mark);
     }
   }
+  const votes =
+    sure.length > 0 ? sure : hints.filter(mark => !beforeThree.has(mark === '.' ? ',' : '.'));
   const commas = votes.filter(mark => mark === ',').length;
   return commas > votes.length - commas ? ',' : '.';
 }

@@ -127,6 +127,13 @@ describe('threeDecimalMark (#1139)', () => {
     expect(threeDecimalMark([])).toBe('.');
   });
 
+  it('lets no figure with one or two decimals flip a file its other figures read with a dot', () => {
+    expect(threeDecimalMark(['-12.345', '0,50', '0,50'])).toBe('.');
+    expect(threeDecimalMark(['12,345', '0,5'])).toBe(',');
+    // A figure that shows both marks or space grouping still decides.
+    expect(threeDecimalMark(['-12.345', '1 234,567', '0,50'])).toBe(',');
+  });
+
   it('reads a cell by the mark it is given', () => {
     expect(tabularAmount('1 234,567', 'TND', ',')).toBe(1234.567);
     expect(tabularAmount('-12,345', 'TND', ',')).toBe(-12.345);

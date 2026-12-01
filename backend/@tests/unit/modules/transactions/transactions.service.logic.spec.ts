@@ -134,6 +134,27 @@ describe('TransactionsService', () => {
     expect(await edit('JPY', { amount: 1500.4 })).toEqual([null, null, 1500]);
   });
 
+  it('re-rounds the stored amounts when an edit changes only the currency (#1139)', async () => {
+    userRepository.findOne = vi.fn(async () => ({ id: 'u1', workspaceId: 'w1' }));
+    workspaceMemberRepository.findOne = vi.fn(async () => ({
+      role: WorkspaceRole.OWNER,
+      permissions: null,
+    }));
+    transactionRepository.save = vi.fn(async (tx: any) => tx);
+    transactionRepository.findOne = vi.fn(async () => ({
+      id: 't1',
+      currency: 'KWD',
+      debit: '12.345',
+      credit: null,
+      amount: '12.345',
+      statement: { userId: 'u1' },
+    }));
+
+    const updated = await service.update('t1', 'w1', 'u1', { currency: 'EUR' } as any);
+
+    expect([updated.debit, updated.credit, updated.amount]).toEqual([12.35, null, 12.35]);
+  });
+
   it('returns transaction when found', async () => {
     transactionRepository.findOne = vi.fn(async () => ({
       id: 't1',
