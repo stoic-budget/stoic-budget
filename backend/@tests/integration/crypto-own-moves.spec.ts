@@ -25,6 +25,8 @@ import { CryptoHoldingsService } from '../../src/modules/crypto/crypto-holdings.
 import { CryptoImportService } from '../../src/modules/crypto/crypto-import.service';
 import { CryptoOwnMovesSubscriber } from '../../src/modules/crypto/crypto-own-moves.subscriber';
 import { CryptoSyncService } from '../../src/modules/crypto/crypto-sync.service';
+import { pairExchangeMoves } from '../../src/modules/crypto/crypto-exchange-moves';
+import { unlinkAndRemember } from '../../src/modules/transactions/services/transfer-pair-rejections';
 import type { ChainTransfer } from '../../src/modules/crypto/crypto-transfer.mapper';
 
 const BASE_URL = process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
@@ -221,6 +223,53 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
 
     await expect(sync.syncWallet(wallet)).resolves.toEqual({ imported: 0, skipped: 1 });
     await expectOneMoveCarryingItsCost(workspaceId);
+  });
+
+  it('unlinking a wrong link gives the withdrawal back its own pair, and it is not linked again', async () => {
+    const { workspaceId, userId } = await newWorkspace();
+    await importer.importCsv(workspaceId, userId, KRAKEN_CSV);
+    const wallet = await onchainWallet(workspaceId, MY_WALLET);
+    await sync.syncWallet(wallet);
+    const [withdrawal] = await txRepo.find({ where: { workspaceId, cryptoLeg: 'move' } });
+
+    await unlinkAndRemember(dataSource.manager, workspaceId, withdrawal.transferPairId as string);
+    await pairExchangeMoves(txRepo, workspaceId);
+
+    const after = await txRepo.findOneByOrFail({ id: withdrawal.id });
+    const [arrival] = await txRepo.find({ where: { workspaceId, cryptoTxHash: ARRIVAL.hash } });
+    // Still no spending: a pair of one again, as the export booked it.
+    expect(after.transferPairId).not.toBeNull();
+    expect(after.transferPairId).not.toBe(withdrawal.transferPairId);
+    expect(arrival.transferPairId).toBeNull();
+  });
+
+  it('does not take a move inside the exchange for a withdrawal to the wallet', async () => {
+    // Binance: 1 ETH bought, half moved from spot to funding; a friend pays the wallet 0.49 ETH that day.
+    const { workspaceId, userId } = await newWorkspace();
+    await importer.importCsv(
+      workspaceId,
+      userId,
+      [
+        'User_ID,UTC_Time,Account,Operation,Coin,Change,Remark',
+        '123,2026-03-02 08:00:00,Spot,Transaction Buy,ETH,1,',
+        '123,2026-06-01 08:00:00,Spot,Transfer Between Main and Funding Wallet,ETH,-0.5,',
+        '123,2026-06-01 08:00:00,Funding,Transfer Between Main and Funding Wallet,ETH,0.5,',
+      ].join('\n'),
+    );
+    const wallet = await onchainWallet(workspaceId, MY_WALLET);
+    (sync as unknown as { readChain: () => Promise<unknown> }).readChain = async () => ({
+      balances: [{ asset: 'ETH', amount: '0.49' }],
+      transfers: [{ ...ARRIVAL, hash: '0xfriend', amount: '0.49' }],
+    });
+
+    await sync.syncWallet(wallet);
+
+    const [friend] = await txRepo.find({ where: { workspaceId, cryptoTxHash: '0xfriend' } });
+    expect(friend.transferPairId).toBeNull();
+    (sync as unknown as { readChain: () => Promise<unknown> }).readChain = async () => ({
+      balances: [{ asset: 'ETH', amount: '1' }],
+      transfers: [ARRIVAL],
+    });
   });
 
   it('reads a send to another own wallet as a move, gas still a disposal, with no rows rewritten', async () => {

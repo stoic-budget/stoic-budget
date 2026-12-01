@@ -88,7 +88,7 @@ function setup(transfers: ChainTransfer[], cached = new Map<string, number>()) {
     address: WALLET_ADDRESS,
     connectedByUserId: 'user-1',
   };
-  return { service, wallet, written, walletRepo, balanceService };
+  return { service, wallet, written, walletRepo, balanceService, pairing };
 }
 
 describe('CryptoSyncService with history older than the free price window (#692)', () => {
@@ -137,6 +137,21 @@ describe('CryptoSyncService with history older than the free price window (#692)
 
     await expect(service.syncWallet(wallet as never)).resolves.toEqual({ imported: 0, skipped: 1 });
     expect(written).toEqual([]);
+  });
+
+  it('still pairs with the bank when pairing exchange moves fails (#695)', async () => {
+    const recent = received('0xrecent', daysAgo(30), '0.1');
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ prices: [[recent.timestamp * 1000, RECENT_PRICE]] }), {
+          status: 200,
+        }),
+    );
+    // The mocked repository has no `query`: exchange move pairing throws inside.
+    const { service, wallet, pairing } = setup([recent]);
+
+    await expect(service.syncWallet(wallet as never)).resolves.toEqual({ imported: 1, skipped: 0 });
+    expect(pairing.detectAndApply).toHaveBeenCalledWith('ws-1');
   });
 
   it('does not ask again for an old date on the next sync', async () => {
