@@ -20,7 +20,6 @@ import {
   setAsideStatementRows,
   takeBackStatementRows,
 } from '../transactions/helpers/take-back-rows';
-import { flagLookAlikesOnRestore } from './helpers/restore-look-alikes';
 import { ensureCanModifyStatement } from './statement-access';
 import { removeStatementFile } from './statement-file-removal.util';
 
@@ -216,13 +215,11 @@ export class StatementTrashService {
 
     // If the file is in trash, restore it from trash
     if (statement.deletedAt) {
-      const trashedAt = statement.deletedAt;
       statement.deletedAt = null;
       await this.statementRepository.manager.transaction(async manager => {
         await manager.getRepository(Statement).save(statement);
         await takeBackStatementRows(manager, workspaceId, [statement.id]);
       });
-      await flagLookAlikesOnRestore(this.transactionRepository, statement, trashedAt, this.logger);
 
       // Audit: record permanent removal (used for hard delete flow).
       await this.auditService.createEvent({
