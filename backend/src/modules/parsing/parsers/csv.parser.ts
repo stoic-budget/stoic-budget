@@ -72,7 +72,13 @@ export class CsvParser extends BaseTabularParser {
     const dateFrom = times.length ? new Date(Math.min(...times)) : new Date();
     const dateTo = times.length ? new Date(Math.max(...times)) : dateFrom;
 
-    const sides = amountSidesCheck(columnMapping, transactions, preset?.unsignedAmountDirection);
+    const amountIndex = columnMapping.amount;
+    const sides = amountSidesCheck(
+      columnMapping,
+      transactions,
+      amountIndex === undefined ? [] : dataRows.map(row => row[amountIndex]),
+      preset?.unsignedAmountDirection,
+    );
     const headerText = headers.join(' ').trim();
     const normalizedHeader = this.normalizeHeader(headerText);
     const localeInfo = this.detectLocale(headerText);

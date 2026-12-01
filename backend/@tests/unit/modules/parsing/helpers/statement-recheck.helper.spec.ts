@@ -27,4 +27,23 @@ describe('statement-recheck.helper', () => {
     // Without them nothing stands in for it: it stays for a person to confirm.
     expect(recheckedChecks([chain, period], { debits: 0, credits: 0 }, false)).toEqual([chain, period]);
   });
+
+  describe('a file that did not say money in or out (#1133)', () => {
+    const unsigned: ParseCheck = { code: 'amount_sides', passed: false };
+    const card: ParseCheck = { code: 'amount_sides', passed: false, detail: { side: 'credits' } };
+
+    it('passes once a row is set to money out, and not before', () => {
+      const fixed = recheckedChecks([unsigned], { debits: 48.6, credits: 2000, debitRows: 2, creditRows: 1 }, false);
+      expect(fixed).toEqual([{ code: 'amount_sides', passed: true }]);
+      const still = recheckedChecks([unsigned], { debits: 0, credits: 2048.6, debitRows: 0, creditRows: 3 }, false);
+      expect(still).toEqual([unsigned]);
+    });
+
+    it("passes a card's once its purchases no longer outnumber money in", () => {
+      const fixed = recheckedChecks([card], { debits: 48.6, credits: 48.6, debitRows: 2, creditRows: 1 }, false);
+      expect(fixed).toEqual([{ ...card, passed: true }]);
+      const still = recheckedChecks([card], { debits: 48.6, credits: 48.6, debitRows: 1, creditRows: 2 }, false);
+      expect(still).toEqual([card]);
+    });
+  });
 });

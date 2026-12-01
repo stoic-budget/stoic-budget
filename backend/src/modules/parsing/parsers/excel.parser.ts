@@ -135,7 +135,12 @@ export class ExcelParser extends BaseTabularParser {
       metadata.dateTo = new Date(Math.max(...times));
     }
 
-    const sides = amountSidesCheck(columnMapping, transactions);
+    const amountIndex = columnMapping.amount;
+    const sides = amountSidesCheck(
+      columnMapping,
+      transactions,
+      amountIndex === undefined ? [] : rows.map(row => row?.[amountIndex]),
+    );
     return {
       metadata,
       transactions,

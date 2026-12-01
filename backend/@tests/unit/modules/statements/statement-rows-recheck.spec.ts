@@ -105,4 +105,27 @@ describe('StatementRowsService recheck', () => {
 
     expect((await rows.recheck('st-1', 'u-1', 'ws-1')).reasonCodes).not.toContain('no_rows_kept');
   });
+
+  it('releases a file held for not saying money in or out once a row is money out (#1133)', async () => {
+    const held = {
+      ...heldStatement(0, { parsedRows: 2 }),
+      parsingDetails: {
+        validation: { passed: false, reasonCodes: ['amount_sides'] },
+        checks: [{ code: 'amount_sides', passed: false }],
+        transactionsFound: 2,
+      },
+    };
+    const { rows, statements } = service(held as never, 2);
+
+    expect(await rows.recheck('st-1', 'u-1', 'ws-1')).toMatchObject({
+      status: StatementStatus.COMPLETED,
+      passed: true,
+    });
+    expect(statements.update).toHaveBeenCalledWith(
+      { id: 'st-1', workspaceId: 'ws-1' },
+      expect.objectContaining({
+        parsingDetails: expect.objectContaining({ checks: [{ code: 'amount_sides', passed: true }] }),
+      }),
+    );
+  });
 });

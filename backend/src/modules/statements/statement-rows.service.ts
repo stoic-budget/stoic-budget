@@ -8,6 +8,7 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { recheckedChecks } from '../parsing/helpers/statement-recheck.helper';
 import { lostOf, validateParsedStatement } from '../parsing/helpers/statement-validation.helper';
+import { sideCounts } from '../parsing/helpers/tabular-columns.helper';
 import type { ParseCheck } from '../parsing/interfaces/parsed-statement.interface';
 import { ensureCanModifyStatement } from './statement-access';
 import { StatementsService } from './statements.service';
@@ -107,7 +108,7 @@ export class StatementRowsService {
     const checks = recheckedChecks(
       // Written by the parser from its own `ParseCheck`s.
       (details.checks ?? []) as ParseCheck[],
-      sums,
+      { ...sums, ...sideCounts(moved) },
       balances.balanceStart !== null && balances.balanceEnd !== null,
     );
     // The rows the parse could not read are still missing: a statement held for

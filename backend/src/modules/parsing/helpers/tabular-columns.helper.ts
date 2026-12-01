@@ -83,23 +83,64 @@ export function sideColumn(
   return index === -1 ? undefined : index;
 }
 
+/** A plus written before a figure ("+100.00", "€ +5"): the file signs its amounts. */
+const PLUS_SIGN = /(^|[^\w])\+\s*\d/;
+
 /**
  * Whether the file says which rows are money in and which money out (#1133).
- * It applies to a single Amount column whose side no column and no bank layout
- * (`layoutSide`) gives: there only a sign tells, and an unsigned amount is read
- * as money in. With not one row of money out the file never said, and the
- * failed check holds the statement for a person to look at.
+ * It applies to a single Amount column whose side no column, no bank layout
+ * (`layoutSide`) and no written plus in its cells (`amountCells`) gives: there
+ * only a minus tells, and an unsigned amount is read as money in. With not one
+ * row of money out the file never said, and the failed check holds the
+ * statement for a person to look at. A passed check marks a sign-only column,
+ * which `cardSides` looks at again once the account is known.
  */
 export function amountSidesCheck(
   mapping: ColumnMapping,
   transactions: Pick<ParsedTransaction, 'debit' | 'credit'>[],
+  amountCells: unknown[],
   layoutSide?: 'debit' | 'credit',
 ): ParseCheck | null {
   const { amount, debit, credit, direction } = mapping;
-  const sideGiven = [debit, credit, direction, layoutSide].some(value => value !== undefined);
+  const sideGiven =
+    [debit, credit, direction, layoutSide].some(value => value !== undefined) ||
+    amountCells.some(cell => PLUS_SIGN.test(String(cell ?? '')));
   const moved = transactions.filter(row => row.debit || row.credit);
   if (amount === undefined || sideGiven || moved.length === 0) {
     return null;
   }
   return { code: 'amount_sides', passed: moved.some(row => row.debit) };
+}
+
+/** Rows of money out and rows of money in. */
+export function sideCounts(rows: Pick<ParsedTransaction, 'debit' | 'credit'>[]): {
+  debitRows: number;
+  creditRows: number;
+} {
+  return {
+    debitRows: rows.filter(row => row.debit).length,
+    creditRows: rows.filter(row => !row.debit && row.credit).length,
+  };
+}
+
+/**
+ * A card's export prints purchases positive and the payment negative (#1133):
+ * read by sign, the purchases come out as money in. On a credit-card account a
+ * sign-only Amount column (a passed `amount_sides` check) with more rows of
+ * money in than out is held too, the check saying so with `side: 'credits'`.
+ */
+export function cardSides(
+  checks: ParseCheck[] | undefined,
+  accountType: string | undefined,
+  rows: Pick<ParsedTransaction, 'debit' | 'credit'>[],
+): ParseCheck[] | undefined {
+  if (accountType !== 'credit_card' || !checks?.some(check => check.code === 'amount_sides')) {
+    return checks;
+  }
+  const { debitRows, creditRows } = sideCounts(rows);
+  return checks.map(check =>
+    check.code === 'amount_sides' && check.passed && creditRows > debitRows
+      ? { code: 'amount_sides', passed: false, detail: { side: 'credits' } }
+      : check,
+  );
 }

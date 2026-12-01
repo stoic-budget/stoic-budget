@@ -10,7 +10,7 @@ import {
 } from '../../wallets/wallet-account-match';
 import type { ParsedStatement } from '../interfaces/parsed-statement.interface';
 
-type StatementAccount = Pick<Wallet, 'id' | 'ownerMemberId'>;
+type StatementAccount = Pick<Wallet, 'id' | 'ownerMemberId' | 'type'>;
 
 /**
  * The account the statement's rows belong to: the one it was uploaded to, or
@@ -28,7 +28,7 @@ export async function accountOfStatement(
   if (statement.walletId) {
     account = await wallets.findOne({
       where: { id: statement.walletId, workspaceId: statement.workspaceId },
-      select: { id: true, ownerMemberId: true },
+      select: { id: true, ownerMemberId: true, type: true },
     });
   } else if (realAccountNumber(statement.accountNumber)) {
     account = pickWalletForAccount(
@@ -74,7 +74,7 @@ async function accountOfSource(
  * set, even to null); otherwise the row starts on the account's owner.
  */
 export function accountFields(
-  account: StatementAccount | null,
+  account: Pick<StatementAccount, 'id' | 'ownerMemberId'> | null,
   classification: Pick<Partial<Transaction>, 'walletId' | 'ownerMemberId'>,
 ): { walletId?: string; ownerMemberId?: string | null } {
   if (!account || classification.walletId) {

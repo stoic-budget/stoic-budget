@@ -120,4 +120,13 @@ describe('validateParsedStatement and the sides check', () => {
     expect(result.reasonCodes).toEqual(['amount_sides']);
     expect(result.warnings[0]).toMatch(/does not show which amounts are money in and which are money out/);
   });
+
+  it("says a card's purchases look like money in", () => {
+    const result = validateParsedStatement({}, rows, {
+      tolerance: 0.01,
+      checks: [{ code: 'amount_sides', passed: false, detail: { side: 'credits' } }],
+    });
+    expect(result.reasonCodes).toEqual(['amount_sides']);
+    expect(result.warnings[0]).toMatch(/purchases look like money in/);
+  });
 });

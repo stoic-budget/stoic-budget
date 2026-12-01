@@ -29,6 +29,7 @@ const labels = {
     closing: 'The closing balance does not match the one the statement prints.',
     dates: 'A row dated {date} falls outside the statement period.',
     sides: 'This file does not show which amounts are money in and which are money out.',
+    cardSides: 'On this credit card the purchases look like money in.',
   },
 };
 
@@ -127,6 +128,19 @@ describe('BalanceReviewAlert', () => {
     expect(container.textContent).toContain(
       'This file does not show which amounts are money in and which are money out.',
     );
+  });
+
+  it("says when a card's purchases look like money in (#1133)", async () => {
+    await render({
+      statement: { id: 'stmt-1', fileName: 'card.csv', fileType: 'csv', status: 'needs_review' },
+      parsingDetails: {
+        validation: { passed: false, reasonCodes: ['amount_sides'] },
+        checks: [{ code: 'amount_sides', passed: false, detail: { side: 'credits' } }],
+      },
+    });
+
+    expect(container.textContent).toContain('On this credit card the purchases look like money in.');
+    expect(container.textContent).not.toContain('This file does not show');
   });
 
   it('renders nothing for a statement that is not awaiting review', async () => {

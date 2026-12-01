@@ -456,6 +456,26 @@ describe('CsvParser', () => {
       expect(failed(parsed)).toEqual([]);
     });
 
+    it('passes it when every amount carries an explicit plus: the file gives the sign', async () => {
+      const parsed = await parse('plus.csv', [
+        'Date,Description,Amount',
+        '03/01/2026,Transfer from checking,+100.00',
+        '03/31/2026,Interest,+0.42',
+      ]);
+
+      expect(failed(parsed)).toEqual([]);
+    });
+
+    it('passes a money-in-only file whose side column says credit on every row', async () => {
+      const parsed = await parse('deposits.csv', [
+        'Date,Description,Amount,Type',
+        '03/01/2026,Transfer from checking,100.00,credit',
+        '03/31/2026,Interest,0.42,credit',
+      ]);
+
+      expect(failed(parsed)).toEqual([]);
+    });
+
     it('passes it when a side column says the side', async () => {
       const parsed = await parse('sided.csv', [
         'Date,Description,Amount,Transaction Type',
