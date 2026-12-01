@@ -200,6 +200,37 @@ describe('InvestmentsService snapshots', () => {
   });
 });
 
+describe('InvestmentsService refreshPrices', () => {
+  it('rewrites every account at today\'s rate, even when no quote came back (#696)', async () => {
+    const holdings = [
+      { id: 'h-1', workspaceId: 'ws-1', accountId: 'broker', symbol: 'ACME.US', quantity: '2', price: '100', priceCurrency: 'USD' },
+      { id: 'h-2', workspaceId: 'ws-1', accountId: 'pension', symbol: null, quantity: '1', price: '50', priceCurrency: 'USD' },
+    ];
+    const updateSnapshot = vi.fn(async () => undefined);
+    const service = new InvestmentsService(
+      {} as never,
+      {
+        find: vi.fn(async ({ where }: { where: { accountId?: string } }) =>
+          holdings.filter(holding => !where.accountId || holding.accountId === where.accountId),
+        ),
+        save: vi.fn(),
+      } as never,
+      {} as never,
+      { findOne: vi.fn(async () => ({ currency: 'EUR' })) } as never,
+      { updateSnapshot } as never,
+      // The dollar moved since the last snapshot; the quote source is down.
+      { getRateOrNull: vi.fn(async () => 0.9) } as never,
+      { getPrices: vi.fn(async () => new Map()) } as never,
+      {} as never,
+    );
+
+    await expect(service.refreshPrices(null, 'ws-1')).resolves.toEqual({ updated: 0, asked: 1 });
+
+    expect(updateSnapshot).toHaveBeenCalledWith(null, 'ws-1', { accountId: 'broker', amount: 180, currency: 'EUR' });
+    expect(updateSnapshot).toHaveBeenCalledWith(null, 'ws-1', { accountId: 'pension', amount: 45, currency: 'EUR' });
+  });
+});
+
 describe('InvestmentsService contributionsBetween', () => {
   it('nets withdrawals against contributions and leaves dividends out', async () => {
     const { flows, qb } = createService();

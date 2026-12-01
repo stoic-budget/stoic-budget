@@ -9,3 +9,11 @@ export function isStaleQuote(
   if (holding.priceSource !== 'auto' || !holding.pricedAt) return false;
   return now.getTime() - new Date(holding.pricedAt).getTime() > STALE_QUOTE_DAYS * 86_400_000;
 }
+
+/**
+ * A ticker the quote source has never priced: its 0 is no value, only the
+ * lack of one, so it is shown and named as having no price (#696).
+ */
+export function isUnpriced(holding: { symbol: string | null; pricedAt: string | null }): boolean {
+  return Boolean(holding.symbol) && holding.pricedAt === null;
+}

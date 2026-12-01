@@ -27,6 +27,12 @@ const SimplePriceAnswer = Schema.Record(
 /** The provider has the price but would not serve it right now — a retry may work. */
 export class PriceUnavailableError extends Error {}
 
+/** A USD price, and the day it is from when that is not today. */
+export interface UsdQuote {
+  price: number;
+  asOf: string | null;
+}
+
 /**
  * Prices crypto assets in USD.
  *
@@ -98,6 +104,16 @@ export class CryptoPriceService {
 
   /** Latest USD prices for several assets in one request. Unpriceable ones are absent. */
   async getCurrentUsdPrices(assets: string[]): Promise<Record<string, number>> {
+    const quotes = await this.getCurrentUsdQuotes(assets);
+    return Object.fromEntries(Object.entries(quotes).map(([ticker, { price }]) => [ticker, price]));
+  }
+
+  /**
+   * The same prices, each with the day it is from when it is not today's: the
+   * last stored price stands in when CoinGecko fails, and an old price must not
+   * read as a current one (#696).
+   */
+  async getCurrentUsdQuotes(assets: string[]): Promise<Record<string, UsdQuote>> {
     const tickers = [...new Set(assets.map(asset => asset.toUpperCase()))].filter(
       ticker => COINGECKO_IDS[ticker],
     );
@@ -114,13 +130,13 @@ export class CryptoPriceService {
         return this.getLastKnownPrices(tickers);
       }
 
-      const prices: Record<string, number> = {};
+      const prices: Record<string, UsdQuote> = {};
       const today = toDateOnly(new Date());
 
       for (const [coingeckoId, ticker] of idsByTicker) {
         const price = data[coingeckoId]?.usd;
         if (typeof price === 'number' && Number.isFinite(price)) {
-          prices[ticker] = price;
+          prices[ticker] = { price, asOf: null };
           await this.savePrice(ticker, price, today);
         }
       }
@@ -275,17 +291,20 @@ export class CryptoPriceService {
 
   /**
    * Fallback when CoinGecko is unreachable: the most recent price we ever stored.
-   * A stale portfolio value beats a portfolio that reads as zero.
+   * A stale portfolio value beats a portfolio that reads as zero, as long as it
+   * says from when: a price from before today carries its day.
    */
-  private async getLastKnownPrices(tickers: string[]): Promise<Record<string, number>> {
-    const prices: Record<string, number> = {};
+  private async getLastKnownPrices(tickers: string[]): Promise<Record<string, UsdQuote>> {
+    const prices: Record<string, UsdQuote> = {};
+    const today = toDateOnly(new Date());
     for (const ticker of tickers) {
       const latest = await this.exchangeRateRepo.findOne({
         where: { baseCurrency: ticker, targetCurrency: 'USD' },
         order: { rateDate: 'DESC' },
       });
       if (latest) {
-        prices[ticker] = Number(latest.rate);
+        const day = storedDay(latest.rateDate);
+        prices[ticker] = { price: Number(latest.rate), asOf: day && day < today ? day : null };
       }
     }
     return prices;
@@ -310,4 +329,10 @@ export class CryptoPriceService {
 
 function toDateOnly(date: Date): string {
   return date.toISOString().split('T')[0];
+}
+
+/** A `date` column comes back as 'YYYY-MM-DD', whatever the entity's type says. */
+function storedDay(value: Date | string | null | undefined): string | null {
+  if (!value) return null;
+  return value instanceof Date ? toDateOnly(value) : String(value).slice(0, 10);
 }

@@ -69,7 +69,7 @@ describe('Price refresh (e2e)', () => {
   });
 
   it('reprices metal lots in the daily job, not past versions', async () => {
-    const refresh = vi.spyOn(app.get(MetalsService), 'refreshPrices').mockResolvedValue(1);
+    const refresh = vi.spyOn(app.get(MetalsService), 'refreshPrices').mockResolvedValue({ updated: 1, asked: 1 });
     // A workspace with gold only: nothing else would bring it into a price job.
     const goldOnly = await registerAccount(app, goldEmail, 'Member Two');
     await request(server())

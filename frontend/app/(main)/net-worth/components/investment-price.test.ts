@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isStaleQuote } from './investment-price';
+import { isStaleQuote, isUnpriced } from './investment-price';
 
 describe('isStaleQuote', () => {
   const now = new Date('2026-10-10T00:00:00Z');
@@ -14,5 +14,16 @@ describe('isStaleQuote', () => {
 
   it('never flags a price typed by hand, which says so itself', () => {
     expect(isStaleQuote({ priceSource: 'manual', pricedAt: '2026-01-01T00:00:00Z' }, now)).toBe(false);
+  });
+});
+
+describe('isUnpriced', () => {
+  it('flags a ticker the source has never priced', () => {
+    expect(isUnpriced({ symbol: 'ACME', pricedAt: null })).toBe(true);
+  });
+
+  it('leaves a priced ticker and a holding without a ticker alone', () => {
+    expect(isUnpriced({ symbol: 'ACME', pricedAt: '2026-10-08T00:00:00Z' })).toBe(false);
+    expect(isUnpriced({ symbol: null, pricedAt: null })).toBe(false);
   });
 });
