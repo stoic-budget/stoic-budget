@@ -116,7 +116,13 @@ export type DeleteStatementQuery = Wire<typeof DeleteStatementQuery>;
  * `GET /statements/:id/copies`: `with` names the other statements going to the
  * trash with it, whose copies count nowhere either.
  */
-export const StatementCopiesQuery = Schema.Struct({ with: Schema.optional(StringListInput) });
+export const StatementCopiesQuery = Schema.Struct({
+  with: Schema.optional(
+    StringListInput.pipe(
+      Schema.decodeTo(Schema.Array(Schema.String.check(Schema.isUUID())).check(Schema.isMaxLength(100))),
+    ),
+  ),
+});
 export type StatementCopiesQuery = Wire<typeof StatementCopiesQuery>;
 
 /** `POST /statements/:id/reprocess`: `merge` (default) keeps the user's edits. */
