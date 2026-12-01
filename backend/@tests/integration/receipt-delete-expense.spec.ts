@@ -13,6 +13,7 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
+import { Client } from 'pg';
 import { DataSource, type Repository } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
@@ -36,7 +37,23 @@ import { ReceiptProcessorService } from '../../src/modules/receipts/services/rec
 import { TransactionDeleteService } from '../../src/modules/transactions/services/transaction-delete.service';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
 
-const DATABASE_URL = process.env.DATABASE_URL as string;
+const BASE_URL =
+  process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
+const SCRATCH_DB = `seneca_receipt_delete_${process.pid}`;
+
+function scratchUrl(database: string): string {
+  const url = new URL(BASE_URL);
+  url.pathname = `/${database}`;
+  return url.toString();
+}
+
+/** Runs one statement on the server's maintenance database (create/drop the scratch one). */
+async function onServer(sql: string): Promise<void> {
+  const admin = new Client({ connectionString: scratchUrl('postgres') });
+  await admin.connect();
+  await admin.query(sql);
+  await admin.end();
+}
 
 const ENTITIES = Object.values(entityIndex).filter(
   (value): value is Function => typeof value === 'function',
@@ -59,7 +76,7 @@ function loadMigrations(): Function[] {
 const AMOUNT = 25;
 
 describe('deleting a receipt and the expense it booked (real Postgres)', () => {
-  vi.setConfig({ testTimeout: 180_000 });
+  vi.setConfig({ testTimeout: 180_000, hookTimeout: 180_000 });
 
   let dataSource: DataSource;
   let txRepo: Repository<Transaction>;
@@ -130,9 +147,11 @@ describe('deleting a receipt and the expense it booked (real Postgres)', () => {
     ).id;
 
   beforeAll(async () => {
+    await onServer(`DROP DATABASE IF EXISTS ${SCRATCH_DB}`);
+    await onServer(`CREATE DATABASE ${SCRATCH_DB}`);
     dataSource = new DataSource({
       type: 'postgres',
-      url: DATABASE_URL,
+      url: scratchUrl(SCRATCH_DB),
       entities: ENTITIES,
       migrations: loadMigrations(),
       synchronize: false,
@@ -177,6 +196,7 @@ describe('deleting a receipt and the expense it booked (real Postgres)', () => {
 
   afterAll(async () => {
     await dataSource?.destroy();
+    await onServer(`DROP DATABASE IF EXISTS ${SCRATCH_DB}`);
   });
 
   it('deletes the expense approval booked, undoably, with the receipt', async () => {
