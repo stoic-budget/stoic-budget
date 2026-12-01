@@ -1,3 +1,4 @@
+import { comparedDecimals } from '../../../common/utils/money.util';
 import type {
   TransactionHistory,
   TransactionHistoryField,
@@ -38,14 +39,23 @@ export const FIELDS: ReadonlyArray<{
   { field: 'comment', key: 'comments', undo: 'comments' },
 ];
 
-/** One value as the history compares and shows it: "289.00" and 289 are the same amount. */
-export function normalize(field: TransactionHistoryField, value: unknown): string | null {
+/**
+ * One value as the history compares and shows it: "289.00" and 289 are the
+ * same amount; a KWD amount keeps its fils ("12.345", #1139).
+ */
+export function normalize(
+  field: TransactionHistoryField,
+  value: unknown,
+  currency?: unknown,
+): string | null {
   if (value === null || value === undefined || value === '') {
     return null;
   }
   if (field === 'amount') {
     const amount = Number(value);
-    return Number.isFinite(amount) ? amount.toFixed(2) : null;
+    return Number.isFinite(amount)
+      ? amount.toFixed(comparedDecimals(String(currency ?? '')))
+      : null;
   }
   if (field === 'date') {
     const text = value instanceof Date ? value.toISOString() : String(value);
@@ -76,8 +86,8 @@ export function changesOf(event: AuditEvent): RawChange[] {
     if (!(key in before && key in after)) {
       continue;
     }
-    const was = normalize(field, before[key]);
-    const now = normalize(field, after[key]);
+    const was = normalize(field, before[key], before.currency);
+    const now = normalize(field, after[key], after.currency);
     // An amount never becomes empty; a null there is a redacted snapshot.
     if (was === now || (field === 'amount' && (was === null || now === null))) {
       continue;
@@ -156,7 +166,9 @@ function canUndo(changes: RawChange[], transaction: Transaction, tags: string | 
     const spec = FIELDS.find(item => item.field === change.field);
     const back = spec?.undo !== undefined || (change.field === 'payee' && change.before !== null);
     return (
-      back && spec !== undefined && normalize(change.field, transaction[spec.key]) === change.after
+      back &&
+      spec !== undefined &&
+      normalize(change.field, transaction[spec.key], transaction.currency) === change.after
     );
   });
 }
