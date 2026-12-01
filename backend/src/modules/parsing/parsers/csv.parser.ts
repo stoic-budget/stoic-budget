@@ -25,7 +25,12 @@ export class CsvParser extends BaseTabularParser {
     return fileType === FileType.CSV;
   }
 
-  async parse(filePath: string, cachedText?: string): Promise<ParsedStatement> {
+  async parse(
+    filePath: string,
+    cachedText?: string,
+    _ocrConfidence?: number,
+    accountCurrency?: string,
+  ): Promise<ParsedStatement> {
     // Decoded once, whatever the bank saved it in (#637): UTF-16, 1251, 1252…
     const text = decodeUnlabelledText(fs.readFileSync(filePath));
     const rows = await this.readRows(text);
@@ -57,6 +62,7 @@ export class CsvParser extends BaseTabularParser {
         preset ? `CSV:${preset.name}` : 'CSV',
         preset?.currency ?? detectedCurrency,
         preset?.unsignedAmountDirection ?? 'credit',
+        accountCurrency,
       );
       if (transaction) {
         transactions.push(transaction);

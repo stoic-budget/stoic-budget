@@ -97,3 +97,16 @@ describe('sideFigure', () => {
     expect(sideFigure('0.00')).toBeUndefined();
   });
 });
+
+describe('tabularAmount in the row\'s currency (#1139)', () => {
+  it('reads a KWD cell to the fils and keeps EUR, USD and JPY grouping', () => {
+    expect(tabularAmount('-12.345', 'KWD')).toBe(-12.345);
+    expect(tabularAmount('12.345 DR', 'BHD')).toBe(-12.345);
+    expect(sideFigure('-0.125', 'OMR')).toBe(0.125);
+    expect(sideFigure('7.250', 'KWD')).toBe(7.25);
+    expect(tabularAmount('1.500', 'EUR')).toBe(1500);
+    expect(tabularAmount('1,500', 'USD')).toBe(1500);
+    expect(tabularAmount('1.500', 'JPY')).toBe(1500);
+    expect(tabularAmount('-12.345')).toBe(-12345);
+  });
+});

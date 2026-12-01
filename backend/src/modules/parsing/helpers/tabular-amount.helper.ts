@@ -1,20 +1,25 @@
 import { normalizeNumber } from '../../../common/utils/number-normalizer.util';
+import { minorUnitsOf } from '../../../contracts/common/currency-minor-units';
 import { detectDecimalMark } from '../../entity-imports/apps/app-amounts';
 import { parseStatementAmount } from './statement-amount.helper';
 
 /**
  * A table cell's amount, its sign wherever the bank put it: "$-12.00",
  * "USD -12.00", "12.00 DR", "1.500,00 (-)". A plain figure ("12", "1 200")
- * that is not printed the statement way still reads as a number.
+ * that is not printed the statement way still reads as a number. Given the
+ * row's currency, a three-decimal one reads "-12.345" as -12.345 (#1139).
  */
-export function tabularAmount(value: unknown): number | null {
+export function tabularAmount(value: unknown, currency?: string): number | null {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : null;
   }
   if (typeof value !== 'string' || !value.trim()) {
     return null;
   }
-  return parseStatementAmount(value) ?? sidedFigure(value) ?? normalizeNumber(value);
+  const options = { minorUnits: minorUnitsOf(currency) };
+  return (
+    parseStatementAmount(value) ?? sidedFigure(value, options) ?? normalizeNumber(value, options)
+  );
 }
 
 /** One lone mark before exactly three digits, no other mark: "1.250", "-1,250". */
@@ -40,12 +45,12 @@ export function fileAmountReader(values: string[]): (value: string | undefined) 
 }
 
 /** "1200 DR", "12.5 CR": the side after a figure the statement reader does not take. */
-function sidedFigure(value: string): number | null {
+function sidedFigure(value: string, options: { minorUnits: number }): number | null {
   const match = value.trim().match(/^(.*\d)\s*\(?([CD])R\.?\)?$/i);
   if (!match) {
     return null;
   }
-  const figure = normalizeNumber(match[1]);
+  const figure = normalizeNumber(match[1], options);
   if (figure === null) {
     return null;
   }
@@ -57,8 +62,8 @@ function sidedFigure(value: string): number | null {
  * sign printed in it ("$-12.00", "-12.00") is dropped, not read as the
  * opposite side (a negative debit would be skipped as no amount at all).
  */
-export function sideFigure(value: unknown): number | undefined {
-  const amount = tabularAmount(value);
+export function sideFigure(value: unknown, currency?: string): number | undefined {
+  const amount = tabularAmount(value, currency);
   return amount ? Math.abs(amount) : undefined;
 }
 

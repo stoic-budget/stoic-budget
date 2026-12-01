@@ -23,6 +23,28 @@ describe('CsvParser', () => {
 
   const day = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()];
 
+  it("reads a three-decimal currency's amounts to the fils, stated or the account's (#1139)", async () => {
+    const lines = ['Date,Payee,Amount', '02.03.2026,ACME Store,-12.345', '03.03.2026,Member One,1.500'];
+    const stated = await parse('kwd-stated.csv', ['Account statement,KWD', ...lines]);
+    expect(stated.transactions.map(row => [row.debit, row.credit])).toEqual([
+      [12.345, undefined],
+      [undefined, 1.5],
+    ]);
+
+    const filePath = path.join(dir, 'kwd-account.csv');
+    fs.writeFileSync(filePath, lines.join('\n'), 'utf-8');
+    const account = await parser.parse(filePath, undefined, undefined, 'KWD');
+    expect(account.transactions.map(row => row.debit ?? row.credit)).toEqual([12.345, 1.5]);
+    // The account's currency only reads the amounts; the rows still state none.
+    expect(account.transactions[0].currency).toBe('');
+
+    // Two-decimal and zero-decimal accounts read "1.500" as grouping, as before.
+    for (const currency of ['EUR', 'USD', 'JPY', undefined]) {
+      const read = await parser.parse(filePath, undefined, undefined, currency);
+      expect(read.transactions.map(row => row.debit ?? row.credit)).toEqual([12345, 1500]);
+    }
+  });
+
   it('passes a row with an unreadable date on to be counted, not an empty one (#636)', async () => {
     const result = await parse('bad-date.csv', [
       'Date,Payee,Amount',

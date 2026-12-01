@@ -224,6 +224,8 @@ export abstract class BaseTabularParser extends BaseParser {
     sourceLabel = 'tabular',
     defaultCurrency = appDefaultCurrency(),
     unsignedAmountDirection: 'debit' | 'credit' = 'credit',
+    // The account's currency, read into amounts when the row and the file state none.
+    accountCurrency?: string,
   ): ParsedTransaction | null {
     try {
       const dateIndex = columnMapping.date;
@@ -269,13 +271,16 @@ export abstract class BaseTabularParser extends BaseParser {
           ? currencyFromColumn
           : defaultCurrency;
 
-      let debit = debitIndex !== undefined ? sideFigure(getValue(debitIndex)) : undefined;
-      let credit = creditIndex !== undefined ? sideFigure(getValue(creditIndex)) : undefined;
+      const amountCurrency = currency || accountCurrency;
+      let debit =
+        debitIndex !== undefined ? sideFigure(getValue(debitIndex), amountCurrency) : undefined;
+      let credit =
+        creditIndex !== undefined ? sideFigure(getValue(creditIndex), amountCurrency) : undefined;
 
       // Single "Amount" column: sign decides direction; unsigned amounts fall
       // to the caller-provided hint (e.g. a "Withdrawals" section caption).
       if (debit === undefined && credit === undefined && amountIndex !== undefined) {
-        const amount = tabularAmount(getValue(amountIndex));
+        const amount = tabularAmount(getValue(amountIndex), amountCurrency);
         // A column of its own says the side ("Af"/"Bij", "debit"), over a sign:
         // "-500.00, credit" is a card payment in, not spending (#1133).
         const side = directionIndex !== undefined ? amountSide(getValue(directionIndex)) : null;

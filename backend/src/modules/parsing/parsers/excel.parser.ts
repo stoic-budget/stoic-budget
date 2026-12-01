@@ -33,7 +33,12 @@ export class ExcelParser extends BaseTabularParser {
     return fileType === FileType.XLSX;
   }
 
-  async parse(filePath: string, _cachedText?: string): Promise<ParsedStatement> {
+  async parse(
+    filePath: string,
+    _cachedText?: string,
+    _ocrConfidence?: number,
+    accountCurrency?: string,
+  ): Promise<ParsedStatement> {
     assertSafeZipDecompressionRatio(fs.readFileSync(filePath));
     // Deliberately NOT raw:false. sheet_to_json returns the raw underlying
     // value for a cell regardless of whether it's a genuinely date-typed
@@ -120,6 +125,8 @@ export class ExcelParser extends BaseTabularParser {
             : row[index],
         'Excel',
         detectedCurrency,
+        'credit',
+        accountCurrency,
       );
       if (transaction) {
         transactions.push(transaction);
