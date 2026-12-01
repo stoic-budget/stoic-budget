@@ -105,4 +105,25 @@ describe('SplitTransactionDialog', () => {
     expect(values).toEqual(['33.33', '33.33', '33.34']);
     expect(saveButton()).toBeEnabled();
   });
+
+  it("splits a KWD row to the fils: even parts sum to it exactly (#1139)", () => {
+    const { onSubmit } = renderDialog({ totalAmount: 12.345, currency: 'KWD' });
+    fireEvent.click(screen.getByRole('button', { name: /distribute evenly/i }));
+
+    expect(amountFields().map(field => (field as HTMLInputElement).value)).toEqual([
+      '6.172',
+      '6.173',
+    ]);
+    expect(screen.getByTestId('split-remaining')).toHaveTextContent('0.000');
+    fireEvent.click(saveButton());
+    expect(onSubmit).toHaveBeenCalledWith([{ amount: 6.172 }, { amount: 6.173 }]);
+  });
+
+  it('keeps a KWD split one fils short from saving (#1139)', () => {
+    renderDialog({ totalAmount: 12.345, currency: 'KWD' });
+    fireEvent.change(amountFields()[0] as HTMLElement, { target: { value: '5' } });
+    fireEvent.change(amountFields()[1] as HTMLElement, { target: { value: '7.34' } });
+
+    expect(saveButton()).toBeDisabled();
+  });
 });
