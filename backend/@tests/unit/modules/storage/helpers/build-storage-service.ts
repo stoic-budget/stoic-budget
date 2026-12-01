@@ -83,6 +83,8 @@ export function memoryRepo<T extends Row = Row>(initial: T[] = []) {
       return entity;
     }),
     createQueryBuilder: vi.fn(),
+    // Raw queries (a restored statement's rows for the look-alike pass): none.
+    query: vi.fn(async () => []),
     // A transaction runs on this repository; raw queries (rows set aside in the trash) find none.
     manager: {
       query: vi.fn(async () => []),

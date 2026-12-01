@@ -457,7 +457,18 @@ describe('a statement whose rows are copied elsewhere, in the trash (real Postgr
       for (const [index, step] of steps.entries()) {
         const [verb, name] = step.split(' ') as [string, Name];
         const id = w.ids[name];
-        if (verb === 'trash') await trash.trash(await statements.findOneByOrFail({ id }), userId, workspaceId);
+        if (verb === 'upload') {
+          // The same days exported again, every row worded the bank's other way.
+          const d = await statement('january-reworded.csv');
+          const rows = [
+            row(d.id, dinner, { counterpartyName: 'ACME BISTRO DINNER', fingerprint: 'd-dinner', isVerified: false }),
+            row(d.id, groceries, { counterpartyName: 'ACME STORE GROCERIES', fingerprint: 'd-groceries', isVerified: false }),
+          ];
+          await upload(d, rows);
+          await flagStatementLookAlikes(new CrossStatementDeduplicationService(txRepo), txRepo, d, new Logger('test'));
+          w.paymentOf.set(rows[0].id, 'dinner');
+          w.paymentOf.set(rows[1].id, 'groceries');
+        } else if (verb === 'trash') await trash.trash(await statements.findOneByOrFail({ id }), userId, workspaceId);
         else if (verb === 'restore') await trash.restore(id, userId, workspaceId);
         else await trash.permanentDelete(id, userId, workspaceId, { fromTrash: true });
         const wrong = await miscounted(w);
@@ -548,6 +559,10 @@ describe('a statement whose rows are copied elsewhere, in the trash (real Postgr
       expect(failures).toEqual([]);
     }, 900_000);
 
+    it('counts an export uploaded while its statements were in the trash once, after a restore', async () => {
+      expect(await play(['trash A', 'trash B', 'trash C', 'upload D', 'restore A'])).toBeNull();
+    });
+
     it('counts each payment once when several come back in one go', async () => {
       const failures: string[] = [];
       for (const order of orders(['A', 'B', 'C'])) {
@@ -567,6 +582,27 @@ describe('a statement whose rows are copied elsewhere, in the trash (real Postgr
       }
       expect(failures).toEqual([]);
     }, 600_000);
+  });
+
+  it('makes a re-worded export uploaded meanwhile a copy of the restored row', async () => {
+    const a = await statement('january.csv');
+    const a2 = await txRepo.save(row(a.id, groceries));
+    await trash.trash(a, userId, workspaceId);
+    const d = await statement('january-reworded.csv');
+    const d2 = row(d.id, groceries, {
+      counterpartyName: 'ACME STORE GROCERIES',
+      fingerprint: 'd-groceries',
+      isVerified: false,
+    });
+    await upload(d, [d2]);
+    await flagStatementLookAlikes(new CrossStatementDeduplicationService(txRepo), txRepo, d, new Logger('test'));
+    expect(await spent()).toBe(60);
+
+    await trash.restore(a.id, userId, workspaceId);
+
+    expect(await spent()).toBe(60);
+    expect(await reload(a2.id)).toMatchObject({ isDuplicate: false });
+    expect(await reload(d2.id)).toMatchObject({ isDuplicate: true, duplicateOfId: a2.id });
   });
 
   it("makes an upload worded as a trashed row a copy of the row counting in that row's place", async () => {

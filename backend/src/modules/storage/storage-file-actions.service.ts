@@ -1,9 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
 import { Category, Statement, Tag, Transaction } from '../../entities';
+import { flagLookAlikesOnRestore } from '../statements/helpers/restore-look-alikes';
 import { StatementsService } from '../statements/statements.service';
 import {
   setAsideStatementRows,
@@ -16,6 +17,8 @@ import { buildStorageCategoryWhere } from './storage-category-scope.util';
 /** A file's category and tags, the trash, and the same actions over many files. */
 @Injectable()
 export class StorageFileActionsService {
+  private readonly logger = new Logger(StorageFileActionsService.name);
+
   constructor(
     @InjectRepository(Statement)
     private readonly statementRepository: Repository<Statement>,
@@ -124,11 +127,13 @@ export class StorageFileActionsService {
     if (!statement.deletedAt) {
       return { status: 'active' };
     }
+    const trashedAt = statement.deletedAt;
     statement.deletedAt = null;
     await this.statementRepository.manager.transaction(async manager => {
       await manager.save(statement);
       await takeBackStatementRows(manager, statement.workspaceId, [statement.id]);
     });
+    await flagLookAlikesOnRestore(this.transactionRepository, statement, trashedAt, this.logger);
     return { status: 'restored' };
   }
 
@@ -205,6 +210,16 @@ export class StorageFileActionsService {
           await takeBackStatementRows(manager, workspaceId, ids);
         }
       });
+      for (const statement of restored) {
+        const trashedAt = statement.deletedAt as Date;
+        statement.deletedAt = null;
+        await flagLookAlikesOnRestore(
+          this.transactionRepository,
+          statement,
+          trashedAt,
+          this.logger,
+        );
+      }
     }
 
     return {
