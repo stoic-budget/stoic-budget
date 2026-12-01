@@ -5,7 +5,10 @@ import Redis from 'ioredis';
 
 const RELEASE_IF_OURS =
   "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end";
-const POLL_MS = 100;
+const FIRST_POLL_MS = 50;
+const MAX_POLL_MS = 2_000;
+/** How long a waiting recalc waits for a holder before it runs anyway. */
+export const LEASE_WAIT_MS = 60_000;
 
 /**
  * A lease in Redis, shared by every backend instance, for the custom-table
@@ -37,11 +40,15 @@ export class RecalcLeaseService implements OnModuleDestroy {
   ): Promise<T | null> {
     const lease = `custom-tables:lease:${key}`;
     const token = randomUUID();
-    let held: boolean;
+    let held: boolean | 'deadline';
     try {
       held = await this.claim(lease, token, ttlMs, wait);
     } catch (error) {
       this.logger.warn(`Recalc lease unavailable, running unleased: ${String(error)}`);
+      return work();
+    }
+    if (held === 'deadline') {
+      this.logger.warn(`Recalc lease ${key} still held after ${LEASE_WAIT_MS} ms, running anyway`);
       return work();
     }
     if (!held) return null;
@@ -58,19 +65,43 @@ export class RecalcLeaseService implements OnModuleDestroy {
     await this.connection?.quit().catch(() => undefined);
   }
 
-  private async claim(lease: string, token: string, ttlMs: number, wait: boolean) {
-    for (;;) {
+  /**
+   * True when claimed; false when held elsewhere and not waiting; 'deadline'
+   * when still held after `LEASE_WAIT_MS` of waiting, the delay between tries
+   * doubling up to `MAX_POLL_MS`.
+   */
+  private async claim(
+    lease: string,
+    token: string,
+    ttlMs: number,
+    wait: boolean,
+  ): Promise<boolean | 'deadline'> {
+    const deadline = Date.now() + LEASE_WAIT_MS;
+    for (let delay = FIRST_POLL_MS; ; delay = Math.min(delay * 2, MAX_POLL_MS)) {
       if ((await this.redis().set(lease, token, 'PX', ttlMs, 'NX')) === 'OK') return true;
       if (!wait) return false;
-      await new Promise(resolve => setTimeout(resolve, POLL_MS));
+      if (Date.now() >= deadline) return 'deadline';
+      await new Promise(resolve => setTimeout(resolve, delay));
     }
   }
 
   private redis(): Redis {
-    this.connection ??= new Redis(
-      this.config.get<string>('REDIS_URL') || 'redis://localhost:6379',
-      { maxRetriesPerRequest: 2, lazyConnect: false },
-    );
+    if (!this.connection) {
+      this.connection = new Redis(
+        this.config.get<string>('REDIS_URL') || 'redis://localhost:6379',
+        { maxRetriesPerRequest: 2, lazyConnect: false },
+      );
+      // ioredis emits every failed reconnect: said once, not as "Unhandled error event".
+      let told = false;
+      this.connection.on('error', error => {
+        if (told) return;
+        told = true;
+        this.logger.warn(`Recalc lease Redis unavailable: ${String(error)}`);
+      });
+      this.connection.on('ready', () => {
+        told = false;
+      });
+    }
     return this.connection;
   }
 }
