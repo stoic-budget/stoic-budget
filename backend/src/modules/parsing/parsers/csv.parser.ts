@@ -53,6 +53,7 @@ export class CsvParser extends BaseTabularParser {
           preset?.dateOrder ??
           'dmy');
 
+    const reading = this.amountReading(dataRows, columnMapping, accountCurrency);
     const transactions: ParsedTransaction[] = [];
     for (const row of dataRows) {
       const transaction = this.parseRow(
@@ -62,7 +63,7 @@ export class CsvParser extends BaseTabularParser {
         preset ? `CSV:${preset.name}` : 'CSV',
         preset?.currency ?? detectedCurrency,
         preset?.unsignedAmountDirection ?? 'credit',
-        accountCurrency,
+        reading,
       );
       if (transaction) {
         transactions.push(transaction);

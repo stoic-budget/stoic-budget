@@ -109,6 +109,7 @@ export class ExcelParser extends BaseTabularParser {
         : (detectDateOrder(rows.map(row => String(row?.[dateIndex] ?? ''))) ?? 'dmy');
 
     // Extract transactions
+    const reading = this.amountReading(rows, columnMapping, accountCurrency);
     const transactions: ParsedTransaction[] = [];
 
     for (const row of rows) {
@@ -126,7 +127,7 @@ export class ExcelParser extends BaseTabularParser {
         'Excel',
         detectedCurrency,
         'credit',
-        accountCurrency,
+        reading,
       );
       if (transaction) {
         transactions.push(transaction);

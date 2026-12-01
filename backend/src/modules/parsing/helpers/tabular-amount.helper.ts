@@ -1,6 +1,6 @@
 import { normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import { minorUnitsOf } from '../../../contracts/common/currency-minor-units';
-import { detectDecimalMark } from '../../entity-imports/apps/app-amounts';
+import { type DecimalMark, detectDecimalMark } from '../../entity-imports/apps/app-amounts';
 import { parseStatementAmount } from './statement-amount.helper';
 
 /**
@@ -9,7 +9,11 @@ import { parseStatementAmount } from './statement-amount.helper';
  * that is not printed the statement way still reads as a number. Given the
  * row's currency, a three-decimal one reads "-12.345" as -12.345 (#1139).
  */
-export function tabularAmount(value: unknown, currency?: string): number | null {
+export function tabularAmount(
+  value: unknown,
+  currency?: string,
+  decimalMark: DecimalMark = '.',
+): number | null {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value : null;
   }
@@ -17,9 +21,49 @@ export function tabularAmount(value: unknown, currency?: string): number | null 
     return null;
   }
   const options = { minorUnits: minorUnitsOf(currency) };
-  return (
-    parseStatementAmount(value) ?? sidedFigure(value, options) ?? normalizeNumber(value, options)
-  );
+  // A three-decimal file that writes a decimal comma ("1 234,567" TND): its
+  // marks swap, so the dot rule below reads it (#1139).
+  const text =
+    options.minorUnits > 2 && decimalMark === ','
+      ? value.replace(/\./g, '').replace(/,/g, '.')
+      : value;
+  return parseStatementAmount(text) ?? sidedFigure(text, options) ?? normalizeNumber(text, options);
+}
+
+/**
+ * The decimal mark of a file in a three-decimal currency, where "12,345" or
+ * "1,500" alone say nothing. A figure says it with both marks ("1.234,567":
+ * the last), with spaces grouping before a mark ("1 234,567"), with four or
+ * more digits before a lone mark ("1234,567"), with one or two digits after it
+ * ("12,5"), or by repeating a mark that then
+ * groups ("1,234,567"). The dot otherwise, as Gulf banks write.
+ */
+export function threeDecimalMark(values: unknown[]): DecimalMark {
+  const votes: DecimalMark[] = [];
+  for (const value of values) {
+    const match = /^(.*?)([.,])(\d+)$/.exec(
+      String(value ?? '')
+        .replace(/[^\d.,\s]/g, '')
+        .trim(),
+    );
+    if (!match) {
+      continue;
+    }
+    const [, whole, mark, fraction] = match as unknown as [string, string, DecimalMark, string];
+    const other: DecimalMark = mark === '.' ? ',' : '.';
+    if (whole.includes(mark)) {
+      votes.push(other);
+    } else if (
+      whole.includes(other) ||
+      /\s/.test(whole) ||
+      /^\d{4,}$/.test(whole) ||
+      fraction.length < 3
+    ) {
+      votes.push(mark);
+    }
+  }
+  const commas = votes.filter(mark => mark === ',').length;
+  return commas > votes.length - commas ? ',' : '.';
 }
 
 /** One lone mark before exactly three digits, no other mark: "1.250", "-1,250". */
@@ -62,8 +106,12 @@ function sidedFigure(value: string, options: { minorUnits: number }): number | n
  * sign printed in it ("$-12.00", "-12.00") is dropped, not read as the
  * opposite side (a negative debit would be skipped as no amount at all).
  */
-export function sideFigure(value: unknown, currency?: string): number | undefined {
-  const amount = tabularAmount(value, currency);
+export function sideFigure(
+  value: unknown,
+  currency?: string,
+  decimalMark: DecimalMark = '.',
+): number | undefined {
+  const amount = tabularAmount(value, currency, decimalMark);
   return amount ? Math.abs(amount) : undefined;
 }
 
