@@ -7,7 +7,7 @@ import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
-import { Statement, StatementStatus } from '../../src/entities/statement.entity';
+import { StatementParsingQueue } from '../../src/modules/parsing/queue/statement-parsing.queue';
 import { StatementProcessingService } from '../../src/modules/parsing/services/statement-processing.service';
 import {
   deleteUserByEmail,
@@ -24,7 +24,6 @@ import {
 describe('Three-decimal currencies end to end (e2e)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
-  let processing: StatementProcessingService;
   const email = `three-decimals-${Date.now()}@example.com`;
   let owner: E2eAccount;
   let uploads = 0;
@@ -32,15 +31,6 @@ describe('Three-decimal currencies end to end (e2e)', () => {
   const as = (req: request.Test) =>
     req.set('Authorization', `Bearer ${owner.token}`).set('x-workspace-id', owner.workspaceId);
   const server = () => app.getHttpServer();
-  const statementOf = (id: string) => dataSource.getRepository(Statement).findOneByOrFail({ id });
-  const processed = async (id: string) => {
-    for (let tries = 0; tries < 40; tries++) {
-      const { status } = await statementOf(id);
-      if (status !== StatementStatus.UPLOADED && status !== StatementStatus.PROCESSING) return;
-      await new Promise(resolve => setTimeout(resolve, 250));
-    }
-    await processing.processStatement(id);
-  };
   const walletIn = async (currency: string) =>
     (
       await as(request(server()).post('/wallets'))
@@ -57,9 +47,7 @@ describe('Three-decimal currencies end to end (e2e)', () => {
       })
       .field('walletId', walletId)
       .expect(201);
-    const id: string = body.data[0].id;
-    await processed(id);
-    return id;
+    return body.data[0].id as string;
   };
   /** The rows the API answers for a statement, in file order. */
   const rowsOf = async (statementId: string) => {
@@ -77,7 +65,11 @@ describe('Three-decimal currencies end to end (e2e)', () => {
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
     await app.init();
     dataSource = moduleFixture.get(DataSource);
-    processing = moduleFixture.get(StatementProcessingService);
+    // Parsed inside the upload, not by the queue's worker: no wait, no race.
+    const processing = moduleFixture.get(StatementProcessingService);
+    vi.spyOn(moduleFixture.get(StatementParsingQueue), 'enqueue').mockImplementation(async id => {
+      await processing.processStatement(id);
+    });
     owner = await registerAccount(app, email, 'Member One');
   });
 
@@ -122,5 +114,38 @@ describe('Three-decimal currencies end to end (e2e)', () => {
     const id = await upload(await walletIn('JPY'), ['Date,Payee,Amount', '05.03.2026,ACME Store,-1.500']);
 
     expect(await rowsOf(id)).toEqual([['1500.00', null]]);
+  });
+
+  it('answers payment candidates of a EUR bill as before: "42.50", not "42.5000"', async () => {
+    const day = new Date();
+    const date = [day.getDate(), day.getMonth() + 1].map(n => String(n).padStart(2, '0')).join('.');
+    const id = await upload(await walletIn('EUR'), [
+      'Date,Payee,Amount',
+      `${date}.${day.getFullYear()},ACME Store,-42.50`,
+    ]);
+    await dataSource.query('UPDATE transactions SET is_verified = true WHERE statement_id = $1', [id]);
+    const bill = await as(request(server()).post('/payables'))
+      .send({ vendor: 'ACME Store', amount: 42.5, currency: 'EUR' })
+      .expect(201);
+
+    const { body } = await as(
+      request(server()).get(`/payables/${bill.body.id}/payment-candidates`),
+    ).expect(200);
+    expect(body.map((row: { amount: string }) => row.amount)).toEqual(['42.50']);
+  });
+
+  it('splits a KWD row to the fils and puts it back together', async () => {
+    const id = await upload(await walletIn('KWD'), ['Date,Payee,Amount', '06.03.2026,ACME Store,-12.345']);
+    const [row] = (await as(request(server()).get('/transactions?limit=100')).expect(200)).body.data.filter(
+      (one: { statementId: string }) => one.statementId === id,
+    );
+
+    const split = await as(request(server()).post(`/transactions/${row.id}/split`))
+      .send({ parts: [{ amount: 5 }, { amount: 7.345 }] })
+      .expect(200);
+    expect(split.body.map((part: { amount: string }) => part.amount)).toEqual(['5.00', '7.345']);
+
+    const merged = await as(request(server()).post(`/transactions/${row.id}/unsplit`)).expect(200);
+    expect([merged.body.amount, merged.body.debit]).toEqual(['12.345', '12.345']);
   });
 });
