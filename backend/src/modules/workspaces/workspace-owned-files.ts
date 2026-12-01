@@ -15,54 +15,86 @@ type Reference = {
   key: string;
   /** A text[] column: every element names a file. */
   list?: boolean;
-  file: (value: string) => string | null;
+  /** The file a value names when it is in the shape the server writes; null otherwise. */
+  owns: (value: string) => string | null;
+  /** The file any value reaches, whatever its shape: what keeps a file. */
+  reaches: (value: string) => string | null;
 };
 
-const inUploads = (value: string) => resolveInUploadsDir(value);
+/** A document path the server wrote: anywhere under uploads, never the folder itself. */
+const inUploads = (value: string) => {
+  const file = resolveInUploadsDir(value);
+  return file === path.resolve(resolveUploadsDir()) ? null : file;
+};
 const inFolder = (directory: string) => (value: string) =>
   path.join(resolveUploadsDir(), directory, path.basename(value));
+/** A bare file name, as uploads store it: `x/../name` or `a/name` is someone else's file. */
+const named = (directory: string) => (value: string) =>
+  value && value === path.basename(value) && value !== '..' ? inFolder(directory)(value) : null;
+
+const BACKGROUND = `${BACKGROUND_URL_PREFIX}/`;
 
 /**
  * Every column that names a file a workspace owns (#642). Documents name a
  * full path; the rest a file name in a folder of their own. FILE_COLUMNS is
  * the list backups use, so a picture column added there is removed here too.
+ * A value is owned only in the shape the server writes it (the background
+ * can be set through the API), and every shape that reaches a file keeps it.
  */
-const REFERENCES: Reference[] = [
-  { table: 'statements', column: 'file_path', key: 'workspace_id', file: inUploads },
+export const REFERENCES: Reference[] = [
+  {
+    table: 'statements',
+    column: 'file_path',
+    key: 'workspace_id',
+    owns: inUploads,
+    reaches: inUploads,
+  },
   {
     table: 'receipts',
     column: 'attachment_paths',
     key: 'workspace_id',
     list: true,
-    file: inUploads,
+    owns: inUploads,
+    reaches: inUploads,
   },
-  { table: 'report_history', column: 'file_path', key: 'workspace_id', file: inUploads },
+  {
+    table: 'report_history',
+    column: 'file_path',
+    key: 'workspace_id',
+    owns: inUploads,
+    reaches: inUploads,
+  },
   {
     table: 'transaction_attachments',
     column: 'stored_file_name',
     key: 'workspace_id',
-    file: inFolder(ATTACHMENTS_SUBDIR),
+    owns: named(ATTACHMENTS_SUBDIR),
+    reaches: inFolder(ATTACHMENTS_SUBDIR),
   },
   {
     table: 'workspaces',
     column: 'background_image',
     key: 'id',
     // A built-in background is not a file.
-    file: value =>
-      value.startsWith(`${BACKGROUND_URL_PREFIX}/`) ? inFolder(BACKGROUND_DIRECTORY)(value) : null,
+    owns: value =>
+      value.startsWith(BACKGROUND)
+        ? named(BACKGROUND_DIRECTORY)(value.slice(BACKGROUND.length))
+        : null,
+    reaches: inFolder(BACKGROUND_DIRECTORY),
   },
   ...FILE_COLUMNS.map(spec => ({
     table: spec.table,
     column: snake(spec.column),
     key: 'workspace_id',
-    file: inFolder(spec.directory),
+    owns: named(spec.directory),
+    reaches: inFolder(spec.directory),
   })),
 ];
 
 const SCHEDULED_EXPORTS = 'scheduled-exports';
 
 /** What deleting a workspace may remove, read before the delete. */
-export type OwnedFiles = { values: string[]; files: string[]; exportSchedules: string[] };
+export type OwnedFiles = { files: string[]; exportSchedules: string[] };
 
 /**
  * The files named by the workspace and by the past versions opened from it,
@@ -76,7 +108,6 @@ export async function ownedFiles(query: Query, workspaceId: string): Promise<Own
     [workspaceId],
   );
   const ids = [workspaceId, ...opened.map(row => String(row.id))];
-  const values = new Set<string>();
   const files = new Set<string>();
   for (const ref of REFERENCES) {
     const named = ref.list ? `unnest(${ref.column})` : ref.column;
@@ -85,10 +116,8 @@ export async function ownedFiles(query: Query, workspaceId: string): Promise<Own
       [ids],
     );
     for (const { value } of rows) {
-      const file = typeof value === 'string' ? ref.file(value) : null;
-      if (!file) continue;
-      values.add(value as string);
-      files.add(file);
+      const file = typeof value === 'string' ? ref.owns(value) : null;
+      if (file) files.add(file);
     }
   }
   const schedules = await query(
@@ -96,7 +125,6 @@ export async function ownedFiles(query: Query, workspaceId: string): Promise<Own
     [ids],
   );
   return {
-    values: [...values],
     files: [...files],
     exportSchedules: schedules.map(row => String(row.id)),
   };
@@ -104,18 +132,23 @@ export async function ownedFiles(query: Query, workspaceId: string): Promise<Own
 
 /**
  * The owned files nothing names any more, asked after the cascade has run:
- * whatever still names one belongs to another workspace (a version copy or a
- * demo copy of the same file), soft-deleted rows included, and it stays.
+ * whatever still reaches one belongs to another workspace (a version copy or
+ * a demo copy of the same file), soft-deleted rows included, and it stays.
+ * Rows are matched by the file they reach, not their text: any value with the
+ * same base name is read and resolved, so no other spelling of a path is missed.
  */
 export async function orphanedFiles(query: Query, owned: OwnedFiles): Promise<string[]> {
-  if (!owned.values.length) return [];
+  if (!owned.files.length) return [];
+  const names = [...new Set(owned.files.map(file => path.basename(file)))];
   const kept = new Set<string>();
   for (const ref of REFERENCES) {
     const sql = ref.list
-      ? `SELECT DISTINCT unnest(${ref.column}) AS value FROM ${ref.table} WHERE ${ref.column} && $1::text[]`
-      : `SELECT DISTINCT ${ref.column} AS value FROM ${ref.table} WHERE ${ref.column} = ANY($1::text[])`;
-    for (const { value } of await query(sql, [owned.values])) {
-      const file = typeof value === 'string' ? ref.file(value) : null;
+      ? `SELECT DISTINCT v AS value FROM ${ref.table} t, unnest(t.${ref.column}) v
+          WHERE regexp_replace(v, '^.*/', '') = ANY($1::text[])`
+      : `SELECT DISTINCT ${ref.column} AS value FROM ${ref.table}
+          WHERE regexp_replace(${ref.column}, '^.*/', '') = ANY($1::text[])`;
+    for (const { value } of await query(sql, [names])) {
+      const file = typeof value === 'string' ? ref.reaches(value) : null;
       if (file) kept.add(file);
     }
   }

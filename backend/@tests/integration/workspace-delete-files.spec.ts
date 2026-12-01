@@ -231,4 +231,35 @@ describe('deleting a workspace deletes its files (real Postgres)', () => {
     expect(kept.filter(entry => !fs.existsSync(entry))).toEqual([]);
     expect(await sql('SELECT id FROM workspaces WHERE id = ANY($1)', [[deleted, opened]])).toEqual([]);
   });
+
+  it("never removes another workspace's file named in a twisted shape (A1)", async () => {
+    const victim = await workspace('Member Two');
+    const name = `${randomUUID()}.jpg`;
+    const victimFile = file(`workspace-backgrounds/${name}`, 'Member Two lake');
+    await sql('UPDATE workspaces SET background_image = $1 WHERE id = $2', [
+      `/uploads/workspace-backgrounds/${name}`,
+      victim,
+    ]);
+    // Shapes that reach the victim's file by its base name, set through the API.
+    const repository = dataSource.getRepository(Workspace);
+    for (const twisted of [
+      `/uploads/workspace-backgrounds/x/${name}`,
+      `/uploads/workspace-backgrounds//${name}`,
+    ]) {
+      const attacker = await workspace('ACME Store');
+      await sql('UPDATE workspaces SET background_image = $1 WHERE id = $2', [twisted, attacker]);
+      await repository.remove(await repository.findOneByOrFail({ id: attacker }));
+    }
+    // And one whose own row stands in a name that is not canonical, with the victim's row gone.
+    await sql('UPDATE workspaces SET background_image = NULL WHERE id = $1', [victim]);
+    const attacker = await workspace('ACME Store');
+    await sql('UPDATE workspaces SET background_image = $1 WHERE id = $2', [
+      `/uploads/workspace-backgrounds/x/${name}`,
+      attacker,
+    ]);
+    await repository.remove(await repository.findOneByOrFail({ id: attacker }));
+
+    await new Promise(resolve => setTimeout(resolve, 300));
+    expect(fs.existsSync(victimFile)).toBe(true);
+  });
 });
