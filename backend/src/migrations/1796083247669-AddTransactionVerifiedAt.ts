@@ -8,9 +8,13 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * Rows are confirmed on many paths (Review, bulk update and PATCH, receipt
  * approval, imports and bank sync that book rows confirmed, the trigger that
  * confirms a transfer mirror with its row), so the database keeps the time
- * itself: a row becoming confirmed gets `now()`, a row going back to
+ * itself: a row becoming confirmed gets the time, a row going back to
  * unconfirmed loses it. An insert keeps a time it is given (a restored backup
- * carries its own) and otherwise takes `now()` when it is born confirmed.
+ * carries its own) and otherwise takes the time when it is born confirmed.
+ * Every other update keeps the time the row has: an ORM save of an entity
+ * loaded before the stamp would otherwise write its stale value back. The
+ * time is `clock_timestamp()`, the moment of the confirm: `now()` is when the
+ * transaction began, which may be before a filing the confirm comes after.
  *
  * Rows confirmed before this migration keep NULL: confirmed before any
  * filing, as far as anyone can tell now.
@@ -29,9 +33,11 @@ export class AddTransactionVerifiedAt1796083247669 implements MigrationInterface
         IF NOT NEW."is_verified" THEN
           NEW."verified_at" := NULL;
         ELSIF TG_OP = 'INSERT' THEN
-          NEW."verified_at" := coalesce(NEW."verified_at", now());
+          NEW."verified_at" := coalesce(NEW."verified_at", clock_timestamp());
         ELSIF NOT OLD."is_verified" THEN
-          NEW."verified_at" := now();
+          NEW."verified_at" := clock_timestamp();
+        ELSE
+          NEW."verified_at" := OLD."verified_at";
         END IF;
         RETURN NEW;
       END;
@@ -42,7 +48,7 @@ export class AddTransactionVerifiedAt1796083247669 implements MigrationInterface
     );
     await queryRunner.query(`
       CREATE TRIGGER "transactions_stamp_verified_at"
-        BEFORE INSERT OR UPDATE OF "is_verified" ON "transactions"
+        BEFORE INSERT OR UPDATE ON "transactions"
         FOR EACH ROW EXECUTE FUNCTION "transactions_stamp_verified_at"()
     `);
   }

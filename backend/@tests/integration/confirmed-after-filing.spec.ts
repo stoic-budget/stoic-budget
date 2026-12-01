@@ -151,6 +151,47 @@ describe('rows confirmed after their return was filed (real Postgres)', () => {
     expect((await reload(restored.id)).verifiedAt).toEqual(beforeFiling);
   });
 
+  it('keeps the stamp when an entity loaded before it is saved again', async () => {
+    const row = await sale();
+    row.isVerified = true;
+    await txRepo.save(row);
+    const stamped = (await reload(row.id)).verifiedAt;
+    expect(stamped).toBeInstanceOf(Date);
+
+    // The entity in memory still holds NULL: saving it again must not wipe the time.
+    row.comments = 'checked';
+    await txRepo.save(row);
+    expect((await reload(row.id)).verifiedAt).toEqual(stamped);
+
+    // A stale copy from an earlier confirmation must not back-date it either.
+    const stale = await reload(row.id);
+    await txRepo.update({ id: row.id, workspaceId }, { isVerified: false });
+    await txRepo.update({ id: row.id, workspaceId }, { isVerified: true });
+    const fresh = (await reload(row.id)).verifiedAt;
+    stale.comments = 'stale edit';
+    await txRepo.save(stale);
+    expect((await reload(row.id)).verifiedAt).toEqual(fresh);
+  });
+
+  it('stamps the moment of the confirm, not the start of a long transaction', async () => {
+    const row = await sale();
+    const runner = dataSource.createQueryRunner();
+    await runner.connect();
+    await runner.startTransaction();
+    try {
+      // The transaction has begun (now() is fixed here) before the return is filed.
+      await runner.query('SELECT now()');
+      await new Promise(resolve => setTimeout(resolve, 50));
+      const filing = new Date();
+      await new Promise(resolve => setTimeout(resolve, 50));
+      await runner.query('UPDATE transactions SET is_verified = true WHERE id = $1', [row.id]);
+      await runner.commitTransaction();
+      expect((await reload(row.id)).verifiedAt?.getTime()).toBeGreaterThan(filing.getTime());
+    } finally {
+      await runner.release();
+    }
+  });
+
   it('lists the rows of a filed period confirmed or added after filing, only those', async () => {
     // Two rows approved before filing, in the snapshot (the issue's steps 1-3).
     const filedRows = await Promise.all([
@@ -159,7 +200,11 @@ describe('rows confirmed after their return was filed (real Postgres)', () => {
     ]);
     // Confirmed before #669 existed: no time, so before any filing.
     const legacy = await sale({ isVerified: true });
-    await txRepo.query('UPDATE transactions SET verified_at = NULL WHERE id = $1', [legacy.id]);
+    await txRepo.query(
+      'ALTER TABLE transactions DISABLE TRIGGER transactions_stamp_verified_at;' +
+        `UPDATE transactions SET verified_at = NULL WHERE id = '${legacy.id}';` +
+        'ALTER TABLE transactions ENABLE TRIGGER transactions_stamp_verified_at',
+    );
     const approvedLater = await sale({ counterpartyName: 'ACME Store - Late' });
     const backToReview = await sale();
     const zeroTax = await sale({ taxAmount: 0 });
