@@ -30,7 +30,6 @@ import {
 } from './bitcoin-transfer.mapper';
 import { deriveAddresses, isExtendedKey } from './bitcoin-xpub';
 import {
-  CHAIN_NAMES,
   CHAINS,
   type ChainFamily,
   NATIVE_ASSET_BY_CHAIN,
@@ -39,7 +38,11 @@ import {
   TRON_TOKENS,
 } from './crypto.constants';
 import { CryptoBalanceService } from './crypto-balance.service';
-import { CryptoPriceService } from './crypto-price.service';
+import {
+  CryptoPriceService,
+  freeHistoryFloor,
+  PriceUnavailableError,
+} from './crypto-price.service';
 import {
   type ChainTransfer,
   type EtherscanTokenBalance,
@@ -49,6 +52,7 @@ import {
   mapWalletBalances,
   withInternalTransfers,
 } from './crypto-transfer.mapper';
+import { type PricedFee, type TransferPrice, transferRow } from './crypto-transfer-row';
 import { fetchJsonWithRetry } from './retry.util';
 import { SolanaRpcClient } from './solana-rpc.client';
 import { mapSolanaBalances, mapSolanaTransfers } from './solana-transfer.mapper';
@@ -152,6 +156,13 @@ export class CryptoSyncService {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       await this.walletRepo.update(wallet.id, { lastSyncError: message });
+      // Balances were stored before the prices ran out, so today's value is known.
+      if (error instanceof PriceUnavailableError) {
+        await this.balanceService.writePortfolioSnapshot(
+          wallet.workspaceId,
+          wallet.connectedByUserId,
+        );
+      }
       throw error;
     }
   }
@@ -171,13 +182,25 @@ export class CryptoSyncService {
     await this.walletRepo.update(wallet.id, { balances: chain.balances });
 
     const transfers = finalizeTransfers(chain.transfers);
-    await this.primePrices(transfers);
+    await this.primePrices(wallet, transfers);
 
     const importedIds: string[] = [];
     let skipped = 0;
+    let priceError: PriceUnavailableError | null = null;
 
-    for (const transfer of transfers) {
-      const insertedId = await this.persistTransfer(wallet, transfer, currency);
+    // Newest first (#692): when the price source runs out of budget, what is left
+    // for the next sync is the old history, not the rows of last week.
+    for (const transfer of [...transfers].reverse()) {
+      let insertedId: string | null;
+      try {
+        insertedId = await this.persistTransfer(wallet, transfer, currency);
+      } catch (error) {
+        if (!(error instanceof PriceUnavailableError)) {
+          throw error;
+        }
+        priceError = error;
+        break;
+      }
       if (insertedId) {
         importedIds.push(insertedId);
       } else {
@@ -203,6 +226,9 @@ export class CryptoSyncService {
       await this.transferPairing
         .detectAndApply(wallet.workspaceId)
         .catch(error => this.logger.warn(`Transfer pairing after crypto sync failed: ${error}`));
+    }
+    if (priceError) {
+      throw priceError;
     }
 
     return { imported, skipped };
@@ -359,8 +385,11 @@ export class CryptoSyncService {
    * tier stops answering after five a minute — which used to leave the rest of the
    * transfers unpriced and silently dropped.
    */
-  private async primePrices(transfers: ChainTransfer[]): Promise<void> {
-    const earliest = transfers[0];
+  private async primePrices(wallet: CryptoWallet, transfers: ChainTransfer[]): Promise<void> {
+    // Only days the free tier serves (#692): older ones are not asked at all.
+    const floor = freeHistoryFloor().getTime() / 1000;
+    const served = transfers.filter(transfer => transfer.timestamp >= floor);
+    const earliest = served[0];
     if (!earliest) {
       return;
     }
@@ -368,11 +397,19 @@ export class CryptoSyncService {
     // `mapChainTransfers` returns oldest first; a day of padding makes sure the
     // first transfer's own date falls inside the window.
     const from = new Date((earliest.timestamp - ONE_DAY_SECONDS) * 1000);
-    await this.priceService.primeHistoricalPrices(
-      transfers.map(transfer => transfer.asset),
-      from,
-      new Date(),
-    );
+    // Best effort: a refused window leaves each row to its own lookup.
+    await this.priceService
+      .primeHistoricalPrices(
+        served.map(transfer => transfer.asset),
+        from,
+        new Date(),
+      )
+      .catch(error => {
+        if (!(error instanceof PriceUnavailableError)) {
+          throw error;
+        }
+        this.logger.warn(`Price priming failed for wallet ${wallet.id}: ${error.message}`);
+      });
   }
 
   /** The address's current native-coin balance, in wei. */
@@ -404,14 +441,11 @@ export class CryptoSyncService {
   }
 
   /**
-   * Returns true when a new row was written. A transfer we already hold, or one
-   * whose asset or USD value cannot be priced, is skipped rather than booked at
-   * zero or at a made-up 1:1 rate; the next sync tries it again.
-   *
-   * Synced rows are written confirmed. The chain is the source of truth for them:
-   * unlike a bank import there is nothing to correct — only a category to pick —
-   * and an unconfirmed row counts nowhere, which used to keep every crypto figure
-   * at zero until the user clicked through hundreds of Review cards.
+   * Returns the new row's id, or null when nothing was written. A transfer we
+   * already hold, a token no price source knows (spam), or a day with no rate to
+   * the workspace currency is skipped rather than booked at zero or at a made-up
+   * 1:1 rate; the next sync tries it again. A known coin on a day the price source
+   * does not serve is written without an amount (#692), see `transferRow`.
    */
   private async persistTransfer(
     wallet: CryptoWallet,
@@ -420,56 +454,30 @@ export class CryptoSyncService {
   ): Promise<string | null> {
     const date = new Date(transfer.timestamp * 1000);
     const usdPrice = await this.priceService.getUsdPrice(transfer.asset, date);
-    if (usdPrice === null) {
+    if (usdPrice === null && !this.priceService.hasPriceSource(transfer.asset)) {
       return null;
     }
-
-    const usdRate = await this.exchangeRatesService.getRateOrNull(
-      'USD',
-      currency,
-      date,
-      wallet.workspaceId,
-    );
-    if (usdRate === null) {
-      return null;
+    let price: TransferPrice | null = null;
+    if (usdPrice !== null) {
+      const usdRate = await this.exchangeRatesService.getRateOrNull(
+        'USD',
+        currency,
+        date,
+        wallet.workspaceId,
+      );
+      if (usdRate === null) {
+        return null;
+      }
+      // A fee we cannot price is dropped from the row rather than taking the whole
+      // transfer down with it: the transfer itself is the fact worth keeping.
+      price = { usdPrice, usdRate, fee: await this.priceFee(transfer, date, wallet.workspaceId) };
     }
-
-    // A fee we cannot price is dropped from the row rather than taking the whole
-    // transfer down with it: the transfer itself is the fact worth keeping.
-    const fee = await this.priceFee(transfer, date, wallet.workspaceId);
-    const usdValue = Number(transfer.amount) * usdPrice + (fee?.usdValue ?? 0);
-    const fiatAmount = Math.round(usdValue * usdRate * 100) / 100;
-    const feeFiat = fee ? Math.round(fee.usdValue * usdRate * 100) / 100 : null;
-    const isIncome = transfer.direction === 'in';
-    const leg = transfer.leg ?? 'value';
 
     const result = await this.transactionRepo
       .createQueryBuilder()
       .insert()
       .into(Transaction)
-      .values({
-        workspaceId: wallet.workspaceId,
-        cryptoWalletId: wallet.id,
-        cryptoAsset: transfer.asset,
-        cryptoAmount: transfer.amount,
-        cryptoTxHash: transfer.hash,
-        cryptoLeg: leg,
-        cryptoFeeAmount: fee?.amount ?? null,
-        cryptoFeeAsset: fee?.asset ?? null,
-        cryptoFeeFiat: feeFiat,
-        transactionDate: date,
-        counterpartyName: shortenAddress(transfer.counterparty) || 'Unknown address',
-        counterpartyAccount: transfer.counterparty || null,
-        counterpartyBank: CHAIN_NAMES[wallet.chainId] ?? 'Blockchain',
-        paymentPurpose: describeTransfer(transfer),
-        amount: fiatAmount,
-        debit: isIncome ? null : fiatAmount,
-        credit: isIncome ? fiatAmount : null,
-        currency,
-        transactionType: isIncome ? TransactionType.INCOME : TransactionType.EXPENSE,
-        documentNumber: transfer.hash,
-        isVerified: true,
-      })
+      .values(transferRow(wallet, transfer, currency, price))
       .orIgnore()
       .execute();
 
@@ -485,7 +493,7 @@ export class CryptoSyncService {
     transfer: ChainTransfer,
     date: Date,
     workspaceId: string,
-  ): Promise<{ asset: string; amount: string; usdValue: number } | null> {
+  ): Promise<PricedFee | null> {
     if (!transfer.fee) {
       return null;
     }
@@ -639,31 +647,6 @@ interface ExplorerResponse {
   result: unknown[] | string;
 }
 
-/**
- * What the row says it is. A fee leg is named a fee, a swap leg is named a trade,
- * so the ledger does not read "received 1200 USDC" for money that was never income.
- */
-function describeTransfer(transfer: ChainTransfer): string {
-  if (transfer.leg === 'fee') {
-    return `Network fee ${transfer.amount} ${transfer.asset}`;
-  }
-  if (transfer.isTrade) {
-    return transfer.direction === 'in'
-      ? `Received ${transfer.amount} ${transfer.asset} in a swap`
-      : `Swapped ${transfer.amount} ${transfer.asset}`;
-  }
-  const verb = transfer.direction === 'in' ? 'Received' : 'Sent';
-  const fee = transfer.fee ? ` (fee ${transfer.fee.amount} ${transfer.fee.asset})` : '';
-  return `${verb} ${transfer.amount} ${transfer.asset}${fee}`;
-}
-
 function hasAddress(wallet: CryptoWallet): wallet is AddressedWallet {
   return typeof wallet.address === 'string' && wallet.address.length > 0;
-}
-
-function shortenAddress(address: string): string {
-  if (!address) {
-    return '';
-  }
-  return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }

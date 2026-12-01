@@ -8,6 +8,7 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { closedGains } from './crypto-closed-gains';
+import { holdingGain, roundPrice } from './crypto-holding-gain';
 import {
   type AssetBasis,
   computeBasisWithDisposals,
@@ -62,12 +63,6 @@ export interface CryptoHoldingsResult {
  * number computed one way: balances as the last sync read them off the chain (or
  * as the user entered them for a manual holding), at today's price.
  */
-/**
- * A unit price kept to six decimals: cents hide what matters for a stablecoin
- * ($0.9991, not $1.00) or a coin worth a fraction of a cent.
- */
-const roundPrice = (value: number): number => Math.round(value * 1e6) / 1e6;
-
 @Injectable()
 export class CryptoHoldingsService {
   constructor(
@@ -151,7 +146,7 @@ export class CryptoHoldingsService {
             amount,
             price: roundPrice(usdPrices[asset] * usdToCurrency),
             value,
-            ...this.gain(basis.get(asset), Number(amount), value),
+            ...holdingGain(basis.get(asset), Number(amount), value),
           };
         })
         .sort((a, b) => b.value - a.value),
@@ -160,45 +155,6 @@ export class CryptoHoldingsService {
         .map(([asset, amount]) => ({ asset, amount })),
       ...closedGains(basis, shown),
       ...(usdRate === null && currency.toUpperCase() !== 'USD' ? { missingRates: ['USD'] } : {}),
-    };
-  }
-
-  /**
-   * The cost side of a holding. It is measured against the amount the chain
-   * reports, not the amount the lots add up to: the chain is the truth about how
-   * much is held, the lots are only the truth about what it cost.
-   */
-  private gain(
-    basis: AssetBasis | undefined,
-    amount: number,
-    value: number,
-  ): Pick<
-    CryptoHolding,
-    'avgCost' | 'cost' | 'unrealized' | 'unrealizedPercent' | 'realized' | 'basisIncomplete'
-  > {
-    const avgCost = basis?.avgCost ?? null;
-    if (avgCost === null) {
-      return {
-        avgCost: null,
-        cost: null,
-        unrealized: null,
-        unrealizedPercent: null,
-        realized: basis?.realized ?? 0,
-        basisIncomplete: basis?.incomplete ?? true,
-      };
-    }
-    const exactCost = avgCost * amount;
-    const cost = round2(exactCost);
-    const unrealized = round2(value - cost);
-    return {
-      avgCost: roundPrice(avgCost),
-      cost,
-      unrealized,
-      // From the unrounded figures: on a few dollars, dividing two cent-rounded
-      // numbers moved ETH's +24.0% to +23.6%.
-      unrealizedPercent: exactCost > 0 ? round2(((value - exactCost) / exactCost) * 100) : null,
-      realized: basis?.realized ?? 0,
-      basisIncomplete: basis?.incomplete ?? false,
     };
   }
 
@@ -231,6 +187,9 @@ export class CryptoHoldingsService {
       't',
     )
       .andWhere('t.cryptoAmount IS NOT NULL')
+      // A transfer on a day no price is served for has no cost to give a lot (#692);
+      // its coins show up as a balance the lots do not cover (`holdingGain`).
+      .andWhere('t.amount IS NOT NULL')
       // A move carries coins between places the user already owns. It changes
       // where they are and nothing about what they cost, so it is not a lot event.
       .andWhere("(t.cryptoLeg IS NULL OR t.cryptoLeg != 'move')")
