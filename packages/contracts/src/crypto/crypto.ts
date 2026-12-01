@@ -130,6 +130,8 @@ export const CryptoDisposal = Schema.Struct({
   uncoveredProceeds: Schema.Number,
   /** True when part of the sale has no cost to measure against. */
   costIncomplete: Schema.Boolean,
+  /** The sale has no price for its day: its figures are 0 and count in no total (#692). */
+  proceedsUnknown: Schema.optional(Schema.Boolean),
 });
 export type CryptoDisposal = Wire<typeof CryptoDisposal>;
 

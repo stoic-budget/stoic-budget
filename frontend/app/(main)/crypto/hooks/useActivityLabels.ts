@@ -30,6 +30,7 @@ export function useActivityLabels(): ActivityCardLabels {
       acquired: t.acquiredOn.value,
       amount: t.amount.value,
       proceeds: t.proceeds.value,
+      noPrice: t.noPrice.value,
       cost: t.costBasis.value,
       gain: t.realized.value,
       heldDays: t.heldDays.value,

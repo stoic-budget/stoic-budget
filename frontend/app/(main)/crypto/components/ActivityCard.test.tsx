@@ -28,6 +28,7 @@ const gainLabels = {
   acquired: 'Acquired',
   amount: 'Amount',
   proceeds: 'Proceeds',
+  noPrice: 'No price',
   cost: 'Cost',
   gain: 'Realized',
   heldDays: 'Days held',

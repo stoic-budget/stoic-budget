@@ -80,6 +80,12 @@ export interface Disposal {
    * number: a tax return must not quietly treat the missing cost as zero.
    */
   costIncomplete: boolean;
+  /**
+   * Set when the sale has no price for its day (#692): the coins and the date are
+   * known, what they fetched is not. Proceeds, cost and gain read 0 and count in
+   * no total; the row is there so the sale is not missing from a return.
+   */
+  proceedsUnknown?: true;
 }
 
 export interface AssetBasis {
@@ -169,8 +175,11 @@ export function computeBasisWithDisposals(events: LotEvent[]): BasisResult {
 
       const taken = takeFromLots(lots, event.amount, 'fifo', dust);
       if (event.value === null) {
-        // Proceeds unknown: the coins leave the lots, no gain can be measured.
+        // Proceeds unknown: the coins leave the lots and the sale is listed, but
+        // no figure of it is counted.
         incomplete = true;
+        sequence += 1;
+        disposals.push(unpricedDisposal(`${asset}-${event.date}-${sequence}`, event, taken.oldest));
         continue;
       }
       const proceedsPerUnit = event.value / event.amount;
@@ -227,6 +236,25 @@ export function computeBasisWithDisposals(events: LotEvent[]): BasisResult {
   return {
     byAsset: result,
     disposals: disposals.sort((a, b) => a.date.localeCompare(b.date)),
+  };
+}
+
+/** A sale with no price for its day: listed, flagged, and counted in no total. */
+function unpricedDisposal(id: string, event: LotEvent, oldest: string | null): Disposal {
+  return {
+    id,
+    asset: event.asset,
+    date: event.date,
+    amount: round(event.amount, 18),
+    proceeds: 0,
+    cost: 0,
+    gain: 0,
+    acquiredOn: oldest,
+    heldDays: oldest ? daysBetween(oldest, event.date) : null,
+    uncoveredAmount: 0,
+    uncoveredProceeds: 0,
+    costIncomplete: true,
+    proceedsUnknown: true,
   };
 }
 

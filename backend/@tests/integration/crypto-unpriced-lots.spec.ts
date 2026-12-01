@@ -147,6 +147,26 @@ describe('unpriced rows in the cost basis (real Postgres, #692)', () => {
     expect(eth.basisIncomplete).toBe(true);
   });
 
+  it('lists a sale with no price in the gains report, flagged, and counts no figure of it', async () => {
+    // 2 ETH bought at 1,000, 1 ETH sold 400 days ago with no price for that day.
+    const workspaceId = await workspaceWith('1', [
+      { direction: 'in', eth: '2', value: 2000, date: daysAgo(500) },
+      { direction: 'out', eth: '1', value: null, date: daysAgo(400) },
+    ]);
+
+    const gains = await holdings.realizedGains(workspaceId);
+    const byOwner = await holdings.realizedGainsByOwner(workspaceId);
+
+    // Before: no disposal and incompleteCount 0 - the sale was simply missing.
+    expect(gains.disposals).toEqual([
+      expect.objectContaining({ amount: 1, proceedsUnknown: true, costIncomplete: true }),
+    ]);
+    expect(gains).toMatchObject({ incompleteCount: 1, proceeds: 0, gain: 0 });
+    expect(byOwner.byOwner[0].disposals).toEqual([
+      expect.objectContaining({ amount: 1, proceedsUnknown: true }),
+    ]);
+  });
+
   it('matches a sale against a purchase with no price first, and says its cost is unknown', async () => {
     // 1 ETH received two years ago (no price), 1 ETH bought at 3,000, 1 ETH sold at 3,500.
     const workspaceId = await workspaceWith('1', [

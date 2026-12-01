@@ -230,6 +230,17 @@ describe('rows with no price (#692)', () => {
     ]);
 
     expect(basis.byAsset.get('ETH')).toMatchObject({ quantity: 1, cost: 3000, incomplete: true });
-    expect(basis.disposals).toEqual([]);
+    // Listed all the same: a sale missing from a return is worse than one flagged.
+    expect(basis.disposals).toEqual([
+      expect.objectContaining({
+        date: '2024-06-01',
+        amount: 2,
+        proceeds: 0,
+        gain: 0,
+        acquiredOn: '2024-01-01',
+        costIncomplete: true,
+        proceedsUnknown: true,
+      }),
+    ]);
   });
 });
