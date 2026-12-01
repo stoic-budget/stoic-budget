@@ -24,7 +24,7 @@ import { workspaceCurrencyProvider } from '../../../helpers/workspace-currency-s
 describe('ReceiptsService', () => {
   let service: ReceiptsService;
   const taxAssignment = { reassess: vi.fn(async () => 1), resolve: vi.fn() };
-  const transactionDelete = { remove: vi.fn(async () => 1) };
+  const transactionDelete = { remove: vi.fn(async () => 1), assertRemovable: vi.fn(async () => {}) };
   let receiptRepository: {
     create: Mock;
     save: Mock;

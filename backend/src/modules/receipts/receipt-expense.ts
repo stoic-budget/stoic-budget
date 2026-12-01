@@ -1,8 +1,8 @@
 import { promises as fs } from 'node:fs';
-import { In, type Repository } from 'typeorm';
-import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
+import type { Repository } from 'typeorm';
 import type { Receipt } from '../../entities/receipt.entity';
 import type { Transaction } from '../../entities/transaction.entity';
+import type { TransactionDeleteService } from '../transactions/services/transaction-delete.service';
 
 /**
  * The rows deleting this receipt takes with it: the expense its approval
@@ -10,14 +10,19 @@ import type { Transaction } from '../../entities/transaction.entity';
  * to (a bank or manual row, its scan's own) stays. For a receipt approved
  * before that was kept, `withExpense` is the person's answer; without one the
  * row stays. A row on a statement always stays, whatever the marker says:
- * approval never books one there (a bank row, a scan's own). Refused (409) when a filed
- * return holds one of them, before anything is deleted (#649).
+ * approval never books one there (a bank row, a scan's own). Whatever would
+ * refuse their delete (a filed return: 409, a split loan payment) refuses
+ * here, before the receipt's own steps touch anything (#649).
  */
 export async function expenseRowsOf(
   transactions: Repository<Transaction>,
+  transactionDelete: TransactionDeleteService,
   receipt: Receipt,
-  workspaceId: string,
-  withExpense?: boolean,
+  {
+    workspaceId,
+    userId,
+    withExpense,
+  }: { workspaceId: string; userId: string; withExpense?: boolean },
 ): Promise<string[]> {
   const known = receipt.createdTransaction;
   if (!receipt.transactionId || known === false || (known == null && withExpense !== true)) {
@@ -38,7 +43,7 @@ export async function expenseRowsOf(
         })
       ).map(part => part.id)
     : [row.id];
-  await assertRowsRemovable(transactions, { workspaceId, id: In(ids) });
+  await transactionDelete.assertRemovable(ids, workspaceId, userId);
   return ids;
 }
 

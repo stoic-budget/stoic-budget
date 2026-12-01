@@ -257,6 +257,22 @@ describe('deleting a receipt and the expense it booked (real Postgres)', () => {
     expect(await txRepo.findOneBy({ id: bank })).not.toBeNull();
   });
 
+  it('refuses before it trashes anything when the expense cannot go', async () => {
+    const id = await emailedReceipt();
+    const approved = await receipts.approve(id, workspaceId, userId, { attachTo: null });
+    const expenseId = approved?.transaction.id as string;
+    // A payment split into principal and interest is joined back before a delete.
+    await row({ loanInterestOfId: expenseId, amount: 2, debit: 2 });
+    const scan = await statement();
+    await receiptRepo.update({ id }, { statementId: scan });
+
+    await expect(receipts.delete(id, workspaceId, userId)).rejects.toMatchObject({ status: 400 });
+
+    expect(await receiptRepo.findOneBy({ id })).not.toBeNull();
+    expect(await txRepo.findOneBy({ id: expenseId })).not.toBeNull();
+    expect((await dataSource.getRepository(Statement).findOneByOrFail({ id: scan })).deletedAt).toBeNull();
+  });
+
   it('never deletes a row on a statement, whatever the receipt says', async () => {
     const bank = await row({ statementId: await statement() });
     const id = await emailedReceipt({

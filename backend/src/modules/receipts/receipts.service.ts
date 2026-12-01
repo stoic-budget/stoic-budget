@@ -797,8 +797,10 @@ export class ReceiptsService {
    */
   async delete(id: string, workspaceId: string, userId: string, withExpense?: boolean) {
     const receipt = await this.receiptRepository.findOne({ where: { id, workspaceId } });
+    // Everything that can refuse is asked before the scan's statement is trashed.
+    const scope = { workspaceId, userId, withExpense };
     const expenseIds = receipt
-      ? await expenseRowsOf(this.transactionRepository, receipt, workspaceId, withExpense)
+      ? await expenseRowsOf(this.transactionRepository, this.transactionDelete, receipt, scope)
       : [];
     const statementDeleted = receipt?.statementId
       ? await trashScanStatement(
@@ -808,9 +810,7 @@ export class ReceiptsService {
           workspaceId,
         )
       : false;
-    if (expenseIds.length > 0) {
-      await this.transactionDelete.remove(expenseIds, workspaceId, userId);
-    }
+    if (expenseIds.length > 0) await this.transactionDelete.remove(expenseIds, workspaceId, userId);
     await unlinkReceiptFiles(receipt?.attachmentPaths);
     await this.receiptRepository.delete({ id, workspaceId });
 
