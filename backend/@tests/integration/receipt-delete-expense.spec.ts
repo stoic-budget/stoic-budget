@@ -221,7 +221,7 @@ describe('deleting a receipt and the expense it booked (real Postgres)', () => {
     await receipts.approve(id, workspaceId, userId, { attachTo: manual });
     expect((await receiptRepo.findOneByOrFail({ id })).createdTransaction).toBe(false);
 
-    await receipts.delete(id, workspaceId, userId, true);
+    await receipts.delete(id, workspaceId, userId, { withExpense: true });
 
     expect(await receiptRepo.findOneBy({ id })).toBeNull();
     expect(await txRepo.findOneBy({ id: manual })).not.toBeNull();
@@ -247,13 +247,13 @@ describe('deleting a receipt and the expense it booked (real Postgres)', () => {
 
     const gone = await row();
     const goneReceipt = await emailedReceipt({ status: ReceiptStatus.APPROVED, transactionId: gone });
-    await receipts.delete(goneReceipt, workspaceId, userId, true);
+    await receipts.delete(goneReceipt, workspaceId, userId, { withExpense: true });
     expect(await txRepo.findOneBy({ id: gone })).toBeNull();
 
     // A statement's row is a bank row: never the expense approval booked.
     const bank = await row({ statementId: await statement() });
     const bankReceipt = await emailedReceipt({ status: ReceiptStatus.APPROVED, transactionId: bank });
-    await receipts.delete(bankReceipt, workspaceId, userId, true);
+    await receipts.delete(bankReceipt, workspaceId, userId, { withExpense: true });
     expect(await txRepo.findOneBy({ id: bank })).not.toBeNull();
   });
 
@@ -271,6 +271,31 @@ describe('deleting a receipt and the expense it booked (real Postgres)', () => {
     expect(await receiptRepo.findOneBy({ id })).not.toBeNull();
     expect(await txRepo.findOneBy({ id: expenseId })).not.toBeNull();
     expect((await dataSource.getRepository(Statement).findOneByOrFail({ id: scan })).deletedAt).toBeNull();
+  });
+
+  it('needs transaction.delete on a scoped API key to take the expense', async () => {
+    const statementsOnly = { scopes: ['statement.edit'] };
+    const booked = await emailedReceipt();
+    const approved = await receipts.approve(booked, workspaceId, userId, { attachTo: null });
+    const expenseId = approved?.transaction.id as string;
+
+    await expect(
+      receipts.delete(booked, workspaceId, userId, { apiKey: statementsOnly }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(await receiptRepo.findOneBy({ id: booked })).not.toBeNull();
+    expect(await txRepo.findOneBy({ id: expenseId })).not.toBeNull();
+
+    // A receipt that takes no expense needs only what deleting a receipt needs.
+    const manual = await row();
+    const attached = await emailedReceipt();
+    await receipts.approve(attached, workspaceId, userId, { attachTo: manual });
+    await receipts.delete(attached, workspaceId, userId, { apiKey: statementsOnly });
+    expect(await receiptRepo.findOneBy({ id: attached })).toBeNull();
+
+    await receipts.delete(booked, workspaceId, userId, {
+      apiKey: { scopes: ['statement.edit', 'transaction.delete'] },
+    });
+    expect(await txRepo.findOneBy({ id: expenseId })).toBeNull();
   });
 
   it('never deletes a row on a statement, whatever the receipt says', async () => {

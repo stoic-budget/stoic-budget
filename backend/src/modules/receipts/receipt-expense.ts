@@ -1,8 +1,18 @@
 import { promises as fs } from 'node:fs';
 import type { Repository } from 'typeorm';
+import { assertApiKeyScopes, type PermissionSubject } from '../../common/authz/request-permissions';
+import { Permission } from '../../common/enums/permissions.enum';
 import type { Receipt } from '../../entities/receipt.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import type { TransactionDeleteService } from '../transactions/services/transaction-delete.service';
+
+/** How a receipt delete treats its expense (see `expenseRowsOf`). */
+export interface ExpenseDeleteOptions {
+  /** The person's answer for a receipt approved before approval's choice was kept. */
+  withExpense?: boolean;
+  /** The API key the request came with: a scoped one needs `transaction.delete`. */
+  apiKey?: PermissionSubject['apiKey'];
+}
 
 /**
  * The rows deleting this receipt takes with it: the expense its approval
@@ -14,15 +24,13 @@ import type { TransactionDeleteService } from '../transactions/services/transact
  * refuse their delete (a filed return: 409, a split loan payment) refuses
  * here, before the receipt's own steps touch anything (#649).
  */
+type ExpenseScope = { workspaceId: string; userId: string };
+
 export async function expenseRowsOf(
   transactions: Repository<Transaction>,
   transactionDelete: TransactionDeleteService,
   receipt: Receipt,
-  {
-    workspaceId,
-    userId,
-    withExpense,
-  }: { workspaceId: string; userId: string; withExpense?: boolean },
+  { workspaceId, userId, withExpense, apiKey }: ExpenseDeleteOptions & ExpenseScope,
 ): Promise<string[]> {
   const known = receipt.createdTransaction;
   if (!receipt.transactionId || known === false || (known == null && withExpense !== true)) {
@@ -43,6 +51,8 @@ export async function expenseRowsOf(
         })
       ).map(part => part.id)
     : [row.id];
+  // For a person both rights are one switch; a scoped key may carry only one.
+  assertApiKeyScopes([Permission.TRANSACTION_DELETE], apiKey);
   await transactionDelete.assertRemovable(ids, workspaceId, userId);
   return ids;
 }

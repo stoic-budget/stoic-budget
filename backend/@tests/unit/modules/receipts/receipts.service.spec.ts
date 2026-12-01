@@ -669,7 +669,7 @@ describe('ReceiptsService', () => {
       createdTransaction: false,
     } as unknown as Receipt);
 
-    await service.delete('receipt-mail-2', 'workspace-1', 'user-1', true);
+    await service.delete('receipt-mail-2', 'workspace-1', 'user-1', { withExpense: true });
 
     expect(transactionDelete.remove).not.toHaveBeenCalled();
     expect(receiptRepository.delete).toHaveBeenCalledWith({

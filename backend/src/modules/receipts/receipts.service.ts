@@ -58,7 +58,7 @@ import {
   categoryIfEdited,
   syncStatementCategory,
 } from './receipt-category-sync';
-import { expenseRowsOf, unlinkReceiptFiles } from './receipt-expense';
+import { type ExpenseDeleteOptions, expenseRowsOf, unlinkReceiptFiles } from './receipt-expense';
 import { copyFileToTransaction } from './receipt-file-copy';
 import { ReceiptProcessorService } from './services/receipt-processor.service';
 import { trashScanStatement } from './trash-scan-statement';
@@ -793,12 +793,12 @@ export class ReceiptsService {
    * Deletes the receipt, and the expense its approval booked (see
    * `expenseRowsOf`) through the transactions' own delete, which an undo in
    * the activity log puts back. `withExpense` answers for a receipt approved
-   * before that was recorded.
+   * before that was recorded; a scoped `apiKey` needs `transaction.delete` too.
    */
-  async delete(id: string, workspaceId: string, userId: string, withExpense?: boolean) {
+  async delete(id: string, workspaceId: string, userId: string, opts: ExpenseDeleteOptions = {}) {
     const receipt = await this.receiptRepository.findOne({ where: { id, workspaceId } });
     // Everything that can refuse is asked before the scan's statement is trashed.
-    const scope = { workspaceId, userId, withExpense };
+    const scope = { workspaceId, userId, ...opts };
     const expenseIds = receipt
       ? await expenseRowsOf(this.transactionRepository, this.transactionDelete, receipt, scope)
       : [];
