@@ -14,7 +14,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
-import { DataSource, type Repository } from 'typeorm';
+import { DataSource, In, type Repository } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
 import {
@@ -32,6 +32,8 @@ import { generateTransactionFingerprint } from '../../src/common/utils/fingerpri
 import { splitDuplicates } from '../../src/modules/entity-imports/helpers/import-duplicates';
 import { flagFingerprintDuplicates } from '../../src/modules/parsing/helpers/fingerprint-duplicates.helper';
 import { StatementTrashService } from '../../src/modules/statements/statement-trash.service';
+import { takeBackStatementRows } from '../../src/modules/transactions/helpers/take-back-rows';
+import { unmarkDuplicate } from '../../src/modules/transactions/helpers/unmark-duplicate';
 
 const BASE_URL =
   process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
@@ -225,8 +227,10 @@ describe('a statement whose rows are copied elsewhere, in the trash (real Postgr
   it('tells how many rows elsewhere would count in place of its rows', async () => {
     const { a, b } = await overlapping();
 
-    expect(await trash.copiesElsewhere(a.id, workspaceId)).toEqual({ copies: 2 });
-    expect(await trash.copiesElsewhere(b.id, workspaceId)).toEqual({ copies: 0 });
+    expect(await trash.copiesElsewhere(a.id, [], workspaceId)).toEqual({ copies: 2 });
+    expect(await trash.copiesElsewhere(b.id, [], workspaceId)).toEqual({ copies: 0 });
+    // Trashed together, B's copies count nowhere either.
+    expect(await trash.copiesElsewhere(a.id, [b.id], workspaceId)).toEqual({ copies: 0 });
   });
 
   it("counts the copies while the original's statement is in the trash", async () => {
@@ -267,6 +271,128 @@ describe('a statement whose rows are copied elsewhere, in the trash (real Postgr
     expect(await spent()).toBe(100);
     expect(await reload(b1.id)).toMatchObject({ isDuplicate: false });
     expect(await reload(b2.id)).toMatchObject({ isDuplicate: false });
+  });
+
+  /** The statement as stored now, to hand to `trash` again. */
+  const fresh = (of: Statement) => statements.findOneByOrFail({ id: of.id });
+
+  describe('both overlapping statements through the trash and back', () => {
+    for (const order of ['abab', 'abba', 'baab', 'baba']) {
+      it(`trash ${order.slice(0, 2)}, restore ${order.slice(2)}: each payment counts once`, async () => {
+        const rows = await overlapping();
+        const of = { a: rows.a, b: rows.b } as Record<string, Statement>;
+        for (const key of order.slice(0, 2)) await trash.trash(await fresh(of[key]), userId, workspaceId);
+        expect(await spent()).toBe(0);
+        for (const key of order.slice(2)) await trash.restore(of[key].id, userId, workspaceId);
+
+        expect(await spent()).toBe(100);
+        // A, the original, holds its place; B's rows are its copies again.
+        expect(await reload(rows.a2.id)).toMatchObject({ isDuplicate: false });
+        expect(await reload(rows.b2.id)).toMatchObject({
+          isDuplicate: true,
+          duplicateOfId: rows.a2.id,
+          duplicateMatchType: 'fuzzy',
+        });
+      });
+    }
+
+    it('restored in one go (bulk restore): each payment counts once', async () => {
+      const { a, b } = await overlapping();
+      await trash.trash(a, userId, workspaceId);
+      await trash.trash(await fresh(b), userId, workspaceId);
+
+      await dataSource.transaction(async manager => {
+        await manager.getRepository(Statement).update({ id: In([a.id, b.id]) }, { deletedAt: null });
+        await takeBackStatementRows(manager, workspaceId, [b.id, a.id]);
+      });
+
+      expect(await spent()).toBe(100);
+    });
+  });
+
+  it('counts the copies of a statement restored while their original is still in the trash', async () => {
+    const { a, b, a1, b1 } = await overlapping();
+    await trash.trash(b, userId, workspaceId);
+    await trash.trash(a, userId, workspaceId);
+
+    await trash.restore(b.id, userId, workspaceId);
+    expect(await spent()).toBe(100);
+
+    await trash.restore(a.id, userId, workspaceId);
+    expect(await spent()).toBe(100);
+    expect(await reload(b1.id)).toMatchObject({ isDuplicate: true, duplicateOfId: a1.id });
+  });
+
+  it('counts a copy whose original went to the trash after it (a chain)', async () => {
+    const a = await statement('a.csv');
+    const b = await statement('b.csv');
+    const o = await txRepo.save(row(b.id, dinner));
+    const x = await txRepo.save(row(a.id, dinner, { isDuplicate: true, duplicateOfId: o.id }));
+    await trash.trash(a, userId, workspaceId);
+    await trash.trash(b, userId, workspaceId);
+
+    await trash.restore(a.id, userId, workspaceId);
+    expect(await spent()).toBe(40);
+
+    await trash.restore(b.id, userId, workspaceId);
+    expect(await spent()).toBe(40);
+    expect(await reload(x.id)).toMatchObject({ isDuplicate: true, duplicateOfId: o.id });
+  });
+
+  it('never makes a copy in a trashed statement count', async () => {
+    const { a, b, a1, b1 } = await overlapping();
+    await trash.trash(b, userId, workspaceId);
+
+    await trash.trash(a, userId, workspaceId);
+
+    expect(await spent()).toBe(0);
+    expect(await reload(b1.id)).toMatchObject({ isDuplicate: true, duplicateOfId: a1.id });
+  });
+
+  it('puts things back as they were when a live row already held the copy', async () => {
+    const a = await statement('a.csv');
+    const b = await statement('b.csv');
+    const d = await statement('d.csv');
+    const a1 = await txRepo.save(row(a.id, dinner, { fingerprint: 'a-wording' }));
+    await txRepo.save(
+      row(b.id, dinner, { isDuplicate: true, duplicateOfId: a1.id, duplicateMatchType: 'fuzzy' }),
+    );
+    const d1 = await txRepo.save(row(d.id, dinner));
+    expect(await spent()).toBe(80);
+
+    await trash.trash(a, userId, workspaceId);
+    expect(await spent()).toBe(40);
+    await trash.restore(a.id, userId, workspaceId);
+
+    expect(await spent()).toBe(80);
+    expect(await reload(d1.id)).toMatchObject({ isDuplicate: false });
+  });
+
+  it('does not hide a copy behind a row trashed before this change', async () => {
+    const z = await statement('z.csv');
+    const a = await statement('a.csv');
+    const b = await statement('b.csv');
+    await txRepo.save(row(z.id, dinner));
+    await statements.update({ id: z.id }, { deletedAt: new Date() });
+    const a1 = await txRepo.save(row(a.id, dinner, { fingerprint: 'a-wording' }));
+    const b1 = await txRepo.save(
+      row(b.id, dinner, { isDuplicate: true, duplicateOfId: a1.id, duplicateMatchType: 'fuzzy' }),
+    );
+
+    await trash.trash(a, userId, workspaceId);
+
+    expect(await spent()).toBe(40);
+    expect(await reload(b1.id)).toMatchObject({ isDuplicate: false });
+  });
+
+  it('refuses "not a duplicate" on a row of a statement in the trash', async () => {
+    const { a, a1 } = await overlapping();
+    await trash.trash(a, userId, workspaceId);
+
+    await expect(unmarkDuplicate(txRepo, a1.id, workspaceId)).rejects.toMatchObject({ status: 409 });
+
+    await trash.restore(a.id, userId, workspaceId);
+    expect(await spent()).toBe(100);
   });
 
   it('does not flag a new upload as a copy of a row in the trash', async () => {

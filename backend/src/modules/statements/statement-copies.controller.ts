@@ -2,10 +2,10 @@ import { Controller, Get } from '@nestjs/common';
 import { ApiOperation } from '@nestjs/swagger';
 import { WorkspaceId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
-import { SchemaParams } from '../../common/effect/schema-query';
+import { SchemaParams, SchemaQuery } from '../../common/effect/schema-query';
 import { SchemaResponse } from '../../common/effect/schema-response';
 import { Permission } from '../../common/enums/permissions.enum';
-import { StatementParams } from '../../contracts';
+import { StatementCopiesQuery, StatementParams } from '../../contracts';
 import { StatementCopies } from '../../contracts/statements/statement-writes';
 import { StatementTrashService } from './statement-trash.service';
 
@@ -20,8 +20,9 @@ export class StatementCopiesController {
   @SchemaResponse(StatementCopies)
   copies(
     @SchemaParams(StatementParams) { id }: StatementParams,
+    @SchemaQuery(StatementCopiesQuery) query: StatementCopiesQuery,
     @WorkspaceId() workspaceId: string,
   ) {
-    return this.trash.copiesElsewhere(id, workspaceId);
+    return this.trash.copiesElsewhere(id, query.with ?? [], workspaceId);
   }
 }

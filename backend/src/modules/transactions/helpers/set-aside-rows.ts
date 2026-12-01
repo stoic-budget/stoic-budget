@@ -3,13 +3,29 @@ import type { EntityManager } from 'typeorm';
 /**
  * `duplicate_match_type` of a row set aside because its statement is in the
  * trash: flagged a duplicate meanwhile, so it holds no fingerprint and no
- * lookup takes it for an original. `trashed:<type>` keeps the match type its
- * copy had, which counts in its place (`duplicate_of_id`) until the statement
- * is restored (see `takeBackRows`).
+ * lookup takes it for an original. Two kinds, each `<kind>:<match type>` when
+ * a match type is kept:
+ * - `trashed`: the row counted. `duplicate_of_id` is the copy counting in its
+ *   place (its stand-in), and the match type and confidence are what that copy
+ *   was before; restoring gives the row its place back (see `takeBackRows`).
+ * - `trashed-copy`: the row counted as a stand-in for the original it points
+ *   to; the match type and confidence are its own as that original's copy.
  */
 export const SET_ASIDE = 'trashed';
+export const SET_ASIDE_COPY = 'trashed-copy';
 
-type Copy = {
+/** SQL true when the row's match type (`column`) marks it set aside as `kind`. */
+export const setAsideAs = (column: string, kind: string) =>
+  `(COALESCE(${column}, '') = '${kind}' OR COALESCE(${column}, '') LIKE '${kind}:%')`;
+
+export const setAsideType = (kind: string, matchType: string | null) =>
+  matchType ? `${kind}:${matchType}`.slice(0, 50) : kind;
+
+/** The match type a set-aside row keeps after its kind, if any. */
+export const keptMatchType = (marker: string | null): string | null =>
+  marker?.includes(':') ? marker.slice(marker.indexOf(':') + 1) : null;
+
+export type Copy = {
   id: string;
   duplicateOfId: string;
   fingerprint: string | null;
@@ -17,16 +33,45 @@ type Copy = {
   duplicateMatchType: string | null;
 };
 
-const lockCopies = (manager: Pick<EntityManager, 'query'>, workspaceId: string) =>
+type Standing = {
+  id: string;
+  standInId: string;
+  duplicateConfidence: string | null;
+  duplicateMatchType: string;
+};
+
+export const lockCopies = (manager: Pick<EntityManager, 'query'>, workspaceId: string) =>
   manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`copies:${workspaceId}`]);
+
+/** The copies of `originalIds` in statements not in the trash (or in none), earliest first. */
+export const liveCopiesOf = (
+  tx: Pick<EntityManager, 'query'>,
+  workspaceId: string,
+  originalIds: readonly string[],
+  except: readonly string[],
+): Promise<Copy[]> =>
+  tx.query(
+    `SELECT t.id, t.duplicate_of_id AS "duplicateOfId", t.fingerprint,
+            t.duplicate_confidence AS "duplicateConfidence",
+            t.duplicate_match_type AS "duplicateMatchType"
+       FROM transactions t LEFT JOIN statements s ON s.id = t.statement_id
+      WHERE t.workspace_id = $1 AND t.is_duplicate = true
+        AND t.duplicate_of_id = ANY($2::uuid[]) AND NOT (t.id = ANY($3::uuid[]))
+        AND s.deleted_at IS NULL
+        AND NOT ${setAsideAs('t.duplicate_match_type', SET_ASIDE)}
+        AND NOT ${setAsideAs('t.duplicate_match_type', SET_ASIDE_COPY)}
+      ORDER BY t.tax_locked, t.transaction_date, t.id
+      FOR UPDATE OF t`,
+    [workspaceId, originalIds, except],
+  );
 
 /**
  * Sets aside the counted rows among `rowIds` (a statement going to the trash),
  * and gives each one's copies an original again: hidden behind a row that
- * counts nowhere, the payment would drop out of every total. In each set of
- * copies the earliest one in a statement not in the trash (unlocked first)
- * counts instead and the rest point to it, or all point to a live row that
- * already holds its fingerprint. Copies among `rowIds` go with their original.
+ * counts nowhere, the payment would drop out of every total. A row that was
+ * itself standing in for an original in the trash is set aside as that
+ * original's copy, and its copies stand in for the original next. Copies among
+ * `rowIds` go with their original.
  *
  * Takes the lock `deletePromotingCopies` takes. Answers how many copies count now.
  */
@@ -38,63 +83,61 @@ export async function setAsideRows(
   if (rowIds.length === 0) return 0;
   return manager.transaction(async tx => {
     await lockCopies(tx, workspaceId);
-    const [setAside] = (await tx.query(
-      `UPDATE transactions SET is_duplicate = true, duplicate_of_id = NULL,
-              duplicate_confidence = NULL, duplicate_match_type = $3
+    const counted = (await tx.query(
+      `SELECT id FROM transactions
         WHERE workspace_id = $1 AND id = ANY($2::uuid[]) AND is_duplicate = false
-        RETURNING id`,
-      [workspaceId, rowIds, SET_ASIDE],
-    )) as [Array<{ id: string }>, number];
-    if (setAside.length === 0) return 0;
-    const copies = (await tx.query(
-      `SELECT t.id, t.duplicate_of_id AS "duplicateOfId", t.fingerprint,
-              t.duplicate_confidence AS "duplicateConfidence",
-              t.duplicate_match_type AS "duplicateMatchType"
-         FROM transactions t LEFT JOIN statements s ON s.id = t.statement_id
-        WHERE t.workspace_id = $1 AND t.is_duplicate = true
-          AND t.duplicate_of_id = ANY($2::uuid[]) AND NOT (t.id = ANY($3::uuid[]))
-          AND s.deleted_at IS NULL
-        ORDER BY t.tax_locked, t.transaction_date, t.id
-        FOR UPDATE OF t`,
-      [workspaceId, setAside.map(row => row.id), rowIds],
-    )) as Copy[];
+        ORDER BY id FOR UPDATE`,
+      [workspaceId, rowIds],
+    )) as Array<{ id: string }>;
+    if (counted.length === 0) return 0;
+    const ids = counted.map(row => row.id);
+    const standing = (await tx.query(
+      `SELECT id, duplicate_of_id AS "standInId", duplicate_confidence AS "duplicateConfidence",
+              duplicate_match_type AS "duplicateMatchType"
+         FROM transactions
+        WHERE workspace_id = $1 AND duplicate_of_id = ANY($2::uuid[])
+          AND ${setAsideAs('duplicate_match_type', SET_ASIDE)}
+        FOR UPDATE`,
+      [workspaceId, ids],
+    )) as Standing[];
+    const originalOf = new Map(standing.map(row => [row.standInId, row]));
+    for (const id of ids) {
+      const original = originalOf.get(id);
+      await tx.query(
+        `UPDATE transactions SET is_duplicate = true, duplicate_of_id = $3,
+                duplicate_confidence = $4, duplicate_match_type = $5
+          WHERE workspace_id = $1 AND id = $2`,
+        original
+          ? [
+              workspaceId,
+              id,
+              original.id,
+              original.duplicateConfidence,
+              setAsideType(SET_ASIDE_COPY, keptMatchType(original.duplicateMatchType)),
+            ]
+          : [workspaceId, id, null, null, SET_ASIDE],
+      );
+      if (original) await recordStandIn(tx, workspaceId, original.id, null);
+    }
     const byOriginal = new Map<string, Copy[]>();
-    for (const copy of copies) {
+    for (const copy of await liveCopiesOf(tx, workspaceId, ids, rowIds)) {
       byOriginal.set(copy.duplicateOfId, [...(byOriginal.get(copy.duplicateOfId) ?? []), copy]);
     }
     let promoted = 0;
-    for (const [originalId, group] of byOriginal) {
-      promoted += await countInstead(tx, workspaceId, originalId, group);
+    for (const [id, group] of byOriginal) {
+      promoted += await standInFor(tx, workspaceId, originalOf.get(id)?.id ?? id, group);
     }
     return promoted;
   });
 }
 
-/** One set of copies: the first counts in the original's place, or all follow a live holder. */
-async function countInstead(
-  tx: EntityManager,
+/** Writes on a set-aside original which copy stands in for it (`null`: none) and what it was. */
+async function recordStandIn(
+  tx: Pick<EntityManager, 'query'>,
   workspaceId: string,
   originalId: string,
-  group: Copy[],
-): Promise<number> {
-  const [first, ...rest] = group;
-  const [live] = first.fingerprint
-    ? ((await tx.query(
-        `SELECT id FROM transactions
-          WHERE workspace_id = $1 AND fingerprint = $2 AND is_duplicate = false LIMIT 1`,
-        [workspaceId, first.fingerprint],
-      )) as Array<{ id: string }>)
-    : [];
-  const holder = live?.id ?? first.id;
-  if (!live) {
-    await tx.query(
-      `UPDATE transactions SET is_duplicate = false, duplicate_of_id = NULL,
-              duplicate_confidence = NULL, duplicate_match_type = NULL
-        WHERE workspace_id = $1 AND id = $2`,
-      [workspaceId, first.id],
-    );
-  }
-  // The original remembers the row in its place and what that copy was.
+  copy: Copy | null,
+): Promise<void> {
   await tx.query(
     `UPDATE transactions SET duplicate_of_id = $3, duplicate_confidence = $4,
             duplicate_match_type = $5
@@ -102,22 +145,53 @@ async function countInstead(
     [
       workspaceId,
       originalId,
-      holder,
-      live ? null : first.duplicateConfidence,
-      !live && first.duplicateMatchType
-        ? `${SET_ASIDE}:${first.duplicateMatchType}`.slice(0, 50)
-        : SET_ASIDE,
+      copy?.id ?? null,
+      copy?.duplicateConfidence ?? null,
+      setAsideType(SET_ASIDE, copy?.duplicateMatchType ?? null),
     ],
   );
-  const relinked = (live ? group : rest).map(copy => copy.id);
-  if (relinked.length > 0) {
+}
+
+/**
+ * One set of copies of an original that counts nowhere (`recordOn`, set aside
+ * as `trashed`): the first counts in its place and the rest point to it. When a
+ * live row already holds the first one's fingerprint the payment counts there
+ * and nothing changes, so a restore undoes the trash exactly. Answers 1 when a
+ * copy now counts.
+ */
+export async function standInFor(
+  tx: EntityManager,
+  workspaceId: string,
+  recordOn: string | null,
+  group: Copy[],
+): Promise<number> {
+  const [first, ...rest] = group;
+  if (first.fingerprint) {
+    // A row of a statement trashed before rows were set aside gives it up first.
+    await setAsideTrashedHolders(tx, workspaceId, [first.fingerprint]);
+    const [live] = (await tx.query(
+      `SELECT t.id FROM transactions t LEFT JOIN statements s ON s.id = t.statement_id
+        WHERE t.workspace_id = $1 AND t.fingerprint = $2 AND t.is_duplicate = false
+          AND s.deleted_at IS NULL LIMIT 1`,
+      [workspaceId, first.fingerprint],
+    )) as Array<{ id: string }>;
+    if (live) return 0;
+  }
+  await tx.query(
+    `UPDATE transactions SET is_duplicate = false, duplicate_of_id = NULL,
+            duplicate_confidence = NULL, duplicate_match_type = NULL
+      WHERE workspace_id = $1 AND id = $2`,
+    [workspaceId, first.id],
+  );
+  if (recordOn) await recordStandIn(tx, workspaceId, recordOn, first);
+  if (rest.length > 0) {
     await tx.query(
       `UPDATE transactions SET duplicate_of_id = $3
         WHERE workspace_id = $1 AND id = ANY($2::uuid[])`,
-      [workspaceId, relinked, holder],
+      [workspaceId, rest.map(copy => copy.id), first.id],
     );
   }
-  return live ? 0 : 1;
+  return 1;
 }
 
 /**

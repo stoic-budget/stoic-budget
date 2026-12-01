@@ -177,8 +177,15 @@ export class StatementTrashService {
     await this.cacheManager.del(`statements:thumbnail:${id}`);
   }
 
-  /** How many rows elsewhere would count in place of its rows were it trashed. */
-  async copiesElsewhere(id: string, workspaceId: string): Promise<{ copies: number }> {
+  /**
+   * How many rows elsewhere would count in place of its rows were it trashed,
+   * with the statements `others` (rows in those count nowhere either).
+   */
+  async copiesElsewhere(
+    id: string,
+    others: readonly string[],
+    workspaceId: string,
+  ): Promise<{ copies: number }> {
     const statement = await this.statementRepository.findOne({
       where: { id, workspaceId },
       select: { id: true },
@@ -186,7 +193,8 @@ export class StatementTrashService {
     if (!statement) {
       throw new NotFoundException(appError('STATEMENT_NOT_FOUND'));
     }
-    return { copies: await copiesElsewhere(this.statementRepository.manager, workspaceId, id) };
+    const ids = [id, ...others];
+    return { copies: await copiesElsewhere(this.statementRepository.manager, workspaceId, ids) };
   }
 
   async restore(id: string, userId: string, workspaceId: string) {
