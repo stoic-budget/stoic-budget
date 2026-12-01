@@ -902,6 +902,7 @@ describe('ReceiptsService', () => {
       });
       await expect(service.delete('receipt-1', 'workspace-1', 'user-1')).resolves.toEqual({
         success: true,
+        expenseDeleted: false,
       });
     });
   });

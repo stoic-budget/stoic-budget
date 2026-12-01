@@ -826,7 +826,7 @@ export class ReceiptsService {
         meta: { statementId: receipt.statementId ?? null, statementDeleted, expenseIds },
       });
     }
-    return { success: true };
+    return { success: true, expenseDeleted: expenseIds.length > 0 };
   }
 
   private async recordCreate(receipt: Receipt, userId: string, workspaceId: string) {

@@ -23,6 +23,7 @@ export type TelegramMessageKey =
   | 'expense_text_failed'
   | 'delete_button'
   | 'deleted'
+  | 'deleted_with_expense'
   | 'delete_failed'
   | 'inbound_help'
   | 'connected'
@@ -81,6 +82,7 @@ const ru: TranslationMap = {
   expense_text_failed: 'Не удалось записать расход. Попробуйте ещё раз.',
   delete_button: '🗑 Удалить',
   deleted: 'Удалено.',
+  deleted_with_expense: 'Удалено вместе с расходом, который создал чек.',
   delete_failed: 'Не удалось удалить.',
   inbound_help:
     'Также можно:\n• прислать фото или картинку чека — я распознаю сумму и положу чек в разбор\n• написать расход текстом: «кофе 4.50», «такси 1500 тг»\n• прислать PDF выписки — она уйдёт на импорт',
@@ -143,6 +145,7 @@ const en: TranslationMap = {
   expense_text_failed: 'Could not record the expense. Please try again.',
   delete_button: '🗑 Delete',
   deleted: 'Deleted.',
+  deleted_with_expense: 'Deleted, with the expense it created.',
   delete_failed: 'Could not delete.',
   inbound_help:
     'You can also:\n• send a photo or image of a receipt — I read the amount and put it in the review inbox\n• type an expense: “coffee 4.50”, “taxi 15 EUR”\n• send a PDF statement — it goes to import',
@@ -203,6 +206,7 @@ const kk: TranslationMap = {
   expense_text_failed: 'Шығынды жазу мүмкін болмады. Қайталап көріңіз.',
   delete_button: '🗑 Жою',
   deleted: 'Жойылды.',
+  deleted_with_expense: 'Чек жасаған шығыспен бірге жойылды.',
   delete_failed: 'Жою мүмкін болмады.',
   inbound_help:
     'Сондай-ақ:\n• чектің фотосын жіберіңіз — соманы оқып, чекті қарауға қоямын\n• шығынды мәтінмен жазыңыз: «кофе 4.50», «такси 1500 тг»\n• PDF үзінді көшірме жіберіңіз — ол импортқа кетеді',
@@ -266,6 +270,7 @@ const de: TranslationMap = {
   expense_text_failed: 'Die Ausgabe konnte nicht erfasst werden. Bitte erneut versuchen.',
   delete_button: '🗑 Löschen',
   deleted: 'Gelöscht.',
+  deleted_with_expense: 'Gelöscht, zusammen mit der Ausgabe, die der Beleg angelegt hat.',
   delete_failed: 'Löschen fehlgeschlagen.',
   inbound_help:
     'Außerdem:\n• Foto oder Bild eines Belegs senden — ich lese den Betrag und lege ihn in den Prüf-Posteingang\n• Ausgabe als Text: „Kaffee 4,50“, „Taxi 15 EUR“\n• PDF-Kontoauszug senden — er geht in den Import',
@@ -329,6 +334,7 @@ const fr: TranslationMap = {
   expense_text_failed: 'Impossible d’enregistrer la dépense. Réessayez.',
   delete_button: '🗑 Supprimer',
   deleted: 'Supprimé.',
+  deleted_with_expense: 'Supprimé, avec la dépense créée par le reçu.',
   delete_failed: 'Suppression impossible.',
   inbound_help:
     'Vous pouvez aussi :\n• envoyer une photo d’un reçu — je lis le montant et le place dans la boîte de revue\n• écrire une dépense : « café 4.50 », « taxi 15 EUR »\n• envoyer un relevé PDF — il part à l’import',
@@ -391,6 +397,7 @@ const es: TranslationMap = {
   expense_text_failed: 'No se pudo registrar el gasto. Inténtalo de nuevo.',
   delete_button: '🗑 Eliminar',
   deleted: 'Eliminado.',
+  deleted_with_expense: 'Eliminado, junto con el gasto que creó el recibo.',
   delete_failed: 'No se pudo eliminar.',
   inbound_help:
     'También puedes:\n• enviar una foto de un recibo: leo el importe y lo pongo en la bandeja de revisión\n• escribir un gasto: «café 4.50», «taxi 15 EUR»\n• enviar un extracto PDF: va a importación',
@@ -453,6 +460,7 @@ const pt: TranslationMap = {
   expense_text_failed: 'Não foi possível registar a despesa. Tente novamente.',
   delete_button: '🗑 Eliminar',
   deleted: 'Eliminado.',
+  deleted_with_expense: 'Excluído, junto com a despesa que o recibo criou.',
   delete_failed: 'Não foi possível eliminar.',
   inbound_help:
     'Também pode:\n• enviar uma foto de um recibo — leio o valor e coloco-o na caixa de revisão\n• escrever uma despesa: «café 4.50», «táxi 15 EUR»\n• enviar um extrato PDF — vai para importação',
@@ -515,6 +523,7 @@ const tr: TranslationMap = {
   expense_text_failed: 'Harcama kaydedilemedi. Tekrar deneyin.',
   delete_button: '🗑 Sil',
   deleted: 'Silindi.',
+  deleted_with_expense: 'Fişin oluşturduğu giderle birlikte silindi.',
   delete_failed: 'Silinemedi.',
   inbound_help:
     'Ayrıca:\n• bir fişin fotoğrafını gönderin — tutarı okuyup inceleme gelen kutusuna koyarım\n• harcamayı yazın: “kahve 4.50”, “taksi 15 EUR”\n• PDF ekstre gönderin — içe aktarmaya gider',
@@ -575,6 +584,7 @@ const uk: TranslationMap = {
   expense_text_failed: 'Не вдалося записати витрату. Спробуйте ще раз.',
   delete_button: '🗑 Видалити',
   deleted: 'Видалено.',
+  deleted_with_expense: 'Видалено разом із витратою, яку створив чек.',
   delete_failed: 'Не вдалося видалити.',
   inbound_help:
     'Також можна:\n• надіслати фото чека — я розпізнаю суму й покладу чек у розбір\n• написати витрату текстом: «кава 4.50», «таксі 15 EUR»\n• надіслати PDF виписки — вона піде на імпорт',
@@ -633,6 +643,7 @@ const zh: TranslationMap = {
   expense_text_failed: '无法记录支出，请重试。',
   delete_button: '🗑 删除',
   deleted: '已删除。',
+  deleted_with_expense: '已删除，连同收据创建的支出。',
   delete_failed: '无法删除。',
   inbound_help:
     '您还可以：\n• 发送收据照片 — 我会识别金额并放入审核收件箱\n• 用文字记录支出：“咖啡 4.50”、“出租车 15 EUR”\n• 发送 PDF 对账单 — 将进入导入',
@@ -692,6 +703,7 @@ const pl: TranslationMap = {
   expense_text_failed: 'Nie udało się zapisać wydatku. Spróbuj ponownie.',
   delete_button: '🗑 Usuń',
   deleted: 'Usunięto.',
+  deleted_with_expense: 'Usunięto razem z wydatkiem utworzonym przez paragon.',
   delete_failed: 'Nie udało się usunąć.',
   inbound_help:
     'Możesz też:\n• wysłać zdjęcie paragonu — odczytam kwotę i umieszczę go w skrzynce przeglądu\n• wpisać wydatek: „kawa 4.50”, „taxi 15 EUR”\n• wysłać wyciąg PDF — trafi do importu',
@@ -753,6 +765,7 @@ const it: TranslationMap = {
   expense_text_failed: 'Impossibile registrare la spesa. Riprova.',
   delete_button: '🗑 Elimina',
   deleted: 'Eliminato.',
+  deleted_with_expense: 'Eliminato, insieme alla spesa creata dalla ricevuta.',
   delete_failed: 'Impossibile eliminare.',
   inbound_help:
     'Puoi anche:\n• inviare la foto di uno scontrino — leggo l’importo e lo metto nella posta di revisione\n• scrivere una spesa: “caffè 4.50”, “taxi 15 EUR”\n• inviare un estratto PDF — va all’importazione',
@@ -815,6 +828,7 @@ const sk: TranslationMap = {
   expense_text_failed: 'Výdavok sa nepodarilo zapísať. Skúste znova.',
   delete_button: '🗑 Zmazať',
   deleted: 'Zmazané.',
+  deleted_with_expense: 'Zmazané spolu s výdavkom, ktorý doklad vytvoril.',
   delete_failed: 'Nepodarilo sa zmazať.',
   inbound_help:
     'Môžete tiež:\n• poslať fotku účtenky — prečítam sumu a dám ju do schránky na kontrolu\n• napísať výdavok: „káva 4.50“, „taxi 15 EUR“\n• poslať PDF výpis — pôjde na import',
@@ -878,6 +892,7 @@ const ja: TranslationMap = {
   expense_text_failed: '支出を記録できませんでした。もう一度お試しください。',
   delete_button: '🗑 削除',
   deleted: '削除しました。',
+  deleted_with_expense: 'レシートが作成した支出と一緒に削除しました。',
   delete_failed: '削除できませんでした。',
   inbound_help:
     'ほかにもできること：\n• レシートの写真を送る — 金額を読み取って確認用受信箱に入れます\n• 支出をテキストで送る：「コーヒー 4.50」「タクシー 15 EUR」\n• PDF の明細を送る — インポートに回します',
@@ -940,6 +955,7 @@ const ko: TranslationMap = {
   expense_text_failed: '지출을 기록하지 못했습니다. 다시 시도하세요.',
   delete_button: '🗑 삭제',
   deleted: '삭제되었습니다.',
+  deleted_with_expense: '영수증이 만든 지출과 함께 삭제되었습니다.',
   delete_failed: '삭제하지 못했습니다.',
   inbound_help:
     '이 외에도:\n• 영수증 사진 보내기 — 금액을 읽어 검토함에 넣습니다\n• 지출을 글로 보내기: “커피 4.50”, “택시 15 EUR”\n• PDF 명세서 보내기 — 가져오기로 넘어갑니다',
@@ -999,6 +1015,7 @@ const hi: TranslationMap = {
   expense_text_failed: 'खर्च दर्ज नहीं हो सका। फिर कोशिश करें।',
   delete_button: '🗑 हटाएँ',
   deleted: 'हटा दिया गया।',
+  deleted_with_expense: 'रसीद से बने खर्च के साथ हटा दिया गया।',
   delete_failed: 'हटाया नहीं जा सका।',
   inbound_help:
     'आप यह भी कर सकते हैं:\n• रसीद की फ़ोटो भेजें — मैं राशि पढ़कर उसे समीक्षा इनबॉक्स में रखूँगा\n• खर्च लिखकर भेजें: “coffee 4.50”, “taxi 15 EUR”\n• PDF स्टेटमेंट भेजें — वह आयात में जाएगा',
@@ -1058,6 +1075,7 @@ const nl: TranslationMap = {
   expense_text_failed: 'De uitgave kon niet worden vastgelegd. Probeer het opnieuw.',
   delete_button: '🗑 Verwijderen',
   deleted: 'Verwijderd.',
+  deleted_with_expense: 'Verwijderd, samen met de uitgave die de bon heeft aangemaakt.',
   delete_failed: 'Verwijderen mislukt.',
   inbound_help:
     'Je kunt ook:\n• een foto van een bon sturen — ik lees het bedrag en zet hem in het beoordelingspostvak\n• een uitgave typen: “koffie 4.50”, “taxi 15 EUR”\n• een PDF-afschrift sturen — dat gaat naar import',
@@ -1119,6 +1137,7 @@ const sv: TranslationMap = {
   expense_text_failed: 'Utgiften kunde inte registreras. Försök igen.',
   delete_button: '🗑 Ta bort',
   deleted: 'Borttaget.',
+  deleted_with_expense: 'Borttaget, tillsammans med utgiften som kvittot skapade.',
   delete_failed: 'Kunde inte ta bort.',
   inbound_help:
     'Du kan också:\n• skicka ett foto på ett kvitto — jag läser beloppet och lägger det i granskningsinkorgen\n• skriva en utgift: ”kaffe 4.50”, ”taxi 15 EUR”\n• skicka ett PDF-kontoutdrag — det går till import',
@@ -1180,6 +1199,7 @@ const vi: TranslationMap = {
   expense_text_failed: 'Không ghi được khoản chi. Vui lòng thử lại.',
   delete_button: '🗑 Xóa',
   deleted: 'Đã xóa.',
+  deleted_with_expense: 'Đã xóa, cùng khoản chi mà biên lai đã tạo.',
   delete_failed: 'Không xóa được.',
   inbound_help:
     'Bạn cũng có thể:\n• gửi ảnh hóa đơn — tôi đọc số tiền và đưa vào hộp thư xem xét\n• nhập khoản chi: “cà phê 4.50”, “taxi 15 EUR”\n• gửi sao kê PDF — sẽ được đưa vào nhập dữ liệu',
@@ -1239,6 +1259,7 @@ const id: TranslationMap = {
   expense_text_failed: 'Pengeluaran tidak dapat dicatat. Coba lagi.',
   delete_button: '🗑 Hapus',
   deleted: 'Dihapus.',
+  deleted_with_expense: 'Dihapus, bersama pengeluaran yang dibuat struk ini.',
   delete_failed: 'Tidak dapat menghapus.',
   inbound_help:
     'Anda juga bisa:\n• mengirim foto struk — saya membaca jumlahnya dan menaruhnya di kotak masuk peninjauan\n• menulis pengeluaran: “kopi 4.50”, “taksi 15 EUR”\n• mengirim laporan PDF — akan masuk ke impor',
@@ -1338,6 +1359,7 @@ const da: TranslationMap = {
   expense_text_failed: 'Udgiften kunne ikke registreres. Prøv igen.',
   delete_button: '🗑 Slet',
   deleted: 'Slettet.',
+  deleted_with_expense: 'Slettet sammen med udgiften, som kvitteringen oprettede.',
   delete_failed: 'Kunne ikke slette.',
   inbound_help:
     'Du kan også:\n• sende et foto eller billede af en kvittering — jeg læser beløbet og lægger det i gennemgangsindbakken\n• skrive en udgift: “kaffe 4.50”, “taxa 15 EUR”\n• sende et kontoudtog som PDF — det går til import',
@@ -1398,6 +1420,7 @@ const nb: TranslationMap = {
   expense_text_failed: 'Kunne ikke registrere utgiften. Prøv igjen.',
   delete_button: '🗑 Slett',
   deleted: 'Slettet.',
+  deleted_with_expense: 'Slettet sammen med utgiften kvitteringen opprettet.',
   delete_failed: 'Kunne ikke slette.',
   inbound_help:
     'Du kan også:\n• sende et bilde av en kvittering — jeg leser beløpet og legger det i gjennomgangsinnboksen\n• skrive en utgift: “kaffe 4.50”, “taxi 15 EUR”\n• sende et kontoutskrift som PDF — det går til import',
@@ -1459,6 +1482,7 @@ const nn: TranslationMap = {
   expense_text_failed: 'Kunne ikkje registrere utgifta. Prøv igjen.',
   delete_button: '🗑 Slett',
   deleted: 'Sletta.',
+  deleted_with_expense: 'Sletta saman med utgifta kvitteringa oppretta.',
   delete_failed: 'Kunne ikkje slette.',
   inbound_help:
     'Du kan òg:\n• sende eit bilete av ei kvittering — eg les beløpet og legg det i gjennomgangsinnboksen\n• skrive ei utgift: “kaffi 4.50”, “taxi 15 EUR”\n• sende eit kontoutdrag som PDF — det går til import',
@@ -1521,6 +1545,7 @@ const fi: TranslationMap = {
   expense_text_failed: 'Kulua ei voitu kirjata. Yritä uudelleen.',
   delete_button: '🗑 Poista',
   deleted: 'Poistettu.',
+  deleted_with_expense: 'Poistettu yhdessä kuitin luoman kulun kanssa.',
   delete_failed: 'Poisto epäonnistui.',
   inbound_help:
     'Voit myös:\n• lähettää kuvan kuitista — luen summan ja vien sen tarkistuslaatikkoon\n• kirjoittaa kulun: “kahvi 4.50”, “taksi 15 EUR”\n• lähettää tiliotteen PDF-muodossa — se menee tuontiin',
@@ -1583,6 +1608,7 @@ const is: TranslationMap = {
   expense_text_failed: 'Ekki tókst að skrá útgjöldin. Reyndu aftur.',
   delete_button: '🗑 Eyða',
   deleted: 'Eytt.',
+  deleted_with_expense: 'Eytt, ásamt útgjöldunum sem kvittunin stofnaði.',
   delete_failed: 'Ekki tókst að eyða.',
   inbound_help:
     'Þú getur líka:\n• sent mynd af kvittun — ég les upphæðina og set hana í yfirferðarhólfið\n• skrifað útgjöld: „kaffi 4.50“, „leigubíll 15 EUR“\n• sent bankayfirlit sem PDF — það fer í innflutning',
@@ -1643,6 +1669,7 @@ const fo: TranslationMap = {
   expense_text_failed: 'Útreiðslan kundi ikki skrásetast. Royn aftur.',
   delete_button: '🗑 Strika',
   deleted: 'Strikað.',
+  deleted_with_expense: 'Strikað saman við útreiðsluni, sum kvittanin stovnaði.',
   delete_failed: 'Kundi ikki strika.',
   inbound_help:
     'Tú kanst eisini:\n• senda eina mynd av eini kvittan — eg lesi upphæddina og leggi hana í eftirkanningarinnbakkan\n• skriva eina útreiðslu: “kaffi 4.50”, “taksi 15 EUR”\n• senda eitt kontoyvirlit sum PDF — tað fer til innflutning',
@@ -1705,6 +1732,7 @@ const cs: TranslationMap = {
   expense_text_failed: 'Výdaj se nepodařilo zaznamenat. Zkuste to znovu.',
   delete_button: '🗑 Smazat',
   deleted: 'Smazáno.',
+  deleted_with_expense: 'Smazáno spolu s výdajem, který účtenka vytvořila.',
   delete_failed: 'Smazání se nezdařilo.',
   inbound_help:
     'Můžete také:\n• poslat fotku účtenky — přečtu částku a dám ji do schránky ke kontrole\n• napsat výdaj: „káva 4.50“, „taxi 15 EUR“\n• poslat výpis v PDF — půjde do importu',
@@ -1767,6 +1795,7 @@ const bg: TranslationMap = {
   expense_text_failed: 'Разходът не можа да бъде записан. Опитайте отново.',
   delete_button: '🗑 Изтрий',
   deleted: 'Изтрито.',
+  deleted_with_expense: 'Изтрито заедно с разхода, създаден от бележката.',
   delete_failed: 'Неуспешно изтриване.',
   inbound_help:
     'Можете също:\n• да изпратите снимка на касова бележка — ще прочета сумата и ще я сложа в кутията за преглед\n• да напишете разход: „кафе 4.50“, „такси 15 EUR“\n• да изпратите извлечение в PDF — то отива за импорт',
@@ -1830,6 +1859,7 @@ const hr: TranslationMap = {
   expense_text_failed: 'Trošak nije bilo moguće zabilježiti. Pokušajte ponovno.',
   delete_button: '🗑 Izbriši',
   deleted: 'Izbrisano.',
+  deleted_with_expense: 'Izbrisano zajedno s troškom koji je račun stvorio.',
   delete_failed: 'Brisanje nije uspjelo.',
   inbound_help:
     'Možete i:\n• poslati fotografiju računa — pročitat ću iznos i staviti ga u sandučić za pregled\n• upisati trošak: „kava 4.50”, „taksi 15 EUR”\n• poslati izvod u PDF-u — ide na uvoz',
@@ -1892,6 +1922,7 @@ const sr: TranslationMap = {
   expense_text_failed: 'Трошак није могао да се забележи. Покушајте поново.',
   delete_button: '🗑 Обриши',
   deleted: 'Обрисано.',
+  deleted_with_expense: 'Обрисано заједно са трошком који је рачун направио.',
   delete_failed: 'Брисање није успело.',
   inbound_help:
     'Можете и:\n• да пошаљете фотографију рачуна — прочитаћу износ и ставити га у сандуче за преглед\n• да упишете трошак: „кафа 4.50”, „такси 15 EUR”\n• да пошаљете извод у PDF-у — иде на увоз',
@@ -1955,6 +1986,7 @@ const sl: TranslationMap = {
   expense_text_failed: 'Stroška ni bilo mogoče zabeležiti. Poskusite znova.',
   delete_button: '🗑 Izbriši',
   deleted: 'Izbrisano.',
+  deleted_with_expense: 'Izbrisano skupaj s stroškom, ki ga je ustvaril račun.',
   delete_failed: 'Brisanje ni uspelo.',
   inbound_help:
     'Lahko tudi:\n• pošljete fotografijo računa — preberem znesek in ga dam v nabiralnik za pregled\n• vpišete strošek: »kava 4.50«, »taksi 15 EUR«\n• pošljete izpisek v PDF — gre v uvoz',
@@ -2017,6 +2049,7 @@ const mk: TranslationMap = {
   expense_text_failed: 'Трошокот не можеше да се евидентира. Обидете се повторно.',
   delete_button: '🗑 Избриши',
   deleted: 'Избришано.',
+  deleted_with_expense: 'Избришано заедно со трошокот што го создаде сметката.',
   delete_failed: 'Бришењето не успеа.',
   inbound_help:
     'Можете и:\n• да испратите фотографија од сметка — ќе го прочитам износот и ќе ја ставам во сандачето за преглед\n• да напишете трошок: „кафе 4.50“, „такси 15 EUR“\n• да испратите извод во PDF — оди на увоз',
@@ -2080,6 +2113,7 @@ const be: TranslationMap = {
   expense_text_failed: 'Не ўдалося запісаць выдатак. Паспрабуйце яшчэ раз.',
   delete_button: '🗑 Выдаліць',
   deleted: 'Выдалена.',
+  deleted_with_expense: 'Выдалена разам з выдаткам, які стварыў чэк.',
   delete_failed: 'Не ўдалося выдаліць.',
   inbound_help:
     'Таксама можна:\n• даслаць фота чэка — я прачытаю суму і пакладу яго ў скрыню праверкі\n• напісаць выдатак: «кава 4.50», «таксі 15 EUR»\n• даслаць выпіску ў PDF — яна пойдзе ў імпарт',
@@ -2142,6 +2176,7 @@ const bs: TranslationMap = {
   expense_text_failed: 'Trošak nije bilo moguće zabilježiti. Pokušajte ponovo.',
   delete_button: '🗑 Izbriši',
   deleted: 'Izbrisano.',
+  deleted_with_expense: 'Izbrisano zajedno s troškom koji je račun napravio.',
   delete_failed: 'Brisanje nije uspjelo.',
   inbound_help:
     'Možete i:\n• poslati fotografiju računa — pročitat ću iznos i staviti ga u sanduče za pregled\n• upisati trošak: „kafa 4.50”, „taksi 15 EUR”\n• poslati izvod u PDF-u — ide na uvoz',
@@ -2203,6 +2238,7 @@ const hsb: TranslationMap = {
   expense_text_failed: 'Wudawk njeda so zapisać. Spytajće hišće raz.',
   delete_button: '🗑 Zhašeć',
   deleted: 'Zhašane.',
+  deleted_with_expense: 'Zhašane hromadźe z wudawkom, kotryž je paragon wutworił.',
   delete_failed: 'Zhašenje njeje so poradźiło.',
   inbound_help:
     'Móžeće tež:\n• foto kwitowanki pósłać — čitam sumu a stajam ju do kašćika za přepruwowanje\n• wudawk napisać: „kofej 4.50“, „taksi 15 EUR“\n• wućah jako PDF pósłać — dźe do importa',
