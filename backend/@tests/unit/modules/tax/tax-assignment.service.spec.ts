@@ -823,6 +823,36 @@ describe('TaxAssignmentService', () => {
       expect(ruleRepo.find).not.toHaveBeenCalled();
     });
 
+    it("takes the default rate and the payee's VAT id through that manager", async () => {
+      const managerWorkspaces = createRepoMock();
+      managerWorkspaces.findOne.mockResolvedValue(workspace);
+      const managerRules = createRepoMock();
+      managerRules.find.mockResolvedValue([]);
+      const repositories = new Map<unknown, unknown>([
+        [TaxRule, managerRules],
+        [Workspace, managerWorkspaces],
+      ]);
+      const manager = {
+        getRepository: vi.fn((entity: unknown) => repositories.get(entity)),
+        query: vi.fn(async (sql: string) =>
+          sql.includes('FROM payees') ? [{ country_code: 'FR', vat_id: 'FR00000000001' }] : [],
+        ),
+      };
+      ratesService.findDefaultForDate.mockResolvedValue(STANDARD_RATE);
+
+      const result = await service.resolve({ ...base, payeeId: 'payee-1' }, manager as never);
+
+      expect(result.taxSource).toBe(TaxSource.DEFAULT);
+      // A French VAT-registered supplier to a German business: reverse charge.
+      expect(result.taxReverseCharge).toBe(true);
+      expect(manager.query).toHaveBeenCalledWith(expect.stringContaining('FROM payees'), [
+        'payee-1',
+        'ws-1',
+      ]);
+      expect(ratesService.findDefaultForDate).toHaveBeenCalledWith('ws-1', '2025-06-01', manager);
+      expect(workspaceRepo.manager.query).not.toHaveBeenCalled();
+    });
+
     it('looks up a hand-picked rate in the same manager', async () => {
       const managerRates = createRepoMock();
       managerRates.findOneBy.mockResolvedValue(STANDARD_RATE);
