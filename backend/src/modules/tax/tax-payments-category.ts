@@ -28,3 +28,23 @@ export async function taxPaymentsCategoryId(
   );
   return seeded?.id ?? null;
 }
+
+/** Whether `categoryId` is the tax-payments category or one under it. */
+export async function isTaxPayment(
+  manager: EntityManager,
+  workspaceId: string,
+  categoryId: string,
+): Promise<boolean> {
+  const paymentsCategoryId = await taxPaymentsCategoryId(manager, workspaceId);
+  if (!paymentsCategoryId) {
+    return false;
+  }
+  if (paymentsCategoryId === categoryId) {
+    return true;
+  }
+  const [category] = await manager.query(
+    'SELECT parent_id FROM categories WHERE id = $1 AND workspace_id = $2',
+    [categoryId, workspaceId],
+  );
+  return category?.parent_id === paymentsCategoryId;
+}
