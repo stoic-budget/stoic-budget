@@ -10,6 +10,10 @@
  * The database is a scratch database created next to DATABASE_URL and dropped
  * afterwards, so the developer's dev data is never touched.
  */
+import { randomUUID } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { Client } from 'pg';
 import { DataSource, type Repository } from 'typeorm';
 
@@ -19,9 +23,18 @@ import {
   TaxReturnStatus,
   Transaction,
   TransactionType,
+  User,
   Workspace,
+  WorkspaceMember,
+  WorkspaceVersion,
 } from '../../src/entities';
+import { BackupArchiveService } from '../../src/modules/backups/backup-archive.service';
+import { BackupDataService } from '../../src/modules/backups/backup-data.service';
+import { BackupKeyService } from '../../src/modules/backups/backup-key.service';
+import { BackupRestoreService } from '../../src/modules/backups/backup-restore.service';
 import { TaxReturnsService } from '../../src/modules/tax/tax-returns.service';
+import { VersionSnapshotService } from '../../src/modules/versions/version-snapshot.service';
+import { VersionsService } from '../../src/modules/versions/versions.service';
 
 const BASE_URL =
   process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
@@ -330,5 +343,72 @@ describe('rows confirmed after their return was filed (real Postgres)', () => {
 
     expect(late?.map(row => row.transactionId)).toEqual([touchedSince.id]);
     expect(late?.[0].confirmedAt).toBeNull();
+  });
+
+  it('keeps "confirmed before #669" through a restore: an opened version flags nothing new', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'confirmed-after-filing-'));
+    process.env.VERSIONS_ROOT = root;
+    try {
+      const users = dataSource.getRepository(User);
+      const owner = await users.save(
+        users.create({
+          email: `member-${randomUUID()}@example.com`,
+          passwordHash: 'x',
+          name: 'Member One',
+          workspaceId,
+        }),
+      );
+      await dataSource.query('UPDATE workspaces SET owner_id = $1 WHERE id = $2', [
+        owner.id,
+        workspaceId,
+      ]);
+      const keys = new BackupKeyService('test-master-key');
+      const snapshots = new VersionSnapshotService(
+        dataSource,
+        dataSource.getRepository(WorkspaceVersion),
+        new BackupDataService(dataSource, {} as never),
+        keys,
+      );
+      const versions = new VersionsService(
+        dataSource.getRepository(WorkspaceVersion),
+        dataSource.getRepository(Workspace),
+        users,
+        dataSource.getRepository(WorkspaceMember),
+        snapshots,
+        new BackupRestoreService(
+          dataSource,
+          dataSource.getRepository(Workspace),
+          dataSource.getRepository(WorkspaceMember),
+          new BackupArchiveService(),
+        ),
+        keys,
+      );
+
+      const filed = await sale({ isVerified: true, verifiedAt: beforeFiling });
+      // Confirmed before #669 and left out of the return by the rules of the time.
+      const legacy = await sale({ isVerified: true });
+      await txRepo.query(
+        'ALTER TABLE transactions DISABLE TRIGGER transactions_stamp_verified_at;' +
+          `UPDATE transactions SET verified_at = NULL WHERE id = '${legacy.id}';` +
+          'ALTER TABLE transactions ENABLE TRIGGER transactions_stamp_verified_at',
+      );
+      for (const row of [filed, legacy]) {
+        await writtenBeforeFiling(row.id);
+      }
+      await fileQ1([filed]);
+      expect(await notInReturn()).toEqual([]);
+
+      const version = await versions.takeNow(workspaceId, owner.id);
+      const opened = await versions.open(version.id, owner.id);
+
+      const copies = await txRepo.find({ where: { workspaceId: opened.id } });
+      expect(copies.map(row => row.verifiedAt?.getTime() ?? null).sort()).toEqual(
+        [beforeFiling.getTime(), null].sort(),
+      );
+      const record = await returns.getForPeriod(opened.id, '2026-01-01', '2026-03-31');
+      expect((record as { notInFiledReturn?: unknown[] }).notInFiledReturn).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });
