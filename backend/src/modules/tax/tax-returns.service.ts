@@ -17,7 +17,7 @@ import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { TaxDeadlineResolvedEvent } from '../notifications/events/notification-events';
 import { returnGaps } from './awaiting-review';
-import { assertFilable, idsToUnlock } from './filed-periods';
+import { assertFilable, idsToUnlock, withConfirmedAfterFiling } from './filed-periods';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { JurisdictionsService, toDateOnly } from './jurisdictions.service';
 import { recordStatusChange } from './tax-return-audit';
@@ -193,6 +193,7 @@ export class TaxReturnsService {
    *
    * A filed return is returned exactly as it was submitted: recomputing it
    * would show figures that differ from the ones sent to the tax authority.
+   * It carries the rows confirmed since it was filed, which it leaves out (#669).
    */
   async getForPeriod(
     workspaceId: string,
@@ -208,7 +209,7 @@ export class TaxReturnsService {
     });
 
     if (existing?.status === TaxReturnStatus.FILED) {
-      return existing;
+      return withConfirmedAfterFiling(this.transactionRepository, existing);
     }
 
     const totals = await this.computeTotals(workspaceId, periodStart, periodEnd);

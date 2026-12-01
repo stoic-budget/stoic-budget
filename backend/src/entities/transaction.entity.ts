@@ -460,6 +460,10 @@ export class Transaction {
   @Column({ name: 'is_verified', default: false })
   isVerified: boolean;
 
+  /** When the row was confirmed; set and cleared by a database trigger. NULL = before #669. */
+  @Column({ name: 'verified_at', type: 'timestamptz', nullable: true })
+  verifiedAt: Date | null;
+
   @Column({ name: 'is_duplicate', default: false })
   isDuplicate: boolean;
 

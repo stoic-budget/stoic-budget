@@ -1,7 +1,21 @@
 import { ConflictException } from '@nestjs/common';
-import { type EntityManager, LessThanOrEqual, MoreThanOrEqual, Not } from 'typeorm';
+import {
+  Between,
+  type EntityManager,
+  IsNull,
+  LessThanOrEqual,
+  MoreThan,
+  MoreThanOrEqual,
+  Not,
+  type Repository,
+} from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { countedWhere } from '../../common/utils/counted-transactions.util';
+import { redactPrivate } from '../../common/utils/transaction-privacy.util';
 import { TaxReturn, TaxReturnStatus } from '../../entities/tax-return.entity';
+import type { Transaction } from '../../entities/transaction.entity';
+import { changesTheReturn } from './awaiting-review';
+import { toDateOnly } from './jurisdictions.service';
 
 /**
  * Refuses to file a period that is filed already, or that overlaps one that
@@ -74,4 +88,62 @@ export async function idsToUnlock(manager: EntityManager, reopening: TaxReturn):
 /** One filing or reopening per workspace at a time, until the transaction ends. */
 async function lockFilings(manager: EntityManager, workspaceId: string): Promise<void> {
   await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`tax-returns:${workspaceId}`]);
+}
+
+/** A row the filed return would hold now, confirmed (or added) after it was filed. */
+export interface ConfirmedAfterFilingRow {
+  transactionId: string;
+  date: string;
+  counterparty: string;
+  taxAmount: number;
+  currency: string;
+  confirmedAt: Date;
+}
+
+/**
+ * The period's rows confirmed after its return was filed (#669): they are in
+ * neither the filed snapshot nor the next period's return, which selects by
+ * date, so their tax would go unreported. Same selection as the return
+ * (counted, not a transfer, with tax that changes it), minus the snapshot's
+ * own rows. Rows confirmed before `verified_at` existed have it NULL and
+ * count as confirmed before any filing.
+ */
+export async function confirmedAfterFiling(
+  transactions: Repository<Transaction>,
+  filed: Pick<TaxReturn, 'workspaceId' | 'periodStart' | 'periodEnd' | 'filedAt' | 'snapshot'>,
+): Promise<ConfirmedAfterFilingRow[]> {
+  if (!filed.filedAt) {
+    return [];
+  }
+  const rows = await transactions.find({
+    where: countedWhere({
+      workspaceId: filed.workspaceId,
+      transferPairId: IsNull(),
+      transactionDate: Between(new Date(filed.periodStart), new Date(filed.periodEnd)),
+      taxAmount: changesTheReturn(),
+      verifiedAt: MoreThan(new Date(filed.filedAt)),
+    }),
+    order: { transactionDate: 'ASC' },
+  });
+  const inSnapshot = new Set((filed.snapshot ?? []).map(line => line.transactionId));
+  return rows
+    .filter(row => !inSnapshot.has(row.id))
+    .map(row => redactPrivate(row, null))
+    .map(row => ({
+      transactionId: row.id,
+      date: toDateOnly(row.transactionDate),
+      counterparty: row.counterpartyName,
+      taxAmount: Number(row.taxAmount),
+      currency: row.currency,
+      // biome-ignore lint/style/noNonNullAssertion: selected by `verifiedAt > filedAt`.
+      confirmedAt: row.verifiedAt!,
+    }));
+}
+
+/** A filed return, with the rows confirmed after it was filed. */
+export async function withConfirmedAfterFiling(
+  transactions: Repository<Transaction>,
+  filed: TaxReturn,
+): Promise<TaxReturn & { confirmedAfterFiling: ConfirmedAfterFilingRow[] }> {
+  return { ...filed, confirmedAfterFiling: await confirmedAfterFiling(transactions, filed) };
 }

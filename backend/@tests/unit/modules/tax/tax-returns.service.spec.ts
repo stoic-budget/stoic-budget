@@ -275,7 +275,8 @@ describe('TaxReturnsService', () => {
       const result = await service.getForPeriod('ws-1', '2026-01-01', '2026-03-31');
 
       // Recomputing would show figures that differ from the ones submitted.
-      expect(result).toBe(filed);
+      // It only carries the rows confirmed since filing (none without a filing time).
+      expect(result).toEqual({ ...filed, confirmedAfterFiling: [] });
       expect(transactionRepo.find).not.toHaveBeenCalled();
     });
 

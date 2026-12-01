@@ -4,6 +4,15 @@ import type { Transaction } from '../../entities/transaction.entity';
 import { VatStatus } from '../../entities/workspace.entity';
 import { NON_TAXABLE_NATURES } from './tax-assignment.service';
 
+/** For `taxAmount`: only rows whose approval changes the return, tax or reverse charge. */
+export function changesTheReturn() {
+  return Raw(column => {
+    // Raw hands over `Alias.taxAmount`, unquoted and by property name.
+    const alias = `"${column.split('.')[0].replace(/"/g, '')}"`;
+    return `(${alias}."tax_amount" <> 0 OR ${alias}."tax_reverse_charge" = true)`;
+  });
+}
+
 /**
  * Rows of the period with tax that still wait in Review: unconfirmed, they are
  * not in the return. Filing without them leaves their VAT out, so the return
@@ -25,12 +34,7 @@ export function countAwaitingReview(
       isDuplicate: false,
       isPending: false,
       transferPairId: IsNull(),
-      // Only rows whose approval changes the return: tax, or reverse charge.
-      taxAmount: Raw(column => {
-        // Raw hands over `Alias.taxAmount`, unquoted and by property name.
-        const alias = `"${column.split('.')[0].replace(/"/g, '')}"`;
-        return `(${alias}."tax_amount" <> 0 OR ${alias}."tax_reverse_charge" = true)`;
-      }),
+      taxAmount: changesTheReturn(),
       transactionDate: Between(new Date(periodStart), new Date(periodEnd)),
     })),
   });

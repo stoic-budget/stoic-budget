@@ -1,9 +1,21 @@
 'use client';
 
-import { Alert } from '@mui/material';
+import {
+  Alert,
+  Button,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+} from '@mui/material';
 import type React from 'react';
+import { useState } from 'react';
+import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
-import type { TaxReturnPreview } from '@/app/lib/contracts';
+import type { TaxReturnPreview, TaxReturnRecord } from '@/app/lib/contracts';
+import { formatMoney } from './tax-return.helpers';
 
 /**
  * What an unfiled return leaves out: rows with no exchange rate for their day
@@ -55,4 +67,63 @@ export function mayFile(
 ): boolean {
   const waiting = totals?.awaitingReview ?? 0;
   return waiting === 0 || window.confirm(question.value.replace('{count}', String(waiting)));
+}
+
+/**
+ * A filed period: what was submitted, and the rows of the period confirmed
+ * since (#669). Those are in neither this return nor the next one, which
+ * selects by date, so they are listed with the way to report them: a
+ * corrected return, by reopening the period and filing it again.
+ */
+export function FiledNotice({
+  record,
+}: {
+  record: Pick<TaxReturnRecord, 'confirmedAfterFiling'>;
+}): React.ReactElement {
+  const t = useIntlayer('taxReturnView');
+  const [open, setOpen] = useState(false);
+  const late = record.confirmedAfterFiling ?? [];
+  return (
+    <>
+      <Alert severity="info">{t.filedNotice}</Alert>
+      {late.length > 0 ? (
+        <Alert
+          severity="warning"
+          action={
+            <Button size="small" onClick={() => setOpen(!open)} sx={{ textTransform: 'none' }}>
+              {open ? t.hideConfirmedAfterFiling : t.showConfirmedAfterFiling}
+            </Button>
+          }
+        >
+          <Stack spacing={1}>
+            <span>{t.confirmedAfterFiling.value.replace('{count}', String(late.length))}</span>
+            {open ? (
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>{t.colDate}</TableCell>
+                    <TableCell>{t.colCounterparty}</TableCell>
+                    <TableCell align="right">{t.colTax}</TableCell>
+                    <TableCell>{t.colConfirmedAt}</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {late.map(row => (
+                    <TableRow key={row.transactionId}>
+                      <TableCell>{row.date}</TableCell>
+                      <TableCell>{row.counterparty}</TableCell>
+                      <TableCell align="right" className={PRIVATE_CLASS}>
+                        {formatMoney(row.taxAmount, row.currency)}
+                      </TableCell>
+                      <TableCell>{row.confirmedAt.slice(0, 10)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            ) : null}
+          </Stack>
+        </Alert>
+      ) : null}
+    </>
+  );
 }

@@ -26,6 +26,7 @@ function mockApi({
   threshold = null as unknown,
   filing = vatFiling(null) as unknown,
   deadlines = [] as unknown[],
+  record = {} as Partial<ReturnType<typeof returnRecord>>,
 } = {}) {
   get.mockImplementation(async (url: string) => {
     if (url === '/tax/settings/vat-filing') {
@@ -35,7 +36,7 @@ function mockApi({
       return { data: deadlines };
     }
     if (url.startsWith('/tax/returns/period')) {
-      return { data: returnRecord(status) };
+      return { data: { ...returnRecord(status), ...record } };
     }
     if (url.startsWith('/tax/returns/preview')) {
       return { data: totals };
@@ -131,6 +132,37 @@ describe('TaxReturnView', () => {
 
     expect(await screen.findByRole('button', { name: 'Reopen period' })).toBeInTheDocument();
     expect(screen.getByText(/transactions behind it are locked/)).toBeInTheDocument();
+  });
+
+  it('lists the rows confirmed after the return was filed, with the way to report them (#669)', async () => {
+    const late = {
+      transactionId: 'late-1',
+      date: '2026-02-12',
+      counterparty: 'ACME Store - Wireless Buds',
+      taxAmount: 19,
+      currency: 'EUR',
+      confirmedAt: '2026-04-20T09:00:00.000Z',
+    };
+    mockApi({ status: 'filed', record: { confirmedAfterFiling: [late, { ...late, transactionId: 'late-2' }] } });
+    renderWithQuery(<TaxReturnView />);
+
+    expect(
+      await screen.findByText(/confirmed after this return was filed: 2\..*reopen the period and file it again/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('2026-04-20')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show them' }));
+
+    expect(screen.getAllByText('ACME Store - Wireless Buds')).toHaveLength(2);
+    expect(screen.getAllByText('2026-04-20')).toHaveLength(2);
+  });
+
+  it('says nothing more when no row was confirmed after filing', async () => {
+    mockApi({ status: 'filed', record: { confirmedAfterFiling: [] } });
+    renderWithQuery(<TaxReturnView />);
+
+    await screen.findByRole('button', { name: 'Reopen period' });
+    expect(screen.queryByText(/confirmed after this return was filed/)).toBeNull();
   });
 
   it('reopens the period', async () => {

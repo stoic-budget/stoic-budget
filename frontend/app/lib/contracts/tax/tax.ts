@@ -149,6 +149,22 @@ export const TaxReturnRecord = Schema.Struct({
   filedAt: Schema.NullOr(Timestamp),
   snapshot: Schema.NullOr(Schema.Array(TaxReturnLine)),
   createdAt: Timestamp,
+  /**
+   * Filed returns read by period only: rows of the period confirmed (or added)
+   * after filing, so in neither this return nor the next one (#669).
+   */
+  confirmedAfterFiling: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        transactionId: Schema.String,
+        date: DateOnly,
+        counterparty: Schema.String,
+        taxAmount: Schema.Number,
+        currency: Schema.String,
+        confirmedAt: Timestamp,
+      }),
+    ),
+  ),
 });
 export type TaxReturnRecord = Wire<typeof TaxReturnRecord>;
 
