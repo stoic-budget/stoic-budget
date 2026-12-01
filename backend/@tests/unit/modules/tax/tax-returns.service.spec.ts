@@ -276,7 +276,7 @@ describe('TaxReturnsService', () => {
 
       // Recomputing would show figures that differ from the ones submitted.
       // It only carries the rows confirmed since filing (none without a filing time).
-      expect(result).toEqual({ ...filed, confirmedAfterFiling: [] });
+      expect(result).toEqual({ ...filed, notInFiledReturn: [] });
       expect(transactionRepo.find).not.toHaveBeenCalled();
     });
 

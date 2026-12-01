@@ -1,21 +1,18 @@
 import { ConflictException } from '@nestjs/common';
 import {
-  Between,
   type EntityManager,
-  IsNull,
   LessThanOrEqual,
-  MoreThan,
   MoreThanOrEqual,
   Not,
   type Repository,
 } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { countedWhere } from '../../common/utils/counted-transactions.util';
 import { redactPrivate } from '../../common/utils/transaction-privacy.util';
 import { TaxReturn, TaxReturnStatus } from '../../entities/tax-return.entity';
 import type { Transaction } from '../../entities/transaction.entity';
-import { changesTheReturn } from './awaiting-review';
 import { toDateOnly } from './jurisdictions.service';
+import { returnRows } from './return-rows';
+import { vatFiguresOf } from './vat-figures';
 
 /**
  * Refuses to file a period that is filed already, or that overlaps one that
@@ -90,60 +87,74 @@ async function lockFilings(manager: EntityManager, workspaceId: string): Promise
   await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`tax-returns:${workspaceId}`]);
 }
 
-/** A row the filed return would hold now, confirmed (or added) after it was filed. */
-export interface ConfirmedAfterFilingRow {
+/** A row the return of its period counts today but whose filed snapshot does not hold. */
+export interface NotInFiledReturnRow {
   transactionId: string;
   date: string;
   counterparty: string;
+  /** What the return reports for it: the notional figure under reverse charge. */
   taxAmount: number;
   currency: string;
-  confirmedAt: Date;
+  /** When it was confirmed, when known (rows confirmed before #669 have no time). */
+  confirmedAt: Date | null;
 }
 
 /**
- * The period's rows confirmed after its return was filed (#669): they are in
- * neither the filed snapshot nor the next period's return, which selects by
- * date, so their tax would go unreported. Same selection as the return
- * (counted, not a transfer, with tax that changes it), minus the snapshot's
- * own rows. Rows confirmed before `verified_at` existed have it NULL and
- * count as confirmed before any filing.
+ * The rows a filed period would hold if it were filed today but its snapshot
+ * does not (#669): confirmed late, dated into the period, given their tax, a
+ * bank hold that posted. Each is in neither this return nor the next one,
+ * which selects by date, so its tax would go unreported. The rule: a row the
+ * return counts today (`returnRows`, figure not zero), not in the snapshot,
+ * and changed (`updated_at`) or confirmed (`verified_at`) after the filing. A row unchanged since then was the same at
+ * filing and left out by the rules of the time (a return filed before some
+ * rule changed), so listing it would only be noise. A row whose day has no
+ * exchange rate is listed too: it is not in the return either.
  */
-export async function confirmedAfterFiling(
+export async function notInFiledReturn(
   transactions: Repository<Transaction>,
   filed: Pick<TaxReturn, 'workspaceId' | 'periodStart' | 'periodEnd' | 'filedAt' | 'snapshot'>,
-): Promise<ConfirmedAfterFilingRow[]> {
+): Promise<NotInFiledReturnRow[]> {
   if (!filed.filedAt) {
     return [];
   }
-  const rows = await transactions.find({
-    where: countedWhere({
-      workspaceId: filed.workspaceId,
-      transferPairId: IsNull(),
-      transactionDate: Between(new Date(filed.periodStart), new Date(filed.periodEnd)),
-      taxAmount: changesTheReturn(),
-      verifiedAt: MoreThan(new Date(filed.filedAt)),
-    }),
-    order: { transactionDate: 'ASC' },
-  });
+  const filedAt = new Date(filed.filedAt).getTime();
   const inSnapshot = new Set((filed.snapshot ?? []).map(line => line.transactionId));
-  return rows
-    .filter(row => !inSnapshot.has(row.id))
-    .map(row => redactPrivate(row, null))
-    .map(row => ({
-      transactionId: row.id,
-      date: toDateOnly(row.transactionDate),
-      counterparty: row.counterpartyName,
-      taxAmount: Number(row.taxAmount),
-      currency: row.currency,
-      // biome-ignore lint/style/noNonNullAssertion: selected by `verifiedAt > filedAt`.
-      confirmedAt: row.verifiedAt!,
-    }));
+  const rows = await returnRows(
+    transactions,
+    filed.workspaceId,
+    filed.periodStart,
+    filed.periodEnd,
+  );
+  return rows.flatMap(row => {
+    // The confirm time counts too: plain SQL leaves updated_at alone.
+    const changed = Math.max(new Date(row.updatedAt).getTime(), row.verifiedAt?.getTime() ?? 0);
+    const changedSince = changed > filedAt;
+    if (inSnapshot.has(row.id) || !changedSince) {
+      return [];
+    }
+    // Read before redaction: a private row's side comes from the category it had.
+    const tax = vatFiguresOf(row).tax;
+    if (!Number.isFinite(tax) || tax === 0) {
+      return [];
+    }
+    redactPrivate(row, null);
+    return [
+      {
+        transactionId: row.id,
+        date: toDateOnly(row.transactionDate),
+        counterparty: row.counterpartyName,
+        taxAmount: tax,
+        currency: row.currency,
+        confirmedAt: row.verifiedAt,
+      },
+    ];
+  });
 }
 
-/** A filed return, with the rows confirmed after it was filed. */
-export async function withConfirmedAfterFiling(
+/** A filed return, with the rows of its period it does not hold. */
+export async function withNotInFiledReturn(
   transactions: Repository<Transaction>,
   filed: TaxReturn,
-): Promise<TaxReturn & { confirmedAfterFiling: ConfirmedAfterFilingRow[] }> {
-  return { ...filed, confirmedAfterFiling: await confirmedAfterFiling(transactions, filed) };
+): Promise<TaxReturn & { notInFiledReturn: NotInFiledReturnRow[] }> {
+  return { ...filed, notInFiledReturn: await notInFiledReturn(transactions, filed) };
 }

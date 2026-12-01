@@ -148,18 +148,21 @@ export const TaxReturnRecord = Schema.Struct({
   snapshot: Schema.NullOr(Schema.Array(TaxReturnLine)),
   createdAt: Timestamp,
   /**
-   * Filed returns read by period only: rows of the period confirmed (or added)
-   * after filing, so in neither this return nor the next one (#669).
+   * Filed returns read by period only: rows the period's return counts today
+   * but the filed one does not hold (confirmed, dated in or taxed after
+   * filing), so in neither this return nor the next one (#669).
    */
-  confirmedAfterFiling: Schema.optional(
+  notInFiledReturn: Schema.optional(
     Schema.Array(
       Schema.Struct({
         transactionId: Schema.String,
         date: DateOnly,
         counterparty: Schema.String,
+        /** What the return reports: the notional figure under reverse charge. */
         taxAmount: Schema.Number,
         currency: Schema.String,
-        confirmedAt: Timestamp,
+        /** When the row was confirmed; null when that is not known. */
+        confirmedAt: Schema.NullOr(Timestamp),
       }),
     ),
   ),

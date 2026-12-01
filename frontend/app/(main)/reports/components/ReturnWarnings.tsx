@@ -70,19 +70,20 @@ export function mayFile(
 }
 
 /**
- * A filed period: what was submitted, and the rows of the period confirmed
- * since (#669). Those are in neither this return nor the next one, which
+ * A filed period: what was submitted, and the rows the period's return counts
+ * today but the filed one does not hold (#669): confirmed, dated in or taxed
+ * after filing. They are in neither this return nor the next one, which
  * selects by date, so they are listed with the way to report them: a
  * corrected return, by reopening the period and filing it again.
  */
 export function FiledNotice({
   record,
 }: {
-  record: Pick<TaxReturnRecord, 'confirmedAfterFiling'>;
+  record: Pick<TaxReturnRecord, 'notInFiledReturn'>;
 }): React.ReactElement {
   const t = useIntlayer('taxReturnView');
   const [open, setOpen] = useState(false);
-  const late = record.confirmedAfterFiling ?? [];
+  const late = record.notInFiledReturn ?? [];
   return (
     <>
       <Alert severity="info">{t.filedNotice}</Alert>
@@ -96,7 +97,7 @@ export function FiledNotice({
           }
         >
           <Stack spacing={1}>
-            <span>{t.confirmedAfterFiling.value.replace('{count}', String(late.length))}</span>
+            <span>{t.notInFiledReturn.value.replace('{count}', String(late.length))}</span>
             {open ? (
               <Table size="small">
                 <TableHead>
@@ -115,7 +116,7 @@ export function FiledNotice({
                       <TableCell align="right" className={PRIVATE_CLASS}>
                         {formatMoney(row.taxAmount, row.currency)}
                       </TableCell>
-                      <TableCell>{row.confirmedAt.slice(0, 10)}</TableCell>
+                      <TableCell>{row.confirmedAt ? row.confirmedAt.slice(0, 10) : '—'}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

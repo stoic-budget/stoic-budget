@@ -192,26 +192,15 @@ describe('rows confirmed after their return was filed (real Postgres)', () => {
     }
   });
 
-  it('lists the rows of a filed period confirmed or added after filing, only those', async () => {
-    // Two rows approved before filing, in the snapshot (the issue's steps 1-3).
-    const filedRows = await Promise.all([
-      sale({ isVerified: true, verifiedAt: beforeFiling }),
-      sale({ isVerified: true, verifiedAt: beforeFiling }),
+  /** As if the row had been written before the filing and not touched since. */
+  const writtenBeforeFiling = (id: string) =>
+    txRepo.query('UPDATE transactions SET created_at = $2, updated_at = $2 WHERE id = $1', [
+      id,
+      beforeFiling,
     ]);
-    // Confirmed before #669 existed: no time, so before any filing.
-    const legacy = await sale({ isVerified: true });
-    await txRepo.query(
-      'ALTER TABLE transactions DISABLE TRIGGER transactions_stamp_verified_at;' +
-        `UPDATE transactions SET verified_at = NULL WHERE id = '${legacy.id}';` +
-        'ALTER TABLE transactions ENABLE TRIGGER transactions_stamp_verified_at',
-    );
-    const approvedLater = await sale({ counterpartyName: 'ACME Store - Late' });
-    const backToReview = await sale();
-    const zeroTax = await sale({ taxAmount: 0 });
-    const nextQuarter = await sale({ transactionDate: new Date('2026-04-10') });
-    const otherWorkspace = await sale({ workspaceId: otherWorkspaceId });
 
-    await dataSource.getRepository(TaxReturn).save({
+  const fileQ1 = (snapshotRows: Transaction[]) =>
+    dataSource.getRepository(TaxReturn).save({
       workspaceId,
       jurisdictionId,
       periodStart: '2026-01-01',
@@ -222,7 +211,7 @@ describe('rows confirmed after their return was filed (real Postgres)', () => {
       netPayable: 38,
       currency: 'EUR',
       filedAt,
-      snapshot: filedRows.map(row => ({
+      snapshot: snapshotRows.map(row => ({
         transactionId: row.id,
         date: '2026-02-10',
         counterparty: 'ACME Store',
@@ -235,31 +224,111 @@ describe('rows confirmed after their return was filed (real Postgres)', () => {
       })),
     });
 
-    // Step 4: the rest is approved after filing, and one row arrives confirmed.
+  const notInReturn = async () => {
+    const record = await returns.getForPeriod(workspaceId, '2026-01-01', '2026-03-31');
+    // The filed figures stay what was sent.
+    expect(Number(record.outputTax)).toBe(38);
+    return (
+      record as {
+        notInFiledReturn?: Array<{ transactionId: string; taxAmount: number; confirmedAt: Date | null }>;
+      }
+    ).notInFiledReturn;
+  };
+
+  it('lists the rows of a filed period that reached it after filing, by any route', async () => {
+    // Two rows approved before filing, in the snapshot (the issue's steps 1-3).
+    const filedRows = [
+      await sale({ isVerified: true, verifiedAt: beforeFiling }),
+      await sale({ isVerified: true, verifiedAt: beforeFiling }),
+    ];
+    const approvedLater = await sale({ counterpartyName: 'ACME Store - Late' });
+    const backToReview = await sale();
+    const zeroTax = await sale({ taxAmount: 0 });
+    const nextQuarter = await sale({ transactionDate: new Date('2026-04-10') });
+    const movedIn = await sale({ isVerified: true, transactionDate: new Date('2026-04-10') });
+    const taxedLater = await sale({ isVerified: true, taxAmount: null });
+    const heldByBank = await sale({ isVerified: true, isPending: true });
+    // Confirmed by plain SQL, which leaves updated_at alone: the confirm time still counts.
+    const confirmedBySql = await sale();
+    const otherWorkspace = await sale({ workspaceId: otherWorkspaceId });
+    for (const row of [
+      ...filedRows,
+      approvedLater,
+      backToReview,
+      zeroTax,
+      nextQuarter,
+      movedIn,
+      taxedLater,
+      heldByBank,
+      confirmedBySql,
+    ]) {
+      await writtenBeforeFiling(row.id);
+    }
+    await fileQ1(filedRows);
+
+    // Step 4: the rest is approved after filing; other rows reach Q1 other ways.
     for (const row of [approvedLater, backToReview, zeroTax, nextQuarter]) {
       await txRepo.update({ id: row.id, workspaceId }, { isVerified: true });
     }
-    await txRepo.update(
-      { id: otherWorkspace.id, workspaceId: otherWorkspaceId },
-      { isVerified: true },
-    );
+    await txRepo.update({ id: otherWorkspace.id, workspaceId: otherWorkspaceId }, { isVerified: true });
     await txRepo.update({ id: backToReview.id, workspaceId }, { isVerified: false });
+    await txRepo.update({ id: movedIn.id, workspaceId }, { transactionDate: new Date('2026-03-15') });
+    await txRepo.update({ id: taxedLater.id, workspaceId }, { taxAmount: 19 });
+    await txRepo.update({ id: heldByBank.id, workspaceId }, { isPending: false });
+    await txRepo.query('UPDATE transactions SET is_verified = true WHERE id = $1', [
+      confirmedBySql.id,
+    ]);
     const addedLater = await sale({ isVerified: true, counterpartyName: 'ACME Store - Added' });
+    // Reverse charge: nothing charged, the return reports the notional figure.
+    const reverseCharge = await sale({
+      isVerified: true,
+      transactionType: TransactionType.EXPENSE,
+      debit: 119,
+      credit: null,
+      taxAmount: 0,
+      taxReverseCharge: true,
+      taxNotionalAmount: 22.61,
+    });
 
-    const record = await returns.getForPeriod(workspaceId, '2026-01-01', '2026-03-31');
+    const late = await notInReturn();
 
-    const late = (record as { confirmedAfterFiling?: Array<{ transactionId: string }> })
-      .confirmedAfterFiling;
     expect(late?.map(row => row.transactionId).sort()).toEqual(
-      [approvedLater.id, addedLater.id].sort(),
+      [approvedLater, addedLater, movedIn, taxedLater, heldByBank, confirmedBySql, reverseCharge]
+        .map(row => row.id)
+        .sort(),
     );
-    expect(late?.[0]).toMatchObject({
+    const byId = new Map(late?.map(row => [row.transactionId, row]));
+    expect(byId.get(approvedLater.id)).toMatchObject({
       date: '2026-02-10',
       taxAmount: 19,
       currency: 'EUR',
       confirmedAt: expect.any(Date),
     });
-    // The filed figures stay what was sent.
-    expect(Number(record.outputTax)).toBe(38);
+    expect(byId.get(reverseCharge.id)?.taxAmount).toBe(22.61);
+  });
+
+  it('leaves out a filed row confirmed again after filing, and rows unchanged since', async () => {
+    const filed = await sale({ isVerified: true, verifiedAt: beforeFiling });
+    // Confirmed before #669 (no time) and left out by the rules of the time.
+    const leftOutThen = await sale({ isVerified: true });
+    const touchedSince = await sale({ isVerified: true });
+    await txRepo.query(
+      'ALTER TABLE transactions DISABLE TRIGGER transactions_stamp_verified_at;' +
+        `UPDATE transactions SET verified_at = NULL WHERE id IN ('${leftOutThen.id}', '${touchedSince.id}');` +
+        'ALTER TABLE transactions ENABLE TRIGGER transactions_stamp_verified_at',
+    );
+    for (const row of [filed, leftOutThen, touchedSince]) {
+      await writtenBeforeFiling(row.id);
+    }
+    await fileQ1([filed]);
+
+    await txRepo.update({ id: filed.id, workspaceId }, { isVerified: false });
+    await txRepo.update({ id: filed.id, workspaceId }, { isVerified: true });
+    await txRepo.update({ id: touchedSince.id, workspaceId }, { comments: 'moved to Q1' });
+
+    const late = await notInReturn();
+
+    expect(late?.map(row => row.transactionId)).toEqual([touchedSince.id]);
+    expect(late?.[0].confirmedAt).toBeNull();
   });
 });

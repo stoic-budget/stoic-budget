@@ -143,11 +143,11 @@ describe('TaxReturnView', () => {
       currency: 'EUR',
       confirmedAt: '2026-04-20T09:00:00.000Z',
     };
-    mockApi({ status: 'filed', record: { confirmedAfterFiling: [late, { ...late, transactionId: 'late-2' }] } });
+    mockApi({ status: 'filed', record: { notInFiledReturn: [late, { ...late, transactionId: 'late-2' }] } });
     renderWithQuery(<TaxReturnView />);
 
     expect(
-      await screen.findByText(/confirmed after this return was filed: 2\..*reopen the period and file it again/),
+      await screen.findByText(/not in this filed return: 2\..*reopen the period and file it again/),
     ).toBeInTheDocument();
     expect(screen.queryByText('2026-04-20')).toBeNull();
 
@@ -158,11 +158,11 @@ describe('TaxReturnView', () => {
   });
 
   it('says nothing more when no row was confirmed after filing', async () => {
-    mockApi({ status: 'filed', record: { confirmedAfterFiling: [] } });
+    mockApi({ status: 'filed', record: { notInFiledReturn: [] } });
     renderWithQuery(<TaxReturnView />);
 
     await screen.findByRole('button', { name: 'Reopen period' });
-    expect(screen.queryByText(/confirmed after this return was filed/)).toBeNull();
+    expect(screen.queryByText(/not in this filed return/)).toBeNull();
   });
 
   it('reopens the period', async () => {
