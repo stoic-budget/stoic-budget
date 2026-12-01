@@ -456,6 +456,19 @@ describe('a statement whose rows are copied elsewhere, in the trash (real Postgr
       const w = await world();
       for (const [index, step] of steps.entries()) {
         const [verb, name] = step.split(' ') as [string, Name];
+        if (verb === 'upload') {
+          // The same days exported again, through the exact pass and the look-alike pass.
+          const d = await statement(`${name}.csv`);
+          const rows = [row(d.id, dinner, { isVerified: false }), row(d.id, groceries, { isVerified: false })];
+          await upload(d, rows);
+          await flagStatementLookAlikes(new CrossStatementDeduplicationService(txRepo), txRepo, d, new Logger('test'));
+          (w.ids as Record<string, string>)[name] = d.id;
+          w.paymentOf.set(rows[0].id, 'dinner');
+          w.paymentOf.set(rows[1].id, 'groceries');
+          const wrong = await miscounted(w);
+          if (wrong.length > 0) return `${steps.slice(0, index + 1).join(' > ')}: ${wrong.join(', ')}`;
+          continue;
+        }
         const id = w.ids[name];
         if (verb === 'trash') await trash.trash(await statements.findOneByOrFail({ id }), userId, workspaceId);
         else if (verb === 'restore') await trash.restore(id, userId, workspaceId);
@@ -547,6 +560,29 @@ describe('a statement whose rows are copied elsewhere, in the trash (real Postgr
       }
       expect(failures).toEqual([]);
     }, 900_000);
+
+    it('counts each payment once with exports of the same days uploaded in between', async () => {
+      // V1 from the risk re-check: restore once hid look-alikes, leaving a copy of
+      // a copy. Which copy stands in follows row ids, so it is played several times.
+      const steps = [
+        'upload D0', 'trash A', 'trash C', 'trash D0', 'restore C',
+        'restore D0', 'trash D0', 'trash C', 'restore C', 'trash B',
+      ];
+      const failures: string[] = [];
+      for (let run = 0; run < 12; run++) {
+        const failure = await play(steps);
+        if (failure) failures.push(failure);
+      }
+      expect(failures).toEqual([]);
+    });
+
+    // Known gap: a differently worded export of the same days uploaded while a
+    // statement is in the trash counts beside it once the statement is restored
+    // (trash A, upload re-worded, restore A: twice). Review → Duplicates lists
+    // only rows already hidden, so there is no suggest-only place for the pair,
+    // and hiding it on restore made payments vanish (V1). Until Review can hold
+    // such a pair without hiding a row, restore checks exact fingerprints only.
+    it.todo('puts a re-worded export uploaded meanwhile in Review when its statement is restored');
 
     it('counts each payment once when several come back in one go', async () => {
       const failures: string[] = [];

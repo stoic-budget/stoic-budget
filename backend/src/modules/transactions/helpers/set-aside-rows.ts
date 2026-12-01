@@ -45,8 +45,9 @@ export const lockCopies = (manager: Pick<EntityManager, 'query'>, workspaceId: s
 
 /**
  * The copies of `originalIds` in statements not in the trash (or in none),
- * earliest first: also those left pointing at a stand-in set aside in turn,
- * reported as copies of that stand-in's original.
+ * earliest first, each reported as a copy of the one of `originalIds` it goes
+ * back to: also those reaching it through other copies on the way (a copy in
+ * the trash, a stand-in set aside in turn), so no live copy is left behind.
  */
 export const liveCopiesOf = (
   tx: Pick<EntityManager, 'query'>,
@@ -55,17 +56,22 @@ export const liveCopiesOf = (
   except: readonly string[],
 ): Promise<Copy[]> =>
   tx.query(
-    `SELECT t.id, COALESCE(via.duplicate_of_id, t.duplicate_of_id) AS "duplicateOfId",
-            t.fingerprint, t.duplicate_confidence AS "duplicateConfidence",
+    `WITH RECURSIVE tree(id, root, depth) AS (
+       SELECT c.id, c.duplicate_of_id, 1 FROM transactions c
+        WHERE c.workspace_id = $1 AND c.is_duplicate = true
+          AND c.duplicate_of_id = ANY($2::uuid[]) AND NOT (c.id = ANY($3::uuid[]))
+       UNION
+       SELECT c.id, tree.root, tree.depth + 1 FROM transactions c JOIN tree ON c.duplicate_of_id = tree.id
+        WHERE c.workspace_id = $1 AND c.is_duplicate = true
+          AND NOT (c.id = ANY($3::uuid[])) AND tree.depth < 8
+     )
+     SELECT t.id, reached.root AS "duplicateOfId", t.fingerprint,
+            t.duplicate_confidence AS "duplicateConfidence",
             t.duplicate_match_type AS "duplicateMatchType"
-       FROM transactions t LEFT JOIN statements s ON s.id = t.statement_id
-       LEFT JOIN transactions via ON via.id = t.duplicate_of_id
-            AND via.workspace_id = t.workspace_id
-            AND ${setAsideAs('via.duplicate_match_type', SET_ASIDE_COPY)}
-      WHERE t.workspace_id = $1 AND t.is_duplicate = true
-        AND (t.duplicate_of_id = ANY($2::uuid[]) OR via.duplicate_of_id = ANY($2::uuid[]))
-        AND NOT (t.id = ANY($3::uuid[]))
-        AND s.deleted_at IS NULL
+       FROM (SELECT DISTINCT ON (id) id, root FROM tree ORDER BY id, depth) reached
+       JOIN transactions t ON t.id = reached.id
+       LEFT JOIN statements s ON s.id = t.statement_id
+      WHERE s.deleted_at IS NULL
         AND NOT ${setAsideAs('t.duplicate_match_type', SET_ASIDE)}
         AND NOT ${setAsideAs('t.duplicate_match_type', SET_ASIDE_COPY)}
       ORDER BY t.tax_locked, t.transaction_date, t.id
