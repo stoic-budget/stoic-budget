@@ -129,9 +129,10 @@ describe('CustomTableRateRecalcScheduler (#648)', () => {
 
     await job.recalcStaleTables();
 
-    // Mixed stamps of standard workspaces only: never a past version.
+    // Mixed or not yet stamped, in standard workspaces only: never a past version.
     const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
     expect(sql).toMatch(/'convertedAt' ->> 'mixed' = 'true'/);
+    expect(sql).toMatch(/'convertedAt' IS NULL/);
     expect(params).toEqual(['standard']);
     expect(recalcTable.mock.calls).toEqual([
       ['broken', { rateOnly: true }],
@@ -149,5 +150,58 @@ describe('CustomTableRateRecalcScheduler (#648)', () => {
     await job.onWorkspaceUpdated({ workspaceId: 'ws', changedFields: ['currency'] } as never);
     expect((query.mock.calls[0] as unknown as [string, unknown[]])[1]).toEqual(['standard', 'ws']);
     expect(recalcTable).toHaveBeenCalledWith('stale', { rateOnly: true });
+  });
+});
+
+describe('tables from before the stamp existed (#648)', () => {
+  /** A real recalc and scheduler over one unstamped table, as after the upgrade. */
+  function upgraded(tableRows: typeof rows) {
+    const rowRepository = {
+      count: vi.fn(async () => tableRows.length),
+      find: vi.fn(async () => tableRows),
+      query: vi.fn(async (sql: string) =>
+        /FROM custom_tables t/.test(sql) ? [{ id: 't', workspaceId: 'ws' }] : undefined,
+      ),
+    };
+    const { service: money } = mixedMoney(null);
+    const recalc = new FormulaRecalcService(
+      rowRepository as never,
+      { find: vi.fn(async () => columns) } as never,
+      undefined,
+      money,
+    );
+    const job = new CustomTableRateRecalcScheduler(
+      rowRepository as never,
+      recalc,
+      money,
+      { bumpRows: vi.fn(async () => undefined), bumpTable: vi.fn(async () => undefined) } as never,
+    );
+    const writes = (pattern: RegExp) =>
+      rowRepository.query.mock.calls.filter(([sql]) => pattern.test(String(sql)));
+    return { job, writes };
+  }
+
+  it('converts an unstamped table whose rows mix currencies, and stamps it', async () => {
+    const { job, writes } = upgraded(rows);
+
+    await job.recalcStaleTables();
+
+    const [computed] = writes(/SET computed/);
+    expect(computed?.[1]).toEqual(['r1', JSON.stringify({ running: 50 }), 'r2', JSON.stringify({ running: 60 })]);
+    expect(String(computed?.[0])).not.toMatch(/updated_at/);
+    expect(writes(/jsonb_set/)[0]?.[1]).toEqual([JSON.stringify({ mixed: true, currency: 'EUR', date: TODAY }), 't']);
+  });
+
+  it('stamps an unstamped table in one currency as such and leaves its values as they were', async () => {
+    const single = [
+      { id: 'r1', rowNumber: 1, data: { amount: 100, code: 'USD' }, computed: { running: 100 } },
+      { id: 'r2', rowNumber: 2, data: { amount: 10, code: 'USD' }, computed: { running: 110 } },
+    ];
+    const { job, writes } = upgraded(single);
+
+    await job.recalcStaleTables();
+
+    expect(writes(/SET computed/)).toEqual([]);
+    expect(writes(/jsonb_set/)[0]?.[1]).toEqual([JSON.stringify({ mixed: false }), 't']);
   });
 });

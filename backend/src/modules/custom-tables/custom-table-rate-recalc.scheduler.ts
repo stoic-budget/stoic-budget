@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -10,15 +10,20 @@ import { CustomTableMixedMoneyService } from './custom-table-mixed-money.service
 import { CustomTablesCacheService } from './custom-tables-cache.service';
 import { FormulaRecalcService } from './formula-recalc.service';
 
+const STARTUP_DELAY_MS = 60_000;
+
 /**
  * Table-wide formula cells over money in several currencies hold the day's
  * rate (#648). Reads never write, so they are brought up to date here: once
- * a day, and when a workspace changes its currency. Only tables whose last
- * recalc stamped them as mixed, only standard workspaces (a past version is
- * read-only), and the recalc is rate-only: no row counts as edited.
+ * a day, shortly after startup, and when a workspace changes its currency.
+ * Tables whose last recalc stamped them as mixed, and tables with formulas
+ * not stamped yet (made before the stamp existed): those are checked once,
+ * converted if their rows mix currencies, and stamped either way. Only
+ * standard workspaces (a past version is read-only), and the recalc is
+ * rate-only: no row counts as edited.
  */
 @Injectable()
-export class CustomTableRateRecalcScheduler {
+export class CustomTableRateRecalcScheduler implements OnApplicationBootstrap {
   private readonly logger = new Logger(CustomTableRateRecalcScheduler.name);
 
   constructor(
@@ -29,6 +34,16 @@ export class CustomTableRateRecalcScheduler {
     private readonly cache: CustomTablesCacheService,
   ) {}
 
+  /** A first run soon after startup, so tables from before an upgrade do not wait a day. */
+  onApplicationBootstrap(): void {
+    if (process.env.NODE_ENV === 'test') return;
+    setTimeout(() => {
+      this.recalcStaleTables().catch(error =>
+        this.logger.warn(`Startup rate recalc failed: ${String(error)}`),
+      );
+    }, STARTUP_DELAY_MS).unref();
+  }
+
   /** Just after midnight UTC, the day the stamps are kept in. */
   @Cron('20 0 * * *', { timeZone: 'UTC' })
   async recalcStaleTables(workspaceId?: string): Promise<void> {
@@ -36,7 +51,11 @@ export class CustomTableRateRecalcScheduler {
       `SELECT t.id, t.workspace_id AS "workspaceId"
          FROM custom_tables t
          JOIN workspaces w ON w.id = t.workspace_id
-        WHERE w.kind = $1 AND t.view_settings -> 'convertedAt' ->> 'mixed' = 'true'
+        WHERE w.kind = $1
+          AND (t.view_settings -> 'convertedAt' ->> 'mixed' = 'true'
+               OR (t.view_settings -> 'convertedAt' IS NULL
+                   AND EXISTS (SELECT 1 FROM custom_table_columns c
+                                WHERE c.table_id = t.id AND c.type = 'formula')))
           ${workspaceId ? 'AND t.workspace_id = $2' : ''}`,
       workspaceId ? [WorkspaceKind.STANDARD, workspaceId] : [WorkspaceKind.STANDARD],
     );
