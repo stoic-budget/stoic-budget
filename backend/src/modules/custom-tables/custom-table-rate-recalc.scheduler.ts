@@ -1,4 +1,4 @@
-import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger, type OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -9,9 +9,11 @@ import type { WorkspaceUpdatedEvent } from '../notifications/events/notification
 import { CustomTableMixedMoneyService } from './custom-table-mixed-money.service';
 import { CustomTablesCacheService } from './custom-tables-cache.service';
 import { FormulaRecalcService } from './formula-recalc.service';
+import { RecalcLeaseService } from './recalc-lease.service';
 
 const STARTUP_DELAY_MS = 60_000;
-const JOB_LOCK = 'custom-table-rate-recalc';
+const JOB_LEASE = 'rate-recalc';
+const JOB_LEASE_MS = 60 * 60_000;
 
 /**
  * Table-wide formula cells over money in several currencies hold the day's
@@ -33,6 +35,7 @@ export class CustomTableRateRecalcScheduler implements OnApplicationBootstrap {
     private readonly recalc: FormulaRecalcService,
     private readonly mixedMoney: CustomTableMixedMoneyService,
     private readonly cache: CustomTablesCacheService,
+    @Optional() private readonly lease?: RecalcLeaseService,
   ) {}
 
   /** A first run soon after startup, so tables from before an upgrade do not wait a day. */
@@ -47,19 +50,17 @@ export class CustomTableRateRecalcScheduler implements OnApplicationBootstrap {
 
   /**
    * Just after midnight UTC, the day the stamps are kept in. One instance at
-   * a time (a database lock, so several backends do not all run it); a
-   * workspace's own run after a currency change has its own lock.
+   * a time (a lease in Redis, so several backends do not all run it, and no
+   * pool connection is held while it runs); a workspace's own run after a
+   * currency change has its own lease.
    */
   @Cron('20 0 * * *', { timeZone: 'UTC' })
   async recalcStaleTables(workspaceId?: string): Promise<void> {
-    const lock = workspaceId ? `${JOB_LOCK}:${workspaceId}` : JOB_LOCK;
-    await this.tables.manager.transaction(async manager => {
-      const [{ locked }] = await manager.query(
-        'SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0)) AS locked',
-        [lock],
-      );
-      if (locked) await this.recalcTables(workspaceId);
-    });
+    const key = workspaceId ? `${JOB_LEASE}:${workspaceId}` : JOB_LEASE;
+    if (!this.lease) return this.recalcTables(workspaceId);
+    await this.lease.run(key, { wait: false, ttlMs: JOB_LEASE_MS }, () =>
+      this.recalcTables(workspaceId),
+    );
   }
 
   private async recalcTables(workspaceId?: string): Promise<void> {

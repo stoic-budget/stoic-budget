@@ -20,8 +20,6 @@ const build = (rows: Array<Record<string, unknown>>, withQueue = false) => {
     count: vi.fn().mockResolvedValue(rows.length),
     find: vi.fn().mockResolvedValue(rows),
     query: vi.fn().mockResolvedValue(undefined),
-    // The per-table lock's transaction: its own queries are not the recalc's.
-    manager: { transaction: vi.fn(async (work: (tx: unknown) => unknown) => work({ query: vi.fn() })) },
   };
   const columnRepository = { find: vi.fn().mockResolvedValue(columns) };
   const queue = withQueue ? { add: vi.fn().mockResolvedValue(undefined) } : undefined;

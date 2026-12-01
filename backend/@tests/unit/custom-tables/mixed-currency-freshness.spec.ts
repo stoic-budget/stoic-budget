@@ -33,30 +33,24 @@ function mixedMoney(stamp: unknown, workspace = 'EUR', cols: unknown[] = columns
   return { service, tables };
 }
 
-/** A manager whose transaction runs the work and records the advisory locks it takes. */
-function lockingManager(locked = true) {
-  const locks: string[] = [];
-  const manager = {
-    transaction: vi.fn(async (work: (tx: unknown) => Promise<unknown>) =>
-      work({
-        query: vi.fn(async (sql: string, [key]: string[]) => {
-          locks.push(`${/try/.test(sql) ? 'try' : 'wait'}:${key}`);
-          return [{ locked }];
-        }),
-      }),
-    ),
+/** A lease that records the keys it is asked for; `held`: another instance has it. */
+function fakeLease(held = false) {
+  const leases: string[] = [];
+  const lease = {
+    run: vi.fn(async (key: string, { wait }: { wait: boolean }, work: () => Promise<unknown>) => {
+      leases.push(`${wait ? 'wait' : 'try'}:${key}`);
+      return held && !wait ? null : work();
+    }),
   };
-  return { manager, locks };
+  return { lease, leases };
 }
 
 function recalcWith(stamp: unknown, workspace?: string) {
-  const { manager, locks } = lockingManager();
+  const { lease, leases } = fakeLease();
   const rowRepository = {
     count: vi.fn(async () => rows.length),
     find: vi.fn(async () => rows),
     query: vi.fn(async () => undefined),
-    manager,
-    locks,
   };
   const { service: money } = mixedMoney(stamp, workspace);
   const recalc = new FormulaRecalcService(
@@ -64,8 +58,9 @@ function recalcWith(stamp: unknown, workspace?: string) {
     { find: vi.fn(async () => columns) } as never,
     undefined,
     money,
+    lease as never,
   );
-  return { recalc, rowRepository, money };
+  return { recalc, rowRepository, money, leases };
 }
 
 describe('converted formula cells over several currencies (#648)', () => {
@@ -92,12 +87,12 @@ describe('converted formula cells over several currencies (#648)', () => {
     expect(stampWrite?.[1]).toEqual([JSON.stringify({ mixed: true, currency: 'EUR', date: TODAY }), 't']);
   });
 
-  it('holds a database lock per table while it recalculates, for other instances', async () => {
-    const { recalc, rowRepository } = recalcWith(null);
+  it('holds a lease per table while it recalculates, for other instances', async () => {
+    const { recalc, leases } = recalcWith(null);
 
     await recalc.recalcTable('t');
 
-    expect(rowRepository.locks).toEqual(['wait:custom-table-recalc:t']);
+    expect(leases).toEqual(['wait:recalc:t']);
   });
 
   it('an edit\'s recalc still marks the rows updated, as before', async () => {
@@ -141,12 +136,13 @@ describe('CustomTableRateRecalcScheduler (#648)', () => {
       return { rows: 1, updated: 1 };
     });
     const bumpRows = vi.fn(async () => undefined);
-    const { manager, locks } = lockingManager(locked);
+    const { lease, leases: locks } = fakeLease(!locked);
     const job = new CustomTableRateRecalcScheduler(
-      { query, manager } as never,
+      { query } as never,
       { recalcTable } as never,
       { conversionStale } as never,
       { bumpRows, bumpTable: vi.fn(async () => undefined) } as never,
+      lease as never,
     );
     return { job, query, recalcTable, bumpRows, locks };
   }
@@ -172,10 +168,10 @@ describe('CustomTableRateRecalcScheduler (#648)', () => {
     expect(bumpRows).toHaveBeenCalledWith('ws', 'stale');
   });
 
-  it('runs on one instance at a time: another holding the job lock makes it skip', async () => {
+  it('runs on one instance at a time: another holding the job lease makes it skip', async () => {
     const free = scheduler([{ id: 'stale', workspaceId: 'ws', stale: true }]);
     await free.job.recalcStaleTables();
-    expect(free.locks).toEqual(['try:custom-table-rate-recalc']);
+    expect(free.locks).toEqual(['try:rate-recalc']);
 
     const taken = scheduler([{ id: 'stale', workspaceId: 'ws', stale: true }], false);
     await taken.job.recalcStaleTables();
@@ -201,8 +197,8 @@ describe('CustomTableRateRecalcScheduler (#648)', () => {
 
     await job.onWorkspaceUpdated({ workspaceId: 'ws', changedFields: ['currency'] } as never);
     expect((query.mock.calls[0] as unknown as [string, unknown[]])[1]).toEqual(['standard', 'ws']);
-    // Its own lock: a daily run elsewhere does not swallow the change.
-    expect(locks).toEqual(['try:custom-table-rate-recalc:ws']);
+    // Its own lease: a daily run elsewhere does not swallow the change.
+    expect(locks).toEqual(['try:rate-recalc:ws']);
     expect(recalcTable).toHaveBeenCalledWith('stale', { rateOnly: true });
   });
 });
@@ -210,9 +206,7 @@ describe('CustomTableRateRecalcScheduler (#648)', () => {
 describe('tables from before the stamp existed (#648)', () => {
   /** A real recalc and scheduler over one unstamped table, as after the upgrade. */
   function upgraded(tableRows: typeof rows) {
-    const { manager } = lockingManager();
     const rowRepository = {
-      manager,
       count: vi.fn(async () => tableRows.length),
       find: vi.fn(async () => tableRows),
       query: vi.fn(async (sql: string) =>

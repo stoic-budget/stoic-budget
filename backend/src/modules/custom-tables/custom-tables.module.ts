@@ -71,6 +71,7 @@ import { CustomTablesCacheService } from './custom-tables-cache.service';
 import { FormulaRecalcService } from './formula-recalc.service';
 import { CustomTableRecalcProcessor } from './queue/custom-table-recalc.processor';
 import { CUSTOM_TABLE_RECALC_QUEUE } from './queue/custom-table-recalc.queue';
+import { RecalcLeaseService } from './recalc-lease.service';
 import { SourceWriteBackService } from './write-back/source-write-back.service';
 
 @Module({
@@ -125,6 +126,7 @@ import { SourceWriteBackService } from './write-back/source-write-back.service';
     CustomTableRowQueryService,
     CustomTableMixedMoneyService,
     CustomTableRateRecalcScheduler,
+    RecalcLeaseService,
     CustomTableViewSettingsService,
     CustomTableExportService,
     CustomTableFormulaColumnsService,

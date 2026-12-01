@@ -14,6 +14,7 @@ import {
   CUSTOM_TABLE_RECALC_QUEUE,
   type CustomTableRecalcJob,
 } from './queue/custom-table-recalc.queue';
+import { RecalcLeaseService } from './recalc-lease.service';
 
 type JsonObject = Record<string, unknown>;
 type RecalcResult = { rows: number; updated: number };
@@ -23,6 +24,8 @@ export const RECALC_SYNC_ROW_LIMIT = 5000;
 const UPDATE_CHUNK = 500;
 /** Jobs within one bucket collapse into one run; a new bucket starts while the previous is busy. */
 const JOB_BUCKET_MS = 5000;
+/** Longer than any recalc; it only matters when an instance dies holding the lease. */
+const RECALC_LEASE_MS = 10 * 60_000;
 
 const toRecord = (value: unknown): JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as JsonObject) : {};
@@ -55,6 +58,7 @@ export class FormulaRecalcService {
     @InjectQueue(CUSTOM_TABLE_RECALC_QUEUE)
     private readonly queue?: Queue<CustomTableRecalcJob>,
     @Optional() private readonly mixedMoney?: CustomTableMixedMoneyService,
+    @Optional() private readonly lease?: RecalcLeaseService,
   ) {}
 
   /** Recalculate now for small tables, otherwise enqueue; falls back to sync when Redis is down. */
@@ -151,14 +155,15 @@ export class FormulaRecalcService {
     return run;
   }
 
-  /** Under a database lock per table, so several backends never recalc one table at once. */
-  private runRecalc(tableId: string, rateOnly: boolean): Promise<RecalcResult> {
-    return this.rowRepository.manager.transaction(async manager => {
-      await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-        `custom-table-recalc:${tableId}`,
-      ]);
-      return this.recalcUnderLock(tableId, rateOnly);
-    });
+  /** Under a lease per table, so several backends never recalc one table at once. */
+  private async runRecalc(tableId: string, rateOnly: boolean): Promise<RecalcResult> {
+    if (!this.lease) return this.recalcUnderLock(tableId, rateOnly);
+    const result = await this.lease.run(
+      `recalc:${tableId}`,
+      { wait: true, ttlMs: RECALC_LEASE_MS },
+      () => this.recalcUnderLock(tableId, rateOnly),
+    );
+    return result ?? { rows: 0, updated: 0 };
   }
 
   private async recalcUnderLock(tableId: string, rateOnly: boolean): Promise<RecalcResult> {
