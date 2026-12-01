@@ -387,6 +387,49 @@ describe('rows confirmed after their return was filed (real Postgres)', () => {
     expect(new Set(late?.map(row => row.reason))).toEqual(new Set(['changed_late']));
   });
 
+  it('keeps a statement-restore stamp when a stale entity with an earlier time is saved', async () => {
+    const users = dataSource.getRepository(User);
+    const member = await users.save(
+      users.create({
+        email: `member-${randomUUID()}@example.com`,
+        passwordHash: 'x',
+        name: 'Member One',
+        workspaceId,
+      }),
+    );
+    const statements = dataSource.getRepository(Statement);
+    const statement = await statements.save(
+      statements.create({
+        userId: member.id,
+        workspaceId,
+        fileName: 'acme-bank.csv',
+        filePath: '/tmp/acme-bank.csv',
+        fileType: FileType.CSV,
+        fileSize: 1,
+        fileHash: randomUUID(),
+        bankName: BankName.OTHER,
+        status: StatementStatus.COMPLETED,
+        currency: 'EUR',
+        totalTransactions: 1,
+      }),
+    );
+    const row = await sale({ isVerified: true, statementId: statement.id });
+    // A first change stamps the row; an entity read now holds that earlier time.
+    await txRepo.update({ id: row.id, workspaceId }, { transactionDate: new Date('2026-02-11') });
+    const stale = await reload(row.id);
+    expect(stale.returnChangedAt).toBeInstanceOf(Date);
+
+    await statements.update({ id: statement.id, workspaceId }, { deletedAt: new Date() });
+    await statements.update({ id: statement.id, workspaceId }, { deletedAt: null });
+    const restored = (await reload(row.id)).returnChangedAt;
+    expect(restored?.getTime()).toBeGreaterThan(stale.returnChangedAt?.getTime() ?? 0);
+
+    // The stale entity writes its earlier time back with an unrelated edit.
+    stale.comments = 'stale edit';
+    await txRepo.save(stale);
+    expect((await reload(row.id)).returnChangedAt).toEqual(restored);
+  });
+
   it('leaves out a filed row confirmed again after filing, and rows only edited since', async () => {
     const filed = await sale({ isVerified: true, verifiedAt: beforeFiling });
     // Confirmed before #669 (no time) and left out by the rules of the time.

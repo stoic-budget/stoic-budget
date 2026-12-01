@@ -89,6 +89,10 @@ export class AddTransactionVerifiedAt1796083247669 implements MigrationInterface
         BEFORE INSERT OR UPDATE ON "transactions"
         FOR EACH ROW EXECUTE FUNCTION "transactions_stamp_verified_at"()
     `);
+    // The restore trigger finds a statement's rows by it: without it, a workspace scan.
+    await queryRunner.query(
+      `CREATE INDEX IF NOT EXISTS "IDX_transactions_workspace_statement" ON "transactions" ("workspace_id", "statement_id")`,
+    );
     await queryRunner.query(`
       CREATE OR REPLACE FUNCTION "statements_restored_rows_changed"() RETURNS trigger
       LANGUAGE plpgsql AS $$
@@ -116,6 +120,7 @@ export class AddTransactionVerifiedAt1796083247669 implements MigrationInterface
       `DROP TRIGGER IF EXISTS "statements_restored_rows_changed" ON "statements"`,
     );
     await queryRunner.query(`DROP FUNCTION IF EXISTS "statements_restored_rows_changed"()`);
+    await queryRunner.query(`DROP INDEX IF EXISTS "IDX_transactions_workspace_statement"`);
     await queryRunner.query(
       `DROP TRIGGER IF EXISTS "transactions_stamp_verified_at" ON "transactions"`,
     );

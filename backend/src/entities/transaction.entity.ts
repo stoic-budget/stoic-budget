@@ -78,6 +78,7 @@ const TRIGGER_WRITTEN = { select: false, insert: false, update: false } as const
 
 @Entity('transactions')
 @Index('IDX_transactions_workspace_date_amount', ['workspaceId', 'transactionDate', 'amount'])
+@Index('IDX_transactions_workspace_statement', ['workspaceId', 'statementId'])
 // Partial, matching the migration: only split rows are ever looked up by group.
 @Index('IDX_transactions_workspace_split_group', ['workspaceId', 'splitGroupId'], {
   where: '"split_group_id" IS NOT NULL',
