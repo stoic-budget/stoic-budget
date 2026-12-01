@@ -3,9 +3,9 @@ title: Introduction
 description: What Stoic Budget is and who it helps
 ---
 
-Stoic Budget is an open-source, self-hosted financial data platform for importing, processing, and analyzing bank
-statements. It combines a NestJS API, a React web app, and a structured parsing pipeline so teams can turn messy
-exports into reliable, queryable financial data.
+Stoic Budget is self-hosted budgeting from your bank statements: it reads statements from 120+ banks, needs no bank
+login, and the server never sends your data to an AI model. It combines a NestJS API, a React web app, and a
+structured parsing pipeline that turns messy exports into reliable, queryable financial data.
 
 ![Stoic Budget dashboard overview](/img/screenshots/dashboard-overview.png)
 
@@ -21,9 +21,9 @@ exports into reliable, queryable financial data.
 
 ## Who Stoic Budget is for
 
-- Developers evaluating a production-ready financial data pipeline
+- People who want to budget from the statements their bank already gives them, without a bank login
+- Households, freelancers and small businesses who want the same control over shared or business money
 - Contributors building new parsers and integrations
-- Teams self-hosting a reliable statement import stack
 
 ## Quick facts
 
