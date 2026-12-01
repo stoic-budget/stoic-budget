@@ -157,6 +157,36 @@ describe('TaxReturnView', () => {
     expect(screen.getAllByText('2026-04-20')).toHaveLength(2);
   });
 
+  it("shows the confirm day in the reader's own time zone, and a dash when unknown", async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'Asia/Almaty';
+    try {
+      const row = {
+        transactionId: 'late-1',
+        date: '2026-02-12',
+        counterparty: 'ACME Store - Wireless Buds',
+        taxAmount: 19,
+        currency: 'EUR',
+        // 22:00 UTC is already the next day in Almaty (UTC+5).
+        confirmedAt: '2026-04-20T22:00:00.000Z',
+      };
+      mockApi({
+        status: 'filed',
+        record: { notInFiledReturn: [row, { ...row, transactionId: 'old', confirmedAt: null }] },
+      });
+      renderWithQuery(<TaxReturnView />);
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Show them' }));
+
+      expect(screen.getByText('2026-04-21')).toBeInTheDocument();
+      expect(screen.queryByText('2026-04-20')).toBeNull();
+      const rows = screen.getAllByText('ACME Store - Wireless Buds').map(cell => cell.closest('tr'));
+      expect(rows[1]?.textContent).toMatch(/—$/);
+    } finally {
+      process.env.TZ = zone;
+    }
+  });
+
   it('says nothing more when no row was confirmed after filing', async () => {
     mockApi({ status: 'filed', record: { notInFiledReturn: [] } });
     renderWithQuery(<TaxReturnView />);

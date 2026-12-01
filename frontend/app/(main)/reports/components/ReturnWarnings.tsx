@@ -15,7 +15,7 @@ import { useState } from 'react';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import type { TaxReturnPreview, TaxReturnRecord } from '@/app/lib/contracts';
-import { formatMoney } from './tax-return.helpers';
+import { formatMoney, toDateInput } from './tax-return.helpers';
 
 /**
  * What an unfiled return leaves out: rows with no exchange rate for their day
@@ -116,7 +116,10 @@ export function FiledNotice({
                       <TableCell align="right" className={PRIVATE_CLASS}>
                         {formatMoney(row.taxAmount, row.currency)}
                       </TableCell>
-                      <TableCell>{row.confirmedAt ? row.confirmedAt.slice(0, 10) : '—'}</TableCell>
+                      <TableCell>
+                        {/* The reader's own calendar day, as the period pickers use. */}
+                        {row.confirmedAt ? toDateInput(new Date(row.confirmedAt)) : '—'}
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
