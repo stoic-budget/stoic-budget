@@ -18,7 +18,7 @@ import {
 import { TransferPairRejection } from '../../../entities/transfer-pair-rejection.entity';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { assertUnlinkAllowed } from '../helpers/pair-guards';
-import { LONE_MOVE_WHERE, linkToLoneMove } from './transfer-pair-lone-move';
+import { LONE_MOVE_WHERE, linkToLoneMove, offerable } from './transfer-pair-lone-move';
 import { forgetRejection, rejectedPairKeys, unlinkAndRemember } from './transfer-pair-rejections';
 import { assertFreeLeg, PAIRABLE_STATEMENT, writeTransferPairs } from './transfer-pair-writer';
 import {
@@ -158,7 +158,7 @@ export class TransferPairingService {
 
     const rows = await this.unpairedQuery(workspaceId, {
       includeRejected: true,
-      includeLoneMoves: true,
+      includeLoneMoves: Boolean(row.cryptoAsset),
     })
       .andWhere('t.id != :id', { id: row.id })
       .andWhere('t.transactionType = :opposite', { opposite })
@@ -169,6 +169,7 @@ export class TransferPairingService {
     const amount = absAmount(row);
     return rows
       .filter(candidate => ownKey === null || accountKey(candidate) !== ownKey)
+      .filter(candidate => offerable(row, candidate))
       .sort(
         (a, b) =>
           Math.abs(absAmount(a) - amount) - Math.abs(absAmount(b) - amount) ||

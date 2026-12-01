@@ -29,6 +29,8 @@ import { pairExchangeMoves } from '../../src/modules/crypto/crypto-exchange-move
 import { unlinkAndRemember } from '../../src/modules/transactions/services/transfer-pair-rejections';
 import { TransferPairingService } from '../../src/modules/transactions/services/transfer-pairing.service';
 import { TransferPairRejection } from '../../src/entities/transfer-pair-rejection.entity';
+import { TransferPairSource } from '../../src/entities/transaction.entity';
+import { joinLoneMove } from '../../src/modules/transactions/services/transfer-pair-lone-move';
 import type { ChainTransfer } from '../../src/modules/crypto/crypto-transfer.mapper';
 
 const BASE_URL = process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
@@ -243,6 +245,138 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
 
     const [arrival] = await txRepo.find({ where: { workspaceId, cryptoTxHash: ARRIVAL.hash } });
     expect(arrival.transferPairId).toBeNull();
+  });
+
+  describe('links racing for one move, and rows that are no coin', () => {
+    const pairing = () =>
+      new TransferPairingService(
+        txRepo,
+        dataSource.getRepository(TransferPairRejection),
+        { getRateOrNull: vi.fn(async () => 1) } as never,
+      );
+    /** A workspace with a lone exchange move and two free incoming rows on the wallet. */
+    async function racingSetup(csv: string) {
+      const { workspaceId, userId } = await newWorkspace();
+      await importer.importCsv(workspaceId, userId, csv);
+      const wallet = await onchainWallet(workspaceId, MY_WALLET);
+      const received = (hash: string, eth: string) =>
+        txRepo.save(
+          txRepo.create({
+            workspaceId,
+            cryptoWalletId: wallet.id,
+            cryptoAsset: 'ETH',
+            cryptoAmount: eth,
+            cryptoTxHash: hash,
+            cryptoLeg: 'value',
+            counterpartyName: 'Ethereum address',
+            paymentPurpose: `Received ${eth} ETH`,
+            transactionDate: new Date('2026-06-01'),
+            transactionType: TransactionType.INCOME,
+            amount: 3000,
+            currency: 'USD',
+            isVerified: true,
+          }),
+        );
+      const first = await received('0xfirst', '1');
+      const second = await received('0xsecond', '0.5');
+      const [move] = await txRepo.find({ where: { workspaceId, cryptoLeg: 'move' } });
+      const legs = () =>
+        txRepo.count({ where: { workspaceId, transferPairId: move.transferPairId as string } });
+      return { workspaceId, move, first, second, legs };
+    }
+
+    it('two joins in open transactions: the second waits and is refused (T1)', async () => {
+      const { workspaceId, move, first, second, legs } = await racingSetup(KRAKEN_CSV);
+      const one = dataSource.createQueryRunner();
+      const two = dataSource.createQueryRunner();
+      await Promise.all([one.connect(), two.connect()]);
+      await one.startTransaction();
+      await two.startTransaction();
+      const pairId = move.transferPairId as string;
+
+      const joinedFirst = await joinLoneMove(
+        one.manager.getRepository(Transaction),
+        workspaceId,
+        pairId,
+        first.id,
+        TransferPairSource.MANUAL,
+      );
+      const secondJoin = joinLoneMove(
+        two.manager.getRepository(Transaction),
+        workspaceId,
+        pairId,
+        second.id,
+        TransferPairSource.AUTO,
+      );
+      await new Promise(resolve => setTimeout(resolve, 300));
+      await one.commitTransaction();
+      const joinedSecond = await secondJoin;
+      await two.commitTransaction();
+      await Promise.all([one.release(), two.release()]);
+
+      expect([joinedFirst, joinedSecond]).toEqual([true, false]);
+      expect(await legs()).toBe(2);
+    });
+
+    it('a manual link during auto-linking never makes a pair of three', async () => {
+      for (let run = 0; run < 5; run += 1) {
+        const { workspaceId, move, second, legs } = await racingSetup(COINBASE_CSV);
+
+        await Promise.allSettled([
+          pairExchangeMoves(txRepo, workspaceId),
+          pairing().link(workspaceId, second.id, move.id),
+        ]);
+
+        expect(await legs()).toBe(2);
+      }
+    });
+
+    it('a bank row is not offered an exchange move, and linking it is refused (T2)', async () => {
+      const { workspaceId, move } = await racingSetup(KRAKEN_CSV);
+      const bank = await txRepo.save(
+        txRepo.create({
+          workspaceId,
+          counterpartyName: 'ACME Store',
+          paymentPurpose: 'Invoice 42',
+          transactionDate: new Date('2026-06-01'),
+          transactionType: TransactionType.INCOME,
+          amount: 2500,
+          credit: 2500,
+          currency: 'USD',
+          isVerified: true,
+        }),
+      );
+
+      const offered = await pairing().candidates(workspaceId, bank.id);
+      expect(offered.map(row => row.id)).not.toContain(move.id);
+      await expect(pairing().link(workspaceId, bank.id, move.id)).rejects.toMatchObject({
+        status: 409,
+      });
+      expect((await txRepo.findOneByOrFail({ id: bank.id })).transferPairId).toBeNull();
+    });
+  });
+
+  it('does not link a receipt from before the coins left, with only the address named (N1)', async () => {
+    const { workspaceId, userId } = await newWorkspace();
+    await importer.importCsv(workspaceId, userId, COINBASE_CSV);
+    (sync as unknown as { readChain: () => Promise<unknown> }).readChain = async () => ({
+      balances: [{ asset: 'ETH', amount: '0.97' }],
+      transfers: [
+        { ...ARRIVAL, hash: '0xearlier', amount: '0.97', timestamp: Date.parse('2026-05-30T10:00:00Z') / 1000 },
+      ],
+    });
+
+    try {
+      await sync.syncWallet(await onchainWallet(workspaceId, MY_WALLET));
+    } finally {
+      (sync as unknown as { readChain: () => Promise<unknown> }).readChain = async () => ({
+        balances: [{ asset: 'ETH', amount: '1' }],
+        transfers: [ARRIVAL],
+      });
+    }
+
+    const [earlier] = await txRepo.find({ where: { workspaceId, cryptoTxHash: '0xearlier' } });
+    expect(earlier.transferPairId).toBeNull();
   });
 
   describe('linking by hand what the export did not name', () => {

@@ -27,7 +27,8 @@ const arrival = (fields: Partial<MoveSide> = {}): MoveSide => ({
   direction: 'in',
   date: '2026-06-01',
   pairId: null,
-  names: [ARRIVAL_HASH, MY_WALLET],
+  hash: ARRIVAL_HASH,
+  address: MY_WALLET,
   ...fields,
 });
 const ids = (pairs: ReturnType<typeof matchExchangeMoves>) =>
@@ -43,13 +44,25 @@ describe('matchExchangeMoves', () => {
   it('links on the export naming the chain transfer', () => {
     const named = { ...WITHDRAWAL, text: `withdraw — txid ${ARRIVAL_HASH}` };
 
-    expect(matchExchangeMoves([named], [arrival({ names: [ARRIVAL_HASH] })])).toHaveLength(1);
+    expect(matchExchangeMoves([named], [arrival({ address: undefined })])).toHaveLength(1);
   });
 
-  it('allows the network fee, up to 5%, and two days on the way', () => {
-    expect(
-      matchExchangeMoves([WITHDRAWAL], [arrival({ amount: 0.96, date: '2026-06-03' })]),
-    ).toHaveLength(1);
+  it('with the hash named, allows the network fee up to 5% and two days either way', () => {
+    const named = { ...WITHDRAWAL, text: `withdraw — txid ${ARRIVAL_HASH}` };
+
+    expect(matchExchangeMoves([named], [arrival({ amount: 0.96, date: '2026-06-03' })])).toHaveLength(1);
+    expect(matchExchangeMoves([named], [arrival({ date: '2026-05-30' })])).toHaveLength(1);
+  });
+
+  it('with only the address named, wants the strict fit: up to 2% short, the same day or the next', () => {
+    expect(matchExchangeMoves([WITHDRAWAL], [arrival({ amount: 0.985, date: '2026-06-02' })])).toHaveLength(1);
+    expect(matchExchangeMoves([WITHDRAWAL], [arrival({ amount: 0.96 })])).toEqual([]);
+    expect(matchExchangeMoves([WITHDRAWAL], [arrival({ date: '2026-06-03' })])).toEqual([]);
+  });
+
+  it('with only the address named, does not take a receipt from before the coins left (N1)', () => {
+    expect(matchExchangeMoves([WITHDRAWAL], [arrival({ amount: 0.97, date: '2026-05-30' })])).toEqual([]);
+    expect(matchExchangeMoves([WITHDRAWAL], [arrival({ date: '2026-05-31' })])).toEqual([]);
   });
 
   it('links a deposit from the wallet the other way round', () => {
@@ -75,6 +88,7 @@ describe('matchExchangeMoves', () => {
   it.each([
     ['more arriving than was sent', arrival({ amount: 1.2 })],
     ['far less arriving than was sent', arrival({ amount: 0.9 })],
+    ['an arrival without the wallet named', arrival({ hash: undefined, address: undefined })],
     ['another coin', arrival({ asset: 'BTC' })],
     ['the same direction', arrival({ direction: 'out' })],
     ['an arrival three days later', arrival({ date: '2026-06-04' })],

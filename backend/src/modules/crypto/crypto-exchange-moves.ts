@@ -28,10 +28,15 @@ import { pairKey } from '../transactions/services/transfer-pairing.matcher';
  * move as a move (`lotEventsFromRows`).
  */
 
-/** How far apart the two sides' dates may be: the exchange books the day it sent. */
-const WINDOW_DAYS = 2;
-/** What the network or the exchange may keep on the way. */
-const FEE_SHARE = 0.05;
+/**
+ * How close the two sides must be. A named hash is proof, so the fit may be
+ * loose. A named address only says where the coins went, not which receipt
+ * they are, so the fit is strict: arriving the same day or the next, never
+ * before they left, at most 2% short.
+ */
+const BY_HASH = { days: 2, feeShare: 0.05, inOrder: false };
+const BY_ADDRESS = { days: 1, feeShare: 0.02, inOrder: true };
+type Fit = typeof BY_HASH;
 const DAY_MS = 86_400_000;
 
 /** Operations that move coins between an exchange's own accounts. */
@@ -48,8 +53,10 @@ export interface MoveSide {
   pairId: string | null;
   /** Exchange side: what the export says about the row, lower case. */
   text?: string;
-  /** Chain side: what the export may name, lower case (the hash, the wallet's address). */
-  names?: string[];
+  /** Chain side: the transfer's hash, lower case. */
+  hash?: string;
+  /** Chain side: the wallet's address, lower case. */
+  address?: string;
 }
 
 /** The export's own words for the operation: before Coinbase's " — " notes. */
@@ -59,7 +66,7 @@ export function isInternalMove(text: string): boolean {
 
 /**
  * Pairs each exchange move with the one chain transfer the export names, when
- * it also fits: same coin, the other way, within 2 days, at most 5% short.
+ * it also fits (`BY_HASH`, `BY_ADDRESS`): same coin, the other way.
  * `rejected` holds the `pairKey`s the user unlinked. Pure, so the rule can be
  * read and tested on its own.
  */
@@ -73,9 +80,7 @@ export function matchExchangeMoves(
   for (const move of exchangeMoves.filter(move => !isInternalMove(move.text ?? ''))) {
     const named = chainRows.filter(
       row =>
-        !(used.has(row.id) || rejected.has(pairKey(move.id, row.id))) &&
-        fits(move, row) &&
-        (row.names ?? []).some(name => name.length >= 20 && (move.text ?? '').includes(name)),
+        !(used.has(row.id) || rejected.has(pairKey(move.id, row.id))) && evidenceFits(move, row),
     );
     if (named.length === 1) {
       used.add(named[0].id);
@@ -85,17 +90,27 @@ export function matchExchangeMoves(
   return pairs;
 }
 
-function fits(move: MoveSide, row: MoveSide): boolean {
+function evidenceFits(move: MoveSide, row: MoveSide): boolean {
+  const text = move.text ?? '';
+  const names = (name: string | undefined) =>
+    Boolean(name && name.length >= 20 && text.includes(name));
+  return names(row.hash)
+    ? fits(move, row, BY_HASH)
+    : names(row.address) && fits(move, row, BY_ADDRESS);
+}
+
+function fits(move: MoveSide, row: MoveSide, fit: Fit): boolean {
   if (row.asset.toUpperCase() !== move.asset.toUpperCase() || row.direction === move.direction) {
     return false;
   }
   const [sent, arrived] = move.direction === 'out' ? [move, row] : [row, move];
-  const days =
-    Math.abs(Date.parse(`${move.date}T00:00:00Z`) - Date.parse(`${row.date}T00:00:00Z`)) / DAY_MS;
+  const gap =
+    (Date.parse(`${arrived.date}T00:00:00Z`) - Date.parse(`${sent.date}T00:00:00Z`)) / DAY_MS;
   return (
     arrived.amount <= sent.amount * (1 + 1e-9) &&
-    arrived.amount >= sent.amount * (1 - FEE_SHARE) &&
-    days <= WINDOW_DAYS
+    arrived.amount >= sent.amount * (1 - fit.feeShare) &&
+    (!fit.inOrder || gap >= 0) &&
+    Math.abs(gap) <= fit.days
   );
 }
 
@@ -119,7 +134,8 @@ const toSide = (row: SideRow): MoveSide => ({
   date: row.date,
   pairId: row.pair_id,
   text: (row.text ?? '').toLowerCase(),
-  names: [row.hash, row.address].flatMap(name => (name ? [name.toLowerCase()] : [])),
+  hash: row.hash?.toLowerCase(),
+  address: row.address?.toLowerCase(),
 });
 
 /**

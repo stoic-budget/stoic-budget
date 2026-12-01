@@ -21,33 +21,64 @@ export const LONE_MOVE_WHERE = `(t.crypto_leg = 'move' AND t.transfer_pair_id IS
 
 /**
  * Puts `rowId` into the lone move's pair `pairId`. Lands only if the row is
- * still free and the pair still holds the move alone, so two runs cannot make
- * a pair of three. Returns whether it landed.
+ * still free and the pair still holds the move alone. The move row is locked
+ * first, inside one transaction: two links at the same moment (a click during
+ * a sync, two clicks) wait for each other, and the second sees the first's row
+ * in the pair and is refused, so a pair never gets three rows.
+ * Returns whether it landed.
  */
-export async function joinLoneMove(
+export function joinLoneMove(
   repo: Repository<Transaction>,
   workspaceId: string,
   pairId: string,
   rowId: string,
   source: TransferPairSource,
 ): Promise<boolean> {
-  const [, affected] = await repo.query(
-    `UPDATE transactions
-        SET transfer_pair_id = $1, transfer_pair_source = $4, transfer_pair_kind = $5
-      WHERE id = $2 AND workspace_id = $3 AND transfer_pair_id IS NULL AND split_group_id IS NULL
-        AND (SELECT count(*) FROM transactions m
-              WHERE m.workspace_id = $3 AND m.transfer_pair_id = $1) = 1
-        AND EXISTS (SELECT 1 FROM transactions m
-                     WHERE m.workspace_id = $3 AND m.transfer_pair_id = $1 AND m.crypto_leg = 'move')`,
-    [pairId, rowId, workspaceId, source, TransferPairKind.TRANSFER],
+  return repo.manager.transaction(async em => {
+    const moves: unknown[] = await em.query(
+      `SELECT id FROM transactions
+        WHERE workspace_id = $1 AND transfer_pair_id = $2 AND crypto_leg = 'move' FOR UPDATE`,
+      [workspaceId, pairId],
+    );
+    if (moves.length !== 1) {
+      return false;
+    }
+    // A new statement after the lock: it sees a join the other side committed.
+    const [, affected] = await em.query(
+      `UPDATE transactions
+          SET transfer_pair_id = $1, transfer_pair_source = $4, transfer_pair_kind = $5
+        WHERE id = $2 AND workspace_id = $3 AND transfer_pair_id IS NULL
+          AND split_group_id IS NULL
+          AND (SELECT count(*) FROM transactions m
+                WHERE m.workspace_id = $3 AND m.transfer_pair_id = $1) = 1`,
+      [pairId, rowId, workspaceId, source, TransferPairKind.TRANSFER],
+    );
+    return Number(affected) === 1;
+  });
+}
+
+/**
+ * Whether the manual picker may offer `candidate` for `row`. A crypto move in a
+ * pair of one is offered only to a crypto row of the same coin, and only such a
+ * row is offered to it: a bank payment is never the other side of a coin move.
+ */
+export function offerable(row: Transaction, candidate: Transaction): boolean {
+  const isLoneMove = (leg: Transaction) => leg.cryptoLeg === 'move' && Boolean(leg.transferPairId);
+  return !(isLoneMove(row) || isLoneMove(candidate)) || sameCoin(row, candidate);
+}
+
+function sameCoin(a: Transaction, b: Transaction): boolean {
+  return (
+    Boolean(a.cryptoAsset && b.cryptoAsset) &&
+    a.cryptoAsset?.toUpperCase() === b.cryptoAsset?.toUpperCase()
   );
-  return Number(affected) === 1;
 }
 
 /**
  * The manual link when one leg is a crypto move: the other leg joins the move's
  * pair. Null when neither leg is a paired move, and the ordinary link applies.
- * A move already in a real two-row pair is refused as any paired row is.
+ * A move already in a real two-row pair is refused as any paired row is, and
+ * so is a row that is not the same coin (a bank payment, another token).
  */
 export async function linkToLoneMove(
   repo: Repository<Transaction>,
@@ -61,6 +92,9 @@ export async function linkToLoneMove(
     return null;
   }
   const other = move === a ? b : a;
+  if (!sameCoin(move, other)) {
+    throw new ConflictException(appError('TRANSACTION_LEG_TRANSFERRED', { id: move.id }));
+  }
   // Every other guard still holds for the move; only its own pair is allowed.
   assertFreeLeg({ ...move, transferPairId: null } as Transaction);
   assertFreeLeg(other);
