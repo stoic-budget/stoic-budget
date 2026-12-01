@@ -4,8 +4,8 @@ description: What Stoic Budget is and who it helps
 ---
 
 Stoic Budget is self-hosted budgeting from your bank statements: it reads statements from 120+ banks, needs no bank
-login, and the server never sends your data to an AI model. It combines a NestJS API, a React web app, and a
-structured parsing pipeline that turns messy exports into reliable, queryable financial data.
+login, and sends nothing to an AI unless you choose to. It combines a NestJS API, a React web app, and a structured
+parsing pipeline that turns messy exports into reliable, queryable financial data.
 
 ![Stoic Budget dashboard overview](/img/screenshots/dashboard-overview.png)
 

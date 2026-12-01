@@ -15,7 +15,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9%20%7C%206.0-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Release](https://img.shields.io/github/v/release/stoic-budget/stoic-budget?style=for-the-badge)](https://github.com/stoic-budget/stoic-budget/releases/latest)
 
-**Self-hosted budgeting from your bank statements: 120+ banks, no bank login, and the server never shares your data with an AI**
+**Self-hosted budgeting from your bank statements: 120+ banks, no bank login needed, nothing sent to an AI unless you choose to**
 
 
 [Quick Start](#quick-start) • [Docs](https://stoic-budget.github.io/stoic-budget/) • [Features](#features) • [Supported Banks](#supported-banks) • [Architecture](https://stoic-budget.github.io/stoic-budget/docs/architecture/overview) • [Contributing](.github/CONTRIBUTING.md)
