@@ -66,7 +66,11 @@ export function fileAccessOf(input: {
     canShare: Boolean(
       usable && (usable.permissionType === FilePermissionType.OWNER || usable.canReshare),
     ),
-    canDownload:
-      Boolean(membership) || Boolean(usable && usable.permissionType !== FilePermissionType.VIEWER),
+    canDownload: Boolean(membership) || grantDownloads(usable),
   };
+}
+
+/** A grant downloads the file as anything but a viewer grant. */
+function grantDownloads(grant: Grant | null): boolean {
+  return Boolean(grant && grant.permissionType !== FilePermissionType.VIEWER);
 }
