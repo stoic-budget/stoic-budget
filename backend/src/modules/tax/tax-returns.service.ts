@@ -28,7 +28,7 @@ import {
   buildTaxReturnXlsx,
   type TaxReturnDocumentInput,
 } from './tax-return-document';
-import { vatFiguresOf } from './vat-figures';
+import { vatRowsOf } from './vat-parts';
 
 export interface ReturnTotals {
   outputTax: number;
@@ -108,12 +108,13 @@ export class TaxReturnsService {
     const lines: TaxReturnSnapshotLine[] = [];
     const missingRates: ReturnTotals['missingRates'] = [];
 
-    for (const transaction of transactions) {
-      // Under reverse charge nothing was charged, so the figure the return
-      // reports is the notional one — on both sides, where the two entries
-      // cancel and leave the net unchanged. The category's type decides the
-      // side, and a refund takes from the side it undoes.
-      const figures = vatFiguresOf(transaction);
+    // Under reverse charge nothing was charged, so the figure the return
+    // reports is the notional one — on both sides, where the two entries
+    // cancel and leave the net unchanged. The category's type decides the
+    // side, and a refund takes from the side it undoes. A row paying invoices
+    // at several rates is one line per rate.
+    const manager = this.transactionRepository.manager;
+    for (const { transaction, figures } of await vatRowsOf(manager, transactions)) {
       // A return is the workspace's document, frozen into a snapshot on filing:
       // a private row's tax counts, its counterparty is nobody's to read there.
       // Redacted once its side is known: redaction drops the category it had.
@@ -281,7 +282,7 @@ export class TaxReturnsService {
         snapshot: totals.lines,
       });
 
-      const transactionIds = totals.lines.map(line => line.transactionId);
+      const transactionIds = [...new Set(totals.lines.map(line => line.transactionId))];
       if (transactionIds.length > 0) {
         await manager
           .createQueryBuilder()

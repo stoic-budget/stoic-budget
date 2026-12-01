@@ -5,11 +5,12 @@ import { appError } from '../../../common/errors/app-error';
 import { countedWhere } from '../../../common/utils/counted-transactions.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import { TaxFilingPeriod } from '../../../entities/tax-jurisdiction.entity';
-import { Transaction } from '../../../entities/transaction.entity';
+import { TaxSource, Transaction } from '../../../entities/transaction.entity';
 import { VatStatus, vatStatusOn, Workspace } from '../../../entities/workspace.entity';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { toDateOnly } from '../jurisdictions.service';
 import { vatFiguresOf } from '../vat-figures';
+import { type VatPart, vatRowsOf } from '../vat-parts';
 import { WorkspaceTaxSettingsService } from '../workspace-tax-settings.service';
 import { buildUstva, type SupplyType, type UstvaForm, type UstvaRow } from './ustva-form';
 
@@ -100,13 +101,17 @@ export class UstvaService {
   }
 
   private async rowsOf(workspaceId: string, periodStart: string, periodEnd: string) {
+    const period = {
+      workspaceId,
+      transferPairId: IsNull(),
+      transactionDate: Between(new Date(periodStart), new Date(periodEnd)),
+    };
+    // Assessed at a rate, or paying invoices at several rates (no rate, see vat-parts).
     const transactions = await this.transactionRepository.find({
-      where: countedWhere({
-        workspaceId,
-        transferPairId: IsNull(),
-        transactionDate: Between(new Date(periodStart), new Date(periodEnd)),
-        taxRateId: Not(IsNull()),
-      }),
+      where: [
+        ...countedWhere({ ...period, taxRateId: Not(IsNull()) }),
+        ...countedWhere({ ...period, taxSource: TaxSource.PARSED, taxAmount: Not(IsNull()) }),
+      ],
       relations: { taxRate: true, category: true, privateCategory: true },
       order: { transactionDate: 'ASC' },
     });
@@ -123,7 +128,12 @@ export class UstvaService {
 
     const rows: UstvaRow[] = [];
     const missingRates: UstvaResult['missingRates'] = [];
-    for (const transaction of transactions) {
+    for (const { transaction, figures } of await vatRowsOf(
+      this.transactionRepository.manager,
+      transactions,
+    )) {
+      // A part with no rate (an invoice's lines without VAT) is not on the form.
+      if (figures.ratePercent === null) continue;
       const currency = (transaction.currency || 'EUR').toUpperCase();
       const rate = await this.rateToEuro(currency, transaction, workspaceId);
       if (rate === null) {
@@ -134,7 +144,7 @@ export class UstvaService {
         });
         continue;
       }
-      rows.push(rowOf(transaction, rate, payeeOf.get(transaction.payeeId ?? '')));
+      rows.push(rowOf(transaction, rate, payeeOf.get(transaction.payeeId ?? ''), figures));
     }
     return { rows, missingRates };
   }
@@ -165,8 +175,11 @@ export function rowOf(
   transaction: Transaction,
   rate: number,
   payee: { id: string; name: string; supply_type: SupplyType | null } | undefined,
+  figures: Omit<VatPart, 'ratePercent'> & { ratePercent?: number | null } = vatFiguresOf(
+    transaction,
+  ),
 ): UstvaRow {
-  const { reverseCharge, sale, tax, net } = vatFiguresOf(transaction);
+  const { reverseCharge, sale, tax, net } = figures;
   // Like the VAT return, the form is the workspace's: a private row still lands
   // on its Kennzahl (the supply type decides which), but without its payee.
   const named = canReadPrivate(transaction, null);
@@ -174,7 +187,7 @@ export function rowOf(
     transactionId: transaction.id,
     direction: sale ? 'income' : 'expense',
     reverseCharge,
-    ratePercent: Number(transaction.taxRate?.rate ?? 0),
+    ratePercent: Number(figures.ratePercent ?? transaction.taxRate?.rate ?? 0),
     net: Math.round(net * rate * 100) / 100,
     tax: Math.round(tax * rate * 100) / 100,
     payeeId: named ? (payee?.id ?? null) : null,

@@ -1,0 +1,197 @@
+import { type EntityManager, In } from 'typeorm';
+import { roundHalfAwayFromZero, toMinor } from '../../common/utils/money.util';
+import { Invoice } from '../../entities/invoice.entity';
+import { InvoiceLineItem } from '../../entities/invoice-line-item.entity';
+import { Payable, PayableDirection, PayableSource } from '../../entities/payable.entity';
+import { PayablePayment } from '../../entities/payable-payment.entity';
+import { TaxRate } from '../../entities/tax-rate.entity';
+import { type Transaction, TransactionType } from '../../entities/transaction.entity';
+import { priceLines } from '../invoices/invoice-pricing';
+
+/** One rate's part of what a row received for invoices, in the row's currency and minor units. */
+export interface InvoicePart {
+  /** NULL for the lines the invoice charged no VAT on. */
+  taxRateId: string | null;
+  ratePercent: number | null;
+  reverseCharge: boolean;
+  taxMinor: number;
+  notionalMinor: number;
+  netMinor: number;
+}
+
+export type RowFacts = Pick<
+  Transaction,
+  'id' | 'workspaceId' | 'amount' | 'credit' | 'currency' | 'transactionType'
+>;
+
+interface Group {
+  taxRateId: string | null;
+  taxMinor: number;
+  notionalMinor: number;
+  grossMinor: number;
+}
+
+const sumOf = <T>(items: T[], value: (item: T) => number) =>
+  items.reduce((sum, item) => sum + value(item), 0);
+
+const largestBy = <T>(items: T[], value: (item: T) => number) =>
+  items.reduce((best, item) => (Math.abs(value(item)) > Math.abs(value(best)) ? item : best));
+
+/**
+ * An invoice's money by rate: its lines priced as the PDF and the e-invoice
+ * print them, grouped by tax rate. The totals the invoice was issued with win
+ * over the lines priced again (a rate edited in place since): the difference
+ * goes to the largest group. Null when the issued tax has no rated line to go to.
+ */
+async function groupsOf(manager: EntityManager, invoice: Invoice): Promise<Group[] | null> {
+  const lines = await manager
+    .getRepository(InvoiceLineItem)
+    .find({ where: { invoiceId: invoice.id }, order: { sortOrder: 'ASC' } });
+  const priced = await priceLines(manager, lines, invoice.pricesIncludeTax);
+  const byRate = new Map<string | null, Group>();
+  lines.forEach((line, index) => {
+    const group = byRate.get(line.taxRateId) ?? {
+      taxRateId: line.taxRateId,
+      taxMinor: 0,
+      notionalMinor: 0,
+      grossMinor: 0,
+    };
+    group.taxMinor += priced[index].taxMinor;
+    group.notionalMinor += priced[index].notionalTaxMinor;
+    group.grossMinor += priced[index].grossMinor;
+    byRate.set(line.taxRateId, group);
+  });
+  const groups = [...byRate.values()];
+  if (groups.length === 0) return null;
+  const taxDrift = toMinor(Number(invoice.taxTotal)) - sumOf(groups, group => group.taxMinor);
+  const charging = groups.filter(group => group.taxRateId && group.taxMinor !== 0);
+  if (taxDrift !== 0) {
+    if (charging.length === 0) return null;
+    const group = largestBy(charging, item => item.taxMinor);
+    group.taxMinor += taxDrift;
+    group.notionalMinor = group.taxMinor;
+  }
+  largestBy(groups, group => group.grossMinor).grossMinor +=
+    toMinor(Number(invoice.total)) - sumOf(groups, group => group.grossMinor);
+  return groups;
+}
+
+/**
+ * What a row received for invoices, part by part: one part per tax rate of the
+ * invoices it pays (#1127), or null when the row is not only invoices' money
+ * and the engine assesses it.
+ *
+ * - Every payment on the row must be on an invoice's receivable: a row that
+ *   also pays another bill holds money no invoice describes.
+ * - The parts come from the recorded payments, not from the row's amount: each
+ *   payment takes its share of every rate group of its invoice, in payment-date
+ *   order, as the tax its payments up to and including it cover less the tax
+ *   of the ones before, each rounded once. The payment that completes an
+ *   invoice takes the remainder, so the payments add up to the invoice. The
+ *   share is of what the client paid, fee included: the processor's fee is its
+ *   own charge and does not lower the VAT of the sale.
+ * - A row in the invoices' currency must hold the payments (less their fees);
+ *   money on it beyond them is not the invoices' and carries no VAT here. A row
+ *   in another currency (a bank that converted the payment) takes the
+ *   invoices' figures at the rate the row itself was converted at: its amount
+ *   over what the payments brought in.
+ * - Lines with no tax rate are what the invoice said: no VAT.
+ * - Reverse charge: no tax, the notional tax the invoice states.
+ */
+export async function invoicePartsOf(
+  manager: EntityManager,
+  row: RowFacts,
+): Promise<InvoicePart[] | null> {
+  const { workspaceId } = row;
+  if (row.transactionType !== TransactionType.INCOME) return null;
+  const payments = manager.getRepository(PayablePayment);
+  const onRow = await payments.find({ where: { transactionId: row.id, workspaceId } });
+  if (onRow.length === 0) return null;
+  const payableIds = [...new Set(onRow.map(payment => payment.payableId))];
+  const payables = await manager
+    .getRepository(Payable)
+    .find({ where: { id: In(payableIds), workspaceId } });
+  const isInvoice = (payable: Payable) =>
+    payable.source === PayableSource.INVOICE && payable.direction === PayableDirection.RECEIVABLE;
+  if (payables.length !== payableIds.length || !payables.every(isInvoice)) return null;
+  const invoices = await manager
+    .getRepository(Invoice)
+    .find({ where: { payableId: In(payableIds), workspaceId } });
+  if (invoices.length !== payableIds.length) return null;
+  const currencies = new Set(invoices.map(invoice => invoice.currency.toUpperCase()));
+  if (currencies.size !== 1) return null;
+
+  const rowMinor = toMinor(Math.abs(Number(row.amount ?? row.credit ?? 0)));
+  const receivedMinor = sumOf(
+    onRow,
+    payment => toMinor(Number(payment.amount)) - toMinor(Number(payment.feeAmount ?? 0)),
+  );
+  const sameCurrency = currencies.has(row.currency.toUpperCase());
+  if (receivedMinor <= 0 || (sameCurrency && rowMinor < receivedMinor)) return null;
+  const factor = sameCurrency ? 1 : rowMinor / receivedMinor;
+
+  const parts = new Map<string | null, Group & { netMinor: number }>();
+  for (const payment of onRow) {
+    const invoice = invoices.find(item => item.payableId === payment.payableId) as Invoice;
+    const groups = await groupsOf(manager, invoice);
+    const totalMinor = toMinor(Number(invoice.total));
+    if (!groups || totalMinor <= 0) return null;
+    const all = await payments.find({
+      where: { payableId: payment.payableId, workspaceId },
+      order: { paidOn: 'ASC', createdAt: 'ASC', id: 'ASC' },
+    });
+    const beforeMinor = sumOf(
+      all.slice(
+        0,
+        all.findIndex(other => other.id === payment.id),
+      ),
+      other => toMinor(Number(other.amount)),
+    );
+    const paidMinor = toMinor(Number(payment.amount));
+    const covered = (amount: number, paid: number) =>
+      roundHalfAwayFromZero((amount * Math.min(paid, totalMinor)) / totalMinor);
+    const shareOf = (amount: number) =>
+      covered(amount, beforeMinor + paidMinor) - covered(amount, beforeMinor);
+    const shares = groups.map(group => ({
+      taxRateId: group.taxRateId,
+      taxMinor: shareOf(group.taxMinor),
+      notionalMinor: shareOf(group.notionalMinor),
+      grossMinor: shareOf(group.grossMinor),
+    }));
+    // The groups' shares add up to the payment.
+    largestBy(shares, share => share.grossMinor).grossMinor +=
+      paidMinor - sumOf(shares, share => share.grossMinor);
+    for (const share of shares) {
+      const part = parts.get(share.taxRateId) ?? {
+        taxRateId: share.taxRateId,
+        taxMinor: 0,
+        notionalMinor: 0,
+        grossMinor: 0,
+        netMinor: 0,
+      };
+      part.taxMinor += share.taxMinor;
+      part.notionalMinor += share.notionalMinor;
+      part.netMinor += share.grossMinor - share.taxMinor;
+      parts.set(share.taxRateId, part);
+    }
+  }
+
+  const rateIds = [...parts.keys()].filter((id): id is string => Boolean(id));
+  const rates =
+    rateIds.length > 0
+      ? await manager.getRepository(TaxRate).find({ where: { id: In(rateIds), workspaceId } })
+      : [];
+  if (rates.length !== rateIds.length) return null;
+  const converted = (minor: number) => roundHalfAwayFromZero(minor * factor);
+  return [...parts.values()].map(part => {
+    const rate = rates.find(item => item.id === part.taxRateId);
+    return {
+      taxRateId: part.taxRateId,
+      ratePercent: rate ? Number(rate.rate) : null,
+      reverseCharge: rate?.isReverseCharge ?? false,
+      taxMinor: converted(part.taxMinor),
+      notionalMinor: converted(part.notionalMinor),
+      netMinor: converted(part.netMinor),
+    };
+  });
+}

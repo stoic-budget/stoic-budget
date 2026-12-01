@@ -7,8 +7,10 @@
  * invoice 7 %, whatever the workspace's default rate or the row's category
  * would say. The engine assesses every new row once its insert commits
  * (`reassess`); these figures have to survive that and every later reassess.
- * And only while the row is exactly that invoice's payment: a row that pays
- * more, or comes to pay another bill too, is the engine's again.
+ * The figures come from the recorded payments, rate by rate (#1127): a row
+ * paying a mixed-rate invoice, or several invoices, stores their sum and the
+ * return takes it apart again by rate. Only while every payment on the row is
+ * an invoice's: a row that comes to pay another bill too is the engine's again.
  */
 import { randomUUID } from 'node:crypto';
 import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
@@ -52,6 +54,8 @@ import { PayablesExportService } from '../../src/modules/payables/payables-expor
 import { UnbookedPaymentsService } from '../../src/modules/payables/unbooked-payments.service';
 import { TaxAssignmentService } from '../../src/modules/tax/tax-assignment.service';
 import { TaxRatesService } from '../../src/modules/tax/tax-rates.service';
+import { TaxReturnsService } from '../../src/modules/tax/tax-returns.service';
+import { vatRowsOf } from '../../src/modules/tax/vat-parts';
 import { TransactionTaxSubscriber } from '../../src/modules/tax/transaction-tax.subscriber';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
 
@@ -99,10 +103,11 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   let walletId: string;
   let statementId: string;
   let salesId: string;
-  const rates: Record<'standard' | 'reduced' | 'reverse', string> = {
+  const rates: Record<'standard' | 'reduced' | 'reverse' | 'twenty', string> = {
     standard: '',
     reduced: '',
     reverse: '',
+    twenty: '',
   };
 
   /** A sent invoice of net-priced lines, with the totals it was issued with, and its receivable. */
@@ -110,6 +115,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     lines: Array<{ unitPrice: number; rate: keyof typeof rates | null }>,
     total: number,
     taxTotal: number,
+    currency = 'EUR',
   ): Promise<Payable> {
     const payable = await dataSource.getRepository(Payable).save(
       dataSource.getRepository(Payable).create({
@@ -118,7 +124,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
         direction: PayableDirection.RECEIVABLE,
         vendor: 'Client One GmbH',
         amount: total,
-        currency: 'EUR',
+        currency,
         dueDate: new Date('2026-03-15'),
         status: PayableStatus.TO_PAY,
         source: PayableSource.INVOICE,
@@ -133,7 +139,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
         status: InvoiceStatus.SENT,
         issueDate: '2026-03-01',
         dueDate: '2026-03-15',
-        currency: 'EUR',
+        currency,
         pricesIncludeTax: false,
         subtotal: Math.round((total - taxTotal) * 100) / 100,
         taxTotal,
@@ -194,12 +200,12 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   }
 
   /** Received into the wallet, then assessed as the subscriber does once the insert commits. */
-  async function receive(payable: Payable, amount: number, feeAmount?: number) {
+  async function receive(payable: Payable, amount: number, feeAmount?: number, wallet = walletId) {
     await payables.addPayment(payable.id, workspaceId, userId, {
       amount,
       feeAmount,
       paidOn: '2026-03-10',
-      payFromWalletId: walletId,
+      payFromWalletId: wallet,
       categoryId: salesId,
     } as never);
     return rowOf(payable);
@@ -245,6 +251,35 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     taxReverseCharge: row.taxReverseCharge,
     taxNotionalAmount: Number(row.taxNotionalAmount),
   });
+
+  /** The row's parts on a return: one per rate of the invoices it pays. */
+  async function partsOf(id: string) {
+    const row = await txRepo.findOneOrFail({
+      where: { id },
+      relations: { taxRate: true, category: true },
+    });
+    const parts = await vatRowsOf(dataSource.manager, [row]);
+    return parts
+      .map(({ figures: part }) => ({
+        ratePercent: part.ratePercent,
+        tax: part.tax,
+        net: part.net,
+        reverseCharge: part.reverseCharge,
+      }))
+      .sort((a, b) => Number(b.ratePercent) - Number(a.ratePercent));
+  }
+
+  /** The VAT return of March, in euros, at `usdRate` euros a dollar. */
+  const returnOf = (usdRate = 1) =>
+    new TaxReturnsService(
+      {} as never,
+      txRepo,
+      { getCurrentJurisdiction: async () => ({ currency: 'EUR' }) } as never,
+      { getRateOrNull: async () => usdRate } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    ).computeTotals(workspaceId, '2026-03-01', '2026-03-31');
 
   beforeAll(async () => {
     const admin = new PgClient({ connectionString: scratchUrl('postgres') });
@@ -319,6 +354,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       await taxRates.save({ workspaceId, name: 'Standard 19%', rate: 19, isDefault: true })
     ).id;
     rates.reduced = (await taxRates.save({ workspaceId, name: 'Reduced 7%', rate: 7 })).id;
+    rates.twenty = (await taxRates.save({ workspaceId, name: 'Standard 20%', rate: 20 })).id;
     rates.reverse = (
       await taxRates.save({ workspaceId, name: 'Reverse charge', rate: 0, isReverseCharge: true })
     ).id;
@@ -442,21 +478,33 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     });
   });
 
-  it('leaves a row that pays two invoices at once to the engine', async () => {
+  it('puts the VAT of both invoices on a row that pays two at once', async () => {
     const first = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
-    const second = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
-    const row = await bankRow(214);
+    const second = await sentInvoice([{ unitPrice: 100, rate: 'standard' }], 119, 19);
+    const row = await bankRow(226);
 
     await payables.allocateTransaction(workspaceId, userId, {
       transactionId: row.id,
       paidOn: '2026-03-10',
       allocations: [
         { payableId: first.id, amount: 107 },
-        { payableId: second.id, amount: 107 },
+        { payableId: second.id, amount: 119 },
       ],
     } as never);
 
-    await settlesTo(row.id, engine(214));
+    // One row, two rates: the row holds their sum and no rate, the return each rate.
+    await settlesTo(row.id, {
+      taxSource: TaxSource.PARSED,
+      taxRateId: null,
+      taxAmount: 26,
+      taxNetAmount: 200,
+    });
+    expect(await partsOf(row.id)).toEqual([
+      { ratePercent: 19, tax: 19, net: 100, reverseCharge: false },
+      { ratePercent: 7, tax: 7, net: 100, reverseCharge: false },
+    ]);
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    expect(await returnOf()).toMatchObject({ outputTax: 26, inputTax: 0 });
   });
 
   it('leaves a row that pays an invoice and another bill to the engine', async () => {
@@ -476,13 +524,18 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     await settlesTo(row.id, engine(1107));
   });
 
-  it('leaves a row carrying more than the payment to the engine', async () => {
+  it("puts the invoice's VAT on a row carrying more than the payment, and none on the rest", async () => {
     const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
     const row = await bankRow(300);
 
     await link(invoice, row, 107);
 
-    await settlesTo(row.id, engine(300));
+    await settlesTo(row.id, {
+      taxSource: TaxSource.PARSED,
+      taxRateId: rates.reduced,
+      taxAmount: 7,
+      taxNetAmount: 100,
+    });
   });
 
   it('gives the row back when it comes to pay a second bill, and takes it again when that one leaves', async () => {
@@ -511,7 +564,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       const results = await Promise.allSettled([link(reduced, row, 107), link(standard, row, 119)]);
 
       expect(results.map(result => result.status)).toEqual(['fulfilled', 'fulfilled']);
-      await settlesTo(row.id, engine(226));
+      await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxRateId: null, taxAmount: 26 });
     }
   });
 
@@ -591,13 +644,46 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     expect(tax).toBe(1900);
   });
 
-  it('leaves a row in another currency to the engine', async () => {
+  it('converts the VAT at the rate the bank converted the payment at, for a row in another currency', async () => {
     const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
-    const row = await bankRow(107, 'USD');
+    // The client paid 107 EUR; the account is in dollars and got 117.70.
+    const row = await bankRow(117.7, 'USD');
 
-    await link(invoice, row, 107);
+    await payables.markAsPaid(invoice.id, workspaceId, userId, {
+      paidOn: '2026-03-10',
+      linkedTransactionId: row.id,
+    } as never);
 
-    await settlesTo(row.id, engine(107));
+    await settlesTo(row.id, {
+      taxSource: TaxSource.PARSED,
+      taxRateId: rates.reduced,
+      taxAmount: 7.7,
+      taxNetAmount: 110,
+    });
+  });
+
+  it('keeps an invoice in another currency in that currency, for the return to convert at the day rate', async () => {
+    const usd = (
+      await dataSource
+        .getRepository(Wallet)
+        .save({ userId, workspaceId, name: 'Dollar account', currency: 'USD' })
+    ).id;
+    const invoice = await sentInvoice(
+      [
+        { unitPrice: 100, rate: 'twenty' },
+        { unitPrice: 100, rate: 'reduced' },
+      ],
+      227,
+      27,
+      'USD',
+    );
+
+    const row = await receive(invoice, 227, undefined, usd);
+
+    expect(row.currency).toBe('USD');
+    expect(figures(row)).toMatchObject({ taxAmount: 27, taxNetAmount: 200, taxRateId: null });
+    // 0.9 EUR a dollar on the day: 18.00 + 6.30.
+    expect(await returnOf(0.9)).toMatchObject({ outputTax: 24.3, missingRates: [] });
   });
 
   it('gives the row back on "not this payment"', async () => {
@@ -611,22 +697,91 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     await settlesTo(row.id, engine(107));
   });
 
-  it('leaves a mixed-rate invoice to the engine: one row holds one rate', async () => {
+  it('splits a mixed 20 % / 7 % invoice paid in two parts by rate', async () => {
     const payable = await sentInvoice(
       [
-        { unitPrice: 100, rate: 'standard' },
+        { unitPrice: 100, rate: 'twenty' },
         { unitPrice: 100, rate: 'reduced' },
       ],
-      226,
-      26,
+      227,
+      27,
     );
 
-    expect((await receive(payable, 226)).taxSource).toBe(TaxSource.DEFAULT);
+    const first = await receive(payable, 113.5);
+    const second = await receive(payable, 113.5);
+
+    for (const row of [first, second]) {
+      expect(figures(row)).toEqual({
+        taxRateId: null,
+        taxSource: TaxSource.PARSED,
+        taxAmount: 13.5,
+        taxNetAmount: 100,
+        taxReverseCharge: false,
+        taxNotionalAmount: 13.5,
+      });
+      expect(await partsOf(row.id)).toEqual([
+        { ratePercent: 20, tax: 10, net: 50, reverseCharge: false },
+        { ratePercent: 7, tax: 3.5, net: 50, reverseCharge: false },
+      ]);
+    }
+    const totals = await returnOf();
+    expect(totals).toMatchObject({ outputTax: 27, inputTax: 0, netPayable: 27 });
+    expect(totals.lines).toHaveLength(4);
   });
 
-  it('leaves an invoice with no tax rate on its lines to the engine', async () => {
+  it('takes the VAT of a mixed invoice from what the client paid, not the net of the fee', async () => {
+    const payable = await sentInvoice(
+      [
+        { unitPrice: 100, rate: 'twenty' },
+        { unitPrice: 100, rate: 'reduced' },
+      ],
+      227,
+      27,
+    );
+
+    const row = await receive(payable, 227, 5);
+
+    expect(Number(row.amount)).toBe(222);
+    expect(figures(row)).toMatchObject({ taxAmount: 27, taxNetAmount: 200, taxRateId: null });
+  });
+
+  it('carries no VAT on a reverse-charge client\'s invoice paid by a matched bank row', async () => {
+    const euClient = await dataSource.getRepository(Client).save({
+      workspaceId,
+      name: 'ACME Store GmbH',
+      currency: 'EUR',
+      email: 'billing@example.com',
+      taxId: 'ATU00000000',
+      countryCode: 'AT',
+    });
+    const payable = await sentInvoice([{ unitPrice: 1000, rate: 'reverse' }], 1000, 0);
+    await dataSource
+      .getRepository(Invoice)
+      .update({ payableId: payable.id }, { clientId: euClient.id });
+    const row = await bankRow(1000);
+    expect((await txRepo.findOneByOrFail({ id: row.id })).taxSource).toBe(TaxSource.DEFAULT);
+
+    await link(payable, row, 1000);
+
+    await settlesTo(row.id, {
+      taxSource: TaxSource.PARSED,
+      taxRateId: rates.reverse,
+      taxAmount: 0,
+      taxReverseCharge: true,
+    });
+  });
+
+  it('carries no VAT on lines the invoice charged none on, not the default rate', async () => {
     const payable = await sentInvoice([{ unitPrice: 100, rate: null }], 100, 0);
 
-    expect((await receive(payable, 100)).taxSource).toBe(TaxSource.DEFAULT);
+    expect(figures(await receive(payable, 100))).toEqual({
+      taxRateId: null,
+      taxSource: TaxSource.PARSED,
+      taxAmount: 0,
+      taxNetAmount: 100,
+      taxReverseCharge: false,
+      taxNotionalAmount: 0,
+    });
+    expect(await returnOf()).toMatchObject({ outputTax: 0, lines: [] });
   });
 });
