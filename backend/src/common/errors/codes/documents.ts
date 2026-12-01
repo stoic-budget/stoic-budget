@@ -39,6 +39,7 @@ export const DOCUMENTS_ERRORS = {
   STORAGE_ACTION_DENIED: 'You do not have permission to {{action}} this file',
   // ── transactions ────────────────────────────────────────────────────────
   TRANSACTION_NOT_FOUND: 'Transaction not found',
+  TRANSACTION_IN_TRASH: 'Its document is in the trash: restore the document first',
   TRANSACTION_NOT_FOUND_ID: 'Transaction not found: {{id}}',
   TRANSACTION_CHANGE_NOT_UNDOABLE: 'This change can no longer be put back',
   TRANSACTION_SOME_NOT_FOUND: 'One or more transactions not found',
