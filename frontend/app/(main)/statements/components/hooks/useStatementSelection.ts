@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
-import { getApiErrorStatus } from '@/app/lib/api-error';
 import { blobOf } from '@/app/lib/blob-of';
 import {
   areAllVisibleSelected,
@@ -17,7 +16,8 @@ import {
   isScanReceiptStatement,
   type StatementLike,
 } from '../StatementsListView.utils';
-import { confirmDocumentsDelete, deleteDocument } from './document-delete';
+import { type DeleteDocumentsPlan, tabulateDeleteResults } from './document-delete';
+import { useDocumentsDelete } from './useDocumentsDelete';
 
 // ---------------------------------------------------------------------------
 // Shared types (re-exported for use in StatementsListView)
@@ -81,31 +81,6 @@ function classifyDuplicatesForMerge(
   return { statementsToDelete, receiptsToDelete };
 }
 
-function tabulateDeleteResults(
-  results: PromiseSettledResult<unknown>[],
-  ids: string[],
-): { succeeded: string[]; failed: number } {
-  const succeeded: string[] = [];
-  let failed = 0;
-  results.forEach((result, index) => {
-    const id = ids[index];
-    if (!id) {
-      return;
-    }
-    if (result.status === 'fulfilled') {
-      succeeded.push(id);
-      return;
-    }
-    const status = getApiErrorStatus(result.reason);
-    if (status === 404 || status === 410) {
-      succeeded.push(id);
-      return;
-    }
-    failed += 1;
-  });
-  return { succeeded, failed };
-}
-
 /** Pending merge, awaiting user confirmation in the merge-duplicates modal. */
 export type MergeDuplicatesPlan = {
   /** Bank statements to move to trash. */
@@ -149,6 +124,10 @@ export interface UseStatementSelectionResult {
   handleToggleSelectAll: (checked: boolean) => void;
   handleExportSelected: () => Promise<void>;
   handleDeleteSelected: () => Promise<void>;
+  deletePlan: DeleteDocumentsPlan | null;
+  deleteRunning: boolean;
+  confirmDeleteSelected: (withExpense: boolean) => Promise<void>;
+  cancelDeleteSelected: () => void;
   handleMarkSelectedAsDuplicate: () => void;
   handleDismissSelectedDuplicates: () => void;
   handleSelectDetectedDuplicates: () => void;
@@ -181,6 +160,15 @@ export function useStatementSelection({
     duplicateMetaById.has(id),
   ).length;
   const hasSelectedDuplicates = selectedDuplicateCount > 0;
+  const documentsDelete = useDocumentsDelete({
+    displayStatements,
+    selectedStatementIds,
+    setSelectedStatementIds,
+    setSelectedActionsOpen,
+    search,
+    onRefreshStatements,
+    onRefreshReceipts,
+  });
 
   // Deselect statements that scroll off-page / get filtered out. Returning `prev`
   // when nothing left the page keeps state unchanged, so a new-but-equal ids
@@ -262,63 +250,6 @@ export function useStatementSelection({
     })().catch(async error => {
       console.error('Failed to export selected statements:', error);
       toast.error(selectionText.exportFailed.value);
-    });
-  };
-
-  const handleDeleteSelected = async () => {
-    if (selectedStatementIds.length === 0) {
-      return;
-    }
-
-    const deletableStatements = displayStatements.filter(statement =>
-      selectedStatementIds.includes(statement.id),
-    );
-
-    if (deletableStatements.length === 0) {
-      return;
-    }
-
-    const answer = confirmDocumentsDelete(deletableStatements, {
-      confirmDelete: selectionText.confirmDelete.value,
-      expensesGo: selectionText.deleteExpensesGo.value,
-      askExpenses: selectionText.deleteAskExpenses.value,
-    });
-    if (!answer) {
-      return;
-    }
-
-    return await (async () => {
-      const results = await Promise.allSettled(
-        deletableStatements.map(statement => deleteDocument(statement, answer.withExpense)),
-      );
-      const { succeeded: deletedIds, failed } = tabulateDeleteResults(
-        results,
-        deletableStatements.map(statement => statement.id),
-      );
-
-      if (deletedIds.length === 0) {
-        toast.error(selectionText.deleteFailed.value);
-        return;
-      }
-
-      setSelectedStatementIds(prev => prev.filter(id => !deletedIds.includes(id)));
-      setSelectedActionsOpen(false);
-      // Scanned and emailed documents come from the receipts list, not /statements.
-      await Promise.all([
-        onRefreshStatements({ search, showErrorToast: false }),
-        onRefreshReceipts({ silent: true, showErrorToast: false }),
-      ]);
-
-      toast.success(
-        failed > 0
-          ? selectionText.deletedPartial.value
-              .replace('{count}', String(deletedIds.length))
-              .replace('{failed}', String(failed))
-          : selectionText.deleted.value,
-      );
-    })().catch(async error => {
-      console.error('Failed to delete selected statements:', error);
-      toast.error(selectionText.deleteFailed.value);
     });
   };
 
@@ -510,7 +441,7 @@ export function useStatementSelection({
     handleToggleStatement,
     handleToggleSelectAll,
     handleExportSelected,
-    handleDeleteSelected,
+    ...documentsDelete,
     handleMarkSelectedAsDuplicate,
     handleDismissSelectedDuplicates,
     handleSelectDetectedDuplicates,
