@@ -1,7 +1,9 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
+import { APP_SLUG } from '../../common/brand';
 import { resolveInUploadsDir, resolveUploadsDir } from '../../common/utils/uploads.util';
 import { FILE_COLUMNS, snake } from '../backups/backup-file-columns';
+import { reportsDirOf } from '../reports/helpers/reports-dir.util';
 import { ATTACHMENTS_SUBDIR } from '../transactions/services/transaction-attachment-files';
 import { BACKGROUND_DIRECTORY, BACKGROUND_URL_PREFIX } from './workspace-background.constants';
 
@@ -94,7 +96,7 @@ export const REFERENCES: Reference[] = [
 const SCHEDULED_EXPORTS = 'scheduled-exports';
 
 /** What deleting a workspace may remove, read before the delete. */
-export type OwnedFiles = { files: string[]; exportSchedules: string[] };
+export type OwnedFiles = { files: string[]; exportSchedules: string[]; folders: string[] };
 
 /**
  * The files named by the workspace and by the past versions opened from it,
@@ -127,7 +129,29 @@ export async function ownedFiles(query: Query, workspaceId: string): Promise<Own
   return {
     files: [...files],
     exportSchedules: schedules.map(row => String(row.id)),
+    folders: [...ids.map(reportsDirOf), ...(await backupFolders(query, ids))],
   };
+}
+
+/**
+ * Its local backup archives: `<BACKUP_LOCAL_ROOT>/<prefix>-<workspace id>`
+ * (backup-destination.service), for today's prefix and the default one an
+ * earlier setting may have used. Archives sent to a remote destination
+ * (WebDAV) are the owner's to remove there.
+ */
+async function backupFolders(query: Query, ids: string[]): Promise<string[]> {
+  const root = process.env.BACKUP_LOCAL_ROOT;
+  if (!root) return [];
+  const rows = await query(
+    'SELECT workspace_id, destination_path FROM backup_configurations WHERE workspace_id = ANY($1::uuid[])',
+    [ids],
+  );
+  const folders = new Set(ids.map(id => `${APP_SLUG}-backups-${id}`));
+  for (const row of rows) {
+    const prefix = String(row.destination_path ?? '');
+    if (/^[a-zA-Z0-9_-]+$/.test(prefix)) folders.add(`${prefix}-${String(row.workspace_id)}`);
+  }
+  return [...folders].map(folder => path.join(path.resolve(root), folder));
 }
 
 /**

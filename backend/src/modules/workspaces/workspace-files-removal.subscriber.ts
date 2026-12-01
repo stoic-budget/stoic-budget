@@ -58,6 +58,11 @@ export class WorkspaceFilesRemovalSubscriber implements EntitySubscriberInterfac
       for (const file of [...orphaned, ...exports]) {
         await fs.rm(file, { force: true }).catch(error => this.warn(file, error));
       }
+      for (const folder of owned?.folders ?? []) {
+        await fs
+          .rm(folder, { recursive: true, force: true })
+          .catch(error => this.warn(folder, error));
+      }
       await this.versions.removeWorkspace(workspaceId).catch(error => this.warn('versions', error));
     });
   }

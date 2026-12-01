@@ -14,6 +14,7 @@ import * as path from 'node:path';
 import { Client } from 'pg';
 import { DataSource } from 'typeorm';
 
+import { APP_SLUG } from '../../src/common/brand';
 import * as entityIndex from '../../src/entities';
 import { User, Workspace } from '../../src/entities';
 import { WorkspaceFilesRemovalSubscriber } from '../../src/modules/workspaces/workspace-files-removal.subscriber';
@@ -281,5 +282,39 @@ describe('deleting a workspace deletes its files (real Postgres)', () => {
 
     expect(fs.existsSync(scan)).toBe(true);
     expect(await sql('SELECT id FROM workspaces WHERE id = $1', [kept])).toHaveLength(1);
+  });
+
+  it('removes its local backup folders and its reports folder, and no one else\'s', async () => {
+    const backups = path.join(uploads, 'backups-root');
+    process.env.BACKUP_LOCAL_ROOT = backups;
+    const deleted = await workspace('ACME Store');
+    const other = await workspace('Member Two');
+    await sql(
+      `INSERT INTO backup_configurations (workspace_id, destination_kind, destination_path, encrypted_data_key, password_envelope)
+       VALUES ($1, 'local', 'nightly', 'key', '{}')`,
+      [deleted],
+    );
+    const archive = (folder: string) => {
+      const full = path.join(backups, folder, 'backup-2026-11-01.zip');
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, 'ACME archive');
+      return path.dirname(full);
+    };
+    // The folder of today's setting and the default one an earlier setting used.
+    const named = archive(`nightly-${deleted}`);
+    const byDefault = archive(`${APP_SLUG}-backups-${deleted}`);
+    const others = archive(`${APP_SLUG}-backups-${other}`);
+    // A report the history no longer names still sits in the workspace's folder.
+    const reports = path.dirname(file(`reports/${deleted}/stray.pdf`));
+    const otherReports = path.dirname(file(`reports/${other}/kept.pdf`));
+
+    const repository = dataSource.getRepository(Workspace);
+    await repository.remove(await repository.findOneByOrFail({ id: deleted }));
+
+    await vi.waitFor(() => {
+      expect([named, byDefault, reports].filter(entry => fs.existsSync(entry))).toEqual([]);
+    });
+    expect([others, otherReports].filter(entry => !fs.existsSync(entry))).toEqual([]);
+    delete process.env.BACKUP_LOCAL_ROOT;
   });
 });
