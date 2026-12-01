@@ -1678,7 +1678,7 @@ describe('StatementsListView', () => {
       await flushQueries();
     });
 
-    expect(apiMocks.mockApiDelete).toHaveBeenCalledWith('/receipts/scan-1');
-    expect(apiMocks.mockApiDelete).not.toHaveBeenCalledWith('/statements/scan-1');
+    expect(apiMocks.mockApiDelete).toHaveBeenCalledWith('/receipts/scan-1', undefined);
+    expect(apiMocks.mockApiDelete).not.toHaveBeenCalledWith('/statements/scan-1', undefined);
   });
 });

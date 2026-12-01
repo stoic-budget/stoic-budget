@@ -13,11 +13,11 @@ import {
 import {
   DUPLICATE_GROUP_TONES,
   type DuplicateGroupTone,
-  getDeleteEndpoint,
   getExportEndpoint,
   isScanReceiptStatement,
   type StatementLike,
 } from '../StatementsListView.utils';
+import { confirmDocumentsDelete, deleteDocument } from './document-delete';
 
 // ---------------------------------------------------------------------------
 // Shared types (re-exported for use in StatementsListView)
@@ -278,36 +278,23 @@ export function useStatementSelection({
       return;
     }
 
-    const confirmed = window.confirm(
-      selectionText.confirmDelete.value.replace('{count}', String(deletableStatements.length)),
-    );
-    if (!confirmed) {
+    const answer = confirmDocumentsDelete(deletableStatements, {
+      confirmDelete: selectionText.confirmDelete.value,
+      expensesGo: selectionText.deleteExpensesGo.value,
+      askExpenses: selectionText.deleteAskExpenses.value,
+    });
+    if (!answer) {
       return;
     }
 
     return await (async () => {
       const results = await Promise.allSettled(
-        deletableStatements.map(statement => apiClient.delete(getDeleteEndpoint(statement))),
+        deletableStatements.map(statement => deleteDocument(statement, answer.withExpense)),
       );
-      const deletedIds: string[] = [];
-      const failedIds: string[] = [];
-
-      results.forEach((result, index) => {
-        const statementId = deletableStatements[index]?.id;
-        if (!statementId) {
-          return;
-        }
-        if (result.status === 'fulfilled') {
-          deletedIds.push(statementId);
-          return;
-        }
-        const status = getApiErrorStatus(result.reason);
-        if (status === 404 || status === 410) {
-          deletedIds.push(statementId);
-          return;
-        }
-        failedIds.push(statementId);
-      });
+      const { succeeded: deletedIds, failed } = tabulateDeleteResults(
+        results,
+        deletableStatements.map(statement => statement.id),
+      );
 
       if (deletedIds.length === 0) {
         toast.error(selectionText.deleteFailed.value);
@@ -323,10 +310,10 @@ export function useStatementSelection({
       ]);
 
       toast.success(
-        failedIds.length > 0
+        failed > 0
           ? selectionText.deletedPartial.value
               .replace('{count}', String(deletedIds.length))
-              .replace('{failed}', String(failedIds.length))
+              .replace('{failed}', String(failed))
           : selectionText.deleted.value,
       );
     })().catch(async error => {

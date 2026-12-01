@@ -29,6 +29,7 @@ import { AuditService } from '../../src/modules/audit/audit.service';
 import { ReceiptsService } from '../../src/modules/receipts/receipts.service';
 import { ReceiptMatchService } from '../../src/modules/receipts/services/receipt-match.service';
 import { ReceiptProcessorService } from '../../src/modules/receipts/services/receipt-processor.service';
+import { TransactionDeleteService } from '../../src/modules/transactions/services/transaction-delete.service';
 import { ManualRowDuplicateService } from '../../src/modules/transactions/services/manual-row-duplicate.service';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
 

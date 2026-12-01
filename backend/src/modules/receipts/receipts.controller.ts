@@ -33,6 +33,7 @@ import {
   ApplyReceiptSplitBody,
   PlaceSuggestions,
   PlaceSuggestionsBody,
+  ReceiptDeleteQuery,
   ReceiptDocumentsQuery,
   ReceiptListPage,
   ReceiptParams,
@@ -54,6 +55,7 @@ import { ReceiptDocumentsPage } from '../../contracts/receipts/receipt-documents
 import type { User } from '../../entities';
 import { ReceiptStatus } from '../../entities/receipt.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { sendReceiptThumbnail } from './receipt-thumbnail-response';
 import { ReceiptsService } from './receipts.service';
 import { ReceiptDocumentsService } from './services/receipt-documents.service';
 import { ReceiptLocationService } from './services/receipt-location.service';
@@ -358,10 +360,11 @@ export class ReceiptsController {
   @WorkspaceAuth(Permission.STATEMENT_EDIT)
   async delete(
     @SchemaParams(ReceiptParams) { id }: ReceiptParams,
+    @SchemaQuery(ReceiptDeleteQuery) { withExpense }: ReceiptDeleteQuery,
     @WorkspaceId() workspaceId: string,
     @CurrentUser() user: User,
   ) {
-    await this.receiptsService.delete(id, workspaceId, user.id);
+    await this.receiptsService.delete(id, workspaceId, user.id, withExpense);
   }
 
   @Get(':id/thumbnail')
@@ -374,19 +377,7 @@ export class ReceiptsController {
     @Res() res: Response,
   ) {
     const thumbnail = await this.documentsService.thumbnail(id, workspaceId, width);
-    if (thumbnail.kind === 'image') {
-      res.setHeader('Content-Type', thumbnail.mimeType);
-      res.setHeader('Cache-Control', 'public, max-age=604800');
-      return res.send(thumbnail.data);
-    }
-    res.setHeader('Cache-Control', 'public, max-age=60');
-    if (thumbnail.kind === 'missing') {
-      return res.status(HttpStatus.NOT_FOUND).json({ error: thumbnail.error });
-    }
-    res.setHeader('Retry-After', '60');
-    return res.status(HttpStatus.SERVICE_UNAVAILABLE).json({
-      error: { code: 'THUMBNAIL_GENERATION_FAILED', message: 'Failed to generate thumbnail' },
-    });
+    return sendReceiptThumbnail(res, thumbnail);
   }
 
   @Get(':id/file')

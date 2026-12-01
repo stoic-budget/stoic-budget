@@ -44,6 +44,7 @@ import { ExchangeRatesService } from '../../src/modules/exchange-rates/exchange-
 import { GoalsService } from '../../src/modules/goals/goals.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import { ReceiptProcessorService } from '../../src/modules/receipts/services/receipt-processor.service';
+import { TransactionDeleteService } from '../../src/modules/transactions/services/transaction-delete.service';
 import { TRANSACTIONS_MONEY_CHANGED } from '../../src/modules/receipts/helpers/booked-row';
 import { ReceiptsService } from '../../src/modules/receipts/receipts.service';
 import { SubscriptionsService } from '../../src/modules/subscriptions/subscriptions.service';

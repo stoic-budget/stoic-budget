@@ -178,9 +178,15 @@ describe('ReceiptsController', () => {
   });
 
   it('delegates delete to service', async () => {
-    await controller.delete({ id: 'receipt-1' }, 'workspace-1', { id: 'user-1' } as any);
+    await controller.delete({ id: 'receipt-1' }, {}, 'workspace-1', { id: 'user-1' } as any);
 
-    expect(service.delete).toHaveBeenCalledWith('receipt-1', 'workspace-1', 'user-1');
+    expect(service.delete).toHaveBeenCalledWith('receipt-1', 'workspace-1', 'user-1', undefined);
+
+    await controller.delete({ id: 'receipt-2' }, { withExpense: true }, 'workspace-1', {
+      id: 'user-1',
+    } as any);
+
+    expect(service.delete).toHaveBeenCalledWith('receipt-2', 'workspace-1', 'user-1', true);
   });
 
   it('returns receipt file content', async () => {
