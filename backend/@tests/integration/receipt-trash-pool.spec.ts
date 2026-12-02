@@ -1,6 +1,6 @@
 /**
- * Integration test: many receipt deletes at once on a pool of 5 connections.
- * A delete holds one transaction; everything it does while it is open must go
+ * Integration test: many receipt deletes, and many restores, at once on a pool of 5 connections.
+ * A delete (or a restore) holds one transaction; everything it does while it is open must go
  * through that connection, or a handful of parallel deletes use up the pool
  * waiting for each other (pool starvation) and the app hangs.
  */
@@ -31,6 +31,7 @@ import {
 import { AuditService } from '../../src/modules/audit/audit.service';
 import { AuditDescriptionService } from '../../src/modules/audit/description/audit-description.service';
 import { RollbackService } from '../../src/modules/audit/rollback/rollback.service';
+import { ReceiptRestoreService } from '../../src/modules/receipts/services/receipt-restore.service';
 import { ReceiptsService } from '../../src/modules/receipts/receipts.service';
 import { ReceiptProcessorService } from '../../src/modules/receipts/services/receipt-processor.service';
 import { TransactionDeleteService } from '../../src/modules/transactions/services/transaction-delete.service';
@@ -74,12 +75,14 @@ function loadMigrations(): Function[] {
 const AMOUNT = 25;
 const DAY = '2026-11-10';
 const PARALLEL = 8;
+const PARALLEL_RESTORES = 14;
 
 describe('receipt deletes on a small pool (real Postgres)', () => {
   vi.setConfig({ testTimeout: 120_000, hookTimeout: 180_000 });
 
   let dataSource: DataSource;
   let receipts: ReceiptsService;
+  let restorer: ReceiptRestoreService;
   let workspaceId: string;
   let userId: string;
   let categoryId: string;
@@ -102,6 +105,7 @@ describe('receipt deletes on a small pool (real Postgres)', () => {
     const moduleRef = await Test.createTestingModule({
       providers: [
         ReceiptsService,
+        ReceiptRestoreService,
         TransactionDeleteService,
         WorkspaceCurrencyService,
         AuditService,
@@ -117,6 +121,7 @@ describe('receipt deletes on a small pool (real Postgres)', () => {
       ],
     }).compile();
     receipts = moduleRef.get(ReceiptsService);
+    restorer = moduleRef.get(ReceiptRestoreService);
 
     workspaceId = (
       await dataSource.getRepository(Workspace).save({ name: 'Receipts WS', currency: 'EUR' })
@@ -193,6 +198,27 @@ describe('receipt deletes on a small pool (real Postgres)', () => {
       expect(await dataSource.getRepository(Transaction).findOneBy({ id: expenseId })).toBeNull();
     }
     // The pool is free again.
+    expect(await dataSource.query('SELECT 1 AS ok')).toEqual([{ ok: 1 }]);
+  });
+
+  it('finishes more parallel restores than the pool has connections', async () => {
+    const made = await Promise.all(Array.from({ length: PARALLEL_RESTORES }, approvedReceipt));
+    await Promise.all(made.map(({ id }) => receipts.delete(id, workspaceId, userId)));
+
+    const results = await Promise.all(
+      made.map(({ id }) => restorer.restore(id, workspaceId, userId)),
+    );
+
+    results.forEach((result, index) => {
+      expect(result.expenses).toEqual([
+        expect.objectContaining({ transactionId: made[index].expenseId, status: 'restored' }),
+      ]);
+    });
+    for (const { id, expenseId } of made) {
+      const back = await dataSource.getRepository(Receipt).findOneByOrFail({ id });
+      expect(back.trashedExpenseAuditIds).toBeNull();
+      expect(await dataSource.getRepository(Transaction).findOneBy({ id: expenseId })).not.toBeNull();
+    }
     expect(await dataSource.query('SELECT 1 AS ok')).toEqual([{ ok: 1 }]);
   });
 });
