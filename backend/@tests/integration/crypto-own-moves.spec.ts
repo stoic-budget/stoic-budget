@@ -126,7 +126,7 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
     const workspaceRepo = dataSource.getRepository(Workspace);
     const prices = {
       getUsdPrice: vi.fn(async (_asset: string, date: Date) => priceOn(date)),
-      getCurrentUsdPrices: vi.fn(async () => ({ ETH: WORTH_NOW })),
+      getCurrentUsdQuotes: vi.fn(async () => ({ ETH: { price: WORTH_NOW, asOf: null } })),
       primeHistoricalPrices: vi.fn().mockResolvedValue(undefined),
       neverPriced: vi.fn(() => false),
     };
