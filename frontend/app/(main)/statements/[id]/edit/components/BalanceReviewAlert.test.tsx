@@ -28,6 +28,8 @@ const labels = {
     opening: 'The opening balance does not match the one the statement prints.',
     closing: 'The closing balance does not match the one the statement prints.',
     dates: 'A row dated {date} falls outside the statement period.',
+    sides: 'This file does not show which amounts are money in and which are money out.',
+    cardSides: 'On this credit card the purchases may have been read as money in.',
   },
 };
 
@@ -111,6 +113,34 @@ describe('BalanceReviewAlert', () => {
     expect(container.textContent).toContain('1110');
     expect(container.textContent).toContain('Money out does not match the total the statement prints.');
     expect(container.textContent).not.toContain('Money in does not match');
+  });
+
+  it('says when a file does not show money in or out (#1133)', async () => {
+    await render({
+      statement: { id: 'stmt-1', fileName: 'export.csv', fileType: 'csv', status: 'needs_review' },
+      parsingDetails: {
+        validation: { passed: false, reasonCodes: ['amount_sides'] },
+        checks: [{ code: 'amount_sides', passed: false }],
+      },
+    });
+
+    expect(container.textContent).toContain('The statement may have been misread');
+    expect(container.textContent).toContain(
+      'This file does not show which amounts are money in and which are money out.',
+    );
+  });
+
+  it("says when a card's purchases look like money in (#1133)", async () => {
+    await render({
+      statement: { id: 'stmt-1', fileName: 'card.csv', fileType: 'csv', status: 'needs_review' },
+      parsingDetails: {
+        validation: { passed: false, reasonCodes: ['amount_sides'] },
+        checks: [{ code: 'amount_sides', passed: false, detail: { side: 'credits' } }],
+      },
+    });
+
+    expect(container.textContent).toContain('On this credit card the purchases may have been read as money in.');
+    expect(container.textContent).not.toContain('This file does not show');
   });
 
   it('renders nothing for a statement that is not awaiting review', async () => {

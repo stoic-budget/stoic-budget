@@ -29,6 +29,11 @@ export interface TaxReturnSnapshotLine {
   currency: string;
   taxAmount: number;
   netAmount: number;
+  /**
+   * The VAT rate of the line, when known: a row paying invoices at several
+   * rates is one line per rate (#1127). Absent from returns filed before.
+   */
+  ratePercent?: number | null;
   /** Rate used to bring `taxAmount` into the return's currency. */
   exchangeRate: number;
   taxAmountConverted: number;

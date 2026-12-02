@@ -1,6 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import type { EntityManager, Repository } from 'typeorm';
 import { assertRowsRemovable } from '../../../common/utils/tax-lock.util';
-import { Transaction, TransferPairSource } from '../../../entities/transaction.entity';
+import {
+  Transaction,
+  TransferPairKind,
+  TransferPairSource,
+} from '../../../entities/transaction.entity';
 import { TransferPairRejection } from '../../../entities/transfer-pair-rejection.entity';
 import { deletePromotingCopies } from '../helpers/promote-copies';
 import { pairKey } from './transfer-pairing.matcher';
@@ -37,7 +42,7 @@ export async function unlinkAndRemember(
   await manager.transaction(async em => {
     const legs = await em.find(Transaction, {
       where: { workspaceId, transferPairId },
-      select: { id: true, transferPairSource: true },
+      select: { id: true, transferPairSource: true, cryptoLeg: true },
     });
     const mirror = legs.find(leg => leg.transferPairSource === TransferPairSource.MIRROR);
     if (mirror) {
@@ -59,6 +64,19 @@ export async function unlinkAndRemember(
       return;
     }
     if (legs.length !== 2) return;
+    // A crypto move (an exchange withdrawal linked to its arrival, #695) was a
+    // pair of one before the link: never spending. It goes back to that.
+    for (const move of legs.filter(leg => leg.cryptoLeg === 'move')) {
+      await em.update(
+        Transaction,
+        { workspaceId, id: move.id },
+        {
+          transferPairId: randomUUID(),
+          transferPairSource: TransferPairSource.AUTO,
+          transferPairKind: TransferPairKind.TRANSFER,
+        },
+      );
+    }
     const [txLowId, txHighId] = [legs[0].id, legs[1].id].sort();
     await em
       .createQueryBuilder()

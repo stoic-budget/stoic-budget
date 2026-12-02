@@ -18,11 +18,13 @@ import { AuditService } from '../../../../src/modules/audit/audit.service';
 import { ReceiptsService } from '../../../../src/modules/receipts/receipts.service';
 import { TaxAssignmentService } from '../../../../src/modules/tax/tax-assignment.service';
 import { ReceiptProcessorService } from '../../../../src/modules/receipts/services/receipt-processor.service';
+import { TransactionDeleteService } from '../../../../src/modules/transactions/services/transaction-delete.service';
 import { workspaceCurrencyProvider } from '../../../helpers/workspace-currency-stub';
 
 describe('ReceiptsService', () => {
   let service: ReceiptsService;
   const taxAssignment = { reassess: vi.fn(async () => 1), resolve: vi.fn() };
+  const transactionDelete = { remove: vi.fn(async () => 1), assertRemovable: vi.fn(async () => {}) };
   let receiptRepository: {
     create: Mock;
     save: Mock;
@@ -108,6 +110,13 @@ describe('ReceiptsService', () => {
       remove: vi.fn().mockResolvedValue(undefined),
       update: vi.fn().mockResolvedValue({ affected: 1 }),
     };
+    // Trashing a scan's statement sets its rows aside in a transaction: none have copies here.
+    const statementManager = {
+      query: vi.fn(async () => []),
+      transaction: vi.fn(async (work: (manager: unknown) => unknown) => work(statementManager)),
+      save: (entity: unknown) => statementRepository.save(entity),
+    };
+    statementRepository.manager = statementManager;
     // An edit finds a draft scan's row through the transaction repository's manager.
     Object.assign(transactionRepository, {
       manager: {
@@ -145,6 +154,7 @@ describe('ReceiptsService', () => {
         { provide: getRepositoryToken(Statement), useValue: statementRepository },
         { provide: getRepositoryToken(Category), useValue: categoryRepository },
         { provide: ReceiptProcessorService, useValue: processorService },
+        { provide: TransactionDeleteService, useValue: transactionDelete },
         { provide: AuditService, useValue: auditService },
         { provide: TaxAssignmentService, useValue: taxAssignment },
         {
@@ -446,6 +456,8 @@ describe('ReceiptsService', () => {
         source: 'receipt_approval',
       }),
     );
+    // A new row is announced as created; there is no existing row to post.
+    expect(mockEventEmitter.emit).not.toHaveBeenCalledWith('transactions.posted', expect.anything());
   });
 
   it('announces a receipt attached to its bank row, but no new transaction', async () => {
@@ -469,9 +481,34 @@ describe('ReceiptsService', () => {
         mode: 'attached_to_bank_row',
       }),
     );
+    // The bank row is confirmed now: it counts, as one approved in Review does (#663).
+    expect(mockEventEmitter.emit).toHaveBeenCalledWith('transactions.posted', {
+      workspaceId: 'workspace-1',
+      transactionIds: ['bank-row'],
+    });
     expect(mockEventEmitter.emit).not.toHaveBeenCalledWith('transaction.created', expect.anything());
     // The bank row took the receipt's category with update(): its tax is looked at again.
     expect(taxAssignment.reassess).toHaveBeenCalledWith('workspace-1', { ids: ['bank-row'] });
+  });
+
+  it('does not announce a bank row again that counted before the receipt (#663)', async () => {
+    receiptRepository.findOne.mockResolvedValue({
+      id: 'receipt-attach',
+      workspaceId: 'workspace-1',
+      status: ReceiptStatus.DRAFT,
+      parsedData: { amount: 20, currency: 'EUR', vendor: 'ACME Store', date: '2026-03-21' },
+      subject: 'receipt.jpg',
+      transactionId: null,
+    });
+    transactionRepository.findOne.mockResolvedValue({
+      id: 'bank-row',
+      workspaceId: 'workspace-1',
+      isVerified: true,
+    });
+
+    await service.approve('receipt-attach', 'workspace-1', 'user-1', { attachTo: 'bank-row' });
+
+    expect(mockEventEmitter.emit).not.toHaveBeenCalledWith('transactions.posted', expect.anything());
   });
 
   // Every income and spending figure sums debit and credit: a row with only an
@@ -632,6 +669,45 @@ describe('ReceiptsService', () => {
     );
     expect(receiptRepository.delete).toHaveBeenCalledWith({
       id: 'receipt-scan-1',
+      workspaceId: 'workspace-1',
+    });
+  });
+
+  it('deletes the expense approval booked with the receipt, not a row it was attached to', async () => {
+    transactionDelete.remove.mockClear();
+    receiptRepository.findOne.mockResolvedValueOnce({
+      id: 'receipt-mail-1',
+      workspaceId: 'workspace-1',
+      source: ReceiptSource.IMAP,
+      statementId: null,
+      transactionId: 'tx-booked',
+      createdTransaction: true,
+    } as unknown as Receipt);
+    transactionRepository.findOne.mockResolvedValueOnce({
+      id: 'tx-booked',
+      statementId: null,
+      splitGroupId: null,
+    });
+
+    await service.delete('receipt-mail-1', 'workspace-1', 'user-1');
+
+    expect(transactionDelete.remove).toHaveBeenCalledWith(['tx-booked'], 'workspace-1', 'user-1');
+
+    transactionDelete.remove.mockClear();
+    receiptRepository.findOne.mockResolvedValueOnce({
+      id: 'receipt-mail-2',
+      workspaceId: 'workspace-1',
+      source: ReceiptSource.IMAP,
+      statementId: null,
+      transactionId: 'tx-bank',
+      createdTransaction: false,
+    } as unknown as Receipt);
+
+    await service.delete('receipt-mail-2', 'workspace-1', 'user-1', { withExpense: true });
+
+    expect(transactionDelete.remove).not.toHaveBeenCalled();
+    expect(receiptRepository.delete).toHaveBeenCalledWith({
+      id: 'receipt-mail-2',
       workspaceId: 'workspace-1',
     });
   });
@@ -826,7 +902,7 @@ describe('ReceiptsService', () => {
             before: expect.objectContaining({ subject: 'receipt.jpg' }),
             after: null,
           },
-          meta: { statementId: null, statementDeleted: false },
+          meta: { statementId: null, statementDeleted: false, expenseIds: [] },
         }),
       );
     });
@@ -860,6 +936,7 @@ describe('ReceiptsService', () => {
       });
       await expect(service.delete('receipt-1', 'workspace-1', 'user-1')).resolves.toEqual({
         success: true,
+        expenseDeleted: false,
       });
     });
   });

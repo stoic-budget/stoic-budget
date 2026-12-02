@@ -9,6 +9,7 @@ import {
 } from '../../../entities/transaction.entity';
 import { TransactionCategorySource } from '../../../entities/transaction-category-source';
 import { Wallet } from '../../../entities/wallet.entity';
+import { setAsideTrashedHolders } from '../../transactions/helpers/set-aside-rows';
 import { createImportStatement } from '../helpers/import-statement';
 import { nameKey } from '../helpers/import-values';
 import { linkAdoptedLegs } from './app-import-adopt';
@@ -186,6 +187,9 @@ export async function writeTransactions(
         transferPairSource: pairId ? TransferPairSource.MANUAL : null,
       });
     });
+    // A row in the trash still holding a fingerprint gives it up first.
+    const prints = rows.map(txn => txn.fingerprint);
+    await setAsideTrashedHolders(ctx.manager, ctx.workspaceId, prints);
     await repo.save(entities, { chunk: 500 });
   }
   await linkAdoptedLegs(ctx.manager, ctx.workspaceId, txns, pairIds, ctx.updated);

@@ -6,6 +6,7 @@ import {
   isAtMostTwoDecimals,
   NumericInput,
   optionalNullable,
+  StringListInput,
 } from '../common/requests';
 import type { Wire } from '../common/wire';
 import { CaptureLocationFieldsInput } from './receipts';
@@ -108,6 +109,21 @@ export type StatementThumbnailQuery = Wire<typeof StatementThumbnailQuery>;
 /** `DELETE /statements/:id`: `permanent=true` deletes instead of moving to the trash. */
 export const DeleteStatementQuery = Schema.Struct({ permanent: Schema.optional(BooleanInput) });
 export type DeleteStatementQuery = Wire<typeof DeleteStatementQuery>;
+
+/**
+ * `GET /statements/:id/copies`: `with` names the other statements going to the
+ * trash with it, whose copies count nowhere either.
+ */
+export const StatementCopiesQuery = Schema.Struct({
+  with: Schema.optional(
+    StringListInput.pipe(
+      Schema.decodeTo(
+        Schema.Array(Schema.String.check(Schema.isUUID())).check(Schema.isMaxLength(100)),
+      ),
+    ),
+  ),
+});
+export type StatementCopiesQuery = Wire<typeof StatementCopiesQuery>;
 
 /** `POST /statements/:id/reprocess`: `merge` (default) keeps the user's edits. */
 export const ReprocessStatementQuery = Schema.Struct({

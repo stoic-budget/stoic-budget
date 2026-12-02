@@ -17,6 +17,8 @@ export const EXCLUDED_TABLES = new Set([
   'auth_sessions',
   'backup_configurations',
   'backup_runs',
+  // Which closed budget periods were told about: goes with the notifications, which stay out too.
+  'budget_period_alerts',
   'idempotency_keys',
   'import_sessions',
   'integration_tokens',

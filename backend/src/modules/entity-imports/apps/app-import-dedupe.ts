@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { type EntityManager, In } from 'typeorm';
+import { type EntityManager, In, IsNull } from 'typeorm';
 import { generateTransactionFingerprint } from '../../../common/utils/fingerprint.util';
 import { payeeKeyOf } from '../../../common/utils/payee-key.util';
 import { Transaction } from '../../../entities/transaction.entity';
@@ -60,9 +60,14 @@ export async function freshTransactions(
   const known = new Set<string>();
   const prints = [...new Set(withPrints.map(txn => txn.fingerprint))];
   for (let start = 0; start < prints.length; start += 1000) {
+    // A row in the trash counts nowhere: the same row imported again is no repeat of it.
+    const scope = { workspaceId, fingerprint: In(prints.slice(start, start + 1000)) };
     const rows = await manager.getRepository(Transaction).find({
       select: { fingerprint: true },
-      where: { workspaceId, fingerprint: In(prints.slice(start, start + 1000)) },
+      where: [
+        { ...scope, statementId: IsNull() },
+        { ...scope, statement: { deletedAt: IsNull() } },
+      ],
     });
     for (const row of rows) {
       if (row.fingerprint) {

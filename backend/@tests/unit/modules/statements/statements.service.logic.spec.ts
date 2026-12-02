@@ -190,7 +190,11 @@ describe('StatementsService — business logic', () => {
     // The delete runs in one transaction over the same repositories.
     statementRepo.manager = {
       transaction: vi.fn(async (work: (manager: unknown) => unknown) =>
-        work({ getRepository: (entity: unknown) => (entity === Statement ? statementRepo : transactionRepo) }),
+        work({
+          // Copies handed over before the rows go (handOverCopies): none here.
+          query: vi.fn(async () => []),
+          getRepository: (entity: unknown) => (entity === Statement ? statementRepo : transactionRepo),
+        }),
       ),
     };
     transactionRepo.find.mockResolvedValue([]);

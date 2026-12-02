@@ -27,3 +27,18 @@ export async function priceHealthOf(
   const symbols = holdings.flatMap(holding => (holding.symbol ? [holding.symbol] : []));
   return (await prices?.healthFor(workspaceId, symbols)) ?? new Map();
 }
+
+/**
+ * Accounts whose value can have moved since their last snapshot: one a fresh
+ * quote landed in, or one holding a price in another currency, whose rate
+ * moves (#696). The rest would write the same figure and an audit entry daily.
+ */
+export function movedAccounts(
+  holdings: InvestmentHolding[],
+  quoted: Set<string>,
+  currency: string,
+): Set<string> {
+  const moves = (holding: InvestmentHolding) =>
+    quoted.has(holding.id) || (holding.priceCurrency || currency).toUpperCase() !== currency;
+  return new Set(holdings.filter(moves).map(holding => holding.accountId));
+}

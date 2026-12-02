@@ -210,6 +210,49 @@ describe('ExcelParser text dates (#674)', () => {
   });
 });
 
+describe('ExcelParser money in or out (#1133)', () => {
+  const failedChecks = async (name: string, rows: unknown[][]) => {
+    const xlsx = await import('xlsx');
+    const wb = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet(rows), 'Statement');
+    const filePath = path.join(os.tmpdir(), `parser-sides-${process.pid}-${name}.xlsx`);
+    xlsx.writeFile(wb, filePath);
+    try {
+      const parsed = await new ExcelParser().parse(filePath);
+      return (parsed.checks ?? []).filter(check => !check.passed).map(check => check.code);
+    } finally {
+      fs.rmSync(filePath, { force: true });
+    }
+  };
+
+  it('fails the sides check for unsigned amounts with no side column', async () => {
+    expect(
+      await failedChecks('unsigned', [
+        ['Date', 'Description', 'Amount'],
+        ['03/02/2026', 'ACME Store', 45.1],
+        ['03/03/2026', 'Payroll Example Ltd', 2000],
+      ]),
+    ).toEqual(['amount_sides']);
+  });
+
+  it('passes it for signed amounts and for separate money in and out columns', async () => {
+    expect(
+      await failedChecks('signed', [
+        ['Date', 'Description', 'Amount'],
+        ['03/02/2026', 'ACME Store', -45.1],
+        ['03/03/2026', 'Payroll Example Ltd', 2000],
+      ]),
+    ).toEqual([]);
+    expect(
+      await failedChecks('split', [
+        ['Date', 'Description', 'Debit', 'Credit'],
+        ['03/02/2026', 'ACME Store', 45.1, ''],
+        ['03/03/2026', 'Payroll Example Ltd', '', 2000],
+      ]),
+    ).toEqual([]);
+  });
+});
+
 describe('DocxParser', () => {
   function buildDocx(bodyXml: string): string {
     const zip = new AdmZip();

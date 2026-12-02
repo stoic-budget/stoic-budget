@@ -1,6 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
-import type { TransactionCreatedEvent } from '../notifications/events/notification-events';
+import type {
+  TransactionCreatedEvent,
+  TransactionsPostedEvent,
+} from '../notifications/events/notification-events';
+import { parseDateOnly } from './budget-period.util';
 import { BudgetsService } from './budgets.service';
 
 interface ImportCommittedEvent {
@@ -15,12 +19,27 @@ export class BudgetEventsListener {
 
   constructor(private readonly budgetsService: BudgetsService) {}
 
-  // Rows that start counting — approved in Review, or booked by the bank — can push a budget over.
   @OnEvent('import.committed')
-  @OnEvent('transactions.posted')
   async handleImportCommitted(event: ImportCommittedEvent): Promise<void> {
     try {
       await this.budgetsService.checkBudgetAlerts(event.workspaceId);
+    } catch (error) {
+      this.logger.error(
+        `Failed to check budget alerts for workspace ${event.workspaceId}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
+  }
+
+  /**
+   * Rows that start counting — confirmed in Review or by an edit, or booked by
+   * the bank — can push a budget over, in the period they are dated in: last
+   * month's statement approved today speaks of last month (#663).
+   */
+  @OnEvent('transactions.posted')
+  async handleTransactionsPosted(event: TransactionsPostedEvent): Promise<void> {
+    try {
+      await this.budgetsService.checkAlertsForRows(event.workspaceId, event.transactionIds);
     } catch (error) {
       this.logger.error(
         `Failed to check budget alerts for workspace ${event.workspaceId}`,
@@ -36,7 +55,11 @@ export class BudgetEventsListener {
   @OnEvent('transaction.created')
   async handleTransactionCreated(event: TransactionCreatedEvent): Promise<void> {
     try {
-      await this.budgetsService.checkBudgetAlerts(event.workspaceId, event.categoryId ?? undefined);
+      await this.budgetsService.checkBudgetAlerts(
+        event.workspaceId,
+        event.categoryId ?? undefined,
+        [parseDateOnly(event.transactionDate)],
+      );
     } catch (error) {
       this.logger.error(
         `Failed to check budget alerts for workspace ${event.workspaceId}`,

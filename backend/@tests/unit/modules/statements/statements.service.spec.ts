@@ -63,7 +63,7 @@ describe('StatementsService', () => {
     })),
   };
   const statementManagerMock = {
-    query: vi.fn(),
+    query: vi.fn(async () => []),
     getRepository: vi.fn(() => statementRepositoryMock),
     transaction: vi.fn(async (cb: (m: unknown) => Promise<unknown>) => cb(statementManagerMock)),
   };
