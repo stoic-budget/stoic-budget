@@ -21,6 +21,9 @@
     "lint:css": "stylelint \"app/styles/**/*.scss\" \"app/components/**/*.scss\""
   },
   "overrides": {
+    "engine.io-client": {
+      "ws": "^8.23.1"
+    },
     "qs": "^6.16.0",
     "uuid": "^11.1.1",
     "defu": "^6.1.7",

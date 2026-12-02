@@ -16,6 +16,9 @@ import {
 } from './helpers/e2e-app';
 
 const day = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
+// Rows near today: a first pull asks only for the last 90 days.
+const DAY_MS = 86_400_000;
+const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS).toISOString().slice(0, 10);
 
 /**
  * Two stand-ins for SimpleFIN Bridge, so a feed can move from one provider
@@ -32,8 +35,8 @@ const bridges = {
     accountId: 'ACT-A',
     balance: '2957.50',
     transactions: [
-      { id: 'A-1', posted: day('2026-09-03T10:00:00Z'), amount: '-42.50', description: 'COFFEE CO', payee: 'Coffee Co' },
-      { id: 'A-2', posted: day('2026-09-25T10:00:00Z'), amount: '3000.00', description: 'ACME PAYROLL', payee: 'Acme Payroll' },
+      { id: 'A-1', posted: day(`${daysAgo(60)}T10:00:00Z`), amount: '-42.50', description: 'COFFEE CO', payee: 'Coffee Co' },
+      { id: 'A-2', posted: day(`${daysAgo(38)}T10:00:00Z`), amount: '3000.00', description: 'ACME PAYROLL', payee: 'Acme Payroll' },
     ],
   },
   b: {
@@ -42,9 +45,9 @@ const bridges = {
     accountId: 'ACT-B',
     balance: '2900.00',
     transactions: [
-      { id: 'B-1', posted: day('2026-09-04T10:00:00Z'), amount: '-42.50', description: 'COFFEE CO', payee: 'Coffee Co' },
-      { id: 'B-2', posted: day('2026-09-26T10:00:00Z'), amount: '3000.00', description: 'ACME PAYROLL', payee: 'Acme Payroll' },
-      { id: 'B-3', posted: day('2026-09-28T10:00:00Z'), amount: '-15.00', description: 'BOOKSHOP', payee: 'Bookshop' },
+      { id: 'B-1', posted: day(`${daysAgo(59)}T10:00:00Z`), amount: '-42.50', description: 'COFFEE CO', payee: 'Coffee Co' },
+      { id: 'B-2', posted: day(`${daysAgo(37)}T10:00:00Z`), amount: '3000.00', description: 'ACME PAYROLL', payee: 'Acme Payroll' },
+      { id: 'B-3', posted: day(`${daysAgo(35)}T10:00:00Z`), amount: '-15.00', description: 'BOOKSHOP', payee: 'Bookshop' },
     ],
   },
 };
@@ -82,7 +85,7 @@ async function standIn(url: string, init: RequestInit = {}): Promise<Response> {
               name: 'Checking',
               currency: 'USD',
               balance: bridge.balance,
-              'balance-date': day('2026-09-30T00:00:00Z'),
+              'balance-date': day(`${daysAgo(33)}T00:00:00Z`),
               transactions: balancesOnly
                 ? []
                 : bridge.transactions.filter(row => row.posted >= start),
@@ -254,7 +257,7 @@ describe('Bank sync (e2e)', () => {
       .expect(201);
     expect(switched.body.from).toEqual({ connectionId: connectionA, accountId: 'ACT-A' });
     // The day after the wallet's last row.
-    expect(switched.body.syncFrom).toBe('2026-09-26T00:00:00.000Z');
+    expect(switched.body.syncFrom).toBe(`${daysAgo(37)}T00:00:00.000Z`);
 
     const pull = await as(
       owner,
