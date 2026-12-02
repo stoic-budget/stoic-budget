@@ -103,6 +103,9 @@ export async function datevTaxLines(
             issues,
           ),
   }));
+  // Tolerance: a surplus of up to one cent per part is rounding in the parts and
+  // goes to the last part; more than that is money no invoice payment covers,
+  // booked on its own line with no key.
   if (surplus > parts.length) {
     lines.push({ original: surplus, taxKey: null });
   } else {
@@ -111,12 +114,34 @@ export async function datevTaxLines(
 
   // In euros: each line at the row's own rate of conversion, the last takes the rest.
   let booked = 0;
-  return lines.map(({ original, taxKey }, index) => {
+  const euros = lines.map(({ original, taxKey }, index) => {
     const last = index === lines.length - 1;
     const amountMinor = last
       ? amounts.amountMinor - booked
       : Math.round((original * amounts.amountMinor) / amounts.originalMinor);
     booked += amountMinor;
-    return { amountMinor, taxKey };
+    return { original, amountMinor, taxKey };
   });
+
+  // A booking of nothing, or of less than nothing (a part too small to be a
+  // euro cent, a last part that took a negative remainder), is no booking: it
+  // joins the largest line, so the sum stays exact and every line is above 0.
+  for (let bad = euros.findIndex(isEmpty); bad !== -1; bad = euros.findIndex(isEmpty)) {
+    const [dropped] = euros.splice(bad, 1);
+    if (euros.length === 0) {
+      return single();
+    }
+    const largest = euros.reduce((best, line) =>
+      line.amountMinor > best.amountMinor ? line : best,
+    );
+    largest.amountMinor += dropped.amountMinor;
+  }
+  // One line left carries one part's key for the whole row: not a split.
+  if (euros.length < 2 || euros.some(isEmpty)) {
+    return single();
+  }
+  return euros.map(({ amountMinor, taxKey }) => ({ amountMinor, taxKey }));
 }
+
+const isEmpty = (line: { original: number; amountMinor: number }): boolean =>
+  line.amountMinor <= 0 || line.original <= 0;

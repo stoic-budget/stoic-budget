@@ -9,7 +9,7 @@ vi.mock('@/modules/tax/vat-parts', () => ({ vatRowsOf: vi.fn() }));
  * #1219: a row paying invoices at several VAT rates is booked once per rate
  * part, the parts adding up exactly to the row.
  */
-const row = {
+const baseRow = {
   id: 'paid-two-invoices',
   transactionType: TransactionType.INCOME,
   category: { type: 'income' },
@@ -23,7 +23,8 @@ const row = {
   statement: null,
   isPrivate: false,
   ownerMemberId: null,
-} as never;
+}
+const row = baseRow as never;
 
 const settings = { chart: '03' as const, bankAccount: '1200', bankAccounts: {} };
 const part = (ratePercent: number | null, net: number, tax: number) => ({
@@ -38,11 +39,12 @@ const TWO_RATES = [part(19, 100, 19), part(7, 100, 7)];
 async function book(
   parts: ReturnType<typeof part>[],
   amounts: { amountMinor: number; originalMinor: number },
-  extra: { vatRegistered?: boolean; contraAccount?: string } = {},
+  extra: { vatRegistered?: boolean; contraAccount?: string; row?: never } = {},
 ) {
-  vi.mocked(vatRowsOf).mockResolvedValue(parts.map(figures => ({ transaction: row, figures })));
+  const booked = extra.row ?? row;
+  vi.mocked(vatRowsOf).mockResolvedValue(parts.map(figures => ({ transaction: booked, figures })));
   const issues: DatevIssue[] = [];
-  const bookings = await datevBookings({} as never, row, {
+  const bookings = await datevBookings({} as never, booked, {
     amounts: { ...amounts, suffix: '' },
     settings,
     vatRegistered: extra.vatRegistered ?? true,
@@ -133,5 +135,102 @@ describe('DATEV booking of a row paying several VAT rates', () => {
     const { bookings } = await book(TWO_RATES, { amountMinor: 22600, originalMinor: 22600 }, { vatRegistered: false });
 
     expect(bookings.map(b => [b.amountMinor, b.taxKey])).toEqual([[22600, null]]);
+  });
+
+  it('takes the euro remainder on the last part, not its own proportional share', async () => {
+    // 33.33 + 33.33 + 33.34 booked as 50.00 euro: each third rounds up on its own.
+    const { bookings } = await book([part(19, 33.33, 0), part(7, 33.33, 0), part(19, 33.34, 0)], {
+      amountMinor: 5000,
+      originalMinor: 10000,
+    });
+
+    expect(bookings.map(b => b.amountMinor)).toEqual([1667, 1667, 1666]);
+  });
+
+  it('books a reverse-charge part without its notional tax', async () => {
+    const { bookings } = await book(
+      [{ ...part(19, 100, 19), reverseCharge: true }, part(7, 100, 7)],
+      { amountMinor: 20700, originalMinor: 20700 },
+    );
+
+    expect(bookings.map(b => b.amountMinor)).toEqual([10000, 10700]);
+  });
+
+  it('absorbs a surplus of up to one cent per part into the last part', async () => {
+    const { bookings } = await book(TWO_RATES, { amountMinor: 22602, originalMinor: 22602 });
+
+    expect(bookings.map(b => [b.amountMinor, b.taxKey])).toEqual([
+      [11900, '101'],
+      [10702, '102'],
+    ]);
+  });
+
+  it('lets a last part of nothing take the rounding cent that was left over', async () => {
+    const { bookings } = await book([part(19, 100, 19), part(0, 0, 0)], {
+      amountMinor: 11901,
+      originalMinor: 11901,
+    });
+
+    expect(bookings.map(b => b.amountMinor)).toEqual([11900, 1]);
+  });
+
+  it('books a refund to a customer on the other side, with input-tax keys of the purchase', async () => {
+    const refund = {
+      ...baseRow,
+      transactionType: TransactionType.EXPENSE,
+      category: { type: 'expense' },
+    } as never;
+    const { bookings } = await book(
+      [
+        { ...part(19, -100, -19), sale: false },
+        { ...part(7, -100, -7), sale: false },
+      ],
+      { amountMinor: 22600, originalMinor: 22600 },
+      { row: refund },
+    );
+
+    expect(bookings.map(b => [b.side, b.amountMinor, b.taxKey])).toEqual([
+      ['H', 11900, '401'],
+      ['H', 10700, '402'],
+    ]);
+  });
+
+  it('never books a line of nothing or less: probe of six parts, the last 0.02', async () => {
+    const parts = [
+      part(19, 0.01, 0),
+      part(19, 80, 0),
+      part(19, 90, 0),
+      part(7, 70, 0),
+      part(7, 30, 0),
+      part(7, 0.02, 0),
+    ];
+    const { bookings } = await book(parts, { amountMinor: 31418, originalMinor: 283694 });
+
+    expect(bookings.every(b => b.amountMinor > 0)).toBe(true);
+    expect(bookings.reduce((total, b) => total + b.amountMinor, 0)).toBe(31418);
+  });
+
+  it('keeps every line above zero and the sum exact for any mix of parts', async () => {
+    let seed = 7;
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    for (let round = 0; round < 300; round++) {
+      const count = 2 + Math.floor(next() * 6);
+      const parts = Array.from({ length: count }, () => {
+        const net = next() < 0.2 ? 0 : Math.round(next() * 20000) / 100;
+        const rate = [0, 7, 19, 2][Math.floor(next() * 4)];
+        return part(rate, net, Math.round(net * rate) / 100);
+      });
+      const gross = parts.reduce((total, p) => total + Math.round((p.net + p.tax) * 100), 0);
+      const originalMinor = Math.max(gross + Math.floor(next() * 3000) - 1, 1);
+      const amountMinor = Math.max(Math.round(originalMinor * (0.1 + next() * 2)), 1);
+
+      const { bookings } = await book(parts, { amountMinor, originalMinor });
+
+      expect(bookings.reduce((total, b) => total + b.amountMinor, 0)).toBe(amountMinor);
+      expect(bookings.every(b => b.amountMinor > 0)).toBe(true);
+    }
   });
 });
