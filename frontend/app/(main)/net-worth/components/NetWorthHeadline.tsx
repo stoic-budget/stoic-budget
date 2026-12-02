@@ -18,6 +18,7 @@ import { ChartDisplayOptions } from './ChartDisplayOptions';
 import { LeftOutAccountsNote } from './LeftOutAccountsNote';
 import { NetWorthChart } from './NetWorthChart';
 import { cardSx, WholeMoney } from './net-worth-ui';
+import { UnpricedHoldingsNote } from './UnpricedHoldingsNote';
 
 interface NetWorthHeadlineProps {
   data: NetWorthData;
@@ -142,6 +143,7 @@ export function NetWorthHeadline({
           {`${t.missingRates.value}: ${data.missingRates.join(', ')}`}
         </Alert>
       )}
+      <UnpricedHoldingsNote />
 
       {hasData ? (
         <Box sx={{ mt: 2 }}>

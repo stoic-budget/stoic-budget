@@ -76,7 +76,7 @@ describe('unpriced rows in the cost basis (real Postgres, #692)', () => {
       walletRepo,
       txRepo,
       dataSource.getRepository(Workspace),
-      { getCurrentUsdPrices: vi.fn(async () => ({ ETH: PRICE_NOW })) } as never,
+      { getCurrentUsdQuotes: vi.fn(async () => ({ ETH: { price: PRICE_NOW, asOf: null } })) } as never,
       { getRateOrNull: vi.fn(async () => 1) } as never,
     );
   });

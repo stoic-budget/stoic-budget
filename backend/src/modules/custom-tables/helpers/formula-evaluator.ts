@@ -63,7 +63,7 @@ type Token =
   | { kind: 'paren'; value: '(' | ')' }
   | { kind: 'comma' };
 
-type Node =
+export type Node =
   | { kind: 'number'; value: number }
   | { kind: 'string'; value: string }
   | { kind: 'boolean'; value: boolean }

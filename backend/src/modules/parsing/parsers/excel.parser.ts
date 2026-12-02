@@ -4,7 +4,7 @@ import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import { assertSafeZipDecompressionRatio } from '../../../common/utils/zip-bomb-guard.util';
 import { type BankName, FileType } from '../../../entities/statement.entity';
 import { detectDateOrder, parseNumericDate } from '../helpers/numeric-date.helper';
-import { sideColumn } from '../helpers/tabular-columns.helper';
+import { amountSidesCheck, sideColumn } from '../helpers/tabular-columns.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseTabularParser } from './base-tabular.parser';
 
@@ -135,9 +135,16 @@ export class ExcelParser extends BaseTabularParser {
       metadata.dateTo = new Date(Math.max(...times));
     }
 
+    const amountIndex = columnMapping.amount;
+    const sides = amountSidesCheck(
+      columnMapping,
+      transactions,
+      amountIndex === undefined ? [] : rows.map(row => row?.[amountIndex]),
+    );
     return {
       metadata,
       transactions,
+      ...(sides && { checks: [sides] }),
     };
   }
   private extractMetadata(

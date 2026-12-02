@@ -200,6 +200,108 @@ describe('InvestmentsService snapshots', () => {
   });
 });
 
+describe('InvestmentsService refreshPrices', () => {
+  it('rewrites every account at today\'s rate, even when no quote came back (#696)', async () => {
+    const holdings = [
+      { id: 'h-1', workspaceId: 'ws-1', accountId: 'broker', symbol: 'ACME.US', quantity: '2', price: '100', priceCurrency: 'USD' },
+      { id: 'h-2', workspaceId: 'ws-1', accountId: 'pension', symbol: null, quantity: '1', price: '50', priceCurrency: 'USD' },
+    ];
+    const updateSnapshot = vi.fn(async () => undefined);
+    const service = new InvestmentsService(
+      {} as never,
+      {
+        find: vi.fn(async ({ where }: { where: { accountId?: string } }) =>
+          holdings.filter(holding => !where.accountId || holding.accountId === where.accountId),
+        ),
+        save: vi.fn(),
+      } as never,
+      {} as never,
+      { findOne: vi.fn(async () => ({ currency: 'EUR' })) } as never,
+      { updateSnapshot } as never,
+      // The dollar moved since the last snapshot; the quote source is down.
+      { getRateOrNull: vi.fn(async () => 0.9) } as never,
+      { getPrices: vi.fn(async () => new Map()) } as never,
+      {} as never,
+    );
+
+    await expect(service.refreshPrices(null, 'ws-1')).resolves.toEqual({ updated: 0, asked: 1 });
+
+    expect(updateSnapshot).toHaveBeenCalledWith(null, 'ws-1', { accountId: 'broker', amount: 180, currency: 'EUR' });
+    expect(updateSnapshot).toHaveBeenCalledWith(null, 'ws-1', { accountId: 'pension', amount: 45, currency: 'EUR' });
+  });
+});
+
+describe('InvestmentsService refreshPrices and accounts that cannot move', () => {
+  it('writes no daily snapshot for an account priced by hand in the workspace currency (#696 review)', async () => {
+    const holdings = [
+      { id: 'h-1', workspaceId: 'ws-1', accountId: 'broker', symbol: 'ACME.US', quantity: '2', price: '100', priceCurrency: 'EUR' },
+      { id: 'h-2', workspaceId: 'ws-1', accountId: 'pension', symbol: null, quantity: '1', price: '50', priceCurrency: 'EUR' },
+      { id: 'h-3', workspaceId: 'ws-1', accountId: 'savings', symbol: null, quantity: '1', price: '50', priceCurrency: 'USD' },
+    ];
+    const updateSnapshot = vi.fn(async () => undefined);
+    const service = new InvestmentsService(
+      {} as never,
+      {
+        find: vi.fn(async ({ where }: { where: { accountId?: string } }) =>
+          holdings.filter(holding => !where.accountId || holding.accountId === where.accountId),
+        ),
+        save: vi.fn(),
+      } as never,
+      {} as never,
+      { findOne: vi.fn(async () => ({ currency: 'EUR' })) } as never,
+      { updateSnapshot } as never,
+      { getRateOrNull: vi.fn(async () => 0.9) } as never,
+      {
+        getPrices: vi.fn(
+          async () => new Map([['ACME.US', { symbol: 'ACME.US', price: 7, currency: 'EUR', at: new Date() }]]),
+        ),
+      } as never,
+      {} as never,
+    );
+
+    await expect(service.refreshPrices(null, 'ws-1')).resolves.toEqual({ updated: 1, asked: 1 });
+
+    // A new quote, and a dollar price whose rate moves, are rewritten; a hand-typed euro price cannot have moved.
+    const accounts = updateSnapshot.mock.calls.map(call => ((call as unknown[])[2] as { accountId: string }).accountId);
+    expect(accounts.sort()).toEqual(['broker', 'savings']);
+  });
+});
+
+describe('InvestmentsService refreshPrices and the metals account', () => {
+  it('leaves the metal lots\' account to the metal job (#696 review)', async () => {
+    const holdings = [
+      { id: 'h-1', workspaceId: 'ws-1', accountId: 'broker', symbol: 'ACME.US', metal: null, quantity: '2', price: '100', priceCurrency: 'EUR' },
+      { id: 'lot-1', workspaceId: 'ws-1', accountId: 'vault', symbol: null, metal: 'XAU', quantity: '1', unitWeight: '1', weightUnit: 'ozt', purity: '1', price: '2000', priceCurrency: 'EUR' },
+    ];
+    const updateSnapshot = vi.fn(async () => undefined);
+    const service = new InvestmentsService(
+      {} as never,
+      {
+        // Honours the filters a real query would: the account, and `metal IS NULL`.
+        find: vi.fn(async ({ where }: { where: { accountId?: string; metal?: { type?: string } } }) =>
+          holdings.filter(
+            holding =>
+              (!where.accountId || holding.accountId === where.accountId) &&
+              (where.metal?.type !== 'isNull' || holding.metal === null),
+          ),
+        ),
+        save: vi.fn(),
+      } as never,
+      {} as never,
+      { findOne: vi.fn(async () => ({ currency: 'EUR' })) } as never,
+      { updateSnapshot } as never,
+      { getRateOrNull: vi.fn(async () => 1) } as never,
+      { getPrices: vi.fn(async () => new Map()) } as never,
+      {} as never,
+    );
+
+    await service.refreshPrices(null, 'ws-1');
+
+    const accounts = updateSnapshot.mock.calls.map(call => (call as unknown[])[2] as { accountId: string });
+    expect(accounts.map(account => account.accountId)).not.toContain('vault');
+  });
+});
+
 describe('InvestmentsService contributionsBetween', () => {
   it('nets withdrawals against contributions and leaves dividends out', async () => {
     const { flows, qb } = createService();

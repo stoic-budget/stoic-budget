@@ -8,6 +8,7 @@ import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { closedGains } from './crypto-closed-gains';
+import type { CryptoHolding, CryptoHoldingsResult } from './crypto-holding.types';
 import { holdingGain, roundPrice } from './crypto-holding-gain';
 import { type LotWallet, lotEventsFromRows } from './crypto-lot-events';
 import {
@@ -20,42 +21,7 @@ import {
 import { CryptoPriceService } from './crypto-price.service';
 import { addDecimals } from './crypto-transfer.mapper';
 
-export interface CryptoHolding {
-  asset: string;
-  /** Amount held, as a decimal string. */
-  amount: string;
-  /** Current price of one unit, in the workspace currency. */
-  price: number;
-  /** Current value in the workspace currency. */
-  value: number;
-  /** What one coin cost on average (FIFO), or null when nothing is known. */
-  avgCost: number | null;
-  /** What the coins held cost, at that average. */
-  cost: number | null;
-  /** Value minus cost: profit not taken yet. */
-  unrealized: number | null;
-  unrealizedPercent: number | null;
-  /** Profit already taken on this asset, over the whole history we hold. */
-  realized: number;
-  /** A disposal had no purchase behind it, so the basis is only part of the story. */
-  basisIncomplete: boolean;
-}
-
-export interface CryptoHoldingsResult {
-  currency: string;
-  holdings: CryptoHolding[];
-  /**
-   * Assets the wallets hold that no price source knows. They are left out of the
-   * total rather than counted at zero — but counted here, so the page can say so
-   * instead of quietly showing a smaller portfolio than the user has.
-   */
-  unpriced: { asset: string; amount: string }[];
-  /** Gains realised on coins no priced holding carries: sold out, or held unpriced (#655). */
-  realizedClosed: number;
-  closedBasisIncomplete: boolean;
-  /** ['USD'] when there is no USD rate to the workspace currency: values are then in USD at face value (#787). */
-  missingRates?: string[];
-}
+export type { CryptoHolding, CryptoHoldingsResult };
 
 /**
  * What the workspace's wallets are worth right now.
@@ -126,7 +92,7 @@ export class CryptoHoldingsService {
     }
 
     const [usdPrices, usdRate, basis] = await Promise.all([
-      this.priceService.getCurrentUsdPrices([...amountByAsset.keys()]),
+      this.priceService.getCurrentUsdQuotes([...amountByAsset.keys()]),
       this.exchangeRatesService.getRateOrNull('USD', currency, undefined, workspaceId),
       this.costBasis(workspaceId, wallets),
     ]);
@@ -143,11 +109,14 @@ export class CryptoHoldingsService {
       holdings: held
         .filter(([asset]) => usdPrices[asset] !== undefined)
         .map(([asset, amount]) => {
-          const value = round2(Number(amount) * usdPrices[asset] * usdToCurrency);
+          const { price, asOf } = usdPrices[asset];
+          const value = round2(Number(amount) * price * usdToCurrency);
           return {
             asset,
             amount,
-            price: roundPrice(usdPrices[asset] * usdToCurrency),
+            price: roundPrice(price * usdToCurrency),
+            // CoinGecko failed and the last stored price stands in: say from when (#696).
+            ...(asOf ? { priceAsOf: asOf } : {}),
             value,
             ...holdingGain(basis.get(asset), Number(amount), value),
           };
@@ -287,9 +256,10 @@ export class CryptoHoldingsService {
   /** The portfolio's current value in the workspace currency. */
   async portfolioValue(workspaceId: string): Promise<{ currency: string; value: number }> {
     const currency = await this.getWorkspaceCurrency(workspaceId);
-    const { holdings } = await this.getHoldings(workspaceId, currency);
+    const { holdings, missingRates } = await this.getHoldings(workspaceId, currency);
+    // Without a USD rate the values are USD: the snapshot says so, not the workspace currency (#787).
     return {
-      currency,
+      currency: missingRates ? 'USD' : currency,
       value: round2(holdings.reduce((total, holding) => total + holding.value, 0)),
     };
   }

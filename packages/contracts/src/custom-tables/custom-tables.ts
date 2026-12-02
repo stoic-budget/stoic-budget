@@ -102,6 +102,10 @@ export const CustomTableAggregate = Schema.Struct({
   mixedCurrencies: Schema.optionalKey(Schema.Boolean),
   /** The one currency the rows in scope share, when the table keeps a currency per row (#648). */
   currency: Schema.optionalKey(Schema.String),
+  /** Rows in several currencies, each converted to `currency` at today's rate before adding (#648). */
+  convertedAtTodayRate: Schema.optionalKey(Schema.Boolean),
+  /** Currencies with no rate today, left out of the converted total (#648). */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type CustomTableAggregate = Wire<typeof CustomTableAggregate>;
 
@@ -119,6 +123,12 @@ export const CustomTableMoneyTotal = Schema.Struct({
   total: Schema.NullOr(Schema.Number),
   /** Currencies left out of the total for want of a rate. */
   missing: Schema.Array(Schema.String),
+  /** Formula columns whose cells add money of several currencies up, at today's rate (#648). */
+  convertedColumns: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** The currency those cells are in: the one the last recalc converted them into. */
+  convertedCurrency: Schema.optionalKey(Schema.String),
+  /** The day of the rate those cells were converted at (`YYYY-MM-DD`). */
+  convertedDate: Schema.optionalKey(Schema.String),
 });
 export type CustomTableMoneyTotal = Wire<typeof CustomTableMoneyTotal>;
 
@@ -145,8 +155,13 @@ export const CustomTableSummaries = Schema.Struct({
       resultType: Schema.Literals(['number', 'boolean', 'text', 'date']),
       value: Schema.NullOr(Schema.Union([Schema.String, Schema.Number, Schema.Boolean])),
       error: Schema.NullOr(Schema.String),
+      /** A number over money in several currencies: in this currency, converted at today's rate (#648). */
+      currency: Schema.optionalKey(Schema.String),
+      convertedAtTodayRate: Schema.optionalKey(Schema.Boolean),
     }),
   ),
+  /** Currencies with no rate today, left out of the converted figures (#648). */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type CustomTableSummaries = Wire<typeof CustomTableSummaries>;
 

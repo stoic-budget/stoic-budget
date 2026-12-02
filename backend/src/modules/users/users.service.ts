@@ -4,7 +4,9 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { IsNull, type Repository } from 'typeorm';
@@ -31,9 +33,11 @@ import { Workspace } from '../../entities/workspace.entity';
 import { AuditService } from '../audit/audit.service';
 import { recordSecurityEvent } from '../auth/security-audit.util';
 import { StandingAccessService } from '../auth/standing-access/standing-access.service';
+import type { WorkspaceUpdatedEvent } from '../notifications/events/notification-events';
 import { WorkspacesService } from '../workspaces/workspaces.service';
 import { forgetDeletedAccount, snapshotAdminFields } from './admin-fields';
 import { CURRENT_DISCLAIMER_VERSION } from './disclaimer.constant';
+import { applyOnboardingWorkspace } from './onboarding-workspace';
 import { OWN_PROFILE_COLUMNS } from './own-profile-columns';
 import { recordPasswordChanged } from './password-changed';
 import { EmailChangeService } from './services/email-change.service';
@@ -55,6 +59,7 @@ export class UsersService {
     private readonly emailChangeService: EmailChangeService,
     private readonly auditService: AuditService,
     private readonly standingAccess: StandingAccessService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   private getUserFindAllOptions(workspaceId: string, limit = 20) {
@@ -370,27 +375,17 @@ export class UsersService {
       });
 
       if (workspace) {
-        if (dto.workspaceName != null) {
-          const workspaceName = dto.workspaceName.trim();
-          if (workspaceName.length > 0) {
-            workspace.name = workspaceName;
-          }
-        }
-
-        if (dto.workspaceCurrency != null) {
-          const workspaceCurrency = dto.workspaceCurrency.trim().toUpperCase();
-          if (workspaceCurrency.length > 0) {
-            workspace.currency = workspaceCurrency;
-          }
-        }
-
-        if (dto.workspaceBackgroundImage != null) {
-          const workspaceBackgroundImage = dto.workspaceBackgroundImage.trim();
-          workspace.backgroundImage =
-            workspaceBackgroundImage.length > 0 ? workspaceBackgroundImage : null;
-        }
-
+        const { currencyChanged } = applyOnboardingWorkspace(workspace, dto);
         await this.workspaceRepository.save(workspace);
+        // As the workspace settings announce it: tables converted into it follow (#648).
+        if (currencyChanged) {
+          this.eventEmitter?.emit('workspace.updated', {
+            workspaceId: workspace.id,
+            actorId: user.id,
+            actorName: user.name || user.email,
+            changedFields: ['currency'],
+          } satisfies WorkspaceUpdatedEvent);
+        }
       }
     }
 
