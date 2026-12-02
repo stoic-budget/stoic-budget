@@ -29,7 +29,7 @@ import {
 } from './datev-accounts';
 import { assertBankAccounts, bankForChart } from './datev-bank';
 import { type DatevBooking, datevFileContent, encodeWindows1252 } from './datev-format';
-import { type DatevIssue, datevTaxKey } from './datev-tax-key';
+import { type DatevIssue, datevBookings } from './datev-split';
 
 export type { DatevIssue };
 
@@ -397,18 +397,16 @@ export class DatevService {
         continue;
       }
 
-      const isIncome = row.transactionType === TransactionType.INCOME;
-      bookings.push({
-        amountMinor,
-        // The bank is debited when money comes in, credited when it goes out.
-        side: isIncome ? 'S' : 'H',
-        account: settings.bankAccounts[row.statement?.accountNumber ?? ''] ?? settings.bankAccount,
-        contraAccount,
-        taxKey: vatRegistered ? datevTaxKey(row, settings.chart, contraAccount, issues) : null,
-        date,
-        documentNumber: row.documentNumber,
-        text: `${(row.counterpartyName || row.paymentPurpose).slice(0, 60 - suffix.length)}${suffix}`,
-      });
+      bookings.push(
+        ...(await datevBookings(this.transactionRepository.manager, row, {
+          amounts: { amountMinor, originalMinor, suffix },
+          settings,
+          vatRegistered,
+          issues,
+          contraAccount,
+          date,
+        })),
+      );
     }
 
     if (bookings.length > MAX_BOOKINGS) {
