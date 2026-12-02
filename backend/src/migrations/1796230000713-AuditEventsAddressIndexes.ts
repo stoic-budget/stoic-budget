@@ -5,8 +5,11 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * `meta.userId` (member events) or by the old address (invitation events). Both
  * are expression lookups into jsonb, so without an index each deletion scans the
  * whole trail. Partial: only rows that carry an address are indexed.
- * Plain CREATE INDEX (a migration runs in a transaction): it blocks writes to the
- * table for the build, which is short next to the table's size.
+ * Plain CREATE INDEX, because a migration runs in one transaction (CONCURRENTLY
+ * cannot): each build takes a lock that blocks inserts into `audit_events`, so
+ * everything that writes an audit row waits until both builds finish. Reads are
+ * not blocked. The time grows with the table; it has not been measured on a
+ * real-sized trail, so run it on a copy first (see the pull request).
  */
 export class AuditEventsAddressIndexes1796230000713 implements MigrationInterface {
   name = 'AuditEventsAddressIndexes1796230000713';
