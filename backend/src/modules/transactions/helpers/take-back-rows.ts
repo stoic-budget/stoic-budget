@@ -1,5 +1,5 @@
 import type { EntityManager } from 'typeorm';
-import { flagRowsStoredMeanwhile } from './restore-look-alikes';
+import { flagRowsStoredMeanwhile, lockRestore } from './restore-look-alikes';
 import {
   type Copy,
   keptMatchType,
@@ -73,7 +73,7 @@ export async function takeBackStatementRows(
 ): Promise<number> {
   if (statementIds.length === 0) return 0;
   return manager.transaction(async tx => {
-    await lockCopies(tx, workspaceId);
+    await lockRestore(tx, workspaceId);
     const setAside = (kind: string) =>
       tx.query(
         `SELECT ${COLUMNS} FROM transactions

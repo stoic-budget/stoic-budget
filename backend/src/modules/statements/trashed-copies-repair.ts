@@ -7,6 +7,7 @@ import {
   EntityType,
   Severity,
 } from '../../entities/audit-event.entity';
+import { lockRestore } from '../transactions/helpers/restore-look-alikes';
 import { setAsideRows } from '../transactions/helpers/set-aside-rows';
 import { copiesElsewhere } from '../transactions/helpers/take-back-rows';
 
@@ -20,8 +21,12 @@ export interface RepairCounts {
   rowsSetAside: number;
   /** Rows elsewhere that count in their place (dry run: that would, by direct copies). */
   copiesCounting: number;
-  /** Rows on a filed return in such a statement: left where they are. */
-  skippedLocked: number;
+  /**
+   * Statements left whole because one of their rows is on a filed return: setting
+   * the rest aside would drop that row's payment out of every total. A person
+   * restores them or unlocks the row.
+   */
+  needsPerson: number;
   /** A statement whose transaction threw: left as it was; a re-run tries it again. */
   failed: number;
 }
@@ -31,7 +36,7 @@ export const emptyCounts = (): RepairCounts => ({
   statementsToRepair: 0,
   rowsSetAside: 0,
   copiesCounting: 0,
-  skippedLocked: 0,
+  needsPerson: 0,
   failed: 0,
 });
 
@@ -44,13 +49,26 @@ export interface RepairOptions {
 
 type Candidate = { id: string; locked: boolean };
 
-/** Counted rows of a statement still in the trash (the caller holds its lock). */
-const countedRows = (tx: Pick<DataSource, 'query'>, workspaceId: string, statementId: string) =>
-  tx.query(
+/**
+ * Counted rows of a statement still in the trash (the caller holds its lock),
+ * and whether any of its rows (counted or not) is on a filed return.
+ */
+const countedRows = async (
+  tx: Pick<DataSource, 'query'>,
+  workspaceId: string,
+  statementId: string,
+): Promise<{ rows: Candidate[]; locked: boolean }> => {
+  const rows = (await tx.query(
     `SELECT id, tax_locked AS locked FROM transactions
-      WHERE workspace_id = $1 AND statement_id = $2 AND is_duplicate = false ORDER BY id`,
+      WHERE workspace_id = $1 AND statement_id = $2 AND (is_duplicate = false OR tax_locked = true)
+      ORDER BY id`,
     [workspaceId, statementId],
-  ) as Promise<Candidate[]>;
+  )) as Candidate[];
+  return {
+    rows: rows.filter(row => !row.locked),
+    locked: rows.some(row => row.locked),
+  };
+};
 
 /**
  * Statements put in the trash before rows were set aside (#1197) left the
@@ -82,11 +100,12 @@ export async function repairTrashedCopies(
     counts.statements = statements.length;
     if (options.dryRun) {
       for (const { id } of statements) {
-        const rows = await countedRows(dataSource, workspaceId, id);
-        if (rows.length === 0) continue;
-        counts.statementsToRepair++;
-        counts.skippedLocked += rows.filter(row => row.locked).length;
-        counts.rowsSetAside += rows.filter(row => !row.locked).length;
+        const { rows, locked } = await countedRows(dataSource, workspaceId, id);
+        if (locked) counts.needsPerson++;
+        else if (rows.length > 0) {
+          counts.statementsToRepair++;
+          counts.rowsSetAside += rows.length;
+        }
       }
       counts.copiesCounting = await copiesElsewhere(
         dataSource,
@@ -115,6 +134,8 @@ async function repairStatement(
   counts: RepairCounts,
 ): Promise<void> {
   await dataSource.transaction(async tx => {
+    // The order a restore takes: look-alikes, copies, then the statement's row.
+    await lockRestore(tx, workspaceId);
     // A restore at the same moment holds this row: wait, then see it back.
     const [trashed] = await tx.query(
       `SELECT id FROM statements WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NOT NULL
@@ -122,23 +143,30 @@ async function repairStatement(
       [workspaceId, statementId],
     );
     if (!trashed) return;
-    const rows = await countedRows(tx, workspaceId, statementId);
+    const { rows, locked } = await countedRows(tx, workspaceId, statementId);
+    if (locked) {
+      // Setting aside the other rows would leave the locked row's payment counted nowhere.
+      counts.needsPerson++;
+      return;
+    }
     if (rows.length === 0) return;
-    // A row on a filed return stays counted: setting it aside would change that return.
-    const free = rows.filter(row => !row.locked).map(row => row.id);
     counts.statementsToRepair++;
-    counts.skippedLocked += rows.length - free.length;
-    counts.rowsSetAside += free.length;
-    counts.copiesCounting += await setAsideRows(tx, workspaceId, free);
+    counts.rowsSetAside += rows.length;
+    counts.copiesCounting += await setAsideRows(
+      tx,
+      workspaceId,
+      rows.map(row => row.id),
+    );
   });
 }
 
-/** One audit event for a real run: the counts of every workspace, no row. */
+/** One audit event for a real run that changed something: the counts of every workspace, no row. */
 export async function recordRepairRun(
   dataSource: DataSource,
   result: Record<string, RepairCounts>,
-): Promise<void> {
+): Promise<boolean> {
   const total = Object.values(result).reduce((sum, counts) => sum + counts.rowsSetAside, 0);
+  if (total === 0) return false;
   const meta = { operation: 'repair_trashed_copies', issue: 1217, perWorkspace: result };
   const events = dataSource.getRepository(AuditEvent);
   await events.save(
@@ -157,4 +185,5 @@ export async function recordRepairRun(
       isUndoable: false,
     }),
   );
+  return true;
 }

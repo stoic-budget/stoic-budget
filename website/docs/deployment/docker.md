@@ -145,9 +145,12 @@ docker exec seneca-backend node dist/scripts/repair-trashed-statement-copies.js
 ```
 
 From a source checkout, `npm run repair:trashed-copies -- --dry-run` does the same (`:dev` in the backend runs it with
-`ts-node`); `--workspace=<id>` limits the run to one workspace. Rows in a filed tax return are left as they are. The
+`ts-node`); `--workspace=<id>` limits the run to one workspace. A document in the trash with a row in a filed tax
+return is left whole and reported as "left for a person": those rows' payments stay out of every total until someone
+restores the document or unlocks the row. Do not run the command beside user actions on documents or while a tax
+return is being filed. The
 output is counts per workspace (documents in the trash, rows set aside, copies counting instead); a real run writes one
-audit event with the same counts, and a second run changes nothing. It needs the backend image, like the VAT command
+audit event with the same counts when it changed something, and a second run changes nothing. It needs the backend image, like the VAT command
 above.
 
 ## Optional: receipt maps

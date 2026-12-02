@@ -17,7 +17,8 @@ a document to the trash does today: the copies count in their place, and
 restoring the document gives its rows their place back. Take a database backup
 first. Run it without --dry-run only after reading the dry run.
 
-Rows on a filed tax return are left as they are. Output is counts per
+A document with a row on a filed tax return is left whole and reported as left
+for a person. Output is counts per
 workspace; nothing about any single row or document is printed. A second run
 changes nothing.
 
@@ -32,7 +33,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const line = (id: string, c: RepairCounts) =>
   `workspace ${id}: documents in the trash ${c.statements}, to repair ${c.statementsToRepair}, ` +
   `rows set aside ${c.rowsSetAside}, copies counting instead ${c.copiesCounting}, ` +
-  `skipped on a filed return ${c.skippedLocked}, failed ${c.failed}`;
+  `left for a person (a row on a filed return) ${c.needsPerson}, failed ${c.failed}`;
 
 async function main() {
   const argv = process.argv.slice(2);
@@ -69,8 +70,17 @@ async function main() {
     if (dryRun) {
       console.log(`Dry run: ${rows} rows would be set aside.`);
     } else {
-      await recordRepairRun(AppDataSource, result);
-      console.log(`Done: ${rows} rows set aside. One audit event written.`);
+      const recorded = await recordRepairRun(AppDataSource, result);
+      console.log(`Done: ${rows} rows set aside.${recorded ? ' One audit event written.' : ''}`);
+    }
+    const people = Object.values(result).reduce((sum, counts) => sum + counts.needsPerson, 0);
+    if (people > 0) {
+      console.log(
+        `${people} documents in the trash were left as they are: a row of each is on a filed ` +
+          'return, so setting the rest aside would drop that row out of every total. Until a ' +
+          'person restores such a document or unlocks the row, the payments of its locked rows ' +
+          'are missing from every total.',
+      );
     }
     if (failed > 0) {
       console.error(`${failed} documents failed and were left as they were. Running it again is safe.`);

@@ -14,6 +14,7 @@ import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import type { DataDeletedEvent } from '../notifications/events/notification-events';
 import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
+import { lockRestore } from '../transactions/helpers/restore-look-alikes';
 import {
   copiesElsewhere,
   handOverCopies,
@@ -218,6 +219,7 @@ export class StatementTrashService {
       const trashedAt = new Map([[statement.id, statement.deletedAt]]);
       statement.deletedAt = null;
       const copies = await this.statementRepository.manager.transaction(async manager => {
+        await lockRestore(manager, workspaceId);
         await manager.getRepository(Statement).save(statement);
         return takeBackStatementRows(manager, workspaceId, [statement.id], trashedAt);
       });

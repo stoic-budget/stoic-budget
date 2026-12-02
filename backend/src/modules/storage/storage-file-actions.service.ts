@@ -8,6 +8,7 @@ import { Category, Statement, Tag, Transaction } from '../../entities';
 import { StatementsService } from '../statements/statements.service';
 import { tagView } from '../tags/tag-view';
 import { findVisibleTags, tagViewerOf } from '../tags/visible-tags';
+import { lockRestore } from '../transactions/helpers/restore-look-alikes';
 import {
   setAsideStatementRows,
   takeBackStatementRows,
@@ -131,6 +132,7 @@ export class StorageFileActionsService {
     const trashedAt = new Map([[statement.id, statement.deletedAt]]);
     statement.deletedAt = null;
     const copies = await this.statementRepository.manager.transaction(async manager => {
+      await lockRestore(manager, statement.workspaceId);
       await manager.save(statement);
       return takeBackStatementRows(manager, statement.workspaceId, [statement.id], trashedAt);
     });
@@ -205,9 +207,11 @@ export class StorageFileActionsService {
     let copies = 0;
     if (restoreIds.length) {
       copies = await this.statementRepository.manager.transaction(async manager => {
+        const workspaceIds = [...new Set(restored.map(st => st.workspaceId))].sort();
+        for (const workspaceId of workspaceIds) await lockRestore(manager, workspaceId);
         await manager.getRepository(Statement).update({ id: In(restoreIds) }, { deletedAt: null });
         let flagged = 0;
-        for (const workspaceId of new Set(restored.map(st => st.workspaceId))) {
+        for (const workspaceId of workspaceIds) {
           const own = restored.filter(st => st.workspaceId === workspaceId);
           const trashedAt = new Map(own.map(st => [st.id, st.deletedAt as Date]));
           flagged += await takeBackStatementRows(

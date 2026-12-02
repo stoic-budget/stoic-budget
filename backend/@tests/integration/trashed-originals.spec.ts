@@ -33,7 +33,7 @@ import { generateTransactionFingerprint } from '../../src/common/utils/fingerpri
 import { splitDuplicates } from '../../src/modules/entity-imports/helpers/import-duplicates';
 import { flagStatementLookAlikes } from '../../src/modules/parsing/helpers/cross-statement-repeats.helper';
 import { flagFingerprintDuplicates } from '../../src/modules/parsing/helpers/fingerprint-duplicates.helper';
-import { repairTrashedCopies } from '../../src/modules/statements/trashed-copies-repair';
+import { recordRepairRun, repairTrashedCopies } from '../../src/modules/statements/trashed-copies-repair';
 import { StatementTrashService } from '../../src/modules/statements/statement-trash.service';
 import { takeBackStatementRows } from '../../src/modules/transactions/helpers/take-back-rows';
 import { CrossStatementDeduplicationService } from '../../src/modules/transactions/services/cross-statement-deduplication.service';
@@ -610,7 +610,11 @@ describe('a statement whose rows are copied elsewhere, in the trash (real Postgr
       const a1 = await txRepo.save(row(a.id, dinner));
       const d = await statement('january-reworded.csv');
       const d1 = await txRepo.save(
-        row(d.id, dinner, { counterpartyName: 'ACME BISTRO DINNER', fingerprint: 'other-wording' }),
+        row(d.id, dinner, {
+          counterpartyName: 'ACME BISTRO DINNER',
+          fingerprint: 'other-wording',
+          isVerified: false,
+        }),
       );
       await new Promise(resolve => setTimeout(resolve, 20));
       await trash.trash(a, userId, workspaceId);
@@ -628,7 +632,11 @@ describe('a statement whose rows are copied elsewhere, in the trash (real Postgr
       await txRepo.save(row(a.id, dinner));
       await trash.trash(a, userId, workspaceId);
       const d = await statement('january-reworded.csv');
-      const d1 = row(d.id, dinner, { counterpartyName: 'ACME BISTRO DINNER', fingerprint: 'x' });
+      const d1 = row(d.id, dinner, {
+        counterpartyName: 'ACME BISTRO DINNER',
+        fingerprint: 'x',
+        isVerified: false,
+      });
       await upload(d, [d1]);
       await txRepo.update({ id: d1.id }, { taxAmount: 0, taxLocked: true });
 
@@ -643,7 +651,11 @@ describe('a statement whose rows are copied elsewhere, in the trash (real Postgr
       const a1 = await txRepo.save(row(a.id, dinner));
       await trash.trash(a, userId, workspaceId);
       const d = await statement('january-reworded.csv');
-      const d1 = row(d.id, dinner, { counterpartyName: 'ACME BISTRO DINNER', fingerprint: 'x' });
+      const d1 = row(d.id, dinner, {
+        counterpartyName: 'ACME BISTRO DINNER',
+        fingerprint: 'x',
+        isVerified: false,
+      });
       await upload(d, [d1]);
       const e = await statement('january-third.csv');
       const e1 = await txRepo.save(
@@ -656,6 +668,110 @@ describe('a statement whose rows are copied elsewhere, in the trash (real Postgr
       expect(await reload(e1.id)).toMatchObject({ isDuplicate: true, duplicateOfId: a1.id });
       expect(await spent()).toBe(40);
     });
+
+    it('leaves a re-worded row the user already approved counted on restore', async () => {
+      const a = await statement('january.csv');
+      await txRepo.save(row(a.id, dinner));
+      await trash.trash(a, userId, workspaceId);
+      const d = await statement('january-reworded.csv');
+      const d1 = row(d.id, dinner, {
+        counterpartyName: 'ACME BISTRO DINNER',
+        fingerprint: 'x',
+        isVerified: true,
+      });
+      await upload(d, [d1]);
+
+      const result = await trash.restore(a.id, userId, workspaceId);
+
+      expect(result).toMatchObject({ copies: 0 });
+      expect(await reload(d1.id)).toMatchObject({ isDuplicate: false });
+    });
+
+    it('waits for the look-alike lock an upload holds instead of deadlocking with it', async () => {
+      const a = await statement('january.csv');
+      await txRepo.save(row(a.id, dinner));
+      await trash.trash(a, userId, workspaceId);
+      const holder = new Client({ connectionString: scratchUrl(SCRATCH_DB) });
+      await holder.connect();
+      try {
+        // As an upload's pass: the look-alike lock first, rows after.
+        await holder.query('BEGIN');
+        await holder.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+          `look-alikes:${workspaceId}`,
+        ]);
+        let done = false;
+        const restoring = trash.restore(a.id, userId, workspaceId).finally(() => {
+          done = true;
+        });
+        await new Promise(resolve => setTimeout(resolve, 400));
+        expect(done).toBe(false);
+        await holder.query('SELECT id FROM statements WHERE id = $1 FOR UPDATE', [a.id]);
+        await holder.query('COMMIT');
+        await expect(restoring).resolves.toMatchObject({ status: 'restored' });
+      } finally {
+        await holder.end();
+      }
+    });
+
+    it.each([['A then C'], ['C then A'], ['both at once']])(
+      'counts a re-worded copy once when its statement is in the trash too (%s)',
+      async order => {
+        const a = await statement('january.csv');
+        await txRepo.save(row(a.id, dinner));
+        await trash.trash(a, userId, workspaceId);
+        const c = await statement('january-reworded.csv');
+        const c1 = row(c.id, dinner, {
+          counterpartyName: 'ACME BISTRO DINNER',
+          fingerprint: 'x',
+          isVerified: false,
+        });
+        await upload(c, [c1]);
+        await trash.trash(await statements.findOneByOrFail({ id: c.id }), userId, workspaceId);
+        const back = (id: string) =>
+          trash.restore(id, userId, workspaceId);
+
+        if (order === 'A then C') {
+          await back(a.id);
+          await back(c.id);
+        } else if (order === 'C then A') {
+          await back(c.id);
+          await back(a.id);
+        } else {
+          const ids = [a.id, c.id];
+          const trashedAt = new Map(ids.map(id => [id, new Date(Date.now() - 60_000)]));
+          await dataSource.transaction(async manager => {
+            await manager.getRepository(Statement).update({ id: In(ids) }, { deletedAt: null });
+            await takeBackStatementRows(manager, workspaceId, ids, trashedAt);
+          });
+        }
+
+        expect(await spent()).toBe(40);
+      },
+    );
+
+    it('does not deadlock a repair, a restore and a trash running together', async () => {
+      const failures: string[] = [];
+      for (let round = 0; round < 6; round++) {
+        const live = await statement(`live-${round}.csv`);
+        await txRepo.save(row(live.id, groceries, { fingerprint: `live-${round}` }));
+        const restoring = await statement(`restoring-${round}.csv`);
+        await txRepo.save(row(restoring.id, dinner, { fingerprint: `restoring-${round}` }));
+        await trash.trash(restoring, userId, workspaceId);
+        const old = await statement(`old-${round}.csv`);
+        await txRepo.save(row(old.id, dinner, { fingerprint: `old-${round}` }));
+        await statements.update({ id: old.id }, { deletedAt: new Date() });
+
+        const settled = await Promise.allSettled([
+          repairTrashedCopies(dataSource, { dryRun: false, workspaceId }),
+          trash.restore(restoring.id, userId, workspaceId),
+          trash.trash(live, userId, workspaceId),
+        ]);
+        for (const result of settled) {
+          if (result.status === 'rejected') failures.push(`round ${round}: ${String(result.reason)}`);
+        }
+      }
+      expect(failures).toEqual([]);
+    }, 120_000);
 
     it('counts each payment once when several come back in one go', async () => {
       const failures: string[] = [];
@@ -809,7 +925,7 @@ describe('a statement whose rows are copied elsewhere, in the trash (real Postgr
         statementsToRepair: 1,
         rowsSetAside: 2,
         copiesCounting: 2,
-        skippedLocked: 0,
+        needsPerson: 0,
         failed: 0,
       });
       expect(await spent()).toBe(0);
@@ -848,19 +964,37 @@ describe('a statement whose rows are copied elsewhere, in the trash (real Postgr
       expect(await spent()).toBe(100);
     });
 
-    it('leaves a row on a filed return, and a statement of another workspace', async () => {
-      const { a1, b1 } = await trashedTheOldWay();
+    it('leaves a statement with a row on a filed return whole, for a person to look at', async () => {
+      const { a, a1, a2, b1 } = await trashedTheOldWay();
       await txRepo.update({ id: a1.id }, { taxAmount: 0, taxLocked: true });
 
       const other = await repair({ dryRun: false, workspaceId: randomUUID() });
       expect(other).toEqual({});
-      expect(await reload(a1.id)).toMatchObject({ isDuplicate: false });
-
+      const dry = await repair({ dryRun: true });
+      expect(dry[workspaceId]).toMatchObject({ needsPerson: 1, rowsSetAside: 0, statementsToRepair: 0 });
       const result = await repair({ dryRun: false });
 
-      expect(result[workspaceId]).toMatchObject({ rowsSetAside: 1, skippedLocked: 1 });
+      expect(result[workspaceId]).toMatchObject({ needsPerson: 1, rowsSetAside: 0, statementsToRepair: 0 });
+      // Nothing was touched: no payment is made to count nowhere by half a repair.
       expect(await reload(a1.id)).toMatchObject({ isDuplicate: false });
-      expect(await reload(b1.id)).toMatchObject({ isDuplicate: true });
+      expect(await reload(a2.id)).toMatchObject({ isDuplicate: false });
+      expect(await reload(b1.id)).toMatchObject({ isDuplicate: true, duplicateOfId: a1.id });
+      await trash.restore(a.id, userId, workspaceId);
+      expect(await spent()).toBe(100);
+    });
+
+    it('writes no audit event when a real run changed nothing', async () => {
+      const events = () =>
+        dataSource.query(
+          "SELECT COUNT(*)::int AS n FROM audit_events WHERE meta->>'operation' = 'repair_trashed_copies'",
+        );
+      await trashedTheOldWay();
+      await recordRepairRun(dataSource, await repair({ dryRun: false }));
+      const [first] = await events();
+      await recordRepairRun(dataSource, await repair({ dryRun: false }));
+      const [second] = await events();
+
+      expect([first.n, second.n]).toEqual([1, 1]);
     });
 
     it('does not touch a statement that is not in the trash', async () => {
