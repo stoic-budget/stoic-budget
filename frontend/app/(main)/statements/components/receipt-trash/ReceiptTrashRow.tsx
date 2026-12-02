@@ -77,7 +77,9 @@ export function ReceiptTrashRow({
             <p className="seneca-receipt-trash__name">{name}</p>
             {detail ? <p className="seneca-receipt-trash__detail">{detail}</p> : null}
             {receipt.hadExpense ? (
-              <p className="seneca-receipt-trash__detail">{expenseHint}</p>
+              <p className="seneca-receipt-trash__detail seneca-receipt-trash__hint">
+                {expenseHint}
+              </p>
             ) : null}
           </div>
         </div>

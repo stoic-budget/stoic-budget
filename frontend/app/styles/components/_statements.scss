@@ -3239,12 +3239,54 @@
     }
   }
 
+  // The expense hint is a sentence: it wraps, where the detail line above it is one line.
+  &__hint {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
   &__dismiss {
     flex-shrink: 0;
+    padding: 4px 8px;
+    border: none;
+    background: none;
+    box-shadow: none;
+    cursor: pointer;
     font-size: 13px;
-    color: var(--muted-foreground);
+    font-weight: 500;
+    color: var(--foreground);
     text-decoration: underline;
+
+    &:hover {
+      color: var(--primary);
+    }
+
+    // A ring for the keyboard, none left behind by a click.
+    &:focus {
+      outline: none;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
   }
+
+  // The files' own heading, when receipts are listed above them.
+  &__files-title {
+    flex-shrink: 0;
+    margin-bottom: 12px;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--foreground);
+  }
+}
+
+// With no files in the trash and receipts listed, the files' search, buttons and empty state would only repeat the receipts' own.
+.seneca-trash-list[hidden] {
+  display: none;
 }
 
 .seneca-trash-list {

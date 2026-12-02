@@ -23,6 +23,7 @@ import { resolveLocaleTag } from '@/app/lib/user-format';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import { TrashEmptyState } from './receipt-trash/TrashEmptyState';
+import { TrashFilesHeading, useHideFilesToolbar } from './receipt-trash/TrashFilesToolbar';
 import { TrashListItem, type TrashListItemModel } from './TrashListItem';
 import { TrashListSkeleton } from './TrashListSkeleton';
 import {
@@ -182,6 +183,7 @@ export default function TrashListView() {
     return filteredFiles.slice(start, start + PAGE_SIZE);
   }, [filteredFiles, currentPage]);
 
+  const hideFilesToolbar = useHideFilesToolbar(files.length);
   const visibleIds = useMemo(() => paginatedFiles.map(file => file.id), [paginatedFiles]);
   const allVisibleSelected = useMemo(
     () => areAllVisibleSelected(selectedIds, visibleIds),
@@ -373,7 +375,8 @@ export default function TrashListView() {
   );
 
   return (
-    <div className="container-shared seneca-trash-list">
+    <div className="container-shared seneca-trash-list" hidden={hideFilesToolbar}>
+      <TrashFilesHeading />
       <div className="seneca-trash-list__header">
         <div className="seneca-trash-list__search-row">
           <div className="seneca-trash-list__search">
