@@ -133,4 +133,86 @@ describe('per-person view of a move between two members', () => {
 
     expect(lotEventsFromRows(ROWS, WALLETS, owners).some(event => event.carryTo)).toBe(false);
   });
+
+  describe('moves in a chain and on one day', () => {
+    const WALLET_C = 'wallet-c';
+    const ADDRESS_C = '0x3333333333333333333333333333333333333333';
+    const ALL = [...WALLETS, wallet(WALLET_C, ADDRESS_C)];
+    const OWNERS3 = new Map<string, string | null>([...OWNERS, [WALLET_C, 'member-3']]);
+    const dayOne = (id: string, walletId: string, type: string, counterparty: string) =>
+      row({
+        id,
+        cryptoWalletId: walletId,
+        transactionType: type,
+        transactionDate: '2026-03-01',
+        cryptoAmount: '1',
+        amount: '3000',
+        counterpartyAccount: counterparty,
+      });
+    const aToB = dayOne('a-b', WALLET_A, 'expense', ADDRESS_B);
+    const bToC = dayOne('b-c', WALLET_B, 'expense', ADDRESS_C);
+    const cSale = row({
+      id: 'c-sale',
+      cryptoWalletId: WALLET_C,
+      transactionType: 'expense',
+      transactionDate: '2026-03-02',
+      cryptoAmount: '1',
+      amount: '1500',
+      counterpartyAccount: '0x8888888888888888888888888888888888888888',
+    });
+    const buyOne = row({ ...buy, id: 'buy-1', transactionDate: '2026-03-01', cryptoAmount: '1', amount: '1000' });
+
+    it('hands the cost on A to B to C the same on one day, whatever the row order', () => {
+      const rows = [buyOne, aToB, bToC, cSale];
+      for (const order of [rows, [...rows].reverse(), [bToC, cSale, aToB, buyOne]]) {
+        const sold = disposalsByOwner(lotEventsFromRows(order, ALL, OWNERS3)).get('member-3') ?? [];
+
+        expect(sold).toHaveLength(1);
+        expect(sold[0]).toMatchObject({ cost: 1000, gain: 500, costIncomplete: false });
+      }
+    });
+
+    it('lets the receiver sell what arrived the same day, and the sender sell nothing after', () => {
+      const sameDaySale = row({ ...cSale, id: 'same-day', cryptoWalletId: WALLET_B, transactionDate: '2026-03-01' });
+      const events = lotEventsFromRows([buyOne, aToB, sameDaySale], ALL, OWNERS3);
+
+      const sold = disposalsByOwner(events).get('member-2') ?? [];
+
+      expect(sold[0]).toMatchObject({ cost: 1000, costIncomplete: false });
+    });
+
+    it('does not let coins the sender never had be backed by the receiver own later purchase', () => {
+      const small = row({ ...buy, id: 'buy-small', cryptoAmount: '0.4', amount: '400' });
+      const ownBuy = row({
+        id: 'own-buy',
+        cryptoWalletId: WALLET_B,
+        transactionType: 'income',
+        transactionDate: '2026-04-01',
+        cryptoAmount: '1',
+        amount: '5000',
+        counterpartyAccount: '0x7777777777777777777777777777777777777777',
+      });
+      const sold =
+        disposalsByOwner(
+          lotEventsFromRows([small, moveOut, moveIn, ownBuy, sale], WALLETS, OWNERS),
+        ).get('member-2') ?? [];
+
+      expect(sold[0]).toMatchObject({ cost: 400, uncoveredAmount: 0.6, costIncomplete: true });
+    });
+
+    it('carries only what the sender holds and flags the rest', () => {
+      const small = row({ ...buy, id: 'buy-small', cryptoAmount: '0.4', amount: '400' });
+      const sold =
+        disposalsByOwner(lotEventsFromRows([small, moveOut, moveIn, sale], WALLETS, OWNERS)).get(
+          'member-2',
+        ) ?? [];
+
+      expect(sold[0]).toMatchObject({
+        amount: 0.4,
+        cost: 400,
+        uncoveredAmount: 0.6,
+        costIncomplete: true,
+      });
+    });
+  });
 });

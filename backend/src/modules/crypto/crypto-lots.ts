@@ -17,6 +17,7 @@
 import {
   addLot,
   daysBetween,
+  heldQuantity,
   type Lot,
   type LotPiece,
   takeFromLots,
@@ -179,14 +180,10 @@ function disposalsByOwnerWithCarry(events: LotEvent[]): Map<string | null, Dispo
       bookFor(event.carryTo.owner, event.asset, event.amount);
     }
   }
-  for (const event of [...usable].sort(compareEvents)) {
+  const carry = (event: LotEvent): void => {
     const book = bookFor(event.owner ?? null, event.asset, 0);
-    if (!event.carryTo) {
-      applyEvent(book, event, dust.get(book) ?? 1e-18);
-      continue;
-    }
     const taken = takeFromLots(book.lots, event.amount, 'fifo', dust.get(book));
-    const receiver = bookFor(event.carryTo.owner, event.asset, 0);
+    const receiver = bookFor((event.carryTo as { owner: string | null }).owner, event.asset, 0);
     for (const piece of taken.pieces) {
       addLot(receiver.lots, { ...piece });
     }
@@ -198,7 +195,34 @@ function disposalsByOwnerWithCarry(events: LotEvent[]): Map<string | null, Dispo
         ref: UNPRICED,
       });
     }
+  };
+  // The moves of one day run in the order of what they hand on, whatever order the
+  // rows came in: A to B, then B to C. A move whose sender holds less than it sends
+  // waits for the others; when none can be covered, the rest run as they came.
+  const pending: LotEvent[] = [];
+  const covered = (event: LotEvent): boolean => {
+    const book = bookFor(event.owner ?? null, event.asset, 0);
+    return heldQuantity(book.lots) >= event.amount - (dust.get(book) ?? 1e-18);
+  };
+  const flush = (): void => {
+    while (pending.length > 0) {
+      const ready = pending.findIndex(covered);
+      carry(pending.splice(Math.max(ready, 0), 1)[0]);
+    }
+  };
+  for (const event of [...usable].sort(compareEvents)) {
+    if (event.carryTo) {
+      if (pending.length > 0 && pending[0].date !== event.date) {
+        flush();
+      }
+      pending.push(event);
+      continue;
+    }
+    flush();
+    const book = bookFor(event.owner ?? null, event.asset, 0);
+    applyEvent(book, event, dust.get(book) ?? 1e-18);
   }
+  flush();
   return new Map(
     [...books].map(([owner, own]) => [
       owner,
