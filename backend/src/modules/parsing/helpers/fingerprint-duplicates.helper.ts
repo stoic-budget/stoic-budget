@@ -8,6 +8,7 @@ import type { Statement } from '../../../entities/statement.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { isOtherProviderRow } from '../../bank-sync/bank-sync-ofx.util';
 import { isOwnEntry } from '../../ledger/moved-rows';
+import { setAsideTrashedHolders } from '../../transactions/helpers/set-aside-rows';
 import { settleSmsCopies } from '../../transactions/helpers/sms-copies';
 
 /**
@@ -24,7 +25,7 @@ import { settleSmsCopies } from '../../transactions/helpers/sms-copies';
  */
 export async function flagFingerprintDuplicates(
   /** The import's own transaction: the account's lock is held until it ends. */
-  manager: Pick<EntityManager, 'query' | 'find'>,
+  manager: Pick<EntityManager, 'query' | 'find' | 'transaction'>,
   drafts: Transaction[],
   statement: Statement,
   log: (level: string, message: string) => void,
@@ -41,10 +42,13 @@ export async function flagFingerprintDuplicates(
   }
   await lockAccountFingerprints(manager, workspaceId, statement.accountNumber);
   // The counted row, never a copy: a repeat is flagged against the original.
-  const counted = (list: string[]) =>
-    manager.find(Transaction, {
+  // A row in the trash counts nowhere: it is set aside first, so it is no original.
+  const counted = async (list: string[]) => {
+    await setAsideTrashedHolders(manager, workspaceId, list);
+    return manager.find(Transaction, {
       where: { workspaceId, fingerprint: In(list), isDuplicate: false },
     });
+  };
 
   const existing = await counted(fingerprints);
 

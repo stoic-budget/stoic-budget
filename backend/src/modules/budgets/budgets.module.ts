@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Budget } from '../../entities/budget.entity';
+import { BudgetPeriodAlert } from '../../entities/budget-period-alert.entity';
 import { Category } from '../../entities/category.entity';
 import { Goal } from '../../entities/goal.entity';
 import { Subscription } from '../../entities/subscription.entity';
@@ -17,12 +18,14 @@ import { BudgetEventsListener } from './budget-events.listener';
 import { BudgetWithinLimitService } from './budget-within-limit.service';
 import { BudgetsController } from './budgets.controller';
 import { BudgetsService } from './budgets.service';
+import { LeftToSpendService } from './left-to-spend.service';
 import { StoicLedgerService } from './stoic/stoic-ledger.service';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([
       Budget,
+      BudgetPeriodAlert,
       Category,
       Goal,
       Subscription,
@@ -38,7 +41,13 @@ import { StoicLedgerService } from './stoic/stoic-ledger.service';
     PayPeriodModule,
   ],
   controllers: [BudgetsController],
-  providers: [BudgetsService, BudgetWithinLimitService, BudgetEventsListener, StoicLedgerService],
+  providers: [
+    BudgetsService,
+    BudgetWithinLimitService,
+    BudgetEventsListener,
+    StoicLedgerService,
+    LeftToSpendService,
+  ],
   exports: [BudgetsService, BudgetWithinLimitService, StoicLedgerService],
 })
 export class BudgetsModule {}

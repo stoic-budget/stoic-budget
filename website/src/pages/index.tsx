@@ -124,15 +124,15 @@ export default function Home(): JSX.Element {
   return (
     <Layout
       title="Stoic Budget Documentation"
-      description="Documentation for Stoic Budget, an open-source, self-hosted platform for bank statements, budgets and taxes"
+      description="Documentation for Stoic Budget: self-hosted budgeting from your bank statements, 120+ banks, no bank login needed"
     >
       <header className="hero hero--primary homepage-hero">
         <div className="container">
           <div className="homepage-metric">Open source · Self-hosted · MIT</div>
-          <h1 className="hero__title">Your bank statements, turned into clean financial data</h1>
+          <h1 className="hero__title">Self-hosted budgeting from your bank statements</h1>
           <p className="hero__subtitle">
-            Stoic Budget imports statements and receipts, deduplicates and categorizes every transaction, and builds
-            dashboards, budgets and VAT returns on top — on your own server.
+            Stoic Budget reads statements from 120+ banks without a bank login, deduplicates and categorizes every
+            transaction, and builds budgets, forecasts and reports on top — on your own server.
           </p>
           <div className="hero__buttons">
             <Link className="button button--primary button--lg" to="/docs/getting-started/quick-start">

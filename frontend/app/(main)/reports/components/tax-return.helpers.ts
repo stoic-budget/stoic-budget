@@ -104,3 +104,16 @@ export function exportFileName(
 ): string {
   return `tax-return-${periodStart}_${periodEnd}.${format}`;
 }
+
+/**
+ * Who a return line is with, and its VAT rate when the line has one: a row
+ * paying invoices at several rates is one line per rate, the same date and
+ * counterparty on each.
+ */
+export function lineCounterparty(
+  line: Pick<TaxReturnLine, 'counterparty' | 'ratePercent'>,
+): string {
+  return line.ratePercent == null
+    ? line.counterparty
+    : `${line.counterparty} · ${line.ratePercent} %`;
+}

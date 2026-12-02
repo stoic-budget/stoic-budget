@@ -44,6 +44,7 @@ import { ExchangeRatesService } from '../../src/modules/exchange-rates/exchange-
 import { GoalsService } from '../../src/modules/goals/goals.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
 import { ReceiptProcessorService } from '../../src/modules/receipts/services/receipt-processor.service';
+import { TransactionDeleteService } from '../../src/modules/transactions/services/transaction-delete.service';
 import { TRANSACTIONS_MONEY_CHANGED } from '../../src/modules/receipts/helpers/booked-row';
 import { ReceiptsService } from '../../src/modules/receipts/receipts.service';
 import { SubscriptionsService } from '../../src/modules/subscriptions/subscriptions.service';
@@ -87,7 +88,7 @@ const LAST_MONTH = isoDay(new Date(now.getFullYear(), now.getMonth() - 1, 10));
 const MONTH_BEFORE = isoDay(new Date(now.getFullYear(), now.getMonth() - 2, 21));
 
 describe('editing an approved receipt reaches the figures (real Postgres)', () => {
-  vi.setConfig({ testTimeout: 180_000 });
+  vi.setConfig({ testTimeout: 180_000, hookTimeout: 180_000 });
 
   let dataSource: DataSource;
   let txRepo: Repository<Transaction>;
@@ -195,6 +196,7 @@ describe('editing an approved receipt reaches the figures (real Postgres)', () =
         BudgetsService,
         BudgetWithinLimitService,
         WorkspaceCurrencyService,
+        TransactionDeleteService,
         { provide: ReceiptProcessorService, useValue: {} },
         { provide: EventEmitter2, useValue: events },
         { provide: AuditService, useValue: { createEvent: vi.fn(), createBatch: vi.fn() } },

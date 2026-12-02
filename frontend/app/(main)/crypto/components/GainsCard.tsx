@@ -18,6 +18,7 @@ import { ChevronDown, ChevronRight } from '@/app/components/icons';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import type { CryptoDisposal, CryptoGains } from '../hooks/useCrypto';
+import { gainsCsv } from './gains-csv';
 
 export type GainsCardLabels = {
   title: string;
@@ -29,6 +30,8 @@ export type GainsCardLabels = {
   acquired: string;
   amount: string;
   proceeds: string;
+  /** In the proceeds column for a sale with no price for its day. */
+  noPrice: string;
   cost: string;
   gain: string;
   heldDays: string;
@@ -96,6 +99,8 @@ type GainGroup = {
   proceeds: number;
   cost: number;
   gain: number;
+  /** A sale in it has no price for its day: its figures are not finished. */
+  proceedsUnknown: boolean;
 };
 
 /** One sale day of one coin, however many purchase lots it consumed. */
@@ -114,6 +119,7 @@ export function groupDisposals(disposals: readonly CryptoDisposal[]): GainGroup[
         proceeds: 0,
         cost: 0,
         gain: 0,
+        proceedsUnknown: false,
       };
       groups.set(key, group);
     }
@@ -122,6 +128,7 @@ export function groupDisposals(disposals: readonly CryptoDisposal[]): GainGroup[
     group.proceeds += disposal.proceeds;
     group.cost += disposal.cost;
     group.gain += disposal.gain;
+    group.proceedsUnknown ||= disposal.proceedsUnknown === true;
   }
   return [...groups.values()];
 }
@@ -196,35 +203,7 @@ export function GainsControls({
   onYearChange,
 }: GainsControlsProps): React.JSX.Element {
   const download = (): void => {
-    const header = [
-      'asset',
-      'sold',
-      'acquired',
-      'amount',
-      'proceeds',
-      'cost',
-      'gain',
-      'heldDays',
-      // What no purchase backs travels with the row: a return built from this
-      // file must not read a missing cost as a zero one.
-      'uncoveredAmount',
-      'uncoveredProceeds',
-    ];
-    const rows = gains.disposals.map(disposal =>
-      [
-        disposal.asset,
-        disposal.date,
-        disposal.acquiredOn ?? '',
-        disposal.amount,
-        disposal.proceeds,
-        disposal.cost,
-        disposal.gain,
-        disposal.heldDays ?? '',
-        disposal.uncoveredAmount,
-        disposal.uncoveredProceeds,
-      ].join(','),
-    );
-    const blob = new Blob([[header.join(','), ...rows].join('\n')], {
+    const blob = new Blob([gainsCsv(gains.disposals)], {
       type: 'text/csv;charset=utf-8',
     });
     const url = URL.createObjectURL(blob);
@@ -416,20 +395,24 @@ export function GainsBody({ gains, labels, locale, money }: GainsBodyProps): Rea
                         {amountFormat.format(group.amount)}
                       </TableCell>
                       <TableCell align="right" className={PRIVATE_CLASS} sx={numberCell}>
-                        {money(group.proceeds)}
+                        {group.proceedsUnknown ? labels.noPrice : money(group.proceeds)}
                       </TableCell>
                       <TableCell
                         align="right"
                         className={PRIVATE_CLASS}
                         sx={{ ...numberCell, ...muted }}
                       >
-                        {money(group.cost)}
+                        {group.proceedsUnknown ? '—' : money(group.cost)}
                       </TableCell>
                       <TableCell align="right" sx={numberCell}>
                         {groupHeldDays(group.lots)}
                       </TableCell>
                       <TableCell align="right" sx={{ ...numberCell, fontWeight: 500 }}>
-                        <GainValue value={group.gain} money={money} />
+                        {group.proceedsUnknown ? (
+                          '—'
+                        ) : (
+                          <GainValue value={group.gain} money={money} />
+                        )}
                       </TableCell>
                     </TableRow>
                     {isOpen &&
@@ -454,20 +437,24 @@ export function GainsBody({ gains, labels, locale, money }: GainsBodyProps): Rea
                             className={PRIVATE_CLASS}
                             sx={{ ...numberCell, ...muted }}
                           >
-                            {money(lot.proceeds)}
+                            {lot.proceedsUnknown ? labels.noPrice : money(lot.proceeds)}
                           </TableCell>
                           <TableCell
                             align="right"
                             className={PRIVATE_CLASS}
                             sx={{ ...numberCell, ...muted }}
                           >
-                            {money(lot.cost)}
+                            {lot.proceedsUnknown ? '—' : money(lot.cost)}
                           </TableCell>
                           <TableCell align="right" sx={{ ...numberCell, ...muted }}>
                             {lot.heldDays ?? '—'}
                           </TableCell>
                           <TableCell align="right" sx={numberCell}>
-                            <GainValue value={lot.gain} money={money} />
+                            {lot.proceedsUnknown ? (
+                              '—'
+                            ) : (
+                              <GainValue value={lot.gain} money={money} />
+                            )}
                           </TableCell>
                         </TableRow>
                       ))}

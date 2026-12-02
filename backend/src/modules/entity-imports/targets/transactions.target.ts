@@ -1,5 +1,6 @@
 import { BankName } from '../../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
+import { setAsideTrashedHolders } from '../../transactions/helpers/set-aside-rows';
 import { statementSource } from '../../wallets/wallet-account-match';
 import { splitDuplicates } from '../helpers/import-duplicates';
 import { createImportStatement } from '../helpers/import-statement';
@@ -196,6 +197,9 @@ export class TransactionsTarget implements ImportTarget {
         }),
       );
     }
+    // A row in the trash still holding a fingerprint gives it up first.
+    const prints = fresh.map(item => item.fingerprint);
+    await setAsideTrashedHolders(ctx.manager, ctx.workspaceId, prints);
     const saved = await txRepo.save(entities, { chunk: 500 });
     for (const [position, item] of fresh.entries()) {
       results.push({ index: item.index, status: 'created', id: saved[position]?.id });

@@ -50,6 +50,7 @@ import {
 import { SubscriptionStatus } from '../../entities/subscription.entity';
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { monthlyCostCell } from './subscription-business-report';
 import { SubscriptionsService } from './subscriptions.service';
 
 @Controller('subscriptions')
@@ -123,9 +124,7 @@ export class SubscriptionsController {
     @Res({ passthrough: true }) res: Response,
   ) {
     const report = await this.subscriptionsService.getBusinessReport(workspaceId);
-    if (query.format !== 'csv') {
-      return report;
-    }
+    if (query.format !== 'csv') return report;
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="business-subscriptions.csv"');
     // Vendor and owner names are user text: a leading = + - @ must not run as a formula.
@@ -146,7 +145,7 @@ export class SubscriptionsController {
       [
         cell(row.vendorName),
         cell(row.owner),
-        row.monthlyCost.toFixed(2),
+        monthlyCostCell(row, report.missingRates, cell),
         row.amount.toFixed(2),
         cell(row.subscriptionCurrency),
         cell(row.frequency),

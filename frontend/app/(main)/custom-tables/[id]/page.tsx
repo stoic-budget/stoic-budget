@@ -9,6 +9,7 @@ import { useQuickActions } from '@/app/components/mobile/quick-actions-store';
 import { Button } from '@/app/components/ui/button';
 import { rememberRowCount, useSkeletonRows } from '../rowCountMemory';
 import { ColumnDialog } from './components/ColumnDialog';
+import { withConvertedFormulas } from './components/cells/formatCell';
 import { FilterBar } from './components/FilterBar';
 import { GroupSummary } from './components/GroupSummary';
 import { ImportPreviewDialog } from './components/ImportPreviewDialog';
@@ -208,7 +209,7 @@ function TablePage({ state, skeletonRows }: { state: CustomTablePageState; skele
         />
       ) : null}
       <TableGrid
-        columns={columns}
+        columns={withConvertedFormulas(columns, state.moneyTotal, labels.groups.atRateOf)}
         rows={grid.rows}
         loading={grid.loadingRows}
         skeletonRows={skeletonRows}
@@ -230,7 +231,12 @@ function TablePage({ state, skeletonRows }: { state: CustomTablePageState; skele
         onLoadMore={() => void grid.loadRows()}
         onEditColumn={state.columnEditor.openEdit}
         onDeleteColumn={column => state.setPendingDelete({ kind: 'column', column })}
-        labels={{ ...labels.grid, mixedCurrencies: labels.groups.mixedCurrencies }}
+        labels={{
+          ...labels.grid,
+          mixedCurrencies: labels.groups.mixedCurrencies,
+          atTodayRate: labels.groups.atTodayRate,
+          noRateFor: labels.groups.noRateFor,
+        }}
       />
       <SummariesBar
         tableId={table.id}
@@ -241,7 +247,11 @@ function TablePage({ state, skeletonRows }: { state: CustomTablePageState; skele
         onRemove={state.summaries.remove}
         draft={summaryDraft}
         onDraftChange={setSummaryDraft}
-        labels={labels.summaries}
+        labels={{
+          ...labels.summaries,
+          atTodayRate: labels.groups.atTodayRate,
+          noRateFor: labels.groups.noRateFor,
+        }}
       />
       <Dialogs state={state} />
     </div>

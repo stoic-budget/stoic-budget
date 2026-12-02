@@ -5,14 +5,14 @@ import {
   type LotEvent,
 } from '../../../../src/modules/crypto/crypto-lots';
 
-const buy = (date: string, amount: number, value: number): LotEvent => ({
+const buy = (date: string, amount: number, value: number | null): LotEvent => ({
   asset: 'ETH',
   date,
   direction: 'in',
   amount,
   value,
 });
-const sell = (date: string, amount: number, value: number): LotEvent => ({
+const sell = (date: string, amount: number, value: number | null): LotEvent => ({
   asset: 'ETH',
   date,
   direction: 'out',
@@ -210,5 +210,37 @@ describe('computeBasisWithDisposals', () => {
       uncoveredProceeds: 2500,
       costIncomplete: true,
     });
+  });
+});
+
+describe('rows with no price (#692)', () => {
+  it('holds coins bought at no known price outside the basis', () => {
+    expect(computeBasis([buy('2023-05-10', 10, null), buy('2026-11-01', 0.1, 300)]).get('ETH')).toMatchObject({
+      quantity: 0.1,
+      cost: 300,
+      incomplete: false,
+    });
+  });
+
+  it('takes coins sold at no known price out of the lots and says the gain is partial', () => {
+    const basis = computeBasisWithDisposals([
+      buy('2024-01-01', 2, 2000),
+      sell('2024-06-01', 2, null),
+      buy('2026-11-01', 1, 3000),
+    ]);
+
+    expect(basis.byAsset.get('ETH')).toMatchObject({ quantity: 1, cost: 3000, incomplete: true });
+    // Listed all the same: a sale missing from a return is worse than one flagged.
+    expect(basis.disposals).toEqual([
+      expect.objectContaining({
+        date: '2024-06-01',
+        amount: 2,
+        proceeds: 0,
+        gain: 0,
+        acquiredOn: '2024-01-01',
+        costIncomplete: true,
+        proceedsUnknown: true,
+      }),
+    ]);
   });
 });

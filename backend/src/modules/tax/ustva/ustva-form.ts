@@ -17,8 +17,8 @@ export interface UstvaRow {
   transactionId: string;
   direction: 'income' | 'expense';
   reverseCharge: boolean;
-  /** The rate's percentage. */
-  ratePercent: number;
+  /** The rate's percentage; NULL for a row whose rates cannot be told apart. */
+  ratePercent: number | null;
   /** In euros, converted at the row's own date. */
   net: number;
   /** In euros; the notional tax on a reverse-charge row. */
@@ -41,7 +41,7 @@ export interface UstvaField {
 }
 
 export interface UstvaOpenItem {
-  reason: 'zero_rated' | 'supply_type_unknown';
+  reason: 'zero_rated' | 'supply_type_unknown' | 'rate_unknown';
   direction: 'income' | 'expense';
   /** The lines the amount belongs on, one of which applies. */
   lines: number[];
@@ -258,7 +258,11 @@ function placeSale(row: UstvaRow, add: Add, addOpen: AddOpen): void {
     }
     return;
   }
-  if (row.ratePercent === 19) {
+  if (row.ratePercent === null) {
+    // Invoices at several rates on one row, filed before their payments
+    // changed: the stored total can no longer be split by rate.
+    addOpen(row, 'rate_unknown', [13, 14, 16]);
+  } else if (row.ratePercent === 19) {
     add('81', row.net, row.transactionId);
   } else if (row.ratePercent === 7) {
     add('86', row.net, row.transactionId);

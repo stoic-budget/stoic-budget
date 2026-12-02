@@ -923,7 +923,7 @@ export class PayablesService {
       vendor_match: boolean;
     }> = await this.transactionRepository.query(
       `SELECT t."id", t."transaction_date"::text AS "transaction_date",
-              coalesce(t."amount", t."debit", t."credit")::text AS "amount", t."currency",
+              round(coalesce(t."amount", t."debit", t."credit"), greatest(2, scale(trim_scale(coalesce(t."amount", t."debit", t."credit")))))::text AS "amount", t."currency",
               -- Another member's private row is offered by date and amount
               -- only: no merchant, and no ranking that would tell it apart.
               ${redactedSql('t', 't."counterparty_name"', '$11')} AS "counterparty_name",

@@ -11,6 +11,7 @@ const labels = {
   counterparty: 'Counterparty',
   amount: 'Amount',
   worth: 'Value',
+  noPrice: 'No price',
   received: 'Received',
   sent: 'Sent',
   receivedFrom: 'Received from {counterparty}',
@@ -81,5 +82,19 @@ describe('CryptoTransactionsTable', () => {
 
     expect(screen.getByText('Sent')).toBeInTheDocument();
     expect(screen.getByText('Transactions')).toBeInTheDocument();
+  });
+
+  it('says a transfer has no price instead of showing it as worth nothing (#692)', () => {
+    render(
+      <CryptoTransactionsTable
+        embedded
+        locale="en"
+        labels={labels}
+        transactions={[{ ...base, cryptoAmount: '10', asset: 'ETH', amount: null }]}
+      />,
+    );
+
+    expect(screen.getByText('No price')).toBeInTheDocument();
+    expect(screen.queryByText('$0.00')).not.toBeInTheDocument();
   });
 });

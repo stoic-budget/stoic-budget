@@ -1,0 +1,187 @@
+import type { EventEmitter2 } from '@nestjs/event-emitter';
+import type { Repository } from 'typeorm';
+import { type Budget, BudgetPeriodType } from '../../entities/budget.entity';
+import {
+  NotificationCategory,
+  NotificationSeverity,
+  NotificationType,
+} from '../../entities/notification.entity';
+import type { BudgetExceededEvent } from '../notifications/events/notification-events';
+import type { NotificationsService } from '../notifications/notifications.service';
+import { claimBudgetAlert } from './budget-alert-claim';
+import { localDay } from './budget-period.util';
+
+export interface BudgetAlertDeps {
+  budgets: Repository<Budget>;
+  notifications: NotificationsService;
+  events?: EventEmitter2;
+}
+
+interface Measured {
+  spentAmount: number;
+  percentUsed: number;
+}
+
+interface Period {
+  start: Date;
+  end: Date;
+}
+
+/** A period with what was spent in it. */
+export interface MeasuredPeriod {
+  period: Period;
+  measured: Measured;
+}
+
+/** What every budget alert carries; `periodStart` says which period it is about. */
+function alertMeta(budget: Budget, measured: Measured, period: Period) {
+  return {
+    budgetId: budget.id,
+    categoryId: budget.categoryId,
+    categoryName: budget.category?.name,
+    limitAmount: budget.limitAmount,
+    spentAmount: measured.spentAmount,
+    percentUsed: Math.round(measured.percentUsed),
+    periodStart: localDay(period.start),
+  };
+}
+
+/**
+ * The current period's 80% and 100% alerts. Each is claimed by a conditional
+ * write on the budget's flags, so two checks at once send it once.
+ */
+export async function alertCurrentPeriod(
+  deps: BudgetAlertDeps,
+  budget: Budget,
+  measured: Measured,
+  period: Period,
+): Promise<void> {
+  const { workspaceId } = budget;
+  const percentUsed = Math.round(measured.percentUsed);
+  const common = {
+    workspaceId,
+    category: NotificationCategory.WORKSPACE_ACTIVITY,
+    messageParams: { budgetName: budget.name, percentUsed },
+    entityType: 'budget',
+    entityId: budget.id,
+    meta: alertMeta(budget, measured, period),
+  };
+  if (measured.percentUsed >= 100 && (await claimBudgetAlert(deps.budgets, budget.id, 100))) {
+    await deps.notifications.createForWorkspaceMembers({
+      ...common,
+      type: NotificationType.BUDGET_EXCEEDED,
+      severity: NotificationSeverity.ERROR,
+      messageKey: 'budget.exceeded',
+    });
+    deps.events?.emit('budget.exceeded', {
+      workspaceId,
+      budgetId: budget.id,
+      name: budget.name,
+      categoryId: budget.categoryId ?? null,
+      limitAmount: Number(budget.limitAmount),
+      spentAmount: Number(measured.spentAmount),
+      percentUsed,
+      currency: budget.currency,
+    } satisfies BudgetExceededEvent);
+  } else if (measured.percentUsed >= 80 && (await claimBudgetAlert(deps.budgets, budget.id, 80))) {
+    await deps.notifications.createForWorkspaceMembers({
+      ...common,
+      type: NotificationType.BUDGET_WARNING,
+      severity: NotificationSeverity.WARN,
+      messageKey: 'budget.warning',
+    });
+  }
+}
+
+/**
+ * Closed periods that rows confirmed only now pushed over: one notice per
+ * budget naming them all ("April, May and June"), however many months a bulk
+ * confirm spans. Only going over is worth telling after the fact; "80%" of a
+ * month that is over asks nothing of anyone. The budget's flags belong to the
+ * current period, so "once" is a claim per period: a check inserts the periods
+ * into `budget_period_alerts` and names only the ones it inserted, so two
+ * checks at once, in one backend or two, name a period once. A period told
+ * by the alert sent while it was current is left out too (an alert from
+ * before alerts named their period, by its send date). Each statement commits on its own: no
+ * connection is held while the notice is written.
+ */
+export async function alertPastPeriods(
+  deps: BudgetAlertDeps,
+  budget: Budget,
+  periods: MeasuredPeriod[],
+): Promise<void> {
+  const over = periods.filter(({ measured }) => measured.percentUsed >= 100);
+  if (over.length === 0) return;
+  const sent: Array<{ meta: Record<string, unknown> | null; created_at: Date }> =
+    await deps.budgets.manager.query(
+      "SELECT meta, created_at FROM notifications WHERE workspace_id = $1 AND entity_id = $2 AND type = $3 AND meta->'periodStarts' IS NULL",
+      [budget.workspaceId, budget.id, NotificationType.BUDGET_EXCEEDED],
+    );
+  // An alert sent while the period was current names it, or (older ones) was sent within it.
+  const toldWhileCurrent = (period: Period): boolean =>
+    sent.some(({ meta, created_at }) => {
+      if (typeof meta?.periodStart === 'string') return meta.periodStart === localDay(period.start);
+      const day = localDay(new Date(created_at));
+      return day >= localDay(period.start) && day <= localDay(period.end);
+    });
+  const candidates = over.filter(({ period }) => !toldWhileCurrent(period));
+  if (candidates.length === 0) return;
+  const claimed: Array<{ period_start: string | Date }> = await deps.budgets.manager.query(
+    `INSERT INTO budget_period_alerts (budget_id, period_start, workspace_id)
+       SELECT $1, unnest($2::date[]), $3
+     ON CONFLICT DO NOTHING
+     RETURNING period_start`,
+    [budget.id, candidates.map(({ period }) => localDay(period.start)), budget.workspaceId],
+  );
+  const won = new Set(
+    claimed.map(row =>
+      typeof row.period_start === 'string' ? row.period_start : localDay(row.period_start),
+    ),
+  );
+  await notifyPastPeriods(
+    deps,
+    budget,
+    candidates.filter(({ period }) => won.has(localDay(period.start))),
+  );
+}
+
+async function notifyPastPeriods(
+  deps: BudgetAlertDeps,
+  budget: Budget,
+  fresh: MeasuredPeriod[],
+): Promise<void> {
+  if (fresh.length === 0) return;
+  const days = (period: Period) => ({ start: localDay(period.start), end: localDay(period.end) });
+  await deps.notifications.createForWorkspaceMembers({
+    workspaceId: budget.workspaceId,
+    type: NotificationType.BUDGET_EXCEEDED,
+    category: NotificationCategory.WORKSPACE_ACTIVITY,
+    severity: NotificationSeverity.ERROR,
+    messageKey: 'budget.exceeded.past',
+    messageParams: {
+      budgetName: budget.name,
+      // "April", "Q3", "2025"; a week reads as its days, not as its month.
+      period: {
+        kind: 'periods',
+        items: fresh.map(({ period }) => ({
+          ...days(period),
+          days: budget.periodType === BudgetPeriodType.WEEKLY,
+        })),
+      },
+    },
+    entityType: 'budget',
+    entityId: budget.id,
+    meta: {
+      budgetId: budget.id,
+      categoryId: budget.categoryId,
+      categoryName: budget.category?.name,
+      limitAmount: budget.limitAmount,
+      periodStarts: fresh.map(({ period }) => localDay(period.start)),
+      periods: fresh.map(({ period, measured }) => ({
+        ...days(period),
+        spentAmount: measured.spentAmount,
+        percentUsed: Math.round(measured.percentUsed),
+      })),
+    },
+  });
+}

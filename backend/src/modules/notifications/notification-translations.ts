@@ -23,6 +23,7 @@ export type NotificationMessageKey =
   | 'payable.overdue'
   | 'payable.due_soon'
   | 'budget.exceeded'
+  | 'budget.exceeded.past'
   | 'budget.warning'
   | 'subscription.detected'
   | 'subscription.upcoming'
@@ -141,6 +142,10 @@ const ru: TranslationMap = {
   'budget.exceeded': {
     title: 'Бюджет превышен',
     message: 'Бюджет "{{budgetName}}" превышен ({{percentUsed}}%)',
+  },
+  'budget.exceeded.past': {
+    title: 'Бюджет был превышен',
+    message: 'Бюджет "{{budgetName}}" вышел за лимит за {{period}}',
   },
   'budget.warning': {
     title: 'Предупреждение о бюджете',
@@ -283,6 +288,10 @@ const en: TranslationMap = {
     title: 'Budget exceeded',
     message: 'Budget "{{budgetName}}" has exceeded its limit ({{percentUsed}}%)',
   },
+  'budget.exceeded.past': {
+    title: 'Budget was exceeded',
+    message: 'Budget "{{budgetName}}" went over its limit for {{period}}',
+  },
   'budget.warning': {
     title: 'Budget warning',
     message: 'Budget "{{budgetName}}" has reached {{percentUsed}}% of its limit',
@@ -418,6 +427,10 @@ const kk: TranslationMap = {
   'budget.exceeded': {
     title: 'Бюджет асып кетті',
     message: '"{{budgetName}}" бюджеті лимиттен асты ({{percentUsed}}%)',
+  },
+  'budget.exceeded.past': {
+    title: 'Бюджет асып кетті',
+    message: '"{{budgetName}}" бюджеті {{period}} кезеңінде лимиттен асты',
   },
   'budget.warning': {
     title: 'Бюджет ескертуі',
@@ -570,6 +583,11 @@ const de: TranslationMap = {
     title: 'Budget überschritten',
     message: 'Budget "{{budgetName}}" hat sein Limit überschritten ({{percentUsed}}%)',
   },
+  'budget.exceeded.past': {
+    title: 'Budget wurde überschritten',
+    message:
+      'Budget "{{budgetName}}" hat sein Limit für {{period}} überschritten ({{percentUsed}}%)',
+  },
   'budget.warning': {
     title: 'Budget-Warnung',
     message: 'Budget "{{budgetName}}" hat {{percentUsed}}% seines Limits erreicht',
@@ -718,6 +736,10 @@ const fr: TranslationMap = {
   'budget.exceeded': {
     title: 'Budget dépassé',
     message: 'Le budget "{{budgetName}}" a dépassé sa limite ({{percentUsed}}%)',
+  },
+  'budget.exceeded.past': {
+    title: 'Budget dépassé',
+    message: 'Le budget "{{budgetName}}" a dépassé sa limite pour {{period}}',
   },
   'budget.warning': {
     title: 'Alerte budget',
@@ -868,6 +890,10 @@ const es: TranslationMap = {
     title: 'Presupuesto excedido',
     message: 'El presupuesto "{{budgetName}}" ha excedido su límite ({{percentUsed}}%)',
   },
+  'budget.exceeded.past': {
+    title: 'Presupuesto excedido',
+    message: 'El presupuesto "{{budgetName}}" superó su límite en {{period}}',
+  },
   'budget.warning': {
     title: 'Alerta de presupuesto',
     message: 'El presupuesto "{{budgetName}}" ha alcanzado el {{percentUsed}}% de su límite',
@@ -1017,6 +1043,10 @@ const pt: TranslationMap = {
     title: 'Orçamento excedido',
     message: 'O orçamento "{{budgetName}}" excedeu seu limite ({{percentUsed}}%)',
   },
+  'budget.exceeded.past': {
+    title: 'Orçamento excedido',
+    message: 'O orçamento "{{budgetName}}" passou do limite em {{period}}',
+  },
   'budget.warning': {
     title: 'Alerta de orçamento',
     message: 'O orçamento "{{budgetName}}" atingiu {{percentUsed}}% do limite',
@@ -1160,6 +1190,10 @@ const tr: TranslationMap = {
     title: 'Bütçe aşıldı',
     message: '"{{budgetName}}" bütçesi limitini aştı ({{percentUsed}}%)',
   },
+  'budget.exceeded.past': {
+    title: 'Bütçe aşıldı',
+    message: '"{{budgetName}}" bütçesi {{period}} döneminde limitini aştı',
+  },
   'budget.warning': {
     title: 'Bütçe uyarısı',
     message: '"{{budgetName}}" bütçesi limitinin {{percentUsed}}%\'ına ulaştı',
@@ -1302,6 +1336,10 @@ const uk: TranslationMap = {
     title: 'Бюджет перевищено',
     message: 'Бюджет "{{budgetName}}" перевищив ліміт ({{percentUsed}}%)',
   },
+  'budget.exceeded.past': {
+    title: 'Бюджет було перевищено',
+    message: 'Бюджет "{{budgetName}}" вийшов за ліміт за {{period}}',
+  },
   'budget.warning': {
     title: 'Попередження про бюджет',
     message: 'Бюджет "{{budgetName}}" досяг {{percentUsed}}% ліміту',
@@ -1418,6 +1456,10 @@ const zh: TranslationMap = {
   'budget.exceeded': {
     title: '预算超支',
     message: '预算 "{{budgetName}}" 已超出限额 ({{percentUsed}}%)',
+  },
+  'budget.exceeded.past': {
+    title: '预算曾超出',
+    message: '预算 "{{budgetName}}" 在 {{period}} 超出限额',
   },
   'budget.warning': {
     title: '预算预警',
@@ -1565,6 +1607,10 @@ const pl: TranslationMap = {
   'budget.exceeded': {
     title: 'Budżet przekroczony',
     message: 'Budżet "{{budgetName}}" przekroczył limit ({{percentUsed}}%)',
+  },
+  'budget.exceeded.past': {
+    title: 'Budżet został przekroczony',
+    message: 'Budżet "{{budgetName}}" przekroczył limit za {{period}}',
   },
   'budget.warning': {
     title: 'Ostrzeżenie budżetowe',
@@ -1714,6 +1760,10 @@ const it: TranslationMap = {
     title: 'Budget superato',
     message: 'Il budget "{{budgetName}}" ha superato il limite ({{percentUsed}}%)',
   },
+  'budget.exceeded.past': {
+    title: 'Budget superato',
+    message: 'Il budget "{{budgetName}}" ha superato il limite per {{period}}',
+  },
   'budget.warning': {
     title: 'Avviso budget',
     message: 'Il budget "{{budgetName}}" ha raggiunto il {{percentUsed}}% del limite',
@@ -1859,6 +1909,10 @@ const sk: TranslationMap = {
   'budget.exceeded': {
     title: 'Rozpočet prekročený',
     message: 'Rozpočet "{{budgetName}}" prekročil limit ({{percentUsed}}%)',
+  },
+  'budget.exceeded.past': {
+    title: 'Rozpočet bol prekročený',
+    message: 'Rozpočet "{{budgetName}}" prekročil limit za {{period}}',
   },
   'budget.warning': {
     title: 'Upozornenie na rozpočet',
@@ -2008,6 +2062,10 @@ const ja: TranslationMap = {
     title: '予算超過',
     message: '予算 "{{budgetName}}" が上限を超えました ({{percentUsed}}%)',
   },
+  'budget.exceeded.past': {
+    title: '予算を超えていました',
+    message: '予算 "{{budgetName}}" は {{period}} に上限を超えました',
+  },
   'budget.warning': {
     title: '予算警告',
     message: '予算 "{{budgetName}}" が上限の {{percentUsed}}% に達しました',
@@ -2152,6 +2210,10 @@ const ko: TranslationMap = {
     title: '예산 초과',
     message: '예산 "{{budgetName}}"이(가) 한도를 초과했습니다 ({{percentUsed}}%)',
   },
+  'budget.exceeded.past': {
+    title: '예산을 초과했습니다',
+    message: '예산 "{{budgetName}}"이(가) {{period}}에 한도를 초과했습니다',
+  },
   'budget.warning': {
     title: '예산 경고',
     message: '예산 "{{budgetName}}"이(가) 한도의 {{percentUsed}}%에 도달했습니다',
@@ -2285,6 +2347,10 @@ const hi: TranslationMap = {
   'budget.exceeded': {
     title: 'बजट पार',
     message: 'बजट "{{budgetName}}" ने सीमा पार कर ली ({{percentUsed}}%)',
+  },
+  'budget.exceeded.past': {
+    title: 'बजट पार हो गया था',
+    message: 'बजट "{{budgetName}}" ने {{period}} में सीमा पार की',
   },
   'budget.warning': {
     title: 'बजट चेतावनी',
@@ -2436,6 +2502,10 @@ const nl: TranslationMap = {
     title: 'Budget overschreden',
     message: 'Budget "{{budgetName}}" heeft de limiet overschreden ({{percentUsed}}%)',
   },
+  'budget.exceeded.past': {
+    title: 'Budget overschreden',
+    message: 'Budget "{{budgetName}}" ging over de limiet in {{period}}',
+  },
   'budget.warning': {
     title: 'Budgetwaarschuwing',
     message: 'Budget "{{budgetName}}" heeft {{percentUsed}}% van de limiet bereikt',
@@ -2581,6 +2651,10 @@ const sv: TranslationMap = {
   'budget.exceeded': {
     title: 'Budget överskriden',
     message: 'Budgeten "{{budgetName}}" har överskridit sin gräns ({{percentUsed}}%)',
+  },
+  'budget.exceeded.past': {
+    title: 'Budgeten överskreds',
+    message: 'Budgeten "{{budgetName}}" gick över sin gräns för {{period}}',
   },
   'budget.warning': {
     title: 'Budgetvarning',
@@ -2728,6 +2802,10 @@ const vi: TranslationMap = {
     title: 'Vượt ngân sách',
     message: 'Ngân sách "{{budgetName}}" đã vượt giới hạn ({{percentUsed}}%)',
   },
+  'budget.exceeded.past': {
+    title: 'Ngân sách đã bị vượt',
+    message: 'Ngân sách "{{budgetName}}" đã vượt giới hạn trong {{period}}',
+  },
   'budget.warning': {
     title: 'Cảnh báo ngân sách',
     message: 'Ngân sách "{{budgetName}}" đã đạt {{percentUsed}}% giới hạn',
@@ -2869,6 +2947,10 @@ const id: TranslationMap = {
   'budget.exceeded': {
     title: 'Anggaran terlampaui',
     message: 'Anggaran "{{budgetName}}" telah melampaui batas ({{percentUsed}}%)',
+  },
+  'budget.exceeded.past': {
+    title: 'Anggaran terlampaui',
+    message: 'Anggaran "{{budgetName}}" melampaui batas untuk {{period}}',
   },
   'budget.warning': {
     title: 'Peringatan anggaran',
@@ -3023,6 +3105,10 @@ const da: TranslationMap = {
   'budget.exceeded': {
     title: 'Budget overskredet',
     message: 'Budgettet "{{budgetName}}" har overskredet sin grænse ({{percentUsed}} %)',
+  },
+  'budget.exceeded.past': {
+    title: 'Budgettet blev overskredet',
+    message: 'Budgettet "{{budgetName}}" gik over sin grænse for {{period}}',
   },
   'budget.warning': {
     title: 'Budgetadvarsel',
@@ -3179,6 +3265,10 @@ const nb: TranslationMap = {
     title: 'Budsjett overskredet',
     message: 'Budsjettet "{{budgetName}}" har overskredet grensen ({{percentUsed}} %)',
   },
+  'budget.exceeded.past': {
+    title: 'Budsjettet ble overskredet',
+    message: 'Budsjettet "{{budgetName}}" gikk over grensen for {{period}}',
+  },
   'budget.warning': {
     title: 'Budsjettvarsel',
     message: 'Budsjettet "{{budgetName}}" har nådd {{percentUsed}} % av grensen',
@@ -3333,6 +3423,10 @@ const nn: TranslationMap = {
   'budget.exceeded': {
     title: 'Budsjett overskride',
     message: 'Budsjettet "{{budgetName}}" har overskride grensa ({{percentUsed}} %)',
+  },
+  'budget.exceeded.past': {
+    title: 'Budsjettet vart overskride',
+    message: 'Budsjettet "{{budgetName}}" gjekk over grensa for {{period}}',
   },
   'budget.warning': {
     title: 'Budsjettåtvaring',
@@ -3489,6 +3583,10 @@ const fi: TranslationMap = {
     title: 'Budjetti ylitetty',
     message: 'Budjetti "{{budgetName}}" on ylittänyt rajansa ({{percentUsed}} %)',
   },
+  'budget.exceeded.past': {
+    title: 'Budjetti ylittyi',
+    message: 'Budjetti "{{budgetName}}" ylitti rajansa jaksolla {{period}}',
+  },
   'budget.warning': {
     title: 'Budjettivaroitus',
     message: 'Budjetti "{{budgetName}}" on saavuttanut {{percentUsed}} % rajastaan',
@@ -3643,6 +3741,11 @@ const is: TranslationMap = {
   'budget.exceeded': {
     title: 'Fjárhagsáætlun yfirfarin',
     message: 'Fjárhagsáætlunin "{{budgetName}}" hefur farið yfir markið ({{percentUsed}} %)',
+  },
+  'budget.exceeded.past': {
+    title: 'Farið var yfir fjárhagsáætlun',
+    message:
+      'Fjárhagsáætlunin "{{budgetName}}" fór yfir markið fyrir {{period}} ({{percentUsed}} %)',
   },
   'budget.warning': {
     title: 'Viðvörun fjárhagsáætlunar',
@@ -3799,6 +3902,10 @@ const fo: TranslationMap = {
     title: 'Fíggjarætlan yvirstigin',
     message: 'Fíggjarætlanin "{{budgetName}}" hevur fart yvir markið ({{percentUsed}} %)',
   },
+  'budget.exceeded.past': {
+    title: 'Fíggjarætlanin fór yvir',
+    message: 'Fíggjarætlanin "{{budgetName}}" fór yvir markið fyri {{period}}',
+  },
   'budget.warning': {
     title: 'Ávaring um fíggjarætlan',
     message: 'Fíggjarætlanin "{{budgetName}}" hevur nátt {{percentUsed}} % av markinum',
@@ -3954,6 +4061,10 @@ const cs: TranslationMap = {
     title: 'Rozpočet překročen',
     message: 'Rozpočet "{{budgetName}}" překročil svůj limit ({{percentUsed}} %)',
   },
+  'budget.exceeded.past': {
+    title: 'Rozpočet byl překročen',
+    message: 'Rozpočet "{{budgetName}}" překročil limit za {{period}}',
+  },
   'budget.warning': {
     title: 'Upozornění rozpočtu',
     message: 'Rozpočet "{{budgetName}}" dosáhl {{percentUsed}} % svého limitu',
@@ -4107,6 +4218,10 @@ const bg: TranslationMap = {
   'budget.exceeded': {
     title: 'Бюджетът е надвишен',
     message: 'Бюджетът "{{budgetName}}" надвиши лимита си ({{percentUsed}} %)',
+  },
+  'budget.exceeded.past': {
+    title: 'Бюджетът беше надвишен',
+    message: 'Бюджетът "{{budgetName}}" надвиши лимита си за {{period}}',
   },
   'budget.warning': {
     title: 'Предупреждение за бюджет',
@@ -4263,6 +4378,11 @@ const hr: TranslationMap = {
     title: 'Proračun je prekoračen',
     message: 'Proračun "{{budgetName}}" prekoračio je svoje ograničenje ({{percentUsed}} %)',
   },
+  'budget.exceeded.past': {
+    title: 'Proračun je bio prekoračen',
+    message:
+      'Proračun "{{budgetName}}" prekoračio je ograničenje za {{period}} ({{percentUsed}} %)',
+  },
   'budget.warning': {
     title: 'Upozorenje proračuna',
     message: 'Proračun "{{budgetName}}" dosegao je {{percentUsed}} % svojeg ograničenja',
@@ -4416,6 +4536,10 @@ const sr: TranslationMap = {
   'budget.exceeded': {
     title: 'Буџет је прекорачен',
     message: 'Буџет "{{budgetName}}" прекорачио је своје ограничење ({{percentUsed}} %)',
+  },
+  'budget.exceeded.past': {
+    title: 'Буџет је био прекорачен',
+    message: 'Буџет "{{budgetName}}" прекорачио је ограничење за {{period}}',
   },
   'budget.warning': {
     title: 'Упозорење буџета',
@@ -4572,6 +4696,10 @@ const sl: TranslationMap = {
     title: 'Proračun je presežen',
     message: 'Proračun "{{budgetName}}" je presegel svojo omejitev ({{percentUsed}} %)',
   },
+  'budget.exceeded.past': {
+    title: 'Proračun je bil presežen',
+    message: 'Proračun "{{budgetName}}" je presegel omejitev za {{period}}',
+  },
   'budget.warning': {
     title: 'Opozorilo proračuna',
     message: 'Proračun "{{budgetName}}" je dosegel {{percentUsed}} % svoje omejitve',
@@ -4725,6 +4853,10 @@ const mk: TranslationMap = {
   'budget.exceeded': {
     title: 'Буџетот е пречекорен',
     message: 'Буџетот "{{budgetName}}" го пречекори својот лимит ({{percentUsed}} %)',
+  },
+  'budget.exceeded.past': {
+    title: 'Буџетот беше пречекорен',
+    message: 'Буџетот "{{budgetName}}" го пречекори лимитот за {{period}}',
   },
   'budget.warning': {
     title: 'Предупредување за буџет',
@@ -4881,6 +5013,10 @@ const be: TranslationMap = {
     title: 'Бюджэт перавышаны',
     message: 'Бюджэт «{{budgetName}}» перавысіў свой ліміт ({{percentUsed}} %)',
   },
+  'budget.exceeded.past': {
+    title: 'Бюджэт быў перавышаны',
+    message: 'Бюджэт «{{budgetName}}» перавысіў ліміт за {{period}}',
+  },
   'budget.warning': {
     title: 'Папярэджанне па бюджэце',
     message: 'Бюджэт «{{budgetName}}» дасягнуў {{percentUsed}} % свайго ліміту',
@@ -5035,6 +5171,10 @@ const bs: TranslationMap = {
     title: 'Budžet je prekoračen',
     message: 'Budžet "{{budgetName}}" prekoračio je svoje ograničenje ({{percentUsed}} %)',
   },
+  'budget.exceeded.past': {
+    title: 'Budžet je bio prekoračen',
+    message: 'Budžet "{{budgetName}}" prekoračio je ograničenje za {{period}}',
+  },
   'budget.warning': {
     title: 'Upozorenje budžeta',
     message: 'Budžet "{{budgetName}}" dosegao je {{percentUsed}} % svog ograničenja',
@@ -5188,6 +5328,10 @@ const hsb: TranslationMap = {
   'budget.exceeded': {
     title: 'Budget je překročeny',
     message: 'Budget "{{budgetName}}" je swój limit překročił ({{percentUsed}} %)',
+  },
+  'budget.exceeded.past': {
+    title: 'Budget bu překročeny',
+    message: 'Budget "{{budgetName}}" je limit za {{period}} překročił',
   },
   'budget.warning': {
     title: 'Warnowanje budgeta',

@@ -136,6 +136,71 @@ describe('UstvaCard', () => {
     );
   });
 
+  it('shows under each Kennzahl the part of a row paying invoices at several rates', async () => {
+    const part = (ratePercent: number, tax: number) => ({
+      transactionId: 't-mixed',
+      date: '2026-03-10',
+      counterparty: 'ACME Store GmbH',
+      direction: 'output' as const,
+      currency: 'EUR',
+      taxAmount: tax,
+      netAmount: 100,
+      ratePercent,
+      exchangeRate: 1,
+      taxAmountConverted: tax,
+    });
+    api.get.mockResolvedValue({
+      data: result({
+        form: {
+          ...(result().form as NonNullable<UstvaResult['form']>),
+          fields: [
+            { kz: '81', line: 13, label: '19 %', kind: 'base', amount: 100, transactionIds: ['t-mixed'] },
+            { kz: '86', line: 14, label: '7 %', kind: 'base', amount: 100, transactionIds: ['t-mixed'] },
+          ],
+        },
+      }),
+    });
+    renderWithQuery(<UstvaCard period={PERIOD} lines={[part(19, 19), part(7, 7)]} />);
+
+    const rowIn = async (kz: string) => {
+      const field = await screen.findByTestId(`ustva-kz-${kz}`);
+      fireEvent.click(within(field).getByRole('button', { name: /^transactionsCount/ }));
+      return within(field).getByText(
+        (_, element) => element?.tagName === 'P' && element.textContent?.startsWith('2026-03-10') === true,
+      );
+    };
+    expect(await rowIn('81')).toHaveTextContent('19.00');
+    expect(await rowIn('86')).toHaveTextContent('7.00');
+  });
+
+  it('asks to split by hand a row whose rates can no longer be told apart', async () => {
+    api.get.mockResolvedValue({
+      data: result({
+        form: {
+          ...(result().form as NonNullable<UstvaResult['form']>),
+          open: [
+            {
+              reason: 'rate_unknown',
+              direction: 'income',
+              lines: [13, 14, 16],
+              net: 200,
+              tax: 26,
+              payeeId: null,
+              payeeName: null,
+              transactionIds: ['t-mixed'],
+            },
+          ],
+        },
+      }),
+    });
+    renderWithQuery(<UstvaCard period={PERIOD} lines={[]} />);
+
+    const open = await screen.findByTestId('ustva-open');
+    expect(open).toHaveTextContent('openRateUnknown');
+    expect(open).toHaveTextContent('200,00|26,00');
+    expect(within(open).queryByRole('button', { name: /^markServices/ })).toBeNull();
+  });
+
   it('says when the year form was not checked', async () => {
     api.get.mockResolvedValue({ data: result({ unsupported: 'form_year_unknown', form: null }) });
     renderWithQuery(<UstvaCard period={{ periodStart: '2025-12-01', periodEnd: '2025-12-31' }} lines={[]} />);

@@ -1,13 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
-import { toMinor } from '../../common/utils/money.util';
+import { roundToCurrency } from '../../common/utils/money.util';
 import {
   applyOwnerFilter,
   assertOwnerMemberInWorkspace,
@@ -16,30 +22,32 @@ import { redactPrivate, redactPrivateRows } from '../../common/utils/transaction
 import { assertWorkspaceOwned, assertWorkspaceRefs } from '../../common/utils/workspace-refs.util';
 import type {
   BulkUpdateItemInput,
-  SplitPartInput,
   SplitTransactionBody,
   UpdateTransactionBody,
 } from '../../contracts';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Branch } from '../../entities/branch.entity';
-import { Category, CategoryType } from '../../entities/category.entity';
+import { Category } from '../../entities/category.entity';
 import { Statement } from '../../entities/statement.entity';
-import { TaxSource, Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { User } from '../../entities/user.entity';
 import { Wallet } from '../../entities/wallet.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditService } from '../audit/audit.service';
-import { ensurePrivateCategory } from '../categories/private-category';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { partyOf } from '../tax/assignment-party';
-import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { assignmentInputOf, TaxAssignmentService } from '../tax/tax-assignment.service';
+import { applyPrivacy } from './helpers/apply-privacy';
 import { markChoicesByHand } from './helpers/choices-by-hand';
+import { roundEditedAmounts } from './helpers/edited-amounts';
+import { emitPosted } from './helpers/emit-posted';
+import { type TransactionWithConversion, withConversions } from './helpers/list-conversion';
 import { assertEditAllowed } from './helpers/pair-guards';
 import {
   assertFilesKeepTheirReaders,
   NOTHING_REPOINTED,
   repointSplitParts,
 } from './helpers/repoint-split-parts';
+import { allocateParts } from './helpers/split-allocation';
 import { gatherSplitFingerprint } from './helpers/split-fingerprint';
 import { lockSplitGroup } from './helpers/split-group-lock';
 import { assertMayReshape, assertSplittable, memberIdOf } from './helpers/split-guards';
@@ -48,11 +56,7 @@ import { applyPartCategory, cloneForSplit } from './helpers/transaction-split-cl
 import { applyListFilters, type TransactionListFilters } from './transaction-list-filters';
 import { assertUnsplittable } from './unsplit-guards';
 
-export type TransactionWithConversion = Transaction & {
-  convertedAmount?: number;
-  conversionRate?: number;
-  convertedCurrency?: string;
-};
+export type { TransactionWithConversion } from './helpers/list-conversion';
 
 @Injectable()
 export class TransactionsService {
@@ -71,6 +75,7 @@ export class TransactionsService {
     private readonly auditService: AuditService,
     private readonly exchangeRatesService: ExchangeRatesService,
     private readonly taxAssignmentService: TaxAssignmentService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   /** Bumps the version the cached reports are keyed by; they are keyed by workspace. */
@@ -129,27 +134,12 @@ export class TransactionsService {
       return { data: rawData, total, page, limit };
     }
 
-    const targetCurrency = filters.convertTo.toUpperCase();
-    const items = rawData.map(tx => ({
-      amount: Number(tx.amount) || Number(tx.debit) || Number(tx.credit) || 0,
-      currency: currencyCodeOrDefault(tx.currency),
-      date: tx.transactionDate,
-    }));
-    const conversions = await this.exchangeRatesService.bulkConvert(
-      items,
-      targetCurrency,
+    const data = await withConversions(
+      this.exchangeRatesService,
+      rawData,
+      filters.convertTo,
       workspaceId,
     );
-
-    const data: TransactionWithConversion[] = rawData.map((tx, i) => {
-      const conv = conversions[i];
-      return Object.assign(Object.create(Object.getPrototypeOf(tx)), tx, {
-        convertedAmount: conv.converted,
-        conversionRate: conv.rate,
-        convertedCurrency: targetCurrency,
-      });
-    });
-
     return { data, total, page, limit };
   }
 
@@ -188,11 +178,30 @@ export class TransactionsService {
     batchId?: string | null,
     viewerMemberId: string | null = null,
   ): Promise<Transaction> {
+    const result = await this.editRow(id, workspaceId, userId, updateDto, batchId, viewerMemberId);
+    if (result.posted) emitPosted(this.eventEmitter, workspaceId, [result.saved.id]);
+    return result.saved;
+  }
+
+  /** The edit itself; `posted` when it confirmed a row that was waiting. */
+  private async editRow(
+    id: string,
+    workspaceId: string,
+    userId: string,
+    updateDto: UpdateTransactionBody,
+    batchId?: string | null,
+    viewerMemberId: string | null = null,
+  ): Promise<{ saved: Transaction; posted: boolean }> {
     await this.ensureCanEditStatements(userId, workspaceId);
     const transaction = await this.findOne(id, workspaceId);
     assertEditAllowed(transaction, updateDto);
     await this.assertWorkspaceOwnedRefs(updateDto, workspaceId);
-    const movedForPrivacy = await this.applyPrivacy(transaction, updateDto, viewerMemberId);
+    const movedForPrivacy = await applyPrivacy(
+      this.categoryRepository,
+      transaction,
+      updateDto,
+      viewerMemberId,
+    );
     const before = { ...transaction };
     const previousCategoryId = transaction.categoryId;
     assertTaxEditable(transaction, updateDto);
@@ -219,6 +228,7 @@ export class TransactionsService {
     }
 
     Object.assign(transaction, updateDto);
+    roundEditedAmounts(transaction, updateDto);
 
     // `findOne` loaded the relation objects. On save TypeORM takes a loaded
     // relation over the foreign-key column, so a changed id would silently be
@@ -260,55 +270,7 @@ export class TransactionsService {
     // A correction teaches by itself: the row's own category is what the payee
     // history reads next time, so there is nothing else to record.
 
-    return saved;
-  }
-
-  /**
-   * Moves a row in or out of the workspace's `Private` category.
-   *
-   * Only the owner of a row may hide it: a row the household shares has nobody
-   * to keep a secret from, and a row somebody else owns is not yours to hide.
-   *
-   * The category really moves rather than being masked when read. A mask would
-   * make every total depend on who is asking, and two such totals differ by
-   * exactly the hidden amount.
-   */
-  private async applyPrivacy(
-    transaction: Transaction,
-    updateDto: UpdateTransactionBody,
-    viewerMemberId: string | null,
-  ): Promise<boolean> {
-    if (updateDto.isPrivate === undefined || updateDto.isPrivate === transaction.isPrivate) {
-      // Drop the key rather than blank it: `Object.assign` copies an
-      // `undefined` value too, and the row would then look changed to the audit
-      // — "changed: isPrivate" on an edit that touched nothing of the sort.
-      // biome-ignore lint/performance/noDelete: an undefined assignment, which is what the rule suggests, creates the key and marks the row as changed
-      delete updateDto.isPrivate;
-      return false;
-    }
-
-    if (updateDto.isPrivate) {
-      if (!transaction.ownerMemberId || transaction.ownerMemberId !== viewerMemberId) {
-        throw new BadRequestException(appError('TRANSACTION_PRIVATE_NOT_OWNER'));
-      }
-      const privateCategory = await ensurePrivateCategory(
-        this.categoryRepository,
-        transaction.workspaceId,
-        transaction.transactionType === TransactionType.INCOME
-          ? CategoryType.INCOME
-          : CategoryType.EXPENSE,
-      );
-      transaction.privateCategoryId = transaction.categoryId;
-      // Through the DTO, not the entity: `findOne` loaded the `category`
-      // relation, and on save a loaded relation wins over the column, so an id
-      // assigned here alone would be written back as the old one. The block
-      // below already drops the stale object for a DTO-driven change.
-      updateDto.categoryId = privateCategory.id;
-    } else {
-      updateDto.categoryId = transaction.privateCategoryId ?? undefined;
-      transaction.privateCategoryId = null;
-    }
-    return true;
+    return { saved, posted: !before.isVerified && Boolean(saved.isVerified) };
   }
 
   async bulkUpdate(
@@ -317,13 +279,30 @@ export class TransactionsService {
     items: BulkUpdateItemInput[],
     viewerMemberId: string | null = null,
   ): Promise<Transaction[]> {
+    const result = await this.bulkUpdateRows(workspaceId, userId, items, viewerMemberId);
+    emitPosted(this.eventEmitter, workspaceId, result.postedIds);
+    return result.updated;
+  }
+
+  /**
+   * The bulk edit without announcing it: `postedIds` are the rows it moved
+   * from waiting to confirmed, for a caller that settles more first (Review
+   * flags a scan's row a duplicate of its bank row) and announces after.
+   */
+  async bulkUpdateRows(
+    workspaceId: string,
+    userId: string,
+    items: BulkUpdateItemInput[],
+    viewerMemberId: string | null = null,
+  ): Promise<{ updated: Transaction[]; postedIds: string[] }> {
     await this.ensureCanEditStatements(userId, workspaceId);
-    const updatedTransactions: Transaction[] = [];
+    const updated: Transaction[] = [];
+    const postedIds: string[] = [];
     const batchId = items.length > 1 ? randomUUID() : null;
 
     for (const item of items) {
       try {
-        const transaction = await this.update(
+        const { saved, posted } = await this.editRow(
           item.id,
           workspaceId,
           userId,
@@ -331,17 +310,17 @@ export class TransactionsService {
           batchId,
           viewerMemberId,
         );
-        updatedTransactions.push(transaction);
+        updated.push(saved);
+        if (posted) postedIds.push(saved.id);
       } catch (error) {
         console.error('Error updating transaction %s:', item.id, error);
       }
     }
 
-    if (updatedTransactions.length > 0) {
+    if (updated.length > 0) {
       await this.invalidateReports(workspaceId);
     }
-
-    return updatedTransactions;
+    return { updated, postedIds };
   }
 
   private round2(value: number): number {
@@ -364,37 +343,6 @@ export class TransactionsService {
         updateDto.ownerMemberId,
       ),
     ]);
-  }
-
-  /**
-   * Divides a transaction's money across its parts.
-   *
-   * The requested amounts are rounded to cents and the LAST part absorbs the
-   * residual, so the parts sum to `total` (and `foreignTotal`) exactly rather than
-   * drifting by the cent the validation tolerance permits.
-   */
-  private allocateParts(
-    total: number,
-    foreignTotal: number | null,
-    parts: SplitPartInput[],
-  ): { amounts: number[]; foreignAmounts: (number | null)[] } {
-    const amounts = parts.map(part => this.round2(Number(part.amount)));
-    const lastIndex = amounts.length - 1;
-    amounts[lastIndex] = this.round2(
-      total - amounts.slice(0, lastIndex).reduce((sum, value) => sum + value, 0),
-    );
-
-    const foreignAmounts: (number | null)[] = amounts.map(amount =>
-      foreignTotal === null ? null : this.round2((foreignTotal * amount) / total),
-    );
-    if (foreignTotal !== null) {
-      foreignAmounts[lastIndex] = this.round2(
-        foreignTotal -
-          foreignAmounts.slice(0, lastIndex).reduce<number>((sum, value) => sum + (value ?? 0), 0),
-      );
-    }
-
-    return { amounts, foreignAmounts };
   }
 
   /**
@@ -444,10 +392,11 @@ export class TransactionsService {
       const total = assertSplittable(locked, dto, viewerMemberId);
       const isExpense = locked.transactionType === TransactionType.EXPENSE;
       const rawForeign = locked.amountForeign ?? null;
-      const { amounts, foreignAmounts } = this.allocateParts(
+      const { amounts, foreignAmounts } = allocateParts(
         total,
         rawForeign === null ? null : Number(rawForeign),
         dto.parts,
+        locked.currency,
       );
 
       const template = cloneForSplit(locked);
@@ -475,16 +424,7 @@ export class TransactionsService {
         // different category may fall under a different rule. A rate the user
         // picked by hand is carried through; an auto-assigned one is derived
         // again from the part's own amount and category.
-        const assignment = await this.taxAssignmentService.resolve({
-          workspaceId,
-          transactionDate: row.transactionDate,
-          amountMinor: toMinor(amount),
-          categoryId: row.categoryId,
-          transactionType: row.transactionType,
-          transactionNature: row.transactionNature,
-          explicitTaxRateId: row.taxSource === TaxSource.MANUAL ? row.taxRateId : null,
-          ...partyOf(row),
-        });
+        const assignment = await this.taxAssignmentService.resolve(assignmentInputOf(row), manager);
 
         row.taxRateId = assignment.taxRateId;
         row.taxRuleId = assignment.taxRuleId;
@@ -599,8 +539,9 @@ export class TransactionsService {
       // Falls back the same way assertSplittable reads an amount. Unreachable while
       // split() always writes `amount`, but the two sides should not disagree about
       // where a part's money lives.
-      const total = this.round2(
+      const total = roundToCurrency(
         parts.reduce((sum, part) => sum + Number(part.amount ?? part.debit ?? part.credit ?? 0), 0),
+        survivor.currency,
       );
       // Null only when no part carries a foreign amount at all. A group whose
       // foreign amounts genuinely total 0 keeps the 0, mirroring split(), which

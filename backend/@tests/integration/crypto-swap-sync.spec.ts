@@ -218,8 +218,10 @@ describe('crypto wallet sync (real Postgres)', () => {
 
     const priceStub = {
       getUsdPrice: vi.fn(async (asset: string) => PRICES[asset] ?? null),
-      getCurrentUsdPrices: vi.fn(async (assets: string[]) =>
-        Object.fromEntries(assets.filter(asset => PRICES[asset]).map(a => [a, PRICES[a]])),
+      getCurrentUsdQuotes: vi.fn(async (assets: string[]) =>
+        Object.fromEntries(
+          assets.filter(asset => PRICES[asset]).map(a => [a, { price: PRICES[a], asOf: null }]),
+        ),
       ),
       primeHistoricalPrices: vi.fn().mockResolvedValue(undefined),
     };

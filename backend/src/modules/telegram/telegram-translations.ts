@@ -23,7 +23,17 @@ export type TelegramMessageKey =
   | 'expense_text_failed'
   | 'delete_button'
   | 'deleted'
+  | 'deleted_with_expense'
   | 'delete_failed'
+  | 'dup_question'
+  | 'dup_question_typed'
+  | 'dup_yes_button'
+  | 'dup_no_button'
+  | 'dup_marked'
+  | 'dup_kept'
+  | 'dup_already'
+  | 'dup_failed'
+  | 'dup_more'
   | 'inbound_help'
   | 'connected'
   | 'start_greeting'
@@ -81,7 +91,19 @@ const ru: TranslationMap = {
   expense_text_failed: 'Не удалось записать расход. Попробуйте ещё раз.',
   delete_button: '🗑 Удалить',
   deleted: 'Удалено.',
+  deleted_with_expense: 'Удалено вместе с расходом, который создал чек.',
   delete_failed: 'Не удалось удалить.',
+  dup_question:
+    '🔁 Один и тот же платёж дважды?\n\nНовая: {{row}}\nУже есть: {{original}}\n\nПохожи на {{confidence}}%.',
+  dup_question_typed:
+    '🔁 Один и тот же платёж дважды?\n\nИз банка: {{row}}\nВы ввели: {{original}}',
+  dup_yes_button: 'Да, дубль',
+  dup_no_button: 'Нет, оставить обе',
+  dup_marked: '✓ Отмечено как дубль',
+  dup_kept: '✓ Оставлены обе',
+  dup_already: 'Уже решено в приложении',
+  dup_failed: 'Не удалось сохранить ответ. Попробуйте в «Разборе».',
+  dup_more: 'Ещё {{count}} возможных дублей ждут в «Разборе». {{url}}',
   inbound_help:
     'Также можно:\n• прислать фото или картинку чека — я распознаю сумму и положу чек в разбор\n• написать расход текстом: «кофе 4.50», «такси 1500 тг»\n• прислать PDF выписки — она уйдёт на импорт',
   connected: '✅ Telegram подключен. Мы будем отправлять отчёты в этот чат.',
@@ -143,7 +165,18 @@ const en: TranslationMap = {
   expense_text_failed: 'Could not record the expense. Please try again.',
   delete_button: '🗑 Delete',
   deleted: 'Deleted.',
+  deleted_with_expense: 'Deleted, with the expense it created.',
   delete_failed: 'Could not delete.',
+  dup_question:
+    '🔁 Same payment twice?\n\nNew: {{row}}\nAlready here: {{original}}\n\nThey look {{confidence}}% alike.',
+  dup_question_typed: '🔁 Same payment twice?\n\nFrom the bank: {{row}}\nYou entered: {{original}}',
+  dup_yes_button: 'Yes, a duplicate',
+  dup_no_button: 'No, keep both',
+  dup_marked: '✓ Marked as a duplicate',
+  dup_kept: '✓ Kept both',
+  dup_already: 'Already settled in the app',
+  dup_failed: 'Could not save the answer. Try in Review.',
+  dup_more: '{{count}} more possible duplicates are waiting in Review. {{url}}',
   inbound_help:
     'You can also:\n• send a photo or image of a receipt — I read the amount and put it in the review inbox\n• type an expense: “coffee 4.50”, “taxi 15 EUR”\n• send a PDF statement — it goes to import',
   connected: "✅ Telegram connected. We'll send reports to this chat.",
@@ -203,7 +236,18 @@ const kk: TranslationMap = {
   expense_text_failed: 'Шығынды жазу мүмкін болмады. Қайталап көріңіз.',
   delete_button: '🗑 Жою',
   deleted: 'Жойылды.',
+  deleted_with_expense: 'Чек жасаған шығыспен бірге жойылды.',
   delete_failed: 'Жою мүмкін болмады.',
+  dup_question:
+    '🔁 Бір төлем екі рет пе?\n\nЖаңа: {{row}}\nБұрыннан бар: {{original}}\n\n{{confidence}}% ұқсас.',
+  dup_question_typed: '🔁 Бір төлем екі рет пе?\n\nБанктен: {{row}}\nСіз енгіздіңіз: {{original}}',
+  dup_yes_button: 'Иә, қайталама',
+  dup_no_button: 'Жоқ, екеуін де қалдыру',
+  dup_marked: '✓ Қайталама деп белгіленді',
+  dup_kept: '✓ Екеуі де қалдырылды',
+  dup_already: 'Қолданбада шешіліп қойған',
+  dup_failed: 'Жауапты сақтау мүмкін болмады. «Қарау» бөлімінде көріңіз.',
+  dup_more: 'Тағы {{count}} ықтимал қайталама «Қарау» бөлімінде күтіп тұр. {{url}}',
   inbound_help:
     'Сондай-ақ:\n• чектің фотосын жіберіңіз — соманы оқып, чекті қарауға қоямын\n• шығынды мәтінмен жазыңыз: «кофе 4.50», «такси 1500 тг»\n• PDF үзінді көшірме жіберіңіз — ол импортқа кетеді',
   connected: '✅ Telegram қосылды. Осы чатқа есептер жібереміз.',
@@ -266,7 +310,19 @@ const de: TranslationMap = {
   expense_text_failed: 'Die Ausgabe konnte nicht erfasst werden. Bitte erneut versuchen.',
   delete_button: '🗑 Löschen',
   deleted: 'Gelöscht.',
+  deleted_with_expense: 'Gelöscht, zusammen mit der Ausgabe, die der Beleg angelegt hat.',
   delete_failed: 'Löschen fehlgeschlagen.',
+  dup_question:
+    '🔁 Dieselbe Zahlung zweimal?\n\nNeu: {{row}}\nSchon vorhanden: {{original}}\n\nZu {{confidence}} % ähnlich.',
+  dup_question_typed:
+    '🔁 Dieselbe Zahlung zweimal?\n\nVon der Bank: {{row}}\nVon Ihnen eingegeben: {{original}}',
+  dup_yes_button: 'Ja, ein Duplikat',
+  dup_no_button: 'Nein, beide behalten',
+  dup_marked: '✓ Als Duplikat markiert',
+  dup_kept: '✓ Beide behalten',
+  dup_already: 'Bereits in der App erledigt',
+  dup_failed: 'Antwort konnte nicht gespeichert werden. Versuchen Sie es in „Prüfung“.',
+  dup_more: '{{count}} weitere mögliche Duplikate warten in „Prüfung“. {{url}}',
   inbound_help:
     'Außerdem:\n• Foto oder Bild eines Belegs senden — ich lese den Betrag und lege ihn in den Prüf-Posteingang\n• Ausgabe als Text: „Kaffee 4,50“, „Taxi 15 EUR“\n• PDF-Kontoauszug senden — er geht in den Import',
   connected: '✅ Telegram verbunden. Wir senden Berichte an diesen Chat.',
@@ -329,7 +385,19 @@ const fr: TranslationMap = {
   expense_text_failed: 'Impossible d’enregistrer la dépense. Réessayez.',
   delete_button: '🗑 Supprimer',
   deleted: 'Supprimé.',
+  deleted_with_expense: 'Supprimé, avec la dépense créée par le reçu.',
   delete_failed: 'Suppression impossible.',
+  dup_question:
+    '🔁 Le même paiement deux fois ?\n\nNouveau: {{row}}\nDéjà présent: {{original}}\n\nSimilaires à {{confidence}} %.',
+  dup_question_typed:
+    '🔁 Le même paiement deux fois ?\n\nDe la banque: {{row}}\nSaisi par vous: {{original}}',
+  dup_yes_button: 'Oui, un doublon',
+  dup_no_button: 'Non, garder les deux',
+  dup_marked: '✓ Marqué comme doublon',
+  dup_kept: '✓ Les deux sont gardés',
+  dup_already: 'Déjà réglé dans l’application',
+  dup_failed: 'Impossible d’enregistrer la réponse. Essayez dans « Revue ».',
+  dup_more: '{{count}} autres doublons possibles attendent dans « Revue ». {{url}}',
   inbound_help:
     'Vous pouvez aussi :\n• envoyer une photo d’un reçu — je lis le montant et le place dans la boîte de revue\n• écrire une dépense : « café 4.50 », « taxi 15 EUR »\n• envoyer un relevé PDF — il part à l’import',
   connected: '✅ Telegram connecté. Nous enverrons les rapports dans ce chat.',
@@ -391,7 +459,19 @@ const es: TranslationMap = {
   expense_text_failed: 'No se pudo registrar el gasto. Inténtalo de nuevo.',
   delete_button: '🗑 Eliminar',
   deleted: 'Eliminado.',
+  deleted_with_expense: 'Eliminado, junto con el gasto que creó el recibo.',
   delete_failed: 'No se pudo eliminar.',
+  dup_question:
+    '🔁 ¿El mismo pago dos veces?\n\nNuevo: {{row}}\nYa existe: {{original}}\n\nSe parecen en un {{confidence}} %.',
+  dup_question_typed:
+    '🔁 ¿El mismo pago dos veces?\n\nDel banco: {{row}}\nIntroducido por usted: {{original}}',
+  dup_yes_button: 'Sí, es un duplicado',
+  dup_no_button: 'No, conservar ambos',
+  dup_marked: '✓ Marcado como duplicado',
+  dup_kept: '✓ Se conservan ambos',
+  dup_already: 'Ya resuelto en la aplicación',
+  dup_failed: 'No se pudo guardar la respuesta. Inténtelo en «Revisión».',
+  dup_more: '{{count}} posibles duplicados más esperan en «Revisión». {{url}}',
   inbound_help:
     'También puedes:\n• enviar una foto de un recibo: leo el importe y lo pongo en la bandeja de revisión\n• escribir un gasto: «café 4.50», «taxi 15 EUR»\n• enviar un extracto PDF: va a importación',
   connected: '✅ Telegram conectado. Enviaremos los informes a este chat.',
@@ -453,7 +533,19 @@ const pt: TranslationMap = {
   expense_text_failed: 'Não foi possível registar a despesa. Tente novamente.',
   delete_button: '🗑 Eliminar',
   deleted: 'Eliminado.',
+  deleted_with_expense: 'Excluído, junto com a despesa que o recibo criou.',
   delete_failed: 'Não foi possível eliminar.',
+  dup_question:
+    '🔁 O mesmo pagamento duas vezes?\n\nNovo: {{row}}\nJá existe: {{original}}\n\nSemelhantes a {{confidence}} %.',
+  dup_question_typed:
+    '🔁 O mesmo pagamento duas vezes?\n\nDo banco: {{row}}\nIntroduzido por si: {{original}}',
+  dup_yes_button: 'Sim, é um duplicado',
+  dup_no_button: 'Não, manter ambos',
+  dup_marked: '✓ Marcado como duplicado',
+  dup_kept: '✓ Ambos mantidos',
+  dup_already: 'Já resolvido na aplicação',
+  dup_failed: 'Não foi possível guardar a resposta. Tente em «Revisão».',
+  dup_more: 'Mais {{count}} possíveis duplicados aguardam em «Revisão». {{url}}',
   inbound_help:
     'Também pode:\n• enviar uma foto de um recibo — leio o valor e coloco-o na caixa de revisão\n• escrever uma despesa: «café 4.50», «táxi 15 EUR»\n• enviar um extrato PDF — vai para importação',
   connected: '✅ Telegram conectado. Enviaremos os relatórios para este chat.',
@@ -515,7 +607,19 @@ const tr: TranslationMap = {
   expense_text_failed: 'Harcama kaydedilemedi. Tekrar deneyin.',
   delete_button: '🗑 Sil',
   deleted: 'Silindi.',
+  deleted_with_expense: 'Fişin oluşturduğu giderle birlikte silindi.',
   delete_failed: 'Silinemedi.',
+  dup_question:
+    '🔁 Aynı ödeme iki kez mi?\n\nYeni: {{row}}\nZaten var: {{original}}\n\n%{{confidence}} benziyorlar.',
+  dup_question_typed:
+    '🔁 Aynı ödeme iki kez mi?\n\nBankadan: {{row}}\nSizin girdiğiniz: {{original}}',
+  dup_yes_button: 'Evet, mükerrer',
+  dup_no_button: 'Hayır, ikisini de tut',
+  dup_marked: '✓ Mükerrer olarak işaretlendi',
+  dup_kept: '✓ İkisi de tutuldu',
+  dup_already: 'Uygulamada zaten çözüldü',
+  dup_failed: 'Yanıt kaydedilemedi. İnceleme bölümünde deneyin.',
+  dup_more: '{{count}} olası mükerrer daha İnceleme bölümünde bekliyor. {{url}}',
   inbound_help:
     'Ayrıca:\n• bir fişin fotoğrafını gönderin — tutarı okuyup inceleme gelen kutusuna koyarım\n• harcamayı yazın: “kahve 4.50”, “taksi 15 EUR”\n• PDF ekstre gönderin — içe aktarmaya gider',
   connected: '✅ Telegram bağlandı. Raporları bu sohbete göndereceğiz.',
@@ -575,7 +679,18 @@ const uk: TranslationMap = {
   expense_text_failed: 'Не вдалося записати витрату. Спробуйте ще раз.',
   delete_button: '🗑 Видалити',
   deleted: 'Видалено.',
+  deleted_with_expense: 'Видалено разом із витратою, яку створив чек.',
   delete_failed: 'Не вдалося видалити.',
+  dup_question:
+    '🔁 Той самий платіж двічі?\n\nНова: {{row}}\nВже є: {{original}}\n\nСхожі на {{confidence}}%.',
+  dup_question_typed: '🔁 Той самий платіж двічі?\n\nЗ банку: {{row}}\nВи ввели: {{original}}',
+  dup_yes_button: 'Так, дубль',
+  dup_no_button: 'Ні, залишити обидві',
+  dup_marked: '✓ Позначено як дубль',
+  dup_kept: '✓ Залишено обидві',
+  dup_already: 'Вже вирішено в застосунку',
+  dup_failed: 'Не вдалося зберегти відповідь. Спробуйте в «Розборі».',
+  dup_more: 'Ще {{count}} можливих дублів чекають у «Розборі». {{url}}',
   inbound_help:
     'Також можна:\n• надіслати фото чека — я розпізнаю суму й покладу чек у розбір\n• написати витрату текстом: «кава 4.50», «таксі 15 EUR»\n• надіслати PDF виписки — вона піде на імпорт',
   connected: '✅ Telegram підключено. Надсилатимемо звіти в цей чат.',
@@ -633,7 +748,18 @@ const zh: TranslationMap = {
   expense_text_failed: '无法记录支出，请重试。',
   delete_button: '🗑 删除',
   deleted: '已删除。',
+  deleted_with_expense: '已删除，连同收据创建的支出。',
   delete_failed: '无法删除。',
+  dup_question:
+    '🔁 同一笔付款出现了两次？\n\n新的: {{row}}\n已有: {{original}}\n\n相似度 {{confidence}}%。',
+  dup_question_typed: '🔁 同一笔付款出现了两次？\n\n来自银行: {{row}}\n您录入的: {{original}}',
+  dup_yes_button: '是，重复',
+  dup_no_button: '否，两条都保留',
+  dup_marked: '✓ 已标记为重复',
+  dup_kept: '✓ 两条都已保留',
+  dup_already: '已在应用中处理',
+  dup_failed: '无法保存答复。请在“审核”中重试。',
+  dup_more: '还有 {{count}} 条可能的重复在“审核”中等待。{{url}}',
   inbound_help:
     '您还可以：\n• 发送收据照片 — 我会识别金额并放入审核收件箱\n• 用文字记录支出：“咖啡 4.50”、“出租车 15 EUR”\n• 发送 PDF 对账单 — 将进入导入',
   connected: '✅ Telegram 已连接。我们会将报告发送到此聊天。',
@@ -692,7 +818,19 @@ const pl: TranslationMap = {
   expense_text_failed: 'Nie udało się zapisać wydatku. Spróbuj ponownie.',
   delete_button: '🗑 Usuń',
   deleted: 'Usunięto.',
+  deleted_with_expense: 'Usunięto razem z wydatkiem utworzonym przez paragon.',
   delete_failed: 'Nie udało się usunąć.',
+  dup_question:
+    '🔁 Ta sama płatność dwa razy?\n\nNowa: {{row}}\nJuż jest: {{original}}\n\nPodobne w {{confidence}}%.',
+  dup_question_typed:
+    '🔁 Ta sama płatność dwa razy?\n\nZ banku: {{row}}\nWpisana przez Ciebie: {{original}}',
+  dup_yes_button: 'Tak, duplikat',
+  dup_no_button: 'Nie, zostaw obie',
+  dup_marked: '✓ Oznaczono jako duplikat',
+  dup_kept: '✓ Zostawiono obie',
+  dup_already: 'Już rozstrzygnięte w aplikacji',
+  dup_failed: 'Nie udało się zapisać odpowiedzi. Spróbuj w „Przeglądzie”.',
+  dup_more: 'Jeszcze {{count}} możliwych duplikatów czeka w „Przeglądzie”. {{url}}',
   inbound_help:
     'Możesz też:\n• wysłać zdjęcie paragonu — odczytam kwotę i umieszczę go w skrzynce przeglądu\n• wpisać wydatek: „kawa 4.50”, „taxi 15 EUR”\n• wysłać wyciąg PDF — trafi do importu',
   connected: '✅ Telegram połączony. Będziemy wysyłać raporty na ten czat.',
@@ -753,7 +891,19 @@ const it: TranslationMap = {
   expense_text_failed: 'Impossibile registrare la spesa. Riprova.',
   delete_button: '🗑 Elimina',
   deleted: 'Eliminato.',
+  deleted_with_expense: 'Eliminato, insieme alla spesa creata dalla ricevuta.',
   delete_failed: 'Impossibile eliminare.',
+  dup_question:
+    '🔁 Lo stesso pagamento due volte?\n\nNuovo: {{row}}\nGià presente: {{original}}\n\nSimili al {{confidence}}%.',
+  dup_question_typed:
+    '🔁 Lo stesso pagamento due volte?\n\nDalla banca: {{row}}\nInserito da te: {{original}}',
+  dup_yes_button: 'Sì, è un duplicato',
+  dup_no_button: 'No, tieni entrambi',
+  dup_marked: '✓ Segnato come duplicato',
+  dup_kept: '✓ Tenuti entrambi',
+  dup_already: 'Già risolto nell’app',
+  dup_failed: 'Impossibile salvare la risposta. Riprova in «Revisione».',
+  dup_more: 'Altri {{count}} possibili duplicati attendono in «Revisione». {{url}}',
   inbound_help:
     'Puoi anche:\n• inviare la foto di uno scontrino — leggo l’importo e lo metto nella posta di revisione\n• scrivere una spesa: “caffè 4.50”, “taxi 15 EUR”\n• inviare un estratto PDF — va all’importazione',
   connected: '✅ Telegram collegato. Invieremo i report in questa chat.',
@@ -815,7 +965,18 @@ const sk: TranslationMap = {
   expense_text_failed: 'Výdavok sa nepodarilo zapísať. Skúste znova.',
   delete_button: '🗑 Zmazať',
   deleted: 'Zmazané.',
+  deleted_with_expense: 'Zmazané spolu s výdavkom, ktorý doklad vytvoril.',
   delete_failed: 'Nepodarilo sa zmazať.',
+  dup_question:
+    '🔁 Tá istá platba dvakrát?\n\nNová: {{row}}\nUž je tu: {{original}}\n\nPodobné na {{confidence}} %.',
+  dup_question_typed: '🔁 Tá istá platba dvakrát?\n\nZ banky: {{row}}\nZadali ste: {{original}}',
+  dup_yes_button: 'Áno, duplikát',
+  dup_no_button: 'Nie, ponechať obe',
+  dup_marked: '✓ Označené ako duplikát',
+  dup_kept: '✓ Ponechané obe',
+  dup_already: 'Už vyriešené v aplikácii',
+  dup_failed: 'Odpoveď sa nepodarilo uložiť. Skúste to v „Kontrole“.',
+  dup_more: 'Ďalších {{count}} možných duplikátov čaká v „Kontrole“. {{url}}',
   inbound_help:
     'Môžete tiež:\n• poslať fotku účtenky — prečítam sumu a dám ju do schránky na kontrolu\n• napísať výdavok: „káva 4.50“, „taxi 15 EUR“\n• poslať PDF výpis — pôjde na import',
   connected: '✅ Telegram pripojený. Správy budeme posielať do tohto chatu.',
@@ -878,7 +1039,18 @@ const ja: TranslationMap = {
   expense_text_failed: '支出を記録できませんでした。もう一度お試しください。',
   delete_button: '🗑 削除',
   deleted: '削除しました。',
+  deleted_with_expense: 'レシートが作成した支出と一緒に削除しました。',
   delete_failed: '削除できませんでした。',
+  dup_question:
+    '🔁 同じ支払いが2回ありますか？\n\n新規: {{row}}\n既存: {{original}}\n\n類似度 {{confidence}}%。',
+  dup_question_typed: '🔁 同じ支払いが2回ありますか？\n\n銀行から: {{row}}\n手入力: {{original}}',
+  dup_yes_button: 'はい、重複です',
+  dup_no_button: 'いいえ、両方残す',
+  dup_marked: '✓ 重複として記録しました',
+  dup_kept: '✓ 両方残しました',
+  dup_already: 'アプリで処理済みです',
+  dup_failed: '回答を保存できませんでした。「確認」で再度お試しください。',
+  dup_more: 'あと {{count}} 件の重複候補が「確認」で待っています。{{url}}',
   inbound_help:
     'ほかにもできること：\n• レシートの写真を送る — 金額を読み取って確認用受信箱に入れます\n• 支出をテキストで送る：「コーヒー 4.50」「タクシー 15 EUR」\n• PDF の明細を送る — インポートに回します',
   connected: '✅ Telegramが接続されました。このチャットにレポートを送信します。',
@@ -940,7 +1112,18 @@ const ko: TranslationMap = {
   expense_text_failed: '지출을 기록하지 못했습니다. 다시 시도하세요.',
   delete_button: '🗑 삭제',
   deleted: '삭제되었습니다.',
+  deleted_with_expense: '영수증이 만든 지출과 함께 삭제되었습니다.',
   delete_failed: '삭제하지 못했습니다.',
+  dup_question:
+    '🔁 같은 결제가 두 번인가요?\n\n새 항목: {{row}}\n기존 항목: {{original}}\n\n{{confidence}}% 비슷합니다.',
+  dup_question_typed: '🔁 같은 결제가 두 번인가요?\n\n은행에서: {{row}}\n직접 입력: {{original}}',
+  dup_yes_button: '네, 중복입니다',
+  dup_no_button: '아니요, 둘 다 유지',
+  dup_marked: '✓ 중복으로 표시했습니다',
+  dup_kept: '✓ 둘 다 유지했습니다',
+  dup_already: '이미 앱에서 처리되었습니다',
+  dup_failed: '답변을 저장하지 못했습니다. 검토에서 다시 시도하세요.',
+  dup_more: '중복 후보 {{count}}건이 검토에서 더 기다리고 있습니다. {{url}}',
   inbound_help:
     '이 외에도:\n• 영수증 사진 보내기 — 금액을 읽어 검토함에 넣습니다\n• 지출을 글로 보내기: “커피 4.50”, “택시 15 EUR”\n• PDF 명세서 보내기 — 가져오기로 넘어갑니다',
   connected: '✅ Telegram이 연결되었습니다. 이 채팅으로 리포트를 보내드립니다.',
@@ -999,7 +1182,18 @@ const hi: TranslationMap = {
   expense_text_failed: 'खर्च दर्ज नहीं हो सका। फिर कोशिश करें।',
   delete_button: '🗑 हटाएँ',
   deleted: 'हटा दिया गया।',
+  deleted_with_expense: 'रसीद से बने खर्च के साथ हटा दिया गया।',
   delete_failed: 'हटाया नहीं जा सका।',
+  dup_question:
+    '🔁 एक ही भुगतान दो बार?\n\nनया: {{row}}\nपहले से है: {{original}}\n\n{{confidence}}% मिलते-जुलते हैं।',
+  dup_question_typed: '🔁 एक ही भुगतान दो बार?\n\nबैंक से: {{row}}\nआपने दर्ज किया: {{original}}',
+  dup_yes_button: 'हाँ, डुप्लिकेट है',
+  dup_no_button: 'नहीं, दोनों रखें',
+  dup_marked: '✓ डुप्लिकेट के रूप में चिह्नित',
+  dup_kept: '✓ दोनों रखे गए',
+  dup_already: 'ऐप में पहले ही तय हो चुका है',
+  dup_failed: 'जवाब सहेजा नहीं जा सका। समीक्षा में आज़माएँ।',
+  dup_more: '{{count}} और संभावित डुप्लिकेट समीक्षा में इंतज़ार कर रहे हैं। {{url}}',
   inbound_help:
     'आप यह भी कर सकते हैं:\n• रसीद की फ़ोटो भेजें — मैं राशि पढ़कर उसे समीक्षा इनबॉक्स में रखूँगा\n• खर्च लिखकर भेजें: “coffee 4.50”, “taxi 15 EUR”\n• PDF स्टेटमेंट भेजें — वह आयात में जाएगा',
   connected: '✅ Telegram जुड़ गया। हम इस चैट में रिपोर्ट भेजेंगे।',
@@ -1058,7 +1252,19 @@ const nl: TranslationMap = {
   expense_text_failed: 'De uitgave kon niet worden vastgelegd. Probeer het opnieuw.',
   delete_button: '🗑 Verwijderen',
   deleted: 'Verwijderd.',
+  deleted_with_expense: 'Verwijderd, samen met de uitgave die de bon heeft aangemaakt.',
   delete_failed: 'Verwijderen mislukt.',
+  dup_question:
+    '🔁 Dezelfde betaling twee keer?\n\nNieuw: {{row}}\nAl aanwezig: {{original}}\n\nZe lijken voor {{confidence}}% op elkaar.',
+  dup_question_typed:
+    '🔁 Dezelfde betaling twee keer?\n\nVan de bank: {{row}}\nDoor u ingevoerd: {{original}}',
+  dup_yes_button: 'Ja, een duplicaat',
+  dup_no_button: 'Nee, beide houden',
+  dup_marked: '✓ Gemarkeerd als duplicaat',
+  dup_kept: '✓ Beide gehouden',
+  dup_already: 'Al afgehandeld in de app',
+  dup_failed: 'Antwoord kon niet worden opgeslagen. Probeer het in Beoordeling.',
+  dup_more: 'Nog {{count}} mogelijke duplicaten wachten in Beoordeling. {{url}}',
   inbound_help:
     'Je kunt ook:\n• een foto van een bon sturen — ik lees het bedrag en zet hem in het beoordelingspostvak\n• een uitgave typen: “koffie 4.50”, “taxi 15 EUR”\n• een PDF-afschrift sturen — dat gaat naar import',
   connected: '✅ Telegram verbonden. We sturen rapporten naar deze chat.',
@@ -1119,7 +1325,19 @@ const sv: TranslationMap = {
   expense_text_failed: 'Utgiften kunde inte registreras. Försök igen.',
   delete_button: '🗑 Ta bort',
   deleted: 'Borttaget.',
+  deleted_with_expense: 'Borttaget, tillsammans med utgiften som kvittot skapade.',
   delete_failed: 'Kunde inte ta bort.',
+  dup_question:
+    '🔁 Samma betalning två gånger?\n\nNy: {{row}}\nFinns redan: {{original}}\n\nDe liknar varandra till {{confidence}} %.',
+  dup_question_typed:
+    '🔁 Samma betalning två gånger?\n\nFrån banken: {{row}}\nDu angav: {{original}}',
+  dup_yes_button: 'Ja, en dubblett',
+  dup_no_button: 'Nej, behåll båda',
+  dup_marked: '✓ Markerad som dubblett',
+  dup_kept: '✓ Båda behölls',
+  dup_already: 'Redan avgjort i appen',
+  dup_failed: 'Svaret kunde inte sparas. Försök i Granskning.',
+  dup_more: '{{count}} möjliga dubbletter till väntar i Granskning. {{url}}',
   inbound_help:
     'Du kan också:\n• skicka ett foto på ett kvitto — jag läser beloppet och lägger det i granskningsinkorgen\n• skriva en utgift: ”kaffe 4.50”, ”taxi 15 EUR”\n• skicka ett PDF-kontoutdrag — det går till import',
   connected: '✅ Telegram anslutet. Vi skickar rapporter till den här chatten.',
@@ -1180,7 +1398,19 @@ const vi: TranslationMap = {
   expense_text_failed: 'Không ghi được khoản chi. Vui lòng thử lại.',
   delete_button: '🗑 Xóa',
   deleted: 'Đã xóa.',
+  deleted_with_expense: 'Đã xóa, cùng khoản chi mà biên lai đã tạo.',
   delete_failed: 'Không xóa được.',
+  dup_question:
+    '🔁 Cùng một khoản thanh toán hai lần?\n\nMới: {{row}}\nĐã có: {{original}}\n\nGiống nhau {{confidence}}%.',
+  dup_question_typed:
+    '🔁 Cùng một khoản thanh toán hai lần?\n\nTừ ngân hàng: {{row}}\nBạn đã nhập: {{original}}',
+  dup_yes_button: 'Có, bị trùng',
+  dup_no_button: 'Không, giữ cả hai',
+  dup_marked: '✓ Đã đánh dấu là trùng',
+  dup_kept: '✓ Đã giữ cả hai',
+  dup_already: 'Đã xử lý trong ứng dụng',
+  dup_failed: 'Không lưu được câu trả lời. Hãy thử trong mục Xem xét.',
+  dup_more: 'Còn {{count}} khoản có thể trùng đang chờ trong mục Xem xét. {{url}}',
   inbound_help:
     'Bạn cũng có thể:\n• gửi ảnh hóa đơn — tôi đọc số tiền và đưa vào hộp thư xem xét\n• nhập khoản chi: “cà phê 4.50”, “taxi 15 EUR”\n• gửi sao kê PDF — sẽ được đưa vào nhập dữ liệu',
   connected: '✅ Đã kết nối Telegram. Chúng tôi sẽ gửi báo cáo vào cuộc trò chuyện này.',
@@ -1239,7 +1469,19 @@ const id: TranslationMap = {
   expense_text_failed: 'Pengeluaran tidak dapat dicatat. Coba lagi.',
   delete_button: '🗑 Hapus',
   deleted: 'Dihapus.',
+  deleted_with_expense: 'Dihapus, bersama pengeluaran yang dibuat struk ini.',
   delete_failed: 'Tidak dapat menghapus.',
+  dup_question:
+    '🔁 Pembayaran yang sama dua kali?\n\nBaru: {{row}}\nSudah ada: {{original}}\n\nMirip {{confidence}}%.',
+  dup_question_typed:
+    '🔁 Pembayaran yang sama dua kali?\n\nDari bank: {{row}}\nAnda masukkan: {{original}}',
+  dup_yes_button: 'Ya, duplikat',
+  dup_no_button: 'Tidak, simpan keduanya',
+  dup_marked: '✓ Ditandai sebagai duplikat',
+  dup_kept: '✓ Keduanya disimpan',
+  dup_already: 'Sudah diselesaikan di aplikasi',
+  dup_failed: 'Jawaban tidak dapat disimpan. Coba di Peninjauan.',
+  dup_more: '{{count}} kemungkinan duplikat lagi menunggu di Peninjauan. {{url}}',
   inbound_help:
     'Anda juga bisa:\n• mengirim foto struk — saya membaca jumlahnya dan menaruhnya di kotak masuk peninjauan\n• menulis pengeluaran: “kopi 4.50”, “taksi 15 EUR”\n• mengirim laporan PDF — akan masuk ke impor',
   connected: '✅ Telegram terhubung. Kami akan mengirim laporan ke chat ini.',
@@ -1338,7 +1580,19 @@ const da: TranslationMap = {
   expense_text_failed: 'Udgiften kunne ikke registreres. Prøv igen.',
   delete_button: '🗑 Slet',
   deleted: 'Slettet.',
+  deleted_with_expense: 'Slettet sammen med udgiften, som kvitteringen oprettede.',
   delete_failed: 'Kunne ikke slette.',
+  dup_question:
+    '🔁 Samme betaling to gange?\n\nNy: {{row}}\nFindes allerede: {{original}}\n\nDe ligner hinanden {{confidence}} %.',
+  dup_question_typed:
+    '🔁 Samme betaling to gange?\n\nFra banken: {{row}}\nDu indtastede: {{original}}',
+  dup_yes_button: 'Ja, en dublet',
+  dup_no_button: 'Nej, behold begge',
+  dup_marked: '✓ Markeret som dublet',
+  dup_kept: '✓ Begge beholdt',
+  dup_already: 'Allerede afgjort i appen',
+  dup_failed: 'Svaret kunne ikke gemmes. Prøv i Gennemgang.',
+  dup_more: '{{count}} mulige dubletter mere venter i Gennemgang. {{url}}',
   inbound_help:
     'Du kan også:\n• sende et foto eller billede af en kvittering — jeg læser beløbet og lægger det i gennemgangsindbakken\n• skrive en udgift: “kaffe 4.50”, “taxa 15 EUR”\n• sende et kontoudtog som PDF — det går til import',
 };
@@ -1398,7 +1652,19 @@ const nb: TranslationMap = {
   expense_text_failed: 'Kunne ikke registrere utgiften. Prøv igjen.',
   delete_button: '🗑 Slett',
   deleted: 'Slettet.',
+  deleted_with_expense: 'Slettet sammen med utgiften kvitteringen opprettet.',
   delete_failed: 'Kunne ikke slette.',
+  dup_question:
+    '🔁 Samme betaling to ganger?\n\nNy: {{row}}\nFinnes allerede: {{original}}\n\nDe ligner hverandre {{confidence}} %.',
+  dup_question_typed:
+    '🔁 Samme betaling to ganger?\n\nFra banken: {{row}}\nDu registrerte: {{original}}',
+  dup_yes_button: 'Ja, et duplikat',
+  dup_no_button: 'Nei, behold begge',
+  dup_marked: '✓ Merket som duplikat',
+  dup_kept: '✓ Beholdt begge',
+  dup_already: 'Allerede avgjort i appen',
+  dup_failed: 'Kunne ikke lagre svaret. Prøv i Gjennomgang.',
+  dup_more: '{{count}} mulige duplikater til venter i Gjennomgang. {{url}}',
   inbound_help:
     'Du kan også:\n• sende et bilde av en kvittering — jeg leser beløpet og legger det i gjennomgangsinnboksen\n• skrive en utgift: “kaffe 4.50”, “taxi 15 EUR”\n• sende et kontoutskrift som PDF — det går til import',
 };
@@ -1459,7 +1725,19 @@ const nn: TranslationMap = {
   expense_text_failed: 'Kunne ikkje registrere utgifta. Prøv igjen.',
   delete_button: '🗑 Slett',
   deleted: 'Sletta.',
+  deleted_with_expense: 'Sletta saman med utgifta kvitteringa oppretta.',
   delete_failed: 'Kunne ikkje slette.',
+  dup_question:
+    '🔁 Same betaling to gonger?\n\nNy: {{row}}\nFinst alt: {{original}}\n\nDei liknar kvarandre {{confidence}} %.',
+  dup_question_typed:
+    '🔁 Same betaling to gonger?\n\nFrå banken: {{row}}\nDu registrerte: {{original}}',
+  dup_yes_button: 'Ja, eit duplikat',
+  dup_no_button: 'Nei, behald begge',
+  dup_marked: '✓ Merkt som duplikat',
+  dup_kept: '✓ Behaldt begge',
+  dup_already: 'Alt avgjort i appen',
+  dup_failed: 'Kunne ikkje lagre svaret. Prøv i Gjennomgang.',
+  dup_more: '{{count}} moglege duplikat til ventar i Gjennomgang. {{url}}',
   inbound_help:
     'Du kan òg:\n• sende eit bilete av ei kvittering — eg les beløpet og legg det i gjennomgangsinnboksen\n• skrive ei utgift: “kaffi 4.50”, “taxi 15 EUR”\n• sende eit kontoutdrag som PDF — det går til import',
 };
@@ -1521,7 +1799,18 @@ const fi: TranslationMap = {
   expense_text_failed: 'Kulua ei voitu kirjata. Yritä uudelleen.',
   delete_button: '🗑 Poista',
   deleted: 'Poistettu.',
+  deleted_with_expense: 'Poistettu yhdessä kuitin luoman kulun kanssa.',
   delete_failed: 'Poisto epäonnistui.',
+  dup_question:
+    '🔁 Sama maksu kahdesti?\n\nUusi: {{row}}\nJo olemassa: {{original}}\n\nNe ovat {{confidence}} % samanlaisia.',
+  dup_question_typed: '🔁 Sama maksu kahdesti?\n\nPankista: {{row}}\nSyötit itse: {{original}}',
+  dup_yes_button: 'Kyllä, kaksoiskappale',
+  dup_no_button: 'Ei, säilytä molemmat',
+  dup_marked: '✓ Merkitty kaksoiskappaleeksi',
+  dup_kept: '✓ Molemmat säilytetty',
+  dup_already: 'Jo ratkaistu sovelluksessa',
+  dup_failed: 'Vastausta ei voitu tallentaa. Kokeile Tarkistuksessa.',
+  dup_more: 'Vielä {{count}} mahdollista kaksoiskappaletta odottaa Tarkistuksessa. {{url}}',
   inbound_help:
     'Voit myös:\n• lähettää kuvan kuitista — luen summan ja vien sen tarkistuslaatikkoon\n• kirjoittaa kulun: “kahvi 4.50”, “taksi 15 EUR”\n• lähettää tiliotteen PDF-muodossa — se menee tuontiin',
 };
@@ -1583,7 +1872,19 @@ const is: TranslationMap = {
   expense_text_failed: 'Ekki tókst að skrá útgjöldin. Reyndu aftur.',
   delete_button: '🗑 Eyða',
   deleted: 'Eytt.',
+  deleted_with_expense: 'Eytt, ásamt útgjöldunum sem kvittunin stofnaði.',
   delete_failed: 'Ekki tókst að eyða.',
+  dup_question:
+    '🔁 Sama greiðslan tvisvar?\n\nNý: {{row}}\nEr þegar til: {{original}}\n\nÞær eru {{confidence}} % líkar.',
+  dup_question_typed:
+    '🔁 Sama greiðslan tvisvar?\n\nFrá bankanum: {{row}}\nÞú skráðir: {{original}}',
+  dup_yes_button: 'Já, tvítekning',
+  dup_no_button: 'Nei, halda báðum',
+  dup_marked: '✓ Merkt sem tvítekning',
+  dup_kept: '✓ Báðum haldið',
+  dup_already: 'Þegar afgreitt í appinu',
+  dup_failed: 'Ekki tókst að vista svarið. Reyndu í Yfirferð.',
+  dup_more: '{{count}} mögulegar tvítekningar til viðbótar bíða í Yfirferð. {{url}}',
   inbound_help:
     'Þú getur líka:\n• sent mynd af kvittun — ég les upphæðina og set hana í yfirferðarhólfið\n• skrifað útgjöld: „kaffi 4.50“, „leigubíll 15 EUR“\n• sent bankayfirlit sem PDF — það fer í innflutning',
 };
@@ -1643,7 +1944,19 @@ const fo: TranslationMap = {
   expense_text_failed: 'Útreiðslan kundi ikki skrásetast. Royn aftur.',
   delete_button: '🗑 Strika',
   deleted: 'Strikað.',
+  deleted_with_expense: 'Strikað saman við útreiðsluni, sum kvittanin stovnaði.',
   delete_failed: 'Kundi ikki strika.',
+  dup_question:
+    '🔁 Sama gjalding tvær ferðir?\n\nNýggj: {{row}}\nEr longu her: {{original}}\n\nTær líkjast {{confidence}} %.',
+  dup_question_typed:
+    '🔁 Sama gjalding tvær ferðir?\n\nFrá bankanum: {{row}}\nTú skrásetti: {{original}}',
+  dup_yes_button: 'Ja, ein tvítøka',
+  dup_no_button: 'Nei, goym báðar',
+  dup_marked: '✓ Merkt sum tvítøka',
+  dup_kept: '✓ Báðar goymdar',
+  dup_already: 'Longu avgjørt í appini',
+  dup_failed: 'Svarið kundi ikki goymast. Royn í Gjøgnumgongd.',
+  dup_more: '{{count}} møguligar tvítøkur afturat bíða í Gjøgnumgongd. {{url}}',
   inbound_help:
     'Tú kanst eisini:\n• senda eina mynd av eini kvittan — eg lesi upphæddina og leggi hana í eftirkanningarinnbakkan\n• skriva eina útreiðslu: “kaffi 4.50”, “taksi 15 EUR”\n• senda eitt kontoyvirlit sum PDF — tað fer til innflutning',
 };
@@ -1705,7 +2018,18 @@ const cs: TranslationMap = {
   expense_text_failed: 'Výdaj se nepodařilo zaznamenat. Zkuste to znovu.',
   delete_button: '🗑 Smazat',
   deleted: 'Smazáno.',
+  deleted_with_expense: 'Smazáno spolu s výdajem, který účtenka vytvořila.',
   delete_failed: 'Smazání se nezdařilo.',
+  dup_question:
+    '🔁 Tatáž platba dvakrát?\n\nNová: {{row}}\nUž je tu: {{original}}\n\nPodobné z {{confidence}} %.',
+  dup_question_typed: '🔁 Tatáž platba dvakrát?\n\nZ banky: {{row}}\nZadali jste: {{original}}',
+  dup_yes_button: 'Ano, duplikát',
+  dup_no_button: 'Ne, ponechat obě',
+  dup_marked: '✓ Označeno jako duplikát',
+  dup_kept: '✓ Ponechány obě',
+  dup_already: 'Už vyřešeno v aplikaci',
+  dup_failed: 'Odpověď se nepodařilo uložit. Zkuste to v „Kontrole“.',
+  dup_more: 'Dalších {{count}} možných duplikátů čeká v „Kontrole“. {{url}}',
   inbound_help:
     'Můžete také:\n• poslat fotku účtenky — přečtu částku a dám ji do schránky ke kontrole\n• napsat výdaj: „káva 4.50“, „taxi 15 EUR“\n• poslat výpis v PDF — půjde do importu',
 };
@@ -1767,7 +2091,19 @@ const bg: TranslationMap = {
   expense_text_failed: 'Разходът не можа да бъде записан. Опитайте отново.',
   delete_button: '🗑 Изтрий',
   deleted: 'Изтрито.',
+  deleted_with_expense: 'Изтрито заедно с разхода, създаден от бележката.',
   delete_failed: 'Неуспешно изтриване.',
+  dup_question:
+    '🔁 Едно и също плащане два пъти?\n\nНово: {{row}}\nВече има: {{original}}\n\nСходни на {{confidence}}%.',
+  dup_question_typed:
+    '🔁 Едно и също плащане два пъти?\n\nОт банката: {{row}}\nВъведено от вас: {{original}}',
+  dup_yes_button: 'Да, дубликат',
+  dup_no_button: 'Не, запази и двете',
+  dup_marked: '✓ Отбелязано като дубликат',
+  dup_kept: '✓ Запазени са и двете',
+  dup_already: 'Вече е решено в приложението',
+  dup_failed: 'Отговорът не можа да се запази. Опитайте в „Преглед“.',
+  dup_more: 'Още {{count}} възможни дубликата чакат в „Преглед“. {{url}}',
   inbound_help:
     'Можете също:\n• да изпратите снимка на касова бележка — ще прочета сумата и ще я сложа в кутията за преглед\n• да напишете разход: „кафе 4.50“, „такси 15 EUR“\n• да изпратите извлечение в PDF — то отива за импорт',
 };
@@ -1830,7 +2166,18 @@ const hr: TranslationMap = {
   expense_text_failed: 'Trošak nije bilo moguće zabilježiti. Pokušajte ponovno.',
   delete_button: '🗑 Izbriši',
   deleted: 'Izbrisano.',
+  deleted_with_expense: 'Izbrisano zajedno s troškom koji je račun stvorio.',
   delete_failed: 'Brisanje nije uspjelo.',
+  dup_question:
+    '🔁 Isto plaćanje dvaput?\n\nNovo: {{row}}\nVeć postoji: {{original}}\n\nSlični su {{confidence}} %.',
+  dup_question_typed: '🔁 Isto plaćanje dvaput?\n\nIz banke: {{row}}\nVi ste unijeli: {{original}}',
+  dup_yes_button: 'Da, duplikat',
+  dup_no_button: 'Ne, zadrži oba',
+  dup_marked: '✓ Označeno kao duplikat',
+  dup_kept: '✓ Zadržana su oba',
+  dup_already: 'Već riješeno u aplikaciji',
+  dup_failed: 'Odgovor nije spremljen. Pokušajte u Pregledu.',
+  dup_more: 'Još {{count}} mogućih duplikata čeka u Pregledu. {{url}}',
   inbound_help:
     'Možete i:\n• poslati fotografiju računa — pročitat ću iznos i staviti ga u sandučić za pregled\n• upisati trošak: „kava 4.50”, „taksi 15 EUR”\n• poslati izvod u PDF-u — ide na uvoz',
 };
@@ -1892,7 +2239,18 @@ const sr: TranslationMap = {
   expense_text_failed: 'Трошак није могао да се забележи. Покушајте поново.',
   delete_button: '🗑 Обриши',
   deleted: 'Обрисано.',
+  deleted_with_expense: 'Обрисано заједно са трошком који је рачун направио.',
   delete_failed: 'Брисање није успело.',
+  dup_question:
+    '🔁 Исто плаћање двапут?\n\nНово: {{row}}\nВећ постоји: {{original}}\n\nСлични су {{confidence}}%.',
+  dup_question_typed: '🔁 Исто плаћање двапут?\n\nИз банке: {{row}}\nВи сте унели: {{original}}',
+  dup_yes_button: 'Да, дупликат',
+  dup_no_button: 'Не, задржи оба',
+  dup_marked: '✓ Означено као дупликат',
+  dup_kept: '✓ Задржана су оба',
+  dup_already: 'Већ решено у апликацији',
+  dup_failed: 'Одговор није сачуван. Покушајте у Прегледу.',
+  dup_more: 'Још {{count}} могућих дупликата чека у Прегледу. {{url}}',
   inbound_help:
     'Можете и:\n• да пошаљете фотографију рачуна — прочитаћу износ и ставити га у сандуче за преглед\n• да упишете трошак: „кафа 4.50”, „такси 15 EUR”\n• да пошаљете извод у PDF-у — иде на увоз',
 };
@@ -1955,7 +2313,18 @@ const sl: TranslationMap = {
   expense_text_failed: 'Stroška ni bilo mogoče zabeležiti. Poskusite znova.',
   delete_button: '🗑 Izbriši',
   deleted: 'Izbrisano.',
+  deleted_with_expense: 'Izbrisano skupaj s stroškom, ki ga je ustvaril račun.',
   delete_failed: 'Brisanje ni uspelo.',
+  dup_question:
+    '🔁 Isto plačilo dvakrat?\n\nNovo: {{row}}\nŽe obstaja: {{original}}\n\nPodobna sta {{confidence}} %.',
+  dup_question_typed: '🔁 Isto plačilo dvakrat?\n\nIz banke: {{row}}\nVnesli ste: {{original}}',
+  dup_yes_button: 'Da, dvojnik',
+  dup_no_button: 'Ne, obdrži oba',
+  dup_marked: '✓ Označeno kot dvojnik',
+  dup_kept: '✓ Obdržana sta oba',
+  dup_already: 'Že rešeno v aplikaciji',
+  dup_failed: 'Odgovora ni bilo mogoče shraniti. Poskusite v Pregledu.',
+  dup_more: 'Še {{count}} možnih dvojnikov čaka v Pregledu. {{url}}',
   inbound_help:
     'Lahko tudi:\n• pošljete fotografijo računa — preberem znesek in ga dam v nabiralnik za pregled\n• vpišete strošek: »kava 4.50«, »taksi 15 EUR«\n• pošljete izpisek v PDF — gre v uvoz',
 };
@@ -2017,7 +2386,18 @@ const mk: TranslationMap = {
   expense_text_failed: 'Трошокот не можеше да се евидентира. Обидете се повторно.',
   delete_button: '🗑 Избриши',
   deleted: 'Избришано.',
+  deleted_with_expense: 'Избришано заедно со трошокот што го создаде сметката.',
   delete_failed: 'Бришењето не успеа.',
+  dup_question:
+    '🔁 Исто плаќање двапати?\n\nНово: {{row}}\nВеќе постои: {{original}}\n\nСлични се {{confidence}}%.',
+  dup_question_typed: '🔁 Исто плаќање двапати?\n\nОд банката: {{row}}\nВие внесовте: {{original}}',
+  dup_yes_button: 'Да, дупликат',
+  dup_no_button: 'Не, задржи ги двете',
+  dup_marked: '✓ Означено како дупликат',
+  dup_kept: '✓ Задржани се двете',
+  dup_already: 'Веќе решено во апликацијата',
+  dup_failed: 'Одговорот не можеше да се зачува. Обидете се во Преглед.',
+  dup_more: 'Уште {{count}} можни дупликати чекаат во Преглед. {{url}}',
   inbound_help:
     'Можете и:\n• да испратите фотографија од сметка — ќе го прочитам износот и ќе ја ставам во сандачето за преглед\n• да напишете трошок: „кафе 4.50“, „такси 15 EUR“\n• да испратите извод во PDF — оди на увоз',
 };
@@ -2080,7 +2460,18 @@ const be: TranslationMap = {
   expense_text_failed: 'Не ўдалося запісаць выдатак. Паспрабуйце яшчэ раз.',
   delete_button: '🗑 Выдаліць',
   deleted: 'Выдалена.',
+  deleted_with_expense: 'Выдалена разам з выдаткам, які стварыў чэк.',
   delete_failed: 'Не ўдалося выдаліць.',
+  dup_question:
+    '🔁 Той самы плацёж двойчы?\n\nНовая: {{row}}\nУжо ёсць: {{original}}\n\nПадобныя на {{confidence}}%.',
+  dup_question_typed: '🔁 Той самы плацёж двойчы?\n\nЗ банка: {{row}}\nВы ўвялі: {{original}}',
+  dup_yes_button: 'Так, дубль',
+  dup_no_button: 'Не, пакінуць абедзве',
+  dup_marked: '✓ Пазначана як дубль',
+  dup_kept: '✓ Пакінуты абедзве',
+  dup_already: 'Ужо вырашана ў праграме',
+  dup_failed: 'Не ўдалося захаваць адказ. Паспрабуйце ў «Праверцы».',
+  dup_more: 'Яшчэ {{count}} магчымых дублёў чакаюць у «Праверцы». {{url}}',
   inbound_help:
     'Таксама можна:\n• даслаць фота чэка — я прачытаю суму і пакладу яго ў скрыню праверкі\n• напісаць выдатак: «кава 4.50», «таксі 15 EUR»\n• даслаць выпіску ў PDF — яна пойдзе ў імпарт',
 };
@@ -2142,7 +2533,18 @@ const bs: TranslationMap = {
   expense_text_failed: 'Trošak nije bilo moguće zabilježiti. Pokušajte ponovo.',
   delete_button: '🗑 Izbriši',
   deleted: 'Izbrisano.',
+  deleted_with_expense: 'Izbrisano zajedno s troškom koji je račun napravio.',
   delete_failed: 'Brisanje nije uspjelo.',
+  dup_question:
+    '🔁 Isto plaćanje dvaput?\n\nNovo: {{row}}\nVeć postoji: {{original}}\n\nSlični su {{confidence}} %.',
+  dup_question_typed: '🔁 Isto plaćanje dvaput?\n\nIz banke: {{row}}\nVi ste unijeli: {{original}}',
+  dup_yes_button: 'Da, duplikat',
+  dup_no_button: 'Ne, zadrži oba',
+  dup_marked: '✓ Označeno kao duplikat',
+  dup_kept: '✓ Zadržana su oba',
+  dup_already: 'Već riješeno u aplikaciji',
+  dup_failed: 'Odgovor nije sačuvan. Pokušajte u Pregledu.',
+  dup_more: 'Još {{count}} mogućih duplikata čeka u Pregledu. {{url}}',
   inbound_help:
     'Možete i:\n• poslati fotografiju računa — pročitat ću iznos i staviti ga u sanduče za pregled\n• upisati trošak: „kafa 4.50”, „taksi 15 EUR”\n• poslati izvod u PDF-u — ide na uvoz',
 };
@@ -2203,7 +2605,18 @@ const hsb: TranslationMap = {
   expense_text_failed: 'Wudawk njeda so zapisać. Spytajće hišće raz.',
   delete_button: '🗑 Zhašeć',
   deleted: 'Zhašane.',
+  deleted_with_expense: 'Zhašane hromadźe z wudawkom, kotryž je paragon wutworił.',
   delete_failed: 'Zhašenje njeje so poradźiło.',
+  dup_question:
+    '🔁 Samsne płaćenje dwójce?\n\nNowe: {{row}}\nHižo je: {{original}}\n\nStej sebi na {{confidence}} % podobnej.',
+  dup_question_typed: '🔁 Samsne płaćenje dwójce?\n\nZ banki: {{row}}\nSće zapisali: {{original}}',
+  dup_yes_button: 'Haj, duplikat',
+  dup_no_button: 'Ně, wobě wobchować',
+  dup_marked: '✓ Jako duplikat woznamjenjene',
+  dup_kept: '✓ Wobě wobchowanej',
+  dup_already: 'Hižo w aplikaciji rozsudźene',
+  dup_failed: 'Wotmołwa njeda so składować. Spytajće w přepruwowanju.',
+  dup_more: 'Hišće {{count}} móžnych duplikatow čaka w přepruwowanju. {{url}}',
   inbound_help:
     'Móžeće tež:\n• foto kwitowanki pósłać — čitam sumu a stajam ju do kašćika za přepruwowanje\n• wudawk napisać: „kofej 4.50“, „taksi 15 EUR“\n• wućah jako PDF pósłać — dźe do importa',
 };

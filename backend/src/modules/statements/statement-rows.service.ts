@@ -5,9 +5,15 @@ import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialE
 import type { AddStatementRowBody, StatementRecheck } from '../../contracts';
 import { Statement, StatementStatus } from '../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Wallet } from '../../entities/wallet.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
+import {
+  currencyMismatch,
+  withCurrencyWarning,
+} from '../parsing/helpers/statement-currency.helper';
 import { recheckedChecks } from '../parsing/helpers/statement-recheck.helper';
 import { lostOf, validateParsedStatement } from '../parsing/helpers/statement-validation.helper';
+import { sideCounts } from '../parsing/helpers/tabular-columns.helper';
 import type { ParseCheck } from '../parsing/interfaces/parsed-statement.interface';
 import { ensureCanModifyStatement } from './statement-access';
 import { StatementsService } from './statements.service';
@@ -78,6 +84,18 @@ export class StatementRowsService {
     return statement;
   }
 
+  /** The statement's currency beside its account's, said again on each recheck (#675). */
+  private async currencyMismatchOf(statement: Statement) {
+    if (!statement.walletId) {
+      return null;
+    }
+    const account = await this.statements.manager.findOne(Wallet, {
+      where: { id: statement.walletId, workspaceId: statement.workspaceId },
+      select: { id: true, currency: true },
+    });
+    return currencyMismatch(statement.currency, account?.currency);
+  }
+
   /**
    * The statement's validation against its rows as they are now: the balance
    * equation and the printed totals (statement-recheck.helper). A statement
@@ -107,7 +125,7 @@ export class StatementRowsService {
     const checks = recheckedChecks(
       // Written by the parser from its own `ParseCheck`s.
       (details.checks ?? []) as ParseCheck[],
-      sums,
+      { ...sums, ...sideCounts(moved) },
       balances.balanceStart !== null && balances.balanceEnd !== null,
     );
     // The rows the parse could not read are still missing: a statement held for
@@ -140,7 +158,15 @@ export class StatementRowsService {
       totalTransactions: rows.length,
       totalDebit: sums.debits,
       totalCredit: sums.credits,
-      parsingDetails: { ...details, checks, validation, warnings: validation.warnings },
+      parsingDetails: {
+        ...details,
+        checks,
+        validation,
+        warnings: withCurrencyWarning(
+          validation.warnings,
+          await this.currencyMismatchOf(statement),
+        ),
+      },
     } as QueryDeepPartialEntity<Statement>);
     return { status, passed: validation.passed, reasonCodes: validation.reasonCodes };
   }

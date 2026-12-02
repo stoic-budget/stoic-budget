@@ -4,6 +4,8 @@ import { createRepoMock } from '../../../helpers/create-repo-mock';
 import { TaxThresholdPeriod } from '@/entities/tax-jurisdiction.entity';
 import { TransactionType } from '@/entities/transaction.entity';
 import { VatStatus } from '@/entities/workspace.entity';
+import { EffectRuntime } from '@/common/effect/effect-runtime';
+import { ExchangeRatesService } from '@/modules/exchange-rates/exchange-rates.service';
 import { TaxThresholdService } from '@/modules/tax/tax-threshold.service';
 
 describe('TaxThresholdService', () => {
@@ -72,6 +74,41 @@ describe('TaxThresholdService', () => {
       exchangeRates as never,
       events as never,
     );
+  });
+
+  describe('a sale dated before the first stored rate (#787)', () => {
+    const effects = new EffectRuntime();
+    afterAll(() => effects.onModuleDestroy());
+
+    it('is left out and named, never counted at a rate quoted later', async () => {
+      // Only rate on record: USD->EUR from 2026-11-20; the sale is 2026-01-10.
+      const day = (value: unknown) => new Date(value as string).toISOString().slice(0, 10);
+      const stored = { baseCurrency: 'USD', targetCurrency: 'EUR', rate: '0.5', rateDate: '2026-11-20' };
+      const matches = (where: Record<string, any>) =>
+        Object.entries(where).every(([key, expected]) => {
+          if (key !== 'rateDate') return (stored as Record<string, unknown>)[key] === expected;
+          if (expected?.type === 'lessThanOrEqual') return day(stored.rateDate) <= day(expected.value);
+          if (expected?.type === 'moreThan') return day(stored.rateDate) > day(expected.value);
+          return day(stored.rateDate) === day(expected);
+        });
+      const rateRepo = { find: vi.fn(async () => []), findOne: vi.fn(async ({ where }: any) => (matches(where) ? stored : null)) };
+      global.fetch = vi.fn(async () => new Response(null, { status: 404 })) as never;
+      const rates = new ExchangeRatesService(
+        rateRepo as never,
+        { get: vi.fn(async () => undefined), set: vi.fn() } as never,
+        { get: vi.fn(() => undefined) } as never,
+        effects,
+      );
+      adoption.getCurrentJurisdiction.mockResolvedValue(DE);
+      transactionRepo.find.mockResolvedValue([
+        sale('10000.00', { currency: 'USD', transactionDate: new Date('2026-01-10') }),
+      ]);
+      const real = new TaxThresholdService(workspaceRepo, transactionRepo, adoption as never, rates, events as never);
+
+      const status = await real.getStatus('ws-1', new Date('2026-12-01T00:00:00.000Z'));
+
+      expect(status).toMatchObject({ turnover: 0, missingRateCurrencies: ['USD'] });
+    });
   });
 
   describe('getStatus', () => {

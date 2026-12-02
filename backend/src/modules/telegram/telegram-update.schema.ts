@@ -42,7 +42,12 @@ const TelegramMessage = Schema.Struct({
 export const TelegramCallbackQuery = Schema.Struct({
   id: Schema.String,
   from: Schema.optional(TelegramFrom),
-  message: Schema.optional(Schema.Struct({ chat: Schema.optional(TelegramChat) })),
+  message: Schema.optional(
+    Schema.Struct({
+      message_id: Schema.optional(Schema.Number),
+      chat: Schema.optional(TelegramChat),
+    }),
+  ),
   // At most 64 bytes, by Telegram's rules.
   data: Schema.optional(Schema.String.check(Schema.isMaxLength(64))),
 });

@@ -315,6 +315,33 @@ describe('StatementProcessingService', () => {
       parsedStatement.metadata.accountNumber = '';
     });
 
+    it("holds a card's export whose purchases read as money in (#1133)", async () => {
+      statement.walletId = 'wallet-card';
+      walletRepository.findOne.mockResolvedValueOnce({
+        id: 'wallet-card',
+        ownerMemberId: null,
+        type: 'credit_card',
+      });
+      const [spend, income] = parsedStatement.transactions;
+      parserFactory.getParser.mockResolvedValueOnce({
+        parse: vi.fn().mockResolvedValue({
+          ...parsedStatement,
+          // Two purchases printed positive, the payment negative.
+          transactions: [income, { ...income, documentNumber: 'DOC-3' }, spend],
+          checks: [{ code: 'amount_sides', passed: true }],
+        }),
+        constructor: { name: 'FakeParser' },
+      });
+
+      await service.processStatement(statement.id);
+
+      expect(statement.status).toBe(StatementStatus.NEEDS_REVIEW);
+      expect(statement.parsingDetails?.validation?.reasonCodes).toEqual(['amount_sides']);
+      expect(statement.parsingDetails?.checks).toEqual([
+        { code: 'amount_sides', passed: false, detail: { side: 'credits' } },
+      ]);
+    });
+
     it('leaves rows without an account when nothing matches', async () => {
       await service.processStatement(statement.id);
 

@@ -5,6 +5,10 @@ import { appError } from '../../common/errors/app-error';
 import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
 import { Category, Statement, Tag, Transaction } from '../../entities';
 import { StatementsService } from '../statements/statements.service';
+import {
+  setAsideStatementRows,
+  takeBackStatementRows,
+} from '../transactions/helpers/take-back-rows';
 import { purgeFromTrash } from './purge-from-trash';
 import { StorageAccessService } from './storage-access.service';
 import { buildStorageCategoryWhere } from './storage-category-scope.util';
@@ -102,7 +106,10 @@ export class StorageFileActionsService {
       return { status: 'already_trashed', deletedAt: statement.deletedAt };
     }
     statement.deletedAt = new Date();
-    await this.statementRepository.save(statement);
+    await this.statementRepository.manager.transaction(async manager => {
+      await setAsideStatementRows(manager, statement.workspaceId, [statement.id]);
+      await manager.save(statement);
+    });
     return { status: 'trashed', deletedAt: statement.deletedAt };
   }
 
@@ -118,7 +125,10 @@ export class StorageFileActionsService {
       return { status: 'active' };
     }
     statement.deletedAt = null;
-    await this.statementRepository.save(statement);
+    await this.statementRepository.manager.transaction(async manager => {
+      await manager.save(statement);
+      await takeBackStatementRows(manager, statement.workspaceId, [statement.id]);
+    });
     return { status: 'restored' };
   }
 
@@ -184,10 +194,17 @@ export class StorageFileActionsService {
       await this.storageAccess.checkFileAccess(userId, st.id, 'edit');
     }
 
-    const restoreIds = statements.filter(st => st.deletedAt).map(st => st.id);
+    const restored = statements.filter(st => st.deletedAt);
+    const restoreIds = restored.map(st => st.id);
 
     if (restoreIds.length) {
-      await this.statementRepository.update({ id: In(restoreIds) }, { deletedAt: null });
+      await this.statementRepository.manager.transaction(async manager => {
+        await manager.getRepository(Statement).update({ id: In(restoreIds) }, { deletedAt: null });
+        for (const workspaceId of new Set(restored.map(st => st.workspaceId))) {
+          const ids = restored.filter(st => st.workspaceId === workspaceId).map(st => st.id);
+          await takeBackStatementRows(manager, workspaceId, ids);
+        }
+      });
     }
 
     return {

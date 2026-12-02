@@ -107,6 +107,24 @@ export const BudgetImpact = Schema.Struct({
 });
 export type BudgetImpact = Wire<typeof BudgetImpact>;
 
+/**
+ * `GET /budgets/left-to-spend`: what every budget still allows in a month, in
+ * one currency. Weekly, quarterly and yearly budgets give the share of their
+ * money whose days fall in the month; each row is spent once. `budgeted` is
+ * false when no budget governs the month. `unconverted` names currencies with
+ * no rate, left out rather than counted one to one.
+ */
+export const LeftToSpend = Schema.Struct({
+  month: Schema.String,
+  currency: Schema.String,
+  budgeted: Schema.Boolean,
+  allowed: Schema.Number,
+  spent: Schema.Number,
+  left: Schema.Number,
+  unconverted: Schema.Array(Schema.String),
+});
+export type LeftToSpend = Wire<typeof LeftToSpend>;
+
 const StoicSplit = Schema.Struct({
   necessity: Schema.Number,
   work: Schema.Number,

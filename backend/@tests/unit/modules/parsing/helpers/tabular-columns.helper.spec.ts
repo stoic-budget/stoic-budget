@@ -1,4 +1,6 @@
 import {
+  amountSidesCheck,
+  cardSides,
   descriptionAsPayee,
   mostCommonCurrency,
   sideColumn,
@@ -117,5 +119,72 @@ describe('sideColumn', () => {
   it('judges nothing without transaction rows', () => {
     const notes = [['Total', '', '', 'debit']];
     expect(sideColumn(headers('type'), notes, mapping, readsDate)).toBeUndefined();
+  });
+});
+
+describe('amountSidesCheck (#1133)', () => {
+  const amountOnly = { date: 0, counterparty: 1, amount: 2 };
+  const moneyIn = [{ credit: 100 }, { credit: 0.42 }];
+
+  it('holds money in only, read from unsigned amounts with nothing giving the side', () => {
+    expect(amountSidesCheck(amountOnly, moneyIn, ['100.00', '0.42'])).toEqual({
+      code: 'amount_sides',
+      passed: false,
+    });
+  });
+
+  it("leaves it to a bank layout that states the side, even when every row is money in", () => {
+    expect(amountSidesCheck(amountOnly, moneyIn, ['100.00', '0.42'], 'credit')).toBeNull();
+  });
+
+  it('leaves it to a side column, even when every row is money in', () => {
+    expect(amountSidesCheck({ ...amountOnly, direction: 3 }, moneyIn, ['100.00', '0.42'])).toBeNull();
+  });
+
+  it('leaves it to the signs when an amount carries an explicit plus', () => {
+    expect(amountSidesCheck(amountOnly, moneyIn, ['+100.00', '0.42'])).toBeNull();
+  });
+});
+
+describe('cardSides (#1133)', () => {
+  const signOnly = [{ code: 'amount_sides' as const, passed: true }];
+  const held = [{ code: 'amount_sides', passed: false, detail: { side: 'credits' } }];
+  // Purchases printed positive, last month's payment negative: read the wrong way round.
+  const cardExport = [{ credit: 45.1 }, { credit: 3.5 }, { credit: 120 }, { debit: 48.6 }];
+
+  it('holds a card whose money in clearly outweighs money out', () => {
+    expect(cardSides(signOnly, 'credit_card', cardExport)).toEqual(held);
+  });
+
+  it('reads a bank-style card month by its amounts, not by how many rows it has', () => {
+    // A purchase out, a refund and a payment in: the money in outweighs the
+    // money out, which is all a file without signs of its own can show, so it
+    // is held with a sentence that says "may". A big purchase with a small
+    // refund and payment has more rows in than out, and is not.
+    const bankStyle = [{ debit: 45.1 }, { credit: 45.1 }, { credit: 120 }];
+    expect(cardSides(signOnly, 'credit_card', bankStyle)).toEqual(held);
+    const bigPurchase = [{ debit: 200 }, { credit: 10 }, { credit: 50 }];
+    expect(cardSides(signOnly, 'credit_card', bigPurchase)).toEqual(signOnly);
+  });
+
+  it('leaves a tie: money in equal to money out says nothing', () => {
+    const tie = [{ credit: 45.1 }, { credit: 3.5 }, { debit: 48.6 }];
+    expect(cardSides(signOnly, 'credit_card', tie)).toEqual(signOnly);
+  });
+
+  it('judges no card from fewer than three rows', () => {
+    expect(cardSides(signOnly, 'credit_card', [{ credit: 120 }, { debit: 45.1 }])).toEqual(signOnly);
+  });
+
+  it('leaves other accounts, and a card whose money is mostly out', () => {
+    expect(cardSides(signOnly, 'checking', cardExport)).toBe(signOnly);
+    const purchasesOut = [{ debit: 45.1 }, { debit: 3.5 }, { debit: 120 }, { credit: 48.6 }];
+    expect(cardSides(signOnly, 'credit_card', purchasesOut)).toEqual(signOnly);
+  });
+
+  it('leaves a file whose side the layout gave: no sides check to turn', () => {
+    const others = [{ code: 'balance_chain' as const, passed: true }];
+    expect(cardSides(others, 'credit_card', cardExport)).toEqual(others);
+    expect(cardSides(undefined, 'credit_card', cardExport)).toBeUndefined();
   });
 });
