@@ -1,7 +1,18 @@
-import type { Transaction } from '../../entities/transaction.entity';
+import { TaxSource, type Transaction } from '../../entities/transaction.entity';
 import { vatSideOfRow } from '../tax/vat-figures';
-import type { DatevIssue } from './datev.service';
 import { automaticRate, type DatevChart } from './datev-accounts';
+
+/** What the export flags for the adviser instead of guessing. */
+export type DatevIssue =
+  | {
+      kind: 'automatic_rate_mismatch';
+      transactionId: string;
+      account: string;
+      accountRate: number;
+      rate: number;
+    }
+  | { kind: 'unsupported_rate'; transactionId: string; rate: number }
+  | { kind: 'mixed_rates'; transactionId: string };
 
 /**
  * The DATEV tax key (Steuerschlüssel, 2026 table) for a row's VAT: 401/402
@@ -21,6 +32,11 @@ export function datevTaxKey(
   issues: DatevIssue[],
 ): string | null {
   if (!row.taxRate || row.taxAmount === null) {
+    // Invoices at several rates paid by one row (#1127): one booking row
+    // carries one key, so the adviser splits it.
+    if (row.taxSource === TaxSource.PARSED && Number(row.taxAmount ?? 0) !== 0) {
+      issues.push({ kind: 'mixed_rates', transactionId: row.id });
+    }
     return null;
   }
   const rate = Number(row.taxRate.rate);

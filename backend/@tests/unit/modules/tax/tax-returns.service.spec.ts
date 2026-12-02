@@ -125,6 +125,7 @@ describe('TaxReturnsService', () => {
       expect(transactionRepo.find.mock.calls[0][0].relations).toEqual({
         category: true,
         privateCategory: true,
+        taxRate: true,
       });
     });
 
