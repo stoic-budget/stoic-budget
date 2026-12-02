@@ -13,6 +13,8 @@ const BLOCKING: ReadonlySet<ReturnsFlagCode> = new Set([
   'no_contributions',
   'metal_cost_missing',
   'missing_fx',
+  // Not left out, but shown in another currency than its label: worth a warning, unlike the crypto notes.
+  'crypto_face_value',
 ]);
 
 /** Flags fixed on the net worth page, where the holdings, lots and wallets are. */
@@ -46,6 +48,7 @@ export function ReturnsFlags({ flags, sources, sourceName }: ReturnsFlagsProps) 
     crypto_not_in_return: t.flagCryptoNotInReturn.value,
     crypto_basis_incomplete: t.flagCryptoBasisIncomplete.value,
     crypto_unpriced: t.flagCryptoUnpriced.value,
+    crypto_face_value: t.flagCryptoFaceValue.value,
     xirr_no_solution: t.flagXirrNoSolution.value,
   };
 
