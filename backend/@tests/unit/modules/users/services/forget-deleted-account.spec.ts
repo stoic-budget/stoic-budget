@@ -11,7 +11,6 @@ describe('forgetDeletedAccount', () => {
   const ADDRESS = 'Member-1@Example.com';
   const order: string[] = [];
   const tx = {
-    findOne: vi.fn(async () => ({ id: 'user-1', email: ADDRESS })),
     delete: vi.fn(async (entity: { name: string }) => {
       order.push(`delete ${entity.name}`);
     }),
@@ -20,7 +19,12 @@ describe('forgetDeletedAccount', () => {
     }),
     softDelete: vi.fn(),
   };
-  const manager = { transaction: (work: (m: typeof tx) => Promise<void>) => work(tx) };
+  const manager = {
+    findOne: vi.fn(async () => ({ id: 'user-1', email: ADDRESS })),
+    // The audit redaction finds one row per match (its SQL is tested against Postgres).
+    query: vi.fn(async (sql: string) => (sql.startsWith('SELECT') ? [{ id: 'event-1' }] : [])),
+    transaction: (work: (m: typeof tx) => Promise<void>) => work(tx),
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -61,6 +65,27 @@ describe('forgetDeletedAccount', () => {
     await forgetDeletedAccount(manager as never, 'user-1');
 
     expect(tx.delete).toHaveBeenCalledWith(EmailChangeToken, { userId: 'user-1' });
-    expect(tx.findOne).toHaveBeenCalledWith(User, expect.objectContaining({ where: { id: 'user-1' } }));
+    expect(manager.findOne).toHaveBeenCalledWith(User, expect.objectContaining({ where: { id: 'user-1' } }));
+  });
+
+  it('redacts the audit trail first, matching the old address and the account id', async () => {
+    await forgetDeletedAccount(manager as never, 'user-1');
+
+    const sql = manager.query.mock.calls.map(call => String(call[0]));
+    expect(sql.some(text => text.includes('actor_id = $1::uuid'))).toBe(true);
+    const byAddress = manager.query.mock.calls.find(([text]) =>
+      String(text).includes("lower(btrim(meta ->> 'email')) = $1"),
+    ) as unknown[];
+    expect(byAddress[1]).toEqual(['member-1@example.com', expect.any(String)]);
+    const userUpdate = tx.update.mock.calls.find(([entity]) => entity === User) as unknown[];
+    const placeholder = (userUpdate[2] as { email: string }).email;
+    const updates = manager.query.mock.calls.filter(([text]) => String(text).startsWith('UPDATE'));
+    expect(updates).toHaveLength(4);
+    // The account's own placeholder, never the address.
+    for (const [, params] of updates as unknown as Array<[string, unknown[]]>) {
+      expect(params[1]).toBe(placeholder);
+      expect(JSON.stringify(params)).not.toContain('example.com');
+    }
+    expect(manager.query.mock.invocationCallOrder[0]).toBeLessThan(tx.update.mock.invocationCallOrder[0]);
   });
 });

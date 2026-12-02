@@ -33,7 +33,8 @@ export function datevTaxKey(
 ): string | null {
   if (!row.taxRate || row.taxAmount === null) {
     // Invoices at several rates paid by one row (#1127): one booking row
-    // carries one key, so the adviser splits it.
+    // carries one key. `datevTaxLines` books such a row once per rate; a row it
+    // cannot split (#1219) reaches here and is flagged for the adviser.
     if (row.taxSource === TaxSource.PARSED && Number(row.taxAmount ?? 0) !== 0) {
       issues.push({ kind: 'mixed_rates', transactionId: row.id });
     }

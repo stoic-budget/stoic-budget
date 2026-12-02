@@ -190,7 +190,8 @@ export class UsersService {
       entityId: id,
       action: AuditAction.DELETE,
       severity: Severity.WARN,
-      meta: { email: target.email },
+      // Not the address: the account was just forgotten, and a row written after it would put it back.
+      meta: { userId: id },
     });
   }
 

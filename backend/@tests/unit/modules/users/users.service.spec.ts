@@ -63,6 +63,8 @@ describe('UsersService', () => {
           useValue: {
             manager: {
               getRepository: () => identities,
+              findOne: async () => null,
+              query: async () => [],
               // `forgetDeletedAccount`: its soft delete lands on this repository's mock.
               transaction: (work: (tx: unknown) => Promise<void>) =>
                 work({
@@ -227,6 +229,9 @@ describe('UsersService', () => {
         '1',
         expect.objectContaining({ email: expect.stringMatching(/^deleted:/), name: 'Deleted user' }),
       );
+      // The removal event is written after the account was forgotten: no address in it (#1213).
+      const event = auditService.createEvent.mock.calls.at(-1)?.[0];
+      expect(event.meta).toEqual({ userId: '1' });
     });
 
     it('should not physically delete from database', async () => {
