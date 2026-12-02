@@ -31,7 +31,8 @@ const sqlState = (exception: unknown): string | undefined => {
  * - class 22, "data exception": a number out of range, text too long, a
  *   malformed uuid or date — a 400;
  * - 23503 on a delete: other rows still use the record — a 409;
- * - 23503 on a write: it names a record that does not exist — a 400.
+ * - 23503 on a write: it names a record that does not exist — a 400;
+ * - 23505, unique violation nobody caught: the record already exists — a 409.
  */
 function refusedByDatabase(exception: unknown): { status: number; message: string } | undefined {
   const code = sqlState(exception);
@@ -42,6 +43,9 @@ function refusedByDatabase(exception: unknown): { status: number; message: strin
     return /^update or delete on table/.test((exception as Error).message)
       ? { status: HttpStatus.CONFLICT, message: 'The record is still in use' }
       : { status: HttpStatus.BAD_REQUEST, message: 'It refers to a record that does not exist' };
+  }
+  if (code === '23505') {
+    return { status: HttpStatus.CONFLICT, message: 'A record with these values already exists' };
   }
   return undefined;
 }
@@ -112,6 +116,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       401: 'UNAUTHORIZED',
       403: 'FORBIDDEN',
       404: 'NOT_FOUND',
+      409: 'CONFLICT',
       422: 'VALIDATION_ERROR',
       429: 'TOO_MANY_REQUESTS',
       500: 'INTERNAL_SERVER_ERROR',
