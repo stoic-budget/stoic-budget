@@ -6,11 +6,12 @@ import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { formatStoredDate } from '@/app/lib/user-format-store';
 import type { SummaryInput, SummaryItem } from '../hooks/useTableSummaries';
+import { type ConvertedLabels, convertedNote } from '../utils/convertedNote';
 import { formatCellNumber } from '../utils/numberFormat';
 import type { CustomTableColumn } from '../utils/types';
 import { FormulaEditor, type FormulaEditorLabels } from './FormulaEditor';
 
-export interface SummariesLabels extends FormulaEditorLabels {
+export interface SummariesLabels extends FormulaEditorLabels, Partial<ConvertedLabels> {
   title: string;
   add: string;
   edit: string;
@@ -45,7 +46,7 @@ const formatValue = (item: SummaryItem): string => {
     return '—';
   }
   if (typeof value === 'number') {
-    return formatCellNumber(value, { precision: 2 });
+    return formatCellNumber(value, { precision: 2, currency: item.currency });
   }
   if (typeof value === 'boolean') {
     return value ? 'TRUE' : 'FALSE';
@@ -160,6 +161,15 @@ export function SummariesBar({
             >
               {formatValue(item)}
             </span>
+            {/* Over money in several currencies: converted at today's rate (#648). */}
+            {item.convertedAtTodayRate && labels.atTodayRate && labels.noRateFor ? (
+              <span className="seneca-ct__converted-note">
+                {convertedNote(
+                  { atTodayRate: labels.atTodayRate, noRateFor: labels.noRateFor },
+                  item.missingRates,
+                )}
+              </span>
+            ) : null}
             <span className="seneca-ct__summary-actions">
               <Button
                 variant="ghost"

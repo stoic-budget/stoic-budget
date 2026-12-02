@@ -5,6 +5,8 @@ import { BalanceAccount, BalanceAccountKind } from '../../entities/balance-accou
 import { BalanceSnapshot } from '../../entities/balance-snapshot.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { BalanceService } from '../balance/balance.service';
+import { CurrencyConverter } from '../exchange-rates/currency-converter';
+import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { CryptoHoldingsService } from './crypto-holdings.service';
 
 /** The section of the balance sheet the crypto line lives under. */
@@ -31,6 +33,7 @@ export class CryptoBalanceService {
     private readonly memberRepo: Repository<WorkspaceMember>,
     private readonly balanceService: BalanceService,
     private readonly holdingsService: CryptoHoldingsService,
+    private readonly exchangeRatesService: ExchangeRatesService,
   ) {}
 
   /**
@@ -80,7 +83,11 @@ export class CryptoBalanceService {
   async getHistory(
     workspaceId: string,
     days: number,
-  ): Promise<{ currency: string; series: { date: string; value: number }[] }> {
+  ): Promise<{
+    currency: string;
+    series: { date: string; value: number }[];
+    missingRates?: string[];
+  }> {
     const currency = await this.holdingsService.getWorkspaceCurrency(workspaceId);
     const account = await this.accountRepo.findOne({
       where: { workspaceId, accountKind: BalanceAccountKind.CRYPTO },
@@ -100,32 +107,75 @@ export class CryptoBalanceService {
       order: { snapshotDate: 'ASC' },
     });
 
-    return {
-      currency,
-      series: snapshots.map(snapshot => ({
-        date: String(snapshot.snapshotDate).slice(0, 10),
-        value: Number(snapshot.amount),
-      })),
-    };
+    const { values, missing } = await this.inCurrency(snapshots, currency, workspaceId);
+    const series = snapshots.map((snapshot, index) => ({
+      date: dayOf(snapshot),
+      value: values[index],
+    }));
+    return { currency, series, ...missingRates(missing) };
   }
 
   /**
-   * What the portfolio was worth just before `until` (exclusive, `YYYY-MM-DD`):
+   * What the portfolio was worth just before `until` (exclusive, `YYYY-MM-DD`), to the cent:
    * the last snapshot a sync wrote before then, in the workspace currency, or 0
    * when there was none yet.
    */
-  async valueBefore(workspaceId: string, until: string): Promise<number> {
+  async portfolioBefore(
+    workspaceId: string,
+    until: string,
+  ): Promise<{ portfolioValue: number; missingRates?: string[] }> {
     const account = await this.accountRepo.findOne({
       where: { workspaceId, accountKind: BalanceAccountKind.CRYPTO },
     });
     if (!account) {
-      return 0;
+      return { portfolioValue: 0 };
     }
     const snapshot = await this.snapshotRepo.findOne({
       where: { workspaceId, accountId: account.id, snapshotDate: LessThan(until) },
       order: { snapshotDate: 'DESC' },
     });
-    return snapshot ? Number(snapshot.amount) : 0;
+    if (!snapshot) {
+      return { portfolioValue: 0 };
+    }
+    const currency = await this.holdingsService.getWorkspaceCurrency(workspaceId);
+    const { values, missing } = await this.inCurrency([snapshot], currency, workspaceId);
+    return { portfolioValue: Math.round(values[0] * 100) / 100, ...missingRates(missing) };
+  }
+
+  /**
+   * Snapshots in the workspace currency. One written in another (USD, when no
+   * rate was known that day) converts at its own day's rate, from one rate
+   * curve per currency rather than a lookup per snapshot; without a rate it
+   * stays at face value and its currency joins `missing` (#787).
+   */
+  private async inCurrency(
+    snapshots: BalanceSnapshot[],
+    currency: string,
+    workspaceId: string,
+  ): Promise<{ values: number[]; missing: Set<string> }> {
+    const target = currency.toUpperCase();
+    const codeOf = (snapshot: BalanceSnapshot) => (snapshot.currency || target).toUpperCase();
+    const others = snapshots.filter(snapshot => codeOf(snapshot) !== target);
+    const converter = others.length
+      ? await CurrencyConverter.loadRange(
+          this.exchangeRatesService,
+          target,
+          others.map(codeOf),
+          [...new Set(others.map(dayOf))].sort(),
+          workspaceId,
+        )
+      : null;
+    const missing = new Set<string>();
+    const values = snapshots.map(snapshot => {
+      const amount = Number(snapshot.amount);
+      const from = codeOf(snapshot);
+      if (!converter || from === target || amount === 0) return amount;
+      const rate = converter.convert(1, from, dayOf(snapshot));
+      if (rate !== 0) return amount * rate;
+      missing.add(from);
+      return amount;
+    });
+    return { values, missing };
   }
 
   /** The workspace's crypto account, created on first use. */
@@ -168,4 +218,10 @@ export class CryptoBalanceService {
     });
     return member?.userId ?? null;
   }
+}
+
+const dayOf = (snapshot: BalanceSnapshot): string => String(snapshot.snapshotDate).slice(0, 10);
+
+function missingRates(missing: Set<string>): { missingRates?: string[] } {
+  return missing.size > 0 ? { missingRates: [...missing].sort() } : {};
 }

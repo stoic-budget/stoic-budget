@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { Timestamp, type Wire } from '../common/wire';
+import { DateOnly, Timestamp, type Wire } from '../common/wire';
 import { SupportedChainId } from '../requests/crypto';
 
 /** Coin amounts stay decimal strings: 18-decimal tokens overflow a JS number. */
@@ -42,6 +42,8 @@ export const CryptoHolding = Schema.Struct({
   amount: CoinAmount,
   /** Current price of one unit, in the summary currency. */
   price: Schema.Number,
+  /** The day of the last stored price, when CoinGecko gave none today; absent for today's price (#696). */
+  priceAsOf: Schema.optionalKey(DateOnly),
   value: Schema.Number,
   /** What one coin cost on average (FIFO); null when no purchase is on record. */
   avgCost: Schema.NullOr(Schema.Number),
@@ -108,6 +110,8 @@ export type CryptoTransactionList = Wire<typeof CryptoTransactionList>;
 export const CryptoHistory = Schema.Struct({
   currency: Schema.String,
   series: Schema.Array(Schema.Struct({ date: Schema.String, value: Schema.Number })),
+  /** Currencies of snapshots with no rate to `currency`, counted at face value (#787). */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type CryptoHistory = Wire<typeof CryptoHistory>;
 

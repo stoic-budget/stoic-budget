@@ -280,6 +280,20 @@ describe('CryptoPriceService', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
+    it('says from which day a stand-in price is, and not for one stored today (#696)', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-30T12:00:00Z'));
+      fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+      repo.findOne
+        .mockResolvedValueOnce({ rate: LAST_KNOWN, rateDate: '2026-11-21' })
+        .mockResolvedValueOnce({ rate: '150', rateDate: '2026-11-30' });
+
+      await expect(service.getCurrentUsdQuotes(['ETH', 'BTC'])).resolves.toEqual({
+        ETH: { price: Number(LAST_KNOWN), asOf: '2026-11-21' },
+        BTC: { price: 150, asOf: null },
+      });
+    });
+
     it('uses the last known price for a coin the answer leaves out', async () => {
       fetchMock.mockImplementation(async () => new Response('{}', { status: 200 }));
       repo.findOne.mockResolvedValue({ rate: LAST_KNOWN });

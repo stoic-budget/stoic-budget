@@ -7,7 +7,6 @@ import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
-import { toMinor } from '../../common/utils/money.util';
 import {
   applyOwnerFilter,
   assertOwnerMemberInWorkspace,
@@ -24,15 +23,14 @@ import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.e
 import { Branch } from '../../entities/branch.entity';
 import { Category, CategoryType } from '../../entities/category.entity';
 import { Statement } from '../../entities/statement.entity';
-import { TaxSource, Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { User } from '../../entities/user.entity';
 import { Wallet } from '../../entities/wallet.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditService } from '../audit/audit.service';
 import { ensurePrivateCategory } from '../categories/private-category';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { partyOf } from '../tax/assignment-party';
-import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { assignmentInputOf, TaxAssignmentService } from '../tax/tax-assignment.service';
 import { markChoicesByHand } from './helpers/choices-by-hand';
 import { assertEditAllowed } from './helpers/pair-guards';
 import {
@@ -141,13 +139,14 @@ export class TransactionsService {
       workspaceId,
     );
 
+    // A row whose currency has no rate keeps its own amount and currency, never 1:1 (#787).
     const data: TransactionWithConversion[] = rawData.map((tx, i) => {
-      const conv = conversions[i];
-      return Object.assign(Object.create(Object.getPrototypeOf(tx)), tx, {
-        convertedAmount: conv.converted,
-        conversionRate: conv.rate,
-        convertedCurrency: targetCurrency,
-      });
+      const { converted, rate } = conversions[i];
+      const conversion =
+        converted === null
+          ? {}
+          : { convertedAmount: converted, conversionRate: rate, convertedCurrency: targetCurrency };
+      return Object.assign(Object.create(Object.getPrototypeOf(tx)), tx, conversion);
     });
 
     return { data, total, page, limit };
@@ -475,16 +474,7 @@ export class TransactionsService {
         // different category may fall under a different rule. A rate the user
         // picked by hand is carried through; an auto-assigned one is derived
         // again from the part's own amount and category.
-        const assignment = await this.taxAssignmentService.resolve({
-          workspaceId,
-          transactionDate: row.transactionDate,
-          amountMinor: toMinor(amount),
-          categoryId: row.categoryId,
-          transactionType: row.transactionType,
-          transactionNature: row.transactionNature,
-          explicitTaxRateId: row.taxSource === TaxSource.MANUAL ? row.taxRateId : null,
-          ...partyOf(row),
-        });
+        const assignment = await this.taxAssignmentService.resolve(assignmentInputOf(row), manager);
 
         row.taxRateId = assignment.taxRateId;
         row.taxRuleId = assignment.taxRuleId;

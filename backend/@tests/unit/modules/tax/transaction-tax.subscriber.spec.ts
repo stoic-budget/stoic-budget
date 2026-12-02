@@ -135,9 +135,17 @@ describe('TransactionTaxSubscriber on update', () => {
     const before = { ...payment(), taxSource: TaxSource.PARSED, taxAmount: 7 } as Transaction;
     const entity = { ...before, amount: 50, debit: 50 } as Transaction;
 
-    await subscriber.beforeUpdate({ entity, databaseEntity: before } as unknown as UpdateEvent<Transaction>);
+    const manager = { name: 'the save transaction' };
+
+    await subscriber.beforeUpdate({
+      entity,
+      databaseEntity: before,
+      manager,
+    } as unknown as UpdateEvent<Transaction>);
 
     expect(resolve).toHaveBeenCalledTimes(1);
+    // On the save's own connection: the pool may have none left to give.
+    expect(resolve).toHaveBeenCalledWith(expect.objectContaining({ amountMinor: 5000 }), manager);
     expect(entity).toMatchObject({ taxSource: TaxSource.DEFAULT, taxAmount: 7.98 });
   });
 });
