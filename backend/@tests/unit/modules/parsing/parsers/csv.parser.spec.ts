@@ -71,6 +71,85 @@ describe('CsvParser', () => {
     expect(dot.transactions.map(row => row.debit ?? row.credit)).toEqual([12.345, 1500, 2000.25]);
   });
 
+  describe('the decimal mark question (#1139)', () => {
+    const write = (name: string, lines: string[]) => {
+      const filePath = path.join(dir, name);
+      fs.writeFileSync(filePath, lines.join('\n'), 'utf-8');
+      return filePath;
+    };
+    const header = 'Date;Payee;Amount';
+    const allAmbiguous = [header, '02.03.2026;ACME Store;-12,345', '03.03.2026;Member One;1,500'];
+    const question = { code: 'decimal_mark', passed: false, detail: { example: '12,345', mark: '.' } };
+    const asked = (read: { checks?: { code: string }[] }) =>
+      (read.checks ?? []).filter(check => check.code === 'decimal_mark');
+
+    it('asks when every amount of a three-decimal file leaves the mark open', async () => {
+      const file = write('tnd-open.csv', allAmbiguous);
+      const read = await parser.parse(file, undefined, undefined, 'TND');
+      expect(asked(read)).toEqual([question]);
+      // Held for review while read with the dot, as before.
+      expect(read.transactions.map(row => row.debit ?? row.credit)).toEqual([12345, 1500]);
+    });
+
+    it('reads with the chosen mark and asks no more', async () => {
+      const file = write('tnd-chosen.csv', allAmbiguous);
+      const comma = await parser.parse(file, undefined, undefined, 'TND', ',');
+      expect(asked(comma)).toEqual([]);
+      expect(comma.transactions.map(row => row.debit ?? row.credit)).toEqual([12.345, 1.5]);
+      const dot = await parser.parse(file, undefined, undefined, 'TND', '.');
+      expect(asked(dot)).toEqual([]);
+      expect(dot.transactions.map(row => row.debit ?? row.credit)).toEqual([12345, 1500]);
+    });
+
+    it('does not ask when one figure says the mark for sure', async () => {
+      const file = write('tnd-sure.csv', [...allAmbiguous, '04.03.2026;ACME Store;1.234,567']);
+      const read = await parser.parse(file, undefined, undefined, 'TND');
+      expect(asked(read)).toEqual([]);
+      expect(read.transactions.map(row => row.debit ?? row.credit)).toEqual([12.345, 1.5, 1234.567]);
+    });
+
+    it('does not ask when the other figures settle the mark', async () => {
+      const file = write('tnd-hint.csv', [header, '02.03.2026;ACME Store;-12,345', '03.03.2026;Member One;0,50']);
+      const read = await parser.parse(file, undefined, undefined, 'TND');
+      expect(asked(read)).toEqual([]);
+      expect(read.transactions.map(row => row.debit ?? row.credit)).toEqual([12.345, 0.5]);
+      // A figure reading the other mark before three digits contradicts the hint.
+      const contradicted = write('tnd-contra.csv', [header, '02.03.2026;ACME Store;-12.345', '03.03.2026;Member One;0,50']);
+      expect(asked(await parser.parse(contradicted, undefined, undefined, 'TND'))).toHaveLength(1);
+    });
+
+    it('names a figure with a whole part, and one without when nothing else is open', async () => {
+      const both = write('kwd-no-whole.csv', [header, '02.03.2026;ACME Store;-,500', '03.03.2026;Member One;1,500']);
+      expect(asked(await parser.parse(both, undefined, undefined, 'KWD'))[0]).toMatchObject({ detail: { example: '1,500' } });
+      const only = write('kwd-only-no-whole.csv', [header, '02.03.2026;ACME Store;-,500']);
+      expect(asked(await parser.parse(only, undefined, undefined, 'KWD'))[0]).toMatchObject({ detail: { example: ',500' } });
+    });
+
+    it('quotes a figure of a three-decimal row, not of another currency', async () => {
+      const file = write('mixed.csv', [
+        'Date;Payee;Amount;Currency',
+        '02.03.2026;ACME Store;1,500;USD',
+        '03.03.2026;Member One;0,250;KWD',
+      ]);
+      const read = await parser.parse(file);
+      expect(asked(read)).toEqual([{ code: 'decimal_mark', passed: false, detail: { example: '0,250', mark: '.' } }]);
+    });
+
+    it('does not ask in a two-decimal currency, where "1,500" is 1,500', async () => {
+      const file = write('eur-open.csv', allAmbiguous);
+      for (const currency of ['EUR', 'JPY', undefined]) {
+        const read = await parser.parse(file, undefined, undefined, currency);
+        expect(asked(read)).toEqual([]);
+      }
+    });
+
+    it('does not ask when the figures have no mark before three digits', async () => {
+      const file = write('tnd-plain.csv', [header, '02.03.2026;ACME Store;-12', '03.03.2026;Member One;1,50']);
+      const read = await parser.parse(file, undefined, undefined, 'TND');
+      expect(asked(read)).toEqual([]);
+    });
+  });
+
   it('passes a row with an unreadable date on to be counted, not an empty one (#636)', async () => {
     const result = await parse('bad-date.csv', [
       'Date,Payee,Amount',

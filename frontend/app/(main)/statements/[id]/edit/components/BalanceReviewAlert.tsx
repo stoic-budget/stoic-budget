@@ -15,6 +15,7 @@ import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import type { StatementParsingDetails } from '../editHelpers';
+import { DecimalMarkQuestion } from './DecimalMarkQuestion';
 
 export const NEEDS_REVIEW_STATUS = 'needs_review';
 
@@ -303,6 +304,7 @@ export function BalanceReviewAlert({
         formatNumber={formatNumber}
       />
       <FailedChecks checks={checks} labels={labels} formatNumber={formatNumber} />
+      <DecimalMarkQuestion statementId={statement.id} checks={checks} onRead={onConfirmed} />
       <ErrorLine error={error} />
       <PDFPreviewModal
         isOpen={teaching}

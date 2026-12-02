@@ -437,6 +437,50 @@ describe('EditStatementPage locale', () => {
     expect(/[\u0400-\u04FF]/.test(container.textContent || '')).toBe(false);
   });
 
+  it.each([
+    ['TND', '12.3450', '12.345'],
+    ['EUR', '12.5000', '12.50'],
+  ])('shows the rows of a %s statement to its own digits (#1139)', async (currency, stored, shown) => {
+    const before = apiGet.getMockImplementation() as (url: string) => Promise<unknown>;
+    apiGet.mockImplementation((url: string) =>
+      url === '/transactions?statement_id=statement-1&limit=1000'
+        ? Promise.resolve({
+            data: [
+              listedRow({
+                id: 'tx-1',
+                transactionDate: '2026-03-17',
+                counterpartyName: 'Test counterparty',
+                paymentPurpose: 'Payment for services',
+                debit: stored,
+                amount: `-${stored}`,
+                currency,
+                categoryId: 'cat-1',
+                category: categoryRef({ id: 'cat-1', name: 'Services' }),
+                createdAt: '2026-03-17T08:00:00.000Z',
+                updatedAt: '2026-03-17T08:00:00.000Z',
+              }),
+            ],
+          })
+        : before(url),
+    );
+
+    await act(async () => {
+      root.render(
+        <LocalizationProvider dateAdapter={AdapterDateFns}>
+          <EditStatementPage />
+        </LocalizationProvider>,
+      );
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(container.textContent).toContain(`−${shown}`);
+    expect(container.textContent).not.toContain(`−${shown}0`);
+    // The row and the statement's total say it the same way.
+    expect(container.textContent?.split(shown).length).toBeGreaterThan(2);
+  });
+
   it('shows the editor skeleton while statement details are loading', async () => {
 
     apiGet.mockImplementation(

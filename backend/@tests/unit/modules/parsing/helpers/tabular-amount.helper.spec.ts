@@ -5,6 +5,7 @@ import {
   fileAmountReader,
   tabularAmount,
   threeDecimalMark,
+  threeDecimalReading,
 } from '@/modules/parsing/helpers/tabular-amount.helper';
 
 describe('fileAmountReader', () => {
@@ -140,5 +141,47 @@ describe('threeDecimalMark (#1139)', () => {
     expect(tabularAmount('1,500', 'KWD', '.')).toBe(1500);
     // A two-decimal currency is read as before, whatever the mark.
     expect(tabularAmount('1,500', 'EUR', ',')).toBe(1500);
+  });
+});
+
+describe('threeDecimalReading (#1139)', () => {
+  it('is sure when a figure says the mark, and gives the dot as a guess when none does', () => {
+    expect(threeDecimalReading(['-12,345', '1 234,567'])).toMatchObject({ mark: ',', sure: true });
+    expect(threeDecimalReading(['1.234,567', '12,345'])).toMatchObject({ mark: ',', sure: true });
+    expect(threeDecimalReading(['1,234,567', '12,345'])).toMatchObject({ mark: '.', sure: true });
+    expect(threeDecimalReading(['1234.567'])).toMatchObject({ mark: '.', sure: true });
+    expect(threeDecimalReading(['12,345', '1,500'])).toEqual({
+      mark: '.',
+      sure: false,
+      example: '12,345',
+    });
+  });
+
+  it('is sure when hints agree and no figure reads the other mark before three digits', () => {
+    // A thousands comma is not followed by two digits: "," is the decimal mark.
+    expect(threeDecimalReading(['-12,345', '0,50'])).toEqual({ mark: ',', sure: true, example: '12,345' });
+    expect(threeDecimalReading(['12,345', '1,500', '-0,5'])).toMatchObject({ mark: ',', sure: true });
+    // A figure reading the other mark before three digits contradicts the hint: still asked.
+    expect(threeDecimalReading(['-12.345', '0,50'])).toMatchObject({ mark: '.', sure: false });
+    // Hints of both marks agree with nothing.
+    expect(threeDecimalReading(['0,50', '0.5'])).toMatchObject({ sure: false });
+    // All ambiguous: asked.
+    expect(threeDecimalReading(['12,345', '1,500'])).toMatchObject({ sure: false });
+  });
+
+  it('names a figure with a whole part first, one without only when there is no other', () => {
+    expect(threeDecimalReading(['-,500', '1,500']).example).toBe('1,500');
+    expect(threeDecimalReading(['-,500']).example).toBe(',500');
+  });
+
+  it('names only a figure of the rows asked about', () => {
+    expect(threeDecimalReading(['1,500', '0,250'], ['0,250']).example).toBe('0,250');
+    expect(threeDecimalReading(['1,500', '0,250'], []).example).toBeUndefined();
+  });
+
+  it('names the first figure with one mark before three digits, and none when there is none', () => {
+    expect(threeDecimalReading(['5', '-7,25', '1.500', '2,000']).example).toBe('1.500');
+    expect(threeDecimalReading(['5', '-7.25']).example).toBeUndefined();
+    expect(threeDecimalReading([])).toEqual({ mark: '.', sure: false, example: undefined });
   });
 });

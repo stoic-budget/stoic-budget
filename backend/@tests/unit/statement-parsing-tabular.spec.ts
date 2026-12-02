@@ -112,6 +112,41 @@ describe('ExcelParser header scan', () => {
   });
 });
 
+describe('ExcelParser and the decimal mark question (#1139)', () => {
+  const book = async (name: string, rows: unknown[][]) => {
+    const xlsx = await import('xlsx');
+    const wb = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet(rows), 'Statement');
+    const filePath = path.join(os.tmpdir(), `parser-test-${process.pid}-${name}.xlsx`);
+    xlsx.writeFile(wb, filePath);
+    return filePath;
+  };
+  const asked = (checks?: { code: string }[]) => (checks ?? []).filter(c => c.code === 'decimal_mark');
+
+  it('asks nothing of numeric cells, and asks about text figures as the CSV does', async () => {
+    const numeric = await book('kwd-numeric', [
+      ['DATE', 'DESCRIPTION', 'AMOUNT'],
+      ['02/03/2026', 'ACME Store', -12.345],
+      ['03/03/2026', 'ACME Store', 1500],
+    ]);
+    const text = await book('kwd-text', [
+      ['DATE', 'DESCRIPTION', 'AMOUNT'],
+      ['02/03/2026', 'ACME Store', '-12,345'],
+      ['03/03/2026', 'ACME Store', '1,500'],
+    ]);
+    try {
+      const read = await new ExcelParser().parse(numeric, undefined, undefined, 'KWD');
+      expect(asked(read.checks)).toEqual([]);
+      expect(read.transactions.map(t => t.debit ?? t.credit)).toEqual([12.345, 1500]);
+      const asking = await new ExcelParser().parse(text, undefined, undefined, 'KWD');
+      expect(asked(asking.checks)).toHaveLength(1);
+    } finally {
+      fs.rmSync(numeric, { force: true });
+      fs.rmSync(text, { force: true });
+    }
+  });
+});
+
 describe('ExcelParser text dates (#674)', () => {
   const sheet = async (name: string, rows: unknown[][]) => {
     const xlsx = await import('xlsx');

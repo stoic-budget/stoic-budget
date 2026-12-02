@@ -26,7 +26,6 @@ import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import {
   ConvertDroppedSampleBody,
   DeleteStatementQuery,
-  ReprocessStatementQuery,
   StatementDetail,
   StatementListPage,
   StatementParams,
@@ -307,20 +306,6 @@ export class StatementsController {
     } else {
       await this.statementsService.moveToTrash(id, user.id, workspaceId);
     }
-  }
-
-  @Post(':id/reprocess')
-  @WorkspaceAuth(Permission.STATEMENT_EDIT)
-  @SchemaResponse(StatementWritten)
-  async reprocess(
-    @SchemaParams(StatementParams) { id }: StatementParams,
-    @CurrentUser() user: User,
-    @WorkspaceId() workspaceId: string,
-    @SchemaQuery(ReprocessStatementQuery) { mode }: ReprocessStatementQuery,
-  ) {
-    // Default to 'merge' mode to preserve user edits
-    const reprocessMode = mode || 'merge';
-    return this.statementsService.reprocess(id, user.id, workspaceId, reprocessMode);
   }
 
   @Post(':id/commit-import')
