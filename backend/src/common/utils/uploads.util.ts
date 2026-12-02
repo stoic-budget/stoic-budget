@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import type { FindOperator } from 'typeorm';
 
 export function resolveUploadsDir(): string {
   const candidates = [
@@ -59,10 +60,11 @@ export function readUploadedFile(filePath: string): Promise<Buffer> {
  */
 export async function fileStillNamed(
   rows: {
-    exists(options: { where: Record<string, string>; withDeleted: boolean }): Promise<boolean>;
+    exists(options: { where: Record<string, unknown>; withDeleted: boolean }): Promise<boolean>;
   },
   column: string,
-  fileName: string,
+  // A list column (receipt attachments) is asked with ArrayContains.
+  fileName: string | FindOperator<string[]>,
 ): Promise<boolean> {
   return rows.exists({ where: { [column]: fileName }, withDeleted: true }).catch(() => true);
 }

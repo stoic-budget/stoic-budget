@@ -267,8 +267,20 @@ describe('MetalsService', () => {
     });
     const { service, holdingRepository } = build({ lots: [manual] });
 
-    await expect(service.refreshPrices(USER, WORKSPACE)).resolves.toBe(0);
+    await expect(service.refreshPrices(USER, WORKSPACE)).resolves.toEqual({ updated: 0, asked: 0 });
     expect(holdingRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('counts a lot no quote came for, and still rewrites its account at today\'s rate (#696)', async () => {
+    const { service, holdingRepository, investmentsService } = build({
+      lots: [krugerrands()],
+      // The spot source gave nothing usable.
+      quote: { rate: 0, rateDate: '2026-10-04', stale: false },
+    });
+
+    await expect(service.refreshPrices(USER, WORKSPACE)).resolves.toEqual({ updated: 0, asked: 1 });
+    expect(holdingRepository.save).not.toHaveBeenCalled();
+    expect(investmentsService.writeSnapshot).toHaveBeenCalledWith(USER, WORKSPACE, 'acc-1');
   });
 
   it('re-quotes an automatically priced lot', async () => {
@@ -277,7 +289,7 @@ describe('MetalsService', () => {
       quote: { rate: 4000, rateDate: '2026-10-04', stale: false },
     });
 
-    await expect(service.refreshPrices(USER, WORKSPACE)).resolves.toBe(1);
+    await expect(service.refreshPrices(USER, WORKSPACE)).resolves.toEqual({ updated: 1, asked: 1 });
     expect(saved[0].price).toBe(4000);
     expect(investmentsService.writeSnapshot).toHaveBeenCalledWith(USER, WORKSPACE, 'acc-1');
   });

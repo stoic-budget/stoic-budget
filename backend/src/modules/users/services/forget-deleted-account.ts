@@ -1,9 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { type EntityManager, IsNull } from 'typeorm';
+import { type EntityManager, IsNull, Raw } from 'typeorm';
 import { AuthSession } from '../../../entities/auth-session.entity';
+import { EmailChangeToken } from '../../../entities/email-change-token.entity';
 import { PasskeyCredential } from '../../../entities/passkey-credential.entity';
 import { User } from '../../../entities/user.entity';
 import { UserIdentity } from '../../../entities/user-identity.entity';
+import {
+  WorkspaceInvitation,
+  WorkspaceInvitationStatus,
+} from '../../../entities/workspace-invitation.entity';
 
 /**
  * A deleted account keeps its row (workspaces, audit trail and authorship
@@ -12,13 +17,30 @@ import { UserIdentity } from '../../../entities/user-identity.entity';
  * can register again instead of hitting the unique index with a 500.
  * Sessions and passkeys go in the same transaction, so a failure leaves the
  * account as it was. The placeholder address has no "@" and a random part:
- * no one can register it first and so block someone's deletion.
+ * no one can register it first and so block someone's deletion. Pending
+ * invitations to the address and pending e-mail changes go too: they hold
+ * an address the person asked to be forgotten.
  */
 export async function forgetDeletedAccount(manager: EntityManager, userId: string): Promise<void> {
   await manager.transaction(async tx => {
     await tx.update(AuthSession, { userId, revokedAt: IsNull() }, { revokedAt: new Date() });
     await tx.delete(PasskeyCredential, { userId });
     await tx.delete(UserIdentity, { userId });
+    await tx.delete(EmailChangeToken, { userId });
+    // Before the address is replaced; invitations compare it trimmed and lower-case.
+    const user = await tx.findOne(User, {
+      where: { id: userId },
+      select: { id: true, email: true },
+      withDeleted: true,
+    });
+    if (user?.email) {
+      await tx.delete(WorkspaceInvitation, {
+        email: Raw(alias => `LOWER(TRIM(${alias})) = :email`, {
+          email: user.email.trim().toLowerCase(),
+        }),
+        status: WorkspaceInvitationStatus.PENDING,
+      });
+    }
     await tx.update(User, userId, {
       email: `deleted:${randomUUID()}`,
       name: 'Deleted user',

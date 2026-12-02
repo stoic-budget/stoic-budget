@@ -18,11 +18,13 @@ import { AuditService } from '../../../../src/modules/audit/audit.service';
 import { ReceiptsService } from '../../../../src/modules/receipts/receipts.service';
 import { TaxAssignmentService } from '../../../../src/modules/tax/tax-assignment.service';
 import { ReceiptProcessorService } from '../../../../src/modules/receipts/services/receipt-processor.service';
+import { TransactionDeleteService } from '../../../../src/modules/transactions/services/transaction-delete.service';
 import { workspaceCurrencyProvider } from '../../../helpers/workspace-currency-stub';
 
 describe('ReceiptsService', () => {
   let service: ReceiptsService;
   const taxAssignment = { reassess: vi.fn(async () => 1), resolve: vi.fn() };
+  const transactionDelete = { remove: vi.fn(async () => 1), assertRemovable: vi.fn(async () => {}) };
   let receiptRepository: {
     create: Mock;
     save: Mock;
@@ -145,6 +147,7 @@ describe('ReceiptsService', () => {
         { provide: getRepositoryToken(Statement), useValue: statementRepository },
         { provide: getRepositoryToken(Category), useValue: categoryRepository },
         { provide: ReceiptProcessorService, useValue: processorService },
+        { provide: TransactionDeleteService, useValue: transactionDelete },
         { provide: AuditService, useValue: auditService },
         { provide: TaxAssignmentService, useValue: taxAssignment },
         {
@@ -663,6 +666,45 @@ describe('ReceiptsService', () => {
     });
   });
 
+  it('deletes the expense approval booked with the receipt, not a row it was attached to', async () => {
+    transactionDelete.remove.mockClear();
+    receiptRepository.findOne.mockResolvedValueOnce({
+      id: 'receipt-mail-1',
+      workspaceId: 'workspace-1',
+      source: ReceiptSource.IMAP,
+      statementId: null,
+      transactionId: 'tx-booked',
+      createdTransaction: true,
+    } as unknown as Receipt);
+    transactionRepository.findOne.mockResolvedValueOnce({
+      id: 'tx-booked',
+      statementId: null,
+      splitGroupId: null,
+    });
+
+    await service.delete('receipt-mail-1', 'workspace-1', 'user-1');
+
+    expect(transactionDelete.remove).toHaveBeenCalledWith(['tx-booked'], 'workspace-1', 'user-1');
+
+    transactionDelete.remove.mockClear();
+    receiptRepository.findOne.mockResolvedValueOnce({
+      id: 'receipt-mail-2',
+      workspaceId: 'workspace-1',
+      source: ReceiptSource.IMAP,
+      statementId: null,
+      transactionId: 'tx-bank',
+      createdTransaction: false,
+    } as unknown as Receipt);
+
+    await service.delete('receipt-mail-2', 'workspace-1', 'user-1', { withExpense: true });
+
+    expect(transactionDelete.remove).not.toHaveBeenCalled();
+    expect(receiptRepository.delete).toHaveBeenCalledWith({
+      id: 'receipt-mail-2',
+      workspaceId: 'workspace-1',
+    });
+  });
+
   it('refuses to delete a scan whose row a filed return holds, and keeps it', async () => {
     receiptRepository.findOne.mockResolvedValue({
       id: 'receipt-scan-1',
@@ -853,7 +895,7 @@ describe('ReceiptsService', () => {
             before: expect.objectContaining({ subject: 'receipt.jpg' }),
             after: null,
           },
-          meta: { statementId: null, statementDeleted: false },
+          meta: { statementId: null, statementDeleted: false, expenseIds: [] },
         }),
       );
     });
@@ -887,6 +929,7 @@ describe('ReceiptsService', () => {
       });
       await expect(service.delete('receipt-1', 'workspace-1', 'user-1')).resolves.toEqual({
         success: true,
+        expenseDeleted: false,
       });
     });
   });

@@ -59,13 +59,23 @@ export function balanceReviewLabels(content: PageContent): BalanceReviewAlertPro
       opening: text('CheckOpening'),
       closing: text('CheckClosing'),
       dates: text('CheckDates'),
+      sides: text('CheckSides'),
+      cardSides: text('CheckCardSides'),
     },
   };
 }
 
 type BalanceCheck = NonNullable<NonNullable<StatementParsingDetails['validation']>['balanceCheck']>;
 type ParseCheck = NonNullable<StatementParsingDetails['checks']>[number];
-type CheckSentence = 'chain' | 'credits' | 'debits' | 'opening' | 'closing' | 'dates';
+type CheckSentence =
+  | 'chain'
+  | 'credits'
+  | 'debits'
+  | 'opening'
+  | 'closing'
+  | 'dates'
+  | 'sides'
+  | 'cardSides';
 
 /** Which sentence tells a failed check; sides name money in and out, or a balance. */
 function sentenceOf(check: ParseCheck): CheckSentence | null {
@@ -80,6 +90,8 @@ function sentenceOf(check: ParseCheck): CheckSentence | null {
       return side === 'start' ? 'opening' : 'closing';
     case 'dates_in_period':
       return 'dates';
+    case 'amount_sides':
+      return side === 'credits' ? 'cardSides' : 'sides';
     default:
       return null;
   }

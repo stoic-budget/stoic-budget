@@ -29,6 +29,7 @@ import { ReceiptsService } from '../receipts/receipts.service';
 import { ReportsService } from '../reports/reports.service';
 import { StatementsService } from '../statements/statements.service';
 import { telegramConnectionOf } from './telegram-connection.util';
+import { deleteFromButton } from './telegram-delete-button';
 import { parseExpenseText } from './telegram-inbound.util';
 import { TelegramLinkCodes } from './telegram-link-codes';
 import { formatDailyReportMessage, formatMonthlyReportMessage } from './telegram-report-messages';
@@ -875,14 +876,11 @@ export class TelegramService {
     const { user, workspaceId } = sender;
     const locale = user.locale || 'en';
     try {
-      if (kind === 'rcpt') {
-        if (!this.receiptsService) throw new Error('Receipts are not available');
-        await this.receiptsService.delete(id, workspaceId, user.id);
-      } else {
-        await this.statementsService.remove(id, user.id, workspaceId);
-      }
-      await this.answerCallbackQuery(query.id, renderTelegramMessage(locale, 'deleted'));
-      await this.sendMessage(chatId, renderTelegramMessage(locale, 'deleted'), user);
+      const target = { kind, id, workspaceId, userId: user.id };
+      const services = { receipts: this.receiptsService, statements: this.statementsService };
+      const reply = await deleteFromButton(target, services);
+      await this.answerCallbackQuery(query.id, renderTelegramMessage(locale, reply));
+      await this.sendMessage(chatId, renderTelegramMessage(locale, reply), user);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(`Telegram delete failed for ${kind} ${id}: ${message}`);

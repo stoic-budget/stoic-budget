@@ -12,10 +12,18 @@ vi.mock('@/app/lib/query-fn-schema', () => ({
 }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
 vi.mock('@/app/i18n', () => ({
-  useIntlayer: () => ({ failed: { value: 'Generic failure' }, pricesUpdated: { value: '' } }),
+  useIntlayer: () => ({
+    failed: { value: 'Generic failure' },
+    pricesUpdated: { value: 'Prices updated for {{count}} holdings' },
+    pricesFailed: { value: 'No price could be fetched for {{count}}' },
+  }),
 }));
+const toastSuccess = vi.fn();
 vi.mock('react-hot-toast', () => ({
-  default: { error: (...args: unknown[]) => toastError(...args), success: vi.fn() },
+  default: {
+    error: (...args: unknown[]) => toastError(...args),
+    success: (...args: unknown[]) => toastSuccess(...args),
+  },
 }));
 
 import { useMetals } from './useMetals';
@@ -40,5 +48,19 @@ describe('useMetals', () => {
     expect(toastError).toHaveBeenCalledWith(expect.not.stringContaining('Generic failure'));
     expect(toastError.mock.calls[0][0]).toBeTruthy();
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['metals', 'ws-1'] });
+  });
+
+  it('says how many lots got no price, not a green 0 (#696)', async () => {
+    toastError.mockClear();
+    toastSuccess.mockClear();
+    post.mockResolvedValueOnce({ data: { updated: 0, failed: 2 } });
+    const { result } = renderHookWithQuery(() => useMetals());
+
+    await act(async () => {
+      await result.current.refreshPrices();
+    });
+
+    expect(toastError).toHaveBeenCalledWith('No price could be fetched for 2');
+    expect(toastSuccess).not.toHaveBeenCalled();
   });
 });

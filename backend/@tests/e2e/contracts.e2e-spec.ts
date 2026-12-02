@@ -2179,7 +2179,7 @@ describe('API contracts (e2e)', () => {
       });
     });
 
-    it('GET /custom-tables/:id/aggregates and /groups: no one money total over several currencies (#648)', async () => {
+    it('GET /custom-tables/:id/aggregates and /groups: money over several currencies converts at today\'s rate (#648)', async () => {
       const table = await send('post', '/custom-tables', { name: 'ACME transfers' }).expect(201);
       const tableId = table.body.id;
       const column = async (title: string, type: string) =>
@@ -2197,10 +2197,24 @@ describe('API contracts (e2e)', () => {
           [field, tableId, key],
         );
       }
+      // Invented codes with today's rate stored, so nothing is fetched.
+      const [{ currency: workspaceCurrency }] = await dataSource.query(
+        'SELECT currency FROM workspaces WHERE id = $1',
+        [owner.workspaceId],
+      );
+      const today = new Date().toISOString().slice(0, 10);
+      for (const [base, rate] of [['XTA', 2], ['XTB', 0.5]] as const) {
+        await dataSource.query(
+          `INSERT INTO exchange_rates (base_currency, target_currency, rate, rate_date, source)
+           VALUES ($1, $2, $3, $4, 'e2e-648')
+           ON CONFLICT (base_currency, target_currency, rate_date) DO UPDATE SET rate = $3`,
+          [base, workspaceCurrency, rate, today],
+        );
+      }
       const rows: Array<[number, string, string]> = [
-        [100, 'USD', 'ACME Store'],
-        [50, ' usd ', 'ACME Store'],
-        [100, 'EUR', 'ACME Market'],
+        [100, 'XTA', 'ACME Store'],
+        [50, ' xta ', 'ACME Store'],
+        [100, 'XTB', 'ACME Market'],
         [7, '', 'ACME Market'],
       ];
       for (const [value, currency, payee] of rows) {
@@ -2222,17 +2236,19 @@ describe('API contracts (e2e)', () => {
       const byShop = Object.fromEntries((await groupsBy(shop)).map(group => [group.key, group.aggregates[0]]));
       const byCode = Object.fromEntries((await groupsBy(code)).map(group => [group.key, group.aggregates[0]]));
 
-      // 100 USD and 100 EUR are not 257 of anything; the count and the user's own column stay.
+      await dataSource.query("DELETE FROM exchange_rates WHERE source = 'e2e-648'");
+      // 150 XTA and 100 XTB are not 257 of anything: each converts at today's rate, a
+      // row without a code is in the workspace currency; the count and the user's own column stay.
+      const converted = { currency: workspaceCurrency, convertedAtTodayRate: true };
       expect(totals.items).toEqual([
-        { col: amount, fn: 'sum', value: null, mixedCurrencies: true },
+        { col: amount, fn: 'sum', value: 150 * 2 + 100 * 0.5 + 7, ...converted },
         { col: amount, fn: 'count', value: 4 },
         { col: mine, fn: 'sum', value: 40 },
       ]);
-      // " usd " is USD: the store's group is one currency and says which.
-      expect(byShop['ACME Store']).toEqual({ col: amount, fn: 'sum', value: 150, currency: 'USD' });
-      // A row without a code is not added to coded ones.
-      expect(byShop['ACME Market']).toEqual({ col: amount, fn: 'sum', value: null, mixedCurrencies: true });
-      expect(byCode.EUR).toEqual({ col: amount, fn: 'sum', value: 100, currency: 'EUR' });
+      // " xta " is XTA: the store's group is one currency, added as it is and says which.
+      expect(byShop['ACME Store']).toEqual({ col: amount, fn: 'sum', value: 150, currency: 'XTA' });
+      expect(byShop['ACME Market']).toEqual({ col: amount, fn: 'sum', value: 100 * 0.5 + 7, ...converted });
+      expect(byCode.XTB).toEqual({ col: amount, fn: 'sum', value: 100, currency: 'XTB' });
     });
 
     it('GET the public share and /reports/custom-tables/available', async () => {

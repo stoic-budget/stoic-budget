@@ -260,6 +260,21 @@ describe('ReviewInboxView', () => {
       expect(routerPush).toHaveBeenCalledWith(`/statements/${statement.id}/edit`);
     });
 
+    it('names both currencies of a statement that is not in its account’s (#675)', () => {
+      const dollars = { ...statement, currencyMismatch: { statementCurrency: 'USD', accountCurrency: 'EUR' } };
+      renderWithQuery(
+        <ReviewInboxView
+          state={state({ items: statementRows.map(r => ({ ...r, document: dollars })) })}
+        />,
+      );
+      expect(screen.getByTestId('review-currency-mismatch')).toHaveTextContent('USD statement, EUR account');
+    });
+
+    it('says nothing of currency for a statement in its account’s', () => {
+      renderWithQuery(<ReviewInboxView state={state({ items: statementRows })} />);
+      expect(screen.queryByTestId('review-currency-mismatch')).toBeNull();
+    });
+
     it('lists every row on the duplicates tab', () => {
       renderWithQuery(
         <ReviewInboxView

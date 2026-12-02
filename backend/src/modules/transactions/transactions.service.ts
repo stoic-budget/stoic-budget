@@ -12,8 +12,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
+import { roundToCurrency } from '../../common/utils/money.util';
 import {
   applyOwnerFilter,
   assertOwnerMemberInWorkspace,
@@ -36,16 +36,18 @@ import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { assignmentInputOf, TaxAssignmentService } from '../tax/tax-assignment.service';
-import { allocateParts } from './helpers/allocate-split-parts';
 import { applyPrivacy } from './helpers/apply-privacy';
 import { markChoicesByHand } from './helpers/choices-by-hand';
+import { roundEditedAmounts } from './helpers/edited-amounts';
 import { emitPosted } from './helpers/emit-posted';
+import { type TransactionWithConversion, withConversions } from './helpers/list-conversion';
 import { assertEditAllowed } from './helpers/pair-guards';
 import {
   assertFilesKeepTheirReaders,
   NOTHING_REPOINTED,
   repointSplitParts,
 } from './helpers/repoint-split-parts';
+import { allocateParts } from './helpers/split-allocation';
 import { gatherSplitFingerprint } from './helpers/split-fingerprint';
 import { lockSplitGroup } from './helpers/split-group-lock';
 import { assertMayReshape, assertSplittable, memberIdOf } from './helpers/split-guards';
@@ -54,11 +56,7 @@ import { applyPartCategory, cloneForSplit } from './helpers/transaction-split-cl
 import { applyListFilters, type TransactionListFilters } from './transaction-list-filters';
 import { assertUnsplittable } from './unsplit-guards';
 
-export type TransactionWithConversion = Transaction & {
-  convertedAmount?: number;
-  conversionRate?: number;
-  convertedCurrency?: string;
-};
+export type { TransactionWithConversion } from './helpers/list-conversion';
 
 @Injectable()
 export class TransactionsService {
@@ -136,27 +134,12 @@ export class TransactionsService {
       return { data: rawData, total, page, limit };
     }
 
-    const targetCurrency = filters.convertTo.toUpperCase();
-    const items = rawData.map(tx => ({
-      amount: Number(tx.amount) || Number(tx.debit) || Number(tx.credit) || 0,
-      currency: currencyCodeOrDefault(tx.currency),
-      date: tx.transactionDate,
-    }));
-    const conversions = await this.exchangeRatesService.bulkConvert(
-      items,
-      targetCurrency,
+    const data = await withConversions(
+      this.exchangeRatesService,
+      rawData,
+      filters.convertTo,
       workspaceId,
     );
-
-    const data: TransactionWithConversion[] = rawData.map((tx, i) => {
-      const conv = conversions[i];
-      return Object.assign(Object.create(Object.getPrototypeOf(tx)), tx, {
-        convertedAmount: conv.converted,
-        conversionRate: conv.rate,
-        convertedCurrency: targetCurrency,
-      });
-    });
-
     return { data, total, page, limit };
   }
 
@@ -195,20 +178,13 @@ export class TransactionsService {
     batchId?: string | null,
     viewerMemberId: string | null = null,
   ): Promise<Transaction> {
-    const { saved, posted } = await this.applyUpdate(
-      id,
-      workspaceId,
-      userId,
-      updateDto,
-      batchId,
-      viewerMemberId,
-    );
-    if (posted) emitPosted(this.eventEmitter, workspaceId, [saved.id]);
-    return saved;
+    const result = await this.editRow(id, workspaceId, userId, updateDto, batchId, viewerMemberId);
+    if (result.posted) emitPosted(this.eventEmitter, workspaceId, [result.saved.id]);
+    return result.saved;
   }
 
   /** The edit itself; `posted` when it confirmed a row that was waiting. */
-  private async applyUpdate(
+  private async editRow(
     id: string,
     workspaceId: string,
     userId: string,
@@ -252,6 +228,7 @@ export class TransactionsService {
     }
 
     Object.assign(transaction, updateDto);
+    roundEditedAmounts(transaction, updateDto);
 
     // `findOne` loaded the relation objects. On save TypeORM takes a loaded
     // relation over the foreign-key column, so a changed id would silently be
@@ -325,7 +302,7 @@ export class TransactionsService {
 
     for (const item of items) {
       try {
-        const { saved, posted } = await this.applyUpdate(
+        const { saved, posted } = await this.editRow(
           item.id,
           workspaceId,
           userId,
@@ -419,6 +396,7 @@ export class TransactionsService {
         total,
         rawForeign === null ? null : Number(rawForeign),
         dto.parts,
+        locked.currency,
       );
 
       const template = cloneForSplit(locked);
@@ -561,8 +539,9 @@ export class TransactionsService {
       // Falls back the same way assertSplittable reads an amount. Unreachable while
       // split() always writes `amount`, but the two sides should not disagree about
       // where a part's money lives.
-      const total = this.round2(
+      const total = roundToCurrency(
         parts.reduce((sum, part) => sum + Number(part.amount ?? part.debit ?? part.credit ?? 0), 0),
+        survivor.currency,
       );
       // Null only when no part carries a foreign amount at all. A group whose
       // foreign amounts genuinely total 0 keeps the 0, mirroring split(), which

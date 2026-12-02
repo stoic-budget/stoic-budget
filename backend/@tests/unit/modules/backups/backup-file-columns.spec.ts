@@ -113,6 +113,32 @@ describe('pictures in a backup', () => {
     expect(staged[0].targetPath).toBe(path.join(uploads, 'goal-covers', mapped.coverFile as string));
   });
 
+  it('carries a metal lot photo and restores it under a name of its own', async () => {
+    await fs.mkdir(path.join(uploads, 'metal-photos'), { recursive: true });
+    await fs.writeFile(path.join(uploads, 'metal-photos', 'bar.webp'), 'ACME bar');
+    const files: Array<{ path: string; contents: Buffer }> = [];
+
+    const [record] = await collectColumnFiles(
+      'investment_holdings',
+      [{ id: 'lot-1', photoFile: 'bar.webp' }],
+      files,
+    );
+    const mapped: Record<string, unknown> = { id: 'lot-2' };
+    const staged: Array<{ stagedPath: string; targetPath: string }> = [];
+    await prepareDocumentPaths(
+      'investment_holdings',
+      record,
+      mapped,
+      new Map(files.map(file => [file.path, file.contents])),
+      uploads,
+      staged,
+    );
+
+    expect(record.photoFile).toBe('metal-photos/lot-1/bar.webp');
+    expect(mapped.photoFile).toMatch(/^[0-9a-f-]{36}\.webp$/);
+    expect(staged[0].targetPath).toBe(path.join(uploads, 'metal-photos', mapped.photoFile as string));
+  });
+
   it('names every picture a discarded copy owns, in its own folder', async () => {
     const asked: string[] = [];
     const files = await columnFilesOf(async (sql, params) => {
@@ -125,8 +151,8 @@ describe('pictures in a backup', () => {
 
     expect(asked.join(' ')).toMatch(/FROM workspace_business_profiles[\s\S]*FROM goals[\s\S]*ws-copy/);
     // Each table only for this workspace, and never a file another one still names.
-    expect(asked[0].match(/WHERE t\.workspace_id = \$1/g)).toHaveLength(3);
-    expect(asked[0].match(/o\.workspace_id <> \$1/g)).toHaveLength(3);
+    expect(asked[0].match(/WHERE t\.workspace_id = \$1/g)).toHaveLength(4);
+    expect(asked[0].match(/o\.workspace_id <> \$1/g)).toHaveLength(4);
     expect(files).toEqual([
       path.join(uploads, 'workspace-logos', 'logo.png'),
       path.join(uploads, 'goal-covers', 'trip.jpg'),

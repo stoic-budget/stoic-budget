@@ -69,6 +69,10 @@ export function PortfolioSummary({
   const rising = (change ?? 0) >= 0;
   const points = history?.series ?? [];
   const hasChart = points.length > 1;
+  // The chart's snapshots can lack a rate too (an old day written in USD).
+  const missingRates = [
+    ...new Set([...(summary.missingRates ?? []), ...(history?.missingRates ?? [])]),
+  ];
 
   return (
     <Box
@@ -89,10 +93,10 @@ export function PortfolioSummary({
       }}
     >
       {/* Values counted in USD at face value for want of a rate: say so (#787). */}
-      {summary.missingRates?.length ? (
+      {missingRates.length ? (
         // Across the whole card, in line with its padding: not a cell of the grid.
         <Box sx={{ gridColumn: '1 / -1', '& .seneca-dashboard__rates-banner': { m: 0 } }}>
-          <MissingRatesBanner currencies={[...summary.missingRates]} />
+          <MissingRatesBanner currencies={missingRates.sort()} />
         </Box>
       ) : null}
       <Box>

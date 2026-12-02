@@ -2,13 +2,14 @@ import type { useIntlayer } from '@/app/i18n';
 import type { ColumnDialogLabels } from './components/ColumnDialog';
 import type { CellLabels } from './components/cells/EditableCell';
 import type { FilterBarLabels } from './components/FilterBar';
+import { GROUP_LABEL_KEYS, type GroupSummaryLabels } from './components/GroupSummary';
 import type { ImportPreviewLabels } from './components/ImportPreviewDialog';
 import type { SendToStatementsLabels } from './components/SendToStatementsDialog';
 import type { SummariesLabels } from './components/SummariesBar';
 import type { TableGridLabels } from './components/TableGrid';
 import type { TablePageHeaderLabels } from './components/TablePageHeader';
 import type { TableToolbarLabels } from './components/TableToolbar';
-import type { AggregateFn, ColumnType, RowFilterOp } from './utils/types';
+import { AGGREGATE_FNS, type ColumnType, type RowFilterOp } from './utils/types';
 
 type Dictionary = ReturnType<typeof useIntlayer<'customTableDetailPage'>>;
 
@@ -30,7 +31,6 @@ const OPERATORS: RowFilterOp[] = [
   'isNotEmpty',
   'search',
 ];
-const AGGREGATES: AggregateFn[] = ['sum', 'avg', 'min', 'max', 'count'];
 const COLUMN_TYPES: ColumnType[] = [
   'text',
   'number',
@@ -48,9 +48,9 @@ export interface DetailLabels {
   header: TablePageHeaderLabels;
   toolbar: TableToolbarLabels;
   filters: FilterBarLabels;
-  grid: Omit<TableGridLabels, 'mixedCurrencies'>;
+  grid: Omit<TableGridLabels, 'mixedCurrencies' | 'atTodayRate' | 'noRateFor'>;
   cells: CellLabels;
-  groups: { title: string; empty: string; rows: string; loading: string; mixedCurrencies: string };
+  groups: GroupSummaryLabels;
   columnDialog: ColumnDialogLabels;
   deleteColumn: { title: string; message: string; confirm: string; cancel: string };
   deleteRows: { title: string; message: string; confirm: string; cancel: string };
@@ -183,10 +183,10 @@ export function buildDetailLabels(t: Dictionary): DetailLabels {
         'editColumn',
         'deleteColumn',
       ]),
-      aggregates: record(t.grid.aggregates, AGGREGATES),
+      aggregates: record(t.grid.aggregates, AGGREGATE_FNS),
     },
     cells,
-    groups: record(t.groups, ['title', 'empty', 'rows', 'loading', 'mixedCurrencies']),
+    groups: record(t.groups, GROUP_LABEL_KEYS),
     columnDialog: {
       ...record(t.columnDialog, [
         'addTitle',

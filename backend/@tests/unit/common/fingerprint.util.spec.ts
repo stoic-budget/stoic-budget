@@ -6,6 +6,7 @@ import {
   occurrencesOf,
   placeAmongRepeats,
 } from '../../../src/common/utils/fingerprint.util';
+import { createHash } from 'crypto';
 
 describe('Fingerprint Utility', () => {
   describe('generateTransactionFingerprint', () => {
@@ -326,5 +327,37 @@ describe('placeAmongRepeats', () => {
       documentNumber: `ACT-1:X-${index}`,
     }));
     expect(placeAmongRepeats(base, holders, judge)).toEqual({ fingerprint: null, duplicateOfId: null });
+  });
+});
+
+describe("generateTransactionFingerprint in the currency's minor units (#1139)", () => {
+  const row = {
+    workspaceId: 'workspace-1',
+    accountNumber: 'ACC-1',
+    date: '2026-03-02',
+    direction: 'debit' as const,
+    merchant: 'ACME Store',
+  };
+
+  it('keeps two KWD rows one fils apart apart', () => {
+    const a = generateTransactionFingerprint({ ...row, amount: 12.345, currency: 'KWD' });
+    const b = generateTransactionFingerprint({ ...row, amount: 12.346, currency: 'KWD' });
+    expect(a).not.toBe(b);
+  });
+
+  it('leaves every two-decimal fingerprint byte for byte as it was', () => {
+    for (const [amount, currency] of [
+      [42.5, 'EUR'],
+      [12.345, 'USD'],
+      [1500, 'JPY'],
+    ] as const) {
+      const before = createHash('sha256')
+        .update(
+          ['workspace-1', 'ACC-1', '2026-03-02', amount.toFixed(2), currency, 'debit', 'acme store'].join('|'),
+        )
+        .digest('hex')
+        .slice(0, 32);
+      expect(generateTransactionFingerprint({ ...row, amount, currency })).toBe(before);
+    }
   });
 });
