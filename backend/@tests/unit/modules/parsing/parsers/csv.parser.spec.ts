@@ -535,4 +535,60 @@ describe('CsvParser', () => {
       expect(parsed.transactions.map(t => t.debit ?? 0)).toEqual([45.1, 0]);
     });
   });
+
+  describe('a card export that prints purchases plus and payments minus', () => {
+    const purchase = 'ACME Store - Wireless Buds';
+    const refund = 'ACME Store - Wireless Buds refund';
+    const payment = 'Payment - Thank You';
+    const sides = (parsed: Awaited<ReturnType<typeof parse>>) =>
+      parsed.transactions.map(row => [row.counterpartyName, row.debit, row.credit]);
+    const expected = [
+      [purchase, 12.5, undefined],
+      [refund, undefined, 12.5],
+      [payment, undefined, 300],
+    ];
+
+    it('reads American Express payments and refunds as money in', async () => {
+      const parsed = await parse('amex.csv', [
+        'Date,Description,Card Member,Account #,Amount',
+        `03/02/2026,${purchase},MEMBER ONE,-11111,12.50`,
+        `03/05/2026,${refund},MEMBER ONE,-11111,-12.50`,
+        `03/20/2026,${payment},MEMBER ONE,-11111,-300.00`,
+      ]);
+
+      expect(parsed.metadata.institution).toBe('American Express');
+      expect(sides(parsed)).toEqual(expected);
+      expect(parsed.checks ?? []).toEqual([]);
+    });
+
+    it('reads an Apple Card export', async () => {
+      const parsed = await parse('apple-card.csv', [
+        'Transaction Date,Clearing Date,Description,Merchant,Category,Type,Amount (USD),Purchased By',
+        `03/02/2026,03/03/2026,ACME STORE 0001 EXAMPLE CITY,${purchase},Other,Purchase,12.50,Member One`,
+        `03/05/2026,03/05/2026,ACME STORE REFUND,${refund},Other,Credit,-12.50,Member One`,
+        `03/20/2026,03/20/2026,ACH DEPOSIT INTERNET TRANSFER,${payment},Payment,Payment,-300.00,Member One`,
+      ]);
+
+      expect(parsed.metadata.institution).toBe('Apple Card');
+      expect(parsed.metadata.currency).toBe('USD');
+      expect(sides(parsed)).toEqual(expected);
+      expect(parsed.transactions[0].paymentPurpose).toBe('ACME STORE 0001 EXAMPLE CITY');
+      expect(day(parsed.transactions[1].transactionDate)).toEqual([2026, 3, 5]);
+      expect(parsed.checks ?? []).toEqual([]);
+    });
+
+    it('reads a Discover export', async () => {
+      const parsed = await parse('discover.csv', [
+        'Trans. Date,Post Date,Description,Amount,Category',
+        `03/02/2026,03/03/2026,${purchase},12.50,Merchandise`,
+        `03/05/2026,03/05/2026,${refund},-12.50,Payments and Credits`,
+        `03/20/2026,03/20/2026,${payment},-300.00,Payments and Credits`,
+      ]);
+
+      expect(parsed.metadata.institution).toBe('Discover');
+      expect(sides(parsed)).toEqual(expected);
+      expect(parsed.transactions[0].paymentPurpose).toBe('Merchandise');
+      expect(parsed.checks ?? []).toEqual([]);
+    });
+  });
 });
