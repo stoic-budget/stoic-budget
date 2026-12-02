@@ -520,7 +520,7 @@ export class CryptoSyncService {
       where: { workspaceId, chainId },
       select: { address: true, chainId: true },
     });
-    return wallets.flatMap(ownAddressesOf);
+    return wallets.flatMap(wallet => ownAddressesOf(wallet));
   }
 
   private async getWorkspaceCurrency(workspaceId: string): Promise<string> {
