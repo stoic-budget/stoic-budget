@@ -143,7 +143,7 @@ export class LoanInterestCarryService {
       statementId: held.statementId,
       previousTransactionId: held.id,
       interestTransactionId: interest.id,
-      interest: fromMinor(interest.minor),
+      interest: fromMinor(interest.minor, held.currency),
     };
     await this.audit.createEvent({
       workspaceId: held.workspaceId,

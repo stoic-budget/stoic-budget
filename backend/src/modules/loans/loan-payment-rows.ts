@@ -84,7 +84,7 @@ export async function loadInterest(
     const paymentId = row.loanInterestOfId as string;
     const entry = interest.get(paymentId) ?? { id: row.id, rows: [], minor: 0 };
     entry.rows.push(row);
-    entry.minor += toMinor(amountOf(row));
+    entry.minor += toMinor(amountOf(row), row.currency);
     interest.set(paymentId, entry);
   }
   return interest;

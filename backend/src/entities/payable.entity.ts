@@ -12,6 +12,7 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import type { LateReason, RecurrenceRule } from '../contracts';
 import { Tag } from './tag.entity';
 import { Transaction } from './transaction.entity';
@@ -77,7 +78,7 @@ export class Payable {
   @Column({ type: 'varchar', length: 255 })
   vendor: string;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2 })
+  @Column({ type: 'decimal', ...MONEY_SCALE })
   amount: number;
 
   @Column({ type: 'varchar', length: 3 })
@@ -124,7 +125,7 @@ export class Payable {
   occurrenceDate: string | null;
 
   /** The series amount, when this occurrence's amount was changed for it alone. */
-  @Column({ name: 'base_amount', type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ name: 'base_amount', type: 'decimal', ...MONEY_SCALE, nullable: true })
   baseAmount: string | null;
 
   @Column({ name: 'skipped_at', type: 'timestamptz', nullable: true })
@@ -180,7 +181,7 @@ export class Payable {
    * Sum of the payments against it, kept alongside them so a list does not
    * have to aggregate to show what is still outstanding.
    */
-  @Column({ name: 'paid_amount', type: 'decimal', precision: 15, scale: 2, default: 0 })
+  @Column({ name: 'paid_amount', type: 'decimal', ...MONEY_SCALE, default: 0 })
   paidAmount: number;
 
   /**

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { WorkspaceCrudBaseService } from '../../common/services/workspace-crud-base.service';
+import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
 import { assertOwnerMemberInWorkspace } from '../../common/utils/transaction-owner.util';
 import type {
   CreateWalletBody,
@@ -66,6 +67,8 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
 
     const { creditLimit, ...fields } = createDto;
     const type = fields.type ?? 'checking';
+    const currency = await this.workspaceCurrency.resolveFor(workspaceId, createDto.currency);
+    assertAmountsFitCurrency([creditLimit], currency, 'creditLimit');
     // wallets.user_id is NOT NULL: without it every create failed with a 500.
     const wallet = this.repository.create({
       workspaceId,
@@ -73,7 +76,7 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
       ...fields,
       type,
       ...creditLimitPatch(type, creditLimit),
-      currency: await this.workspaceCurrency.resolveFor(workspaceId, createDto.currency),
+      currency,
       initialBalance: createDto.initialBalance || 0,
       includeInNetWorth: createDto.includeInNetWorth ?? true,
       isActive: true,

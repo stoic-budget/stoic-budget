@@ -452,7 +452,7 @@ describe('ledger sync (real Postgres)', () => {
     /** The live opening entry on a wallet's cash account. */
     const walletOpening = (walletId: string) =>
       query<{ entry_date: string; base_debit: string; base_credit: string }>(
-        `SELECT e."entry_date"::text AS "entry_date", l."base_debit", l."base_credit"
+        `SELECT e."entry_date"::text AS "entry_date", l."base_debit"::numeric(15,2) AS "base_debit", l."base_credit"::numeric(15,2) AS "base_credit"
            FROM "journal_entries" e
            JOIN "journal_lines" l ON l."entry_id" = e."id"
            JOIN "ledger_accounts" a ON a."id" = l."account_id"

@@ -16,6 +16,7 @@ import { Test } from '@nestjs/testing';
 import { Client } from 'pg';
 import { DataSource, type Repository } from 'typeorm';
 
+import { minorUnitsOf } from '../../src/contracts/common/currency-minor-units';
 import { EffectRuntime } from '../../src/common/effect/effect-runtime';
 import * as entityIndex from '../../src/entities';
 import {
@@ -132,13 +133,22 @@ describe('ledger posting engine (real Postgres)', () => {
     return saved.id;
   }
 
+  /** Stored to four decimals; shown to each side's own digits: the line's currency, and EUR for base. */
   async function linesOf(entryId: string) {
-    return query<{ code: string; debit: string; credit: string; base_debit: string; base_credit: string; fx_rate: string; currency: string }>(
+    const rows = await query<{ code: string; debit: string; credit: string; base_debit: string; base_credit: string; fx_rate: string; currency: string }>(
       `SELECT a."code", l."debit", l."credit", l."base_debit", l."base_credit", l."fx_rate", l."currency"
          FROM "journal_lines" l JOIN "ledger_accounts" a ON a."id" = l."account_id"
         WHERE l."entry_id" = $1 ORDER BY l."line_no"`,
       [entryId],
     );
+    const digits = (value: string, currency: string) => Number(value).toFixed(minorUnitsOf(currency));
+    return rows.map(row => ({
+      ...row,
+      debit: digits(row.debit, row.currency),
+      credit: digits(row.credit, row.currency),
+      base_debit: digits(row.base_debit, 'EUR'),
+      base_credit: digits(row.base_credit, 'EUR'),
+    }));
   }
 
   async function accountBalance(accountId: string): Promise<string> {
@@ -612,7 +622,7 @@ describe('ledger posting engine (real Postgres)', () => {
     expect(account).toMatchObject({ parent: 'ASSET_CRYPTO', name: '0x1234…5678 · crypto' });
     expect(account.code).toMatch(/^CRYPTO_[0-9A-F]{8}$/);
     const lines = await query<{ account_id: string; base_debit: string }>(
-      `SELECT l."account_id", l."base_debit" FROM "journal_lines" l
+      `SELECT l."account_id", l."base_debit"::numeric(15,2) FROM "journal_lines" l
          JOIN "journal_entries" e ON e."id" = l."entry_id"
         WHERE e."source_transaction_id" = $1 AND l."base_debit" > 0`,
       [received],
@@ -746,6 +756,50 @@ describe('ledger posting engine (real Postgres)', () => {
     expect(openings.find(result => result.cashAccountId === cashBoxAccount[0].id)?.outcome.status).toBe(
       'posted',
     );
+  });
+
+  it('books a three-decimal currency to the fils and converts it into base cents (#1216)', async () => {
+    const previous = onRateLookup;
+    onRateLookup = async (from, to) => (from === 'KWD' && to === 'EUR' ? 3 : null);
+    try {
+      const dinars = await insertTransaction({
+        amount: 12.345,
+        debit: 12.345,
+        taxAmount: 1.123,
+        taxNetAmount: 11.222,
+        currency: 'KWD',
+        categoryId: category.food,
+      });
+      const outcome = await posting.postTransaction(workspaceId, dinars);
+      expect(outcome.status).toBe('posted');
+
+      const lines = await linesOf((outcome as { entryId: string }).entryId);
+      // The document amounts keep the fils; the base ones are euro cents (12.345 KWD at 3 is 37.035, so 37.04 / 3.37 / 33.67).
+      expect(lines.map(line => [Number(line.debit), Number(line.credit)])).toEqual([
+        [11.222, 0],
+        [1.123, 0],
+        [0, 12.345],
+      ]);
+      expect(lines.map(line => [Number(line.base_debit), Number(line.base_credit)])).toEqual([
+        [33.67, 0],
+        [3.37, 0],
+        [0, 37.04],
+      ]);
+      expect(Number(lines[0].base_debit) + Number(lines[1].base_debit)).toBeCloseTo(
+        Number(lines[2].base_credit),
+        4,
+      );
+
+      // Stored to four decimals: nothing was rounded to cents on the way in.
+      const [stored] = await query<{ debit: string }>(
+        `SELECT l."debit"::text FROM "journal_lines" l JOIN "ledger_accounts" a ON a."id" = l."account_id"
+          WHERE l."entry_id" = $1 AND a."code" = $2`,
+        [(outcome as { entryId: string }).entryId, LEDGER_ACCOUNT_CODES.VAT_RECEIVABLE],
+      );
+      expect(stored.debit).toBe('1.1230');
+    } finally {
+      onRateLookup = previous;
+    }
   });
 
   it('leaves the whole ledger balanced, entry by entry', async () => {

@@ -3,7 +3,7 @@ import * as Struct from 'effect/Struct';
 import {
   BooleanInput,
   IsoDateString,
-  isAtMostTwoDecimals,
+  isAtMostThreeDecimals,
   NumericInput,
   optionalNullable,
   StringListInput,
@@ -96,7 +96,7 @@ export const AddStatementRowBody = Schema.Struct({
   paymentPurpose: optionalNullable(Schema.String),
   /** Signed: below zero is money out, above zero money in. */
   amount: Schema.Finite.check(
-    isAtMostTwoDecimals,
+    isAtMostThreeDecimals,
     Schema.makeFilter<number>(value => (value !== 0 ? undefined : 'Expected an amount')),
   ),
 });

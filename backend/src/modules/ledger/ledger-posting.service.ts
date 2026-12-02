@@ -26,13 +26,20 @@ import {
   type Leg,
   openingBalanceLegs,
   reversedLines,
-  type SkipReason,
   sameLines,
   skipReason,
   toBaseLines,
   toLineColumns,
   transactionLegs,
 } from './ledger-posting.rules';
+import type {
+  EntryDraft,
+  EntryPlan,
+  NotBooked,
+  OpeningResult,
+  PostInvoiceParams,
+  PostingOutcome,
+} from './ledger-posting.types';
 import { cashHomeOf, earliestBankStatements, interestSkip, mirrorsAStatement } from './moved-rows';
 
 export type LedgerPostingErrorCode =
@@ -58,64 +65,6 @@ export class LedgerPostingError extends Error {
     super(message);
     this.name = 'LedgerPostingError';
   }
-}
-
-export type PostingOutcome =
-  | { status: 'posted' | 'reposted' | 'unchanged'; entryId: string }
-  | { status: 'reversed'; entryId: string }
-  | { status: 'skipped'; reason: NotBooked | 'not_found' };
-
-/**
- * Why a source is not booked. Beyond the rules' own reasons: a statement in
- * the trash hides its transactions everywhere else in the app (lists and
- * reports filter them out), so the ledger leaves them out too until the
- * statement is restored.
- */
-type NotBooked =
-  | SkipReason
-  | 'statement_deleted'
-  | 'no_balance_start'
-  | 'wallet_backed_by_statement';
-
-/**
- * One opening balance's result. `failed` (a missing rate, usually) leaves that
- * source as it was booked and does not stop the others.
- */
-export interface OpeningResult {
-  cashAccountId: string | null;
-  outcome: PostingOutcome | { status: 'failed'; error: string };
-}
-
-export interface EntryDraft {
-  workspaceId: string;
-  entryDate: string;
-  baseCurrency: string;
-  memo: string | null;
-  source: JournalEntrySource;
-  sourceTransactionId?: string | null;
-  reversalOfId?: string | null;
-  lines: BaseLine[];
-  userId?: string | null;
-}
-
-type EntryPlan = Pick<EntryDraft, 'entryDate' | 'baseCurrency' | 'memo' | 'lines'>;
-
-export interface InvoicePostingLine {
-  /** Net amount, before tax, major units. */
-  amount: number;
-  /** Tax on this line, major units; 0 when untaxed. */
-  taxAmount: number;
-  /** Income category the line's revenue books to; falls back to Sales revenue. */
-  categoryId?: string | null;
-}
-
-export interface PostInvoiceParams {
-  workspaceId: string;
-  entryDate: string;
-  currency: string;
-  lines: InvoicePostingLine[];
-  memo?: string | null;
-  userId?: string | null;
 }
 
 const MEMO_LIMIT = 500;
@@ -250,12 +199,13 @@ export class LedgerPostingService {
     const receivablesAccountId = system[LEDGER_ACCOUNT_CODES.RECEIVABLES];
     const salesRevenueAccountId = system[LEDGER_ACCOUNT_CODES.SALES_REVENUE];
 
+    const currency = params.currency.toUpperCase();
     const legs: Leg[] = [];
     let grossMinor = 0;
     let taxMinor = 0;
     for (const line of params.lines) {
-      const netLineMinor = toMinor(line.amount);
-      const taxLineMinor = toMinor(line.taxAmount || 0);
+      const netLineMinor = toMinor(line.amount, currency);
+      const taxLineMinor = toMinor(line.taxAmount || 0, currency);
       if (netLineMinor === 0 && taxLineMinor === 0) {
         continue;
       }
@@ -286,7 +236,6 @@ export class LedgerPostingService {
     }
     legs.push({ accountId: receivablesAccountId, side: 'debit', amountMinor: grossMinor });
 
-    const currency = params.currency.toUpperCase();
     const lines = await this.convert(
       legs,
       currency,
@@ -318,12 +267,13 @@ export class LedgerPostingService {
     const receivablesAccountId = system[LEDGER_ACCOUNT_CODES.RECEIVABLES];
     const salesRevenueAccountId = system[LEDGER_ACCOUNT_CODES.SALES_REVENUE];
 
+    const currency = params.currency.toUpperCase();
     const legs: Leg[] = [];
     let grossMinor = 0;
     let taxMinor = 0;
     for (const line of params.lines) {
-      const netLineMinor = toMinor(line.amount);
-      const taxLineMinor = toMinor(line.taxAmount || 0);
+      const netLineMinor = toMinor(line.amount, currency);
+      const taxLineMinor = toMinor(line.taxAmount || 0, currency);
       if (netLineMinor === 0 && taxLineMinor === 0) {
         continue;
       }
@@ -354,7 +304,6 @@ export class LedgerPostingService {
     }
     legs.push({ accountId: receivablesAccountId, side: 'credit', amountMinor: grossMinor });
 
-    const currency = params.currency.toUpperCase();
     const lines = await this.convert(
       legs,
       currency,
@@ -546,7 +495,12 @@ export class LedgerPostingService {
       statement.accountNumber,
       currency,
     );
-    const legs = openingBalanceLegs(statement.balanceStart, cashAccountId, openingAccountId);
+    const legs = openingBalanceLegs(
+      statement.balanceStart,
+      cashAccountId,
+      openingAccountId,
+      currency,
+    );
     const entryDate = toDateOnly(statement.statementDateFrom ?? statement.createdAt);
     // An unknown starting balance withdraws one booked earlier, like a zero one.
     const unknown = statement.balanceStart === null || statement.balanceStart === undefined;
@@ -599,7 +553,12 @@ export class LedgerPostingService {
       order: { transactionDate: 'ASC' },
     });
     const entryDate = toDateOnly(first?.transactionDate ?? wallet.createdAt);
-    const legs = openingBalanceLegs(wallet.initialBalance, cashAccountId, openingAccountId);
+    const legs = openingBalanceLegs(
+      wallet.initialBalance,
+      cashAccountId,
+      openingAccountId,
+      currency,
+    );
     const plan = await this.openingPlan(legs, currency, baseCurrency, entryDate, workspaceId);
     if ('failed' in plan) {
       return { cashAccountId, outcome: { status: 'failed', error: plan.failed } };
@@ -705,17 +664,26 @@ export class LedgerPostingService {
         createdBy: draft.userId ?? null,
       }),
     );
-    await this.replaceLines(manager, entry.id, draft.lines);
+    await this.replaceLines(manager, entry.id, draft.lines, draft.baseCurrency);
     return entry;
   }
 
   /** Swaps a draft's lines. The database refuses this on a booked entry. */
-  async replaceLines(manager: EntityManager, entryId: string, lines: BaseLine[]): Promise<void> {
+  async replaceLines(
+    manager: EntityManager,
+    entryId: string,
+    lines: BaseLine[],
+    baseCurrency: string,
+  ): Promise<void> {
     const repo = manager.getRepository(JournalLine);
     await repo.delete({ entryId });
     if (lines.length > 0) {
       await repo.insert(
-        lines.map((line, index) => ({ entryId, lineNo: index + 1, ...toLineColumns(line) })),
+        lines.map((line, index) => ({
+          entryId,
+          lineNo: index + 1,
+          ...toLineColumns(line, baseCurrency),
+        })),
       );
     }
   }
@@ -911,7 +879,10 @@ export class LedgerPostingService {
     return (
       toDateOnly(entry.entryDate) === plan.entryDate &&
       entry.baseCurrency === plan.baseCurrency &&
-      sameLines(entry.lines.map(fromLineColumns), plan.lines)
+      sameLines(
+        entry.lines.map(line => fromLineColumns(line, entry.baseCurrency)),
+        plan.lines,
+      )
     );
   }
 
@@ -921,7 +892,9 @@ export class LedgerPostingService {
     entry: JournalEntry,
     options: { userId?: string | null; date?: string } = {},
   ): Promise<JournalEntry> {
-    const lines = [...entry.lines].sort((a, b) => a.lineNo - b.lineNo).map(fromLineColumns);
+    const lines = [...entry.lines]
+      .sort((a, b) => a.lineNo - b.lineNo)
+      .map(line => fromLineColumns(line, entry.baseCurrency));
     const reversal = await this.book(manager, {
       workspaceId: entry.workspaceId,
       entryDate: options.date ?? toDateOnly(entry.entryDate),

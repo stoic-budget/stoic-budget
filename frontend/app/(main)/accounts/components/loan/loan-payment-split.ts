@@ -1,14 +1,26 @@
 import type { LoanPaymentItem } from '@/app/lib/contracts';
+import { minorUnitsOf } from '@/app/lib/currency';
 import { parseNumber } from './loan-form';
 
-/** The typed interest, when it is a cent or more, in cents, and at most the payment; else null. */
-export function interestFrom(typed: string, payment: number): number | null {
+/**
+ * The typed interest, when it is a minor unit or more of the payment's
+ * currency (a cent, a fils), with no finer digits, and at most the payment;
+ * else null.
+ */
+export function interestFrom(typed: string, payment: number, currency?: string): number | null {
+  const unit = 10 ** minorUnitsOf(currency);
   const value = parseNumber(typed);
-  if (value === null || Math.abs(Math.round(value * 100) - value * 100) > 1e-6) {
+  if (value === null || Math.abs(Math.round(value * unit) - value * unit) > 1e-6) {
     return null;
   }
-  const cents = Math.round(value * 100);
-  return cents >= 1 && cents <= Math.round(payment * 100) ? cents / 100 : null;
+  const minor = Math.round(value * unit);
+  return minor >= 1 && minor <= Math.round(payment * unit) ? minor / unit : null;
+}
+
+/** What is left of a payment once the interest is taken off, in the currency's minor units. */
+export function principalAfter(payment: number, interest: number, currency?: string): number {
+  const unit = 10 ** minorUnitsOf(currency);
+  return (Math.round(payment * unit) - Math.round(interest * unit)) / unit;
 }
 
 /** What a payment row says under its amount. */

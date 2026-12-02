@@ -648,7 +648,7 @@ describe('credit notes (real Postgres)', () => {
       .getRepository(JournalLine)
       .find({ where: { entryId: note.journalEntryId as string }, order: { lineNo: 'ASC' } });
     const byAccount = await dataSource.query(
-      `SELECT account."code", line."base_debit"::text AS debit, line."base_credit"::text AS credit
+      `SELECT account."code", line."base_debit"::numeric(15,2)::text AS debit, line."base_credit"::numeric(15,2)::text AS credit
          FROM "journal_lines" line
          JOIN "ledger_accounts" account ON account."id" = line."account_id"
         WHERE line."entry_id" = $1

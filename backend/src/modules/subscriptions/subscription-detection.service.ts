@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { billingDayOfCharges } from '../../common/utils/billing-day.util';
 import { countedSql } from '../../common/utils/counted-transactions.util';
+import { roundToCurrency } from '../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
@@ -235,7 +236,7 @@ export class SubscriptionDetectionService {
     return {
       vendorName: txs[0].vendorNormalized ?? txs[0].counterpartyName,
       vendorRaw: txs[0].counterpartyName,
-      amount: Math.round(avgAmount * 100) / 100,
+      amount: roundToCurrency(avgAmount, txs[0].currency),
       currency: txs[0].currency ?? 'USD',
       frequency,
       confidence,

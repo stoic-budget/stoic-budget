@@ -129,7 +129,7 @@ export class LoanRemindersService {
       where: { workspaceId, walletId },
       relations: { wallet: true },
     });
-    const rows = terms ? buildSchedule(planInputOf(terms)).rows : [];
+    const rows = terms ? buildSchedule(planInputOf(terms, terms.wallet?.currency)).rows : [];
     if (!(terms?.wallet && terms.remindDaysBefore !== null && rows.length > 0)) {
       await this.payables.manager.transaction(manager =>
         endLoanReminders(manager, workspaceId, walletId),
@@ -137,7 +137,7 @@ export class LoanRemindersService {
       return;
     }
     const rule = reminderRule(rows, terms.paymentDay);
-    const amounts = amountsByDate(rows);
+    const amounts = amountsByDate(rows, terms.wallet.currency);
     const seriesId = await this.payables.manager.transaction(async manager => {
       // One sync of a loan at a time: two saves at once would each start a series.
       await lockLoan(manager, workspaceId, walletId);

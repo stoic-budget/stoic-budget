@@ -9,6 +9,7 @@ import {
   type Relation,
   Unique,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { Subscription } from './subscription.entity';
 import { Transaction } from './transaction.entity';
 import { Workspace } from './workspace.entity';
@@ -48,7 +49,7 @@ export class SubscriptionCharge {
   @Column({ name: 'transaction_id', type: 'uuid', nullable: true })
   transactionId: string | null;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2 })
+  @Column({ type: 'decimal', ...MONEY_SCALE })
   amount: number;
 
   @Column({ length: 10 })
@@ -57,7 +58,7 @@ export class SubscriptionCharge {
   @Column({ name: 'charge_date', type: 'date' })
   chargeDate: Date;
 
-  @Column({ name: 'expected_amount', type: 'decimal', precision: 15, scale: 2 })
+  @Column({ name: 'expected_amount', type: 'decimal', ...MONEY_SCALE })
   expectedAmount: number;
 
   @Column({ name: 'expected_date', type: 'date', nullable: true })

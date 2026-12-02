@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnlyInput, isAtMostTwoDecimals, optionalNullable } from '../common/requests';
+import { DateOnlyInput, isAtMostThreeDecimals, optionalNullable } from '../common/requests';
 import type { Wire } from '../common/wire';
 import { LoanDayCount, LoanExtraMode, LoanMethod } from '../wealth/loans';
 
@@ -13,11 +13,15 @@ import { LoanDayCount, LoanExtraMode, LoanMethod } from '../wealth/loans';
  */
 export const LOAN_AMOUNT_LIMIT = 1e12;
 
-/** Money owed or paid: at least a cent (a smaller positive amount would round to zero in the column). */
+/**
+ * Money owed or paid: at least a fils (a smaller positive amount would round to
+ * zero in the column), at most three decimals here. The loan account's own
+ * currency decides what it really takes, checked where the account is known.
+ */
 const LoanAmount = Schema.Finite.check(
-  Schema.isGreaterThanOrEqualTo(0.01),
+  Schema.isGreaterThanOrEqualTo(0.001),
   Schema.isLessThan(LOAN_AMOUNT_LIMIT),
-  isAtMostTwoDecimals,
+  isAtMostThreeDecimals,
 );
 
 /** No finer than the `numeric(7,4)` column, so a rate change (kept as JSON) is stored as the rate is. */

@@ -3,7 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { fromMinor, roundHalfAwayFromZero, toMinor } from '../../common/utils/money.util';
+import { convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
 import { redactPrivate } from '../../common/utils/transaction-privacy.util';
 import { Severity } from '../../entities/audit-event.entity';
 import {
@@ -138,7 +138,7 @@ export class TaxReturnsService {
       }
 
       // Rounded once, on the converted figure, so the line and the total agree.
-      const convertedMinor = roundHalfAwayFromZero(toMinor(figures.tax) * rate);
+      const convertedMinor = convertMinor(toMinor(figures.tax, from), from, currency, rate);
 
       if (figures.reverseCharge) {
         outputMinor += convertedMinor;
@@ -159,14 +159,14 @@ export class TaxReturnsService {
         netAmount: figures.net,
         ratePercent: figures.ratePercent,
         exchangeRate: rate,
-        taxAmountConverted: fromMinor(convertedMinor),
+        taxAmountConverted: fromMinor(convertedMinor, currency),
       });
     }
 
     return {
-      outputTax: fromMinor(outputMinor),
-      inputTax: fromMinor(inputMinor),
-      netPayable: fromMinor(outputMinor - inputMinor),
+      outputTax: fromMinor(outputMinor, currency),
+      inputTax: fromMinor(inputMinor, currency),
+      netPayable: fromMinor(outputMinor - inputMinor, currency),
       currency,
       lines,
       missingRates: [...missingRates.values()],

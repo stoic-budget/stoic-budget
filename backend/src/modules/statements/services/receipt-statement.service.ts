@@ -15,7 +15,6 @@ import type { CaptureLocation } from '../../../common/utils/capture-location.uti
 import { calculateFileHash } from '../../../common/utils/file-hash.util';
 import { getFileTypeFromMime } from '../../../common/utils/file-validator.util';
 import { normalizeFilename } from '../../../common/utils/filename.util';
-import { toMinor } from '../../../common/utils/money.util';
 import { Category, WorkspaceMember } from '../../../entities';
 import { ActorType, AuditAction, EntityType, Severity } from '../../../entities/audit-event.entity';
 import { ReceiptStatus } from '../../../entities/receipt.entity';
@@ -28,7 +27,7 @@ import { bookedAmountOf, type EInvoiceSummary } from '../../e-invoices/einvoice-
 import { transactionCreatedEvent } from '../../notifications/events/notification-events';
 import { ReceiptsService } from '../../receipts/receipts.service';
 import { partyOf } from '../../tax/assignment-party';
-import { TaxAssignmentService } from '../../tax/tax-assignment.service';
+import { assignmentAmount, TaxAssignmentService } from '../../tax/tax-assignment.service';
 import { WorkspaceCurrencyService } from '../../workspaces/workspace-currency.service';
 
 @Injectable()
@@ -364,7 +363,7 @@ export class ReceiptStatementService {
       const taxAssignment = await this.taxAssignmentService.resolve({
         workspaceId,
         transactionDate,
-        amountMinor: toMinor(amountValue),
+        ...assignmentAmount(amountValue, currency),
         categoryId,
         transactionType,
         ...partyOf({ counterpartyName: merchant, paymentPurpose: merchant }),

@@ -13,6 +13,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { billingDayAfter } from '../common/utils/billing-day.util';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { Budget } from './budget.entity';
 import { Category } from './category.entity';
 import { User } from './user.entity';
@@ -73,7 +74,7 @@ export class Subscription {
   @Column({ type: 'varchar', name: 'vendor_domain', length: 253, nullable: true })
   vendorDomain: string | null;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2 })
+  @Column({ type: 'decimal', ...MONEY_SCALE })
   amount: number;
 
   @Column()
@@ -114,7 +115,7 @@ export class Subscription {
   @Column({ name: 'cancellation_reason', type: 'text', nullable: true })
   cancellationReason: string | null;
 
-  @Column({ name: 'realized_annual_savings', type: 'decimal', precision: 15, scale: 2, default: 0 })
+  @Column({ name: 'realized_annual_savings', type: 'decimal', ...MONEY_SCALE, default: 0 })
   realizedAnnualSavings: number;
 
   @Column({ type: 'decimal', precision: 3, scale: 2, nullable: true })

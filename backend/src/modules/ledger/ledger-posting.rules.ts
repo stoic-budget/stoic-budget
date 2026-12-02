@@ -1,4 +1,4 @@
-import { fromMinor, roundHalfAwayFromZero, toMinor } from '../../common/utils/money.util';
+import { convertMinor, toMinor } from '../../common/utils/money.util';
 
 /**
  * Posting rules as pure functions: what a transaction or an opening balance
@@ -8,7 +8,10 @@ import { fromMinor, roundHalfAwayFromZero, toMinor } from '../../common/utils/mo
 
 export type Side = 'debit' | 'credit';
 
-/** One leg in the currency of the operation. `amountMinor` is always positive. */
+/**
+ * One leg in the currency of the operation. `amountMinor` is always positive,
+ * in that currency's own minor units (fils for KWD, cents for USD, #1216).
+ */
 export interface Leg {
   accountId: string;
   side: Side;
@@ -20,6 +23,7 @@ export interface Leg {
 /** A leg with its base-currency amount, ready to become a `journal_lines` row. */
 export interface BaseLine extends Leg {
   currency: string;
+  /** In the minor units of the entry's base currency, which can differ from `currency`'s. */
   baseMinor: number;
   /** The rate actually applied, rounded to the column's 8 places. */
   fxRate: number;
@@ -40,6 +44,8 @@ export interface TransactionFacts {
   isVerified: boolean;
   /** The bank still holds it (a card authorisation): no money has moved, even when approved. */
   isPending: boolean;
+  /** The row's currency: it sets the minor unit its amounts are counted in. */
+  currency: string;
   cryptoWalletId: string | null;
   categoryId: string | null;
   branchId: string | null;
@@ -56,8 +62,8 @@ export interface TransactionAccounts {
 
 export type LegsOrSkip = { legs: Leg[] } | { skip: SkipReason };
 
-const minorOrZero = (value: number | string | null | undefined): number =>
-  value === null || value === undefined || value === '' ? 0 : toMinor(value);
+const minorOrZero = (value: number | string | null | undefined, currency: string): number =>
+  value === null || value === undefined || value === '' ? 0 : toMinor(value, currency);
 
 /**
  * A negative amount books on the other side; a zero one is dropped. The
@@ -79,7 +85,7 @@ function normalise(legs: Leg[]): Leg[] {
 }
 
 const grossMinor = (tx: TransactionFacts): number =>
-  minorOrZero(tx.amount ?? tx.debit ?? tx.credit);
+  minorOrZero(tx.amount ?? tx.debit ?? tx.credit, tx.currency);
 
 /**
  * Why a transaction is not booked at all, or null when it is. Checked before
@@ -117,7 +123,7 @@ export function transactionLegs(tx: TransactionFacts, accounts: TransactionAccou
   }
 
   const gross = grossMinor(tx);
-  const tax = minorOrZero(tx.taxAmount);
+  const tax = minorOrZero(tx.taxAmount, tx.currency);
   const net = gross - tax;
   const analytics = { categoryId: tx.categoryId, branchId: tx.branchId };
 
@@ -134,7 +140,7 @@ export function transactionLegs(tx: TransactionFacts, accounts: TransactionAccou
           { accountId: accounts.vatPayable, side: 'credit', amountMinor: tax, ...analytics },
         ];
 
-  const notional = minorOrZero(tx.taxNotionalAmount);
+  const notional = minorOrZero(tx.taxNotionalAmount, tx.currency);
   if (tx.transactionType === 'expense' && tx.taxReverseCharge && tax === 0 && notional !== 0) {
     legs.push(
       { accountId: accounts.vatReceivable, side: 'debit', amountMinor: notional, ...analytics },
@@ -150,8 +156,9 @@ export function openingBalanceLegs(
   balanceStart: number | string | null,
   cashAccountId: string,
   openingEquityAccountId: string,
+  currency = '',
 ): Leg[] {
-  const amount = minorOrZero(balanceStart);
+  const amount = minorOrZero(balanceStart, currency);
   return normalise([
     { accountId: cashAccountId, side: 'debit', amountMinor: amount },
     { accountId: openingEquityAccountId, side: 'credit', amountMinor: amount },
@@ -192,7 +199,9 @@ export function toBaseLines(
     ...leg,
     currency,
     fxRate,
-    baseMinor: sameCurrency ? leg.amountMinor : roundHalfAwayFromZero(leg.amountMinor * fxRate),
+    baseMinor: sameCurrency
+      ? leg.amountMinor
+      : convertMinor(leg.amountMinor, currency, baseCurrency, fxRate),
   }));
 
   const baseImbalance = lines.reduce((sum, line) => sum + signed(line.side, line.baseMinor), 0);
@@ -217,50 +226,7 @@ export function reversedLines(lines: BaseLine[]): BaseLine[] {
   return lines.map(line => ({ ...line, side: line.side === 'debit' ? 'credit' : 'debit' }));
 }
 
-/** Column values for a `journal_lines` row. Decimals go out as strings, exact. */
-export function toLineColumns(line: BaseLine) {
-  const amount = fromMinor(line.amountMinor).toFixed(2);
-  const base = fromMinor(line.baseMinor).toFixed(2);
-  return {
-    accountId: line.accountId,
-    debit: line.side === 'debit' ? amount : '0.00',
-    credit: line.side === 'credit' ? amount : '0.00',
-    currency: line.currency,
-    baseDebit: line.side === 'debit' ? base : '0.00',
-    baseCredit: line.side === 'credit' ? base : '0.00',
-    fxRate: line.fxRate.toFixed(8),
-    categoryId: line.categoryId ?? null,
-    branchId: line.branchId ?? null,
-  };
-}
-
-/** Reads a stored `journal_lines` row back into a BaseLine, for comparison and reversal. */
-export function fromLineColumns(row: {
-  accountId: string;
-  debit: string | number;
-  credit: string | number;
-  currency: string;
-  baseDebit: string | number;
-  baseCredit: string | number;
-  fxRate: string | number;
-  categoryId: string | null;
-  branchId: string | null;
-}): BaseLine {
-  const debit = toMinor(row.debit);
-  const credit = toMinor(row.credit);
-  // A revaluation line has no document amount; its base amount gives the side.
-  const side: Side = debit > 0 || (credit === 0 && toMinor(row.baseDebit) > 0) ? 'debit' : 'credit';
-  return {
-    accountId: row.accountId,
-    side,
-    amountMinor: side === 'debit' ? debit : credit,
-    currency: row.currency,
-    baseMinor: side === 'debit' ? toMinor(row.baseDebit) : toMinor(row.baseCredit),
-    fxRate: Number(row.fxRate),
-    categoryId: row.categoryId,
-    branchId: row.branchId,
-  };
-}
+export { fromLineColumns, toLineColumns } from './ledger-line-columns';
 
 /**
  * Whether two line sets book the same thing, in any order. Lets re-posting an
@@ -318,7 +284,9 @@ export function manualBaseLines(
     return {
       ...leg,
       fxRate,
-      baseMinor: sameCurrency ? leg.amountMinor : roundHalfAwayFromZero(leg.amountMinor * fxRate),
+      baseMinor: sameCurrency
+        ? leg.amountMinor
+        : convertMinor(leg.amountMinor, leg.currency, baseCurrency, fxRate),
     };
   });
 }
@@ -362,7 +330,8 @@ export function revaluationLines(
     if (!(Number.isFinite(fxRate) && fxRate > 0)) {
       throw new Error(`Invalid exchange rate for ${balance.currency}->${baseCurrency}`);
     }
-    const delta = roundHalfAwayFromZero(balance.docMinor * fxRate) - balance.baseMinor;
+    const delta =
+      convertMinor(balance.docMinor, balance.currency, baseCurrency, fxRate) - balance.baseMinor;
     if (delta === 0) {
       continue;
     }

@@ -1,4 +1,4 @@
-import { fromMinor, toMinor } from '../../../common/utils/money.util';
+import { fromMinor as fromMinorIn, toMinor } from '../../../common/utils/money.util';
 import {
   type AmortizationRun,
   amortize,
@@ -27,6 +27,8 @@ export interface LoanPlanInput {
   extraPayments: ReadonlyArray<{ date: string; amount: number; mode?: ExtraMode }>;
   recurringExtras: ReadonlyArray<{ from: string; amount: number; mode?: ExtraMode }>;
   extraMode: ExtraMode;
+  /** The loan account's currency: it sets the minor unit amounts are counted in (fils, cents, yen). */
+  currency?: string;
 }
 
 export interface ScheduleRow {
@@ -95,19 +97,24 @@ function runOf(
     extras: input.extraPayments
       .map(extra => ({
         date: extra.date,
-        amount: toMinor(extra.amount),
+        amount: toMinor(extra.amount, input.currency),
         mode: extra.mode ?? input.extraMode,
       }))
       .sort((a, b) => a.date.localeCompare(b.date)),
     recurring: input.recurringExtras.map(item => ({
       from: item.from,
-      amount: toMinor(item.amount),
+      amount: toMinor(item.amount, input.currency),
       mode: item.mode ?? input.extraMode,
     })),
   };
 }
 
-function toSchedule(rows: MinorRow[], regularPayment: number): Schedule {
+function toSchedule(
+  rows: MinorRow[],
+  regularPayment: number,
+  currency: string | undefined,
+): Schedule {
+  const fromMinor = (minor: number) => fromMinorIn(minor, currency);
   return {
     rows: rows.map((row, index) => ({
       period: index + 1,
@@ -130,7 +137,7 @@ function toSchedule(rows: MinorRow[], regularPayment: number): Schedule {
 function planRun(input: LoanPlanInput): AmortizationRun {
   return runOf(
     input,
-    toMinor(input.principal),
+    toMinor(input.principal, input.currency),
     input.startDate,
     paymentDates(input),
     isPaymentDay(input.startDate, input.paymentDay),
@@ -140,7 +147,7 @@ function planRun(input: LoanPlanInput): AmortizationRun {
 /** The whole schedule the terms describe, from the start date. */
 export function buildSchedule(input: LoanPlanInput): Schedule {
   const run = planRun(input);
-  return toSchedule(amortize(run), quotedPayment(run));
+  return toSchedule(amortize(run), quotedPayment(run), input.currency);
 }
 
 /**
@@ -173,7 +180,7 @@ export function projectSchedule(
   const dates = paymentDates(input);
   const past = dates.filter(date => date <= today).length;
   const remaining = dates.slice(past);
-  const balance = toMinor(outstanding);
+  const balance = toMinor(outstanding, input.currency);
   if (remaining.length === 0 || balance <= 0) {
     return null;
   }
@@ -198,9 +205,9 @@ export function projectSchedule(
   const rows = amortize(run);
   const regular = (firstIsRegular ? rows[0] : rows[1]) ?? rows[0];
   return {
-    ...toSchedule(rows, regular?.payment ?? 0),
+    ...toSchedule(rows, regular?.payment ?? 0, input.currency),
     from,
-    startBalance: fromMinor(balance),
+    startBalance: fromMinorIn(balance, input.currency),
   };
 }
 
@@ -252,7 +259,11 @@ export function whatIf(
     baseline: summaryOf(baseline),
     scenario: summaryOf(scenario),
     monthsSaved: baseline.periods - scenario.periods,
-    interestSaved: fromMinor(toMinor(baseline.totalInterest) - toMinor(scenario.totalInterest)),
+    interestSaved: fromMinorIn(
+      toMinor(baseline.totalInterest, input.currency) -
+        toMinor(scenario.totalInterest, input.currency),
+      input.currency,
+    ),
     paymentBefore: after ? (baseline.rows[first + 1]?.payment ?? null) : null,
     paymentAfter: after ? after.payment : null,
   };

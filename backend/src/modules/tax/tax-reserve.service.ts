@@ -87,6 +87,7 @@ export class TaxReserveService {
       asOf,
       convert,
       missing,
+      currency,
     );
     // One running balance: what the books owed before this year, less every
     // payment in that time, is owed now too. So a January payment of last
@@ -109,9 +110,10 @@ export class TaxReserveService {
         `${year - 1}-12-31`,
         convert,
         missing,
+        currency,
       );
       const owedBefore = (before.vat?.net ?? 0) + (before.incomeTax?.amount ?? 0);
-      carriedOver = round(Math.max(0, owedBefore - before.payments.amount));
+      carriedOver = round(Math.max(0, owedBefore - before.payments.amount), currency);
     }
 
     const { vat, incomeTax, payments } = thisYear;
@@ -125,7 +127,7 @@ export class TaxReserveService {
       carriedOver,
       payments: { categoryId: settings.paymentsCategoryId, ...payments },
       // Nothing to hold back when nothing was set up: no VAT and no share.
-      total: vat || incomeTax ? round(Math.max(0, owed - payments.amount)) : 0,
+      total: vat || incomeTax ? round(Math.max(0, owed - payments.amount), currency) : 0,
       missingRateCurrencies: [...missing],
     };
   }
@@ -139,6 +141,7 @@ export class TaxReserveService {
     to: string,
     convert: Converter,
     missing: Set<string>,
+    currency: string,
   ): Promise<{
     vat: TaxReserve['vat'];
     incomeTax: TaxReserve['incomeTax'];
@@ -152,19 +155,19 @@ export class TaxReserveService {
       }
       const factor = (await convert(1, totals.currency, to)) ?? 0;
       vat = {
-        outputTax: round(totals.outputTax * factor),
-        inputTax: round(totals.inputTax * factor),
-        net: round(totals.netPayable * factor),
+        outputTax: round(totals.outputTax * factor, currency),
+        inputTax: round(totals.inputTax * factor, currency),
+        net: round(totals.netPayable * factor, currency),
       };
     }
 
     let incomeTax: TaxReserve['incomeTax'] = null;
     if (settings.percent !== null) {
-      const earnings = await this.earnings(workspaceId, from, to, convert);
+      const earnings = await this.earnings(workspaceId, from, to, convert, currency);
       incomeTax = {
         percent: settings.percent,
         earnings,
-        amount: round((earnings * settings.percent) / 100),
+        amount: round((earnings * settings.percent) / 100, currency),
       };
     }
 
@@ -174,6 +177,7 @@ export class TaxReserveService {
       from,
       to,
       convert,
+      currency,
     );
     return { vat, incomeTax, payments };
   }
@@ -184,6 +188,7 @@ export class TaxReserveService {
     from: string,
     to: string,
     convert: Converter,
+    currency: string,
   ): Promise<number> {
     const rows = await this.yearRows(workspaceId, from, to)
       .andWhere('t.transactionType = :income', { income: TransactionType.INCOME })
@@ -206,7 +211,7 @@ export class TaxReserveService {
       const converted = await convert(amount, row.currency, toDateOnly(row.transactionDate));
       total += converted ?? 0;
     }
-    return round(total);
+    return round(total, currency);
   }
 
   private async payments(
@@ -215,6 +220,7 @@ export class TaxReserveService {
     from: string,
     to: string,
     convert: Converter,
+    currency: string,
   ): Promise<{ amount: number; count: number }> {
     if (!categoryId) {
       return { amount: 0, count: 0 };
@@ -235,7 +241,7 @@ export class TaxReserveService {
       const amount = Math.abs(Number(row.amount ?? row.debit ?? 0));
       total += (await convert(amount, row.currency, toDateOnly(row.transactionDate))) ?? 0;
     }
-    return { amount: round(total), count: rows.length };
+    return { amount: round(total, currency), count: rows.length };
   }
 
   /** The year of the first counted row: where the books, and so the balance, begin. */
@@ -291,6 +297,6 @@ export class TaxReserveService {
 
 type Converter = (amount: number, from: string, date: string) => Promise<number | null>;
 
-function round(value: number): number {
-  return fromMinor(roundHalfAwayFromZero(toMinor(value)));
+function round(value: number, currency: string): number {
+  return fromMinor(roundHalfAwayFromZero(toMinor(value, currency)), currency);
 }

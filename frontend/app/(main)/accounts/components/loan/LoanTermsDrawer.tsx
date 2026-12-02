@@ -17,6 +17,8 @@ interface LoanTermsDrawerProps {
   open: boolean;
   /** Read when the drawer opens: the terms as they are now, not as they were. */
   initial: LoanForm;
+  /** The account's currency: it sets how fine an amount may be (fils, cents, whole yen). */
+  currency: string;
   editing: boolean;
   saving: boolean;
   onClose: () => void;
@@ -27,6 +29,7 @@ interface LoanTermsDrawerProps {
 export function LoanTermsDrawer({
   open,
   initial,
+  currency,
   editing,
   saving,
   onClose,
@@ -46,7 +49,7 @@ export function LoanTermsDrawer({
   }, [open, initial]);
 
   const set = (patch: Partial<LoanForm>) => setForm(prev => ({ ...prev, ...patch }));
-  const body = formToBody(form);
+  const body = formToBody(form, currency);
   const submit = () => {
     setTried(true);
     if (body) {

@@ -158,6 +158,7 @@ export function StatementRowsSection({
       {editing !== undefined ? (
         <RowEditDialog
           row={editing}
+          currency={transactions[0]?.currency}
           labels={rowEditLabels(labels, columns)}
           onClose={() => setEditing(undefined)}
           onSave={values => fixes.saveRow(editing, values)}

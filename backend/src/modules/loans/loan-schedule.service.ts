@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
+import { roundToCurrency } from '../../common/utils/money.util';
 import {
   LOAN_AMOUNT_LIMIT,
   type LoanSchedule,
@@ -12,8 +14,6 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { walletLedgers } from '../wallets/wallet-ledger';
 import { buildSchedule, projectSchedule, whatIf } from './engine/loan-plan';
 import { LoanTermsService } from './loan-terms.service';
-
-const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /** The schedule of a debt account, held against what the account really owes. */
 @Injectable()
@@ -36,7 +36,10 @@ export class LoanScheduleService {
     const days = ledger?.days ?? [];
     const hasActual = opening !== 0 || days.length > 0;
     const owedOn = (date: string) =>
-      round2(-(opening + days.filter(day => day.date <= date).reduce((s, day) => s + day.net, 0)));
+      roundToCurrency(
+        -(opening + days.filter(day => day.date <= date).reduce((s, day) => s + day.net, 0)),
+        wallet.currency,
+      );
 
     const owedToday = owedOn(today);
     const lastPast = [...plan.rows].reverse().find(row => row.date <= today);
@@ -62,7 +65,7 @@ export class LoanScheduleService {
         ? {
             balance: owedToday,
             plannedBalance: plannedToday,
-            difference: round2(owedToday - plannedToday),
+            difference: roundToCurrency(owedToday - plannedToday, wallet.currency),
           }
         : null,
       projection,
@@ -71,6 +74,11 @@ export class LoanScheduleService {
 
   async whatIf(walletId: string, workspaceId: string, body: LoanWhatIfBody): Promise<LoanWhatIf> {
     const { input } = await this.loanTerms.planOf(walletId, workspaceId);
+    assertAmountsFitCurrency(
+      [...(body.extraPayments ?? []).map(extra => extra.amount), body.recurringExtra?.amount],
+      input.currency,
+      'amount',
+    );
     return whatIf(input, {
       extraPayments: body.extraPayments ?? [],
       recurringExtras: body.recurringExtra ? [body.recurringExtra] : [],

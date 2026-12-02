@@ -6,6 +6,7 @@ import {
   PrimaryGeneratedColumn,
   type Relation,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { JournalEntry } from './journal-entry.entity';
 import { LedgerAccount } from './ledger-account.entity';
 
@@ -43,19 +44,19 @@ export class JournalLine {
   @Column({ name: 'account_id', type: 'uuid' })
   accountId: string;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2, default: 0 })
+  @Column({ type: 'decimal', ...MONEY_SCALE, default: 0 })
   debit: string;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2, default: 0 })
+  @Column({ type: 'decimal', ...MONEY_SCALE, default: 0 })
   credit: string;
 
   @Column({ type: 'varchar', length: 10 })
   currency: string;
 
-  @Column({ name: 'base_debit', type: 'decimal', precision: 15, scale: 2, default: 0 })
+  @Column({ name: 'base_debit', type: 'decimal', ...MONEY_SCALE, default: 0 })
   baseDebit: string;
 
-  @Column({ name: 'base_credit', type: 'decimal', precision: 15, scale: 2, default: 0 })
+  @Column({ name: 'base_credit', type: 'decimal', ...MONEY_SCALE, default: 0 })
   baseCredit: string;
 
   @Column({ name: 'fx_rate', type: 'decimal', precision: 18, scale: 8, default: 1 })

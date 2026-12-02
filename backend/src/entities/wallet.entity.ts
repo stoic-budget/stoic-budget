@@ -89,7 +89,7 @@ export class Wallet {
    * A credit card's limit, in the account's currency; null for every other type.
    * Shown as what is left to spend, never counted in a balance or total.
    */
-  @Column({ name: 'credit_limit', type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ name: 'credit_limit', type: 'decimal', ...MONEY_SCALE, nullable: true })
   creditLimit: string | null;
 
   @Column({ name: 'is_active', default: true })
@@ -124,8 +124,7 @@ export class Wallet {
   @Column({
     name: 'balance_checked_amount',
     type: 'decimal',
-    precision: 15,
-    scale: 2,
+    ...MONEY_SCALE,
     nullable: true,
   })
   balanceCheckedAmount: string | null;

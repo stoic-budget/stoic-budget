@@ -7,7 +7,7 @@ import { useIntlayer } from '@/app/i18n';
 import type { LoanPaymentItem } from '@/app/lib/contracts';
 import { Field } from '../AccountSideDrawer';
 import { figureStyle, mutedStyle } from '../account-detail-styles';
-import { interestFrom } from './loan-payment-split';
+import { interestFrom, principalAfter } from './loan-payment-split';
 
 /**
  * The split of one payment: the interest, suggested by the schedule and
@@ -39,7 +39,7 @@ export function LoanPaymentSplitDialog({
     }
   }, [transactionId, suggested]);
 
-  const interest = item ? interestFrom(typed, item.amount) : null;
+  const interest = item ? interestFrom(typed, item.amount, item.currency) : null;
   const scheduled = item?.suggestion;
 
   return (
@@ -92,7 +92,7 @@ export function LoanPaymentSplitDialog({
             <span style={figureStyle}>
               {interest === null
                 ? '—'
-                : money((Math.round(item.amount * 100) - Math.round(interest * 100)) / 100)}
+                : money(principalAfter(item.amount, interest, item.currency))}
             </span>
           </div>
         </div>

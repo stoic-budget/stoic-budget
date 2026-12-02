@@ -11,6 +11,7 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import type { EInvoiceSummary } from '../modules/e-invoices/einvoice-summary';
 import { StatementStage } from './statement.entity';
 import { Tag } from './tag.entity';
@@ -221,7 +222,7 @@ export class Receipt {
   @Column({ name: 'statement_id', type: 'uuid', nullable: true })
   statementId: string | null;
 
-  @Column({ type: 'decimal', precision: 10, scale: 2, nullable: true, name: 'tax_amount' })
+  @Column({ type: 'decimal', ...MONEY_SCALE, nullable: true, name: 'tax_amount' })
   taxAmount: number | null;
 
   @Column({ name: 'duplicate_of_id', type: 'uuid', nullable: true })

@@ -198,7 +198,7 @@ describe('ledger double-entry invariant (real Postgres)', () => {
     ]);
 
     const { rows } = await db.query(
-      `SELECT sum("base_debit") AS d, sum("base_credit") AS c FROM "journal_lines" WHERE "entry_id" = $1`,
+      `SELECT sum("base_debit")::numeric(15,2) AS d, sum("base_credit")::numeric(15,2) AS c FROM "journal_lines" WHERE "entry_id" = $1`,
       [entryId],
     );
     expect(rows[0]).toEqual({ d: '12.50', c: '12.50' });

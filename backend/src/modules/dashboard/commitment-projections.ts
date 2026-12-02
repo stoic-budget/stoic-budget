@@ -112,12 +112,12 @@ export async function loanSchedules(
   if (walletIds.length === 0) return new Map();
   const terms = await manager
     .getRepository(LoanTerms)
-    .find({ where: { workspaceId, walletId: In([...walletIds]) } });
+    .find({ where: { workspaceId, walletId: In([...walletIds]) }, relations: { wallet: true } });
   return new Map(
     terms.map(loan => {
-      const rows = buildSchedule(planInputOf(loan)).rows;
+      const rows = buildSchedule(planInputOf(loan, loan.wallet?.currency)).rows;
       const interest = new Map(rows.map(row => [row.date, row.interest]));
-      return [loan.walletId, { amounts: amountsByDate(rows), interest }];
+      return [loan.walletId, { amounts: amountsByDate(rows, loan.wallet?.currency), interest }];
     }),
   );
 }

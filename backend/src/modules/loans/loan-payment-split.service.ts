@@ -11,6 +11,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
 import { type EntityManager, In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
 import { fromMinor, toMinor } from '../../common/utils/money.util';
 import type { LoanPaymentItem } from '../../contracts';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
@@ -70,15 +71,18 @@ export class LoanPaymentSplitService {
   ): Promise<LoanPaymentItem> {
     await ensureCanEditStatements(this.members, userId, workspaceId);
     const { wallet, input } = await this.loanTerms.planOf(walletId, workspaceId);
+    assertAmountsFitCurrency([interest], wallet.currency, 'interest');
     const created = await this.transactions.manager.transaction(async manager => {
       const payment = await this.lockPayment(manager, wallet, transactionId);
       // Another member's private payment is theirs to split, as for any split.
       assertMayReshape([payment], viewerMemberId);
       this.assertSplittable(payment, wallet, input);
-      const amount = toMinor(amountOf(payment));
-      if (toMinor(interest) > amount) {
+      const amount = toMinor(amountOf(payment), wallet.currency);
+      if (toMinor(interest, wallet.currency) > amount) {
         throw new BadRequestException(
-          appError('LOAN_PAYMENT_INTEREST_TOO_LARGE', { amount: fromMinor(amount) }),
+          appError('LOAN_PAYMENT_INTEREST_TOO_LARGE', {
+            amount: fromMinor(amount, wallet.currency),
+          }),
         );
       }
       const existing = await manager
@@ -87,12 +91,12 @@ export class LoanPaymentSplitService {
       if (existing > 0) {
         throw new ConflictException(appError('LOAN_PAYMENT_ALREADY_SPLIT'));
       }
-      return this.insertInterest(manager, payment, wallet, toMinor(interest));
+      return this.insertInterest(manager, payment, wallet, toMinor(interest, wallet.currency));
     });
     await this.afterChange(workspaceId, userId, created.loanInterestOfId as string, {
       operation: 'loan_split',
       interestTransactionId: created.id,
-      interest: fromMinor(toMinor(interest)),
+      interest: fromMinor(toMinor(interest, wallet.currency), wallet.currency),
     });
     const listed = await this.payments.list(wallet.id, workspaceId, viewerMemberId);
     return listed.items.find(item => item.transactionId === transactionId) as LoanPaymentItem;
@@ -126,7 +130,7 @@ export class LoanPaymentSplitService {
       await this.afterChange(workspaceId, userId, transactionId, {
         operation: 'loan_rejoin',
         interestTransactionId: removed.id,
-        interest: fromMinor(removed.minor),
+        interest: fromMinor(removed.minor, wallet.currency),
       });
     }
   }
@@ -173,12 +177,16 @@ export class LoanPaymentSplitService {
         ) {
           continue;
         }
-        const created = await this.autoSplitOne(wallet, payment.id, toMinor(suggestion.interest));
+        const created = await this.autoSplitOne(
+          wallet,
+          payment.id,
+          toMinor(suggestion.interest, wallet.currency),
+        );
         if (created) {
           await this.afterChange(workspaceId, null, payment.id, {
             operation: 'loan_split',
             interestTransactionId: created.id,
-            interest: fromMinor(toMinor(suggestion.interest)),
+            interest: fromMinor(toMinor(suggestion.interest, wallet.currency), wallet.currency),
             auto: true,
           });
           split++;
@@ -213,7 +221,7 @@ export class LoanPaymentSplitService {
         if (!payment || payment.isDuplicate || payment.splitGroupId) {
           return null;
         }
-        if (minor > toMinor(amountOf(payment))) {
+        if (minor > toMinor(amountOf(payment), wallet.currency)) {
           return null;
         }
         const existing = await manager

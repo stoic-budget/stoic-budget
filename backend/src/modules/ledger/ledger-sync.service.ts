@@ -3,7 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { countedSql } from '../../common/utils/counted-transactions.util';
-import { fromMinor, toMinor } from '../../common/utils/money.util';
 import { notInVersionWorkspace } from '../../common/workspaces/version-workspaces';
 import {
   ActorType,
@@ -18,6 +17,7 @@ import {
 } from '../../entities';
 import { AuditService } from '../audit/audit.service';
 import { statementCashKey } from './ledger-accounts.service';
+import { differenceOf, tidy } from './ledger-line-columns';
 import { LedgerPostingError, LedgerPostingService } from './ledger-posting.service';
 import { noBankStatementRowsSql, walletOwnRowSql } from './moved-rows';
 import { LedgerSyncQueue } from './queue/ledger-sync.queue';
@@ -442,10 +442,10 @@ export class LedgerSyncService {
                   WHERE t."wallet_id" = w."id" AND ${walletOwnRowSql('t')}
                     AND NOT t."is_duplicate" AND ${countedSql('t')}
                     AND upper(t."currency") = upper(w."currency")
-               ), 0))::numeric(15,2) AS "wallet_balance",
+               ), 0))::numeric(17,4) AS "wallet_balance",
               coalesce((SELECT sum(l."debit" - l."credit")
                           FROM "journal_lines" l JOIN "journal_entries" e ON e."id" = l."entry_id"
-                         WHERE l."account_id" = a."id" AND e."status" <> 'draft'), 0)::numeric(15,2) AS "balance",
+                         WHERE l."account_id" = a."id" AND e."status" <> 'draft'), 0)::numeric(17,4) AS "balance",
               EXISTS (SELECT 1 FROM "journal_lines" l JOIN "journal_entries" e ON e."id" = l."entry_id"
                        WHERE l."account_id" = a."id" AND e."source" = 'opening_balance'
                          AND e."status" = 'posted' AND e."reversal_of_id" IS NULL) AS "has_opening"
@@ -491,14 +491,14 @@ export class LedgerSyncService {
       const sourceBalance = account.wallet_balance ?? statement?.balanceEnd;
       const statementBalance =
         sourceBalance !== undefined && sourceBalance !== null
-          ? fromMinor(toMinor(sourceBalance)).toFixed(2)
+          ? tidy(sourceBalance, account.currency)
           : null;
       return {
         accountId: account.id,
         code: account.code,
         name: account.name,
         currency: account.currency,
-        ledgerBalance: account.balance,
+        ledgerBalance: tidy(account.balance, account.currency),
         statementBalance,
         statementDate: statement?.statementDateTo
           ? String(statement.statementDateTo).slice(0, 10)
@@ -506,7 +506,7 @@ export class LedgerSyncService {
         difference:
           statementBalance === null
             ? null
-            : fromMinor(toMinor(account.balance) - toMinor(statementBalance)).toFixed(2),
+            : differenceOf(account.balance, statementBalance, account.currency),
         hasOpeningBalance: account.has_opening,
       };
     });

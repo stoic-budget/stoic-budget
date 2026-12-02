@@ -8,6 +8,7 @@ import {
   PrimaryGeneratedColumn,
   type Relation,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { Subscription } from './subscription.entity';
 import { User } from './user.entity';
 import { Workspace } from './workspace.entity';
@@ -57,7 +58,7 @@ export class SubscriptionDecision {
   @Column({ type: 'text', nullable: true })
   note: string | null;
 
-  @Column({ name: 'savings_amount', type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ name: 'savings_amount', type: 'decimal', ...MONEY_SCALE, nullable: true })
   savingsAmount: number | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })

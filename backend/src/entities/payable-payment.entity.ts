@@ -8,6 +8,7 @@ import {
   PrimaryGeneratedColumn,
   type Relation,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { Payable } from './payable.entity';
 import { Transaction } from './transaction.entity';
 import { User } from './user.entity';
@@ -44,7 +45,7 @@ export class PayablePayment {
   workspaceId: string;
 
   /** How much of the bill this settles, in the bill's currency. */
-  @Column({ type: 'decimal', precision: 15, scale: 2 })
+  @Column({ type: 'decimal', ...MONEY_SCALE })
   amount: number;
 
   /**
@@ -52,7 +53,7 @@ export class PayablePayment {
    * client still owes nothing: without this the books are short by the fee and
    * the invoice never closes.
    */
-  @Column({ name: 'fee_amount', type: 'decimal', precision: 15, scale: 2, default: 0 })
+  @Column({ name: 'fee_amount', type: 'decimal', ...MONEY_SCALE, default: 0 })
   feeAmount: number;
 
   @Column({ name: 'paid_on', type: 'date' })

@@ -34,7 +34,7 @@ export async function buildInterestRow(
   const hidden = payment.isPrivate
     ? await ensurePrivateCategory(categories, payment.workspaceId, CategoryType.EXPENSE)
     : null;
-  const amount = fromMinor(minor);
+  const amount = fromMinor(minor, wallet.currency);
   return {
     workspaceId: payment.workspaceId,
     walletId: wallet.id,

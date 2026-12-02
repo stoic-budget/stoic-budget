@@ -66,13 +66,13 @@ export function planPayments(
 
   const matched = new Map<string, (typeof schedule)[number]>();
   for (const row of schedule) {
-    const asked = toMinor(row.payment + row.extra);
+    const asked = toMinor(row.payment + row.extra, loan.currency);
     const best = open
       .filter(payment => !matched.has(payment.id))
       .filter(payment => daysApart(payment.date, row.date) <= MATCH_WINDOW_DAYS)
       .map(payment => ({
         payment,
-        off: Math.abs(toMinor(payment.amount) - asked),
+        off: Math.abs(toMinor(payment.amount, loan.currency) - asked),
         apart: daysApart(payment.date, row.date),
       }))
       .sort(
@@ -89,15 +89,17 @@ export function planPayments(
 
   for (const payment of open) {
     const row = matched.get(payment.id);
-    const amount = toMinor(payment.amount);
-    const interest = row ? Math.min(toMinor(row.interest), amount) : 0;
+    const amount = toMinor(payment.amount, loan.currency);
+    const interest = row ? Math.min(toMinor(row.interest, loan.currency), amount) : 0;
     plans.set(payment.id, {
       blocked: null,
       suggestion: {
         period: row?.period ?? null,
-        scheduledPayment: row ? fromMinor(toMinor(row.payment + row.extra)) : null,
-        interest: fromMinor(interest),
-        principal: fromMinor(amount - interest),
+        scheduledPayment: row
+          ? fromMinor(toMinor(row.payment + row.extra, loan.currency), loan.currency)
+          : null,
+        interest: fromMinor(interest, loan.currency),
+        principal: fromMinor(amount - interest, loan.currency),
       },
     });
   }

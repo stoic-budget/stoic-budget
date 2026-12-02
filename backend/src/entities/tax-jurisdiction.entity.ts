@@ -1,4 +1,5 @@
 import { Column, Entity, Index, OneToMany, PrimaryGeneratedColumn, type Relation } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { TaxJurisdictionRate } from './tax-jurisdiction-rate.entity';
 
 export enum TaxScheme {
@@ -73,8 +74,7 @@ export class TaxJurisdiction {
   @Column({
     name: 'registration_threshold',
     type: 'decimal',
-    precision: 15,
-    scale: 2,
+    ...MONEY_SCALE,
     nullable: true,
   })
   registrationThreshold: number | null;

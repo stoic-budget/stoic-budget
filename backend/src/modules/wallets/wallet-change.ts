@@ -1,6 +1,7 @@
 import type { Repository } from 'typeorm';
 import { withoutNullsOnRequired } from '../../common/effect/without-nulls';
 import { assertFound } from '../../common/utils/assert-found.util';
+import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
 import type { UpdateWalletBody } from '../../contracts';
 import { LoanTerms } from '../../entities/loan-terms.entity';
 import { DEBT_WALLET_TYPES, Wallet } from '../../entities/wallet.entity';
@@ -34,6 +35,7 @@ export function saveWalletChange(
         lock: { mode: 'pessimistic_write' },
       });
       assertFound(wallet, entityName);
+      assertAmountsFitCurrency([creditLimit], fields.currency ?? wallet.currency, 'creditLimit');
       const patch = withoutNullsOnRequired(wallets.metadata, {
         ...fields,
         ...creditLimitPatch(fields.type ?? wallet.type, creditLimit),

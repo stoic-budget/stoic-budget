@@ -11,6 +11,7 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { User } from './user.entity';
 import { Wallet } from './wallet.entity';
 import { Workspace } from './workspace.entity';
@@ -37,7 +38,7 @@ export class Goal {
   @Column({ length: 150 })
   name: string;
 
-  @Column({ name: 'target_amount', type: 'decimal', precision: 15, scale: 2 })
+  @Column({ name: 'target_amount', type: 'decimal', ...MONEY_SCALE })
   targetAmount: number;
 
   @Column()
@@ -133,7 +134,7 @@ export class GoalContribution {
   @Column({ name: 'workspace_id', type: 'uuid' })
   workspaceId: string;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2 })
+  @Column({ type: 'decimal', ...MONEY_SCALE })
   amount: number;
 
   @Column({ name: 'contribution_date', type: 'date' })

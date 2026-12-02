@@ -6,7 +6,6 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { toMinor } from '../../common/utils/money.util';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
 import {
   SMS_BATCH_LIMIT,
@@ -25,7 +24,7 @@ import { transactionCreatedEvent } from '../notifications/events/notification-ev
 import { splitSmsBatch } from '../parsing/helpers/bank-sms.helper';
 import { accountFields } from '../parsing/helpers/statement-account.helper';
 import { partyOf } from '../tax/assignment-party';
-import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { assignmentAmount, TaxAssignmentService } from '../tax/tax-assignment.service';
 import { bankRowFor, SMS_COPY } from '../transactions/helpers/sms-copies';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { bookingOf, type SmsChannel, smsFile, smsHash, smsRow, smsStatement } from './sms-booking';
@@ -152,7 +151,7 @@ export class SmsTransactionService {
       await this.taxAssignmentService.resolve({
         workspaceId,
         transactionDate: row.transactionDate,
-        amountMinor: toMinor(booking.sms.amount),
+        ...assignmentAmount(booking.sms.amount, currency),
         categoryId: row.categoryId ?? null,
         transactionType: row.transactionType,
         ...partyOf(row),

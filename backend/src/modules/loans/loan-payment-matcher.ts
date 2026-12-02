@@ -2,8 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { countedSql } from '../../common/utils/counted-transactions.util';
+import { roundToCurrency } from '../../common/utils/money.util';
 import { Payable } from '../../entities/payable.entity';
 import { TransactionType } from '../../entities/transaction.entity';
+import { halfUnit } from '../payables/payable-money';
 import { notRejectedSql } from '../payables/payable-payments.util';
 import { PayablesService } from '../payables/payables.service';
 
@@ -19,6 +21,7 @@ interface OpenBill {
   id: string;
   due_date: string;
   outstanding: string;
+  currency: string;
 }
 
 interface PaymentRow {
@@ -51,17 +54,18 @@ export class LoanPaymentMatcher {
   async settle(workspaceId: string, walletId: string): Promise<number> {
     const bills: OpenBill[] = await this.payables.query(
       `SELECT p."id", p."due_date"::text AS "due_date",
-              (p."amount" - p."paid_amount")::text AS "outstanding"
+              (p."amount" - p."paid_amount")::text AS "outstanding", p."currency"
          FROM "payables" p
         WHERE p."workspace_id" = $1 AND p."loan_wallet_id" = $2 AND p."deleted_at" IS NULL
           AND p."status" NOT IN ('paid', 'archived') AND p."skipped_at" IS NULL
-          AND p."due_date" IS NOT NULL AND p."amount" - p."paid_amount" > 0.005
+          AND p."due_date" IS NOT NULL AND p."amount" - p."paid_amount" > 0
         ORDER BY p."due_date", p."id"`,
       [workspaceId, walletId],
     );
     const used = new Set<string>();
     let settled = 0;
     for (const bill of bills) {
+      if (Number(bill.outstanding) <= halfUnit(bill.currency)) continue;
       const least = Number(bill.outstanding) * (1 - MATCH_SHORTFALL);
       const payment = (await this.paymentsFor(workspaceId, walletId, bill)).find(
         row => !used.has(row.id) && Number(row.available) >= least,
@@ -71,7 +75,7 @@ export class LoanPaymentMatcher {
       const amount = Math.min(Number(payment.available), Number(bill.outstanding));
       try {
         await this.payablesService.addPayment(bill.id, workspaceId, null, {
-          amount: Math.round(amount * 100) / 100,
+          amount: roundToCurrency(amount, bill.currency),
           linkedTransactionId: payment.id,
           paidOn: payment.date,
         });

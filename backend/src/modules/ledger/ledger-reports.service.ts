@@ -4,146 +4,40 @@ import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { fromMinor, toMinor } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
+import { minorUnitsOf } from '../../contracts/common/currency-minor-units';
 import { LedgerAccount, LedgerAccountType } from '../../entities';
+import type {
+  AccountLedger,
+  AccountNode,
+  AccountRow,
+  AmountRow,
+  BalanceSheet,
+  ProfitAndLoss,
+  ReportFreshness,
+  ReportOptions,
+  TrialBalance,
+} from './ledger-reports.types';
 import { LedgerSyncService } from './ledger-sync.service';
 
-const decimal = (minor: number): string => fromMinor(minor).toFixed(2);
+/** Base-currency minor units as a decimal string with that currency's own digits. */
+const decimalIn =
+  (currency: string) =>
+  (minor: number): string =>
+    fromMinor(minor, currency).toFixed(minorUnitsOf(currency));
 const today = (): string => new Date().toISOString().slice(0, 10);
 const startOfYear = (date: string): string => `${date.slice(0, 4)}-01-01`;
 
-/** Whether the ledger had caught up with its sources when the report was built. */
-export interface ReportFreshness {
-  upToDate: boolean;
-  pendingTransactions: number;
-  failingTransactions: number;
-}
-
-interface AccountRow {
-  id: string;
-  parent_id: string | null;
-  code: string;
-  name: string;
-  account_type: LedgerAccountType;
-  is_postable: boolean;
-  position: number;
-}
-
-interface AccountNode<T> {
-  accountId: string;
-  parentId: string | null;
-  code: string;
-  name: string;
-  accountType: LedgerAccountType;
-  isPostable: boolean;
-  /** Headers carry the sum of their descendants. */
-  values: T;
-}
-
-export interface TrialBalanceRow {
-  accountId: string;
-  parentId: string | null;
-  code: string;
-  name: string;
-  accountType: LedgerAccountType;
-  isPostable: boolean;
-  openingDebit: string;
-  openingCredit: string;
-  debit: string;
-  credit: string;
-  closingDebit: string;
-  closingCredit: string;
-}
-
-export interface TrialBalance {
-  baseCurrency: string;
-  dateFrom: string;
-  dateTo: string;
-  freshness: ReportFreshness;
-  rows: TrialBalanceRow[];
-  /** Over postable accounts only, so headers are not counted twice. */
-  totals: Omit<
-    TrialBalanceRow,
-    'accountId' | 'parentId' | 'code' | 'name' | 'accountType' | 'isPostable'
-  >;
-  balanced: boolean;
-}
-
-export interface AmountRow {
-  accountId: string;
-  parentId: string | null;
-  code: string;
-  name: string;
-  accountType: LedgerAccountType;
-  isPostable: boolean;
-  amount: string;
-}
-
-export interface ProfitAndLoss {
-  baseCurrency: string;
-  dateFrom: string;
-  dateTo: string;
-  freshness: ReportFreshness;
-  income: AmountRow[];
-  expenses: AmountRow[];
-  totals: { income: string; expenses: string; netIncome: string };
-}
-
-export interface BalanceSheet {
-  baseCurrency: string;
-  date: string;
-  freshness: ReportFreshness;
-  assets: AmountRow[];
-  liabilities: AmountRow[];
-  equity: AmountRow[];
-  /**
-   * Income less expenses to date. There is no period close, so profit is not
-   * moved into retained earnings; it is shown as its own equity line instead.
-   */
-  unclosedEarnings: string;
-  totals: { assets: string; liabilities: string; equity: string; liabilitiesAndEquity: string };
-  balanced: boolean;
-}
-
-export interface AccountLedgerLine {
-  entryId: string;
-  lineNo: number;
-  entryNo: string | null;
-  entryDate: string;
-  memo: string | null;
-  source: string;
-  side: 'debit' | 'credit';
-  amount: string;
-  currency: string;
-  baseAmount: string;
-  /** Base-currency balance after this line, in the account's normal direction. */
-  runningBalance: string;
-}
-
-export interface AccountLedger {
-  baseCurrency: string;
-  account: {
-    id: string;
-    code: string;
-    name: string;
-    accountType: LedgerAccountType;
-    normalBalance: string;
-  };
-  dateFrom: string;
-  dateTo: string;
-  freshness: ReportFreshness;
-  openingBalance: string;
-  closingBalance: string;
-  lines: AccountLedgerLine[];
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-}
-
-export interface ReportOptions {
-  /** Build the report even while transactions are still waiting to be booked. */
-  allowStale?: boolean;
-}
+export type {
+  AccountLedger,
+  AccountLedgerLine,
+  AmountRow,
+  BalanceSheet,
+  ProfitAndLoss,
+  ReportFreshness,
+  ReportOptions,
+  TrialBalance,
+  TrialBalanceRow,
+} from './ledger-reports.types';
 
 /** Debit-normal types grow with debits; the rest with credits. */
 const debitNormal = (type: LedgerAccountType): boolean =>
@@ -253,6 +147,7 @@ export class LedgerReportsService {
     options: ReportOptions = {},
   ): Promise<TrialBalance> {
     const { baseCurrency, freshness } = await this.prepare(workspaceId, options);
+    const decimal = decimalIn(baseCurrency);
     const dateTo = range.dateTo ?? today();
     const dateFrom = range.dateFrom ?? startOfYear(dateTo);
 
@@ -272,7 +167,11 @@ export class LedgerReportsService {
     const own = new Map<string, Turnover>(
       rows.map(row => [
         row.account_id,
-        { opening: toMinor(row.opening), debit: toMinor(row.debit), credit: toMinor(row.credit) },
+        {
+          opening: toMinor(row.opening, baseCurrency),
+          debit: toMinor(row.debit, baseCurrency),
+          credit: toMinor(row.credit, baseCurrency),
+        },
       ]),
     );
     const nodes = this.tree<Turnover>(
@@ -352,6 +251,7 @@ export class LedgerReportsService {
     workspaceId: string,
     dateFrom: string | null,
     dateTo: string,
+    baseCurrency: string,
   ): Promise<Map<string, number>> {
     const rows: Array<{ account_id: string; balance: string }> = await this.accountRepository.query(
       `SELECT l."account_id", sum(l."base_debit" - l."base_credit") AS "balance"
@@ -361,7 +261,7 @@ export class LedgerReportsService {
         GROUP BY l."account_id"`,
       [workspaceId, dateFrom, dateTo],
     );
-    return new Map(rows.map(row => [row.account_id, toMinor(row.balance)]));
+    return new Map(rows.map(row => [row.account_id, toMinor(row.balance, baseCurrency)]));
   }
 
   /** Amount rows for accounts of the given types, in each type's natural sign. */
@@ -369,6 +269,7 @@ export class LedgerReportsService {
     accounts: AccountRow[],
     signed: Map<string, number>,
     types: LedgerAccountType[],
+    baseCurrency: string,
   ): { rows: AmountRow[]; total: number } {
     const wanted = accounts.filter(account => types.includes(account.account_type));
     const natural = new Map(
@@ -398,7 +299,7 @@ export class LedgerReportsService {
         name: node.name,
         accountType: node.accountType,
         isPostable: node.isPostable,
-        amount: decimal(node.values.amount),
+        amount: decimalIn(baseCurrency)(node.values.amount),
       })),
       total,
     };
@@ -414,10 +315,11 @@ export class LedgerReportsService {
     const dateFrom = range.dateFrom ?? startOfYear(dateTo);
     const [accounts, signed] = await Promise.all([
       this.accounts(workspaceId),
-      this.signedBalances(workspaceId, dateFrom, dateTo),
+      this.signedBalances(workspaceId, dateFrom, dateTo, baseCurrency),
     ]);
-    const income = this.amountRows(accounts, signed, [LedgerAccountType.INCOME]);
-    const expenses = this.amountRows(accounts, signed, [LedgerAccountType.EXPENSE]);
+    const decimal = decimalIn(baseCurrency);
+    const income = this.amountRows(accounts, signed, [LedgerAccountType.INCOME], baseCurrency);
+    const expenses = this.amountRows(accounts, signed, [LedgerAccountType.EXPENSE], baseCurrency);
     return {
       baseCurrency,
       dateFrom,
@@ -442,13 +344,29 @@ export class LedgerReportsService {
     const date = at.date ?? today();
     const [accounts, signed] = await Promise.all([
       this.accounts(workspaceId),
-      this.signedBalances(workspaceId, null, date),
+      this.signedBalances(workspaceId, null, date, baseCurrency),
     ]);
-    const assets = this.amountRows(accounts, signed, [LedgerAccountType.ASSET]);
-    const liabilities = this.amountRows(accounts, signed, [LedgerAccountType.LIABILITY]);
-    const equity = this.amountRows(accounts, signed, [LedgerAccountType.EQUITY]);
-    const income = this.amountRows(accounts, signed, [LedgerAccountType.INCOME]).total;
-    const expenses = this.amountRows(accounts, signed, [LedgerAccountType.EXPENSE]).total;
+    const decimal = decimalIn(baseCurrency);
+    const assets = this.amountRows(accounts, signed, [LedgerAccountType.ASSET], baseCurrency);
+    const liabilities = this.amountRows(
+      accounts,
+      signed,
+      [LedgerAccountType.LIABILITY],
+      baseCurrency,
+    );
+    const equity = this.amountRows(accounts, signed, [LedgerAccountType.EQUITY], baseCurrency);
+    const income = this.amountRows(
+      accounts,
+      signed,
+      [LedgerAccountType.INCOME],
+      baseCurrency,
+    ).total;
+    const expenses = this.amountRows(
+      accounts,
+      signed,
+      [LedgerAccountType.EXPENSE],
+      baseCurrency,
+    ).total;
     const unclosed = income - expenses;
     const equityTotal = equity.total + unclosed;
 
@@ -485,6 +403,7 @@ export class LedgerReportsService {
     if (!account) {
       throw new NotFoundException(appError('LEDGER_ACCOUNT_NOT_FOUND'));
     }
+    const decimal = decimalIn(baseCurrency);
     const dateTo = query.dateTo ?? today();
     const dateFrom = query.dateFrom ?? startOfYear(dateTo);
     const { page, limit, skip } = normalizePagination(query, { defaultLimit: 100, maxLimit: 500 });
@@ -533,7 +452,7 @@ export class LedgerReportsService {
       [accountId, workspaceId, dateTo],
     );
 
-    const openingMinor = toMinor(opening.balance);
+    const openingMinor = toMinor(opening.balance, baseCurrency);
     const total = Number(lines[0]?.total ?? 0);
     return {
       baseCurrency,
@@ -548,9 +467,9 @@ export class LedgerReportsService {
       dateTo,
       freshness,
       openingBalance: decimal(direction * openingMinor),
-      closingBalance: decimal(direction * toMinor(closing.balance)),
+      closingBalance: decimal(direction * toMinor(closing.balance, baseCurrency)),
       lines: lines.map(line => {
-        const isDebit = toMinor(line.debit) > 0;
+        const isDebit = toMinor(line.debit, line.currency) > 0;
         return {
           entryId: line.entry_id,
           lineNo: Number(line.line_no),
@@ -559,10 +478,12 @@ export class LedgerReportsService {
           memo: line.memo,
           source: line.source,
           side: isDebit ? ('debit' as const) : ('credit' as const),
-          amount: isDebit ? line.debit : line.credit,
+          amount: Number(isDebit ? line.debit : line.credit).toFixed(minorUnitsOf(line.currency)),
           currency: line.currency,
-          baseAmount: isDebit ? line.base_debit : line.base_credit,
-          runningBalance: decimal(direction * (openingMinor + toMinor(line.running))),
+          baseAmount: Number(isDebit ? line.base_debit : line.base_credit).toFixed(
+            minorUnitsOf(baseCurrency),
+          ),
+          runningBalance: decimal(direction * (openingMinor + toMinor(line.running, baseCurrency))),
         };
       }),
       total,

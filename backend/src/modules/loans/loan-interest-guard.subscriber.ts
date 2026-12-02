@@ -93,8 +93,8 @@ export class LoanInterestGuardSubscriber implements EntitySubscriberInterface<Tr
     }
     // Joining split interest back sums its parts: the total does not change.
     const unsplitting = !!before.splitGroupId && !next.splitGroupId;
-    const minor = toMinor(amountOf(next));
-    if (unsplitting || minor <= toMinor(amountOf(before))) {
+    const minor = toMinor(amountOf(next), next.currency);
+    if (unsplitting || minor <= toMinor(amountOf(before), before.currency)) {
       return;
     }
     const repo = manager.getRepository(Transaction);
@@ -108,11 +108,11 @@ export class LoanInterestGuardSubscriber implements EntitySubscriberInterface<Tr
         id: Not(before.id),
       },
     });
-    const total = others.reduce((sum, row) => sum + toMinor(amountOf(row)), minor);
-    if (payment && total > toMinor(amountOf(payment))) {
+    const total = others.reduce((sum, row) => sum + toMinor(amountOf(row), row.currency), minor);
+    if (payment && total > toMinor(amountOf(payment), payment.currency)) {
       throw new BadRequestException(
         appError('LOAN_PAYMENT_INTEREST_TOO_LARGE', {
-          amount: fromMinor(toMinor(amountOf(payment))),
+          amount: fromMinor(toMinor(amountOf(payment), payment.currency), payment.currency),
         }),
       );
     }
@@ -130,7 +130,7 @@ export class LoanInterestGuardSubscriber implements EntitySubscriberInterface<Tr
       currency: currencyOf(next) !== currencyOf(before),
       transactionDate: toDay(next.transactionDate) !== toDay(before.transactionDate),
       isPrivate: next.isPrivate !== before.isPrivate,
-      amount: toMinor(amountOf(next)) < toMinor(amountOf(before)),
+      amount: toMinor(amountOf(next), next.currency) < toMinor(amountOf(before), before.currency),
     };
     if (!(splitting || Object.values(moved).some(Boolean))) {
       return;
@@ -148,8 +148,11 @@ export class LoanInterestGuardSubscriber implements EntitySubscriberInterface<Tr
       return;
     }
     // A lower amount that still covers the interest leaves it be.
-    const interestMinor = interest.reduce((sum, row) => sum + toMinor(amountOf(row)), 0);
-    moved.amount = toMinor(amountOf(next)) < interestMinor;
+    const interestMinor = interest.reduce(
+      (sum, row) => sum + toMinor(amountOf(row), row.currency),
+      0,
+    );
+    moved.amount = toMinor(amountOf(next), next.currency) < interestMinor;
     const fields = Object.keys(moved).filter(field => moved[field]);
     if (fields.length > 0) {
       throw new BadRequestException(
