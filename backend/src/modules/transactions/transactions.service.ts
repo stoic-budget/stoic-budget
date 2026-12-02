@@ -7,7 +7,7 @@ import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
-import { toMinor } from '../../common/utils/money.util';
+import { roundToCurrency } from '../../common/utils/money.util';
 import {
   applyOwnerFilter,
   assertOwnerMemberInWorkspace,
@@ -16,7 +16,6 @@ import { redactPrivate, redactPrivateRows } from '../../common/utils/transaction
 import { assertWorkspaceOwned, assertWorkspaceRefs } from '../../common/utils/workspace-refs.util';
 import type {
   BulkUpdateItemInput,
-  SplitPartInput,
   SplitTransactionBody,
   UpdateTransactionBody,
 } from '../../contracts';
@@ -24,22 +23,23 @@ import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.e
 import { Branch } from '../../entities/branch.entity';
 import { Category, CategoryType } from '../../entities/category.entity';
 import { Statement } from '../../entities/statement.entity';
-import { TaxSource, Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { User } from '../../entities/user.entity';
 import { Wallet } from '../../entities/wallet.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditService } from '../audit/audit.service';
 import { ensurePrivateCategory } from '../categories/private-category';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { partyOf } from '../tax/assignment-party';
-import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { assignmentInputOf, TaxAssignmentService } from '../tax/tax-assignment.service';
 import { markChoicesByHand } from './helpers/choices-by-hand';
+import { roundEditedAmounts } from './helpers/edited-amounts';
 import { assertEditAllowed } from './helpers/pair-guards';
 import {
   assertFilesKeepTheirReaders,
   NOTHING_REPOINTED,
   repointSplitParts,
 } from './helpers/repoint-split-parts';
+import { allocateParts } from './helpers/split-allocation';
 import { gatherSplitFingerprint } from './helpers/split-fingerprint';
 import { lockSplitGroup } from './helpers/split-group-lock';
 import { assertMayReshape, assertSplittable, memberIdOf } from './helpers/split-guards';
@@ -141,13 +141,14 @@ export class TransactionsService {
       workspaceId,
     );
 
+    // A row whose currency has no rate keeps its own amount and currency, never 1:1 (#787).
     const data: TransactionWithConversion[] = rawData.map((tx, i) => {
-      const conv = conversions[i];
-      return Object.assign(Object.create(Object.getPrototypeOf(tx)), tx, {
-        convertedAmount: conv.converted,
-        conversionRate: conv.rate,
-        convertedCurrency: targetCurrency,
-      });
+      const { converted, rate } = conversions[i];
+      const conversion =
+        converted === null
+          ? {}
+          : { convertedAmount: converted, conversionRate: rate, convertedCurrency: targetCurrency };
+      return Object.assign(Object.create(Object.getPrototypeOf(tx)), tx, conversion);
     });
 
     return { data, total, page, limit };
@@ -219,6 +220,7 @@ export class TransactionsService {
     }
 
     Object.assign(transaction, updateDto);
+    roundEditedAmounts(transaction, updateDto);
 
     // `findOne` loaded the relation objects. On save TypeORM takes a loaded
     // relation over the foreign-key column, so a changed id would silently be
@@ -367,37 +369,6 @@ export class TransactionsService {
   }
 
   /**
-   * Divides a transaction's money across its parts.
-   *
-   * The requested amounts are rounded to cents and the LAST part absorbs the
-   * residual, so the parts sum to `total` (and `foreignTotal`) exactly rather than
-   * drifting by the cent the validation tolerance permits.
-   */
-  private allocateParts(
-    total: number,
-    foreignTotal: number | null,
-    parts: SplitPartInput[],
-  ): { amounts: number[]; foreignAmounts: (number | null)[] } {
-    const amounts = parts.map(part => this.round2(Number(part.amount)));
-    const lastIndex = amounts.length - 1;
-    amounts[lastIndex] = this.round2(
-      total - amounts.slice(0, lastIndex).reduce((sum, value) => sum + value, 0),
-    );
-
-    const foreignAmounts: (number | null)[] = amounts.map(amount =>
-      foreignTotal === null ? null : this.round2((foreignTotal * amount) / total),
-    );
-    if (foreignTotal !== null) {
-      foreignAmounts[lastIndex] = this.round2(
-        foreignTotal -
-          foreignAmounts.slice(0, lastIndex).reduce<number>((sum, value) => sum + (value ?? 0), 0),
-      );
-    }
-
-    return { amounts, foreignAmounts };
-  }
-
-  /**
    * Splits one transaction into N parts in place.
    *
    * The original row becomes part 0 and N-1 siblings are inserted; the parts sum
@@ -444,10 +415,11 @@ export class TransactionsService {
       const total = assertSplittable(locked, dto, viewerMemberId);
       const isExpense = locked.transactionType === TransactionType.EXPENSE;
       const rawForeign = locked.amountForeign ?? null;
-      const { amounts, foreignAmounts } = this.allocateParts(
+      const { amounts, foreignAmounts } = allocateParts(
         total,
         rawForeign === null ? null : Number(rawForeign),
         dto.parts,
+        locked.currency,
       );
 
       const template = cloneForSplit(locked);
@@ -475,16 +447,7 @@ export class TransactionsService {
         // different category may fall under a different rule. A rate the user
         // picked by hand is carried through; an auto-assigned one is derived
         // again from the part's own amount and category.
-        const assignment = await this.taxAssignmentService.resolve({
-          workspaceId,
-          transactionDate: row.transactionDate,
-          amountMinor: toMinor(amount),
-          categoryId: row.categoryId,
-          transactionType: row.transactionType,
-          transactionNature: row.transactionNature,
-          explicitTaxRateId: row.taxSource === TaxSource.MANUAL ? row.taxRateId : null,
-          ...partyOf(row),
-        });
+        const assignment = await this.taxAssignmentService.resolve(assignmentInputOf(row), manager);
 
         row.taxRateId = assignment.taxRateId;
         row.taxRuleId = assignment.taxRuleId;
@@ -599,8 +562,9 @@ export class TransactionsService {
       // Falls back the same way assertSplittable reads an amount. Unreachable while
       // split() always writes `amount`, but the two sides should not disagree about
       // where a part's money lives.
-      const total = this.round2(
+      const total = roundToCurrency(
         parts.reduce((sum, part) => sum + Number(part.amount ?? part.debit ?? part.credit ?? 0), 0),
+        survivor.currency,
       );
       // Null only when no part carries a foreign amount at all. A group whose
       // foreign amounts genuinely total 0 keeps the 0, mirroring split(), which

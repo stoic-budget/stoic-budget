@@ -341,7 +341,7 @@ describe('WorkspacesService — member management', () => {
 
       expect(workspaceRepository.remove).toHaveBeenCalledWith(workspace);
       expect(auditService.createEvent).toHaveBeenCalledWith(
-        expect.objectContaining({ action: 'delete', isUndoable: true }),
+        expect.objectContaining({ action: 'delete', isUndoable: false }),
       );
       // Аудит — строго до remove: после удаления createEvent отверг бы событие
       // (воркспейса больше нет), и след удаления пропал бы.

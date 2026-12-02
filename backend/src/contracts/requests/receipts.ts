@@ -166,6 +166,13 @@ const Uuid = Schema.String.check(Schema.isUUID());
 export const ReceiptParams = Schema.Struct({ id: Uuid });
 export type ReceiptParams = Wire<typeof ReceiptParams>;
 
+/**
+ * `DELETE /receipts/:id`: for a receipt approved before the app kept whether
+ * approval booked its expense, `withExpense=true` deletes that expense too.
+ */
+export const ReceiptDeleteQuery = Schema.Struct({ withExpense: Schema.optional(BooleanInput) });
+export type ReceiptDeleteQuery = Wire<typeof ReceiptDeleteQuery>;
+
 /** `GET /receipts/:id/thumbnail`: the width in pixels, clamped by the server. */
 export const ReceiptThumbnailQuery = Schema.Struct({ width: Schema.optional(NumericInput) });
 export type ReceiptThumbnailQuery = Wire<typeof ReceiptThumbnailQuery>;

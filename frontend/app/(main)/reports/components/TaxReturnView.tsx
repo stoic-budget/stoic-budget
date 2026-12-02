@@ -16,7 +16,7 @@ import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { tokens } from '@/lib/theme-tokens';
 import { ReturnLines } from './ReturnLines';
-import { mayFile, ReturnWarnings } from './ReturnWarnings';
+import { FiledNotice, mayFile, ReturnWarnings } from './ReturnWarnings';
 import { TaxThresholdCard } from './TaxThresholdCard';
 import {
   exportFileName,
@@ -356,7 +356,7 @@ export function TaxReturnView(): React.ReactElement {
             </Box>
           </Stack>
 
-          {isFiled ? <Alert severity="info">{t.filedNotice}</Alert> : null}
+          {isFiled && record ? <FiledNotice record={record} /> : null}
 
           <UstvaCard period={period} lines={totals?.lines ?? []} />
 

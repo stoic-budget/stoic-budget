@@ -62,6 +62,22 @@ describe('HoldingsTable', () => {
     expect(screen.getByText('—')).toBeInTheDocument();
   });
 
+  it('says from when a stand-in price is, and nothing for today\'s (#696)', () => {
+    render(
+      <HoldingsTable
+        holdings={[holding({ priceAsOf: '2026-11-21' }), holding({ asset: 'BTC' })]}
+        labels={labels}
+        locale="en"
+        currency="USD"
+        money={money}
+        onAddHolding={() => undefined}
+      />,
+    );
+
+    expect(screen.getAllByTestId('crypto-price-from')).toHaveLength(1);
+    expect(screen.getByText('Price from Nov 21, 2026')).toBeInTheDocument();
+  });
+
   it('marks a loss apart from a gain', () => {
     render(
       <HoldingsTable

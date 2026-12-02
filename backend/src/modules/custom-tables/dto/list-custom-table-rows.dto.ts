@@ -43,4 +43,8 @@ export interface CustomTableAggregateResult {
   mixedCurrencies?: boolean;
   /** The one currency the rows in scope share, for money a table keeps per row (#648). */
   currency?: string;
+  /** Rows in several currencies, each converted to `currency` at today's rate before adding (#648). */
+  convertedAtTodayRate?: boolean;
+  /** Currencies with no rate today, left out of the converted total (#648). */
+  missingRates?: string[];
 }

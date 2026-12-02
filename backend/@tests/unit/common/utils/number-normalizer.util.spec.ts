@@ -106,6 +106,23 @@ describe('normalizeNumber', () => {
   it('handles negative number with thousands grouping', () => {
     expect(normalizeNumber('-1,234.56')).toBe(-1234.56);
   });
+
+  it('reads a lone dot before three digits as the decimal point of a 3-decimal currency (#1139)', () => {
+    expect(normalizeNumber('-12.345', { minorUnits: 3 })).toBe(-12.345);
+    expect(normalizeNumber('1.500', { minorUnits: 3 })).toBe(1.5);
+    expect(normalizeNumber('1,234.567', { minorUnits: 3 })).toBe(1234.567);
+    // A comma before three digits is still its thousands: "1,500" is 1,500 dinars.
+    expect(normalizeNumber('1,500', { minorUnits: 3 })).toBe(1500);
+  });
+
+  it('keeps two-decimal and zero-decimal grouping as it was (#1139)', () => {
+    for (const minorUnits of [undefined, 2, 0]) {
+      const options = minorUnits === undefined ? undefined : { minorUnits };
+      expect(normalizeNumber('1.500', options)).toBe(1500);
+      expect(normalizeNumber('1,500', options)).toBe(1500);
+      expect(normalizeNumber('-12.34', options)).toBe(-12.34);
+    }
+  });
 });
 
 describe('normalizeNumberAdvanced', () => {

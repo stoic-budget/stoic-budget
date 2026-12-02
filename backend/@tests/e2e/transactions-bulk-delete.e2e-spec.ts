@@ -161,7 +161,7 @@ describe('Transactions bulk delete (e2e)', () => {
       'SELECT total_transactions, total_debit FROM statements WHERE id = $1',
       [outgoingStatementId],
     );
-    expect(statement).toEqual({ total_transactions: 0, total_debit: '0.00' });
+    expect(statement).toEqual({ total_transactions: 0, total_debit: '0.0000' });
     // The other transfer leg counts again: there is no transfer left.
     expect(await rows().findOneByOrFail({ id: incoming })).toMatchObject({ transferPairId: null });
     // The copy of a deleted master is the only record of the charge now.
@@ -283,7 +283,8 @@ describe('Transactions bulk delete (e2e)', () => {
     const left = await rows().find({ where: { statementId: statementId ?? '' } });
     expect(statement.total_transactions).toBe(2);
     const cents = left.reduce((sum, row) => sum + Math.round(Number(row.debit) * 100), 0);
-    expect(statement.total_debit).toBe((cents / 100).toFixed(2));
+    // As stored: money columns keep four decimals (#1139).
+    expect(statement.total_debit).toBe((cents / 100).toFixed(4));
     // Still listed as a statement with rows.
     const listed = await as(owner, request(server()).get('/statements?has=transactions&limit=100'));
     expect(JSON.stringify(listed.body)).toContain(statementId);
@@ -314,6 +315,7 @@ describe('Transactions bulk delete (e2e)', () => {
     expect(converted.status).toBeLessThan(300);
     return converted.body.statementId;
   }
+  /** As stored: money columns keep four decimals (#1139). */
   const totalsOf = async (statementId: string) =>
     (
       await dataSource.query(
@@ -326,17 +328,17 @@ describe('Transactions bulk delete (e2e)', () => {
     const statementId = await importTable('Shop costs', [30, 30, 120.5]);
     const imported = await rows().find({ where: { statementId } });
     expect(imported.filter(r => r.isDuplicate)).toHaveLength(1);
-    expect(await totalsOf(statementId)).toEqual({ total_transactions: 3, total_debit: '180.50' });
+    expect(await totalsOf(statementId)).toEqual({ total_transactions: 3, total_debit: '180.5000' });
 
     const big = imported.find(r => Number(r.amount) === 120.5);
     await bulkDelete([big?.id ?? '']).expect(200);
-    expect(await totalsOf(statementId)).toEqual({ total_transactions: 2, total_debit: '60.00' });
+    expect(await totalsOf(statementId)).toEqual({ total_transactions: 2, total_debit: '60.0000' });
 
     // Recheck keeps its own rule, rows that are not suspected duplicates.
     await as(owner, request(server()).post(`/statements/${statementId}/recheck`)).expect(
       (res: request.Response) => expect(res.status).toBeLessThan(300),
     );
-    expect(await totalsOf(statementId)).toEqual({ total_transactions: 1, total_debit: '30.00' });
+    expect(await totalsOf(statementId)).toEqual({ total_transactions: 1, total_debit: '30.0000' });
   });
 
   it('a statement whose rows are all flagged repeats stays listed after a delete', async () => {

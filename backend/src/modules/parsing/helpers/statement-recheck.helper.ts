@@ -14,18 +14,25 @@ const TOLERANCE = 0.01;
 /**
  * The parser's checks held against the rows as they are now, after rows were
  * edited, added or deleted by hand. A printed total that failed is compared
- * with the new sum of its side. Row-by-row checks are left out when both
+ * with the new sum of its side, and the sides check with the rows' sides. Row-by-row checks are left out when both
  * balances are known (the balance equation stands for them), and kept as they
  * were otherwise, for a person to confirm.
  */
 export function recheckedChecks(
   stored: readonly ParseCheck[],
-  sums: { debits: number; credits: number },
+  sums: { debits: number; credits: number; debitRows?: number; creditRows?: number },
   hasBalances: boolean,
 ): ParseCheck[] {
   return stored.flatMap(check => {
     if (hasBalances && ROW_CHECKS.has(check.code)) {
       return [];
+    }
+    // Rows set by hand to money out answer a file that did not say (#1133):
+    // any row of money out, or, on a card, money in no longer outweighing it.
+    if (check.code === 'amount_sides' && sums.debitRows !== undefined) {
+      const card = check.detail?.side === 'credits';
+      const answered = card ? sums.credits <= sums.debits + 0.01 : sums.debitRows > 0;
+      return [{ ...check, passed: answered }];
     }
     const { side, expected } = check.detail ?? {};
     if (

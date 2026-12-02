@@ -23,6 +23,54 @@ describe('CsvParser', () => {
 
   const day = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()];
 
+  it("reads a three-decimal currency's amounts to the fils, stated or the account's (#1139)", async () => {
+    const lines = ['Date,Payee,Amount', '02.03.2026,ACME Store,-12.345', '03.03.2026,Member One,1.500'];
+    const stated = await parse('kwd-stated.csv', ['Account statement,KWD', ...lines]);
+    expect(stated.transactions.map(row => [row.debit, row.credit])).toEqual([
+      [12.345, undefined],
+      [undefined, 1.5],
+    ]);
+
+    const filePath = path.join(dir, 'kwd-account.csv');
+    fs.writeFileSync(filePath, lines.join('\n'), 'utf-8');
+    const account = await parser.parse(filePath, undefined, undefined, 'KWD');
+    expect(account.transactions.map(row => row.debit ?? row.credit)).toEqual([12.345, 1.5]);
+    // The account's currency only reads the amounts; the rows still state none.
+    expect(account.transactions[0].currency).toBe('');
+
+    // Two-decimal and zero-decimal accounts read "1.500" as grouping, as before.
+    for (const currency of ['EUR', 'USD', 'JPY', undefined]) {
+      const read = await parser.parse(filePath, undefined, undefined, currency);
+      expect(read.transactions.map(row => row.debit ?? row.credit)).toEqual([12345, 1500]);
+    }
+  });
+
+  it('reads a decimal comma in a three-decimal file the way the file writes it (#1139)', async () => {
+    const write = (name: string, lines: string[]) => {
+      const filePath = path.join(dir, name);
+      fs.writeFileSync(filePath, lines.join('\n'), 'utf-8');
+      return filePath;
+    };
+    const tnd = write('tnd-comma.csv', [
+      'Date;Payee;Amount',
+      '02.03.2026;ACME Store;-12,345',
+      '03.03.2026;Member One;1 234,567',
+      '04.03.2026;ACME Store;-0,5',
+    ]);
+    const comma = await parser.parse(tnd, undefined, undefined, 'TND');
+    expect(comma.transactions.map(row => row.debit ?? row.credit)).toEqual([12.345, 1234.567, 0.5]);
+
+    // A dot-decimal KWD file keeps the comma as its thousands: "1,500" is 1,500 dinars.
+    const kwd = write('kwd-dot.csv', [
+      'Date,Payee,Amount',
+      '02.03.2026,ACME Store,-12.345',
+      '03.03.2026,Member One,"1,500"',
+      '04.03.2026,Member One,"2,000.250"',
+    ]);
+    const dot = await parser.parse(kwd, undefined, undefined, 'KWD');
+    expect(dot.transactions.map(row => row.debit ?? row.credit)).toEqual([12.345, 1500, 2000.25]);
+  });
+
   it('passes a row with an unreadable date on to be counted, not an empty one (#636)', async () => {
     const result = await parse('bad-date.csv', [
       'Date,Payee,Amount',
@@ -429,5 +477,62 @@ describe('CsvParser', () => {
 
     expect(parsed.metadata.currency).toBe('EUR');
     expect(parsed.transactions[0].currency).toBe('EUR');
+  });
+
+  describe('a file that does not say money in or out (#1133)', () => {
+    const failed = (parsed: { checks?: Array<{ code: string; passed: boolean }> }) =>
+      (parsed.checks ?? []).filter(check => !check.passed).map(check => check.code);
+
+    it('fails the sides check when every amount is unsigned and no column gives the side', async () => {
+      const parsed = await parse('unsigned.csv', [
+        'Date,Description,Amount,Kind',
+        '03/02/2026,ACME Store,45.10,purchase',
+        '03/03/2026,Payroll Example Ltd,2000.00,salary',
+        '03/14/2026,Corner Cafe,3.50,purchase',
+      ]);
+
+      expect(failed(parsed)).toEqual(['amount_sides']);
+    });
+
+    it('passes it when one amount carries a sign', async () => {
+      const parsed = await parse('signed.csv', [
+        'Date,Description,Amount',
+        '03/02/2026,ACME Store,-45.10',
+        '03/03/2026,Payroll Example Ltd,2000.00',
+      ]);
+
+      expect(failed(parsed)).toEqual([]);
+    });
+
+    it('passes it when every amount carries an explicit plus: the file gives the sign', async () => {
+      const parsed = await parse('plus.csv', [
+        'Date,Description,Amount',
+        '03/01/2026,Transfer from checking,+100.00',
+        '03/31/2026,Interest,+0.42',
+      ]);
+
+      expect(failed(parsed)).toEqual([]);
+    });
+
+    it('passes a money-in-only file whose side column says credit on every row', async () => {
+      const parsed = await parse('deposits.csv', [
+        'Date,Description,Amount,Type',
+        '03/01/2026,Transfer from checking,100.00,credit',
+        '03/31/2026,Interest,0.42,credit',
+      ]);
+
+      expect(failed(parsed)).toEqual([]);
+    });
+
+    it('passes it when a side column says the side', async () => {
+      const parsed = await parse('sided.csv', [
+        'Date,Description,Amount,Transaction Type',
+        '03/02/2026,ACME Store,45.10,debit',
+        '03/03/2026,Payroll Example Ltd,2000.00,credit',
+      ]);
+
+      expect(failed(parsed)).toEqual([]);
+      expect(parsed.transactions.map(t => t.debit ?? 0)).toEqual([45.1, 0]);
+    });
   });
 });

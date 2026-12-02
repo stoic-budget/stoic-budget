@@ -19,6 +19,12 @@ import {
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
 
+// Dates near today: a consent that has lapsed is not pulled, and a first pull asks for the last 90 days.
+const DAY_MS = 86_400_000;
+const daysFromNow = (days: number) => new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
+const consentUntil = `${daysFromNow(60)}T00:00:00.000Z`;
+const bookedOn = daysFromNow(-10);
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -46,7 +52,7 @@ async function standIn(url: string, init: RequestInit = {}): Promise<Response> {
     return json({
       session_id: 'sess-1',
       aspsp: { name: 'Nordea', country: 'FI' },
-      access: { valid_until: '2026-12-01T00:00:00.000Z' },
+      access: { valid_until: consentUntil },
       accounts: [
         { uid: 'acc-1', identification_hash: 'account-hash', name: 'Account', currency: 'EUR' },
       ],
@@ -56,7 +62,7 @@ async function standIn(url: string, init: RequestInit = {}): Promise<Response> {
     return json({
       status: 'AUTHORIZED',
       aspsp: { name: 'Nordea', country: 'FI' },
-      access: { valid_until: '2026-12-01T00:00:00.000Z' },
+      access: { valid_until: consentUntil },
       accounts: ['acc-1'],
       accounts_data: [{ uid: 'acc-1', identification_hash: 'account-hash' }],
     });
@@ -77,7 +83,7 @@ async function standIn(url: string, init: RequestInit = {}): Promise<Response> {
       transactions: [
         {
           entry_reference: 'EB-1',
-          booking_date: '2026-09-20',
+          booking_date: bookedOn,
           credit_debit_indicator: 'DBIT',
           transaction_amount: { amount: '4.50', currency: 'EUR' },
           creditor: { name: 'Coffee Co' },
@@ -206,7 +212,7 @@ describe('Bank sync through Enable Banking (e2e)', () => {
         id: 'sess-1',
         institution: 'Nordea',
         country: 'FI',
-        consentExpiresAt: '2026-12-01T00:00:00.000Z',
+        consentExpiresAt: consentUntil,
       },
     ]);
     // Accounts from a link the user just authorized start on.
@@ -217,7 +223,7 @@ describe('Bank sync through Enable Banking (e2e)', () => {
         currency: 'EUR',
         enabled: true,
         linkId: 'sess-1',
-        consentExpiresAt: '2026-12-01T00:00:00.000Z',
+        consentExpiresAt: consentUntil,
       }),
     ]);
 

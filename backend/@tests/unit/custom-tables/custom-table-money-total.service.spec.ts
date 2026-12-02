@@ -126,4 +126,28 @@ describe('CustomTableMoneyTotalService', () => {
     });
     expect(tables.aggregateRows).not.toHaveBeenCalled();
   });
+
+  it('labels converted formula columns with the currency their stored cells are in (#648)', async () => {
+    const columns = [
+      amountColumn,
+      currencyColumn,
+      { key: 'col_total', type: CustomTableColumnType.FORMULA, position: 9, config: { expression: `SUM([${amountColumn.key}])` } },
+      { key: 'col_double', type: CustomTableColumnType.FORMULA, position: 9, config: { expression: `[${amountColumn.key}] * 2` } },
+    ];
+    const total = async (convertedAt: unknown) => {
+      const { service, tables } = build({ columns, groups: [{ key: 'USD', sum: 10 }] });
+      tables.getTable.mockResolvedValue({ id: TABLE_ID, columns, viewSettings: { convertedAt } });
+      return service.getTotal(WORKSPACE_ID, TABLE_ID);
+    };
+
+    // Stored in EUR while the workspace now works in USD: the label says EUR until the recalc.
+    expect(await total({ mixed: true, currency: 'EUR', date: '2026-11-30' })).toMatchObject({
+      convertedColumns: ['col_total'],
+      convertedCurrency: 'EUR',
+      convertedDate: '2026-11-30',
+    });
+    const single = await total({ mixed: false });
+    expect(single.convertedColumns).toBeUndefined();
+    expect(single.convertedCurrency).toBeUndefined();
+  });
 });

@@ -13,6 +13,11 @@ export interface SummaryItem {
   resultType: 'number' | 'text' | 'boolean' | 'date';
   value: number | string | boolean | null;
   error: string | null;
+  /** A number over money in several currencies, converted to this currency at today's rate (#648). */
+  currency?: string;
+  convertedAtTodayRate?: boolean;
+  /** The currencies left out of it for want of a rate. */
+  missingRates?: readonly string[];
 }
 
 export interface SummaryInput {
@@ -46,11 +51,11 @@ export function useTableSummaries({
     }
     setLoading(true);
     await (async () => {
-      const { items } = await apiQueryDecoded({
+      const { items, missingRates } = await apiQueryDecoded({
         url: `/custom-tables/${tableId}/summaries`,
         contract: 'CustomTableSummaries',
       });
-      setItems(items);
+      setItems(items.map(item => (item.convertedAtTodayRate ? { ...item, missingRates } : item)));
     })()
       .catch(async error => {
         console.error('Failed to load summaries:', error);

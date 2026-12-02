@@ -1,5 +1,8 @@
+import type { DataSource } from 'typeorm';
+import type { Statement } from '@/entities/statement.entity';
 import {
   accountFields,
+  accountOfStatement,
   takeStatementAccount,
 } from '@/modules/parsing/helpers/statement-account.helper';
 
@@ -54,5 +57,39 @@ describe("a statement's share of a file with several accounts", () => {
     const sibling: { warnings?: string[] } = {};
     takeStatementAccount(parse(), { sourceAccountIndex: 1 }, sibling);
     expect(sibling.warnings).toEqual(['about the second']);
+  });
+});
+
+describe('a statement in another currency than its account (#675)', () => {
+  const uploadedTo = (accountCurrency: string) =>
+    ({
+      getRepository: () => ({
+        findOne: async () => ({ id: 'wallet-eur', ownerMemberId: 'member-1', currency: accountCurrency }),
+      }),
+    }) as unknown as DataSource;
+  const statement = (currency: string) =>
+    ({
+      walletId: 'wallet-eur',
+      workspaceId: 'workspace-1',
+      currency,
+      parsingDetails: { warnings: [] as string[] },
+    }) as unknown as Statement;
+
+  it('warns, naming both currencies, and keeps the account', async () => {
+    const stated = statement('USD');
+    const log = vi.fn();
+    const account = await accountOfStatement(uploadedTo('EUR'), stated, log);
+
+    expect(account?.id).toBe('wallet-eur');
+    expect(stated.parsingDetails?.warnings).toEqual([
+      expect.stringMatching(/statement is in USD, but its account is in EUR/),
+    ]);
+    expect(log).toHaveBeenCalledWith('warn', expect.stringContaining('USD'));
+  });
+
+  it('says nothing when the currencies agree, whatever their case', async () => {
+    const stated = statement('eur');
+    await accountOfStatement(uploadedTo('EUR'), stated, vi.fn());
+    expect(stated.parsingDetails?.warnings).toEqual([]);
   });
 });

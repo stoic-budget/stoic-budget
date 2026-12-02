@@ -236,7 +236,8 @@ export class TransactionTaxSubscriber implements EntitySubscriberInterface<Trans
     }
     applyAssignment(
       entity,
-      invoice ?? (await this.taxAssignmentService.resolve(assignmentInputOf(merged))),
+      invoice ??
+        (await this.taxAssignmentService.resolve(assignmentInputOf(merged), event.manager)),
     );
   }
 }

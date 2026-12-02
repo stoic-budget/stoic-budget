@@ -3,7 +3,7 @@ import { InvestmentsScheduler } from '@/modules/investments/investments.schedule
 describe('InvestmentsScheduler', () => {
   function createScheduler(overrides: Partial<Record<string, unknown>> = {}) {
     const investments = {
-      workspacesWithPricedHoldings: vi.fn(async () => ['ws-1', 'ws-2']),
+      workspacesWithHoldings: vi.fn(async () => ['ws-1', 'ws-2']),
       refreshPrices: vi.fn(async () => ({ updated: 2, asked: 2 })),
       ...overrides,
     } as any;
@@ -62,7 +62,7 @@ describe('InvestmentsScheduler', () => {
 
   it('does nothing when no workspace holds a priced position', async () => {
     const { scheduler, investments } = createScheduler({
-      workspacesWithPricedHoldings: vi.fn(async () => []),
+      workspacesWithHoldings: vi.fn(async () => []),
     });
 
     await scheduler.refreshAllPrices();
