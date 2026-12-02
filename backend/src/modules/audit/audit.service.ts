@@ -18,6 +18,7 @@ import {
 } from '../../entities/audit-event.entity';
 import { User } from '../../entities/user.entity';
 import { Workspace } from '../../entities/workspace.entity';
+import { resolveActorLabel } from './audit-actor-label';
 import { announceRollback, reversedDiff } from './audit-rolled-back.event';
 import {
   AuditDescriptionService,
@@ -70,7 +71,11 @@ export class AuditService {
     }
 
     if (dto.workspaceId) {
-      const workspace = await this.workspaceRepository.findOne({
+      // Through the caller's transaction when it has one: a lookup on another pool
+      // connection while it is open can starve the pool (parallel deletes wait on it).
+      const workspace = await (
+        manager?.getRepository(Workspace) ?? this.workspaceRepository
+      ).findOne({
         where: { id: dto.workspaceId },
         select: {
           id: true,
@@ -95,7 +100,10 @@ export class AuditService {
         isUndoable: dto.isUndoable ?? RollbackService.supports(dto.entityType),
       };
     }
-    const actorLabel = await this.resolveActorLabel(dto);
+    const actorLabel = await resolveActorLabel(
+      dto,
+      manager?.getRepository(User) ?? this.userRepository,
+    );
     const isUndoable = this.isUndoable(dto.action, dto.entityType, dto.isUndoable);
     // A caller-supplied description wins; otherwise emit a locale-independent
     // descriptor for clients and an English rendering for the stored column.
@@ -325,40 +333,6 @@ export class AuditService {
       message: rollbackResult.message,
       eventId: rollbackEvent.id,
     };
-  }
-
-  private async resolveActorLabel(dto: CreateAuditEventDto): Promise<string> {
-    if (dto.actorLabel?.trim()) {
-      return dto.actorLabel.trim();
-    }
-
-    if (dto.actorType === ActorType.USER && dto.actorId) {
-      const user = await this.userRepository.findOne({
-        where: { id: dto.actorId },
-        select: {
-          id: true,
-          email: true,
-          name: true,
-        },
-      });
-      if (user?.email) {
-        return user.email;
-      }
-      if (user?.name) {
-        return user.name;
-      }
-      return 'User';
-    }
-
-    if (dto.actorType === ActorType.INTEGRATION) {
-      return 'Integration';
-    }
-
-    if (dto.actorType === ActorType.AI) {
-      return 'AI assistant';
-    }
-
-    return 'System';
   }
 
   private isUndoable(action: AuditAction, entityType: EntityType, requested?: boolean): boolean {

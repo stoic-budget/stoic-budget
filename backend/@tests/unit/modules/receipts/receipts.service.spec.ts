@@ -31,6 +31,7 @@ describe('ReceiptsService', () => {
       afterCommit: async () => {},
     })),
     assertRemovable: vi.fn(async () => {}),
+    rowsFor: vi.fn(async (ids: string[]) => ids),
   };
   let receiptRepository: {
     create: Mock;
@@ -720,6 +721,7 @@ describe('ReceiptsService', () => {
       'workspace-1',
       'user-1',
       expect.anything(),
+      ['tx-booked'],
     );
     expect(receiptRepository.update).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'receipt-mail-1', workspaceId: 'workspace-1' }),
