@@ -149,6 +149,11 @@ export class CryptoController {
   /**
    * The same sales, split by whose wallet they happened in. A tax allowance
    * belongs to a person, so two members' sales are never added into one.
+   * A move from one member's wallet to another's is no sale for the sender: the
+   * receiver gets the sender's lots with their cost and acquisition date carried
+   * over (not a tax opinion on gifts or transfers between persons). The
+   * workspace-wide `gains` totals do not change. Fees land in the bucket of the
+   * wallet that paid them.
    */
   @Get('gains/by-owner')
   @WorkspaceAuth(Permission.WALLET_VIEW)
