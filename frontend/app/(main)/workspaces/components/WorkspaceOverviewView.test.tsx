@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const deleteMock = vi.hoisted(() => vi.fn());
+const remoteBackupsMock = vi.hoisted(() => ({ on: false }));
 const replaceMock = vi.hoisted(() => vi.fn());
 const refreshWorkspacesMock = vi.hoisted(() => vi.fn());
 const clearWorkspaceMock = vi.hoisted(() => vi.fn());
@@ -43,7 +44,9 @@ vi.mock('@/app/lib/api', () => ({
     get: vi.fn(async (url: string) =>
       url === '/tax/settings'
         ? { data: { jurisdiction: null, vatStatus: 'not_registered' } }
-        : { data: [] },
+        : url === '/backups/config' && remoteBackupsMock.on
+          ? { data: { destinationKind: 'nextcloud' } }
+          : { data: [] },
     ),
     put: vi.fn(async () => ({ data: {} })),
   },
@@ -73,6 +76,7 @@ import WorkspaceOverviewView from './WorkspaceOverviewView';
 describe('WorkspaceOverviewView', () => {
   beforeEach(() => {
     deleteMock.mockReset();
+    remoteBackupsMock.on = false;
     replaceMock.mockReset();
     refreshWorkspacesMock.mockReset();
     clearWorkspaceMock.mockReset();
@@ -221,6 +225,23 @@ describe('WorkspaceOverviewView', () => {
 
     expect(await screen.findByText('Recents')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'EUR - €' }).length).toBeGreaterThan(0);
+  });
+
+  it('asks the server to remove the remote backups only when the box is ticked', async () => {
+    remoteBackupsMock.on = true;
+    render(<WorkspaceOverviewView />);
+
+    fireEvent.click(screen.getByRole('button', { name: /delete workspace/i }));
+    fireEvent.click(await screen.findByLabelText('Also delete my remote backups'));
+    const nameInput = screen
+      .getByRole('dialog')
+      .querySelector('#delete-workspace-name') as HTMLInputElement;
+    fireEvent.change(nameInput, { target: { value: 'Denis workspace' } });
+    fireEvent.click(screen.getByRole('button', { name: /^delete$/i }));
+
+    await waitFor(() => {
+      expect(deleteMock).toHaveBeenCalledWith('/workspaces/ws-1?deleteRemoteBackups=true');
+    });
   });
 
   it('requires typing the workspace name before enabling delete confirmation', async () => {

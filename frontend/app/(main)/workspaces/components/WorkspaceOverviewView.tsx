@@ -9,7 +9,6 @@ import toast from 'react-hot-toast';
 import { ChevronDown, ChevronLeft, ImageIcon, Save, Trash2 } from '@/app/components/icons';
 import { CurrencyDrawer } from '@/app/components/receipts/components/CurrencyDrawer';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
-import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import { useWorkspace } from '@/app/contexts/WorkspaceContext';
 import { useIntlayer } from '@/app/i18n';
@@ -26,6 +25,7 @@ import { BackgroundPhotoSearch } from './BackgroundPhotoSearch';
 import { BackgroundPreviewCard } from './BackgroundPreviewCard';
 import { BackgroundSelector } from './BackgroundSelector';
 import { BusinessProfileSection } from './BusinessProfileSection';
+import { DeleteWorkspaceModal } from './DeleteWorkspaceModal';
 import { InvoiceSettingsSection } from './InvoiceSettingsSection';
 import { SettingsSection } from './SettingsSection';
 import { TaxJurisdictionSection } from './TaxJurisdictionSection';
@@ -93,7 +93,6 @@ export default function WorkspaceOverviewView() {
   const [currencyDrawerOpen, setCurrencyDrawerOpen] = useState(false);
   const [currencySearch, setCurrencySearch] = useState('');
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-  const [deleteConfirmationName, setDeleteConfirmationName] = useState('');
   const [recentCurrencies, setRecentCurrencies] = useState<string[]>([]);
 
   useEffect(() => {
@@ -151,9 +150,6 @@ export default function WorkspaceOverviewView() {
       description !== (currentWorkspace?.description ?? '') ||
       currency !== (currentWorkspace?.currency ?? ''));
 
-  const isDeleteConfirmationMatched =
-    deleteConfirmationName.trim() === (currentWorkspace?.name ?? '');
-
   const handleSave = async () => {
     if (!(currentWorkspace && name.trim())) {
       return;
@@ -179,23 +175,21 @@ export default function WorkspaceOverviewView() {
       });
   };
 
-  const handleDelete = async () => {
+  const handleDelete = async ({ deleteRemoteBackups }: { deleteRemoteBackups: boolean }) => {
     if (!currentWorkspace) {
-      return;
-    }
-    if (!isDeleteConfirmationMatched) {
       return;
     }
 
     setDeleting(true);
 
     await (async () => {
-      await apiClient.delete(`/workspaces/${currentWorkspace.id}`);
+      await apiClient.delete(
+        `/workspaces/${currentWorkspace.id}${deleteRemoteBackups ? '?deleteRemoteBackups=true' : ''}`,
+      );
       clearWorkspace();
       await refreshWorkspaces();
       toast.success(t.toasts.deleted.value);
       setDeleteModalOpen(false);
-      setDeleteConfirmationName('');
       router.replace('/workspaces/list');
     })()
       .catch(async err => {
@@ -207,18 +201,7 @@ export default function WorkspaceOverviewView() {
       });
   };
 
-  const openDeleteModal = () => {
-    setDeleteConfirmationName('');
-    setDeleteModalOpen(true);
-  };
-
-  const closeDeleteModal = () => {
-    if (deleting) {
-      return;
-    }
-    setDeleteModalOpen(false);
-    setDeleteConfirmationName('');
-  };
+  const openDeleteModal = () => setDeleteModalOpen(true);
 
   const pushRecentCurrency = (currencyCode: string) => {
     setRecentCurrencies(prev => [currencyCode, ...prev.filter(item => item !== currencyCode)]);
@@ -640,70 +623,13 @@ export default function WorkspaceOverviewView() {
         }}
       />
 
-      {/* Delete modal */}
-      <ModalShell
+      <DeleteWorkspaceModal
         isOpen={deleteModalOpen}
-        onClose={closeDeleteModal}
-        size="sm"
-        closeOnBackdropClick={!deleting}
-        closeOnEscape={!deleting}
-        title={t.deleteModal.title.value}
-        paperSx={{
-          borderRadius: tokens.radius.xl,
-          border: '1px solid var(--border)',
-          bgcolor: 'var(--card)',
-          boxShadow: 24,
-        }}
-        footer={
-          <ModalFooter
-            onCancel={closeDeleteModal}
-            onConfirm={handleDelete}
-            cancelText={t.deleteModal.cancel.value}
-            confirmText={deleting ? t.danger.deleting.value : t.deleteModal.confirm.value}
-            confirmVariant="destructive"
-            isConfirmLoading={deleting}
-            isConfirmDisabled={!isDeleteConfirmationMatched || deleting}
-          />
-        }
-      >
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Typography variant="body2" sx={{ lineHeight: 1.75, color: 'var(--muted-foreground)' }}>
-            {t.deleteModal.body}
-          </Typography>
-          <Box>
-            <label
-              htmlFor="delete-workspace-name"
-              style={{
-                display: 'block',
-                fontSize: 14,
-                fontWeight: 500,
-                color: 'var(--foreground)',
-                marginBottom: 6,
-              }}
-            >
-              {t.details.name}
-            </label>
-            <input
-              id="delete-workspace-name"
-              type="text"
-              value={deleteConfirmationName}
-              onChange={event => setDeleteConfirmationName(event.target.value)}
-              placeholder={currentWorkspace.name}
-              autoComplete="off"
-              style={{
-                width: '100%',
-                border: '1px solid var(--border)',
-                background: 'var(--background)',
-                padding: '10px 12px',
-                fontSize: 14,
-                color: 'var(--foreground)',
-                borderRadius: tokens.radius.md,
-                boxSizing: 'border-box',
-              }}
-            />
-          </Box>
-        </Box>
-      </ModalShell>
+        deleting={deleting}
+        workspaceName={currentWorkspace.name}
+        onClose={() => setDeleteModalOpen(false)}
+        onDelete={handleDelete}
+      />
     </Box>
   );
 }

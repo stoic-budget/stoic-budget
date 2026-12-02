@@ -113,9 +113,8 @@ export class BackupDestinationService {
     return `${prefix}-${configuration.workspaceId}`;
   }
 
-  private async nextcloudClient(
-    workspaceId: string,
-  ): Promise<{ client: WebDAVClient; rootPath: string }> {
+  /** The WebDAV client of the workspace's connected destination, and its root folder. */
+  async nextcloudClient(workspaceId: string): Promise<{ client: WebDAVClient; rootPath: string }> {
     const integration = await this.integrationRepository.findOne({
       where: { workspaceId, provider: IntegrationProvider.WEBDAV },
       relations: {
@@ -146,7 +145,7 @@ export class BackupDestinationService {
     };
   }
 
-  private remoteDirectory(rootPath: string, destinationPath: string, workspaceId: string): string {
+  remoteDirectory(rootPath: string, destinationPath: string, workspaceId: string): string {
     const cleanRoot = rootPath.replace(/\/+$/g, '') || '/';
     const cleanDestination = destinationPath || `${APP_SLUG}-backups`;
     if (!/^[a-zA-Z0-9_-]+$/.test(cleanDestination)) {

@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Integration, User, Workspace, WorkspaceInvitation, WorkspaceMember } from '../../entities';
 import { ApplicationSettingsModule } from '../application-settings/application-settings.module';
 import { AuditModule } from '../audit/audit.module';
+import { BackupsModule } from '../backups/backups.module';
 import { BalanceModule } from '../balance/balance.module';
 import { CategoriesModule } from '../categories/categories.module';
 import { TaxModule } from '../tax/tax.module';
@@ -20,6 +21,7 @@ import { WorkspacesService } from './workspaces.service';
     TypeOrmModule.forFeature([Workspace, WorkspaceMember, WorkspaceInvitation, User, Integration]),
     ApplicationSettingsModule,
     AuditModule,
+    BackupsModule,
     BalanceModule,
     CategoriesModule,
     TaxModule,
