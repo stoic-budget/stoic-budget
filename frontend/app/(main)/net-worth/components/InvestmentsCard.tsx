@@ -272,13 +272,24 @@ export function InvestmentsCard({ currency, locale, embedded = false }: Investme
             </Typography>
             <Typography
               variant="body2"
-              sx={{ color: account.gain >= 0 ? 'success.main' : 'error.main' }}
+              sx={{
+                color:
+                  account.gain === null
+                    ? 'text.secondary'
+                    : account.gain >= 0
+                      ? 'success.main'
+                      : 'error.main',
+              }}
             >
               {t.gain}:{' '}
-              <PrivateAmount>
-                {account.gain >= 0 ? '+' : '−'}
-                {money(Math.abs(account.gain))}
-              </PrivateAmount>
+              {account.gain === null ? (
+                '—'
+              ) : (
+                <PrivateAmount>
+                  {account.gain >= 0 ? '+' : '−'}
+                  {money(Math.abs(account.gain))}
+                </PrivateAmount>
+              )}
             </Typography>
             <IconButton
               size="small"

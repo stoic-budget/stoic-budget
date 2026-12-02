@@ -63,8 +63,8 @@ export const InvestmentAccount = Schema.Struct({
   income: Schema.Number,
   /** Contributed less withdrawn: what the user still has in it. */
   netInvested: Schema.Number,
-  /** Value less net invested, plus what it paid out. */
-  gain: Schema.Number,
+  /** Value less net invested, plus what it paid out; null while a holding has no rate, as the value leaves it out. */
+  gain: Schema.NullOr(Schema.Number),
   holdings: Schema.Array(InvestmentHolding),
 });
 export type InvestmentAccount = Wire<typeof InvestmentAccount>;

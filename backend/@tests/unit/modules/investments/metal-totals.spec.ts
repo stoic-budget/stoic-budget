@@ -34,6 +34,17 @@ describe('metalTotals (#655)', () => {
     });
   });
 
+  it('leaves a lot with no exchange rate out of the cost and the gain (#1218)', () => {
+    const totals = metalTotals(
+      [lot('ACME coin', 2600, 1, 2000), { ...lot('Sample bar', 0, 1, 2000), noRate: true }],
+      [],
+      DISCOUNTS,
+    );
+
+    expect(totals).toMatchObject({ value: 2600, cost: 2000, gain: 600, unpricedLots: 1 });
+    expect(totals.byMetal[0]).toMatchObject({ cost: 2000, gain: 600, costPerOunce: 2000 });
+  });
+
   it('has no gain and no cost per ounce when no lot has a price', () => {
     const totals = metalTotals([lot('Inherited bar', 5200, 2, null)], [], DISCOUNTS);
 
