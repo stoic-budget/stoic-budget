@@ -34,6 +34,7 @@ export const DEBITED_WORDS = stems(
     'was\\s+used',
     'transferred\\s+to',
     'purchased',
+    'bought',
     'списан',
     'оплачен',
     'снят[аоы]?(?![\\p{L}])',
