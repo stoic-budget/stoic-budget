@@ -96,8 +96,11 @@ export class TransactionDeleteService {
     workspaceId: string,
     userId: string,
     outer?: EntityManager,
+    prepared?: string[],
   ): Promise<{ count: number; auditEventIds: string[]; afterCommit: () => Promise<void> }> {
-    const unique = await this.rowsToRemove(ids, workspaceId, userId);
+    // With `outer`, the caller asks `rowsFor` before it opens its transaction: reads
+    // through other pool connections while it is open can starve the pool.
+    const unique = prepared ?? (await this.rowsToRemove(ids, workspaceId, userId));
 
     const removed = outer
       ? await this.deleteRows(outer, unique, workspaceId)
@@ -169,6 +172,11 @@ export class TransactionDeleteService {
       throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
     }
     await refuseUnremovable(this.transactionRepository, unique, workspaceId);
+  }
+
+  /** The rows a delete of these takes (loan legs, mirror legs), once the caller may delete. */
+  rowsFor(ids: readonly string[], workspaceId: string, userId: string): Promise<string[]> {
+    return this.rowsToRemove(ids, workspaceId, userId);
   }
 
   /** The rows a delete of these takes, once the caller may delete. */
