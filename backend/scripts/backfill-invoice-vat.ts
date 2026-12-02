@@ -38,6 +38,14 @@ async function main() {
     console.log(HELP_TEXT.trim());
     return;
   }
+  const unknown = argv.filter(
+    arg => !['--dry-run', '--dryrun', '--help', '-h'].includes(arg) && !arg.startsWith('--workspace='),
+  );
+  if (unknown.length > 0) {
+    console.error(`Unknown option: ${unknown.join(' ')}. Nothing was read or written. See --help.`);
+    process.exitCode = 1;
+    return;
+  }
   const workspaceId = argv.find(arg => arg.startsWith('--workspace='))?.slice('--workspace='.length);
   if (workspaceId !== undefined && !UUID.test(workspaceId)) {
     console.error('--workspace needs a workspace id (a UUID).');
@@ -68,7 +76,7 @@ async function main() {
       process.exitCode = 1;
     }
   } catch (error) {
-    console.error('Backfill failed:', error instanceof Error ? error.message : error);
+    console.error('Backfill failed:', error instanceof Error ? error.name : 'Error');
     process.exitCode = 1;
   } finally {
     if (AppDataSource.isInitialized) await AppDataSource.destroy();
