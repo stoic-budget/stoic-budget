@@ -230,6 +230,31 @@ describe('receipt trash with the real audit trail (real Postgres)', () => {
     expect(await txRepo.countBy({ workspaceId, splitGroupId })).toBe(3);
   });
 
+  it('two deletes of one receipt at once both answer like the first: one expense delete, one trail entry each', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const expenseId = await row({ counterpartyName: `ACME ${randomUUID().slice(0, 6)}` });
+      const id = await receipt({ transactionId: expenseId, createdTransaction: true });
+
+      const settled = await Promise.allSettled([
+        receipts.delete(id, workspaceId, userId),
+        receipts.delete(id, workspaceId, userId),
+      ]);
+
+      expect(settled.map(result => result.status)).toEqual(['fulfilled', 'fulfilled']);
+      const trashed = await stored(id);
+      expect(trashed.deletedAt).not.toBeNull();
+      expect(trashed.trashedExpenseAuditIds).toHaveLength(1);
+      expect(await txRepo.findOneBy({ id: expenseId })).toBeNull();
+      const entries = (entityId: string) =>
+        dataSource.query(`SELECT 1 FROM audit_events WHERE entity_id = $1 AND action = 'delete'`, [entityId]);
+      expect(await entries(expenseId)).toHaveLength(1);
+      expect(await entries(id)).toHaveLength(1);
+      // And once more, later: still a no-op.
+      await receipts.delete(id, workspaceId, userId);
+      expect(await entries(id)).toHaveLength(1);
+    }
+  });
+
   describe('a step that fails leaves the receipt untouched, never live without its expense', () => {
     const scenario = async () => {
       const expenseId = await row({ counterpartyName: `ACME ${randomUUID().slice(0, 6)}` });
