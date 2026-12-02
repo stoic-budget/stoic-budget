@@ -23,8 +23,11 @@ export async function removeReceiptFiles(
     const inside = resolveInUploadsDir(filePath);
     if (!inside) continue;
     const named =
-      (await fileStillNamed(manager.getRepository(Receipt), 'attachmentPaths', ArrayContains([filePath]))) ||
-      (await fileStillNamed(manager.getRepository(Statement), 'filePath', filePath));
+      (await fileStillNamed(
+        manager.getRepository(Receipt),
+        'attachmentPaths',
+        ArrayContains([filePath]),
+      )) || (await fileStillNamed(manager.getRepository(Statement), 'filePath', filePath));
     if (named) continue;
     try {
       await fs.unlink(inside);

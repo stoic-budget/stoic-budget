@@ -21,6 +21,7 @@ export class ReceiptTrashScheduler {
   async purgeExpiredReceipts(): Promise<void> {
     const cutoff = new Date(Date.now() - receiptTrashTtlDays() * MS_PER_DAY);
     const purged = await this.purgeService.purgeExpired(cutoff);
-    if (purged > 0) this.logger.log(`Purged ${purged} trashed receipts older than ${cutoff.toISOString()}`);
+    if (purged > 0)
+      this.logger.log(`Purged ${purged} trashed receipts older than ${cutoff.toISOString()}`);
   }
 }

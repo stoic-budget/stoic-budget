@@ -251,7 +251,27 @@ describe('TelegramService inbound', () => {
     });
 
     const reply = calls.find(call => call.url.endsWith('/sendMessage'));
-    expect(reply?.body.text).toBe('Deleted, with the expense it created.');
+    expect(reply?.body.text).toBe('Moved to the trash, and the expense it created was deleted.');
+  });
+
+  it('says a receipt was moved to the trash, not deleted, in every language of the bot', async () => {
+    const calls = mockFetch();
+    const { service } = createService({ users: [connectedUser] });
+    await service.handleUpdate({
+      callback_query: {
+        id: 'cb-3',
+        from: { id: 'tg-1' },
+        message: { chat: { id: 'chat-1' } },
+        data: 'rcpt:del:22222222-2222-4222-8222-222222222222',
+      },
+    });
+    expect(calls.find(call => call.url.endsWith('/sendMessage'))?.body.text).toBe('Moved to the trash.');
+
+    const { TELEGRAM_TRANSLATIONS } = await import('../../../../src/modules/telegram/telegram-translations');
+    for (const [locale, messages] of Object.entries(TELEGRAM_TRANSLATIONS)) {
+      expect(messages.receipt_trashed, locale).toBeTruthy();
+      expect(messages.receipt_trashed_with_expense, locale).toBeTruthy();
+    }
   });
 
   it('ignores a malformed callback without touching anything', async () => {

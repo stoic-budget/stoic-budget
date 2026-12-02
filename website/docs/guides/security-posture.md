@@ -33,6 +33,12 @@ in clear, or a browser extension reading the page.
   the setting also allows HTTP there, exposing the provider password in transit.
 - Statements and receipts on disk are not encrypted by the app; use disk encryption and encrypted
   backups on the host.
+- Deleting a receipt moves it to the trash: its vendor, amount, tags and files stay on the server until
+  the nightly purge deletes it for good after `STORAGE_TRASH_TTL_DAYS` days (30 by default), or you
+  delete it forever from the Trash screen. The purge removes the row and its files (a photo another
+  document still uses stays until that one goes too). The activity log keeps its entries for a year,
+  including the entry written when the receipt was deleted and the one for its expense; the entry
+  written at the purge holds nothing about the receipt.
 
 ## Accounts and sessions
 

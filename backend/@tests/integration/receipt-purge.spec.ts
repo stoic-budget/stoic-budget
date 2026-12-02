@@ -246,7 +246,10 @@ describe('purging a trashed receipt (real Postgres)', () => {
       }),
     );
 
-    await expect(purger.purge(live.id, workspaceId, userId)).rejects.toMatchObject({ status: 409 });
+    await expect(purger.purge(live.id, workspaceId, userId)).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'RECEIPT_NOT_IN_TRASH' },
+    });
 
     expect(await receiptRepo.findOneBy({ id: live.id })).not.toBeNull();
     expect(fs.existsSync(live.attachmentPaths[0])).toBe(true);

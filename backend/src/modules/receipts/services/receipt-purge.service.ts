@@ -40,12 +40,16 @@ export class ReceiptPurgeService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!locked) throw new NotFoundException(appError('RECEIPT_NOT_FOUND'));
-      if (!locked.deletedAt) throw new ConflictException(appError('STORAGE_FILE_NOT_IN_TRASH'));
+      if (!locked.deletedAt) throw new ConflictException(appError('RECEIPT_NOT_IN_TRASH'));
       await receipts.delete({ id, workspaceId });
       return locked.attachmentPaths ?? [];
     });
     // Only once the row is gone and committed: a failed delete keeps the files.
-    const filesRemoved = await removeReceiptFiles(this.receiptRepository.manager, paths, this.logger);
+    const filesRemoved = await removeReceiptFiles(
+      this.receiptRepository.manager,
+      paths,
+      this.logger,
+    );
     await this.recordAudit(id, workspaceId, userId, filesRemoved);
   }
 
