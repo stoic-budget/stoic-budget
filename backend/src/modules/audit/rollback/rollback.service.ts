@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { DeepPartial, Repository } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { appError, ERR } from '../../../common/errors/app-error';
+import { assertCategoryTypeChangeable } from '../../../common/utils/tax-lock.util';
 import {
   AuditAction,
   AuditEvent,
@@ -40,9 +41,13 @@ const ROLLBACK_ENTITY_TYPES: ReadonlySet<EntityType> = new Set([
   EntityType.WORKSPACE,
 ]);
 
+/** Puts a transaction edit back; false when it cannot be put back whole. */
+type TransactionEditUndo = (event: AuditEvent, userId: string) => Promise<boolean>;
+
 @Injectable()
 export class RollbackService {
   private readonly logger = new Logger(RollbackService.name);
+  private transactionEditUndo: TransactionEditUndo | null = null;
 
   constructor(
     @InjectRepository(Transaction)
@@ -67,10 +72,18 @@ export class RollbackService {
     return ROLLBACK_ENTITY_TYPES.has(entityType);
   }
 
-  async rollback(event: AuditEvent): Promise<RollbackResult> {
+  /**
+   * A transaction edit goes back through the transactions module's own update,
+   * with all its checks. That module imports this one, so it hands the way in.
+   */
+  handleTransactionEdits(undo: TransactionEditUndo): void {
+    this.transactionEditUndo = undo;
+  }
+
+  async rollback(event: AuditEvent, userId: string): Promise<RollbackResult> {
     switch (event.entityType) {
       case EntityType.TRANSACTION:
-        return this.rollbackTransaction(event);
+        return this.rollbackTransaction(event, userId);
       case EntityType.STATEMENT:
         return this.rollbackStatement(event);
       case EntityType.CATEGORY:
@@ -93,9 +106,16 @@ export class RollbackService {
     }
   }
 
-  async rollbackTransaction(event: AuditEvent): Promise<RollbackResult> {
+  async rollbackTransaction(event: AuditEvent, userId: string): Promise<RollbackResult> {
     if (event.action === AuditAction.UPDATE && event.meta?.bulk === 'annotate') {
       return this.rollbackBulkAnnotate(event);
+    }
+    if (event.action === AuditAction.UPDATE) {
+      // Only what this edit changed, and only while nothing changed it since.
+      if (!(this.transactionEditUndo && (await this.transactionEditUndo(event, userId)))) {
+        throw new ConflictException(appError('TRANSACTION_CHANGE_NOT_UNDOABLE'));
+      }
+      return { success: true, message: 'Update rolled back', recordedAsEdit: true };
     }
     if (event.action !== AuditAction.DELETE) {
       return this.applyRollback(event, this.transactionRepository);
@@ -188,7 +208,25 @@ export class RollbackService {
     return this.applyRollback(event, this.statementRepository);
   }
 
+  /**
+   * A category's type puts its rows on the sale or purchase side of the VAT
+   * return: putting an old type back is refused, as editing it is, while a
+   * filed return holds those rows (409 TAX_LOCKED).
+   */
   async rollbackCategory(event: AuditEvent): Promise<RollbackResult> {
+    const type = this.extractSnapshots(event.diff)?.before?.type;
+    if (event.action === AuditAction.UPDATE && event.workspaceId && type !== undefined) {
+      const current = await this.categoryRepository.findOne({
+        where: { id: event.entityId, workspaceId: event.workspaceId },
+      });
+      if (current && current.type !== type) {
+        await assertCategoryTypeChangeable(
+          this.transactionRepository,
+          current.workspaceId,
+          current.id,
+        );
+      }
+    }
     return this.applyRollback(event, this.categoryRepository);
   }
 

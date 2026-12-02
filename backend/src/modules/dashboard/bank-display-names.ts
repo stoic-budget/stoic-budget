@@ -75,6 +75,7 @@ export const BANK_DISPLAY_NAMES: Record<BankName, string> = {
   [BankName.LAURENTIAN]: 'Laurentian Bank',
   [BankName.LLOYDS]: 'Lloyds Bank',
   [BankName.M_AND_T]: 'M&T Bank',
+  [BankName.MBANK]: 'mBank',
   [BankName.MARCUS]: 'Marcus by Goldman Sachs',
   [BankName.MERRICK]: 'Merrick Bank',
   [BankName.METRO_BANK]: 'Metro Bank',
@@ -93,6 +94,7 @@ export const BANK_DISPLAY_NAMES: Record<BankName, string> = {
   [BankName.PROSPERITY]: 'Prosperity Bank',
   [BankName.QNB]: 'QNB',
   [BankName.RAIFFEISEN]: 'Raiffeisen Bank',
+  [BankName.RAIFFEISENBANK_CZ]: 'Raiffeisenbank',
   [BankName.RBC]: 'RBC Royal Bank',
   [BankName.REGIONS]: 'Regions Bank',
   [BankName.REVOLUT]: 'Revolut',
@@ -118,6 +120,7 @@ export const BANK_DISPLAY_NAMES: Record<BankName, string> = {
   [BankName.UCO]: 'UCO Bank',
   [BankName.ULSTER]: 'Ulster Bank',
   [BankName.UNICREDIT]: 'UniCredit',
+  [BankName.UNICREDIT_CZ]: 'UniCredit Bank CZ',
   [BankName.UNION_BANK_OF_INDIA]: 'Union Bank of India',
   [BankName.USAA]: 'USAA',
   [BankName.US_BANK]: 'U.S. Bank',
@@ -131,3 +134,13 @@ export const BANK_DISPLAY_NAMES: Record<BankName, string> = {
   [BankName.WOODFOREST]: 'Woodforest National Bank',
   [BankName.ZENITH]: 'Zenith Bank',
 };
+
+/** An account number shown by its last four digits only. */
+export function maskAccountNumber(accountNumber: string | null): string | null {
+  if (!accountNumber) {
+    return null;
+  }
+  const digitsOnly = accountNumber.replace(/\D/g, '');
+  const last4 = digitsOnly.slice(-4) || accountNumber.slice(-4);
+  return `•••• ${last4}`;
+}

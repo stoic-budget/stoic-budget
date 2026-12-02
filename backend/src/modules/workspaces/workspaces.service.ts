@@ -1259,7 +1259,8 @@ export class WorkspacesService {
       entityId: workspaceId,
       action: AuditAction.DELETE,
       diff: { before: workspace, after: null },
-      isUndoable: true,
+      // Its data and files go with it (#642): an undo would bring back an empty shell.
+      isUndoable: false,
     });
 
     await this.workspaceRepository.remove(workspace);

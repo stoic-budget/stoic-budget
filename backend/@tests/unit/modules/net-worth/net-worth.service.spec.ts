@@ -1,6 +1,5 @@
 import { BalanceAccountType, CapitalRole, RiskLevel } from '@/entities/balance-account.entity';
 import { NetWorthService } from '@/modules/net-worth/net-worth.service';
-import { DEBT_WALLET_TYPES } from '@/entities/wallet.entity';
 import { NET_WORTH_SCOPE } from '@/modules/balance/balance-cash-series';
 
 const WORKSPACE_ID = 'workspace-1';
@@ -142,10 +141,11 @@ function createService(options: {
         ]),
       );
     }),
-    getDebtSeries: vi.fn(
-      async (_workspaceId: string, dates: string[]) =>
-        new Map(dates.map(date => [date, new Map(Object.entries(options.debts ?? {}))])),
-    ),
+    // `debts` are a loan's; the cards owe nothing.
+    getDebtSeries: vi.fn(async (_workspaceId: string, dates: string[]) => ({
+      total: new Map(dates.map(date => [date, new Map(Object.entries(options.debts ?? {}))])),
+      cards: new Map(dates.map(date => [date, new Map()])),
+    })),
     walletsLeftOutOfNetWorth: vi.fn(async () => options.leftOut ?? []),
   } as any;
 
@@ -661,7 +661,7 @@ describe('NetWorthService', () => {
       expect(result.attribution.byKind).toEqual([{ kind: 'fx', amount: 1000 }]);
     });
 
-    it('does not blame the rate for a line it could not value at the start', async () => {
+    it('does not count a held balance as new money when its rate starts mid-window', async () => {
       const { service } = createService({
         snapshots: [
           { accountId: 'a-fixed', snapshotDate: daysAgo(200), amount: 10, currency: 'EUR' },
@@ -671,15 +671,80 @@ describe('NetWorthService', () => {
       });
 
       const result = await service.getNetWorth(WORKSPACE_ID, { range: '90d' });
-      const byKind = Object.fromEntries(
-        result.attribution.byKind.map(row => [row.kind, row.amount]),
-      );
 
-      // The line appeared in the figures because a rate appeared, not because
-      // a rate moved: nothing may be charged to the currency.
-      expect(result.change).toBe(5000);
-      expect(byKind.fx ?? 0).toBe(0);
-      expect(byKind.revaluation).toBe(5000);
+      // The same ten euros all window, at the only rate there is: nothing
+      // moved, so nothing may be charged to the line or the currency.
+      expect(result.series[0].value).toBe(5000);
+      expect(result.change).toBe(0);
+      expect(result.changePercent).toBe(0);
+      expect(result.attribution.byKind).toEqual([]);
+      // Still named: the days before the first quote had no rate of their own.
+      expect(result.missingRates).toEqual(['EUR']);
+    });
+
+    it('reports no change for foreign cash that sat still before its first rate', async () => {
+      const { service } = createService({
+        cash: { EUR: 20000 },
+        // A new workspace: the first EUR rate was stored three days ago.
+        rates: { EUR: [{ date: daysAgo(3), rate: 500 }] },
+      });
+
+      const result = await service.getNetWorth(WORKSPACE_ID, { range: '90d' });
+
+      expect(result.previous).toBe(20000 * 500);
+      expect(result.current).toBe(20000 * 500);
+      expect(result.change).toBe(0);
+      expect(result.attribution.byKind).toEqual([]);
+      expect(result.savings.kept).toBe(0);
+      expect(result.missingRates).toEqual(['EUR']);
+    });
+
+    it('values a day before the first quote at the first quote, not a later one', async () => {
+      const { service } = createService({
+        cash: { EUR: 10 },
+        rates: {
+          EUR: [
+            { date: daysAgo(3), rate: 500 },
+            { date: daysAgo(1), rate: 600 },
+          ],
+        },
+      });
+
+      const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
+
+      expect(result.series.find(point => point.date === daysAgo(10))?.value).toBe(5000);
+      expect(result.current).toBe(6000);
+    });
+
+    it('still leaves income before the first rate unconverted and names its currency', async () => {
+      const { service } = createService({
+        cash: { EUR: 20000 },
+        income: { [daysAgo(20)]: { amount: 100, currency: 'EUR' } },
+        rates: { EUR: [{ date: daysAgo(3), rate: 500 }] },
+      });
+
+      const result = await service.getNetWorth(WORKSPACE_ID, { range: '90d' });
+
+      expect(result.savings.income).toBe(0);
+      expect(result.missingRates).toEqual(['EUR']);
+    });
+
+    it('gives no savings rate when income it could not convert came in', async () => {
+      const { service } = createService({
+        // 1000 KZT and 100 EUR came in; the EUR arrived before its first rate.
+        cash: { KZT: date => (date >= daysAgo(20) ? 1600 : 1000), EUR: 100 },
+        income: {
+          [daysAgo(20)]: { amount: 1000 },
+          [daysAgo(10)]: { amount: 100, currency: 'EUR' },
+        },
+        rates: { EUR: [{ date: daysAgo(3), rate: 500 }] },
+      });
+
+      const result = await service.getNetWorth(WORKSPACE_ID, { range: '90d' });
+
+      expect(result.savings.income).toBe(1000);
+      expect(result.savings.kept).toBe(600);
+      expect(result.savings.rate).toBeNull();
     });
 
     it('calls money paid into an investment account a contribution, not a gain', async () => {
@@ -753,15 +818,10 @@ describe('NetWorthService', () => {
       await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
 
       const cashScopes = balanceService.getCashSeries.mock.calls.map((call: unknown[]) => call[2]);
-      const debtCalls = balanceService.getDebtSeries.mock.calls.map((call: unknown[]) => [
-        call[2],
-        call[3],
-      ]);
+      const debtScopes = balanceService.getDebtSeries.mock.calls.map((call: unknown[]) => call[2]);
       expect(cashScopes).toEqual([NET_WORTH_SCOPE]);
-      expect(debtCalls).toEqual([
-        [DEBT_WALLET_TYPES, NET_WORTH_SCOPE],
-        [['credit_card'], NET_WORTH_SCOPE],
-      ]);
+      // Cards and loans in one read: the debts line and its card part.
+      expect(debtScopes).toEqual([NET_WORTH_SCOPE]);
     });
 
     it('says how many accounts are left out', async () => {

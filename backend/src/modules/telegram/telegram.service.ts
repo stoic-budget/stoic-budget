@@ -28,7 +28,9 @@ import { NetWorthService } from '../net-worth/net-worth.service';
 import { ReceiptsService } from '../receipts/receipts.service';
 import { ReportsService } from '../reports/reports.service';
 import { StatementsService } from '../statements/statements.service';
+import { callBotApi, type TelegramButtonHandler } from './telegram-bot-api';
 import { telegramConnectionOf } from './telegram-connection.util';
+import { deleteFromButton } from './telegram-delete-button';
 import { parseExpenseText } from './telegram-inbound.util';
 import { TelegramLinkCodes } from './telegram-link-codes';
 import { formatDailyReportMessage, formatMonthlyReportMessage } from './telegram-report-messages';
@@ -48,7 +50,7 @@ interface TelegramSendResult {
 }
 
 /** An inline keyboard in Telegram's own shape, passed through as `reply_markup`. */
-interface TelegramReplyMarkup {
+export interface TelegramReplyMarkup {
   inline_keyboard: Array<Array<{ text: string; callback_data: string }>>;
 }
 
@@ -107,6 +109,8 @@ export class TelegramService {
   private readonly botToken?: string;
   /** The bot an update came in on, while it is handled: replies go out through it. */
   private readonly inboundBot = new AsyncLocalStorage<string>();
+  /** Buttons another service answers, by the `prefix:` of their callback data. */
+  private readonly buttonHandlers = new Map<string, TelegramButtonHandler>();
 
   constructor(
     private readonly configService: ConfigService,
@@ -152,9 +156,7 @@ export class TelegramService {
    * chat has started, so the only one allowed to write to it), else the server
    * default. None while that workspace has Telegram switched off.
    */
-  private async resolveBot(
-    user?: User | null,
-  ): Promise<{ botToken: string | null; timeoutMs?: number }> {
+  async resolveBot(user?: User | null): Promise<{ botToken: string | null; timeoutMs?: number }> {
     const settings = await this.applicationSettingsService?.getTelegramSettings(
       user,
       user?.telegramWorkspaceId ?? undefined,
@@ -167,6 +169,10 @@ export class TelegramService {
       botToken: inbound || settings?.botToken || this.botToken || null,
       timeoutMs: inbound ? undefined : settings?.timeoutMs,
     };
+  }
+
+  onButton(prefix: string, handler: TelegramButtonHandler): void {
+    this.buttonHandlers.set(prefix, handler);
   }
 
   getConnection(user: User, workspaceId: string): TelegramConnection {
@@ -383,7 +389,7 @@ export class TelegramService {
     return this.sendMessage(chatId, text, user);
   }
 
-  private async sendMessage(
+  async sendMessage(
     chatId: string,
     text: string,
     user?: User | null,
@@ -754,11 +760,11 @@ export class TelegramService {
     updateId?: number,
   ): Promise<void> {
     const parsed = parseExpenseText(text);
-    if (!parsed) {
+    if (!parsed || typeof parsed === 'string') {
       const user = telegramId ? await this.findLinkedUser(telegramId, chatId) : null;
       await this.sendMessage(
         chatId,
-        renderTelegramMessage(user?.locale || fallbackLocale, 'expense_text_unparsed'),
+        renderTelegramMessage(user?.locale || fallbackLocale, parsed || 'expense_text_unparsed'),
         user,
       );
       return;
@@ -848,12 +854,18 @@ export class TelegramService {
     return currency ?? null;
   }
 
-  /** The delete button under a bot reply; anything else is acknowledged and ignored. */
+  /** The buttons under bot replies: delete here, others by `onButton`; anything else is acknowledged. */
   private async handleCallbackQuery(query: TelegramCallbackQuery): Promise<void> {
     const chatId = query.message?.chat?.id ? String(query.message.chat.id) : null;
     const telegramId = query.from?.id ? String(query.from.id) : null;
     const match = query.data ? CALLBACK_PATTERN.exec(query.data) : null;
     const fallbackLocale = resolveTelegramLocale(query.from?.language_code);
+    const handler = this.buttonHandlers.get(query.data?.split(':')[0] ?? '');
+    if (chatId && handler) {
+      const sender = (permission: Permission) =>
+        this.resolveSender(chatId, telegramId, fallbackLocale, permission, 'dup_failed');
+      return handler(query, chatId, sender, text => this.answerCallbackQuery(query.id, text));
+    }
     if (!(chatId && match)) {
       await this.answerCallbackQuery(query.id);
       return;
@@ -875,14 +887,11 @@ export class TelegramService {
     const { user, workspaceId } = sender;
     const locale = user.locale || 'en';
     try {
-      if (kind === 'rcpt') {
-        if (!this.receiptsService) throw new Error('Receipts are not available');
-        await this.receiptsService.delete(id, workspaceId, user.id);
-      } else {
-        await this.statementsService.remove(id, user.id, workspaceId);
-      }
-      await this.answerCallbackQuery(query.id, renderTelegramMessage(locale, 'deleted'));
-      await this.sendMessage(chatId, renderTelegramMessage(locale, 'deleted'), user);
+      const target = { kind, id, workspaceId, userId: user.id };
+      const services = { receipts: this.receiptsService, statements: this.statementsService };
+      const reply = await deleteFromButton(target, services);
+      await this.answerCallbackQuery(query.id, renderTelegramMessage(locale, reply));
+      await this.sendMessage(chatId, renderTelegramMessage(locale, reply), user);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(`Telegram delete failed for ${kind} ${id}: ${message}`);
@@ -892,30 +901,9 @@ export class TelegramService {
 
   private async answerCallbackQuery(callbackQueryId: string, text?: string): Promise<void> {
     const { botToken } = await this.resolveBot();
-    if (!botToken) {
-      return;
-    }
-    try {
-      await attemptWithRetry(
-        signal =>
-          fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ callback_query_id: callbackQueryId, ...(text ? { text } : {}) }),
-            signal,
-          }),
-        {
-          timeoutMs: API_TIMEOUT_MS,
-          timeoutMessage: 'Telegram request timed out',
-          retries: 0,
-          baseDelayMs: 0,
-          maxDelayMs: 0,
-        },
-      );
-    } catch (error) {
-      this.logger.warn(
-        `answerCallbackQuery failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
+    if (botToken) {
+      const body = { callback_query_id: callbackQueryId, ...(text ? { text } : {}) };
+      await callBotApi(botToken, 'answerCallbackQuery', body, this.logger);
     }
   }
 

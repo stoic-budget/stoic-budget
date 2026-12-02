@@ -11,6 +11,7 @@ import MobileBottomBar from './components/mobile/MobileBottomBar';
 import { AppPanels } from './components/panels/AppPanels';
 import { ReceiptPlaceFollowupHost } from './components/receipts/place-followup/ReceiptPlaceFollowupHost';
 import { SidePanelProvider } from './components/side-panel/SidePanelContext';
+import { SmsPasteHost } from './components/sms-paste/SmsPasteHost';
 import { WelcomeTutorialHost } from './components/welcome-tutorial/WelcomeTutorialHost';
 import { WhatsNewHost } from './components/whats-new/WhatsNewHost';
 import { FONT_FAMILY_VARIABLES } from './font-faces';
@@ -40,8 +41,10 @@ export async function generateMetadata(): Promise<Metadata> {
       // The SVG follows the browser's light or dark scheme; the PNG is for browsers without SVG icons.
       icon: [
         { url: '/images/favicon.svg', type: 'image/svg+xml' },
-        { url: '/images/favicon-new.png', type: 'image/png' },
+        { url: '/images/favicon.png', type: 'image/png', sizes: '64x64' },
       ],
+      // iOS rounds the home-screen icon itself, so this one is a full square.
+      apple: '/images/apple-touch-icon.png',
     },
   };
 }
@@ -113,6 +116,7 @@ export default async function RootLayout({
                     <WelcomeTutorialHost />
                     <WhatsNewHost />
                     <ReceiptPlaceFollowupHost />
+                    <SmsPasteHost />
                     <div
                       id="fab-portal"
                       style={{ position: 'fixed', inset: 0, zIndex: 300, pointerEvents: 'none' }}

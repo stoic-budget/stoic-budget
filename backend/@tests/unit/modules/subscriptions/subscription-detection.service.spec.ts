@@ -31,19 +31,22 @@ describe('SubscriptionDetectionService price changes', () => {
   const workspaceRepository = { findOne: vi.fn(), update: vi.fn() };
   const notificationsService = { createForWorkspaceMembers: vi.fn() };
 
-  function queryBuilderMock(rows: unknown[]) {
+  function queryBuilderMock(rows: unknown[], waiting: string[] = []) {
     const qb = {
       select: vi.fn().mockReturnThis(),
+      leftJoin: vi.fn().mockReturnThis(),
       where: vi.fn().mockReturnThis(),
       andWhere: vi.fn().mockReturnThis(),
       orderBy: vi.fn().mockReturnThis(),
       getMany: vi.fn().mockResolvedValue(rows),
+      // Vendors with rows still waiting in Review.
+      getRawMany: vi.fn().mockResolvedValue(waiting.map(vendor => ({ vendor }))),
     };
     return { createQueryBuilder: vi.fn(() => qb) };
   }
 
-  async function build(rows: unknown[]) {
-    transactions = queryBuilderMock(rows);
+  async function build(rows: unknown[], waiting: string[] = []) {
+    transactions = queryBuilderMock(rows, waiting);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         SubscriptionDetectionService,
@@ -59,6 +62,37 @@ describe('SubscriptionDetectionService price changes', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     subscriptionRepository.save.mockImplementation(async (row: Subscription) => row);
+  });
+
+  // Three of twelve monthly charges confirmed read as quarterly (#663).
+  it('waits for the charges still in Review before judging a vendor', async () => {
+    await build(
+      [charge('2026-01-05', 10), charge('2026-04-05', 10), charge('2026-07-05', 10)],
+      ['SPOTIFY '],
+    );
+    subscriptionRepository.findOne.mockResolvedValue(null);
+    subscriptionRepository.create.mockImplementation((row: unknown) => row);
+    workspaceRepository.findOne.mockResolvedValue({ settings: null });
+
+    await expect(service.runDetection('ws-1')).resolves.toEqual([]);
+    expect(subscriptionRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('lets only rows that came in during the last 30 days hold a vendor back', async () => {
+    await build([charge('2026-01-05', 10), charge('2026-02-05', 10), charge('2026-03-05', 10)]);
+    subscriptionRepository.findOne.mockResolvedValue(null);
+    subscriptionRepository.create.mockImplementation((row: unknown) => row);
+    workspaceRepository.findOne.mockResolvedValue({ settings: null });
+    const before = Date.now();
+
+    await service.runDetection('ws-1');
+
+    // A row forgotten in Review for months must not stop detection for good.
+    const qb = transactions.createQueryBuilder();
+    const recent = qb.andWhere.mock.calls.find(([sql]: [string]) => sql.includes('created_at'));
+    expect(recent?.[0]).toBe('t.created_at >= :recent');
+    const days = (before - recent?.[1].recent.getTime()) / 86_400_000;
+    expect(Math.round(days)).toBe(30);
   });
 
   it('does not suggest a vendor the workspace dismissed', async () => {

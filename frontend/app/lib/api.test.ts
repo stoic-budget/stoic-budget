@@ -157,6 +157,40 @@ describe('api single-flight refresh', () => {
   });
 });
 
+describe('api on a shared link', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      writable: true,
+      value: { href: '', pathname: '/shared/token-1' } as Location,
+    });
+  });
+  afterEach(() => {
+    apiClient.defaults.adapter = originalAdapter;
+    clearCookies();
+    vi.restoreAllMocks();
+  });
+
+  it.each(['/storage/shared/token-1', '/public/custom-tables/token-1', '/public/invoices/token-1'])(
+    'hands a password refusal from %s to the page without touching the session',
+    async url => {
+      apiClient.defaults.adapter = (config =>
+        Promise.reject({
+          config,
+          response: { status: 401, data: { error: { code: 'STORAGE_PASSWORD_REQUIRED' } } },
+          isAxiosError: true,
+        })) as typeof apiClient.defaults.adapter;
+      const post = vi.spyOn(axios, 'post');
+
+      const error = await apiClient.get(url).catch((e: unknown) => e);
+
+      expect(post).not.toHaveBeenCalled();
+      expect((error as { response?: { status?: number } }).response?.status).toBe(401);
+      expect(window.location.href).toBe('');
+    },
+  );
+});
+
 describe('api workspace header', () => {
   afterEach(() => {
     apiClient.defaults.adapter = originalAdapter;

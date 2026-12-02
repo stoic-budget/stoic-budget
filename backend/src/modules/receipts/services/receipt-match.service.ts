@@ -4,14 +4,16 @@ import { type Repository } from 'typeorm';
 import { redactPrivateRows } from '../../../common/utils/transaction-privacy.util';
 import { Receipt } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
+import { isFullyPrepaid, PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
 import {
   type MatchCandidate,
-  matchReceiptToTransactions,
+  matchPrepaidReceipt,
+  matchReceiptOrAmountDue,
   RECEIPT_MULTI_DATE_WINDOW_DAYS,
   type ReceiptMatchInput,
   type ReceiptTransactionMatch,
   type ScoredCandidate,
-  scoreCandidates,
+  scoreCandidatesOrAmountDue,
 } from './receipt-transaction-match';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -106,12 +108,15 @@ export class ReceiptMatchService {
     let match: ReceiptTransactionMatch | null = null;
     if (input) {
       try {
+        const prepaid = isFullyPrepaid(receipt.parsedData ?? {});
         const candidates = await this.loadCandidates(
           receipt,
           input,
-          RECEIPT_MULTI_DATE_WINDOW_DAYS,
+          prepaid ? PREPAID_LOOKBACK_DAYS : RECEIPT_MULTI_DATE_WINDOW_DAYS,
         );
-        match = matchReceiptToTransactions(input, candidates);
+        match = prepaid
+          ? matchPrepaidReceipt(input, candidates)
+          : matchReceiptOrAmountDue(input, candidates, receipt.parsedData?.einvoice?.amountDue);
       } catch (error) {
         this.logger.warn(
           `Receipt match failed for ${receipt.id}: ${error instanceof Error ? error.message : String(error)}`,
@@ -133,7 +138,12 @@ export class ReceiptMatchService {
     const input = this.inputOf(receipt);
     if (!input) return [];
     const rows = await this.loadCandidates(receipt, input, PICKER_WINDOW_DAYS, viewerMemberId);
-    const scored = scoreCandidates(input, rows, PICKER_WINDOW_DAYS);
+    const scored = scoreCandidatesOrAmountDue(
+      input,
+      rows,
+      receipt.parsedData?.einvoice?.amountDue,
+      PICKER_WINDOW_DAYS,
+    );
     const seen = new Set(scored.map(entry => entry.candidate.id));
     // Amount mismatches (a tip, a fee) still deserve a place at the bottom of the list.
     const loose = rows

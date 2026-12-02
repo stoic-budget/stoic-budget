@@ -169,6 +169,88 @@ describe('ExcelParser text dates (#674)', () => {
       fs.unlinkSync(filePath);
     }
   });
+
+  it('reads a side column under a header below the sheet title (#1133)', async () => {
+    const filePath = await sheet('side-below', [
+      ['Account statement', '', '', ''],
+      ['Account: Member One', '', '', ''],
+      ['Date', 'Description', 'Amount', 'Dr/Cr'],
+      ['03/02/2026', 'ACME Store', 45.1, 'DR'],
+      ['03/03/2026', 'Payroll Example Ltd', 2000, 'CR'],
+    ]);
+    try {
+      const parsed = await new ExcelParser().parse(filePath);
+      expect(parsed.transactions.map(t => [t.debit, t.credit])).toEqual([
+        [45.1, undefined],
+        [undefined, 2000],
+      ]);
+    } finally {
+      fs.unlinkSync(filePath);
+    }
+  });
+
+  it('reads the side of an unsigned amount from a Transaction Type column (#1133)', async () => {
+    const filePath = await sheet('side', [
+      ['Date', 'Description', 'Amount', 'Transaction Type'],
+      ['03/02/2026', 'ACME Store', 45.1, 'debit'],
+      ['03/03/2026', 'Payroll Example Ltd', 2000, 'credit'],
+      ['03/14/2026', 'Corner Cafe', 3.5, 'debit'],
+      ['Total', '', 2048.6, 'Total'],
+    ]);
+    try {
+      const parsed = await new ExcelParser().parse(filePath);
+      expect(parsed.transactions.map(t => [t.debit, t.credit])).toEqual([
+        [45.1, undefined],
+        [undefined, 2000],
+        [3.5, undefined],
+      ]);
+    } finally {
+      fs.unlinkSync(filePath);
+    }
+  });
+});
+
+describe('ExcelParser money in or out (#1133)', () => {
+  const failedChecks = async (name: string, rows: unknown[][]) => {
+    const xlsx = await import('xlsx');
+    const wb = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(wb, xlsx.utils.aoa_to_sheet(rows), 'Statement');
+    const filePath = path.join(os.tmpdir(), `parser-sides-${process.pid}-${name}.xlsx`);
+    xlsx.writeFile(wb, filePath);
+    try {
+      const parsed = await new ExcelParser().parse(filePath);
+      return (parsed.checks ?? []).filter(check => !check.passed).map(check => check.code);
+    } finally {
+      fs.rmSync(filePath, { force: true });
+    }
+  };
+
+  it('fails the sides check for unsigned amounts with no side column', async () => {
+    expect(
+      await failedChecks('unsigned', [
+        ['Date', 'Description', 'Amount'],
+        ['03/02/2026', 'ACME Store', 45.1],
+        ['03/03/2026', 'Payroll Example Ltd', 2000],
+      ]),
+    ).toEqual(['amount_sides']);
+  });
+
+  it('passes it for signed amounts and for separate money in and out columns', async () => {
+    expect(
+      await failedChecks('signed', [
+        ['Date', 'Description', 'Amount'],
+        ['03/02/2026', 'ACME Store', -45.1],
+        ['03/03/2026', 'Payroll Example Ltd', 2000],
+      ]),
+    ).toEqual([]);
+    expect(
+      await failedChecks('split', [
+        ['Date', 'Description', 'Debit', 'Credit'],
+        ['03/02/2026', 'ACME Store', 45.1, ''],
+        ['03/03/2026', 'Payroll Example Ltd', '', 2000],
+      ]),
+    ).toEqual([]);
+  });
 });
 
 describe('DocxParser', () => {

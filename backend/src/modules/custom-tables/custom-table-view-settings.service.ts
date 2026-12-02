@@ -23,6 +23,7 @@ import {
   type FormulaValue,
   inferFormulaResultType,
 } from './helpers/formula-evaluator';
+import { labelConvertedSummaries } from './helpers/money-totals';
 import {
   getViewSettingsColumns,
   getViewSettingsObject,
@@ -105,7 +106,10 @@ export class CustomTableViewSettingsService {
       resultType: FormulaResultType;
       value: FormulaValue;
       error: string | null;
+      currency?: string;
+      convertedAtTodayRate?: boolean;
     }>;
+    missingRates?: string[];
   }> {
     const table = await this.support.requireTable(workspaceId, tableId);
     const summaries = readSummaries(table);
@@ -116,10 +120,11 @@ export class CustomTableViewSettingsService {
     const fieldTypes = Object.fromEntries(
       columns.map(col => [col.key, formulaTypeOfColumn(col)]),
     ) as Record<string, FormulaResultType>;
-    const context = this.formulaRecalc
-      ? (await this.formulaRecalc.buildEvaluator(tableId, columns)).evaluator.summaryContext()
+    const evaluator = this.formulaRecalc
+      ? (await this.formulaRecalc.buildEvaluator(tableId, columns)).evaluator
       : undefined;
-    return {
+    const context = evaluator?.summaryContext();
+    return labelConvertedSummaries(evaluator?.money ?? null, {
       items: summaries.map(summary => {
         const { value, error } = context
           ? evaluateFormulaDetailed(summary.expression, {}, context)
@@ -132,7 +137,7 @@ export class CustomTableViewSettingsService {
         }
         return { ...summary, resultType, value, error };
       }),
-    };
+    });
   }
 
   async updateViewSettingsColumn(

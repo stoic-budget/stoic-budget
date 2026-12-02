@@ -21,6 +21,46 @@ export interface EInvoiceSummary {
   /** The invoice says the buyer owes the VAT (UNCL 5305 AE) or it is an intra-Community supply (K). */
   reverseCharge: boolean;
   vat: EInvoiceVatBreakdown[];
+  /** BT-115, what is left to pay; the receipt's amount is the total (BT-112). */
+  amountDue?: number | null;
+  /** Total minus amount due: a deposit, or a card or PayPal payment before the invoice. */
+  prepaid?: number | null;
+}
+
+/**
+ * What a receipt's own row books (no bank row attached). The receipt keeps the
+ * total; a partly prepaid invoice books only what is still due, since the
+ * deposit was paid before and is its own bank row (#1130). Fully prepaid (due
+ * 0) books the total: that payment is the bank row a later import repeats.
+ */
+export function bookedAmountOf({
+  amount,
+  einvoice,
+}: {
+  amount?: number;
+  einvoice?: Pick<EInvoiceSummary, 'amountDue'>;
+}): number | undefined {
+  const due = einvoice?.amountDue;
+  return typeof amount === 'number' && typeof due === 'number' && due > 0 && due < amount
+    ? due
+    : amount;
+}
+
+/**
+ * How long before its date a fully prepaid invoice may have been paid: a card
+ * or PayPal charge at the order, days or weeks before the invoice is issued.
+ */
+export const PREPAID_LOOKBACK_DAYS = 30;
+
+/** Paid in full before it came (amount due 0): its bank row may be weeks earlier. */
+export function isFullyPrepaid({
+  amount,
+  einvoice,
+}: {
+  amount?: number;
+  einvoice?: Pick<EInvoiceSummary, 'amountDue'>;
+}): boolean {
+  return typeof amount === 'number' && amount > 0 && einvoice?.amountDue === 0;
 }
 
 /** Validation issue codes an e-invoice can raise, shown like any other. */
@@ -49,6 +89,11 @@ export function summarizeEInvoice(invoice: EInvoice): EInvoiceSummary {
     },
     reverseCharge: invoice.vat.some(item => item.category === 'AE' || item.category === 'K'),
     vat: invoice.vat,
+    amountDue: invoice.payable,
+    prepaid:
+      invoice.grossTotal !== null && invoice.payable !== null
+        ? (cents(invoice.grossTotal) - cents(invoice.payable)) / 100
+        : null,
   };
 }
 
@@ -71,7 +116,8 @@ export function parsedDocumentOf(invoice: EInvoice): ParsedDocument {
   return {
     documentType: 'invoice',
     transactionType: invoice.isCreditNote ? 'income' : 'expense',
-    totalAmount: invoice.payable ?? invoice.grossTotal ?? undefined,
+    // The total, not what is still due: a prepaid invoice cost as much (#1130).
+    totalAmount: invoice.grossTotal ?? invoice.payable ?? undefined,
     currency: invoice.currency ?? undefined,
     date: invoice.issueDate ? new Date(`${invoice.issueDate}T00:00:00Z`) : undefined,
     vendor: invoice.seller.name ?? undefined,

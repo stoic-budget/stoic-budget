@@ -1,3 +1,4 @@
+import { minorUnitsOf } from '../../contracts/common/currency-minor-units';
 import type { BankSyncAccount, BankSyncTransaction } from './bank-sync-provider.interface';
 
 /**
@@ -7,6 +8,27 @@ import type { BankSyncAccount, BankSyncTransaction } from './bank-sync-provider.
  */
 export function providerRowKey(accountId: string, transactionId: string): string {
   return `${accountId}:${transactionId}`;
+}
+
+/**
+ * Two rows the provider sent for one account under different ids: two
+ * payments, however alike (two fares of one day). A row without a provider
+ * key, such as one from an uploaded statement, is never one.
+ */
+export function isOtherProviderRow(
+  accountId: string | null | undefined,
+  own: string | null | undefined,
+  other: string | null | undefined,
+): boolean {
+  const prefix = providerRowKey(accountId ?? '', '');
+  return !!(
+    accountId &&
+    own &&
+    other &&
+    own !== other &&
+    own.startsWith(prefix) &&
+    other.startsWith(prefix)
+  );
 }
 
 /**
@@ -28,6 +50,8 @@ export function buildOfxStatement(
   const asked = since ? [since.getTime(), now.getTime()] : [];
   const start = dates.length || since ? new Date(Math.min(...dates, ...asked)) : now;
   const end = dates.length || since ? new Date(Math.max(...dates, ...asked)) : now;
+  // To the currency's own minor units, not cents: 12.345 KWD keeps its fils (#1139).
+  const digits = minorUnitsOf(account.currency);
   const lines = [
     'OFXHEADER:100',
     'DATA:OFXSGML',
@@ -55,7 +79,7 @@ export function buildOfxStatement(
       '<STMTTRN>',
       `<TRNTYPE>${item.amount < 0 ? 'DEBIT' : 'CREDIT'}`,
       `<DTPOSTED>${ofxDate(item.posted)}`,
-      `<TRNAMT>${item.amount.toFixed(2)}`,
+      `<TRNAMT>${item.amount.toFixed(digits)}`,
       `<FITID>${escapeOfx(providerRowKey(account.id, item.id))}`,
       `<NAME>${escapeOfx(name)}`,
       ...(memo && memo !== name ? [`<MEMO>${escapeOfx(memo)}`] : []),
@@ -67,7 +91,7 @@ export function buildOfxStatement(
   lines.push('</BANKTRANLIST>');
   if (account.balance !== null) {
     lines.push(
-      `<LEDGERBAL><BALAMT>${account.balance.toFixed(2)}<DTASOF>${ofxDate(account.balanceDate ?? now)}</LEDGERBAL>`,
+      `<LEDGERBAL><BALAMT>${account.balance.toFixed(digits)}<DTASOF>${ofxDate(account.balanceDate ?? now)}</LEDGERBAL>`,
     );
   }
   lines.push('</STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>', '');

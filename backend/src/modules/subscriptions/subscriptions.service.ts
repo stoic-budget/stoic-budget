@@ -31,13 +31,13 @@ import type {
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Budget } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
-import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
+import { Invoice } from '../../entities/invoice.entity';
 import {
   NotificationCategory,
   NotificationSeverity,
   NotificationType,
 } from '../../entities/notification.entity';
-import { Payable, PayableDirection, PayableStatus } from '../../entities/payable.entity';
+import { Payable } from '../../entities/payable.entity';
 import {
   Subscription,
   SubscriptionFrequency,
@@ -84,6 +84,7 @@ import {
 import { payeeMatchesVendor } from './payee-match.util';
 import type { BusinessSubscriptionsReport } from './subscription-business-report';
 import { rememberDismissedVendors } from './subscription-dismissals';
+import { dueRows } from './subscription-due-rows';
 import {
   costPerUse,
   describePriceChange,
@@ -650,7 +651,15 @@ export class SubscriptionsService {
         };
       }),
     );
-    rows.push(...(await this.dueRows(workspaceId, from, horizon, toWorkspace.convert)));
+    rows.push(
+      ...(await dueRows(
+        { payables: this.payableRepository, invoices: this.invoiceRepository },
+        workspaceId,
+        from,
+        horizon,
+        toWorkspace.convert,
+      )),
+    );
 
     const visibleRows = rows
       .filter(row => row.amounts.some(value => value > 0))
@@ -761,87 +770,6 @@ export class SubscriptionsService {
     };
   }
 
-  /** Open bills and sent invoices due inside the horizon, one row each, bucketed by due month. */
-  private async dueRows(
-    workspaceId: string,
-    from: Date,
-    horizon: number,
-    convert: (amount: number, currency: string) => Promise<number>,
-  ): Promise<
-    Array<{
-      subscriptionId: string;
-      vendorName: string;
-      vendorDomain: string | null;
-      amounts: number[];
-      kind: 'payable' | 'invoice';
-    }>
-  > {
-    const start = new Date(from.getFullYear(), from.getMonth(), 1);
-    const end = new Date(from.getFullYear(), from.getMonth() + horizon, 1);
-    const bucket = (due: Date | string | null): number => {
-      if (!due) return -1;
-      const date = new Date(due);
-      if (date < start || date >= end) return -1;
-      return (date.getFullYear() - start.getFullYear()) * 12 + date.getMonth() - start.getMonth();
-    };
-    const rows: Array<{
-      subscriptionId: string;
-      vendorName: string;
-      vendorDomain: string | null;
-      amounts: number[];
-      kind: 'payable' | 'invoice';
-    }> = [];
-
-    const payables = this.payableRepository
-      ? await this.payableRepository.find({
-          where: {
-            workspaceId,
-            direction: PayableDirection.PAYABLE,
-            status: In([PayableStatus.TO_PAY, PayableStatus.SCHEDULED, PayableStatus.OVERDUE]),
-          },
-        })
-      : [];
-    for (const payable of payables) {
-      const index = bucket(payable.dueDate);
-      if (index < 0 || (payable as { deletedAt?: Date | null }).deletedAt) continue;
-      const amounts = Array.from({ length: horizon }, () => 0);
-      amounts[index] =
-        Math.round((await convert(Number(payable.amount), payable.currency)) * 100) / 100;
-      rows.push({
-        subscriptionId: payable.id,
-        vendorName: payable.vendor,
-        vendorDomain: null,
-        amounts,
-        kind: 'payable',
-      });
-    }
-
-    const invoices = this.invoiceRepository
-      ? await this.invoiceRepository.find({
-          where: { workspaceId, status: In([InvoiceStatus.SENT, InvoiceStatus.OVERDUE]) },
-          relations: {
-            client: true,
-          },
-        })
-      : [];
-    for (const invoice of invoices) {
-      const index = bucket(invoice.dueDate);
-      if (index < 0) continue;
-      const amounts = Array.from({ length: horizon }, () => 0);
-      amounts[index] =
-        Math.round((await convert(Number(invoice.total), invoice.currency)) * 100) / 100;
-      const client = (invoice as { client?: { name?: string } }).client;
-      rows.push({
-        subscriptionId: invoice.id,
-        vendorName: client?.name || invoice.invoiceNumber || 'Invoice',
-        vendorDomain: null,
-        amounts,
-        kind: 'invoice',
-      });
-    }
-    return rows;
-  }
-
   /** One "I used it" tap. The counter starts on the first tap, so cost per use is honest from then on. */
   /**
    * Who pays for what: every active subscription with its owner, monthly cost
@@ -859,18 +787,13 @@ export class SubscriptionsService {
       order: { vendorName: 'ASC' },
     });
     const rows: BusinessSubscriptionsReport['rows'] = [];
+    // Today's rate; a currency without one counts at face value and is named (#787).
+    const toWorkspace = summaryConverter(this.exchangeRatesService, currency, workspaceId);
     for (const sub of subs) {
-      let monthly = monthlyCost(Number(sub.amount), sub.frequency);
-      if (sub.currency.toUpperCase() !== currency) {
-        const converted = await this.exchangeRatesService.convert(
-          monthly,
-          sub.currency,
-          currency,
-          new Date(),
-          workspaceId,
-        );
-        monthly = converted.converted;
-      }
+      const monthly = await toWorkspace.convert(
+        monthlyCost(Number(sub.amount), sub.frequency),
+        sub.currency,
+      );
       rows.push({
         id: sub.id,
         vendorName: sub.vendorName,
@@ -903,6 +826,7 @@ export class SubscriptionsService {
       rows,
       byOwner: [...byOwnerMap.values()].sort((a, b) => b.monthlyCost - a.monthlyCost),
       totalMonthlyCost: Math.round(rows.reduce((sum, row) => sum + row.monthlyCost, 0) * 100) / 100,
+      ...toWorkspace.missingRates(),
     };
   }
 
@@ -1463,9 +1387,8 @@ export class SubscriptionsService {
       categoryReason: budget.name.slice(0, 255),
     };
     if (this.taxAssignmentService) {
-      const assignment = await this.taxAssignmentService.resolve(
-        assignmentInputOf({ ...transaction, ...patch } as Transaction),
-      );
+      const input = assignmentInputOf({ ...transaction, ...patch } as Transaction);
+      const assignment = await this.taxAssignmentService.resolve(input, manager);
       applyAssignment(patch as unknown as Transaction, assignment);
     }
     await manager.update(

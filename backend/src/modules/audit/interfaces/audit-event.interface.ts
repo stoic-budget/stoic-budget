@@ -49,4 +49,6 @@ export interface RollbackResult {
   success: boolean;
   message?: string;
   eventId?: string;
+  /** The undo was written as an ordinary edit, which has its own entry in the trail. */
+  recordedAsEdit?: boolean;
 }

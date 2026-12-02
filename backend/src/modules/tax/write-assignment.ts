@@ -1,5 +1,5 @@
-import { IsNull, type Repository } from 'typeorm';
-import type { Transaction } from '../../entities/transaction.entity';
+import { IsNull, Not, Or, type Repository } from 'typeorm';
+import { TaxSource, type Transaction } from '../../entities/transaction.entity';
 
 /** The figures `resolve` works out, as the row stores them. */
 type Figures = Pick<
@@ -17,13 +17,16 @@ type Figures = Pick<
  * Stores reassessed figures on a row, only while it is not filed and still has
  * what they were worked out from: an edit made meanwhile (a new category, a new
  * payee) keeps the figures its own save set, instead of an older read's.
+ * Figures read off a document (`PARSED`: the invoice a payment settles) are the
+ * document's, not the engine's, and are never written over. Returns how many
+ * rows changed: 0 or 1.
  */
 export async function writeAssignment(
   transactions: Repository<Transaction>,
   row: Transaction,
   figures: Figures,
-): Promise<void> {
-  await transactions.update(
+): Promise<number> {
+  const result = await transactions.update(
     {
       id: row.id,
       workspaceId: row.workspaceId,
@@ -31,6 +34,7 @@ export async function writeAssignment(
       categoryId: row.categoryId ?? IsNull(),
       payeeId: row.payeeId ?? IsNull(),
       transactionType: row.transactionType,
+      taxSource: Or(IsNull(), Not(TaxSource.PARSED)),
     },
     {
       taxRateId: figures.taxRateId,
@@ -42,4 +46,5 @@ export async function writeAssignment(
       taxNotionalAmount: figures.taxNotionalAmount,
     },
   );
+  return result.affected ?? 0;
 }

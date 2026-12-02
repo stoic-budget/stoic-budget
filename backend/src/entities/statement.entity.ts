@@ -16,6 +16,7 @@ import {
 type JsonObject = Record<string, unknown>;
 
 import { normalizeFilename } from '../common/utils/filename.util';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { nulFreeTransformer } from '../common/utils/nul-chars.util';
 import { BankName } from './bank-name';
 import { Category } from './category.entity';
@@ -157,40 +158,16 @@ export class Statement {
   @Column({ name: 'total_transactions', default: 0 })
   totalTransactions: number;
 
-  @Column({
-    name: 'total_debit',
-    type: 'decimal',
-    precision: 15,
-    scale: 2,
-    default: 0,
-  })
+  @Column({ name: 'total_debit', type: 'decimal', ...MONEY_SCALE, default: 0 })
   totalDebit: number;
 
-  @Column({
-    name: 'total_credit',
-    type: 'decimal',
-    precision: 15,
-    scale: 2,
-    default: 0,
-  })
+  @Column({ name: 'total_credit', type: 'decimal', ...MONEY_SCALE, default: 0 })
   totalCredit: number;
 
-  @Column({
-    name: 'balance_start',
-    type: 'decimal',
-    precision: 15,
-    scale: 2,
-    nullable: true,
-  })
+  @Column({ name: 'balance_start', type: 'decimal', ...MONEY_SCALE, nullable: true })
   balanceStart: number | null;
 
-  @Column({
-    name: 'balance_end',
-    type: 'decimal',
-    precision: 15,
-    scale: 2,
-    nullable: true,
-  })
+  @Column({ name: 'balance_end', type: 'decimal', ...MONEY_SCALE, nullable: true })
   balanceEnd: number | null;
 
   @Column()

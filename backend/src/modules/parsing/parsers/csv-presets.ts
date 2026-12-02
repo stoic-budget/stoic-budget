@@ -26,8 +26,11 @@ export interface CsvPreset {
     // Which side an unsigned amount is on: "Af"/"Bij", "Debit"/"Credit".
     | 'direction'
   >;
-  /** Unsigned amount columns: which way a bare positive number flows. */
-  unsignedAmountDirection?: 'debit' | 'credit';
+  /**
+   * A card export prints a purchase as plus and a payment or refund as minus,
+   * the other way round from a bank account.
+   */
+  amountSign?: 'inverted';
   /** A hint when the file has no currency column. */
   currency?: string;
   /** Used only when no date in the file settles the order (every day ≤ 12). */
@@ -140,14 +143,39 @@ export const CSV_PRESETS: CsvPreset[] = [
   {
     name: 'American Express',
     requires: ['date', 'description', 'amount', 'card member'],
-    // Amex lists charges as positive numbers.
     columns: {
       date: 'date',
       description: 'counterparty',
       amount: 'amount',
       'extended details': 'purpose',
     },
-    unsignedAmountDirection: 'debit',
+    amountSign: 'inverted',
+    currency: 'USD',
+    dateOrder: 'mdy',
+  },
+  {
+    name: 'Apple Card',
+    requires: ['transaction date', 'clearing date', 'merchant', 'amount (usd)'],
+    columns: {
+      'transaction date': 'date',
+      merchant: 'counterparty',
+      'amount (usd)': 'amount',
+      description: 'purpose',
+    },
+    amountSign: 'inverted',
+    currency: 'USD',
+    dateOrder: 'mdy',
+  },
+  {
+    name: 'Discover',
+    requires: ['trans. date', 'post date', 'description', 'amount', 'category'],
+    columns: {
+      'trans. date': 'date',
+      description: 'counterparty',
+      amount: 'amount',
+      category: 'purpose',
+    },
+    amountSign: 'inverted',
     currency: 'USD',
     dateOrder: 'mdy',
   },

@@ -1,5 +1,5 @@
 import { BudgetRolloverMode } from '@/entities/budget.entity';
-import { limitAt, limitHistoryAfter } from '@/modules/budgets/budget-limit-history';
+import { limitAt, limitHistoryAfter, pastPeriods } from '@/modules/budgets/budget-limit-history';
 import { percentOf, resolveAvailable } from '@/modules/budgets/budget-rollover.util';
 
 /** Past periods that all had a limit of 100. */
@@ -120,5 +120,30 @@ describe('limit history', () => {
         { until: '2026-11-23', amount: 100 },
       ],
     });
+  });
+});
+
+describe('pastPeriods', () => {
+  const budget = { limitAmount: 100, limitHistory: [] };
+  const week = (day: number) => ({ start: new Date(2026, 0, day), end: new Date(2026, 0, day + 6) });
+
+  it('deals unsorted rows into their periods in one pass, skipping gaps and unconverted rows', () => {
+    // 5–11 Jan, then a gap the window skips, then 19–25 Jan.
+    const periods = [week(5), week(19)];
+    const rows = [
+      { date: '2026-01-20', value: 15 },
+      { date: '2026-01-06', value: 10 },
+      { date: '2026-01-14', value: 999 },
+      { date: '2026-01-11', value: 5 },
+      { date: '2026-01-07', value: null },
+      { date: '2026-01-25', value: -40 },
+      { date: '2026-01-02', value: 7 },
+    ];
+
+    expect(pastPeriods(budget, periods, rows)).toEqual([
+      { limit: 100, spent: 15, end: new Date(2026, 0, 11) },
+      // Refunds outweigh the spending: nothing below zero.
+      { limit: 100, spent: 0, end: new Date(2026, 0, 25) },
+    ]);
   });
 });

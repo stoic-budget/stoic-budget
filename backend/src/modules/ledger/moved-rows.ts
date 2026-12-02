@@ -8,10 +8,11 @@ import type { SkipReason } from './ledger-posting.rules';
 type CashHome = Pick<Statement, 'bankName' | 'accountNumber'>;
 
 /**
- * A manual expense and a receipt scan are stored as statements too, but they
- * are entries of the account they name, not a bank's statement of it.
+ * A manual expense, a receipt scan and a bank's text message are stored as
+ * statements too, but they are entries of the account they name, not a bank's
+ * statement of it.
  */
-const OWN_ENTRY_DETECTORS = ['manual-expense', 'receipt-scan'];
+const OWN_ENTRY_DETECTORS = ['manual-expense', 'receipt-scan', 'sms'];
 
 export function isOwnEntry(statement: Pick<Statement, 'parsingDetails'> | null): boolean {
   return OWN_ENTRY_DETECTORS.includes(String(statement?.parsingDetails?.detectedBy ?? ''));

@@ -34,6 +34,22 @@ describe('PortfolioSummary and a missing rate', () => {
     expect(screen.getByRole('status')).toHaveTextContent('USD');
   });
 
+  it('names a currency only the chart lacks a rate for', () => {
+    render(
+      <PortfolioSummary
+        summary={cryptoSummary()}
+        history={{ currency: 'EUR', series: [], missingRates: ['USD'] }}
+        labels={labels}
+        locale="en"
+        money={value => String(value)}
+        historyDays={30}
+        onHistoryDaysChange={() => undefined}
+      />,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('USD');
+  });
+
   it('says nothing while the rate is known', () => {
     show();
 

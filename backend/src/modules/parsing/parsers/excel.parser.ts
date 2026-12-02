@@ -4,6 +4,7 @@ import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import { assertSafeZipDecompressionRatio } from '../../../common/utils/zip-bomb-guard.util';
 import { type BankName, FileType } from '../../../entities/statement.entity';
 import { detectDateOrder, parseNumericDate } from '../helpers/numeric-date.helper';
+import { amountSidesCheck, sideColumn } from '../helpers/tabular-columns.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseTabularParser } from './base-tabular.parser';
 
@@ -32,7 +33,12 @@ export class ExcelParser extends BaseTabularParser {
     return fileType === FileType.XLSX;
   }
 
-  async parse(filePath: string, _cachedText?: string): Promise<ParsedStatement> {
+  async parse(
+    filePath: string,
+    _cachedText?: string,
+    _ocrConfidence?: number,
+    accountCurrency?: string,
+  ): Promise<ParsedStatement> {
     assertSafeZipDecompressionRatio(fs.readFileSync(filePath));
     // Deliberately NOT raw:false. sheet_to_json returns the raw underlying
     // value for a cell regardless of whether it's a genuinely date-typed
@@ -67,10 +73,20 @@ export class ExcelParser extends BaseTabularParser {
     // table, so scan for the header row instead of assuming row 0.
     const headerRow = this.findHeaderRow(data);
     const headerIndex = headerRow?.index ?? 0;
-    const columnMapping =
-      headerRow?.mapping ??
-      this.mapColumns((data[0] || []).map(h => String(h).toLowerCase().trim()));
+    const headers = (data[headerIndex] || []).map(h => String(h).toLowerCase().trim());
     const rows = data.slice(headerIndex + 1);
+    // A side column is read as nothing else, as for CSV (#1133).
+    const guessedMapping = headerRow?.mapping ?? this.mapColumns(headers);
+    const side = sideColumn(headers, rows, guessedMapping, cell =>
+      Boolean(this.normalizeCellDate(cell)),
+    );
+    const columnMapping =
+      side === undefined
+        ? guessedMapping
+        : {
+            ...this.mapColumns(headers.map((header, index) => (index === side ? '' : header))),
+            direction: side,
+          };
 
     // A currency the file states sits above the table, in upper case: a word in a
     // row is not one (#675). None stated leaves it to the wallet, then the workspace.
@@ -93,6 +109,7 @@ export class ExcelParser extends BaseTabularParser {
         : (detectDateOrder(rows.map(row => String(row?.[dateIndex] ?? ''))) ?? 'dmy');
 
     // Extract transactions
+    const reading = this.amountReading(rows, columnMapping, accountCurrency);
     const transactions: ParsedTransaction[] = [];
 
     for (const row of rows) {
@@ -109,6 +126,8 @@ export class ExcelParser extends BaseTabularParser {
             : row[index],
         'Excel',
         detectedCurrency,
+        'credit',
+        reading,
       );
       if (transaction) {
         transactions.push(transaction);
@@ -124,9 +143,16 @@ export class ExcelParser extends BaseTabularParser {
       metadata.dateTo = new Date(Math.max(...times));
     }
 
+    const amountIndex = columnMapping.amount;
+    const sides = amountSidesCheck(
+      columnMapping,
+      transactions,
+      amountIndex === undefined ? [] : rows.map(row => row?.[amountIndex]),
+    );
     return {
       metadata,
       transactions,
+      ...(sides && { checks: [sides] }),
     };
   }
   private extractMetadata(

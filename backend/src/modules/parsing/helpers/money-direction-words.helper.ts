@@ -1,0 +1,167 @@
+/**
+ * Words a bank uses in a short message to say which way money moved, and the
+ * ones around a figure that is not the payment (a balance, a limit, a fee).
+ *
+ * Stems match from the start of a word ("debit" in "debited", "списан" in
+ * "списана"). Hebrew glues prepositions to the word ("בכרטיס", "וחויב"), so
+ * its stems match anywhere. JavaScript's `\b` knows only ASCII letters, hence
+ * the Unicode lookbehinds.
+ */
+
+const START = '(?<![\\p{L}\\p{N}])';
+/** "can be credited", "will be debited", "будет списано": an offer or a notice, not money that moved. */
+const NOT_YET = '(?<!(?:(?:will|to|can|may|shall|would)\\s+be|будет|будут)\\s+)';
+
+function stems(latinAndCyrillic: string[], hebrew: string[], prefix = START): RegExp {
+  const words = latinAndCyrillic.map(word => `${prefix}${word}`);
+  return new RegExp([...words, ...hebrew].join('|'), 'giu');
+}
+
+/**
+ * Money that has moved, said in the past tense: these settle the direction
+ * whatever else the message names ("Purchase reversal: … credited").
+ */
+export const DEBITED_WORDS = stems(
+  [
+    'debited',
+    'spent',
+    'paid',
+    // Not "OTP sent to your mobile".
+    'sent(?!\\s+you)(?!\\s+to\\s+your\\s+(?:registered\\s+)?(?:mobile|phone|number|e-?mail))',
+    'withdrawn',
+    'charged',
+    'deducted',
+    'was\\s+used',
+    'transferred\\s+to',
+    'purchased',
+    'bought',
+    'списан',
+    'оплачен',
+    'снят[аоы]?(?![\\p{L}])',
+    'переведен',
+  ],
+  ['חויב', 'נמשך'],
+  START + NOT_YET,
+);
+
+export const CREDITED_WORDS = stems(
+  [
+    'credited',
+    'received',
+    'deposited',
+    'refunded',
+    'reversed',
+    'reversal',
+    'sent\\s+you',
+    'зачислен',
+    'поступ',
+    'получен',
+    'возврат',
+  ],
+  ['זוכה', 'זיכוי', 'הופקד', 'התקבל'],
+  START + NOT_YET,
+);
+
+/** The side printed after a figure: "NGN5,000.00 DR", "Rs 500 CR". */
+export const DEBIT_MARK = /(?<![\p{L}])DR(?![\p{L}])/u;
+export const CREDIT_MARK = /(?<![\p{L}])CR(?![\p{L}])/u;
+
+/** Nouns that say which way when no past tense does: "Purchase", "Покупка", "עסקה". */
+export const DEBIT_WORDS = stems(
+  [
+    'debit(?!\\s*card)',
+    'purchase',
+    'payment',
+    'withdraw',
+    'used\\s+for',
+    'списание',
+    'покупка',
+    'оплата',
+    'снятие',
+    'выдача',
+    'перевод',
+  ],
+  ['חיוב', 'עסקה', 'משיכה', 'תשלום'],
+);
+
+/** "Credit card" names a card, not a credit. */
+export const CREDIT_WORDS = stems(
+  ['credit(?!\\s*card)', 'deposit', 'refund', 'зачисление', 'пополнение'],
+  ['הפקדה'],
+);
+
+const BALANCE = {
+  latin: [
+    'bal(?:ance)?',
+    'avl',
+    'avail',
+    'available',
+    'limit',
+    'lmt',
+    'остаток',
+    'баланс',
+    'доступно',
+    'лимит',
+  ],
+  hebrew: ['יתרה', 'יתרת', 'מסגרת'],
+};
+
+/** A figure after one of these is what the account holds or may spend: private, never stored. */
+export const BALANCE_WORDS = stems(BALANCE.latin, BALANCE.hebrew);
+
+/** A figure after one of these is what the account holds, or what the bank charged on top. */
+export const NOT_PAYMENT_WORDS = stems(
+  [...BALANCE.latin, 'transaction\\s+cost', 'fee', 'charges', 'комисси'],
+  [...BALANCE.hebrew, 'עמלה'],
+);
+
+/** Words of a one-time code message, which is never stored. */
+export const OTP_WORDS = stems(
+  [
+    'otp',
+    'one[\\s-]time\\s+(?:password|passcode|pin|code)',
+    '(?:verification|confirmation|authentication|authorization|security|auth)\\s+code',
+    'passcode',
+    'код',
+    'пароль',
+  ],
+  ['קוד', 'סיסמה'],
+);
+
+/** The warning many payment messages end with: it names a code without carrying one. */
+export const SHARE_WARNING =
+  /(?:never|do\s+not|don['’]t|won['’]t)\s+(?:share|ask|disclose|reveal)[^.!\n]*|beware[^.!\n]*|не\s+сообщайте[^.!\n]*|никому\s+не[^.!\n]*|אין\s+למסור[^.!\n]*/giu;
+
+/** A payment that did not go through: no money moved, whatever else the message says. */
+export const FAILED_WORDS =
+  /(?<![\p{L}])(?:failed|declined|unsuccessful|was\s+not\s+(?:processed|completed)|could\s+not\s+be\s+(?:processed|completed)|no\s+money\s+was\s+debited|отклонен|отказ|не\s+выполнен|не\s+прошл)|נדחת|לא\s+אושר|נכשל/giu;
+
+/** A payment still to come: a reminder, a due date, an auto-debit announced. */
+export const NOTICE_WORDS =
+  /(?:will|shall|would|to)\s+be\s+(?:debited|credited|charged|deducted|paid)|(?<![\p{L}])(?:is\s+due|due\s+(?:on|date|by)|reminder)(?![\p{L}])|будет\s+списан|напоминани|יחויב/giu;
+
+/** An offer, not a payment, unless the message also says money moved. */
+export const PROMO_WORDS = stems(
+  [
+    'offers?(?![\\p{L}])',
+    'apply\\s+now',
+    'pre-?approved',
+    'eligible',
+    'valid\\s+(?:till|until|upto|up\\s+to)',
+    't\\s*&\\s*c',
+    'win(?![\\p{L}])',
+    'cashback\\s+on',
+    'скидк',
+    'акци',
+    'выгод',
+  ],
+  ['מבצע', 'הנחה'],
+);
+
+/** Where the first word of `pattern` starts in `text`, or -1. */
+export function firstIndexOf(pattern: RegExp, text: string): number {
+  pattern.lastIndex = 0;
+  const match = pattern.exec(text);
+  pattern.lastIndex = 0;
+  return match?.index ?? -1;
+}

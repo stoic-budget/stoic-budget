@@ -103,8 +103,9 @@ describe('StatementProcessingService', () => {
     generateFingerprint: vi.fn(
       (tx: Partial<Transaction>) => `fp-${tx.documentNumber ?? 'none'}`,
     ),
-    findByFingerprints: vi.fn(async () => [] as Transaction[]),
   };
+  /** The counted rows the import's transaction finds holding the drafts' fingerprints. */
+  const countedRows = vi.fn(async () => [] as Transaction[]);
 
   // Runs the callback against a manager whose save() feeds the same
   // savedTransactions array the repository mock uses.
@@ -117,6 +118,8 @@ describe('StatementProcessingService', () => {
     getRepository: vi.fn(() => walletRepository),
     transaction: vi.fn(async (run: (manager: unknown) => Promise<unknown>) =>
       run({
+        query: vi.fn(async () => []),
+        find: countedRows,
         save: vi.fn(async (_entity: unknown, rows: Partial<Transaction>[]) =>
           rows.map(row => {
             const saved = { id: `tx-${savedTransactions.length + 1}`, ...row } as Transaction;
@@ -312,6 +315,33 @@ describe('StatementProcessingService', () => {
       parsedStatement.metadata.accountNumber = '';
     });
 
+    it("holds a card's export whose purchases read as money in (#1133)", async () => {
+      statement.walletId = 'wallet-card';
+      walletRepository.findOne.mockResolvedValueOnce({
+        id: 'wallet-card',
+        ownerMemberId: null,
+        type: 'credit_card',
+      });
+      const [spend, income] = parsedStatement.transactions;
+      parserFactory.getParser.mockResolvedValueOnce({
+        parse: vi.fn().mockResolvedValue({
+          ...parsedStatement,
+          // Two purchases printed positive, the payment negative.
+          transactions: [income, { ...income, documentNumber: 'DOC-3' }, spend],
+          checks: [{ code: 'amount_sides', passed: true }],
+        }),
+        constructor: { name: 'FakeParser' },
+      });
+
+      await service.processStatement(statement.id);
+
+      expect(statement.status).toBe(StatementStatus.NEEDS_REVIEW);
+      expect(statement.parsingDetails?.validation?.reasonCodes).toEqual(['amount_sides']);
+      expect(statement.parsingDetails?.checks).toEqual([
+        { code: 'amount_sides', passed: false, detail: { side: 'credits' } },
+      ]);
+    });
+
     it('leaves rows without an account when nothing matches', async () => {
       await service.processStatement(statement.id);
 
@@ -355,7 +385,7 @@ describe('StatementProcessingService', () => {
   });
 
   it('flags transactions whose fingerprint already exists in the workspace', async () => {
-    transactionFingerprintService.findByFingerprints.mockResolvedValueOnce([
+    countedRows.mockResolvedValueOnce([
       { id: 'tx-existing', fingerprint: 'fp-DOC-1' } as Transaction,
     ]);
 
@@ -414,6 +444,8 @@ describe('StatementProcessingService', () => {
     expect(manualRowDuplicates.flagRepeats).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ documentNumber: 'DOC-1' })]),
       statement.workspaceId,
+      // Read on the import's own transaction, which holds the account's lock.
+      expect.objectContaining({ save: expect.any(Function) }),
     );
     expect(savedTransactions[0]).toMatchObject({ isDuplicate: true, duplicateOfId: 'tx-receipt' });
     // The statement's count includes these, next to any the fingerprint found.
@@ -767,6 +799,38 @@ describe('StatementProcessingService', () => {
       expect.arrayContaining([expect.stringContaining('9 of 11 parsed rows were rejected')]),
     );
     expect(savedTransactions).toHaveLength(2);
+  });
+
+  it('holds a statement without balances for review when a row came with an amount no one could read', async () => {
+    parserFactory.getParser.mockResolvedValueOnce({
+      parse: vi.fn().mockResolvedValue({
+        metadata: parsedStatement.metadata,
+        transactions: [
+          ...parsedStatement.transactions,
+          { transactionDate: new Date('2024-01-05'), counterpartyName: 'ACME Store', paymentPurpose: '', debit: Number.NaN, currency: 'KZT' },
+        ],
+      }),
+      constructor: { name: 'FakeParser' },
+    });
+    await service.processStatement(statement.id);
+    expect(statement.parsingDetails?.droppedSamples?.[0]?.reason).toContain('unreadable amount');
+    expect(statement.status).toBe(StatementStatus.NEEDS_REVIEW);
+  });
+
+  it('completes a statement whose only dropped row carried no money', async () => {
+    parserFactory.getParser.mockResolvedValueOnce({
+      parse: vi.fn().mockResolvedValue({
+        metadata: parsedStatement.metadata,
+        transactions: [
+          ...parsedStatement.transactions,
+          { transactionDate: new Date('2024-01-05'), counterpartyName: 'ACME Store', paymentPurpose: '', debit: 0, currency: 'KZT' },
+        ],
+      }),
+      constructor: { name: 'FakeParser' },
+    });
+    await service.processStatement(statement.id);
+    expect(statement.parsingDetails?.droppedSamples?.[0]?.reason).toContain('no debit/credit amount');
+    expect(statement.status).toBe(StatementStatus.COMPLETED);
   });
 
   it('does not flag a legitimately empty statement that has no transactions but reconciled balances', async () => {

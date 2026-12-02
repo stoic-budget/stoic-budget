@@ -7,6 +7,7 @@ import { IdempotencyKey } from '../../entities/idempotency-key.entity';
 import { Statement } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { AuditModule } from '../audit/audit.module';
+import { ClassificationModule } from '../classification/classification.module';
 import { ParsingModule } from '../parsing/parsing.module';
 import { ReceiptsModule } from '../receipts/receipts.module';
 import { TaxModule } from '../tax/tax.module';
@@ -16,6 +17,9 @@ import { ManualExpenseService } from './manual-expense.service';
 import { ReceiptStatementService } from './services/receipt-statement.service';
 import { ScanUploadService } from './services/scan-upload.service';
 import { StatementStageService } from './services/statement-stage.service';
+import { SmsTransactionService } from './sms-transaction.service';
+import { SmsTransactionsController } from './sms-transactions.controller';
+import { StatementCopiesController } from './statement-copies.controller';
 import { StatementFilesService } from './statement-files.service';
 import { StatementListService } from './statement-list.service';
 import { StatementRowsController } from './statement-rows.controller';
@@ -40,6 +44,7 @@ import { StatementsService } from './statements.service';
       Wallet,
     ]),
     AuditModule,
+    ClassificationModule,
     ParsingModule,
     TaxModule,
     ReceiptsModule,
@@ -50,6 +55,8 @@ import { StatementsService } from './statements.service';
     StatementsController,
     StatementTeachController,
     StatementRowsController,
+    StatementCopiesController,
+    SmsTransactionsController,
   ],
   providers: [
     StatementsService,
@@ -57,6 +64,7 @@ import { StatementsService } from './statements.service';
     StatementFilesService,
     StatementTrashService,
     ManualExpenseService,
+    SmsTransactionService,
     StatementUploadService,
     DroppedSampleService,
     StatementListService,
@@ -66,6 +74,6 @@ import { StatementsService } from './statements.service';
     FileStorageService,
     IdempotencyService,
   ],
-  exports: [StatementsService, ReceiptStatementService, FileStorageService],
+  exports: [StatementsService, ReceiptStatementService, FileStorageService, SmsTransactionService],
 })
 export class StatementsModule {}

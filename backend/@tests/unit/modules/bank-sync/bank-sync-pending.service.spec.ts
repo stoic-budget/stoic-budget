@@ -32,9 +32,16 @@ describe('BankSyncPendingService posting a hold', () => {
   const setUp = (twins: { statement?: string; manual?: string }) => {
     const update = vi.fn();
     const manager = {
-      findOne: vi.fn(async () => (twins.statement ? { id: twins.statement } : null)),
+      // The statement row holds the first occurrence of the booked row's fingerprint.
+      find: vi.fn(async (_entity: unknown, { where }: { where: { fingerprint: { value: string[] } } }) =>
+        twins.statement
+          ? [{ id: twins.statement, fingerprint: where.fingerprint.value[0], documentNumber: null }]
+          : [],
+      ),
       update,
       delete: vi.fn(),
+      // Postgres answers a list: no rows booked from text messages here.
+      query: vi.fn(async () => []),
     };
     const repository = {
       find: vi.fn(async ({ where }: { where: { isPending: boolean } }) => (where.isPending ? [hold] : [])),
@@ -64,6 +71,8 @@ describe('BankSyncPendingService posting a hold', () => {
     expect(flagRepeats).toHaveBeenCalledWith(
       [expect.objectContaining({ debit: 15, credit: null, currency: 'USD' })],
       workspaceId,
+      // Read on the posting's own transaction, which holds the account's lock.
+      expect.objectContaining({ update: expect.any(Function) }),
     );
     expect(written()).toMatchObject({
       isPending: false,

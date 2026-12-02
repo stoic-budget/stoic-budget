@@ -38,3 +38,25 @@ describe('formatMoney rounding preference', () => {
     expect(formatWholeNumber(amount)).toBe('1,234.56');
   });
 });
+
+describe("formatMoney in the currency's minor units (#1139)", () => {
+  // Intl puts a no-break space between a currency code and the figure.
+  const plain = (text: string) => text.replace(/\s/g, ' ');
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it('writes KWD to the fils, JPY in whole yen and EUR or USD in cents', () => {
+    expect(plain(formatMoney(-12.345, 'KWD', 'en'))).toBe('-KWD 12.345');
+    expect(formatMoney(1500, 'JPY', 'en')).toBe('¥1,500');
+    expect(formatMoney(amount, 'EUR', 'en')).toBe('€1,234.56');
+    expect(formatMoney(amount, 'USD', 'en')).toBe('$1,234.56');
+  });
+
+  it('shows the fils once rounding is turned off', () => {
+    storeUser({ roundAmounts: false });
+
+    expect(plain(formatMoney(12.345, 'KWD', 'en', { fractionDigits: 0 }))).toBe('KWD 12.345');
+    expect(formatMoney(1500, 'JPY', 'en', { fractionDigits: 0 })).toBe('¥1,500');
+  });
+});

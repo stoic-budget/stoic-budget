@@ -183,6 +183,10 @@ export const StorageFileDetails = Schema.Struct({
   tags: Schema.Array(StorageTag),
   isOwner: Schema.Boolean,
   userPermission: Schema.optional(FilePermissionType),
+  /** Whether the caller may share the file: links and grants. */
+  canShare: Schema.Boolean,
+  /** Whether the caller may download the file itself. */
+  canDownload: Schema.Boolean,
   fileAvailability: FileAvailability,
 });
 export type StorageFileDetails = Wire<typeof StorageFileDetails>;

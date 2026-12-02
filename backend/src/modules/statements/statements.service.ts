@@ -23,6 +23,7 @@ import { transactionIdsWithAttachments } from '../transactions/helpers/repoint-s
 import { DroppedSampleService } from './dropped-sample.service';
 import { ManualExpenseService } from './manual-expense.service';
 import { ReceiptStatementService } from './services/receipt-statement.service';
+import { rereadable } from './sms-booking';
 import { ensureCanModifyStatement } from './statement-access';
 import { dateOnly } from './statement-date-only.util';
 import { StatementFilesService } from './statement-files.service';
@@ -204,7 +205,7 @@ export class StatementsService {
     mode: 'merge' | 'replace' = 'merge',
   ): Promise<Statement> {
     const statement = await this.findOne(id, workspaceId);
-    await this.ensureCanModify(statement, userId, workspaceId);
+    await this.ensureCanModify(rereadable(statement), userId, workspaceId);
 
     if (statement.status === StatementStatus.PROCESSING) {
       return statement;

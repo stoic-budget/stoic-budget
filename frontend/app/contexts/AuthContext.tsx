@@ -14,6 +14,7 @@ import {
 import apiClient from '@/app/lib/api';
 import { clearCsrfCookie, hasSessionCookie } from '@/app/lib/csrf';
 import { readLocaleFromCookie, syncLocaleFromUser } from '@/app/lib/locale';
+import { isPublicPath } from '@/app/lib/public-paths';
 import { getQueryClient } from '@/app/lib/query-client';
 import { reportContractDrift } from '@/app/lib/query-fn-schema';
 import {
@@ -100,7 +101,8 @@ const needsOnboarding = (user: User, pathname: string): boolean =>
   !pathname.startsWith('/onboarding') &&
   !pathname.startsWith('/login') &&
   !pathname.startsWith('/register') &&
-  !pathname.startsWith('/invite/');
+  !pathname.startsWith('/invite/') &&
+  !pathname.startsWith('/shared/');
 
 /**
  * Single owner of the signed-in user. Every `useAuth()` call used to hold its
@@ -151,11 +153,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
         }
       })
       .catch(() => {
-        // Session invalid — drop the local copy and bounce to login. Guarded so
-        // an invalid session on the login page itself cannot re-navigate to it.
+        // Session invalid — drop the local copy and bounce to login, except
+        // from a page anyone may open (the login page itself, a shared link).
         loadedSessionRef.current = false;
         clearStoredSession();
-        if (!window.location.pathname.startsWith('/login')) {
+        if (!isPublicPath(window.location.pathname)) {
           router.push('/login');
         }
       })

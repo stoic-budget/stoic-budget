@@ -46,6 +46,15 @@ interface DropInfo {
 export const lostOf = (samples: Array<{ reason: string }>) =>
   samples.filter(sample => !sample.reason.includes('no debit/credit')).length;
 
+/**
+ * Why a row without money is dropped. A figure the parser could not read
+ * (NaN) carried money the file had: the row is lost, unlike an empty one.
+ */
+export const noAmountReason = (tx: Pick<ParsedTransaction, 'debit' | 'credit'>) =>
+  Number.isNaN(tx.debit) || Number.isNaN(tx.credit)
+    ? 'unreadable amount'
+    : 'no debit/credit amount';
+
 /** More than this share of parsed rows rejected is a failed parse, not a few bad rows. */
 const HIGH_DROP_RATIO_THRESHOLD = 0.5;
 
@@ -82,6 +91,10 @@ function checkWarning({ code, detail = {} }: ParseCheck): string {
       return `Printed balance mismatch: ${detail.side} ${figures}`;
     case 'dates_in_period':
       return `Row ${detail.row} dated ${detail.date} falls outside the statement period`;
+    case 'amount_sides':
+      return detail.side === 'credits'
+        ? 'On this credit card the purchases may have been read as money in: the file has one Amount column and its money in outweighs its money out. If so, set the purchases to money out, or import the file with "Import spreadsheet" on its account page and match the columns'
+        : 'The file does not show which amounts are money in and which are money out: every row was read as money in. Set the spending rows to money out, or import the file with "Import spreadsheet" on its account page and match the columns';
   }
 }
 

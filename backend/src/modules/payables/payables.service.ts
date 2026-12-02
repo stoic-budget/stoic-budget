@@ -48,6 +48,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { findVisibleTags } from '../tags/visible-tags';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { ExportFormat, PayablesSortOption } from './dto/filter-payables.dto';
+import { syncInvoiceTax } from './invoice-payment-tax';
 import { afterPaymentRemoved } from './own-payment-row';
 import { deletePayment, recordCashPayment } from './payable-cash-payment';
 import { outstandingOf, round2, startOfDay, toDateString } from './payable-money';
@@ -57,7 +58,7 @@ import { applyPayableFilters, parsePayableDate } from './payable-query.util';
 import { PayableRecurrenceService } from './payable-recurrence.service';
 import { PayablesExportService } from './payables-export.service';
 import { paymentDayOf } from './payment-day';
-import { assertPaymentFits, assertSomethingOwed } from './payment-guards';
+import { assertPaymentFits, assertRowHasRoomFor, assertSomethingOwed } from './payment-guards';
 import { summaryRates } from './summary-rates';
 import { UnbookedPaymentsService } from './unbooked-payments.service';
 
@@ -550,11 +551,12 @@ export class PayablesService {
         );
       } else {
         transactionId = dto.linkedTransactionId as string;
-        await this.assertRowHasRoomFor(manager, payable, transactionId, net);
+        await assertRowHasRoomFor(manager, payable, transactionId, net);
       }
 
       const ownTransaction = !dto.linkedTransactionId;
       await payments.update({ id: payment.id }, { transactionId, ownTransaction });
+      await syncInvoiceTax(manager, workspaceId, id, [transactionId]);
       if (!payable.linkedTransactionId) {
         await manager
           .getRepository(Payable)
@@ -564,29 +566,6 @@ export class PayablesService {
         await manager.getRepository(Payable).findOneOrFail({ where: { id, workspaceId } }),
       );
     });
-  }
-
-  /** A row may pay several bills, but not more than its own amount, in the bill's currency. */
-  private async assertRowHasRoomFor(
-    manager: EntityManager,
-    payable: Payable,
-    transactionId: string,
-    amount: number,
-  ): Promise<void> {
-    const [row]: Array<{ currency: string; total: string; used: string }> = await manager.query(
-      `SELECT t.currency,
-              GREATEST(ABS(COALESCE(t.amount, 0)), COALESCE(t.debit, 0), COALESCE(t.credit, 0)) AS total,
-              COALESCE((SELECT SUM(pp.amount - pp.fee_amount) FROM payable_payments pp
-                        WHERE pp.transaction_id = t.id), 0) AS used
-         FROM transactions t WHERE t.id = $1 AND t.workspace_id = $2`,
-      [transactionId, payable.workspaceId],
-    );
-    if (!row || row.currency.toUpperCase() !== payable.currency.toUpperCase()) {
-      throw new BadRequestException(appError('PAYABLE_BOOK_NEEDS_SOURCE'));
-    }
-    if (Math.round((Number(row.total) - Number(row.used)) * 100) < Math.round(amount * 100)) {
-      throw new BadRequestException(appError('PAYABLE_PAYMENT_SHORT'));
-    }
   }
 
   /**
@@ -613,17 +592,21 @@ export class PayablesService {
   async removePayment(id: string, paymentId: string, workspaceId: string): Promise<Payable> {
     await this.findOne(id, workspaceId);
     return this.inPaymentTransaction(async manager => {
-      const payments = manager.getRepository(PayablePayment);
-      const payment = await payments.findOne({
+      // Locked before the payment log is read, as every payment writer does: a
+      // payment recorded meanwhile is then in the totals, not written over (#1132).
+      const payable = await manager.getRepository(Payable).findOneOrFail({
+        where: { id, workspaceId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      const payment = await manager.getRepository(PayablePayment).findOne({
         where: { id: paymentId, payableId: id, workspaceId },
       });
       if (!payment) {
         throw new NotFoundException(appError('PAYABLE_PAYMENT_NOT_FOUND'));
       }
       await deletePayment(manager, payment);
-      const payable = await manager
-        .getRepository(Payable)
-        .findOneOrFail({ where: { id, workspaceId } });
+      // The row it stood on, and the shares of the rest, are worked out again.
+      await syncInvoiceTax(manager, workspaceId, id, [payment.transactionId]);
       // Relinks the bill, and takes the wallet or cash row the payment booked with it (#661).
       return afterPaymentRemoved(manager, payment, payable, () =>
         this.applyPaymentTotals(manager, payable, workspaceId),
@@ -815,6 +798,7 @@ export class PayablesService {
         createdById: input.createdById,
       }),
     );
+    await syncInvoiceTax(manager, payable.workspaceId, payable.id, [input.transactionId]);
   }
 
   /**
@@ -940,7 +924,7 @@ export class PayablesService {
       vendor_match: boolean;
     }> = await this.transactionRepository.query(
       `SELECT t."id", t."transaction_date"::text AS "transaction_date",
-              coalesce(t."amount", t."debit", t."credit")::text AS "amount", t."currency",
+              round(coalesce(t."amount", t."debit", t."credit"), greatest(2, scale(trim_scale(coalesce(t."amount", t."debit", t."credit")))))::text AS "amount", t."currency",
               -- Another member's private row is offered by date and amount
               -- only: no merchant, and no ranking that would tell it apart.
               ${redactedSql('t', 't."counterparty_name"', '$11')} AS "counterparty_name",

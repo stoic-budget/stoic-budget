@@ -8,6 +8,7 @@ import { Statement } from '@/entities/statement.entity';
 import { Transaction } from '@/entities/transaction.entity';
 import { Workspace } from '@/entities/workspace.entity';
 import { RollbackService } from '@/modules/audit/rollback/rollback.service';
+import { ConflictException } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 
 function createRepoMock<T extends Record<string, any>>() {
@@ -44,19 +45,19 @@ describe('RollbackService', () => {
     );
   });
 
-  it('rolls back transaction updates using before snapshot', async () => {
+  it('never writes a transaction snapshot back whole', async () => {
     const event: AuditEvent = {
       id: 'evt-1',
       entityId: 't1',
+      workspaceId: null,
       entityType: EntityType.TRANSACTION,
       action: AuditAction.UPDATE,
       diff: { before: { amount: 10 }, after: { amount: 20 } },
     } as AuditEvent;
 
-    const result = await service.rollback(event);
-
-    expect(transactionRepository.update).toHaveBeenCalledWith('t1', { amount: 10 });
-    expect(result.success).toBe(true);
+    // Field by field, against the row's own history (see audit-rollback-transaction.e2e-spec).
+    await expect(service.rollback(event)).rejects.toThrow(ConflictException);
+    expect(transactionRepository.update).not.toHaveBeenCalled();
   });
 
   it('rolls back statement delete by recreating entity', async () => {
@@ -73,6 +74,62 @@ describe('RollbackService', () => {
     expect(statementRepository.create).toHaveBeenCalledWith({ id: 's1', name: 'Stmt' });
     expect(statementRepository.save).toHaveBeenCalled();
     expect(result.success).toBe(true);
+  });
+
+  describe('a category type put back (#1128)', () => {
+    const event = {
+      id: 'evt-type',
+      workspaceId: 'ws-1',
+      entityId: 'cat-1',
+      entityType: EntityType.CATEGORY,
+      action: AuditAction.UPDATE,
+      diff: { before: { type: 'expense' }, after: { type: 'income' } },
+    } as unknown as AuditEvent;
+
+    beforeEach(() => {
+      (categoryRepository.findOne as Mock).mockResolvedValue({
+        id: 'cat-1',
+        workspaceId: 'ws-1',
+        type: 'income',
+      });
+    });
+
+    it('is refused while a filed return holds its rows', async () => {
+      transactionRepository.count = vi.fn().mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+
+      await expect(service.rollback(event)).rejects.toMatchObject({
+        status: 409,
+        response: expect.objectContaining({ code: 'TAX_LOCKED' }),
+      });
+
+      expect(categoryRepository.findOne).toHaveBeenCalledWith({
+        where: { id: 'cat-1', workspaceId: 'ws-1' },
+      });
+      expect(categoryRepository.update).not.toHaveBeenCalled();
+    });
+
+    it('goes ahead when no filed return holds them', async () => {
+      transactionRepository.count = vi.fn().mockResolvedValue(0);
+
+      const result = await service.rollback(event);
+
+      expect(categoryRepository.update).toHaveBeenCalledWith('cat-1', { type: 'expense' });
+      expect(result.success).toBe(true);
+    });
+
+    it('does not ask when the type stays the same', async () => {
+      transactionRepository.count = vi.fn();
+      (categoryRepository.findOne as Mock).mockResolvedValue({
+        id: 'cat-1',
+        workspaceId: 'ws-1',
+        type: 'expense',
+      });
+
+      await service.rollback(event);
+
+      expect(transactionRepository.count).not.toHaveBeenCalled();
+      expect(categoryRepository.update).toHaveBeenCalled();
+    });
   });
 
   it('rolls back category create by deleting entity', async () => {

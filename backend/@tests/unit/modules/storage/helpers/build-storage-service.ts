@@ -52,7 +52,7 @@ let nextId = 1;
 
 export function memoryRepo<T extends Row = Row>(initial: T[] = []) {
   const rows: T[] = initial.map(row => ({ ...row }));
-  return {
+  const repo = {
     rows,
     find: vi.fn(async (options: { where?: Row | Row[] } = {}) => filter(rows, options.where)),
     findBy: vi.fn(async (where: Row | Row[]) => filter(rows, where)),
@@ -84,7 +84,15 @@ export function memoryRepo<T extends Row = Row>(initial: T[] = []) {
       return entity;
     }),
     createQueryBuilder: vi.fn(),
+    // A transaction runs on this repository; raw queries (rows set aside in the trash) find none.
+    manager: {
+      query: vi.fn(async () => []),
+      transaction: vi.fn(async (work: (manager: unknown) => unknown) => work(repo.manager)),
+      save: vi.fn(async (entity: Row) => repo.save(entity)),
+      getRepository: vi.fn(() => repo),
+    },
   };
+  return repo;
 }
 
 export type MemoryRepo = ReturnType<typeof memoryRepo>;
@@ -148,8 +156,10 @@ export function buildStorageService(overrides: Partial<StorageDeps> = {}) {
     metricsService: undefined,
     ...overrides,
   };
-  // Tag lookups go through the tag repository's manager (tags/visible-tags.ts).
-  deps.tagRepository.manager ??= {
+  // Tag lookups go through the tag repository's manager (tags/visible-tags.ts):
+  // the viewer is a workspace member, everything else is the tag repository.
+  deps.tagRepository.manager = {
+    ...deps.tagRepository.manager,
     getRepository: vi.fn((entity: unknown) =>
       entity === WorkspaceMember ? deps.workspaceMemberRepository : deps.tagRepository,
     ),

@@ -18,6 +18,45 @@ type ReviewColumn = 'receipt' | 'merchant' | 'category' | 'amount';
 const NO_RELOAD = async (): Promise<void> => undefined;
 
 /**
+ * A statement in another currency than its account (#675), said beside its
+ * dates, a status with an attention dot: "USD statement, EUR account".
+ */
+function CurrencyMismatch({
+  mismatch,
+  label,
+}: {
+  mismatch: ReviewInboxDocument['currencyMismatch'];
+  label?: string;
+}): React.JSX.Element | null {
+  if (!(mismatch && label)) {
+    return null;
+  }
+  return (
+    <>
+      <Box component="span" data-testid="review-currency-mismatch">
+        <Box
+          component="span"
+          aria-hidden
+          sx={{
+            display: 'inline-block',
+            width: 6,
+            height: 6,
+            borderRadius: '50%',
+            bgcolor: 'var(--attention)',
+            mr: 0.5,
+            verticalAlign: 'middle',
+          }}
+        />
+        {label
+          .replaceAll('{statement}', mismatch.statementCurrency)
+          .replaceAll('{account}', mismatch.accountCurrency)}
+      </Box>
+      {' · '}
+    </>
+  );
+}
+
+/**
  * A statement's waiting rows as one line, built from the Documents pieces: its
  * "Transactions: N ▾" toggle opens the same rows panel under it, and "Confirm
  * all" is the statement page's action (rows without a category stay here).
@@ -123,6 +162,10 @@ export function ReviewDocumentGroup({
               >
                 {span}
                 {' · '}
+                <CurrencyMismatch
+                  mismatch={document.currencyMismatch}
+                  label={labels.currencyMismatchShort?.value}
+                />
                 <RowsToggle
                   transactionCount={waiting}
                   expanded={expanded}

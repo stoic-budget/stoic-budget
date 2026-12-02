@@ -1,4 +1,4 @@
-import { buildOfxStatement, ofxFileName } from '../../../../src/modules/bank-sync/bank-sync-ofx.util';
+import { buildOfxStatement, isOtherProviderRow, ofxFileName } from '../../../../src/modules/bank-sync/bank-sync-ofx.util';
 import type { BankSyncAccount } from '../../../../src/modules/bank-sync/bank-sync-provider.interface';
 import { parseOfx, sniffStatementFormat } from '../../../../src/modules/parsing/parsers/statement-formats.util';
 
@@ -54,6 +54,25 @@ describe('buildOfxStatement', () => {
     });
   });
 
+  it("keeps an amount to its currency's minor units: KWD fils, JPY whole yen (#1139)", () => {
+    const row = (amount: number) => ({
+      id: 'TRN-1',
+      posted: new Date('2026-09-03T10:00:00Z'),
+      amount,
+      description: 'ACME Store',
+      pending: false,
+    });
+    const kwd = buildOfxStatement({ ...account, currency: 'KWD', balance: 100.125 }, [row(-12.345)]);
+    expect(kwd).toContain('<TRNAMT>-12.345');
+    expect(parseOfx(kwd).transactions[0].debit).toBe(12.345);
+    expect(parseOfx(kwd).metadata.balanceEnd).toBe(100.125);
+
+    expect(buildOfxStatement({ ...account, currency: 'EUR' }, [row(-42.5)])).toContain('<TRNAMT>-42.50');
+    expect(buildOfxStatement({ ...account, currency: 'JPY', balance: 1500 }, [row(-1500)])).toContain(
+      '<TRNAMT>-1500\n',
+    );
+  });
+
   it('marks a row the bank still holds as pending, and only that one, through the parser', () => {
     const row = {
       posted: new Date('2026-09-28T00:00:00Z'),
@@ -95,5 +114,17 @@ describe('buildOfxStatement', () => {
     expect(ofxFileName(account, new Date('2026-10-01T00:00:00Z'))).toBe(
       'demo-bank-everyday-checking-more-20261001.ofx',
     );
+  });
+});
+
+describe('isOtherProviderRow', () => {
+  it('is another payment only for two different provider ids of the same account', () => {
+    expect(isOtherProviderRow('ACT-1', 'ACT-1:F-2', 'ACT-1:F-1')).toBe(true);
+    expect(isOtherProviderRow('ACT-1', 'ACT-1:F-1', 'ACT-1:F-1')).toBe(false);
+    expect(isOtherProviderRow('ACT-1', 'ACT-1:F-2', 'ACT-9:F-1')).toBe(false);
+    expect(isOtherProviderRow('ACT-1', 'ACT-1:F-2', '000123')).toBe(false);
+    expect(isOtherProviderRow('ACT-1', 'ACT-1:F-2', null)).toBe(false);
+    expect(isOtherProviderRow('ACT-1', null, 'ACT-1:F-1')).toBe(false);
+    expect(isOtherProviderRow(null, ':F-2', ':F-1')).toBe(false);
   });
 });

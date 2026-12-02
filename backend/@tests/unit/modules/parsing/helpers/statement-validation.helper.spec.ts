@@ -1,4 +1,8 @@
-import { validateParsedStatement } from '@/modules/parsing/helpers/statement-validation.helper';
+import {
+  lostOf,
+  noAmountReason,
+  validateParsedStatement,
+} from '@/modules/parsing/helpers/statement-validation.helper';
 import type { ParsedTransaction } from '@/modules/parsing/interfaces/parsed-statement.interface';
 
 const row = (amounts: Partial<ParsedTransaction>): ParsedTransaction => ({
@@ -93,5 +97,36 @@ describe('validateParsedStatement', () => {
     expect(validateParsedStatement(balances, mixed, { tolerance: 0.01 }).reasonCodes).toEqual([
       'mixed_currencies',
     ]);
+  });
+});
+
+describe('noAmountReason', () => {
+  it('counts a figure the parser could not read as a lost row, an empty one not', () => {
+    const unreadable = noAmountReason(row({ debit: Number.NaN }));
+    const empty = noAmountReason(row({}));
+    expect(unreadable).toBe('unreadable amount');
+    expect(empty).toBe('no debit/credit amount');
+    expect(lostOf([{ reason: `tx#1: skipped (${unreadable})` }, { reason: `tx#2: skipped (${empty})` }])).toBe(1);
+  });
+});
+
+describe('validateParsedStatement and the sides check', () => {
+  it('holds a statement whose file does not say money in or out (#1133)', () => {
+    const result = validateParsedStatement({}, rows, {
+      tolerance: 0.01,
+      checks: [{ code: 'amount_sides', passed: false }],
+    });
+    expect(result.passed).toBe(false);
+    expect(result.reasonCodes).toEqual(['amount_sides']);
+    expect(result.warnings[0]).toMatch(/does not show which amounts are money in and which are money out/);
+  });
+
+  it("says a card's purchases may have been read as money in", () => {
+    const result = validateParsedStatement({}, rows, {
+      tolerance: 0.01,
+      checks: [{ code: 'amount_sides', passed: false, detail: { side: 'credits' } }],
+    });
+    expect(result.reasonCodes).toEqual(['amount_sides']);
+    expect(result.warnings[0]).toMatch(/purchases may have been read as money in/);
   });
 });

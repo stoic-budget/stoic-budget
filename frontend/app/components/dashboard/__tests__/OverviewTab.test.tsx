@@ -85,6 +85,7 @@ const baseData: DashboardData = {
     unapprovedCash: 0,
     currency: 'KZT',
     missingRates: [],
+    notCountedRates: [],
   },
   actions: [],
   cashFlow: [],
@@ -309,17 +310,28 @@ describe('OverviewTab spent tile', () => {
     ...baseData,
     snapshot: { ...baseData.snapshot, expense30d: SPENT },
   };
+  const NONE = { month: '2026-02', currency: 'USD', budgeted: false, allowed: 0, spent: 0, left: 0, unconverted: [] as string[] };
+  /** What the server counted over the month: every budget, each row once (#658). */
+  const counted = (figures: Partial<typeof NONE>) => ({ ...NONE, budgeted: true, ...figures });
 
-  function answerBudgets(budgets: ReturnType<typeof budgetItem>[]): void {
+  function answerLeft(left: typeof NONE | 'fails'): void {
     apiGet.mockReset();
-    apiGet.mockImplementation((url: string) =>
-      Promise.resolve({ data: { data: url === '/budgets' ? budgets : null } }),
-    );
+    apiGet.mockImplementation((url: string) => {
+      if (url === '/budgets/left-to-spend') {
+        return left === 'fails' ? Promise.reject(new Error('offline')) : Promise.resolve({ data: { data: left } });
+      }
+      return Promise.resolve({ data: { data: url === '/budgets' ? [] : null } });
+    });
   }
 
-  /** The tile once the budgets are in: its figure replaces the spinner. */
+  /** The tile once the figure is in: it replaces the spinner. */
   async function spentTile(): Promise<HTMLElement> {
-    await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/budgets', expect.anything()));
+    await waitFor(() =>
+      expect(apiGet).toHaveBeenCalledWith(
+        '/budgets/left-to-spend',
+        expect.objectContaining({ params: { month: '2026-02' } }),
+      ),
+    );
     // A wide tile also names what was spent among its details; this is its label.
     const label = await screen.findByText(/^(Spent|Left to spend)$/, {
       selector: '.seneca-dashboard__stat-label',
@@ -332,8 +344,8 @@ describe('OverviewTab spent tile', () => {
   const figure = (tile: HTMLElement) =>
     tile.querySelector('.seneca-dashboard__stat-value')?.textContent;
 
-  it('shows what was spent while the workspace has no budget', async () => {
-    answerBudgets([]);
+  it('shows what was spent while no budget governs the month', async () => {
+    answerLeft(NONE);
     renderTab(dataWithSpending);
 
     const tile = await spentTile();
@@ -342,49 +354,26 @@ describe('OverviewTab spent tile', () => {
     expect(screen.queryByText('Left to spend')).not.toBeInTheDocument();
   });
 
-  it('keeps showing what was spent when the only budget starts after the month', async () => {
-    // The month shown is February 2026.
-    answerBudgets([budgetItem({ id: 'b-1', name: 'Groceries', startsOn: '2026-03-01' })]);
+  it('keeps showing what was spent when the figure cannot be had', async () => {
+    answerLeft('fails');
     renderTab(dataWithSpending);
 
     const tile = await spentTile();
-    expect(tile).toHaveTextContent('Spent');
-    expect(screen.queryByText('Left to spend')).not.toBeInTheDocument();
-  });
-
-  it('keeps showing what was spent when the only budget ended before the month', async () => {
-    answerBudgets([budgetItem({ id: 'b-1', name: 'Groceries', endsOn: '2026-01-31' })]);
-    renderTab(dataWithSpending);
-
-    const tile = await spentTile();
-    expect(tile).toHaveTextContent('Spent');
+    await waitFor(() => expect(figure(tile)).toBe(String(SPENT)));
     expect(screen.queryByText('Left to spend')).not.toBeInTheDocument();
   });
 
   it('turns into what is left to spend once a budget covers the month', async () => {
-    const limit = 100;
-    const spentInBudget = 40;
-    answerBudgets([
-      budgetItem({
-        id: 'b-1',
-        name: 'Groceries',
-        currency: 'KZT',
-        startsOn: '2026-02-10',
-        availableAmount: limit,
-        spentAmount: spentInBudget,
-      }),
-    ]);
+    answerLeft(counted({ currency: 'KZT', allowed: 100, spent: 40, left: 60 }));
     renderTab(dataWithSpending);
 
     await screen.findByText('Left to spend');
     const tile = await spentTile();
-    expect(figure(tile)).toBe(formatMoney(limit - spentInBudget, 'KZT', 'en'));
+    expect(figure(tile)).toBe(formatMoney(60, 'KZT', 'en'));
   });
 
   it('marks the tile when the month went over its budgets', async () => {
-    answerBudgets([
-      budgetItem({ id: 'b-1', name: 'Groceries', availableAmount: 100, spentAmount: 130 }),
-    ]);
+    answerLeft(counted({ allowed: 100, spent: 130, left: -30 }));
     renderTab(dataWithSpending);
 
     await screen.findByText('Left to spend');
@@ -396,30 +385,33 @@ describe('OverviewTab spent tile', () => {
   });
 
   it('shows how much of the budget is used, and turns ochre in its last tenth', async () => {
-    const limit = 100;
-    const spentInBudget = 95;
-    answerBudgets([
-      budgetItem({ id: 'b-1', name: 'Groceries', availableAmount: limit, spentAmount: spentInBudget }),
-    ]);
+    answerLeft(counted({ allowed: 100, spent: 95, left: 5 }));
     renderTab(dataWithSpending);
 
     await screen.findByText('Left to spend');
     const tile = await spentTile();
     const bar = tile.querySelector('.seneca-dashboard__stat-meter [role="progressbar"]');
-    expect(bar?.getAttribute('aria-valuenow')).toBe(String(spentInBudget));
+    expect(bar?.getAttribute('aria-valuenow')).toBe('95');
     expect(tile.querySelector('.seneca-dashboard__stat-value--warning')).not.toBeNull();
   });
 
   it('keeps the figure ink while the budget is far from its limit', async () => {
-    answerBudgets([
-      budgetItem({ id: 'b-1', name: 'Groceries', availableAmount: 100, spentAmount: 40 }),
-    ]);
+    answerLeft(counted({ allowed: 100, spent: 40, left: 60 }));
     renderTab(dataWithSpending);
 
     await screen.findByText('Left to spend');
     const tile = await spentTile();
     expect(tile.querySelector('.seneca-dashboard__stat-meter')).not.toBeNull();
     expect(tile.querySelector('[class*="seneca-dashboard__stat-value--"]')).toBeNull();
+  });
+
+  it('names a currency left out for want of a rate', async () => {
+    answerLeft(counted({ allowed: 100, spent: 40, left: 60, unconverted: ['EUR'] }));
+    renderTab(dataWithSpending);
+
+    await screen.findByText('Left to spend');
+    const tile = await spentTile();
+    expect(tile).toHaveTextContent('EUR');
   });
 });
 

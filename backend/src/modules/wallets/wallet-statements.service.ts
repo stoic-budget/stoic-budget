@@ -1,12 +1,14 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, type Repository } from 'typeorm';
+import { type EntityManager, In, IsNull, type Repository } from 'typeorm';
+import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { appError } from '../../common/errors/app-error';
 import type { AccountStatement } from '../../contracts';
 import { Statement } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Wallet } from '../../entities/wallet.entity';
 import { normalizeCurrencyCode } from '../exchange-rates/currency-converter';
+import { withCurrencyWarning } from '../parsing/helpers/statement-currency.helper';
 import { onlyBankStatements } from './bank-statements';
 import { linkedSources, sourceOfStatement } from './linked-sources';
 import {
@@ -33,6 +35,23 @@ function toAccountStatement(statement: Statement, walletId: string | null): Acco
     transactionCount: statement.totalTransactions ?? 0,
     suggestedWalletId: walletId,
   };
+}
+
+/** Takes the currency warning (#675) off statements that no longer sit in another currency's account. */
+async function dropCurrencyWarnings(
+  manager: EntityManager,
+  statements: readonly Pick<Statement, 'id' | 'parsingDetails'>[],
+  workspaceId: string,
+): Promise<void> {
+  for (const { id, parsingDetails } of statements) {
+    const warnings = parsingDetails?.warnings ?? [];
+    const kept = withCurrencyWarning(warnings, null);
+    if (kept.length !== warnings.length) {
+      await manager.update(Statement, { id, workspaceId }, {
+        parsingDetails: { ...parsingDetails, warnings: kept },
+      } as QueryDeepPartialEntity<Statement>);
+    }
+  }
 }
 
 /** The statements an account holds, and moving statements into or out of it. */
@@ -99,7 +118,7 @@ export class WalletStatementsService {
     const ids = [...new Set(statementIds)];
     const statements = await this.statementRepository.find({
       where: { id: In(ids), workspaceId, deletedAt: IsNull() },
-      select: { id: true, currency: true },
+      select: { id: true, currency: true, parsingDetails: true },
     });
     if (statements.length !== ids.length) {
       throw new NotFoundException(appError('WALLET_STATEMENT_NOT_FOUND'));
@@ -129,6 +148,8 @@ export class WalletStatementsService {
         [ids, workspaceId, wallet.id],
       );
       await manager.update(Statement, { id: In(ids), workspaceId }, { walletId: wallet.id });
+      // In an account of its own currency now: a warning that said otherwise goes.
+      await dropCurrencyWarnings(manager, statements, workspaceId);
       if (wallet.ownerMemberId) {
         await manager.update(
           Transaction,
@@ -145,13 +166,14 @@ export class WalletStatementsService {
     const wallet = await this.wallets.findOne(id, workspaceId);
     const statement = await this.statementRepository.findOne({
       where: { id: statementId, workspaceId, walletId: wallet.id },
-      select: { id: true },
+      select: { id: true, parsingDetails: true },
     });
     if (!statement) {
       throw new NotFoundException(appError('WALLET_STATEMENT_NOT_FOUND'));
     }
     await this.statementRepository.manager.transaction(async manager => {
       await manager.update(Statement, { id: statement.id, workspaceId }, { walletId: null });
+      await dropCurrencyWarnings(manager, [statement], workspaceId);
       await manager.update(
         Transaction,
         { statementId: statement.id, workspaceId, walletId: wallet.id },

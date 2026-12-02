@@ -15,7 +15,7 @@ export function dashboardTools(dashboard: DashboardService, insights: InsightsSe
     defineTool({
       name: 'get_dashboard',
       description:
-        'The dashboard snapshot: income, spending and net flow for the period, balances, top categories and merchants, recent transactions. Amounts are in the workspace currency; `missingRates` lists currencies counted at face value for lack of a rate.',
+        'The dashboard snapshot: income, spending and net flow for the period, balances, top categories and merchants, recent transactions. Amounts are in the workspace currency; `missingRates` lists currencies counted at face value for lack of a rate, `notCountedRates` those left out because their day had no rate.',
       input: Schema.Struct({
         range: Schema.optionalKey(
           described(

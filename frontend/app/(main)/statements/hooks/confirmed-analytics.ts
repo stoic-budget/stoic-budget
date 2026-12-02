@@ -1,4 +1,7 @@
-import type { ReceiptDocument, Transaction } from '../types/statement-types';
+import type { ReceiptDocument, StatementMeta, Transaction } from '../types/statement-types';
+
+/** Statements whose rows are not real yet, or never: the server's `onlyFlows` skips them. */
+const UNREAD_STATEMENT_STATUSES = new Set(['processing', 'error']);
 
 /**
  * Income or spending, as the server counts it for the tiles beside these tables
@@ -17,25 +20,52 @@ function isFlow(transaction: Transaction): boolean {
 
 /**
  * Only what a person confirmed counts in the numbers. A transaction counts once
- * it was confirmed in Review and is no longer pending at the bank; a receipt
- * counts once approved (its transaction
+ * it was confirmed in Review, is no longer pending at the bank, is not a
+ * duplicate of another row (a scan matched to its bank row stays confirmed but
+ * flagged) and is not on a statement still being read or that failed; a
+ * receipt counts once approved (its transaction
  * then carries it, and the record mappers drop the duplicate).
  */
-export function keepConfirmed(data: { transactions: Transaction[]; receipts: ReceiptDocument[] }): {
+export function keepConfirmed(data: {
+  transactions: Transaction[];
+  receipts: ReceiptDocument[];
+  statements?: StatementMeta[];
+}): {
   transactions: Transaction[];
   receipts: ReceiptDocument[];
 } {
-  // A receipt of a row that is no income or spending stays out with its row.
-  const notFlows = new Set(data.transactions.filter(row => !isFlow(row)).map(row => row.id));
+  const unread = new Set(
+    (data.statements ?? [])
+      .filter(statement => UNREAD_STATEMENT_STATUSES.has(statement.status ?? ''))
+      .map(statement => statement.id),
+  );
+  const isRead = (row: Transaction): boolean => !(row.statementId && unread.has(row.statementId));
+  const byId = new Map(data.transactions.map(row => [row.id, row]));
+  // Interest split off a loan payment counts only while its payment does. A
+  // payment missing from the list is on a statement in the trash (it is deleted
+  // with its interest otherwise).
+  const paymentCounts = (payment: Transaction | undefined): boolean =>
+    payment !== undefined &&
+    payment.isVerified === true &&
+    payment.isPending !== true &&
+    payment.isDuplicate !== true &&
+    isRead(payment);
+  const isCounted = (row: Transaction): boolean =>
+    isFlow(row) &&
+    row.isDuplicate !== true &&
+    isRead(row) &&
+    !(row.loanInterestOfId && !paymentCounts(byId.get(row.loanInterestOfId)));
+  // A receipt of a row that does not count stays out with its row: its original is counted already.
+  const leftOut = new Set(data.transactions.filter(row => !isCounted(row)).map(row => row.id));
   return {
     transactions: data.transactions.filter(
       transaction =>
-        transaction.isVerified === true && transaction.isPending !== true && isFlow(transaction),
+        transaction.isVerified === true && transaction.isPending !== true && isCounted(transaction),
     ),
     receipts: data.receipts.filter(
       receipt =>
         receipt.status === 'approved' &&
-        !(receipt.transactionId && notFlows.has(receipt.transactionId)),
+        !(receipt.transactionId && leftOut.has(receipt.transactionId)),
     ),
   };
 }

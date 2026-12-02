@@ -1,17 +1,17 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, MoreThanOrEqual, Repository } from 'typeorm';
+import { type EntityManager, In, MoreThanOrEqual, Repository } from 'typeorm';
 import { fromMinor, toMinor } from '../../common/utils/money.util';
-import { payeeKeyOf } from '../../common/utils/payee-key.util';
+import { TaxRate } from '../../entities/tax-rate.entity';
 import { TaxRule } from '../../entities/tax-rule.entity';
 import { TaxSource, Transaction, TransactionType } from '../../entities/transaction.entity';
 import { VatStatus, vatStatusOn, Workspace } from '../../entities/workspace.entity';
-import { payeeOfKey } from './assignment-party';
+import { counterpartyOf } from './assignment-party';
 import { isEuCountry } from './eu-membership';
 import { isOutsideVat } from './outside-vat';
 import { matchingRule } from './rule-direction';
 import { computeTax } from './tax-calculation';
-import { taxPaymentsCategoryId } from './tax-payments-category';
+import { isTaxPayment } from './tax-payments-category';
 import { TaxRatesService } from './tax-rates.service';
 import { writeAssignment } from './write-assignment';
 
@@ -196,40 +196,14 @@ export class TaxAssignmentService {
   }
 
   /**
-   * The other party's country and VAT id: the row's own when it has them,
-   * otherwise the payee's. Taken as a pair from one source, so a country from
-   * the row is never combined with a VAT id from somewhere else.
+   * `manager` is the caller's open transaction, when it has one: reading through
+   * the service's own repositories there would ask the pool for a second
+   * connection while the first is held, and a burst of such writes starves it.
    */
-  private async counterpartyOf(
-    input: AssignmentInput,
-  ): Promise<{ country: string | null; vatId: string | null }> {
-    if (input.counterpartyCountry || input.counterpartyVatId) {
-      return {
-        country: input.counterpartyCountry ?? null,
-        vatId: input.counterpartyVatId ?? null,
-      };
-    }
-
-    const manager = this.workspaceRepository.manager;
-    let payeeId = input.payeeId ?? null;
-    if (!payeeId) {
-      const key = payeeKeyOf(input);
-      payeeId = key ? await payeeOfKey(manager, input.workspaceId, key) : null;
-    }
-    if (!payeeId) {
-      return { country: null, vatId: null };
-    }
-
-    const [payee] = await manager.query(
-      'SELECT country_code, vat_id, vat_id_status FROM payees WHERE id = $1 AND workspace_id = $2',
-      [payeeId, input.workspaceId],
-    );
-    // A number VIES called invalid is no VAT registration; an unchecked one is taken as given.
-    const vatId = payee?.vat_id_status === 'invalid' ? null : (payee?.vat_id ?? null);
-    return { country: payee?.country_code ?? null, vatId };
-  }
-
-  async resolve(input: AssignmentInput): Promise<Assignment> {
+  async resolve(input: AssignmentInput, manager?: EntityManager): Promise<Assignment> {
+    const db = manager ?? this.workspaceRepository.manager;
+    const workspaces = manager?.getRepository(Workspace) ?? this.workspaceRepository;
+    const rules = manager?.getRepository(TaxRule) ?? this.taxRuleRepository;
     const {
       workspaceId,
       transactionDate,
@@ -242,7 +216,7 @@ export class TaxAssignmentService {
 
     // 0. A workspace that did not charge VAT then has none to assess — not even on
     //    a rate picked by hand, which it could neither charge nor reclaim.
-    const workspace = await this.workspaceRepository.findOne({
+    const workspace = await workspaces.findOne({
       where: { id: workspaceId },
       relations: { taxJurisdiction: true },
     });
@@ -254,7 +228,7 @@ export class TaxAssignmentService {
     // Decided once, before any branch: a hand-picked rate on a cross-border
     // B2B supply is still reverse-charged. The guard inside short-circuits on
     // a missing country or VAT id.
-    const counterparty = await this.counterpartyOf(input);
+    const counterparty = await counterpartyOf(db, input);
     const reverseCharged = this.isReverseCharged(
       workspace.taxJurisdiction ?? null,
       counterparty.country,
@@ -263,9 +237,9 @@ export class TaxAssignmentService {
 
     // 1. An explicit choice is never second-guessed.
     if (explicitTaxRateId) {
-      const rate = await this.taxRatesService
-        .findOne(explicitTaxRateId, workspaceId)
-        .catch(() => null);
+      const rate = manager
+        ? await manager.getRepository(TaxRate).findOneBy({ id: explicitTaxRateId, workspaceId })
+        : await this.taxRatesService.findOne(explicitTaxRateId, workspaceId).catch(() => null);
 
       if (rate) {
         return this.assess(rate, null, TaxSource.MANUAL, amountMinor, reverseCharged);
@@ -289,12 +263,12 @@ export class TaxAssignmentService {
 
     // 3b. Paying the tax office is not a purchase. Rows in the category the
     //     workspace books its tax payments to carry no VAT of their own.
-    if (await this.isTaxPayment(workspaceId, categoryId)) {
+    if (await isTaxPayment(db, workspaceId, categoryId)) {
       return NOT_ASSESSED;
     }
 
     // 4. The best matching rule.
-    const rule = await matchingRule(this.taxRuleRepository, this.workspaceRepository.manager, {
+    const rule = await matchingRule(rules, db, {
       workspaceId,
       categoryId,
       transactionType,
@@ -304,6 +278,7 @@ export class TaxAssignmentService {
         workspaceId,
         rule.taxRateCode,
         transactionDate,
+        manager,
       );
 
       if (rate) {
@@ -325,14 +300,16 @@ export class TaxAssignmentService {
     //     workspace default stops here — a rule the user wrote for the category
     //     was applied above.
     const jurisdiction = workspace.taxJurisdiction?.code ?? null;
-    if (
-      await isOutsideVat(this.workspaceRepository.manager, workspaceId, categoryId, jurisdiction)
-    ) {
+    if (await isOutsideVat(db, workspaceId, categoryId, jurisdiction)) {
       return NOT_ASSESSED;
     }
 
     // 5. The workspace default for that date.
-    const fallback = await this.taxRatesService.findDefaultForDate(workspaceId, transactionDate);
+    const fallback = await this.taxRatesService.findDefaultForDate(
+      workspaceId,
+      transactionDate,
+      manager,
+    );
     if (fallback) {
       return this.assess(fallback, null, TaxSource.DEFAULT, amountMinor, reverseCharged);
     }
@@ -375,8 +352,7 @@ export class TaxAssignmentService {
         if (hasAssignment(row, assignment)) {
           continue;
         }
-        await writeAssignment(this.transactionRepository, row, assignment);
-        changed++;
+        changed += await writeAssignment(this.transactionRepository, row, assignment);
       }
       if (rows.length < BATCH) {
         break;
@@ -387,22 +363,6 @@ export class TaxAssignmentService {
       this.logger.log(`Re-assessed ${changed} transactions in workspace ${workspaceId}`);
     }
     return changed;
-  }
-
-  private async isTaxPayment(workspaceId: string, categoryId: string): Promise<boolean> {
-    const manager = this.workspaceRepository.manager;
-    const paymentsCategoryId = await taxPaymentsCategoryId(manager, workspaceId);
-    if (!paymentsCategoryId) {
-      return false;
-    }
-    if (paymentsCategoryId === categoryId) {
-      return true;
-    }
-    const [category] = await manager.query(
-      'SELECT parent_id FROM categories WHERE id = $1 AND workspace_id = $2',
-      [categoryId, workspaceId],
-    );
-    return category?.parent_id === paymentsCategoryId;
   }
 
   private assess(

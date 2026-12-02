@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import { getApiErrorMessage } from '@/app/lib/api-error';
 import type { Metal, MetalWeightUnit as WeightUnit } from '@/app/lib/contracts';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { apiQueryDecoded, checkContract } from '@/app/lib/query-fn-schema';
@@ -76,7 +77,12 @@ export function useMetals() {
   const mutation = useMutation({
     mutationFn: (run: () => Promise<unknown>) => run(),
     onSuccess: invalidate,
-    onError: () => toast.error(failed),
+    // The reason by its code (a lot already sold, too many pieces), and the
+    // list re-read: a refusal usually means it changed elsewhere.
+    onError: error => {
+      toast.error(getApiErrorMessage(error, failed));
+      return invalidate();
+    },
   });
 
   const addLot = useCallback(
@@ -133,18 +139,25 @@ export function useMetals() {
     [mutation.mutateAsync],
   );
   const pricesUpdated = t.pricesUpdated.value;
+  const pricesFailed = t.pricesFailed.value;
   const refreshPrices = useCallback(
     () =>
       mutation.mutateAsync(async () => {
         const response = await apiClient.post('/metals/refresh-prices');
-        const { updated } = await checkContract(
+        const { updated, failed = 0 } = await checkContract(
           'PriceRefreshResult',
           response.data,
           '/metals/refresh-prices',
         );
-        toast.success(pricesUpdated.replaceAll('{{count}}', String(updated)));
+        // A spot source that gave no price is said, as for stocks (#696).
+        if (updated > 0 || failed === 0) {
+          toast.success(pricesUpdated.replaceAll('{{count}}', String(updated)));
+        }
+        if (failed > 0) {
+          toast.error(pricesFailed.replaceAll('{{count}}', String(failed)));
+        }
       }),
-    [mutation.mutateAsync, pricesUpdated],
+    [mutation.mutateAsync, pricesUpdated, pricesFailed],
   );
 
   return {

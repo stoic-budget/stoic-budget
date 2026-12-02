@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Put,
+  Req,
   Res,
   UploadedFile,
   UploadedFiles,
@@ -25,14 +26,15 @@ import { toEnum } from '../../common/effect/to-enum';
 import { withoutNulls } from '../../common/effect/without-nulls';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
+import type { AuthenticatedRequest } from '../../common/interfaces/authenticated-request.interface';
 import { toCaptureLocation } from '../../common/utils/capture-location.util';
 import { assertReceiptFileSupported, validateFile } from '../../common/utils/file-validator.util';
-import { buildContentDisposition } from '../../common/utils/http-file.util';
 import { multerConfig } from '../../config/multer.config';
 import {
   ApplyReceiptSplitBody,
   PlaceSuggestions,
   PlaceSuggestionsBody,
+  ReceiptDeleteQuery,
   ReceiptDocumentsQuery,
   ReceiptListPage,
   ReceiptParams,
@@ -53,6 +55,7 @@ import { ReceiptDocumentsPage } from '../../contracts/receipts/receipt-documents
 import type { User } from '../../entities';
 import { ReceiptStatus } from '../../entities/receipt.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { sendReceiptFile, sendReceiptThumbnail } from './receipt-file-response';
 import { ReceiptsService } from './receipts.service';
 import { ReceiptDocumentsService } from './services/receipt-documents.service';
 import { ReceiptMatchService } from './services/receipt-match.service';
@@ -309,10 +312,12 @@ export class ReceiptsController {
   @WorkspaceAuth(Permission.STATEMENT_EDIT)
   async delete(
     @SchemaParams(ReceiptParams) { id }: ReceiptParams,
+    @SchemaQuery(ReceiptDeleteQuery) { withExpense }: ReceiptDeleteQuery,
     @WorkspaceId() workspaceId: string,
     @CurrentUser() user: User,
+    @Req() { apiKey }: AuthenticatedRequest,
   ) {
-    await this.receiptsService.delete(id, workspaceId, user.id);
+    await this.receiptsService.delete(id, workspaceId, user.id, { withExpense, apiKey });
   }
 
   @Get(':id/thumbnail')
@@ -325,19 +330,7 @@ export class ReceiptsController {
     @Res() res: Response,
   ) {
     const thumbnail = await this.documentsService.thumbnail(id, workspaceId, width);
-    if (thumbnail.kind === 'image') {
-      res.setHeader('Content-Type', thumbnail.mimeType);
-      res.setHeader('Cache-Control', 'public, max-age=604800');
-      return res.send(thumbnail.data);
-    }
-    res.setHeader('Cache-Control', 'public, max-age=60');
-    if (thumbnail.kind === 'missing') {
-      return res.status(HttpStatus.NOT_FOUND).json({ error: thumbnail.error });
-    }
-    res.setHeader('Retry-After', '60');
-    return res.status(HttpStatus.SERVICE_UNAVAILABLE).json({
-      error: { code: 'THUMBNAIL_GENERATION_FAILED', message: 'Failed to generate thumbnail' },
-    });
+    return sendReceiptThumbnail(res, thumbnail);
   }
 
   @Get(':id/file')
@@ -347,15 +340,6 @@ export class ReceiptsController {
     @WorkspaceId() workspaceId: string,
     @Res() res: Response,
   ) {
-    const filePayload = await this.receiptsService.getFilePayload(id, workspaceId);
-
-    if (!filePayload) {
-      return res.status(HttpStatus.NOT_FOUND).json({ error: 'Receipt file not found' });
-    }
-
-    res.setHeader('Content-Type', filePayload.mimeType);
-    res.setHeader('Content-Disposition', buildContentDisposition('inline', filePayload.fileName));
-    res.setHeader('Cache-Control', 'private, max-age=600');
-    return res.send(filePayload.buffer);
+    return sendReceiptFile(res, await this.receiptsService.getFilePayload(id, workspaceId));
   }
 }

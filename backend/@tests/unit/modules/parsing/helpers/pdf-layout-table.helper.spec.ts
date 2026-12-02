@@ -4,6 +4,7 @@ import {
   readHeaderRow,
 } from '@/modules/parsing/helpers/pdf-layout-columns.helper';
 import { readLayoutTransactions } from '@/modules/parsing/helpers/pdf-layout-table.helper';
+import { joinStackedHeaders } from '@/modules/parsing/helpers/pdf-layout-stacked-header.helper';
 import {
   closingBalanceFromRows,
   openingBalanceFromRows,
@@ -31,6 +32,55 @@ const header = row(100, [
 ]);
 
 describe('pdf-layout-table.helper', () => {
+  it('joins a heading wrapped onto a second line when that gives the balance its column', () => {
+    const top = row(100, [['Datum', 40], ['Popis', 170], ['transakce', 200], ['Částka', 430], ['Účetní', 520]]);
+    const bottom = row(109, [['zůstatek', 516]]);
+    const [joined] = joinStackedHeaders([top, bottom]);
+    expect(readHeaderRow(joined)?.map(column => column.role)).toEqual([
+      'date',
+      'description',
+      'amount',
+      'balance',
+    ]);
+  });
+
+  it('reads money in and out in columns of their own, "Připsáno" and "Odepsáno"', () => {
+    const columns = readHeaderRow(
+      row(100, [['Datum', 40], ['Označení', 130], ['operace', 175], ['Připsáno', 430], ['Odepsáno', 510]]),
+    );
+    expect(columns?.map(column => column.role)).toEqual(['date', 'description', 'credit', 'debit']);
+  });
+
+  it.each([
+    [[['Datum', 40], ['Popis', 110], ['Příjem', 430], ['Výdaj', 510]], ['date', 'description', 'credit', 'debit']],
+    [[['Datum', 40], ['Popis', 110], ['Kredit', 430], ['Debet', 510]], ['date', 'description', 'credit', 'debit']],
+    [[['Datum', 40], ['splatnosti', 70], ['Zpráva', 150], ['pro', 185], ['příjemce', 205], ['Objem', 430], ['Měna', 500]], ['date', 'description', 'amount', 'other']],
+    [[['Splatnost', 40], ['Název', 150], ['Částka', 500]], ['date', 'counterparty', 'amount']],
+    [[['Datum', 40], ['Příjemce', 110], ['Zpráva', 250], ['Částka', 500]], ['date', 'counterparty', 'description', 'amount']],
+    [[['Datum', 40], ['valuty', 70], ['Poznámka', 150], ['Částka', 430], ['Měna', 500]], ['date', 'description', 'amount', 'other']],
+  ] as [[string, number][], string[]][])('reads the Czech header %j', (words, roles) => {
+    expect(readHeaderRow(row(100, words))?.map(column => column.role)).toEqual(roles);
+  });
+
+  it('takes a summary box of opening and closing balance around money in and out for no header', () => {
+    const box = row(780, [
+      ['Počáteční', 40],
+      ['zůstatek', 90],
+      ['Připsáno', 200],
+      ['Odepsáno', 300],
+      ['Konečný', 400],
+      ['zůstatek', 445],
+    ]);
+    expect(readHeaderRow(box)).toBeNull();
+  });
+
+  it("reads the Slovak list's headings glued as mBank prints them", () => {
+    const columns = readHeaderRow(
+      row(100, [['Dátumoperácie', 40], ['Opisoperácie', 120], ['Suma', 500]]),
+    );
+    expect(columns?.map(column => column.role)).toEqual(['date', 'description', 'amount']);
+  });
+
   it('keeps two headings apart even when only a few points separate them', () => {
     const columns = readHeaderRow(
       row(100, [
@@ -60,6 +110,20 @@ describe('pdf-layout-table.helper', () => {
     expect(transactions.map(t => [t.dateText, t.description, t.debit, t.credit])).toEqual([
       ['01 AUG 23', 'Cheque 4309', 310, undefined],
       ['02 AUG 23', 'Deposit', undefined, 500],
+    ]);
+  });
+
+  it("reads amounts grouped by an apostrophe in every column (#1139)", () => {
+    const transactions = readLayoutTransactions([
+      header,
+      row(120, [['01.03.2026', 40], ['ACME', 110], ['Store', 135], ["1'234.56", 300], ["8'765.44", 480]]),
+      row(140, [['02.03.2026', 40], ['ACME', 110], ['Cafe', 135], ['3.50', 320], ["8'761.94", 480]]),
+      row(160, [['03.03.2026', 40], ['Member', 110], ['One', 145], ["5'000.00", 390], ["13'761.94", 475]]),
+    ]);
+    expect(transactions.map(t => [t.description, t.debit, t.credit, t.balance])).toEqual([
+      ['ACME Store', 1234.56, undefined, 8765.44],
+      ['ACME Cafe', 3.5, undefined, 8761.94],
+      ['Member One', undefined, 5000, 13761.94],
     ]);
   });
 

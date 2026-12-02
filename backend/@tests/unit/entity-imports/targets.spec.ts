@@ -1,5 +1,6 @@
 import type { Mock } from 'vitest';
 import * as nodeFs from 'node:fs';
+import { generateTransactionFingerprint, occurrenceFingerprint } from '../../../src/common/utils/fingerprint.util';
 import { PayableStatus } from '../../../src/entities/payable.entity';
 import { SubscriptionFrequency } from '../../../src/entities/subscription.entity';
 import { TransactionType } from '../../../src/entities/transaction.entity';
@@ -42,8 +43,11 @@ const buildContext = (
   workspaceId: WORKSPACE_ID,
   userId: USER_ID,
   manager: {
+    // Rows of statements in the trash that still hold a fingerprint: none.
+    query: async () => [],
     getRepository: (entity: { name: string }) => {
-      const repo = repos[entity.name];
+      // An import with no account also looks at the workspace's accounts: none by default.
+      const repo = repos[entity.name] ?? (entity.name === 'Wallet' ? repoMock() : undefined);
       if (!repo) {
         throw new Error(`No mock for ${entity.name}`);
       }
@@ -154,14 +158,19 @@ describe('TransactionsTarget', () => {
     const rows = [
       ['2026-09-01', 'Coffee', '-4.50'],
       ['2026-09-02', 'Salary', '3000'],
-      ['2026-09-01', 'Coffee', '-4.50'],
       ['bad', 'x', '1'],
     ];
     const results = await new TransactionsTarget().run(rows, ctx, true);
-    expect(results.map(r => r.status)).toEqual(['created', 'created', 'skipped', 'error']);
-    expect(results[3].reason).toBe('date');
+    expect(results.map(r => r.status)).toEqual(['created', 'created', 'error']);
+    expect(results[2].reason).toBe('date');
+    // The workspace's rows, outside the trash.
     expect(transactions.find).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ workspaceId: WORKSPACE_ID }) }),
+      expect.objectContaining({
+        where: [
+          expect.objectContaining({ workspaceId: WORKSPACE_ID }),
+          expect.objectContaining({ workspaceId: WORKSPACE_ID, statement: expect.anything() }),
+        ],
+      }),
     );
   });
 
@@ -350,6 +359,96 @@ describe('TransactionsTarget', () => {
       await new TransactionsTarget().run(sheet.slice(0, 3), ctx, false);
       const [row] = transactions.save.mock.calls[0][0] as Array<{ transactionType: TransactionType }>;
       expect(row.transactionType).toBe(TransactionType.INCOME);
+    });
+  });
+  describe('the same row twice', () => {
+    const accountId = '33333333-3333-4333-8333-333333333333';
+    const cafe = ['2026-03-10', 'Corner Cafe', '-3.50'];
+    const fingerprintOf = (accountNumber: string) =>
+      generateTransactionFingerprint({
+        workspaceId: WORKSPACE_ID,
+        accountNumber,
+        date: cafe[0],
+        amount: 3.5,
+        currency: 'USD',
+        direction: 'debit',
+        merchant: cafe[1],
+      });
+    const withAccount = (transactions: RepoMock) => ({
+      ...buildContext(
+        { date: 0, merchant: 1, amount: 2 },
+        {
+          Transaction: transactions,
+          Statement: repoMock(),
+          Wallet: { ...repoMock(), findOne: vi.fn().mockResolvedValue({ id: accountId, ownerMemberId: null, currency: 'USD' }) },
+        },
+      ),
+      walletId: accountId,
+    });
+
+    it('keeps both of two equal rows in one file, as two payments', async () => {
+      const transactions = repoMock();
+      const ctx = buildContext({ date: 0, merchant: 1, amount: 2 }, { Transaction: transactions, Statement: repoMock() });
+      vi.spyOn(nodeFs.promises, 'writeFile').mockResolvedValue(undefined);
+      const results = await new TransactionsTarget().run([cafe, cafe], ctx, false);
+      expect(results.map(r => r.status)).toEqual(['created', 'created']);
+      const saved = transactions.save.mock.calls[0][0] as Array<{ amount: number; fingerprint: string }>;
+      expect(saved.reduce((sum, tx) => sum + tx.amount, 0)).toBe(7);
+      expect(saved.map(tx => tx.fingerprint)).toEqual([fingerprintOf(''), occurrenceFingerprint(fingerprintOf(''), 2)]);
+    });
+
+    it('creates nothing when the same two rows come again', async () => {
+      const ctx = buildContext(
+        { date: 0, merchant: 1, amount: 2 },
+        {
+          Transaction: repoMock([
+            { fingerprint: fingerprintOf(''), walletId: null },
+            { fingerprint: occurrenceFingerprint(fingerprintOf(''), 2), walletId: null },
+          ]),
+        },
+      );
+      const results = await new TransactionsTarget().run([cafe, cafe], ctx, true);
+      expect(results.map(r => r.reason)).toEqual(['duplicate', 'duplicate']);
+    });
+
+    it('fingerprints the row with the account, so equal rows of two accounts both stay', async () => {
+      const transactions = repoMock();
+      const ctx = withAccount(transactions);
+      vi.spyOn(nodeFs.promises, 'writeFile').mockResolvedValue(undefined);
+      const results = await new TransactionsTarget().run([cafe], ctx, false);
+      expect(results.map(r => r.status)).toEqual(['created']);
+      const [saved] = transactions.save.mock.calls[0][0] as Array<{ fingerprint: string }>;
+      expect(saved.fingerprint).toBe(fingerprintOf(accountId));
+    });
+
+    it('still knows a row imported to the same account before the account was in the fingerprint', async () => {
+      for (const walletId of [accountId, null]) {
+        const ctx = withAccount(repoMock([{ fingerprint: fingerprintOf(''), walletId }]));
+        const results = await new TransactionsTarget().run([cafe], ctx, true);
+        expect(results.map(r => r.reason)).toEqual(['duplicate']);
+      }
+      const ctx = withAccount(repoMock([{ fingerprint: fingerprintOf(''), walletId: 'another-account' }]));
+      const results = await new TransactionsTarget().run([cafe], ctx, true);
+      expect(results.map(r => r.status)).toEqual(['created']);
+    });
+
+    it('numbers the account-less shape too, so one old row stands for one of two equal rows', async () => {
+      const transactions = repoMock([{ fingerprint: fingerprintOf(''), walletId: accountId }]);
+      const ctx = withAccount(transactions);
+      vi.spyOn(nodeFs.promises, 'writeFile').mockResolvedValue(undefined);
+      const results = await new TransactionsTarget().run([cafe, cafe], ctx, false);
+      expect(results.map(r => r.status)).toEqual(['skipped', 'created']);
+      const saved = transactions.save.mock.calls[0][0] as Array<{ fingerprint: string }>;
+      expect(saved.map(tx => tx.fingerprint)).toEqual([occurrenceFingerprint(fingerprintOf(accountId), 2)]);
+    });
+
+    it('knows a row imported into an account when the sheet comes again with no account', async () => {
+      const wallets = { ...repoMock([{ id: accountId }]) };
+      const transactions = repoMock([{ fingerprint: fingerprintOf(accountId), walletId: accountId }]);
+      const ctx = buildContext({ date: 0, merchant: 1, amount: 2 }, { Transaction: transactions, Wallet: wallets });
+      const results = await new TransactionsTarget().run([cafe], ctx, true);
+      expect(results.map(r => r.reason)).toEqual(['duplicate']);
+      expect(wallets.find).toHaveBeenCalledWith(expect.objectContaining({ where: { workspaceId: WORKSPACE_ID } }));
     });
   });
 });

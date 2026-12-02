@@ -119,6 +119,7 @@ export const BANKS = [
     logo: 'm-and-t.png',
     aliases: ['m&t', 'm and t', 'manufacturers and traders'],
   },
+  { key: 'mbank', name: 'mBank', logo: 'mbank.png', aliases: ['mbank s.a.'] },
   {
     key: 'marcus',
     name: 'Marcus by Goldman Sachs',
@@ -151,6 +152,12 @@ export const BANKS = [
   { key: 'pnc', name: 'PNC Bank', logo: 'pnc.png', aliases: ['pnc'] },
   { key: 'prosperity', name: 'Prosperity Bank', logo: 'prosperity.png', aliases: ['prosperity'] },
   { key: 'qnb', name: 'QNB', logo: 'qnb.png', aliases: ['qatar national bank'] },
+  {
+    key: 'raiffeisenbank_cz',
+    name: 'Raiffeisenbank',
+    logo: 'raiffeisen.png',
+    aliases: ['raiffeisenbank cz'],
+  },
   { key: 'raiffeisen', name: 'Raiffeisen Bank', logo: 'raiffeisen.png', aliases: ['raiffeisen'] },
   { key: 'rbc', name: 'RBC Royal Bank', logo: 'rbc.png', aliases: ['royal bank of canada', 'rbc'] },
   { key: 'regions', name: 'Regions Bank', logo: 'regions.png', aliases: ['regions'] },
@@ -196,6 +203,12 @@ export const BANKS = [
   { key: 'ubs', name: 'UBS', logo: 'ubs.png', aliases: ['ubs bank'] },
   { key: 'uco', name: 'UCO Bank', logo: 'uco.png', aliases: ['uco'] },
   { key: 'ulster', name: 'Ulster Bank', logo: 'ulster.png', aliases: ['ulster'] },
+  {
+    key: 'unicredit_cz',
+    name: 'UniCredit Bank CZ',
+    logo: 'unicredit.png',
+    aliases: ['unicredit bank czech republic'],
+  },
   { key: 'unicredit', name: 'UniCredit', logo: 'unicredit.png', aliases: ['unicredit banca'] },
   {
     key: 'union_bank_of_india',

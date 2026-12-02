@@ -442,6 +442,8 @@ export function storageFileDetails(id: string, tags: StorageTag[] = []): Storage
     permissions: [],
     tags,
     isOwner: true,
+    canShare: true,
+    canDownload: true,
     fileAvailability: { onDisk: true, inDb: false, status: 'disk' },
   };
 }

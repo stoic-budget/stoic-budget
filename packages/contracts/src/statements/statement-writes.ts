@@ -92,6 +92,13 @@ export const StatementRestored = Schema.Struct({
 });
 export type StatementRestored = Wire<typeof StatementRestored>;
 
+/**
+ * `GET /statements/:id/copies`: how many rows elsewhere copy rows of it, and
+ * would count in their place were it moved to the trash.
+ */
+export const StatementCopies = Schema.Struct({ copies: Schema.Number });
+export type StatementCopies = Wire<typeof StatementCopies>;
+
 /** `POST /statements/:id/convert-dropped-sample`: the statement and the row it gained. */
 export const DroppedSampleConverted = Schema.Struct({
   statement: StatementWritten,

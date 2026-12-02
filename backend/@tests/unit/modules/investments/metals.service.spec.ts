@@ -5,6 +5,7 @@ import {
   InvestmentPriceSource,
   MetalWeightUnit,
 } from '@/entities/investment-holding.entity';
+import { MetalSale } from '@/entities/metal-sale.entity';
 import { MetalsService } from '@/modules/investments/metals.service';
 
 const WORKSPACE = 'ws-1';
@@ -101,6 +102,22 @@ function build(
     }),
   };
   const investmentsService = { writeSnapshot: vi.fn(async () => undefined) };
+  // A sale runs in a transaction: its manager hands each call to the mocks above.
+  const isSale = (target: unknown) => target === MetalSale;
+  const manager = {
+    findOne: vi.fn(async () => holdingRepository.findOne()),
+    create: vi.fn((_target: unknown, sale: Lot) => saleRepository.create(sale)),
+    save: vi.fn(async (target: unknown, row?: Lot) =>
+      isSale(target) ? saleRepository.save(row as Lot) : holdingRepository.save(target as Lot),
+    ),
+    remove: vi.fn(async (lot: Lot) => holdingRepository.remove(lot)),
+    update: vi.fn(async (_target: unknown, criteria: Lot, values: Lot) =>
+      saleRepository.update(criteria, values),
+    ),
+  };
+  Object.assign(holdingRepository, {
+    manager: { transaction: vi.fn(async (work: (m: typeof manager) => unknown) => work(manager)) },
+  });
   const service = new MetalsService(
     accountRepository as never,
     holdingRepository as never,
@@ -250,8 +267,20 @@ describe('MetalsService', () => {
     });
     const { service, holdingRepository } = build({ lots: [manual] });
 
-    await expect(service.refreshPrices(USER, WORKSPACE)).resolves.toBe(0);
+    await expect(service.refreshPrices(USER, WORKSPACE)).resolves.toEqual({ updated: 0, asked: 0 });
     expect(holdingRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('counts a lot no quote came for, and still rewrites its account at today\'s rate (#696)', async () => {
+    const { service, holdingRepository, investmentsService } = build({
+      lots: [krugerrands()],
+      // The spot source gave nothing usable.
+      quote: { rate: 0, rateDate: '2026-10-04', stale: false },
+    });
+
+    await expect(service.refreshPrices(USER, WORKSPACE)).resolves.toEqual({ updated: 0, asked: 1 });
+    expect(holdingRepository.save).not.toHaveBeenCalled();
+    expect(investmentsService.writeSnapshot).toHaveBeenCalledWith(USER, WORKSPACE, 'acc-1');
   });
 
   it('re-quotes an automatically priced lot', async () => {
@@ -260,7 +289,7 @@ describe('MetalsService', () => {
       quote: { rate: 4000, rateDate: '2026-10-04', stale: false },
     });
 
-    await expect(service.refreshPrices(USER, WORKSPACE)).resolves.toBe(1);
+    await expect(service.refreshPrices(USER, WORKSPACE)).resolves.toEqual({ updated: 1, asked: 1 });
     expect(saved[0].price).toBe(4000);
     expect(investmentsService.writeSnapshot).toHaveBeenCalledWith(USER, WORKSPACE, 'acc-1');
   });
@@ -293,6 +322,17 @@ describe('MetalsService', () => {
     expect(result.lot?.costPerOunce).toBe(
       Math.round((18000 / (6 * 0.9167)) * 100) / 100,
     );
+  });
+
+  it('answers a recorded sale when the snapshot after it fails', async () => {
+    const { service, investmentsService, savedSales } = build({ lots: [krugerrands()] });
+    investmentsService.writeSnapshot.mockRejectedValueOnce(new Error('snapshot down'));
+
+    const result = await service.sellLot(USER, WORKSPACE, 'lot-1', { quantity: 4, proceeds: 1 });
+
+    // The sale is committed: a 500 here would make the retry sell again.
+    expect(result.sale).toMatchObject({ quantity: 4 });
+    expect(savedSales).toHaveLength(1);
   });
 
   it('removes the lot when the last piece is sold and keeps the sale', async () => {

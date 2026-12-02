@@ -13,6 +13,7 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { payeeKeyOf } from '../common/utils/payee-key.util';
 import type { PaymentType } from '../contracts/transactions/payment-type';
 import { Branch } from './branch.entity';
@@ -65,6 +66,12 @@ export enum TransferPairSource {
   MANUAL = 'manual',
   /** The user unlinked the row; auto-pairing leaves it alone from then on. */
   REJECTED = 'rejected',
+  /**
+   * A row "transfer to account" booked as the other leg because that account
+   * had none. It exists only for its pair and goes with it (unlink, or its
+   * other leg deleted); left behind it would be money nobody moved.
+   */
+  MIRROR = 'mirror',
 }
 
 /** A column only database triggers write: never selected by default, never saved back. */
@@ -72,6 +79,7 @@ const TRIGGER_WRITTEN = { select: false, insert: false, update: false } as const
 
 @Entity('transactions')
 @Index('IDX_transactions_workspace_date_amount', ['workspaceId', 'transactionDate', 'amount'])
+@Index('IDX_transactions_workspace_statement', ['workspaceId', 'statementId'])
 // Partial, matching the migration: only split rows are ever looked up by group.
 @Index('IDX_transactions_workspace_split_group', ['workspaceId', 'splitGroupId'], {
   where: '"split_group_id" IS NOT NULL',
@@ -143,13 +151,13 @@ export class Transaction {
   @Column({ name: 'counterparty_vat_id', type: 'varchar', length: 32, nullable: true })
   counterpartyVatId: string | null;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ type: 'decimal', ...MONEY_SCALE, nullable: true })
   debit: number | null;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ type: 'decimal', ...MONEY_SCALE, nullable: true })
   credit: number | null;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ type: 'decimal', ...MONEY_SCALE, nullable: true })
   amount: number | null;
 
   @Column()
@@ -158,7 +166,7 @@ export class Transaction {
   @Column({ name: 'exchange_rate', type: 'decimal', precision: 10, scale: 4, nullable: true })
   exchangeRate: number | null;
 
-  @Column({ name: 'amount_foreign', type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ name: 'amount_foreign', type: 'decimal', ...MONEY_SCALE, nullable: true })
   amountForeign: number | null;
 
   @Column({ name: 'payment_purpose', type: 'text' })
@@ -200,8 +208,10 @@ export class Transaction {
    * Which member of the household this row belongs to; NULL means it is shared.
    *
    * It points at the membership, not the user, so ownership is scoped to this
-   * workspace, and SET NULL means a member leaving turns their rows into shared
-   * ones instead of deleting them. A new row inherits it from its wallet.
+   * workspace, and SET NULL keeps a departed member's rows instead of deleting
+   * them. Their shared rows stay shared; their private rows stay private, so no
+   * one can read the payee or details any more (`canReadPrivate` needs the
+   * owner), while the amount still counts. A new row inherits it from its wallet.
    */
   @ManyToOne(() => WorkspaceMember, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'owner_member_id' })
@@ -441,11 +451,7 @@ export class Transaction {
   })
   enrichmentConfidence: number | null;
 
-  @Column({
-    name: 'transaction_type',
-    type: 'enum',
-    enum: TransactionType,
-  })
+  @Column({ name: 'transaction_type', type: 'enum', enum: TransactionType })
   transactionType: TransactionType;
 
   @Column({ type: 'text', nullable: true })
@@ -453,6 +459,14 @@ export class Transaction {
 
   @Column({ name: 'is_verified', default: false })
   isVerified: boolean;
+
+  /** When the row was confirmed; set and cleared by a database trigger. NULL = before #669. */
+  @Column({ name: 'verified_at', type: 'timestamptz', nullable: true })
+  verifiedAt: Date | null;
+
+  /** When its date, tax or counted flags last changed; set by a database trigger (#669). */
+  @Column({ name: 'return_changed_at', type: 'timestamptz', nullable: true })
+  returnChangedAt: Date | null;
 
   @Column({ name: 'is_duplicate', default: false })
   isDuplicate: boolean;

@@ -1,7 +1,8 @@
-import { NotFoundException } from '@nestjs/common';
-import { In, type Repository } from 'typeorm';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { In, IsNull, Not, type Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { occurrenceFingerprint } from '../../../common/utils/fingerprint.util';
+import { Statement } from '../../../entities/statement.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 
 /** More repeats of one payment than any statement prints; past it the row keeps no fingerprint. */
@@ -20,6 +21,8 @@ export async function unmarkDuplicate(
   repository: Repository<Transaction>,
   transactionId: string,
   workspaceId: string,
+  /** Review's "keep": only while it still waits for an answer, so a "confirm" at the same moment cannot also win. */
+  onlyUnanswered = false,
 ): Promise<Transaction> {
   await repository.manager.transaction(async manager => {
     const transactions = manager.getRepository(Transaction);
@@ -27,11 +30,22 @@ export async function unmarkDuplicate(
     if (!existing) {
       throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
     }
+    // A row of a statement in the trash counts nowhere, and restoring the
+    // statement settles its flags: counted now, it would count twice then.
+    const trashed =
+      existing.statementId &&
+      (await manager.getRepository(Statement).exists({
+        where: { id: existing.statementId, workspaceId, deletedAt: Not(IsNull()) },
+      }));
+    if (trashed) {
+      throw new ConflictException(appError('TRANSACTION_IN_TRASH'));
+    }
     const fingerprint = existing.fingerprint
       ? await freeFingerprint(transactions, existing.fingerprint, transactionId, workspaceId)
       : null;
-    await transactions.update(
-      { id: transactionId, workspaceId },
+    const unanswered = onlyUnanswered ? { isDuplicate: true, isVerified: false } : {};
+    const result = await transactions.update(
+      { id: transactionId, workspaceId, ...unanswered },
       {
         isDuplicate: false,
         duplicateOfId: null,
@@ -40,6 +54,9 @@ export async function unmarkDuplicate(
         fingerprint,
       },
     );
+    if (onlyUnanswered && !result.affected) {
+      throw new NotFoundException(appError('REVIEW_DUPLICATE_NOT_FOUND'));
+    }
   });
 
   const transaction = await repository.findOneBy({ id: transactionId, workspaceId });

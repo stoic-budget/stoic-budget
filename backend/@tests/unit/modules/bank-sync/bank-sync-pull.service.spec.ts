@@ -83,7 +83,13 @@ function harness(options: {
   const writes = {
     update: vi.fn(async () => ({ affected: 1 })),
     delete: vi.fn(async () => ({ affected: 1 })),
-    findOne: vi.fn(async () => (options.fingerprintTaken ? { id: 'tx-uploaded' } : null)),
+    // Postgres answers a list: no rows booked from text messages here.
+    query: vi.fn(async () => []),
+    find: vi.fn(async (_entity: unknown, { where }: { where: { fingerprint: { value: string[] } } }) =>
+      options.fingerprintTaken
+        ? [{ id: 'tx-uploaded', fingerprint: where.fingerprint.value[0], documentNumber: null }]
+        : [],
+    ),
   };
   const transactionRepository = {
     findOne: vi.fn(async () => null),

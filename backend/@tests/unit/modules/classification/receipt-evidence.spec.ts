@@ -64,4 +64,14 @@ describe('receiptEvidence', () => {
 
     expect(found.size).toBe(0);
   });
+
+  it('pairs a partly prepaid e-invoice with the row of the amount still due', async () => {
+    const total = 119;
+    const due = 69;
+    const invoice = receipt('r1', total);
+    invoice.parsedData = { ...invoice.parsedData, einvoice: { amountDue: due } } as never;
+    const found = await receiptEvidence(repo([invoice]), WORKSPACE, [row('t1', due)]);
+
+    expect([...found.keys()]).toEqual(['t1']);
+  });
 });

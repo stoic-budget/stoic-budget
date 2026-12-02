@@ -1,8 +1,9 @@
 import type { Mock } from 'vitest';
 import { createRepoMock } from '../../../helpers/create-repo-mock';
-import { TaxRuleDirection } from '@/entities/tax-rule.entity';
+import { TaxRate } from '@/entities/tax-rate.entity';
+import { TaxRule, TaxRuleDirection } from '@/entities/tax-rule.entity';
 import { TaxSource, type Transaction, TransactionType } from '@/entities/transaction.entity';
-import { VatStatus } from '@/entities/workspace.entity';
+import { VatStatus, Workspace } from '@/entities/workspace.entity';
 import { TaxAssignmentService } from '@/modules/tax/tax-assignment.service';
 
 describe('TaxAssignmentService', () => {
@@ -72,6 +73,8 @@ describe('TaxAssignmentService', () => {
     });
     workspaceRepo.findOne.mockImplementation(async () => workspace);
     transactionRepo = createRepoMock();
+    // As TypeORM answers an update: how many rows it matched.
+    transactionRepo.update.mockResolvedValue({ affected: 1 });
     service = new TaxAssignmentService(
       ruleRepo,
       workspaceRepo as never,
@@ -183,6 +186,7 @@ describe('TaxAssignmentService', () => {
         'ws-1',
         'KZ_STANDARD',
         '2025-06-01',
+        undefined,
       );
     });
 
@@ -727,6 +731,19 @@ describe('TaxAssignmentService', () => {
       );
     });
 
+    it('never writes over figures read off a document, and does not count the row', async () => {
+      ratesService.findDefaultForDate.mockResolvedValue(STANDARD_RATE);
+      transactionRepo.find.mockResolvedValueOnce([
+        stored({ taxRateId: 'rate-invoice', taxSource: TaxSource.PARSED, taxAmount: 7 as never }),
+      ]);
+      // The database matches no row: the invoice's figures are not the engine's to replace.
+      transactionRepo.update.mockResolvedValueOnce({ affected: 0 });
+
+      expect(await service.reassess('ws-1')).toBe(0);
+      const [where] = transactionRepo.update.mock.calls[0];
+      expect(String(where.taxSource.type)).toBe('or');
+    });
+
     it('only ever reads unlocked rows of the workspace', async () => {
       transactionRepo.find.mockResolvedValueOnce([]);
 
@@ -771,6 +788,96 @@ describe('TaxAssignmentService', () => {
     it('does nothing for an empty id list', async () => {
       expect(await service.reassess('ws-1', { ids: [] })).toBe(0);
       expect(transactionRepo.find).not.toHaveBeenCalled();
+    });
+  });
+  // ─── inside the caller's transaction ───────────────────────
+
+  describe('with the caller\'s manager', () => {
+    it('reads through that manager only, never the pool', async () => {
+      const managerRules = createRepoMock();
+      managerRules.find.mockResolvedValue([rule()]);
+      const managerWorkspaces = createRepoMock();
+      managerWorkspaces.findOne.mockResolvedValue(workspace);
+      const repositories = new Map<unknown, unknown>([
+        [TaxRule, managerRules],
+        [Workspace, managerWorkspaces],
+      ]);
+      const manager = {
+        getRepository: vi.fn((entity: unknown) => repositories.get(entity)),
+        query: vi.fn().mockResolvedValue([]),
+      };
+      ratesService.findByCodeForDate.mockResolvedValue(STANDARD_RATE);
+
+      const result = await service.resolve(base, manager as never);
+
+      expect(result.taxSource).toBe(TaxSource.RULE);
+      expect(ratesService.findByCodeForDate).toHaveBeenCalledWith(
+        'ws-1',
+        'KZ_STANDARD',
+        '2025-06-01',
+        manager,
+      );
+      expect(manager.query).toHaveBeenCalled();
+      expect(workspaceRepo.findOne).not.toHaveBeenCalled();
+      expect(workspaceRepo.manager.query).not.toHaveBeenCalled();
+      expect(ruleRepo.find).not.toHaveBeenCalled();
+    });
+
+    it("takes the default rate and the payee's VAT id through that manager", async () => {
+      const managerWorkspaces = createRepoMock();
+      managerWorkspaces.findOne.mockResolvedValue(workspace);
+      const managerRules = createRepoMock();
+      managerRules.find.mockResolvedValue([]);
+      const repositories = new Map<unknown, unknown>([
+        [TaxRule, managerRules],
+        [Workspace, managerWorkspaces],
+      ]);
+      const manager = {
+        getRepository: vi.fn((entity: unknown) => repositories.get(entity)),
+        query: vi.fn(async (sql: string) =>
+          sql.includes('FROM payees') ? [{ country_code: 'FR', vat_id: 'FR00000000001' }] : [],
+        ),
+      };
+      ratesService.findDefaultForDate.mockResolvedValue(STANDARD_RATE);
+
+      const result = await service.resolve({ ...base, payeeId: 'payee-1' }, manager as never);
+
+      expect(result.taxSource).toBe(TaxSource.DEFAULT);
+      // A French VAT-registered supplier to a German business: reverse charge.
+      expect(result.taxReverseCharge).toBe(true);
+      expect(manager.query).toHaveBeenCalledWith(expect.stringContaining('FROM payees'), [
+        'payee-1',
+        'ws-1',
+      ]);
+      expect(ratesService.findDefaultForDate).toHaveBeenCalledWith('ws-1', '2025-06-01', manager);
+      expect(workspaceRepo.manager.query).not.toHaveBeenCalled();
+    });
+
+    it('looks up a hand-picked rate in the same manager', async () => {
+      const managerRates = createRepoMock();
+      managerRates.findOneBy.mockResolvedValue(STANDARD_RATE);
+      const managerWorkspaces = createRepoMock();
+      managerWorkspaces.findOne.mockResolvedValue(workspace);
+      const repositories = new Map<unknown, unknown>([
+        [TaxRate, managerRates],
+        [Workspace, managerWorkspaces],
+      ]);
+      const manager = {
+        getRepository: vi.fn((entity: unknown) => repositories.get(entity)),
+        query: vi.fn().mockResolvedValue([]),
+      };
+
+      const result = await service.resolve(
+        { ...base, explicitTaxRateId: 'rate-standard' },
+        manager as never,
+      );
+
+      expect(result.taxSource).toBe(TaxSource.MANUAL);
+      expect(managerRates.findOneBy).toHaveBeenCalledWith({
+        id: 'rate-standard',
+        workspaceId: 'ws-1',
+      });
+      expect(ratesService.findOne).not.toHaveBeenCalled();
     });
   });
 });

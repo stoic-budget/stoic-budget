@@ -173,7 +173,9 @@ export class StorageSharedLinksService {
       },
     });
 
-    if (!link) {
+    // A file in the trash is gone for whoever holds a link to it, the same
+    // answer as for a link that never existed. Restoring it opens the link again.
+    if (!link || link.statement?.deletedAt) {
       throw new NotFoundException(appError('STORAGE_SHARED_LINK_NOT_FOUND'));
     }
 

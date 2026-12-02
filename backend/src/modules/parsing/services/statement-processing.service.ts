@@ -12,7 +12,6 @@ import { DataSource } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { appError } from '../../../common/errors/app-error';
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
-import { numberRepeats } from '../../../common/utils/fingerprint.util';
 import { toMinor } from '../../../common/utils/money.util';
 import { extractTextFromPdf } from '../../../common/utils/pdf-parser.util';
 import { Semaphore } from '../../../common/utils/semaphore.util';
@@ -35,19 +34,27 @@ import { CrossStatementDeduplicationService } from '../../transactions/services/
 import { ManualRowDuplicateService } from '../../transactions/services/manual-row-duplicate.service';
 import { TransactionFingerprintService } from '../../transactions/services/transaction-fingerprint.service';
 import { TransferPairingService } from '../../transactions/services/transfer-pairing.service';
+import {
+  flagPreviewRepeats,
+  flagStatementLookAlikes,
+} from '../helpers/cross-statement-repeats.helper';
+import { flagFingerprintDuplicates, saveImported } from '../helpers/fingerprint-duplicates.helper';
 import { parsedRowFields } from '../helpers/parsed-row-fields.helper';
 import {
   accountFields,
   accountOfStatement,
   takeStatementAccount,
 } from '../helpers/statement-account.helper';
+import { completeMetadata } from '../helpers/statement-complete-metadata.helper';
 import { fileExtensionOf } from '../helpers/statement-file.helper';
 import { statementRowFingerprint } from '../helpers/statement-row-fingerprint.helper';
 import { pairStatementTransfers } from '../helpers/statement-transfer-pairing.helper';
 import {
+  noAmountReason,
   type ValidationReasonCode,
   validateParsedStatement,
 } from '../helpers/statement-validation.helper';
+import { cardSides } from '../helpers/tabular-columns.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { LayoutTemplateService } from './layout-template.service';
 import { MetadataExtractionService } from './metadata-extraction.service';
@@ -305,16 +312,10 @@ export class StatementProcessingService {
       const debit = Number.isFinite(tx.debit as number) ? Number(tx.debit) : 0;
       const credit = Number.isFinite(tx.credit as number) ? Number(tx.credit) : 0;
 
-      if (debit < 0 || credit < 0) {
-        const msg = `${prefix}: skipped (negative amount)`;
-        warnings.push(msg);
-        log('warn', msg);
-        droppedSamples?.push({ reason: msg, transaction: tx });
-        return;
-      }
-
-      if (debit === 0 && credit === 0) {
-        const msg = `${prefix}: skipped (no debit/credit amount)`;
+      const skip =
+        debit < 0 || credit < 0 ? 'negative amount' : !(debit || credit) && noAmountReason(tx);
+      if (skip) {
+        const msg = `${prefix}: skipped (${skip})`;
         warnings.push(msg);
         log('warn', msg);
         droppedSamples?.push({ reason: msg, transaction: tx });
@@ -396,32 +397,7 @@ export class StatementProcessingService {
       ImportSessionMode.COMMIT,
     );
 
-    if (this.crossStatementDeduplicationService && statement.workspaceId) {
-      this.logger.log(`Running cross-statement duplicate detection for ${statementId}...`);
-      try {
-        const duplicateGroups = await this.crossStatementDeduplicationService.findDuplicates(
-          statement.workspaceId,
-          statement.id,
-          0.85,
-        );
-
-        if (duplicateGroups.length > 0) {
-          const markedCount =
-            await this.crossStatementDeduplicationService.markDuplicates(duplicateGroups);
-          statement.parsingDetails = {
-            ...(statement.parsingDetails || {}),
-            crossStatementDuplicates: {
-              groups: duplicateGroups.length,
-              marked: markedCount,
-            },
-          };
-        }
-      } catch (dedupError) {
-        this.logger.warn(
-          `Cross-statement deduplication failed: ${this.getErrorMessage(dedupError)}`,
-        );
-      }
-    }
+    await flagPreviewRepeats(this.crossStatementDeduplicationService, statement, this.logger);
 
     const committedTransactions = await this.transactionRepository.find({
       where: { statementId: statement.id },
@@ -680,7 +656,7 @@ export class StatementProcessingService {
       parsedStatement.transactions = schemaResult.valid;
       parsingDetails.transactionsFound = parsedStatement.transactions.length;
       parsingDetails.droppedSamples = droppedSamples;
-      const enrichedMetadata = this.buildCompleteMetadata(
+      const enrichedMetadata = completeMetadata(
         parsedStatement,
         parsedStatement.transactions,
         workspaceCurrency,
@@ -754,6 +730,12 @@ export class StatementProcessingService {
         parsingDetails,
       } as QueryDeepPartialEntity<Statement>);
 
+      // A card's purchases printed positive read as money in (#1133).
+      parsedStatement.checks = cardSides(
+        parsedStatement.checks,
+        creationResult.account?.type,
+        parsedStatement.transactions,
+      );
       const validationResult = validateParsedStatement(
         enrichedMetadata,
         parsedStatement.transactions,
@@ -796,6 +778,12 @@ export class StatementProcessingService {
       statement.processedAt = new Date();
       statement.parsingDetails = parsingDetails;
       await this.statementRepository.save(statement);
+      await flagStatementLookAlikes(
+        this.crossStatementDeduplicationService,
+        this.transactionRepository,
+        statement,
+        this.logger,
+      );
       // Only now: the matcher reads the stored account number and status, and
       // pairs nothing of a statement held for review.
       if (await pairStatementTransfers(this.transferPairingService, statement, this.logger)) {
@@ -883,6 +871,7 @@ export class StatementProcessingService {
     transactions: Transaction[];
     duplicatesSkipped: number;
     duplicatesFlagged: number;
+    account: Awaited<ReturnType<typeof accountOfStatement>>;
   }> {
     const log =
       addLog ||
@@ -1051,82 +1040,29 @@ export class StatementProcessingService {
       }
     }
 
-    const fingerprintRepeats = await this.flagFingerprintDuplicates(drafts, statement, log);
-    // A cash payment or an approved receipt has no fingerprint to match; its
-    // bank row is caught by amount and date instead, so it is not counted twice.
-    const repeatsOfManualRows =
-      statement.workspaceId && this.manualRowDuplicates
-        ? await this.manualRowDuplicates.flagRepeats(drafts, statement.workspaceId)
-        : 0;
-    if (repeatsOfManualRows) {
-      log('warn', `${repeatsOfManualRows} transactions repeat a row booked by hand`);
-    }
-    const duplicatesFlagged = fingerprintRepeats + repeatsOfManualRows;
-
     // Single atomic write. A half-imported statement marked COMPLETED is worse
     // than a failed one: totals and balance checks would silently be wrong.
-    const saved = await this.dataSource.transaction(manager =>
-      manager.save(Transaction, drafts, { chunk: 200 }),
-    );
+    // Flagged inside it, where imports of one account queue up (see the helper).
+    let duplicatesFlagged = 0;
+    const saved = await this.dataSource.transaction(async manager => {
+      const fingerprintRepeats = await flagFingerprintDuplicates(manager, drafts, statement, log);
+      // A cash payment or an approved receipt has no fingerprint to match; its
+      // bank row is caught by amount and date instead, so it is not counted twice.
+      const repeatsOfManualRows =
+        statement.workspaceId && this.manualRowDuplicates
+          ? await this.manualRowDuplicates.flagRepeats(drafts, statement.workspaceId, manager)
+          : 0;
+      if (repeatsOfManualRows) {
+        log('warn', `${repeatsOfManualRows} transactions repeat a row booked by hand`);
+      }
+      duplicatesFlagged = fingerprintRepeats + repeatsOfManualRows;
+      return saveImported(manager, statement, drafts);
+    });
     const transactions = await this.rowHints.applySplits(statement, saved, deduped, log);
 
     log('info', `Successfully created ${transactions.length}/${deduped.length} transactions`);
     const duplicatesSkipped = parsedTransactions.length - deduped.length;
-    return { transactions, duplicatesSkipped, duplicatesFlagged };
-  }
-
-  /**
-   * Marks drafts whose fingerprint already exists — either in the workspace or
-   * earlier in this same batch — as duplicates. They are still persisted (nothing
-   * is silently dropped), but `isDuplicate = true` keeps them out of the unique
-   * index and out of totals downstream.
-   */
-  private async flagFingerprintDuplicates(
-    drafts: Transaction[],
-    statement: Statement,
-    log: (level: string, message: string) => void,
-  ): Promise<number> {
-    numberRepeats(drafts);
-    const fingerprints = drafts
-      .map(draft => draft.fingerprint)
-      .filter((value): value is string => !!value);
-
-    if (!(fingerprints.length && statement.workspaceId)) {
-      return 0;
-    }
-
-    const existing = await this.transactionFingerprintService.findByFingerprints(
-      statement.workspaceId,
-      fingerprints,
-    );
-
-    const existingByFingerprint = new Map<string, Transaction>();
-    existing.forEach(transaction => {
-      if (transaction.fingerprint && !existingByFingerprint.has(transaction.fingerprint)) {
-        existingByFingerprint.set(transaction.fingerprint, transaction);
-      }
-    });
-
-    let flagged = 0;
-
-    drafts.forEach(draft => {
-      if (!draft.fingerprint) {
-        return;
-      }
-
-      const previous = existingByFingerprint.get(draft.fingerprint);
-      if (previous) {
-        draft.isDuplicate = true;
-        draft.duplicateOfId = previous.id;
-        flagged++;
-      }
-    });
-
-    if (flagged) {
-      log('warn', `${flagged}/${drafts.length} transactions flagged as duplicates by fingerprint`);
-    }
-
-    return flagged;
+    return { transactions, duplicatesSkipped, duplicatesFlagged, account };
   }
 
   private hydratePreviewTransactions(raw: unknown): ParsedTransaction[] {
@@ -1141,57 +1077,5 @@ export class StatementProcessingService {
       .filter(
         tx => tx.transactionDate instanceof Date && !Number.isNaN(tx.transactionDate.getTime()),
       );
-  }
-
-  private buildCompleteMetadata(
-    parsed: ParsedStatement,
-    transactions: ParsedTransaction[],
-    workspaceCurrency?: string | null,
-  ): {
-    accountNumber: string;
-    dateFrom: Date;
-    dateTo: Date;
-    balanceStart: number | null;
-    balanceEnd: number | null;
-    currency: string;
-  } {
-    const transactionDates = transactions.map(t => t.transactionDate).filter((d): d is Date => !!d);
-
-    const minDate =
-      transactionDates.length > 0
-        ? new Date(Math.min(...transactionDates.map(d => d.getTime())))
-        : null;
-    const maxDate =
-      transactionDates.length > 0
-        ? new Date(Math.max(...transactionDates.map(d => d.getTime())))
-        : null;
-
-    const currencyFromTransactions = transactions.find(t => t.currency)?.currency;
-
-    // No counterparty-account fallback here on purpose: a counterparty's
-    // account number is someone else's, not this statement's own, and using
-    // it (a) mislabels the statement's account in the UI and (b) makes the
-    // dedup fingerprint unstable — re-parsing the same file can pick a
-    // different first transaction and change which counterparty account gets
-    // borrowed, breaking idempotent re-upload detection.
-    const accountNumber = (parsed.metadata.accountNumber || '').trim() || 'Unknown';
-    const dateFrom = parsed.metadata.dateFrom || minDate || new Date();
-    const dateTo = parsed.metadata.dateTo || maxDate || dateFrom;
-    const balanceStart = parsed.metadata.balanceStart ?? null;
-    const balanceEnd = parsed.metadata.balanceEnd ?? null;
-    const currency =
-      parsed.metadata.currency ||
-      currencyFromTransactions ||
-      workspaceCurrency ||
-      appDefaultCurrency();
-
-    return {
-      accountNumber,
-      dateFrom,
-      dateTo,
-      balanceStart,
-      balanceEnd,
-      currency,
-    };
   }
 }

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Not, type Repository } from 'typeorm';
 import { formatDay } from '../../common/recurrence/date-only';
@@ -84,7 +84,14 @@ export class LoanRemindersService {
       [workspaceId],
     );
     for (const orphan of orphans) {
-      await this.payablesService.removePayment(orphan.payable_id, orphan.id, workspaceId);
+      try {
+        await this.payablesService.removePayment(orphan.payable_id, orphan.id, workspaceId);
+      } catch (error) {
+        // Another run (the delete's listener, a retry) took it off first: done already.
+        if (!(error instanceof NotFoundException)) {
+          throw error;
+        }
+      }
     }
   }
 

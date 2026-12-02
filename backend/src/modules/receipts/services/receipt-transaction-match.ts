@@ -1,4 +1,5 @@
 import { calculateStringSimilarity } from '../../../common/utils/string-similarity.util';
+import { PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
 
 /** What the matcher needs from a receipt. */
 export interface ReceiptMatchInput {
@@ -43,6 +44,8 @@ export const RECEIPT_MATCH_MIN_SCORE = 0.6;
 /** Two candidates this close in score cannot be told apart; neither is suggested. */
 export const RECEIPT_MATCH_MIN_GAP = 0.1;
 const MAX_CHARGES_PER_ORDER = 4;
+/** Names at least this alike are taken for the same payee. */
+export const RECEIPT_SAME_PAYEE_SIMILARITY = 0.6;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function daysBetween(a: Date | string, b: Date | string): number {
@@ -75,7 +78,7 @@ function amountsClose(a: number, b: number, tolerance = RECEIPT_MATCH_AMOUNT_TOL
 
 export function vendorSimilarity(
   receiptVendor: string | null | undefined,
-  candidate: MatchCandidate,
+  candidate: Pick<MatchCandidate, 'counterpartyName' | 'vendorNormalized'>,
 ): number {
   const vendor = normalize(receiptVendor);
   if (!vendor) return 0;
@@ -131,7 +134,7 @@ export function findMultiChargeMatch(
       Math.abs(candidate.amount) < receipt.amount &&
       daysBetween(receipt.date as string, candidate.transactionDate) <=
         RECEIPT_MULTI_DATE_WINDOW_DAYS &&
-      vendorSimilarity(receipt.vendor, candidate) >= 0.6,
+      vendorSimilarity(receipt.vendor, candidate) >= RECEIPT_SAME_PAYEE_SIMILARITY,
   );
   if (pool.length < 2) return null;
 
@@ -181,8 +184,9 @@ function findSubset(rows: MatchCandidate[], size: number, target: number): Match
 export function matchReceiptToTransactions(
   receipt: ReceiptMatchInput,
   candidates: MatchCandidate[],
+  windowDays = RECEIPT_MATCH_DATE_WINDOW_DAYS,
 ): ReceiptTransactionMatch | null {
-  const scored = scoreCandidates(receipt, candidates);
+  const scored = scoreCandidates(receipt, candidates, windowDays);
   const [best, second] = scored;
   if (best && best.score >= RECEIPT_MATCH_MIN_SCORE) {
     if (!second || best.score - second.score >= RECEIPT_MATCH_MIN_GAP) {
@@ -195,4 +199,135 @@ export function matchReceiptToTransactions(
     return null;
   }
   return findMultiChargeMatch(receipt, candidates);
+}
+
+/**
+ * The suggestion for a receipt that may be a partly prepaid e-invoice: kept at
+ * its total, the bank row still to come is the amount due (#1130). The total
+ * is tried first; a fully prepaid invoice (due 0) was paid at the total.
+ */
+export function matchReceiptOrAmountDue(
+  receipt: ReceiptMatchInput,
+  candidates: MatchCandidate[],
+  amountDue: number | null | undefined,
+): ReceiptTransactionMatch | null {
+  const match = matchReceiptToTransactions(receipt, candidates);
+  if (match || !isPartAmountDue(amountDue, receipt.amount)) return match;
+  return matchReceiptToTransactions({ ...receipt, amount: amountDue }, candidates);
+}
+
+/** Candidates scored by the total and, for a partly prepaid invoice, by the amount due: each at its best. */
+export function scoreCandidatesOrAmountDue(
+  receipt: ReceiptMatchInput,
+  candidates: MatchCandidate[],
+  amountDue: number | null | undefined,
+  windowDays = RECEIPT_MATCH_DATE_WINDOW_DAYS,
+): ScoredCandidate[] {
+  const scored = scoreCandidates(receipt, candidates, windowDays);
+  if (!isPartAmountDue(amountDue, receipt.amount)) return scored;
+  const byId = new Map(scored.map(entry => [entry.candidate.id, entry]));
+  for (const entry of scoreCandidates({ ...receipt, amount: amountDue }, candidates, windowDays)) {
+    const known = byId.get(entry.candidate.id);
+    if (!known || entry.score > known.score) byId.set(entry.candidate.id, entry);
+  }
+  return [...byId.values()].sort((a, b) => b.score - a.score || a.daysApart - b.daysApart);
+}
+
+function isPartAmountDue(amountDue: number | null | undefined, total: number): amountDue is number {
+  return typeof amountDue === 'number' && amountDue > 0 && amountDue < total;
+}
+
+/**
+ * A fully prepaid e-invoice was paid at the order, up to PREPAID_LOOKBACK_DAYS
+ * before it was issued (and the bank may post a few days after): the row is
+ * looked for in that span, the closest date first (#1130). Further back than
+ * the usual window only a row of the same payee counts: a monthly charge of
+ * the same price elsewhere is another payment.
+ */
+export function matchPrepaidReceipt(
+  receipt: ReceiptMatchInput,
+  candidates: MatchCandidate[],
+): ReceiptTransactionMatch | null {
+  if (!receipt.date) return null;
+  const at = new Date(receipt.date).getTime();
+  const inSpan = candidates.filter(row => {
+    const ahead = new Date(row.transactionDate).getTime() - at;
+    if (ahead > RECEIPT_MATCH_DATE_WINDOW_DAYS * DAY_MS) return false;
+    return (
+      ahead >= -RECEIPT_MATCH_DATE_WINDOW_DAYS * DAY_MS || looksLikeSeller(receipt.vendor, row)
+    );
+  });
+  // A charge from the seller itself goes before another payee's of the price.
+  const fromSeller = inSpan.filter(row => looksLikeSeller(receipt.vendor, row));
+  return matchReceiptToTransactions(
+    receipt,
+    fromSeller.length > 0 ? fromSeller : inSpan,
+    PREPAID_LOOKBACK_DAYS,
+  );
+}
+
+/** Legal forms a seller's name carries that a bank's text leaves out. */
+const LEGAL_FORMS = new Set(
+  'gmbh mbh ag kg kgaa ohg ug gbr ev se ltd limited inc corp llc llp plc co sa sas sarl srl spa bv b v nv oy ab as aps'.split(
+    ' ',
+  ),
+);
+/** Words many companies share: a name that has only them in common is another company. */
+const GENERIC_WORDS = new Set(
+  `software services service online digital media solutions solution store stores shop shops
+  group europe european international intl global deutsche deutschland germany post bank pay
+  payment payments web systems system technologies technology tech consulting company trading
+  holding emea uk us eu marketplace mktplace net com www the and und et de der die das la le of`.split(
+    /\s+/,
+  ),
+);
+const SELLER_PREFIX_MIN = 4;
+/** What `calculateStringSimilarity` gives one name inside another. */
+const SUBSTRING_SIMILARITY = 0.8;
+
+const distinctive = (name: string | null | undefined): string =>
+  normalize(name)
+    .split(' ')
+    .filter(word => word && !LEGAL_FORMS.has(word) && !GENERIC_WORDS.has(word))
+    .join(' ');
+
+/**
+ * Whether a bank row's text could be a charge from this seller. Only the
+ * seller's first distinctive word counts (no legal form, no generic word like
+ * "software" or "services"): a bank word that is it, starts with it and goes on
+ * with the seller's next words (`ACMESOFTW` for ACME Software), or is a cut
+ * of it of four letters or more. A near-identical name (a typo) counts too,
+ * on the distinctive words only.
+ */
+export function looksLikeSeller(
+  seller: string | null | undefined,
+  row: Pick<MatchCandidate, 'counterpartyName' | 'vendorNormalized'>,
+): boolean {
+  const words = normalize(seller)
+    .split(' ')
+    .filter(word => word && !LEGAL_FORMS.has(word));
+  const index = words.findIndex(word => !GENERIC_WORDS.has(word));
+  if (index < 0) return false;
+  const first = words[index];
+  const rest = words.slice(index + 1).join('');
+  const tokens = [row.counterpartyName, row.vendorNormalized]
+    .flatMap(name => normalize(name).split(' '))
+    .filter(Boolean);
+  const named = tokens.some(
+    token =>
+      token === first ||
+      (first.length >= SELLER_PREFIX_MIN &&
+        token.startsWith(first) &&
+        rest.startsWith(token.slice(first.length))) ||
+      (token.length >= SELLER_PREFIX_MIN && first.startsWith(token)),
+  );
+  if (named) return true;
+  // Near-identical names only: the similarity gives any substring 0.8
+  // (`exampleville` holds `example`), and that is no evidence.
+  const own = distinctive(seller);
+  return [row.counterpartyName, row.vendorNormalized]
+    .map(distinctive)
+    .some(
+      name => Boolean(own && name) && calculateStringSimilarity(own, name) > SUBSTRING_SIMILARITY,
+    );
 }

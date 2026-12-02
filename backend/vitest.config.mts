@@ -95,6 +95,7 @@ export default defineConfig({
             'src/modules/parsing/__tests__/parsing.golden.spec.ts',
             'src/modules/parsing/__tests__/scan-routing.golden.spec.ts',
             'src/modules/parsing/__tests__/pdf-text-layer.golden.spec.ts',
+            'src/modules/entity-imports/broker/__tests__/broker-reports.golden.spec.ts',
           ],
         },
       },
