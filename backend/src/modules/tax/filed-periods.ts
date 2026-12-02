@@ -94,7 +94,7 @@ export async function filingTime(manager: EntityManager): Promise<Date> {
 }
 
 /** One filing or reopening per workspace at a time, until the transaction ends. */
-async function lockFilings(manager: EntityManager, workspaceId: string): Promise<void> {
+export async function lockFilings(manager: EntityManager, workspaceId: string): Promise<void> {
   await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`tax-returns:${workspaceId}`]);
 }
 

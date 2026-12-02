@@ -316,6 +316,48 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
     }
   });
 
+  it('waits for a return being filed at the same moment, then sees the period filed', async () => {
+    const { id, expenseId } = await trashedWithExpense();
+    // A filing holds the workspace's filing lock until it commits (assertFilable).
+    const filing = dataSource.createQueryRunner();
+    await filing.connect();
+    await filing.startTransaction();
+    await filing.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`tax-returns:${workspaceId}`]);
+    try {
+      let settled = false;
+      const restoring = restorer.restore(id, workspaceId, userId).finally(() => {
+        settled = true;
+      });
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      expect(settled).toBe(false);
+      await filing.manager.getRepository(TaxReturn).save({
+        workspaceId,
+        jurisdictionId,
+        periodStart: '2026-10-01',
+        periodEnd: '2026-12-31',
+        status: TaxReturnStatus.FILED,
+        outputTax: 0,
+        inputTax: 0,
+        netPayable: 0,
+        currency: 'EUR',
+        filedAt: new Date(),
+        snapshot: [],
+      });
+      await filing.commitTransaction();
+
+      const result = await restoring;
+
+      expect(result.expenses).toEqual([
+        expect.objectContaining({ transactionId: expenseId, reason: 'RECEIPT_EXPENSE_PERIOD_FILED' }),
+      ]);
+      expect(await txRepo.findOneBy({ id: expenseId })).toBeNull();
+    } finally {
+      if (filing.isTransactionActive) await filing.rollbackTransaction();
+      await filing.release();
+      await dataSource.query(`DELETE FROM tax_returns WHERE workspace_id = $1`, [workspaceId]);
+    }
+  });
+
   it('counts an expense undone from the activity log meanwhile as already back', async () => {
     const { id, expenseId } = await trashedWithExpense();
     const [event] = await dataSource.query(
