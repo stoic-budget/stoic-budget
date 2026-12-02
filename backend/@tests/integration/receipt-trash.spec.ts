@@ -227,6 +227,8 @@ describe('receipt trash: delete keeps the row, every read skips it (real Postgre
       expect(trashed.trashedExpenseAuditIds).toHaveLength(1);
       expect(audit.createEvent).toHaveBeenCalledWith(
         expect.objectContaining({ entityId: expenseId, action: 'delete', isUndoable: true }),
+      // Written in the delete's own transaction.
+      expect.anything(),
       );
       expect(await txRepo.findOneBy({ id: expenseId })).toBeNull();
       expect(existsSync(file)).toBe(true);
@@ -239,7 +241,7 @@ describe('receipt trash: delete keeps the row, every read skips it (real Postgre
         expect.objectContaining({
           entityType: 'receipt',
           action: 'delete',
-          meta: expect.objectContaining({ trashed: true }),
+          meta: expect.objectContaining({ expenseIds: [expenseId] }),
         }),
       );
     });

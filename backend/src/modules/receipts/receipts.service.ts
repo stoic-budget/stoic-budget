@@ -56,11 +56,10 @@ import {
   categoryIfEdited,
   syncStatementCategory,
 } from './receipt-category-sync';
-import { type ExpenseDeleteOptions, expenseRowsOf, unlinkReceiptFiles } from './receipt-expense';
+import { deleteReceiptSteps } from './receipt-delete-steps';
+import { type ExpenseDeleteOptions, expenseRowsOf } from './receipt-expense';
 import { copyFileToTransaction } from './receipt-file-copy';
-import { trashReceipt } from './receipt-trash';
 import { ReceiptProcessorService } from './services/receipt-processor.service';
-import { trashScanStatement } from './trash-scan-statement';
 
 export interface ApproveReceiptOptions {
   /** Bank row to attach to; `null` forces a new transaction; omitted uses the stored suggestion. */
@@ -791,24 +790,11 @@ export class ReceiptsService {
     const expenseIds = receipt
       ? await expenseRowsOf(this.transactionRepository, this.transactionDelete, receipt, scope)
       : [];
-    const statementDeleted = receipt?.statementId
-      ? await trashScanStatement(
-          this.statementRepository,
-          this.transactionRepository,
-          receipt.statementId,
-          workspaceId,
-        )
-      : false;
-    const { auditEventIds } =
-      expenseIds.length > 0
-        ? await this.transactionDelete.removeWithEvents(expenseIds, workspaceId, userId)
-        : { auditEventIds: [] };
-    if (opts.permanent) {
-      await unlinkReceiptFiles(receipt?.attachmentPaths);
-      await this.receiptRepository.delete({ id, workspaceId });
-    } else if (receipt) {
-      await trashReceipt(this.receiptRepository, { id, workspaceId }, auditEventIds);
-    }
+    const statementDeleted = await deleteReceiptSteps(
+      this.receiptRepository.manager,
+      this.transactionDelete,
+      { ...scope, id, receipt, expenseIds, permanent: opts.permanent },
+    );
 
     if (receipt) {
       await this.recordAudit({
@@ -819,12 +805,7 @@ export class ReceiptsService {
         entityId: receipt.id,
         action: AuditAction.DELETE,
         diff: { before: receiptAuditSnapshot(receipt), after: null },
-        meta: {
-          statementId: receipt.statementId ?? null,
-          statementDeleted,
-          expenseIds,
-          trashed: !opts.permanent,
-        },
+        meta: { statementId: receipt.statementId ?? null, statementDeleted, expenseIds },
       });
     }
     return { success: true, expenseDeleted: expenseIds.length > 0 };

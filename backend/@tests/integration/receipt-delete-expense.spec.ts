@@ -216,6 +216,8 @@ describe('deleting a receipt and the expense it booked (real Postgres)', () => {
     expect(await txRepo.findOneBy({ id: expenseId })).toBeNull();
     expect(audit.createEvent).toHaveBeenCalledWith(
       expect.objectContaining({ entityId: expenseId, action: 'delete', isUndoable: true }),
+      // Written in the delete's own transaction.
+      expect.anything(),
     );
   });
 
