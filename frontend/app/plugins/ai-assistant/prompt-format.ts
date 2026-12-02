@@ -154,6 +154,7 @@ export function forecastSection(forecast: ForecastResponse): string {
         ]
       : []),
     ...forecast.caveats.map(caveat => FORECAST_CAVEATS[caveat](forecast)),
+    ...(forecast.missingRates?.length ? [missingRatesNote(forecast.missingRates).trim()] : []),
   ].join('\n');
 }
 
