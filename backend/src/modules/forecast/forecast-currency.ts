@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { beginMissingRates, withMissingRates } from '../../common/utils/currency.util';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 
 /** A three-letter code in upper case; the old default when there is none. */
@@ -27,9 +28,13 @@ export class ForecastRates {
 
   constructor(private readonly rates: Pick<ExchangeRatesService, 'getRateOrNull'>) {}
 
-  /** Starts this call's notes; what it awaits from here on writes to them. */
+  /**
+   * Starts this call's notes; what it awaits from here on writes to them,
+   * the dashboard's commitments too (bills and subscriptions, #787).
+   */
   begin(): void {
     this.unrated.enterWith(new Set());
+    beginMissingRates();
   }
 
   async convert(
@@ -49,7 +54,7 @@ export class ForecastRates {
 
   /** The currencies this call found without a rate since `begin`, or nothing. */
   finish(): { missingRates?: string[] } {
-    const missing = this.unrated.getStore();
-    return missing?.size ? { missingRates: [...missing].sort() } : {};
+    const missing = withMissingRates([...(this.unrated.getStore() ?? [])]).sort();
+    return missing.length ? { missingRates: missing } : {};
   }
 }

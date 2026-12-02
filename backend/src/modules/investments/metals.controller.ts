@@ -198,7 +198,7 @@ export class MetalsController {
   @WorkspaceAuth(Permission.WALLET_EDIT)
   @SchemaResponse(PriceRefreshResult)
   async refreshPrices(@CurrentUser() user: User, @WorkspaceId() workspaceId: string) {
-    const updated = await this.metalsService.refreshPrices(user.id, workspaceId);
-    return { updated };
+    const { updated, asked } = await this.metalsService.refreshPrices(user.id, workspaceId);
+    return { updated, failed: asked - updated };
   }
 }

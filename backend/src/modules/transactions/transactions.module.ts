@@ -90,6 +90,7 @@ import { TransactionsService } from './transactions.service';
     TransactionFingerprintService,
     TransferPairingService,
     TransactionAttachmentsService,
+    TransactionDeleteService,
   ],
 })
 export class TransactionsModule {}

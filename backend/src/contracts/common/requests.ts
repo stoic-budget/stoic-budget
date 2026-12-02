@@ -125,3 +125,13 @@ export const isAtMostTwoDecimals = Schema.makeFilter<number>(value =>
     ? undefined
     : 'Expected at most 2 decimal places',
 );
+
+/**
+ * Money in a three-decimal currency (KWD, BHD) at the finest: the row's own
+ * currency decides what it really takes (#1139).
+ */
+export const isAtMostThreeDecimals = Schema.makeFilter<number>(value =>
+  Math.abs(Math.round(value * 1000) - value * 1000) < 1e-6
+    ? undefined
+    : 'Expected at most 3 decimal places',
+);

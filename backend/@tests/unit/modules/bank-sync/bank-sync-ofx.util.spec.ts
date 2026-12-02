@@ -54,6 +54,25 @@ describe('buildOfxStatement', () => {
     });
   });
 
+  it("keeps an amount to its currency's minor units: KWD fils, JPY whole yen (#1139)", () => {
+    const row = (amount: number) => ({
+      id: 'TRN-1',
+      posted: new Date('2026-09-03T10:00:00Z'),
+      amount,
+      description: 'ACME Store',
+      pending: false,
+    });
+    const kwd = buildOfxStatement({ ...account, currency: 'KWD', balance: 100.125 }, [row(-12.345)]);
+    expect(kwd).toContain('<TRNAMT>-12.345');
+    expect(parseOfx(kwd).transactions[0].debit).toBe(12.345);
+    expect(parseOfx(kwd).metadata.balanceEnd).toBe(100.125);
+
+    expect(buildOfxStatement({ ...account, currency: 'EUR' }, [row(-42.5)])).toContain('<TRNAMT>-42.50');
+    expect(buildOfxStatement({ ...account, currency: 'JPY', balance: 1500 }, [row(-1500)])).toContain(
+      '<TRNAMT>-1500\n',
+    );
+  });
+
   it('marks a row the bank still holds as pending, and only that one, through the parser', () => {
     const row = {
       posted: new Date('2026-09-28T00:00:00Z'),

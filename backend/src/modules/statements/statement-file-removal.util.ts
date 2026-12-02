@@ -1,12 +1,15 @@
 import type { Logger } from '@nestjs/common';
 import * as fs from 'fs';
-import { Not, type Repository } from 'typeorm';
+import { ArrayContains, Not, type Repository } from 'typeorm';
+import { fileStillNamed } from '../../common/utils/uploads.util';
+import { Receipt } from '../../entities/receipt.entity';
 import type { Statement } from '../../entities/statement.entity';
 
 /**
  * Deletes a statement's file from disk unless another statement still reads
  * it: every account of a file that prints several is a statement of its own
- * on the same file. A failure is logged; the statement goes either way.
+ * on the same file. A receipt keeps it too: a scan is a statement and a
+ * receipt on one photo (#639). A failure is logged; the statement goes either way.
  */
 export async function removeStatementFile(
   statements: Repository<Statement>,
@@ -20,6 +23,10 @@ export async function removeStatementFile(
     where: { filePath: statement.filePath, id: Not(statement.id) },
   });
   if (sharedWith > 0 || !fs.existsSync(statement.filePath)) {
+    return;
+  }
+  const receipts = statements.manager.getRepository(Receipt);
+  if (await fileStillNamed(receipts, 'attachmentPaths', ArrayContains([statement.filePath]))) {
     return;
   }
   try {

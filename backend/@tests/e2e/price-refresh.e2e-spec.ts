@@ -8,6 +8,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { InvestmentsScheduler } from '../../src/modules/investments/investments.scheduler';
+import { InvestmentsService } from '../../src/modules/investments/investments.service';
 import { MetalsService } from '../../src/modules/investments/metals.service';
 import { StockPriceService } from '../../src/modules/investments/stock-price.service';
 import {
@@ -68,8 +69,38 @@ describe('Price refresh (e2e)', () => {
     expect(back.body).toEqual({ updated: 2, failed: 0 });
   });
 
+  it('revalues a workspace with only a hand-priced holding daily, and leaves gold to the metal job', async () => {
+    const stamp = Date.now();
+    const manual = await registerAccount(app, `price-refresh-manual-${stamp}@example.com`, 'Member Three');
+    const gold = await registerAccount(app, `price-refresh-goldonly-${stamp}@example.com`, 'Member Four');
+    const asUser = (user: E2eAccount, req: request.Test) =>
+      req.set('Authorization', `Bearer ${user.token}`).set('x-workspace-id', user.workspaceId);
+    const account = await asUser(manual, request(server()).post('/investments/accounts'))
+      .send({ name: 'Savings plan', kind: 'investment' })
+      .expect(201);
+    // No ticker: nothing to quote, but its dollar price moves with the rate.
+    await asUser(manual, request(server()).post(`/investments/accounts/${account.body.id}/holdings`))
+      .send({ name: 'Example Fund', assetClass: 'fund', quantity: 3, price: 40, priceCurrency: 'USD' })
+      .expect(201);
+    await asUser(gold, request(server()).post('/investments/accounts'))
+      .send({ name: 'Vault', kind: 'investment' })
+      .expect(201);
+    await dataSource.query(
+      `INSERT INTO investment_holdings (workspace_id, account_id, name, asset_class, quantity, price, price_currency, metal)
+       SELECT $1, id, 'Gold bar', 'metal', 1, 2000, 'EUR', 'XAU' FROM balance_accounts WHERE workspace_id = $1 LIMIT 1`,
+      [gold.workspaceId],
+    );
+
+    const workspaces = await app.get(InvestmentsService).workspacesWithHoldings();
+
+    expect(workspaces).toContain(manual.workspaceId);
+    expect(workspaces).not.toContain(gold.workspaceId);
+    await deleteUserByEmail(dataSource, `price-refresh-manual-${stamp}@example.com`);
+    await deleteUserByEmail(dataSource, `price-refresh-goldonly-${stamp}@example.com`);
+  });
+
   it('reprices metal lots in the daily job, not past versions', async () => {
-    const refresh = vi.spyOn(app.get(MetalsService), 'refreshPrices').mockResolvedValue(1);
+    const refresh = vi.spyOn(app.get(MetalsService), 'refreshPrices').mockResolvedValue({ updated: 1, asked: 1 });
     // A workspace with gold only: nothing else would bring it into a price job.
     const goldOnly = await registerAccount(app, goldEmail, 'Member Two');
     await request(server())

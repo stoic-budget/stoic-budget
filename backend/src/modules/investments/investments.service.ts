@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, type Repository } from 'typeorm';
+import { In, IsNull, type Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
 import { notInVersionWorkspace } from '../../common/workspaces/version-workspaces';
@@ -23,7 +23,7 @@ import { Workspace } from '../../entities/workspace.entity';
 import { BalanceService } from '../balance/balance.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { saveHolding, setAssetClass } from './holding-classification';
-import { priceHealthOf, workspaceCurrencyOf } from './holding-queries';
+import { movedAccounts, priceHealthOf, workspaceCurrencyOf } from './holding-queries';
 import { holdingValueIn, holdingView } from './holding-value';
 import { InvestmentFlowsService } from './investment-flows.service';
 import { round2 } from './returns-sources';
@@ -34,6 +34,9 @@ import { tradedHoldingIds } from './traded-holdings';
 const INVESTMENTS_SECTION_CODE = 'ASSET_INVESTMENTS';
 
 export type { HoldingView, InvestmentAccountView };
+
+/** A price refresh: how many got a price, of how many were asked for. */
+export type PriceRefreshCount = { updated: number; asked: number };
 
 /**
  * Investment and retirement accounts: sub-accounts of the balance sheet's
@@ -231,12 +234,15 @@ export class InvestmentsService {
     await this.writeSnapshot(userId, workspaceId, holding.accountId);
   }
 
-  /** Workspaces holding something that has a price to fetch. */
-  async workspacesWithPricedHoldings(): Promise<string[]> {
+  /**
+   * Workspaces with holdings to revalue daily: a quote to fetch, or a price in
+   * another currency whose rate moves (#696). Metal lots have their own job.
+   */
+  async workspacesWithHoldings(): Promise<string[]> {
     const rows = await this.holdingRepository
       .createQueryBuilder('holding')
       .select('DISTINCT holding.workspaceId', 'workspaceId')
-      .where('holding.symbol IS NOT NULL')
+      .where('holding.metal IS NULL')
       // A past version is a frozen copy: repricing it would rewrite its history.
       .andWhere(notInVersionWorkspace('holding.workspaceId'))
       .getRawMany<{ workspaceId: string }>();
@@ -245,27 +251,26 @@ export class InvestmentsService {
 
   /**
    * Fetches a price for every holding with a symbol (stocks and funds from
-   * Yahoo Finance) and rewrites the snapshots of the accounts that changed. Returns how
-   * many holdings got a price, of how many were asked for. Coins are not here:
+   * Yahoo Finance) and rewrites the snapshot of every account whose value can have
+   * moved, priced or not: the exchange rate alone moves it too (#696). Returns
+   * how many holdings got a price, of how many were asked for. Coins are not here:
    * they live in `crypto_wallets`.
    */
   async refreshPrices(
     userId: string | null,
     workspaceId: string,
     onlyIds?: string[],
-  ): Promise<{ updated: number; asked: number }> {
+  ): Promise<PriceRefreshCount> {
+    // Metal lots and their account belong to the metal job, which runs at the same hour.
     const holdings = await this.holdingRepository.find({
-      where: onlyIds ? { workspaceId, id: In(onlyIds) } : { workspaceId },
+      where: { workspaceId, metal: IsNull(), ...(onlyIds ? { id: In(onlyIds) } : {}) },
     });
     const priced = holdings.filter(holding => holding.symbol);
-    if (priced.length === 0) return { updated: 0, asked: 0 };
-
     const stocks = await this.stockPriceService.getPrices(
       priced.map(holding => holding.symbol as string),
     );
 
-    let updated = 0;
-    const touched = new Set<string>();
+    const quoted = new Set<string>();
     for (const holding of priced) {
       const quote = stocks.get(normalizeStockSymbol(holding.symbol as string));
       if (!quote) continue;
@@ -274,13 +279,12 @@ export class InvestmentsService {
       holding.priceSource = InvestmentPriceSource.AUTO;
       holding.pricedAt = new Date();
       await this.holdingRepository.save(holding);
-      touched.add(holding.accountId);
-      updated += 1;
+      quoted.add(holding.id);
     }
-    for (const accountId of touched) {
-      await this.writeSnapshot(userId, workspaceId, accountId);
+    for (const id of movedAccounts(holdings, quoted, await this.workspaceCurrency(workspaceId))) {
+      await this.writeSnapshot(userId, workspaceId, id);
     }
-    return { updated, asked: priced.length };
+    return { updated: quoted.size, asked: priced.length };
   }
 
   /** Holdings grouped by asset class, valued in the workspace currency; for net worth. */

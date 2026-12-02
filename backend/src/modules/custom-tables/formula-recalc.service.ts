@@ -8,19 +8,24 @@ import {
   CustomTableColumnType,
 } from '../../entities/custom-table-column.entity';
 import { CustomTableRow } from '../../entities/custom-table-row.entity';
+import { CustomTableMixedMoneyService } from './custom-table-mixed-money.service';
 import { type FormulaColumnLike, TableEvaluator } from './helpers/table-evaluator';
 import {
   CUSTOM_TABLE_RECALC_QUEUE,
   type CustomTableRecalcJob,
 } from './queue/custom-table-recalc.queue';
+import { RecalcLeaseService } from './recalc-lease.service';
 
 type JsonObject = Record<string, unknown>;
+type RecalcResult = { rows: number; updated: number };
 
 /** Up to this many rows the recalc runs inside the request; beyond it goes to the queue. */
 export const RECALC_SYNC_ROW_LIMIT = 5000;
 const UPDATE_CHUNK = 500;
 /** Jobs within one bucket collapse into one run; a new bucket starts while the previous is busy. */
 const JOB_BUCKET_MS = 5000;
+/** Longer than any recalc; it only matters when an instance dies holding the lease. */
+const RECALC_LEASE_MS = 10 * 60_000;
 
 const toRecord = (value: unknown): JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as JsonObject) : {};
@@ -41,6 +46,8 @@ export const formulaColumnsOf = (columns: CustomTableColumn[]): FormulaColumnLik
 @Injectable()
 export class FormulaRecalcService {
   private readonly logger = new Logger(FormulaRecalcService.name);
+  private readonly running = new Map<string, Promise<RecalcResult>>();
+  private readonly queued = new Map<string, { rateOnly: boolean; run: Promise<RecalcResult> }>();
 
   constructor(
     @InjectRepository(CustomTableRow)
@@ -50,6 +57,8 @@ export class FormulaRecalcService {
     @Optional()
     @InjectQueue(CUSTOM_TABLE_RECALC_QUEUE)
     private readonly queue?: Queue<CustomTableRecalcJob>,
+    @Optional() private readonly mixedMoney?: CustomTableMixedMoneyService,
+    @Optional() private readonly lease?: RecalcLeaseService,
   ) {}
 
   /** Recalculate now for small tables, otherwise enqueue; falls back to sync when Redis is down. */
@@ -87,6 +96,7 @@ export class FormulaRecalcService {
     evaluator: TableEvaluator;
     rows: CustomTableRow[];
     formulaColumns: FormulaColumnLike[];
+    columns: CustomTableColumn[];
   }> {
     const allColumns = columns ?? (await this.columnRepository.find({ where: { tableId } }));
     const formulaColumns = formulaColumnsOf(allColumns);
@@ -101,13 +111,63 @@ export class FormulaRecalcService {
       order: { rowNumber: 'ASC', id: 'ASC' },
     });
     // Formula keys start empty: stale values of a removed or edited formula must not leak in.
-    const evaluator = new TableEvaluator(rows.map(row => ({ ...toRecord(row.data) })));
+    const data = rows.map(row => ({ ...toRecord(row.data) }));
+    // Rows in several currencies: money converts at today's rate before it is added (#648).
+    const money = await this.mixedMoney?.forRows(tableId, allColumns, formulaColumns, data);
+    const evaluator = new TableEvaluator(data, money ?? null);
     evaluator.computeAll(formulaColumns);
-    return { evaluator, rows, formulaColumns };
+    return { evaluator, rows, formulaColumns, columns: allColumns };
   }
 
-  async recalcTable(tableId: string): Promise<{ rows: number; updated: number }> {
-    const { evaluator, rows, formulaColumns } = await this.buildEvaluator(tableId);
+  /**
+   * One recalc per table at a time. A call while one runs is queued to run
+   * once after it (it may hold an edit the running one did not read); more
+   * calls meanwhile join the queued one. `rateOnly`: the daily rate refresh
+   * of converted cells (#648), which is no edit and leaves the rows'
+   * `updated_at` alone (reports pick rows by it); an edit joining it wins.
+   */
+  recalcTable(
+    tableId: string,
+    { rateOnly = false }: { rateOnly?: boolean } = {},
+  ): Promise<RecalcResult> {
+    const running = this.running.get(tableId);
+    if (!running) return this.start(tableId, rateOnly);
+    const queued = this.queued.get(tableId);
+    if (queued) {
+      queued.rateOnly &&= rateOnly;
+      return queued.run;
+    }
+    // Read when it starts: an edit that joins meanwhile turns rateOnly off.
+    const next = { rateOnly, run: running as Promise<RecalcResult> };
+    next.run = running
+      .catch(() => undefined)
+      .then(() => {
+        this.queued.delete(tableId);
+        return this.start(tableId, next.rateOnly);
+      });
+    this.queued.set(tableId, next);
+    return next.run;
+  }
+
+  private start(tableId: string, rateOnly: boolean): Promise<RecalcResult> {
+    const run = this.runRecalc(tableId, rateOnly).finally(() => this.running.delete(tableId));
+    this.running.set(tableId, run);
+    return run;
+  }
+
+  /** Under a lease per table, so several backends never recalc one table at once. */
+  private async runRecalc(tableId: string, rateOnly: boolean): Promise<RecalcResult> {
+    if (!this.lease) return this.recalcUnderLock(tableId, rateOnly);
+    const result = await this.lease.run(
+      `recalc:${tableId}`,
+      { wait: true, ttlMs: RECALC_LEASE_MS },
+      () => this.recalcUnderLock(tableId, rateOnly),
+    );
+    return result ?? { rows: 0, updated: 0 };
+  }
+
+  private async recalcUnderLock(tableId: string, rateOnly: boolean): Promise<RecalcResult> {
+    const { evaluator, rows, formulaColumns, columns } = await this.buildEvaluator(tableId);
     const keys = formulaColumns.map(col => col.key);
     const updates: Array<{ id: string; computed: JsonObject }> = [];
     rows.forEach((row, index) => {
@@ -120,13 +180,25 @@ export class FormulaRecalcService {
       }
     });
     for (let index = 0; index < updates.length; index += UPDATE_CHUNK) {
-      await this.writeComputed(updates.slice(index, index + UPDATE_CHUNK));
+      await this.writeComputed(updates.slice(index, index + UPDATE_CHUNK), !rateOnly);
+    }
+    // What the converted cells just written are in, so a read knows when they go stale (#648).
+    const stamp = this.mixedMoney?.stampFor(columns, evaluator.money) ?? null;
+    if (stamp) {
+      await this.rowRepository.query(
+        `UPDATE custom_tables SET view_settings = jsonb_set(COALESCE(view_settings, '{}'::jsonb), '{convertedAt}', $1::jsonb)
+         WHERE id = $2`,
+        [JSON.stringify(stamp), tableId],
+      );
     }
     return { rows: rows.length, updated: updates.length };
   }
 
   /** One statement per chunk: a row-by-row UPDATE would make a 5 000-row recalc crawl. */
-  private async writeComputed(updates: Array<{ id: string; computed: JsonObject }>): Promise<void> {
+  private async writeComputed(
+    updates: Array<{ id: string; computed: JsonObject }>,
+    touch: boolean,
+  ): Promise<void> {
     if (!updates.length) {
       return;
     }
@@ -137,7 +209,7 @@ export class FormulaRecalcService {
       params.push(update.id, JSON.stringify(update.computed));
     });
     await this.rowRepository.query(
-      `UPDATE custom_table_rows AS r SET computed = v.computed, updated_at = NOW()
+      `UPDATE custom_table_rows AS r SET computed = v.computed${touch ? ', updated_at = NOW()' : ''}
        FROM (VALUES ${values.join(', ')}) AS v(id, computed)
        WHERE r.id = v.id`,
       params,

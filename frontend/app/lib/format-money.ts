@@ -2,7 +2,7 @@
  * Shared currency formatting utilities used across transaction and analytics views.
  */
 
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
+import { FALLBACK_CURRENCY, minorUnitsOf } from '@/app/lib/currency';
 import { resolveLocaleTag } from '@/app/lib/user-format';
 import { readStoredFormatPreferences } from '@/app/lib/user-format-store';
 
@@ -51,16 +51,19 @@ export const formatMoney = (
     requested === 'compact' && Math.abs(value) >= COMPACT_NOTATION_CEILING
       ? 'scientific'
       : requested;
-  const requestedDigits = options.fractionDigits ?? (notation === 'standard' ? 2 : 1);
-  // With rounding turned off in settings, whole units become cents. Compact
-  // axis labels and a finer precision someone asked for stay as they are.
+  const code = resolveCurrencyCode(currency);
+  // The currency's own minor units: 12.345 KWD, ¥1,500, €12.50 (#1139).
+  const minorUnits = minorUnitsOf(code);
+  const requestedDigits = options.fractionDigits ?? (notation === 'standard' ? minorUnits : 1);
+  // With rounding turned off in settings, whole units become cents (fils for
+  // KWD). Compact axis labels and a finer precision someone asked for stay.
   const fractionDigits =
     notation === 'standard' && readStoredFormatPreferences().roundAmounts === false
-      ? Math.max(requestedDigits, 2)
+      ? Math.max(requestedDigits, minorUnits)
       : requestedDigits;
   return new Intl.NumberFormat(resolveLocale(locale), {
     style: 'currency',
-    currency: resolveCurrencyCode(currency),
+    currency: code,
     notation,
     minimumFractionDigits: notation === 'standard' ? fractionDigits : 0,
     maximumFractionDigits: fractionDigits,

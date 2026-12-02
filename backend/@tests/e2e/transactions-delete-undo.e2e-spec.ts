@@ -67,6 +67,7 @@ describe('Transactions delete undo (e2e)', () => {
     expect(result).toMatchObject({ success: true });
   }
 
+  /** As stored: money columns keep four decimals (#1139). */
   async function statementTotals(statementId: string | null) {
     const [statement] = await dataSource.query(
       'SELECT total_transactions, total_debit FROM statements WHERE id = $1',
@@ -192,7 +193,7 @@ describe('Transactions delete undo (e2e)', () => {
     expect(await row(kept.id)).toMatchObject({ splitGroupId: null });
     expect(await statementTotals(statementId)).toEqual({
       total_transactions: 1,
-      total_debit: '12.50',
+      total_debit: '12.5000',
     });
 
     await undo(gone.id);
@@ -200,7 +201,7 @@ describe('Transactions delete undo (e2e)', () => {
     expect(await row(gone.id)).toMatchObject({ splitGroupId: groupId, splitIndex: 1 });
     expect(await statementTotals(statementId)).toEqual({
       total_transactions: 2,
-      total_debit: '30.00',
+      total_debit: '30.0000',
     });
   });
 
@@ -268,13 +269,13 @@ describe('Transactions delete undo (e2e)', () => {
     await as(request(server()).post('/transactions/bulk-delete')).send({ ids: [id] }).expect(200);
     expect(await statementTotals(statementId)).toEqual({
       total_transactions: 0,
-      total_debit: '0.00',
+      total_debit: '0.0000',
     });
 
     await undo(id);
     expect(await statementTotals(statementId)).toEqual({
       total_transactions: 1,
-      total_debit: '42.10',
+      total_debit: '42.1000',
     });
   });
 });

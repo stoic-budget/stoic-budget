@@ -231,9 +231,11 @@ describe('WorkspaceOverviewView', () => {
 
     const deleteDialog = await screen.findByRole('dialog');
     expect(screen.getByText('Delete workspace?')).toBeTruthy();
+    // Deleting is for good, files included (#642).
     expect(deleteDialog.textContent).toContain(
-      'This will permanently delete the workspace and all related data.',
+      'This permanently deletes the workspace with all its data and files',
     );
+    expect(deleteDialog.textContent).toContain('It cannot be undone.');
     expect(confirmSpy).not.toHaveBeenCalled();
 
     const confirmButton = screen.getByRole('button', { name: /^delete$/i });

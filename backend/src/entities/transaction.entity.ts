@@ -13,6 +13,7 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { payeeKeyOf } from '../common/utils/payee-key.util';
 import type { PaymentType } from '../contracts/transactions/payment-type';
 import { Branch } from './branch.entity';
@@ -149,13 +150,13 @@ export class Transaction {
   @Column({ name: 'counterparty_vat_id', type: 'varchar', length: 32, nullable: true })
   counterpartyVatId: string | null;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ type: 'decimal', ...MONEY_SCALE, nullable: true })
   debit: number | null;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ type: 'decimal', ...MONEY_SCALE, nullable: true })
   credit: number | null;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ type: 'decimal', ...MONEY_SCALE, nullable: true })
   amount: number | null;
 
   @Column()
@@ -164,7 +165,7 @@ export class Transaction {
   @Column({ name: 'exchange_rate', type: 'decimal', precision: 10, scale: 4, nullable: true })
   exchangeRate: number | null;
 
-  @Column({ name: 'amount_foreign', type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ name: 'amount_foreign', type: 'decimal', ...MONEY_SCALE, nullable: true })
   amountForeign: number | null;
 
   @Column({ name: 'payment_purpose', type: 'text' })
@@ -206,8 +207,10 @@ export class Transaction {
    * Which member of the household this row belongs to; NULL means it is shared.
    *
    * It points at the membership, not the user, so ownership is scoped to this
-   * workspace, and SET NULL means a member leaving turns their rows into shared
-   * ones instead of deleting them. A new row inherits it from its wallet.
+   * workspace, and SET NULL keeps a departed member's rows instead of deleting
+   * them. Their shared rows stay shared; their private rows stay private, so no
+   * one can read the payee or details any more (`canReadPrivate` needs the
+   * owner), while the amount still counts. A new row inherits it from its wallet.
    */
   @ManyToOne(() => WorkspaceMember, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'owner_member_id' })
