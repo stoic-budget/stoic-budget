@@ -174,7 +174,7 @@ describe('YNAB plan', () => {
       ['2026-10', 'Groceries', 320],
       ['2026-10', 'Dining Out', 0],
       ['2026-10', 'Rent', 1200],
-      ['2026-12', 'Groceries', 999],
+      ['2099-12', 'Groceries', 999],
     ]);
     expect(plan.budgets.some(row => row.group === 'Credit Card Payments')).toBe(false);
   });

@@ -1450,9 +1450,10 @@ describe('SubscriptionsService', () => {
         { id: 'tx-1', workspaceId },
         categorised,
       );
-      // The tax follows the new category.
+      // The tax follows the new category, read in the same transaction.
       expect(taxAssignmentService.resolve).toHaveBeenCalledWith(
         expect.objectContaining({ categoryId: budget.categoryId }),
+        transactionManager,
       );
     });
 
