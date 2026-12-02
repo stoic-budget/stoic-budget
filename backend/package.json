@@ -151,6 +151,9 @@
     "vitest": "^5.0.5"
   },
   "overrides": {
+    "socket.io-adapter": {
+      "ws": "^8.23.1"
+    },
     "diff": "8.0.3",
     "nodemailer": "$nodemailer",
     "jws": "4.0.1",
