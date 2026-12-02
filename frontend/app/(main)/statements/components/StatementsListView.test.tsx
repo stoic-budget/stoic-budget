@@ -1694,7 +1694,7 @@ describe('StatementsListView', () => {
     ]);
 
     expect(dialog?.textContent).toContain(
-      'The expense each receipt created when it was approved goes with it (1).',
+      'The expense each receipt created when it was approved is deleted with it (1). Restoring the receipt from the trash tries to put it back.',
     );
     expect(dialog?.textContent).toContain('"Delete receipts only" keeps those expenses.');
     await clickDialogButton(dialog, 'Cancel');
