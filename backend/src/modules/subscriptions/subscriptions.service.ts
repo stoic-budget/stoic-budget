@@ -1391,9 +1391,8 @@ export class SubscriptionsService {
       categoryReason: budget.name.slice(0, 255),
     };
     if (this.taxAssignmentService) {
-      const assignment = await this.taxAssignmentService.resolve(
-        assignmentInputOf({ ...transaction, ...patch } as Transaction),
-      );
+      const input = assignmentInputOf({ ...transaction, ...patch } as Transaction);
+      const assignment = await this.taxAssignmentService.resolve(input, manager);
       applyAssignment(patch as unknown as Transaction, assignment);
     }
     await manager.update(

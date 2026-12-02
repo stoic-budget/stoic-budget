@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { FindOptionsOrder } from 'typeorm';
-import { IsNull, LessThanOrEqual, MoreThanOrEqual, Repository } from 'typeorm';
+import type { EntityManager, FindOptionsOrder } from 'typeorm';
+import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { WorkspaceCrudBaseService } from '../../common/services/workspace-crud-base.service';
 import type { CreateTaxRateBody, UpdateTaxRateBody } from '../../contracts';
@@ -9,6 +9,7 @@ import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.e
 import { TaxRate } from '../../entities/tax-rate.entity';
 import { AuditService } from '../audit/audit.service';
 import { toDateOnly } from './jurisdictions.service';
+import { ratesInForce } from './rates-in-force';
 
 /** Stands in for "no end date" when comparing periods in SQL. */
 const FOREVER = '9999-12-31';
@@ -73,26 +74,21 @@ export class TaxRatesService extends WorkspaceCrudBaseService<TaxRate> {
    * Always pass the transaction's own date. Resolving with "today" would tax a
    * 2025 purchase at the 2026 rate the moment the law changed.
    */
-  async findEnabledForDate(workspaceId: string, date: Date | string): Promise<TaxRate[]> {
-    const on = toDateOnly(date);
-
-    return this.repository.find({
-      where: [
-        { workspaceId, isEnabled: true, validFrom: LessThanOrEqual(on), validTo: IsNull() },
-        {
-          workspaceId,
-          isEnabled: true,
-          validFrom: LessThanOrEqual(on),
-          validTo: MoreThanOrEqual(on),
-        },
-      ],
-      order: { isDefault: 'DESC', rate: 'ASC', name: 'ASC' },
-    });
+  async findEnabledForDate(
+    workspaceId: string,
+    date: Date | string,
+    manager?: EntityManager,
+  ): Promise<TaxRate[]> {
+    return ratesInForce(manager?.getRepository(TaxRate) ?? this.repository, workspaceId, date);
   }
 
   /** The workspace's default rate on a given day, or null if none applies. */
-  async findDefaultForDate(workspaceId: string, date: Date | string): Promise<TaxRate | null> {
-    const inForce = await this.findEnabledForDate(workspaceId, date);
+  async findDefaultForDate(
+    workspaceId: string,
+    date: Date | string,
+    manager?: EntityManager,
+  ): Promise<TaxRate | null> {
+    const inForce = await this.findEnabledForDate(workspaceId, date, manager);
     return inForce.find(rate => rate.isDefault) ?? null;
   }
 
@@ -107,8 +103,9 @@ export class TaxRatesService extends WorkspaceCrudBaseService<TaxRate> {
     workspaceId: string,
     code: string,
     date: Date | string,
+    manager?: EntityManager,
   ): Promise<TaxRate | null> {
-    const inForce = await this.findEnabledForDate(workspaceId, date);
+    const inForce = await this.findEnabledForDate(workspaceId, date, manager);
     return inForce.find(rate => rate.code === code) ?? null;
   }
 
