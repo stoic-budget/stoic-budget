@@ -77,10 +77,10 @@ describe('deleting a workspace deletes its files (real Postgres)', () => {
        VALUES ($1, $2, 'scan.jpg', $3, 'image', 10, $4, 'other', 'EUR', 'completed') RETURNING id`,
       [workspaceId, owner.id, filePath, randomUUID()],
     );
-  const receipt = (workspaceId: string, paths: string[]) =>
+  const receipt = (workspaceId: string, paths: string[], trashed = false) =>
     sql(
-      `INSERT INTO receipts (workspace_id, user_id, subject, sender, received_at, attachment_paths)
-       VALUES ($1, $2, 'ACME Store', 'camera-scan', now(), $3)`,
+      `INSERT INTO receipts (workspace_id, user_id, subject, sender, received_at, attachment_paths, deleted_at)
+       VALUES ($1, $2, 'ACME Store', 'camera-scan', now(), $3, ${trashed ? 'now()' : 'NULL'})`,
       [workspaceId, owner.id, paths],
     );
   const goal = (workspaceId: string, cover: string) =>
@@ -148,6 +148,13 @@ describe('deleting a workspace deletes its files (real Postgres)', () => {
     await receipt(deleted, [scan]);
     const receiptOnly = file('receipt-1.jpg');
     await receipt(deleted, [receiptOnly]);
+    // A receipt in the trash keeps its photo until it is purged: deleting the workspace removes it.
+    const trashedOnly = file('trashed-1.jpg');
+    await receipt(deleted, [trashedOnly], true);
+    // And a photo a trashed receipt of another workspace still names stays.
+    const trashedShared = file('trashed-shared-1.jpg');
+    await receipt(deleted, [trashedShared]);
+    await receipt(other, [trashedShared], true);
     // A demo copy still shows this photo.
     const shared = file('shared-1.jpg');
     await receipt(deleted, [shared]);
@@ -212,6 +219,7 @@ describe('deleting a workspace deletes its files (real Postgres)', () => {
     const removed = [
       scan,
       receiptOnly,
+      trashedOnly,
       cover,
       background,
       attachment,
@@ -221,7 +229,7 @@ describe('deleting a workspace deletes its files (real Postgres)', () => {
       openedCopy,
       versionBlob,
     ];
-    const kept = [shared, sharedCover];
+    const kept = [shared, sharedCover, trashedShared];
 
     const repository = dataSource.getRepository(Workspace);
     await repository.remove(await repository.findOneByOrFail({ id: deleted }));

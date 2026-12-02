@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Not, type Repository } from 'typeorm';
 import type { ReceiptTrashPage, ReceiptTrashQuery } from '../../../contracts';
 import { Receipt } from '../../../entities/receipt.entity';
+import { receiptPurgeDate, receiptTrashTtlDays } from '../receipt-trash-ttl';
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
@@ -30,6 +31,7 @@ export class ReceiptTrashListService {
       take: limit,
       skip: offset,
     });
+    const ttlDays = receiptTrashTtlDays();
     return {
       receipts: rows.map(receipt => ({
         id: receipt.id,
@@ -42,6 +44,7 @@ export class ReceiptTrashListService {
         date: receipt.parsedData?.date ?? null,
         receivedAt: receipt.receivedAt.toISOString(),
         deletedAt: (receipt.deletedAt as Date).toISOString(),
+        purgesAt: receiptPurgeDate(receipt.deletedAt as Date, ttlDays).toISOString(),
         hadExpense: (receipt.trashedExpenseAuditIds?.length ?? 0) > 0,
       })),
       total,

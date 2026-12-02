@@ -52,6 +52,8 @@ const ReceiptTrashRow = Schema.Struct({
   date: Schema.NullOr(Schema.String),
   receivedAt: Timestamp,
   deletedAt: Timestamp,
+  /** When the nightly purge deletes it for good (the delete time plus the server's trash days). */
+  purgesAt: Timestamp,
   /** Its delete took an expense, which a restore tries to put back (it may be refused). */
   hadExpense: Schema.Boolean,
 });
@@ -64,3 +66,7 @@ export const ReceiptTrashPage = Schema.Struct({
   offset: Schema.Number,
 });
 export type ReceiptTrashPage = Wire<typeof ReceiptTrashPage>;
+
+/** `DELETE /receipts/trash`: the trash emptied, how many receipts went for good. */
+export const ReceiptTrashEmptied = Schema.Struct({ purged: Schema.Number });
+export type ReceiptTrashEmptied = Wire<typeof ReceiptTrashEmptied>;

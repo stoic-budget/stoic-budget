@@ -21,6 +21,7 @@ import { ReceiptApprovalsController } from './receipt-approvals.controller';
 import { ReceiptCurrencySubscriber } from './receipt-currency.subscriber';
 import { ReceiptTagsController } from './receipt-tags.controller';
 import { ReceiptTrashController } from './receipt-trash.controller';
+import { ReceiptTrashScheduler } from './receipt-trash.scheduler';
 import { ReceiptsController } from './receipts.controller';
 import { ReceiptsService } from './receipts.service';
 import { EmailReceiptParserService } from './services/email-receipt-parser.service';
@@ -31,6 +32,7 @@ import { ReceiptLocationService } from './services/receipt-location.service';
 import { ReceiptMatchService } from './services/receipt-match.service';
 import { ReceiptPlaceSuggestionService } from './services/receipt-place-suggestion.service';
 import { ReceiptProcessorService } from './services/receipt-processor.service';
+import { ReceiptPurgeService } from './services/receipt-purge.service';
 import { ReceiptRestoreService } from './services/receipt-restore.service';
 import { ReceiptSplitService } from './services/receipt-split.service';
 import { ReceiptStageService } from './services/receipt-stage.service';
@@ -78,7 +80,9 @@ import { ReceiptTrashListService } from './services/receipt-trash-list.service';
     ReceiptSplitService,
     ReceiptTagsService,
     ReceiptRestoreService,
+    ReceiptPurgeService,
     ReceiptTrashListService,
+    ReceiptTrashScheduler,
   ],
   exports: [
     ReceiptsService,

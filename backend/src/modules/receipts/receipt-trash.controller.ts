@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
+import { Controller, Delete, Get, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
 import { ApiOperation } from '@nestjs/swagger';
 import { WorkspaceId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
@@ -9,11 +9,13 @@ import type { AuthenticatedRequest } from '../../common/interfaces/authenticated
 import {
   ReceiptParams,
   ReceiptRestoreResult,
+  ReceiptTrashEmptied,
   ReceiptTrashPage,
   ReceiptTrashQuery,
 } from '../../contracts';
 import type { User } from '../../entities';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { ReceiptPurgeService } from './services/receipt-purge.service';
 import { ReceiptRestoreService } from './services/receipt-restore.service';
 import { ReceiptTrashListService } from './services/receipt-trash-list.service';
 
@@ -23,6 +25,7 @@ export class ReceiptTrashController {
   constructor(
     private readonly trashList: ReceiptTrashListService,
     private readonly restoreService: ReceiptRestoreService,
+    private readonly purgeService: ReceiptPurgeService,
   ) {}
 
   @Get('trash')
@@ -34,6 +37,26 @@ export class ReceiptTrashController {
     @SchemaQuery(ReceiptTrashQuery) query: ReceiptTrashQuery,
   ) {
     return this.trashList.list(workspaceId, query);
+  }
+
+  @Delete('trash')
+  @WorkspaceAuth(Permission.STATEMENT_EDIT)
+  @ApiOperation({ summary: 'Empty the receipt trash: delete every trashed receipt for good' })
+  @SchemaResponse(ReceiptTrashEmptied)
+  async empty(@WorkspaceId() workspaceId: string, @CurrentUser() user: User) {
+    return { purged: await this.purgeService.purgeAll(workspaceId, user.id) };
+  }
+
+  @Delete('trash/:id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @WorkspaceAuth(Permission.STATEMENT_EDIT)
+  @ApiOperation({ summary: 'Delete a trashed receipt for good' })
+  async purge(
+    @SchemaParams(ReceiptParams) { id }: ReceiptParams,
+    @WorkspaceId() workspaceId: string,
+    @CurrentUser() user: User,
+  ) {
+    await this.purgeService.purge(id, workspaceId, user.id);
   }
 
   @Post(':id/restore')
