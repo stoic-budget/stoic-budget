@@ -116,7 +116,7 @@ function useTagColumns(options: {
             />
           ),
         },
-        cell: ({ row }) => <TagNameCell id={row.original.id} name={row.original.name} />,
+        cell: ({ row }) => <TagNameCell {...row.original} />,
       },
       {
         id: 'description',

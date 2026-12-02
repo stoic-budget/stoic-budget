@@ -1,0 +1,40 @@
+@use '../abstracts' as *;
+
+// A success toast with an Undo button (components/ui/undo-toast.tsx).
+.seneca-undo-toast {
+  display: flex;
+  align-items: center;
+  gap: $seneca-space-3;
+  padding: 10px 14px;
+  border: 1px solid $seneca-color-ink-150;
+  border-radius: $seneca-radius-md;
+  background-color: $seneca-color-surface;
+  box-shadow: $seneca-shadow-md;
+  font-size: $seneca-font-size-sm;
+  color: $seneca-color-text-primary;
+  transition: opacity 150ms ease;
+
+  @include dark {
+    border-color: $seneca-color-ink-150-dk;
+    background-color: $seneca-color-surface-dk;
+    color: $seneca-color-text-primary-dk;
+  }
+
+  &--hidden {
+    opacity: 0;
+  }
+}
+
+.seneca-undo-toast__undo {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: $seneca-font-weight-semibold;
+  color: var(--primary);
+  cursor: pointer;
+
+  @include dark {
+    color: $seneca-color-primary-dk;
+  }
+}

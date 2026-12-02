@@ -7,7 +7,9 @@ import { Cache } from 'cache-manager';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Repository } from 'typeorm';
+import { visibleTagSql } from '../../../common/utils/tag-privacy.util';
 import { runExecutable } from '../../../common/utils/thumbnail-command.util';
+import { PRIVACY_VIEWER_PARAM } from '../../../common/utils/transaction-privacy.util';
 import { resolveInUploadsDir, resolveUploadsDir } from '../../../common/utils/uploads.util';
 import type { ReceiptDocumentsQuery } from '../../../contracts';
 import { Category, Receipt, ReceiptSource, ReceiptStatus } from '../../../entities';
@@ -57,7 +59,11 @@ export class ReceiptDocumentsService {
     private readonly categoryRepository: Repository<Category>,
   ) {}
 
-  async list(workspaceId: string, filter: ReceiptDocumentsQuery) {
+  async list(
+    workspaceId: string,
+    filter: ReceiptDocumentsQuery,
+    viewerMemberId: string | null = null,
+  ) {
     const {
       status,
       stage,
@@ -71,7 +77,10 @@ export class ReceiptDocumentsService {
 
     const queryBuilder = this.receiptRepository
       .createQueryBuilder('receipt')
-      .leftJoinAndSelect('receipt.tags', 'tags')
+      // Another member's private tags are not shown.
+      .leftJoinAndSelect('receipt.tags', 'tags', visibleTagSql('tags'), {
+        [PRIVACY_VIEWER_PARAM]: viewerMemberId,
+      })
       .where('receipt.workspaceId = :workspaceId', { workspaceId })
       .orderBy('receipt.receivedAt', 'DESC');
 

@@ -5,6 +5,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import CustomDatePicker from '@/app/components/CustomDatePicker';
+import { Lock } from '@/app/components/icons';
+import { Checkbox } from '@/app/components/ui/checkbox';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
 import { Input } from '@/app/components/ui/input';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
@@ -21,16 +23,29 @@ interface TagFormDialogProps {
   onClose: () => void;
   /** A tag just created, as the server stored it. */
   onCreated?: (tag: StorageTag) => void;
+  /** Offer "Only for me" on a new tag (not where a shared record asks for one). */
+  allowPrivate?: boolean;
 }
 
 const formFrom = (tag: StorageTag | null) => ({
   name: tag?.name ?? '',
   description: tag?.description ?? '',
   tagDate: tag?.tagDate ?? '',
+  isPrivate: tag?.isPrivate ?? false,
 });
 
-/** Create or edit a tag in a right-hand drawer: a name, and optionally a description and a date. */
-export function TagFormDialog({ open, tag, onClose, onCreated }: TagFormDialogProps) {
+/**
+ * Create or edit a tag in a right-hand drawer: a name, and optionally a
+ * description and a date. A new tag can be the author's alone ("Only for
+ * me"); that is set once, so an existing tag only says whether it is.
+ */
+export function TagFormDialog({
+  open,
+  tag,
+  onClose,
+  onCreated,
+  allowPrivate = true,
+}: TagFormDialogProps) {
   const t = useIntlayer('tagsPage');
   const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
@@ -65,6 +80,7 @@ export function TagFormDialog({ open, tag, onClose, onCreated }: TagFormDialogPr
           name: form.name.trim(),
           description: description || undefined,
           tagDate: form.tagDate || undefined,
+          isPrivate: (allowPrivate && form.isPrivate) || undefined,
         } satisfies ContractInput<'CreateTagBody'>);
         toast.success(t.toasts.created.value);
         onCreated?.(await checkContract('StorageTag', response.data, '/tags'));
@@ -159,6 +175,24 @@ export function TagFormDialog({ open, tag, onClose, onCreated }: TagFormDialogPr
             containerTestId="tag-date-picker"
           />
         </div>
+        {tag
+          ? tag.isPrivate && (
+              <p className="seneca-tag-dialog__private">
+                <Lock size={14} aria-hidden="true" />
+                {t.dialog.privateFixed}
+              </p>
+            )
+          : allowPrivate && (
+              <div className="seneca-tag-dialog__field">
+                <Checkbox
+                  id="tag-private"
+                  checked={form.isPrivate}
+                  onCheckedChange={isPrivate => setForm({ ...form, isPrivate })}
+                  label={t.dialog.privateLabel}
+                />
+                <span className="seneca-tag-dialog__hint">{t.dialog.privateHint}</span>
+              </div>
+            )}
       </form>
     </DrawerShell>
   );

@@ -134,6 +134,32 @@ describe('summarizeTag', () => {
       months: [],
       categories: [],
       topPayees: [],
+      daysSinceLast: null,
+      longestGapDays: null,
+      years: [],
     });
+  });
+
+  it('says how long since the tag was last used, the longest break and each year', () => {
+    const row = (day: string, amount: number) => ({
+      day,
+      type: 'expense' as const,
+      categoryId: null,
+      payeeId: null,
+      count: 1,
+      amount,
+    });
+    const summary = summarizeTag(
+      [row('2025-11-20', 5), row('2026-01-03', 5), row('2026-01-03', 2), row('2026-02-01', 8)],
+      names,
+      '2026-02-11',
+    );
+    expect(summary.daysSinceLast).toBe(10);
+    // 20 Nov → 3 Jan is the longest stretch without it.
+    expect(summary.longestGapDays).toBe(44);
+    expect(summary.years).toEqual([
+      { year: 2025, amount: 5, count: 1 },
+      { year: 2026, amount: 15, count: 3 },
+    ]);
   });
 });

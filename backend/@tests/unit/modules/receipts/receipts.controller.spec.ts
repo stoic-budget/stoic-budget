@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../../../../src/common/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../../../../src/common/guards/permissions.guard';
 import { WorkspaceContextGuard } from '../../../../src/common/guards/workspace-context.guard';
 import { ReceiptApprovalsController } from '../../../../src/modules/receipts/receipt-approvals.controller';
+import { ReceiptLocationController } from '../../../../src/modules/receipts/receipt-location.controller';
 import { ReceiptTagsController } from '../../../../src/modules/receipts/receipt-tags.controller';
 import { ReceiptsController } from '../../../../src/modules/receipts/receipts.controller';
 import { ReceiptsService } from '../../../../src/modules/receipts/receipts.service';
@@ -19,6 +20,7 @@ import { ReceiptTagsService } from '../../../../src/modules/receipts/services/re
 
 describe('ReceiptsController', () => {
   let controller: ReceiptsController;
+  let locationController: ReceiptLocationController;
   let approvals: ReceiptApprovalsController;
   let locationService: { setManual: Mock; resetToAuto: Mock };
   let placeSuggestionService: { suggest: Mock };
@@ -68,7 +70,12 @@ describe('ReceiptsController', () => {
     };
 
     const moduleBuilder = Test.createTestingModule({
-      controllers: [ReceiptsController, ReceiptApprovalsController, ReceiptTagsController],
+      controllers: [
+        ReceiptsController,
+        ReceiptApprovalsController,
+        ReceiptTagsController,
+        ReceiptLocationController,
+      ],
       providers: [
         { provide: ReceiptsService, useValue: service },
         { provide: ReceiptLocationService, useValue: locationService },
@@ -95,6 +102,7 @@ describe('ReceiptsController', () => {
     controller = module.get(ReceiptsController);
     approvals = module.get(ReceiptApprovalsController);
     tagsController = module.get(ReceiptTagsController);
+    locationController = module.get(ReceiptLocationController);
   });
 
   it('delegates upload to service', async () => {
@@ -249,7 +257,7 @@ describe('ReceiptsController', () => {
 
   it('pins a manual location inside the workspace', async () => {
     await expect(
-      controller.setLocation({ id: 'receipt-1' }, 'workspace-1', { latitude: 1, longitude: 2 }, {
+      locationController.setLocation({ id: 'receipt-1' }, 'workspace-1', { latitude: 1, longitude: 2 }, {
         id: 'user-1',
       } as any),
     ).resolves.toMatchObject({ locationSource: 'manual' });
@@ -266,7 +274,7 @@ describe('ReceiptsController', () => {
     locationService.setManual.mockResolvedValue(null);
 
     await expect(
-      controller.setLocation({ id: 'receipt-1' }, 'workspace-2', { latitude: 1, longitude: 2 }, {
+      locationController.setLocation({ id: 'receipt-1' }, 'workspace-2', { latitude: 1, longitude: 2 }, {
         id: 'user-1',
       } as any),
     ).rejects.toThrow('Receipt not found');
@@ -274,13 +282,13 @@ describe('ReceiptsController', () => {
 
   it('resets the location to automatic', async () => {
     const user = { id: 'user-1' } as any;
-    await expect(controller.resetLocation({ id: 'receipt-1' }, 'workspace-1', user)).resolves.toMatchObject({
+    await expect(locationController.resetLocation({ id: 'receipt-1' }, 'workspace-1', user)).resolves.toMatchObject({
       locationSource: 'device',
     });
     expect(locationService.resetToAuto).toHaveBeenCalledWith('receipt-1', 'workspace-1', 'user-1');
 
     locationService.resetToAuto.mockResolvedValue(null);
-    await expect(controller.resetLocation({ id: 'receipt-1' }, 'workspace-2', user)).rejects.toThrow(
+    await expect(locationController.resetLocation({ id: 'receipt-1' }, 'workspace-2', user)).rejects.toThrow(
       'Receipt not found',
     );
   });
@@ -290,7 +298,7 @@ describe('ReceiptsController', () => {
     locationService.setManual.mockResolvedValue({ id: 'receipt-1', locationSource: 'place' });
 
     await expect(
-      controller.setLocation({ id: 'receipt-1' }, 'workspace-1', { latitude: 1, longitude: 2, place }, {
+      locationController.setLocation({ id: 'receipt-1' }, 'workspace-1', { latitude: 1, longitude: 2, place }, {
         id: 'user-1',
       } as any),
     ).resolves.toMatchObject({ locationSource: 'place' });
@@ -318,17 +326,25 @@ describe('ReceiptsController', () => {
   });
 
   it('reads and replaces a receipt\'s tags inside the workspace', async () => {
-    await expect(tagsController.getTags({ id: 'receipt-1' }, 'workspace-1')).resolves.toEqual([
-      { id: 'tag-1', name: 'Trip' },
-    ]);
-    expect(tagsService.getTags).toHaveBeenCalledWith('receipt-1', 'workspace-1');
+    await expect(
+      tagsController.getTags({ id: 'receipt-1' }, 'workspace-1', 'member-1'),
+    ).resolves.toEqual([{ id: 'tag-1', name: 'Trip' }]);
+    // The member reads as themselves: their private tags are theirs alone.
+    expect(tagsService.getTags).toHaveBeenCalledWith('receipt-1', 'workspace-1', 'member-1');
 
     await expect(
-      tagsController.setTags({ id: 'receipt-1' }, { tagIds: ['tag-1', 'tag-2'] }, 'workspace-1'),
+      tagsController.setTags(
+        { id: 'receipt-1' },
+        { tagIds: ['tag-1', 'tag-2'] },
+        'workspace-1',
+        'member-1',
+      ),
     ).resolves.toEqual([]);
-    expect(tagsService.setTags).toHaveBeenCalledWith('receipt-1', 'workspace-1', [
-      'tag-1',
-      'tag-2',
-    ]);
+    expect(tagsService.setTags).toHaveBeenCalledWith(
+      'receipt-1',
+      'workspace-1',
+      ['tag-1', 'tag-2'],
+      'member-1',
+    );
   });
 });

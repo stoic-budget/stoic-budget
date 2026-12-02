@@ -510,6 +510,20 @@ export async function seedWorkspace(
   });
   // A receipt_tags row: the sweep checks no route links B's receipt to A's tag or back.
   await send('receipt tag', 'put', `/receipts/${receipt.id}/tags`, { tagIds: [tag.body.id] });
+  // A habit (a private tag of the owner's) and the payee it remembers: habit_payees.
+  const habit = await send('habit', 'post', '/habits', {
+    name: `${marker} habit`,
+    icon: 'lucide:cigarette',
+  });
+  await send('habit on a row', 'put', `/transactions/${second.id}/tags`, {
+    tagIds: [habit.body.id],
+  });
+  const remembered = await dataSource.query('SELECT 1 FROM habit_payees WHERE tag_id = $1', [
+    habit.body.id,
+  ]);
+  if (remembered.length !== 1) {
+    throw new Error('Seeding habit payee failed');
+  }
   // A payable_tags row, for the same reason.
   await send('payable tag', 'put', `/payables/${payable.body.id}`, { tagIds: [tag.body.id] });
   // A passkey of the owner's: per person, not per workspace, but the sweep reaches it through users.

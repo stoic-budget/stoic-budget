@@ -7,7 +7,10 @@ import { formatStoredDate } from '@/app/lib/user-format-store';
 
 const day = (date: string | null) => (date ? formatStoredDate(parseISO(date)) : '—');
 
-/** Spent, received and net over all time, and the first and last day the tag was used. */
+/**
+ * Spent, received and net over all time, the first and last day the tag was
+ * used, and how long since and the longest break between two uses.
+ */
 export function TagFigures({
   summary,
   money,
@@ -18,6 +21,7 @@ export function TagFigures({
 }): React.JSX.Element {
   const t = useIntlayer('tagPage');
   const amount = (value: number) => <PrivateAmount>{money(value)}</PrivateAmount>;
+  const days = (count: number) => t.daysValue.value.replace('{count}', String(count));
   return (
     <Figures
       figures={[
@@ -26,6 +30,13 @@ export function TagFigures({
         { key: 'net', label: t.net, value: amount(summary.net) },
         { key: 'first', label: t.firstUsed, value: day(summary.firstDate) },
         { key: 'last', label: t.lastUsed, value: day(summary.lastDate) },
+        // How often it comes back: what a habit is read by.
+        ...(summary.daysSinceLast === null
+          ? []
+          : [
+              { key: 'since', label: t.daysSince, value: days(summary.daysSinceLast) },
+              { key: 'break', label: t.longestBreak, value: days(summary.longestGapDays ?? 0) },
+            ]),
       ]}
     />
   );
