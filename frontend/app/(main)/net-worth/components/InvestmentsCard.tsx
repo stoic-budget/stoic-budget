@@ -19,6 +19,7 @@ import {
   type InvestmentAssetClass,
   useInvestments,
 } from '../hooks/useInvestments';
+import { AccountGain } from './AccountGain';
 import { AddAccountDialog } from './AddAccountDialog';
 import { HoldingPriceCells } from './HoldingPriceCells';
 import { HoldingTradesDrawer } from './HoldingTradesDrawer';
@@ -270,27 +271,7 @@ export function InvestmentsCard({ currency, locale, embedded = false }: Investme
             >
               {t.contributed}: <PrivateAmount>{money(account.contributed)}</PrivateAmount>
             </Typography>
-            <Typography
-              variant="body2"
-              sx={{
-                color:
-                  account.gain === null
-                    ? 'text.secondary'
-                    : account.gain >= 0
-                      ? 'success.main'
-                      : 'error.main',
-              }}
-            >
-              {t.gain}:{' '}
-              {account.gain === null ? (
-                '—'
-              ) : (
-                <PrivateAmount>
-                  {account.gain >= 0 ? '+' : '−'}
-                  {money(Math.abs(account.gain))}
-                </PrivateAmount>
-              )}
-            </Typography>
+            <AccountGain gain={account.gain} money={money} />
             <IconButton
               size="small"
               aria-label={`${t.delete.value} ${account.name}`}
