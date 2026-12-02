@@ -1,6 +1,7 @@
 import {
   Column,
   CreateDateColumn,
+  DeleteDateColumn,
   Entity,
   Index,
   JoinColumn,
@@ -61,6 +62,7 @@ export enum ReceiptLocationSource {
 @Index(['receivedAt'])
 @Index(['duplicateOfId'])
 @Index(['isDuplicate'])
+@Index('IDX_receipts_workspace_deleted_at', ['workspaceId', 'deletedAt'])
 export class Receipt {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -248,6 +250,21 @@ export class Receipt {
 
   @Column({ name: 'location_updated_at', type: 'timestamptz', nullable: true })
   locationUpdatedAt: Date | null;
+
+  /**
+   * Set when the receipt goes to the trash (#649). `DeleteDateColumn` makes every
+   * TypeORM read skip a trashed row unless it asks `withDeleted`; raw SQL must
+   * filter `deleted_at IS NULL` itself.
+   */
+  @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', nullable: true })
+  deletedAt: Date | null;
+
+  /**
+   * The audit events of the expense rows the trash deleted: undoing them brings the
+   * expense back when the receipt is restored. Not a foreign key, audit rows expire.
+   */
+  @Column({ name: 'trashed_expense_audit_ids', type: 'uuid', array: true, nullable: true })
+  trashedExpenseAuditIds: string[] | null;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;

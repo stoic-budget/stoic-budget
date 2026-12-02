@@ -24,13 +24,17 @@ import { workspaceCurrencyProvider } from '../../../helpers/workspace-currency-s
 describe('ReceiptsService', () => {
   let service: ReceiptsService;
   const taxAssignment = { reassess: vi.fn(async () => 1), resolve: vi.fn() };
-  const transactionDelete = { remove: vi.fn(async () => 1), assertRemovable: vi.fn(async () => {}) };
+  const transactionDelete = {
+    removeWithEvents: vi.fn(async () => ({ count: 1, auditEventIds: ['audit-1'] })),
+    assertRemovable: vi.fn(async () => {}),
+  };
   let receiptRepository: {
     create: Mock;
     save: Mock;
     findAndCount: Mock;
     findOne: Mock;
     delete: Mock;
+    update: Mock;
   };
   let jobRepository: { create: Mock; save: Mock };
   let transactionRepository: {
@@ -63,6 +67,7 @@ describe('ReceiptsService', () => {
         source: ReceiptSource.UPLOAD,
       }),
       delete: vi.fn().mockResolvedValue({ affected: 1 }),
+      update: vi.fn().mockResolvedValue({ affected: 1 }),
     };
 
     jobRepository = {
@@ -636,8 +641,16 @@ describe('ReceiptsService', () => {
     );
   });
 
-  it('deletes receipt by id and workspace', async () => {
+  it('trashes the receipt by id and workspace, and deletes it for good only on request', async () => {
     await service.delete('receipt-1', 'workspace-1', 'user-1');
+
+    expect(receiptRepository.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'receipt-1', workspaceId: 'workspace-1' }),
+      expect.objectContaining({ deletedAt: expect.any(Date), trashedExpenseAuditIds: null }),
+    );
+    expect(receiptRepository.delete).not.toHaveBeenCalled();
+
+    await service.delete('receipt-1', 'workspace-1', 'user-1', { permanent: true });
 
     expect(receiptRepository.delete).toHaveBeenCalledWith({
       id: 'receipt-1',
@@ -663,18 +676,19 @@ describe('ReceiptsService', () => {
 
     await service.delete('receipt-scan-1', 'workspace-1', 'user-1');
 
-    expect(unlinkSpy).toHaveBeenCalledWith('/tmp/receipt-scan.jpg');
+    expect(unlinkSpy).not.toHaveBeenCalled();
     expect(statementRepository.save).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'statement-scan-1', deletedAt: expect.any(Date) }),
     );
-    expect(receiptRepository.delete).toHaveBeenCalledWith({
-      id: 'receipt-scan-1',
-      workspaceId: 'workspace-1',
-    });
+    expect(receiptRepository.delete).not.toHaveBeenCalled();
+    expect(receiptRepository.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'receipt-scan-1', workspaceId: 'workspace-1' }),
+      expect.objectContaining({ deletedAt: expect.any(Date) }),
+    );
   });
 
   it('deletes the expense approval booked with the receipt, not a row it was attached to', async () => {
-    transactionDelete.remove.mockClear();
+    transactionDelete.removeWithEvents.mockClear();
     receiptRepository.findOne.mockResolvedValueOnce({
       id: 'receipt-mail-1',
       workspaceId: 'workspace-1',
@@ -691,9 +705,17 @@ describe('ReceiptsService', () => {
 
     await service.delete('receipt-mail-1', 'workspace-1', 'user-1');
 
-    expect(transactionDelete.remove).toHaveBeenCalledWith(['tx-booked'], 'workspace-1', 'user-1');
+    expect(transactionDelete.removeWithEvents).toHaveBeenCalledWith(
+      ['tx-booked'],
+      'workspace-1',
+      'user-1',
+    );
+    expect(receiptRepository.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'receipt-mail-1', workspaceId: 'workspace-1' }),
+      expect.objectContaining({ trashedExpenseAuditIds: ['audit-1'] }),
+    );
 
-    transactionDelete.remove.mockClear();
+    transactionDelete.removeWithEvents.mockClear();
     receiptRepository.findOne.mockResolvedValueOnce({
       id: 'receipt-mail-2',
       workspaceId: 'workspace-1',
@@ -705,11 +727,11 @@ describe('ReceiptsService', () => {
 
     await service.delete('receipt-mail-2', 'workspace-1', 'user-1', { withExpense: true });
 
-    expect(transactionDelete.remove).not.toHaveBeenCalled();
-    expect(receiptRepository.delete).toHaveBeenCalledWith({
-      id: 'receipt-mail-2',
-      workspaceId: 'workspace-1',
-    });
+    expect(transactionDelete.removeWithEvents).not.toHaveBeenCalled();
+    expect(receiptRepository.update).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'receipt-mail-2' }),
+      expect.objectContaining({ trashedExpenseAuditIds: null }),
+    );
   });
 
   it('refuses to delete a scan whose row a filed return holds, and keeps it', async () => {
@@ -902,7 +924,7 @@ describe('ReceiptsService', () => {
             before: expect.objectContaining({ subject: 'receipt.jpg' }),
             after: null,
           },
-          meta: { statementId: null, statementDeleted: false, expenseIds: [] },
+          meta: { statementId: null, statementDeleted: false, expenseIds: [], trashed: true },
         }),
       );
     });

@@ -443,7 +443,9 @@ describe('ReceiptStatementService', () => {
       expect(result).toEqual([filed]);
       expect(statementRepository.save).not.toHaveBeenCalled();
       expect(transactionRepository.create).not.toHaveBeenCalled();
-      expect(receiptsService.delete).toHaveBeenCalledWith('receipt-raced', 'ws-1', '1');
+      expect(receiptsService.delete).toHaveBeenCalledWith('receipt-raced', 'ws-1', '1', {
+        permanent: true,
+      });
     });
   });
 });

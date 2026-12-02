@@ -338,7 +338,7 @@ export class ReceiptStatementService {
 
     const saved = await this.saveUnlessFiled(statement, workspaceId, fileHash);
     if ('filed' in saved) {
-      await this.receiptsService.delete(receipt.id, workspaceId, user.id);
+      await this.receiptsService.delete(receipt.id, workspaceId, user.id, { permanent: true });
       return saved.filed;
     }
     const savedStatement = saved.created;

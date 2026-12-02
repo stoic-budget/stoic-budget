@@ -140,6 +140,8 @@ export class BackupDataService {
       const repository = this.dataSource.getRepository(metadata.target);
       const rows = await repository.find({
         where: { workspaceId } as never,
+        // A trashed receipt is still the workspace's data, and its files with it.
+        withDeleted: metadata.tableName === 'receipts',
         order: this.byPrimaryKey(metadata),
         ...this.selectFor(metadata),
       });

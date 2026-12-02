@@ -77,7 +77,7 @@ export class ReceiptMatchService {
         until: new Date(at + windowDays * DAY_MS),
       })
       .andWhere(
-        'NOT EXISTS (SELECT 1 FROM receipts r WHERE r.transaction_id = t.id AND r.id != :receiptId)',
+        'NOT EXISTS (SELECT 1 FROM receipts r WHERE r.transaction_id = t.id AND r.id != :receiptId AND r.deleted_at IS NULL)',
         { receiptId: receipt.id },
       );
     // A scanned receipt books its own row in its own statement. That row always

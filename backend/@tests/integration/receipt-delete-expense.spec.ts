@@ -6,7 +6,8 @@
  * receipt deletes a row it booked, never one it was only attached to; a filed
  * row refuses the delete. A receipt approved before the app kept which it was
  * asks: the row goes only on `withExpense`. The migration fills in old
- * receipts where the stored data proves it.
+ * receipts where the stored data proves it. The receipt itself goes to the
+ * trash (`receipt-trash.spec.ts`), so "gone" below is "no read finds it".
  */
 import { randomUUID } from 'node:crypto';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -85,7 +86,10 @@ describe('deleting a receipt and the expense it booked (real Postgres)', () => {
   let receipts: ReceiptsService;
   let workspaceId: string;
   let userId: string;
-  const audit = { createEvent: vi.fn(async () => ({})), createBatchEvents: vi.fn() };
+  const audit = {
+    createEvent: vi.fn(async () => ({ id: randomUUID() })),
+    createBatchEvents: vi.fn(),
+  };
 
   const row = async (fields: Partial<Transaction> = {}) =>
     (

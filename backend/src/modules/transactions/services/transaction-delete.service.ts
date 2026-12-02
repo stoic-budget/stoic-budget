@@ -77,6 +77,18 @@ export class TransactionDeleteService {
    * "not found" either way, and nothing is deleted.
    */
   async remove(ids: readonly string[], workspaceId: string, userId: string): Promise<number> {
+    return (await this.removeWithEvents(ids, workspaceId, userId)).count;
+  }
+
+  /**
+   * `remove`, answering also the audit events of the rows it deleted: undoing
+   * them brings the rows back (a receipt's trash keeps them for its restore).
+   */
+  async removeWithEvents(
+    ids: readonly string[],
+    workspaceId: string,
+    userId: string,
+  ): Promise<{ count: number; auditEventIds: string[] }> {
     const unique = await this.rowsToRemove(ids, workspaceId, userId);
 
     const removed = await this.transactionRepository.manager.transaction(manager =>
@@ -87,10 +99,11 @@ export class TransactionDeleteService {
 
     // One batch id, so the activity log shows the delete as one step; undo is per row.
     const batchId = removed.length > 1 ? randomUUID() : null;
+    const auditEventIds: string[] = [];
     for (const { row: transaction, links } of foldMirrors(removed)) {
       // Audit: record deletion for potential rollback, with what the delete
       // took apart around the row, so undo can put exactly that back.
-      await this.auditService.createEvent({
+      const event = await this.auditService.createEvent({
         workspaceId,
         actorType: ActorType.USER,
         actorId: userId,
@@ -102,6 +115,7 @@ export class TransactionDeleteService {
         batchId,
         isUndoable: true,
       });
+      auditEventIds.push(event.id);
     }
 
     // One notice for the lot. It names the row only when there is one, and
@@ -120,7 +134,7 @@ export class TransactionDeleteService {
       count: removed.length,
     } satisfies DataDeletedEvent);
 
-    return removed.length;
+    return { count: removed.length, auditEventIds };
   }
 
   /**

@@ -133,8 +133,9 @@ export class TagsService {
            SELECT tag_id FROM statement_tags
             WHERE tag_id IN (SELECT id FROM tags WHERE workspace_id = $1)
            UNION ALL
-           SELECT tag_id FROM receipt_tags
-            WHERE tag_id IN (SELECT id FROM tags WHERE workspace_id = $1)
+           SELECT rt.tag_id FROM receipt_tags rt
+             JOIN receipts r ON r.id = rt.receipt_id AND r.deleted_at IS NULL
+            WHERE rt.tag_id IN (SELECT id FROM tags WHERE workspace_id = $1)
            UNION ALL
            SELECT tag_id FROM transaction_tags
             WHERE tag_id IN (SELECT id FROM tags WHERE workspace_id = $1)

@@ -572,6 +572,8 @@ export class OpenProtocolIntegrationsService {
     // Per workspace: the same inbox may be set up in several workspaces.
     const existing = await this.receiptRepository.findOne({
       where: { workspaceId, messageId: syntheticId },
+      // A mail whose receipt is in the trash stays imported: its message id is still taken.
+      withDeleted: true,
     });
     if (existing) {
       return null;

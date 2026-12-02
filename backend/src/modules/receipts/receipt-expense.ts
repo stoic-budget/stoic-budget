@@ -12,6 +12,8 @@ export interface ExpenseDeleteOptions {
   withExpense?: boolean;
   /** The API key the request came with: a scoped one needs `transaction.delete`. */
   apiKey?: PermissionSubject['apiKey'];
+  /** Delete for good (no trash): a receipt that was never shown, such as a scan of a filed file. */
+  permanent?: boolean;
 }
 
 /**
