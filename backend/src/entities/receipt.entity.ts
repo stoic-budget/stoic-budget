@@ -266,6 +266,14 @@ export class Receipt {
   @Column({ name: 'trashed_expense_audit_ids', type: 'uuid', array: true, nullable: true })
   trashedExpenseAuditIds: string[] | null;
 
+  /**
+   * Set while a restore works on this trashed receipt (it stays in the trash until the
+   * restore is done). A claim older than `RESTORE_CLAIM_MINUTES` is stale: the restore
+   * died, and the receipt can be restored again.
+   */
+  @Column({ name: 'restoring_at', type: 'timestamptz', nullable: true })
+  restoringAt: Date | null;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

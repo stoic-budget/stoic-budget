@@ -1,10 +1,12 @@
+import { ConflictException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import { appError } from '../../common/errors/app-error';
 import { Receipt } from '../../entities/receipt.entity';
 import { Statement } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import type { TransactionDeleteService } from '../transactions/services/transaction-delete.service';
 import { unlinkReceiptFiles } from './receipt-expense';
-import { trashReceipt } from './receipt-trash';
+import { assertNotBeingRestored, isBeingRestored, trashReceipt } from './receipt-trash';
 import { trashScanStatement } from './trash-scan-statement';
 
 /**
@@ -39,7 +41,11 @@ export async function deleteReceiptSteps(
     permanent?: boolean;
   },
 ): Promise<boolean | null> {
-  if (!receipt) return false;
+  if (!receipt) {
+    // Not live: a receipt in the trash is a no-op to delete, unless a restore works on it.
+    await assertNotBeingRestored(manager.getRepository(Receipt), { id, workspaceId });
+    return false;
+  }
   // Everything read through the pool is read before the transaction opens: inside it,
   // only its own connection is used, so parallel deletes cannot starve the pool.
   const prepared =
@@ -52,6 +58,10 @@ export async function deleteReceiptSteps(
       withDeleted: true,
       lock: { mode: 'pessimistic_write' },
     });
+    // A restore works on it: nothing else may delete or trash it meanwhile.
+    if (locked && isBeingRestored(locked)) {
+      throw new ConflictException(appError('RECEIPT_RESTORE_IN_PROGRESS'));
+    }
     if (!locked || (locked.deletedAt && !permanent)) return null;
     const statementDeleted = receipt.statementId
       ? await trashScanStatement(

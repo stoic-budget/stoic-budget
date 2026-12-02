@@ -280,6 +280,29 @@ describe('receipt trash: delete keeps the row, every read skips it (real Postgre
       expect(second).toEqual(first);
     });
 
+    it('refuses a delete, trashed or permanent, while a restore works on the receipt, and not after it died', async () => {
+      const id = await receipt();
+      await receipts.delete(id, workspaceId, userId);
+      await dataSource.query('UPDATE receipts SET restoring_at = now() WHERE id = $1', [id]);
+
+      await expect(receipts.delete(id, workspaceId, userId)).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'RECEIPT_RESTORE_IN_PROGRESS' },
+      });
+      await expect(
+        receipts.delete(id, workspaceId, userId, { permanent: true }),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(await receiptRepo.find({ where: { id }, withDeleted: true })).toHaveLength(1);
+
+      // A claim older than ten minutes is a restore that died: a delete answers as for any
+      // trashed receipt (nothing to do), not with a refusal.
+      await dataSource.query(
+        "UPDATE receipts SET restoring_at = now() - interval '11 minutes' WHERE id = $1",
+        [id],
+      );
+      await expect(receipts.delete(id, workspaceId, userId)).resolves.toBeDefined();
+    });
+
     it('still refuses on a filed period, and trashes nothing', async () => {
       const id = await receipt();
       const approved = await receipts.approve(id, workspaceId, userId, { attachTo: null });
