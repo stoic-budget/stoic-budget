@@ -20,14 +20,20 @@ const refused = (
   reason: ReceiptExpenseRefusal,
 ): ExpenseOutcome => ({ auditEventId, transactionId, status: 'not_restored', reason });
 
-/** The days of the rows a delete took, from the snapshots its event kept: the row and its mirror legs. */
-function daysOf(event: { diff?: unknown; meta?: unknown }): string[] {
+/**
+ * The days of the rows a delete took, from the snapshots its event kept: the row and its
+ * mirror legs. Null when any of them has no date: the filed-period check cannot be made,
+ * so the expense is not put back.
+ */
+function daysOf(event: { diff?: unknown; meta?: unknown }): string[] | null {
   const before = (event.diff as { before?: unknown } | null)?.before;
   const mirrors = (event.meta as { links?: { mirrors?: unknown } } | null)?.links?.mirrors;
-  return [before, ...(Array.isArray(mirrors) ? mirrors : [])]
-    .map(row => (row as { transactionDate?: unknown } | null)?.transactionDate)
-    .filter((date): date is string | Date => typeof date === 'string' || date instanceof Date)
-    .map(date => new Date(date).toISOString().slice(0, 10));
+  const days = [before, ...(Array.isArray(mirrors) ? mirrors : [])].map(row => {
+    const date = (row as { transactionDate?: unknown } | null)?.transactionDate;
+    const parsed = typeof date === 'string' || date instanceof Date ? new Date(date) : null;
+    return parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : null;
+  });
+  return days.every((day): day is string => day !== null) ? days : null;
 }
 
 /**
@@ -83,15 +89,15 @@ export async function restoreExpense(
         return { auditEventId, transactionId, status: 'already_undone' };
       }
       const days = daysOf(event);
-      if (days.length > 0) {
-        // A filing in progress holds the workspace's filing lock until it commits: wait
-        // for it, so the check below sees that return, and keep the lock until this
-        // undo commits so no filing starts in between.
-        await lockFilings(tx, workspaceId);
-        for (const day of days) {
-          if (await inFiledPeriod(tx, workspaceId, day)) {
-            return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_PERIOD_FILED');
-          }
+      // No date to check against the filed periods: not put back (fail closed).
+      if (!days) return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_UNDO_REFUSED');
+      // A filing in progress holds the workspace's filing lock until it commits: wait
+      // for it, so the check below sees that return, and keep the lock until this
+      // undo commits so no filing starts in between.
+      await lockFilings(tx, workspaceId);
+      for (const day of days) {
+        if (await inFiledPeriod(tx, workspaceId, day)) {
+          return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_PERIOD_FILED');
         }
       }
       const undone = await audit.rollbackDeleteWithin(tx, event.id, userId, workspaceId);

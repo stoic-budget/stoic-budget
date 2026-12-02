@@ -2,7 +2,7 @@ import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
-import { IsNull, Not, type Repository } from 'typeorm';
+import { Not, type Repository } from 'typeorm';
 import {
   assertApiKeyScopes,
   type PermissionSubject,
@@ -18,6 +18,7 @@ import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { AuditService } from '../../audit/audit.service';
 import { takeBackStatementRows } from '../../transactions/helpers/take-back-rows';
 import { type ExpenseOutcome, restoreExpense } from '../receipt-restore-expense';
+import { isBeingRestored } from '../receipt-trash';
 
 /**
  * A receipt back from the trash (#649). It always comes back; the expense its
@@ -54,23 +55,25 @@ export class ReceiptRestoreService {
       'canEditStatements',
       'STATEMENTS_EDIT_FORBIDDEN',
     );
-    // The claim is the only step that holds a transaction, and it uses its one
-    // connection alone: everything after it (the audit reads, each undo with its own
-    // transaction) goes through the pool, and doing that inside an open transaction
-    // starves the pool when restores arrive together. The claim takes the receipt out of
-    // the trash under its row lock, so a second restore at the same moment waits,
-    // then finds it out of the trash and refuses: no event is undone twice.
-    const receipt = await this.claim(id, workspaceId);
+    // The receipt stays in the trash until everything is done. The claim (a short
+    // transaction under the row lock) only stamps `restoring_at`: a second restore, a
+    // delete and a purge meanwhile are refused (409), and a restore that died is
+    // claimed again once its stamp is stale. Nothing here holds a transaction while
+    // other pool connections work: each undo is a transaction of its own, and the
+    // last step is one more short transaction that brings the receipt back.
+    const claimedAt = new Date();
+    const receipt = await this.claim(id, workspaceId, claimedAt);
+    const expenses: ExpenseOutcome[] = [];
     try {
       const auditIds = receipt.trashedExpenseAuditIds ?? [];
       // Booking a row again is what creating one is: a scoped key needs the
       // scope that books a row without a statement (the manual expense's).
       if (auditIds.length > 0) assertApiKeyScopes([Permission.STATEMENT_UPLOAD], apiKey);
 
-      // Not all-or-nothing: each undo commits on its own. If the process dies midway the
-      // receipt is back with its ids kept, and the expenses undone so far stay back.
+      // Each undo commits on its own and is safe to repeat (already back, already
+      // undone): after a failure the receipt is still in the trash with its ids, the
+      // expenses undone so far stay back, and a retry reports them as already back.
       const manager = this.receiptRepository.manager;
-      const expenses: ExpenseOutcome[] = [];
       for (const auditEventId of auditIds) {
         expenses.push(
           await restoreExpense({ audit: this.auditService, manager }, auditEventId, {
@@ -86,36 +89,61 @@ export class ReceiptRestoreService {
         workspaceId,
       );
       const deleted = events.find(event => event.action === AuditAction.DELETE);
-      const statementRestored = await manager.transaction(tx =>
-        this.takeBackScan(tx, receipt, deleted ? deleted.meta?.statementDeleted === true : null),
-      );
       const transactionId = await this.freeLink(
         linkedRow(receipt, expenses, deleted?.diff),
         id,
         workspaceId,
       );
-      await this.receiptRepository.update(
-        { id, workspaceId, deletedAt: IsNull() },
-        {
-          trashedExpenseAuditIds: null,
-          ...(receipt.transactionId ? {} : { transactionId }),
-        },
-      );
+      const statementRestored = await manager.transaction(async tx => {
+        const receipts = tx.getRepository(Receipt);
+        const claim = await receipts.findOne({
+          where: { id, workspaceId },
+          withDeleted: true,
+          lock: { mode: 'pessimistic_write' },
+        });
+        // Our claim went stale and another restore took the receipt: leave it to that one.
+        if (claim?.restoringAt?.getTime() !== claimedAt.getTime()) {
+          throw new ConflictException(appError('RECEIPT_RESTORE_IN_PROGRESS'));
+        }
+        const scanBack = await this.takeBackScan(
+          tx,
+          receipt,
+          deleted ? deleted.meta?.statementDeleted === true : null,
+        );
+        await receipts.update(
+          { id, workspaceId },
+          {
+            deletedAt: null,
+            restoringAt: null,
+            trashedExpenseAuditIds: null,
+            ...(receipt.transactionId ? {} : { transactionId }),
+          },
+        );
+        return scanBack;
+      });
       const result: ReceiptRestoreResult = { id, statementRestored, transactionId, expenses };
       await this.cacheManager.set(`reports:version:${workspaceId}`, Date.now().toString(), 0);
       await this.recordAudit(workspaceId, userId, result);
       return result;
     } catch (error) {
-      // Not done: back in the trash with its ids, so it can be restored again.
+      // Not done: still in the trash with its ids, free to be restored again.
       await this.receiptRepository.update(
-        { id, workspaceId, deletedAt: IsNull() },
-        { deletedAt: receipt.deletedAt },
+        { id, workspaceId, restoringAt: claimedAt },
+        { restoringAt: null },
       );
+      if (expenses.length > 0) {
+        await this.recordAudit(
+          workspaceId,
+          userId,
+          { id, statementRestored: false, transactionId: null, expenses },
+          'trash_restore_failed',
+        );
+      }
       throw error;
     }
   }
 
-  private async claim(id: string, workspaceId: string): Promise<Receipt> {
+  private async claim(id: string, workspaceId: string, now: Date): Promise<Receipt> {
     return this.receiptRepository.manager.transaction(async manager => {
       const receipts = manager.getRepository(Receipt);
       const receipt = await receipts.findOne({
@@ -125,7 +153,10 @@ export class ReceiptRestoreService {
       });
       if (!receipt) throw new NotFoundException(appError('RECEIPT_NOT_FOUND'));
       if (!receipt.deletedAt) throw new ConflictException(appError('RECEIPT_NOT_IN_TRASH'));
-      await receipts.update({ id, workspaceId }, { deletedAt: null });
+      if (isBeingRestored(receipt, now)) {
+        throw new ConflictException(appError('RECEIPT_RESTORE_IN_PROGRESS'));
+      }
+      await receipts.update({ id, workspaceId }, { restoringAt: now });
       return receipt;
     });
   }
@@ -170,7 +201,12 @@ export class ReceiptRestoreService {
     return true;
   }
 
-  private async recordAudit(workspaceId: string, userId: string, result: ReceiptRestoreResult) {
+  private async recordAudit(
+    workspaceId: string,
+    userId: string,
+    result: ReceiptRestoreResult,
+    source = 'trash_restore',
+  ) {
     try {
       await this.auditService.createEvent({
         workspaceId,
@@ -181,7 +217,7 @@ export class ReceiptRestoreService {
         action: AuditAction.ROLLBACK,
         diff: { before: null, after: { transactionId: result.transactionId } },
         meta: {
-          source: 'trash_restore',
+          source,
           statementRestored: result.statementRestored,
           expenses: result.expenses,
         },
