@@ -14,7 +14,13 @@
  * compares against the balance the chain actually reports.
  */
 
-import { daysBetween, type Lot, type LotPiece, takeFromLots } from '../../common/lots/lot-book';
+import {
+  addLot,
+  daysBetween,
+  type Lot,
+  type LotPiece,
+  takeFromLots,
+} from '../../common/lots/lot-book';
 
 /** Marks a lot bought at no known price: its coins count, its cost does not. */
 const UNPRICED = 'unpriced';
@@ -39,6 +45,14 @@ export interface LotEvent {
    * portfolio is the workspace's, but a tax return is a person's.
    */
   owner?: string | null;
+  /**
+   * A move between two members' wallets (#1215). It is no sale and no purchase:
+   * the workspace view ignores it, like any other move. The per-person view
+   * carries the lots it consumed (cost and acquisition date) from `owner` to
+   * the receiving owner. This is a carry-over of what the coins cost, not an
+   * opinion on how a jurisdiction taxes a gift or a transfer between persons.
+   */
+  carryTo?: { owner: string | null };
 }
 
 /**
@@ -124,6 +138,9 @@ export function computeBasis(events: LotEvent[]): Map<string, AssetBasis> {
  * Events nobody owns are grouped under `null`, which is as far as the data goes.
  */
 export function disposalsByOwner(events: LotEvent[]): Map<string | null, Disposal[]> {
+  if (events.some(event => event.carryTo)) {
+    return disposalsByOwnerWithCarry(events);
+  }
   const byOwner = new Map<string | null, LotEvent[]>();
   for (const event of events) {
     const owner = event.owner ?? null;
@@ -136,10 +153,92 @@ export function disposalsByOwner(events: LotEvent[]): Map<string | null, Disposa
   return result;
 }
 
+/**
+ * The same, when coins moved from one member's wallet to another's: every
+ * owner keeps their own lots, and a move takes the lots from the sender (oldest
+ * first) and gives the receiver lots of the same cost and acquisition date. The
+ * sender realises nothing. Coins no lot backs arrive as coins of unknown cost,
+ * so the receiver's later sale is flagged incomplete rather than invented.
+ */
+function disposalsByOwnerWithCarry(events: LotEvent[]): Map<string | null, Disposal[]> {
+  const books = new Map<string | null, Map<string, Book>>();
+  const dust = new Map<Book, number>();
+  const bookFor = (owner: string | null, asset: string, amount: number): Book => {
+    const own = books.get(owner) ?? new Map<string, Book>();
+    books.set(owner, own);
+    const book = own.get(asset) ?? newBook();
+    own.set(asset, book);
+    dust.set(book, Math.max(dust.get(book) ?? 1e-18, amount * 1e-12));
+    return book;
+  };
+  const usable = events.filter(event => event.amount > 0);
+  // Dust grows with the largest amount an owner's asset ever moved, as in the single pass.
+  for (const event of usable) {
+    bookFor(event.owner ?? null, event.asset, event.amount);
+    if (event.carryTo) {
+      bookFor(event.carryTo.owner, event.asset, event.amount);
+    }
+  }
+  for (const event of [...usable].sort(compareEvents)) {
+    const book = bookFor(event.owner ?? null, event.asset, 0);
+    if (!event.carryTo) {
+      applyEvent(book, event, dust.get(book) ?? 1e-18);
+      continue;
+    }
+    const taken = takeFromLots(book.lots, event.amount, 'fifo', dust.get(book));
+    const receiver = bookFor(event.carryTo.owner, event.asset, 0);
+    for (const piece of taken.pieces) {
+      addLot(receiver.lots, { ...piece });
+    }
+    if (taken.uncovered > 0) {
+      addLot(receiver.lots, {
+        quantity: taken.uncovered,
+        unitCost: 0,
+        date: event.date,
+        ref: UNPRICED,
+      });
+    }
+  }
+  return new Map(
+    [...books].map(([owner, own]) => [
+      owner,
+      [...own.values()]
+        .flatMap(book => book.disposals)
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    ]),
+  );
+}
+
+interface Book {
+  lots: Lot[];
+  realized: number;
+  incomplete: boolean;
+  sequence: number;
+  disposals: Disposal[];
+}
+
+const newBook = (): Book => ({
+  lots: [],
+  realized: 0,
+  incomplete: false,
+  sequence: 0,
+  disposals: [],
+});
+
+/**
+ * On one day, what came in is counted before what went out: rows carry only
+ * the day, and a coin sold the day it was bought was bought first. A carry
+ * between owners sits between the two, so the receiver can sell what arrived.
+ */
+const rank = (event: LotEvent): number => (event.direction === 'in' ? 0 : event.carryTo ? 1 : 2);
+const compareEvents = (a: LotEvent, b: LotEvent): number =>
+  a.date.localeCompare(b.date) || rank(a) - rank(b);
+
 export function computeBasisWithDisposals(events: LotEvent[]): BasisResult {
   const byAsset = new Map<string, LotEvent[]>();
   for (const event of events) {
-    if (!(event.amount > 0)) {
+    // A move between members is no event of the workspace as a whole.
+    if (!(event.amount > 0) || event.carryTo) {
       continue;
     }
     byAsset.set(event.asset, [...(byAsset.get(event.asset) ?? []), event]);
@@ -148,80 +247,19 @@ export function computeBasisWithDisposals(events: LotEvent[]): BasisResult {
   const result = new Map<string, AssetBasis>();
   const disposals: Disposal[] = [];
   for (const [asset, assetEvents] of byAsset) {
-    // On one day, what came in is counted before what went out: rows carry only
-    // the day, and a coin sold the day it was bought was bought first.
-    const ordered = [...assetEvents].sort(
-      (a, b) =>
-        a.date.localeCompare(b.date) ||
-        Number(a.direction === 'out') - Number(b.direction === 'out'),
-    );
+    const ordered = [...assetEvents].sort(compareEvents);
     // Float noise grows with the largest amount the asset ever moved: 0.3 − 0.1 − 0.2
     // is not quite zero, nor is what is left of a lot of a million after a big sale.
     const dust = Math.max(1e-18, Math.max(...ordered.map(event => event.amount)) * 1e-12);
-    const lots: Lot[] = [];
-    let realized = 0;
-    let incomplete = false;
-    let sequence = 0;
-
+    const book = newBook();
     for (const event of ordered) {
-      if (event.direction === 'in') {
-        lots.push(
-          event.value === null
-            ? { quantity: event.amount, unitCost: 0, date: event.date, ref: UNPRICED }
-            : { quantity: event.amount, unitCost: event.value / event.amount, date: event.date },
-        );
-        continue;
-      }
-
-      const taken = takeFromLots(lots, event.amount, 'fifo', dust);
-      if (event.value === null) {
-        // Proceeds unknown: the coins leave the lots and the sale is listed, but
-        // no figure of it is counted.
-        incomplete = true;
-        sequence += 1;
-        disposals.push(unpricedDisposal(`${asset}-${event.date}-${sequence}`, event, taken.oldest));
-        continue;
-      }
-      const proceedsPerUnit = event.value / event.amount;
-      const priced = taken.pieces.filter(isPriced);
-      for (const piece of priced) {
-        realized += piece.quantity * (proceedsPerUnit - piece.unitCost);
-      }
-      const unpricedTaken = taken.matched - sum(priced.map(piece => piece.quantity));
-      const matched = taken.matched - unpricedTaken;
-      const cost = sum(priced.map(piece => piece.quantity * piece.unitCost));
-      const { oldest } = taken;
-      // Sold more than we ever saw bought, or coins bought at no known price: the
-      // rest has no basis to measure against.
-      const uncovered = taken.uncovered + (unpricedTaken > dust ? unpricedTaken : 0);
-      if (uncovered > 0) {
-        incomplete = true;
-      }
-      // A sale is reported even when nothing backs it. Dropping it would hide
-      // the one row a person most needs to look at before filing.
-      if (matched > 1e-18 || uncovered > 0) {
-        const proceeds = matched * proceedsPerUnit;
-        sequence += 1;
-        disposals.push({
-          id: `${asset}-${event.date}-${sequence}`,
-          asset,
-          date: event.date,
-          amount: round(matched, 18),
-          proceeds: round(proceeds, 2),
-          cost: round(cost, 2),
-          gain: round(proceeds - cost, 2),
-          acquiredOn: oldest,
-          heldDays: oldest ? daysBetween(oldest, event.date) : null,
-          uncoveredAmount: round(uncovered, 18),
-          uncoveredProceeds: round(uncovered * proceedsPerUnit, 2),
-          costIncomplete: uncovered > 0,
-        });
-      }
+      applyEvent(book, event, dust);
     }
+    disposals.push(...book.disposals);
 
     // Coins held at no known cost stay out of the basis; the holding then shows
     // fewer coins covered than the chain reports (`holdingGain`).
-    const pricedLots = lots.filter(isPriced);
+    const pricedLots = book.lots.filter(isPriced);
     const quantity = sum(pricedLots.map(lot => lot.quantity));
     const cost = sum(pricedLots.map(lot => lot.quantity * lot.unitCost));
     result.set(asset, {
@@ -229,14 +267,73 @@ export function computeBasisWithDisposals(events: LotEvent[]): BasisResult {
       quantity: round(quantity, 18),
       cost: round(cost, 2),
       avgCost: quantity > 0 ? cost / quantity : null,
-      realized: round(realized, 2),
-      incomplete,
+      realized: round(book.realized, 2),
+      incomplete: book.incomplete,
     });
   }
   return {
     byAsset: result,
     disposals: disposals.sort((a, b) => a.date.localeCompare(b.date)),
   };
+}
+
+function applyEvent(book: Book, event: LotEvent, dust: number): void {
+  const { asset } = event;
+  if (event.direction === 'in') {
+    book.lots.push(
+      event.value === null
+        ? { quantity: event.amount, unitCost: 0, date: event.date, ref: UNPRICED }
+        : { quantity: event.amount, unitCost: event.value / event.amount, date: event.date },
+    );
+    return;
+  }
+
+  const taken = takeFromLots(book.lots, event.amount, 'fifo', dust);
+  if (event.value === null) {
+    // Proceeds unknown: the coins leave the lots and the sale is listed, but
+    // no figure of it is counted.
+    book.incomplete = true;
+    book.sequence += 1;
+    book.disposals.push(
+      unpricedDisposal(`${asset}-${event.date}-${book.sequence}`, event, taken.oldest),
+    );
+    return;
+  }
+  const proceedsPerUnit = event.value / event.amount;
+  const priced = taken.pieces.filter(isPriced);
+  for (const piece of priced) {
+    book.realized += piece.quantity * (proceedsPerUnit - piece.unitCost);
+  }
+  const unpricedTaken = taken.matched - sum(priced.map(piece => piece.quantity));
+  const matched = taken.matched - unpricedTaken;
+  const cost = sum(priced.map(piece => piece.quantity * piece.unitCost));
+  const { oldest } = taken;
+  // Sold more than we ever saw bought, or coins bought at no known price: the
+  // rest has no basis to measure against.
+  const uncovered = taken.uncovered + (unpricedTaken > dust ? unpricedTaken : 0);
+  if (uncovered > 0) {
+    book.incomplete = true;
+  }
+  // A sale is reported even when nothing backs it. Dropping it would hide
+  // the one row a person most needs to look at before filing.
+  if (matched > 1e-18 || uncovered > 0) {
+    const proceeds = matched * proceedsPerUnit;
+    book.sequence += 1;
+    book.disposals.push({
+      id: `${asset}-${event.date}-${book.sequence}`,
+      asset,
+      date: event.date,
+      amount: round(matched, 18),
+      proceeds: round(proceeds, 2),
+      cost: round(cost, 2),
+      gain: round(proceeds - cost, 2),
+      acquiredOn: oldest,
+      heldDays: oldest ? daysBetween(oldest, event.date) : null,
+      uncoveredAmount: round(uncovered, 18),
+      uncoveredProceeds: round(uncovered * proceedsPerUnit, 2),
+      costIncomplete: uncovered > 0,
+    });
+  }
 }
 
 /** A sale with no price for its day: listed, flagged, and counted in no total. */
