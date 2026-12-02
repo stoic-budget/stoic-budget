@@ -53,7 +53,7 @@ export function useDecimalMarkAnswer(
     setAnswering(true);
     setError(null);
     try {
-      await apiClient.post(`/statements/${statementId}/reprocess`, null, {
+      await apiClient.post(`/statements/${statementId}/reprocess`, undefined, {
         params: { mode: 'replace', decimalMark },
       });
       await untilRead(statementId, () => mounted.current);

@@ -63,13 +63,13 @@ describe('DecimalMarkQuestion', () => {
   it('reads the file again with the chosen mark and tells the page', async () => {
     await render(asked);
     await act(async () => buttons()[0].click());
-    expect(post).toHaveBeenCalledWith('/statements/stmt-1/reprocess', null, {
+    expect(post).toHaveBeenCalledWith('/statements/stmt-1/reprocess', undefined, {
       params: { mode: 'replace', decimalMark: ',' },
     });
     expect(onRead).toHaveBeenCalled();
 
     await act(async () => buttons()[1].click());
-    expect(post).toHaveBeenLastCalledWith('/statements/stmt-1/reprocess', null, {
+    expect(post).toHaveBeenLastCalledWith('/statements/stmt-1/reprocess', undefined, {
       params: { mode: 'replace', decimalMark: '.' },
     });
   });
