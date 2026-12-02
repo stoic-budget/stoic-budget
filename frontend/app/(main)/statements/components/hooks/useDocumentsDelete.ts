@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { useIntlayer } from '@/app/i18n';
-import type { StatementLike } from '../StatementsListView.utils';
+import { copiesElsewhere } from '@/app/lib/statement-copies-api';
+import { isScanReceiptStatement, type StatementLike } from '../StatementsListView.utils';
 import {
   type DeleteDocumentsPlan,
   deleteDocument,
@@ -43,7 +44,10 @@ export function useDocumentsDelete({
     );
     if (items.length > 0) {
       setSelectedActionsOpen(false);
-      setDeletePlan(planDocumentsDelete(items));
+      // A scan's id is its receipt's: only statements have rows others copy.
+      const statementIds = items.filter(item => !isScanReceiptStatement(item)).map(item => item.id);
+      const copies = statementIds.length > 0 ? await copiesElsewhere(statementIds) : 0;
+      setDeletePlan({ ...planDocumentsDelete(items), copies });
     }
   };
 

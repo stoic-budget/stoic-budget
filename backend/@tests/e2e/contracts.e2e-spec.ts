@@ -2,6 +2,7 @@ vi.mock('franc', () => ({
   franc: () => 'und',
 }));
 
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path, { join } from 'node:path';
@@ -163,6 +164,7 @@ import {
   SourcePreview,
   SpendFlow,
   StatementApproved,
+  StatementCopies,
   StatementDetail,
   StoicBalance,
   StorageFileDetails,
@@ -2059,6 +2061,20 @@ describe('API contracts (e2e)', () => {
 
     it('GET /statements/:id', async () => {
       matches(StatementDetail, (await get(`/statements/${statementId}`)).body);
+    });
+
+    it('GET /statements/:id/copies', async () => {
+      const res = await get(`/statements/${statementId}/copies`);
+      matches(StatementCopies, res.body);
+      expect(res.body).toEqual({ copies: 0 });
+      // The other statements going with it are ids: anything else is a 400, not a failed query.
+      await request(app.getHttpServer())
+        .get(`/statements/${statementId}/copies?with=not-an-id`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('x-workspace-id', owner.workspaceId)
+        .expect(400);
+      const together = await get(`/statements/${statementId}/copies?with=${randomUUID()}`);
+      expect(together.body).toEqual({ copies: 0 });
     });
 
     it('GET /transactions/:id/tags and /attachments', async () => {

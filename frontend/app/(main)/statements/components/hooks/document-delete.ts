@@ -7,9 +7,15 @@ import { getDeleteEndpoint, type StatementLike } from '../StatementsListView.uti
  * The selected documents waiting for the delete dialog, with how many of
  * their receipts take the expense approval booked (`booked`) and how many
  * were approved before the app kept that (`older`): only those get the
- * choice to keep their expense.
+ * choice to keep their expense. `copies`: rows in other documents that copy
+ * rows of these and count in their place while these are in the trash.
  */
-export type DeleteDocumentsPlan = { items: StatementLike[]; booked: number; older: number };
+export type DeleteDocumentsPlan = {
+  items: StatementLike[];
+  booked: number;
+  older: number;
+  copies?: number;
+};
 
 export function planDocumentsDelete(items: StatementLike[]): DeleteDocumentsPlan {
   const count = (kind: StatementLike['expenseOnDelete']) =>

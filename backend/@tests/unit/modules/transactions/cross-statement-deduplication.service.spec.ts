@@ -14,6 +14,8 @@ describe('CrossStatementDeduplicationService', () => {
     findBy: vi.fn(),
     findOneBy: vi.fn(),
     update: vi.fn(),
+    // Whether the row's statement is in the trash (unmarkDuplicate refuses then): it is not.
+    exists: vi.fn(async () => false),
     // unmarkDuplicate runs in a transaction on the same repository.
     manager: { transaction: vi.fn(async (work: any) => work({ getRepository: () => mockRepository })) },
     // The tax-lock check of a merge: no row, nor loan interest split off one, is filed.

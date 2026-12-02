@@ -57,6 +57,9 @@ function DeleteDocumentsSummary({ plan }: { plan: DeleteDocumentsPlan }): React.
       {plan.older > 0 && (
         <p style={{ marginTop: 12 }}>{count(text.deleteOlderExpenses.value, plan.older)}</p>
       )}
+      {(plan.copies ?? 0) > 0 && (
+        <p style={{ marginTop: 12 }}>{count(text.confirmDeleteCopies.value, plan.copies ?? 0)}</p>
+      )}
     </div>
   );
 }

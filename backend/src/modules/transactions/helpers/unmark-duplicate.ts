@@ -1,7 +1,8 @@
-import { NotFoundException } from '@nestjs/common';
-import { In, type Repository } from 'typeorm';
+import { ConflictException, NotFoundException } from '@nestjs/common';
+import { In, IsNull, Not, type Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { occurrenceFingerprint } from '../../../common/utils/fingerprint.util';
+import { Statement } from '../../../entities/statement.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 
 /** More repeats of one payment than any statement prints; past it the row keeps no fingerprint. */
@@ -26,6 +27,16 @@ export async function unmarkDuplicate(
     const existing = await transactions.findOneBy({ id: transactionId, workspaceId });
     if (!existing) {
       throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
+    }
+    // A row of a statement in the trash counts nowhere, and restoring the
+    // statement settles its flags: counted now, it would count twice then.
+    const trashed =
+      existing.statementId &&
+      (await manager.getRepository(Statement).exists({
+        where: { id: existing.statementId, workspaceId, deletedAt: Not(IsNull()) },
+      }));
+    if (trashed) {
+      throw new ConflictException(appError('TRANSACTION_IN_TRASH'));
     }
     const fingerprint = existing.fingerprint
       ? await freeFingerprint(transactions, existing.fingerprint, transactionId, workspaceId)

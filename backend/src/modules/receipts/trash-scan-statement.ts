@@ -2,6 +2,7 @@ import type { Repository } from 'typeorm';
 import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
 import type { Statement } from '../../entities/statement.entity';
 import type { Transaction } from '../../entities/transaction.entity';
+import { setAsideStatementRows } from '../transactions/helpers/take-back-rows';
 
 /**
  * Trashes the statement a scan's receipt booked, with the receipt. That takes
@@ -18,6 +19,10 @@ export async function trashScanStatement(
   if (!statement || statement.deletedAt) return false;
   await assertRowsRemovable(transactions, { statementId: statement.id, workspaceId });
   statement.deletedAt = new Date();
-  await statements.save(statement);
+  // Its copies elsewhere (a bank row flagged against the scan) count meanwhile.
+  await statements.manager.transaction(async manager => {
+    await setAsideStatementRows(manager, workspaceId, [statement.id]);
+    await manager.save(statement);
+  });
   return true;
 }
