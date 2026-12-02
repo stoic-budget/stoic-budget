@@ -25,7 +25,7 @@ vi.mock('bcrypt', () => ({
   hash: vi.fn(),
 }));
 
-const adminTx = { delete: vi.fn(), update: vi.fn() };
+const adminTx = { delete: vi.fn(), update: vi.fn(), findOne: vi.fn() };
 
 describe('UsersService', () => {
   let testingModule: TestingModule;
