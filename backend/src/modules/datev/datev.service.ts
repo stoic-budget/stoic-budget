@@ -29,7 +29,9 @@ import {
 } from './datev-accounts';
 import { assertBankAccounts, bankForChart } from './datev-bank';
 import { type DatevBooking, datevFileContent, encodeWindows1252 } from './datev-format';
-import { datevTaxKey } from './datev-tax-key';
+import { type DatevIssue, datevTaxKey } from './datev-tax-key';
+
+export type { DatevIssue };
 
 /** DATEV is a German (and Austrian) adviser system; elsewhere the export is not offered. */
 const DATEV_COUNTRIES: ReadonlySet<string> = new Set(['DE', 'AT']);
@@ -62,16 +64,6 @@ export interface DatevMappingRow {
   account: string | null;
   suggestion: { concept: DatevConceptKey; account: string; name: string } | null;
 }
-
-export type DatevIssue =
-  | {
-      kind: 'automatic_rate_mismatch';
-      transactionId: string;
-      account: string;
-      accountRate: number;
-      rate: number;
-    }
-  | { kind: 'unsupported_rate'; transactionId: string; rate: number };
 
 export interface DatevPreview {
   bookings: number;

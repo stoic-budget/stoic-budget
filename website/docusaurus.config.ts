@@ -3,7 +3,7 @@ import { themes as prismThemes } from 'prism-react-renderer';
 
 const config: Config = {
   title: 'Stoic Budget Docs',
-  tagline: 'Open-source financial data platform for bank statements',
+  tagline: 'Self-hosted budgeting from your bank statements',
   favicon: 'img/favicon.svg',
 
   url: 'https://stoic-budget.github.io',

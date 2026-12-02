@@ -166,7 +166,7 @@ export const UstvaResult = Schema.Struct({
       kz83: Schema.Number,
       open: Schema.Array(
         Schema.Struct({
-          reason: Schema.Literals(['zero_rated', 'supply_type_unknown']),
+          reason: Schema.Literals(['zero_rated', 'supply_type_unknown', 'rate_unknown']),
           direction: TransactionKind,
           lines: Schema.Array(Schema.Number),
           net: Schema.Number,
@@ -251,6 +251,10 @@ export const DatevPreview = Schema.Struct({
         kind: Schema.Literal('unsupported_rate'),
         transactionId: Schema.String,
         rate: Schema.Number,
+      }),
+      Schema.Struct({
+        kind: Schema.Literal('mixed_rates'),
+        transactionId: Schema.String,
       }),
     ]),
   ),

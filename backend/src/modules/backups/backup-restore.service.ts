@@ -20,6 +20,7 @@ import {
 } from './backup-data.service';
 import { GROUP_KEY_COLUMNS } from './backup-group-keys';
 import { prepareDocumentPaths } from './backup-restore-documents';
+import { asDraftEntry, markRestoring } from './backup-restore-insert';
 import { restoredWorkspace, restoreOwnerMembership } from './backup-restore-workspace';
 import { UNRESTORABLE_COLLECTIONS } from './unrestorable-collections';
 import { workspaceTaxFields } from './workspace-record';
@@ -107,14 +108,6 @@ type Collection = {
   references: Reference[];
   userReferences: Set<string>;
 };
-
-/** A journal entry as first inserted: a draft has no number and no booking time. */
-const asDraftEntry = (entry: Record<string, unknown>): Record<string, unknown> => ({
-  ...entry,
-  status: 'draft',
-  entryNo: null,
-  postedAt: null,
-});
 
 /**
  * Rows of sources that are gone, in a backup made while they existed:
@@ -261,6 +254,7 @@ export class BackupRestoreService {
         stagedFiles,
       );
       await this.dataSource.transaction(async manager => {
+        await markRestoring(manager);
         for (const { metadata, values } of await this.inForeignKeyOrder(manager, prepared)) {
           if (values.length > 0) {
             await manager

@@ -14,6 +14,12 @@ import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import type { DataDeletedEvent } from '../notifications/events/notification-events';
 import { deletePromotingCopies } from '../transactions/helpers/promote-copies';
+import {
+  copiesElsewhere,
+  handOverCopies,
+  setAsideStatementRows,
+  takeBackStatementRows,
+} from '../transactions/helpers/take-back-rows';
 import { ensureCanModifyStatement } from './statement-access';
 import { removeStatementFile } from './statement-file-removal.util';
 
@@ -48,10 +54,13 @@ export class StatementTrashService {
       workspaceId,
     });
 
-    // Mark as deleted (soft delete)
+    // Mark as deleted (soft delete); its copies elsewhere count meanwhile.
     const beforeState = { ...statement };
     statement.deletedAt = new Date();
-    await this.statementRepository.save(statement);
+    await this.statementRepository.manager.transaction(async manager => {
+      await setAsideStatementRows(manager, workspaceId, [statement.id]);
+      await manager.getRepository(Statement).save(statement);
+    });
 
     // Audit: record statement deletion with before snapshot.
     await this.auditService.createEvent({
@@ -129,6 +138,7 @@ export class StatementTrashService {
       }
       await assertRowsRemovable(transactions, { statementId: id, workspaceId });
       // Their copies elsewhere get an original before the rows go.
+      await handOverCopies(manager, workspaceId, id);
       const rowIds = (
         await transactions.find({ where: { statementId: id, workspaceId }, select: { id: true } })
       ).map(row => row.id);
@@ -169,6 +179,26 @@ export class StatementTrashService {
     await this.cacheManager.del(`statements:thumbnail:${id}`);
   }
 
+  /**
+   * How many rows elsewhere would count in place of its rows were it trashed,
+   * with the statements `others` (rows in those count nowhere either).
+   */
+  async copiesElsewhere(
+    id: string,
+    others: readonly string[],
+    workspaceId: string,
+  ): Promise<{ copies: number }> {
+    const statement = await this.statementRepository.findOne({
+      where: { id, workspaceId },
+      select: { id: true },
+    });
+    if (!statement) {
+      throw new NotFoundException(appError('STATEMENT_NOT_FOUND'));
+    }
+    const ids = [id, ...others];
+    return { copies: await copiesElsewhere(this.statementRepository.manager, workspaceId, ids) };
+  }
+
   async restore(id: string, userId: string, workspaceId: string) {
     const statement = await this.statementRepository.findOne({
       where: { id, workspaceId },
@@ -186,7 +216,10 @@ export class StatementTrashService {
     // If the file is in trash, restore it from trash
     if (statement.deletedAt) {
       statement.deletedAt = null;
-      await this.statementRepository.save(statement);
+      await this.statementRepository.manager.transaction(async manager => {
+        await manager.getRepository(Statement).save(statement);
+        await takeBackStatementRows(manager, workspaceId, [statement.id]);
+      });
 
       // Audit: record permanent removal (used for hard delete flow).
       await this.auditService.createEvent({

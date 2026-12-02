@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { type EntityManager, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import type { CaptureLocation } from '../../common/utils/capture-location.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
@@ -35,13 +35,11 @@ import { TaxSource, TransactionCategorySource } from '../../entities/transaction
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import { hasDecidedCategory } from '../classification/engine/category-decision';
-import {
-  type ReceiptApprovedEvent,
-  transactionCreatedEvent,
-} from '../notifications/events/notification-events';
+import type { ReceiptApprovedEvent } from '../notifications/events/notification-events';
 import { resolvePayeeId } from '../payees/payee-resolution';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
 import { TransactionAttachmentsService } from '../transactions/services/transaction-attachments.service';
+import { TransactionDeleteService } from '../transactions/services/transaction-delete.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { bookedRowUpdate } from './booked-row-update';
 import {
@@ -51,11 +49,14 @@ import {
 import { attachTarget } from './helpers/attach-target';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
 import { receiptTransactionFields, withReceiptEdits } from './helpers/receipt-transaction-fields';
+import { findScanTransaction } from './helpers/scan-transaction';
+import { announceReceiptApproval } from './receipt-approval-events';
 import {
   categoryChangesOnly,
   categoryIfEdited,
   syncStatementCategory,
 } from './receipt-category-sync';
+import { type ExpenseDeleteOptions, expenseRowsOf, unlinkReceiptFiles } from './receipt-expense';
 import { copyFileToTransaction } from './receipt-file-copy';
 import { ReceiptProcessorService } from './services/receipt-processor.service';
 import { trashScanStatement } from './trash-scan-statement';
@@ -119,6 +120,7 @@ export class ReceiptsService {
     private readonly eventEmitter: EventEmitter2,
     private readonly auditService: AuditService,
     private readonly workspaceCurrency: WorkspaceCurrencyService,
+    private readonly transactionDelete: TransactionDeleteService,
     @Optional()
     private readonly attachmentsService?: TransactionAttachmentsService,
     @Optional()
@@ -376,7 +378,7 @@ export class ReceiptsService {
   ): Promise<Transaction | null> {
     return receipt.transactionId
       ? this.transactionRepository.findOne({ where: { id: receipt.transactionId, workspaceId } })
-      : this.findScanTransaction(this.transactionRepository.manager, receipt, workspaceId);
+      : findScanTransaction(this.transactionRepository.manager, receipt, workspaceId);
   }
 
   private async taxView(
@@ -419,7 +421,7 @@ export class ReceiptsService {
       ? await this.transactionRepository.findOne({
           where: { id: receipt.transactionId, workspaceId },
         })
-      : await this.findScanTransaction(this.transactionRepository.manager, receipt, workspaceId);
+      : await findScanTransaction(this.transactionRepository.manager, receipt, workspaceId);
     if (!target || target.taxLocked) {
       return;
     }
@@ -530,6 +532,8 @@ export class ReceiptsService {
     attached: boolean;
     /** How this call approved it; null when it had been approved before. */
     mode: ApproveMode | null;
+    /** An existing row it attached to was waiting, and counts from now on. */
+    confirmed?: boolean;
     previousStatus: ReceiptStatus;
   } | null> {
     const result = await this.receiptRepository.manager.transaction(async manager => {
@@ -558,7 +562,7 @@ export class ReceiptsService {
         }
       }
 
-      const scanTransaction = await this.findScanTransaction(manager, receipt, workspaceId);
+      const scanTransaction = await findScanTransaction(manager, receipt, workspaceId);
 
       // Attach to the bank row the receipt documents (the suggestion, or the
       // one the user picked) instead of booking the expense a second time.
@@ -618,6 +622,7 @@ export class ReceiptsService {
         const previousStatus = receipt.status;
         receipt.status = ReceiptStatus.APPROVED;
         receipt.transactionId = target.id;
+        receipt.createdTransaction = false;
         const saved = await receipts.save(receipt);
         return {
           receipt: saved,
@@ -628,6 +633,7 @@ export class ReceiptsService {
             ? 'confirmed_scan'
             : 'attached_to_bank_row') as ApproveMode,
           previousStatus,
+          confirmed: !target.isVerified,
         };
       }
 
@@ -655,6 +661,7 @@ export class ReceiptsService {
         const previousStatus = receipt.status;
         receipt.status = ReceiptStatus.APPROVED;
         receipt.transactionId = scanTransaction.id;
+        receipt.createdTransaction = false;
         const saved = await receipts.save(receipt);
         const confirmed = await transactions.findOneOrFail({
           where: { id: scanTransaction.id, workspaceId },
@@ -666,6 +673,7 @@ export class ReceiptsService {
           attached: true,
           mode: 'confirmed_scan' as ApproveMode,
           previousStatus,
+          confirmed: !scanTransaction.isVerified,
         };
       }
 
@@ -675,6 +683,7 @@ export class ReceiptsService {
       const previousStatus = receipt.status;
       receipt.status = ReceiptStatus.APPROVED;
       receipt.transactionId = transaction.id;
+      receipt.createdTransaction = true;
       const saved = await receipts.save(receipt);
       return {
         receipt: saved,
@@ -698,51 +707,8 @@ export class ReceiptsService {
       await this.taxAssignmentService?.reassess(workspaceId, { ids: [result.transaction.id] });
     }
 
-    if (result?.mode) {
-      this.eventEmitter
-        .emitAsync('receipt.approved', {
-          workspaceId: result.receipt.workspaceId,
-          receiptId: result.receipt.id,
-          transactionId: result.transaction.id,
-          mode: result.mode,
-        } satisfies ReceiptApprovedEvent)
-        .catch(err => this.logger.error('Failed to emit receipt.approved event', err));
-    }
-    if (result?.created) {
-      this.eventEmitter.emit(
-        'transaction.created',
-        transactionCreatedEvent(result.transaction, 'receipt_approval'),
-      );
-    }
+    announceReceiptApproval(this.eventEmitter, this.logger, result);
     return result;
-  }
-
-  /**
-   * The transaction a scan upload booked for this receipt. Only a scan's own
-   * statement qualifies: a bank statement uploaded through the scan holds
-   * unrelated rows.
-   */
-  private async findScanTransaction(
-    manager: EntityManager,
-    receipt: Receipt,
-    workspaceId: string,
-  ): Promise<Transaction | null> {
-    if (!receipt.statementId) {
-      return null;
-    }
-    const statement = await manager.getRepository(Statement).findOne({
-      where: { id: receipt.statementId, workspaceId },
-      select: {
-        id: true,
-        parsingDetails: true,
-      },
-    });
-    if (statement?.parsingDetails?.detectedBy !== 'receipt-scan') {
-      return null;
-    }
-    return manager
-      .getRepository(Transaction)
-      .findOne({ where: { statementId: statement.id, workspaceId } });
   }
 
   async bulkApprove(
@@ -810,8 +776,19 @@ export class ReceiptsService {
     return results;
   }
 
-  async delete(id: string, workspaceId: string, userId: string) {
+  /**
+   * Deletes the receipt, and the expense its approval booked (see
+   * `expenseRowsOf`) through the transactions' own delete, which an undo in
+   * the activity log puts back. `withExpense` answers for a receipt approved
+   * before that was recorded; a scoped `apiKey` needs `transaction.delete` too.
+   */
+  async delete(id: string, workspaceId: string, userId: string, opts: ExpenseDeleteOptions = {}) {
     const receipt = await this.receiptRepository.findOne({ where: { id, workspaceId } });
+    // Everything that can refuse is asked before the scan's statement is trashed.
+    const scope = { workspaceId, userId, ...opts };
+    const expenseIds = receipt
+      ? await expenseRowsOf(this.transactionRepository, this.transactionDelete, receipt, scope)
+      : [];
     const statementDeleted = receipt?.statementId
       ? await trashScanStatement(
           this.statementRepository,
@@ -820,15 +797,8 @@ export class ReceiptsService {
           workspaceId,
         )
       : false;
-
-    for (const attachmentPath of receipt?.attachmentPaths ?? []) {
-      try {
-        await fs.unlink(attachmentPath);
-      } catch {
-        // Best-effort cleanup: missing or already-removed files should not block deletion.
-      }
-    }
-
+    if (expenseIds.length > 0) await this.transactionDelete.remove(expenseIds, workspaceId, userId);
+    await unlinkReceiptFiles(receipt?.attachmentPaths);
     await this.receiptRepository.delete({ id, workspaceId });
 
     if (receipt) {
@@ -840,10 +810,10 @@ export class ReceiptsService {
         entityId: receipt.id,
         action: AuditAction.DELETE,
         diff: { before: receiptAuditSnapshot(receipt), after: null },
-        meta: { statementId: receipt.statementId ?? null, statementDeleted },
+        meta: { statementId: receipt.statementId ?? null, statementDeleted, expenseIds },
       });
     }
-    return { success: true };
+    return { success: true, expenseDeleted: expenseIds.length > 0 };
   }
 
   private async recordCreate(receipt: Receipt, userId: string, workspaceId: string) {

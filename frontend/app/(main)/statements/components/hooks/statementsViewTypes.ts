@@ -12,6 +12,7 @@ import type {
   FilterOptionLabels,
 } from '../StatementsListView.utils';
 import type { StatementUploadLabels } from '../statement-upload';
+import type { DeleteDocumentsPlan } from './document-delete';
 import type { useManualExpenseOptions } from './useManualExpenseOptions';
 import type { useStatementPreview } from './useStatementPreview';
 import type { MergeDuplicatesPlan } from './useStatementSelection';
@@ -151,6 +152,10 @@ export interface StatementsView {
   handleToggleSelectAll: (checked: boolean) => void;
   handleExportSelected: () => Promise<void>;
   handleDeleteSelected: () => Promise<void>;
+  deletePlan: DeleteDocumentsPlan | null;
+  deleteRunning: boolean;
+  confirmDeleteSelected: (withExpense: boolean) => Promise<void>;
+  cancelDeleteSelected: () => void;
   handleMarkSelectedAsDuplicate: () => void;
   handleDismissSelectedDuplicates: () => void;
   handleSelectDetectedDuplicates: () => void;

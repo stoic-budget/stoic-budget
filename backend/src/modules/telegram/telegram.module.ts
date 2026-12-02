@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { IdempotencyKey } from '../../entities/idempotency-key.entity';
+import { NotificationPreference } from '../../entities/notification-preference.entity';
 import { TelegramReport } from '../../entities/telegram-report.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { User } from '../../entities/user.entity';
@@ -19,13 +20,21 @@ import { TelegramScheduler } from './telegram.scheduler';
 import { TelegramService } from './telegram.service';
 import { TelegramBotWebhookGuard } from './telegram-bot-webhook.guard';
 import { TelegramBotsService } from './telegram-bots.service';
+import { TelegramDuplicateQuestionsService } from './telegram-duplicate-questions.service';
 import { TelegramLinkCodes } from './telegram-link-codes';
 import { TelegramWebhookController } from './telegram-webhook.controller';
 import { TelegramWebhookGuard } from './telegram-webhook.guard';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([TelegramReport, User, WorkspaceMember, Transaction, IdempotencyKey]),
+    TypeOrmModule.forFeature([
+      TelegramReport,
+      User,
+      WorkspaceMember,
+      Transaction,
+      IdempotencyKey,
+      NotificationPreference,
+    ]),
     ApplicationSettingsModule,
     ReportsModule,
     StatementsModule,
@@ -44,6 +53,7 @@ import { TelegramWebhookGuard } from './telegram-webhook.guard';
     TelegramBotWebhookGuard,
     TelegramBotsService,
     TelegramLinkCodes,
+    TelegramDuplicateQuestionsService,
   ],
   exports: [TelegramService],
 })

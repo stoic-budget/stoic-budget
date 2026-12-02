@@ -9,6 +9,7 @@
  * total, which is the payment the bank shows.
  */
 import { randomUUID } from 'node:crypto';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Test } from '@nestjs/testing';
@@ -29,6 +30,7 @@ import { AuditService } from '../../src/modules/audit/audit.service';
 import { ReceiptsService } from '../../src/modules/receipts/receipts.service';
 import { ReceiptMatchService } from '../../src/modules/receipts/services/receipt-match.service';
 import { ReceiptProcessorService } from '../../src/modules/receipts/services/receipt-processor.service';
+import { TransactionDeleteService } from '../../src/modules/transactions/services/transaction-delete.service';
 import { ManualRowDuplicateService } from '../../src/modules/transactions/services/manual-row-duplicate.service';
 import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
 
@@ -139,7 +141,9 @@ describe('a prepaid e-invoice approved on its own counts once (real Postgres)', 
         ManualRowDuplicateService,
         ReceiptMatchService,
         WorkspaceCurrencyService,
+        TransactionDeleteService,
         { provide: ReceiptProcessorService, useValue: {} },
+        { provide: CACHE_MANAGER, useValue: { get: vi.fn(), set: vi.fn(), del: vi.fn() } },
         { provide: EventEmitter2, useValue: { emit: vi.fn(() => true), emitAsync: vi.fn(async () => []) } },
         { provide: AuditService, useValue: { createEvent: vi.fn(), createBatch: vi.fn() } },
         ...ENTITIES.map(entity => ({

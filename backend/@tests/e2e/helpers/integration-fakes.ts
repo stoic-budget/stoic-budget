@@ -10,6 +10,9 @@ import { OpenProtocolIntegrationsService } from '../../../src/modules/open-proto
  */
 
 const day = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
+// Rows near today: a first pull asks only for the last 90 days, so fixed dates age out.
+const DAY_MS = 86_400_000;
+const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS).toISOString().slice(0, 10);
 
 export const simplefinClaimUrl = 'https://bridge.example.org/simplefin/claim/contracts';
 export const simplefinSetupToken = Buffer.from(simplefinClaimUrl).toString('base64');
@@ -22,8 +25,8 @@ export async function simplefinFetch(url: string, init: RequestInit = {}): Promi
   }
   const balancesOnly = new URL(url).searchParams.get('balances-only') === '1';
   const transactions = [
-    { id: 'TRN-1', posted: day('2026-09-03T10:00:00Z'), amount: '-42.50', description: 'ACME STORE', payee: 'ACME Store' },
-    { id: 'TRN-2', posted: day('2026-09-25T10:00:00Z'), amount: '3000.00', description: 'EXAMPLE PAYROLL' },
+    { id: 'TRN-1', posted: day(`${daysAgo(60)}T10:00:00Z`), amount: '-42.50', description: 'ACME STORE', payee: 'ACME Store' },
+    { id: 'TRN-2', posted: day(`${daysAgo(38)}T10:00:00Z`), amount: '3000.00', description: 'EXAMPLE PAYROLL' },
   ];
   return Response.json({
     errors: [],
@@ -34,7 +37,7 @@ export async function simplefinFetch(url: string, init: RequestInit = {}): Promi
         name: 'Checking',
         currency: 'USD',
         balance: '2957.50',
-        'balance-date': day('2026-09-30T00:00:00Z'),
+        'balance-date': day(`${daysAgo(33)}T00:00:00Z`),
         transactions: balancesOnly ? [] : transactions,
       },
     ],

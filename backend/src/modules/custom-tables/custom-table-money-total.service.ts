@@ -13,6 +13,13 @@ import {
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { CustomTablesService } from './custom-tables.service';
+import {
+  convertedFormulaKeys,
+  formulaColumnsIn,
+  moneyKeysOf,
+  readConversionStamp,
+  rowCurrencyOf,
+} from './helpers/money-totals';
 
 export interface CustomTableMoneyTotal {
   /** The money column that was summed; null when the table has none. */
@@ -21,6 +28,12 @@ export interface CustomTableMoneyTotal {
   total: number | null;
   /** Currencies left out of the total for want of a rate, sorted. */
   missing: string[];
+  /** Formula columns whose cells add money of several currencies up, at today's rate (#648). */
+  convertedColumns?: string[];
+  /** The currency those cells are in: the one the last recalc converted them into. */
+  convertedCurrency?: string;
+  /** The day of the rate those cells were converted at (`YYYY-MM-DD`). */
+  convertedDate?: string;
 }
 
 const sourceField = (column: CustomTableColumn): unknown =>
@@ -93,6 +106,26 @@ export class CustomTableMoneyTotalService {
       currency: target,
       total: Math.round(total * 100) / 100,
       missing: converter.missing,
+      ...convertedCells(table.columns, table.viewSettings),
     };
   }
+}
+
+/**
+ * The formula columns whose stored cells hold converted money, with the
+ * currency and the day of the rate the last recalc converted them at: the
+ * label follows the stored value, never claiming today's rate for an older one.
+ */
+function convertedCells(
+  columns: CustomTableColumn[],
+  viewSettings: unknown,
+): { convertedColumns?: string[]; convertedCurrency?: string; convertedDate?: string } {
+  const stamp = readConversionStamp(viewSettings);
+  const rowCurrency = rowCurrencyOf(columns);
+  if (!(stamp?.mixed && stamp.currency && stamp.date && rowCurrency)) return {};
+  const formulas = formulaColumnsIn(columns);
+  const convertedColumns = convertedFormulaKeys(formulas, moneyKeysOf(rowCurrency, formulas));
+  return convertedColumns.length
+    ? { convertedColumns, convertedCurrency: stamp.currency, convertedDate: stamp.date }
+    : {};
 }

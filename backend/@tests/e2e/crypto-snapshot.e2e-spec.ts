@@ -50,7 +50,7 @@ describe('Crypto value on the balance sheet (e2e)', () => {
     owner = await registerAccount(app, email, 'Member One');
     await as(request(server()).patch(`/workspaces/${owner.workspaceId}`)).send({ currency: 'USD' }).expect(200);
     // No price source is reachable from a test: today's price is set here.
-    vi.spyOn(app.get(CryptoPriceService), 'getCurrentUsdPrices').mockImplementation(async () => ({ ETH: ethPrice }));
+    vi.spyOn(app.get(CryptoPriceService), 'getCurrentUsdQuotes').mockImplementation(async () => ({ ETH: { price: ethPrice, asOf: null } }));
     const holding = await as(request(server()).post('/crypto/holdings'))
       .send({ asset: 'ETH', amount: '1.5', costPerUnit: 2000 })
       .expect(201);

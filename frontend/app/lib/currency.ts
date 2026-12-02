@@ -7,6 +7,8 @@
  * time (like every `NEXT_PUBLIC_*` value), so a self-hoster sets it once in the
  * build and never sees someone else's currency in the gaps.
  */
+export { minorUnitsOf } from './contracts/common/currency-minor-units';
+
 const CURRENCY_CODE = /^[A-Z]{3}$/;
 
 function normalize(value: string | null | undefined): string | null {

@@ -18,6 +18,7 @@ import {
 import { TransferPairRejection } from '../../../entities/transfer-pair-rejection.entity';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { assertUnlinkAllowed } from '../helpers/pair-guards';
+import { LONE_MOVE_WHERE, linkToLoneMove, offerable } from './transfer-pair-lone-move';
 import { forgetRejection, rejectedPairKeys, unlinkAndRemember } from './transfer-pair-rejections';
 import { assertFreeLeg, PAIRABLE_STATEMENT, writeTransferPairs } from './transfer-pair-writer';
 import {
@@ -67,7 +68,10 @@ export class TransferPairingService {
    * available to the manual picker. A pair unlinked since then is skipped by
    * the matcher instead; see `transfer_pair_rejections`.
    */
-  unpairedQuery(workspaceId: string, options: { includeRejected?: boolean } = {}) {
+  unpairedQuery(
+    workspaceId: string,
+    options: { includeRejected?: boolean; includeLoneMoves?: boolean } = {},
+  ) {
     const query = this.transactionRepository
       .createQueryBuilder('t')
       .leftJoin('t.statement', 's')
@@ -78,7 +82,10 @@ export class TransferPairingService {
       .andWhere('t.splitGroupId IS NULL')
       // A dividend is linked to its investment account without a pair: it is
       // income, and pairing it with some transfer would make it vanish.
-      .andWhere('t.transferPairId IS NULL AND t.investmentAccountId IS NULL')
+      // The manual picker also offers a crypto move paired only with itself (#695).
+      .andWhere(
+        `(t.transferPairId IS NULL${options.includeLoneMoves ? ` OR ${LONE_MOVE_WHERE}` : ''}) AND t.investmentAccountId IS NULL`,
+      )
       // Interest split off a loan payment is spending, never a leg of some transfer.
       .andWhere('t.reimbursementOfId IS NULL AND t.loanInterestOfId IS NULL')
       .andWhere(PAIRABLE_STATEMENT.where, PAIRABLE_STATEMENT.params);
@@ -149,7 +156,10 @@ export class TransferPairingService {
     const since = new Date(at - CANDIDATE_WINDOW_DAYS * DAY_MS);
     const until = new Date(at + CANDIDATE_WINDOW_DAYS * DAY_MS);
 
-    const rows = await this.unpairedQuery(workspaceId, { includeRejected: true })
+    const rows = await this.unpairedQuery(workspaceId, {
+      includeRejected: true,
+      includeLoneMoves: Boolean(row.cryptoAsset),
+    })
       .andWhere('t.id != :id', { id: row.id })
       .andWhere('t.transactionType = :opposite', { opposite })
       .andWhere('t.transactionDate BETWEEN :since AND :until', { since, until })
@@ -159,6 +169,7 @@ export class TransferPairingService {
     const amount = absAmount(row);
     return rows
       .filter(candidate => ownKey === null || accountKey(candidate) !== ownKey)
+      .filter(candidate => offerable(row, candidate))
       .sort(
         (a, b) =>
           Math.abs(absAmount(a) - amount) - Math.abs(absAmount(b) - amount) ||
@@ -179,6 +190,12 @@ export class TransferPairingService {
     ]);
     if (a.transactionType === b.transactionType) {
       throw new BadRequestException(appError('TRANSACTION_TRANSFER_SAME_DIRECTION'));
+    }
+    const repo = this.transactionRepository;
+    const joined = await linkToLoneMove(repo, workspaceId, a, b, TransferPairSource.MANUAL);
+    if (joined) {
+      await forgetRejection(this.rejections, workspaceId, a.id, b.id);
+      return joined;
     }
     [a, b].forEach(assertFreeLeg);
 

@@ -19,6 +19,7 @@ import { ScanUploadService } from './services/scan-upload.service';
 import { StatementStageService } from './services/statement-stage.service';
 import { SmsTransactionService } from './sms-transaction.service';
 import { SmsTransactionsController } from './sms-transactions.controller';
+import { StatementCopiesController } from './statement-copies.controller';
 import { StatementFilesService } from './statement-files.service';
 import { StatementListService } from './statement-list.service';
 import { StatementRowsController } from './statement-rows.controller';
@@ -54,6 +55,7 @@ import { StatementsService } from './statements.service';
     StatementsController,
     StatementTeachController,
     StatementRowsController,
+    StatementCopiesController,
     SmsTransactionsController,
   ],
   providers: [

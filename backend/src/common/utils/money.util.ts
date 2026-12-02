@@ -1,3 +1,5 @@
+import { minorUnitsOf } from '../../contracts/common/currency-minor-units';
+
 /**
  * Money as whole minor units (tiyin, cents, pence).
  *
@@ -59,3 +61,20 @@ export function fromMinor(minor: number): number {
 
   return minor / MINOR_UNITS_PER_MAJOR;
 }
+
+/**
+ * Rounds to a currency's own minor units, half away from zero: cents for EUR,
+ * fils for KWD (12.3456 → 12.346), whole yen for JPY (#1139).
+ */
+export function roundToCurrency(value: number, currency: string | null | undefined): number {
+  const scale = 10 ** minorUnitsOf(currency);
+  // toPrecision drops the float tail first: 1.005 * 100 is 100.49999999999999.
+  return roundHalfAwayFromZero(Number((value * scale).toPrecision(15))) / scale;
+}
+
+/**
+ * The decimals an amount is compared and fingerprinted with: three for a
+ * three-decimal currency, else two, as every stored fingerprint was made.
+ */
+export const comparedDecimals = (currency: string | null | undefined): number =>
+  minorUnitsOf(currency) === 3 ? 3 : 2;
