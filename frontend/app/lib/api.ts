@@ -157,16 +157,22 @@ const AUTH_RETRY_EXCLUDED_PATHS = new Set([
   '/auth/passkey-login',
 ]);
 
+// Public share answers (a shared file, table or invoice): a 401 there asks for
+// the link's password, it never means the visitor's session ran out.
+const AUTH_RETRY_EXCLUDED_PREFIXES = ['/storage/shared/', '/public/'];
+
 function isAuthRetryExcludedRequest(originalRequest: Record<string, unknown>): boolean {
   const url = typeof originalRequest.url === 'string' ? originalRequest.url : '';
-
+  let path: string;
   try {
-    return AUTH_RETRY_EXCLUDED_PATHS.has(
-      new URL(url, apiBaseUrl).pathname.replace(/\/api\/v1/, ''),
-    );
+    path = new URL(url, apiBaseUrl).pathname.replace(/\/api\/v1/, '');
   } catch {
-    return AUTH_RETRY_EXCLUDED_PATHS.has(url.split('?')[0] ?? url);
+    path = url.split('?')[0] ?? url;
   }
+  return (
+    AUTH_RETRY_EXCLUDED_PATHS.has(path) ||
+    AUTH_RETRY_EXCLUDED_PREFIXES.some(prefix => path.startsWith(prefix))
+  );
 }
 
 /**
