@@ -43,6 +43,7 @@ function createService(
       unpriced?: Array<{ asset: string; amount: string }>;
       realizedClosed?: number;
       closedBasisIncomplete?: boolean;
+      missingRates?: string[];
     };
   } = {},
 ) {
@@ -85,6 +86,7 @@ function createService(
       unpriced: options.crypto?.unpriced ?? [],
       realizedClosed: options.crypto?.realizedClosed ?? 0,
       closedBasisIncomplete: options.crypto?.closedBasisIncomplete ?? false,
+      ...(options.crypto?.missingRates ? { missingRates: options.crypto.missingRates } : {}),
     })),
   };
   const balance = {
@@ -285,6 +287,30 @@ describe('InvestmentReturnsService', () => {
       'crypto_unpriced',
     ]);
     expect(result.summary.endValue).toBe(1000);
+  });
+
+  it('flags the crypto line when there is no USD rate to the workspace currency (#787)', async () => {
+    const holdings = [{ value: 3000, cost: 2000, realized: 0, basisIncomplete: false }];
+    const service = createService({ crypto: { holdings, missingRates: ['USD'] } });
+
+    const result = await service.getReturns('ws', 'all');
+
+    const crypto = result.sources.find(source => source.kind === 'crypto');
+    // The values stay (they are USD at face value); the flag says so.
+    expect(crypto).toMatchObject({ endValue: 3000, contributions: 2000, gain: 1000 });
+    expect(crypto?.flags).toContain('missing_fx');
+    expect(result.flags).toContainEqual({ code: 'missing_fx', detail: 'USD' });
+  });
+
+  it('does not flag the crypto line when the USD rate is there', async () => {
+    const holdings = [{ value: 3000, cost: 2000, realized: 0, basisIncomplete: false }];
+    const service = createService({ crypto: { holdings } });
+
+    const result = await service.getReturns('ws', 'all');
+
+    const crypto = result.sources.find(source => source.kind === 'crypto');
+    expect(crypto?.flags).not.toContain('missing_fx');
+    expect(result.flags.some(flag => flag.code === 'missing_fx')).toBe(false);
   });
 
   it('keeps the gain of a coin sold to the last unit in the crypto line (#655)', async () => {
