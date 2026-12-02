@@ -14,7 +14,10 @@ import { trashScanStatement } from './trash-scan-statement';
  * was: there is no state with the expense gone and the receipt still live (the
  * foreign key cuts its link to the row at the moment the row goes), or trashed
  * without the audit ids a restore needs. What waits for the commit (reports
- * cache, notice) and a permanent delete's files follow the commit.
+ * cache, notice) and a permanent delete's files follow the commit. Answers null
+ * when there was nothing to do: the receipt is trashed already (a repeated or
+ * simultaneous delete answers like the first), otherwise whether the scan's
+ * statement went with it.
  */
 export async function deleteReceiptSteps(
   manager: EntityManager,
@@ -30,14 +33,22 @@ export async function deleteReceiptSteps(
     id: string;
     workspaceId: string;
     userId: string;
-    /** Null for a receipt that is not there (a repeated delete): nothing changes. */
+    /** Null for a receipt that is not there: nothing changes. */
     receipt: Receipt | null;
     expenseIds: readonly string[];
     permanent?: boolean;
   },
-): Promise<boolean> {
+): Promise<boolean | null> {
   if (!receipt) return false;
-  const { statementDeleted, afterCommit } = await manager.transaction(async tx => {
+  const done = await manager.transaction(async tx => {
+    // The receipt's row first: a second delete of it at the same moment waits here,
+    // then finds it trashed and does nothing, instead of failing on rows already gone.
+    const locked = await tx.getRepository(Receipt).findOne({
+      where: { id, workspaceId },
+      withDeleted: true,
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!locked || (locked.deletedAt && !permanent)) return null;
     const statementDeleted = receipt.statementId
       ? await trashScanStatement(
           tx.getRepository(Statement),
@@ -54,6 +65,8 @@ export async function deleteReceiptSteps(
     else await trashReceipt(tx.getRepository(Receipt), { id, workspaceId }, removed.auditEventIds);
     return { statementDeleted, afterCommit: removed.afterCommit };
   });
+  if (!done) return null;
+  const { statementDeleted, afterCommit } = done;
   await afterCommit();
   // Files go only once the row has: a rolled-back delete must not lose them.
   if (permanent) await unlinkReceiptFiles(receipt.attachmentPaths);
