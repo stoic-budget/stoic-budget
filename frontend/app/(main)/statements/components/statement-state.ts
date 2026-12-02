@@ -32,6 +32,8 @@ export type StatementLike = {
   receivedAt?: string;
   createdAt?: string;
   parsingDetails?: StatementParsingDetails | null;
+  /** A receipt's expense on delete (see `ExpenseOnDelete`). */
+  expenseOnDelete?: 'deleted' | 'ask';
 };
 
 export type DuplicateGroupTone = 'sky' | 'blue' | 'indigo' | 'slate' | 'zinc' | 'stone';

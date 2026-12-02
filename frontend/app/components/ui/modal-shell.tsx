@@ -41,6 +41,8 @@ export interface ModalFooterProps {
   confirmVariant?: ConfirmVariant;
   isConfirmLoading?: boolean;
   isConfirmDisabled?: boolean;
+  /** A second way to go ahead, between Cancel and the main button (an outlined button). */
+  secondary?: { text: string; onClick: () => void };
   children?: React.ReactNode;
 }
 
@@ -222,6 +224,7 @@ export function ModalFooter({
   confirmVariant = 'primary',
   isConfirmLoading = false,
   isConfirmDisabled = false,
+  secondary,
   children,
 }: ModalFooterProps): React.JSX.Element {
   const { buttons } = useIntlayer('confirmModal');
@@ -237,6 +240,16 @@ export function ModalFooter({
           sx={{ color: 'var(--text-muted)', fontWeight: 500 }}
         >
           {cancelText ?? buttons.cancel.value}
+        </MuiButton>
+      )}
+      {secondary && (
+        <MuiButton
+          type="button"
+          onClick={secondary.onClick}
+          variant="outlined"
+          disabled={isConfirmDisabled || isConfirmLoading}
+        >
+          {secondary.text}
         </MuiButton>
       )}
       {onConfirm && (

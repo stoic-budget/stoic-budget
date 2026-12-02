@@ -208,6 +208,16 @@ export class Receipt {
   @JoinColumn({ name: 'transaction_id' })
   transaction: Relation<Transaction | null>;
 
+  /**
+   * Whether approval booked `transactionId` itself (true), so the expense goes
+   * when the receipt is deleted, or attached the receipt to a row that already
+   * existed (false: a bank or manual row, or its scan's own), which stays.
+   * Null before approval, and for a receipt approved before this was kept
+   * whose stored data does not tell (#649).
+   */
+  @Column({ name: 'created_transaction', type: 'boolean', nullable: true })
+  createdTransaction: boolean | null;
+
   @Column({ name: 'statement_id', type: 'uuid', nullable: true })
   statementId: string | null;
 

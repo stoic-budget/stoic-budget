@@ -83,12 +83,14 @@ export async function approveScanReceipt(
   // One transaction: two approvals of receipts matched to one bank row queue on its lock.
   const { transactionId, mode } = await manager.transaction(async tx => {
     const target = await scanReceiptTarget(tx, workspaceId, receipt, scanRowId);
-    await tx
-      .getRepository(Receipt)
-      .update(
-        { id: receipt.id, workspaceId },
-        { status: ReceiptStatus.APPROVED, transactionId: target.transactionId },
-      );
+    await tx.getRepository(Receipt).update(
+      { id: receipt.id, workspaceId },
+      {
+        status: ReceiptStatus.APPROVED,
+        transactionId: target.transactionId,
+        createdTransaction: false,
+      },
+    );
     return target;
   });
   eventEmitter?.emit('receipt.approved', {
