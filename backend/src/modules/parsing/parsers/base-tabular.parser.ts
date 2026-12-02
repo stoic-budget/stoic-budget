@@ -1,11 +1,11 @@
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import type { DecimalMark } from '../../entity-imports/apps/app-amounts';
+import { chooseDecimalMark, threeDecimalCells } from '../helpers/decimal-mark-check.helper';
 import {
   amountSide,
   compactDate,
   sideFigure,
   tabularAmount,
-  threeDecimalMark,
 } from '../helpers/tabular-amount.helper';
 import { SUMMARY_LINE } from '../helpers/tabular-columns.helper';
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
@@ -21,6 +21,8 @@ type TabularColumnMapping = Record<string, number>;
 export interface AmountReading {
   accountCurrency?: string;
   decimalMark?: DecimalMark;
+  /** A figure that reads two ways when the file did not settle its decimal mark: ask the person. */
+  askAbout?: string;
   /** A card export: a purchase printed plus is money out, a payment or refund minus is money in. */
   invertSign?: boolean;
 }
@@ -236,12 +238,21 @@ export abstract class BaseTabularParser extends BaseParser {
     rows: unknown[][],
     columnMapping: TabularColumnMapping,
     accountCurrency?: string,
+    chosenMark?: DecimalMark,
+    fileCurrency?: string,
   ): AmountReading {
     const columns = [columnMapping.debit, columnMapping.credit, columnMapping.amount].filter(
       (index): index is number => index !== undefined,
     );
     const cells = rows.flatMap(row => columns.map(index => row?.[index]));
-    return { accountCurrency, decimalMark: threeDecimalMark(cells) };
+    const askAbout = threeDecimalCells(
+      rows,
+      columns,
+      columnMapping.currency,
+      fileCurrency,
+      accountCurrency,
+    );
+    return { accountCurrency, ...chooseDecimalMark(cells, chosenMark, askAbout) };
   }
 
   protected parseRow(
@@ -269,7 +280,7 @@ export abstract class BaseTabularParser extends BaseParser {
       // not a blank one: it goes on with an invalid date, so the import counts
       // it and keeps a sample to correct (#636). Checked once the money is read.
       const lostDate = !readDate && looksLikeLostDate(dateCell);
-      if (!readDate && !lostDate) {
+      if (!(readDate || lostDate)) {
         return null;
       }
       const transactionDate = readDate ?? new Date(Number.NaN);

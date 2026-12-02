@@ -31,6 +31,9 @@ in clear, or a browser extension reading the page.
   plain HTTP to an OIDC provider in production; use it only on a private network because tokens and
   the client secret travel unencrypted. Keep the browser-facing authorization endpoint on HTTPS:
   the setting also allows HTTP there, exposing the provider password in transit.
+- Crypto wallet addresses are stored in clear text, and so is a Bitcoin extended public key
+  (xpub, ypub or zpub), in the database, in backups and in exports. It is a public key and cannot
+  spend, but it shows every address and balance of that wallet, so treat it as private to its owner.
 - Statements and receipts on disk are not encrypted by the app; use disk encryption and encrypted
   backups on the host.
 
@@ -62,6 +65,7 @@ in clear, or a browser extension reading the page.
 | Exchange-rate provider | Currency pairs and dates | Multi-currency totals | Single currency, or set rates by hand |
 | Yahoo Finance / CoinGecko | Tickers | "Refresh prices" on the net-worth page | Enter prices by hand |
 | Your map tile server / Nominatim | Receipt coordinates | Receipt maps, if enabled | Do not enable receipt location |
+| Block explorers (mempool.space for Bitcoin, others per chain) | Wallet addresses; for a Bitcoin extended key, up to a few hundred addresses derived from it, from the server's IP address | When a crypto wallet is connected or synced | Do not connect crypto wallets; enter holdings by hand |
 | Telegram | Reports and replies to the bot | Only if the bot is connected | Disconnect Telegram |
 | SMTP | Invitations, password resets, passkey addition and removal notices | Only if SMTP is set | Leave SMTP unset |
 

@@ -30,6 +30,8 @@ export const CryptoWallet = Schema.Struct({
   label: Schema.NullOr(Schema.String),
   lastSyncedAt: Schema.NullOr(Timestamp),
   lastSyncError: Schema.NullOr(Schema.String),
+  /** When it was connected: the page stops waiting for a first sync after a while. */
+  createdAt: Timestamp,
   transactionCount: Schema.Number,
 });
 export type CryptoWallet = Wire<typeof CryptoWallet>;

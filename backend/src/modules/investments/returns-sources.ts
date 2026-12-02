@@ -95,6 +95,7 @@ export function cryptoSource({
   unpriced,
   realizedClosed = 0,
   closedBasisIncomplete = false,
+  missingRates = [],
 }: CryptoHoldings): { row: ReturnsSource; flags: ReturnsFlag[] } | null {
   if (holdings.length === 0 && unpriced.length === 0 && !realizedClosed) {
     return null;
@@ -133,11 +134,16 @@ export function cryptoSource({
       includedInReturn: false,
       flags: codes,
     },
-    flags: codes.map(code =>
-      code === 'crypto_unpriced'
-        ? { code, sourceId: 'crypto', detail: unpriced.map(entry => entry.asset).join(', ') }
-        : { code, sourceId: 'crypto' },
-    ),
+    flags: [
+      ...codes.map(code =>
+        code === 'crypto_unpriced'
+          ? { code, sourceId: 'crypto', detail: unpriced.map(entry => entry.asset).join(', ') }
+          : { code, sourceId: 'crypto' },
+      ),
+      // No rate to the workspace currency: the crypto figures are USD at face value (#787).
+      // Page-level only: missing_fx would say the amounts are left out, and they are not.
+      ...missingRates.map(detail => ({ code: 'crypto_face_value' as const, detail })),
+    ],
   };
 }
 

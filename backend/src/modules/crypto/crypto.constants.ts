@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import { isValidExtendedKey } from './bitcoin-xpub';
 
 export type ChainFamily = 'evm' | 'tron' | 'bitcoin' | 'solana';
 
@@ -111,7 +112,7 @@ export function familyForAddress(address: string): ChainFamily | null {
     return 'evm';
   }
   // An extended public key is a whole Bitcoin wallet rather than one address.
-  if (EXTENDED_KEY_PATTERN.test(address) && hasBase58Checksum(address)) {
+  if (EXTENDED_KEY_PATTERN.test(address) && isValidExtendedKey(address)) {
     return 'bitcoin';
   }
   if (TRON_ADDRESS_PATTERN.test(address) && hasBase58Checksum(address)) {

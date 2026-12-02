@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithQuery } from '@/app/test/query-wrapper';
 import type { LotDetailsInput, Metal, MetalsSummary, SellLotInput } from '../hooks/useMetals';
 import { MetalsCard } from './MetalsCard';
@@ -136,6 +136,47 @@ describe('MetalsCard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh prices' }));
     expect(hookMock.refreshPrices).toHaveBeenCalledTimes(1);
+  });
+
+  describe('price age', () => {
+    const lot = summary.lots[0];
+    const withLot = (patch: Partial<typeof lot>) => {
+      hookMock.summary = { ...summary, lots: [{ ...lot, ...patch }] };
+    };
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-10-10T12:00:00.000Z'));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('warns once, with the oldest date, when an automatic quote is more than 3 days old', () => {
+      hookMock.summary = {
+        ...summary,
+        lots: [lot, { ...lot, id: 'lot-2', pricedAt: '2026-10-02T00:00:00.000Z' }],
+      };
+      renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+
+      const warning = screen.getAllByTestId('metal-price-stale');
+      expect(warning).toHaveLength(1);
+      expect(warning[0]).toHaveTextContent('price from 2026-10-02 · outdated');
+    });
+
+    it('does not warn for a fresh automatic quote', () => {
+      withLot({ pricedAt: '2026-10-09T00:00:00.000Z' });
+      renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+
+      expect(screen.queryByTestId('metal-price-stale')).toBeNull();
+    });
+
+    it('does not warn for a price typed in by hand, however old', () => {
+      withLot({ priceSource: 'manual', pricedAt: '2026-09-01T00:00:00.000Z' });
+      renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+
+      expect(screen.queryByTestId('metal-price-stale')).toBeNull();
+    });
   });
 
   it('adds a lot as pieces, weight and fineness, with the price under More details', async () => {

@@ -246,6 +246,9 @@ export const ACCOUNTING_ERRORS = {
   // ── crypto ──────────────────────────────────────────────────────
   CRYPTO_ADDRESS_NETWORK_MISMATCH: 'The address does not belong to the selected network',
   CRYPTO_ADDRESS_ALREADY_CONNECTED: 'This address is already connected to the workspace',
+  CRYPTO_ADDRESS_OVERLAPS_WALLET:
+    'This wallet overlaps one that is already connected: the same addresses would be counted twice',
+  CRYPTO_EXTENDED_KEY_LIMIT: 'A workspace can connect at most 3 extended keys (xpub, ypub or zpub)',
   CRYPTO_AMOUNT_NOT_POSITIVE: 'An amount is a positive number',
   CRYPTO_WALLET_NOT_FOUND: 'Crypto wallet not found',
   CRYPTO_HOLDING_NOT_FOUND: 'Holding not found',

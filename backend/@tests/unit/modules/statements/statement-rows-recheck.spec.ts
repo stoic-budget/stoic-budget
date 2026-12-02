@@ -129,6 +129,44 @@ describe('StatementRowsService recheck', () => {
     );
   });
 
+  describe('answering the decimal mark question with the mark already used (#1139)', () => {
+    const asked = (mark: string) => ({
+      ...heldStatement(0, { parsedRows: 2 }),
+      parsingDetails: {
+        validation: { passed: false, reasonCodes: ['decimal_mark'] },
+        checks: [{ code: 'decimal_mark', passed: false, detail: { example: '1,500', mark } }],
+        transactionsFound: 2,
+      },
+    });
+
+    it('records the answer and releases the statement, without a new reading', async () => {
+      const { rows, statements } = service(asked('.') as never, 2);
+      const answered = await rows.answerDecimalMark('st-1', 'u-1', 'ws-1', '.');
+      expect(answered).not.toBeNull();
+      expect(statements.update).toHaveBeenCalledWith(
+        { id: 'st-1', workspaceId: 'ws-1' },
+        expect.objectContaining({
+          status: StatementStatus.COMPLETED,
+          parsingDetails: expect.objectContaining({
+            decimalMark: '.',
+            checks: [expect.objectContaining({ code: 'decimal_mark', passed: true })],
+          }),
+        }),
+      );
+    });
+
+    it('leaves another mark to a new reading', async () => {
+      const { rows, statements } = service(asked('.') as never, 2);
+      expect(await rows.answerDecimalMark('st-1', 'u-1', 'ws-1', ',')).toBeNull();
+      expect(statements.update).not.toHaveBeenCalled();
+    });
+
+    it('leaves a statement that was never asked to a new reading', async () => {
+      const { rows } = service(heldStatement(0, { parsedRows: 2 }), 2);
+      expect(await rows.answerDecimalMark('st-1', 'u-1', 'ws-1', '.')).toBeNull();
+    });
+  });
+
   describe('the currency warning (#675)', () => {
     const inAccount = (accountCurrency: string) => {
       const statement = {

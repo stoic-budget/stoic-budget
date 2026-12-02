@@ -43,6 +43,7 @@ function createService(
       unpriced?: Array<{ asset: string; amount: string }>;
       realizedClosed?: number;
       closedBasisIncomplete?: boolean;
+      missingRates?: string[];
     };
   } = {},
 ) {
@@ -85,6 +86,7 @@ function createService(
       unpriced: options.crypto?.unpriced ?? [],
       realizedClosed: options.crypto?.realizedClosed ?? 0,
       closedBasisIncomplete: options.crypto?.closedBasisIncomplete ?? false,
+      ...(options.crypto?.missingRates ? { missingRates: options.crypto.missingRates } : {}),
     })),
   };
   const balance = {
@@ -285,6 +287,31 @@ describe('InvestmentReturnsService', () => {
       'crypto_unpriced',
     ]);
     expect(result.summary.endValue).toBe(1000);
+  });
+
+  it('flags the crypto line when there is no USD rate to the workspace currency (#787)', async () => {
+    const holdings = [{ value: 3000, cost: 2000, realized: 0, basisIncomplete: false }];
+    const service = createService({ crypto: { holdings, missingRates: ['USD'] } });
+
+    const result = await service.getReturns('ws', 'all');
+
+    const crypto = result.sources.find(source => source.kind === 'crypto');
+    // The values stay (they are USD at face value); the page says so, and not with missing_fx.
+    expect(crypto).toMatchObject({ endValue: 3000, contributions: 2000, gain: 1000 });
+    expect(crypto?.flags).toEqual(['crypto_not_in_return']);
+    expect(result.flags).toContainEqual({ code: 'crypto_face_value', detail: 'USD' });
+    expect(result.flags.some(flag => flag.code === 'missing_fx')).toBe(false);
+  });
+
+  it('does not flag the crypto line when the USD rate is there', async () => {
+    const holdings = [{ value: 3000, cost: 2000, realized: 0, basisIncomplete: false }];
+    const service = createService({ crypto: { holdings } });
+
+    const result = await service.getReturns('ws', 'all');
+
+    const crypto = result.sources.find(source => source.kind === 'crypto');
+    expect(crypto?.flags).toEqual(['crypto_not_in_return']);
+    expect(result.flags.some(flag => flag.code === 'crypto_face_value')).toBe(false);
   });
 
   it('keeps the gain of a coin sold to the last unit in the crypto line (#655)', async () => {

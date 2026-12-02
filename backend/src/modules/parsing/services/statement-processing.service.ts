@@ -39,6 +39,7 @@ import {
   flagStatementLookAlikes,
 } from '../helpers/cross-statement-repeats.helper';
 import { flagFingerprintDuplicates, saveImported } from '../helpers/fingerprint-duplicates.helper';
+import { keptAnswers } from '../helpers/kept-answers.helper';
 import { parsedRowFields } from '../helpers/parsed-row-fields.helper';
 import {
   accountFields,
@@ -456,9 +457,8 @@ export class StatementProcessingService {
 
     const manualCategorySelectionRequired =
       statement.parsingDetails?.manualCategorySelectionRequired === true;
-    if (manualCategorySelectionRequired) {
-      parsingDetails.manualCategorySelectionRequired = true;
-    }
+    // What a person chose (a category, the file's decimal mark) stays through every re-read.
+    Object.assign(parsingDetails, keptAnswers(statement.parsingDetails));
 
     // Deliberately no early return on PROCESSING. Concurrency is held off by the
     // in-process `inFlight` map and, across instances, by the queue reusing the
