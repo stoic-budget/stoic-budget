@@ -20,6 +20,10 @@ export const ReviewInboxDocument = Schema.Struct({
   fileName: Schema.NullOr(Schema.String),
   /** The statement's file type; a receipt is always previewable. */
   fileType: Schema.NullOr(Schema.String),
+  /** Only when the statement states another currency than its account keeps (#675). */
+  currencyMismatch: Schema.optional(
+    Schema.Struct({ statementCurrency: Schema.String, accountCurrency: Schema.String }),
+  ),
 });
 export type ReviewInboxDocument = Wire<typeof ReviewInboxDocument>;
 

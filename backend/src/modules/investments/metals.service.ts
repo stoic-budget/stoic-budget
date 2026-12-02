@@ -34,7 +34,7 @@ import {
 } from '../../entities/workspace-service-settings.entity';
 import { BalanceService } from '../balance/balance.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { InvestmentsService } from './investments.service';
+import { InvestmentsService, type PriceRefreshCount } from './investments.service';
 import { applyLotEdit, assignQuotedSpot, assignSpot, spotTarget } from './metal-lot-edit';
 import { round8, splitLotForSale } from './metal-sale';
 import { metalTotals } from './metal-totals';
@@ -287,25 +287,26 @@ export class MetalsService {
 
   /**
    * Re-quotes every lot whose price was not hand-entered and rewrites the
-   * account's snapshot. Returns how many lots got a price.
+   * accounts' snapshots, quoted or not: the rate alone moves them too (#696).
+   * Returns how many lots got a price, of how many were asked for.
    */
-  async refreshPrices(userId: string | null, workspaceId: string): Promise<number> {
+  async refreshPrices(userId: string | null, workspaceId: string): Promise<PriceRefreshCount> {
     const lots = await this.holdingRepository.find({
       where: { workspaceId, metal: Not(IsNull()) },
     });
     let updated = 0;
-    const touched = new Set<string>();
+    let asked = 0;
     for (const lot of lots) {
       if (lot.priceSource === InvestmentPriceSource.MANUAL && Number(lot.price) > 0) continue;
+      asked += 1;
       if (!(await this.applySpot(lot, workspaceId))) continue;
       await this.holdingRepository.save(lot);
-      touched.add(lot.accountId);
       updated += 1;
     }
-    for (const accountId of touched) {
+    for (const accountId of new Set(lots.map(lot => lot.accountId))) {
       await this.investmentsService.writeSnapshot(userId, workspaceId, accountId);
     }
-    return updated;
+    return { updated, asked };
   }
 
   /** What a dealer keeps below spot, per metal. */

@@ -115,4 +115,32 @@ describe('InvestmentsCard', () => {
 
     expect(screen.getByTestId('price-feed-stale')).toHaveTextContent('no quotes since Sep 30, 2026');
   });
+
+  it('shows a ticker the source never priced as having no price, not as worth 0 (#696)', () => {
+    const [holding] = pension.holdings;
+    hookMock.accounts = [
+      {
+        ...pension,
+        value: 0,
+        holdings: [
+          {
+            ...holding,
+            symbol: 'ACME',
+            name: 'ACME',
+            price: 0,
+            priceSource: 'manual',
+            pricedAt: null,
+            value: 0,
+            priceHealth: null,
+          },
+        ],
+      },
+    ];
+    render(<InvestmentsCard currency="USD" locale="en" />);
+
+    const row = screen.getByTestId('holding-no-price').closest('tr') as HTMLElement;
+    expect(within(row).getByText('No price')).toBeInTheDocument();
+    expect(within(row).queryByText('$0.00')).toBeNull();
+    expect(within(row).getByText('—')).toBeInTheDocument();
+  });
 });

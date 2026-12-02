@@ -25,7 +25,12 @@ export function normalizeNumber(
   value: string | number | null | undefined,
   // A lone dot before three digits: grouping on a bank statement ("1.234"), a
   // decimal point in a table of weights or share counts ("31.103").
-  { loneDotIsDecimal = false }: { loneDotIsDecimal?: boolean } = {},
+  // `minorUnits`: the currency's decimals (ISO 4217); with 3 (KWD, BHD) a lone
+  // dot is the decimal point too: "-12.345" is 12 dinars 345 fils.
+  {
+    loneDotIsDecimal = false,
+    minorUnits = 2,
+  }: { loneDotIsDecimal?: boolean; minorUnits?: number } = {},
 ): number | null {
   if (value === null || value === undefined) {
     return null;
@@ -89,13 +94,14 @@ export function normalizeNumber(
   } else if (commaCount === 1 || dotCount === 1) {
     const separator = commaCount === 1 ? ',' : '.';
     const digitsAfter = normalized.length - normalized.indexOf(separator) - 1;
-    // ponytail: a lone separator with exactly 3 digits after it is ambiguous
-    // (thousands grouping vs. a 3-decimal currency). This codebase only
-    // deals with 2-decimal currencies, so treat it as grouping. Revisit if
-    // a 3-decimal currency (e.g. KWD) needs support.
+    // A lone separator with exactly 3 digits after it is ambiguous (thousands
+    // grouping vs. a 3-decimal currency): grouping, unless it is a dot and the
+    // caller says dots are decimals or the currency has 3 decimals. A comma
+    // stays grouping there too: "1,500" KWD is 1,500 dinars.
     // "0,125" or "0.125" cannot be grouping: nothing is grouped in front of it.
     const wholeIsZero = /^0*$/.test(normalized.slice(0, normalized.indexOf(separator)));
-    const grouping = digitsAfter === 3 && !wholeIsZero && !(separator === '.' && loneDotIsDecimal);
+    const dotIsDecimal = loneDotIsDecimal || minorUnits > 2;
+    const grouping = digitsAfter === 3 && !wholeIsZero && !(separator === '.' && dotIsDecimal);
     normalized = grouping ? normalized.replace(separator, '') : normalized.replace(separator, '.');
   } else if (commaCount > 1) {
     // Multiple commas, no dot: all commas are thousands separators.

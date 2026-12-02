@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Cache } from 'cache-manager';
 import { Effect, type Schema } from 'effect';
-import { LessThanOrEqual, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { EffectRuntime } from '../../common/effect/effect-runtime';
 import { describeHttpFailure, getJson } from '../../common/effect/http-json';
 import { ExchangeRate } from '../../entities/exchange-rate.entity';
@@ -12,6 +12,7 @@ import { Transaction } from '../../entities/transaction.entity';
 import { WorkspaceExchangeRate } from '../../entities/workspace-exchange-rate.entity';
 import { type CurrencyCoverage, currencyCoverage } from './exchange-rate-coverage';
 import { collectRateQuotes, foldRateCurve, type RatePoint } from './exchange-rate-curve';
+import { closestQuote, nearestStoredQuote } from './exchange-rate-nearest';
 import { LatestRatesResponse, PublicRatesResponse } from './exchange-rates.http';
 
 /**
@@ -34,11 +35,11 @@ export interface RateQuoteOptions {
 const FALLBACK_CACHE_TTL_MS = 3600 * 1000;
 const DAY_MS = 24 * 3600 * 1000;
 
-export interface ConvertResult {
-  converted: number;
-  rate: number;
-  source: string;
-}
+/** Both null when the pair has no rate on any day. */
+export type ConvertResult = { source: string } & (
+  | { converted: number; rate: number }
+  | { converted: null; rate: null }
+);
 
 @Injectable()
 export class ExchangeRatesService {
@@ -63,27 +64,10 @@ export class ExchangeRatesService {
     this.apiKey = this.configService.get<string>('EXCHANGE_RATE_API_KEY');
   }
 
-  async getRate(
-    from: string,
-    to: string,
-    date?: Date | string,
-    workspaceId?: string,
-  ): Promise<number> {
-    const rate = await this.getRateOrNull(from, to, date, workspaceId);
-    if (rate === null) {
-      this.logger.warn(
-        `No rate found for ${this.normalizeCurrencyCode(from)}→${this.normalizeCurrencyCode(to)}, returning 1`,
-      );
-      return 1;
-    }
-    return rate;
-  }
-
   /**
-   * The same lookup chain as `getRate`, but NULL when no rate exists instead of 1.
-   *
-   * Tax figures need the difference: a silent 1 turns 1,000 USD into 1,000 EUR on
-   * a declaration, where a missing rate can at least be reported to the user.
+   * The rate, or NULL when the pair has none on any day. There is no 1:1
+   * fallback (#787): a silent 1 turns 1,000 USD into 1,000 EUR, where a
+   * missing rate can at least be reported to the user.
    */
   async getRateOrNull(
     from: string,
@@ -156,10 +140,7 @@ export class ExchangeRatesService {
       ? await this.findEarlierManualRate(manualWorkspace, normalizedFrom, normalizedTo, rateDate)
       : null;
     // The closer of the two to the requested day.
-    const quote =
-      [providerQuote, manualQuote]
-        .filter((item): item is RateQuote => item !== null)
-        .sort((a, b) => b.rateDate.localeCompare(a.rateDate))[0] ?? null;
+    const quote = closestQuote([providerQuote, manualQuote]);
     if (!quote) {
       return null;
     }
@@ -328,41 +309,13 @@ export class ExchangeRatesService {
     return `exchange_rate_fallback:${normalizedFrom}:${normalizedTo}:${rateDate}`;
   }
 
-  private async findEarlierStoredRate(
+  private findEarlierStoredRate(
     normalizedFrom: string,
     normalizedTo: string,
     rateDate: string,
   ): Promise<RateQuote | null> {
-    const onOrBefore = LessThanOrEqual(new Date(rateDate));
-    const direct = await this.exchangeRateRepository.findOne({
-      where: { baseCurrency: normalizedFrom, targetCurrency: normalizedTo, rateDate: onOrBefore },
-      order: { rateDate: 'DESC' },
-    });
-    const reverse = await this.exchangeRateRepository.findOne({
-      where: { baseCurrency: normalizedTo, targetCurrency: normalizedFrom, rateDate: onOrBefore },
-      order: { rateDate: 'DESC' },
-    });
-
-    const candidates: RateQuote[] = [];
-    const directRate = Number(direct?.rate);
-    if (direct && Number.isFinite(directRate) && directRate > 0) {
-      candidates.push({
-        rate: directRate,
-        rateDate: this.toDateOnly(direct.rateDate),
-        stale: true,
-      });
-    }
-    const reverseRate = Number(reverse?.rate);
-    if (reverse && Number.isFinite(reverseRate) && reverseRate > 0) {
-      candidates.push({
-        rate: 1 / reverseRate,
-        rateDate: this.toDateOnly(reverse.rateDate),
-        stale: true,
-      });
-    }
-    // The closer of the two to the requested day.
-    candidates.sort((a, b) => b.rateDate.localeCompare(a.rateDate));
-    return candidates[0] ?? null;
+    const pair = { from: normalizedFrom, to: normalizedTo };
+    return nearestStoredQuote(this.exchangeRateRepository, {}, pair, rateDate);
   }
 
   /**
@@ -455,52 +408,15 @@ export class ExchangeRatesService {
     return reverse && Number.isFinite(reverseRate) && reverseRate > 0 ? 1 / reverseRate : null;
   }
 
-  private async findEarlierManualRate(
+  private findEarlierManualRate(
     workspaceId: string,
     normalizedFrom: string,
     normalizedTo: string,
     rateDate: string,
   ): Promise<RateQuote | null> {
     const repository = this.workspaceRateRepository as Repository<WorkspaceExchangeRate>;
-    const onOrBefore = LessThanOrEqual(new Date(rateDate));
-    const order = { rateDate: 'DESC' as const };
-    const direct = await repository.findOne({
-      where: {
-        workspaceId,
-        baseCurrency: normalizedFrom,
-        targetCurrency: normalizedTo,
-        rateDate: onOrBefore,
-      },
-      order,
-    });
-    const reverse = await repository.findOne({
-      where: {
-        workspaceId,
-        baseCurrency: normalizedTo,
-        targetCurrency: normalizedFrom,
-        rateDate: onOrBefore,
-      },
-      order,
-    });
-    const candidates: RateQuote[] = [];
-    const directRate = Number(direct?.rate);
-    if (direct && Number.isFinite(directRate) && directRate > 0) {
-      candidates.push({
-        rate: directRate,
-        rateDate: this.toDateOnly(direct.rateDate),
-        stale: true,
-      });
-    }
-    const reverseRate = Number(reverse?.rate);
-    if (reverse && Number.isFinite(reverseRate) && reverseRate > 0) {
-      candidates.push({
-        rate: 1 / reverseRate,
-        rateDate: this.toDateOnly(reverse.rateDate),
-        stale: true,
-      });
-    }
-    candidates.sort((a, b) => b.rateDate.localeCompare(a.rateDate));
-    return candidates[0] ?? null;
+    const pair = { from: normalizedFrom, to: normalizedTo };
+    return nearestStoredQuote(repository, { workspaceId }, pair, rateDate);
   }
 
   /**
@@ -522,6 +438,7 @@ export class ExchangeRatesService {
     });
   }
 
+  /** `converted` and `rate` are null when the pair has no rate at all: never 1:1 (#787). */
   async convert(
     amount: number,
     from: string,
@@ -529,8 +446,11 @@ export class ExchangeRatesService {
     date?: Date | string,
     workspaceId?: string,
   ): Promise<ConvertResult> {
-    const rate = await this.getRate(from, to, date, workspaceId);
-    return { converted: amount * rate, rate, source: 'exchange-rates-service' };
+    const rate = await this.getRateOrNull(from, to, date, workspaceId);
+    const source = 'exchange-rates-service';
+    return rate === null
+      ? { converted: null, rate, source }
+      : { converted: amount * rate, rate, source };
   }
 
   async bulkConvert(

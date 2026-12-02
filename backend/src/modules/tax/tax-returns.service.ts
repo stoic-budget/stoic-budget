@@ -1,9 +1,8 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, IsNull, Not, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { countedWhere } from '../../common/utils/counted-transactions.util';
 import { fromMinor, roundHalfAwayFromZero, toMinor } from '../../common/utils/money.util';
 import { redactPrivate } from '../../common/utils/transaction-privacy.util';
 import { Severity } from '../../entities/audit-event.entity';
@@ -17,9 +16,10 @@ import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { TaxDeadlineResolvedEvent } from '../notifications/events/notification-events';
 import { returnGaps } from './awaiting-review';
-import { assertFilable, idsToUnlock } from './filed-periods';
+import { assertFilable, filingTime, idsToUnlock, withNotInFiledReturn } from './filed-periods';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { JurisdictionsService, toDateOnly } from './jurisdictions.service';
+import { returnRows } from './return-rows';
 import { recordStatusChange } from './tax-return-audit';
 import {
   buildFileName,
@@ -90,17 +90,12 @@ export class TaxReturnsService {
       throw new BadRequestException(appError('TAX_RETURN_NO_JURISDICTION'));
     }
 
-    const transactions = await this.transactionRepository.find({
-      // A transfer between the user's own accounts is not a taxable supply.
-      where: countedWhere({
-        workspaceId,
-        transferPairId: IsNull(),
-        transactionDate: Between(new Date(periodStart), new Date(periodEnd)),
-        taxAmount: Not(IsNull()),
-      }),
-      relations: { category: true, privateCategory: true },
-      order: { transactionDate: 'ASC' },
-    });
+    const transactions = await returnRows(
+      this.transactionRepository,
+      workspaceId,
+      periodStart,
+      periodEnd,
+    );
 
     const currency = jurisdiction.currency;
     let outputMinor = 0;
@@ -193,6 +188,7 @@ export class TaxReturnsService {
    *
    * A filed return is returned exactly as it was submitted: recomputing it
    * would show figures that differ from the ones sent to the tax authority.
+   * It carries the rows of its period it does not hold, filed or not since (#669).
    */
   async getForPeriod(
     workspaceId: string,
@@ -208,7 +204,7 @@ export class TaxReturnsService {
     });
 
     if (existing?.status === TaxReturnStatus.FILED) {
-      return existing;
+      return withNotInFiledReturn(this.transactionRepository, existing, this.exchangeRatesService);
     }
 
     const totals = await this.computeTotals(workspaceId, periodStart, periodEnd);
@@ -277,7 +273,7 @@ export class TaxReturnsService {
         inputTax: totals.inputTax,
         netPayable: totals.netPayable,
         currency: totals.currency,
-        filedAt: new Date(),
+        filedAt: await filingTime(manager),
         snapshot: totals.lines,
       });
 

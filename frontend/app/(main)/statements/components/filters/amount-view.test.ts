@@ -35,3 +35,13 @@ describe('amount view', () => {
     expect(splitAmountLabel('-')).toEqual({ figure: '-', currency: null });
   });
 });
+
+describe("amount view in the currency's minor units (#1139)", () => {
+  it('prints KWD to the fils and JPY in whole yen', () => {
+    const kwd = { source: 'statement', currency: 'KWD', totalDebit: '12.345', totalCredit: '1.50' };
+    expect(formatStatementFigure(kwd)).toBe('12.345');
+    expect(formatStatementFigure(kwd, 'both')).toBe('−12.345\n+1.500');
+    expect(formatStatementFigure({ currency: 'JPY', totalDebit: '1500.00' })).toBe('1,500');
+    expect(formatStatementFigure({ currency: 'EUR', totalDebit: '42.50' })).toBe('42.50');
+  });
+});

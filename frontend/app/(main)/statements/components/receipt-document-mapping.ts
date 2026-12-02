@@ -5,6 +5,9 @@ export interface ReceiptDocument {
   id: string;
   source?: string;
   statementId?: string | null;
+  transactionId?: string | null;
+  /** Approval booked `transactionId` itself; null when approved before the app kept it. */
+  createdTransaction?: boolean | null;
   subject: string;
   sender: string;
   receivedAt: string;
@@ -60,7 +63,22 @@ export interface ReceiptMappedStatement {
   parsedData?: ReceiptMappedParsedData;
   category?: { id: string; name: string; color: string | null; icon: string | null } | null;
   tags?: Array<{ id: string; name: string; color: string | null }>;
+  expenseOnDelete?: ExpenseOnDelete;
 }
+
+/**
+ * What deleting the receipt does to its expense: `deleted` when approval
+ * booked it, `ask` when the receipt was approved before the app kept that.
+ * A row it was attached to (a bank or manual row) stays, and is not mentioned.
+ */
+export type ExpenseOnDelete = 'deleted' | 'ask';
+
+const expenseOnDeleteOf = (receipt: ReceiptDocument): ExpenseOnDelete | undefined => {
+  if (!receipt.transactionId || receipt.createdTransaction === false) {
+    return undefined;
+  }
+  return receipt.createdTransaction ? 'deleted' : 'ask';
+};
 
 const VENDOR_BANK_PATTERNS: { pattern: RegExp; bankName: string }[] = [
   { pattern: /\bkaspi\b/i, bankName: 'kaspi' },
@@ -140,6 +158,7 @@ export const mapReceiptToStatement = (receipt: ReceiptDocument): ReceiptMappedSt
     receivedAt: receipt.receivedAt,
     category: receipt.category,
     tags: receipt.tags,
+    expenseOnDelete: expenseOnDeleteOf(receipt),
     parsedData: {
       amount: amount ?? undefined,
       currency: receipt.parsedData?.currency,

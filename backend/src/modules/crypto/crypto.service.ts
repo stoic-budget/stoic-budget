@@ -419,14 +419,14 @@ export class CryptoService {
     currency: string,
     window: { since: string; until: string },
   ): Promise<CryptoSummary> {
-    const [walletCount, flows, portfolioValue] = await Promise.all([
+    const [walletCount, flows, portfolio] = await Promise.all([
       this.walletRepo.count({ where: { workspaceId } }),
       this.getFlows(workspaceId, window.since, window.until),
-      this.balanceService.valueBefore(workspaceId, window.until),
+      this.balanceService.portfolioBefore(workspaceId, window.until),
     ]);
     return {
       currency,
-      portfolioValue: round2(portfolioValue),
+      ...portfolio,
       income: flows.income,
       expense: flows.expense,
       walletCount,
@@ -474,7 +474,7 @@ export class CryptoService {
         direction: transaction.transactionType === TransactionType.INCOME ? 'in' : 'out',
         asset: transaction.cryptoAsset,
         cryptoAmount: transaction.cryptoAmount,
-        amount: Number(transaction.amount),
+        amount: transaction.amount === null ? null : Number(transaction.amount),
         currency: transaction.currency,
         counterparty: transaction.counterpartyAccount ?? transaction.counterpartyName ?? null,
         txHash: transaction.cryptoTxHash,

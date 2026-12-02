@@ -186,6 +186,24 @@ describe('TransactionsService', () => {
       expect(result.data).toHaveLength(1);
     });
 
+    it('leaves a row without a rate in its own currency, never converted 1:1 (#787)', async () => {
+      const rated = { id: 'tx-usd', amount: 10, currency: 'USD', transactionDate: '2026-03-01' };
+      const unrated = { id: 'tx-xts', amount: 7, currency: 'XTS', transactionDate: '2026-03-01' };
+      mockQueryBuilder.getManyAndCount.mockResolvedValue([[rated, unrated], 2]);
+      const rates = testingModule.get(ExchangeRatesService) as unknown as { bulkConvert: ReturnType<typeof vi.fn> };
+      rates.bulkConvert.mockResolvedValue([
+        { converted: 9, rate: 0.9, source: 'exchange-rates-service' },
+        { converted: null, rate: null, source: 'exchange-rates-service' },
+      ]);
+
+      const { data } = await service.findAll('ws-1', { convertTo: 'eur' });
+
+      expect(data[0]).toMatchObject({ convertedAmount: 9, conversionRate: 0.9, convertedCurrency: 'EUR' });
+      expect(data[1]).toMatchObject({ amount: 7, currency: 'XTS' });
+      expect(data[1]).not.toHaveProperty('convertedAmount');
+      expect(data[1]).not.toHaveProperty('convertedCurrency');
+    });
+
     it('should filter by statement id', async () => {
       const qb = mockQueryBuilder; // transactionRepository.createQueryBuilder('transaction');
 

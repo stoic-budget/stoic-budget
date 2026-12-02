@@ -30,9 +30,13 @@ describe('Connecting a wallet one already sent coins to (e2e)', () => {
   const server = () => app.getHttpServer();
   /** A stored crypto row of the account's manual wallet that sent ETH to `to`. */
   const sentTo = async (account: E2eAccount, to: string): Promise<string> => {
-    const holding = await as(account, request(server()).post('/crypto/holdings'))
-      .send({ asset: 'ETH', amount: '2', costPerUnit: 2000 })
-      .expect(201);
+    // The sending wallet, on the chain the new one is connected on (#695: own
+    // moves are matched per chain, as the sync reads them).
+    const [sender] = await dataSource.query(
+      `INSERT INTO crypto_wallets (workspace_id, address, chain_id, label)
+       VALUES ($1, $2, 1, 'Sender') RETURNING id`,
+      [account.workspaceId, `0x${'a'.repeat(39)}${account === owner ? '1' : '2'}`],
+    );
     const categories = await as(account, request(server()).get('/categories?type=expense')).expect(200);
     const statement = await as(account, request(server()).post('/statements/manual-expense'))
       .field('amount', '2000')
@@ -46,7 +50,7 @@ describe('Connecting a wallet one already sent coins to (e2e)', () => {
       `UPDATE transactions SET crypto_wallet_id = $1, crypto_asset = 'ETH', crypto_amount = 1,
               crypto_leg = 'value', crypto_tx_hash = $2, counterparty_account = $3
         WHERE id = $4`,
-      [holding.body.id, `0xhash-${account.workspaceId}`, to, row.id],
+      [sender.id, `0xhash-${account.workspaceId}`, to, row.id],
     );
     return row.id;
   };

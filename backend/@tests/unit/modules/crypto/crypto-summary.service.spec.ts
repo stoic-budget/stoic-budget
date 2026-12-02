@@ -30,10 +30,12 @@ function queryBuilder(result: { rows?: unknown[]; many?: unknown[] }) {
 function build(options: {
   balances?: { asset: string; amount: string }[];
   current?: Record<string, number>;
+  /** The day of a stand-in price, by asset, when CoinGecko gave none today. */
+  asOf?: Record<string, string>;
   yesterday?: Prices;
   transactions?: unknown[];
   /** The portfolio value the last sync before a day wrote. */
-  valueBefore?: number;
+  portfolioBefore?: { portfolioValue: number; missingRates?: string[] };
   /** USD to the workspace currency; null when no source has one. */
   usdRate?: number | null;
 }) {
@@ -56,7 +58,14 @@ function build(options: {
   };
   const workspaceRepo = { findOne: vi.fn(async () => ({ id: WORKSPACE, currency: 'EUR' })) };
   const priceService = {
-    getCurrentUsdPrices: vi.fn(async () => options.current ?? {}),
+    getCurrentUsdQuotes: vi.fn(async () =>
+      Object.fromEntries(
+        Object.entries(options.current ?? {}).map(([asset, price]) => [
+          asset,
+          { price, asOf: options.asOf?.[asset] ?? null },
+        ]),
+      ),
+    ),
     getUsdPrice: vi.fn(async (asset: string) => {
       const price = options.yesterday?.[asset];
       if (price === undefined) {
@@ -70,7 +79,7 @@ function build(options: {
   };
   const balanceService = {
     writePortfolioSnapshot: vi.fn(),
-    valueBefore: vi.fn(async () => options.valueBefore ?? 0),
+    portfolioBefore: vi.fn(async () => options.portfolioBefore ?? { portfolioValue: 0 }),
   };
 
   // The portfolio side of the summary is the holdings service's answer; it is the
@@ -102,12 +111,12 @@ describe('CryptoService.getSummary', () => {
       balances: [{ asset: 'ETH', amount: '2' }],
       current: { ETH: 3000 },
       yesterday: { ETH: 3000 },
-      valueBefore: 1234.567,
+      portfolioBefore: { portfolioValue: 1234.57 },
     });
 
     const summary = await service.getSummary(WORKSPACE, 30, '2024-02');
 
-    expect(balanceService.valueBefore).toHaveBeenCalledWith(WORKSPACE, '2024-03-01');
+    expect(balanceService.portfolioBefore).toHaveBeenCalledWith(WORKSPACE, '2024-03-01');
     expect(summary).toMatchObject({
       portfolioValue: 1234.57,
       holdings: [],
@@ -126,7 +135,7 @@ describe('CryptoService.getSummary', () => {
 
     const summary = await service.getSummary(WORKSPACE, 30, new Date().toISOString().slice(0, 7));
 
-    expect(balanceService.valueBefore).not.toHaveBeenCalled();
+    expect(balanceService.portfolioBefore).not.toHaveBeenCalled();
     expect(summary.portfolioValue).toBe(3000);
   });
 
@@ -146,6 +155,22 @@ describe('CryptoService.getSummary', () => {
     expect(summary.holdings[0]).toMatchObject({ avgCost: null, cost: null, realized: 0 });
   });
 
+  it('says from which day a stand-in price is, and nothing for today\'s (#696)', async () => {
+    const { service } = build({
+      balances: [
+        { asset: 'ETH', amount: '2' },
+        { asset: 'BTC', amount: '1' },
+      ],
+      current: { ETH: 3000, BTC: 60000 },
+      asOf: { ETH: '2026-11-21' },
+    });
+
+    const { holdings } = await service.getSummary(WORKSPACE);
+
+    expect(holdings.find(holding => holding.asset === 'ETH')?.priceAsOf).toBe('2026-11-21');
+    expect(holdings.find(holding => holding.asset === 'BTC')).not.toHaveProperty('priceAsOf');
+  });
+
   it('says when there is no USD rate, counting USD at face value, and shows no day change (#787)', async () => {
     const { service } = build({
       balances: [{ asset: 'ETH', amount: '2' }],
@@ -159,6 +184,30 @@ describe('CryptoService.getSummary', () => {
     expect(summary.holdings[0]).toMatchObject({ price: 3000, value: 6000 });
     expect(summary.missingRates).toEqual(['USD']);
     expect(summary.portfolioChangeSinceYesterday).toBeNull();
+  });
+
+  it('names a past month\'s snapshot that had no rate (#787)', async () => {
+    const { service } = build({ portfolioBefore: { portfolioValue: 100, missingRates: ['USD'] } });
+
+    const summary = await service.getSummary(WORKSPACE, 30, '2024-02');
+
+    expect(summary).toMatchObject({ portfolioValue: 100, missingRates: ['USD'] });
+  });
+
+  it('writes the snapshot value as USD, not as the workspace currency, without a USD rate (#787)', async () => {
+    const { holdingsService } = build({
+      balances: [{ asset: 'ETH', amount: '2' }],
+      current: { ETH: 3000 },
+      usdRate: null,
+    });
+
+    await expect(holdingsService.portfolioValue(WORKSPACE)).resolves.toEqual({ currency: 'USD', value: 6000 });
+  });
+
+  it('writes the snapshot in the workspace currency while the USD rate is known', async () => {
+    const { holdingsService } = build({ balances: [{ asset: 'ETH', amount: '2' }], current: { ETH: 3000 } });
+
+    await expect(holdingsService.portfolioValue(WORKSPACE)).resolves.toEqual({ currency: 'EUR', value: 3000 });
   });
 
   it('names no rate while the USD rate is known', async () => {
@@ -422,6 +471,29 @@ describe('CryptoService.getRecentTransactions', () => {
         txHash: '0xhash',
       },
     ]);
+  });
+
+  it('keeps a transfer with no price for its day without a value, not at zero (#692)', async () => {
+    const { service } = build({
+      transactions: [
+        {
+          id: 't-old',
+          transactionDate: new Date('2023-05-10T10:00:00Z'),
+          cryptoWalletId: 'w-1',
+          transactionType: TransactionType.INCOME,
+          cryptoAsset: 'ETH',
+          cryptoAmount: '10',
+          amount: null,
+          currency: 'EUR',
+          counterpartyAccount: '0xdef',
+          cryptoTxHash: '0xold',
+        },
+      ],
+    });
+
+    const [row] = await service.getRecentTransactions(WORKSPACE);
+
+    expect(row).toMatchObject({ cryptoAmount: '10', amount: null });
   });
 });
 

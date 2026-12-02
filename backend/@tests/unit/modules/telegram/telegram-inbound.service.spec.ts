@@ -236,6 +236,24 @@ describe('TelegramService inbound', () => {
     expect(answer?.body.callback_query_id).toBe('cb-1');
   });
 
+  it('says the expense went too when deleting the receipt took the one it booked', async () => {
+    const calls = mockFetch();
+    const { service, receiptsService } = createService({ users: [connectedUser] });
+    receiptsService.delete.mockResolvedValueOnce({ success: true, expenseDeleted: true });
+
+    await service.handleUpdate({
+      callback_query: {
+        id: 'cb-2',
+        from: { id: 'tg-1' },
+        message: { chat: { id: 'chat-1' } },
+        data: 'rcpt:del:22222222-2222-4222-8222-222222222222',
+      },
+    });
+
+    const reply = calls.find(call => call.url.endsWith('/sendMessage'));
+    expect(reply?.body.text).toBe('Deleted, with the expense it created.');
+  });
+
   it('ignores a malformed callback without touching anything', async () => {
     const calls = mockFetch();
     const { service, receiptsService, statementsService } = createService({ users: [connectedUser] });
