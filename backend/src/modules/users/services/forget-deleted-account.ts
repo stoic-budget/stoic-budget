@@ -19,7 +19,9 @@ import {
  * account as it was. The placeholder address has no "@" and a random part:
  * no one can register it first and so block someone's deletion. Pending
  * invitations to the address and pending e-mail changes go too: they hold
- * an address the person asked to be forgotten.
+ * an address the person asked to be forgotten. Accepted invitations stay as
+ * the workspace's history but lose the address (it becomes a placeholder like
+ * the user's); they hold no accepted-by id, so they are matched by address.
  */
 export async function forgetDeletedAccount(manager: EntityManager, userId: string): Promise<void> {
   await manager.transaction(async tx => {
@@ -34,12 +36,18 @@ export async function forgetDeletedAccount(manager: EntityManager, userId: strin
       withDeleted: true,
     });
     if (user?.email) {
+      const sentTo = Raw(alias => `LOWER(TRIM(${alias})) = :email`, {
+        email: user.email.trim().toLowerCase(),
+      });
       await tx.delete(WorkspaceInvitation, {
-        email: Raw(alias => `LOWER(TRIM(${alias})) = :email`, {
-          email: user.email.trim().toLowerCase(),
-        }),
+        email: sentTo,
         status: WorkspaceInvitationStatus.PENDING,
       });
+      await tx.update(
+        WorkspaceInvitation,
+        { email: sentTo, status: WorkspaceInvitationStatus.ACCEPTED },
+        { email: `deleted:${randomUUID()}` },
+      );
     }
     await tx.update(User, userId, {
       email: `deleted:${randomUUID()}`,
