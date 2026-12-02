@@ -1,7 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { minorUnitsOf } from '../../contracts/common/currency-minor-units';
+import { roundToScale } from '../../common/utils/money.util';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import type { Payable } from '../../entities/payable.entity';
 import { halfUnit } from './payable-money';
 
@@ -24,7 +25,7 @@ export function assertPaymentFits(
   if (amount > outstanding + halfUnit(currency)) {
     throw new BadRequestException(
       appError('PAYABLE_PAYMENT_EXCEEDS_OUTSTANDING', {
-        outstanding: outstanding.toFixed(minorUnitsOf(currency)),
+        outstanding: outstanding.toFixed(amountScaleOf(currency)),
       }),
     );
   }
@@ -57,7 +58,10 @@ export async function assertRowHasRoomFor(
   if (!row || row.currency.toUpperCase() !== payable.currency.toUpperCase()) {
     throw new BadRequestException(appError('PAYABLE_BOOK_NEEDS_SOURCE'));
   }
-  if (Math.round((Number(row.total) - Number(row.used)) * 100) < Math.round(amount * 100)) {
+  if (
+    roundToScale(Number(row.total) - Number(row.used), row.currency) <
+    roundToScale(amount, row.currency)
+  ) {
     throw new BadRequestException(appError('PAYABLE_PAYMENT_SHORT'));
   }
 }

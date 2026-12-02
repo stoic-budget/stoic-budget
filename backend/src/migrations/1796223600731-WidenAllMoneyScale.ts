@@ -11,6 +11,15 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * (statutory e-invoice formats work in cents) and crypto fiat values.
  *
  * Down rounds a third or fourth decimal back to the old scale.
+ *
+ * Journal lines already booked for a currency with more than two decimals hold
+ * cents: their transactions are marked for the ledger to book again (the
+ * usual reversal pair, then the line at fils precision) on the next sync. No
+ * value changes here; down leaves the flag, which is harmless.
+ *
+ * Locking: every retype rewrites its table under ACCESS EXCLUSIVE, about ten
+ * seconds per million journal lines (measured once, on one box). Announce the
+ * upgrade beforehand; the work is not batched.
  */
 interface Column {
   name: string;
@@ -69,11 +78,20 @@ async function retype(queryRunner: QueryRunner, direction: 'up' | 'down'): Promi
   }
 }
 
+/** Currencies with more than two decimals (`minorUnitsOf` above 2). */
+const WIDE_CURRENCIES = ['BHD', 'IQD', 'JOD', 'KWD', 'LYD', 'OMR', 'TND', 'CLF', 'UYW'];
+
 export class WidenAllMoneyScale1796223600731 implements MigrationInterface {
   name = 'WidenAllMoneyScale1796223600731';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
     await retype(queryRunner, 'up');
+    await queryRunner.query(
+      `UPDATE "transactions"
+          SET "ledger_dirty" = true, "ledger_error" = NULL, "ledger_attempted_at" = NULL
+        WHERE upper("currency") = ANY($1)`,
+      [WIDE_CURRENCIES],
+    );
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {

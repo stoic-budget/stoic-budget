@@ -1,3 +1,6 @@
+import { roundToScale } from '../../common/utils/money.util';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
+
 /**
  * The arithmetic behind "Check balance": our balance at the end of a day, and
  * the cheap places a difference with the bank usually hides. Pure functions,
@@ -7,7 +10,10 @@
 /** Two balances within half a cent are the same balance. */
 export const CENT = 0.005;
 
-export const round2 = (value: number): number => Math.round(value * 100) / 100;
+/** Half a unit of the amount scale: 0.005 for cents, 0.0005 for fils. */
+export const slackOf = (currency?: string | null): number => 0.5 / 10 ** amountScaleOf(currency);
+
+export const round2 = roundToScale;
 
 /** `YYYY-MM-DD` moved by whole days, in UTC so a clock change cannot skip one. */
 export function addDays(date: string, days: number): string {
@@ -21,8 +27,12 @@ export function balanceAtEndOf(
   opening: number,
   days: ReadonlyArray<{ date: string; net: number }>,
   date: string,
+  currency?: string | null,
 ): number {
-  return round2(days.filter(day => day.date <= date).reduce((sum, day) => sum + day.net, opening));
+  return round2(
+    days.filter(day => day.date <= date).reduce((sum, day) => sum + day.net, opening),
+    currency,
+  );
 }
 
 export interface LaterRow {
@@ -42,11 +52,16 @@ export const BOOKED_LATER_WINDOW_DAYS = 7;
  * it when together they are. Null when nothing adds up: a near miss is noise.
  * `rows` are those in the window, oldest first.
  */
-export function bookedLater(rows: readonly LaterRow[], difference: number): LaterRow[] | null {
-  if (Math.abs(difference) < CENT) {
+export function bookedLater(
+  rows: readonly LaterRow[],
+  difference: number,
+  currency?: string | null,
+): LaterRow[] | null {
+  const slack = slackOf(currency);
+  if (Math.abs(difference) < slack) {
     return null;
   }
-  const single = rows.find(row => Math.abs(row.amount - difference) < CENT);
+  const single = rows.find(row => Math.abs(row.amount - difference) < slack);
   if (single) {
     return [single];
   }
@@ -54,7 +69,7 @@ export function bookedLater(rows: readonly LaterRow[], difference: number): Late
   for (let index = 0; index < rows.length; index += 1) {
     sum += rows[index].amount;
     const lastOfDay = rows[index + 1]?.date !== rows[index].date;
-    if (lastOfDay && Math.abs(sum - difference) < CENT) {
+    if (lastOfDay && Math.abs(sum - difference) < slack) {
       return rows.slice(0, index + 1);
     }
   }

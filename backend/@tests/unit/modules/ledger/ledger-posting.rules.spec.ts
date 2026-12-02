@@ -477,8 +477,9 @@ describe('minor units follow the currency (#1216)', () => {
 
     const yen = transactionLegs(facts({ amount: '1500', debit: '1500', currency: 'JPY' }), ACCOUNTS);
     if ('skip' in yen) throw new Error('skipped');
-    expect(yen.legs.map(leg => leg.amountMinor)).toEqual([1500, 1500]);
-    expect(toLineColumns(toBaseLines(yen.legs, 'JPY', 'JPY', 1)[0], 'JPY')).toMatchObject({ debit: '1500', baseDebit: '1500' });
+    // Whole-unit rounding for JPY is a separate decision: it counts in hundredths, as before.
+    expect(yen.legs.map(leg => leg.amountMinor)).toEqual([150000, 150000]);
+    expect(toLineColumns(toBaseLines(yen.legs, 'JPY', 'JPY', 1)[0], 'JPY')).toMatchObject({ debit: '1500.00', baseDebit: '1500.00' });
   });
 
   it('opens a TND balance of 2000.125 to the millime', () => {

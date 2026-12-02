@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { minorUnitsOf } from '../../contracts/common/currency-minor-units';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import { fitsCurrencyMinorUnits } from '../../contracts/common/requests';
 import { appError } from '../errors/app-error';
 
@@ -18,7 +18,7 @@ export function assertAmountsFitCurrency(
     throw new BadRequestException({
       ...appError('REQUEST_INVALID'),
       issues: [
-        `${field}: ${String(currency ?? '').toUpperCase()} takes at most ${minorUnitsOf(currency)} decimal places`,
+        `${field}: ${String(currency ?? '').toUpperCase()} takes at most ${amountScaleOf(currency)} decimal places`,
       ],
     });
   }

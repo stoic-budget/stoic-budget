@@ -22,7 +22,8 @@ describe('amounts take the currency\'s minor units (#1216)', () => {
       expect(fitsCurrencyMinorUnits(12.345, 'USD')).toBe(false);
       expect(fitsCurrencyMinorUnits(12.34, 'USD')).toBe(true);
       expect(fitsCurrencyMinorUnits(1500, 'JPY')).toBe(true);
-      expect(fitsCurrencyMinorUnits(1500.5, 'JPY')).toBe(false);
+      expect(fitsCurrencyMinorUnits(1500.5, 'JPY')).toBe(true);
+      expect(fitsCurrencyMinorUnits(1500.555, 'JPY')).toBe(false);
     });
 
     it('takes two decimals when the currency is unknown or left out', () => {
@@ -66,7 +67,7 @@ describe('amounts take the currency\'s minor units (#1216)', () => {
     it('skips empty values and leaves a USD and a JPY amount alone', () => {
       expect(() => assertAmountsFitCurrency([null, undefined, 12.34], 'USD', 'amount')).not.toThrow();
       expect(() => assertAmountsFitCurrency([1500], 'JPY', 'amount')).not.toThrow();
-      expect(() => assertAmountsFitCurrency([1500.5], 'JPY', 'amount')).toThrow(BadRequestException);
+      expect(() => assertAmountsFitCurrency([1500.5], 'JPY', 'amount')).not.toThrow();
     });
   });
 });

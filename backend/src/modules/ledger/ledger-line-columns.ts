@@ -1,11 +1,11 @@
 import { fromMinor, toMinor } from '../../common/utils/money.util';
-import { minorUnitsOf } from '../../contracts/common/currency-minor-units';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import type { BaseLine, Side } from './ledger-posting.rules';
 
 /** Column values for a `journal_lines` row. Decimals go out as strings, exact. */
 export function toLineColumns(line: BaseLine, baseCurrency: string) {
-  const amountDecimals = minorUnitsOf(line.currency);
-  const baseDecimals = minorUnitsOf(baseCurrency);
+  const amountDecimals = amountScaleOf(line.currency);
+  const baseDecimals = amountScaleOf(baseCurrency);
   const amount = fromMinor(line.amountMinor, line.currency).toFixed(amountDecimals);
   const base = fromMinor(line.baseMinor, baseCurrency).toFixed(baseDecimals);
   const zero = (0).toFixed(amountDecimals);
@@ -57,7 +57,7 @@ export function fromLineColumns(
 
 /** A decimal string with the currency's own digits: 12.345 for KWD, 12.35 for USD, 1500 for JPY. */
 export const decimalOf = (value: number, currency?: string | null): string =>
-  value.toFixed(minorUnitsOf(currency));
+  value.toFixed(amountScaleOf(currency));
 
 /** A stored or typed amount in the currency's own digits: 12.3450 is 12.345 for KWD. */
 export const tidy = (value: number | string, currency?: string | null): string =>

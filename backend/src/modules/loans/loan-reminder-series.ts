@@ -1,5 +1,5 @@
 import type { EntityManager } from 'typeorm';
-import { roundToCurrency } from '../../common/utils/money.util';
+import { roundToScale } from '../../common/utils/money.util';
 import type { RecurrenceRule } from '../../contracts';
 import { lockSeries } from '../payables/series-lock';
 import type { ScheduleRow } from './engine/loan-plan';
@@ -38,7 +38,7 @@ export function amountsByDate(
   rows: readonly ScheduleRow[],
   currency?: string,
 ): Map<string, number> {
-  return new Map(rows.map(row => [row.date, roundToCurrency(row.payment + row.extra, currency)]));
+  return new Map(rows.map(row => [row.date, roundToScale(row.payment + row.extra, currency)]));
 }
 
 /**

@@ -8,7 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, IsNull, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { fromMinor, toMinor } from '../../common/utils/money.util';
-import { minorUnitsOf } from '../../contracts/common/currency-minor-units';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import {
   ActorType,
   AuditAction,
@@ -312,10 +312,10 @@ export class LedgerRevaluationService {
       entryDate: row.entry_date,
       postedAt: row.posted_at,
       gain: fromMinor(toMinor(row.gain, row.base_currency), row.base_currency).toFixed(
-        minorUnitsOf(row.base_currency),
+        amountScaleOf(row.base_currency),
       ),
       loss: fromMinor(toMinor(row.loss, row.base_currency), row.base_currency).toFixed(
-        minorUnitsOf(row.base_currency),
+        amountScaleOf(row.base_currency),
       ),
     }));
   }

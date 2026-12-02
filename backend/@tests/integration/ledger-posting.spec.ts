@@ -16,7 +16,7 @@ import { Test } from '@nestjs/testing';
 import { Client } from 'pg';
 import { DataSource, type Repository } from 'typeorm';
 
-import { minorUnitsOf } from '../../src/contracts/common/currency-minor-units';
+import { amountScaleOf } from '../../src/contracts/common/currency-minor-units';
 import { EffectRuntime } from '../../src/common/effect/effect-runtime';
 import * as entityIndex from '../../src/entities';
 import {
@@ -141,7 +141,7 @@ describe('ledger posting engine (real Postgres)', () => {
         WHERE l."entry_id" = $1 ORDER BY l."line_no"`,
       [entryId],
     );
-    const digits = (value: string, currency: string) => Number(value).toFixed(minorUnitsOf(currency));
+    const digits = (value: string, currency: string) => Number(value).toFixed(amountScaleOf(currency));
     return rows.map(row => ({
       ...row,
       debit: digits(row.debit, row.currency),

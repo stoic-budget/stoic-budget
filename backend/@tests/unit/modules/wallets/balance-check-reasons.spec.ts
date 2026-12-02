@@ -4,6 +4,7 @@ import {
   bookedLater,
   coverageEnd,
   type LaterRow,
+  slackOf,
   statementGaps,
 } from '@/modules/wallets/balance-check-reasons';
 import { balanceAdjustmentPayee } from '@/modules/wallets/balance-adjustment-translations';
@@ -124,5 +125,20 @@ describe('balanceAdjustmentPayee', () => {
     expect(balanceAdjustmentPayee('pt-BR')).toBe('Ajuste de saldo');
     expect(balanceAdjustmentPayee('xx')).toBe('Balance adjustment');
     expect(balanceAdjustmentPayee(null)).toBe('Balance adjustment');
+  });
+});
+
+describe('balance check in a three-decimal currency (#1216)', () => {
+  it('keeps the fils of a KWD balance and half a fils as the slack', () => {
+    expect(balanceAtEndOf(100.125, [{ date: '2026-03-01', net: 0.001 }], '2026-03-01', 'KWD')).toBe(100.126);
+    expect(balanceAtEndOf(100.125, [{ date: '2026-03-01', net: 0.001 }], '2026-03-01')).toBe(100.13);
+    expect(slackOf('KWD')).toBe(0.0005);
+    expect(slackOf('USD')).toBe(0.005);
+  });
+
+  it('finds the one row that is exactly a KWD difference of 0.004', () => {
+    const rows = [row('a', '2026-03-02', 0.004), row('b', '2026-03-03', 5)];
+    expect(bookedLater(rows, 0.004, 'KWD')?.map(r => r.id)).toEqual(['a']);
+    expect(bookedLater(rows, 0.004)).toBeNull();
   });
 });

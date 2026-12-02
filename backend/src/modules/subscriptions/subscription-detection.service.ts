@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { billingDayOfCharges } from '../../common/utils/billing-day.util';
 import { countedSql } from '../../common/utils/counted-transactions.util';
-import { roundToCurrency } from '../../common/utils/money.util';
+import { roundToScale } from '../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
@@ -236,7 +236,7 @@ export class SubscriptionDetectionService {
     return {
       vendorName: txs[0].vendorNormalized ?? txs[0].counterpartyName,
       vendorRaw: txs[0].counterpartyName,
-      amount: roundToCurrency(avgAmount, txs[0].currency),
+      amount: roundToScale(avgAmount, txs[0].currency),
       currency: txs[0].currency ?? 'USD',
       frequency,
       confidence,
@@ -247,7 +247,7 @@ export class SubscriptionDetectionService {
       detectionMeta: {
         occurrenceCount: txs.length,
         // The price the last two charges agree on; null while the latest charge stands alone.
-        settledAmount: this.settledAmount(amounts),
+        settledAmount: this.settledAmount(amounts, txs[0].currency),
         amountVariance: Math.round(maxVariance * 100) / 100,
         medianIntervalDays: Math.round(medianInterval),
         transactionIds: txs.map(t => t.id).slice(-5),
@@ -255,11 +255,11 @@ export class SubscriptionDetectionService {
     };
   }
 
-  private settledAmount(amounts: number[]): number | null {
+  private settledAmount(amounts: number[], currency?: string | null): number | null {
     if (amounts.length < 2) return null;
     const last = amounts[amounts.length - 1];
     const previous = amounts[amounts.length - 2];
-    return Math.abs(last - previous) <= last * 0.01 ? Math.round(last * 100) / 100 : null;
+    return Math.abs(last - previous) <= last * 0.01 ? roundToScale(last, currency) : null;
   }
 
   private detectFrequency(medianDays: number): SubscriptionFrequency | null {

@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { countedSql } from '../../common/utils/counted-transactions.util';
-import { roundToCurrency } from '../../common/utils/money.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { Payable } from '../../entities/payable.entity';
 import { TransactionType } from '../../entities/transaction.entity';
 import { halfUnit } from '../payables/payable-money';
@@ -75,7 +75,7 @@ export class LoanPaymentMatcher {
       const amount = Math.min(Number(payment.available), Number(bill.outstanding));
       try {
         await this.payablesService.addPayment(bill.id, workspaceId, null, {
-          amount: roundToCurrency(amount, bill.currency),
+          amount: roundToScale(amount, bill.currency),
           linkedTransactionId: payment.id,
           paidOn: payment.date,
         });

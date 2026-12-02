@@ -62,9 +62,9 @@ describe('parseCreditLimit in the account\'s currency (#1216)', () => {
     expect(parseCreditLimit('5,000', 'KWD')).toBe('invalid');
   });
 
-  it('takes whole yen only for a currency without minor units', () => {
+  it('keeps a JPY limit at two decimals, as before', () => {
     expect(parseCreditLimit('150000', 'JPY')).toBe(150000);
-    expect(parseCreditLimit('1500.5', 'JPY')).toBe('invalid');
+    expect(parseCreditLimit('1500.5', 'JPY')).toBe(1500.5);
   });
 
   it('leaves a USD limit as it was', () => {

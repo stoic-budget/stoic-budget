@@ -416,7 +416,7 @@ export class PayablesService {
       Number(transaction.debit ?? 0),
       Number(transaction.credit ?? 0),
     );
-    if (Math.round(paid * 100) < Math.round(outstandingOf(payable) * 100)) {
+    if (roundFor(payable, paid) < roundFor(payable, outstandingOf(payable))) {
       throw new BadRequestException(appError('PAYABLE_PAYMENT_SHORT'));
     }
   }

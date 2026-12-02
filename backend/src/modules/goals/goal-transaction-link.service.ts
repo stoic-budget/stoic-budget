@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { EntityManager, Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { assertFound } from '../../common/utils/assert-found.util';
+import { roundToScale } from '../../common/utils/money.util';
 import type { TransactionGoalLink } from '../../contracts';
 import { Goal, GoalContribution } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
@@ -11,7 +12,7 @@ import { Receipt } from '../../entities/receipt.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { normalizeCurrency, round2, toDateOnly, toNumber } from './goal-money.util';
+import { normalizeCurrency, toDateOnly, toNumber } from './goal-money.util';
 import { GoalProgressService } from './goal-progress.service';
 
 export interface LinkedTransaction {
@@ -253,7 +254,7 @@ export class GoalTransactionLinkService {
         }),
       );
     }
-    return round2(magnitude * rate);
+    return roundToScale(magnitude * rate, to);
   }
 
   /** The audit trail is a side record: failing to write it must not fail the link. */

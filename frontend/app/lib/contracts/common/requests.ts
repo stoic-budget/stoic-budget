@@ -3,7 +3,7 @@
 import * as Schema from 'effect/Schema';
 import * as SchemaTransformation from 'effect/SchemaTransformation';
 import * as Struct from 'effect/Struct';
-import { minorUnitsOf } from './currency-minor-units';
+import { amountScaleOf } from './currency-minor-units';
 
 /**
  * Building blocks for request bodies. They reproduce what the class-validator
@@ -145,4 +145,4 @@ export const isAtMostThreeDecimals = Schema.makeFilter<number>(value =>
 export const fitsCurrencyMinorUnits = (
   value: number,
   currency: string | null | undefined,
-): boolean => Number(value.toFixed(minorUnitsOf(currency))) === value;
+): boolean => Number(value.toFixed(amountScaleOf(currency))) === value;

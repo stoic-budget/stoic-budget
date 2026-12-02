@@ -1,5 +1,5 @@
-import { minorPerMajor, roundToCurrency } from '../../common/utils/money.util';
-import { minorUnitsOf } from '../../contracts/common/currency-minor-units';
+import { minorPerMajor, roundToScale } from '../../common/utils/money.util';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import { type Payable, PayableStatus } from '../../entities/payable.entity';
 
 /** Half a minor unit of the currency: the rounding slack money comparisons allow (0.005 for cents). */
@@ -10,7 +10,7 @@ export const halfUnit = (currency?: string | null): number => 0.5 / minorPerMajo
  * given): fils for a KWD bill, whole yen for a JPY one (#1216).
  */
 export const round2 = (value: number, currency?: string | null): number =>
-  roundToCurrency(Number(value), currency);
+  roundToScale(Number(value), currency);
 
 /** A value rounded to the bill's own currency. */
 export const roundFor = (payable: { currency?: string | null }, value: number): number =>
@@ -50,7 +50,7 @@ export const toDateString = (value: Date | string): string =>
  */
 export function asStored(payable: Payable): Payable {
   const decimal = (value: number | string | null | undefined) =>
-    Number(value ?? 0).toFixed(minorUnitsOf(payable.currency)) as unknown as number;
+    Number(value ?? 0).toFixed(amountScaleOf(payable.currency)) as unknown as number;
   payable.amount = decimal(payable.amount);
   payable.paidAmount = decimal(payable.paidAmount);
   // A `date` column reads back as YYYY-MM-DD, not as the Date just assigned.

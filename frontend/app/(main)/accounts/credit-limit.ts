@@ -1,11 +1,11 @@
 import type { WalletItem } from '@/app/lib/contracts';
-import { minorUnitsOf } from '@/app/lib/currency';
+import { amountScaleOf } from '@/app/lib/currency';
 
 /** The contract's ceiling (`CreditLimit`): what a `numeric(17,4)` column holds. */
 const MAX_CREDIT_LIMIT = 10_000_000_000_000;
 
 const roundTo = (value: number, currency?: string) => {
-  const unit = 10 ** minorUnitsOf(currency);
+  const unit = 10 ** amountScaleOf(currency);
   return Math.round(value * unit) / unit;
 };
 
@@ -15,7 +15,7 @@ const roundTo = (value: number, currency?: string) => {
  * before three digits stays refused: it reads as a thousands mark ("5,000").
  */
 const plainAmount = (currency?: string) => {
-  const places = minorUnitsOf(currency);
+  const places = amountScaleOf(currency);
   return places === 0 ? /^\d+$/ : new RegExp(`^\\d+([.,]\\d{1,${places}})?$`);
 };
 

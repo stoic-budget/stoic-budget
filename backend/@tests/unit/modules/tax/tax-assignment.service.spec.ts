@@ -905,13 +905,13 @@ describe('TaxAssignmentService', () => {
       expect(unnamed).toEqual(result);
     });
 
-    it('assesses a JPY row in whole yen', async () => {
+    it('assesses a JPY row in hundredths, as before', async () => {
       ruleRepo.find.mockResolvedValue([rule()]);
       ratesService.findByCodeForDate.mockResolvedValue(inclusive12);
 
       const result = await service.resolve({ ...base, amountMinor: 1120, currency: 'JPY' });
 
-      expect(result).toMatchObject({ taxAmount: 120, taxNetAmount: 1000 });
+      expect(result).toMatchObject({ taxAmount: 1.2, taxNetAmount: 10 });
     });
   });
 });

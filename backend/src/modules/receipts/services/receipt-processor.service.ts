@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as fs from 'fs/promises';
 import { Repository } from 'typeorm';
 import { readExifGps } from '../../../common/utils/exif-gps.util';
+import { roundToScale } from '../../../common/utils/money.util';
 import { Receipt, ReceiptJobStatus, ReceiptProcessingJob, ReceiptStatus } from '../../../entities';
 import { readEInvoice } from '../../e-invoices/einvoice-reader';
 import { parsedDocumentOf, summarizeEInvoice } from '../../e-invoices/einvoice-summary';
@@ -111,7 +112,7 @@ export class ReceiptProcessorService {
         validationIssues: parsed.validationIssues,
         ...(einvoice ? { einvoice: summarizeEInvoice(einvoice.invoice) } : {}),
       };
-      receipt.taxAmount = parsed.tax ?? null;
+      receipt.taxAmount = parsed.tax == null ? null : roundToScale(parsed.tax, parsed.currency);
       receipt.language = this.normalizeStoredLanguage(receipt.language ?? job.payload.historyId);
       receipt.extractionMethod = parsed.extractionMethod;
       receipt.confidence = parsed.confidence;

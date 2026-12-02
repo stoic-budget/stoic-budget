@@ -51,6 +51,7 @@ async function sumInAccountCurrency(
     count: own.reduce((sum, row) => sum + row.count, 0),
     amount: round2(
       own.reduce((sum, row) => sum + converter.convert(row.net, row.currency, row.date), 0),
+      target,
     ),
   };
 }
@@ -184,7 +185,7 @@ export async function rowsJustAfter(
     id: row.id,
     date: row.date,
     payee: row.payee ?? '',
-    amount: round2(converter.convert(Number(row.net) || 0, row.currency, row.date)),
+    amount: round2(converter.convert(Number(row.net) || 0, row.currency, row.date), target),
   }));
 }
 

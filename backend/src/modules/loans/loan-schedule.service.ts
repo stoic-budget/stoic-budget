@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
-import { roundToCurrency } from '../../common/utils/money.util';
+import { roundToScale } from '../../common/utils/money.util';
 import {
   LOAN_AMOUNT_LIMIT,
   type LoanSchedule,
@@ -36,7 +36,7 @@ export class LoanScheduleService {
     const days = ledger?.days ?? [];
     const hasActual = opening !== 0 || days.length > 0;
     const owedOn = (date: string) =>
-      roundToCurrency(
+      roundToScale(
         -(opening + days.filter(day => day.date <= date).reduce((s, day) => s + day.net, 0)),
         wallet.currency,
       );
@@ -65,7 +65,7 @@ export class LoanScheduleService {
         ? {
             balance: owedToday,
             plannedBalance: plannedToday,
-            difference: roundToCurrency(owedToday - plannedToday, wallet.currency),
+            difference: roundToScale(owedToday - plannedToday, wallet.currency),
           }
         : null,
       projection,

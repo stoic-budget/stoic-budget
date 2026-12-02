@@ -4,7 +4,7 @@ import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { fromMinor, toMinor } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
-import { minorUnitsOf } from '../../contracts/common/currency-minor-units';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import { LedgerAccount, LedgerAccountType } from '../../entities';
 import type {
   AccountLedger,
@@ -23,7 +23,7 @@ import { LedgerSyncService } from './ledger-sync.service';
 const decimalIn =
   (currency: string) =>
   (minor: number): string =>
-    fromMinor(minor, currency).toFixed(minorUnitsOf(currency));
+    fromMinor(minor, currency).toFixed(amountScaleOf(currency));
 const today = (): string => new Date().toISOString().slice(0, 10);
 const startOfYear = (date: string): string => `${date.slice(0, 4)}-01-01`;
 
@@ -478,10 +478,10 @@ export class LedgerReportsService {
           memo: line.memo,
           source: line.source,
           side: isDebit ? ('debit' as const) : ('credit' as const),
-          amount: Number(isDebit ? line.debit : line.credit).toFixed(minorUnitsOf(line.currency)),
+          amount: Number(isDebit ? line.debit : line.credit).toFixed(amountScaleOf(line.currency)),
           currency: line.currency,
           baseAmount: Number(isDebit ? line.base_debit : line.base_credit).toFixed(
-            minorUnitsOf(baseCurrency),
+            amountScaleOf(baseCurrency),
           ),
           runningBalance: decimal(direction * (openingMinor + toMinor(line.running, baseCurrency))),
         };

@@ -11,7 +11,7 @@ describe('payable money follows the bill\'s currency (#1216)', () => {
   it('keeps a USD or JPY bill as before', () => {
     expect(outstandingOf({ amount: 12.34, paidAmount: 2.1, currency: 'USD' } as never)).toBe(10.24);
     expect(round2(12.345)).toBe(12.35);
-    expect(round2(1500.4, 'JPY')).toBe(1500);
+    expect(round2(1500.4, 'JPY')).toBe(1500.4);
   });
 
   it('lets a payment overshoot by half a minor unit at most: 5 fils over is refused for KWD, not for USD', () => {

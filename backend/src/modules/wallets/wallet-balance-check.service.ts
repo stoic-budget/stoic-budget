@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
 import { payeeKeyOf } from '../../common/utils/payee-key.util';
 import type {
   BalanceAdjustmentResult,
@@ -38,8 +39,8 @@ import {
   addDays,
   balanceAtEndOf,
   bookedLater,
-  CENT,
   round2,
+  slackOf,
   statementGaps,
 } from './balance-check-reasons';
 import { walletLedgers } from './wallet-ledger';
@@ -86,7 +87,7 @@ export class WalletBalanceCheckService {
     if (!result.matches) {
       throw new ConflictException(appError('BALANCE_CHECK_MISMATCH'));
     }
-    await this.remember(this.walletRepository, id, workspaceId, body);
+    await this.remember(this.walletRepository, id, workspaceId, body.date, result.bankBalance);
     return result;
   }
 
@@ -110,6 +111,7 @@ export class WalletBalanceCheckService {
       const wallets = manager.getRepository(Wallet);
       const transactions = manager.getRepository(Transaction);
       const wallet = await this.findWallet(wallets, id, workspaceId);
+      assertAmountsFitCurrency([body.balance], wallet.currency, 'balance');
       // A row with no rate is not in our balance yet; booking now would count it twice later.
       const scope = { workspaceId, wallet, date: body.date };
       const missing = await unconvertedUpTo(transactions, this.exchangeRates, scope);
@@ -129,9 +131,10 @@ export class WalletBalanceCheckService {
         );
       }
       const ours = await this.ourBalance(transactions, wallet, workspaceId, body.date);
-      const difference = round2(round2(body.balance) - ours);
-      await this.remember(wallets, id, workspaceId, body);
-      if (Math.abs(difference) < CENT) {
+      const bank = round2(body.balance, wallet.currency);
+      const difference = round2(bank - ours, wallet.currency);
+      await this.remember(wallets, id, workspaceId, body.date, bank);
+      if (Math.abs(difference) < slackOf(wallet.currency)) {
         return null;
       }
       const rowId = randomUUID();
@@ -197,15 +200,16 @@ export class WalletBalanceCheckService {
     body: BalanceCheckBody,
     viewerMemberId: string | null,
   ): Promise<BalanceCheckResult> {
-    const bankBalance = round2(body.balance);
+    assertAmountsFitCurrency([body.balance], wallet.currency, 'balance');
+    const bankBalance = round2(body.balance, wallet.currency);
     const ourBalance = await this.ourBalance(
       this.transactionRepository,
       wallet,
       workspaceId,
       body.date,
     );
-    const difference = round2(bankBalance - ourBalance);
-    const matches = Math.abs(difference) < CENT;
+    const difference = round2(bankBalance - ourBalance, wallet.currency);
+    const matches = Math.abs(difference) < slackOf(wallet.currency);
     return {
       date: body.date,
       bankBalance,
@@ -230,6 +234,7 @@ export class WalletBalanceCheckService {
       Number(wallet.initialBalance) || 0,
       ledgers.get(wallet.id)?.days ?? [],
       date,
+      wallet.currency,
     );
   }
 
@@ -258,7 +263,7 @@ export class WalletBalanceCheckService {
     if (duplicates.count > 0) {
       reasons.push({ kind: 'duplicates', ...duplicates });
     }
-    const early = bookedLater(later, difference);
+    const early = bookedLater(later, difference, wallet.currency);
     if (early) {
       reasons.push({ kind: 'booked_later', amount: difference, rows: early });
     }
@@ -285,14 +290,15 @@ export class WalletBalanceCheckService {
     wallets: Repository<Wallet>,
     id: string,
     workspaceId: string,
-    body: BalanceCheckBody,
+    date: string,
+    bankBalance: number,
   ): Promise<void> {
     await wallets
       .createQueryBuilder()
       .update(Wallet)
-      .set({ balanceCheckedAt: body.date, balanceCheckedAmount: round2(body.balance).toFixed(2) })
+      .set({ balanceCheckedAt: date, balanceCheckedAmount: String(bankBalance) })
       .where('id = :id AND workspace_id = :workspaceId', { id, workspaceId })
-      .andWhere('(balance_checked_at IS NULL OR balance_checked_at <= :date)', { date: body.date })
+      .andWhere('(balance_checked_at IS NULL OR balance_checked_at <= :date)', { date })
       .execute();
   }
 }

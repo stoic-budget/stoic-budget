@@ -154,9 +154,10 @@ describe('loan form amounts in the account\'s currency (#1216)', () => {
     expect(formToBody(filled({ principal: '1000.12' }), 'USD')?.principal).toBe(1000.12);
   });
 
-  it('refuses a fourth decimal for KWD and a fraction for JPY', () => {
+  it('refuses a fourth decimal for KWD and keeps JPY at two decimals, as before', () => {
     expect(formToBody(filled({ principal: '1000.1255' }), 'KWD')).toBeNull();
-    expect(formToBody(filled({ principal: '120000.5' }), 'JPY')).toBeNull();
+    expect(formToBody(filled({ principal: '120000.55' }), 'JPY')?.principal).toBe(120000.55);
+    expect(formToBody(filled({ principal: '120000.555' }), 'JPY')).toBeNull();
     expect(formToBody(filled({ principal: '120000' }), 'JPY')?.principal).toBe(120000);
   });
 });

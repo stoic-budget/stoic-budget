@@ -634,11 +634,11 @@ describe('amounts in the currency\'s own minor unit (#1216)', () => {
     expect(total(named.rows, 'USD')).toBe(100_012);
   });
 
-  it('counts a JPY loan in whole yen', () => {
-    const schedule = buildSchedule(loan({ principal: 120_000, currency: 'JPY' }));
+  it('counts a JPY loan exactly as without a currency: whole-unit rounding is a separate decision', () => {
+    const named = buildSchedule(loan({ principal: 120_000, currency: 'JPY' }));
 
-    expect(schedule.rows.every(row => Number.isInteger(row.payment))).toBe(true);
-    expect(total(schedule.rows, 'JPY')).toBe(120_000);
+    expect(named).toEqual(buildSchedule(loan({ principal: 120_000 })));
+    expect(total(named.rows, 'JPY')).toBe(12_000_000);
   });
 
   it('projects a KWD balance to the fils', () => {

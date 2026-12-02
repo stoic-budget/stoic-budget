@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { WorkspaceCrudBaseService } from '../../common/services/workspace-crud-base.service';
 import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { assertOwnerMemberInWorkspace } from '../../common/utils/transaction-owner.util';
 import type {
   CreateWalletBody,
@@ -134,8 +135,8 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
     const debtsTotal = converter.convertAll(debts, today);
     const unconverted = converter.missing.map(currency => ({
       currency,
-      assets: round2(assets.get(currency) ?? 0),
-      debts: round2(debts.get(currency) ?? 0),
+      assets: roundToScale(assets.get(currency) ?? 0, currency),
+      debts: roundToScale(debts.get(currency) ?? 0, currency),
     }));
 
     return {
@@ -250,7 +251,10 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
       const ledger = ledgers.get(wallet.id);
       return {
         ...walletStoredFields(wallet),
-        balance: round2((Number(wallet.initialBalance) || 0) + (ledger?.net ?? 0)),
+        balance: roundToScale(
+          (Number(wallet.initialBalance) || 0) + (ledger?.net ?? 0),
+          wallet.currency,
+        ),
         unconvertedCurrencies: ledger?.unconverted ?? [],
         transactionCount: ledger?.count ?? 0,
         pendingReviewCount: pending.get(wallet.id) ?? 0,

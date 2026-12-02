@@ -1,5 +1,5 @@
 import type { LoanPaymentItem } from '@/app/lib/contracts';
-import { minorUnitsOf } from '@/app/lib/currency';
+import { amountScaleOf } from '@/app/lib/currency';
 import { parseNumber } from './loan-form';
 
 /**
@@ -8,7 +8,7 @@ import { parseNumber } from './loan-form';
  * else null.
  */
 export function interestFrom(typed: string, payment: number, currency?: string): number | null {
-  const unit = 10 ** minorUnitsOf(currency);
+  const unit = 10 ** amountScaleOf(currency);
   const value = parseNumber(typed);
   if (value === null || Math.abs(Math.round(value * unit) - value * unit) > 1e-6) {
     return null;
@@ -19,7 +19,7 @@ export function interestFrom(typed: string, payment: number, currency?: string):
 
 /** What is left of a payment once the interest is taken off, in the currency's minor units. */
 export function principalAfter(payment: number, interest: number, currency?: string): number {
-  const unit = 10 ** minorUnitsOf(currency);
+  const unit = 10 ** amountScaleOf(currency);
   return (Math.round(payment * unit) - Math.round(interest * unit)) / unit;
 }
 

@@ -1,4 +1,4 @@
-import { minorUnitsOf } from '../../contracts/common/currency-minor-units';
+import { amountScaleOf, minorUnitsOf } from '../../contracts/common/currency-minor-units';
 
 /**
  * Money as whole minor units (tiyin, cents, pence).
@@ -19,7 +19,7 @@ import { minorUnitsOf } from '../../contracts/common/currency-minor-units';
  * one the table does not know, is a two-decimal one, as before.
  */
 export function minorPerMajor(currency?: string | null): number {
-  return 10 ** minorUnitsOf(currency);
+  return 10 ** amountScaleOf(currency);
 }
 
 /**
@@ -77,12 +77,23 @@ export function fromMinor(minor: number, currency?: string | null): number {
  * currencies of one scale are `round(minor * rate)` exactly, as before.
  */
 export function convertMinor(minor: number, from: string, to: string, rate: number): number {
-  const shift = minorUnitsOf(to) - minorUnitsOf(from);
+  const shift = amountScaleOf(to) - amountScaleOf(from);
   const converted = minor * rate;
   if (shift === 0) {
     return roundHalfAwayFromZero(converted);
   }
   return roundHalfAwayFromZero(shift > 0 ? converted * 10 ** shift : converted / 10 ** -shift);
+}
+
+/**
+ * Rounds to the currency's amount scale: hundredths, or thousandths for a
+ * three-decimal currency (`amountScaleOf`). For every currency of two
+ * decimals or fewer this is the `Math.round(x * 100) / 100` the code always
+ * used, bit for bit.
+ */
+export function roundToScale(value: number, currency?: string | null): number {
+  const scale = 10 ** amountScaleOf(currency);
+  return Math.round(value * scale) / scale;
 }
 
 /**

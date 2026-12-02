@@ -1,4 +1,4 @@
-import { minorUnitsOf } from '@/app/lib/currency';
+import { amountScaleOf } from '@/app/lib/currency';
 
 /**
  * The amount of a hand-typed row, signed (below zero is money out) and cut to
@@ -7,6 +7,6 @@ import { minorUnitsOf } from '@/app/lib/currency';
  * against the statement's currency (#1216).
  */
 export function signedRowAmount(side: 'in' | 'out', value: number, currency?: string): number {
-  const unit = currency ? 10 ** minorUnitsOf(currency) : 1000;
+  const unit = currency ? 10 ** amountScaleOf(currency) : 1000;
   return Math.round((side === 'out' ? -value : value) * unit) / unit;
 }

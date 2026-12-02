@@ -41,3 +41,12 @@ export const minorUnitsOf = (currency: string | null | undefined): number =>
       .trim()
       .toUpperCase()
   ] ?? 2;
+
+/**
+ * The decimals money is stored and counted in: the currency's minor units, but
+ * never fewer than two. A three-decimal currency (KWD) keeps its fils; a
+ * zero-decimal one (JPY) keeps counting in hundredths, exactly as before
+ * (whole-unit rounding is a separate decision, #1216).
+ */
+export const amountScaleOf = (currency: string | null | undefined): number =>
+  Math.max(2, minorUnitsOf(currency));

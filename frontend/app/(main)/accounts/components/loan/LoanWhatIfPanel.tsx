@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import { useIntlayer } from '@/app/i18n';
 import type { LoanExtraMode, LoanSchedule } from '@/app/lib/contracts';
-import { minorUnitsOf } from '@/app/lib/currency';
+import { amountScaleOf } from '@/app/lib/currency';
 import { useLoanWhatIf } from '../../hooks/useLoan';
 import { Field } from '../AccountSideDrawer';
 import {
@@ -20,7 +20,7 @@ import { parseNumber } from './loan-form';
 
 const positive = (value: string, currency: string) => {
   const number = parseNumber(value);
-  const unit = 10 ** minorUnitsOf(currency);
+  const unit = 10 ** amountScaleOf(currency);
   return number !== null && number >= 1 / unit ? Math.round(number * unit) / unit : null;
 };
 

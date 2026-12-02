@@ -5,7 +5,7 @@ import type {
   LoanTermsBody,
   LoanTermsItem,
 } from '@/app/lib/contracts';
-import { minorUnitsOf } from '@/app/lib/currency';
+import { amountScaleOf } from '@/app/lib/currency';
 
 /** The terms as the person types them: every field a string until it is sent. */
 export interface LoanForm {
@@ -50,7 +50,7 @@ const hasDecimals = (number: number, places: number) =>
 
 /** An amount of at least one minor unit of the loan's currency, with no finer digits (#1216). */
 const money = (value: string, currency?: string) => {
-  const places = minorUnitsOf(currency);
+  const places = amountScaleOf(currency);
   const number = parseNumber(value);
   return number !== null &&
     number >= 10 ** -places &&
