@@ -31,6 +31,9 @@ import { TransferPairingService } from '../../src/modules/transactions/services/
 import { TransferPairRejection } from '../../src/entities/transfer-pair-rejection.entity';
 import { TransferPairSource } from '../../src/entities/transaction.entity';
 import { joinLoneMove } from '../../src/modules/transactions/services/transfer-pair-lone-move';
+import { deriveAddresses } from '../../src/modules/crypto/bitcoin-xpub';
+import { BITCOIN_CHAIN_ID } from '../../src/modules/crypto/crypto.constants';
+import { OWN_ADDRESS_WINDOW } from '../../src/modules/crypto/own-addresses';
 import type { ChainTransfer } from '../../src/modules/crypto/crypto-transfer.mapper';
 
 const BASE_URL = process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
@@ -619,12 +622,105 @@ describe('own moves in the cost basis (real Postgres, #695)', () => {
          VALUES ($1, $2, 1, $3, 'New') RETURNING id`,
         [workspaceId, target, CryptoWalletKind.ONCHAIN],
       );
-      await subscriber.markMoves(workspaceId, connected.id, target, 1);
+      await subscriber.markMoves(workspaceId, connected.id, [target], 1);
 
       const legOf = async (id: string) => (await txRepo.findOneByOrFail({ id })).cryptoLeg;
       expect(await legOf(plain.id)).toBe('move');
       expect(await legOf(twin.id)).toBe('value');
       expect(await legOf(otherChain.id)).toBe('value');
+    });
+  });
+
+  describe('addresses derived from a Bitcoin extended key (#695)', () => {
+    // BIP-84 test vector account key ("abandon … about"), published, nobody's money.
+    const ZPUB =
+      'zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs';
+    const SINGLE = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq';
+    const derived = (index: number) => deriveAddresses(ZPUB, { chain: 0, from: index, count: 1 })[0];
+
+    const btcWallet = (workspaceId: string, address: string) =>
+      walletRepo.save(
+        walletRepo.create({
+          workspaceId,
+          address,
+          chainId: BITCOIN_CHAIN_ID,
+          label: 'Mine',
+          balances: [],
+        }),
+      );
+
+    async function scenario(counterparty: string, extendedFirst: boolean) {
+      const { workspaceId } = await newWorkspace();
+      let single: CryptoWallet;
+      if (extendedFirst) {
+        await btcWallet(workspaceId, ZPUB);
+        single = await btcWallet(workspaceId, SINGLE);
+      } else {
+        single = await btcWallet(workspaceId, SINGLE);
+      }
+      const row = (fields: Partial<Transaction>) =>
+        txRepo.save(
+          txRepo.create({
+            workspaceId,
+            cryptoWalletId: single.id,
+            cryptoAsset: 'BTC',
+            cryptoLeg: 'value',
+            counterpartyName: 'Bitcoin address',
+            paymentPurpose: 'Sent BTC',
+            currency: 'USD',
+            isVerified: true,
+            ...fields,
+          }),
+        );
+      await row({
+        cryptoTxHash: 'buy',
+        cryptoAmount: '1',
+        counterpartyAccount: 'bc1qexchangeexample0000000000000000000000',
+        transactionDate: new Date('2026-03-02'),
+        transactionType: TransactionType.INCOME,
+        amount: 1000,
+      });
+      const send = await row({
+        cryptoTxHash: 'send',
+        cryptoAmount: '1',
+        counterpartyAccount: counterparty,
+        transactionDate: new Date('2026-06-01'),
+        transactionType: TransactionType.EXPENSE,
+        amount: 3000,
+      });
+      if (!extendedFirst) await btcWallet(workspaceId, ZPUB);
+      return { workspaceId, send };
+    }
+
+    it('a send to an address derived from the key is a move, not a sale', async () => {
+      const { workspaceId } = await scenario(derived(7), true);
+      const { disposals } = await holdings.realizedGains(workspaceId);
+      expect(disposals).toHaveLength(0);
+    });
+
+    it('marks the earlier send when the key is connected after it', async () => {
+      const subscriber = new CryptoOwnMovesSubscriber(dataSource);
+      try {
+        const { send } = await scenario(derived(7), false);
+        // The subscriber runs after the insert, outside the test's await.
+        await vi.waitFor(async () =>
+          expect((await txRepo.findOneByOrFail({ id: send.id })).cryptoLeg).toBe('move'),
+        );
+      } finally {
+        dataSource.subscribers.splice(dataSource.subscribers.indexOf(subscriber), 1);
+      }
+    });
+
+    it('does not take an address past the window for its own', async () => {
+      const { workspaceId, send } = await scenario(derived(OWN_ADDRESS_WINDOW), true);
+      const { disposals } = await holdings.realizedGains(workspaceId);
+      expect(disposals).toHaveLength(1);
+      expect((await txRepo.findOneByOrFail({ id: send.id })).cryptoLeg).toBe('value');
+    });
+
+    it('leaves a send to a stranger a sale when no key is connected', async () => {
+      const { workspaceId } = await scenario(SINGLE.replace('qar', 'qxx'), true);
+      expect((await holdings.realizedGains(workspaceId)).disposals).toHaveLength(1);
     });
   });
 });

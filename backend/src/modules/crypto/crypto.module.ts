@@ -1,3 +1,4 @@
+import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BalanceAccount } from '../../entities/balance-account.entity';
@@ -9,12 +10,15 @@ import { Workspace } from '../../entities/workspace.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditModule } from '../audit/audit.module';
 import { BalanceModule } from '../balance/balance.module';
+import { RecalcLeaseService } from '../custom-tables/recalc-lease.service';
 import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
 import { TransactionsModule } from '../transactions/transactions.module';
 import { BitcoinClient } from './bitcoin.client';
 import { CryptoController } from './crypto.controller';
 import { CryptoService } from './crypto.service';
 import { CryptoBalanceService } from './crypto-balance.service';
+import { CryptoFirstSyncProcessor } from './crypto-first-sync.processor';
+import { CRYPTO_FIRST_SYNC_QUEUE, CryptoFirstSyncQueue } from './crypto-first-sync.queue';
 import { CryptoHoldingsService } from './crypto-holdings.service';
 import { CryptoIconsService } from './crypto-icons.service';
 import { CryptoImportService } from './crypto-import.service';
@@ -36,6 +40,7 @@ import { TronGridClient } from './tron-grid.client';
       BalanceAccount,
       BalanceSnapshot,
     ]),
+    BullModule.registerQueue({ name: CRYPTO_FIRST_SYNC_QUEUE }),
     AuditModule,
     BalanceModule,
     ExchangeRatesModule,
@@ -45,6 +50,9 @@ import { TronGridClient } from './tron-grid.client';
   providers: [
     CryptoService,
     CryptoSyncService,
+    CryptoFirstSyncQueue,
+    RecalcLeaseService,
+    CryptoFirstSyncProcessor,
     CryptoPriceService,
     CryptoHoldingsService,
     CryptoBalanceService,

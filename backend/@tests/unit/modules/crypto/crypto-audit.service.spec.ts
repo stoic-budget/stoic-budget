@@ -13,7 +13,7 @@ function build(options: { imported?: number; existing?: Record<string, unknown> 
     ),
     create: vi.fn((row: Record<string, unknown>) => row),
     save: vi.fn(async (row: Record<string, unknown>) => {
-      const saved = { id: `w-${stored.length + 1}`, ...row };
+      const saved = { id: `w-${stored.length + 1}`, createdAt: new Date(), ...row };
       stored.push(saved);
       return saved;
     }),

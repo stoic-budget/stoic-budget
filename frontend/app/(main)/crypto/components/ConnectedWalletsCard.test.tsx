@@ -31,6 +31,7 @@ function wallet(overrides: Partial<CryptoWallet> = {}): CryptoWallet {
     label: 'MetaMask',
     lastSyncedAt: '2026-10-04T21:00:00.000Z',
     lastSyncError: null,
+    createdAt: '2026-12-02T10:00:00Z',
     transactionCount: 47,
     ...overrides,
   };

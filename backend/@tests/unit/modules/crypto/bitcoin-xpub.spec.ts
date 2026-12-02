@@ -4,6 +4,8 @@ import {
   extendedKeyKind,
   isExtendedKey,
 } from '../../../../src/modules/crypto/bitcoin-xpub';
+import { BITCOIN_CHAIN_ID } from '../../../../src/modules/crypto/crypto.constants';
+import { OWN_ADDRESS_WINDOW, ownAddressesOf } from '../../../../src/modules/crypto/own-addresses';
 
 /**
  * The account key of the BIP-84 test vector (the "abandon … about" mnemonic),
@@ -59,5 +61,35 @@ describe('extended keys', () => {
 
   it('refuses anything that is not an extended public key', () => {
     expect(() => deriveAddresses('not a key', { chain: 0, from: 0, count: 1 })).toThrow();
+  });
+});
+
+describe('ownAddressesOf (#695)', () => {
+  const xpubWallet = { address: ZPUB, chainId: BITCOIN_CHAIN_ID };
+
+  it('lists the receiving and change addresses of an extended key', () => {
+    const own = ownAddressesOf(xpubWallet);
+
+    expect(own).toHaveLength(2 * OWN_ADDRESS_WINDOW);
+    expect(own).toContain('bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu');
+    expect(own).toContain('bc1q8c6fshw2dlwun7ekn9qwf37cu2rn755upcp6el');
+  });
+
+  it('stops at the window: the address after it is not own', () => {
+    const [beyond] = deriveAddresses(ZPUB, { chain: 0, from: OWN_ADDRESS_WINDOW, count: 1 });
+    const [last] = deriveAddresses(ZPUB, { chain: 0, from: OWN_ADDRESS_WINDOW - 1, count: 1 });
+
+    expect(ownAddressesOf(xpubWallet)).toContain(last);
+    expect(ownAddressesOf(xpubWallet)).not.toContain(beyond);
+  });
+
+  it('leaves every other wallet as the one address it holds', () => {
+    const single = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu';
+
+    expect(ownAddressesOf({ address: single, chainId: BITCOIN_CHAIN_ID })).toEqual([single]);
+    expect(ownAddressesOf({ address: '0xabc', chainId: 1 })).toEqual(['0xabc']);
+    // An extended-key lookalike on another chain is just an address there.
+    expect(ownAddressesOf({ address: ZPUB, chainId: 1 })).toEqual([ZPUB]);
+    expect(ownAddressesOf({ address: null, chainId: 1 })).toEqual([]);
   });
 });
