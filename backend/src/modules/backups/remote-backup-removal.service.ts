@@ -2,15 +2,16 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import type { WebDAVClient } from 'webdav';
-import { BackupConfiguration } from '../../entities';
+import { BackupConfiguration, BackupDestinationKind } from '../../entities';
 import { isBackupFileName } from './backup-archive.service';
 import { BackupDestinationService } from './backup-destination.service';
 
 /** A WebDAV client with the credentials already in it, and the one folder this app wrote to. */
 export type RemoteBackupFolder = { client: WebDAVClient; directory: string; workspaceId: string };
 
-/** Each remote call is cut off after this long: the removal runs unattended. */
+/** Each remote call is cut off after this long, and the whole removal after the total: it runs unattended. */
 const CALL_TIMEOUT_MS = 60_000;
+const TOTAL_TIMEOUT_MS = 5 * 60_000;
 
 /**
  * Removes the archives a deleted workspace left on its WebDAV destination
@@ -38,7 +39,10 @@ export class RemoteBackupRemovalService {
   async locate(workspaceId: string): Promise<RemoteBackupFolder | null> {
     try {
       const configuration = await this.configurations.findOne({ where: { workspaceId } });
-      if (!configuration) return null;
+      // The dialog offers the option only for a WebDAV destination: ask for nothing else.
+      if (configuration?.destinationKind !== BackupDestinationKind.NEXTCLOUD) {
+        return null;
+      }
       const { client, rootPath } = await this.destination.nextcloudClient(workspaceId);
       const directory = this.destination.remoteDirectory(
         rootPath,
@@ -57,8 +61,18 @@ export class RemoteBackupRemovalService {
     void this.remove(folder);
   }
 
-  async remove({ client, directory, workspaceId }: RemoteBackupFolder): Promise<number> {
-    const options = () => ({ signal: AbortSignal.timeout(CALL_TIMEOUT_MS) });
+  async remove(
+    { client, directory, workspaceId }: RemoteBackupFolder,
+    totalMs = TOTAL_TIMEOUT_MS,
+  ): Promise<number> {
+    const deadline = Date.now() + totalMs;
+    const options = () => {
+      const left = deadline - Date.now();
+      if (left <= 0) {
+        throw new Error('time limit for the whole removal reached');
+      }
+      return { signal: AbortSignal.timeout(Math.min(CALL_TIMEOUT_MS, left)) };
+    };
     try {
       const entries = await client.getDirectoryContents(directory, options());
       const archives = entries.filter(

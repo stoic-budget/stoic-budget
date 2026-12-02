@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import apiClient from '@/app/lib/api';
+import { checkContract } from '@/app/lib/query-fn-schema';
 
 /**
  * Whether the current workspace sends its backups to a WebDAV destination
@@ -16,9 +17,13 @@ export function useRemoteBackupDestination(enabled: boolean): boolean {
     let cancelled = false;
     apiClient
       .get('/backups/config')
-      .then(response => {
+      // Not set up yet: the null arrives as an empty body.
+      .then(response =>
+        checkContract('BackupConfiguration', response.data || null, '/backups/config'),
+      )
+      .then(config => {
         if (!cancelled) {
-          setRemote(response.data?.destinationKind === 'nextcloud');
+          setRemote(config?.destinationKind === 'nextcloud');
         }
       })
       .catch(() => {

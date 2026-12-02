@@ -9,7 +9,7 @@ describe('RemoteBackupRemovalService', () => {
     getDirectoryContents: vi.fn(async () => listings.shift() ?? []),
     deleteFile: vi.fn(async () => undefined),
   });
-  const serviceOf = (client: unknown, configuration: unknown = { destinationPath: 'stoic-backups' }) => {
+  const serviceOf = (client: unknown, configuration: unknown = { destinationPath: 'stoic-backups', destinationKind: 'nextcloud' }) => {
     const destination = {
       nextcloudClient: vi.fn(async () => ({ client, rootPath: '/' })),
       remoteDirectory: vi.fn((_root: string, destination: string, id: string) => `/${destination}/${id}`),
@@ -74,6 +74,26 @@ describe('RemoteBackupRemovalService', () => {
 
     await expect(service.locate('ws-1')).resolves.toEqual({ client, directory: '/stoic-backups/ws-1', workspaceId: 'ws-1' });
     expect(destination.nextcloudClient).toHaveBeenCalledWith('ws-1');
+  });
+
+  it('locates nothing when backups go to a local destination', async () => {
+    const { service, destination } = serviceOf(clientOf([]), { destinationPath: 'x', destinationKind: 'local' });
+
+    expect(await service.locate('ws-1')).toBeNull();
+    expect(destination.nextcloudClient).not.toHaveBeenCalled();
+  });
+
+  it('stops when the time limit for the whole removal is reached', async () => {
+    const client = clientOf([[file('a.seneca-backup'), file('b.seneca-backup')], []]);
+    client.deleteFile.mockImplementation(async () => {
+      await new Promise(resolve => setTimeout(resolve, 30));
+    });
+    const { service } = serviceOf(client);
+
+    const removed = await service.remove({ client: client as never, directory: DIRECTORY, workspaceId: 'ws-1' }, 20);
+
+    expect(removed).toBe(0);
+    expect(client.deleteFile).toHaveBeenCalledTimes(1);
   });
 
   it('locates nothing without a backup setting or a connected destination', async () => {

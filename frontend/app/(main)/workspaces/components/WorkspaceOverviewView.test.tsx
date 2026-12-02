@@ -45,7 +45,19 @@ vi.mock('@/app/lib/api', () => ({
       url === '/tax/settings'
         ? { data: { jurisdiction: null, vatStatus: 'not_registered' } }
         : url === '/backups/config' && remoteBackupsMock.on
-          ? { data: { destinationKind: 'nextcloud' } }
+          ? {
+            data: {
+              id: 'cfg-1',
+              destinationKind: 'nextcloud',
+              destinationPath: 'backups',
+              dailyTime: '03:00',
+              timeZone: 'UTC',
+              retentionCount: 7,
+              enabled: true,
+              lastSuccessfulAt: null,
+              passwordConfigured: true,
+            },
+          }
           : { data: [] },
     ),
     put: vi.fn(async () => ({ data: {} })),

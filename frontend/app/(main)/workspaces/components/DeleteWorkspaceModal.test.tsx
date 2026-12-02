@@ -3,6 +3,17 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const getMock = vi.hoisted(() => vi.fn());
+const configOf = (destinationKind: 'local' | 'nextcloud') => ({
+  id: 'cfg-1',
+  destinationKind,
+  destinationPath: 'backups',
+  dailyTime: '03:00',
+  timeZone: 'UTC',
+  retentionCount: 7,
+  enabled: true,
+  lastSuccessfulAt: null,
+  passwordConfigured: true,
+});
 
 vi.mock('@/app/lib/api', () => ({ default: { get: getMock } }));
 
@@ -33,7 +44,7 @@ describe('DeleteWorkspaceModal', () => {
   });
 
   it('offers no remote option when backups stay on this server or are not set up', async () => {
-    getMock.mockResolvedValue({ data: { destinationKind: 'local' } });
+    getMock.mockResolvedValue({ data: configOf('local') });
     open();
 
     await waitFor(() => expect(getMock).toHaveBeenCalledWith('/backups/config'));
@@ -43,7 +54,7 @@ describe('DeleteWorkspaceModal', () => {
   });
 
   it('offers it for a WebDAV destination, off by default, and says what goes', async () => {
-    getMock.mockResolvedValue({ data: { destinationKind: 'nextcloud' } });
+    getMock.mockResolvedValue({ data: configOf('nextcloud') });
     open();
 
     const box = (await screen.findByLabelText('Also delete my remote backups')) as HTMLInputElement;
