@@ -19,7 +19,7 @@ import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { Select } from '@/app/components/ui/select';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import type { StatementTransaction } from '@/app/lib/contracts';
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
+import { FALLBACK_CURRENCY, minorUnitsOf } from '@/app/lib/currency';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import { resolveLocaleTag } from '@/app/lib/user-format';
 import { formatStoredDate } from '@/app/lib/user-format-store';
@@ -66,7 +66,8 @@ export default function TransactionsView({ transactions }: TransactionsViewProps
       return new Intl.NumberFormat(resolveLocaleTag(locale), {
         style: 'currency',
         currency: currency || FALLBACK_CURRENCY,
-        minimumFractionDigits: 2,
+        // The currency's own minor units: 12.345 KWD, ¥1,500 (#1139).
+        minimumFractionDigits: minorUnitsOf(currency || FALLBACK_CURRENCY),
       }).format(amount);
     },
     [locale],

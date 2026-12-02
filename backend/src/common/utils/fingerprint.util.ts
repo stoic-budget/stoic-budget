@@ -1,4 +1,5 @@
 import { createHash } from 'crypto';
+import { comparedDecimals } from './money.util';
 
 interface FingerprintInput {
   workspaceId: string;
@@ -24,8 +25,9 @@ export function generateTransactionFingerprint(input: FingerprintInput): string 
       ? input.date.split('T')[0]
       : input.date.toISOString().split('T')[0];
 
-  // Normalize amount to fixed 2 decimal places
-  const amountStr = Number(input.amount).toFixed(2);
+  // To the cent, or to the fils for a three-decimal currency (#1139): every
+  // two-decimal fingerprint stays as it was stored.
+  const amountStr = Number(input.amount).toFixed(comparedDecimals(input.currency));
 
   // Normalize merchant: lowercase, trim whitespace, take first 50 chars
   const merchantStr = input.merchant.toLowerCase().trim().substring(0, 50);

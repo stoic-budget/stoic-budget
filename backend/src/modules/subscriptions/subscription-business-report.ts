@@ -25,4 +25,21 @@ export interface BusinessSubscriptionsReport {
     count: number;
   }>;
   totalMonthlyCost: number;
+  /** Currencies with no rate to `currency`: their rows count at face value (#787). */
+  missingRates?: string[];
+}
+
+/**
+ * The CSV's monthly cost: a number in the report currency, or, for a currency
+ * without a rate, the face value with its own code, so a spreadsheet neither
+ * reads it as the report currency nor adds it into a SUM (#787).
+ */
+export function monthlyCostCell(
+  row: BusinessSubscriptionsReport['rows'][number],
+  missingRates: readonly string[] | undefined,
+  quote: (value: string) => string,
+): string {
+  const code = row.subscriptionCurrency.toUpperCase();
+  const amount = row.monthlyCost.toFixed(2);
+  return missingRates?.includes(code) ? quote(`${amount} ${code}`) : amount;
 }

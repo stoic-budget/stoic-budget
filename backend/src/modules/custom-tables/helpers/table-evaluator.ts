@@ -3,8 +3,10 @@ import {
   collectFieldRefs,
   evaluateFormula,
   type FormulaValue,
+  needsTableContext,
   type TableContext,
 } from './formula-evaluator';
+import type { TableMoney } from './money-totals';
 
 /** Ровно то, что нужно вычислителю от колонки. */
 export interface FormulaColumnLike {
@@ -21,6 +23,14 @@ const numericOf = (raw: unknown): number | null => {
   }
   const num = typeof raw === 'number' ? raw : Number(String(raw).replace(',', '.').trim());
   return Number.isFinite(num) ? num : null;
+};
+
+const needsTableContextSafe = (expression: string): boolean => {
+  try {
+    return needsTableContext(expression);
+  } catch {
+    return false;
+  }
 };
 
 const isBlank = (raw: unknown): boolean =>
@@ -95,17 +105,30 @@ export class TableEvaluator {
   private aggregates = new Map<string, FormulaValue>();
   private prefixSums = new Map<string, number[]>();
 
-  constructor(readonly rows: Array<Record<string, unknown>>) {}
+  /**
+   * `money`: for a table whose rows are in several currencies, how its money
+   * cells convert before they are added (#648). Without it, numbers add as is.
+   */
+  constructor(
+    readonly rows: Array<Record<string, unknown>>,
+    readonly money: TableMoney | null = null,
+  ) {}
 
   private clearCaches(): void {
     this.aggregates.clear();
     this.prefixSums.clear();
   }
 
-  private numbers(key: string): number[] {
+  /** A cell as a number to add: money in the display currency, null when left out. */
+  private addend(row: Record<string, unknown>, key: string): number | null {
+    const num = numericOf(row[key]);
+    return num !== null && this.money?.keys.has(key) ? this.money.convert(row, key, num) : num;
+  }
+
+  private numbers(key: string, rows = this.rows): number[] {
     const values: number[] = [];
-    for (const row of this.rows) {
-      const num = numericOf(row[key]);
+    for (const row of rows) {
+      const num = this.addend(row, key);
       if (num !== null) {
         values.push(num);
       }
@@ -122,11 +145,12 @@ export class TableEvaluator {
     let value: FormulaValue = null;
     if (fn === 'counta') {
       value = this.rows.filter(row => !isBlank(row[key])).length;
+    } else if (fn === 'count') {
+      // How many amounts there are does not depend on their rates.
+      value = this.rows.filter(row => numericOf(row[key]) !== null).length;
     } else {
       const values = this.numbers(key);
-      if (fn === 'count') {
-        value = values.length;
-      } else if (values.length) {
+      if (values.length) {
         const sum = values.reduce((a, b) => a + b, 0);
         value =
           fn === 'sum'
@@ -158,9 +182,7 @@ export class TableEvaluator {
     if (fn === 'countif') {
       value = matched.length;
     } else if (key) {
-      const values = matched
-        .map(row => numericOf(row[key]))
-        .filter((num): num is number => num !== null);
+      const values = this.numbers(key, matched);
       const sum = values.reduce((a, b) => a + b, 0);
       value = fn === 'sumif' ? sum : values.length ? sum / values.length : null;
     }
@@ -174,7 +196,7 @@ export class TableEvaluator {
       prefix = [];
       let total = 0;
       for (const row of this.rows) {
-        total += numericOf(row[key]) ?? 0;
+        total += this.addend(row, key) ?? 0;
         prefix.push(total);
       }
       this.prefixSums.set(key, prefix);
@@ -208,16 +230,30 @@ export class TableEvaluator {
 
   /** Заполняет одну формульную колонку во всех строках, сверху вниз. */
   computeColumn(column: FormulaColumnLike): void {
+    // Over the table in several currencies, the row's own money joins the
+    // table's in the display currency: [amount] / SUM([amount]) adds up to 1 (#648).
+    const inDisplay = this.money && needsTableContextSafe(column.expression);
     for (let index = 0; index < this.rows.length; index += 1) {
       // Нарастающие суммы по этой же колонке пересчитываются от строки к строке.
       this.prefixSums.delete(column.key);
+      const context = this.contextFor(index);
       this.rows[index][column.key] = evaluateFormula(
         column.expression,
-        this.rows[index],
-        this.contextFor(index),
+        inDisplay ? this.displayRow(this.rows[index]) : this.rows[index],
+        // PREV([amount]) too: the previous row's money in the display currency.
+        inDisplay && context.prev ? { ...context, prev: this.displayRow(context.prev) } : context,
       );
     }
     this.clearCaches();
+  }
+
+  /** A row with its money cells in the display currency (null when left out). */
+  private displayRow(row: Record<string, unknown>): Record<string, unknown> {
+    const shown = { ...row };
+    for (const key of this.money?.keys.keys() ?? []) {
+      if (numericOf(row[key]) !== null) shown[key] = this.addend(row, key);
+    }
+    return shown;
   }
 
   computeAll(columns: FormulaColumnLike[]): void {

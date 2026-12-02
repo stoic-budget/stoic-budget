@@ -111,6 +111,12 @@ export const ReceiptRecord = Schema.Struct({
   id: Schema.String,
   statementId: Schema.NullOr(Schema.String),
   transactionId: Schema.NullOr(Schema.String),
+  /**
+   * Approval booked `transactionId` itself (it goes when the receipt is
+   * deleted), or attached the receipt to a row that already existed (false).
+   * Null when unknown: approved before the app kept it.
+   */
+  createdTransaction: Schema.optional(Schema.NullOr(Schema.Boolean)),
   source: Schema.Literals(['upload', 'telegram', 'scan', 'imap', 'peppol']),
   subject: Schema.String,
   sender: Schema.String,

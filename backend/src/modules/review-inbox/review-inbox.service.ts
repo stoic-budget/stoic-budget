@@ -8,11 +8,10 @@ import {
   type OwnerFilter,
   parseReviewerFilter,
 } from '../../common/utils/transaction-owner.util';
-import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
+import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type {
   ReviewInboxByStatement,
   ReviewInboxCounts,
-  ReviewInboxDocument,
   ReviewInboxItem,
   ReviewInboxPage,
   ReviewInboxQuery,
@@ -25,6 +24,7 @@ import { isUncategorizedName } from '../categories/uncategorized-category';
 import { TransactionsService } from '../transactions/transactions.service';
 import { afterApproval } from './after-approval';
 import { DuplicateDecision, ReviewInboxKind } from './dto/review-inbox.dto';
+import { documentOf, withDocument } from './review-document';
 import { resolveDuplicate } from './resolve-duplicate';
 import {
   pendingReceiptsQuery,
@@ -76,19 +76,14 @@ export class ReviewInboxService {
     uncategorized = false,
   ) {
     const rows = uncategorized ? uncategorizedRowsQuery : unconfirmedRowsQuery;
-    const query = rows(this.transactionRepository, workspaceId)
-      .addSelect(['s.id', 's.fileName', 's.fileType'])
+    const query = withDocument(rows(this.transactionRepository, workspaceId))
       .leftJoinAndSelect('t.category', 'category')
       .leftJoinAndSelect('t.payee', 'payee');
     return applyOwnerFilter(query, 't', reviewer);
   }
 
   private duplicatesQuery(workspaceId: string, reviewer: OwnerFilter = ALL_OWNERS) {
-    const query = reviewDuplicatesQuery(this.transactionRepository, workspaceId).addSelect([
-      's.id',
-      's.fileName',
-      's.fileType',
-    ]);
+    const query = withDocument(reviewDuplicatesQuery(this.transactionRepository, workspaceId));
     return applyOwnerFilter(query, 't', reviewer);
   }
 
@@ -371,31 +366,6 @@ export class ReviewInboxService {
   ): Promise<{ id: string; isDuplicate: boolean }> {
     return resolveDuplicate(this.transactionRepository, workspaceId, id, decision);
   }
-}
-
-function documentOf(
-  row: Transaction,
-  receiptId: string | null,
-  viewerMemberId: string | null,
-): ReviewInboxDocument | null {
-  // The file shows what the row was as plainly as its redacted descriptor.
-  if (!canReadPrivate(row, viewerMemberId)) return null;
-  const statement = row.statement;
-  if (receiptId) {
-    return {
-      source: 'receipt',
-      id: receiptId,
-      fileName: statement?.fileName ?? null,
-      fileType: statement?.fileType ?? null,
-    };
-  }
-  if (!statement) return null;
-  return {
-    source: 'statement',
-    id: statement.id,
-    fileName: statement.fileName,
-    fileType: statement.fileType,
-  };
 }
 
 function absAmount(row: Transaction): number {

@@ -9,6 +9,7 @@ import apiClient from '@/app/lib/api';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { apiQueryDecoded, checkContract } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
+import { isUnpriced } from '../components/investment-price';
 
 export type { InvestmentAccount, InvestmentHolding } from '@/app/lib/contracts';
 
@@ -82,15 +83,22 @@ export function useInvestments() {
     (id: string) => mutation.mutateAsync(() => apiClient.delete(`/investments/accounts/${id}`)),
     [mutation.mutateAsync],
   );
+  const holdingNoPrice = t.holdingNoPrice.value;
   const addHolding = useCallback(
     (accountId: string, input: HoldingInput) =>
-      mutation.mutateAsync(() =>
-        apiClient.post(
-          `/investments/accounts/${accountId}/holdings`,
+      mutation.mutateAsync(async () => {
+        const url = `/investments/accounts/${accountId}/holdings`;
+        const response = await apiClient.post(
+          url,
           input satisfies ContractInput<'UpsertHoldingBody'>,
-        ),
-      ),
-    [mutation.mutateAsync],
+        );
+        const holding = await checkContract('InvestmentHolding', response.data, url);
+        // A ticker the source cannot quote is said now, not found later as a 0 (#696).
+        if (isUnpriced(holding)) {
+          toast(holdingNoPrice.replaceAll('{{name}}', holding.name), { duration: 8000 });
+        }
+      }),
+    [mutation.mutateAsync, holdingNoPrice],
   );
   const updateHolding = useCallback(
     (id: string, input: HoldingInput) =>

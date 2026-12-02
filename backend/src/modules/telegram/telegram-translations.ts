@@ -23,6 +23,7 @@ export type TelegramMessageKey =
   | 'expense_text_failed'
   | 'delete_button'
   | 'deleted'
+  | 'deleted_with_expense'
   | 'delete_failed'
   | 'dup_question'
   | 'dup_question_typed'
@@ -90,6 +91,7 @@ const ru: TranslationMap = {
   expense_text_failed: 'Не удалось записать расход. Попробуйте ещё раз.',
   delete_button: '🗑 Удалить',
   deleted: 'Удалено.',
+  deleted_with_expense: 'Удалено вместе с расходом, который создал чек.',
   delete_failed: 'Не удалось удалить.',
   dup_question:
     '🔁 Один и тот же платёж дважды?\n\nНовая: {{row}}\nУже есть: {{original}}\n\nПохожи на {{confidence}}%.',
@@ -163,6 +165,7 @@ const en: TranslationMap = {
   expense_text_failed: 'Could not record the expense. Please try again.',
   delete_button: '🗑 Delete',
   deleted: 'Deleted.',
+  deleted_with_expense: 'Deleted, with the expense it created.',
   delete_failed: 'Could not delete.',
   dup_question:
     '🔁 Same payment twice?\n\nNew: {{row}}\nAlready here: {{original}}\n\nThey look {{confidence}}% alike.',
@@ -233,6 +236,7 @@ const kk: TranslationMap = {
   expense_text_failed: 'Шығынды жазу мүмкін болмады. Қайталап көріңіз.',
   delete_button: '🗑 Жою',
   deleted: 'Жойылды.',
+  deleted_with_expense: 'Чек жасаған шығыспен бірге жойылды.',
   delete_failed: 'Жою мүмкін болмады.',
   dup_question:
     '🔁 Бір төлем екі рет пе?\n\nЖаңа: {{row}}\nБұрыннан бар: {{original}}\n\n{{confidence}}% ұқсас.',
@@ -306,6 +310,7 @@ const de: TranslationMap = {
   expense_text_failed: 'Die Ausgabe konnte nicht erfasst werden. Bitte erneut versuchen.',
   delete_button: '🗑 Löschen',
   deleted: 'Gelöscht.',
+  deleted_with_expense: 'Gelöscht, zusammen mit der Ausgabe, die der Beleg angelegt hat.',
   delete_failed: 'Löschen fehlgeschlagen.',
   dup_question:
     '🔁 Dieselbe Zahlung zweimal?\n\nNeu: {{row}}\nSchon vorhanden: {{original}}\n\nZu {{confidence}} % ähnlich.',
@@ -380,6 +385,7 @@ const fr: TranslationMap = {
   expense_text_failed: 'Impossible d’enregistrer la dépense. Réessayez.',
   delete_button: '🗑 Supprimer',
   deleted: 'Supprimé.',
+  deleted_with_expense: 'Supprimé, avec la dépense créée par le reçu.',
   delete_failed: 'Suppression impossible.',
   dup_question:
     '🔁 Le même paiement deux fois ?\n\nNouveau: {{row}}\nDéjà présent: {{original}}\n\nSimilaires à {{confidence}} %.',
@@ -453,6 +459,7 @@ const es: TranslationMap = {
   expense_text_failed: 'No se pudo registrar el gasto. Inténtalo de nuevo.',
   delete_button: '🗑 Eliminar',
   deleted: 'Eliminado.',
+  deleted_with_expense: 'Eliminado, junto con el gasto que creó el recibo.',
   delete_failed: 'No se pudo eliminar.',
   dup_question:
     '🔁 ¿El mismo pago dos veces?\n\nNuevo: {{row}}\nYa existe: {{original}}\n\nSe parecen en un {{confidence}} %.',
@@ -526,6 +533,7 @@ const pt: TranslationMap = {
   expense_text_failed: 'Não foi possível registar a despesa. Tente novamente.',
   delete_button: '🗑 Eliminar',
   deleted: 'Eliminado.',
+  deleted_with_expense: 'Excluído, junto com a despesa que o recibo criou.',
   delete_failed: 'Não foi possível eliminar.',
   dup_question:
     '🔁 O mesmo pagamento duas vezes?\n\nNovo: {{row}}\nJá existe: {{original}}\n\nSemelhantes a {{confidence}} %.',
@@ -599,6 +607,7 @@ const tr: TranslationMap = {
   expense_text_failed: 'Harcama kaydedilemedi. Tekrar deneyin.',
   delete_button: '🗑 Sil',
   deleted: 'Silindi.',
+  deleted_with_expense: 'Fişin oluşturduğu giderle birlikte silindi.',
   delete_failed: 'Silinemedi.',
   dup_question:
     '🔁 Aynı ödeme iki kez mi?\n\nYeni: {{row}}\nZaten var: {{original}}\n\n%{{confidence}} benziyorlar.',
@@ -670,6 +679,7 @@ const uk: TranslationMap = {
   expense_text_failed: 'Не вдалося записати витрату. Спробуйте ще раз.',
   delete_button: '🗑 Видалити',
   deleted: 'Видалено.',
+  deleted_with_expense: 'Видалено разом із витратою, яку створив чек.',
   delete_failed: 'Не вдалося видалити.',
   dup_question:
     '🔁 Той самий платіж двічі?\n\nНова: {{row}}\nВже є: {{original}}\n\nСхожі на {{confidence}}%.',
@@ -738,6 +748,7 @@ const zh: TranslationMap = {
   expense_text_failed: '无法记录支出，请重试。',
   delete_button: '🗑 删除',
   deleted: '已删除。',
+  deleted_with_expense: '已删除，连同收据创建的支出。',
   delete_failed: '无法删除。',
   dup_question:
     '🔁 同一笔付款出现了两次？\n\n新的: {{row}}\n已有: {{original}}\n\n相似度 {{confidence}}%。',
@@ -807,6 +818,7 @@ const pl: TranslationMap = {
   expense_text_failed: 'Nie udało się zapisać wydatku. Spróbuj ponownie.',
   delete_button: '🗑 Usuń',
   deleted: 'Usunięto.',
+  deleted_with_expense: 'Usunięto razem z wydatkiem utworzonym przez paragon.',
   delete_failed: 'Nie udało się usunąć.',
   dup_question:
     '🔁 Ta sama płatność dwa razy?\n\nNowa: {{row}}\nJuż jest: {{original}}\n\nPodobne w {{confidence}}%.',
@@ -879,6 +891,7 @@ const it: TranslationMap = {
   expense_text_failed: 'Impossibile registrare la spesa. Riprova.',
   delete_button: '🗑 Elimina',
   deleted: 'Eliminato.',
+  deleted_with_expense: 'Eliminato, insieme alla spesa creata dalla ricevuta.',
   delete_failed: 'Impossibile eliminare.',
   dup_question:
     '🔁 Lo stesso pagamento due volte?\n\nNuovo: {{row}}\nGià presente: {{original}}\n\nSimili al {{confidence}}%.',
@@ -952,6 +965,7 @@ const sk: TranslationMap = {
   expense_text_failed: 'Výdavok sa nepodarilo zapísať. Skúste znova.',
   delete_button: '🗑 Zmazať',
   deleted: 'Zmazané.',
+  deleted_with_expense: 'Zmazané spolu s výdavkom, ktorý doklad vytvoril.',
   delete_failed: 'Nepodarilo sa zmazať.',
   dup_question:
     '🔁 Tá istá platba dvakrát?\n\nNová: {{row}}\nUž je tu: {{original}}\n\nPodobné na {{confidence}} %.',
@@ -1025,6 +1039,7 @@ const ja: TranslationMap = {
   expense_text_failed: '支出を記録できませんでした。もう一度お試しください。',
   delete_button: '🗑 削除',
   deleted: '削除しました。',
+  deleted_with_expense: 'レシートが作成した支出と一緒に削除しました。',
   delete_failed: '削除できませんでした。',
   dup_question:
     '🔁 同じ支払いが2回ありますか？\n\n新規: {{row}}\n既存: {{original}}\n\n類似度 {{confidence}}%。',
@@ -1097,6 +1112,7 @@ const ko: TranslationMap = {
   expense_text_failed: '지출을 기록하지 못했습니다. 다시 시도하세요.',
   delete_button: '🗑 삭제',
   deleted: '삭제되었습니다.',
+  deleted_with_expense: '영수증이 만든 지출과 함께 삭제되었습니다.',
   delete_failed: '삭제하지 못했습니다.',
   dup_question:
     '🔁 같은 결제가 두 번인가요?\n\n새 항목: {{row}}\n기존 항목: {{original}}\n\n{{confidence}}% 비슷합니다.',
@@ -1166,6 +1182,7 @@ const hi: TranslationMap = {
   expense_text_failed: 'खर्च दर्ज नहीं हो सका। फिर कोशिश करें।',
   delete_button: '🗑 हटाएँ',
   deleted: 'हटा दिया गया।',
+  deleted_with_expense: 'रसीद से बने खर्च के साथ हटा दिया गया।',
   delete_failed: 'हटाया नहीं जा सका।',
   dup_question:
     '🔁 एक ही भुगतान दो बार?\n\nनया: {{row}}\nपहले से है: {{original}}\n\n{{confidence}}% मिलते-जुलते हैं।',
@@ -1235,6 +1252,7 @@ const nl: TranslationMap = {
   expense_text_failed: 'De uitgave kon niet worden vastgelegd. Probeer het opnieuw.',
   delete_button: '🗑 Verwijderen',
   deleted: 'Verwijderd.',
+  deleted_with_expense: 'Verwijderd, samen met de uitgave die de bon heeft aangemaakt.',
   delete_failed: 'Verwijderen mislukt.',
   dup_question:
     '🔁 Dezelfde betaling twee keer?\n\nNieuw: {{row}}\nAl aanwezig: {{original}}\n\nZe lijken voor {{confidence}}% op elkaar.',
@@ -1307,6 +1325,7 @@ const sv: TranslationMap = {
   expense_text_failed: 'Utgiften kunde inte registreras. Försök igen.',
   delete_button: '🗑 Ta bort',
   deleted: 'Borttaget.',
+  deleted_with_expense: 'Borttaget, tillsammans med utgiften som kvittot skapade.',
   delete_failed: 'Kunde inte ta bort.',
   dup_question:
     '🔁 Samma betalning två gånger?\n\nNy: {{row}}\nFinns redan: {{original}}\n\nDe liknar varandra till {{confidence}} %.',
@@ -1379,6 +1398,7 @@ const vi: TranslationMap = {
   expense_text_failed: 'Không ghi được khoản chi. Vui lòng thử lại.',
   delete_button: '🗑 Xóa',
   deleted: 'Đã xóa.',
+  deleted_with_expense: 'Đã xóa, cùng khoản chi mà biên lai đã tạo.',
   delete_failed: 'Không xóa được.',
   dup_question:
     '🔁 Cùng một khoản thanh toán hai lần?\n\nMới: {{row}}\nĐã có: {{original}}\n\nGiống nhau {{confidence}}%.',
@@ -1449,6 +1469,7 @@ const id: TranslationMap = {
   expense_text_failed: 'Pengeluaran tidak dapat dicatat. Coba lagi.',
   delete_button: '🗑 Hapus',
   deleted: 'Dihapus.',
+  deleted_with_expense: 'Dihapus, bersama pengeluaran yang dibuat struk ini.',
   delete_failed: 'Tidak dapat menghapus.',
   dup_question:
     '🔁 Pembayaran yang sama dua kali?\n\nBaru: {{row}}\nSudah ada: {{original}}\n\nMirip {{confidence}}%.',
@@ -1559,6 +1580,7 @@ const da: TranslationMap = {
   expense_text_failed: 'Udgiften kunne ikke registreres. Prøv igen.',
   delete_button: '🗑 Slet',
   deleted: 'Slettet.',
+  deleted_with_expense: 'Slettet sammen med udgiften, som kvitteringen oprettede.',
   delete_failed: 'Kunne ikke slette.',
   dup_question:
     '🔁 Samme betaling to gange?\n\nNy: {{row}}\nFindes allerede: {{original}}\n\nDe ligner hinanden {{confidence}} %.',
@@ -1630,6 +1652,7 @@ const nb: TranslationMap = {
   expense_text_failed: 'Kunne ikke registrere utgiften. Prøv igjen.',
   delete_button: '🗑 Slett',
   deleted: 'Slettet.',
+  deleted_with_expense: 'Slettet sammen med utgiften kvitteringen opprettet.',
   delete_failed: 'Kunne ikke slette.',
   dup_question:
     '🔁 Samme betaling to ganger?\n\nNy: {{row}}\nFinnes allerede: {{original}}\n\nDe ligner hverandre {{confidence}} %.',
@@ -1702,6 +1725,7 @@ const nn: TranslationMap = {
   expense_text_failed: 'Kunne ikkje registrere utgifta. Prøv igjen.',
   delete_button: '🗑 Slett',
   deleted: 'Sletta.',
+  deleted_with_expense: 'Sletta saman med utgifta kvitteringa oppretta.',
   delete_failed: 'Kunne ikkje slette.',
   dup_question:
     '🔁 Same betaling to gonger?\n\nNy: {{row}}\nFinst alt: {{original}}\n\nDei liknar kvarandre {{confidence}} %.',
@@ -1775,6 +1799,7 @@ const fi: TranslationMap = {
   expense_text_failed: 'Kulua ei voitu kirjata. Yritä uudelleen.',
   delete_button: '🗑 Poista',
   deleted: 'Poistettu.',
+  deleted_with_expense: 'Poistettu yhdessä kuitin luoman kulun kanssa.',
   delete_failed: 'Poisto epäonnistui.',
   dup_question:
     '🔁 Sama maksu kahdesti?\n\nUusi: {{row}}\nJo olemassa: {{original}}\n\nNe ovat {{confidence}} % samanlaisia.',
@@ -1847,6 +1872,7 @@ const is: TranslationMap = {
   expense_text_failed: 'Ekki tókst að skrá útgjöldin. Reyndu aftur.',
   delete_button: '🗑 Eyða',
   deleted: 'Eytt.',
+  deleted_with_expense: 'Eytt, ásamt útgjöldunum sem kvittunin stofnaði.',
   delete_failed: 'Ekki tókst að eyða.',
   dup_question:
     '🔁 Sama greiðslan tvisvar?\n\nNý: {{row}}\nEr þegar til: {{original}}\n\nÞær eru {{confidence}} % líkar.',
@@ -1918,6 +1944,7 @@ const fo: TranslationMap = {
   expense_text_failed: 'Útreiðslan kundi ikki skrásetast. Royn aftur.',
   delete_button: '🗑 Strika',
   deleted: 'Strikað.',
+  deleted_with_expense: 'Strikað saman við útreiðsluni, sum kvittanin stovnaði.',
   delete_failed: 'Kundi ikki strika.',
   dup_question:
     '🔁 Sama gjalding tvær ferðir?\n\nNýggj: {{row}}\nEr longu her: {{original}}\n\nTær líkjast {{confidence}} %.',
@@ -1991,6 +2018,7 @@ const cs: TranslationMap = {
   expense_text_failed: 'Výdaj se nepodařilo zaznamenat. Zkuste to znovu.',
   delete_button: '🗑 Smazat',
   deleted: 'Smazáno.',
+  deleted_with_expense: 'Smazáno spolu s výdajem, který účtenka vytvořila.',
   delete_failed: 'Smazání se nezdařilo.',
   dup_question:
     '🔁 Tatáž platba dvakrát?\n\nNová: {{row}}\nUž je tu: {{original}}\n\nPodobné z {{confidence}} %.',
@@ -2063,6 +2091,7 @@ const bg: TranslationMap = {
   expense_text_failed: 'Разходът не можа да бъде записан. Опитайте отново.',
   delete_button: '🗑 Изтрий',
   deleted: 'Изтрито.',
+  deleted_with_expense: 'Изтрито заедно с разхода, създаден от бележката.',
   delete_failed: 'Неуспешно изтриване.',
   dup_question:
     '🔁 Едно и също плащане два пъти?\n\nНово: {{row}}\nВече има: {{original}}\n\nСходни на {{confidence}}%.',
@@ -2137,6 +2166,7 @@ const hr: TranslationMap = {
   expense_text_failed: 'Trošak nije bilo moguće zabilježiti. Pokušajte ponovno.',
   delete_button: '🗑 Izbriši',
   deleted: 'Izbrisano.',
+  deleted_with_expense: 'Izbrisano zajedno s troškom koji je račun stvorio.',
   delete_failed: 'Brisanje nije uspjelo.',
   dup_question:
     '🔁 Isto plaćanje dvaput?\n\nNovo: {{row}}\nVeć postoji: {{original}}\n\nSlični su {{confidence}} %.',
@@ -2209,6 +2239,7 @@ const sr: TranslationMap = {
   expense_text_failed: 'Трошак није могао да се забележи. Покушајте поново.',
   delete_button: '🗑 Обриши',
   deleted: 'Обрисано.',
+  deleted_with_expense: 'Обрисано заједно са трошком који је рачун направио.',
   delete_failed: 'Брисање није успело.',
   dup_question:
     '🔁 Исто плаћање двапут?\n\nНово: {{row}}\nВећ постоји: {{original}}\n\nСлични су {{confidence}}%.',
@@ -2282,6 +2313,7 @@ const sl: TranslationMap = {
   expense_text_failed: 'Stroška ni bilo mogoče zabeležiti. Poskusite znova.',
   delete_button: '🗑 Izbriši',
   deleted: 'Izbrisano.',
+  deleted_with_expense: 'Izbrisano skupaj s stroškom, ki ga je ustvaril račun.',
   delete_failed: 'Brisanje ni uspelo.',
   dup_question:
     '🔁 Isto plačilo dvakrat?\n\nNovo: {{row}}\nŽe obstaja: {{original}}\n\nPodobna sta {{confidence}} %.',
@@ -2354,6 +2386,7 @@ const mk: TranslationMap = {
   expense_text_failed: 'Трошокот не можеше да се евидентира. Обидете се повторно.',
   delete_button: '🗑 Избриши',
   deleted: 'Избришано.',
+  deleted_with_expense: 'Избришано заедно со трошокот што го создаде сметката.',
   delete_failed: 'Бришењето не успеа.',
   dup_question:
     '🔁 Исто плаќање двапати?\n\nНово: {{row}}\nВеќе постои: {{original}}\n\nСлични се {{confidence}}%.',
@@ -2427,6 +2460,7 @@ const be: TranslationMap = {
   expense_text_failed: 'Не ўдалося запісаць выдатак. Паспрабуйце яшчэ раз.',
   delete_button: '🗑 Выдаліць',
   deleted: 'Выдалена.',
+  deleted_with_expense: 'Выдалена разам з выдаткам, які стварыў чэк.',
   delete_failed: 'Не ўдалося выдаліць.',
   dup_question:
     '🔁 Той самы плацёж двойчы?\n\nНовая: {{row}}\nУжо ёсць: {{original}}\n\nПадобныя на {{confidence}}%.',
@@ -2499,6 +2533,7 @@ const bs: TranslationMap = {
   expense_text_failed: 'Trošak nije bilo moguće zabilježiti. Pokušajte ponovo.',
   delete_button: '🗑 Izbriši',
   deleted: 'Izbrisano.',
+  deleted_with_expense: 'Izbrisano zajedno s troškom koji je račun napravio.',
   delete_failed: 'Brisanje nije uspjelo.',
   dup_question:
     '🔁 Isto plaćanje dvaput?\n\nNovo: {{row}}\nVeć postoji: {{original}}\n\nSlični su {{confidence}} %.',
@@ -2570,6 +2605,7 @@ const hsb: TranslationMap = {
   expense_text_failed: 'Wudawk njeda so zapisać. Spytajće hišće raz.',
   delete_button: '🗑 Zhašeć',
   deleted: 'Zhašane.',
+  deleted_with_expense: 'Zhašane hromadźe z wudawkom, kotryž je paragon wutworił.',
   delete_failed: 'Zhašenje njeje so poradźiło.',
   dup_question:
     '🔁 Samsne płaćenje dwójce?\n\nNowe: {{row}}\nHižo je: {{original}}\n\nStej sebi na {{confidence}} % podobnej.',

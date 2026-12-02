@@ -35,7 +35,8 @@ export class CryptoOwnMovesSubscriber implements EntitySubscriberInterface<Crypt
   afterInsert(event: InsertEvent<CryptoWallet>): void {
     const wallet = event.entity;
     if (!(wallet?.address && wallet.workspaceId)) return;
-    const task = () => this.markMoves(wallet.workspaceId, wallet.id, wallet.address as string);
+    const task = () =>
+      this.markMoves(wallet.workspaceId, wallet.id, wallet.address as string, wallet.chainId ?? 1);
     const runner = event.queryRunner;
     if (runner?.isTransactionActive) {
       this.queued.set(runner, [...(this.queued.get(runner) ?? []), task]);
@@ -54,7 +55,19 @@ export class CryptoOwnMovesSubscriber implements EntitySubscriberInterface<Crypt
     this.queued.delete(event.queryRunner);
   }
 
-  async markMoves(workspaceId: string, walletId: string, address: string): Promise<void> {
+  /**
+   * Only wallets on the new wallet's chain: the sync reads own addresses per chain,
+   * so a send on another chain would be read again and written as a second,
+   * counting row. A row whose `move` twin already exists (the wallet was removed
+   * and connected again) is left alone rather than failing the whole update on
+   * the unique index.
+   */
+  async markMoves(
+    workspaceId: string,
+    walletId: string,
+    address: string,
+    chainId: number,
+  ): Promise<void> {
     await this.dataSource
       .query(
         `UPDATE "transactions"
@@ -63,10 +76,20 @@ export class CryptoOwnMovesSubscriber implements EntitySubscriberInterface<Crypt
                 "transfer_pair_source" = COALESCE("transfer_pair_source", 'auto'),
                 "transfer_pair_kind" = COALESCE("transfer_pair_kind", 'transfer')
           WHERE "workspace_id" = $1
-            AND "crypto_wallet_id" IS NOT NULL AND "crypto_wallet_id" <> $2
+            AND "crypto_wallet_id" IN (SELECT w."id" FROM "crypto_wallets" w
+                                        WHERE w."workspace_id" = $1 AND w."id" <> $2
+                                          AND w."chain_id" = $4)
             AND "crypto_leg" = 'value'
-            AND lower("counterparty_account") = lower($3)`,
-        [workspaceId, walletId, address],
+            AND lower("counterparty_account") = lower($3)
+            AND NOT EXISTS (
+              SELECT 1 FROM "transactions" twin
+               WHERE twin."workspace_id" = "transactions"."workspace_id"
+                 AND twin."crypto_wallet_id" = "transactions"."crypto_wallet_id"
+                 AND twin."crypto_tx_hash" = "transactions"."crypto_tx_hash"
+                 AND twin."crypto_asset" = "transactions"."crypto_asset"
+                 AND twin."transaction_type" = "transactions"."transaction_type"
+                 AND twin."crypto_leg" = 'move')`,
+        [workspaceId, walletId, address, chainId],
       )
       .catch(error => this.logger.warn(`Own moves not marked for ${walletId}: ${String(error)}`));
   }
