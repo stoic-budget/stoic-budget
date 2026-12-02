@@ -449,6 +449,116 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
     expect((await live(other))?.transactionId).toBe(expenseId);
   });
 
+  describe('the receipt stays in the trash until the restore is done', () => {
+    const claimAgo = (id: string, interval: string) =>
+      dataSource.query(`UPDATE receipts SET restoring_at = now() - $2::interval WHERE id = $1`, [
+        id,
+        interval,
+      ]);
+
+    it('refuses a second restore, a delete and a purge while a fresh claim stands', async () => {
+      const { id } = await trashedWithExpense();
+      await claimAgo(id, '1 minute');
+
+      await expect(restorer.restore(id, workspaceId, userId)).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'RECEIPT_RESTORE_IN_PROGRESS' },
+      });
+      await expect(receipts.delete(id, workspaceId, userId)).rejects.toMatchObject({
+        status: 409,
+        response: { code: 'RECEIPT_RESTORE_IN_PROGRESS' },
+      });
+      const stored_ = await stored(id);
+      expect(stored_.deletedAt).not.toBeNull();
+      expect(stored_.trashedExpenseAuditIds).toHaveLength(1);
+    });
+
+    it('takes a stale claim (a restore that died) over, and finishes: live, linked, expense back', async () => {
+      const { id, expenseId } = await trashedWithExpense();
+      await claimAgo(id, '11 minutes');
+
+      const result = await restorer.restore(id, workspaceId, userId);
+
+      expect(result.expenses).toEqual([
+        expect.objectContaining({ transactionId: expenseId, status: 'restored' }),
+      ]);
+      const back = await stored(id);
+      expect(back.deletedAt).toBeNull();
+      expect(back.restoringAt).toBeNull();
+      expect(back.trashedExpenseAuditIds).toBeNull();
+      expect(back.transactionId).toBe(expenseId);
+    });
+
+    it('finishes after a crash that came after the expense was undone: already back, still linked', async () => {
+      const { id, expenseId } = await trashedWithExpense();
+      // The dead restore had undone the expense and died before it freed the receipt.
+      const [{ id: eventId }] = await dataSource.query(
+        `SELECT id FROM audit_events WHERE entity_id = $1 AND action = 'delete'`,
+        [expenseId],
+      );
+      await audit.rollback(eventId, userId, workspaceId);
+      await claimAgo(id, '11 minutes');
+      expect((await stored(id)).trashedExpenseAuditIds).toHaveLength(1);
+
+      const result = await restorer.restore(id, workspaceId, userId);
+
+      expect(result.expenses).toEqual([
+        expect.objectContaining({ transactionId: expenseId, status: 'already_back' }),
+      ]);
+      const back = await stored(id);
+      expect(back.deletedAt).toBeNull();
+      expect(back.transactionId).toBe(expenseId);
+    });
+
+    it('stays in the trash with its ids when a step fails, keeps the expenses already back, and can be retried', async () => {
+      const { id, expenseId } = await trashedWithExpense();
+      const failing = vi
+        .spyOn(audit, 'findEventsByEntity')
+        .mockRejectedValueOnce(new Error('database went away'));
+
+      await expect(restorer.restore(id, workspaceId, userId)).rejects.toThrow('database went away');
+      failing.mockRestore();
+
+      const failed = await stored(id);
+      expect(failed.deletedAt).not.toBeNull();
+      expect(failed.restoringAt).toBeNull();
+      expect(failed.trashedExpenseAuditIds).toHaveLength(1);
+      // The expense that did come back is a live row; the failure is on the trail.
+      expect(await txRepo.findOneBy({ id: expenseId })).not.toBeNull();
+      const [{ meta }] = await dataSource.query(
+        `SELECT meta FROM audit_events WHERE entity_id = $1 AND entity_type = 'receipt' AND action = 'rollback'`,
+        [id],
+      );
+      expect(meta).toMatchObject({ source: 'trash_restore_failed' });
+
+      const retried = await restorer.restore(id, workspaceId, userId);
+
+      expect(retried.expenses).toEqual([
+        expect.objectContaining({ transactionId: expenseId, status: 'already_back' }),
+      ]);
+      const back = await stored(id);
+      expect(back.deletedAt).toBeNull();
+      expect(back.transactionId).toBe(expenseId);
+    });
+  });
+
+  it('does not put an expense back when its history entry has no date to check against filed periods', async () => {
+    const { id, expenseId } = await trashedWithExpense();
+    await dataSource.query(
+      `UPDATE audit_events SET diff = jsonb_set(diff, '{before}', (diff -> 'before') - 'transactionDate')
+        WHERE workspace_id = $1 AND entity_id = $2 AND action = 'delete'`,
+      [workspaceId, expenseId],
+    );
+
+    const result = await restorer.restore(id, workspaceId, userId);
+
+    expect(result.expenses).toEqual([
+      expect.objectContaining({ transactionId: expenseId, reason: 'RECEIPT_EXPENSE_UNDO_REFUSED' }),
+    ]);
+    expect(await txRepo.findOneBy({ id: expenseId })).toBeNull();
+    expect((await live(id))?.deletedAt).toBeNull();
+  });
+
   it('counts an expense undone from the activity log meanwhile as already back', async () => {
     const { id, expenseId } = await trashedWithExpense();
     const [event] = await dataSource.query(

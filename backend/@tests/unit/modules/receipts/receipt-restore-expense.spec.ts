@@ -112,6 +112,17 @@ describe('restoreExpense', () => {
     expect(audit.rollbackDeleteWithin).not.toHaveBeenCalled();
   });
 
+  it('does not put a row back whose snapshot has no date, nor one whose mirror leg has none', async () => {
+    for (const event of [
+      deleteEvent({ diff: { before: {}, after: null } }),
+      deleteEvent({ meta: { links: { mirrors: [{}] } } }),
+    ]) {
+      const { audit, run } = setup({ event });
+      expect(await run()).toMatchObject({ status: 'not_restored', reason: 'RECEIPT_EXPENSE_UNDO_REFUSED' });
+      expect(audit.rollbackDeleteWithin).not.toHaveBeenCalled();
+    }
+  });
+
   it('turns a refused or failed undo into a reason, never an error', async () => {
     const refusing = setup({ rollback: vi.fn(async () => ({ result: { success: false }, announce: vi.fn() })) });
     expect(await refusing.run()).toMatchObject({ status: 'not_restored', reason: 'RECEIPT_EXPENSE_UNDO_REFUSED' });
