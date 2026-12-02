@@ -1,0 +1,138 @@
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Cache } from 'cache-manager';
+import type { Repository } from 'typeorm';
+import { assertApiKeyScopes, type PermissionSubject } from '../../../common/authz/request-permissions';
+import { Permission } from '../../../common/enums/permissions.enum';
+import { appError } from '../../../common/errors/app-error';
+import { ensureCanEdit } from '../../../common/utils/ensure-can-edit.util';
+import type { ReceiptRestoreResult } from '../../../contracts';
+import { ActorType, AuditAction, EntityType, Severity } from '../../../entities/audit-event.entity';
+import { Receipt } from '../../../entities/receipt.entity';
+import { Statement } from '../../../entities/statement.entity';
+import { WorkspaceMember } from '../../../entities/workspace-member.entity';
+import { AuditService } from '../../audit/audit.service';
+import { takeBackStatementRows } from '../../transactions/helpers/take-back-rows';
+import { type ExpenseOutcome, restoreExpense } from '../receipt-restore-expense';
+
+/**
+ * A receipt back from the trash (#649). It always comes back; the expense its
+ * delete took is put back by undoing the delete's audit events, and any that
+ * cannot be undone are named in the answer, never hidden.
+ *
+ * What an undo does not bring back: what the transactions' own delete takes
+ * with the row by foreign key (the row's tags, attachments, notes, goal
+ * contributions, subscription charges and item images; see TransactionDeleteService).
+ * The receipt's own tags, files and place stay on the receipt, which kept them.
+ */
+@Injectable()
+export class ReceiptRestoreService {
+  constructor(
+    @InjectRepository(Receipt)
+    private readonly receiptRepository: Repository<Receipt>,
+    @InjectRepository(WorkspaceMember)
+    private readonly memberRepository: Repository<WorkspaceMember>,
+    @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+    private readonly auditService: AuditService,
+  ) {}
+
+  async restore(
+    id: string,
+    workspaceId: string,
+    userId: string,
+    apiKey?: PermissionSubject['apiKey'],
+  ): Promise<ReceiptRestoreResult> {
+    await ensureCanEdit(this.memberRepository, workspaceId, userId, 'canEditStatements', 'STATEMENTS_EDIT_FORBIDDEN');
+    const result = await this.receiptRepository.manager.transaction(async manager => {
+      // The receipt row stays locked until the end: a second restore at the same
+      // moment waits, then finds it out of the trash and refuses.
+      const receipt = await manager.getRepository(Receipt).findOne({
+        where: { id, workspaceId },
+        withDeleted: true,
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!receipt) throw new NotFoundException(appError('RECEIPT_NOT_FOUND'));
+      if (!receipt.deletedAt) {
+        throw new ConflictException(appError('STORAGE_FILE_NOT_IN_TRASH'));
+      }
+      const auditIds = receipt.trashedExpenseAuditIds ?? [];
+      // Booking a row again is what creating one is: a scoped key needs the
+      // scope that books a row without a statement (the manual expense's).
+      if (auditIds.length > 0) assertApiKeyScopes([Permission.STATEMENT_UPLOAD], apiKey);
+
+      const expenses: ExpenseOutcome[] = [];
+      for (const auditEventId of auditIds) {
+        expenses.push(await restoreExpense({ audit: this.auditService, manager }, auditEventId, { workspaceId, userId }));
+      }
+      const events = await this.auditService.findEventsByEntity(EntityType.RECEIPT, id, workspaceId);
+      const deleted = events.find(event => event.action === AuditAction.DELETE);
+      const statementRestored = await this.takeBackScan(manager, receipt, deleted?.meta?.statementDeleted === true);
+      const transactionId = linkedRow(receipt, expenses, deleted?.diff);
+
+      await manager.getRepository(Receipt).update(
+        { id, workspaceId },
+        {
+          deletedAt: null,
+          trashedExpenseAuditIds: null,
+          ...(receipt.transactionId ? {} : { transactionId }),
+        },
+      );
+      return { id, statementRestored, transactionId, expenses };
+    });
+    await this.cacheManager.set(`reports:version:${workspaceId}`, Date.now().toString(), 0);
+    await this.recordAudit(workspaceId, userId, result);
+    return result;
+  }
+
+  private async takeBackScan(
+    manager: import('typeorm').EntityManager,
+    receipt: Receipt,
+    wasTrashedWithIt: boolean,
+  ): Promise<boolean> {
+    if (!(wasTrashedWithIt && receipt.statementId)) return false;
+    const statements = manager.getRepository(Statement);
+    const statement = await statements.findOne({ where: { id: receipt.statementId, workspaceId: receipt.workspaceId } });
+    if (!statement?.deletedAt) return false;
+    await statements.update({ id: statement.id, workspaceId: receipt.workspaceId }, { deletedAt: null });
+    await takeBackStatementRows(manager, receipt.workspaceId, [statement.id]);
+    return true;
+  }
+
+  private async recordAudit(workspaceId: string, userId: string, result: ReceiptRestoreResult) {
+    try {
+      await this.auditService.createEvent({
+        workspaceId,
+        actorType: ActorType.USER,
+        actorId: userId,
+        entityType: EntityType.RECEIPT,
+        entityId: result.id,
+        action: AuditAction.ROLLBACK,
+        diff: { before: null, after: { transactionId: result.transactionId } },
+        meta: { source: 'trash_restore', statementRestored: result.statementRestored, expenses: result.expenses },
+        severity: Severity.INFO,
+        isUndoable: false,
+      });
+    } catch {
+      // The restore stands; a missing trail entry must not undo it.
+    }
+  }
+}
+
+/**
+ * The row the receipt points at again: the one it had when deleted (its delete
+ * event kept it), if that row is back; else the only one that came back.
+ */
+function linkedRow(
+  receipt: Receipt,
+  expenses: readonly ExpenseOutcome[],
+  deletedDiff: unknown,
+): string | null {
+  if (receipt.transactionId) return receipt.transactionId;
+  const back = expenses
+    .filter(expense => expense.status !== 'not_restored' && expense.transactionId)
+    .map(expense => expense.transactionId as string);
+  const had = (deletedDiff as { before?: { transactionId?: unknown } } | null)?.before?.transactionId;
+  if (typeof had === 'string' && back.includes(had)) return had;
+  return back.length === 1 ? back[0] : null;
+}

@@ -20,6 +20,7 @@ import { WorkspaceCurrencyModule } from '../workspaces/workspace-currency.module
 import { ReceiptApprovalsController } from './receipt-approvals.controller';
 import { ReceiptCurrencySubscriber } from './receipt-currency.subscriber';
 import { ReceiptTagsController } from './receipt-tags.controller';
+import { ReceiptTrashController } from './receipt-trash.controller';
 import { ReceiptsController } from './receipts.controller';
 import { ReceiptsService } from './receipts.service';
 import { EmailReceiptParserService } from './services/email-receipt-parser.service';
@@ -32,7 +33,9 @@ import { ReceiptPlaceSuggestionService } from './services/receipt-place-suggesti
 import { ReceiptProcessorService } from './services/receipt-processor.service';
 import { ReceiptSplitService } from './services/receipt-split.service';
 import { ReceiptStageService } from './services/receipt-stage.service';
+import { ReceiptRestoreService } from './services/receipt-restore.service';
 import { ReceiptTagsService } from './services/receipt-tags.service';
+import { ReceiptTrashListService } from './services/receipt-trash-list.service';
 
 @Module({
   imports: [
@@ -54,7 +57,12 @@ import { ReceiptTagsService } from './services/receipt-tags.service';
     TransactionsModule,
     TaxModule,
   ],
-  controllers: [ReceiptsController, ReceiptApprovalsController, ReceiptTagsController],
+  controllers: [
+    ReceiptTrashController,
+    ReceiptsController,
+    ReceiptApprovalsController,
+    ReceiptTagsController,
+  ],
   providers: [
     ReceiptsService,
     ReceiptCurrencySubscriber,
@@ -69,6 +77,8 @@ import { ReceiptTagsService } from './services/receipt-tags.service';
     ReceiptMatchService,
     ReceiptSplitService,
     ReceiptTagsService,
+    ReceiptRestoreService,
+    ReceiptTrashListService,
   ],
   exports: [
     ReceiptsService,

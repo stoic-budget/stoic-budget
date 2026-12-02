@@ -1,0 +1,446 @@
+/**
+ * Integration test — a receipt back from the trash (#649, step 2).
+ *
+ * Restore clears the trash mark, puts the scan's statement back, and undoes the
+ * audit events of the expense the delete took, through the real audit service on
+ * real Postgres. The receipt always comes back; an expense that cannot is named.
+ */
+import { randomUUID } from 'node:crypto';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Test } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { Client } from 'pg';
+import { DataSource, type Repository } from 'typeorm';
+
+import * as entityIndex from '../../src/entities';
+import {
+  BankName,
+  Category,
+  CategoryType,
+  FileType,
+  Receipt,
+  ReceiptSource,
+  ReceiptStatus,
+  Statement,
+  StatementStatus,
+  TaxReturn,
+  TaxReturnStatus,
+  Transaction,
+  User,
+  Workspace,
+} from '../../src/entities';
+import { AuditService } from '../../src/modules/audit/audit.service';
+import { AuditDescriptionService } from '../../src/modules/audit/description/audit-description.service';
+import { RollbackService } from '../../src/modules/audit/rollback/rollback.service';
+import { ReceiptsService } from '../../src/modules/receipts/receipts.service';
+import { ReceiptProcessorService } from '../../src/modules/receipts/services/receipt-processor.service';
+import { ReceiptRestoreService } from '../../src/modules/receipts/services/receipt-restore.service';
+import { ReceiptTrashListService } from '../../src/modules/receipts/services/receipt-trash-list.service';
+import { TransactionDeleteService } from '../../src/modules/transactions/services/transaction-delete.service';
+import { WorkspaceCurrencyService } from '../../src/modules/workspaces/workspace-currency.service';
+
+const BASE_URL =
+  process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
+const SCRATCH_DB = `seneca_receipt_restore_${process.pid}`;
+
+function scratchUrl(database: string): string {
+  const url = new URL(BASE_URL);
+  url.pathname = `/${database}`;
+  return url.toString();
+}
+
+async function onServer(sql: string): Promise<void> {
+  const admin = new Client({ connectionString: scratchUrl('postgres') });
+  await admin.connect();
+  await admin.query(sql);
+  await admin.end();
+}
+
+const ENTITIES = Object.values(entityIndex).filter(
+  (value): value is Function => typeof value === 'function',
+);
+
+/** Loaded through Vite: TypeORM's glob loader would bypass the test transform. */
+function loadMigrations(): Function[] {
+  const modules = import.meta.glob<Record<string, unknown>>('../../src/migrations/*.ts', {
+    eager: true,
+  });
+  return Object.keys(modules)
+    .sort()
+    .flatMap(file =>
+      Object.values(modules[file]).filter(
+        (value): value is Function => typeof value === 'function',
+      ),
+    );
+}
+
+const AMOUNT = 25;
+const DAY = '2026-11-10';
+
+describe('restoring a receipt from the trash (real Postgres)', () => {
+  vi.setConfig({ testTimeout: 180_000, hookTimeout: 180_000 });
+
+  let dataSource: DataSource;
+  let txRepo: Repository<Transaction>;
+  let receiptRepo: Repository<Receipt>;
+  let receipts: ReceiptsService;
+  let restorer: ReceiptRestoreService;
+  let trashList: ReceiptTrashListService;
+  let audit: AuditService;
+  let workspaceId: string;
+  let otherWorkspaceId: string;
+  let userId: string;
+  let categoryId: string;
+  let jurisdictionId: string;
+
+  const receipt = async (fields: Partial<Receipt> = {}) =>
+    (
+      await receiptRepo.save(
+        receiptRepo.create({
+          userId,
+          workspaceId,
+          source: ReceiptSource.IMAP,
+          subject: 'Your ACME Store receipt',
+          sender: 'shop@example.com',
+          receivedAt: new Date(DAY),
+          status: ReceiptStatus.PARSED,
+          parsedData: {
+            date: DAY,
+            amount: AMOUNT,
+            currency: 'EUR',
+            vendor: 'ACME Store',
+            categoryId,
+            transactionType: 'expense',
+          },
+          ...fields,
+        }),
+      )
+    ).id;
+
+  /** A receipt approved into an expense of its own, then deleted. */
+  const trashedWithExpense = async () => {
+    const id = await receipt();
+    const approved = await receipts.approve(id, workspaceId, userId, { attachTo: null });
+    const expenseId = approved?.transaction.id as string;
+    await receipts.delete(id, workspaceId, userId);
+    return { id, expenseId };
+  };
+
+  const live = (id: string) => receiptRepo.findOneBy({ id });
+  const stored = (id: string) => receiptRepo.findOneOrFail({ where: { id }, withDeleted: true });
+
+  beforeAll(async () => {
+    await onServer(`DROP DATABASE IF EXISTS ${SCRATCH_DB}`);
+    await onServer(`CREATE DATABASE ${SCRATCH_DB}`);
+    dataSource = new DataSource({
+      type: 'postgres',
+      url: scratchUrl(SCRATCH_DB),
+      entities: ENTITIES,
+      migrations: loadMigrations(),
+      synchronize: false,
+      logging: false,
+    });
+    await dataSource.initialize();
+    await dataSource.runMigrations();
+
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        ReceiptsService,
+        TransactionDeleteService,
+        WorkspaceCurrencyService,
+        ReceiptRestoreService,
+        ReceiptTrashListService,
+        AuditService,
+        RollbackService,
+        AuditDescriptionService,
+        { provide: ReceiptProcessorService, useValue: {} },
+        { provide: EventEmitter2, useValue: { emit: vi.fn(), emitAsync: vi.fn(async () => []) } },
+        { provide: CACHE_MANAGER, useValue: { get: vi.fn(), set: vi.fn(), del: vi.fn() } },
+        ...ENTITIES.map(entity => ({
+          provide: getRepositoryToken(entity),
+          useValue: dataSource.getRepository(entity),
+        })),
+      ],
+    }).compile();
+    receipts = moduleRef.get(ReceiptsService);
+    restorer = moduleRef.get(ReceiptRestoreService);
+    trashList = moduleRef.get(ReceiptTrashListService);
+    audit = moduleRef.get(AuditService);
+    txRepo = dataSource.getRepository(Transaction);
+    receiptRepo = dataSource.getRepository(Receipt);
+
+    const workspaces = dataSource.getRepository(Workspace);
+    workspaceId = (await workspaces.save({ name: 'Receipts WS', currency: 'EUR' })).id;
+    otherWorkspaceId = (await workspaces.save({ name: 'Other WS', currency: 'EUR' })).id;
+    userId = (
+      await dataSource.getRepository(User).save(
+        dataSource.getRepository(User).create({
+          email: `member-${randomUUID()}@example.com`,
+          passwordHash: 'x',
+          name: 'Member One',
+          workspaceId,
+        }),
+      )
+    ).id;
+    categoryId = (
+      await dataSource.getRepository(Category).save({
+        workspaceId,
+        userId,
+        name: 'Groceries',
+        type: CategoryType.EXPENSE,
+      })
+    ).id;
+    const [jurisdiction] = await dataSource.query('SELECT id FROM tax_jurisdictions LIMIT 1');
+    jurisdictionId = jurisdiction.id;
+  });
+
+  afterAll(async () => {
+    await dataSource?.destroy();
+    await onServer(`DROP DATABASE IF EXISTS ${SCRATCH_DB}`);
+  });
+
+  it('brings the expense back as it was and points the receipt at it again', async () => {
+    const { id, expenseId } = await trashedWithExpense();
+    expect(await txRepo.findOneBy({ id: expenseId })).toBeNull();
+    expect((await stored(id)).transactionId).toBeNull();
+
+    const result = await restorer.restore(id, workspaceId, userId);
+
+    expect(result).toMatchObject({ id, transactionId: expenseId, statementRestored: false });
+    expect(result.expenses).toEqual([
+      expect.objectContaining({ transactionId: expenseId, status: 'restored' }),
+    ]);
+    const back = await txRepo.findOneByOrFail({ id: expenseId });
+    expect(Number(back.amount)).toBe(AMOUNT);
+    expect(back.categoryId).toBe(categoryId);
+    expect(String(back.transactionDate).slice(0, 10)).toBe(DAY);
+    const restored = await live(id);
+    expect(restored?.deletedAt).toBeNull();
+    expect(restored?.trashedExpenseAuditIds).toBeNull();
+    expect(restored?.transactionId).toBe(expenseId);
+    expect(restored?.createdTransaction).toBe(true);
+    const trail = await dataSource.query(
+      `SELECT meta FROM audit_events WHERE entity_id = $1 AND action = 'rollback' AND entity_type = 'receipt'`,
+      [id],
+    );
+    expect(trail).toHaveLength(1);
+  });
+
+  it('brings the receipt back without the expense when its history entry has expired', async () => {
+    const { id, expenseId } = await trashedWithExpense();
+    await dataSource.query(`DELETE FROM audit_events WHERE entity_id = $1`, [expenseId]);
+
+    const result = await restorer.restore(id, workspaceId, userId);
+
+    expect(result.expenses).toEqual([
+      expect.objectContaining({
+        transactionId: null,
+        status: 'not_restored',
+        reason: 'RECEIPT_EXPENSE_EXPIRED',
+      }),
+    ]);
+    expect(result.transactionId).toBeNull();
+    expect((await live(id))?.deletedAt).toBeNull();
+    expect(await txRepo.findOneBy({ id: expenseId })).toBeNull();
+  });
+
+  it('refuses the expense, not the receipt, when the undo cannot put it back', async () => {
+    const { id, expenseId } = await trashedWithExpense();
+    await dataSource.query(`DELETE FROM categories WHERE id = $1`, [categoryId]);
+    try {
+      const result = await restorer.restore(id, workspaceId, userId);
+
+      expect(result.expenses).toEqual([
+        expect.objectContaining({
+          transactionId: expenseId,
+          status: 'not_restored',
+          reason: 'RECEIPT_EXPENSE_UNDO_REFUSED',
+        }),
+      ]);
+      expect((await live(id))?.deletedAt).toBeNull();
+      expect(await txRepo.findOneBy({ id: expenseId })).toBeNull();
+    } finally {
+      categoryId = (
+        await dataSource.getRepository(Category).save({
+          workspaceId,
+          userId,
+          name: `Groceries ${randomUUID().slice(0, 6)}`,
+          type: CategoryType.EXPENSE,
+        })
+      ).id;
+    }
+  });
+
+  it('does not put an expense into a period that is filed', async () => {
+    const { id, expenseId } = await trashedWithExpense();
+    await dataSource.getRepository(TaxReturn).save({
+      workspaceId,
+      jurisdictionId,
+      periodStart: '2026-10-01',
+      periodEnd: '2026-12-31',
+      status: TaxReturnStatus.FILED,
+      outputTax: 0,
+      inputTax: 0,
+      netPayable: 0,
+      currency: 'EUR',
+      filedAt: new Date(),
+      snapshot: [],
+    });
+    try {
+      const result = await restorer.restore(id, workspaceId, userId);
+
+      expect(result.expenses).toEqual([
+        expect.objectContaining({
+          transactionId: expenseId,
+          status: 'not_restored',
+          reason: 'RECEIPT_EXPENSE_PERIOD_FILED',
+        }),
+      ]);
+      expect(await txRepo.findOneBy({ id: expenseId })).toBeNull();
+      expect((await live(id))?.deletedAt).toBeNull();
+    } finally {
+      await dataSource.query(`DELETE FROM tax_returns WHERE workspace_id = $1`, [workspaceId]);
+    }
+  });
+
+  it('counts an expense undone from the activity log meanwhile as already back', async () => {
+    const { id, expenseId } = await trashedWithExpense();
+    const [event] = await dataSource.query(
+      `SELECT id FROM audit_events WHERE entity_id = $1 AND action = 'delete'`,
+      [expenseId],
+    );
+    await audit.rollback(event.id, userId, workspaceId);
+
+    const result = await restorer.restore(id, workspaceId, userId);
+
+    expect(result.expenses).toEqual([expect.objectContaining({ status: 'already_back' })]);
+    expect(result.transactionId).toBe(expenseId);
+    expect((await live(id))?.transactionId).toBe(expenseId);
+  });
+
+  it('refuses a receipt that is not in the trash, and one that is not there', async () => {
+    const id = await receipt();
+    await expect(restorer.restore(id, workspaceId, userId)).rejects.toMatchObject({ status: 409 });
+    await expect(restorer.restore(randomUUID(), workspaceId, userId)).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
+  it('restores once when two restores arrive together, and undoes each event once', async () => {
+    const { id } = await trashedWithExpense();
+    const rollback = vi.spyOn(audit, 'rollback');
+
+    const settled = await Promise.allSettled([
+      restorer.restore(id, workspaceId, userId),
+      restorer.restore(id, workspaceId, userId),
+    ]);
+
+    expect(settled.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    const refused = settled.find(result => result.status === 'rejected') as PromiseRejectedResult;
+    expect(refused.reason).toMatchObject({ status: 409 });
+    expect(rollback).toHaveBeenCalledTimes(1);
+    rollback.mockRestore();
+    await expect(restorer.restore(id, workspaceId, userId)).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('does not reach into another workspace', async () => {
+    const { id } = await trashedWithExpense();
+
+    await expect(restorer.restore(id, otherWorkspaceId, userId)).rejects.toMatchObject({
+      status: 404,
+    });
+
+    expect((await stored(id)).deletedAt).not.toBeNull();
+    expect((await trashList.list(otherWorkspaceId, {})).receipts).toEqual([]);
+  });
+
+  it('needs the scope that books a row on a scoped API key, only when an expense comes back', async () => {
+    const { id } = await trashedWithExpense();
+    const statementsOnly = { scopes: ['statement.edit'] };
+
+    await expect(restorer.restore(id, workspaceId, userId, statementsOnly)).rejects.toMatchObject({
+      status: 403,
+    });
+    expect((await stored(id)).deletedAt).not.toBeNull();
+
+    const result = await restorer.restore(id, workspaceId, userId, {
+      scopes: ['statement.edit', 'statement.upload'],
+    });
+    expect(result.expenses[0]?.status).toBe('restored');
+
+    const plain = await receipt();
+    await receipts.delete(plain, workspaceId, userId);
+    await restorer.restore(plain, workspaceId, userId, statementsOnly);
+    expect((await live(plain))?.deletedAt).toBeNull();
+  });
+
+  it('takes a scan\'s statement out of the trash with the receipt', async () => {
+    const statementId = (
+      await dataSource.getRepository(Statement).save(
+        dataSource.getRepository(Statement).create({
+          userId,
+          workspaceId,
+          fileName: 'scan.jpg',
+          filePath: `/tmp/${randomUUID()}.jpg`,
+          fileType: FileType.IMAGE,
+          fileSize: 1,
+          fileHash: randomUUID(),
+          bankName: BankName.OTHER,
+          status: StatementStatus.COMPLETED,
+          currency: 'EUR',
+        } as never),
+      )
+    ).id;
+    const id = await receipt({ source: ReceiptSource.SCAN, statementId });
+    await receipts.delete(id, workspaceId, userId);
+    expect((await dataSource.getRepository(Statement).findOneByOrFail({ id: statementId })).deletedAt).not.toBeNull();
+
+    const result = await restorer.restore(id, workspaceId, userId);
+
+    expect(result.statementRestored).toBe(true);
+    expect((await dataSource.getRepository(Statement).findOneByOrFail({ id: statementId })).deletedAt).toBeNull();
+  });
+
+  describe('the trash list', () => {
+    it('lists this workspace\'s trashed receipts only, newest delete first, paginated', async () => {
+      const list = await trashList.list(workspaceId, { limit: 100 } as never);
+      const before = list.total;
+      const liveOne = await receipt({ subject: 'List live' });
+      const withExpense = await trashedWithExpense();
+      const without = await receipt({ subject: 'List without expense' });
+      await receipts.delete(without, workspaceId, userId);
+      const foreign = await receiptRepo.save(
+        receiptRepo.create({
+          userId,
+          workspaceId: otherWorkspaceId,
+          source: ReceiptSource.UPLOAD,
+          subject: 'Foreign',
+          sender: 'x@example.com',
+          receivedAt: new Date(DAY),
+          status: ReceiptStatus.PARSED,
+        }),
+      );
+      await receiptRepo.update({ id: foreign.id }, { deletedAt: new Date() });
+
+      const page = await trashList.list(workspaceId, { limit: 100 } as never);
+
+      const ids = page.receipts.map(row => row.id);
+      expect(ids).toContain(withExpense.id);
+      expect(ids).toContain(without);
+      expect(ids).not.toContain(liveOne);
+      expect(ids).not.toContain(foreign.id);
+      expect(page.total).toBe(before + 2);
+      expect(page.receipts[0]?.id).toBe(without);
+      const row = page.receipts.find(item => item.id === withExpense.id);
+      expect(row).toMatchObject({ vendor: 'ACME Store', amount: AMOUNT, currency: 'EUR', date: DAY, hadExpense: true });
+      expect(page.receipts.find(item => item.id === without)?.hadExpense).toBe(false);
+
+      const firstPage = await trashList.list(workspaceId, { limit: 1, offset: 0 } as never);
+      const secondPage = await trashList.list(workspaceId, { limit: 1, offset: 1 } as never);
+      expect(firstPage.receipts).toHaveLength(1);
+      expect(secondPage.receipts[0]?.id).not.toBe(firstPage.receipts[0]?.id);
+      expect(firstPage.total).toBe(page.total);
+    });
+  });
+});
