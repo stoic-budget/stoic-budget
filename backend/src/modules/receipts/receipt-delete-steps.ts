@@ -40,6 +40,10 @@ export async function deleteReceiptSteps(
   },
 ): Promise<boolean | null> {
   if (!receipt) return false;
+  // Everything read through the pool is read before the transaction opens: inside it,
+  // only its own connection is used, so parallel deletes cannot starve the pool.
+  const prepared =
+    expenseIds.length > 0 ? await transactionDelete.rowsFor(expenseIds, workspaceId, userId) : [];
   const done = await manager.transaction(async tx => {
     // The receipt's row first: a second delete of it at the same moment waits here,
     // then finds it trashed and does nothing, instead of failing on rows already gone.
@@ -59,7 +63,7 @@ export async function deleteReceiptSteps(
       : false;
     const removed =
       expenseIds.length > 0
-        ? await transactionDelete.removeWithEvents(expenseIds, workspaceId, userId, tx)
+        ? await transactionDelete.removeWithEvents(expenseIds, workspaceId, userId, tx, prepared)
         : { auditEventIds: [], afterCommit: async () => {} };
     if (permanent) await tx.getRepository(Receipt).delete({ id, workspaceId });
     else await trashReceipt(tx.getRepository(Receipt), { id, workspaceId }, removed.auditEventIds);

@@ -80,6 +80,7 @@ const AMOUNT = 25;
 const DAY = '2026-11-10';
 
 describe('restoring a receipt from the trash (real Postgres)', () => {
+  const emitter = { emit: vi.fn(), emitAsync: vi.fn(async () => [] as unknown[]) };
   vi.setConfig({ testTimeout: 180_000, hookTimeout: 180_000 });
 
   let dataSource: DataSource;
@@ -166,7 +167,7 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
         RollbackService,
         AuditDescriptionService,
         { provide: ReceiptProcessorService, useValue: {} },
-        { provide: EventEmitter2, useValue: { emit: vi.fn(), emitAsync: vi.fn(async () => []) } },
+        { provide: EventEmitter2, useValue: emitter },
         { provide: CACHE_MANAGER, useValue: { get: vi.fn(), set: vi.fn(), del: vi.fn() } },
         ...ENTITIES.map(entity => ({
           provide: getRepositoryToken(entity),
@@ -358,6 +359,96 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
     }
   });
 
+  const filedReturn = (workspace: string) =>
+    dataSource.getRepository(TaxReturn).save({
+      workspaceId: workspace,
+      jurisdictionId,
+      periodStart: '2025-01-01',
+      periodEnd: '2025-12-31',
+      status: TaxReturnStatus.FILED,
+      outputTax: 0,
+      inputTax: 0,
+      netPayable: 0,
+      currency: 'EUR',
+      filedAt: new Date(),
+      snapshot: [],
+    });
+
+  it('keeps the expense out when a mirror leg that comes back with it is dated in a filed period', async () => {
+    const { id, expenseId } = await trashedWithExpense();
+    // The delete event of a transfer leg carries its mirror leg's snapshot (meta.links.mirrors).
+    await dataSource.query(
+      `UPDATE audit_events SET meta = jsonb_set(meta, '{links,mirrors}', $2::jsonb)
+        WHERE workspace_id = $1 AND entity_id = $3 AND action = 'delete'`,
+      [workspaceId, JSON.stringify([{ transactionDate: '2025-12-31' }]), expenseId],
+    );
+    await filedReturn(workspaceId);
+    try {
+      const result = await restorer.restore(id, workspaceId, userId);
+
+      expect(result.expenses).toEqual([
+        expect.objectContaining({ transactionId: expenseId, reason: 'RECEIPT_EXPENSE_PERIOD_FILED' }),
+      ]);
+      expect(await txRepo.findOneBy({ id: expenseId })).toBeNull();
+    } finally {
+      await dataSource.query(`DELETE FROM tax_returns WHERE workspace_id = $1`, [workspaceId]);
+    }
+  });
+
+  it('answers what really happened when the rollback entry cannot be written: the row is not back', async () => {
+    const { id, expenseId } = await trashedWithExpense();
+    await dataSource.query(
+      `CREATE OR REPLACE FUNCTION zz_no_rollback_fn() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'injected'; END $$ LANGUAGE plpgsql`,
+    );
+    await dataSource.query(
+      `CREATE TRIGGER zz_no_rollback BEFORE INSERT ON audit_events FOR EACH ROW WHEN (NEW.action = 'rollback') EXECUTE FUNCTION zz_no_rollback_fn()`,
+    );
+    try {
+      const result = await restorer.restore(id, workspaceId, userId);
+
+      expect(result.expenses).toEqual([
+        expect.objectContaining({
+          transactionId: expenseId,
+          status: 'not_restored',
+          reason: 'RECEIPT_EXPENSE_UNDO_REFUSED',
+        }),
+      ]);
+      // All or nothing: the failed entry took the undo with it.
+      expect(await txRepo.findOneBy({ id: expenseId })).toBeNull();
+    } finally {
+      await dataSource.query(`DROP TRIGGER zz_no_rollback ON audit_events`);
+      await dataSource.query(`DROP FUNCTION zz_no_rollback_fn()`);
+    }
+  });
+
+  it('keeps the answer "restored" when only the announcement after the commit fails', async () => {
+    const { id, expenseId } = await trashedWithExpense();
+    emitter.emitAsync.mockRejectedValueOnce(new Error('listener failed'));
+
+    const result = await restorer.restore(id, workspaceId, userId);
+
+    expect(result.expenses).toEqual([
+      expect.objectContaining({ transactionId: expenseId, status: 'restored' }),
+    ]);
+    expect(await txRepo.findOneBy({ id: expenseId })).not.toBeNull();
+  });
+
+  it('does not link the receipt to a row another live receipt already points at', async () => {
+    const { id, expenseId } = await trashedWithExpense();
+    const other = await receipt({ transactionId: null });
+    // The other receipt takes the row between its undo and the receipt's link.
+    emitter.emitAsync.mockImplementationOnce(async () => {
+      await receiptRepo.update({ id: other }, { transactionId: expenseId });
+      return [];
+    });
+    const result = await restorer.restore(id, workspaceId, userId);
+
+    expect(result.expenses[0]).toMatchObject({ status: 'restored' });
+    expect(result.transactionId).toBeNull();
+    expect((await live(id))?.transactionId).toBeNull();
+    expect((await live(other))?.transactionId).toBe(expenseId);
+  });
+
   it('counts an expense undone from the activity log meanwhile as already back', async () => {
     const { id, expenseId } = await trashedWithExpense();
     const [event] = await dataSource.query(
@@ -505,7 +596,7 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
 
   it('restores once when two restores arrive together, and undoes each event once', async () => {
     const { id } = await trashedWithExpense();
-    const rollback = vi.spyOn(audit, 'rollback');
+    const rollback = vi.spyOn(audit, 'rollbackDeleteWithin');
 
     const settled = await Promise.allSettled([
       restorer.restore(id, workspaceId, userId),

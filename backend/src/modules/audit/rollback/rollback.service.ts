@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { DeepPartial, Repository } from 'typeorm';
+import type { DeepPartial, EntityManager, Repository } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { appError, ERR } from '../../../common/errors/app-error';
 import { assertCategoryTypeChangeable } from '../../../common/utils/tax-lock.util';
@@ -120,20 +120,22 @@ export class RollbackService {
     if (event.action !== AuditAction.DELETE) {
       return this.applyRollback(event, this.transactionRepository);
     }
-    // A deleted row comes back with what its delete took apart around it:
-    // the pair, the duplicate flags, the split and the statement's totals.
+    return this.undoTransactionDelete(event, this.transactionRepository.manager);
+  }
+
+  /**
+   * A deleted row comes back with what its delete took apart around it: the pair,
+   * the duplicate flags, the split and the statement's totals. With a `manager` that
+   * is a caller's open transaction it all happens in that transaction.
+   */
+  async undoTransactionDelete(event: AuditEvent, manager: EntityManager): Promise<RollbackResult> {
     const before = this.extractSnapshots(event.diff)?.before;
     const workspaceId = event.workspaceId ?? (before?.workspaceId as string | undefined);
     if (!(before && workspaceId)) {
       return { success: false, message: 'Missing before state for rollback' };
     }
     try {
-      await restoreDeletedTransaction(
-        this.transactionRepository.manager,
-        workspaceId,
-        before,
-        recordedLinks(event.meta),
-      );
+      await restoreDeletedTransaction(manager, workspaceId, before, recordedLinks(event.meta));
       return { success: true, message: 'Delete rolled back' };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
