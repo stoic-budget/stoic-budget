@@ -77,7 +77,8 @@ export type ParseCheckCode =
   | 'printed_totals'
   | 'section_totals'
   | 'printed_balances'
-  | 'dates_in_period';
+  | 'dates_in_period'
+  | 'amount_sides';
 
 export interface ParseCheck {
   code: ParseCheckCode;

@@ -45,6 +45,7 @@ import {
   accountOfStatement,
   takeStatementAccount,
 } from '../helpers/statement-account.helper';
+import { completeMetadata } from '../helpers/statement-complete-metadata.helper';
 import { fileExtensionOf } from '../helpers/statement-file.helper';
 import { statementRowFingerprint } from '../helpers/statement-row-fingerprint.helper';
 import { pairStatementTransfers } from '../helpers/statement-transfer-pairing.helper';
@@ -53,6 +54,7 @@ import {
   type ValidationReasonCode,
   validateParsedStatement,
 } from '../helpers/statement-validation.helper';
+import { cardSides } from '../helpers/tabular-columns.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { LayoutTemplateService } from './layout-template.service';
 import { MetadataExtractionService } from './metadata-extraction.service';
@@ -654,7 +656,7 @@ export class StatementProcessingService {
       parsedStatement.transactions = schemaResult.valid;
       parsingDetails.transactionsFound = parsedStatement.transactions.length;
       parsingDetails.droppedSamples = droppedSamples;
-      const enrichedMetadata = this.buildCompleteMetadata(
+      const enrichedMetadata = completeMetadata(
         parsedStatement,
         parsedStatement.transactions,
         workspaceCurrency,
@@ -728,6 +730,12 @@ export class StatementProcessingService {
         parsingDetails,
       } as QueryDeepPartialEntity<Statement>);
 
+      // A card's purchases printed positive read as money in (#1133).
+      parsedStatement.checks = cardSides(
+        parsedStatement.checks,
+        creationResult.account?.type,
+        parsedStatement.transactions,
+      );
       const validationResult = validateParsedStatement(
         enrichedMetadata,
         parsedStatement.transactions,
@@ -863,6 +871,7 @@ export class StatementProcessingService {
     transactions: Transaction[];
     duplicatesSkipped: number;
     duplicatesFlagged: number;
+    account: Awaited<ReturnType<typeof accountOfStatement>>;
   }> {
     const log =
       addLog ||
@@ -1053,7 +1062,7 @@ export class StatementProcessingService {
 
     log('info', `Successfully created ${transactions.length}/${deduped.length} transactions`);
     const duplicatesSkipped = parsedTransactions.length - deduped.length;
-    return { transactions, duplicatesSkipped, duplicatesFlagged };
+    return { transactions, duplicatesSkipped, duplicatesFlagged, account };
   }
 
   private hydratePreviewTransactions(raw: unknown): ParsedTransaction[] {
@@ -1068,57 +1077,5 @@ export class StatementProcessingService {
       .filter(
         tx => tx.transactionDate instanceof Date && !Number.isNaN(tx.transactionDate.getTime()),
       );
-  }
-
-  private buildCompleteMetadata(
-    parsed: ParsedStatement,
-    transactions: ParsedTransaction[],
-    workspaceCurrency?: string | null,
-  ): {
-    accountNumber: string;
-    dateFrom: Date;
-    dateTo: Date;
-    balanceStart: number | null;
-    balanceEnd: number | null;
-    currency: string;
-  } {
-    const transactionDates = transactions.map(t => t.transactionDate).filter((d): d is Date => !!d);
-
-    const minDate =
-      transactionDates.length > 0
-        ? new Date(Math.min(...transactionDates.map(d => d.getTime())))
-        : null;
-    const maxDate =
-      transactionDates.length > 0
-        ? new Date(Math.max(...transactionDates.map(d => d.getTime())))
-        : null;
-
-    const currencyFromTransactions = transactions.find(t => t.currency)?.currency;
-
-    // No counterparty-account fallback here on purpose: a counterparty's
-    // account number is someone else's, not this statement's own, and using
-    // it (a) mislabels the statement's account in the UI and (b) makes the
-    // dedup fingerprint unstable — re-parsing the same file can pick a
-    // different first transaction and change which counterparty account gets
-    // borrowed, breaking idempotent re-upload detection.
-    const accountNumber = (parsed.metadata.accountNumber || '').trim() || 'Unknown';
-    const dateFrom = parsed.metadata.dateFrom || minDate || new Date();
-    const dateTo = parsed.metadata.dateTo || maxDate || dateFrom;
-    const balanceStart = parsed.metadata.balanceStart ?? null;
-    const balanceEnd = parsed.metadata.balanceEnd ?? null;
-    const currency =
-      parsed.metadata.currency ||
-      currencyFromTransactions ||
-      workspaceCurrency ||
-      appDefaultCurrency();
-
-    return {
-      accountNumber,
-      dateFrom,
-      dateTo,
-      balanceStart,
-      balanceEnd,
-      currency,
-    };
   }
 }

@@ -105,4 +105,57 @@ describe('StatementRowsService recheck', () => {
 
     expect((await rows.recheck('st-1', 'u-1', 'ws-1')).reasonCodes).not.toContain('no_rows_kept');
   });
+
+  it('releases a file held for not saying money in or out once a row is money out (#1133)', async () => {
+    const held = {
+      ...heldStatement(0, { parsedRows: 2 }),
+      parsingDetails: {
+        validation: { passed: false, reasonCodes: ['amount_sides'] },
+        checks: [{ code: 'amount_sides', passed: false }],
+        transactionsFound: 2,
+      },
+    };
+    const { rows, statements } = service(held as never, 2);
+
+    expect(await rows.recheck('st-1', 'u-1', 'ws-1')).toMatchObject({
+      status: StatementStatus.COMPLETED,
+      passed: true,
+    });
+    expect(statements.update).toHaveBeenCalledWith(
+      { id: 'st-1', workspaceId: 'ws-1' },
+      expect.objectContaining({
+        parsingDetails: expect.objectContaining({ checks: [{ code: 'amount_sides', passed: true }] }),
+      }),
+    );
+  });
+
+  describe('the currency warning (#675)', () => {
+    const inAccount = (accountCurrency: string) => {
+      const statement = {
+        ...heldStatement(0, { parsedRows: 1 }),
+        currency: 'USD',
+        walletId: 'wallet-1',
+        parsingDetails: { transactionsFound: 1, warnings: [] as string[] },
+      };
+      const { rows, statements } = service(statement as never, 1);
+      (statements as unknown as { manager: unknown }).manager = {
+        findOne: vi.fn(async () => ({ currency: accountCurrency })),
+      };
+      return { rows, statements };
+    };
+    const written = (statements: { update: ReturnType<typeof vi.fn> }) =>
+      (statements.update.mock.calls[0][1] as { parsingDetails: { warnings: string[] } }).parsingDetails.warnings;
+
+    it('is said again after a recheck, naming both currencies', async () => {
+      const { rows, statements } = inAccount('EUR');
+      await rows.recheck('st-1', 'u-1', 'ws-1');
+      expect(written(statements)).toEqual([expect.stringMatching(/statement is in USD, but its account is in EUR/)]);
+    });
+
+    it('is not said when the account is in the statement currency', async () => {
+      const { rows, statements } = inAccount('USD');
+      await rows.recheck('st-1', 'u-1', 'ws-1');
+      expect(written(statements)).toEqual([]);
+    });
+  });
 });

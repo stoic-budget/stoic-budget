@@ -430,4 +430,61 @@ describe('CsvParser', () => {
     expect(parsed.metadata.currency).toBe('EUR');
     expect(parsed.transactions[0].currency).toBe('EUR');
   });
+
+  describe('a file that does not say money in or out (#1133)', () => {
+    const failed = (parsed: { checks?: Array<{ code: string; passed: boolean }> }) =>
+      (parsed.checks ?? []).filter(check => !check.passed).map(check => check.code);
+
+    it('fails the sides check when every amount is unsigned and no column gives the side', async () => {
+      const parsed = await parse('unsigned.csv', [
+        'Date,Description,Amount,Kind',
+        '03/02/2026,ACME Store,45.10,purchase',
+        '03/03/2026,Payroll Example Ltd,2000.00,salary',
+        '03/14/2026,Corner Cafe,3.50,purchase',
+      ]);
+
+      expect(failed(parsed)).toEqual(['amount_sides']);
+    });
+
+    it('passes it when one amount carries a sign', async () => {
+      const parsed = await parse('signed.csv', [
+        'Date,Description,Amount',
+        '03/02/2026,ACME Store,-45.10',
+        '03/03/2026,Payroll Example Ltd,2000.00',
+      ]);
+
+      expect(failed(parsed)).toEqual([]);
+    });
+
+    it('passes it when every amount carries an explicit plus: the file gives the sign', async () => {
+      const parsed = await parse('plus.csv', [
+        'Date,Description,Amount',
+        '03/01/2026,Transfer from checking,+100.00',
+        '03/31/2026,Interest,+0.42',
+      ]);
+
+      expect(failed(parsed)).toEqual([]);
+    });
+
+    it('passes a money-in-only file whose side column says credit on every row', async () => {
+      const parsed = await parse('deposits.csv', [
+        'Date,Description,Amount,Type',
+        '03/01/2026,Transfer from checking,100.00,credit',
+        '03/31/2026,Interest,0.42,credit',
+      ]);
+
+      expect(failed(parsed)).toEqual([]);
+    });
+
+    it('passes it when a side column says the side', async () => {
+      const parsed = await parse('sided.csv', [
+        'Date,Description,Amount,Transaction Type',
+        '03/02/2026,ACME Store,45.10,debit',
+        '03/03/2026,Payroll Example Ltd,2000.00,credit',
+      ]);
+
+      expect(failed(parsed)).toEqual([]);
+      expect(parsed.transactions.map(t => t.debit ?? 0)).toEqual([45.1, 0]);
+    });
+  });
 });

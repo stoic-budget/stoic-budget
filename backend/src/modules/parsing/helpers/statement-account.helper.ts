@@ -9,14 +9,20 @@ import {
   realAccountNumber,
 } from '../../wallets/wallet-account-match';
 import type { ParsedStatement } from '../interfaces/parsed-statement.interface';
+import {
+  currencyMismatch,
+  currencyMismatchWarning,
+  withCurrencyWarning,
+} from './statement-currency.helper';
 
-type StatementAccount = Pick<Wallet, 'id' | 'ownerMemberId'>;
+type StatementAccount = Pick<Wallet, 'id' | 'ownerMemberId' | 'type' | 'currency'>;
 
 /**
  * The account the statement's rows belong to: the one it was uploaded to, or
  * else the single active account carrying its account number and currency,
  * or, with no number, the one earlier statements of the same source went to.
- * Found once, the match is kept on the statement.
+ * Found once, the match is kept on the statement. A statement that states
+ * another currency than its account's keeps it, with a warning (#675).
  */
 export async function accountOfStatement(
   dataSource: DataSource,
@@ -28,7 +34,7 @@ export async function accountOfStatement(
   if (statement.walletId) {
     account = await wallets.findOne({
       where: { id: statement.walletId, workspaceId: statement.workspaceId },
-      select: { id: true, ownerMemberId: true },
+      select: { id: true, ownerMemberId: true, type: true, currency: true },
     });
   } else if (realAccountNumber(statement.accountNumber)) {
     account = pickWalletForAccount(
@@ -44,6 +50,14 @@ export async function accountOfStatement(
   }
   if (account) {
     log('info', `Rows go to account ${account.id}`);
+  }
+  const mismatch = account && currencyMismatch(statement.currency, account.currency);
+  if (mismatch && statement.parsingDetails) {
+    statement.parsingDetails.warnings = withCurrencyWarning(
+      statement.parsingDetails.warnings,
+      mismatch,
+    );
+    log('warn', currencyMismatchWarning(mismatch));
   }
   return account;
 }
@@ -74,7 +88,7 @@ async function accountOfSource(
  * set, even to null); otherwise the row starts on the account's owner.
  */
 export function accountFields(
-  account: StatementAccount | null,
+  account: Pick<StatementAccount, 'id' | 'ownerMemberId'> | null,
   classification: Pick<Partial<Transaction>, 'walletId' | 'ownerMemberId'>,
 ): { walletId?: string; ownerMemberId?: string | null } {
   if (!account || classification.walletId) {
