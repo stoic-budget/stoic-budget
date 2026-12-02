@@ -151,6 +151,9 @@
     "vitest": "^5.0.5"
   },
   "overrides": {
+    "socket.io-adapter": {
+      "ws": "^8.23.1"
+    },
     "diff": "8.0.3",
     "nodemailer": "$nodemailer",
     "jws": "4.0.1",
@@ -170,7 +173,7 @@
     "typeorm": {
       "ioredis": "$ioredis"
     },
-    "minimatch": "^11.0.3"
+    "minimatch": "^11.0.7"
   },
   "engines": {
     "node": ">=22.18"

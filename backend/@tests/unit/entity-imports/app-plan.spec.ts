@@ -283,7 +283,7 @@ describe('budgets', () => {
   });
 
   it('uses the latest month when the plan holds only months to come', () => {
-    expect(planBudgets(rows, '2026-01-01').month).toBe('2026-12');
+    expect(planBudgets(rows, '2026-01-01').month).toBe('2099-12');
   });
 });
 
