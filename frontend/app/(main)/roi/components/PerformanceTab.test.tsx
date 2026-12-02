@@ -138,6 +138,26 @@ describe('PerformanceTab', () => {
     expect(table.getByText('all time · not in the return')).toBeInTheDocument();
   });
 
+  it('says crypto is counted at face value when there is no rate, as a warning', () => {
+    hook.data = returns({ flags: [{ code: 'crypto_face_value', detail: 'USD' }] });
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    const alert = within(screen.getByTestId('returns-flags')).getByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Crypto is counted in USD at face value: there is no exchange rate to your currency.',
+    );
+    expect(alert).not.toHaveTextContent(/left out/);
+  });
+
+  it('shows no face-value note when the rate is there', () => {
+    hook.data = returns();
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    expect(screen.queryByText(/at face value/)).toBeNull();
+  });
+
   it('points to the net worth page when there is nothing to measure', () => {
     hook.data = returns({ sources: [] });
 

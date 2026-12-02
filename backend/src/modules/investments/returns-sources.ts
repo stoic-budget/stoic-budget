@@ -117,10 +117,6 @@ export function cryptoSource({
   if (unpriced.length > 0) {
     codes.push('crypto_unpriced');
   }
-  // No rate to the workspace currency: the figures are USD at face value (#787).
-  if (missingRates.length > 0) {
-    codes.push('missing_fx');
-  }
 
   return {
     row: {
@@ -138,17 +134,16 @@ export function cryptoSource({
       includedInReturn: false,
       flags: codes,
     },
-    flags: codes.flatMap((code): ReturnsFlag[] => {
-      if (code === 'missing_fx') {
-        // Like the other sources': no sourceId, so one currency is said once.
-        return missingRates.map(detail => ({ code, detail }));
-      }
-      return [
+    flags: [
+      ...codes.map(code =>
         code === 'crypto_unpriced'
           ? { code, sourceId: 'crypto', detail: unpriced.map(entry => entry.asset).join(', ') }
           : { code, sourceId: 'crypto' },
-      ];
-    }),
+      ),
+      // No rate to the workspace currency: the crypto figures are USD at face value (#787).
+      // Page-level only: missing_fx would say the amounts are left out, and they are not.
+      ...missingRates.map(detail => ({ code: 'crypto_face_value' as const, detail })),
+    ],
   };
 }
 

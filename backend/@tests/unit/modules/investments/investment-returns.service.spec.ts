@@ -296,10 +296,11 @@ describe('InvestmentReturnsService', () => {
     const result = await service.getReturns('ws', 'all');
 
     const crypto = result.sources.find(source => source.kind === 'crypto');
-    // The values stay (they are USD at face value); the flag says so.
+    // The values stay (they are USD at face value); the page says so, and not with missing_fx.
     expect(crypto).toMatchObject({ endValue: 3000, contributions: 2000, gain: 1000 });
-    expect(crypto?.flags).toContain('missing_fx');
-    expect(result.flags).toContainEqual({ code: 'missing_fx', detail: 'USD' });
+    expect(crypto?.flags).toEqual(['crypto_not_in_return']);
+    expect(result.flags).toContainEqual({ code: 'crypto_face_value', detail: 'USD' });
+    expect(result.flags.some(flag => flag.code === 'missing_fx')).toBe(false);
   });
 
   it('does not flag the crypto line when the USD rate is there', async () => {
@@ -309,8 +310,8 @@ describe('InvestmentReturnsService', () => {
     const result = await service.getReturns('ws', 'all');
 
     const crypto = result.sources.find(source => source.kind === 'crypto');
-    expect(crypto?.flags).not.toContain('missing_fx');
-    expect(result.flags.some(flag => flag.code === 'missing_fx')).toBe(false);
+    expect(crypto?.flags).toEqual(['crypto_not_in_return']);
+    expect(result.flags.some(flag => flag.code === 'crypto_face_value')).toBe(false);
   });
 
   it('keeps the gain of a coin sold to the last unit in the crypto line (#655)', async () => {
