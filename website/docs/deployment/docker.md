@@ -122,7 +122,15 @@ From a source checkout, `npm run backfill:invoice-vat -- --dry-run` does the sam
 `ts-node`). `--workspace=<id>` limits the run to one workspace. Each row is changed in its own short transaction, and a
 second run changes nothing. Left as they are: rows in a filed return (tax-locked), rows whose rate was picked by hand,
 rows in another currency than their invoices, and rows that also pay something other than an invoice. The output is
-counts per workspace; a real run writes one audit event with the same counts.
+counts per workspace; a real run writes one audit event with the same counts. A row is rewritten only when its rate or
+amounts differ; the rewritten row is marked as read from the invoice (`parsed`), like a payment recorded today.
+
+The command exists only in the backend image (`backend/Dockerfile` builds `dist/scripts`). The all-in-one image built
+from the root `Dockerfile` has no `dist/scripts`, so it does not work there: run it from the compose backend image or a
+source checkout.
+
+Do not file a VAT return while it runs. Filing computes its totals before it locks the rows, so a filing in the same
+moment can snapshot the old figure of a row that ends up with the new one.
 
 ## Optional: receipt maps
 

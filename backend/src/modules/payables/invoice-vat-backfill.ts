@@ -42,11 +42,14 @@ export const emptyCounts = (): BackfillCounts => ({
 
 const minorOf = (value: number | string | null) => (value === null ? null : toMinor(Number(value)));
 
-/** Whether the row already stores these figures. A source other than `parsed` counts as a difference: the engine would reassess it. */
+/**
+ * Whether the row already stores these figures: the rate, the amounts and the
+ * reverse-charge mark. Not the source: a default- or rule-sourced row whose
+ * figures already match is left as it is. When the figures differ and are
+ * written, the source goes with them (`parsed`), as for a new payment.
+ */
 function stores(row: Transaction, figures: InvoiceFigures): boolean {
   return (
-    row.taxSource === figures.taxSource &&
-    row.taxRuleId === figures.taxRuleId &&
     row.taxRateId === figures.taxRateId &&
     row.taxReverseCharge === figures.taxReverseCharge &&
     minorOf(row.taxAmount) === minorOf(figures.taxAmount) &&

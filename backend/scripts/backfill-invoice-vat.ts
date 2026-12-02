@@ -12,8 +12,10 @@ Usage: npm run backfill:invoice-vat -- [--dry-run] [--workspace=<id>]
 
 Recomputes the VAT figures of invoice-payment rows paid before the VAT of an
 invoice was taken rate by rate (#1127, #1202). Take a database backup first.
+Do not file a VAT return while it runs: a filing at the same moment can keep
+the old figure of a row this command is rewriting.
 
-A row is rewritten only when its figures differ from what its invoices say.
+A row is rewritten only when its rate or amounts differ from what its invoices say.
 Rows that are tax-locked (in a filed return), picked by hand, in another
 currency than their invoices, or not only invoices' money are left as they are.
 Output is counts per workspace; nothing about any single row is printed.

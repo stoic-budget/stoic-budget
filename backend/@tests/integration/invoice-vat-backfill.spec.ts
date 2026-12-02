@@ -323,6 +323,27 @@ describe('the invoice VAT backfill (real Postgres)', () => {
     });
   });
 
+  it('leaves a default-sourced row whose figures already match, and stamps one that differs', async () => {
+    // Already what the invoices say, under the engine's source.
+    const matching = await paidRow(one, {
+      stale: {
+        taxRateId: null,
+        taxSource: TaxSource.RULE,
+        taxAmount: 26,
+        taxNetAmount: 200,
+        taxNotionalAmount: 26,
+      },
+    });
+    const differing = await paidRow(one);
+    const before = [await stored(matching), await version(matching)];
+
+    const result = await backfillInvoiceVat(dataSource, { dryRun: false, workspaceId: one.workspaceId });
+
+    expect([await stored(matching), await version(matching)]).toEqual(before);
+    expect(await stored(differing)).toMatchObject({ taxSource: TaxSource.PARSED, taxAmount: 26 });
+    expect(result[one.workspaceId]).toMatchObject({ examined: 2, changed: 1, unchanged: 1 });
+  });
+
   it('writes nothing on a dry run and reports what a real run reports', async () => {
     const id = await paidRow(one);
     await paidRow(one, { stale: { taxLocked: true } });
