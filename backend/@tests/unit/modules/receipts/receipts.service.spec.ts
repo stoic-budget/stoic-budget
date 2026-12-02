@@ -449,6 +449,8 @@ describe('ReceiptsService', () => {
         source: 'receipt_approval',
       }),
     );
+    // A new row is announced as created; there is no existing row to post.
+    expect(mockEventEmitter.emit).not.toHaveBeenCalledWith('transactions.posted', expect.anything());
   });
 
   it('announces a receipt attached to its bank row, but no new transaction', async () => {
@@ -472,9 +474,34 @@ describe('ReceiptsService', () => {
         mode: 'attached_to_bank_row',
       }),
     );
+    // The bank row is confirmed now: it counts, as one approved in Review does (#663).
+    expect(mockEventEmitter.emit).toHaveBeenCalledWith('transactions.posted', {
+      workspaceId: 'workspace-1',
+      transactionIds: ['bank-row'],
+    });
     expect(mockEventEmitter.emit).not.toHaveBeenCalledWith('transaction.created', expect.anything());
     // The bank row took the receipt's category with update(): its tax is looked at again.
     expect(taxAssignment.reassess).toHaveBeenCalledWith('workspace-1', { ids: ['bank-row'] });
+  });
+
+  it('does not announce a bank row again that counted before the receipt (#663)', async () => {
+    receiptRepository.findOne.mockResolvedValue({
+      id: 'receipt-attach',
+      workspaceId: 'workspace-1',
+      status: ReceiptStatus.DRAFT,
+      parsedData: { amount: 20, currency: 'EUR', vendor: 'ACME Store', date: '2026-03-21' },
+      subject: 'receipt.jpg',
+      transactionId: null,
+    });
+    transactionRepository.findOne.mockResolvedValue({
+      id: 'bank-row',
+      workspaceId: 'workspace-1',
+      isVerified: true,
+    });
+
+    await service.approve('receipt-attach', 'workspace-1', 'user-1', { attachTo: 'bank-row' });
+
+    expect(mockEventEmitter.emit).not.toHaveBeenCalledWith('transactions.posted', expect.anything());
   });
 
   // Every income and spending figure sums debit and credit: a row with only an

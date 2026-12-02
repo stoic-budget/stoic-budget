@@ -7,6 +7,8 @@ export interface SpendingRow {
   date: string | Date;
   currency: string | null;
   amount: string;
+  /** Only when asked for by category. */
+  categoryId?: string;
 }
 
 /**
@@ -22,13 +24,14 @@ export function spendingRows(
   categoryIds: string[],
   start: Date,
   end: Date,
+  byCategory = false,
 ): Promise<SpendingRow[]> {
-  return transactions
+  const query = transactions
     .createQueryBuilder('t')
     .select('t.transaction_date', 'date')
     .addSelect('t.currency', 'currency')
     .addSelect(
-      `SUM(CASE WHEN t.transaction_type = :expense THEN ABS(t.amount) ELSE -ABS(t.amount) END)`,
+      'SUM(CASE WHEN t.transaction_type = :expense THEN ABS(t.amount) ELSE -ABS(t.amount) END)',
       'amount',
     )
     .where('t.workspace_id = :workspaceId', { workspaceId })
@@ -47,6 +50,9 @@ export function spendingRows(
     .andWhere('t.transfer_pair_id IS NULL')
     .andWhere(flowsSql('t'))
     .groupBy('t.transaction_date')
-    .addGroupBy('t.currency')
-    .getRawMany<SpendingRow>();
+    .addGroupBy('t.currency');
+  if (byCategory) {
+    query.addSelect('t.category_id', 'categoryId').addGroupBy('t.category_id');
+  }
+  return query.getRawMany<SpendingRow>();
 }

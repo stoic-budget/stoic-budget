@@ -317,13 +317,13 @@ export class ReviewInboxService {
     categoryId?: string,
   ): Promise<{ approved: number }> {
     const updates = { isVerified: true, ...(categoryId ? { categoryId } : {}) };
-    const updated = await this.transactionsService.bulkUpdate(
+    const confirmed = await this.transactionsService.bulkUpdateRows(
       workspaceId,
       userId,
       ids.map(id => ({ id, updates })),
     );
-    await afterApproval(this.receiptRepository, this.eventEmitter, workspaceId, updated);
-    return { approved: updated.length };
+    await afterApproval(this.receiptRepository, this.eventEmitter, workspaceId, confirmed);
+    return { approved: confirmed.updated.length };
   }
 
   /**

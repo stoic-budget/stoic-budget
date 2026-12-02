@@ -5,6 +5,13 @@ import { Transaction } from '../../entities/transaction.entity';
 import { hasDecidedCategory } from '../classification/engine/category-decision';
 import type { ReceiptApprovedEvent } from '../notifications/events/notification-events';
 
+/** The row a scan's receipt documents; `confirmed` when that is a bank row this confirmed. */
+export interface ScanReceiptTarget {
+  transactionId: string;
+  mode: 'confirmed_scan' | 'attached_to_bank_row';
+  confirmed: boolean;
+}
+
 /**
  * Which row a scan's receipt stands for once its row is confirmed in Review
  * (#687), as approving on the receipt page decides it. When the receipt was
@@ -23,8 +30,8 @@ async function scanReceiptTarget(
   workspaceId: string,
   receipt: Pick<Receipt, 'id' | 'metadata'>,
   scanRowId: string,
-): Promise<{ transactionId: string; mode: 'confirmed_scan' | 'attached_to_bank_row' }> {
-  const own = { transactionId: scanRowId, mode: 'confirmed_scan' as const };
+): Promise<ScanReceiptTarget> {
+  const own = { transactionId: scanRowId, mode: 'confirmed_scan' as const, confirmed: false };
   const matched = receipt.metadata?.transactionMatch?.transactionIds?.[0];
   if (!matched || matched === scanRowId) {
     return own;
@@ -50,7 +57,7 @@ async function scanReceiptTarget(
         [bank.statementId, workspaceId],
       )
     : [];
-  if (!bank || !scan || scan.taxLocked || trashed || (taken && taken.id !== receipt.id)) {
+  if (!(bank && scan) || scan.taxLocked || trashed || (taken && taken.id !== receipt.id)) {
     return own;
   }
   await transactions.update(
@@ -69,7 +76,8 @@ async function scanReceiptTarget(
         }
       : { isVerified: true },
   );
-  return { transactionId: bank.id, mode: 'attached_to_bank_row' };
+  // Only a bank row that was waiting starts counting now.
+  return { transactionId: bank.id, mode: 'attached_to_bank_row', confirmed: !bank.isVerified };
 }
 
 /** Approves a scan's receipt once its row is confirmed in Review, documenting the right row. */
@@ -79,9 +87,9 @@ export async function approveScanReceipt(
   receipt: Pick<Receipt, 'id' | 'metadata'>,
   scanRowId: string,
   eventEmitter?: EventEmitter2,
-): Promise<void> {
+): Promise<ScanReceiptTarget> {
   // One transaction: two approvals of receipts matched to one bank row queue on its lock.
-  const { transactionId, mode } = await manager.transaction(async tx => {
+  const target = await manager.transaction(async tx => {
     const target = await scanReceiptTarget(tx, workspaceId, receipt, scanRowId);
     await tx.getRepository(Receipt).update(
       { id: receipt.id, workspaceId },
@@ -96,7 +104,8 @@ export async function approveScanReceipt(
   eventEmitter?.emit('receipt.approved', {
     workspaceId,
     receiptId: receipt.id,
-    transactionId,
-    mode,
+    transactionId: target.transactionId,
+    mode: target.mode,
   } satisfies ReceiptApprovedEvent);
+  return target;
 }

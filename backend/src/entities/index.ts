@@ -7,6 +7,7 @@ export * from './balance-account.entity';
 export * from './balance-snapshot.entity';
 export * from './branch.entity';
 export * from './budget.entity';
+export * from './budget-period-alert.entity';
 export * from './categorization-rule.entity';
 export * from './category.entity';
 export * from './client.entity';

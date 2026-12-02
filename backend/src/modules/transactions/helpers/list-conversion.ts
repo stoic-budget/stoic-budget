@@ -1,0 +1,36 @@
+import { currencyCodeOrDefault } from '../../../common/utils/currency.util';
+import type { Transaction } from '../../../entities/transaction.entity';
+import type { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
+
+export type TransactionWithConversion = Transaction & {
+  convertedAmount?: number;
+  conversionRate?: number;
+  convertedCurrency?: string;
+};
+
+/**
+ * A page of rows, each with its amount in `convertTo` at its own day's rate.
+ * A row whose currency has no rate keeps its own amount and currency, never 1:1 (#787).
+ */
+export async function withConversions(
+  exchangeRates: ExchangeRatesService,
+  rows: Transaction[],
+  convertTo: string,
+  workspaceId: string,
+): Promise<TransactionWithConversion[]> {
+  const targetCurrency = convertTo.toUpperCase();
+  const items = rows.map(tx => ({
+    amount: Number(tx.amount) || Number(tx.debit) || Number(tx.credit) || 0,
+    currency: currencyCodeOrDefault(tx.currency),
+    date: tx.transactionDate,
+  }));
+  const conversions = await exchangeRates.bulkConvert(items, targetCurrency, workspaceId);
+  return rows.map((tx, i) => {
+    const { converted, rate } = conversions[i];
+    const conversion =
+      converted === null
+        ? {}
+        : { convertedAmount: converted, conversionRate: rate, convertedCurrency: targetCurrency };
+    return Object.assign(Object.create(Object.getPrototypeOf(tx)), tx, conversion);
+  });
+}
