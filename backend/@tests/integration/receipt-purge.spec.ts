@@ -234,6 +234,23 @@ describe('purging a trashed receipt (real Postgres)', () => {
     expect(fs.existsSync(real)).toBe(false);
   });
 
+  it('does not purge a receipt a restore works on, empties around it, and purges it once the claim is stale', async () => {
+    const id = await trashed();
+    await sql('UPDATE receipts SET restoring_at = now() WHERE id = $1', [id]);
+
+    await expect(purger.purge(id, workspaceId, userId)).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'RECEIPT_RESTORE_IN_PROGRESS' },
+    });
+    await purger.purgeAll(workspaceId, userId);
+    await purger.purgeExpired(new Date());
+    expect(await gone(id)).toBe(false);
+
+    await sql("UPDATE receipts SET restoring_at = now() - interval '11 minutes' WHERE id = $1", [id]);
+    await purger.purge(id, workspaceId, userId);
+    expect(await gone(id)).toBe(true);
+  });
+
   it("keeps a file a statement names with a '..' spelling", async () => {
     const name = `${randomUUID()}-scan.jpg`;
     const real = path.join(uploads, name);

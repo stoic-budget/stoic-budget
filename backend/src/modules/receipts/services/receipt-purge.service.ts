@@ -9,6 +9,7 @@ import { Receipt } from '../../../entities/receipt.entity';
 import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { AuditService } from '../../audit/audit.service';
 import { removeReceiptFiles } from '../receipt-purge-files';
+import { isBeingRestored } from '../receipt-trash';
 
 const BATCH = 100;
 
@@ -41,6 +42,10 @@ export class ReceiptPurgeService {
       });
       if (!locked) throw new NotFoundException(appError('RECEIPT_NOT_FOUND'));
       if (!locked.deletedAt) throw new ConflictException(appError('RECEIPT_NOT_IN_TRASH'));
+      // A restore works on it (it is still in the trash until the restore is done).
+      if (isBeingRestored(locked)) {
+        throw new ConflictException(appError('RECEIPT_RESTORE_IN_PROGRESS'));
+      }
       await receipts.delete({ id, workspaceId });
       return locked.attachmentPaths ?? [];
     });
