@@ -5,7 +5,7 @@ const BATCH = 1000;
 const FIRST_ID = '00000000-0000-0000-0000-000000000000';
 
 /** `meta` with the keys in $3 replaced by $2; keys it lacks and null values stay. */
-const META_WITHOUT = `CASE WHEN meta IS NULL THEN NULL ELSE COALESCE((
+const META_WITHOUT = `CASE WHEN jsonb_typeof(meta) IS DISTINCT FROM 'object' THEN meta ELSE COALESCE((
   SELECT jsonb_object_agg(k, CASE WHEN k = ANY($3::text[]) AND v <> 'null'::jsonb THEN to_jsonb($2::text) ELSE v END)
     FROM jsonb_each(meta) AS e(k, v)), '{}'::jsonb) END`;
 

@@ -1,6 +1,8 @@
 /**
  * Integration test — a forgotten account's address leaves `audit_events` (#1213), against a real Postgres.
- * Only the table the redaction touches is created; the index migration is run for real.
+ * Runs in a scratch database created next to DATABASE_URL and dropped afterwards, so the real
+ * table is never touched. Only the columns the redaction touches are created; the index
+ * migration is run for real.
  */
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
@@ -9,10 +11,17 @@ import { AuditEventsAddressIndexes1796230000713 } from '../../src/migrations/179
 import { redactAuditAddress } from '../../src/modules/users/services/redact-audit-address';
 
 const BASE_URL = process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
+const SCRATCH_DB = `zz_audit_forget_${process.pid}`;
 const ADDRESS = 'Member-1@Example.com';
 
+function urlFor(database: string): string {
+  const url = new URL(BASE_URL);
+  url.pathname = `/${database}`;
+  return url.toString();
+}
+
 describe('redactAuditAddress (real Postgres)', () => {
-  vi.setConfig({ testTimeout: 60_000 });
+  vi.setConfig({ testTimeout: 60_000, hookTimeout: 180_000 });
   let client: Client;
   const db = { query: async (sql: string, params?: unknown[]) => (await client.query(sql, params)).rows };
   const userId = randomUUID();
@@ -48,9 +57,13 @@ describe('redactAuditAddress (real Postgres)', () => {
     (await client.query('SELECT * FROM audit_events WHERE id = $1', [id])).rows[0];
 
   beforeAll(async () => {
-    client = new Client({ connectionString: BASE_URL });
+    const admin = new Client({ connectionString: urlFor('postgres') });
+    await admin.connect();
+    await admin.query(`DROP DATABASE IF EXISTS ${SCRATCH_DB}`);
+    await admin.query(`CREATE DATABASE ${SCRATCH_DB}`);
+    await admin.end();
+    client = new Client({ connectionString: urlFor(SCRATCH_DB) });
     await client.connect();
-    await client.query('DROP TABLE IF EXISTS audit_events');
     await client.query(`CREATE TABLE audit_events (
       id uuid PRIMARY KEY, actor_type varchar NOT NULL, actor_id uuid, actor_label varchar(255) NOT NULL,
       entity_type varchar NOT NULL, entity_id uuid NOT NULL, meta jsonb, diff jsonb)`);
@@ -58,8 +71,11 @@ describe('redactAuditAddress (real Postgres)', () => {
   });
 
   afterAll(async () => {
-    await client.query('DROP TABLE IF EXISTS audit_events');
-    await client.end();
+    await client?.end();
+    const admin = new Client({ connectionString: urlFor('postgres') });
+    await admin.connect();
+    await admin.query(`DROP DATABASE IF EXISTS ${SCRATCH_DB}`);
+    await admin.end();
   });
 
   it('replaces the address everywhere it is kept, and nowhere else', async () => {
@@ -74,6 +90,13 @@ describe('redactAuditAddress (real Postgres)', () => {
       diff: { before: { email: 'old-1@example.com' }, after: { email: ADDRESS } },
     });
     const member = await insert({ meta: { userId, email: ADDRESS }, diff: { before: { role: 'member' }, after: { role: 'admin' } } });
+    const otherAddress = await insert({ meta: { userId, email: 'old-1@example.com' } });
+    const oddMetas = [
+      await insert({ meta: ['x'] }),
+      await insert({ meta: 'scalar' }),
+      await insert({ entityType: 'user', entityId: userId, meta: ['x'] }),
+      await insert({ entityType: 'user', entityId: userId, meta: { email: 12345 } }),
+    ];
     const memberNoAddress = await insert({ meta: { userId, email: null } });
     const invitation = await insert({ entityType: 'workspace_member', meta: { email: ` ${ADDRESS.toLowerCase()} `, role: 'member' } });
     const patchDiff = await insert({ entityType: 'user', entityId: userId, diff: [{ op: 'replace', path: '/x', value: 1 }] });
@@ -91,6 +114,12 @@ describe('redactAuditAddress (real Postgres)', () => {
     const memberRow = await rowOf(member);
     expect(memberRow.meta).toEqual({ userId, email: placeholder });
     expect(memberRow.diff).toEqual({ before: { role: 'member' }, after: { role: 'admin' } });
+    expect((await rowOf(otherAddress)).meta).toEqual({ userId, email: placeholder });
+    // A meta that is not an object does not abort the forgetting.
+    expect((await rowOf(oddMetas[0])).meta).toEqual(['x']);
+    expect((await rowOf(oddMetas[1])).meta).toBe('scalar');
+    expect((await rowOf(oddMetas[2])).meta).toEqual(['x']);
+    expect((await rowOf(oddMetas[3])).meta).toEqual({ email: placeholder });
     expect((await rowOf(memberNoAddress)).meta).toEqual({ userId, email: null });
     expect((await rowOf(invitation)).meta).toEqual({ email: placeholder, role: 'member' });
     expect((await rowOf(patchDiff)).diff).toEqual([{ op: 'replace', path: '/x', value: 1 }]);
