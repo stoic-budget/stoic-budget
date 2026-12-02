@@ -1,15 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { renderHook } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import {
   FIRST_SYNC_POLL_MS,
   FIRST_SYNC_RETRY_POLL_MS,
   FIRST_SYNC_WINDOW_MS,
   firstSyncPollInterval,
   isUnsynced,
+  useRefreshWhenFirstSyncEnds,
   walletsPollInterval,
 } from './first-sync';
 
 const CREATED = Date.parse('2026-12-02T10:00:00Z');
-const wallet = {
+const wallet: {
+  kind: string;
+  lastSyncedAt: string | null;
+  lastSyncError: string | null;
+  createdAt: string;
+} = {
   kind: 'onchain',
   lastSyncedAt: null,
   lastSyncError: null,
@@ -53,5 +60,37 @@ describe('polling for the first sync', () => {
     expect(walletsPollInterval([failed], at(1000))).toBe(FIRST_SYNC_RETRY_POLL_MS);
     expect(walletsPollInterval([], at(1000))).toBe(false);
     expect(walletsPollInterval(undefined, at(1000))).toBe(false);
+  });
+});
+
+describe('refreshing when the first sync ends', () => {
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+  const stuck = { ...wallet, createdAt: ago(FIRST_SYNC_WINDOW_MS + 60_000) };
+  const fresh = { ...wallet, createdAt: ago(1000) };
+
+  it('refreshes when a wallet finishes, though an older one is stuck unread', () => {
+    const refresh = vi.fn();
+    const { rerender } = renderHook(({ wallets }) => useRefreshWhenFirstSyncEnds(wallets, refresh), {
+      initialProps: { wallets: [stuck, fresh] },
+    });
+    expect(refresh).not.toHaveBeenCalled();
+
+    rerender({ wallets: [stuck, { ...fresh, lastSyncedAt: new Date().toISOString() }] });
+
+    expect(isUnsynced(stuck)).toBe(true);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits through a failed attempt (the queue retries) and refreshes when the retry succeeds', () => {
+    const refresh = vi.fn();
+    const { rerender } = renderHook(({ wallets }) => useRefreshWhenFirstSyncEnds(wallets, refresh), {
+      initialProps: { wallets: [fresh] },
+    });
+
+    rerender({ wallets: [{ ...fresh, lastSyncError: 'rate limited' }] });
+    expect(refresh).not.toHaveBeenCalled();
+
+    rerender({ wallets: [{ ...fresh, lastSyncedAt: new Date().toISOString() }] });
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

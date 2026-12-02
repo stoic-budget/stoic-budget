@@ -119,6 +119,10 @@ export async function startFirstSync(
   created: CryptoWallet[],
 ): Promise<void> {
   const readNow = (wallet: CryptoWallet) => deps.syncService.syncWallet(wallet);
+  // In-process because the queue did not take the job: under the wallet's lease, so a
+  // job that is queued late cannot start a second read beside it.
+  const readInProcess = (wallet: CryptoWallet) =>
+    deps.queue ? deps.queue.syncUnderLease(wallet.id, () => readNow(wallet)) : readNow(wallet);
   const inBackground = created.filter(wallet => wallet.address && isExtendedKey(wallet.address));
   const now = created.filter(wallet => !inBackground.includes(wallet));
 
@@ -129,7 +133,7 @@ export async function startFirstSync(
     });
     if (!queued) {
       // syncWallet already records the failure on the wallet; this only keeps it from escaping.
-      void readNow(wallet).catch(error =>
+      void readInProcess(wallet).catch(error =>
         logger.warn(`First sync of wallet ${wallet.id} failed: ${String(error)}`),
       );
     }

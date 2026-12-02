@@ -28,10 +28,16 @@ const YPUB = reversion(ZPUB, 0x049d7cb2);
 const CHILD_ZPUB = HDKey.fromExtendedKey(ZPUB, { public: 0x04b24746, private: 0x7fffffff }).deriveChild(0)
   .publicExtendedKey;
 const WORKSPACE = 'ws-1';
+const freeLease = { run: async (_key: string, _opts: unknown, work: () => Promise<unknown>) => work() };
+const heldLease = { run: async () => null };
+const fakeQueue = (enqueued: boolean) => ({
+  enqueue: vi.fn(async () => enqueued),
+  syncUnderLease: vi.fn(async (_id: string, work: () => Promise<unknown>) => work()),
+});
 const EVM = '0x1111111111111111111111111111111111111111';
 const derived = (index: number) => deriveAddresses(ZPUB, { chain: 0, from: index, count: 1 })[0];
 
-function build(options: { queue?: { enqueue: ReturnType<typeof vi.fn> } | null; syncWallet?: () => Promise<unknown> } = {}) {
+function build(options: { queue?: ReturnType<typeof fakeQueue> | null; syncWallet?: () => Promise<unknown> } = {}) {
   const stored: Record<string, unknown>[] = [];
   const walletRepo = {
     findOne: vi.fn(async ({ where }: { where: Record<string, unknown> }) =>
@@ -51,7 +57,7 @@ function build(options: { queue?: { enqueue: ReturnType<typeof vi.fn> } | null; 
   }
   builder.getRawMany = vi.fn(async () => []);
   const syncService = { syncWallet: vi.fn(options.syncWallet ?? (async () => ({ imported: 0, skipped: 0 }))) };
-  const queue = options.queue === undefined ? { enqueue: vi.fn(async () => true) } : options.queue;
+  const queue = options.queue === undefined ? fakeQueue(true) : options.queue;
   const service = new CryptoService(
     walletRepo as never,
     { createQueryBuilder: vi.fn(() => builder), count: vi.fn(async () => 0) } as never,
@@ -163,7 +169,7 @@ describe('the first sync of a key runs in the background', () => {
 
   it('reads in-process when Redis refused the job, and a failure there is only logged', async () => {
     const { service, syncService } = build({
-      queue: { enqueue: vi.fn(async () => false) },
+      queue: fakeQueue(false),
       syncWallet: async () => {
         throw new Error('explorer down');
       },
@@ -204,7 +210,7 @@ describe('CryptoFirstSyncProcessor', () => {
     const repo = { findOne: vi.fn(async () => wallet) };
     const sync = { syncWallet: vi.fn(async () => ({})) };
 
-    await new CryptoFirstSyncProcessor(repo as never, sync as never).process(job);
+    await new CryptoFirstSyncProcessor(repo as never, sync as never, freeLease as never).process(job);
 
     expect(repo.findOne).toHaveBeenCalledWith({ where: { id: 'w-1', workspaceId: WORKSPACE } });
     expect(sync.syncWallet).toHaveBeenCalledWith(wallet);
@@ -213,11 +219,11 @@ describe('CryptoFirstSyncProcessor', () => {
   it('does nothing for a wallet removed meanwhile, and passes a failed read on to the queue', async () => {
     const sync = { syncWallet: vi.fn(async () => { throw new Error('rate limited'); }) };
 
-    await new CryptoFirstSyncProcessor({ findOne: vi.fn(async () => null) } as never, sync as never).process(job);
+    await new CryptoFirstSyncProcessor({ findOne: vi.fn(async () => null) } as never, sync as never, freeLease as never).process(job);
     expect(sync.syncWallet).not.toHaveBeenCalled();
 
     await expect(
-      new CryptoFirstSyncProcessor({ findOne: vi.fn(async () => ({ id: 'w-1' })) } as never, sync as never).process(job),
+      new CryptoFirstSyncProcessor({ findOne: vi.fn(async () => ({ id: 'w-1' })) } as never, sync as never, freeLease as never).process(job),
     ).rejects.toThrow('rate limited');
   });
 });
@@ -235,7 +241,7 @@ describe('Redis not answering', () => {
   afterEach(() => vi.useRealTimers());
 
   const neverAnswers = () =>
-    new CryptoFirstSyncQueue({ add: vi.fn(() => new Promise(() => undefined)) } as never);
+    new CryptoFirstSyncQueue({ add: vi.fn(() => new Promise(() => undefined)) } as never, freeLease as never);
 
   it('does not hold the connect request: the read falls back in-process, once', async () => {
     vi.useFakeTimers();
@@ -256,7 +262,7 @@ describe('Redis not answering', () => {
     await vi.advanceTimersByTimeAsync(ENQUEUE_TIMEOUT_MS);
     expect(await pending).toBe(false);
 
-    const ok = new CryptoFirstSyncQueue({ add: vi.fn(async () => ({})) } as never);
+    const ok = new CryptoFirstSyncQueue({ add: vi.fn(async () => ({})) } as never, freeLease as never);
     expect(await ok.enqueue({ workspaceId: WORKSPACE, walletId: 'w-1' })).toBe(true);
   });
 
@@ -264,7 +270,68 @@ describe('Redis not answering', () => {
     const repo = { findOne: vi.fn(async () => ({ id: 'w-1', lastSyncedAt: new Date() })) };
     const sync = { syncWallet: vi.fn() };
 
-    await new CryptoFirstSyncProcessor(repo as never, sync as never).process({
+    await new CryptoFirstSyncProcessor(repo as never, sync as never, freeLease as never).process({
+      data: { workspaceId: WORKSPACE, walletId: 'w-1' },
+    } as never);
+
+    expect(sync.syncWallet).not.toHaveBeenCalled();
+  });
+
+  it('takes a job that is queued late back out, and reads once', async () => {
+    vi.useFakeTimers();
+    let accept: (job: unknown) => void = () => undefined;
+    const remove = vi.fn(async () => undefined);
+    const slow = new CryptoFirstSyncQueue(
+      { add: vi.fn(() => new Promise(resolve => (accept = resolve))) } as never,
+      freeLease as never,
+    );
+    const { service, syncService } = build({
+      queue: slow as never,
+      syncWallet: () => new Promise(() => undefined),
+    });
+
+    const connected = service.connect(WORKSPACE, 'u-1', { address: ZPUB });
+    await vi.advanceTimersByTimeAsync(ENQUEUE_TIMEOUT_MS + 10);
+    await connected;
+    accept({ remove });
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(remove).toHaveBeenCalledTimes(1);
+    expect(syncService.syncWallet).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a job that is already running to the lease, and says nothing of the failed removal', async () => {
+    vi.useFakeTimers();
+    let accept: (job: unknown) => void = () => undefined;
+    const slow = new CryptoFirstSyncQueue(
+      { add: vi.fn(() => new Promise(resolve => (accept = resolve))) } as never,
+      freeLease as never,
+    );
+    const pending = slow.enqueue({ workspaceId: WORKSPACE, walletId: 'w-1' });
+    await vi.advanceTimersByTimeAsync(ENQUEUE_TIMEOUT_MS);
+    await pending;
+    accept({ remove: vi.fn(async () => Promise.reject(new Error('job is locked'))) });
+    await vi.advanceTimersByTimeAsync(10);
+    // reaching here without an unhandled rejection is the assertion
+    expect(true).toBe(true);
+  });
+
+  it('does not remove a job that was queued in time', async () => {
+    const remove = vi.fn(async () => undefined);
+    const queue = new CryptoFirstSyncQueue(
+      { add: vi.fn(async () => ({ remove })) } as never,
+      freeLease as never,
+    );
+
+    expect(await queue.enqueue({ workspaceId: WORKSPACE, walletId: 'w-1' })).toBe(true);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('the processor reads nothing while the in-process read holds the wallet lease', async () => {
+    const repo = { findOne: vi.fn(async () => ({ id: 'w-1', lastSyncedAt: null })) };
+    const sync = { syncWallet: vi.fn() };
+
+    await new CryptoFirstSyncProcessor(repo as never, sync as never, heldLease as never).process({
       data: { workspaceId: WORKSPACE, walletId: 'w-1' },
     } as never);
 

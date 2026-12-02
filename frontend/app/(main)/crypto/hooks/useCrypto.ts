@@ -18,7 +18,7 @@ import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { apiQueryDecoded, checkContract } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { type CryptoError, connectRefusalMessage, resolveConnectError } from './connect-error';
-import { isUnsynced, useRefreshWhenFirstSyncEnds, walletsPollInterval } from './first-sync';
+import { useRefreshWhenFirstSyncEnds, walletsPollInterval } from './first-sync';
 
 export type {
   ChainFamily,
@@ -167,7 +167,7 @@ export function useCrypto(): UseCryptoState {
     return queryClient.invalidateQueries({ queryKey: ['crypto'] });
   }, [queryClient]);
 
-  useRefreshWhenFirstSyncEnds(walletsQuery.data?.some(isUnsynced) ?? false, invalidateCrypto);
+  useRefreshWhenFirstSyncEnds(walletsQuery.data, invalidateCrypto);
 
   const connectMutation = useMutation({
     mutationFn: async (variables: {

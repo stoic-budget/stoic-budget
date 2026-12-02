@@ -37,11 +37,19 @@ export function walletsPollInterval(wallets: SyncState[] | undefined, now: numbe
   return waits.length > 0 ? Math.min(...waits) : false;
 }
 
-/** When the last unread wallet has been read, its figures are new: refresh the rest. */
-export function useRefreshWhenFirstSyncEnds(waiting: boolean, refresh: () => unknown): void {
-  const wasWaiting = useRef(false);
+/**
+ * When the last wallet still being polled has finished (read, or given up on), its
+ * figures are new: refresh the rest. A wallet stuck past its window does not count
+ * as waiting, or one stale wallet would hide every later finish.
+ */
+export function useRefreshWhenFirstSyncEnds(
+  wallets: SyncState[] | undefined,
+  refresh: () => unknown,
+): void {
+  const wasPolling = useRef(false);
   useEffect(() => {
-    if (wasWaiting.current && !waiting) refresh();
-    wasWaiting.current = waiting;
-  }, [waiting, refresh]);
+    const polling = walletsPollInterval(wallets, Date.now()) !== false;
+    if (wasPolling.current && !polling) refresh();
+    wasPolling.current = polling;
+  }, [wallets, refresh]);
 }

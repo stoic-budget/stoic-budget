@@ -10,6 +10,7 @@ import { Workspace } from '../../entities/workspace.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { AuditModule } from '../audit/audit.module';
 import { BalanceModule } from '../balance/balance.module';
+import { RecalcLeaseService } from '../custom-tables/recalc-lease.service';
 import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
 import { TransactionsModule } from '../transactions/transactions.module';
 import { BitcoinClient } from './bitcoin.client';
@@ -50,6 +51,7 @@ import { TronGridClient } from './tron-grid.client';
     CryptoService,
     CryptoSyncService,
     CryptoFirstSyncQueue,
+    RecalcLeaseService,
     CryptoFirstSyncProcessor,
     CryptoPriceService,
     CryptoHoldingsService,
