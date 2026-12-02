@@ -44,7 +44,7 @@ Column layouts matched by the file's header row:
 - **Netherlands:** ING, Rabobank
 - **Nordics:** Nordea
 - **United Kingdom:** Monzo, Starling, Santander UK, Barclays, Lloyds
-- **United States:** Chase, Bank of America, Capital One, American Express
+- **United States:** Chase, Bank of America, Capital One, American Express, Apple Card, Discover
 - T-Bank (Tinkoff)
 
 ## Generic support

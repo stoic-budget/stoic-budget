@@ -54,7 +54,10 @@ export class CsvParser extends BaseTabularParser {
           preset?.dateOrder ??
           'dmy');
 
-    const reading = this.amountReading(dataRows, columnMapping, accountCurrency);
+    const reading = {
+      ...this.amountReading(dataRows, columnMapping, accountCurrency),
+      invertSign: preset?.amountSign === 'inverted',
+    };
     const transactions: ParsedTransaction[] = [];
     for (const row of dataRows) {
       const transaction = this.parseRow(
@@ -63,7 +66,7 @@ export class CsvParser extends BaseTabularParser {
         index => (index === dateIndex ? numericDateCell(row[index] ?? '', dateOrder) : row[index]),
         preset ? `CSV:${preset.name}` : 'CSV',
         preset?.currency ?? detectedCurrency,
-        preset?.unsignedAmountDirection ?? 'credit',
+        'credit',
         reading,
       );
       if (transaction) {
@@ -84,7 +87,7 @@ export class CsvParser extends BaseTabularParser {
       columnMapping,
       transactions,
       amountIndex === undefined ? [] : dataRows.map(row => row[amountIndex]),
-      preset?.unsignedAmountDirection,
+      preset?.amountSign === 'inverted' ? 'debit' : undefined,
     );
     const headerText = headers.join(' ').trim();
     const normalizedHeader = this.normalizeHeader(headerText);
