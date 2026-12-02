@@ -1,3 +1,5 @@
+import { minorUnitsOf } from '@/app/lib/currency';
+
 /**
  * Which figure a statement's row shows in the Amount column. A receipt has one
  * amount and shows it whatever is chosen; a bank statement has its spending and
@@ -9,6 +11,7 @@ export const STATEMENT_AMOUNT_VIEWS: StatementAmountView[] = ['spending', 'incom
 
 type StatementTotals = {
   source?: string | null;
+  currency?: string | null;
   totalDebit?: number | string | null;
   totalCredit?: number | string | null;
 };
@@ -38,10 +41,12 @@ export function statementAmountFor(
   return debit > 0 ? debit : credit;
 }
 
-const formatFigure = (value: number): string =>
-  new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
-    value,
-  );
+/** In the currency's own minor units: "12.345" for KWD, "1,500" for JPY (#1139). */
+const formatFigure = (value: number, digits: number): string =>
+  new Intl.NumberFormat(undefined, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(value);
 
 /**
  * The figure as the row prints it, without the currency. Both puts spending
@@ -57,14 +62,15 @@ export function formatStatementFigure(
   if (debit === 0 && credit === 0) {
     return '0';
   }
+  const digits = minorUnitsOf(statement.currency);
   if (view === 'both') {
-    return `−${formatFigure(debit)}\n+${formatFigure(credit)}`;
+    return `−${formatFigure(debit, digits)}\n+${formatFigure(credit, digits)}`;
   }
   const amount = statementAmountFor(statement, view);
   if (view === 'net') {
-    return amount < 0 ? `-${formatFigure(-amount)}` : `+${formatFigure(amount)}`;
+    return amount < 0 ? `-${formatFigure(-amount, digits)}` : `+${formatFigure(amount, digits)}`;
   }
-  return amount === 0 ? '0' : formatFigure(amount);
+  return amount === 0 ? '0' : formatFigure(amount, digits);
 }
 
 /** "23.00USD" → the figure and the currency code, which the row prints apart. */

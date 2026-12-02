@@ -4,6 +4,7 @@ import {
   compactDate,
   fileAmountReader,
   tabularAmount,
+  threeDecimalMark,
 } from '@/modules/parsing/helpers/tabular-amount.helper';
 
 describe('fileAmountReader', () => {
@@ -95,5 +96,49 @@ describe('sideFigure', () => {
     expect(sideFigure('12.00 DR')).toBe(12);
     expect(sideFigure('')).toBeUndefined();
     expect(sideFigure('0.00')).toBeUndefined();
+  });
+});
+
+describe('tabularAmount in the row\'s currency (#1139)', () => {
+  it('reads a KWD cell to the fils and keeps EUR, USD and JPY grouping', () => {
+    expect(tabularAmount('-12.345', 'KWD')).toBe(-12.345);
+    expect(tabularAmount('12.345 DR', 'BHD')).toBe(-12.345);
+    expect(sideFigure('-0.125', 'OMR')).toBe(0.125);
+    expect(sideFigure('7.250', 'KWD')).toBe(7.25);
+    expect(tabularAmount('1.500', 'EUR')).toBe(1500);
+    expect(tabularAmount('1,500', 'USD')).toBe(1500);
+    expect(tabularAmount('1.500', 'JPY')).toBe(1500);
+    expect(tabularAmount('-12.345')).toBe(-12345);
+  });
+});
+
+describe('threeDecimalMark (#1139)', () => {
+  it('finds the decimal comma a three-decimal file writes', () => {
+    expect(threeDecimalMark(['-12,345', '1 234,567'])).toBe(',');
+    expect(threeDecimalMark(['1.234,567', '12,345'])).toBe(',');
+    expect(threeDecimalMark(['1234,567'])).toBe(',');
+    expect(threeDecimalMark(['12,5', '7,250'])).toBe(',');
+  });
+
+  it('keeps the dot when the file says nothing else, as Gulf banks write', () => {
+    expect(threeDecimalMark(['1,500', '-12.345'])).toBe('.');
+    expect(threeDecimalMark(['2,000.250', '12,345'])).toBe('.');
+    expect(threeDecimalMark(['1,234,567'])).toBe('.');
+    expect(threeDecimalMark([])).toBe('.');
+  });
+
+  it('lets no figure with one or two decimals flip a file its other figures read with a dot', () => {
+    expect(threeDecimalMark(['-12.345', '0,50', '0,50'])).toBe('.');
+    expect(threeDecimalMark(['12,345', '0,5'])).toBe(',');
+    // A figure that shows both marks or space grouping still decides.
+    expect(threeDecimalMark(['-12.345', '1 234,567', '0,50'])).toBe(',');
+  });
+
+  it('reads a cell by the mark it is given', () => {
+    expect(tabularAmount('1 234,567', 'TND', ',')).toBe(1234.567);
+    expect(tabularAmount('-12,345', 'TND', ',')).toBe(-12.345);
+    expect(tabularAmount('1,500', 'KWD', '.')).toBe(1500);
+    // A two-decimal currency is read as before, whatever the mark.
+    expect(tabularAmount('1,500', 'EUR', ',')).toBe(1500);
   });
 });

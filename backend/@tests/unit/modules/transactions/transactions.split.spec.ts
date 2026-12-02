@@ -1,5 +1,6 @@
 import type { Mock } from 'vitest';
 import { TransactionType } from '@/entities/transaction.entity';
+import { allocateParts } from '@/modules/transactions/helpers/split-allocation';
 import { TransactionsService } from '@/modules/transactions/transactions.service';
 import { NotFoundException } from '@nestjs/common';
 
@@ -116,6 +117,33 @@ describe('TransactionsService.split', () => {
   // The DTO only validates that categoryId is a UUID. Without the workspace
   // check a part could be pointed at another tenant's category, whose name then
   // comes back through the `category` relation loaded by getSplitParts.
+  it("splits a KWD row to the fils: the parts sum to it exactly (#1139)", async () => {
+    transactionRepository.findOne = vi.fn(async () => ({
+      ...ORIGINAL,
+      currency: 'KWD',
+      amount: '12.345',
+      debit: '12.345',
+    }));
+    const parts = await service.split('tx-1', 'ws-1', 'u-1', {
+      parts: [{ amount: 5 }, { amount: 7.345 }],
+    });
+
+    expect(parts.map(p => Number(p.amount))).toEqual([5, 7.345]);
+    expect(parts.map(p => Number(p.debit))).toEqual([5, 7.345]);
+  });
+
+  it("refuses a part finer than the row's currency: a third decimal on a EUR row (#1139)", async () => {
+    transactionRepository.findOne = vi.fn(async () => ({
+      ...ORIGINAL,
+      currency: 'EUR',
+      amount: '100.00',
+      debit: '100.00',
+    }));
+    await expect(
+      service.split('tx-1', 'ws-1', 'u-1', { parts: [{ amount: 33.333 }, { amount: 66.667 }] }),
+    ).rejects.toMatchObject({ response: { code: 'REQUEST_INVALID' } });
+  });
+
   it('refuses a part pointing at a category from another workspace', async () => {
     ownedCategoryIds = new Set(['cat-food']);
 
@@ -972,15 +1000,15 @@ describe('TransactionsService.getSplitParts', () => {
   });
 });
 
-describe('TransactionsService.allocateParts', () => {
+describe('allocateParts', () => {
   // The highest-risk arithmetic in split(), exercised directly rather than
   // through eight mocked constructor dependencies.
   const allocate = (total: number, foreignTotal: number | null, amounts: number[]) =>
-    (TransactionsService.prototype as any).allocateParts.call(
-      TransactionsService.prototype,
+    allocateParts(
       total,
       foreignTotal,
       amounts.map(amount => ({ amount })),
+      'EUR',
     );
 
   it('returns the requested amounts when they already sum exactly', () => {

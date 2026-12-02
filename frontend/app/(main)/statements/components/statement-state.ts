@@ -1,6 +1,7 @@
 import { resolveBankLogo } from '@bank-logos';
 import { getCachedIntlayer } from '@/app/i18n';
 import type { StatementParsingDetails } from '@/app/lib/contracts';
+import { minorUnitsOf } from '@/app/lib/currency';
 import { DEFAULT_LOCALE, readLocaleFromCookie } from '@/app/lib/locale';
 import type { StatementCategoryNode } from '@/app/lib/statement-categories';
 import { formatStatementFigure, type StatementAmountView } from './filters/amount-view';
@@ -117,8 +118,8 @@ export const formatStatementAmount = (
     }
     const currency = resolveStatementCurrency(statement);
     const formatted = new Intl.NumberFormat(undefined, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: minorUnitsOf(currency),
+      maximumFractionDigits: minorUnitsOf(currency),
     }).format(amount);
     return `${formatted}${currency || ''}`;
   }

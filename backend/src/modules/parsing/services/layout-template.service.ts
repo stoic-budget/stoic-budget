@@ -93,7 +93,9 @@ export class LayoutTemplateService {
     let parsed: ParsedStatement | null = null;
     let failure: unknown = null;
     try {
-      parsed = await parser.parse(filePath, cachedText, ocrConfidence);
+      // The account's currency (else the workspace's) until the file says otherwise:
+      // a table in a three-decimal one reads "-12.345" as 12.345 (#1139).
+      parsed = await parser.parse(filePath, cachedText, ocrConfidence, statement.currency);
     } catch (error) {
       failure = error;
     }

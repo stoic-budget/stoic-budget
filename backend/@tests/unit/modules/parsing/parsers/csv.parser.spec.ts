@@ -23,6 +23,54 @@ describe('CsvParser', () => {
 
   const day = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()];
 
+  it("reads a three-decimal currency's amounts to the fils, stated or the account's (#1139)", async () => {
+    const lines = ['Date,Payee,Amount', '02.03.2026,ACME Store,-12.345', '03.03.2026,Member One,1.500'];
+    const stated = await parse('kwd-stated.csv', ['Account statement,KWD', ...lines]);
+    expect(stated.transactions.map(row => [row.debit, row.credit])).toEqual([
+      [12.345, undefined],
+      [undefined, 1.5],
+    ]);
+
+    const filePath = path.join(dir, 'kwd-account.csv');
+    fs.writeFileSync(filePath, lines.join('\n'), 'utf-8');
+    const account = await parser.parse(filePath, undefined, undefined, 'KWD');
+    expect(account.transactions.map(row => row.debit ?? row.credit)).toEqual([12.345, 1.5]);
+    // The account's currency only reads the amounts; the rows still state none.
+    expect(account.transactions[0].currency).toBe('');
+
+    // Two-decimal and zero-decimal accounts read "1.500" as grouping, as before.
+    for (const currency of ['EUR', 'USD', 'JPY', undefined]) {
+      const read = await parser.parse(filePath, undefined, undefined, currency);
+      expect(read.transactions.map(row => row.debit ?? row.credit)).toEqual([12345, 1500]);
+    }
+  });
+
+  it('reads a decimal comma in a three-decimal file the way the file writes it (#1139)', async () => {
+    const write = (name: string, lines: string[]) => {
+      const filePath = path.join(dir, name);
+      fs.writeFileSync(filePath, lines.join('\n'), 'utf-8');
+      return filePath;
+    };
+    const tnd = write('tnd-comma.csv', [
+      'Date;Payee;Amount',
+      '02.03.2026;ACME Store;-12,345',
+      '03.03.2026;Member One;1 234,567',
+      '04.03.2026;ACME Store;-0,5',
+    ]);
+    const comma = await parser.parse(tnd, undefined, undefined, 'TND');
+    expect(comma.transactions.map(row => row.debit ?? row.credit)).toEqual([12.345, 1234.567, 0.5]);
+
+    // A dot-decimal KWD file keeps the comma as its thousands: "1,500" is 1,500 dinars.
+    const kwd = write('kwd-dot.csv', [
+      'Date,Payee,Amount',
+      '02.03.2026,ACME Store,-12.345',
+      '03.03.2026,Member One,"1,500"',
+      '04.03.2026,Member One,"2,000.250"',
+    ]);
+    const dot = await parser.parse(kwd, undefined, undefined, 'KWD');
+    expect(dot.transactions.map(row => row.debit ?? row.credit)).toEqual([12.345, 1500, 2000.25]);
+  });
+
   it('passes a row with an unreadable date on to be counted, not an empty one (#636)', async () => {
     const result = await parse('bad-date.csv', [
       'Date,Payee,Amount',
