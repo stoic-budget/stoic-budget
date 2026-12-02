@@ -278,6 +278,7 @@ export class StorageFilesQueryService {
       isOwner,
       userPermission: access.role,
       canShare: access.canShare,
+      canDownload: access.canDownload,
       fileAvailability,
       hasFileOnDisk: fileAvailability.onDisk,
       hasFileInDb: fileAvailability.inDb,

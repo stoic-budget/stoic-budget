@@ -110,15 +110,17 @@ export function moneyIn(masked: string): Money[] {
 /** Words close before a figure that make it a balance, a limit or a fee. */
 const LOOK_BACK = 30;
 
-/** The first figure that is money and not a balance, a limit or a fee. */
-export function paymentOf(text: string, money: Money[]): Money | null {
+/**
+ * The first figure that is money and not a balance, a limit or a fee.
+ * `masked` is the message with its dates, times and references blanked: they
+ * do not push a "balance" out of reach ("balance as of 2025-10-09 05:50:37 is GHS970.19").
+ */
+export function paymentOf(masked: string, money: Money[]): Money | null {
   return (
     money.find((candidate, index) => {
-      const from = Math.max(money[index - 1]?.end ?? 0, candidate.start - LOOK_BACK);
-      return (
-        candidate.amount > 0 &&
-        firstIndexOf(NOT_PAYMENT_WORDS, text.slice(from, candidate.start)) < 0
-      );
+      const from = Math.max(money[index - 1]?.end ?? 0, candidate.start - LOOK_BACK * 4);
+      const before = masked.slice(from, candidate.start).replace(/\s+/g, ' ').slice(-LOOK_BACK);
+      return candidate.amount > 0 && firstIndexOf(NOT_PAYMENT_WORDS, before) < 0;
     }) ?? null
   );
 }

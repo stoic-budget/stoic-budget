@@ -186,6 +186,24 @@ describe('TransactionsService', () => {
       expect(result.data).toHaveLength(1);
     });
 
+    it('leaves a row without a rate in its own currency, never converted 1:1 (#787)', async () => {
+      const rated = { id: 'tx-usd', amount: 10, currency: 'USD', transactionDate: '2026-03-01' };
+      const unrated = { id: 'tx-xts', amount: 7, currency: 'XTS', transactionDate: '2026-03-01' };
+      mockQueryBuilder.getManyAndCount.mockResolvedValue([[rated, unrated], 2]);
+      const rates = testingModule.get(ExchangeRatesService) as unknown as { bulkConvert: ReturnType<typeof vi.fn> };
+      rates.bulkConvert.mockResolvedValue([
+        { converted: 9, rate: 0.9, source: 'exchange-rates-service' },
+        { converted: null, rate: null, source: 'exchange-rates-service' },
+      ]);
+
+      const { data } = await service.findAll('ws-1', { convertTo: 'eur' });
+
+      expect(data[0]).toMatchObject({ convertedAmount: 9, conversionRate: 0.9, convertedCurrency: 'EUR' });
+      expect(data[1]).toMatchObject({ amount: 7, currency: 'XTS' });
+      expect(data[1]).not.toHaveProperty('convertedAmount');
+      expect(data[1]).not.toHaveProperty('convertedCurrency');
+    });
+
     it('should filter by statement id', async () => {
       const qb = mockQueryBuilder; // transactionRepository.createQueryBuilder('transaction');
 
@@ -402,6 +420,25 @@ describe('TransactionsService', () => {
       );
     });
 
+    // Confirming a row by hand counts it from now on, as approving it in Review does (#663).
+    it('announces a row confirmed by an edit, and only then', async () => {
+      const events = testingModule.get(EventEmitter2);
+      vi.spyOn(transactionRepository, 'findOne').mockImplementation(
+        async () => ({ ...mockTransaction, isVerified: false }) as Transaction,
+      );
+      vi.spyOn(transactionRepository, 'save').mockImplementation(async entity => entity as never);
+
+      await service.update('1', 'ws-1', '1', { isVerified: true });
+      expect(events.emit).toHaveBeenCalledWith('transactions.posted', {
+        workspaceId: 'ws-1',
+        transactionIds: ['1'],
+      });
+
+      vi.mocked(events.emit).mockClear();
+      await service.update('1', 'ws-1', '1', { article: 'Updated only' });
+      expect(events.emit).not.toHaveBeenCalledWith('transactions.posted', expect.anything());
+    });
+
     it('should validate category belongs to user workspace', async () => {
       // This would require checking category ownership
       expect(true).toBe(true);
@@ -443,6 +480,28 @@ describe('TransactionsService', () => {
       const result = await service.bulkUpdate('ws-1', '1', bulkUpdateDto);
 
       expect(result.length).toBe(1);
+    });
+
+    it('announces the rows a bulk edit confirms, once, leaving out rows confirmed before', async () => {
+      const events = testingModule.get(EventEmitter2);
+      vi.spyOn(transactionRepository, 'findOne').mockImplementation(
+        async ({ where }: any) =>
+          ({ ...mockTransaction, id: where.id, isVerified: where.id === '3' }) as Transaction,
+      );
+      vi.spyOn(transactionRepository, 'save').mockImplementation(async entity => entity as never);
+
+      await service.bulkUpdate('ws-1', '1', [
+        { id: '1', updates: { isVerified: true } },
+        { id: '2', updates: { isVerified: true } },
+        { id: '3', updates: { isVerified: true } },
+      ]);
+
+      const posted = vi
+        .mocked(events.emit)
+        .mock.calls.filter(([name]) => name === 'transactions.posted');
+      expect(posted).toEqual([
+        ['transactions.posted', { workspaceId: 'ws-1', transactionIds: ['1', '2'] }],
+      ]);
     });
 
     it('should check permissions for bulk operations', async () => {

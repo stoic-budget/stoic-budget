@@ -2,6 +2,7 @@ vi.mock('franc', () => ({
   franc: () => 'und',
 }));
 
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path, { join } from 'node:path';
@@ -80,6 +81,7 @@ import {
   DisclaimerStatus,
   DuplicateGroups,
   EntityImportResult,
+  BrokerStatementTable,
   ExchangeRateCoverage,
   ExchangeRateQuote,
   ForecastResponse,
@@ -105,6 +107,7 @@ import {
   LedgerAccountList,
   LedgerIntegrity,
   LedgerSettings,
+  LeftToSpend,
   LoginResponse,
   MapStyles,
   MetalReceiptList,
@@ -161,6 +164,7 @@ import {
   SourcePreview,
   SpendFlow,
   StatementApproved,
+  StatementCopies,
   StatementDetail,
   StoicBalance,
   StorageFileDetails,
@@ -602,6 +606,12 @@ describe('API contracts (e2e)', () => {
       const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
       expect(res.body[0].periodStart).toBe(`${monthKey}-01`);
       expect(res.body[0].periodEnd).toBe(`${monthKey}-${lastDay}`);
+    });
+
+    it('GET /budgets/left-to-spend', async () => {
+      const res = await get(`/budgets/left-to-spend?month=${month}`);
+      matches(LeftToSpend, res.body);
+      expect(res.body).toMatchObject({ month, currency: 'USD', budgeted: true, allowed: 250.5 });
     });
 
     it('GET /goals and /goals?month=', async () => {
@@ -2090,6 +2100,20 @@ describe('API contracts (e2e)', () => {
       matches(StatementDetail, (await get(`/statements/${statementId}`)).body);
     });
 
+    it('GET /statements/:id/copies', async () => {
+      const res = await get(`/statements/${statementId}/copies`);
+      matches(StatementCopies, res.body);
+      expect(res.body).toEqual({ copies: 0 });
+      // The other statements going with it are ids: anything else is a 400, not a failed query.
+      await request(app.getHttpServer())
+        .get(`/statements/${statementId}/copies?with=not-an-id`)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('x-workspace-id', owner.workspaceId)
+        .expect(400);
+      const together = await get(`/statements/${statementId}/copies?with=${randomUUID()}`);
+      expect(together.body).toEqual({ copies: 0 });
+    });
+
     it('GET /transactions/:id/tags and /attachments', async () => {
       const tags = await get(`/transactions/${transactionId}/tags`);
       matches(StorageTagList, tags.body);
@@ -2208,7 +2232,7 @@ describe('API contracts (e2e)', () => {
       });
     });
 
-    it('GET /custom-tables/:id/aggregates and /groups: no one money total over several currencies (#648)', async () => {
+    it('GET /custom-tables/:id/aggregates and /groups: money over several currencies converts at today\'s rate (#648)', async () => {
       const table = await send('post', '/custom-tables', { name: 'ACME transfers' }).expect(201);
       const tableId = table.body.id;
       const column = async (title: string, type: string) =>
@@ -2226,10 +2250,24 @@ describe('API contracts (e2e)', () => {
           [field, tableId, key],
         );
       }
+      // Invented codes with today's rate stored, so nothing is fetched.
+      const [{ currency: workspaceCurrency }] = await dataSource.query(
+        'SELECT currency FROM workspaces WHERE id = $1',
+        [owner.workspaceId],
+      );
+      const today = new Date().toISOString().slice(0, 10);
+      for (const [base, rate] of [['XTA', 2], ['XTB', 0.5]] as const) {
+        await dataSource.query(
+          `INSERT INTO exchange_rates (base_currency, target_currency, rate, rate_date, source)
+           VALUES ($1, $2, $3, $4, 'e2e-648')
+           ON CONFLICT (base_currency, target_currency, rate_date) DO UPDATE SET rate = $3`,
+          [base, workspaceCurrency, rate, today],
+        );
+      }
       const rows: Array<[number, string, string]> = [
-        [100, 'USD', 'ACME Store'],
-        [50, ' usd ', 'ACME Store'],
-        [100, 'EUR', 'ACME Market'],
+        [100, 'XTA', 'ACME Store'],
+        [50, ' xta ', 'ACME Store'],
+        [100, 'XTB', 'ACME Market'],
         [7, '', 'ACME Market'],
       ];
       for (const [value, currency, payee] of rows) {
@@ -2251,17 +2289,19 @@ describe('API contracts (e2e)', () => {
       const byShop = Object.fromEntries((await groupsBy(shop)).map(group => [group.key, group.aggregates[0]]));
       const byCode = Object.fromEntries((await groupsBy(code)).map(group => [group.key, group.aggregates[0]]));
 
-      // 100 USD and 100 EUR are not 257 of anything; the count and the user's own column stay.
+      await dataSource.query("DELETE FROM exchange_rates WHERE source = 'e2e-648'");
+      // 150 XTA and 100 XTB are not 257 of anything: each converts at today's rate, a
+      // row without a code is in the workspace currency; the count and the user's own column stay.
+      const converted = { currency: workspaceCurrency, convertedAtTodayRate: true };
       expect(totals.items).toEqual([
-        { col: amount, fn: 'sum', value: null, mixedCurrencies: true },
+        { col: amount, fn: 'sum', value: 150 * 2 + 100 * 0.5 + 7, ...converted },
         { col: amount, fn: 'count', value: 4 },
         { col: mine, fn: 'sum', value: 40 },
       ]);
-      // " usd " is USD: the store's group is one currency and says which.
-      expect(byShop['ACME Store']).toEqual({ col: amount, fn: 'sum', value: 150, currency: 'USD' });
-      // A row without a code is not added to coded ones.
-      expect(byShop['ACME Market']).toEqual({ col: amount, fn: 'sum', value: null, mixedCurrencies: true });
-      expect(byCode.EUR).toEqual({ col: amount, fn: 'sum', value: 100, currency: 'EUR' });
+      // " xta " is XTA: the store's group is one currency, added as it is and says which.
+      expect(byShop['ACME Store']).toEqual({ col: amount, fn: 'sum', value: 150, currency: 'XTA' });
+      expect(byShop['ACME Market']).toEqual({ col: amount, fn: 'sum', value: 100 * 0.5 + 7, ...converted });
+      expect(byCode.XTB).toEqual({ col: amount, fn: 'sum', value: 100, currency: 'XTB' });
     });
 
     it('GET the public share and /reports/custom-tables/available', async () => {
@@ -3019,6 +3059,24 @@ describe('API contracts (e2e)', () => {
           }).expect(succeeded)
         ).body,
       );
+      // A made-up Revolut account statement as the wizard's table of trades.
+      const broker = await request(app.getHttpServer())
+        .post('/entity-imports/broker-statement')
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('x-workspace-id', owner.workspaceId)
+        .attach('file', path.join(__dirname, '../fixtures/parsing/revolut-trading-made-up.pdf'))
+        .expect(succeeded);
+      expect(broker.body.rows.length).toBeGreaterThan(1);
+      expect(broker.body.checks.length).toBeGreaterThan(0);
+      matches(BrokerStatementTable, broker.body);
+      // The same file uploaded as a bank statement is refused with a pointer to the trades import.
+      const refused = await request(app.getHttpServer())
+        .post('/statements/upload')
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('x-workspace-id', owner.workspaceId)
+        .attach('files', path.join(__dirname, '../fixtures/parsing/revolut-trading-made-up.pdf'))
+        .expect(400);
+      expect(refused.body.error?.code).toBe('STATEMENT_IS_BROKER_REPORT');
       matches(
         CreatedWebhookEndpoint,
         (await call('post', '/webhook-endpoints', { name: 'Action endpoint' }).expect(succeeded)).body,

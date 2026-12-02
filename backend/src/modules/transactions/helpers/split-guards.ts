@@ -1,13 +1,13 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
+import { roundToCurrency } from '../../../common/utils/money.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import type { SplitTransactionBody } from '../../../contracts';
+import { minorUnitsOf } from '../../../contracts/common/currency-minor-units';
 import type { Transaction } from '../../../entities/transaction.entity';
 import type { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { assertSplitAllowed } from './pair-guards';
-
-export const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 /** The member id of the user splitting rows in this workspace, or null without one. */
 export async function memberIdOf(
@@ -83,10 +83,26 @@ export function assertSplittable(
     throw new BadRequestException(appError('TRANSACTION_SPLIT_NOT_POSITIVE'));
   }
 
-  const partsTotal = round2(dto.parts.reduce((sum, part) => sum + Number(part.amount), 0));
-  // Round the drift too: |99.99 - 100| is 0.010000000000005 in binary floating
-  // point, which would reject the very boundary the tolerance exists to accept.
-  if (round2(Math.abs(partsTotal - total)) > 0.01) {
+  // A part in the row's own minor units: cents, fils for KWD, whole yen (#1139).
+  const { currency } = transaction;
+  const finer = dto.parts.find(
+    part => roundToCurrency(Number(part.amount), currency) !== Number(part.amount),
+  );
+  if (finer) {
+    throw new BadRequestException({
+      ...appError('REQUEST_INVALID'),
+      issues: [`parts.amount: ${currency} takes at most ${minorUnitsOf(currency)} decimal places`],
+    });
+  }
+  const partsTotal = roundToCurrency(
+    dto.parts.reduce((sum, part) => sum + Number(part.amount), 0),
+    currency,
+  );
+  // Within one minor unit, the drift rounded too: |99.99 - 100| is
+  // 0.010000000000005 in binary floating point, which would reject the very
+  // boundary the tolerance exists to accept.
+  const unit = 10 ** -minorUnitsOf(currency);
+  if (roundToCurrency(Math.abs(partsTotal - total), currency) > unit) {
     throw new BadRequestException(
       appError('TRANSACTION_SPLIT_SUM_MISMATCH', { total, received: partsTotal }),
     );

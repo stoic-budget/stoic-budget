@@ -5,6 +5,7 @@ import { Readable } from 'stream';
 import { type BankName, FileType } from '../../../entities/statement.entity';
 import { detectDateOrder, numericDateCell } from '../helpers/numeric-date.helper';
 import {
+  amountSidesCheck,
   descriptionAsPayee,
   mostCommonCurrency,
   sideColumn,
@@ -25,7 +26,12 @@ export class CsvParser extends BaseTabularParser {
     return fileType === FileType.CSV;
   }
 
-  async parse(filePath: string, cachedText?: string): Promise<ParsedStatement> {
+  async parse(
+    filePath: string,
+    cachedText?: string,
+    _ocrConfidence?: number,
+    accountCurrency?: string,
+  ): Promise<ParsedStatement> {
     // Decoded once, whatever the bank saved it in (#637): UTF-16, 1251, 1252…
     const text = decodeUnlabelledText(fs.readFileSync(filePath));
     const rows = await this.readRows(text);
@@ -48,6 +54,10 @@ export class CsvParser extends BaseTabularParser {
           preset?.dateOrder ??
           'dmy');
 
+    const reading = {
+      ...this.amountReading(dataRows, columnMapping, accountCurrency),
+      invertSign: preset?.amountSign === 'inverted',
+    };
     const transactions: ParsedTransaction[] = [];
     for (const row of dataRows) {
       const transaction = this.parseRow(
@@ -56,7 +66,8 @@ export class CsvParser extends BaseTabularParser {
         index => (index === dateIndex ? numericDateCell(row[index] ?? '', dateOrder) : row[index]),
         preset ? `CSV:${preset.name}` : 'CSV',
         preset?.currency ?? detectedCurrency,
-        preset?.unsignedAmountDirection ?? 'credit',
+        'credit',
+        reading,
       );
       if (transaction) {
         transactions.push(transaction);
@@ -71,6 +82,13 @@ export class CsvParser extends BaseTabularParser {
     const dateFrom = times.length ? new Date(Math.min(...times)) : new Date();
     const dateTo = times.length ? new Date(Math.max(...times)) : dateFrom;
 
+    const amountIndex = columnMapping.amount;
+    const sides = amountSidesCheck(
+      columnMapping,
+      transactions,
+      amountIndex === undefined ? [] : dataRows.map(row => row[amountIndex]),
+      preset?.amountSign === 'inverted' ? 'debit' : undefined,
+    );
     const headerText = headers.join(' ').trim();
     const normalizedHeader = this.normalizeHeader(headerText);
     const localeInfo = this.detectLocale(headerText);
@@ -89,6 +107,7 @@ export class CsvParser extends BaseTabularParser {
         locale: localeInfo.locale !== 'unknown' ? localeInfo.locale : undefined,
       },
       transactions,
+      ...(sides && { checks: [sides] }),
     };
   }
 

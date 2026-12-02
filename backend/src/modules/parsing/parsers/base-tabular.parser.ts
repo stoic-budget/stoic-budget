@@ -1,15 +1,29 @@
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
+import type { DecimalMark } from '../../entity-imports/apps/app-amounts';
 import {
   amountSide,
   compactDate,
   sideFigure,
   tabularAmount,
+  threeDecimalMark,
 } from '../helpers/tabular-amount.helper';
 import { SUMMARY_LINE } from '../helpers/tabular-columns.helper';
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseParser } from './base.parser';
 
 type TabularColumnMapping = Record<string, number>;
+
+/**
+ * How a file's amounts are read beyond its own cells: the account's currency
+ * when the row and the file state none, and the decimal mark the file writes
+ * a three-decimal currency with (#1139).
+ */
+export interface AmountReading {
+  accountCurrency?: string;
+  decimalMark?: DecimalMark;
+  /** A card export: a purchase printed plus is money out, a payment or refund minus is money in. */
+  invertSign?: boolean;
+}
 
 /**
  * A date cell in a shape the parser does not read: a separator between digits
@@ -217,6 +231,19 @@ export abstract class BaseTabularParser extends BaseParser {
     return mapping;
   }
 
+  /** The reading of a file's amounts: its account's currency and the mark its figures vote for. */
+  protected amountReading(
+    rows: unknown[][],
+    columnMapping: TabularColumnMapping,
+    accountCurrency?: string,
+  ): AmountReading {
+    const columns = [columnMapping.debit, columnMapping.credit, columnMapping.amount].filter(
+      (index): index is number => index !== undefined,
+    );
+    const cells = rows.flatMap(row => columns.map(index => row?.[index]));
+    return { accountCurrency, decimalMark: threeDecimalMark(cells) };
+  }
+
   protected parseRow(
     _row: unknown,
     columnMapping: TabularColumnMapping,
@@ -224,6 +251,7 @@ export abstract class BaseTabularParser extends BaseParser {
     sourceLabel = 'tabular',
     defaultCurrency = appDefaultCurrency(),
     unsignedAmountDirection: 'debit' | 'credit' = 'credit',
+    { accountCurrency, decimalMark = '.', invertSign = false }: AmountReading = {},
   ): ParsedTransaction | null {
     try {
       const dateIndex = columnMapping.date;
@@ -269,13 +297,17 @@ export abstract class BaseTabularParser extends BaseParser {
           ? currencyFromColumn
           : defaultCurrency;
 
-      let debit = debitIndex !== undefined ? sideFigure(getValue(debitIndex)) : undefined;
-      let credit = creditIndex !== undefined ? sideFigure(getValue(creditIndex)) : undefined;
+      const amountCurrency = currency || accountCurrency;
+      const figureOf = (index: number | undefined) =>
+        index !== undefined ? sideFigure(getValue(index), amountCurrency, decimalMark) : undefined;
+      let debit = figureOf(debitIndex);
+      let credit = figureOf(creditIndex);
 
       // Single "Amount" column: sign decides direction; unsigned amounts fall
       // to the caller-provided hint (e.g. a "Withdrawals" section caption).
       if (debit === undefined && credit === undefined && amountIndex !== undefined) {
-        const amount = tabularAmount(getValue(amountIndex));
+        const read = tabularAmount(getValue(amountIndex), amountCurrency, decimalMark);
+        const amount = read !== null && invertSign ? -read : read;
         // A column of its own says the side ("Af"/"Bij", "debit"), over a sign:
         // "-500.00, credit" is a card payment in, not spending (#1133).
         const side = directionIndex !== undefined ? amountSide(getValue(directionIndex)) : null;

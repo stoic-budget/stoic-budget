@@ -16,6 +16,7 @@ import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { SnapshotSkeleton } from '@/app/components/ui/snapshot-skeleton/SnapshotSkeleton';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { minorUnitsOf } from '@/app/lib/currency';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { useCategoryName } from '@/app/lib/use-category-name';
@@ -23,8 +24,11 @@ import { usePayeeName } from '@/app/lib/use-payee-name';
 
 const EMPTY_CELL = '—';
 
-const formatAmount = (amount: number, currency: string | undefined): string =>
-  `${new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)}${currency ?? ''}`;
+// In the currency's own minor units: "12.345KWD", "1,500JPY" (#1139).
+const formatAmount = (amount: number, currency: string | undefined): string => {
+  const digits = minorUnitsOf(currency);
+  return `${new Intl.NumberFormat(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount)}${currency ?? ''}`;
+};
 
 /**
  * The rows of one statement, opened under its line in Documents. Loaded only

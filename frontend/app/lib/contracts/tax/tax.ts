@@ -109,6 +109,8 @@ export const TaxReturnLine = Schema.Struct({
   currency: Schema.String,
   taxAmount: Schema.Number,
   netAmount: Schema.Number,
+  /** The line's VAT rate when known: a row paying invoices at several rates is a line per rate. */
+  ratePercent: Schema.optional(Schema.NullOr(Schema.Number)),
   exchangeRate: Schema.Number,
   taxAmountConverted: Schema.Number,
 });
@@ -132,6 +134,11 @@ export const TaxReturnPreview = Schema.Struct({
   awaitingReview: Schema.Number,
   /** Counted rows of the period with no category: no tax is worked out for them. */
   uncategorized: Schema.Number,
+  /**
+   * Rows paying invoices in another currency that still carry the category's
+   * VAT, not the invoices': no exchange rate for their day yet.
+   */
+  invoiceVatPending: Schema.Number,
 });
 export type TaxReturnPreview = Wire<typeof TaxReturnPreview>;
 
@@ -149,6 +156,27 @@ export const TaxReturnRecord = Schema.Struct({
   filedAt: Schema.NullOr(Timestamp),
   snapshot: Schema.NullOr(Schema.Array(TaxReturnLine)),
   createdAt: Timestamp,
+  /**
+   * Filed returns read by period only: rows the period's return counts today
+   * but the filed one does not hold: confirmed, moved in or taxed after
+   * filing, or without an exchange rate; in neither this return nor the next (#669).
+   */
+  notInFiledReturn: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        transactionId: Schema.String,
+        /** Confirmed late, moved in or taxed late, or no exchange rate for its day. */
+        reason: Schema.Literals(['confirmed_late', 'changed_late', 'no_rate']),
+        date: DateOnly,
+        counterparty: Schema.String,
+        /** What the return reports: the notional figure under reverse charge. */
+        taxAmount: Schema.Number,
+        currency: Schema.String,
+        /** When the row was confirmed; null when that is not known. */
+        confirmedAt: Schema.NullOr(Timestamp),
+      }),
+    ),
+  ),
 });
 export type TaxReturnRecord = Wire<typeof TaxReturnRecord>;
 

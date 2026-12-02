@@ -71,6 +71,7 @@ import { LaurentianParser } from '../parsers/laurentian.parser';
 import { LloydsParser } from '../parsers/lloyds.parser';
 import { MAndTParser } from '../parsers/m-and-t.parser';
 import { MarcusParser } from '../parsers/marcus.parser';
+import { MbankParser } from '../parsers/mbank.parser';
 import { MerrickParser } from '../parsers/merrick.parser';
 import { MetroBankParser } from '../parsers/metro-bank.parser';
 import { MonzoParser } from '../parsers/monzo.parser';
@@ -88,6 +89,7 @@ import { PncParser } from '../parsers/pnc.parser';
 import { ProsperityParser } from '../parsers/prosperity.parser';
 import { QnbParser } from '../parsers/qnb.parser';
 import { RaiffeisenParser } from '../parsers/raiffeisen.parser';
+import { RaiffeisenbankCzParser } from '../parsers/raiffeisenbank-cz.parser';
 import { RbcParser } from '../parsers/rbc.parser';
 import { RbsParser } from '../parsers/rbs.parser';
 import { RegionsParser } from '../parsers/regions.parser';
@@ -113,6 +115,7 @@ import { UbsParser } from '../parsers/ubs.parser';
 import { UcoParser } from '../parsers/uco.parser';
 import { UlsterParser } from '../parsers/ulster.parser';
 import { UnicreditParser } from '../parsers/unicredit.parser';
+import { UnicreditCzParser } from '../parsers/unicredit-cz.parser';
 import { UnionBankOfIndiaParser } from '../parsers/union-bank-of-india.parser';
 import { UsBankParser } from '../parsers/us-bank.parser';
 import { UsaaParser } from '../parsers/usaa.parser';
@@ -201,6 +204,7 @@ export const BANK_PARSERS: [new () => IParser, { bankName: BankName }][] = [
   [LaurentianParser, { bankName: BankName.LAURENTIAN }],
   [LloydsParser, { bankName: BankName.LLOYDS }],
   [MAndTParser, { bankName: BankName.M_AND_T }],
+  [MbankParser, { bankName: BankName.MBANK }],
   [MarcusParser, { bankName: BankName.MARCUS }],
   [MerrickParser, { bankName: BankName.MERRICK }],
   [MetroBankParser, { bankName: BankName.METRO_BANK }],
@@ -219,6 +223,7 @@ export const BANK_PARSERS: [new () => IParser, { bankName: BankName }][] = [
   [ProsperityParser, { bankName: BankName.PROSPERITY }],
   [QnbParser, { bankName: BankName.QNB }],
   [RaiffeisenParser, { bankName: BankName.RAIFFEISEN }],
+  [RaiffeisenbankCzParser, { bankName: BankName.RAIFFEISENBANK_CZ }],
   [RbcParser, { bankName: BankName.RBC }],
   [RegionsParser, { bankName: BankName.REGIONS }],
   [RevolutParser, { bankName: BankName.REVOLUT }],
@@ -244,6 +249,7 @@ export const BANK_PARSERS: [new () => IParser, { bankName: BankName }][] = [
   [UcoParser, { bankName: BankName.UCO }],
   [UlsterParser, { bankName: BankName.ULSTER }],
   [UnicreditParser, { bankName: BankName.UNICREDIT }],
+  [UnicreditCzParser, { bankName: BankName.UNICREDIT_CZ }],
   [UnionBankOfIndiaParser, { bankName: BankName.UNION_BANK_OF_INDIA }],
   [UsaaParser, { bankName: BankName.USAA }],
   [UsBankParser, { bankName: BankName.US_BANK }],

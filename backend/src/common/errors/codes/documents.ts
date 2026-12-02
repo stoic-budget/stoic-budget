@@ -42,6 +42,7 @@ export const DOCUMENTS_ERRORS = {
   STORAGE_ACTION_DENIED: 'You do not have permission to {{action}} this file',
   // ── transactions ────────────────────────────────────────────────────────
   TRANSACTION_NOT_FOUND: 'Transaction not found',
+  TRANSACTION_IN_TRASH: 'Its document is in the trash: restore the document first',
   TRANSACTION_NOT_FOUND_ID: 'Transaction not found: {{id}}',
   TRANSACTION_CHANGE_NOT_UNDOABLE: 'This change can no longer be put back',
   TRANSACTION_SOME_NOT_FOUND: 'One or more transactions not found',
@@ -81,6 +82,8 @@ export const DOCUMENTS_ERRORS = {
   TRANSACTION_LEG_SPLIT: 'Transaction {{id}} is part of a split',
   TRANSACTION_LEG_TRANSFERRED: 'Transaction {{id}} is already part of a transfer',
   TRANSACTION_PAIRED_MEANWHILE: 'One of the transactions was paired in the meantime',
+  TRANSACTION_TRANSFER_DIFFERENT_ASSET:
+    'A coin moved between exchange and wallet can only be linked to a transfer of the same coin',
   TRANSACTION_NOT_TRANSFER: 'Transaction is not part of a transfer',
   TRANSACTION_ADJUSTMENT_CATEGORY:
     'A balance adjustment takes no category or tax mark: it is neither spending nor income',
@@ -98,6 +101,10 @@ export const DOCUMENTS_ERRORS = {
   STATEMENT_UPLOAD_TOO_MANY_FILES: 'Maximum 2 files allowed',
   STATEMENT_SAMPLE_NOT_FOUND: 'Dropped sample not found',
   STATEMENT_TRANSACTION_DATE_INVALID: 'Transaction date is invalid',
+  STATEMENT_IS_BROKER_REPORT:
+    'This is a broker statement, not a bank statement: import it as trades in Investments',
+  BROKER_STATEMENT_UNREADABLE:
+    'This PDF is no broker statement we read: a Revolut account statement or profit and loss statement',
   STATEMENT_AMOUNT_REQUIRED: 'Either debit or credit amount is required',
   STATEMENT_FILE_RESTORE_UNAVAILABLE: 'File data is unavailable for restore',
   STATEMENT_SMS_NOT_REREAD: 'A bank text message has no file to read again',

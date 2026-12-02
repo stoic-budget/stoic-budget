@@ -167,7 +167,7 @@ describe('Precious metals (e2e)', () => {
       .expect(201);
 
     const refreshed = await as(owner, request(server()).post('/metals/refresh-prices')).expect(200);
-    expect(refreshed.body).toEqual({ updated: 1 });
+    expect(refreshed.body).toEqual({ updated: 1, failed: 0 });
 
     const summary = await as(owner, request(server()).get('/metals')).expect(200);
     expect(summary.body.value).toBe(37584.7);
@@ -188,7 +188,7 @@ describe('Precious metals (e2e)', () => {
 
     // The refresh re-quotes the gold lot and only that one.
     const refreshed = await as(owner, request(server()).post('/metals/refresh-prices')).expect(200);
-    expect(refreshed.body).toEqual({ updated: 1 });
+    expect(refreshed.body).toEqual({ updated: 1, failed: 0 });
 
     const summary = await as(owner, request(server()).get('/metals')).expect(200);
     expect(summary.body.lots).toEqual(

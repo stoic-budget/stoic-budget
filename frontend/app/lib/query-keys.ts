@@ -127,6 +127,9 @@ export const queryKeys = {
     ['budgets', workspaceId, 'at', date] as const,
   // Under the budgets prefix, so saving or deleting a budget refreshes the plan-vs-actual too.
   stoicBalance: (workspaceId: string | null) => ['budgets', workspaceId, 'stoic-balance'] as const,
+  // Under the budgets prefix, so a budget saved or deleted refreshes the dashboard's tile.
+  leftToSpend: (workspaceId: string | null, month: string) =>
+    ['budgets', workspaceId, 'left-to-spend', month] as const,
   balanceSheet: (o: { workspaceId: string | null; date: string | null; locale: string }) =>
     ['balance-sheet', o.workspaceId, o.date, o.locale] as const,
   // Under the balance-sheet prefix: editing a day refreshes the sheet with it.

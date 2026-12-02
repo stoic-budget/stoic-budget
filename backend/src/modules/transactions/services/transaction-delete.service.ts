@@ -77,17 +77,7 @@ export class TransactionDeleteService {
    * "not found" either way, and nothing is deleted.
    */
   async remove(ids: readonly string[], workspaceId: string, userId: string): Promise<number> {
-    await ensureCanEdit(
-      this.workspaceMemberRepository,
-      workspaceId,
-      userId,
-      'canEditStatements',
-      'STATEMENTS_EDIT_FORBIDDEN',
-    );
-    const manager = this.transactionRepository.manager;
-    const withLegs = await withLoanPaymentLegs(manager, workspaceId, [...new Set(ids)]);
-    // A mirror leg goes with its row, and comes back with it on undo.
-    const unique = [...withLegs, ...(await mirrorLegsOf(manager, workspaceId, withLegs))];
+    const unique = await this.rowsToRemove(ids, workspaceId, userId);
 
     const removed = await this.transactionRepository.manager.transaction(manager =>
       this.deleteRows(manager, unique, workspaceId),
@@ -133,6 +123,37 @@ export class TransactionDeleteService {
     return removed.length;
   }
 
+  /**
+   * Refuses exactly as `remove` would for these rows, without deleting
+   * anything: a caller with steps of its own (a receipt trashing its scan)
+   * checks first, so a refusal leaves everything as it was.
+   */
+  async assertRemovable(ids: readonly string[], workspaceId: string, userId: string) {
+    const unique = await this.rowsToRemove(ids, workspaceId, userId);
+    const found = await this.transactionRepository.count({
+      where: { workspaceId, id: In(unique) },
+    });
+    if (found !== unique.length) {
+      throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
+    }
+    await refuseUnremovable(this.transactionRepository, unique, workspaceId);
+  }
+
+  /** The rows a delete of these takes, once the caller may delete. */
+  private async rowsToRemove(ids: readonly string[], workspaceId: string, userId: string) {
+    await ensureCanEdit(
+      this.workspaceMemberRepository,
+      workspaceId,
+      userId,
+      'canEditStatements',
+      'STATEMENTS_EDIT_FORBIDDEN',
+    );
+    const manager = this.transactionRepository.manager;
+    const withLegs = await withLoanPaymentLegs(manager, workspaceId, [...new Set(ids)]);
+    // A mirror leg goes with its row, and comes back with it on undo.
+    return [...withLegs, ...(await mirrorLegsOf(manager, workspaceId, withLegs))];
+  }
+
   private async deleteRows(
     manager: EntityManager,
     ids: string[],
@@ -149,19 +170,7 @@ export class TransactionDeleteService {
       throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
     }
 
-    // A locked row refuses, and so does a payment whose loan interest is locked.
-    await assertRowsRemovable(repo, { workspaceId, id: In(ids) });
-    // A split loan payment and its interest go together, by joining them back:
-    // deleted apart, an undo could not put the pair back as it was.
-    const split = await repo.count({
-      where: [
-        { workspaceId, id: In(ids), loanInterestOfId: Not(IsNull()) },
-        { workspaceId, loanInterestOfId: In(ids) },
-      ],
-    });
-    if (split > 0) {
-      throw new BadRequestException(appError('LOAN_PAYMENT_SPLIT_FIRST_JOIN'));
-    }
+    await refuseUnremovable(repo, ids, workspaceId);
 
     // The snapshot the audit keeps, as `findOne` reads a row: undo rebuilds from it.
     const rows = await repo.find({
@@ -186,5 +195,26 @@ export class TransactionDeleteService {
       select: { name: true, email: true },
     });
     return user?.name || user?.email || 'User';
+  }
+}
+
+/** What refuses a delete of these rows, whoever asks. */
+async function refuseUnremovable(
+  repo: Repository<Transaction>,
+  ids: string[],
+  workspaceId: string,
+): Promise<void> {
+  // A locked row refuses, and so does a payment whose loan interest is locked.
+  await assertRowsRemovable(repo, { workspaceId, id: In(ids) });
+  // A split loan payment and its interest go together, by joining them back:
+  // deleted apart, an undo could not put the pair back as it was.
+  const split = await repo.count({
+    where: [
+      { workspaceId, id: In(ids), loanInterestOfId: Not(IsNull()) },
+      { workspaceId, loanInterestOfId: In(ids) },
+    ],
+  });
+  if (split > 0) {
+    throw new BadRequestException(appError('LOAN_PAYMENT_SPLIT_FIRST_JOIN'));
   }
 }

@@ -283,7 +283,7 @@ describe('budgets', () => {
   });
 
   it('uses the latest month when the plan holds only months to come', () => {
-    expect(planBudgets(rows, '2026-01-01').month).toBe('2026-12');
+    expect(planBudgets(rows, '2026-01-01').month).toBe('2099-12');
   });
 });
 
@@ -291,8 +291,8 @@ describe('dedupe', () => {
   const manager = (known: (prints: string[]) => string[]) =>
     ({
       getRepository: () => ({
-        find: vi.fn(async ({ where }: { where: { fingerprint: { value: string[] } } }) =>
-          known(where.fingerprint.value).map(fingerprint => ({ fingerprint })),
+        find: vi.fn(async ({ where }: { where: Array<{ fingerprint: { value: string[] } }> }) =>
+          known(where[0].fingerprint.value).map(fingerprint => ({ fingerprint })),
         ),
       }),
     }) as never;

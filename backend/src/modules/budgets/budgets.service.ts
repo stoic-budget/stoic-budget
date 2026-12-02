@@ -13,11 +13,6 @@ import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.e
 import { Budget, BudgetPeriodType, BudgetRolloverMode } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
 import { Goal } from '../../entities/goal.entity';
-import {
-  NotificationCategory,
-  NotificationSeverity,
-  NotificationType,
-} from '../../entities/notification.entity';
 import { Subscription, SubscriptionStatus } from '../../entities/subscription.entity';
 import { SubscriptionCharge } from '../../entities/subscription-charge.entity';
 import { Transaction } from '../../entities/transaction.entity';
@@ -25,13 +20,12 @@ import { Wallet } from '../../entities/wallet.entity';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import type { BudgetExceededEvent } from '../notifications/events/notification-events';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { countChargesBetween, paidAheadDays } from '../subscriptions/charge-calendar.util';
 import { walletLedgers } from '../wallets/wallet-ledger';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
-import { claimBudgetAlert } from './budget-alert-claim';
+import { alertCurrentPeriod, alertPastPeriods, type MeasuredPeriod } from './budget-alerts';
 import { limitAt, limitHistoryAfter, pastPeriods } from './budget-limit-history';
 import {
   assertWindowOrdered,
@@ -45,6 +39,7 @@ import {
 } from './budget-period.util';
 import { type PeriodPosition, periodPosition } from './budget-period-position.util';
 import { type PastPeriod, percentOf, resolveAvailable } from './budget-rollover.util';
+import { alertForPostedRows } from './posted-rows-alerts';
 import { type SpendingRow, spendingRows } from './spending-rows';
 
 export interface BudgetWithSpending extends Budget, PeriodPosition {
@@ -258,84 +253,76 @@ export class BudgetsService {
     return all.sort((a, b) => b.percentUsed - a.percentUsed).slice(0, limit);
   }
 
-  async checkBudgetAlerts(workspaceId: string, categoryId?: string): Promise<void> {
+  /**
+   * Alerts for the current period, and for each closed period one of `days`
+   * falls in: rows confirmed only now (a statement for last month approved
+   * this month) can push a month that is over past its limit.
+   */
+  async checkBudgetAlerts(
+    workspaceId: string,
+    categoryId?: string,
+    days: Date[] = [],
+  ): Promise<void> {
     // A spend in a subcategory counts against the budgets up its tree too.
     const where: Record<string, unknown> = { workspaceId };
     if (categoryId) {
       where.categoryId = In(await this.categoryChainFor(workspaceId, categoryId));
     }
-
     const budgets = await this.budgetRepository.find({
       where: where as any,
       relations: {
         category: true,
       },
     });
-
+    const deps = {
+      budgets: this.budgetRepository,
+      notifications: this.notificationsService,
+      events: this.eventEmitter,
+    };
+    const now = new Date();
     for (const budget of budgets) {
-      // A budget outside its window governs nothing right now, so it must not
-      // warn: a project budget that ended in August should go quiet, not fire
-      // every month afterwards on spending it no longer covers.
-      const period = clampToWindow(await this.periodRange(budget, new Date()), budget);
-      if (!period) {
-        continue;
+      const current = await this.periodRange(budget, now);
+      // A budget outside its window governs nothing then, so it must not warn:
+      // a project budget that ended in August goes quiet, not fire every month.
+      if (clampToWindow(current, budget)) {
+        await alertCurrentPeriod(deps, budget, await this.measure(budget, now), current);
       }
-      const { spentAmount, percentUsed } = await this.measure(budget, new Date());
-
-      // Each alert claimed by a conditional write: two checks at once send it once.
-      if (percentUsed >= 100 && (await claimBudgetAlert(this.budgetRepository, budget.id, 100))) {
-        await this.notificationsService.createForWorkspaceMembers({
-          workspaceId,
-          type: NotificationType.BUDGET_EXCEEDED,
-          category: NotificationCategory.WORKSPACE_ACTIVITY,
-          severity: NotificationSeverity.ERROR,
-          messageKey: 'budget.exceeded',
-          messageParams: { budgetName: budget.name, percentUsed: Math.round(percentUsed) },
-          entityType: 'budget',
-          entityId: budget.id,
-          meta: {
-            budgetId: budget.id,
-            categoryId: budget.categoryId,
-            categoryName: budget.category?.name,
-            limitAmount: budget.limitAmount,
-            spentAmount,
-            percentUsed: Math.round(percentUsed),
-          },
-        });
-        this.eventEmitter?.emit('budget.exceeded', {
-          workspaceId,
-          budgetId: budget.id,
-          name: budget.name,
-          categoryId: budget.categoryId ?? null,
-          limitAmount: Number(budget.limitAmount),
-          spentAmount: Number(spentAmount),
-          percentUsed: Math.round(percentUsed),
-          currency: budget.currency,
-        } satisfies BudgetExceededEvent);
-      } else if (
-        percentUsed >= 80 &&
-        (await claimBudgetAlert(this.budgetRepository, budget.id, 80))
-      ) {
-        await this.notificationsService.createForWorkspaceMembers({
-          workspaceId,
-          type: NotificationType.BUDGET_WARNING,
-          category: NotificationCategory.WORKSPACE_ACTIVITY,
-          severity: NotificationSeverity.WARN,
-          messageKey: 'budget.warning',
-          messageParams: { budgetName: budget.name, percentUsed: Math.round(percentUsed) },
-          entityType: 'budget',
-          entityId: budget.id,
-          meta: {
-            budgetId: budget.id,
-            categoryId: budget.categoryId,
-            categoryName: budget.category?.name,
-            limitAmount: budget.limitAmount,
-            spentAmount,
-            percentUsed: Math.round(percentUsed),
-          },
-        });
+      const seen = new Set<number>();
+      const past: MeasuredPeriod[] = [];
+      for (const day of days) {
+        const period = await this.periodRange(budget, day);
+        const ended = period.end.getTime() < current.start.getTime();
+        // Nobody planned against a budget that did not exist yet.
+        const dayAfter = new Date(
+          period.end.getFullYear(),
+          period.end.getMonth(),
+          period.end.getDate() + 1,
+        );
+        const before = budget.createdAt && dayAfter <= new Date(budget.createdAt);
+        if (!ended || before || seen.has(period.start.getTime())) continue;
+        seen.add(period.start.getTime());
+        if (!clampToWindow(period, budget)) continue;
+        past.push({ period, measured: await this.measure(budget, day) });
       }
+      await alertPastPeriods(deps, budget, past);
     }
+  }
+
+  /** Alerts for the periods the given rows fall in, as they start to count (batched: see there). */
+  async checkAlertsForRows(workspaceId: string, transactionIds: string[]): Promise<void> {
+    await alertForPostedRows(
+      {
+        budgets: this.budgetRepository,
+        notifications: this.notificationsService,
+        events: this.eventEmitter,
+        transactions: this.transactionRepository,
+        categories: this.categoryRepository,
+        exchangeRates: this.exchangeRatesService,
+        payPeriods: this.payPeriods,
+      },
+      workspaceId,
+      transactionIds,
+    );
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_MIDNIGHT)

@@ -10,6 +10,7 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { Transaction } from './transaction.entity';
 import { User } from './user.entity';
 import { Workspace } from './workspace.entity';
@@ -81,7 +82,7 @@ export class Wallet {
   @Column()
   currency: string;
 
-  @Column({ name: 'initial_balance', type: 'decimal', precision: 15, scale: 2, default: 0 })
+  @Column({ name: 'initial_balance', type: 'decimal', ...MONEY_SCALE, default: 0 })
   initialBalance: number;
 
   /**

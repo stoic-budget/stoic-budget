@@ -5,7 +5,7 @@ describe('listSupportedBanks', () => {
   it('lists every bank with a parser of its own, Bereke once and no placeholder', () => {
     const banks = listSupportedBanks();
 
-    expect(banks).toHaveLength(126);
+    expect(banks).toHaveLength(129);
     expect(banks.map(bank => bank.key)).not.toContain('other');
     expect(new Set(banks.map(bank => bank.key)).size).toBe(banks.length);
   });
@@ -96,6 +96,7 @@ describe('resolveBankLogo', () => {
     ['laurentian', 'Laurentian Bank'],
     ['lloyds', 'Lloyds Bank'],
     ['m_and_t', 'M&T Bank'],
+    ['mbank', 'mBank'],
     ['marcus', 'Marcus by Goldman Sachs'],
     ['merrick', 'Merrick Bank'],
     ['metro_bank', 'Metro Bank'],
@@ -114,6 +115,7 @@ describe('resolveBankLogo', () => {
     ['prosperity', 'Prosperity Bank'],
     ['qnb', 'QNB'],
     ['raiffeisen', 'Raiffeisen Bank'],
+    ['raiffeisenbank_cz', 'Raiffeisenbank'],
     ['rbc', 'RBC Royal Bank'],
     ['regions', 'Regions Bank'],
     ['revolut', 'Revolut'],
@@ -139,6 +141,7 @@ describe('resolveBankLogo', () => {
     ['uco', 'UCO Bank'],
     ['ulster', 'Ulster Bank'],
     ['unicredit', 'UniCredit'],
+    ['unicredit_cz', 'UniCredit Bank CZ'],
     ['union_bank_of_india', 'Union Bank of India'],
     ['usaa', 'USAA'],
     ['us_bank', 'U.S. Bank'],

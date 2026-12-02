@@ -727,6 +727,18 @@
     font-variant-numeric: tabular-nums;
   }
 
+  // A money total over several currencies, converted at today's rate (#648).
+  &__converted-note {
+    margin-left: $seneca-space-1;
+    font-size: $seneca-font-size-xs;
+    font-weight: $seneca-font-weight-regular;
+    color: $seneca-color-ink-500;
+
+    @include dark {
+      color: $seneca-color-ink-500-dk;
+    }
+  }
+
   // ---- dialogs ------------------------------------------------------------
   &__form {
     display: grid;

@@ -4,6 +4,14 @@ import type { Wire } from '../common/wire';
 
 const Icon = Schema.String.check(Schema.isMaxLength(120));
 
+const Month = Schema.String.check(
+  Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'month must be YYYY-MM' }),
+);
+
+/** `GET /habits`: the month the figures are for; the current one by default. */
+export const HabitsQuery = Schema.Struct({ month: Schema.optional(Month) });
+export type HabitsQuery = Wire<typeof HabitsQuery>;
+
 /** `POST /habits`: a habit of the viewer's own, from a preset or their own words. */
 export const CreateHabitBody = Schema.Struct({
   name: Schema.String.check(Schema.isMaxLength(64)),

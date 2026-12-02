@@ -1,6 +1,6 @@
 import { Between, In, IsNull, Not, Or, Raw, type Repository } from 'typeorm';
 import { countedWhere } from '../../common/utils/counted-transactions.util';
-import type { Transaction } from '../../entities/transaction.entity';
+import { TaxSource, type Transaction, TransactionType } from '../../entities/transaction.entity';
 import { VatStatus } from '../../entities/workspace.entity';
 import { NON_TAXABLE_NATURES } from './tax-assignment.service';
 
@@ -63,16 +63,63 @@ export function countUncategorized(
   });
 }
 
+/**
+ * Counted income rows of the period that pay invoices in another currency and
+ * still carry the engine's VAT, not the invoices' (#1127): the invoices' VAT
+ * needs the day's rate, looked up after the payment commits, and none was
+ * stored yet (or that pass did not run). Read from the data itself, so a
+ * crash cannot hide one. A row that also pays a bill with no invoice is the
+ * engine's by design and is not counted; neither is a rate picked by hand.
+ */
+export function countInvoiceVatPending(
+  transactions: Repository<Transaction>,
+  workspaceId: string,
+  periodStart: string,
+  periodEnd: string,
+): Promise<number> {
+  return transactions.count({
+    where: countedWhere({
+      workspaceId,
+      transferPairId: IsNull(),
+      transactionType: TransactionType.INCOME,
+      taxSource: Or(IsNull(), Not(In([TaxSource.PARSED, TaxSource.MANUAL]))),
+      transactionDate: Between(new Date(periodStart), new Date(periodEnd)),
+      id: Raw(column => {
+        // Raw hands over `Alias.id`, unquoted and by property name.
+        const alias = `"${column.split('.')[0].replace(/"/g, '')}"`;
+        const paid = (bill: string) =>
+          `SELECT 1 FROM payable_payments pp JOIN payables p ON p.id = pp.payable_id
+             AND p.workspace_id = pp.workspace_id AND p.deleted_at IS NULL
+           WHERE pp.transaction_id = ${alias}."id" AND (${bill})`;
+        const invoice = `p.source = 'invoice' AND p.direction = 'receivable'`;
+        return `(EXISTS (${paid(`${invoice} AND upper(p.currency) <> upper(${alias}."currency")`)})
+          AND NOT EXISTS (${paid(`NOT (${invoice})`)}))`;
+      }),
+    }),
+  });
+}
+
 /** What the return of a period leaves out, for its warnings. */
+export interface ReturnGaps {
+  /** Rows of the period with tax still waiting in Review: not in the return. */
+  awaitingReview: number;
+  /** Counted rows of the period with no category, so no tax (#669). */
+  uncategorized: number;
+  /** Rows paying invoices in another currency still on the engine's VAT (#1127). */
+  invoiceVatPending: number;
+}
+
+/** The figures of those, for a period. */
 export async function returnGaps(
   transactions: Repository<Transaction>,
   workspaceId: string,
   periodStart: string,
   periodEnd: string,
-): Promise<{ awaitingReview: number; uncategorized: number }> {
-  const [awaitingReview, uncategorized] = await Promise.all([
+): Promise<ReturnGaps> {
+  const [awaitingReview, uncategorized, invoiceVatPending] = await Promise.all([
     countAwaitingReview(transactions, workspaceId, periodStart, periodEnd),
     countUncategorized(transactions, workspaceId, periodStart, periodEnd),
+    countInvoiceVatPending(transactions, workspaceId, periodStart, periodEnd),
   ]);
-  return { awaitingReview, uncategorized };
+  return { awaitingReview, uncategorized, invoiceVatPending };
 }

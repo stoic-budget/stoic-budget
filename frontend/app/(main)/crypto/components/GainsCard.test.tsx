@@ -13,6 +13,7 @@ const labels = {
   acquired: 'Acquired',
   amount: 'Amount',
   proceeds: 'Proceeds',
+  noPrice: 'No price',
   cost: 'Cost',
   gain: 'Realized',
   heldDays: 'Days held',
@@ -303,5 +304,35 @@ describe('GainsCard', () => {
     const note = screen.getByText('Some coins arrived without a purchase behind them');
     expect(note).toHaveClass('seneca-crypto-attention');
     expect(note).not.toHaveStyle({ color: 'var(--ff-dash-critical)' });
+  });
+
+  it('says a sale with no price for its day has none, instead of €0 (#692)', () => {
+    render(
+      <GainsCard
+        gains={{
+          ...gains,
+          incompleteCount: 1,
+          disposals: [
+            {
+              ...gains.disposals[0],
+              proceeds: 0,
+              cost: 0,
+              gain: 0,
+              costIncomplete: true,
+              proceedsUnknown: true,
+            },
+          ],
+        }}
+        year={null}
+        years={[2026]}
+        labels={labels}
+        locale="en"
+        money={money}
+        onYearChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('No price')).toBeInTheDocument();
+    expect(screen.queryByText('€0')).not.toBeInTheDocument();
   });
 });

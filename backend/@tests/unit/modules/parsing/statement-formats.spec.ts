@@ -333,4 +333,16 @@ describe('CSV presets', () => {
     const preset = findCsvPreset(['Transaction Date', 'Posted Date', 'Card No.', 'Description', 'Category', 'Debit', 'Credit']);
     expect(preset?.name).toBe('Capital One');
   });
+
+  it('tells Apple Card and Discover from Chase by the headers only they print', () => {
+    const apple = ['Transaction Date', 'Clearing Date', 'Description', 'Merchant', 'Category', 'Type', 'Amount (USD)'];
+    expect(findCsvPreset(apple)?.name).toBe('Apple Card');
+    expect(presetColumnMapping(findCsvPreset(apple)!, apple)).toEqual({ date: 0, purpose: 2, counterparty: 3, amount: 6 });
+
+    const discover = ['Trans. Date', 'Post Date', 'Description', 'Amount', 'Category'];
+    expect(findCsvPreset(discover)?.name).toBe('Discover');
+    expect(presetColumnMapping(findCsvPreset(discover)!, discover)).toEqual({ date: 0, counterparty: 2, amount: 3, purpose: 4 });
+
+    expect(findCsvPreset(['Transaction Date', 'Post Date', 'Description', 'Category', 'Type', 'Amount', 'Memo'])?.name).toBe('Chase');
+  });
 });

@@ -35,6 +35,8 @@ interface PartRowProps {
   row: SplitPartRow;
   categories: CategoryOption[];
   canRemove: boolean;
+  /** One minor unit of the row's currency: 0.01, 0.001 for KWD, 1 for yen. */
+  step: number;
   onChange: (index: number, field: keyof SplitPartRow, value: string) => void;
   onRemove: (index: number) => void;
 }
@@ -44,6 +46,7 @@ function PartRow({
   row,
   categories,
   canRemove,
+  step,
   onChange,
   onRemove,
 }: PartRowProps): React.ReactElement {
@@ -58,7 +61,7 @@ function PartRow({
         size="small"
         sx={{ width: 160 }}
         slotProps={{
-          htmlInput: { min: 0, step: '0.01' },
+          htmlInput: { min: 0, step },
         }}
       />
       <Box sx={{ flex: 1, minWidth: 0 }} data-testid={`split-category-${index}`}>
@@ -97,7 +100,7 @@ export interface SplitTransactionDialogProps {
 
 export function SplitTransactionDialog(props: SplitTransactionDialogProps): React.ReactElement {
   const { open, totalAmount, currency, categories, saving, onClose, onSubmit } = props;
-  const split = useSplitRows(open, totalAmount);
+  const split = useSplitRows(open, totalAmount, currency);
   const t = useIntlayer('transactionsDrawer');
 
   return (
@@ -114,7 +117,7 @@ export function SplitTransactionDialog(props: SplitTransactionDialogProps): Reac
           }}
         >
           {fillTemplateNodes(t.splitDialog.totalToAllocate.value, {
-            amount: `${totalAmount.toFixed(2)} ${currency}`,
+            amount: `${totalAmount.toFixed(split.digits)} ${currency}`,
           })}
         </Typography>
 
@@ -126,6 +129,7 @@ export function SplitTransactionDialog(props: SplitTransactionDialogProps): Reac
             row={row}
             categories={categories}
             canRemove={split.rows.length > MIN_SPLIT_PARTS}
+            step={10 ** -split.digits}
             onChange={split.updateRow}
             onRemove={split.removeRow}
           />
@@ -149,7 +153,7 @@ export function SplitTransactionDialog(props: SplitTransactionDialogProps): Reac
             color={split.balanced ? 'success.main' : 'error.main'}
           >
             {fillTemplateNodes(t.splitDialog.remaining.value, {
-              amount: `${split.remaining.toFixed(2)} ${currency}`,
+              amount: `${split.remaining.toFixed(split.digits)} ${currency}`,
             })}
           </Typography>
         </Box>

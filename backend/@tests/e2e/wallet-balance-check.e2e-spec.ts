@@ -261,7 +261,8 @@ describe('Account balance check (e2e)', () => {
     expect(rows).toEqual([
       {
         id: ids[0],
-        debit: '10.00',
+        // As stored: money columns keep four decimals (#1139).
+        debit: '10.0000',
         credit: null,
         date: day,
         counterparty_name: 'Balance adjustment',

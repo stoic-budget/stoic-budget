@@ -1,34 +1,42 @@
 'use client';
 
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { SmsTransactions } from '@/app/lib/contracts';
-import { smsPasteApi } from '@/app/lib/sms-paste-api';
-
-/** What the rows a paste made touch: the Review queue, the documents and the transactions lists. */
-const TOUCHED = [['review-inbox'], ['statements'], ['transactions']];
+import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
+import { pasteKey, smsPasteApi } from '@/app/lib/sms-paste-api';
 
 /** Sends pasted bank messages and keeps the answer, so the rows can be taken back. */
 export function useSmsPaste() {
-  const queryClient = useQueryClient();
   const [result, setResult] = useState<SmsTransactions | null>(null);
-  const refresh = () =>
-    Promise.all(TOUCHED.map(queryKey => queryClient.invalidateQueries({ queryKey })));
 
   const add = useMutation({
-    mutationFn: (text: string) => smsPasteApi.create(text, crypto.randomUUID()),
-    onSuccess: async answer => {
+    mutationFn: (text: string) => smsPasteApi.create(text, pasteKey()),
+    onSuccess: answer => {
       setResult(answer);
-      await refresh();
+      // New rows feed every figure built from rows, not only the lists.
+      invalidateFinancialData();
     },
   });
 
+  // One row at a time, each dropped from the answer once it is gone: a retry
+  // after a failure takes back only what is left.
   const undo = useMutation({
-    mutationFn: () => smsPasteApi.undo(result?.created.map(row => row.statementId) ?? []),
-    onSuccess: async () => {
-      setResult(null);
-      await refresh();
+    mutationFn: async () => {
+      for (const row of result?.created ?? []) {
+        await smsPasteApi.undo(row.statementId);
+        setResult(current =>
+          current
+            ? {
+                ...current,
+                created: current.created.filter(item => item.statementId !== row.statementId),
+              }
+            : current,
+        );
+      }
     },
+    onSuccess: () => setResult(null),
+    onSettled: () => invalidateFinancialData(),
   });
 
   return {

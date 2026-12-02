@@ -10,6 +10,21 @@ import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { SmsTransactionService } from './sms-transaction.service';
 
+const DAY_MS = 86_400_000;
+
+/**
+ * The sender's own day, at noon UTC so it stays that day in any server zone.
+ * Every time zone is within a day of UTC: a day further off is a wrong clock,
+ * and the server's own day is used instead.
+ */
+function senderDay(receivedOn: string | null | undefined): Date | undefined {
+  if (!receivedOn) {
+    return undefined;
+  }
+  const day = new Date(`${receivedOn}T12:00:00Z`);
+  return Math.abs(day.getTime() - Date.now()) <= DAY_MS * 1.5 ? day : undefined;
+}
+
 /** A bank's text message pasted or shared into the app: rows waiting in Review. */
 @Controller('statements')
 export class SmsTransactionsController {
@@ -39,8 +54,7 @@ export class SmsTransactionsController {
           text: body.text,
           walletId: body.walletId,
           channel: 'paste',
-          // Noon of that day: whatever the server's zone, it stays the same day.
-          received: body.receivedOn ? new Date(`${body.receivedOn}T12:00:00Z`) : undefined,
+          received: senderDay(body.receivedOn),
         }),
     );
     return cached ? { ...data, cached: true } : data;

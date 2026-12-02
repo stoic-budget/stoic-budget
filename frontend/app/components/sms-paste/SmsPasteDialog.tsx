@@ -98,6 +98,13 @@ export function SmsPasteDialog(props: {
   const sms = useSmsPaste();
 
   const error = sms.addError ?? sms.undoError;
+  // Closed while it saves, the answer and its Undo would be lost.
+  const busy = sms.adding || sms.undoing;
+  const close = () => {
+    if (!busy) {
+      props.onClose();
+    }
+  };
   const result = sms.result;
   const footer = result ? (
     <ModalFooter>
@@ -120,7 +127,7 @@ export function SmsPasteDialog(props: {
     </ModalFooter>
   ) : (
     <ModalFooter
-      onCancel={props.onClose}
+      onCancel={busy ? undefined : props.onClose}
       onConfirm={() => sms.add(text)}
       confirmText={t.add.value}
       isConfirmLoading={sms.adding}
@@ -131,7 +138,9 @@ export function SmsPasteDialog(props: {
   return (
     <ModalShell
       isOpen={props.open}
-      onClose={props.onClose}
+      onClose={close}
+      closeOnBackdropClick={!busy}
+      closeOnEscape={!busy}
       title={
         !result ? t.title.value : result.created.length > 0 ? t.resultTitle.value : t.notAdded.value
       }

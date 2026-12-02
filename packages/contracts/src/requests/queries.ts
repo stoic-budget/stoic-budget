@@ -40,10 +40,6 @@ const Month = Schema.String.check(
   Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])$/, { message: 'month must be YYYY-MM' }),
 );
 
-/** `GET /habits`: the month the figures are for; the current one by default. */
-export const HabitsQuery = Schema.Struct({ month: Schema.optional(Month) });
-export type HabitsQuery = Wire<typeof HabitsQuery>;
-
 /** `GET /dashboard/cash-flow`. */
 export const CashFlowQuery = Schema.Struct({
   range: Schema.optional(Schema.Literals(['12m', 'this_year', '5y', 'all'])),
@@ -106,6 +102,10 @@ export type BalanceQuery = Wire<typeof BalanceQuery>;
 /** `GET /budgets`: spending is measured for the period this day falls in (today when absent). */
 export const BudgetListQuery = Schema.Struct({ date: Schema.optional(IsoDateString) });
 export type BudgetListQuery = Wire<typeof BudgetListQuery>;
+
+/** `GET /budgets/left-to-spend`: the month by the workspace's own month rule; this one without. */
+export const LeftToSpendQuery = Schema.Struct({ month: Schema.optional(Month) });
+export type LeftToSpendQuery = Wire<typeof LeftToSpendQuery>;
 
 /** `GET /balance/export`. */
 export const ExportBalanceQuery = Schema.Struct({

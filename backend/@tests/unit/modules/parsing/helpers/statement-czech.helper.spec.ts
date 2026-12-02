@@ -7,6 +7,7 @@ import {
   parseDateParts,
   resolveDate,
 } from '@/modules/parsing/helpers/statement-date.helper';
+import { findCzechAccount } from '@/modules/parsing/helpers/statement-czech-account.helper';
 import { findForeignAmount } from '@/modules/parsing/helpers/statement-foreign-amount.helper';
 import {
   detectStatementCurrency,
@@ -28,6 +29,20 @@ const HEADER = [
   'Konečný zůstatek 11 805,67',
 ].join('\n');
 
+describe('findStatementTotals: a count before the sum', () => {
+  it('reads mBank\'s "položky" as the count of items, then their sum', () => {
+    expect(findStatementTotals('Debetnípoložky 3 245,90 CZK', 'dmy').debits).toBe(245.9);
+    expect(findStatementTotals('Kreditní položky 22 103 670,61 CZK', 'dmy').credits).toBe(103670.61);
+    expect(findStatementTotals('Kreditnípoložky 2 32012,34 CZK', 'dmy').credits).toBe(32012.34);
+  });
+});
+
+describe('findCzechAccount: an IBAN beside a word', () => {
+  it('ends the IBAN at its own last character', () => {
+    expect(findCzechAccount('SK8975000000000012345671 Bývanie -71,05EUR')).toBe('SK8975000000000012345671');
+  });
+});
+
 describe('Czech and Slovak statements', () => {
   it.each([
     ['1 234,56 Kč', 1234.56],
@@ -36,6 +51,18 @@ describe('Czech and Slovak statements', () => {
     ['-3,40EUR', -3.4],
   ])('reads the amount %s', (text, expected) => {
     expect(parseStatementAmount(text)).toBe(expected);
+  });
+
+  it('reads an en dash before the figure as its minus', () => {
+    expect(parseStatementAmount('–204,40')).toBe(-204.4);
+    expect(isAmountPart('–204,40')).toBe(true);
+  });
+
+  it('takes a figure with its currency code glued on for an amount word, a merchant glued on not', () => {
+    expect(isAmountPart('-3,40EUR')).toBe(true);
+    expect(isAmountPart('44,91LIU')).toBe(false);
+    expect(isAmountPart('2026EUR')).toBe(false);
+    expect(isAmountPart('100CZK')).toBe(false);
   });
 
   it('takes "Kč" printed as a word of its own for part of the amount', () => {
@@ -87,6 +114,10 @@ describe('Czech and Slovak statements', () => {
     const slovak = 'Starý zostatok 353,74\nSuma príjmov 1 000,00\nSuma výdavkov -11,67\nNový zostatok 1 342,07';
     expect(findStatementBalances(slovak, 'dmy')).toEqual({ start: 353.74, end: 1342.07 });
     expect(findStatementTotals(slovak, 'dmy')).toEqual({ credits: 1000, debits: 11.67 });
+    expect(findStatementTotals('Příjmy celkem: 32 012,34 CZK\nVýdaje celkem: -12 380,20 CZK', 'dmy')).toEqual({
+      credits: 32012.34,
+      debits: 12380.2,
+    });
   });
 
   it('takes a balance row for a balance, not a payment', () => {
@@ -158,6 +189,40 @@ describe('findForeignAmount', () => {
     ['Úhrada\nFAK 2026001'],
   ])('reads no foreign amount in %j', text => {
     expect(findForeignAmount(text, 'CZK', -1000)).toBeNull();
+  });
+
+  it('reads a line of a figure and its code, with a rate printed as "25,10 CZK/EUR"', () => {
+    expect(findForeignAmount('3,00 EUR\n8436776103 PK: 516844XXXXXX4400 25,10 CZK/EUR', 'CZK', -75.3)).toEqual({
+      amount: 3,
+      currency: 'EUR',
+      rate: 25.1,
+    });
+  });
+
+  it('reads the figure and its code ending a line after an account', () => {
+    expect(findForeignAmount('DE89370400440532013000 100,00 EUR\n8436776301 ACME GmbH 25,10 CZK/EUR', 'CZK', 2510)).toEqual({
+      amount: 100,
+      currency: 'EUR',
+      rate: 25.1,
+    });
+  });
+
+  it('turns over a rate printed the other way, and holds it to the booked amount', () => {
+    expect(findForeignAmount('3,00 EUR\n0,0398 EUR/CZK', 'CZK', -75.3)).toEqual({ amount: 3, currency: 'EUR', rate: 25.125628 });
+    // A rate that fits neither way is worked out from the two amounts.
+    expect(findForeignAmount('3,00 EUR\n22,00 CZK/EUR', 'CZK', -75.3)).toEqual({ amount: 3, currency: 'EUR', rate: 25.1 });
+  });
+
+  it('takes no rate from lower-case words ("0,10 CZK/min")', () => {
+    expect(findForeignAmount('částka 50.00 PLN\n2,50 kwh/den', 'CZK')).toEqual({ amount: 50, currency: 'PLN' });
+  });
+
+  it('reads the rate printed after the pair of codes, past a line in the account currency', () => {
+    expect(findForeignAmount('CZK 25,40\nEUR 1,00\n1,00 EUR/CZK 25,400000', 'CZK', -25.4)).toEqual({
+      amount: 1,
+      currency: 'EUR',
+      rate: 25.4,
+    });
   });
 
   it("ignores an amount in the account's own currency", () => {

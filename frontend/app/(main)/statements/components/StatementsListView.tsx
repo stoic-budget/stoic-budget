@@ -5,8 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useRef } from 'react';
 import toast from 'react-hot-toast';
 import CreateExpenseDrawer from '@/app/(main)/statements/components/CreateExpenseDrawer';
-import ConfirmModal from '@/app/components/ConfirmModal';
-import { GitMerge, RefreshCcw } from '@/app/components/icons';
+import { RefreshCcw } from '@/app/components/icons';
 import { NoteCountsProvider } from '@/app/components/notes/NoteCountsContext';
 import { PDFPreviewModal } from '@/app/components/PDFPreviewModal';
 import { useLockBodyScroll } from '@/app/hooks/useLockBodyScroll';
@@ -22,9 +21,9 @@ import type {
   ManualExpenseDraft,
   TaxRateOption,
 } from '@/app/lib/statement-expense-drawer';
+import { DocumentDialogs } from './DocumentDialogs';
 import { useDocumentSelectionCommands } from './hooks/useDocumentSelectionCommands';
 import { type PreviewableStatement, previewOf } from './hooks/useStatementPreview';
-import type { MergeDuplicatesPlan } from './hooks/useStatementSelection';
 import { useStatementsView } from './hooks/useStatementsView';
 import {
   addPendingUploads,
@@ -142,42 +141,6 @@ function PullToRefreshIndicator({
         />
         <span>{label}</span>
       </div>
-    </div>
-  );
-}
-
-function MergeDuplicatesSummary({
-  plan,
-}: {
-  plan: MergeDuplicatesPlan | null;
-}): React.JSX.Element | null {
-  const listText = useIntlayer('statementsListUi');
-  if (!plan) {
-    return null;
-  }
-  const trashCount = plan.statementIds.length + plan.receiptIds.length;
-  const lines: string[] = [];
-  if (plan.receiptIds.length > 0) {
-    lines.push(
-      listText.mergeReceiptsTrash.value.replace('{count}', String(plan.receiptIds.length)),
-    );
-  }
-  if (plan.statementIds.length > 0) {
-    lines.push(
-      listText.mergeStatementsTrash.value.replace('{count}', String(plan.statementIds.length)),
-    );
-  }
-
-  return (
-    <div style={{ color: 'var(--text-secondary)', lineHeight: 1.625 }}>
-      <p style={{ marginBottom: 12 }}>
-        {listText.mergeSummary.value.replace('{count}', String(trashCount))}
-      </p>
-      <ul style={{ margin: 0, paddingInlineStart: 20 }}>
-        {lines.map(line => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
     </div>
   );
 }
@@ -465,17 +428,7 @@ export default function StatementsListView(): React.JSX.Element {
         onSubmitManual={handleCreateManualExpense}
         onCreateTaxRate={handleCreateTaxRate}
       />
-      <ConfirmModal
-        isOpen={v.mergePlan !== null}
-        onClose={v.cancelMergeSelectedDuplicates}
-        onConfirm={v.confirmMergeSelectedDuplicates}
-        title={mergeDuplicatesLabel}
-        message={<MergeDuplicatesSummary plan={v.mergePlan} />}
-        confirmText={mergeDuplicatesLabel}
-        isLoading={v.mergeRunning}
-        manualClose
-        icon={<GitMerge size={20} />}
-      />
+      <DocumentDialogs v={v} mergeLabel={mergeDuplicatesLabel} />
     </div>
   );
 }

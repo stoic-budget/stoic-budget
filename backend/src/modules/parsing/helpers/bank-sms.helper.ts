@@ -86,6 +86,9 @@ const PAID_TO =
 const PAID_BY = /(?<![\p{L}])(?:from|by|от|מאת)\s+/giu;
 const PAYEE_END =
   /\s+(?:on|via|using|ref|avl|available|bal|balance|thru|through|with|is|was|has|for|upi|txn|date|dt|at|not|to|from|by)(?![\p{L}])|\s+(?:בתאריך|ביום|יתרה|יתרת|הוא)|[;,!\n(]|\.(?:\s|$)|\s\+?\d{6,}|\s\d{1,2}[./-]\d{1,2}/iu;
+/** A payee does not start with a word that only joins: "on 09-Sep-2025", "of airtime". */
+const FUNCTION_WORD = /^(?:on|of|at|to|for|from|via|is|was|the|and|in)(?![\p{L}])/iu;
+const OTHER_SIDE_CREDITED = /[;.]\s*([^;.\n]{2,60}?)\s+credited(?![\p{L}])/iu;
 /** What a bank names after "from" or "to" that is the person's own account, not the other side. */
 const OWN_ACCOUNT =
   /^(?:your|you|card|xx|the\s+account|ваш|счет|счёт|карт|dr|cr)(?![\p{L}])|(?<![\p{L}])(?:a\/c|acc|acct|account)(?![\p{L}])|[x*•]{2,}\d|\*\d/iu;
@@ -93,7 +96,11 @@ const OWN_ACCOUNT =
 const STARTS_WITH_MONEY = /^(?:[A-Z]{3}|rs\.?|[$€£₹₪₦₸₽])\s?\d/iu;
 
 function payeeAt(text: string, from: number): string | null {
-  const rest = text.slice(from, from + 80).replace(/^[\s:.\-–—]+/, '');
+  const rest = text
+    .slice(from, from + 80)
+    .replace(/^[\s:.\-–—]+/, '')
+    // "0507076617 - ADJOA MENSAH", "ACME BANK ACCOUNT - 4050234567890 - EFUA DONKOR": the name after the number.
+    .replace(/^(?:[^\d\n]*?[-–]\s*)?\+?\d{5,}\s*[-–]\s*/u, '');
   const end = rest.search(PAYEE_END);
   let payee = (end < 0 ? rest : rest.slice(0, end))
     .replace(/[\s:.\-–—]+$/, '')
@@ -113,6 +120,7 @@ function payeeAt(text: string, from: number): string | null {
   }
   const ok =
     payee.length >= 2 &&
+    !FUNCTION_WORD.test(payee) &&
     /\p{L}/u.test(payee) &&
     !/^\d/.test(payee) &&
     !OWN_ACCOUNT.test(payee) &&
@@ -126,6 +134,12 @@ function payeeAt(text: string, from: number): string | null {
 }
 
 function merchantOf(text: string, payment: Money, direction: Direction): string | null {
+  // "…debited for Rs 756.03 on 04/06/2024; ACME Store credited.": the other side, named by its credit.
+  const otherSide = direction === 'debit' ? text.match(OTHER_SIDE_CREDITED) : null;
+  const named = otherSide ? payeeAt(otherSide[1], 0) : null;
+  if (named) {
+    return named;
+  }
   const marks = direction === 'credit' ? [PAID_BY, PAID_TO] : [PAID_TO, PAID_BY];
   for (const pattern of marks) {
     for (const mark of text.matchAll(pattern)) {
@@ -173,7 +187,7 @@ export function parseBankSms(input: string, received: Date): SmsReading {
   if (!hasMoved && firstIndexOf(NOTICE_WORDS, said) >= 0) {
     return { ignored: 'notice' };
   }
-  const payment = paymentOf(text, money);
+  const payment = paymentOf(masked, money);
   if (!payment) {
     return { ignored: 'no_amount' };
   }

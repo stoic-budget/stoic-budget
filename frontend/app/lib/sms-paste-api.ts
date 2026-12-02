@@ -1,7 +1,13 @@
 import apiClient from '@/app/lib/api';
+import { getApiErrorStatus } from '@/app/lib/api-error';
 import type { SmsTransactions } from '@/app/lib/contracts';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { localDay } from '@/app/lib/sms-paste';
+
+/** A key for one paste. Not crypto.randomUUID: it is missing on plain-http self-hosted instances. */
+export function pasteKey(): string {
+  return `sms-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 export const smsPasteApi = {
   /** `idempotencyKey`: a retry of the same paste returns the first answer, not new rows. */
@@ -15,12 +21,16 @@ export const smsPasteApi = {
   },
 
   /**
-   * Takes the rows back: their documents are deleted for good, not trashed,
-   * so the same messages can be added again.
+   * Takes one row back: its document is deleted for good, not trashed, so the
+   * same message can be added again. A document already gone counts as taken back.
    */
-  async undo(statementIds: string[]): Promise<void> {
-    for (const id of statementIds) {
-      await apiClient.delete(`/statements/${id}`, { params: { permanent: true } });
+  async undo(statementId: string): Promise<void> {
+    try {
+      await apiClient.delete(`/statements/${statementId}`, { params: { permanent: true } });
+    } catch (error) {
+      if (getApiErrorStatus(error) !== 404) {
+        throw error;
+      }
     }
   },
 };

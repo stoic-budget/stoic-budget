@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { noteMissingRate } from '../../../../src/common/utils/currency.util';
 import { ForecastRates } from '../../../../src/modules/forecast/forecast-currency';
 
 /** A currency with no rate counts at face value and is named for its workspace (#787). */
@@ -26,6 +27,19 @@ describe('ForecastRates', () => {
     })();
 
     expect(result).toEqual({ amount: 10, missingRates: ['XTS'] });
+  });
+
+  it('names the currencies the dashboard commitments counted at face value too', async () => {
+    const forecast = new ForecastRates(rates(null));
+    const result = await (async () => {
+      forecast.begin();
+      await forecast.convert(10, 'XTS', 'EUR', 'ws-1');
+      // What DashboardService.getCommitments does for a bill without a rate.
+      await Promise.resolve().then(() => noteMissingRate('xau'));
+      return forecast.finish();
+    })();
+
+    expect(result).toEqual({ missingRates: ['XAU', 'XTS'] });
   });
 
   it('keeps each of two forecasts of one workspace at once to its own names', async () => {

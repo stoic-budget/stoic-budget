@@ -20,9 +20,9 @@ import {
   useInvestments,
 } from '../hooks/useInvestments';
 import { AddAccountDialog } from './AddAccountDialog';
+import { HoldingPriceCells } from './HoldingPriceCells';
 import { HoldingTradesDrawer } from './HoldingTradesDrawer';
 import { CardTitle, cardSx } from './net-worth-ui';
-import { PriceNote } from './PriceNote';
 
 /**
  * Labels for every asset class net worth can show. `crypto` is not a holding
@@ -360,11 +360,7 @@ export function InvestmentsCard({ currency, locale, embedded = false }: Investme
                         </Typography>
                       )}
                     </td>
-                    <td>
-                      <PrivateAmount>{holding.price}</PrivateAmount> {holding.priceCurrency}
-                      <PriceNote holding={holding} locale={locale} />
-                    </td>
-                    <td className={PRIVATE_CLASS}>{money(holding.value)}</td>
+                    <HoldingPriceCells holding={holding} locale={locale} money={money} />
                     <td>
                       <IconButton
                         size="small"

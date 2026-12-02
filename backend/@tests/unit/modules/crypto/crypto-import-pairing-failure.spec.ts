@@ -1,0 +1,50 @@
+import { CryptoImportService } from '@/modules/crypto/crypto-import.service';
+
+/** #695: the rows are saved before exchange moves are paired; a pairing failure must not fail the import. */
+const KRAKEN_CSV = [
+  '"txid","refid","time","type","subtype","aclass","asset","wallet","amount","fee","balance"',
+  '"K1","R1","2026-03-02 09:00:00","trade","","currency","XETH","spot",1,0,1',
+  '"K2","R2","2026-06-01 09:00:00","withdrawal","","currency","XETH","spot",-1,0,0',
+].join('\n');
+
+describe('CryptoImportService when pairing exchange moves fails', () => {
+  it('still answers the import it saved', async () => {
+    let inserted = 0;
+    const transactionRepo = {
+      createQueryBuilder: vi.fn(() => ({
+        insert: vi.fn().mockReturnThis(),
+        into: vi.fn().mockReturnThis(),
+        values: vi.fn().mockReturnThis(),
+        orIgnore: vi.fn().mockReturnThis(),
+        execute: vi.fn(async () => ({ raw: [{ id: `row-${++inserted}` }] })),
+      })),
+      query: vi.fn(async (sql: string) => {
+        if (sql.includes('crypto_leg')) {
+          throw new Error('connection lost');
+        }
+        return [];
+      }),
+    };
+    const walletRepo = {
+      findOne: vi.fn(async () => ({ id: 'kraken-1', workspaceId: 'ws-1', label: 'Kraken' })),
+      update: vi.fn(),
+    };
+    const service = new CryptoImportService(
+      walletRepo as never,
+      transactionRepo as never,
+      { getUsdPrice: vi.fn(async () => 1000) } as never,
+      { getRateOrNull: vi.fn(async () => 1) } as never,
+      { getWorkspaceCurrency: vi.fn(async () => 'USD') } as never,
+      { writePortfolioSnapshot: vi.fn() } as never,
+    );
+
+    await expect(service.importCsv('ws-1', 'user-1', KRAKEN_CSV)).resolves.toMatchObject({
+      exchange: 'Kraken',
+      imported: 2,
+    });
+    expect(transactionRepo.query).toHaveBeenCalledWith(
+      expect.stringContaining('crypto_leg'),
+      ['ws-1'],
+    );
+  });
+});
