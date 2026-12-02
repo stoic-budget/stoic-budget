@@ -7,7 +7,7 @@ import {
   UNCATEGORIZED_SQL_PARAMS,
 } from '../categories/uncategorized-category';
 import { AMOUNT_SQL } from '../payees/payee-flows';
-import { TRANSACTION_TAG_PAIRS_SQL } from '../tags/transaction-tag-pairs.util';
+import { transactionTagPairsSql } from '../tags/transaction-tag-pairs.util';
 
 /** What `GET /transactions` narrows the list by. */
 export interface TransactionListFilters {
@@ -82,8 +82,11 @@ export function escapeLikePattern(value: string): string {
 const READABLE_SQL =
   '(transaction.isPrivate = false OR transaction.ownerMemberId = :viewerMemberId)';
 
-/** The transactions carrying a tag, however they got it, scoped to the list's workspace. */
-const TAGGED_SQL = `SELECT tag_pairs.transaction_id FROM (${TRANSACTION_TAG_PAIRS_SQL}) tag_pairs`;
+/**
+ * The transactions carrying a tag the viewer may see, however they got it,
+ * scoped to the list's workspace.
+ */
+const TAGGED_SQL = `SELECT tag_pairs.transaction_id FROM (${transactionTagPairsSql(':viewerMemberId')}) tag_pairs`;
 
 /** The list's filters other than the owner, on a query aliased `transaction` with `payee` joined. */
 export function applyListFilters(
@@ -109,10 +112,10 @@ export function applyListFilters(
 
   if (filters.tagId) {
     // The pairs are bound to the list's own `:workspaceId`: another workspace's tag picks nothing.
-    query.andWhere(
-      `transaction.id IN (SELECT pairs.transaction_id FROM (${TRANSACTION_TAG_PAIRS_SQL}) pairs WHERE pairs.tag_id = :tagId)`,
-      { tagId: filters.tagId },
-    );
+    query.andWhere(`transaction.id IN (${TAGGED_SQL} WHERE tag_pairs.tag_id = :tagId)`, {
+      tagId: filters.tagId,
+      viewerMemberId,
+    });
     // Which tag another member's private row carries is what it hides.
     query.andWhere(
       '(transaction.isPrivate = false OR transaction.ownerMemberId = :viewerMemberId)',
@@ -208,14 +211,19 @@ function applySearchFilters(
   }
 
   // The tag pairs read the workspace from the `:workspaceId` the list is scoped by.
+  // Which tag another member's private row carries is what it hides, so those
+  // rows are left out of both rather than told apart.
   if (filters.tagIds?.length) {
     query.andWhere(`transaction.id IN (${TAGGED_SQL} WHERE tag_pairs.tag_id IN (:...tagIds))`, {
       tagIds: filters.tagIds,
+      viewerMemberId,
     });
+    query.andWhere(READABLE_SQL, { viewerMemberId });
   }
 
   if (filters.untagged) {
-    query.andWhere(`transaction.id NOT IN (${TAGGED_SQL})`);
+    query.andWhere(`transaction.id NOT IN (${TAGGED_SQL})`, { viewerMemberId });
+    query.andWhere(READABLE_SQL, { viewerMemberId });
   }
 
   if (filters.noPayee) {

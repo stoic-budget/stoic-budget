@@ -24,9 +24,7 @@ import {
   DuplicatesMarked,
   MarkDuplicatesBody,
   MergeDuplicatesBody,
-  SetTransactionTagsBody,
   SplitTransactionBody,
-  StorageTagList,
   TransactionListPage,
   TransactionListQuery,
   TransactionParams,
@@ -40,12 +38,9 @@ import {
   TransactionRecord,
   TransactionRecordList,
 } from '../../contracts/transactions/transaction-record';
-import { EntityType } from '../../entities/audit-event.entity';
 import type { User } from '../../entities/user.entity';
-import { Audit } from '../audit/decorators/audit.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { CrossStatementDeduplicationService } from './services/cross-statement-deduplication.service';
-import { TransactionTagsService } from './services/transaction-tags.service';
 import { TransactionsOverviewService } from './services/transactions-overview.service';
 import { listFiltersFromQuery } from './transaction-list-filters';
 import { TransactionsService } from './transactions.service';
@@ -55,7 +50,6 @@ export class TransactionsController {
   constructor(
     private readonly transactionsService: TransactionsService,
     private readonly deduplicationService: CrossStatementDeduplicationService,
-    private readonly transactionTagsService: TransactionTagsService,
     private readonly overviewService: TransactionsOverviewService,
   ) {}
 
@@ -324,27 +318,5 @@ export class TransactionsController {
         isDuplicate: transaction.isDuplicate,
       },
     };
-  }
-
-  @Get(':id/tags')
-  @WorkspaceAuth(Permission.TRANSACTION_VIEW)
-  @SchemaResponse(StorageTagList)
-  async getTags(
-    @SchemaParams(TransactionParams) { id }: TransactionParams,
-    @WorkspaceId() workspaceId: string,
-  ) {
-    return this.transactionTagsService.getTags(id, workspaceId);
-  }
-
-  @Put(':id/tags')
-  @WorkspaceAuth(Permission.TRANSACTION_EDIT)
-  @Audit({ entityType: EntityType.TRANSACTION, includeDiff: true })
-  @SchemaResponse(StorageTagList)
-  async setTags(
-    @SchemaParams(TransactionParams) { id }: TransactionParams,
-    @SchemaBody(SetTransactionTagsBody) dto: SetTransactionTagsBody,
-    @WorkspaceId() workspaceId: string,
-  ) {
-    return this.transactionTagsService.setTags(id, workspaceId, dto.tagIds);
   }
 }

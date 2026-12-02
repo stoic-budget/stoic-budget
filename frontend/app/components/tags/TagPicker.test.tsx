@@ -86,6 +86,25 @@ describe('TagPicker', () => {
     expect(onChange).toHaveBeenLastCalledWith([]);
   });
 
+  it('marks a private tag with a lock, and leaves private tags out of a shared record', async () => {
+    const habit = { ...listItem('tag-habit', 'Example Habit'), isPrivate: true };
+    serveTags(undefined, [trip, project, habit]);
+    const { unmount } = renderWithQuery(
+      <TagPicker value={[{ ...asTag(habit), isPrivate: true }]} onChange={vi.fn()} />,
+    );
+    expect(screen.getByLabelText('Only for me')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
+    const drawer = await screen.findByRole('presentation');
+    expect(await within(drawer).findByRole('button', { name: /Example Habit/ })).toBeInTheDocument();
+    unmount();
+
+    renderWithQuery(<TagPicker sharedOnly value={[]} onChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
+    const sharedDrawer = await screen.findByRole('presentation');
+    await within(sharedDrawer).findByRole('button', { name: project.name });
+    expect(within(sharedDrawer).queryByRole('button', { name: /Example Habit/ })).toBeNull();
+  });
+
   it('filters the drawer by the search', async () => {
     renderWithQuery(<TagPicker value={[]} onChange={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));

@@ -31,6 +31,8 @@ export const CreateTagBody = Schema.Struct({
   color: optionalNullable(Schema.String.check(Schema.isMaxLength(16))),
   description: optionalNullable(Schema.String.check(Schema.isMaxLength(500))),
   tagDate: optionalNullable(DateOnlyInput),
+  /** Seen by its author alone. Set when the tag is made; a shared tag never turns private. */
+  isPrivate: optionalNullable(Schema.Boolean),
 });
 export type CreateTagBody = Wire<typeof CreateTagBody>;
 

@@ -1,4 +1,5 @@
 import { FindOperator } from 'typeorm';
+import { WorkspaceMember } from '@/entities/workspace-member.entity';
 import { StorageAccessService } from '@/modules/storage/storage-access.service';
 import { StorageFileActionsService } from '@/modules/storage/storage-file-actions.service';
 import { StorageFilesQueryService } from '@/modules/storage/storage-files-query.service';
@@ -154,6 +155,14 @@ export function buildStorageService(overrides: Partial<StorageDeps> = {}) {
     categoryRepository: memoryRepo(),
     metricsService: undefined,
     ...overrides,
+  };
+  // Tag lookups go through the tag repository's manager (tags/visible-tags.ts):
+  // the viewer is a workspace member, everything else is the tag repository.
+  deps.tagRepository.manager = {
+    ...deps.tagRepository.manager,
+    getRepository: vi.fn((entity: unknown) =>
+      entity === WorkspaceMember ? deps.workspaceMemberRepository : deps.tagRepository,
+    ),
   };
   const storageAccess = new StorageAccessService(
     deps.statementRepository,

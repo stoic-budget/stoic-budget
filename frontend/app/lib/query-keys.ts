@@ -75,6 +75,9 @@ export const queryKeys = {
     ['tags', workspaceId, 'statement', statementId] as const,
   tagSummary: (workspaceId: string | null, id: string) =>
     ['tags', workspaceId, 'summary', id] as const,
+  // Under the tags prefix: a habit put on a row anywhere refreshes the Habits figures.
+  habits: (workspaceId: string | null, month: string | null) =>
+    ['tags', workspaceId, 'habits', month] as const,
   // Under the tags prefix: a tag saved anywhere refreshes the By tag figures too.
   transactionTagLinks: (workspaceId: string | null) =>
     ['tags', workspaceId, 'transaction-links'] as const,

@@ -10,13 +10,21 @@ export function tagSetIds(key: string | null): string[] {
   return key ? key.split(',') : [];
 }
 
-/** The row's tags right now, read inside the caller's transaction. */
+/**
+ * The row's shared tags right now, read inside the caller's transaction. The
+ * history, its undo and the audit trail work on shared tags only: a member's
+ * private tag is in none of them, so nobody else can see it there or take it
+ * off a row by undoing.
+ */
 export async function currentTagIds(
   manager: EntityManager,
   transactionId: string,
 ): Promise<string[]> {
   const links: Array<{ tag_id: string }> = await manager.query(
-    'SELECT tag_id FROM transaction_tags WHERE transaction_id = $1',
+    `SELECT tt.tag_id
+       FROM transaction_tags tt
+       JOIN tags tg ON tg.id = tt.tag_id AND tg.owner_member_id IS NULL
+      WHERE tt.transaction_id = $1`,
     [transactionId],
   );
   return links.map(link => link.tag_id);
@@ -51,14 +59,18 @@ export async function restoreTagSet(
   const add = before.filter(id => !after.includes(id));
   if (remove.length > 0) {
     await manager.query(
-      'DELETE FROM transaction_tags WHERE transaction_id = $1 AND tag_id = ANY($2::uuid[])',
+      `DELETE FROM transaction_tags tt
+        USING tags tg
+        WHERE tt.transaction_id = $1 AND tt.tag_id = ANY($2::uuid[])
+          AND tg.id = tt.tag_id AND tg.owner_member_id IS NULL`,
       [transactionId, remove],
     );
   }
   if (add.length > 0) {
     await manager.query(
       `INSERT INTO transaction_tags (transaction_id, tag_id)
-       SELECT $1, id FROM tags WHERE workspace_id = $2 AND id = ANY($3::uuid[])
+       SELECT $1, id FROM tags
+        WHERE workspace_id = $2 AND id = ANY($3::uuid[]) AND owner_member_id IS NULL
        ON CONFLICT DO NOTHING`,
       [transactionId, workspaceId, add],
     );

@@ -91,4 +91,28 @@ describe('TagFormDialog', () => {
       expect(invalidate).toHaveBeenCalledWith({ queryKey: ['receipt-documents'] });
     });
   });
+
+  it('makes a new tag private when "Only for me" is ticked', async () => {
+    renderWithQuery(<TagFormDialog open tag={null} onClose={vi.fn()} />);
+
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Example habit' } });
+    fireEvent.click(screen.getByLabelText('Only for me'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith('/tags', expect.objectContaining({ isPrivate: true })),
+    );
+  });
+
+  it('does not offer "Only for me" where the record is shared, nor on an existing tag', () => {
+    const { unmount } = renderWithQuery(
+      <TagFormDialog open tag={null} allowPrivate={false} onClose={vi.fn()} />,
+    );
+    expect(screen.queryByLabelText('Only for me')).not.toBeInTheDocument();
+    unmount();
+
+    renderWithQuery(<TagFormDialog open tag={{ ...tripTag, isPrivate: true }} onClose={vi.fn()} />);
+    expect(screen.queryByLabelText('Only for me')).not.toBeInTheDocument();
+    expect(screen.getByText('Only you see this tag.')).toBeInTheDocument();
+  });
 });

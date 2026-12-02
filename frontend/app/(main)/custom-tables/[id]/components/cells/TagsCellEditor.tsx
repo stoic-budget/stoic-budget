@@ -43,5 +43,6 @@ export function TagsCellEditor({ value, onChange, onClose }: TagsCellEditorProps
     onChange(picked.length > 0 ? picked.join(', ') : null);
   };
 
-  return <TagDrawer open onClose={onClose} value={attached} onChange={change} />;
+  // A table can be shared, even publicly: it holds no private tags.
+  return <TagDrawer open sharedOnly onClose={onClose} value={attached} onChange={change} />;
 }

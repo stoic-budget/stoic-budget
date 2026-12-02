@@ -3,6 +3,7 @@ import type { EntityManager } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { type PayeeKeyInput, payeeKeyOf, payeeNameOf } from '../../common/utils/payee-key.util';
 import { Payee } from '../../entities/payee.entity';
+import type { Transaction } from '../../entities/transaction.entity';
 import { truncatedTwinId } from './payee-truncation';
 
 /**
@@ -96,3 +97,8 @@ export async function findOrCreatePayeeByName(
     .getOne();
   return existing ?? payees.save(payees.create({ workspaceId, name }));
 }
+
+/** What changing a row's payee by hand writes: the payee and, when it decides one, the category. */
+export type PayeeChange = Partial<
+  Pick<Transaction, 'payeeId' | 'payeeSource' | 'categoryId' | 'categorySource' | 'categoryReason'>
+>;

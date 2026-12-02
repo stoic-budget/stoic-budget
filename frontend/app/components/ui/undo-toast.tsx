@@ -13,13 +13,13 @@ export function showUndoToast(message: string, undoLabel: string, onUndo: () => 
   const id = toast.custom(
     current => (
       <div
-        className={`seneca-ct__toast${current.visible ? '' : ' seneca-ct__toast--hidden'}`}
+        className={`seneca-undo-toast${current.visible ? '' : ' seneca-undo-toast--hidden'}`}
         role="status"
       >
         <span>{message}</span>
         <button
           type="button"
-          className="seneca-ct__toast-undo"
+          className="seneca-undo-toast__undo"
           onClick={() => {
             if (expired) {
               return;

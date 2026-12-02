@@ -42,6 +42,18 @@ export function TagBreakdown({
           )}
         />
       )}
+      {summary.years.length > 1 && (
+        <AmountList
+          title={t.byYearTitle}
+          money={money}
+          lines={[...summary.years].reverse().map(year => ({
+            key: String(year.year),
+            name: String(year.year),
+            href: null,
+            amount: year.amount,
+          }))}
+        />
+      )}
       {summary.topPayees.length > 0 && (
         <AmountList
           title={tCategory.payeesTitle}
