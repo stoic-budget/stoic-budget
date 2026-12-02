@@ -316,11 +316,11 @@ export class StatementsController {
     @SchemaParams(StatementParams) { id }: StatementParams,
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
-    @SchemaQuery(ReprocessStatementQuery) { mode }: ReprocessStatementQuery,
+    @SchemaQuery(ReprocessStatementQuery) { mode, decimalMark }: ReprocessStatementQuery,
   ) {
     // Default to 'merge' mode to preserve user edits
     const reprocessMode = mode || 'merge';
-    return this.statementsService.reprocess(id, user.id, workspaceId, reprocessMode);
+    return this.statementsService.reprocess(id, user.id, workspaceId, reprocessMode, decimalMark);
   }
 
   @Post(':id/commit-import')

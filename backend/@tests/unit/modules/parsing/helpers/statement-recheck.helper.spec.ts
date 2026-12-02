@@ -14,7 +14,17 @@ const totals: ParseCheck = {
 };
 const period: ParseCheck = { code: 'dates_in_period', passed: true };
 
+const openMark: ParseCheck = { code: 'decimal_mark', passed: false, detail: { example: '1,500' } };
+
 describe('statement-recheck.helper', () => {
+  it('holds the decimal mark question open until a mark is chosen (#1139)', () => {
+    expect(recheckedChecks([openMark], { debits: 0, credits: 0 }, false)).toEqual([openMark]);
+    expect(recheckedChecks([openMark], { debits: 0, credits: 0 }, true)).toEqual([openMark]);
+    expect(recheckedChecks([openMark], { debits: 0, credits: 0 }, false, ',')).toEqual([
+      { ...openMark, passed: true },
+    ]);
+  });
+
   it('holds a failed printed total against the new sum of its side', () => {
     const fixed = recheckedChecks([totals], { debits: printedDebits, credits: 0 }, false);
     expect(fixed).toEqual([{ ...totals, passed: true, detail: { ...totals.detail, actual: printedDebits } }]);

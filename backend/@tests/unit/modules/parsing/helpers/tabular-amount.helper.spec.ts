@@ -5,6 +5,7 @@ import {
   fileAmountReader,
   tabularAmount,
   threeDecimalMark,
+  threeDecimalReading,
 } from '@/modules/parsing/helpers/tabular-amount.helper';
 
 describe('fileAmountReader', () => {
@@ -140,5 +141,26 @@ describe('threeDecimalMark (#1139)', () => {
     expect(tabularAmount('1,500', 'KWD', '.')).toBe(1500);
     // A two-decimal currency is read as before, whatever the mark.
     expect(tabularAmount('1,500', 'EUR', ',')).toBe(1500);
+  });
+});
+
+describe('threeDecimalReading (#1139)', () => {
+  it('is sure when a figure says the mark, and gives the dot as a guess when none does', () => {
+    expect(threeDecimalReading(['-12,345', '1 234,567'])).toMatchObject({ mark: ',', sure: true });
+    expect(threeDecimalReading(['1.234,567', '12,345'])).toMatchObject({ mark: ',', sure: true });
+    expect(threeDecimalReading(['1,234,567', '12,345'])).toMatchObject({ mark: '.', sure: true });
+    expect(threeDecimalReading(['1234.567'])).toMatchObject({ mark: '.', sure: true });
+    expect(threeDecimalReading(['12,345', '1,500', '-0,5'])).toMatchObject({ mark: ',', sure: false });
+    expect(threeDecimalReading(['12,345', '1,500'])).toEqual({
+      mark: '.',
+      sure: false,
+      example: '12,345',
+    });
+  });
+
+  it('names the first figure with one mark before three digits, and none when there is none', () => {
+    expect(threeDecimalReading(['5', '-7,25', '1.500', '2,000']).example).toBe('1.500');
+    expect(threeDecimalReading(['5', '-7.25']).example).toBeUndefined();
+    expect(threeDecimalReading([])).toEqual({ mark: '.', sure: false, example: undefined });
   });
 });

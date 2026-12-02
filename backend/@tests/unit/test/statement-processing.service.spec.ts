@@ -569,6 +569,28 @@ describe('StatementProcessingService', () => {
     expect(statement.parsingDetails?.layout?.fingerprint).toBe('0123456789ab');
   });
 
+  it('holds the statement for the decimal mark question, and keeps a mark already chosen (#1139)', async () => {
+    const parse = vi.fn().mockResolvedValue({
+      ...parsedStatement,
+      checks: [{ code: 'decimal_mark', passed: false, detail: { example: '1,500' } }],
+    });
+    parserFactory.getParser.mockResolvedValueOnce({ parse, constructor: { name: 'FakeParser' } });
+    await service.processStatement(statement.id);
+    expect(statement.status).toBe(StatementStatus.NEEDS_REVIEW);
+    expect(statement.parsingDetails?.validation?.reasonCodes).toEqual(['decimal_mark']);
+    expect(statement.parsingDetails?.decimalMark).toBeUndefined();
+
+    // Read again after the answer: the mark survives the fresh parsing details.
+    statement.status = StatementStatus.UPLOADED;
+    statement.parsingDetails = { decimalMark: ',' } as Statement['parsingDetails'];
+    parserFactory.getParser.mockResolvedValueOnce({
+      parse: vi.fn().mockResolvedValue(parsedStatement),
+      constructor: { name: 'FakeParser' },
+    });
+    await service.processStatement(statement.id);
+    expect(statement.parsingDetails?.decimalMark).toBe(',');
+  });
+
   it('completes the statement when the balance reconciles', async () => {
     parserFactory.getParser.mockResolvedValueOnce({
       parse: vi.fn().mockResolvedValue({

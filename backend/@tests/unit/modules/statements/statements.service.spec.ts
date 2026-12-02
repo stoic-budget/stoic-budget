@@ -781,6 +781,40 @@ describe('StatementsService', () => {
       expect(enqueueSpy).toHaveBeenCalledWith('1');
     });
 
+    describe('the decimal mark answer (#1139)', () => {
+      const reprocessed = async (before: Statement['parsingDetails'], chosen?: '.' | ',') => {
+        const found = vi.spyOn(service, 'findOne').mockResolvedValue({
+          ...mockStatement,
+          status: StatementStatus.NEEDS_REVIEW,
+          parsingDetails: before,
+        } as Statement);
+        const saveSpy = vi
+          .spyOn(statementRepository, 'save')
+          .mockResolvedValue(mockStatement as Statement);
+        vi.spyOn(statementParsingQueue, 'enqueue').mockResolvedValue(undefined);
+        await service.reprocess('1', '1', 'ws-1', 'merge', chosen);
+        found.mockRestore();
+        return saveSpy.mock.calls.at(-1)?.[0].parsingDetails;
+      };
+
+      it('keeps the chosen mark in the statement for the re-read', async () => {
+        const held = { checks: [{ code: 'decimal_mark', passed: false }] };
+        expect(await reprocessed(held, ',')).toEqual({ decimalMark: ',' });
+      });
+
+      it('a later reprocess without the field still uses the stored mark', async () => {
+        expect(await reprocessed({ decimalMark: ',' })).toEqual({ decimalMark: ',' });
+      });
+
+      it('a new answer replaces the stored one', async () => {
+        expect(await reprocessed({ decimalMark: ',' }, '.')).toEqual({ decimalMark: '.' });
+      });
+
+      it('leaves nothing when no mark was ever chosen', async () => {
+        expect(await reprocessed({ warnings: ['x'] })).toBeNull();
+      });
+    });
+
     it('should reset status to PROCESSING', async () => {
       vi.spyOn(statementRepository, 'findOne').mockResolvedValue({
         ...mockStatement,

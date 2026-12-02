@@ -3,6 +3,8 @@ import csv = require('csv-parser');
 import * as fs from 'fs';
 import { Readable } from 'stream';
 import { type BankName, FileType } from '../../../entities/statement.entity';
+import type { DecimalMark } from '../../entity-imports/apps/app-amounts';
+import { decimalMarkCheck } from '../helpers/decimal-mark-check.helper';
 import { detectDateOrder, numericDateCell } from '../helpers/numeric-date.helper';
 import {
   amountSidesCheck,
@@ -31,6 +33,7 @@ export class CsvParser extends BaseTabularParser {
     cachedText?: string,
     _ocrConfidence?: number,
     accountCurrency?: string,
+    decimalMark?: DecimalMark,
   ): Promise<ParsedStatement> {
     // Decoded once, whatever the bank saved it in (#637): UTF-16, 1251, 1252…
     const text = decodeUnlabelledText(fs.readFileSync(filePath));
@@ -55,7 +58,7 @@ export class CsvParser extends BaseTabularParser {
           'dmy');
 
     const reading = {
-      ...this.amountReading(dataRows, columnMapping, accountCurrency),
+      ...this.amountReading(dataRows, columnMapping, accountCurrency, decimalMark),
       invertSign: preset?.amountSign === 'inverted',
     };
     const transactions: ParsedTransaction[] = [];
@@ -89,6 +92,7 @@ export class CsvParser extends BaseTabularParser {
       amountIndex === undefined ? [] : dataRows.map(row => row[amountIndex]),
       preset?.amountSign === 'inverted' ? 'debit' : undefined,
     );
+    const question = decimalMarkCheck(reading.askAbout, transactions, accountCurrency);
     const headerText = headers.join(' ').trim();
     const normalizedHeader = this.normalizeHeader(headerText);
     const localeInfo = this.detectLocale(headerText);
@@ -107,7 +111,7 @@ export class CsvParser extends BaseTabularParser {
         locale: localeInfo.locale !== 'unknown' ? localeInfo.locale : undefined,
       },
       transactions,
-      ...(sides && { checks: [sides] }),
+      ...((sides || question) && { checks: [sides, question].filter(check => check !== null) }),
     };
   }
 

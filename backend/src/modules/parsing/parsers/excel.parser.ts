@@ -3,6 +3,8 @@ import * as xlsx from 'xlsx';
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import { assertSafeZipDecompressionRatio } from '../../../common/utils/zip-bomb-guard.util';
 import { type BankName, FileType } from '../../../entities/statement.entity';
+import type { DecimalMark } from '../../entity-imports/apps/app-amounts';
+import { decimalMarkCheck } from '../helpers/decimal-mark-check.helper';
 import { detectDateOrder, parseNumericDate } from '../helpers/numeric-date.helper';
 import { amountSidesCheck, sideColumn } from '../helpers/tabular-columns.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
@@ -38,6 +40,7 @@ export class ExcelParser extends BaseTabularParser {
     _cachedText?: string,
     _ocrConfidence?: number,
     accountCurrency?: string,
+    decimalMark?: DecimalMark,
   ): Promise<ParsedStatement> {
     assertSafeZipDecompressionRatio(fs.readFileSync(filePath));
     // Deliberately NOT raw:false. sheet_to_json returns the raw underlying
@@ -109,7 +112,7 @@ export class ExcelParser extends BaseTabularParser {
         : (detectDateOrder(rows.map(row => String(row?.[dateIndex] ?? ''))) ?? 'dmy');
 
     // Extract transactions
-    const reading = this.amountReading(rows, columnMapping, accountCurrency);
+    const reading = this.amountReading(rows, columnMapping, accountCurrency, decimalMark);
     const transactions: ParsedTransaction[] = [];
 
     for (const row of rows) {
@@ -143,6 +146,7 @@ export class ExcelParser extends BaseTabularParser {
       metadata.dateTo = new Date(Math.max(...times));
     }
 
+    const question = decimalMarkCheck(reading.askAbout, transactions, accountCurrency);
     const amountIndex = columnMapping.amount;
     const sides = amountSidesCheck(
       columnMapping,
@@ -152,7 +156,7 @@ export class ExcelParser extends BaseTabularParser {
     return {
       metadata,
       transactions,
-      ...(sides && { checks: [sides] }),
+      ...((sides || question) && { checks: [sides, question].filter(check => check !== null) }),
     };
   }
   private extractMetadata(

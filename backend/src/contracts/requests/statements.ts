@@ -127,8 +127,13 @@ export const StatementCopiesQuery = Schema.Struct({
 });
 export type StatementCopiesQuery = Wire<typeof StatementCopiesQuery>;
 
-/** `POST /statements/:id/reprocess`: `merge` (default) keeps the user's edits. */
+/**
+ * `POST /statements/:id/reprocess`: `merge` (default) keeps the user's edits;
+ * `decimalMark` is the answer for a three-decimal table whose figures left it
+ * open, kept with the statement for every later re-read.
+ */
 export const ReprocessStatementQuery = Schema.Struct({
   mode: Schema.optional(Schema.Literals(['merge', 'replace'])),
+  decimalMark: Schema.optional(Schema.Literals(['.', ','])),
 });
 export type ReprocessStatementQuery = Wire<typeof ReprocessStatementQuery>;

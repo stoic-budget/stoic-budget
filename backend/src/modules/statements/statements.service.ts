@@ -20,6 +20,7 @@ import { deleteKeepingSplits } from '../loans/loan-interest-carry';
 import { StatementParsingQueue } from '../parsing/queue/statement-parsing.queue';
 import { StatementProcessingService } from '../parsing/services/statement-processing.service';
 import { transactionIdsWithAttachments } from '../transactions/helpers/repoint-split-parts';
+import { type DecimalMark, unreadFields } from './decimal-mark-answer';
 import { DroppedSampleService } from './dropped-sample.service';
 import { ManualExpenseService } from './manual-expense.service';
 import { ReceiptStatementService } from './services/receipt-statement.service';
@@ -203,6 +204,7 @@ export class StatementsService {
     userId: string,
     workspaceId: string,
     mode: 'merge' | 'replace' = 'merge',
+    decimalMark?: DecimalMark,
   ): Promise<Statement> {
     const statement = await this.findOne(id, workspaceId);
     await this.ensureCanModify(rereadable(statement), userId, workspaceId);
@@ -258,9 +260,7 @@ export class StatementsService {
     // A new reading starts with a full set of tries, not what the failed ones left.
     statement.parsingAttempts = 0;
     statement.processedAt = null;
-    Object.assign(statement, { totalTransactions: 0, totalDebit: 0, totalCredit: 0 });
-    statement.categoryId = null;
-    statement.parsingDetails = null;
+    Object.assign(statement, unreadFields(statement, decimalMark));
     statement.currency = await this.uploads.currencyFor(statement.walletId, statement.workspaceId);
     await this.statementRepository.save(statement);
 

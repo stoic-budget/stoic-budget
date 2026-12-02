@@ -127,6 +127,7 @@ export class StatementRowsService {
       (details.checks ?? []) as ParseCheck[],
       { ...sums, ...sideCounts(moved) },
       balances.balanceStart !== null && balances.balanceEnd !== null,
+      details.decimalMark,
     );
     // The rows the parse could not read are still missing: a statement held for
     // them stays held until enough are added back by hand.

@@ -106,11 +106,14 @@ export const StatementParsingDetails = Schema.StructWithRest(
               side: maybe(Schema.String),
               expected: maybe(Schema.Number),
               actual: maybe(Schema.Number),
+              example: maybe(Schema.String),
             }),
           ),
         }),
       ),
     ),
+    /** The mark chosen for this file's three-decimal figures; it stays through re-reads. */
+    decimalMark: maybe(Schema.Literals(['.', ','])),
     balanceConfirmation: maybe(
       Schema.Struct({ confirmedBy: Schema.String, confirmedAt: Schema.String }),
     ),

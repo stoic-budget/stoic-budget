@@ -30,6 +30,15 @@ export function tabularAmount(
   return parseStatementAmount(text) ?? sidedFigure(text, options) ?? normalizeNumber(text, options);
 }
 
+/** The mark a three-decimal file reads with, whether a figure said it for sure, and a figure that left it open. */
+export interface DecimalMarkReading {
+  mark: DecimalMark;
+  /** A figure said it for sure (both marks, spaces, four digits, a repeated mark). */
+  sure: boolean;
+  /** The first figure with one mark before exactly three digits ("1,500"): a decimal or thousands? */
+  example?: string;
+}
+
 /**
  * The decimal mark of a file in a three-decimal currency, where "12,345" or
  * "1,500" alone say nothing. A figure says it for sure with both marks
@@ -38,12 +47,13 @@ export function tabularAmount(
  * mark that then groups ("1,234,567"); those decide. One or two digits after
  * a mark ("0,50") only hint, and a hint does not hold against a figure that
  * reads the other mark before three digits ("-12.345"). The dot otherwise,
- * as Gulf banks write.
+ * as Gulf banks write, with `sure` false so the person can be asked.
  */
-export function threeDecimalMark(values: unknown[]): DecimalMark {
+export function threeDecimalReading(values: unknown[]): DecimalMarkReading {
   const sure: DecimalMark[] = [];
   const hints: DecimalMark[] = [];
   const beforeThree = new Set<DecimalMark>();
+  let example: string | undefined;
   for (const value of values) {
     const match = /^(.*?)([.,])(\d+)$/.exec(
       String(value ?? '')
@@ -63,13 +73,17 @@ export function threeDecimalMark(values: unknown[]): DecimalMark {
       hints.push(mark);
     } else if (fraction.length === 3) {
       beforeThree.add(mark);
+      example ??= `${whole}${mark}${fraction}`;
     }
   }
   const votes =
     sure.length > 0 ? sure : hints.filter(mark => !beforeThree.has(mark === '.' ? ',' : '.'));
   const commas = votes.filter(mark => mark === ',').length;
-  return commas > votes.length - commas ? ',' : '.';
+  return { mark: commas > votes.length - commas ? ',' : '.', sure: sure.length > 0, example };
 }
+
+export const threeDecimalMark = (values: unknown[]): DecimalMark =>
+  threeDecimalReading(values).mark;
 
 /** One lone mark before exactly three digits, no other mark: "1.250", "-1,250". */
 const LONE_MARK = /^[^.,]*\d([.,])\d{3}(?!\d)[^.,]*$/;
