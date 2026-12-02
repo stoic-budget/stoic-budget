@@ -148,6 +148,8 @@ describe('PerformanceTab', () => {
       'Crypto is counted in USD at face value: there is no exchange rate to your currency.',
     );
     expect(alert).not.toHaveTextContent(/left out/);
+    // Not a mere note: the figures are in another currency than their label.
+    expect(alert).toHaveClass('MuiAlert-colorWarning');
   });
 
   it('shows no face-value note when the rate is there', () => {
