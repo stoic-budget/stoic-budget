@@ -1,6 +1,6 @@
 import { type EntityManager, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import type { ReceiptExpenseRefusal } from '../../contracts';
-import { AuditAction, EntityType } from '../../entities/audit-event.entity';
+import { AuditAction, AuditEvent, EntityType } from '../../entities/audit-event.entity';
 import { TaxReturn, TaxReturnStatus } from '../../entities/tax-return.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import type { AuditService } from '../audit/audit.service';
@@ -20,12 +20,14 @@ const refused = (
   reason: ReceiptExpenseRefusal,
 ): ExpenseOutcome => ({ auditEventId, transactionId, status: 'not_restored', reason });
 
-/** The day a deleted row was dated, from the snapshot its delete event kept. */
-function dayOf(before: unknown): string | null {
-  const date = (before as { transactionDate?: unknown } | null)?.transactionDate;
-  return typeof date === 'string' || date instanceof Date
-    ? new Date(date).toISOString().slice(0, 10)
-    : null;
+/** The days of the rows a delete took, from the snapshots its event kept: the row and its mirror legs. */
+function daysOf(event: { diff?: unknown; meta?: unknown }): string[] {
+  const before = (event.diff as { before?: unknown } | null)?.before;
+  const mirrors = (event.meta as { links?: { mirrors?: unknown } } | null)?.links?.mirrors;
+  return [before, ...(Array.isArray(mirrors) ? mirrors : [])]
+    .map(row => (row as { transactionDate?: unknown } | null)?.transactionDate)
+    .filter((date): date is string | Date => typeof date === 'string' || date instanceof Date)
+    .map(date => new Date(date).toISOString().slice(0, 10));
 }
 
 /**
@@ -33,8 +35,8 @@ function dayOf(before: unknown): string | null {
  * activity log's own undo, not its admin-only route). Never throws for a refusal:
  * the receipt comes back either way, and the outcome says why the expense did not.
  * - the history entry is gone (kept a year): expired;
- * - the row is dated in a period already filed: refused, or the books of that
- *   return would change without anyone filing again;
+ * - the row, or a mirror leg that comes back with it, is dated in a period already
+ *   filed: refused, or the books of that return would change without anyone filing again;
  * - the undo refuses (a category, account or statement it needs is gone, a
  *   transfer's partner): refused;
  * - the row is there already (undone from the activity log meanwhile): already back;
@@ -42,6 +44,10 @@ function dayOf(before: unknown): string | null {
  *   not undone a second time (the undo wrote a rollback entry that names the event).
  * A restored row that another counting row repeats (the same day, amount, currency
  *   and payee) is reported, not refused.
+ *
+ * The filing check, the undo and its rollback entry are one transaction on one
+ * connection that holds the workspace's filing lock: a filing at the same moment
+ * waits (or is seen), and the undo is all or nothing, so the answer is the real state.
  */
 export async function restoreExpense(
   { audit, manager }: { audit: AuditService; manager: EntityManager },
@@ -52,46 +58,66 @@ export async function restoreExpense(
     viewerMemberId = null,
   }: { workspaceId: string; userId: string; viewerMemberId?: string | null },
 ): Promise<ExpenseOutcome> {
-  const event = await audit.findEventById(auditEventId, workspaceId);
-  if (!event) return refused(auditEventId, null, 'RECEIPT_EXPENSE_EXPIRED');
-  const transactionId = event.entityId;
-  if (
-    event.entityType !== EntityType.TRANSACTION ||
-    event.action !== AuditAction.DELETE ||
-    !event.isUndoable
-  ) {
-    return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_UNDO_REFUSED');
-  }
-  if (await manager.exists(Transaction, { where: { id: transactionId, workspaceId } })) {
-    return { auditEventId, transactionId, status: 'already_back' };
-  }
-  if (await wasUndoneBefore(manager, workspaceId, event.id)) {
-    return { auditEventId, transactionId, status: 'already_undone' };
-  }
-  const day = dayOf((event.diff as { before?: unknown } | null)?.before);
-  if (day) {
-    // A filing in progress holds the workspace's filing lock until it commits: wait for
-    // it, so the check below sees that return. The lock is kept (the restore's own
-    // transaction) until the receipt is back, so no filing can start in between.
-    await lockFilings(manager, workspaceId);
-  }
-  if (day && (await inFiledPeriod(manager, workspaceId, day))) {
-    return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_PERIOD_FILED');
-  }
+  let announce: () => Promise<void> = async () => {};
+  let outcome: ExpenseOutcome;
+  let rowId: string | null = null;
   try {
-    const result = await audit.rollback(event.id, userId, workspaceId);
-    if (!result.success)
-      return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_UNDO_REFUSED');
-    const twin = await repeatedRow(manager, workspaceId, transactionId, viewerMemberId);
-    return {
-      auditEventId,
-      transactionId,
-      status: 'restored',
-      ...(twin ? { possibleDuplicateOf: twin } : {}),
-    };
+    outcome = await manager.transaction(async tx => {
+      const event = await tx.getRepository(AuditEvent).findOne({
+        where: { id: auditEventId, workspaceId },
+      });
+      if (!event) return refused(auditEventId, null, 'RECEIPT_EXPENSE_EXPIRED');
+      const transactionId = event.entityId;
+      rowId = transactionId;
+      if (
+        event.entityType !== EntityType.TRANSACTION ||
+        event.action !== AuditAction.DELETE ||
+        !event.isUndoable
+      ) {
+        return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_UNDO_REFUSED');
+      }
+      if (await tx.exists(Transaction, { where: { id: transactionId, workspaceId } })) {
+        return { auditEventId, transactionId, status: 'already_back' };
+      }
+      if (await wasUndoneBefore(tx, workspaceId, event.id)) {
+        return { auditEventId, transactionId, status: 'already_undone' };
+      }
+      const days = daysOf(event);
+      if (days.length > 0) {
+        // A filing in progress holds the workspace's filing lock until it commits: wait
+        // for it, so the check below sees that return, and keep the lock until this
+        // undo commits so no filing starts in between.
+        await lockFilings(tx, workspaceId);
+        for (const day of days) {
+          if (await inFiledPeriod(tx, workspaceId, day)) {
+            return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_PERIOD_FILED');
+          }
+        }
+      }
+      const undone = await audit.rollbackDeleteWithin(tx, event.id, userId, workspaceId);
+      if (!undone.result.success) {
+        return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_UNDO_REFUSED');
+      }
+      announce = undone.announce;
+      const twin = await repeatedRow(tx, workspaceId, transactionId, viewerMemberId);
+      return {
+        auditEventId,
+        transactionId,
+        status: 'restored',
+        ...(twin ? { possibleDuplicateOf: twin } : {}),
+      };
+    });
   } catch {
-    return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_UNDO_REFUSED');
+    // The transaction rolled back whole: the row is not back.
+    return refused(auditEventId, rowId, 'RECEIPT_EXPENSE_UNDO_REFUSED');
   }
+  // The row is back and committed; a listener that fails does not change that.
+  try {
+    await announce();
+  } catch {
+    // Nothing to undo: the row stays back.
+  }
+  return outcome;
 }
 
 async function inFiledPeriod(
