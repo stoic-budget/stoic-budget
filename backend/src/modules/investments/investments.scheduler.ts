@@ -42,7 +42,7 @@ export class InvestmentsScheduler {
 
   @Cron(CronExpression.EVERY_DAY_AT_6AM)
   async refreshAllPrices(): Promise<void> {
-    const workspaceIds = await this.investmentsService.workspacesWithPricedHoldings();
+    const workspaceIds = await this.investmentsService.workspacesWithHoldings();
     for (const workspaceId of workspaceIds) {
       try {
         // No user is behind this, so the snapshot is written as the system.

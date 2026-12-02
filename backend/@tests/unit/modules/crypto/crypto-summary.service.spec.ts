@@ -30,6 +30,8 @@ function queryBuilder(result: { rows?: unknown[]; many?: unknown[] }) {
 function build(options: {
   balances?: { asset: string; amount: string }[];
   current?: Record<string, number>;
+  /** The day of a stand-in price, by asset, when CoinGecko gave none today. */
+  asOf?: Record<string, string>;
   yesterday?: Prices;
   transactions?: unknown[];
   /** The portfolio value the last sync before a day wrote. */
@@ -56,7 +58,14 @@ function build(options: {
   };
   const workspaceRepo = { findOne: vi.fn(async () => ({ id: WORKSPACE, currency: 'EUR' })) };
   const priceService = {
-    getCurrentUsdPrices: vi.fn(async () => options.current ?? {}),
+    getCurrentUsdQuotes: vi.fn(async () =>
+      Object.fromEntries(
+        Object.entries(options.current ?? {}).map(([asset, price]) => [
+          asset,
+          { price, asOf: options.asOf?.[asset] ?? null },
+        ]),
+      ),
+    ),
     getUsdPrice: vi.fn(async (asset: string) => {
       const price = options.yesterday?.[asset];
       if (price === undefined) {
@@ -144,6 +153,22 @@ describe('CryptoService.getSummary', () => {
       expect.objectContaining({ asset: 'ETH', amount: '2', price: 1500, value: 3000 }),
     ]);
     expect(summary.holdings[0]).toMatchObject({ avgCost: null, cost: null, realized: 0 });
+  });
+
+  it('says from which day a stand-in price is, and nothing for today\'s (#696)', async () => {
+    const { service } = build({
+      balances: [
+        { asset: 'ETH', amount: '2' },
+        { asset: 'BTC', amount: '1' },
+      ],
+      current: { ETH: 3000, BTC: 60000 },
+      asOf: { ETH: '2026-11-21' },
+    });
+
+    const { holdings } = await service.getSummary(WORKSPACE);
+
+    expect(holdings.find(holding => holding.asset === 'ETH')?.priceAsOf).toBe('2026-11-21');
+    expect(holdings.find(holding => holding.asset === 'BTC')).not.toHaveProperty('priceAsOf');
   });
 
   it('says when there is no USD rate, counting USD at face value, and shows no day change (#787)', async () => {
