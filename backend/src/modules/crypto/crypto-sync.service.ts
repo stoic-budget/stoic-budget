@@ -49,6 +49,7 @@ import {
   withInternalTransfers,
 } from './crypto-transfer.mapper';
 import { type PricedFee, type TransferPrice, transferRow } from './crypto-transfer-row';
+import { ownAddressesOf } from './own-addresses';
 import { fetchJsonWithRetry } from './retry.util';
 import { SolanaRpcClient } from './solana-rpc.client';
 import { mapSolanaBalances, mapSolanaTransfers } from './solana-transfer.mapper';
@@ -517,11 +518,9 @@ export class CryptoSyncService {
   private async getWorkspaceAddresses(workspaceId: string, chainId: number): Promise<string[]> {
     const wallets = await this.walletRepo.find({
       where: { workspaceId, chainId },
-      select: {
-        address: true,
-      },
+      select: { address: true, chainId: true },
     });
-    return wallets.flatMap(wallet => (wallet.address ? [wallet.address] : []));
+    return wallets.flatMap(ownAddressesOf);
   }
 
   private async getWorkspaceCurrency(workspaceId: string): Promise<string> {

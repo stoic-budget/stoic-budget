@@ -9,6 +9,7 @@ import type {
   TransactionRollbackEvent,
 } from 'typeorm';
 import { CryptoWallet } from '../../entities/crypto-wallet.entity';
+import { ownAddressesOf } from './own-addresses';
 
 /**
  * A wallet connected after the user's other wallets already sent coins to it,
@@ -17,7 +18,8 @@ import { CryptoWallet } from '../../entities/crypto-wallet.entity';
  * stranger's, so the row stood as a spend (or income) and, worse, as a
  * disposal in the cost basis. Marked as an exchange import marks a move: the
  * `move` leg the lots leave out, and a pair of one that every total reads as
- * "not spending". Runs once the wallet is committed.
+ * "not spending". A Bitcoin extended key stands for all the addresses derived
+ * from it (`ownAddressesOf`). Runs once the wallet is committed.
  */
 @Injectable()
 export class CryptoOwnMovesSubscriber implements EntitySubscriberInterface<CryptoWallet> {
@@ -36,7 +38,12 @@ export class CryptoOwnMovesSubscriber implements EntitySubscriberInterface<Crypt
     const wallet = event.entity;
     if (!(wallet?.address && wallet.workspaceId)) return;
     const task = () =>
-      this.markMoves(wallet.workspaceId, wallet.id, wallet.address as string, wallet.chainId ?? 1);
+      this.markMoves(
+        wallet.workspaceId,
+        wallet.id,
+        ownAddressesOf(wallet).map(address => address.toLowerCase()),
+        wallet.chainId ?? 1,
+      );
     const runner = event.queryRunner;
     if (runner?.isTransactionActive) {
       this.queued.set(runner, [...(this.queued.get(runner) ?? []), task]);
@@ -65,7 +72,7 @@ export class CryptoOwnMovesSubscriber implements EntitySubscriberInterface<Crypt
   async markMoves(
     workspaceId: string,
     walletId: string,
-    address: string,
+    addresses: string[],
     chainId: number,
   ): Promise<void> {
     await this.dataSource
@@ -80,7 +87,7 @@ export class CryptoOwnMovesSubscriber implements EntitySubscriberInterface<Crypt
                                         WHERE w."workspace_id" = $1 AND w."id" <> $2
                                           AND w."chain_id" = $4)
             AND "crypto_leg" = 'value'
-            AND lower("counterparty_account") = lower($3)
+            AND lower("counterparty_account") = ANY($3::text[])
             AND NOT EXISTS (
               SELECT 1 FROM "transactions" twin
                WHERE twin."workspace_id" = "transactions"."workspace_id"
@@ -89,7 +96,7 @@ export class CryptoOwnMovesSubscriber implements EntitySubscriberInterface<Crypt
                  AND twin."crypto_asset" = "transactions"."crypto_asset"
                  AND twin."transaction_type" = "transactions"."transaction_type"
                  AND twin."crypto_leg" = 'move')`,
-        [workspaceId, walletId, address, chainId],
+        [workspaceId, walletId, addresses, chainId],
       )
       .catch(error => this.logger.warn(`Own moves not marked for ${walletId}: ${String(error)}`));
   }
