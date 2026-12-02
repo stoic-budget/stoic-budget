@@ -22,8 +22,13 @@ export function recheckedChecks(
   stored: readonly ParseCheck[],
   sums: { debits: number; credits: number; debitRows?: number; creditRows?: number },
   hasBalances: boolean,
+  decimalMark?: string,
 ): ParseCheck[] {
   return stored.flatMap(check => {
+    // The person chose the mark the figures left open: the question is answered.
+    if (check.code === 'decimal_mark' && decimalMark) {
+      return [{ ...check, passed: true }];
+    }
     if (hasBalances && ROW_CHECKS.has(check.code)) {
       return [];
     }

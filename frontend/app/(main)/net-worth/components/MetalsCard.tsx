@@ -27,6 +27,7 @@ import {
 } from '../hooks/useMetals';
 import { LotDetailsDialog } from './LotDetailsDialog';
 import { MetalGain } from './MetalGain';
+import { MetalPriceAge, MetalPriceFrom } from './MetalPriceAge';
 import { CardTitle, cardSx } from './net-worth-ui';
 import { SellLotDialog } from './SellLotDialog';
 
@@ -355,16 +356,7 @@ function MetalTotalsRow({
             htmlInput: { inputMode: 'decimal' },
           }}
         />
-        {totals.pricedAt && (
-          <Typography
-            variant="caption"
-            sx={{
-              color: 'text.secondary',
-            }}
-          >
-            {t.priceFrom.value.replace('{{date}}', String(totals.pricedAt).slice(0, 10))}
-          </Typography>
-        )}
+        <MetalPriceFrom pricedAt={totals.pricedAt} />
       </Box>
       {showSilverVat && totals.metal === 'XAG' && (
         <Typography
@@ -503,6 +495,7 @@ export function MetalsCard({ currency, locale, embedded = false }: MetalsCardPro
           onDiscount={setDealerDiscount}
         />
       ))}
+      <MetalPriceAge lots={lots} />
 
       {lots.length > 0 && (
         <Box sx={{ overflowX: 'auto', mt: 1 }}>

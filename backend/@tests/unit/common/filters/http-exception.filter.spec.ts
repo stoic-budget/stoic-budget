@@ -62,8 +62,20 @@ describe('HttpExceptionFilter', () => {
     expect(missing.body.error.message).toBe('It refers to a record that does not exist');
   });
 
+  it('answers a unique violation nobody caught with a 409, without the constraint', () => {
+    const message =
+      'duplicate key value violates unique constraint "UQ_clients_workspace_name"';
+    const { status, body } = respond(queryFailed('23505', message));
+    expect(status).toBe(409);
+    expect(body.error).toMatchObject({
+      code: 'CONFLICT',
+      message: 'A record with these values already exists',
+    });
+    expect(JSON.stringify(body)).not.toContain('UQ_clients_workspace_name');
+  });
+
   it('still answers other database failures with a 500', () => {
-    const { status, body } = respond(queryFailed('23505', 'duplicate key value'));
+    const { status, body } = respond(queryFailed('40001', 'could not serialize access'));
     expect(status).toBe(500);
     expect(body.error).toMatchObject({ code: 'INTERNAL_SERVER_ERROR' });
   });

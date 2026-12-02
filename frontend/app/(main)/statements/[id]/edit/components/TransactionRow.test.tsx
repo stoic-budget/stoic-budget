@@ -3,7 +3,7 @@ import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { Transaction } from '../editHelpers';
+import { formatNumber, type Transaction } from '../editHelpers';
 import { TransactionRow } from './TransactionRow';
 
 const base: Transaction = {
@@ -21,6 +21,8 @@ const renderRow = (
   transaction: Transaction,
   onDelete = vi.fn(async () => undefined),
   onCategoryClick = vi.fn(),
+  format: (value?: number | null, currency?: string | null) => string = value =>
+    (value ?? 0).toFixed(2),
 ) =>
   render(
     <Table>
@@ -29,7 +31,7 @@ const renderRow = (
           transaction={transaction}
           selectedRows={new Set()}
           locale="en"
-          formatNumber={value => (value ?? 0).toFixed(2)}
+          formatNumber={format}
           confirmDeleteLabel="Delete transaction?"
           deleteLabel="Delete"
           moreActionsLabel="More actions"
@@ -53,6 +55,15 @@ describe('TransactionRow', () => {
 
     renderRow({ ...base, debit: 0, credit: 25.2, transactionType: 'income' });
     expect(screen.getByText('+25.20')).toBeInTheDocument();
+  });
+
+  it("shows a row to its currency's own digits: 12.345 TND, 12.50 EUR (#1139)", () => {
+    const real = (value?: number | null, currency?: string | null) => formatNumber(value, 'en', currency);
+    const { unmount } = renderRow({ ...base, debit: 12.345, currency: 'TND' }, undefined, undefined, real);
+    expect(screen.getByText('−12.345')).toBeInTheDocument();
+    unmount();
+    renderRow({ ...base, debit: 12.5, currency: 'EUR' }, undefined, undefined, real);
+    expect(screen.getByText('−12.50')).toBeInTheDocument();
   });
 
   it('shows the category as text, and a missing one as a thing to do', () => {

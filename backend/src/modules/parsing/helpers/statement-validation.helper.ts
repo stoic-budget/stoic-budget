@@ -91,6 +91,8 @@ function checkWarning({ code, detail = {} }: ParseCheck): string {
       return `Printed balance mismatch: ${detail.side} ${figures}`;
     case 'dates_in_period':
       return `Row ${detail.row} dated ${detail.date} falls outside the statement period`;
+    case 'decimal_mark':
+      return `Amounts like ${detail.example} can be read two ways, as a decimal or with a thousands separator: choose which mark is the decimal one and the file is read again`;
     case 'amount_sides':
       return detail.side === 'credits'
         ? 'On this credit card the purchases may have been read as money in: the file has one Amount column and its money in outweighs its money out. If so, set the purchases to money out, or import the file with "Import spreadsheet" on its account page and match the columns'

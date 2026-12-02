@@ -33,11 +33,7 @@ import { StatementDetailsFields } from './components/StatementDetailsFields';
 import { StatementNotice } from './components/StatementNotice';
 import { StatementRowsSection } from './components/StatementRowsSection';
 import { StatementSummaryCards } from './components/StatementSummaryCards';
-import {
-  filterEnabledCategories,
-  formatNumber as formatNumberHelper,
-  resolveLocale,
-} from './editHelpers';
+import { filterEnabledCategories, numberFormatter, resolveLocale } from './editHelpers';
 import { confirmButtonLabel, needsCategory, sharedCategoryId } from './helpers/payee-groups';
 import { spreadMessages } from './hooks/category-target';
 import { useConfirmStatement } from './hooks/useConfirmStatement';
@@ -114,8 +110,6 @@ export default function EditStatementPage(): React.JSX.Element {
     },
     sourceColumnTitles: buildSourceColumnTitles(tablesDictionary),
   });
-
-  const formatNumber = (num?: number | null): string => formatNumberHelper(num, locale);
 
   const { confirming, confirmAll } = useConfirmStatement(statementId, LoadData, {
     done: labels.confirmAllDone?.value,
@@ -199,6 +193,8 @@ export default function EditStatementPage(): React.JSX.Element {
     transactions.find(transaction => transaction.currency)?.currency ??
     statement?.parsingDetails?.metadataExtracted?.headerDisplay?.currencyDisplay ??
     null;
+  // Totals, groups and balances in the statement's currency; a row, in its own.
+  const formatNumber = numberFormatter(locale, statementCurrency);
   const toAmount = (value: unknown): number | null =>
     value === null || value === undefined || value === '' || Number.isNaN(Number(value))
       ? null

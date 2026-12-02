@@ -44,6 +44,31 @@ export function isExtendedKey(value: string): boolean {
 }
 
 /**
+ * Whether the string is a well-formed extended public key rather than a string
+ * that merely looks like one: 78 bytes under a valid double-SHA256 checksum, the
+ * version of the flavour its prefix names, and a public key that is a point on
+ * the curve. An address is 25 bytes; this is what tells the two apart.
+ */
+export function isValidExtendedKey(value: string): boolean {
+  const kind = extendedKeyKind(value);
+  if (!kind) {
+    return false;
+  }
+  try {
+    const payload = base58check.decode(value.trim());
+    const version = new DataView(payload.buffer, payload.byteOffset).getUint32(0);
+    // HDKey.fromExtendedKey below enforces the same version; kept as defence in depth.
+    if (payload.length !== 78 || version !== VERSIONS[kind]) {
+      return false;
+    }
+    HDKey.fromExtendedKey(value.trim(), { public: VERSIONS[kind], private: 0x7fffffff });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * `count` addresses of one chain — 0 is the addresses handed out, 1 is where
  * change goes — starting at `from`. The key is the account level, which is what
  * every wallet exports, so the path below it is `chain/index`.

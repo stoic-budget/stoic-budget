@@ -143,6 +143,20 @@ describe('BalanceReviewAlert', () => {
     expect(container.textContent).not.toContain('This file does not show');
   });
 
+  it('asks which mark is the decimal one when the file left it open (#1139)', async () => {
+    await render({
+      statement: { id: 'stmt-1', fileName: 'tnd.csv', fileType: 'csv', status: 'needs_review' },
+      parsingDetails: {
+        validation: { passed: false, reasonCodes: ['decimal_mark'] },
+        checks: [{ code: 'decimal_mark', passed: false, detail: { example: '12,345' } }],
+      },
+    });
+
+    expect(container.querySelector('[data-testid="decimal-mark-question"]')?.textContent).toContain(
+      'Read 12,345 as 12.345 (decimals)',
+    );
+  });
+
   it('renders nothing for a statement that is not awaiting review', async () => {
     await render({
       statement: { id: 'stmt-1', fileName: 'statement.pdf', fileType: 'pdf', status: 'completed' },

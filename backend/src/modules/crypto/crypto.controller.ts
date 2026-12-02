@@ -212,7 +212,9 @@ export class CryptoController {
     }
   }
 
+  // A key makes the backend read hundreds of addresses from a rate-limited explorer.
   @Post('wallets')
+  @Throttle({ default: { limit: 6, ttl: 60000 } })
   @WorkspaceAuth(Permission.WALLET_CREATE)
   @SchemaResponse(CryptoWalletList)
   async connect(

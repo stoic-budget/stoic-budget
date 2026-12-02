@@ -14,6 +14,7 @@ export const ReturnsFlagCode = Schema.Literals([
   'crypto_not_in_return',
   'crypto_basis_incomplete',
   'crypto_unpriced',
+  'crypto_face_value',
   'xirr_no_solution',
 ]);
 export type ReturnsFlagCode = Wire<typeof ReturnsFlagCode>;

@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
@@ -31,15 +31,10 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import {
-  CHAIN_NAMES,
-  CHAINS,
-  chainIdForAddress,
-  familyForAddress,
-  normalizeAddress,
-  SUPPORTED_CHAIN_IDS,
-} from './crypto.constants';
+import { CHAIN_NAMES, CHAINS, SUPPORTED_CHAIN_IDS } from './crypto.constants';
 import { CryptoBalanceService } from './crypto-balance.service';
+import { createWallets, startFirstSync } from './crypto-connect';
+import { CryptoFirstSyncQueue } from './crypto-first-sync.queue';
 import type { CryptoHolding } from './crypto-holdings.service';
 import { CryptoHoldingsService } from './crypto-holdings.service';
 import { CryptoPriceService } from './crypto-price.service';
@@ -76,6 +71,7 @@ export class CryptoService {
     private readonly auditService: AuditService,
     private readonly holdingsService: CryptoHoldingsService,
     private readonly balanceService: CryptoBalanceService,
+    @Optional() private readonly firstSyncQueue?: CryptoFirstSyncQueue,
   ) {}
 
   async findAll(workspaceId: string): Promise<CryptoWalletView[]> {
@@ -108,6 +104,7 @@ export class CryptoService {
       label: wallet.label,
       lastSyncedAt: wallet.lastSyncedAt?.toISOString() ?? null,
       lastSyncError: wallet.lastSyncError,
+      createdAt: wallet.createdAt.toISOString(),
       transactionCount: countByWallet.get(wallet.id) ?? 0,
     }));
   }
@@ -122,37 +119,7 @@ export class CryptoService {
     userId: string,
     dto: ConnectCryptoWalletBody,
   ): Promise<CryptoWalletView[]> {
-    const family = familyForAddress(dto.address);
-    const defaultChainId = chainIdForAddress(dto.address);
-    const chainIds = [...new Set(dto.chainIds ?? [dto.chainId ?? defaultChainId])];
-    // An address of one family on another family's chain would sync nothing, or
-    // another address's history if the formats ever collided.
-    if (!family || chainIds.some(id => id === null || CHAINS[id]?.family !== family)) {
-      throw new BadRequestException(appError('CRYPTO_ADDRESS_NETWORK_MISMATCH'));
-    }
-
-    const created: CryptoWallet[] = [];
-    for (const chainId of chainIds as number[]) {
-      const address = normalizeAddress(dto.address, chainId);
-      const existing = await this.walletRepo.findOne({ where: { workspaceId, chainId, address } });
-      if (existing) {
-        continue;
-      }
-      created.push(
-        await this.walletRepo.save(
-          this.walletRepo.create({
-            workspaceId,
-            address,
-            chainId,
-            label: dto.label ?? null,
-            connectedByUserId: userId,
-          }),
-        ),
-      );
-    }
-    if (created.length === 0) {
-      throw new ConflictException(appError('CRYPTO_ADDRESS_ALREADY_CONNECTED'));
-    }
+    const created = await createWallets(this.walletRepo, workspaceId, userId, dto);
 
     await this.recordAudit(
       created.map(wallet => ({
@@ -167,15 +134,9 @@ export class CryptoService {
       })),
     );
 
-    // A freshly connected wallet with no history looks broken, so pull it now —
-    // every chain at once, since each has its own provider. A sync failure must
-    // not lose the connection the user just made.
-    await Promise.all(
-      created.map(wallet => this.syncService.syncWallet(wallet).catch(() => undefined)),
-    );
+    await startFirstSync({ syncService: this.syncService, queue: this.firstSyncQueue }, created);
 
-    const createdIds = new Set(created.map(wallet => wallet.id));
-    return (await this.findAll(workspaceId)).filter(view => createdIds.has(view.id));
+    return (await this.findAll(workspaceId)).filter(view => created.some(w => w.id === view.id));
   }
 
   /**
