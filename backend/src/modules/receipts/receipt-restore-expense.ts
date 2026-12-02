@@ -21,7 +21,9 @@ const refused = (
 /** The day a deleted row was dated, from the snapshot its delete event kept. */
 function dayOf(before: unknown): string | null {
   const date = (before as { transactionDate?: unknown } | null)?.transactionDate;
-  return typeof date === 'string' || date instanceof Date ? new Date(date).toISOString().slice(0, 10) : null;
+  return typeof date === 'string' || date instanceof Date
+    ? new Date(date).toISOString().slice(0, 10)
+    : null;
 }
 
 /**

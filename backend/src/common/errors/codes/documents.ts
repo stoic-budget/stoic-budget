@@ -126,8 +126,10 @@ export const DOCUMENTS_ERRORS = {
   // ── receipts ────────────────────────────────────────────────────────────
   RECEIPT_NOT_FOUND: 'Receipt not found',
   RECEIPT_EXPENSE_EXPIRED: 'The expense could not be put back: its history entry has expired.',
-  RECEIPT_EXPENSE_PERIOD_FILED: 'The expense is dated in a period that is already filed, so it was not put back.',
-  RECEIPT_EXPENSE_UNDO_REFUSED: 'The expense could not be put back: something it depended on is gone.',
+  RECEIPT_EXPENSE_PERIOD_FILED:
+    'The expense is dated in a period that is already filed, so it was not put back.',
+  RECEIPT_EXPENSE_UNDO_REFUSED:
+    'The expense could not be put back: something it depended on is gone.',
   RECEIPT_ORIGINAL_NOT_FOUND: 'Original receipt not found',
   RECEIPT_SCAN_NO_FILES: 'No receipt files provided',
   // The reason is the OCR / validation text recorded on the failed scan.

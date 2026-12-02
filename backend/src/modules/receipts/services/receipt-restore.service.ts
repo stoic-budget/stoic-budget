@@ -3,7 +3,10 @@ import { ConflictException, Inject, Injectable, NotFoundException } from '@nestj
 import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
 import type { Repository } from 'typeorm';
-import { assertApiKeyScopes, type PermissionSubject } from '../../../common/authz/request-permissions';
+import {
+  assertApiKeyScopes,
+  type PermissionSubject,
+} from '../../../common/authz/request-permissions';
 import { Permission } from '../../../common/enums/permissions.enum';
 import { appError } from '../../../common/errors/app-error';
 import { ensureCanEdit } from '../../../common/utils/ensure-can-edit.util';
@@ -43,7 +46,13 @@ export class ReceiptRestoreService {
     userId: string,
     apiKey?: PermissionSubject['apiKey'],
   ): Promise<ReceiptRestoreResult> {
-    await ensureCanEdit(this.memberRepository, workspaceId, userId, 'canEditStatements', 'STATEMENTS_EDIT_FORBIDDEN');
+    await ensureCanEdit(
+      this.memberRepository,
+      workspaceId,
+      userId,
+      'canEditStatements',
+      'STATEMENTS_EDIT_FORBIDDEN',
+    );
     const result = await this.receiptRepository.manager.transaction(async manager => {
       // The receipt row stays locked until the end: a second restore at the same
       // moment waits, then finds it out of the trash and refuses.
@@ -63,11 +72,24 @@ export class ReceiptRestoreService {
 
       const expenses: ExpenseOutcome[] = [];
       for (const auditEventId of auditIds) {
-        expenses.push(await restoreExpense({ audit: this.auditService, manager }, auditEventId, { workspaceId, userId }));
+        expenses.push(
+          await restoreExpense({ audit: this.auditService, manager }, auditEventId, {
+            workspaceId,
+            userId,
+          }),
+        );
       }
-      const events = await this.auditService.findEventsByEntity(EntityType.RECEIPT, id, workspaceId);
+      const events = await this.auditService.findEventsByEntity(
+        EntityType.RECEIPT,
+        id,
+        workspaceId,
+      );
       const deleted = events.find(event => event.action === AuditAction.DELETE);
-      const statementRestored = await this.takeBackScan(manager, receipt, deleted?.meta?.statementDeleted === true);
+      const statementRestored = await this.takeBackScan(
+        manager,
+        receipt,
+        deleted ? deleted.meta?.statementDeleted === true : null,
+      );
       const transactionId = linkedRow(receipt, expenses, deleted?.diff);
 
       await manager.getRepository(Receipt).update(
@@ -88,13 +110,24 @@ export class ReceiptRestoreService {
   private async takeBackScan(
     manager: import('typeorm').EntityManager,
     receipt: Receipt,
-    wasTrashedWithIt: boolean,
+    wasTrashedWithIt: boolean | null,
   ): Promise<boolean> {
-    if (!(wasTrashedWithIt && receipt.statementId)) return false;
+    if (!receipt.statementId) return false;
     const statements = manager.getRepository(Statement);
-    const statement = await statements.findOne({ where: { id: receipt.statementId, workspaceId: receipt.workspaceId } });
+    const statement = await statements.findOne({
+      where: { id: receipt.statementId, workspaceId: receipt.workspaceId },
+    });
     if (!statement?.deletedAt) return false;
-    await statements.update({ id: statement.id, workspaceId: receipt.workspaceId }, { deletedAt: null });
+    // The receipt's delete event says whether the scan went with it; once that entry
+    // has expired, a statement trashed within a minute of the receipt went with it.
+    const together =
+      wasTrashedWithIt ??
+      Math.abs(statement.deletedAt.getTime() - (receipt.deletedAt as Date).getTime()) < 60_000;
+    if (!together) return false;
+    await statements.update(
+      { id: statement.id, workspaceId: receipt.workspaceId },
+      { deletedAt: null },
+    );
     await takeBackStatementRows(manager, receipt.workspaceId, [statement.id]);
     return true;
   }
@@ -109,7 +142,11 @@ export class ReceiptRestoreService {
         entityId: result.id,
         action: AuditAction.ROLLBACK,
         diff: { before: null, after: { transactionId: result.transactionId } },
-        meta: { source: 'trash_restore', statementRestored: result.statementRestored, expenses: result.expenses },
+        meta: {
+          source: 'trash_restore',
+          statementRestored: result.statementRestored,
+          expenses: result.expenses,
+        },
         severity: Severity.INFO,
         isUndoable: false,
       });
@@ -132,7 +169,8 @@ function linkedRow(
   const back = expenses
     .filter(expense => expense.status !== 'not_restored' && expense.transactionId)
     .map(expense => expense.transactionId as string);
-  const had = (deletedDiff as { before?: { transactionId?: unknown } } | null)?.before?.transactionId;
+  const had = (deletedDiff as { before?: { transactionId?: unknown } } | null)?.before
+    ?.transactionId;
   if (typeof had === 'string' && back.includes(had)) return had;
   return back.length === 1 ? back[0] : null;
 }

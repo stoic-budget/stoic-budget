@@ -27,6 +27,7 @@ import {
   TaxReturn,
   TaxReturnStatus,
   Transaction,
+  TransactionType,
   User,
   Workspace,
 } from '../../src/entities';
@@ -400,6 +401,71 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
 
     expect(result.statementRestored).toBe(true);
     expect((await dataSource.getRepository(Statement).findOneByOrFail({ id: statementId })).deletedAt).toBeNull();
+  });
+
+  it('restores every part of a split receipt, and points the receipt at the part it had', async () => {
+    const splitGroupId = randomUUID();
+    const part = (amount: number) =>
+      txRepo
+        .save(
+          txRepo.create({
+            workspaceId,
+            transactionDate: new Date(DAY),
+            counterpartyName: 'ACME Store',
+            paymentPurpose: 'ACME Store',
+            currency: 'EUR',
+            transactionType: TransactionType.EXPENSE,
+            amount,
+            debit: amount,
+            credit: null,
+            isVerified: true,
+            categoryId,
+            splitGroupId,
+          }),
+        )
+        .then(saved => saved.id);
+    const parts = [await part(10), await part(8), await part(7)];
+    const id = await receipt({ transactionId: parts[1], createdTransaction: true });
+    await receipts.delete(id, workspaceId, userId);
+    expect((await stored(id)).trashedExpenseAuditIds).toHaveLength(3);
+
+    const result = await restorer.restore(id, workspaceId, userId);
+
+    expect(result.expenses.map(expense => expense.status)).toEqual(['restored', 'restored', 'restored']);
+    expect(result.transactionId).toBe(parts[1]);
+    expect((await live(id))?.transactionId).toBe(parts[1]);
+    expect(await txRepo.countBy({ workspaceId, splitGroupId })).toBe(3);
+  });
+
+  it("never undoes another workspace's events: ids it holds that are not its own count as expired", async () => {
+    const { id: foreignId, expenseId: foreignExpense } = await trashedWithExpense();
+    const foreignEvents = (await stored(foreignId)).trashedExpenseAuditIds ?? [];
+    const other = await receiptRepo.save(
+      receiptRepo.create({
+        userId,
+        workspaceId: otherWorkspaceId,
+        source: ReceiptSource.UPLOAD,
+        subject: 'Restored from a backup',
+        sender: 'x@example.com',
+        receivedAt: new Date(DAY),
+        status: ReceiptStatus.PARSED,
+      }),
+    );
+    await receiptRepo.update(
+      { id: other.id },
+      { deletedAt: new Date(), trashedExpenseAuditIds: [...foreignEvents, randomUUID()] },
+    );
+
+    const result = await restorer.restore(other.id, otherWorkspaceId, userId);
+
+    expect(result.expenses.map(expense => expense.reason)).toEqual([
+      'RECEIPT_EXPENSE_EXPIRED',
+      'RECEIPT_EXPENSE_EXPIRED',
+    ]);
+    expect((await live(other.id))?.deletedAt).toBeNull();
+    // The other workspace's expense stays deleted, and its receipt stays in the trash.
+    expect(await txRepo.findOneBy({ id: foreignExpense })).toBeNull();
+    expect((await stored(foreignId)).deletedAt).not.toBeNull();
   });
 
   describe('the trash list', () => {

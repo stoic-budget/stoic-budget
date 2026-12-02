@@ -31,9 +31,9 @@ import { ReceiptLocationService } from './services/receipt-location.service';
 import { ReceiptMatchService } from './services/receipt-match.service';
 import { ReceiptPlaceSuggestionService } from './services/receipt-place-suggestion.service';
 import { ReceiptProcessorService } from './services/receipt-processor.service';
+import { ReceiptRestoreService } from './services/receipt-restore.service';
 import { ReceiptSplitService } from './services/receipt-split.service';
 import { ReceiptStageService } from './services/receipt-stage.service';
-import { ReceiptRestoreService } from './services/receipt-restore.service';
 import { ReceiptTagsService } from './services/receipt-tags.service';
 import { ReceiptTrashListService } from './services/receipt-trash-list.service';
 
