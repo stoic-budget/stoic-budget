@@ -34,6 +34,8 @@ export const InvestmentHolding = Schema.Struct({
   pricedAt: Schema.NullOr(Timestamp),
   /** quantity × price in the workspace currency. */
   value: Schema.Number,
+  /** No exchange rate to the workspace currency: `value` is 0 only because it is unknown, and is left out of the totals. */
+  noRate: Schema.optional(Schema.Boolean),
   /** The quantity comes from the holding's trades and is not typed in. */
   hasTrades: Schema.Boolean,
   /** How the symbol's daily closes are doing; null for a holding without a symbol. */

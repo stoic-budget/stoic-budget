@@ -17,6 +17,7 @@ import { useNetWorthDisplay } from '../net-worth-display';
 import { ChartDisplayOptions } from './ChartDisplayOptions';
 import { LeftOutAccountsNote } from './LeftOutAccountsNote';
 import { NetWorthChart } from './NetWorthChart';
+import { NoRateNote } from './NoRateNote';
 import { cardSx, WholeMoney } from './net-worth-ui';
 import { UnpricedHoldingsNote } from './UnpricedHoldingsNote';
 
@@ -144,6 +145,7 @@ export function NetWorthHeadline({
         </Alert>
       )}
       <UnpricedHoldingsNote />
+      <NoRateNote />
 
       {hasData ? (
         <Box sx={{ mt: 2 }}>

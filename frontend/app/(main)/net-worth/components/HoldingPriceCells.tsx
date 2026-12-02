@@ -46,7 +46,7 @@ export function HoldingPriceCells({
         <PrivateAmount>{holding.price}</PrivateAmount> {holding.priceCurrency}
         <PriceNote holding={holding} locale={locale} />
       </td>
-      <td className={PRIVATE_CLASS}>{money(holding.value)}</td>
+      <td className={PRIVATE_CLASS}>{holding.noRate ? '—' : money(holding.value)}</td>
     </>
   );
 }
