@@ -319,6 +319,7 @@ describe('the invoice VAT backfill (real Postgres)', () => {
       skippedManual: 1,
       skippedForeignCurrency: 1,
       skippedNotInvoices: 0,
+      failed: 0,
     });
   });
 
@@ -327,10 +328,11 @@ describe('the invoice VAT backfill (real Postgres)', () => {
     await paidRow(one, { stale: { taxLocked: true } });
     const stale = [await stored(id), await version(id)];
 
+    const eventsBefore = await runEvents();
     const dry = await backfillInvoiceVat(dataSource, { dryRun: true });
 
     expect([await stored(id), await version(id)]).toEqual(stale);
-    expect(await runEvents()).toBe(0);
+    expect(await runEvents()).toBe(eventsBefore);
     const real = await backfillInvoiceVat(dataSource, { dryRun: false });
     expect(real).toEqual(dry);
     expect(real[one.workspaceId]).toMatchObject({ changed: 1, skippedLocked: 1 });
@@ -374,17 +376,54 @@ describe('the invoice VAT backfill (real Postgres)', () => {
     for (const id of ids) expect(await stored(id)).toMatchObject({ taxAmount: 26 });
   });
 
+  it('counts a row that throws, keeps the others and still writes its event', async () => {
+    const good = await paidRow(one);
+    const bad = await paidRow(one);
+    const worse = await paidRow(one);
+    await dataSource.query(`
+      CREATE FUNCTION fail_one_row() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN IF NEW.id = '${bad}' THEN RAISE EXCEPTION 'locked up'; END IF; RETURN NEW; END $$`);
+    await dataSource.query(
+      'CREATE TRIGGER fail_one_row BEFORE UPDATE ON transactions FOR EACH ROW EXECUTE FUNCTION fail_one_row()',
+    );
+    const failures: string[] = [];
+    const eventsBefore = await runEvents();
+    try {
+      const result = await backfillInvoiceVat(dataSource, {
+        dryRun: false,
+        workspaceId: one.workspaceId,
+        onFailure: (_workspace, id) => failures.push(id),
+      });
+      await recordBackfillRun(dataSource, result);
+
+      expect(failures).toEqual([bad]);
+      expect(result[one.workspaceId]).toMatchObject({ examined: 3, changed: 2, failed: 1 });
+      expect(await stored(good)).toMatchObject({ taxAmount: 26 });
+      expect(await stored(worse)).toMatchObject({ taxAmount: 26 });
+      expect(await stored(bad)).toMatchObject({ taxAmount: 36.08 });
+      expect(await runEvents()).toBe(eventsBefore + 1);
+    } finally {
+      await dataSource.query('DROP TRIGGER fail_one_row ON transactions');
+      await dataSource.query('DROP FUNCTION fail_one_row()');
+    }
+    const again = await backfillInvoiceVat(dataSource, { dryRun: false, workspaceId: one.workspaceId });
+    expect(again[one.workspaceId]).toMatchObject({ changed: 1, unchanged: 2, failed: 0 });
+  });
+
   it('writes one audit event of counts, with no row in it', async () => {
     await paidRow(one);
     const result = await backfillInvoiceVat(dataSource, { dryRun: false });
+    const eventsBefore = await runEvents();
 
     await recordBackfillRun(dataSource, result);
 
-    expect(await runEvents()).toBe(1);
+    expect(await runEvents()).toBe(eventsBefore + 1);
     const events = await dataSource
       .getRepository(AuditEvent)
       .createQueryBuilder('event')
       .where("event.meta ->> 'operation' = 'backfill_invoice_vat'")
+      .orderBy('event.createdAt', 'DESC')
+      .limit(1)
       .getMany();
     expect(events[0].meta).toMatchObject({
       operation: 'backfill_invoice_vat',

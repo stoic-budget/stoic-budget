@@ -23,9 +23,11 @@ export interface BackfillCounts {
   /** No longer only invoices' money (or no longer there): the engine's, left as it is. */
   skippedNotInvoices: number;
   unchanged: number;
+  /** A row whose transaction threw (a lock timeout, bad data): left as it was; a re-run tries it again. */
+  failed: number;
 }
 
-type Outcome = keyof Omit<BackfillCounts, 'examined'>;
+type Outcome = keyof Omit<BackfillCounts, 'examined' | 'failed'>;
 
 export const emptyCounts = (): BackfillCounts => ({
   examined: 0,
@@ -35,6 +37,7 @@ export const emptyCounts = (): BackfillCounts => ({
   skippedForeignCurrency: 0,
   skippedNotInvoices: 0,
   unchanged: 0,
+  failed: 0,
 });
 
 const minorOf = (value: number | string | null) => (value === null ? null : toMinor(Number(value)));
@@ -127,6 +130,8 @@ export async function backfillInvoiceVat(
     /** Only this workspace. */
     workspaceId?: string;
     pageSize?: number;
+    /** A row that threw: its id and the error's code or name, never its message (it may quote values). */
+    onFailure?: (workspaceId: string, id: string, reason: string) => void;
     onWorkspace?: (id: string, c: BackfillCounts) => void;
   },
 ): Promise<Record<string, BackfillCounts>> {
@@ -144,7 +149,15 @@ export async function backfillInvoiceVat(
       if (ids.length === 0) break;
       for (const id of ids) {
         counts.examined += 1;
-        counts[await backfillRow(dataSource, workspaceId, id, options.dryRun)] += 1;
+        // Rows already committed stay committed: one that throws is counted
+        // and the run goes on, so the trail below always says what happened.
+        try {
+          counts[await backfillRow(dataSource, workspaceId, id, options.dryRun)] += 1;
+        } catch (error) {
+          counts.failed += 1;
+          const { code, name } = error as { code?: string; name?: string };
+          options.onFailure?.(workspaceId, id, code ?? name ?? 'Error');
+        }
       }
       afterId = ids[ids.length - 1];
     }

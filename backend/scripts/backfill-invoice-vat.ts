@@ -29,7 +29,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const line = (id: string, c: BackfillCounts) =>
   `workspace ${id}: examined ${c.examined}, changed ${c.changed}, unchanged ${c.unchanged}, ` +
   `skipped locked ${c.skippedLocked}, manual ${c.skippedManual}, ` +
-  `foreign currency ${c.skippedForeignCurrency}, not invoices ${c.skippedNotInvoices}`;
+  `foreign currency ${c.skippedForeignCurrency}, not invoices ${c.skippedNotInvoices}, failed ${c.failed}`;
 
 async function main() {
   const argv = process.argv.slice(2);
@@ -51,14 +51,21 @@ async function main() {
     const result = await backfillInvoiceVat(AppDataSource, {
       dryRun,
       workspaceId,
+      onFailure: (workspace, id, reason) =>
+        console.error(`workspace ${workspace}: row ${id} failed (${reason}); left as it was`),
       onWorkspace: (id, counts) => console.log(line(id, counts)),
     });
     const changed = Object.values(result).reduce((sum, counts) => sum + counts.changed, 0);
+    const failed = Object.values(result).reduce((sum, counts) => sum + counts.failed, 0);
     if (dryRun) {
       console.log(`Dry run: ${changed} rows would change.`);
     } else {
       await recordBackfillRun(AppDataSource, result);
       console.log(`Done: ${changed} rows changed. One audit event written.`);
+    }
+    if (failed > 0) {
+      console.error(`${failed} rows failed and were left as they were. Running it again is safe.`);
+      process.exitCode = 1;
     }
   } catch (error) {
     console.error('Backfill failed:', error instanceof Error ? error.message : error);
