@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { optionalNullable } from '../common/requests';
+import { DateOnlyInput, optionalNullable } from '../common/requests';
 import { DateOnly, type Wire } from '../common/wire';
 
 /** How many messages one request may carry; the rest come back as `too_many`. */
@@ -11,7 +11,7 @@ export const CreateFromSmsBody = Schema.Struct({
   /** The account every message goes to; empty lets each find its account by the card's last digits. */
   walletId: optionalNullable(Schema.String.check(Schema.isUUID())),
   /** The sender's own day: a message that prints no date is booked on it, not on the server's. */
-  receivedOn: optionalNullable(DateOnly),
+  receivedOn: optionalNullable(DateOnlyInput),
 });
 export type CreateFromSmsBody = Wire<typeof CreateFromSmsBody>;
 
