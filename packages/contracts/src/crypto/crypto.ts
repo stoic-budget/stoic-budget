@@ -95,8 +95,8 @@ export const CryptoTransaction = Schema.Struct({
   direction: Schema.Literals(['in', 'out']),
   asset: Schema.NullOr(Schema.String),
   cryptoAmount: Schema.NullOr(CoinAmount),
-  /** Booked value in `currency`. */
-  amount: Schema.Number,
+  /** Booked value in `currency`; null when no price exists for its day (#692). */
+  amount: Schema.NullOr(Schema.Number),
   currency: Schema.String,
   counterparty: Schema.NullOr(Schema.String),
   txHash: Schema.NullOr(Schema.String),
@@ -134,6 +134,8 @@ export const CryptoDisposal = Schema.Struct({
   uncoveredProceeds: Schema.Number,
   /** True when part of the sale has no cost to measure against. */
   costIncomplete: Schema.Boolean,
+  /** The sale has no price for its day: its figures are 0 and count in no total (#692). */
+  proceedsUnknown: Schema.optional(Schema.Boolean),
 });
 export type CryptoDisposal = Wire<typeof CryptoDisposal>;
 

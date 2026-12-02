@@ -11,6 +11,22 @@ import { ATTEMPT_TIMEOUT_MS, requestWithRetry } from './retry.util';
 
 const COINGECKO_BASE_URL = 'https://api.coingecko.com/api/v3';
 const PRICE_SOURCE = 'coingecko';
+const DAY_MS = 86_400_000;
+/** How long a "no price for that day" answer stands: about one sync cycle. */
+const NO_PRICE_TTL_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * How far back the free tier serves history (#692). An older date or window is
+ * refused with 401 ("Public API users are limited to querying historical data
+ * within the past 365 days"); a day of margin keeps a date on the edge from
+ * being refused by the time the request lands.
+ */
+export const FREE_HISTORY_DAYS = 364;
+
+/** The oldest moment the free tier still prices. */
+export function freeHistoryFloor(now: Date = new Date()): Date {
+  return new Date(now.getTime() - FREE_HISTORY_DAYS * DAY_MS);
+}
 
 /** `simple/price`: `{ ethereum: { usd: 2486.72 } }`; a coin it does not know is absent. */
 const SimplePriceAnswer = Schema.Record(
@@ -49,6 +65,13 @@ export interface UsdQuote {
 export class CryptoPriceService {
   private readonly logger = new Logger(CryptoPriceService.name);
 
+  /**
+   * `TICKER:YYYY-MM-DD` the provider answered without a price, and until when that
+   * answer is trusted. Short-lived on purpose: a day the provider has not priced yet
+   * may be priced at the next sync, so the transfer is asked about again then.
+   */
+  private readonly noPriceUntil = new Map<string, number>();
+
   constructor(
     @InjectRepository(ExchangeRate)
     private readonly exchangeRateRepo: Repository<ExchangeRate>,
@@ -64,19 +87,36 @@ export class CryptoPriceService {
     const tickers = [...new Set(assets.map(asset => asset.toUpperCase()))].filter(
       ticker => COINGECKO_IDS[ticker],
     );
+    // A window reaching past what the free tier serves is refused whole, which
+    // left even last month's prices uncached (#692): ask only for what it serves.
+    const floor = freeHistoryFloor();
+    const start = from < floor ? floor : from;
+    if (start >= to) {
+      return;
+    }
 
     for (const ticker of tickers) {
-      const prices = await this.fetchPriceRange(COINGECKO_IDS[ticker], from, to);
+      const prices = await this.fetchPriceRange(COINGECKO_IDS[ticker], start, to);
       await this.savePrices(ticker, prices);
     }
   }
 
   /**
+   * True for a coin the price source knows on a day older than the free tier
+   * serves: no price will ever come for it. Not for a token no source knows
+   * (spam), nor for a recent day the source may still price.
+   */
+  neverPriced(asset: string, date: Date): boolean {
+    return Boolean(COINGECKO_IDS[asset.toUpperCase()]) && date < freeHistoryFloor();
+  }
+
+  /**
    * USD price of one unit of `asset` on `date`, or null when the asset has no price
-   * at all — it is absent from `COINGECKO_IDS`, or the provider has no data for that
-   * day. Throws `PriceUnavailableError` when the price exists but could not be
-   * fetched, so a rate-limited lookup fails the sync instead of silently dropping
-   * the transfer it was pricing.
+   * at all — it is absent from `COINGECKO_IDS`, the provider has no data for that
+   * day, or the day is older than the free tier serves (not asked: the answer is a
+   * known refusal). Throws `PriceUnavailableError` when the price exists but could
+   * not be fetched (a rate limit, a refusal), so the sync stops instead of silently
+   * dropping the transfer it was pricing.
    */
   async getUsdPrice(asset: string, date: Date): Promise<number | null> {
     const ticker = asset.toUpperCase();
@@ -92,9 +132,14 @@ export class CryptoPriceService {
     if (cached) {
       return Number(cached.rate);
     }
+    const key = `${ticker}:${dateOnly}`;
+    if (new Date(dateOnly) < freeHistoryFloor() || (this.noPriceUntil.get(key) ?? 0) > Date.now()) {
+      return null;
+    }
 
     const price = await this.fetchHistoricalPrice(coingeckoId, dateOnly);
     if (price === null) {
+      this.noPriceUntil.set(key, Date.now() + NO_PRICE_TTL_MS);
       return null;
     }
 
@@ -240,6 +285,7 @@ export class CryptoPriceService {
    * Returns the response, or null when the provider genuinely has nothing for us.
    * Retries a refusal it describes as temporary and throws once the attempts run
    * out — the caller must not mistake "we could not ask" for "there is no price".
+   * A 401 or 403 is a refusal to answer, not an answer, so it throws too (#692).
    */
   private request(url: string, description: string): Promise<Response | null> {
     return Effect.runPromise(
@@ -249,12 +295,18 @@ export class CryptoPriceService {
         ),
       ).pipe(
         Effect.catchTags({
-          // A 4xx that is not a rate limit is an answer: this coin or date has no price.
+          // Any other 4xx is an answer: this coin or date has no price.
           ProviderAnswered: error =>
-            Effect.sync(() => {
-              this.logger.warn(`CoinGecko ${description} returned ${error.status}`);
-              return null;
-            }),
+            error.status === 401 || error.status === 403
+              ? Effect.fail(
+                  new PriceUnavailableError(
+                    `CoinGecko refused ${description} (HTTP ${error.status})`,
+                  ),
+                )
+              : Effect.sync(() => {
+                  this.logger.warn(`CoinGecko ${description} returned ${error.status}`);
+                  return null;
+                }),
           ProviderUnavailable: error =>
             Effect.fail(
               new PriceUnavailableError(
