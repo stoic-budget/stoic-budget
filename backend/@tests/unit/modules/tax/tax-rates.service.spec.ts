@@ -35,6 +35,36 @@ describe('TaxRatesService', () => {
     service = new TaxRatesService(repo, auditService as never);
   });
 
+  // ─── rates in force ────────────────────────────────────────
+
+  describe('rates in force on a day', () => {
+    it("reads through the caller's manager when given one", async () => {
+      const own = createRepoMock();
+      own.find.mockResolvedValue([{ id: 'rate-default', code: 'STD', isDefault: true }]);
+      const manager = { getRepository: vi.fn(() => own) };
+
+      const rate = await service.findDefaultForDate('ws-1', '2025-06-01', manager as never);
+      const byCode = await service.findByCodeForDate('ws-1', 'STD', '2025-06-01', manager as never);
+
+      expect(rate?.id).toBe('rate-default');
+      expect(byCode?.id).toBe('rate-default');
+      expect(own.find).toHaveBeenCalledTimes(2);
+      expect(repo.find).not.toHaveBeenCalled();
+    });
+
+    it('reads through its own repository without one', async () => {
+      repo.find.mockResolvedValue([]);
+
+      await service.findDefaultForDate('ws-1', '2025-06-01');
+
+      expect(repo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.arrayContaining([expect.objectContaining({ workspaceId: 'ws-1' })]),
+        }),
+      );
+    });
+  });
+
   // ─── findAll ───────────────────────────────────────────────
 
   describe('findAll', () => {
