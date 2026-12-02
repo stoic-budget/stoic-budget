@@ -1,10 +1,10 @@
 import { FilePermissionType, WorkspaceRole } from '@/entities';
 import { buildStorageService, errorCode, memoryRepo } from './helpers/build-storage-service';
 
-// The role and the share right a file shows its caller, in the list and in the
-// details, must be what the access rules then let them do: Share is offered
-// exactly when sharing goes through, and an owner or editor label exactly when
-// editing does.
+// The role, the share right and the download right a file shows its caller,
+// in the list and in the details, must be what the access rules then let them
+// do: Share and Download are offered exactly when sharing and downloading go
+// through, and an owner or editor label exactly when editing does.
 
 const WS = 'ws-files';
 const ME = 'user-me';
@@ -43,6 +43,10 @@ const callers: Array<[string, boolean, Member, Grant]> = [
   ['a member with a reshareable editor grant that runs another month', false, { role: WorkspaceRole.MEMBER }, grant(FilePermissionType.EDITOR, { canReshare: true, expiresAt: new Date(Date.now() + 30 * 86_400_000) })],
   ['a stranger with an editor grant', false, null, grant(FilePermissionType.EDITOR)],
   ['a stranger with a reshareable viewer grant', false, null, grant(FilePermissionType.VIEWER, { canReshare: true })],
+  ['a stranger with a viewer grant', false, null, grant(FilePermissionType.VIEWER)],
+  ['a stranger with a download grant', false, null, grant(FilePermissionType.DOWNLOADER)],
+  ['a stranger with an owner grant', false, null, grant(FilePermissionType.OWNER)],
+  ['a member with a viewer grant', false, { role: WorkspaceRole.MEMBER }, grant(FilePermissionType.VIEWER)],
 ];
 
 function world(isUploader: boolean, member: Member, fileGrant: Grant) {
@@ -71,9 +75,11 @@ describe('Storage shows each caller the rights the access rules give', () => {
   it.each(callers)('%s', async (_name, isUploader, member, fileGrant) => {
     const canShare = await allowed(world(isUploader, member, fileGrant).service.createSharedLink('st-1', ME, { permission: 'view' }));
     const canEdit = await allowed(world(isUploader, member, fileGrant).service.moveFileToTrash('st-1', ME));
+    const canDownload = await allowed(world(isUploader, member, fileGrant).service.downloadFile('st-1', ME));
 
     const details = await world(isUploader, member, fileGrant).service.getFileDetails('st-1', ME);
     expect(details.canShare).toBe(canShare);
+    expect(details.canDownload).toBe(canDownload);
     expect([FilePermissionType.OWNER, FilePermissionType.EDITOR].includes(details.userPermission as FilePermissionType)).toBe(canEdit);
 
     // The list is asked for in a workspace the caller belongs to.
