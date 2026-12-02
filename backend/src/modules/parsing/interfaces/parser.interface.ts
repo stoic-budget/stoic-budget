@@ -1,4 +1,5 @@
 import type { BankName, FileType } from '../../../entities/statement.entity';
+import type { DecimalMark } from '../../entity-imports/apps/app-amounts';
 import type { ParsedStatement } from './parsed-statement.interface';
 
 export interface IParser {
@@ -18,12 +19,15 @@ export interface IParser {
    * @param accountCurrency The currency of the account the file is imported
    * into (else the workspace's). Table parsers read amounts in it when the
    * file states none, so "-12.345" in a KWD account is 12.345 (#1139).
+   * @param decimalMark The mark the person chose for a three-decimal table
+   * whose figures left it open; table parsers read with it and ask no more.
    */
   parse(
     filePath: string,
     cachedText?: string,
     ocrConfidence?: number,
     accountCurrency?: string,
+    decimalMark?: DecimalMark,
   ): Promise<ParsedStatement>;
   getVersion?(): string;
 }

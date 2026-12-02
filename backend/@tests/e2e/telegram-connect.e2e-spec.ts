@@ -215,7 +215,7 @@ describe('Telegram Connect (e2e)', () => {
     const statementDeleted = async () =>
       (await dataSource.query('SELECT deleted_at FROM statements WHERE id = $1', [statementId]))[0].deleted_at !== null;
     const receiptExists = async () =>
-      (await dataSource.query('SELECT id FROM receipts WHERE id = $1', [receiptId])).length === 1;
+      (await dataSource.query('SELECT id FROM receipts WHERE id = $1 AND deleted_at IS NULL', [receiptId])).length === 1;
     const statementsIn = async (workspaceId: string) =>
       Number((await dataSource.query('SELECT count(*) AS n FROM statements WHERE workspace_id = $1', [workspaceId]))[0].n);
 

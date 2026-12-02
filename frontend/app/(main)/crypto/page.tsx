@@ -33,6 +33,7 @@ export default function CryptoPage(): React.JSX.Element {
     networks,
     isPending,
     error,
+    connectRefusal,
     refetch,
     busyWalletId,
     connecting,
@@ -65,7 +66,7 @@ export default function CryptoPage(): React.JSX.Element {
   // other failure is a page-level problem and is reported above the list.
   const hasData = wallets.length > 0 || summary !== null;
 
-  const drawerServerError = error === 'duplicate' ? t.duplicate.value : null;
+  const drawerServerError = error === 'duplicate' ? t.duplicate.value : connectRefusal;
 
   const manualWallet = wallets.find(wallet => wallet.kind === 'manual') ?? null;
   // Addresses and exchange accounts are both wallets with a card; the hand-kept

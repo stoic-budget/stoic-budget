@@ -5,6 +5,7 @@ import type {
   ListedTransactions,
   TransactionCategorySource,
 } from '@/app/lib/contracts';
+import { minorUnitsOf } from '@/app/lib/currency';
 import { resolveLocaleTag, toDate } from '@/app/lib/user-format';
 import { formatStoredDate } from '@/app/lib/user-format-store';
 
@@ -169,15 +170,27 @@ export const formatDate = (dateString?: string | null): string => {
   }
 };
 
-export const formatNumber = (num: number | null | undefined, locale: string): string => {
+/** A figure to the currency's own minor units (12.345 KWD, ¥1,500), two without one (#1139). */
+export const formatNumber = (
+  num: number | null | undefined,
+  locale: string,
+  currency?: string | null,
+): string => {
   if (num === null || num === undefined) {
     return '—';
   }
+  const digits = minorUnitsOf(currency);
   return new Intl.NumberFormat(resolveLocale(locale), {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   }).format(num);
 };
+
+/** `formatNumber` for a page: in the statement's currency, unless a row names its own. */
+export const numberFormatter =
+  (locale: string, currency?: string | null) =>
+  (num?: number | null, own?: string | null): string =>
+    formatNumber(num, locale, own ?? currency);
 
 export const formatLabel = (
   template: string | undefined,

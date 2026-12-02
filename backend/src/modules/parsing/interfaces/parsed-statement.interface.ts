@@ -78,7 +78,8 @@ export type ParseCheckCode =
   | 'section_totals'
   | 'printed_balances'
   | 'dates_in_period'
-  | 'amount_sides';
+  | 'amount_sides'
+  | 'decimal_mark';
 
 export interface ParseCheck {
   code: ParseCheckCode;
@@ -91,6 +92,10 @@ export interface ParseCheck {
     side?: 'credits' | 'debits' | 'start' | 'end';
     expected?: number;
     actual?: number;
+    /** A figure of the file that reads two ways ("1,500"): digits and one mark, no name. */
+    example?: string;
+    /** The decimal mark the rows were read with, which an answer of the same mark leaves as it is. */
+    mark?: '.' | ',';
   };
 }
 

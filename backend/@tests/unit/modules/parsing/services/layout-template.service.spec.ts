@@ -130,6 +130,14 @@ describe('LayoutTemplateService.parse', () => {
     ).rejects.toBe(failure);
   });
 
+  it("hands the parser the decimal mark chosen for the statement's file (#1139)", async () => {
+    const { service } = setup([]);
+    const parser = parserReturning(reading(3));
+    const table = { ...pdf, fileType: FileType.CSV, currency: 'TND', parsingDetails: { decimalMark: ',' } };
+    await service.parse(parser, table as unknown as Statement, '/file.csv');
+    expect(parser.parse).toHaveBeenCalledWith('/file.csv', undefined, undefined, 'TND', ',');
+  });
+
   it('leaves files other than PDF to their parser', async () => {
     const { service, templates } = setup([{ id: 't1', template: template('value date') }]);
     const empty = reading(0);

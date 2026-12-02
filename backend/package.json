@@ -33,6 +33,8 @@
     "create-admin": "npm run build:scripts && node dist/scripts/create-admin.js",
     "create-admin:dev": "ts-node --transpile-only -r tsconfig-paths/register scripts/create-admin.ts",
     "seed:demo": "npm run build:scripts && node dist/scripts/seed-demo.js",
+    "backfill:invoice-vat": "npm run build:scripts && node dist/scripts/backfill-invoice-vat.js",
+    "backfill:invoice-vat:dev": "ts-node --transpile-only -r tsconfig-paths/register scripts/backfill-invoice-vat.ts",
     "seed:demo:dev": "ts-node --transpile-only -r tsconfig-paths/register scripts/seed-demo.ts",
     "seed:public-demo": "node dist/scripts/seed-public-demo.js",
     "seed:public-demo:dev": "ts-node --transpile-only -r tsconfig-paths/register scripts/seed-public-demo.ts",

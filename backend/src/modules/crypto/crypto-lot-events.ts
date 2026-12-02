@@ -1,6 +1,7 @@
 import { type CryptoWallet, CryptoWalletKind } from '../../entities/crypto-wallet.entity';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
 import type { LotEvent } from './crypto-lots';
+import { ownAddressesOf } from './own-addresses';
 
 export type LotWallet = Pick<
   CryptoWallet,
@@ -32,7 +33,7 @@ export function lotEventsFromRows(
   const chainOf = new Map(wallets.map(wallet => [wallet.id, wallet.chainId]));
   const ownAddresses = new Set(
     wallets.flatMap(wallet =>
-      wallet.address ? [`${wallet.chainId}:${wallet.address.toLowerCase()}`] : [],
+      ownAddressesOf(wallet).map(address => `${wallet.chainId}:${address.toLowerCase()}`),
     ),
   );
   const movePairs = new Set(

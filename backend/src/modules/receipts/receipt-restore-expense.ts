@@ -4,6 +4,7 @@ import { AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { TaxReturn, TaxReturnStatus } from '../../entities/tax-return.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import type { AuditService } from '../audit/audit.service';
+import { lockFilings } from '../tax/filed-periods';
 
 export interface ExpenseOutcome {
   auditEventId: string;
@@ -68,6 +69,12 @@ export async function restoreExpense(
     return { auditEventId, transactionId, status: 'already_undone' };
   }
   const day = dayOf((event.diff as { before?: unknown } | null)?.before);
+  if (day) {
+    // A filing in progress holds the workspace's filing lock until it commits: wait for
+    // it, so the check below sees that return. The lock is kept (the restore's own
+    // transaction) until the receipt is back, so no filing can start in between.
+    await lockFilings(manager, workspaceId);
+  }
   if (day && (await inFiledPeriod(manager, workspaceId, day))) {
     return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_PERIOD_FILED');
   }

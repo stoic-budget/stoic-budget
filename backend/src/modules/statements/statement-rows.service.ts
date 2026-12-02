@@ -7,6 +7,7 @@ import { Statement, StatementStatus } from '../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { Wallet } from '../../entities/wallet.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
+import type { DecimalMark } from '../entity-imports/apps/app-amounts';
 import {
   currencyMismatch,
   withCurrencyWarning,
@@ -74,6 +75,29 @@ export class StatementRowsService {
     return this.recheckStatement(statement);
   }
 
+  /**
+   * The answer to the decimal mark question when it is the mark the rows were
+   * already read with: nothing is read again, the answer is recorded and the
+   * checks held once more. Null for any other answer, which must read the file again.
+   */
+  async answerDecimalMark(
+    id: string,
+    userId: string,
+    workspaceId: string,
+    decimalMark: DecimalMark,
+  ): Promise<Statement | null> {
+    const statement = await this.editable(id, userId, workspaceId);
+    const asked = statement.parsingDetails?.checks?.find(
+      check => check.code === 'decimal_mark' && !check.passed,
+    );
+    if (asked?.detail?.mark !== decimalMark) {
+      return null;
+    }
+    statement.parsingDetails = { ...statement.parsingDetails, decimalMark };
+    await this.recheckStatement(statement);
+    return this.statementsService.findOne(id, workspaceId);
+  }
+
   async recheck(id: string, userId: string, workspaceId: string): Promise<StatementRecheck> {
     return this.recheckStatement(await this.editable(id, userId, workspaceId));
   }
@@ -127,6 +151,7 @@ export class StatementRowsService {
       (details.checks ?? []) as ParseCheck[],
       { ...sums, ...sideCounts(moved) },
       balances.balanceStart !== null && balances.balanceEnd !== null,
+      details.decimalMark,
     );
     // The rows the parse could not read are still missing: a statement held for
     // them stays held until enough are added back by hand.

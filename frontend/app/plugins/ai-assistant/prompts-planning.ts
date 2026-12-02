@@ -211,9 +211,10 @@ function subscriptionTotals(
   // The summary is in the workspace currency and does not name it; the month status does.
   const inWorkspace = (amount: number) =>
     month?.currency ? money(amount, month.currency) : `${amount} in my workspace currency`;
+  const missing = [...new Set([...(summary.missingRates ?? []), ...(month?.missingRates ?? [])])];
   return `\nActive subscriptions: ${summary.activeCount}, about ${inWorkspace(summary.totalMonthlyCost)} a month.
 Due in the next 30 days: ${summary.upcoming30DaysCount} charges, ${inWorkspace(summary.upcoming30DaysAmount)}.
-Price changes noticed: ${summary.priceChangeCount}, worth ${inWorkspace(summary.priceChangeYearlyEffect)} over this year.\n`;
+Price changes noticed: ${summary.priceChangeCount}, worth ${inWorkspace(summary.priceChangeYearlyEffect)} over this year.\n${missingRatesNote(missing)}`;
 }
 
 async function subscriptionsPrompt() {

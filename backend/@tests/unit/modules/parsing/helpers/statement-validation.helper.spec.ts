@@ -130,3 +130,15 @@ describe('validateParsedStatement and the sides check', () => {
     expect(result.warnings[0]).toMatch(/purchases may have been read as money in/);
   });
 });
+
+describe('validateParsedStatement and the decimal mark question (#1139)', () => {
+  it('holds a statement whose figures leave the decimal mark open, naming one of them', () => {
+    const result = validateParsedStatement({}, rows, {
+      tolerance: 0.01,
+      checks: [{ code: 'decimal_mark', passed: false, detail: { example: '1,500' } }],
+    });
+    expect(result.passed).toBe(false);
+    expect(result.reasonCodes).toEqual(['decimal_mark']);
+    expect(result.warnings[0]).toMatch(/Amounts like 1,500 can be read two ways/);
+  });
+});

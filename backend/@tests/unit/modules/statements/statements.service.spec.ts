@@ -64,7 +64,9 @@ describe('StatementsService', () => {
   };
   const statementManagerMock = {
     query: vi.fn(async () => []),
-    getRepository: vi.fn(() => statementRepositoryMock),
+    getRepository: vi.fn((entity: unknown) =>
+      entity === Transaction ? transactionRepository : statementRepositoryMock,
+    ),
     transaction: vi.fn(async (cb: (m: unknown) => Promise<unknown>) => cb(statementManagerMock)),
   };
   statementRepositoryMock.manager = statementManagerMock;
@@ -779,6 +781,104 @@ describe('StatementsService', () => {
 
       // Reprocessing goes through the queue so it survives a restart and retries.
       expect(enqueueSpy).toHaveBeenCalledWith('1');
+    });
+
+    describe('the decimal mark answer (#1139)', () => {
+      const reprocessed = async (before: Statement['parsingDetails'], chosen?: '.' | ',') => {
+        const found = vi.spyOn(service, 'findOne').mockResolvedValue({
+          ...mockStatement,
+          status: StatementStatus.NEEDS_REVIEW,
+          parsingDetails: before,
+        } as Statement);
+        const saveSpy = vi
+          .spyOn(statementRepository, 'save')
+          .mockResolvedValue(mockStatement as Statement);
+        vi.spyOn(statementParsingQueue, 'enqueue').mockResolvedValue(undefined);
+        await service.reprocess('1', '1', 'ws-1', 'merge', chosen);
+        found.mockRestore();
+        return saveSpy.mock.calls.at(-1)?.[0].parsingDetails;
+      };
+
+      it('keeps the chosen mark in the statement for the re-read', async () => {
+        const held = { checks: [{ code: 'decimal_mark', passed: false }] };
+        expect(await reprocessed(held, ',')).toEqual({ decimalMark: ',' });
+      });
+
+      it('a later reprocess without the field still uses the stored mark', async () => {
+        expect(await reprocessed({ decimalMark: ',' })).toEqual({ decimalMark: ',' });
+      });
+
+      it('a new answer replaces the stored one', async () => {
+        expect(await reprocessed({ decimalMark: ',' }, '.')).toEqual({ decimalMark: '.' });
+      });
+
+      it('leaves nothing when no mark was ever chosen', async () => {
+        expect(await reprocessed({ warnings: ['x'] })).toBeNull();
+      });
+    });
+
+    describe('the window between clearing the rows and saving (#1139)', () => {
+      const held = { ...mockStatement, status: StatementStatus.NEEDS_REVIEW, walletId: 'w-1', workspaceId: 'ws-1' };
+
+      beforeEach(() => {
+        vi.spyOn(service, 'findOne').mockResolvedValue({ ...held } as Statement);
+        vi.spyOn(statementParsingQueue, 'enqueue').mockResolvedValue(undefined);
+        vi.spyOn(statementRepository, 'save').mockResolvedValue(mockStatement as Statement);
+      });
+      afterEach(() => {
+        vi.mocked(service.findOne).mockRestore();
+        vi.spyOn(statementParsingQueue, 'enqueue').mockResolvedValue(undefined);
+      });
+
+      it('clears the rows only inside the transaction that saves the statement', async () => {
+        let inside = false;
+        statementManagerMock.transaction.mockImplementationOnce(async cb => {
+          inside = true;
+          try {
+            return await cb(statementManagerMock);
+          } finally {
+            inside = false;
+          }
+        });
+        const seen: boolean[] = [];
+        vi.spyOn(transactionRepository, 'find').mockImplementation(async () => {
+          seen.push(inside);
+          return [];
+        });
+        await service.reprocess('1', '1', 'ws-1', 'replace');
+        expect(seen.length).toBeGreaterThan(0);
+        expect(seen.every(Boolean)).toBe(true);
+      });
+
+      it('fails the transaction, so the rows stay, when the save throws', async () => {
+        vi.spyOn(statementRepository, 'save').mockRejectedValue(new Error('db down'));
+        const enqueue = vi.spyOn(statementParsingQueue, 'enqueue');
+        enqueue.mockClear();
+        await expect(service.reprocess('1', '1', 'ws-1', 'replace')).rejects.toThrow('db down');
+        // The error leaves the transaction callback: the database rolls the delete back.
+        expect(enqueue).not.toHaveBeenCalled();
+      });
+
+      it('touches no row when the account currency cannot be read', async () => {
+        const find = vi.spyOn(transactionRepository, 'find').mockResolvedValue([]);
+        find.mockClear();
+        const uploads = (service as unknown as { uploads: { currencyFor: () => Promise<string> } }).uploads;
+        const currency = vi.spyOn(uploads, 'currencyFor').mockRejectedValue(new Error('no wallet'));
+        await expect(service.reprocess('1', '1', 'ws-1', 'replace')).rejects.toThrow('no wallet');
+        expect(find).not.toHaveBeenCalled();
+        currency.mockRestore();
+      });
+
+      it('marks the statement as failed and retryable when the job cannot be queued', async () => {
+        vi.spyOn(transactionRepository, 'find').mockResolvedValue([]);
+        vi.spyOn(statementParsingQueue, 'enqueue').mockRejectedValue(new Error('redis down'));
+        const update = vi.spyOn(statementRepository, 'update').mockResolvedValue({ affected: 1 } as never);
+        await expect(service.reprocess('1', '1', 'ws-1', 'replace')).rejects.toThrow('redis down');
+        expect(update).toHaveBeenCalledWith(
+          { id: '1', workspaceId: 'ws-1' },
+          expect.objectContaining({ status: StatementStatus.ERROR }),
+        );
+      });
     });
 
     it('should reset status to PROCESSING', async () => {
