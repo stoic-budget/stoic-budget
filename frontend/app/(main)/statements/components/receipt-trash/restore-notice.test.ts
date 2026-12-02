@@ -70,6 +70,15 @@ describe('restoreNotice', () => {
     expect(notice.needsAttention).toBe(true);
   });
 
+  it('does not leave a dangling colon when the refusal came without a reason', () => {
+    const notice = restoreNotice(
+      result({ expenses: [{ auditEventId: 'e1', transactionId: null, status: 'not_restored' }] }),
+      labels,
+      reasonText,
+    );
+    expect(notice.lines[1]).toBe('Expense not restored');
+  });
+
   it('flags an expense left out on purpose, a possible duplicate, and the scan that came back', () => {
     const notice = restoreNotice(
       result({

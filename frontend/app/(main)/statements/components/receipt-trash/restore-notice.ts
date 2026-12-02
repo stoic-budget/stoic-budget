@@ -33,7 +33,9 @@ export function restoreNotice(
       needsAttention = true;
     } else {
       const reason = expense.reason ? reasonText(expense.reason) : '';
-      lines.push(labels.expenseNotRestored.replace('{reason}', reason).trim());
+      // Without a reason the label's trailing colon goes too.
+      const line = labels.expenseNotRestored.replace('{reason}', reason).trim();
+      lines.push(reason ? line : line.replace(/\s*[:：]$/, ''));
       needsAttention = true;
     }
     if (expense.possibleDuplicateOf) {

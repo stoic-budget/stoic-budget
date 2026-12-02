@@ -1,13 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import ConfirmModal from '@/app/components/ConfirmModal';
 import { RotateCcw, Trash2 } from '@/app/components/icons';
 import { AppPagination } from '@/app/components/ui/pagination';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import { translateErrorCode } from '@/app/lib/api-error';
-import type { ReceiptRestoreResult } from '@/app/lib/contracts';
+import { getApiErrorMessage, translateErrorCode } from '@/app/lib/api-error';
 import { formatMoney } from '@/app/lib/format-money';
 import { resolveLocaleTag } from '@/app/lib/user-format';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
@@ -26,6 +25,8 @@ const DATE_TIME = {
 const text = (node: unknown): string =>
   typeof node === 'string' ? node : String((node as { value?: unknown })?.value ?? node);
 
+type Notice = { id: number; lines: string[]; needsAttention: boolean };
+
 /**
  * The receipts in the trash, in the statements' Trash view (#649): each row says
  * when it was deleted and when it is purged for good; a restore answers what
@@ -36,9 +37,10 @@ export function ReceiptTrashSection() {
   const s = useIntlayer('statementsPage');
   const { locale } = useLocale();
   const localeCode = resolveLocaleTag(locale);
-  const { data, loading, failed, page, setPage, restore, purge, empty } = useReceiptTrash();
+  const { data, loading, failed, page, setPage, restoreMany, purgeMany, empty } = useReceiptTrash();
   const [selected, setSelected] = useState<string[]>([]);
-  const [notices, setNotices] = useState<Array<{ lines: string[]; needsAttention: boolean }>>([]);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const noticeIds = useRef(0);
   const [pendingDelete, setPendingDelete] = useState<string[] | null>(null);
   const [emptyOpen, setEmptyOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,43 +64,52 @@ export function ReceiptTrashSection() {
       await work();
     } catch (error) {
       console.error(failure, error);
-      toast.error(failure);
+      const detail = getApiErrorMessage(error, failure);
+      toast.error(detail === failure ? failure : `${failure}: ${detail}`);
     } finally {
       setBusy(false);
     }
   };
 
   const restoreIds = (ids: string[]) =>
-    run(async () => {
-      const results: ReceiptRestoreResult[] = [];
-      for (const id of ids) results.push(await restore(id));
-      setSelected(prev => prev.filter(id => !ids.includes(id)));
-      setNotices(prev => [
-        ...results.map(result =>
-          restoreNotice(result, noticeLabels, code => translateErrorCode(code, undefined) ?? code),
-        ),
-        ...prev,
-      ]);
-    }, text(trash.restoreFailed));
+    run(
+      () =>
+        // Each answer is shown as it arrives: a failure on a later receipt keeps the notices before it.
+        restoreMany(ids, result => {
+          const notice = restoreNotice(
+            result,
+            noticeLabels,
+            code => translateErrorCode(code, undefined) ?? code,
+          );
+          noticeIds.current += 1;
+          setNotices(prev => [{ id: noticeIds.current, ...notice }, ...prev]);
+        }),
+      text(trash.restoreFailed),
+    );
 
   const confirmDelete = () =>
     run(async () => {
-      const ids = pendingDelete ?? [];
-      await purge(ids);
-      setSelected(prev => prev.filter(id => !ids.includes(id)));
-      setPendingDelete(null);
-      toast.success(text(trash.deleteSuccess));
+      try {
+        await purgeMany(pendingDelete ?? []);
+        toast.success(text(trash.deleteSuccess));
+      } finally {
+        setPendingDelete(null);
+      }
     }, text(trash.deleteFailed));
 
   const confirmEmpty = () =>
     run(async () => {
-      await empty();
-      setSelected([]);
-      setEmptyOpen(false);
-      toast.success(text(trash.deleteSuccess));
+      try {
+        const purged = await empty();
+        toast.success(text(t.emptied).replace('{count}', String(purged)));
+      } finally {
+        setEmptyOpen(false);
+      }
     }, text(trash.deleteFailed));
 
   const receipts = data?.receipts ?? [];
+  // A row that went (even in a bulk action that failed halfway) is no longer selected.
+  const chosen = selected.filter(id => receipts.some(receipt => receipt.id === id));
   if (failed) return <p className="seneca-receipt-trash__error">{label('loadError')}</p>;
   if (loading && !data) return null;
   if (receipts.length === 0 && notices.length === 0) return null;
@@ -113,8 +124,8 @@ export function ReceiptTrashSection() {
         <div className="seneca-trash-list__actions-row">
           <button
             type="button"
-            disabled={busy || selected.length === 0}
-            onClick={() => void restoreIds(selected)}
+            disabled={busy || chosen.length === 0}
+            onClick={() => void restoreIds(chosen)}
             className="seneca-trash-list__restore-btn"
           >
             <RotateCcw size={14} />
@@ -122,8 +133,8 @@ export function ReceiptTrashSection() {
           </button>
           <button
             type="button"
-            disabled={busy || selected.length === 0}
-            onClick={() => setPendingDelete(selected)}
+            disabled={busy || chosen.length === 0}
+            onClick={() => setPendingDelete(chosen)}
             className="seneca-trash-list__delete-btn"
           >
             <Trash2 size={14} />
@@ -141,10 +152,9 @@ export function ReceiptTrashSection() {
         </div>
       </div>
 
-      {notices.map((notice, index) => (
+      {notices.map(notice => (
         <div
-          // The newest first; a notice has no id of its own.
-          key={`${index}-${notice.lines[0]}`}
+          key={notice.id}
           role="status"
           className={`seneca-receipt-trash__notice${notice.needsAttention ? ' is-warning' : ''}`}
         >
@@ -155,7 +165,7 @@ export function ReceiptTrashSection() {
           </ul>
           <button
             type="button"
-            onClick={() => setNotices(prev => prev.filter((_, at) => at !== index))}
+            onClick={() => setNotices(prev => prev.filter(other => other.id !== notice.id))}
             className="seneca-receipt-trash__dismiss"
           >
             {text(t.dismiss)}
@@ -168,7 +178,7 @@ export function ReceiptTrashSection() {
           <ReceiptTrashRow
             key={receipt.id}
             receipt={receipt}
-            selected={selected.includes(receipt.id)}
+            selected={chosen.includes(receipt.id)}
             onToggleSelect={() =>
               setSelected(prev =>
                 prev.includes(receipt.id)

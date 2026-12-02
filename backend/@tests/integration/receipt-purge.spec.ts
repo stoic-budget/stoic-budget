@@ -201,6 +201,64 @@ describe('purging a trashed receipt (real Postgres)', () => {
     expect(fs.existsSync(scan)).toBe(true);
   });
 
+  it.each([
+    ['a ".." in the path', (dir: string, name: string) => `${dir}/sub/../${name}`],
+    ['a doubled separator', (dir: string, name: string) => `${dir}//${name}`],
+    ['a "." step', (dir: string, name: string) => `${dir}/./${name}`],
+    ['a trailing slash', (dir: string, name: string) => `${dir}/${name}/`],
+  ])('keeps a file another row names with %s', async (_label, spell) => {
+    const name = `${randomUUID()}-spelled.jpg`;
+    const real = path.join(uploads, name);
+    fs.writeFileSync(real, 'ACME Store photo');
+    const id = await trashed([real]);
+    const live = await receiptRepo.save(
+      receiptRepo.create({
+        userId,
+        workspaceId,
+        source: ReceiptSource.UPLOAD,
+        subject: 'Live',
+        sender: 'x@example.com',
+        receivedAt: new Date('2026-11-10'),
+        status: ReceiptStatus.PARSED,
+        attachmentPaths: [spell(uploads, name)],
+      }),
+    );
+
+    await purger.purge(id, workspaceId, userId);
+    expect(fs.existsSync(real)).toBe(true);
+
+    // Once the other row has let go of it too, the next purge takes the file.
+    const last = await trashed([real]);
+    await receiptRepo.update({ id: live.id }, { attachmentPaths: [] });
+    await purger.purge(last, workspaceId, userId);
+    expect(fs.existsSync(real)).toBe(false);
+  });
+
+  it("keeps a file a statement names with a '..' spelling", async () => {
+    const name = `${randomUUID()}-scan.jpg`;
+    const real = path.join(uploads, name);
+    fs.writeFileSync(real, 'ACME Store photo');
+    const id = await trashed([real]);
+    await dataSource.getRepository(Statement).save(
+      dataSource.getRepository(Statement).create({
+        userId,
+        workspaceId,
+        fileName: 'scan.jpg',
+        filePath: `${uploads}/sub/../${name}`,
+        fileType: FileType.IMAGE,
+        fileSize: 1,
+        fileHash: randomUUID(),
+        bankName: BankName.OTHER,
+        status: StatementStatus.COMPLETED,
+        currency: 'EUR',
+      } as never),
+    );
+
+    await purger.purge(id, workspaceId, userId);
+
+    expect(fs.existsSync(real)).toBe(true);
+  });
+
   it('writes a trail entry that cannot be undone and says nothing about the receipt', async () => {
     const id = await trashed([file('trail.jpg')]);
 

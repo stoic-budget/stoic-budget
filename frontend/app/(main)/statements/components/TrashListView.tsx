@@ -7,7 +7,6 @@ import toast from 'react-hot-toast';
 import ConfirmModal from '@/app/components/ConfirmModal';
 import { RotateCcw, Search, Trash2 } from '@/app/components/icons';
 import { Checkbox } from '@/app/components/ui/checkbox';
-import { EmptyStateIllustration } from '@/app/components/ui/EmptyStateIllustration';
 import { AppPagination } from '@/app/components/ui/pagination';
 import { useAuth } from '@/app/hooks/useAuth';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -23,6 +22,7 @@ import {
 import { resolveLocaleTag } from '@/app/lib/user-format';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
+import { TrashEmptyState } from './receipt-trash/TrashEmptyState';
 import { TrashListItem, type TrashListItemModel } from './TrashListItem';
 import { TrashListSkeleton } from './TrashListSkeleton';
 import {
@@ -427,11 +427,7 @@ export default function TrashListView() {
         {loading ? (
           <TrashListSkeleton labels={labels} />
         ) : filteredFiles.length === 0 ? (
-          <div className="seneca-trash-list__empty-state">
-            <EmptyStateIllustration name="trash" size="lg" />
-            <h3 style={{ fontSize: 18, fontWeight: 500, color: c.ink900 }}>{labels.emptyTitle}</h3>
-            <p style={{ marginTop: 4, color: c.ink500 }}>{labels.emptyDescription}</p>
-          </div>
+          <TrashEmptyState title={labels.emptyTitle} description={labels.emptyDescription} />
         ) : (
           <>
             <div className="seneca-trash-list__items">

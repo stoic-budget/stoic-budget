@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { ReceiptTrashPage } from '@/app/lib/contracts';
+import { setReceiptTrashCount } from '@/app/(main)/statements/components/receipt-trash/receipt-trash-count';
+import type { ReceiptRestoreResult, ReceiptTrashPage } from '@/app/lib/contracts';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import {
   emptyReceiptTrash,
@@ -12,8 +13,9 @@ export const RECEIPT_TRASH_PAGE_SIZE = 30;
 
 /**
  * The receipts in the trash, a page at a time, and what can be done with them.
- * A restore can bring an expense back, so it refreshes every figure; the page
- * is read again after each change, and steps back when its last row went.
+ * Each action reads the page again whether it worked or not (the ones before a
+ * failure did happen); a restore can bring an expense back, so it refreshes every
+ * figure too. A page whose last row went steps back.
  */
 export function useReceiptTrash() {
   const [page, setPage] = useState(1);
@@ -31,6 +33,7 @@ export function useReceiptTrash() {
         return;
       }
       setData(next);
+      setReceiptTrashCount(next.total);
       setFailed(false);
     } catch (error) {
       console.error('Failed to load trashed receipts:', error);
@@ -44,23 +47,38 @@ export function useReceiptTrash() {
     void load(page);
   }, [load, page]);
 
-  const restore = async (id: string) => {
-    const result = await restoreReceipt(id);
-    invalidateFinancialData();
-    await load(page);
-    return result;
+  useEffect(() => () => setReceiptTrashCount(0), []);
+
+  /** One at a time; `onResult` gets each answer as it comes, so a failure later on loses none. */
+  const restoreMany = async (
+    ids: readonly string[],
+    onResult: (r: ReceiptRestoreResult) => void,
+  ) => {
+    try {
+      for (const id of ids) onResult(await restoreReceipt(id));
+    } finally {
+      invalidateFinancialData();
+      await load(page);
+    }
   };
 
-  const purge = async (ids: readonly string[]) => {
-    for (const id of ids) await purgeReceipt(id);
-    await load(page);
+  const purgeMany = async (ids: readonly string[]) => {
+    try {
+      for (const id of ids) await purgeReceipt(id);
+    } finally {
+      await load(page);
+    }
   };
 
+  /** Answers how many went. */
   const empty = async () => {
-    await emptyReceiptTrash();
-    setPage(1);
-    await load(1);
+    try {
+      return await emptyReceiptTrash();
+    } finally {
+      setPage(1);
+      await load(1);
+    }
   };
 
-  return { data, loading, failed, page, setPage, restore, purge, empty };
+  return { data, loading, failed, page, setPage, restoreMany, purgeMany, empty };
 }

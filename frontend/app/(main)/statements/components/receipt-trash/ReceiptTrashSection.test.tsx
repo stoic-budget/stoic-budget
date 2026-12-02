@@ -13,7 +13,9 @@ const textNode = (key: string): unknown =>
         prop === 'value'
           ? key === 'expenseNotRestored'
             ? 'expenseNotRestored: {reason}'
-            : key
+            : key === 'emptied'
+              ? 'emptied: {count}'
+              : key
           : typeof prop === 'string'
             ? textNode(prop)
             : undefined,
@@ -46,8 +48,12 @@ vi.mock('@/app/components/ConfirmModal', () => ({
       </div>
     ) : null,
 }));
-vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
-vi.mock('@/app/lib/api-error', () => ({ translateErrorCode: (code: string) => `[${code}]` }));
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
+vi.mock('react-hot-toast', () => ({ default: toast }));
+vi.mock('@/app/lib/api-error', () => ({
+  translateErrorCode: (code: string) => `[${code}]`,
+  getApiErrorMessage: (error: Error) => error.message,
+}));
 vi.mock('@/app/lib/invalidate-document-lists', () => ({ invalidateFinancialData: vi.fn() }));
 const api = vi.hoisted(() => ({
   fetchReceiptTrash: vi.fn(),
@@ -155,5 +161,54 @@ describe('ReceiptTrashSection', () => {
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'confirmEmpty' }));
 
     await waitFor(() => expect(api.emptyReceiptTrash).toHaveBeenCalledTimes(1));
+    // The toast says how many went, from the server's answer.
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('emptied: 1'));
+  });
+
+  describe('a bulk action that fails on the third receipt', () => {
+    const three = () => page([row('r1'), row('r2'), row('r3')]);
+    const selectAll = async () => {
+      for (const box of await screen.findAllByRole('checkbox')) fireEvent.click(box);
+    };
+
+    it('reads the list again after a delete that stopped halfway, and says it failed', async () => {
+      api.fetchReceiptTrash.mockResolvedValueOnce(three()).mockResolvedValue(page([row('r3')]));
+      api.purgeReceipt
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(new Error('network'));
+      render(<ReceiptTrashSection />);
+      await selectAll();
+      fireEvent.click(screen.getAllByRole('button', { name: 'delete' })[0]);
+      fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'confirmDelete' }));
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('deleteFailed: network'));
+      // The first two are gone: the list is read again, so a retry does not meet them.
+      await waitFor(() => expect(api.fetchReceiptTrash).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(screen.getAllByTestId('receipt-trash-row')).toHaveLength(1));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('keeps the notices of the receipts restored before the failure, and reads the list again', async () => {
+      api.fetchReceiptTrash.mockResolvedValueOnce(three()).mockResolvedValue(page([row('r3')]));
+      const back = (id: string) => ({
+        id,
+        statementRestored: false,
+        transactionId: `row-${id}`,
+        expenses: [{ auditEventId: `e-${id}`, transactionId: `row-${id}`, status: 'restored' }],
+      });
+      api.restoreReceipt
+        .mockResolvedValueOnce(back('r1'))
+        .mockResolvedValueOnce(back('r2'))
+        .mockRejectedValueOnce(new Error('network'));
+      render(<ReceiptTrashSection />);
+      await selectAll();
+      fireEvent.click(screen.getAllByRole('button', { name: 'restore' })[0]);
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      expect(await screen.findAllByRole('status')).toHaveLength(2);
+      expect(screen.getAllByText('expenseBack')).toHaveLength(2);
+      await waitFor(() => expect(api.fetchReceiptTrash).toHaveBeenCalledTimes(2));
+    });
   });
 });
