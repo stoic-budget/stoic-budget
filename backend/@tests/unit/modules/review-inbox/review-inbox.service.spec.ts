@@ -8,12 +8,15 @@ import { Transaction } from '../../../../src/entities/transaction.entity';
 import { Statement } from '../../../../src/entities/statement.entity';
 import { DuplicateDecision } from '../../../../src/modules/review-inbox/dto/review-inbox.dto';
 import { ReviewInboxService } from '../../../../src/modules/review-inbox/review-inbox.service';
-import { CrossStatementDeduplicationService } from '../../../../src/modules/transactions/services/cross-statement-deduplication.service';
 import { TransactionsService } from '../../../../src/modules/transactions/transactions.service';
 
 describe('ReviewInboxService', () => {
   let service: ReviewInboxService;
-  const transactionRepository = { findOne: vi.fn(), update: vi.fn(), createQueryBuilder: vi.fn() };
+  const transactionRepository: Record<string, unknown> & {
+    findOne: ReturnType<typeof vi.fn>;
+    findOneBy: ReturnType<typeof vi.fn>;
+    update: ReturnType<typeof vi.fn>;
+  } = { findOne: vi.fn(), findOneBy: vi.fn(), update: vi.fn(), createQueryBuilder: vi.fn() };
   const transactionsService = { bulkUpdateRows: vi.fn() };
   /** The rows the edit confirmed, every one of them waiting before. */
   const confirmed = (rows: Array<Record<string, unknown>>) => ({
@@ -39,6 +42,7 @@ describe('ReviewInboxService', () => {
     transaction: async (work: (manager: unknown) => unknown) => work(fakeManager),
   };
   receiptRepository.manager = fakeManager;
+  transactionRepository.manager = fakeManager;
   const eventEmitter = { emit: vi.fn() };
 
   beforeEach(async () => {
@@ -51,7 +55,6 @@ describe('ReviewInboxService', () => {
         { provide: getRepositoryToken(Subscription), useValue: { count: vi.fn(), findAndCount: vi.fn() } },
         { provide: getRepositoryToken(Statement), useValue: { findOne: vi.fn(async () => null) } },
         { provide: TransactionsService, useValue: transactionsService },
-        { provide: CrossStatementDeduplicationService, useValue: deduplicationService },
         { provide: EventEmitter2, useValue: eventEmitter },
       ],
     }).compile();
@@ -147,14 +150,27 @@ describe('ReviewInboxService', () => {
 
   it('keeps a row by restoring it and confirms one by marking it reviewed', async () => {
     transactionRepository.findOne.mockResolvedValue({ id: 'd', workspaceId: 'ws-1' });
+    transactionRepository.findOneBy.mockResolvedValue({ id: 'd', workspaceId: 'ws-1', fingerprint: null });
+    transactionRepository.update.mockResolvedValueOnce({ affected: 1 });
 
     await service.resolveDuplicate('ws-1', 'd', DuplicateDecision.KEEP);
-    expect(deduplicationService.unmarkDuplicate).toHaveBeenCalledWith('d', 'ws-1');
 
-    await service.resolveDuplicate('ws-1', 'd', DuplicateDecision.CONFIRM);
+    // Each write only while the row still waits for an answer: two answers at once cannot both win.
     expect(transactionRepository.update).toHaveBeenCalledWith(
-      { id: 'd', workspaceId: 'ws-1' },
+      { id: 'd', workspaceId: 'ws-1', isDuplicate: true, isVerified: false },
+      expect.objectContaining({ isDuplicate: false }),
+    );
+
+    transactionRepository.update.mockResolvedValueOnce({ affected: 1 });
+    await service.resolveDuplicate('ws-1', 'd', DuplicateDecision.CONFIRM);
+    expect(transactionRepository.update).toHaveBeenLastCalledWith(
+      { id: 'd', workspaceId: 'ws-1', isDuplicate: true, isVerified: false },
       { isVerified: true },
+    );
+
+    transactionRepository.update.mockResolvedValueOnce({ affected: 0 });
+    await expect(service.resolveDuplicate('ws-1', 'd', DuplicateDecision.CONFIRM)).rejects.toBeInstanceOf(
+      NotFoundException,
     );
   });
 

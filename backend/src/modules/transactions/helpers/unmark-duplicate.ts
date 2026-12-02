@@ -21,6 +21,8 @@ export async function unmarkDuplicate(
   repository: Repository<Transaction>,
   transactionId: string,
   workspaceId: string,
+  /** Review's "keep": only while it still waits for an answer, so a "confirm" at the same moment cannot also win. */
+  onlyUnanswered = false,
 ): Promise<Transaction> {
   await repository.manager.transaction(async manager => {
     const transactions = manager.getRepository(Transaction);
@@ -41,8 +43,9 @@ export async function unmarkDuplicate(
     const fingerprint = existing.fingerprint
       ? await freeFingerprint(transactions, existing.fingerprint, transactionId, workspaceId)
       : null;
-    await transactions.update(
-      { id: transactionId, workspaceId },
+    const unanswered = onlyUnanswered ? { isDuplicate: true, isVerified: false } : {};
+    const result = await transactions.update(
+      { id: transactionId, workspaceId, ...unanswered },
       {
         isDuplicate: false,
         duplicateOfId: null,
@@ -51,6 +54,9 @@ export async function unmarkDuplicate(
         fingerprint,
       },
     );
+    if (onlyUnanswered && !result.affected) {
+      throw new NotFoundException(appError('REVIEW_DUPLICATE_NOT_FOUND'));
+    }
   });
 
   const transaction = await repository.findOneBy({ id: transactionId, workspaceId });
