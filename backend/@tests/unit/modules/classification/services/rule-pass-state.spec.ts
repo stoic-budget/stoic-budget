@@ -475,13 +475,13 @@ describe('saving a rule that names ids in its conditions', () => {
     ).rejects.toThrow();
   });
 
-  it('looks each kind up as what it is', async () => {
+  it('looks each kind up as what it is, tags as the workspace’s shared ones', async () => {
     const asked: unknown[] = [];
     const manager = {
       getRepository: (entity: unknown) => ({
-        countBy: async ({ id }: { id: { value: string[] } }) => {
-          asked.push([entity, id.value]);
-          return id.value.length;
+        countBy: async (where: { id: { value: string[] }; ownerMemberId?: unknown }) => {
+          asked.push([entity, where.id.value, 'ownerMemberId' in where]);
+          return where.id.value.length;
         },
       }),
     };
@@ -493,8 +493,24 @@ describe('saving a rule that names ids in its conditions', () => {
       result: {},
     });
 
-    expect(asked).toContainEqual([Tag, [TAG_WORK]]);
+    expect(asked).toContainEqual([Tag, [TAG_WORK], true]);
     expect(asked.some(entry => (entry as unknown[])[0] === Payee)).toBe(false);
+  });
+
+  it('reads a private tag, in a condition or in what the rule adds, as missing', async () => {
+    const manager = {
+      getRepository: () => ({
+        // The tag is in the workspace but private: no shared tag has that id.
+        countBy: async (where: { ownerMemberId?: unknown; id: { value: string[] } }) =>
+          'ownerMemberId' in where ? 0 : where.id.value.length,
+      }),
+    };
+    await expect(
+      assertRuleRefs(manager as never, members, WORKSPACE, {
+        conditions: [],
+        result: { tagIds: [TAG_WORK] },
+      }),
+    ).rejects.toMatchObject({ response: { code: 'WORKSPACE_REF_NOT_FOUND' } });
   });
 });
 

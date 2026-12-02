@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { type DataSource, type EntityMetadata, In } from 'typeorm';
+import { type DataSource, type EntityMetadata, In, IsNull } from 'typeorm';
 import { FileStorageService } from '../../common/services/file-storage.service';
 import type { Statement } from '../../entities';
 import {
@@ -11,6 +11,7 @@ import {
 } from './backup-attachment-files';
 import { carryBackground } from './backup-background';
 import { collectColumnFiles, FILE_COLUMNS } from './backup-file-columns';
+import { withoutPrivateTagLinks } from './backup-private-tags';
 
 export const EXCLUDED_TABLES = new Set([
   'api_keys',
@@ -139,7 +140,11 @@ export class BackupDataService {
       if (!isWorkspaceScoped(metadata) || EXCLUDED_TABLES.has(metadata.tableName)) continue;
       const repository = this.dataSource.getRepository(metadata.target);
       const rows = await repository.find({
-        where: { workspaceId } as never,
+        // A private tag is its author's: a backup and a version are read and
+        // restored by whoever owns the workspace, so neither carries one.
+        where: (metadata.tableName === 'tags'
+          ? { workspaceId, ownerMemberId: IsNull() }
+          : { workspaceId }) as never,
         order: this.byPrimaryKey(metadata),
         ...this.selectFor(metadata),
       });
@@ -163,6 +168,7 @@ export class BackupDataService {
       }
     }
     await this.collectRelatedCollections(collections);
+    withoutPrivateTagLinks(collections);
     shareIdenticalAttachmentFiles(collections, files);
     const carried = await carryBackground(backgroundImage ?? null, workspaceId, files);
     const [owner] = await this.dataSource.query(

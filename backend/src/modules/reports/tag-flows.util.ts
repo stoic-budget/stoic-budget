@@ -5,7 +5,7 @@ import {
   readablePrivateSql,
 } from '../../common/utils/transaction-privacy.util';
 import type { Transaction } from '../../entities/transaction.entity';
-import { TRANSACTION_TAG_PAIRS_SQL } from '../tags/transaction-tag-pairs.util';
+import { transactionTagPairsSql } from '../tags/transaction-tag-pairs.util';
 
 /**
  * The workspace's income and spending rows as the analytics sankeys count
@@ -33,11 +33,12 @@ export function countedFlowsQuery(
 /**
  * Each row of `countedFlowsQuery` once per tag it carries, its own or its
  * statement's or receipt's, as `tp.tag_id`. Another member's private rows stay
- * out: which tag they carry is what they hide. Reports' By tag and the tag
+ * out: which tag they carry is what they hide. So do another member's private
+ * tags (the viewer bound by `countedFlowsQuery`). Reports' By tag and the tag
  * page both read tags through here, so the two agree.
  */
 export function perTag(query: SelectQueryBuilder<Transaction>): SelectQueryBuilder<Transaction> {
   return query
-    .innerJoin(`(${TRANSACTION_TAG_PAIRS_SQL})`, 'tp', 'tp.transaction_id = t.id')
+    .innerJoin(`(${transactionTagPairsSql()})`, 'tp', 'tp.transaction_id = t.id')
     .andWhere(readablePrivateSql('t'));
 }

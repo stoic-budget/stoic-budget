@@ -21,12 +21,12 @@ import { GoalsProgressCard } from './GoalsProgressCard';
 import { MoneyOwedCard } from './MoneyOwedCard';
 import { MonthCloseCard } from './MonthCloseCard';
 import { OverviewLayout } from './OverviewLayout';
+import { optInSections } from './opt-in-sections';
 import type { KpiSectionId } from './overview-layout';
 import { OverviewMonthProvider } from './overview-month';
 import { RecentTransactionsCard } from './RecentTransactionsCard';
 import { SafeToSpendTile } from './SafeToSpendTile';
 import { SpentTile } from './SpentTile';
-import { TaxesCard } from './TaxesCard';
 import { TopPayeesCard } from './TopPayeesCard';
 import { CardLink, DashboardCard, KpiCard } from './ui';
 import { useShownMonth } from './use-period-label';
@@ -346,7 +346,7 @@ export function OverviewTab({
               formatAmount={formatAmount}
             />
           ),
-          taxes: <TaxesCard />,
+          ...optInSections(),
           advice: <AdviceCard />,
         }}
       />

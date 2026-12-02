@@ -89,6 +89,7 @@ export class TransactionHistoryService {
       workspaceId,
       raw.flatMap(item => item.changes),
       raw.map(item => item.event),
+      viewerMemberId,
     );
 
     const entries: Entry[] = raw.map(({ event, kind, changes }) => ({
@@ -203,7 +204,12 @@ export class TransactionHistoryService {
   }
 
   /** Names for the ids the changes hold, and for the members who made them; all in this workspace. */
-  private async namesFor(workspaceId: string, changes: RawChange[], events: AuditEvent[]) {
+  private async namesFor(
+    workspaceId: string,
+    changes: RawChange[],
+    events: AuditEvent[],
+    viewerMemberId: string | null,
+  ) {
     const ids = (field: TransactionHistoryField) => [
       ...new Set(
         changes
@@ -243,7 +249,7 @@ export class TransactionHistoryService {
             relations: { user: true },
           })
         : [],
-      this.tagHistory.names(workspaceId, tagIds),
+      this.tagHistory.names(workspaceId, tagIds, viewerMemberId),
     ]);
 
     const byId = new Map<string, string>([

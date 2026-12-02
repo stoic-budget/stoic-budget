@@ -1,12 +1,13 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, type Repository } from 'typeorm';
+import type { Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { ensureCanEdit } from '../../../common/utils/ensure-can-edit.util';
 import { ActorType, AuditAction, EntityType } from '../../../entities/audit-event.entity';
 import { Tag } from '../../../entities/tag.entity';
 import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { AuditService } from '../../audit/audit.service';
+import { findVisibleTags } from '../../tags/visible-tags';
 import { currentTagIds, restoreTagSet, tagSetIds, tagSetKey } from '../helpers/tag-set-restore';
 import type { RawChange } from './transaction-history-changes';
 
@@ -28,11 +29,21 @@ export class TransactionTagHistoryService {
     return tagSetKey(await currentTagIds(this.tagRepository.manager, transactionId));
   }
 
-  /** Names for tag ids of this workspace; a deleted tag has none. */
-  async names(workspaceId: string, ids: string[]): Promise<Map<string, string>> {
-    const tags = ids.length
-      ? await this.tagRepository.find({ where: { id: In(ids), workspaceId } })
-      : [];
+  /**
+   * Names for tag ids of this workspace the viewer may see; a deleted tag has
+   * none, and neither has another member's private one: both drop out.
+   */
+  async names(
+    workspaceId: string,
+    ids: string[],
+    viewerMemberId: string | null,
+  ): Promise<Map<string, string>> {
+    const tags = await findVisibleTags(
+      this.tagRepository.manager,
+      ids,
+      workspaceId,
+      viewerMemberId,
+    );
     return new Map(tags.map(tag => [tag.id, tag.name]));
   }
 

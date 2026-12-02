@@ -3,6 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
+import { visibleTagSql } from '../../common/utils/tag-privacy.util';
+import { PRIVACY_VIEWER_PARAM } from '../../common/utils/transaction-privacy.util';
 import type { StatementsQuery } from '../../contracts';
 import { Category } from '../../entities';
 import { Statement } from '../../entities/statement.entity';
@@ -73,7 +75,10 @@ export class StatementListService {
       .createQueryBuilder('statement')
       .leftJoinAndSelect('statement.user', 'user')
       .leftJoinAndSelect('statement.category', 'category')
-      .leftJoinAndSelect('statement.tags', 'tags')
+      // Another member's private tags are not shown.
+      .leftJoinAndSelect('statement.tags', 'tags', visibleTagSql('tags'), {
+        [PRIVACY_VIEWER_PARAM]: viewerMemberId,
+      })
       .where('statement.deletedAt IS NULL')
       .andWhere('statement.workspaceId = :workspaceId', { workspaceId })
       .orderBy('statement.createdAt', 'DESC');

@@ -1,10 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import type { CreateFolderBody, StorageViewBody, UpdateFolderBody } from '../../contracts';
 import { Folder, Statement, StorageView, Tag } from '../../entities';
 import { StatementsService } from '../statements/statements.service';
+import { findVisibleTags, tagViewerOf } from '../tags/visible-tags';
 import { StorageAccessService } from './storage-access.service';
 
 /** Folders, moving a file between them, and saved views of the file list. */
@@ -35,16 +36,26 @@ export class StorageFoldersService {
     ];
   }
 
-  async createFolder(dto: CreateFolderBody, userId: string, workspaceId: string) {
-    let tag = null;
-    const tagId = dto.tagId === '' ? null : dto.tagId;
-    if (tagId) {
-      // Tags are shared across the workspace (see listTags).
-      tag = await this.tagRepository.findOne({ where: { id: tagId, workspaceId } });
-      if (!tag) {
-        throw new NotFoundException(appError('STORAGE_TAG_NOT_FOUND'));
-      }
+  /**
+   * The workspace's tag to file a folder under. Only a shared one: a folder
+   * and its tag are shown to whoever sees the folder, so a private tag (the
+   * caller's own; another member's reads as missing) is refused.
+   */
+  private async sharedTag(tagId: string, workspaceId: string, userId: string): Promise<Tag> {
+    const viewer = await tagViewerOf(this.tagRepository.manager, workspaceId, userId);
+    const [tag] = await findVisibleTags(this.tagRepository.manager, [tagId], workspaceId, viewer);
+    if (!tag) {
+      throw new NotFoundException(appError('STORAGE_TAG_NOT_FOUND'));
     }
+    if (tag.ownerMemberId) {
+      throw new BadRequestException(appError('TAG_PRIVATE_NOT_SHARED_HERE'));
+    }
+    return tag;
+  }
+
+  async createFolder(dto: CreateFolderBody, userId: string, workspaceId: string) {
+    const tagId = dto.tagId === '' ? null : dto.tagId;
+    const tag = tagId ? await this.sharedTag(tagId, workspaceId, userId) : null;
     const folder = this.folderRepository.create({
       name: dto.name,
       userId,
@@ -79,10 +90,7 @@ export class StorageFoldersService {
     if (dto.tagId !== undefined) {
       const tagId = dto.tagId === '' ? null : dto.tagId;
       if (tagId) {
-        const tag = await this.tagRepository.findOne({ where: { id: tagId, workspaceId } });
-        if (!tag) {
-          throw new NotFoundException(appError('STORAGE_TAG_NOT_FOUND'));
-        }
+        const tag = await this.sharedTag(tagId, workspaceId, userId);
         folder.tagId = tag.id;
         folder.tag = tag;
       } else {

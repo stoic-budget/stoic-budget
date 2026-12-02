@@ -1,10 +1,13 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, IsNull, type Repository } from 'typeorm';
+import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { withHiddenTags } from '../../common/utils/tag-privacy.util';
 import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
 import { Category, Statement, Tag, Transaction } from '../../entities';
 import { StatementsService } from '../statements/statements.service';
+import { tagView } from '../tags/tag-view';
+import { findVisibleTags, tagViewerOf } from '../tags/visible-tags';
 import {
   setAsideStatementRows,
   takeBackStatementRows,
@@ -78,20 +81,21 @@ export class StorageFileActionsService {
       throw new NotFoundException(appError('STORAGE_FILE_NOT_FOUND'));
     }
 
-    // Ids from the request: only the file's own workspace's tags exist for it.
+    // Ids from the request: only the file's own workspace's tags exist for it,
+    // and of those only the ones this user may see.
+    const manager = this.tagRepository.manager;
+    const viewer = await tagViewerOf(manager, statement.workspaceId, userId);
     const uniqueTagIds = [...new Set(tagIds)];
-    const tags = uniqueTagIds.length
-      ? await this.tagRepository.findBy({
-          id: In(uniqueTagIds),
-          workspaceId: statement.workspaceId ?? IsNull(),
-        })
+    const tags = statement.workspaceId
+      ? await findVisibleTags(manager, uniqueTagIds, statement.workspaceId, viewer)
       : [];
     if (tags.length !== uniqueTagIds.length) {
       throw new NotFoundException(appError('STORAGE_TAG_NOT_FOUND'));
     }
-    statement.tags = tags;
+    // Another member's private tags on the file stay where they are.
+    statement.tags = withHiddenTags(tags, statement.tags, viewer);
     const saved = await this.statementRepository.save(statement);
-    return { ...saved, tags };
+    return { ...saved, tags: tags.map(tagView) };
   }
 
   async moveFileToTrash(statementId: string, userId: string) {

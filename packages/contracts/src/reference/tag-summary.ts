@@ -39,6 +39,14 @@ export const TagSummary = Schema.Struct({
   ),
   /** The largest payees, largest first. */
   topPayees: Schema.Array(Amount),
+  /** Days from the last counted row to today; null when no row carries the tag. */
+  daysSinceLast: Schema.NullOr(Schema.Number),
+  /** The longest run of days without a `direction` row, between the first and today. */
+  longestGapDays: Schema.NullOr(Schema.Number),
+  /** The `direction` side by calendar year, oldest first. */
+  years: Schema.Array(
+    Schema.Struct({ year: Schema.Number, amount: Schema.Number, count: Schema.Number }),
+  ),
   /** Currencies left out of every figure because no rate was found for them. */
   missingRates: Schema.Array(Schema.String),
 });

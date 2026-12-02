@@ -2,33 +2,24 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { canSeeTag } from '../../common/utils/tag-privacy.util';
+import {
+  PRIVACY_VIEWER_PARAM,
+  readablePrivateSql,
+} from '../../common/utils/transaction-privacy.util';
 import type { CreateTagBody, UpdateTagBody } from '../../contracts';
 import { Folder } from '../../entities/folder.entity';
 import { Tag } from '../../entities/tag.entity';
-import { TRANSACTION_TAG_PAIRS_SQL } from './transaction-tag-pairs.util';
-
-/** A tag as the app reads it: no workspace or author bookkeeping. */
-export type TagView = {
-  id: string;
-  name: string;
-  color: string | null;
-  description: string | null;
-  tagDate: string | null;
-};
+import { type TagView, tagView } from './tag-view';
+import { transactionTagPairsSql } from './transaction-tag-pairs.util';
+import { visibleTagWhere } from './visible-tags';
 
 export type TagListItemView = TagView & { usageCount: number };
 
-const toView = (tag: Tag): TagView => ({
-  id: tag.id,
-  name: tag.name,
-  color: tag.color ?? null,
-  description: tag.description ?? null,
-  tagDate: tag.tagDate ?? null,
-});
-
 /**
  * The workspace's tag vocabulary, shared by statements, receipts and
- * transactions. Every lookup is by `{ id, workspaceId }`.
+ * transactions. Every lookup is by `{ id, workspaceId }` and the viewer: a
+ * private tag is its author's alone, and to anybody else it does not exist.
  */
 @Injectable()
 export class TagsService {
@@ -37,49 +28,73 @@ export class TagsService {
     private readonly tagRepository: Repository<Tag>,
   ) {}
 
-  async list(workspaceId: string): Promise<TagView[]> {
+  async list(workspaceId: string, viewerMemberId: string | null): Promise<TagView[]> {
     const tags = await this.tagRepository.find({
-      where: { workspaceId },
+      where: visibleTagWhere(workspaceId, viewerMemberId),
       order: { name: 'ASC' },
     });
-    return tags.map(toView);
+    return tags.map(tagView);
   }
 
   /** The list with how many statements, receipts and transactions carry each tag. */
-  async listWithUsage(workspaceId: string): Promise<TagListItemView[]> {
+  async listWithUsage(
+    workspaceId: string,
+    viewerMemberId: string | null,
+  ): Promise<TagListItemView[]> {
     const [tags, counts] = await Promise.all([
-      this.list(workspaceId),
+      this.list(workspaceId, viewerMemberId),
       this.usageCounts(workspaceId),
     ]);
     return tags.map(tag => ({ ...tag, usageCount: counts.get(tag.id) ?? 0 }));
   }
 
-  /** Which tags each transaction carries, however it got them (see TRANSACTION_TAG_PAIRS_SQL). */
+  /**
+   * Which tags each transaction carries, however it got them (see
+   * transactionTagPairsSql): tags the viewer may see, on rows the viewer may
+   * read. Which tag another member's private row carries is what it hides.
+   */
   async transactionLinks(
     workspaceId: string,
+    viewerMemberId: string | null,
   ): Promise<Array<{ transactionId: string; tagId: string }>> {
     return this.tagRepository.manager
       .createQueryBuilder()
       .select('p.transaction_id', 'transactionId')
       .addSelect('p.tag_id', 'tagId')
-      .from(`(${TRANSACTION_TAG_PAIRS_SQL})`, 'p')
-      .setParameters({ workspaceId })
+      .from(`(${transactionTagPairsSql()})`, 'p')
+      .innerJoin('transactions', 't', 't.id = p.transaction_id')
+      .where(readablePrivateSql('t'))
+      .setParameters({ workspaceId, [PRIVACY_VIEWER_PARAM]: viewerMemberId })
       .getRawMany();
   }
 
-  async create(body: CreateTagBody, workspaceId: string): Promise<TagView> {
+  async create(
+    body: CreateTagBody,
+    workspaceId: string,
+    viewerMemberId: string | null,
+  ): Promise<TagView> {
+    if (body.isPrivate && !viewerMemberId) {
+      // Only a member of the workspace can own a tag.
+      throw new BadRequestException(appError('TAG_PRIVATE_NEEDS_MEMBER'));
+    }
     const tag = this.tagRepository.create({
       name: this.requireName(body.name),
       color: body.color ?? null,
       description: this.cleanDescription(body.description),
       tagDate: body.tagDate ?? null,
+      ownerMemberId: body.isPrivate ? viewerMemberId : null,
       workspaceId,
     });
-    return toView(await this.tagRepository.save(tag));
+    return tagView(await this.tagRepository.save(tag));
   }
 
-  async update(tagId: string, body: UpdateTagBody, workspaceId: string): Promise<TagView> {
-    const tag = await this.requireTag(tagId, workspaceId);
+  async update(
+    tagId: string,
+    body: UpdateTagBody,
+    workspaceId: string,
+    viewerMemberId: string | null,
+  ): Promise<TagView> {
+    const tag = await this.requireTag(tagId, workspaceId, viewerMemberId);
     // null leaves the NOT NULL name as it is; it clears the nullable fields.
     if (body.name != null) {
       tag.name = this.requireName(body.name);
@@ -93,21 +108,26 @@ export class TagsService {
     if (body.tagDate !== undefined) {
       tag.tagDate = body.tagDate ?? null;
     }
-    return toView(await this.tagRepository.save(tag));
+    return tagView(await this.tagRepository.save(tag));
   }
 
   /** Folders filed under the tag lose it; the link rows go with the tag (ON DELETE CASCADE). */
-  async remove(tagId: string, workspaceId: string): Promise<void> {
-    const tag = await this.requireTag(tagId, workspaceId);
+  async remove(tagId: string, workspaceId: string, viewerMemberId: string | null): Promise<void> {
+    const tag = await this.requireTag(tagId, workspaceId, viewerMemberId);
     await this.tagRepository.manager.transaction(async manager => {
       await manager.getRepository(Folder).update({ tagId, workspaceId }, { tagId: null });
       await manager.getRepository(Tag).delete({ id: tag.id, workspaceId });
     });
   }
 
-  private async requireTag(tagId: string, workspaceId: string): Promise<Tag> {
+  private async requireTag(
+    tagId: string,
+    workspaceId: string,
+    viewerMemberId: string | null,
+  ): Promise<Tag> {
     const tag = await this.tagRepository.findOne({ where: { id: tagId, workspaceId } });
-    if (!tag) {
+    // Another member's private tag is "not found", the same answer as another workspace's.
+    if (!(tag && canSeeTag(tag, viewerMemberId))) {
       throw new NotFoundException(appError('STORAGE_TAG_NOT_FOUND'));
     }
     return tag;

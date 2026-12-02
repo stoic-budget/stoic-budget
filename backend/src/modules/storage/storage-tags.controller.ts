@@ -1,5 +1,5 @@
 import { Controller, Delete, Get, Patch, Post, UseGuards, UseInterceptors } from '@nestjs/common';
-import { WorkspaceId } from '../../common/decorators/workspace.decorator';
+import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
 import { SchemaBody } from '../../common/effect/schema-body';
 import { SchemaParams } from '../../common/effect/schema-query';
 import { SchemaResponse } from '../../common/effect/schema-response';
@@ -40,8 +40,9 @@ export class StorageTagsController {
     @SchemaBody(CreateTagBody) dto: CreateTagBody,
     @CurrentUser() _user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    return await this.tagsService.create(dto, workspaceId);
+    return await this.tagsService.create(dto, workspaceId, selfMemberId);
   }
 
   /**
@@ -51,8 +52,12 @@ export class StorageTagsController {
   @Get('tags')
   @UseGuards(WorkspaceContextGuard)
   @SchemaResponse(StorageTagList)
-  async listTags(@CurrentUser() _user: User, @WorkspaceId() workspaceId: string) {
-    return await this.tagsService.list(workspaceId);
+  async listTags(
+    @CurrentUser() _user: User,
+    @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
+  ) {
+    return await this.tagsService.list(workspaceId, selfMemberId);
   }
 
   /**
@@ -67,8 +72,9 @@ export class StorageTagsController {
     @SchemaBody(UpdateTagBody) dto: UpdateTagBody,
     @CurrentUser() _user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    return await this.tagsService.update(tagId, dto, workspaceId);
+    return await this.tagsService.update(tagId, dto, workspaceId, selfMemberId);
   }
 
   /**
@@ -82,8 +88,9 @@ export class StorageTagsController {
     @StorageId() { id: tagId }: StorageIdParams,
     @CurrentUser() _user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    await this.tagsService.remove(tagId, workspaceId);
+    await this.tagsService.remove(tagId, workspaceId, selfMemberId);
     return deletedResponse('Tag');
   }
 }

@@ -1,4 +1,4 @@
-import type { EntityManager } from 'typeorm';
+import { type EntityManager, IsNull } from 'typeorm';
 import { Category, CategorySource, CategoryType } from '../../../entities/category.entity';
 import { Payee } from '../../../entities/payee.entity';
 import { RuleGroup } from '../../../entities/rule-group.entity';
@@ -26,7 +26,12 @@ async function namedRecords(
   const oldestFirst = { createdAt: 'ASC' } as const;
   const [category, tag, payee, account, members] = await Promise.all([
     manager.find(Category, { where: { workspaceId }, select: named, order: oldestFirst }),
-    manager.find(Tag, { where: { workspaceId }, select: named, order: oldestFirst }),
+    // A rule never names a private tag, so a pack neither writes nor matches one.
+    manager.find(Tag, {
+      where: { workspaceId, ownerMemberId: IsNull() },
+      select: named,
+      order: oldestFirst,
+    }),
     manager.find(Payee, { where: { workspaceId }, select: named, order: oldestFirst }),
     manager.find(Wallet, { where: { workspaceId }, select: named, order: oldestFirst }),
     manager.find(WorkspaceMember, { where: { workspaceId }, relations: { user: true } }),
