@@ -64,6 +64,60 @@ describe('WidenAllMoneyScale migration (real Postgres)', () => {
       )
     ).map((row: { definition: string }) => row.definition);
 
+  /** A row of `table` with every required column filled in, then `overrides`. */
+  const insertRow = async (table: string, overrides: Record<string, unknown>) => {
+    const required: Array<{ column_name: string; data_type: string; udt_name: string }> = await runner.query(
+      `SELECT column_name, data_type, udt_name FROM information_schema.columns
+        WHERE table_name = $1 AND is_nullable = 'NO' AND column_default IS NULL`,
+      [table],
+    );
+    const values: Record<string, unknown> = {};
+    for (const { column_name: name, data_type: type, udt_name: udt } of required) {
+      if (type === 'USER-DEFINED') {
+        const [label] = await runner.query(
+          `SELECT enumlabel FROM pg_enum WHERE enumtypid = $1::regtype ORDER BY enumsortorder LIMIT 1`,
+          [`"${udt}"`],
+        );
+        values[name] = label.enumlabel;
+      } else if (type === 'uuid') values[name] = randomUUID();
+      else if (type.startsWith('timestamp')) values[name] = new Date();
+      else if (type === 'date') values[name] = '2026-01-01';
+      else if (type === 'boolean') values[name] = false;
+      else if (type === 'jsonb' || type === 'json') values[name] = '{}';
+      else if (['integer', 'bigint', 'smallint', 'numeric'].includes(type)) values[name] = 0;
+      else values[name] = 'x';
+    }
+    Object.assign(values, overrides);
+    values.id ??= randomUUID();
+    const columns = Object.keys(values);
+    await runner.query(
+      `INSERT INTO "${table}" (${columns.map(c => `"${c}"`).join(', ')})
+       VALUES (${columns.map((_, i) => `$${i + 1}`).join(', ')})`,
+      Object.values(values),
+    );
+    return values.id as string;
+  };
+  /** A transaction in `currency` (of `workspaceId`, when given), not waiting for the ledger. */
+  const insertTransaction = async (currency: string, workspaceId?: string) => {
+    const id = await insertRow('transactions', {
+      currency,
+      amount: 12.34,
+      ...(workspaceId ? { workspace_id: workspaceId } : {}),
+    });
+    await runner.query(`UPDATE "transactions" SET "ledger_dirty" = false WHERE "id" = $1`, [id]);
+    return id;
+  };
+  const stateOf = async (ids: string[]) =>
+    new Map<string, Record<string, unknown>>(
+      (
+        await runner.query(
+          `SELECT "id", "ledger_dirty", "amount"::text AS amount, "verified_at", "return_changed_at", "updated_at"
+             FROM "transactions" WHERE "id" = ANY($1)`,
+          [ids],
+        )
+      ).map((row: { id: string }) => [row.id, row]),
+    );
+
   beforeAll(async () => {
     const admin = new Client({ connectionString: scratchUrl('postgres') });
     await admin.connect();
@@ -122,7 +176,39 @@ describe('WidenAllMoneyScale migration (real Postgres)', () => {
       [randomUUID()],
     );
 
+    // A KWD-base ledger books a USD row in fils too: it is re-booked as well.
+    const plain = await insertRow('workspaces', {});
+    const kwdBase = await insertRow('workspaces', { ledger_base_currency: 'KWD' });
+    const usdBase = await insertRow('workspaces', { ledger_base_currency: 'USD' });
+    const rows = {
+      kwd: await insertTransaction('KWD', plain),
+      tnd: await insertTransaction('tnd', plain),
+      usd: await insertTransaction('USD', plain),
+      eur: await insertTransaction('EUR', plain),
+      jpy: await insertTransaction('JPY', plain),
+      usdInKwdBase: await insertTransaction('USD', kwdBase),
+      usdInUsdBase: await insertTransaction('USD', usdBase),
+    };
+    const ids = Object.values(rows);
+    const before = await stateOf(ids);
+
     await dataSource.runMigrations();
+
+    const after = await stateOf(ids);
+    const dirtyOf = (id: string) => after.get(id)?.ledger_dirty;
+    expect([rows.kwd, rows.tnd, rows.usdInKwdBase].map(dirtyOf)).toEqual([true, true, true]);
+    expect([rows.usd, rows.eur, rows.jpy, rows.usdInUsdBase].map(dirtyOf)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+    // Only the flag moves: no value, no return stamp, no updated_at.
+    for (const id of ids) {
+      for (const column of ['amount', 'verified_at', 'return_changed_at', 'updated_at']) {
+        expect(after.get(id)?.[column]).toEqual(before.get(id)?.[column]);
+      }
+    }
 
     expect(await typeOf('journal_lines', 'debit')).toBe('17,4');
     expect(await typeOf('journal_lines', 'base_credit')).toBe('17,4');
@@ -171,7 +257,16 @@ describe('WidenAllMoneyScale migration (real Postgres)', () => {
     );
     expect(kept.amount).toBe('250.00');
 
+    // Up again is idempotent: wide-currency rows are flagged once more, the others stay clean.
+    await runner.query(`UPDATE "transactions" SET "ledger_dirty" = false`);
     await dataSource.runMigrations();
     expect(await typeOf('goal_contributions', 'amount')).toBe('17,4');
+    const flagged = await runner.query(
+      `SELECT "currency", "ledger_dirty" FROM "transactions" ORDER BY "currency", "id"`,
+    );
+    const wide = flagged.filter((row: { currency: string }) => /^(KWD|tnd)$/.test(row.currency));
+    const narrow = flagged.filter((row: { currency: string }) => /^(EUR|JPY)$/.test(row.currency));
+    expect(wide.every((row: { ledger_dirty: boolean }) => row.ledger_dirty)).toBe(true);
+    expect(narrow.some((row: { ledger_dirty: boolean }) => row.ledger_dirty)).toBe(false);
   });
 });

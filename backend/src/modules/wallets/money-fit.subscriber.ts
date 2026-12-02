@@ -18,6 +18,10 @@ import { Subscription } from '../../entities/subscription.entity';
  * goal target, goal line or subscription price finer than its currency's
  * amount scale is refused instead (#1216). Rows in a two-decimal currency
  * behave as they always did for every value they could hold.
+ *
+ * A seatbelt for entity saves only: `save()` and `insert()` of class instances.
+ * A query-builder `update()` or a plain-object insert skips it, so such a path
+ * rounds with `roundToScale` itself (as `goal-transaction-link` does).
  */
 const MONEY_FIELDS = new Map<Function, string[]>([
   [Budget, ['limitAmount']],

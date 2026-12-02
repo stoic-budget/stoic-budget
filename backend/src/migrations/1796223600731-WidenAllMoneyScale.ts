@@ -13,7 +13,8 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * Down rounds a third or fourth decimal back to the old scale.
  *
  * Journal lines already booked for a currency with more than two decimals hold
- * cents: their transactions are marked for the ledger to book again (the
+ * cents: their transactions, and every transaction of a workspace whose ledger
+ * base currency is one of them (its base amounts are cents too), are marked for the ledger to book again (the
  * usual reversal pair, then the line at fils precision) on the next sync. No
  * value changes here; down leaves the flag, which is harmless.
  *
@@ -89,7 +90,10 @@ export class WidenAllMoneyScale1796223600731 implements MigrationInterface {
     await queryRunner.query(
       `UPDATE "transactions"
           SET "ledger_dirty" = true, "ledger_error" = NULL, "ledger_attempted_at" = NULL
-        WHERE upper("currency") = ANY($1)`,
+        WHERE upper("currency") = ANY($1)
+           OR "workspace_id" IN (
+                SELECT "id" FROM "workspaces" WHERE upper("ledger_base_currency") = ANY($1)
+              )`,
       [WIDE_CURRENCIES],
     );
   }
