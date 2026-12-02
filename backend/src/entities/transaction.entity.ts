@@ -206,8 +206,10 @@ export class Transaction {
    * Which member of the household this row belongs to; NULL means it is shared.
    *
    * It points at the membership, not the user, so ownership is scoped to this
-   * workspace, and SET NULL means a member leaving turns their rows into shared
-   * ones instead of deleting them. A new row inherits it from its wallet.
+   * workspace, and SET NULL keeps a departed member's rows instead of deleting
+   * them. Their shared rows stay shared; their private rows stay private, so no
+   * one can read the payee or details any more (`canReadPrivate` needs the
+   * owner), while the amount still counts. A new row inherits it from its wallet.
    */
   @ManyToOne(() => WorkspaceMember, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'owner_member_id' })
