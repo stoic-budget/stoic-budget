@@ -98,7 +98,12 @@ export class CsvParser extends BaseTabularParser {
       amountIndex === undefined ? [] : dataRows.map(row => row[amountIndex]),
       preset?.amountSign === 'inverted' ? 'debit' : undefined,
     );
-    const question = decimalMarkCheck(reading.askAbout, transactions, accountCurrency);
+    const question = decimalMarkCheck(
+      reading.askAbout,
+      transactions,
+      accountCurrency,
+      reading.decimalMark,
+    );
     const headerText = headers.join(' ').trim();
     const normalizedHeader = this.normalizeHeader(headerText);
     const localeInfo = this.detectLocale(headerText);

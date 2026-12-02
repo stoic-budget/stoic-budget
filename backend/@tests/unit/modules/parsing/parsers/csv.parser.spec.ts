@@ -79,7 +79,7 @@ describe('CsvParser', () => {
     };
     const header = 'Date;Payee;Amount';
     const allAmbiguous = [header, '02.03.2026;ACME Store;-12,345', '03.03.2026;Member One;1,500'];
-    const question = { code: 'decimal_mark', passed: false, detail: { example: '12,345' } };
+    const question = { code: 'decimal_mark', passed: false, detail: { example: '12,345', mark: '.' } };
     const asked = (read: { checks?: { code: string }[] }) =>
       (read.checks ?? []).filter(check => check.code === 'decimal_mark');
 
@@ -132,7 +132,7 @@ describe('CsvParser', () => {
         '03.03.2026;Member One;0,250;KWD',
       ]);
       const read = await parser.parse(file);
-      expect(asked(read)).toEqual([{ code: 'decimal_mark', passed: false, detail: { example: '0,250' } }]);
+      expect(asked(read)).toEqual([{ code: 'decimal_mark', passed: false, detail: { example: '0,250', mark: '.' } }]);
     });
 
     it('does not ask in a two-decimal currency, where "1,500" is 1,500', async () => {

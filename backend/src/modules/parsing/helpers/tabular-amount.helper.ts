@@ -39,12 +39,15 @@ export interface DecimalMarkReading {
   example?: string;
 }
 
+// A numeric cell (Excel) is a number whatever the file's mark: it neither votes nor is asked about.
 const splitFigure = (value: unknown) =>
-  /^(.*?)([.,])(\d+)$/.exec(
-    String(value ?? '')
-      .replace(/[^\d.,\s]/g, '')
-      .trim(),
-  ) as unknown as [string, string, DecimalMark, string] | null;
+  (typeof value === 'number'
+    ? null
+    : /^(.*?)([.,])(\d+)$/.exec(
+        String(value ?? '')
+          .replace(/[^\d.,\s]/g, '')
+          .trim(),
+      )) as unknown as [string, string, DecimalMark, string] | null;
 
 /** One mark before exactly three digits, nothing else to say which it is: "1,500", "12.345". */
 const isOpenFigure = ([, whole, mark, fraction]: [string, string, DecimalMark, string]): boolean =>

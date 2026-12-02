@@ -76,7 +76,7 @@ describe('DecimalMarkQuestion', () => {
 
   it('says what the re-read replaces', async () => {
     await render(asked);
-    expect(container.textContent).toContain('edited by hand are replaced by the new reading');
+    expect(container.textContent).toContain('categories, tags, links to receipts and goals, and transfer pairs on them are lost');
   });
 
   it('shows the refusal of the server in its words, and does not refresh', async () => {

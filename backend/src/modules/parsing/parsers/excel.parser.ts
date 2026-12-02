@@ -152,7 +152,12 @@ export class ExcelParser extends BaseTabularParser {
       metadata.dateTo = new Date(Math.max(...times));
     }
 
-    const question = decimalMarkCheck(reading.askAbout, transactions, accountCurrency);
+    const question = decimalMarkCheck(
+      reading.askAbout,
+      transactions,
+      accountCurrency,
+      reading.decimalMark,
+    );
     const amountIndex = columnMapping.amount;
     const sides = amountSidesCheck(
       columnMapping,

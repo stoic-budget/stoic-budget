@@ -109,6 +109,7 @@ export const StatementParsingDetails = Schema.StructWithRest(
               expected: maybe(Schema.Number),
               actual: maybe(Schema.Number),
               example: maybe(Schema.String),
+              mark: maybe(Schema.Literals(['.', ','])),
             }),
           ),
         }),

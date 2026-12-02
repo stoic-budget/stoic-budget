@@ -33,12 +33,13 @@ export function decimalMarkCheck(
   askAbout: string | undefined,
   transactions: Pick<ParsedTransaction, 'debit' | 'credit' | 'currency'>[],
   accountCurrency?: string,
+  mark: DecimalMark = '.',
 ): ParseCheck | null {
   const threeDecimal = transactions.some(
     row => (row.debit || row.credit) && minorUnitsOf(row.currency || accountCurrency) > 2,
   );
   return askAbout && threeDecimal
-    ? { code: 'decimal_mark', passed: false, detail: { example: askAbout } }
+    ? { code: 'decimal_mark', passed: false, detail: { example: askAbout, mark } }
     : null;
 }
 

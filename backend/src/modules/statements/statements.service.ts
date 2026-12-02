@@ -1,9 +1,8 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, type Repository } from 'typeorm';
+import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { validateFile } from '../../common/utils/file-validator.util';
-import { assertRowsRemovable } from '../../common/utils/tax-lock.util';
 import type {
   ConvertDroppedSampleBody,
   CreateManualExpenseBody,
@@ -16,13 +15,12 @@ import { Statement, StatementStatus } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { User } from '../../entities/user.entity';
 import { AuditService } from '../audit/audit.service';
-import { deleteKeepingSplits } from '../loans/loan-interest-carry';
 import { StatementParsingQueue } from '../parsing/queue/statement-parsing.queue';
 import { StatementProcessingService } from '../parsing/services/statement-processing.service';
-import { transactionIdsWithAttachments } from '../transactions/helpers/repoint-split-parts';
 import { type DecimalMark, unreadFields } from './decimal-mark-answer';
 import { DroppedSampleService } from './dropped-sample.service';
 import { ManualExpenseService } from './manual-expense.service';
+import { clearRowsForReread, REREAD_NOT_QUEUED } from './reread-rows';
 import { ReceiptStatementService } from './services/receipt-statement.service';
 import { rereadable } from './sms-booking';
 import { ensureCanModifyStatement } from './statement-access';
@@ -34,13 +32,11 @@ import { StatementUploadService } from './statement-upload.service';
 
 @Injectable()
 export class StatementsService {
-  private readonly logger = new Logger(StatementsService.name);
-
   constructor(
     @InjectRepository(Statement)
     private statementRepository: Repository<Statement>,
     @InjectRepository(Transaction)
-    private transactionRepository: Repository<Transaction>,
+    _transactionRepository: Repository<Transaction>,
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     @InjectRepository(WorkspaceMember)
@@ -213,58 +209,27 @@ export class StatementsService {
       return statement;
     }
 
-    if (mode === 'replace') {
-      // Full delete mode - clear all transactions
-      await assertRowsRemovable(this.transactionRepository, {
-        statementId: statement.id,
-        workspaceId,
-      });
-      await deleteKeepingSplits(this.transactionRepository, workspaceId, { statementId: id });
-    } else {
-      // Merge mode - keep user-modified transactions, soft-delete others
-      const existingTransactions = await this.transactionRepository.find({
-        where: { statementId: statement.id },
-      });
-
-      // A file pinned to a row is the person's work too, though it leaves updatedAt alone.
-      const withFiles = await transactionIdsWithAttachments(
-        this.transactionRepository.manager,
-        workspaceId,
-        existingTransactions.map(tx => tx.id),
-      );
-      // Identify user-modified transactions (where updatedAt > createdAt + 1 second)
-      const userModified: string[] = [];
-      const toDelete: string[] = [];
-
-      for (const tx of existingTransactions) {
-        const timeDiff = tx.updatedAt.getTime() - tx.createdAt.getTime();
-        // A row on a filed tax return stays whatever its timestamps say.
-        if (timeDiff > 1000 || tx.taxLocked || withFiles.has(tx.id)) {
-          // Modified more than 1 second after creation
-          userModified.push(tx.id);
-        } else {
-          toDelete.push(tx.id);
-        }
-      }
-
-      // Soft-delete non-modified transactions
-      await deleteKeepingSplits(this.transactionRepository, workspaceId, { id: In(toDelete) });
-
-      this.logger.log(
-        `[Reprocess Merge] Keeping ${userModified.length} user-modified transactions, deleting ${toDelete.length}`,
-      );
-    }
-
     statement.status = StatementStatus.UPLOADED;
     statement.errorMessage = null;
     // A new reading starts with a full set of tries, not what the failed ones left.
     statement.parsingAttempts = 0;
     statement.processedAt = null;
     Object.assign(statement, unreadFields(statement, decimalMark));
+    // Whatever can fail comes before the rows go, and the rows go with the save, or not at all.
     statement.currency = await this.uploads.currencyFor(statement.walletId, statement.workspaceId);
-    await this.statementRepository.save(statement);
+    await this.statementRepository.manager.transaction(async manager => {
+      await clearRowsForReread(manager.getRepository(Transaction), id, workspaceId, mode);
+      await manager.getRepository(Statement).save(statement);
+    });
 
-    await this.statementParsingQueue.enqueue(statement.id);
+    // Rows are gone and the statement is saved: a lost job must not leave it silent.
+    await this.statementParsingQueue.enqueue(statement.id).catch(async error => {
+      await this.statementRepository.update(
+        { id: statement.id, workspaceId },
+        { status: StatementStatus.ERROR, errorMessage: REREAD_NOT_QUEUED },
+      );
+      throw error;
+    });
 
     return statement;
   }

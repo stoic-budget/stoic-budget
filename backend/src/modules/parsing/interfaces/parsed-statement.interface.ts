@@ -94,6 +94,8 @@ export interface ParseCheck {
     actual?: number;
     /** A figure of the file that reads two ways ("1,500"): digits and one mark, no name. */
     example?: string;
+    /** The decimal mark the rows were read with, which an answer of the same mark leaves as it is. */
+    mark?: '.' | ',';
   };
 }
 

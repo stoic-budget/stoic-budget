@@ -26,7 +26,6 @@ import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import {
   ConvertDroppedSampleBody,
   DeleteStatementQuery,
-  ReprocessStatementQuery,
   StatementDetail,
   StatementListPage,
   StatementParams,
@@ -307,21 +306,6 @@ export class StatementsController {
     } else {
       await this.statementsService.moveToTrash(id, user.id, workspaceId);
     }
-  }
-
-  @Post(':id/reprocess')
-  @WorkspaceAuth(Permission.STATEMENT_EDIT)
-  @SchemaResponse(StatementWritten)
-  async reprocess(
-    @SchemaParams(StatementParams) { id }: StatementParams,
-    @CurrentUser() user: User,
-    @WorkspaceId() workspaceId: string,
-    @SchemaQuery(ReprocessStatementQuery) { mode, decimalMark }: ReprocessStatementQuery,
-  ) {
-    // Default to 'merge' mode to preserve user edits; a chosen decimal mark re-reads every row
-    // (merge would keep hand-edited rows at the old scale beside new ones at the new).
-    const reprocessMode = decimalMark ? 'replace' : mode || 'merge';
-    return this.statementsService.reprocess(id, user.id, workspaceId, reprocessMode, decimalMark);
   }
 
   @Post(':id/commit-import')
