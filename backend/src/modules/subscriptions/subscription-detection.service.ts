@@ -24,6 +24,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { nextChargeAfter } from './charge-calendar.util';
 import { dismissedVendorsOf, subscriptionVendorKey } from './subscription-dismissals';
 import { describePriceChange, type PriceChange } from './subscription-insights.util';
+import { vendorsWaitingInReview } from './subscription-waiting-vendors';
 
 @Injectable()
 export class SubscriptionDetectionService {
@@ -80,11 +81,12 @@ export class SubscriptionDetectionService {
 
     const workspace = await this.workspaceRepository.findOne({ where: { id: workspaceId } });
     const dismissedVendors = dismissedVendorsOf(workspace?.settings);
+    const waiting = await vendorsWaitingInReview(this.transactionRepository, workspaceId, since);
 
     const detected: Subscription[] = [];
     const priceChanges: Array<{ subscription: Subscription; change: PriceChange }> = [];
     for (const [key, txs] of groups) {
-      if (txs.length < 2) continue;
+      if (txs.length < 2 || waiting.has(key)) continue;
 
       const result = this.analyzeGroup(txs);
       if (!result) continue;

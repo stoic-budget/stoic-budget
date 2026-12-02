@@ -35,10 +35,7 @@ import { TaxSource, TransactionCategorySource } from '../../entities/transaction
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import { hasDecidedCategory } from '../classification/engine/category-decision';
-import {
-  type ReceiptApprovedEvent,
-  transactionCreatedEvent,
-} from '../notifications/events/notification-events';
+import type { ReceiptApprovedEvent } from '../notifications/events/notification-events';
 import { resolvePayeeId } from '../payees/payee-resolution';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
 import { TransactionAttachmentsService } from '../transactions/services/transaction-attachments.service';
@@ -53,6 +50,7 @@ import { attachTarget } from './helpers/attach-target';
 import { scanTransactionUpdate, updateBookedRow, withLedgerSides } from './helpers/booked-row';
 import { receiptTransactionFields, withReceiptEdits } from './helpers/receipt-transaction-fields';
 import { findScanTransaction } from './helpers/scan-transaction';
+import { announceReceiptApproval } from './receipt-approval-events';
 import {
   categoryChangesOnly,
   categoryIfEdited,
@@ -534,6 +532,8 @@ export class ReceiptsService {
     attached: boolean;
     /** How this call approved it; null when it had been approved before. */
     mode: ApproveMode | null;
+    /** An existing row it attached to was waiting, and counts from now on. */
+    confirmed?: boolean;
     previousStatus: ReceiptStatus;
   } | null> {
     const result = await this.receiptRepository.manager.transaction(async manager => {
@@ -633,6 +633,7 @@ export class ReceiptsService {
             ? 'confirmed_scan'
             : 'attached_to_bank_row') as ApproveMode,
           previousStatus,
+          confirmed: !target.isVerified,
         };
       }
 
@@ -672,6 +673,7 @@ export class ReceiptsService {
           attached: true,
           mode: 'confirmed_scan' as ApproveMode,
           previousStatus,
+          confirmed: !scanTransaction.isVerified,
         };
       }
 
@@ -705,22 +707,7 @@ export class ReceiptsService {
       await this.taxAssignmentService?.reassess(workspaceId, { ids: [result.transaction.id] });
     }
 
-    if (result?.mode) {
-      this.eventEmitter
-        .emitAsync('receipt.approved', {
-          workspaceId: result.receipt.workspaceId,
-          receiptId: result.receipt.id,
-          transactionId: result.transaction.id,
-          mode: result.mode,
-        } satisfies ReceiptApprovedEvent)
-        .catch(err => this.logger.error('Failed to emit receipt.approved event', err));
-    }
-    if (result?.created) {
-      this.eventEmitter.emit(
-        'transaction.created',
-        transactionCreatedEvent(result.transaction, 'receipt_approval'),
-      );
-    }
+    announceReceiptApproval(this.eventEmitter, this.logger, result);
     return result;
   }
 
