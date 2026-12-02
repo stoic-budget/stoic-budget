@@ -34,6 +34,10 @@ import { CrossStatementDeduplicationService } from '../../transactions/services/
 import { ManualRowDuplicateService } from '../../transactions/services/manual-row-duplicate.service';
 import { TransactionFingerprintService } from '../../transactions/services/transaction-fingerprint.service';
 import { TransferPairingService } from '../../transactions/services/transfer-pairing.service';
+import {
+  flagPreviewRepeats,
+  flagStatementLookAlikes,
+} from '../helpers/cross-statement-repeats.helper';
 import { flagFingerprintDuplicates, saveImported } from '../helpers/fingerprint-duplicates.helper';
 import { parsedRowFields } from '../helpers/parsed-row-fields.helper';
 import {
@@ -391,32 +395,7 @@ export class StatementProcessingService {
       ImportSessionMode.COMMIT,
     );
 
-    if (this.crossStatementDeduplicationService && statement.workspaceId) {
-      this.logger.log(`Running cross-statement duplicate detection for ${statementId}...`);
-      try {
-        const duplicateGroups = await this.crossStatementDeduplicationService.findDuplicates(
-          statement.workspaceId,
-          statement.id,
-          0.85,
-        );
-
-        if (duplicateGroups.length > 0) {
-          const markedCount =
-            await this.crossStatementDeduplicationService.markDuplicates(duplicateGroups);
-          statement.parsingDetails = {
-            ...(statement.parsingDetails || {}),
-            crossStatementDuplicates: {
-              groups: duplicateGroups.length,
-              marked: markedCount,
-            },
-          };
-        }
-      } catch (dedupError) {
-        this.logger.warn(
-          `Cross-statement deduplication failed: ${this.getErrorMessage(dedupError)}`,
-        );
-      }
-    }
+    await flagPreviewRepeats(this.crossStatementDeduplicationService, statement, this.logger);
 
     const committedTransactions = await this.transactionRepository.find({
       where: { statementId: statement.id },
@@ -791,6 +770,12 @@ export class StatementProcessingService {
       statement.processedAt = new Date();
       statement.parsingDetails = parsingDetails;
       await this.statementRepository.save(statement);
+      await flagStatementLookAlikes(
+        this.crossStatementDeduplicationService,
+        this.transactionRepository,
+        statement,
+        this.logger,
+      );
       // Only now: the matcher reads the stored account number and status, and
       // pairs nothing of a statement held for review.
       if (await pairStatementTransfers(this.transferPairingService, statement, this.logger)) {
