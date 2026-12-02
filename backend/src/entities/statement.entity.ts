@@ -158,16 +158,16 @@ export class Statement {
   @Column({ name: 'total_transactions', default: 0 })
   totalTransactions: number;
 
-  @Column({ name: 'total_debit', ...MONEY_SCALE, default: 0 })
+  @Column({ name: 'total_debit', type: 'decimal', ...MONEY_SCALE, default: 0 })
   totalDebit: number;
 
-  @Column({ name: 'total_credit', ...MONEY_SCALE, default: 0 })
+  @Column({ name: 'total_credit', type: 'decimal', ...MONEY_SCALE, default: 0 })
   totalCredit: number;
 
-  @Column({ name: 'balance_start', ...MONEY_SCALE, nullable: true })
+  @Column({ name: 'balance_start', type: 'decimal', ...MONEY_SCALE, nullable: true })
   balanceStart: number | null;
 
-  @Column({ name: 'balance_end', ...MONEY_SCALE, nullable: true })
+  @Column({ name: 'balance_end', type: 'decimal', ...MONEY_SCALE, nullable: true })
   balanceEnd: number | null;
 
   @Column()

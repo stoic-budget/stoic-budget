@@ -12,9 +12,11 @@ export const moneyScaleTransformer: ValueTransformer = {
   from: value => (typeof value === 'string' ? value.replace(/(\.\d{2}\d*?)0+$/, '$1') : value),
 };
 
-/** The column options every widened money column shares. */
+/**
+ * The options every widened money column shares beside its `type: 'decimal'`,
+ * which each column names itself (a `number | null` property needs it written).
+ */
 export const MONEY_SCALE = {
-  type: 'decimal',
   precision: 17,
   scale: 4,
   transformer: moneyScaleTransformer,

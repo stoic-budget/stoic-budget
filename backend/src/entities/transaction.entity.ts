@@ -150,13 +150,13 @@ export class Transaction {
   @Column({ name: 'counterparty_vat_id', type: 'varchar', length: 32, nullable: true })
   counterpartyVatId: string | null;
 
-  @Column({ ...MONEY_SCALE, nullable: true })
+  @Column({ type: 'decimal', ...MONEY_SCALE, nullable: true })
   debit: number | null;
 
-  @Column({ ...MONEY_SCALE, nullable: true })
+  @Column({ type: 'decimal', ...MONEY_SCALE, nullable: true })
   credit: number | null;
 
-  @Column({ ...MONEY_SCALE, nullable: true })
+  @Column({ type: 'decimal', ...MONEY_SCALE, nullable: true })
   amount: number | null;
 
   @Column()
@@ -165,7 +165,7 @@ export class Transaction {
   @Column({ name: 'exchange_rate', type: 'decimal', precision: 10, scale: 4, nullable: true })
   exchangeRate: number | null;
 
-  @Column({ name: 'amount_foreign', ...MONEY_SCALE, nullable: true })
+  @Column({ name: 'amount_foreign', type: 'decimal', ...MONEY_SCALE, nullable: true })
   amountForeign: number | null;
 
   @Column({ name: 'payment_purpose', type: 'text' })

@@ -82,7 +82,7 @@ export class Wallet {
   @Column()
   currency: string;
 
-  @Column({ name: 'initial_balance', ...MONEY_SCALE, default: 0 })
+  @Column({ name: 'initial_balance', type: 'decimal', ...MONEY_SCALE, default: 0 })
   initialBalance: number;
 
   /**
