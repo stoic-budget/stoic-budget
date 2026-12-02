@@ -110,6 +110,8 @@ export type CryptoTransactionList = Wire<typeof CryptoTransactionList>;
 export const CryptoHistory = Schema.Struct({
   currency: Schema.String,
   series: Schema.Array(Schema.Struct({ date: Schema.String, value: Schema.Number })),
+  /** Currencies of snapshots with no rate to `currency`, counted at face value (#787). */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type CryptoHistory = Wire<typeof CryptoHistory>;
 

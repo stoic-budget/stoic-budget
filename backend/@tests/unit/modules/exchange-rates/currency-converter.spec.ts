@@ -1,4 +1,6 @@
+import { EffectRuntime } from '@/common/effect/effect-runtime';
 import { CurrencyConverter } from '@/modules/exchange-rates/currency-converter';
+import { ExchangeRatesService } from '@/modules/exchange-rates/exchange-rates.service';
 
 /** Answers `getRateCurve` from a fixed curve per currency. */
 function ratesWithCurves(curves: Record<string, Array<{ date: string; rate: number }>>) {
@@ -129,5 +131,49 @@ describe('CurrencyConverter.loadRange', () => {
     expect(exchangeRates.getRateCurve).not.toHaveBeenCalled();
     expect(converter.convert(1, 'BTC-WALLET', '2026-03-01')).toBe(0);
     expect(converter.missing).toEqual(['BTC-WALLET']);
+  });
+});
+
+/** load and loadRange over the real lookup: the only rate on record is after the days (#787). */
+describe('CurrencyConverter.load and loadRange before the first rate', () => {
+  const effects = new EffectRuntime();
+  afterAll(() => effects.onModuleDestroy());
+
+  const DAYS = ['2026-03-30', '2026-03-31', '2026-04-01'];
+  const stored = { baseCurrency: 'XTA', targetCurrency: 'EUR', rate: '2', rateDate: '2026-06-01' };
+  const day = (value: unknown) => new Date(value as string).toISOString().slice(0, 10);
+  const matches = (where: Record<string, any>) =>
+    Object.entries(where).every(([key, expected]) => {
+      if (key !== 'rateDate') return (stored as Record<string, unknown>)[key] === expected;
+      if (expected?.type === 'lessThanOrEqual') return day(stored.rateDate) <= day(expected.value);
+      if (expected?.type === 'moreThan') return day(stored.rateDate) > day(expected.value);
+      return day(stored.rateDate) === day(expected);
+    });
+
+  it('both leave the amount out and name the currency, on every day', async () => {
+    global.fetch = vi.fn(async () => new Response(null, { status: 404 })) as never;
+    const repo = {
+      find: vi.fn(async ({ where }: any) => (matches(where) ? [stored] : [])),
+      findOne: vi.fn(async ({ where }: any) => (matches(where) ? stored : null)),
+    };
+    const rates = new ExchangeRatesService(
+      repo as never,
+      { get: vi.fn(async () => undefined), set: vi.fn() } as never,
+      { get: vi.fn(() => undefined) } as never,
+      effects,
+    );
+
+    const single = await CurrencyConverter.load(
+      rates,
+      'EUR',
+      DAYS.map(date => ({ currency: 'XTA', date })),
+      'ws-1',
+    );
+    const range = await CurrencyConverter.loadRange(rates, 'EUR', ['XTA'], DAYS, 'ws-1');
+
+    expect(DAYS.map(date => single.convert(100, 'XTA', date))).toEqual([0, 0, 0]);
+    expect(DAYS.map(date => range.convert(100, 'XTA', date))).toEqual([0, 0, 0]);
+    expect(single.missing).toEqual(['XTA']);
+    expect(range.missing).toEqual(['XTA']);
   });
 });

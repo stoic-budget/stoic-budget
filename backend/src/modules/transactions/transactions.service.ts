@@ -139,13 +139,14 @@ export class TransactionsService {
       workspaceId,
     );
 
+    // A row whose currency has no rate keeps its own amount and currency, never 1:1 (#787).
     const data: TransactionWithConversion[] = rawData.map((tx, i) => {
-      const conv = conversions[i];
-      return Object.assign(Object.create(Object.getPrototypeOf(tx)), tx, {
-        convertedAmount: conv.converted,
-        conversionRate: conv.rate,
-        convertedCurrency: targetCurrency,
-      });
+      const { converted, rate } = conversions[i];
+      const conversion =
+        converted === null
+          ? {}
+          : { convertedAmount: converted, conversionRate: rate, convertedCurrency: targetCurrency };
+      return Object.assign(Object.create(Object.getPrototypeOf(tx)), tx, conversion);
     });
 
     return { data, total, page, limit };
