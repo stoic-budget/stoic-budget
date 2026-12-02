@@ -386,6 +386,64 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
     expect(await txRepo.findOneBy({ id: typed.id })).not.toBeNull();
   });
 
+  describe('a repeated expense that is private to someone', () => {
+    const member = async (name: string) => {
+      const user = await dataSource.getRepository(User).save(
+        dataSource.getRepository(User).create({
+          email: `member-${randomUUID()}@example.com`,
+          passwordHash: 'x',
+          name,
+          workspaceId,
+        }),
+      );
+      const [{ id }] = await dataSource.query(
+        "INSERT INTO workspace_members (workspace_id, user_id, role) VALUES ($1, $2, 'member') RETURNING id",
+        [workspaceId, user.id],
+      );
+      return id as string;
+    };
+    const privateTwin = (amount: number, ownerMemberId: string) =>
+      txRepo.save(
+        txRepo.create({
+          workspaceId,
+          transactionDate: new Date(DAY),
+          counterpartyName: 'ACME Store',
+          paymentPurpose: 'ACME Store',
+          currency: 'EUR',
+          transactionType: TransactionType.EXPENSE,
+          amount,
+          debit: amount,
+          credit: null,
+          isVerified: true,
+          isPrivate: true,
+          ownerMemberId,
+        }),
+      );
+
+    it("does not say another member's private row repeats it, nor give its id", async () => {
+      const other = await member('Member Two');
+      const caller = await member('Member Three');
+      const { id } = await trashedWithExpense(52.25);
+      await privateTwin(52.25, other);
+
+      const result = await restorer.restore(id, workspaceId, userId, undefined, caller);
+
+      expect(result.expenses[0]?.status).toBe('restored');
+      expect(result.expenses[0]).not.toHaveProperty('possibleDuplicateOf');
+      expect(JSON.stringify(result)).not.toContain(other);
+    });
+
+    it("warns about the restorer's own private row", async () => {
+      const caller = await member('Member Four');
+      const { id } = await trashedWithExpense(63.75);
+      const own = await privateTwin(63.75, caller);
+
+      const result = await restorer.restore(id, workspaceId, userId, undefined, caller);
+
+      expect(result.expenses[0]).toMatchObject({ status: 'restored', possibleDuplicateOf: own.id });
+    });
+  });
+
   it('says nothing about a duplicate when no other row repeats it', async () => {
     const { id } = await trashedWithExpense(31.17);
     const result = await restorer.restore(id, workspaceId, userId);
