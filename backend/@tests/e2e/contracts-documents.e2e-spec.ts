@@ -258,7 +258,7 @@ describe('API contracts: documents (e2e)', () => {
       const trashed = matches(StatementWritten, await call('post', `/statements/${statementId}/trash`).expect(200));
       expect(trashed.deletedAt).toBeTruthy();
       const restored = await call('post', `/statements/${statementId}/restore`).expect(201);
-      expect(matches(StatementRestored, restored)).toEqual({ status: 'restored', source: 'trash' });
+      expect(matches(StatementRestored, restored)).toEqual({ status: 'restored', source: 'trash', copies: 0 });
     });
 
     it('POST commit-import, confirm-balance, convert-dropped-sample and reprocess', async () => {

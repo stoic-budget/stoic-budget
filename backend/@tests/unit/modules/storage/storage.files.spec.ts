@@ -456,7 +456,7 @@ describe('Storage trash', () => {
       status: 'already_trashed',
       deletedAt: trashed.deletedAt,
     });
-    expect(await service.restoreFileFromTrash('st-1', ME)).toEqual({ status: 'restored' });
+    expect(await service.restoreFileFromTrash('st-1', ME)).toEqual({ status: 'restored', copies: 0 });
     expect(await service.restoreFileFromTrash('st-1', ME)).toEqual({ status: 'active' });
   });
 

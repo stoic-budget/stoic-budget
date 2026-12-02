@@ -89,6 +89,8 @@ export type ReceiptScanStatements = Wire<typeof ReceiptScanStatements>;
 export const StatementRestored = Schema.Struct({
   status: Schema.Literal('restored'),
   source: Schema.Literals(['trash', 'disk', 'db', 'restored']),
+  /** Rows stored while it was in the trash that were treated as copies of its rows. */
+  copies: Schema.optional(Schema.Number),
 });
 export type StatementRestored = Wire<typeof StatementRestored>;
 

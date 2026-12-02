@@ -1,4 +1,5 @@
 import type { EntityManager } from 'typeorm';
+import { flagRowsStoredMeanwhile, lockRestore } from './restore-look-alikes';
 import {
   type Copy,
   keptMatchType,
@@ -58,16 +59,21 @@ export async function setAsideStatementRows(
  *   place: the restored row becomes its copy instead;
  * - a row that stood in for an original becomes its copy again when the
  *   original (or another stand-in) counts, and stands in for it otherwise;
- * - a copy whose original counts nowhere (still in the trash) stands in for it.
+ * - a copy whose original counts nowhere (still in the trash) stands in for it;
+ * - `trashedAt` (statement id → when it went to the trash): rows stored since
+ *   that look like its rows are flagged as copies of them.
+ *
+ * Answers how many rows stored meanwhile were flagged as copies.
  */
 export async function takeBackStatementRows(
   manager: EntityManager,
   workspaceId: string,
   statementIds: readonly string[],
-): Promise<void> {
-  if (statementIds.length === 0) return;
-  await manager.transaction(async tx => {
-    await lockCopies(tx, workspaceId);
+  trashedAt: ReadonlyMap<string, Date> = new Map(),
+): Promise<number> {
+  if (statementIds.length === 0) return 0;
+  return manager.transaction(async tx => {
+    await lockRestore(tx, workspaceId);
     const setAside = (kind: string) =>
       tx.query(
         `SELECT ${COLUMNS} FROM transactions
@@ -83,6 +89,7 @@ export async function takeBackStatementRows(
       await takeBackStandIn(tx, workspaceId, row);
     }
     await coverOrphans(tx, workspaceId, statementIds);
+    return flagRowsStoredMeanwhile(tx, workspaceId, trashedAt);
   });
 }
 
