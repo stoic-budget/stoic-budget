@@ -45,10 +45,13 @@ describe('familyForAddress and extended keys', () => {
     }
   });
 
-  it('refuses a key whose version does not match its prefix', () => {
-    // Version bytes of a private key under a zpub-looking string cannot be built
-    // from a prefix, so test the version check with an xpub version under 'zpub'.
-    expect(isValidExtendedKey(ZPUB.replace(/^zpub/, 'xpub'))).toBe(false);
+  it('refuses a key whose version bytes are not its flavour\'s, though the prefix still reads zpub', () => {
+    // One step off the zpub version: base58 still spells "zpub", the checksum is valid.
+    const offVersion = reversion(ZPUB, 0x04b24747);
+
+    expect(offVersion.startsWith('zpub')).toBe(true);
+    expect(isValidExtendedKey(offVersion)).toBe(false);
+    expect(familyForAddress(offVersion)).toBeNull();
   });
 
   it('keeps the 25-byte rule for an ordinary address', () => {

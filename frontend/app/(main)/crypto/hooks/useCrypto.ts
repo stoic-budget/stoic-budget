@@ -4,9 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import apiClient from '@/app/lib/api';
-import { getApiErrorStatus } from '@/app/lib/api-error';
 import type {
-  ChainFamily,
   CryptoGains,
   CryptoHistory,
   CryptoNetwork,
@@ -19,6 +17,12 @@ import { unwrapEnvelope } from '@/app/lib/query-fn';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { apiQueryDecoded, checkContract } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
+import { type CryptoError, connectRefusalMessage, resolveConnectError } from './connect-error';
+import {
+  FIRST_SYNC_POLL_MS,
+  isWaitingForFirstSync,
+  useRefreshWhenFirstSyncEnds,
+} from './first-sync';
 
 export type {
   ChainFamily,
@@ -47,42 +51,7 @@ export interface ManualHoldingInput {
   costPerUnit?: number;
 }
 
-const EVM_ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
-const TRON_ADDRESS_PATTERN = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
-const BITCOIN_BECH32_PATTERN = /^(bc1[02-9ac-hj-np-z]{11,71}|BC1[02-9AC-HJ-NP-Z]{11,71})$/;
-const BITCOIN_BASE58_PATTERN = /^[13][1-9A-HJ-NP-Za-km-z]{25,33}$/;
-const SOLANA_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-/** A whole Bitcoin wallet rather than one of its addresses. */
-const EXTENDED_KEY_PATTERN = /^[xyz]pub[1-9A-HJ-NP-Za-km-z]{95,115}$/;
-
-/**
- * The network family an address looks like, for the connect form. It goes by shape
- * only; the server has the final word (it checks Bitcoin and Tron checksums and
- * the length of a Solana key), so a rare look-alike is rejected there, not booked.
- */
-export function addressFamily(address: string): ChainFamily | null {
-  if (EVM_ADDRESS_PATTERN.test(address)) {
-    return 'evm';
-  }
-  if (TRON_ADDRESS_PATTERN.test(address)) {
-    return 'tron';
-  }
-  if (
-    BITCOIN_BECH32_PATTERN.test(address) ||
-    BITCOIN_BASE58_PATTERN.test(address) ||
-    EXTENDED_KEY_PATTERN.test(address)
-  ) {
-    return 'bitcoin';
-  }
-  if (SOLANA_PATTERN.test(address)) {
-    return 'solana';
-  }
-  return null;
-}
-
-export function isSupportedAddress(address: string): boolean {
-  return addressFamily(address) !== null;
-}
+export { addressFamily, isSupportedAddress } from './address-family';
 
 interface UseCryptoState {
   wallets: CryptoWallet[];
@@ -91,6 +60,8 @@ interface UseCryptoState {
   networks: CryptoNetwork[];
   isPending: boolean;
   error: CryptoError;
+  /** The server's own words when it refused a connect on the merits. */
+  connectRefusal: string | null;
   busyWalletId: string | null;
   connecting: boolean;
   refetch: () => void;
@@ -112,14 +83,6 @@ interface UseCryptoState {
   gains: CryptoGains | null;
   gainsYear: number | null;
   setGainsYear: (year: number | null) => void;
-}
-
-/** Доменный словарь страницы: дубликат адреса пользователь может исправить сам. */
-type CryptoError = 'duplicate' | 'failed' | null;
-
-function resolveConnectError(error: unknown): CryptoError {
-  if (!error) return null;
-  return getApiErrorStatus(error) === 409 ? 'duplicate' : 'failed';
 }
 
 /** Вложенные тернарники запрещены Biome — отсюда отдельный хелпер. */
@@ -145,6 +108,10 @@ export function useCrypto(): UseCryptoState {
     queryFn: ({ signal }) =>
       apiQueryDecoded({ url: '/crypto/wallets', signal, contract: 'CryptoWalletList' }),
     enabled: Boolean(workspaceId),
+    // A key is read in the background after it is connected: look again until its
+    // first sync has either finished or recorded why it did not.
+    refetchInterval: query =>
+      query.state.data?.some(isWaitingForFirstSync) ? FIRST_SYNC_POLL_MS : false,
   });
 
   const summaryQuery = useQuery({
@@ -204,6 +171,11 @@ export function useCrypto(): UseCryptoState {
   const invalidateCrypto = useCallback((): Promise<void> => {
     return queryClient.invalidateQueries({ queryKey: ['crypto'] });
   }, [queryClient]);
+
+  useRefreshWhenFirstSyncEnds(
+    walletsQuery.data?.some(isWaitingForFirstSync) ?? false,
+    invalidateCrypto,
+  );
 
   const connectMutation = useMutation({
     mutationFn: async (variables: {
@@ -342,6 +314,7 @@ export function useCrypto(): UseCryptoState {
     error:
       resolveConnectError(connectMutation.error) ??
       (loadFailed || mutationFailed ? 'failed' : null),
+    connectRefusal: connectRefusalMessage(connectMutation.error),
     busyWalletId: resolveBusyWalletId(syncMutation, removeMutation),
     connecting: connectMutation.isPending,
     refetch,
