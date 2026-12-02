@@ -117,7 +117,9 @@ export type DeleteStatementQuery = Wire<typeof DeleteStatementQuery>;
 export const StatementCopiesQuery = Schema.Struct({
   with: Schema.optional(
     StringListInput.pipe(
-      Schema.decodeTo(Schema.Array(Schema.String.check(Schema.isUUID())).check(Schema.isMaxLength(100))),
+      Schema.decodeTo(
+        Schema.Array(Schema.String.check(Schema.isUUID())).check(Schema.isMaxLength(100)),
+      ),
     ),
   ),
 });
