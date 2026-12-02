@@ -25,7 +25,11 @@ describe('ReceiptsService', () => {
   let service: ReceiptsService;
   const taxAssignment = { reassess: vi.fn(async () => 1), resolve: vi.fn() };
   const transactionDelete = {
-    removeWithEvents: vi.fn(async () => ({ count: 1, auditEventIds: ['audit-1'] })),
+    removeWithEvents: vi.fn(async () => ({
+      count: 1,
+      auditEventIds: ['audit-1'],
+      afterCommit: async () => {},
+    })),
     assertRemovable: vi.fn(async () => {}),
   };
   let receiptRepository: {
@@ -35,6 +39,7 @@ describe('ReceiptsService', () => {
     findOne: Mock;
     delete: Mock;
     update: Mock;
+    manager?: unknown;
   };
   let jobRepository: { create: Mock; save: Mock };
   let transactionRepository: {
@@ -95,16 +100,21 @@ describe('ReceiptsService', () => {
     // Categories are looked up through it too; every one the tests name is the workspace's.
     Object.assign(receiptRepository, {
       manager: {
-        transaction: vi.fn(async (work: (manager: unknown) => unknown) =>
-          work({
+        // A delete runs its steps here too, and its scan statement is trashed through it.
+        transaction: vi.fn(async (work: (manager: unknown) => unknown) => {
+          const manager = {
             getRepository: (entity: unknown) =>
               entity === Receipt
                 ? receiptRepository
                 : entity === Category
                   ? categoryRepository
-                  : transactionRepository,
-          }),
-        ),
+                  : entity === Statement
+                    ? statementRepository
+                    : transactionRepository,
+            transaction: async (inner: (manager: unknown) => unknown) => inner(manager),
+          };
+          return work(manager);
+        }),
         getRepository: () => categoryRepository,
       },
     });
@@ -709,6 +719,7 @@ describe('ReceiptsService', () => {
       ['tx-booked'],
       'workspace-1',
       'user-1',
+      expect.anything(),
     );
     expect(receiptRepository.update).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'receipt-mail-1', workspaceId: 'workspace-1' }),
@@ -924,7 +935,7 @@ describe('ReceiptsService', () => {
             before: expect.objectContaining({ subject: 'receipt.jpg' }),
             after: null,
           },
-          meta: { statementId: null, statementDeleted: false, expenseIds: [], trashed: true },
+          meta: { statementId: null, statementDeleted: false, expenseIds: [] },
         }),
       );
     });
