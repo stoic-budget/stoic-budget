@@ -720,6 +720,55 @@ describe('AI assistant prompts', () => {
     );
   });
 
+  it('notes currencies counted at face value in the forecast, subscriptions and receivables only when there are some', async () => {
+    const note = /amounts in XTS have no exchange rate and are counted at face value/;
+
+    expect(await build('cash-flow')).not.toMatch(note);
+    responses.set('/forecast', forecast({ missingRates: ['XTS'] }));
+    expect(await build('cash-flow')).toMatch(note);
+    expect(await build('goals-runway')).toMatch(note);
+
+    const summary = {
+      totalMonthlyCost: 10,
+      activeCount: 1,
+      upcomingCount: 0,
+      upcoming30DaysCount: 0,
+      upcoming30DaysAmount: 0,
+      priceChangeCount: 0,
+      priceChangeYearlyEffect: 0,
+      duplicateCount: 0,
+      overdueReviewCount: 0,
+      realizedAnnualSavings: 0,
+    };
+    const month = {
+      currency: CURRENCY,
+      month: '2026-11',
+      paidAmount: 0,
+      paidCount: 0,
+      unpaidAmount: 0,
+      unpaidCount: 0,
+      paidByCurrency: [],
+      unpaidByCurrency: [],
+      items: [],
+    };
+    responses.set('/subscriptions', [subscriptionRow({ id: 's1', vendorName: 'ACME Video' })]);
+    responses.set('/subscriptions/summary', summary);
+    responses.set('/subscriptions/month-status', month);
+    responses.set('/subscriptions/duplicates', []);
+    expect(await build('subscriptions-review')).not.toMatch(note);
+    responses.set('/subscriptions/summary', { ...summary, missingRates: ['XTS'] });
+    expect(await build('subscriptions-review')).toMatch(note);
+    // Named by either one, said once.
+    responses.set('/subscriptions/summary', summary);
+    responses.set('/subscriptions/month-status', { ...month, missingRates: ['XTS'] });
+    expect((await build('subscriptions-review')).match(note)).toHaveLength(1);
+
+    responses.set('/payables/summary', receivables(200, 700));
+    expect(await build('tax-preparation')).not.toMatch(note);
+    responses.set('/payables/summary', { ...receivables(200, 700), missingRates: ['XTS'] });
+    expect(await build('tax-preparation')).toMatch(note);
+  });
+
   it('tells income sources from the merchants I pay, at most five of those', async () => {
     const prompt = await build('top-counterparties');
 

@@ -39,7 +39,7 @@ function receivablesLine(receivables: PayablesSummary | null, currency: string):
   if (!receivables || owed <= 0) {
     return '';
   }
-  return `\nInvoices still owed to me: ${money(owed, currency)}, of which overdue ${money(receivables.overdue, currency)}.\n`;
+  return `\nInvoices still owed to me: ${money(owed, currency)}, of which overdue ${money(receivables.overdue, currency)}.\n${missingRatesNote(receivables.missingRates ?? [])}`;
 }
 
 export const taxPrompt = {
