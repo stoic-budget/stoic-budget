@@ -574,6 +574,7 @@ describe('CsvParser', () => {
       expect(sides(parsed)).toEqual(expected);
       expect(parsed.transactions[0].paymentPurpose).toBe('ACME STORE 0001 EXAMPLE CITY');
       expect(day(parsed.transactions[1].transactionDate)).toEqual([2026, 3, 5]);
+      expect(parsed.checks ?? []).toEqual([]);
     });
 
     it('reads a Discover export', async () => {
@@ -587,6 +588,7 @@ describe('CsvParser', () => {
       expect(parsed.metadata.institution).toBe('Discover');
       expect(sides(parsed)).toEqual(expected);
       expect(parsed.transactions[0].paymentPurpose).toBe('Merchandise');
+      expect(parsed.checks ?? []).toEqual([]);
     });
   });
 });
