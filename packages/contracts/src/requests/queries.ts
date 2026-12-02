@@ -103,6 +103,10 @@ export type BalanceQuery = Wire<typeof BalanceQuery>;
 export const BudgetListQuery = Schema.Struct({ date: Schema.optional(IsoDateString) });
 export type BudgetListQuery = Wire<typeof BudgetListQuery>;
 
+/** `GET /budgets/left-to-spend`: the month by the workspace's own month rule; this one without. */
+export const LeftToSpendQuery = Schema.Struct({ month: Schema.optional(Month) });
+export type LeftToSpendQuery = Wire<typeof LeftToSpendQuery>;
+
 /** `GET /balance/export`. */
 export const ExportBalanceQuery = Schema.Struct({
   date: Schema.optional(IsoDateString),

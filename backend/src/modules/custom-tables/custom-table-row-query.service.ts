@@ -5,6 +5,7 @@ import { appError } from '../../common/errors/app-error';
 import { CustomTableCellStyle } from '../../entities/custom-table-cell-style.entity';
 import { CustomTableColumnType } from '../../entities/custom-table-column.entity';
 import { CustomTableRow } from '../../entities/custom-table-row.entity';
+import { CustomTableMixedMoneyService } from './custom-table-mixed-money.service';
 import { CustomTableRelationsService } from './custom-table-relations.service';
 import { CustomTableSupportService } from './custom-table-support.service';
 import {
@@ -19,8 +20,6 @@ import {
   applyRowSort,
   buildAggregateSelections,
   buildTypedValueExprs,
-  currencyCodesSelection,
-  markMixedCurrencies,
   normalizeAggregateValue,
 } from './helpers/row-query';
 import { throwHelpfulSchemaError } from './helpers/schema-error';
@@ -36,6 +35,7 @@ export class CustomTableRowQueryService {
     private readonly customTableCellStyleRepository: Repository<CustomTableCellStyle>,
     private readonly support: CustomTableSupportService,
     private readonly relations: CustomTableRelationsService,
+    private readonly mixedMoney: CustomTableMixedMoneyService,
   ) {}
 
   /**
@@ -159,8 +159,9 @@ export class CustomTableRowQueryService {
     }
 
     const typeByKey = await this.support.loadColumnTypeMap(tableId);
-    const rowCurrency = await this.support.loadRowCurrency(tableId);
-    const query = await this.buildRowsQuery(tableId, { filters: params.filters });
+    const scope = () => this.buildRowsQuery(tableId, { filters: params.filters });
+    const money = await this.mixedMoney.totals(workspaceId, tableId, scope);
+    const query = await scope();
     const total = await query.getCount();
 
     // ORDER BY из базового запроса несовместим с агрегацией без GROUP BY.
@@ -168,7 +169,7 @@ export class CustomTableRowQueryService {
 
     const selections = [
       ...buildAggregateSelections(query, aggs, typeByKey),
-      ...currencyCodesSelection(query, rowCurrency),
+      ...money.selections(query),
     ];
 
     const raw = await query.select(selections).getRawOne<Record<string, unknown>>();
@@ -179,7 +180,7 @@ export class CustomTableRowQueryService {
       value: normalizeAggregateValue(raw?.[`agg_${index}`]),
     }));
 
-    return { items: markMixedCurrencies(items, raw, rowCurrency), total };
+    return { items: await money.flat(items, raw), total };
   }
 
   /**
@@ -222,8 +223,9 @@ export class CustomTableRowQueryService {
       throw new BadRequestException(appError('AGG_TOO_MANY'));
     }
 
-    const rowCurrency = await this.support.loadRowCurrency(tableId);
-    const query = await this.buildRowsQuery(tableId, { filters: params.filters });
+    const scope = () => this.buildRowsQuery(tableId, { filters: params.filters });
+    const money = await this.mixedMoney.totals(workspaceId, tableId, scope, groupBy);
+    const query = await scope();
     // Порядок строк из базового запроса к группам отношения не имеет.
     query.orderBy();
 
@@ -234,7 +236,7 @@ export class CustomTableRowQueryService {
       `${groupExpr} AS "group_key"`,
       'COUNT(*) AS "group_count"',
       ...buildAggregateSelections(query, aggs, typeByKey),
-      ...currencyCodesSelection(query, rowCurrency),
+      ...money.selections(query),
     ];
 
     const safeLimit = Math.min(Math.max(params.limit ?? 200, 1), 1000);
@@ -249,18 +251,14 @@ export class CustomTableRowQueryService {
     const items = rows.map(row => ({
       key: row.group_key === null || row.group_key === undefined ? null : String(row.group_key),
       count: Number(row.group_count) || 0,
-      aggregates: markMixedCurrencies(
-        aggs.map((agg, index) => ({
-          col: agg.col,
-          fn: agg.fn,
-          value: normalizeAggregateValue(row[`agg_${index}`]),
-        })),
-        row,
-        rowCurrency,
-      ),
+      aggregates: aggs.map((agg, index) => ({
+        col: agg.col,
+        fn: agg.fn,
+        value: normalizeAggregateValue(row[`agg_${index}`]),
+      })),
     }));
 
-    return { items, groupCount: items.length };
+    return { items: await money.grouped(items, rows), groupCount: items.length };
   }
 
   async listRows(

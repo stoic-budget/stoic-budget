@@ -1,4 +1,5 @@
 import type { EntityManager } from 'typeorm';
+import { payeeKeyOf } from '../../common/utils/payee-key.util';
 import type { Transaction } from '../../entities/transaction.entity';
 import { findPayeeId } from '../payees/payee-resolution';
 import { truncatedTwinId } from '../payees/payee-truncation';
@@ -47,4 +48,38 @@ export async function payeeOfKey(
     (await findPayeeId(manager, workspaceId, key)) ??
     (await truncatedTwinId(manager, workspaceId, key))
   );
+}
+
+/**
+ * The other party's country and VAT id: the row's own when it has them,
+ * otherwise the payee's. Taken as a pair from one source, so a country from
+ * the row is never combined with a VAT id from somewhere else.
+ */
+export async function counterpartyOf(
+  manager: EntityManager,
+  input: AssignmentInput,
+): Promise<{ country: string | null; vatId: string | null }> {
+  if (input.counterpartyCountry || input.counterpartyVatId) {
+    return {
+      country: input.counterpartyCountry ?? null,
+      vatId: input.counterpartyVatId ?? null,
+    };
+  }
+
+  let payeeId = input.payeeId ?? null;
+  if (!payeeId) {
+    const key = payeeKeyOf(input);
+    payeeId = key ? await payeeOfKey(manager, input.workspaceId, key) : null;
+  }
+  if (!payeeId) {
+    return { country: null, vatId: null };
+  }
+
+  const [payee] = await manager.query(
+    'SELECT country_code, vat_id, vat_id_status FROM payees WHERE id = $1 AND workspace_id = $2',
+    [payeeId, input.workspaceId],
+  );
+  // A number VIES called invalid is no VAT registration; an unchecked one is taken as given.
+  const vatId = payee?.vat_id_status === 'invalid' ? null : (payee?.vat_id ?? null);
+  return { country: payee?.country_code ?? null, vatId };
 }

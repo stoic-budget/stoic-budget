@@ -1,4 +1,4 @@
-import { TransactionsService } from '@/modules/transactions/transactions.service';
+import { applyPrivacy as applyPrivacyTo } from '@/modules/transactions/helpers/apply-privacy';
 
 /**
  * A body that says nothing about privacy must leave no trace of privacy.
@@ -8,16 +8,11 @@ import { TransactionsService } from '@/modules/transactions/transactions.service
  * that only touched the purpose. Deleting the key is the difference.
  */
 describe('applyPrivacy on an edit that is not about privacy', () => {
-  const service = Object.create(TransactionsService.prototype) as TransactionsService;
   const applyPrivacy = (
     transaction: Record<string, unknown>,
     updateDto: Record<string, unknown>,
   ): Promise<boolean> =>
-    (
-      service as unknown as {
-        applyPrivacy: (t: unknown, d: unknown, v: string | null) => Promise<boolean>;
-      }
-    ).applyPrivacy(transaction, updateDto, 'member-self');
+    applyPrivacyTo({} as never, transaction as never, updateDto as never, 'member-self');
 
   it('leaves no isPrivate key on a body that never had one', async () => {
     const updateDto: Record<string, unknown> = { paymentPurpose: 'Bread' };

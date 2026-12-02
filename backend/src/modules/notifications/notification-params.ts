@@ -14,6 +14,8 @@ export type NotificationParam =
   | { kind: 'region'; code: string }
   /** A tax period: "Q3", "September", "2025" — with the year when it is not this one. */
   | { kind: 'taxPeriod'; start: string; end: string }
+  /** Several periods in one sentence: "April, May and June"; `days` reads one as its days (a week). */
+  | { kind: 'periods'; items: Array<{ start: string; end: string; days?: boolean }> }
   /** "Dropbox €11.99 and Adobe Creative Cloud €66.45". */
   | {
       kind: 'charges';
@@ -184,6 +186,14 @@ export function formatParam(
       return formatRegion(param.code, locale);
     case 'taxPeriod':
       return formatTaxPeriod(param.start, param.end, locale, now);
+    case 'periods':
+      return new Intl.ListFormat(safeLocale(locale), { type: 'conjunction' }).format(
+        param.items.map(item =>
+          item.days
+            ? formatDayRange(item.start, item.end, locale, now)
+            : formatTaxPeriod(item.start, item.end, locale, now),
+        ),
+      );
     case 'charges':
       return new Intl.ListFormat(safeLocale(locale), { type: 'conjunction' }).format(
         param.items.map(item => `${item.name} ${formatMoney(item.amount, item.currency, locale)}`),

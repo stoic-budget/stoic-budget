@@ -14,6 +14,7 @@ const createRepoMock = () => ({
   find: vi.fn(),
   findOne: vi.fn(),
   remove: vi.fn(),
+  update: vi.fn(),
   createQueryBuilder: vi.fn(),
 });
 
@@ -498,6 +499,166 @@ describe('BudgetsService', () => {
       await service.checkBudgetAlerts('workspace-1');
 
       expect(notificationsService.createForWorkspaceMembers).not.toHaveBeenCalled();
+    });
+  });
+
+  // A statement for last month approved this month: that month's overspend is
+  // told once, on its own, and this month's alerts are left as they are (#663).
+  describe('alerts for a past period', () => {
+    /** Notifications already sent about the budget, as the lookup reads them. */
+    let sent: Array<{ meta: Record<string, unknown> | null; created_at: Date }>;
+    let claims: Set<string>;
+    const manager = { query: vi.fn(), transaction: vi.fn() };
+    const budget = (extra: Record<string, unknown> = {}) => ({
+      id: 'budget-1',
+      workspaceId: 'workspace-1',
+      categoryId: 'category-1',
+      name: 'Groceries',
+      limitAmount: 100,
+      currency: 'USD',
+      periodType: BudgetPeriodType.MONTHLY,
+      currentPeriodStart: new Date('2026-05-01T00:00:00.000Z'),
+      createdAt: new Date('2026-01-10T00:00:00.000Z'),
+      alertAt80Sent: false,
+      alertAt100Sent: false,
+      ...extra,
+    });
+    const april = new Date(2026, 3, 20);
+    const pastNotices = () =>
+      notificationsService.createForWorkspaceMembers.mock.calls
+        .map(([payload]) => payload)
+        .filter(payload => payload.messageKey === 'budget.exceeded.past');
+
+    beforeEach(() => {
+      sent = [];
+      (budgetRepository as any).manager = manager;
+      manager.query.mockReset();
+      manager.transaction.mockReset();
+      claims = new Set();
+      // The claim table: a period inserted twice is returned once.
+      manager.query.mockImplementation(async (sql: string, params: unknown[]) => {
+        if (!sql.includes('INSERT INTO budget_period_alerts')) return sent;
+        await new Promise(resolve => setTimeout(resolve, 1));
+        const won = (params[1] as string[]).filter(start => !claims.has(`${params[0]}:${start}`));
+        for (const start of won) claims.add(`${params[0]}:${start}`);
+        return won.map(period_start => ({ period_start }));
+      });
+      // A notice is a row the next lookup finds.
+      notificationsService.createForWorkspaceMembers.mockImplementation(async payload => {
+        await new Promise(resolve => setTimeout(resolve, 5));
+        sent.push({ meta: payload.meta, created_at: new Date() });
+        return 1;
+      });
+      // This month's alerts were sent: only the past periods can speak.
+      budgetRepository.update.mockResolvedValue({ affected: 0 });
+      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2026-05-08T12:00:00.000Z'));
+    });
+
+    it("warns about last month's overspend, naming that month", async () => {
+      budgetRepository.find.mockResolvedValue([budget()]);
+      transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('150'));
+
+      await service.checkBudgetAlerts('workspace-1', undefined, [april]);
+
+      expect(pastNotices()).toEqual([
+        expect.objectContaining({
+          type: 'budget.exceeded',
+          messageParams: {
+            budgetName: 'Groceries',
+            period: { kind: 'periods', items: [{ start: '2026-04-01', end: '2026-04-30', days: false }] },
+          },
+          entityId: 'budget-1',
+          meta: expect.objectContaining({
+            periodStarts: ['2026-04-01'],
+            periods: [{ start: '2026-04-01', end: '2026-04-30', spentAmount: 150, percentUsed: 150 }],
+          }),
+        }),
+      ]);
+      // Its flags belong to this month: only this month's claims (100%, then 80%) touched them.
+      expect(budgetRepository.update).toHaveBeenCalledTimes(2);
+    });
+
+    it('names every month a bulk confirm pushed over in one notice per budget', async () => {
+      budgetRepository.find.mockResolvedValue([budget()]);
+      transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('150'));
+
+      await service.checkBudgetAlerts('workspace-1', undefined, [
+        new Date(2026, 1, 3),
+        new Date(2026, 2, 9),
+        april,
+        new Date(2026, 3, 2),
+      ]);
+
+      expect(pastNotices()).toHaveLength(1);
+      expect(pastNotices()[0].meta.periodStarts).toEqual(['2026-02-01', '2026-03-01', '2026-04-01']);
+    });
+
+    it('leaves out a month told before: claimed by a past notice, or told while it was current', async () => {
+      budgetRepository.find.mockResolvedValue([budget()]);
+      transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('150'));
+      // February was named in a past notice already: its claim is taken.
+      claims.add('budget-1:2026-02-01');
+      sent = [
+        // An alert from before alerts named their period, sent in March.
+        { meta: { budgetId: 'budget-1' }, created_at: new Date(2026, 2, 28) },
+      ];
+
+      await service.checkBudgetAlerts('workspace-1', undefined, [
+        new Date(2026, 1, 3),
+        new Date(2026, 2, 9),
+        april,
+      ]);
+
+      expect(pastNotices().map(payload => payload.meta.periodStarts)).toEqual([['2026-04-01']]);
+    });
+
+    it('tells a month once when two checks claim it at the same time, holding no transaction', async () => {
+      budgetRepository.find.mockResolvedValue([budget()]);
+      transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('150'));
+
+      await Promise.all([
+        service.checkBudgetAlerts('workspace-1', undefined, [april]),
+        service.checkBudgetAlerts('workspace-1', undefined, [new Date(2026, 3, 3)]),
+      ]);
+
+      expect(pastNotices()).toHaveLength(1);
+      expect(manager.transaction).not.toHaveBeenCalled();
+    });
+
+    it('says nothing of a month the budget did not exist in yet', async () => {
+      budgetRepository.find.mockResolvedValue([budget({ createdAt: new Date(2026, 4, 2) })]);
+      transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('150'));
+
+      await service.checkBudgetAlerts('workspace-1', undefined, [april]);
+
+      expect(pastNotices()).toEqual([]);
+    });
+
+    it('leaves a past month under its limit alone, and warns of no 80% after the fact', async () => {
+      budgetRepository.find.mockResolvedValue([budget()]);
+      transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('90'));
+
+      await service.checkBudgetAlerts('workspace-1', undefined, [april]);
+
+      expect(notificationsService.createForWorkspaceMembers).not.toHaveBeenCalled();
+    });
+
+    it("keeps to this month's flags for a row of this month, noting the period", async () => {
+      budgetRepository.find.mockResolvedValue([budget()]);
+      transactionRepository.createQueryBuilder.mockReturnValue(createQueryBuilderMock('150'));
+      budgetRepository.update.mockResolvedValue({ affected: 1 });
+
+      await service.checkBudgetAlerts('workspace-1', undefined, [new Date(2026, 4, 3)]);
+
+      expect(notificationsService.createForWorkspaceMembers).toHaveBeenCalledTimes(1);
+      expect(notificationsService.createForWorkspaceMembers).toHaveBeenCalledWith(
+        expect.objectContaining({
+          messageKey: 'budget.exceeded',
+          meta: expect.objectContaining({ periodStart: '2026-05-01' }),
+        }),
+      );
+      expect(manager.query).not.toHaveBeenCalled();
     });
   });
 

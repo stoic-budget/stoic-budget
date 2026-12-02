@@ -14,6 +14,8 @@ import {
   BudgetListQuery,
   BudgetParams,
   CreateBudgetBody,
+  LeftToSpend,
+  LeftToSpendQuery,
   MessageResult,
   StoicBalance,
   UpdateBudgetBody,
@@ -22,6 +24,7 @@ import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { parseDateOnly } from './budget-period.util';
 import { BudgetsService } from './budgets.service';
+import { LeftToSpendService } from './left-to-spend.service';
 import { StoicLedgerService } from './stoic/stoic-ledger.service';
 
 @Controller('budgets')
@@ -29,6 +32,7 @@ export class BudgetsController {
   constructor(
     private readonly budgetsService: BudgetsService,
     private readonly stoicLedgerService: StoicLedgerService,
+    private readonly leftToSpendService: LeftToSpendService,
   ) {}
 
   @Post()
@@ -63,6 +67,17 @@ export class BudgetsController {
   @SchemaResponse(StoicBalance)
   async stoicBalance(@WorkspaceId() workspaceId: string) {
     return this.stoicLedgerService.monthlyBalance(workspaceId);
+  }
+
+  /** What every budget still allows in a month, in one currency: the dashboard's tile. */
+  @Get('left-to-spend')
+  @WorkspaceAuth(Permission.BUDGET_VIEW)
+  @SchemaResponse(LeftToSpend)
+  async leftToSpend(
+    @SchemaQuery(LeftToSpendQuery) query: LeftToSpendQuery,
+    @WorkspaceId() workspaceId: string,
+  ) {
+    return this.leftToSpendService.forMonth(workspaceId, query.month);
   }
 
   /** What booking an expense would do to budgets and the default account; advice, not a gate. */

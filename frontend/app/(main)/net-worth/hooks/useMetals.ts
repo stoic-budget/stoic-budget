@@ -139,18 +139,25 @@ export function useMetals() {
     [mutation.mutateAsync],
   );
   const pricesUpdated = t.pricesUpdated.value;
+  const pricesFailed = t.pricesFailed.value;
   const refreshPrices = useCallback(
     () =>
       mutation.mutateAsync(async () => {
         const response = await apiClient.post('/metals/refresh-prices');
-        const { updated } = await checkContract(
+        const { updated, failed = 0 } = await checkContract(
           'PriceRefreshResult',
           response.data,
           '/metals/refresh-prices',
         );
-        toast.success(pricesUpdated.replaceAll('{{count}}', String(updated)));
+        // A spot source that gave no price is said, as for stocks (#696).
+        if (updated > 0 || failed === 0) {
+          toast.success(pricesUpdated.replaceAll('{{count}}', String(updated)));
+        }
+        if (failed > 0) {
+          toast.error(pricesFailed.replaceAll('{{count}}', String(failed)));
+        }
       }),
-    [mutation.mutateAsync, pricesUpdated],
+    [mutation.mutateAsync, pricesUpdated, pricesFailed],
   );
 
   return {

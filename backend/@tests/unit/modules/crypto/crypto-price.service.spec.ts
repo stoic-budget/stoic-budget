@@ -51,6 +51,12 @@ function errorResponse(status: number, headers: Record<string, string> = {}): Re
 }
 
 const DAY_MS = 86_400_000;
+/** Inside the free tier's 365 days, whenever the suite runs. */
+const RECENT = new Date(Date.now() - 30 * DAY_MS);
+const RECENT_NEXT = new Date(RECENT.getTime() + DAY_MS);
+const RECENT_AFTER = new Date(RECENT.getTime() + 2 * DAY_MS);
+/** Older than the free tier serves: it answers 401 for it (#692). */
+const OLD = new Date(Date.now() - 800 * DAY_MS);
 
 describe('CryptoPriceService', () => {
   let repo: ReturnType<typeof createRepoMock>;
@@ -82,8 +88,8 @@ describe('CryptoPriceService', () => {
 
       await service.primeHistoricalPrices(
         ['ETH', 'USDT', 'ETH'],
-        new Date('2026-01-01'),
-        new Date('2026-01-03'),
+        RECENT,
+        RECENT_AFTER,
       );
 
       expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -104,7 +110,7 @@ describe('CryptoPriceService', () => {
         }),
       );
 
-      await service.primeHistoricalPrices(['ETH'], new Date('2026-01-01'), new Date('2026-01-02'));
+      await service.primeHistoricalPrices(['ETH'], RECENT, RECENT_NEXT);
 
       expect(repo.inserted.map(row => row.rate)).toEqual([100, 200]);
     });
@@ -113,6 +119,57 @@ describe('CryptoPriceService', () => {
       await service.primeHistoricalPrices(['SCAMCOIN'], new Date(), new Date());
 
       expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the free tier\'s 365 days (#692)', () => {
+    it('asks only for the part of the window the free tier serves', async () => {
+      fetchMock.mockResolvedValue(jsonResponse({ prices: [] }));
+
+      await service.primeHistoricalPrices(['ETH'], OLD, new Date());
+
+      const from = Number(new URL(String(fetchMock.mock.calls[0][0])).searchParams.get('from'));
+      expect(from * 1000).toBeGreaterThan(Date.now() - 365 * DAY_MS);
+    });
+
+    it('does not ask for a window wholly older than the free tier serves', async () => {
+      await service.primeHistoricalPrices(['ETH'], OLD, new Date(OLD.getTime() + DAY_MS));
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('answers no price for an old date without asking', async () => {
+      await expect(service.getUsdPrice('ETH', OLD)).resolves.toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('still serves an old date it has cached', async () => {
+      repo.findOne.mockResolvedValue({ rate: '1500' });
+
+      await expect(service.getUsdPrice('ETH', OLD)).resolves.toBe(1500);
+    });
+
+    it('takes a 401 as a refusal, not as "no price"', async () => {
+      fetchMock.mockResolvedValue(errorResponse(401));
+
+      await expect(service.getUsdPrice('ETH', RECENT)).rejects.toBeInstanceOf(
+        PriceUnavailableError,
+      );
+    });
+
+    it('asks once per sync cycle for a date the provider has no price for, then again', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      fetchMock.mockResolvedValue(errorResponse(404));
+
+      await expect(service.getUsdPrice('ETH', RECENT)).resolves.toBeNull();
+      await expect(service.getUsdPrice('ETH', RECENT)).resolves.toBeNull();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // The next cron sync, six hours on: the day may be priced by now.
+      vi.setSystemTime(Date.now() + 6 * 60 * 60 * 1000 + 1);
+      fetchMock.mockResolvedValue(jsonResponse({ market_data: { current_price: { usd: 3100 } } }));
+      await expect(service.getUsdPrice('ETH', RECENT)).resolves.toBe(3100);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -125,7 +182,7 @@ describe('CryptoPriceService', () => {
     it('serves a cached date without calling the provider', async () => {
       repo.findOne.mockResolvedValue({ rate: '4117.28' });
 
-      await expect(service.getUsdPrice('ETH', new Date('2026-01-01'))).resolves.toBe(4117.28);
+      await expect(service.getUsdPrice('ETH', RECENT)).resolves.toBe(4117.28);
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
@@ -134,7 +191,7 @@ describe('CryptoPriceService', () => {
       // tell "this asset has no price" from "we were not allowed to ask".
       fetchMock.mockResolvedValue(errorResponse(429, { 'retry-after': '60' }));
 
-      await expect(service.getUsdPrice('ETH', new Date('2026-01-01'))).rejects.toBeInstanceOf(
+      await expect(service.getUsdPrice('ETH', RECENT)).rejects.toBeInstanceOf(
         PriceUnavailableError,
       );
     });
@@ -142,7 +199,7 @@ describe('CryptoPriceService', () => {
     it('gives up immediately when told to wait longer than a sync should hold', async () => {
       fetchMock.mockResolvedValue(errorResponse(429, { 'retry-after': '60' }));
 
-      await expect(service.getUsdPrice('ETH', new Date('2026-01-01'))).rejects.toThrow();
+      await expect(service.getUsdPrice('ETH', RECENT)).rejects.toThrow();
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
@@ -152,7 +209,7 @@ describe('CryptoPriceService', () => {
         .mockResolvedValueOnce(errorResponse(429, { 'retry-after': '1' }))
         .mockResolvedValueOnce(jsonResponse({ market_data: { current_price: { usd: 3999.5 } } }));
 
-      const price = service.getUsdPrice('ETH', new Date('2026-01-01'));
+      const price = service.getUsdPrice('ETH', RECENT);
       await vi.advanceTimersByTimeAsync(1_000);
 
       await expect(price).resolves.toBe(3999.5);
@@ -163,7 +220,7 @@ describe('CryptoPriceService', () => {
       vi.useFakeTimers();
       fetchMock.mockResolvedValue(errorResponse(503));
 
-      const price = service.getUsdPrice('ETH', new Date('2026-01-01'));
+      const price = service.getUsdPrice('ETH', RECENT);
       const assertion = expect(price).rejects.toBeInstanceOf(PriceUnavailableError);
       await vi.advanceTimersByTimeAsync(10_000);
 
@@ -174,14 +231,14 @@ describe('CryptoPriceService', () => {
     it('treats a 404 as an answer: this coin has no price for that date', async () => {
       fetchMock.mockResolvedValue(errorResponse(404));
 
-      await expect(service.getUsdPrice('ETH', new Date('2026-01-01'))).resolves.toBeNull();
+      await expect(service.getUsdPrice('ETH', RECENT)).resolves.toBeNull();
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
     it('returns null when the provider answers without a price for the date', async () => {
       fetchMock.mockResolvedValue(jsonResponse({ market_data: {} }));
 
-      await expect(service.getUsdPrice('ETH', new Date('2026-01-01'))).resolves.toBeNull();
+      await expect(service.getUsdPrice('ETH', RECENT)).resolves.toBeNull();
     });
   });
 
@@ -223,6 +280,20 @@ describe('CryptoPriceService', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
+    it('says from which day a stand-in price is, and not for one stored today (#696)', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-11-30T12:00:00Z'));
+      fetchMock.mockRejectedValue(new TypeError('fetch failed'));
+      repo.findOne
+        .mockResolvedValueOnce({ rate: LAST_KNOWN, rateDate: '2026-11-21' })
+        .mockResolvedValueOnce({ rate: '150', rateDate: '2026-11-30' });
+
+      await expect(service.getCurrentUsdQuotes(['ETH', 'BTC'])).resolves.toEqual({
+        ETH: { price: Number(LAST_KNOWN), asOf: '2026-11-21' },
+        BTC: { price: 150, asOf: null },
+      });
+    });
+
     it('uses the last known price for a coin the answer leaves out', async () => {
       fetchMock.mockImplementation(async () => new Response('{}', { status: 200 }));
       repo.findOne.mockResolvedValue({ rate: LAST_KNOWN });
@@ -236,7 +307,7 @@ describe('CryptoPriceService', () => {
   it('asks for a window that contains the requested day', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ prices: [] }));
 
-    const from = new Date('2026-01-01T00:00:00.000Z');
+    const from = RECENT;
     const to = new Date(from.getTime() + DAY_MS);
     await service.primeHistoricalPrices(['ETH'], from, to);
 

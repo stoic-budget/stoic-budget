@@ -43,6 +43,8 @@ const buildContext = (
   workspaceId: WORKSPACE_ID,
   userId: USER_ID,
   manager: {
+    // Rows of statements in the trash that still hold a fingerprint: none.
+    query: async () => [],
     getRepository: (entity: { name: string }) => {
       // An import with no account also looks at the workspace's accounts: none by default.
       const repo = repos[entity.name] ?? (entity.name === 'Wallet' ? repoMock() : undefined);
@@ -161,8 +163,14 @@ describe('TransactionsTarget', () => {
     const results = await new TransactionsTarget().run(rows, ctx, true);
     expect(results.map(r => r.status)).toEqual(['created', 'created', 'error']);
     expect(results[2].reason).toBe('date');
+    // The workspace's rows, outside the trash.
     expect(transactions.find).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ workspaceId: WORKSPACE_ID }) }),
+      expect.objectContaining({
+        where: [
+          expect.objectContaining({ workspaceId: WORKSPACE_ID }),
+          expect.objectContaining({ workspaceId: WORKSPACE_ID, statement: expect.anything() }),
+        ],
+      }),
     );
   });
 

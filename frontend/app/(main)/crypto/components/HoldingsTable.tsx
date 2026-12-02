@@ -8,8 +8,10 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
+import { formatDayLabel } from '@/app/components/charts/chart-format';
 import { Plus } from '@/app/components/icons';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
+import { useIntlayer } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import type { CryptoHolding } from '../hooks/useCrypto';
 import { TokenIcon } from './TokenIcon';
@@ -130,6 +132,8 @@ export function HoldingsTable({
   money,
   onAddHolding,
 }: HoldingsTableProps): React.JSX.Element {
+  // "Price from {{date}}": a stand-in price when CoinGecko gave none today (#696).
+  const priceFrom = useIntlayer('cryptoPage').priceFrom.value;
   // On-chain amounts carry up to 18 decimals; six is enough to read a balance.
   const amountFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 });
   const total = holdings.reduce((sum, holding) => sum + holding.value, 0);
@@ -199,6 +203,16 @@ export function HoldingsTable({
                 </TableCell>
                 <TableCell align="right" sx={{ ...numberCell, color: 'text.secondary' }}>
                   {unitPrice(holding.asset, holding.price)}
+                  {/* An old price must not read as today's (#696). */}
+                  {holding.priceAsOf && (
+                    <Typography
+                      variant="caption"
+                      sx={{ display: 'block', color: 'text.secondary' }}
+                      data-testid="crypto-price-from"
+                    >
+                      {priceFrom.replace('{{date}}', formatDayLabel(holding.priceAsOf, locale))}
+                    </Typography>
+                  )}
                 </TableCell>
                 <TableCell align="right" sx={{ ...numberCell, color: 'text.secondary' }}>
                   {holding.avgCost === null ? (

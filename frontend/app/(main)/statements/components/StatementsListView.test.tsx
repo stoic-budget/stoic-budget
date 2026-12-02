@@ -1583,102 +1583,148 @@ describe('StatementsListView', () => {
     });
   });
 
-  it('deletes scanned receipts through the receipts endpoint', async () => {
+  /** An approved receipt row of the documents list, mapped as the list maps it. */
+  const receiptRow = (id: string, fields: Record<string, unknown> = {}) => ({
+    id,
+    source: 'scan',
+    receiptSource: 'scan',
+    fileName: 'ACME Store',
+    subject: 'Store receipt',
+    sender: 'camera-scan',
+    status: 'draft',
+    totalTransactions: 0,
+    totalDebit: 90.32,
+    totalCredit: null,
+    exported: null,
+    paid: null,
+    createdAt: '2026-03-27T00:00:00.000Z',
+    processedAt: undefined,
+    statementDateFrom: '2026-03-27T00:00:00.000Z',
+    statementDateTo: null,
+    bankName: 'receipt',
+    fileType: 'receipt',
+    currency: 'KZT',
+    user: null,
+    errorMessage: null,
+    receivedAt: '2026-03-27T00:00:00.000Z',
+    parsedData: { amount: 90.32, currency: 'KZT', vendor: 'ACME Store' },
+    ...fields,
+  });
+
+  /** Lists these receipt rows, selects them all and opens the delete dialog. */
+  const openDeleteDialog = async (rows: ReturnType<typeof receiptRow>[]) => {
     // Черновой скан не одобрен: без этого Approved: Yes из сохранённых фильтров его скрыл бы.
     storedFilters.overrides = { approved: null };
     apiMocks.mockApiGet.mockImplementation((url: string) => {
       if (url === '/categories' || url === '/tax-rates') {
         return Promise.resolve({ data: [] });
       }
-
       if (url === '/statements') {
         return Promise.resolve({ data: { data: [], total: 0 } });
       }
-
       return Promise.resolve({ data: [] });
     });
     apiMocks.mockApiDelete.mockResolvedValue({});
     apiMocks.mockListReceipts.mockResolvedValue({
       data: {
-        receipts: [
-          {
-            id: 'scan-1',
-            source: 'scan',
-            subject: 'Store receipt',
-            sender: 'camera-scan',
-            receivedAt: '2026-03-27T00:00:00.000Z',
-            status: 'draft',
-            parsedData: {
-              amount: 90.32,
-              currency: 'KZT',
-              vendor: 'Walmart',
-            },
-          },
-        ],
+        receipts: rows.map(row => ({
+          id: row.id,
+          source: 'scan',
+          subject: 'Store receipt',
+          sender: 'camera-scan',
+          receivedAt: '2026-03-27T00:00:00.000Z',
+          status: 'draft',
+          parsedData: { amount: 90.32, currency: 'KZT', vendor: 'ACME Store' },
+        })),
       },
     });
-    receiptMappingMocks.mockMapReceiptsToStatements.mockReturnValue([
-      {
-        id: 'scan-1',
-        source: 'scan',
-        receiptSource: 'scan',
-        fileName: 'Walmart',
-        subject: 'Store receipt',
-        sender: 'camera-scan',
-        status: 'draft',
-        totalTransactions: 0,
-        totalDebit: 90.32,
-        totalCredit: null,
-        exported: null,
-        paid: null,
-        createdAt: '2026-03-27T00:00:00.000Z',
-        processedAt: undefined,
-        statementDateFrom: '2026-03-27T00:00:00.000Z',
-        statementDateTo: null,
-        bankName: 'receipt',
-        fileType: 'receipt',
-        currency: 'KZT',
-        user: null,
-        errorMessage: null,
-        receivedAt: '2026-03-27T00:00:00.000Z',
-        parsedData: {
-          amount: 90.32,
-          currency: 'KZT',
-          vendor: 'Walmart',
-        },
-      },
-    ]);
+    receiptMappingMocks.mockMapReceiptsToStatements.mockReturnValue(rows);
 
     await act(async () => {
       renderView();
       await flushQueries();
     });
-
     await act(async () => {
-      const currentProps = getLatestRenderedStatementProps();
-      currentProps[0]?.onToggleSelect?.();
+      for (const props of getLatestRenderedStatementProps()) {
+        props?.onToggleSelect?.();
+      }
       await Promise.resolve();
     });
-
     const selectedActionsButton = Array.from(container.querySelectorAll('button')).find(button =>
       button.textContent?.includes('selected'),
     ) as HTMLButtonElement | undefined;
-
     await act(async () => {
       selectedActionsButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await Promise.resolve();
     });
-
     const deleteButton = Array.from(container.querySelectorAll('button')).find(button =>
       button.textContent?.includes('Delete'),
     ) as HTMLButtonElement | undefined;
-
     await act(async () => {
       deleteButton?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await flushQueries();
     });
+    return document.querySelector('[role="dialog"]');
+  };
 
-    expect(apiMocks.mockApiDelete).toHaveBeenCalledWith('/receipts/scan-1');
-    expect(apiMocks.mockApiDelete).not.toHaveBeenCalledWith('/statements/scan-1');
+  const clickDialogButton = async (dialog: Element | null, label: string) => {
+    const button = Array.from(dialog?.querySelectorAll('button') ?? []).find(
+      candidate => candidate.textContent?.trim() === label,
+    ) as HTMLButtonElement | undefined;
+    expect(button).toBeDefined();
+    await act(async () => {
+      button?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await flushQueries();
+    });
+  };
+
+  it('deletes scanned receipts through the receipts endpoint', async () => {
+    const dialog = await openDeleteDialog([receiptRow('scan-1')]);
+
+    await clickDialogButton(dialog, 'Delete');
+
+    expect(apiMocks.mockApiDelete).toHaveBeenCalledWith('/receipts/scan-1', undefined);
+    expect(apiMocks.mockApiDelete).not.toHaveBeenCalledWith('/statements/scan-1', undefined);
+  });
+
+  it('says the booked expenses go, and Cancel deletes nothing', async () => {
+    const dialog = await openDeleteDialog([
+      receiptRow('r-booked', { expenseOnDelete: 'deleted' }),
+      receiptRow('r-older', { expenseOnDelete: 'ask' }),
+    ]);
+
+    expect(dialog?.textContent).toContain(
+      'The expense each receipt created when it was approved goes with it (1).',
+    );
+    expect(dialog?.textContent).toContain('"Delete receipts only" keeps those expenses.');
+    await clickDialogButton(dialog, 'Cancel');
+
+    expect(apiMocks.mockApiDelete).not.toHaveBeenCalled();
+  });
+
+  it('keeps the older expenses on "Delete receipts only"', async () => {
+    const dialog = await openDeleteDialog([
+      receiptRow('r-booked', { expenseOnDelete: 'deleted' }),
+      receiptRow('r-older', { expenseOnDelete: 'ask' }),
+    ]);
+
+    await clickDialogButton(dialog, 'Delete receipts only');
+
+    expect(apiMocks.mockApiDelete).toHaveBeenCalledWith('/receipts/r-booked', undefined);
+    expect(apiMocks.mockApiDelete).toHaveBeenCalledWith('/receipts/r-older', undefined);
+  });
+
+  it('takes the older expenses too on "Delete receipts and expenses"', async () => {
+    const dialog = await openDeleteDialog([
+      receiptRow('r-older', { expenseOnDelete: 'ask' }),
+      receiptRow('r-attached'),
+    ]);
+
+    await clickDialogButton(dialog, 'Delete receipts and expenses');
+
+    expect(apiMocks.mockApiDelete).toHaveBeenCalledWith('/receipts/r-older', {
+      params: { withExpense: true },
+    });
+    expect(apiMocks.mockApiDelete).toHaveBeenCalledWith('/receipts/r-attached', undefined);
   });
 });

@@ -14,6 +14,8 @@ describe('CrossStatementDeduplicationService', () => {
     findBy: vi.fn(),
     findOneBy: vi.fn(),
     update: vi.fn(),
+    // Whether the row's statement is in the trash (unmarkDuplicate refuses then): it is not.
+    exists: vi.fn(async () => false),
     // unmarkDuplicate runs in a transaction on the same repository.
     manager: { transaction: vi.fn(async (work: any) => work({ getRepository: () => mockRepository })) },
     // The tax-lock check of a merge: no row, nor loan interest split off one, is filed.
@@ -177,6 +179,134 @@ describe('CrossStatementDeduplicationService', () => {
       mockRepository.find.mockResolvedValueOnce([pending, booked]);
 
       expect(await service.findDuplicates('workspace-123')).toEqual([]);
+    });
+
+    describe('bank reference', () => {
+      const date = new Date('2024-01-15');
+      const payee = 'ACME Store - Wireless Buds';
+      const syncAccount = '0b8f4c1e-5a7d-4e2b-9c3f-1a2b3c4d5e6f';
+      const withReference = (row: Partial<Transaction>, documentNumber: string) => ({
+        ...row,
+        documentNumber,
+      });
+
+      it('one reference makes a duplicate even when the bank words the row differently', async () => {
+        const rows = [
+          withReference(createMockTransaction('tx1', date, 4500, payee, 'Card purchase', 'stmt1'), `${syncAccount}:TX-0001`),
+          withReference(createMockTransaction('tx2', new Date('2024-01-17'), 4500, 'ACME', 'POS 4471', 'stmt2'), `${syncAccount}:TX-0001`),
+        ];
+        mockRepository.find.mockResolvedValueOnce(rows.slice(0, 1));
+        mockRepository.find.mockResolvedValueOnce(rows);
+
+        const groups = await service.findDuplicates('workspace-123');
+
+        expect(groups).toHaveLength(1);
+        expect(groups[0].duplicates[0]).toMatchObject({ similarity: 1, matchType: 'exact' });
+        expect(groups[0].duplicates[0].matchedFields).toContain('documentNumber');
+      });
+
+      it('two provider ids of one account are two payments, however alike', async () => {
+        const rows = [
+          withReference(createMockTransaction('tx1', date, 4500, payee, 'Card purchase', 'stmt1'), `${syncAccount}:TX-0001`),
+          withReference(createMockTransaction('tx2', date, 4500, payee, 'Card purchase', 'stmt2'), `${syncAccount}:TX-0002`),
+        ];
+        mockRepository.find.mockResolvedValueOnce(rows.slice(0, 1));
+        mockRepository.find.mockResolvedValueOnce(rows);
+
+        expect(await service.findDuplicates('workspace-123')).toEqual([]);
+      });
+
+      it('a synced row and an uploaded file of the same payment still match on the rest', async () => {
+        const rows = [
+          withReference(createMockTransaction('tx1', date, 4500, payee, 'Card purchase', 'stmt1'), `${syncAccount}:TX-0001`),
+          withReference(createMockTransaction('tx2', date, 4500, payee, 'Card purchase', 'stmt2'), 'TX-0001-FILE'),
+        ];
+        mockRepository.find.mockResolvedValueOnce(rows.slice(0, 1));
+        mockRepository.find.mockResolvedValueOnce(rows);
+
+        const groups = await service.findDuplicates('workspace-123');
+
+        expect(groups).toHaveLength(1);
+        expect(groups[0].duplicates[0].matchedFields).not.toContain('documentNumber');
+      });
+    });
+
+    describe('with the statements the rows came from', () => {
+      type StatementRow = { id: string; accountNumber: string; fileType: string; deletedAt: Date | null };
+      const withStatements = (statements: StatementRow[]) => {
+        (mockRepository.manager as any).getRepository = () => ({ find: async () => statements });
+      };
+      const statement = (id: string, fileType = 'pdf', deletedAt: Date | null = null): StatementRow => ({
+        id,
+        accountNumber: 'CZ01',
+        fileType,
+        deletedAt,
+      });
+      afterEach(() => {
+        delete (mockRepository.manager as any).getRepository;
+      });
+
+      it("a PDF's repeated variable symbol does not make next month's rent a duplicate", async () => {
+        withStatements([statement('jan'), statement('feb')]);
+        const landlord = 'ACME Property s.r.o.';
+        const rows = [
+          { ...createMockTransaction('jan-rent', new Date('2026-01-28'), 15000, landlord, 'Rent', 'jan'), documentNumber: '2026001' },
+          { ...createMockTransaction('feb-rent', new Date('2026-02-27'), 15000, landlord, 'Rent', 'feb'), documentNumber: '2026001' },
+        ];
+        mockRepository.find.mockResolvedValueOnce(rows.slice(1));
+        mockRepository.find.mockResolvedValueOnce(rows);
+
+        expect(await service.findDuplicates('workspace-123', 'feb')).toEqual([]);
+      });
+
+      it('never takes a row of a statement in the trash for an original', async () => {
+        withStatements([statement('trashed', 'pdf', new Date('2026-03-20')), statement('right')]);
+        const rows = [
+          createMockTransaction('old', new Date('2026-03-10'), 4500, 'ACME Store - Wireless Buds', 'Card', 'trashed'),
+          createMockTransaction('new', new Date('2026-03-10'), 4500, 'ACME Store - Wireless Buds', 'Card', 'right'),
+        ];
+        mockRepository.find.mockResolvedValueOnce(rows.slice(1));
+        mockRepository.find.mockResolvedValueOnce(rows);
+
+        expect(await service.findDuplicates('workspace-123', 'right')).toEqual([]);
+      });
+
+      it("a file that names no account is compared with the account's own export", async () => {
+        withStatements([statement('ofx', 'ofx'), { ...statement('qif', 'qif'), accountNumber: 'Unknown' }]);
+        const rows = [
+          createMockTransaction('old', new Date('2026-03-12'), 1820, 'Contoso Bakery - Rye Loaf', 'Card', 'ofx'),
+          createMockTransaction('new', new Date('2026-03-12'), 1820, 'CONTOSO BAKERY RYE LOAF', 'Card', 'qif'),
+        ];
+        mockRepository.find.mockResolvedValueOnce(rows.slice(1));
+        mockRepository.find.mockResolvedValueOnce(rows);
+
+        const groups = await service.findDuplicates('workspace-123', 'qif', 0.85, undefined, true);
+
+        expect(groups.map(group => [group.master.id, group.duplicates.map(d => d.transaction.id)])).toEqual([
+          ['new', ['old']],
+        ]);
+      });
+
+      it('pairs two identical payments of a new export each with its own original', async () => {
+        withStatements([statement('old', 'csv'), statement('new', 'csv')]);
+        const coffee = (id: string, statementId: string, payee: string) =>
+          createMockTransaction(id, new Date('2026-03-10'), 350, payee, 'Coffee', statementId);
+        const rows = [
+          coffee('old-1', 'old', 'ACME Coffee Store 12'),
+          coffee('old-2', 'old', 'ACME Coffee Store 12'),
+          coffee('new-1', 'new', 'ACME COFFEE STORE'),
+          coffee('new-2', 'new', 'ACME COFFEE STORE'),
+        ];
+        mockRepository.find.mockResolvedValueOnce(rows.slice(2));
+        mockRepository.find.mockResolvedValueOnce(rows);
+
+        const groups = await service.findDuplicates('workspace-123', 'new', 0.85, undefined, true);
+
+        expect(groups.map(group => [group.master.id, group.duplicates.map(d => d.transaction.id)])).toEqual([
+          ['new-1', ['old-1']],
+          ['new-2', ['old-2']],
+        ]);
+      });
     });
 
     it('should find fuzzy duplicates with similar counterparty names', async () => {

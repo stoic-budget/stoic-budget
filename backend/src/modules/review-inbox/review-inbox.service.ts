@@ -8,11 +8,10 @@ import {
   type OwnerFilter,
   parseReviewerFilter,
 } from '../../common/utils/transaction-owner.util';
-import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
+import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type {
   ReviewInboxByStatement,
   ReviewInboxCounts,
-  ReviewInboxDocument,
   ReviewInboxItem,
   ReviewInboxPage,
   ReviewInboxQuery,
@@ -22,10 +21,11 @@ import { Statement } from '../../entities/statement.entity';
 import { Subscription, SubscriptionStatus } from '../../entities/subscription.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { isUncategorizedName } from '../categories/uncategorized-category';
-import { CrossStatementDeduplicationService } from '../transactions/services/cross-statement-deduplication.service';
 import { TransactionsService } from '../transactions/transactions.service';
 import { afterApproval } from './after-approval';
 import { DuplicateDecision, ReviewInboxKind } from './dto/review-inbox.dto';
+import { resolveDuplicate } from './resolve-duplicate';
+import { documentOf, withDocument } from './review-document';
 import {
   pendingReceiptsQuery,
   QUEUE_DATE_COLUMN,
@@ -61,7 +61,6 @@ export class ReviewInboxService {
     @InjectRepository(Statement)
     private readonly statementRepository: Repository<Statement>,
     private readonly transactionsService: TransactionsService,
-    private readonly deduplicationService: CrossStatementDeduplicationService,
     @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
@@ -77,19 +76,14 @@ export class ReviewInboxService {
     uncategorized = false,
   ) {
     const rows = uncategorized ? uncategorizedRowsQuery : unconfirmedRowsQuery;
-    const query = rows(this.transactionRepository, workspaceId)
-      .addSelect(['s.id', 's.fileName', 's.fileType'])
+    const query = withDocument(rows(this.transactionRepository, workspaceId))
       .leftJoinAndSelect('t.category', 'category')
       .leftJoinAndSelect('t.payee', 'payee');
     return applyOwnerFilter(query, 't', reviewer);
   }
 
   private duplicatesQuery(workspaceId: string, reviewer: OwnerFilter = ALL_OWNERS) {
-    const query = reviewDuplicatesQuery(this.transactionRepository, workspaceId).addSelect([
-      's.id',
-      's.fileName',
-      's.fileType',
-    ]);
+    const query = withDocument(reviewDuplicatesQuery(this.transactionRepository, workspaceId));
     return applyOwnerFilter(query, 't', reviewer);
   }
 
@@ -322,13 +316,13 @@ export class ReviewInboxService {
     categoryId?: string,
   ): Promise<{ approved: number }> {
     const updates = { isVerified: true, ...(categoryId ? { categoryId } : {}) };
-    const updated = await this.transactionsService.bulkUpdate(
+    const confirmed = await this.transactionsService.bulkUpdateRows(
       workspaceId,
       userId,
       ids.map(id => ({ id, updates })),
     );
-    await afterApproval(this.receiptRepository, this.eventEmitter, workspaceId, updated);
-    return { approved: updated.length };
+    await afterApproval(this.receiptRepository, this.eventEmitter, workspaceId, confirmed);
+    return { approved: confirmed.updated.length };
   }
 
   /**
@@ -365,51 +359,13 @@ export class ReviewInboxService {
     return { approved, uncategorized: rows.length - ready.length };
   }
 
-  async resolveDuplicate(
+  resolveDuplicate(
     workspaceId: string,
     id: string,
     decision: DuplicateDecision,
   ): Promise<{ id: string; isDuplicate: boolean }> {
-    const row = await this.transactionRepository.findOne({
-      // Rows flagged before in-file repeats were told apart have no original; Keep must still work.
-      where: { id, workspaceId, isDuplicate: true },
-    });
-    if (!row) {
-      throw new NotFoundException(appError('REVIEW_DUPLICATE_NOT_FOUND'));
-    }
-    if (decision === DuplicateDecision.KEEP) {
-      await this.deduplicationService.unmarkDuplicate(id, workspaceId);
-      return { id, isDuplicate: false };
-    }
-    // A confirmed duplicate stays flagged and excluded; "reviewed" just stops the asking.
-    await this.transactionRepository.update({ id, workspaceId }, { isVerified: true });
-    return { id, isDuplicate: true };
+    return resolveDuplicate(this.transactionRepository, workspaceId, id, decision);
   }
-}
-
-function documentOf(
-  row: Transaction,
-  receiptId: string | null,
-  viewerMemberId: string | null,
-): ReviewInboxDocument | null {
-  // The file shows what the row was as plainly as its redacted descriptor.
-  if (!canReadPrivate(row, viewerMemberId)) return null;
-  const statement = row.statement;
-  if (receiptId) {
-    return {
-      source: 'receipt',
-      id: receiptId,
-      fileName: statement?.fileName ?? null,
-      fileType: statement?.fileType ?? null,
-    };
-  }
-  if (!statement) return null;
-  return {
-    source: 'statement',
-    id: statement.id,
-    fileName: statement.fileName,
-    fileType: statement.fileType,
-  };
 }
 
 function absAmount(row: Transaction): number {

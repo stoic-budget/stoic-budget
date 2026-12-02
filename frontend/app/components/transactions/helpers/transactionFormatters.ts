@@ -1,4 +1,4 @@
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
+import { FALLBACK_CURRENCY, minorUnitsOf } from '@/app/lib/currency';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { resolveLocaleTag } from '@/app/lib/user-format';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
@@ -21,7 +21,9 @@ export function formatAmount(amount: number, currency: string, locale: string): 
   return new Intl.NumberFormat(resolveLocale(locale), {
     style: 'currency',
     currency,
-    minimumFractionDigits: 2,
+    // The currency's own minor units: 12.345 KWD, ¥1,500, €12.50 (#1139).
+    minimumFractionDigits: minorUnitsOf(currency),
+    maximumFractionDigits: minorUnitsOf(currency),
   }).format(amount);
 }
 

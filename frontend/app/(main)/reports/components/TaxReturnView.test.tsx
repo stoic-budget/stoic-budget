@@ -26,6 +26,7 @@ function mockApi({
   threshold = null as unknown,
   filing = vatFiling(null) as unknown,
   deadlines = [] as unknown[],
+  record = {} as Partial<ReturnType<typeof returnRecord>>,
 } = {}) {
   get.mockImplementation(async (url: string) => {
     if (url === '/tax/settings/vat-filing') {
@@ -35,7 +36,7 @@ function mockApi({
       return { data: deadlines };
     }
     if (url.startsWith('/tax/returns/period')) {
-      return { data: returnRecord(status) };
+      return { data: { ...returnRecord(status), ...record } };
     }
     if (url.startsWith('/tax/returns/preview')) {
       return { data: totals };
@@ -84,6 +85,29 @@ describe('TaxReturnView', () => {
     expect(screen.getByText('Reverse charge')).toBeInTheDocument();
   });
 
+  it('lists a row paying invoices at several rates once per rate, told apart by the rate', async () => {
+    const part = (ratePercent: number, tax: number) => ({
+      transactionId: 'mixed',
+      date: '2026-02-12',
+      counterparty: 'Client One GmbH',
+      direction: 'output' as const,
+      currency: 'KZT',
+      taxAmount: tax,
+      netAmount: 100,
+      ratePercent,
+      exchangeRate: 1,
+      taxAmountConverted: tax,
+    });
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockApi({ totals: { ...TOTALS, lines: [part(19, 19), part(7, 7)] } });
+    renderWithQuery(<TaxReturnView />);
+
+    expect(await screen.findByText('Client One GmbH · 19 %')).toBeInTheDocument();
+    expect(screen.getByText('Client One GmbH · 7 %')).toBeInTheDocument();
+    expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+    errors.mockRestore();
+  });
+
   it('files the period and reloads', async () => {
     mockApi();
     renderWithQuery(<TaxReturnView />);
@@ -117,6 +141,13 @@ describe('TaxReturnView', () => {
     expect(await screen.findByText(/with no category: 4/)).toBeTruthy();
   });
 
+  it("says how many invoice payments in another currency still lack the invoice's VAT", async () => {
+    mockApi({ totals: { ...TOTALS, invoiceVatPending: 2 } });
+    renderWithQuery(<TaxReturnView />);
+
+    expect(await screen.findByText(/Invoice payments in another currency: 2\./)).toBeInTheDocument();
+  });
+
   it('says nothing about categories when every row has one', async () => {
     mockApi({ totals: { ...TOTALS, uncategorized: 0 } });
     renderWithQuery(<TaxReturnView />);
@@ -131,6 +162,95 @@ describe('TaxReturnView', () => {
 
     expect(await screen.findByRole('button', { name: 'Reopen period' })).toBeInTheDocument();
     expect(screen.getByText(/transactions behind it are locked/)).toBeInTheDocument();
+  });
+
+  it('lists the rows the filed return lacks, one sentence per reason (#669)', async () => {
+    const late = {
+      transactionId: 'late-1',
+      reason: 'confirmed_late' as const,
+      date: '2026-02-12',
+      counterparty: 'ACME Store - Wireless Buds',
+      taxAmount: 19,
+      currency: 'EUR',
+      confirmedAt: '2026-04-20T09:00:00.000Z',
+    };
+    const noRate = {
+      ...late,
+      transactionId: 'usd-1',
+      reason: 'no_rate' as const,
+      counterparty: 'ACME Imports',
+      currency: 'USD',
+      confirmedAt: '2026-01-05T09:00:00.000Z',
+    };
+    const movedIn = {
+      ...late,
+      transactionId: 'moved-1',
+      reason: 'changed_late' as const,
+      counterparty: 'ACME Supplies',
+      confirmedAt: '2026-01-07T09:00:00.000Z',
+    };
+    mockApi({
+      status: 'filed',
+      record: { notInFiledReturn: [late, { ...late, transactionId: 'late-2' }, movedIn, noRate] },
+    });
+    renderWithQuery(<TaxReturnView />);
+
+    expect(
+      await screen.findByText(
+        /confirmed after this return was filed: 2\..*reopen the period and file it again/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/their day had no exchange rate: 1\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(/moved into this period or taxed after this return was filed: 1\./),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('2026-04-20')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Show them' }));
+
+    expect(screen.getAllByText('ACME Store - Wireless Buds')).toHaveLength(2);
+    expect(screen.getAllByText('2026-04-20')).toHaveLength(2);
+    // The row the return left out says why, not when it was confirmed.
+    expect(screen.getByText('ACME Imports').closest('tr')?.textContent).toMatch(/no exchange rate$/);
+  });
+
+  it("shows the confirm day in the reader's own time zone, and a dash when unknown", async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'Asia/Almaty';
+    try {
+      const row = {
+        transactionId: 'late-1',
+        reason: 'confirmed_late' as const,
+        date: '2026-02-12',
+        counterparty: 'ACME Store - Wireless Buds',
+        taxAmount: 19,
+        currency: 'EUR',
+        // 22:00 UTC is already the next day in Almaty (UTC+5).
+        confirmedAt: '2026-04-20T22:00:00.000Z',
+      };
+      mockApi({
+        status: 'filed',
+        record: { notInFiledReturn: [row, { ...row, transactionId: 'old', confirmedAt: null }] },
+      });
+      renderWithQuery(<TaxReturnView />);
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Show them' }));
+
+      expect(screen.getByText('2026-04-21')).toBeInTheDocument();
+      expect(screen.queryByText('2026-04-20')).toBeNull();
+      const rows = screen.getAllByText('ACME Store - Wireless Buds').map(cell => cell.closest('tr'));
+      expect(rows[1]?.textContent).toMatch(/—$/);
+    } finally {
+      process.env.TZ = zone;
+    }
+  });
+
+  it('says nothing more when no row was confirmed after filing', async () => {
+    mockApi({ status: 'filed', record: { notInFiledReturn: [] } });
+    renderWithQuery(<TaxReturnView />);
+
+    await screen.findByRole('button', { name: 'Reopen period' });
+    expect(screen.queryByText(/after this return was filed|no exchange rate/)).toBeNull();
   });
 
   it('reopens the period', async () => {
