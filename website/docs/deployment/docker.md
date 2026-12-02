@@ -106,6 +106,24 @@ in to the app can ask for an update; API keys cannot. Leave the profile off if y
 Releases that change `docker-compose.yml` or `infra/updater/updater.sh` still need a `git pull` on the server, as with
 `make upgrade`.
 
+## Recomputing the VAT of old invoice payments
+
+An invoice payment now carries the VAT of its invoices rate by rate. A bank row paid before that keeps the
+figures it was stored with (a single rate over the whole row) until a payment on it changes. An operator can recompute
+those rows once. It changes stored VAT figures, so take a backup first (`make db-backup`) and read the counts of a dry
+run before the real one:
+
+```bash
+docker exec seneca-backend node dist/scripts/backfill-invoice-vat.js --dry-run
+docker exec seneca-backend node dist/scripts/backfill-invoice-vat.js
+```
+
+From a source checkout, `npm run backfill:invoice-vat -- --dry-run` does the same (`:dev` in the backend runs it with
+`ts-node`). `--workspace=<id>` limits the run to one workspace. Each row is changed in its own short transaction, and a
+second run changes nothing. Left as they are: rows in a filed return (tax-locked), rows whose rate was picked by hand,
+rows in another currency than their invoices, and rows that also pay something other than an invoice. The output is
+counts per workspace; a real run writes one audit event with the same counts.
+
 ## Optional: receipt maps
 
 ```bash

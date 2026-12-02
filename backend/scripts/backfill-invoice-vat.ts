@@ -1,0 +1,71 @@
+/* eslint-disable no-console */
+import { AppDataSource } from '../src/data-source';
+import {
+  type BackfillCounts,
+  backfillInvoiceVat,
+  recordBackfillRun,
+} from '../src/modules/payables/invoice-vat-backfill';
+
+const HELP_TEXT = `
+Usage: npm run backfill:invoice-vat -- [--dry-run] [--workspace=<id>]
+       node dist/scripts/backfill-invoice-vat.js [--dry-run] [--workspace=<id>]   (production image)
+
+Recomputes the VAT figures of invoice-payment rows paid before the VAT of an
+invoice was taken rate by rate (#1127, #1202). Take a database backup first.
+
+A row is rewritten only when its figures differ from what its invoices say.
+Rows that are tax-locked (in a filed return), picked by hand, in another
+currency than their invoices, or not only invoices' money are left as they are.
+Output is counts per workspace; nothing about any single row is printed.
+
+Options:
+  --dry-run          Count what would change, write nothing
+  --workspace=<id>   Only this workspace
+  --help             Show this help
+`;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const line = (id: string, c: BackfillCounts) =>
+  `workspace ${id}: examined ${c.examined}, changed ${c.changed}, unchanged ${c.unchanged}, ` +
+  `skipped locked ${c.skippedLocked}, manual ${c.skippedManual}, ` +
+  `foreign currency ${c.skippedForeignCurrency}, not invoices ${c.skippedNotInvoices}`;
+
+async function main() {
+  const argv = process.argv.slice(2);
+  const args = new Set(argv);
+  if (args.has('--help') || args.has('-h')) {
+    console.log(HELP_TEXT.trim());
+    return;
+  }
+  const workspaceId = argv.find(arg => arg.startsWith('--workspace='))?.slice('--workspace='.length);
+  if (workspaceId !== undefined && !UUID.test(workspaceId)) {
+    console.error('--workspace needs a workspace id (a UUID).');
+    process.exitCode = 1;
+    return;
+  }
+  const dryRun = args.has('--dry-run') || args.has('--dryrun');
+  try {
+    await AppDataSource.initialize();
+    console.log(dryRun ? 'Dry run: nothing is written.' : 'Recomputing invoice-payment VAT...');
+    const result = await backfillInvoiceVat(AppDataSource, {
+      dryRun,
+      workspaceId,
+      onWorkspace: (id, counts) => console.log(line(id, counts)),
+    });
+    const changed = Object.values(result).reduce((sum, counts) => sum + counts.changed, 0);
+    if (dryRun) {
+      console.log(`Dry run: ${changed} rows would change.`);
+    } else {
+      await recordBackfillRun(AppDataSource, result);
+      console.log(`Done: ${changed} rows changed. One audit event written.`);
+    }
+  } catch (error) {
+    console.error('Backfill failed:', error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  } finally {
+    if (AppDataSource.isInitialized) await AppDataSource.destroy();
+  }
+}
+
+main();
