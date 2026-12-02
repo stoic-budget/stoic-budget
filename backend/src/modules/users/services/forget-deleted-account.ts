@@ -9,6 +9,7 @@ import {
   WorkspaceInvitation,
   WorkspaceInvitationStatus,
 } from '../../../entities/workspace-invitation.entity';
+import { redactAuditAddress } from './redact-audit-address';
 
 /**
  * A deleted account keeps its row (workspaces, audit trail and authorship
@@ -22,22 +23,28 @@ import {
  * an address the person asked to be forgotten. Accepted invitations stay as
  * the workspace's history but lose the address (it becomes a placeholder like
  * the user's); they hold no accepted-by id, so they are matched by address.
+ * The address also leaves `audit_events` (#1213): the rows stay, the address
+ * becomes the account's own placeholder. That runs first, in batches outside
+ * the transaction, so a long trail holds no lock and a failure leaves the
+ * account whole to try again (the redaction is safe to repeat).
  */
 export async function forgetDeletedAccount(manager: EntityManager, userId: string): Promise<void> {
+  const placeholder = `deleted:${randomUUID()}`;
+  const current = await manager.findOne(User, {
+    where: { id: userId },
+    select: { id: true, email: true },
+    withDeleted: true,
+  });
+  await redactAuditAddress(manager, { userId, address: current?.email ?? null, placeholder });
   await manager.transaction(async tx => {
     await tx.update(AuthSession, { userId, revokedAt: IsNull() }, { revokedAt: new Date() });
     await tx.delete(PasskeyCredential, { userId });
     await tx.delete(UserIdentity, { userId });
     await tx.delete(EmailChangeToken, { userId });
-    // Before the address is replaced; invitations compare it trimmed and lower-case.
-    const user = await tx.findOne(User, {
-      where: { id: userId },
-      select: { id: true, email: true },
-      withDeleted: true,
-    });
-    if (user?.email) {
+    // Read above, before the address is replaced; invitations compare it trimmed and lower-case.
+    if (current?.email) {
       const sentTo = Raw(alias => `LOWER(TRIM(${alias})) = :email`, {
-        email: user.email.trim().toLowerCase(),
+        email: current.email.trim().toLowerCase(),
       });
       await tx.delete(WorkspaceInvitation, {
         email: sentTo,
@@ -50,7 +57,7 @@ export async function forgetDeletedAccount(manager: EntityManager, userId: strin
       );
     }
     await tx.update(User, userId, {
-      email: `deleted:${randomUUID()}`,
+      email: placeholder,
       name: 'Deleted user',
       // No hash compares equal to it: the account cannot be signed into.
       passwordHash: '',
