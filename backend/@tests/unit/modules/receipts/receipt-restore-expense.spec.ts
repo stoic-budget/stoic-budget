@@ -19,14 +19,18 @@ function setup({
   rowExists = false,
   filed = false,
   rollback = vi.fn(async () => ({ success: true })),
+  undoneBefore = false,
 }: {
   event?: unknown;
   rowExists?: boolean;
   filed?: boolean;
   rollback?: ReturnType<typeof vi.fn>;
+  undoneBefore?: boolean;
 } = {}) {
   const audit = { findEventById: vi.fn(async () => event), rollback };
   const manager = {
+    query: vi.fn(async () => (undoneBefore ? [{}] : [])),
+    findOne: vi.fn(async () => null),
     exists: vi.fn(async (entity: { name: string }) => (entity.name === 'Transaction' ? rowExists : filed)),
   };
   return {
@@ -69,6 +73,12 @@ describe('restoreExpense', () => {
   it('counts a row that is there already as back, without undoing again', async () => {
     const { audit, run } = setup({ rowExists: true });
     expect(await run()).toMatchObject({ status: 'already_back', transactionId: ROW_ID });
+    expect(audit.rollback).not.toHaveBeenCalled();
+  });
+
+  it('does not undo an event that was undone before (the row was deleted again on purpose)', async () => {
+    const { audit, run } = setup({ undoneBefore: true });
+    expect(await run()).toEqual({ auditEventId: EVENT_ID, transactionId: ROW_ID, status: 'already_undone' });
     expect(audit.rollback).not.toHaveBeenCalled();
   });
 

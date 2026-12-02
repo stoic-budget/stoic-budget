@@ -89,6 +89,7 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
   let restorer: ReceiptRestoreService;
   let trashList: ReceiptTrashListService;
   let audit: AuditService;
+  let txDelete: TransactionDeleteService;
   let workspaceId: string;
   let otherWorkspaceId: string;
   let userId: string;
@@ -120,8 +121,17 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
     ).id;
 
   /** A receipt approved into an expense of its own, then deleted. */
-  const trashedWithExpense = async () => {
-    const id = await receipt();
+  const trashedWithExpense = async (amount = AMOUNT) => {
+    const id = await receipt({
+      parsedData: {
+        date: DAY,
+        amount,
+        currency: 'EUR',
+        vendor: 'ACME Store',
+        categoryId,
+        transactionType: 'expense',
+      },
+    });
     const approved = await receipts.approve(id, workspaceId, userId, { attachTo: null });
     const expenseId = approved?.transaction.id as string;
     await receipts.delete(id, workspaceId, userId);
@@ -168,6 +178,7 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
     restorer = moduleRef.get(ReceiptRestoreService);
     trashList = moduleRef.get(ReceiptTrashListService);
     audit = moduleRef.get(AuditService);
+    txDelete = moduleRef.get(TransactionDeleteService);
     txRepo = dataSource.getRepository(Transaction);
     receiptRepo = dataSource.getRepository(Receipt);
 
@@ -320,9 +331,73 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
     expect((await live(id))?.transactionId).toBe(expenseId);
   });
 
+  it('does not undo a delete a second time: an expense undone and then deleted on purpose stays deleted', async () => {
+    const { id, expenseId } = await trashedWithExpense();
+    const [event] = await dataSource.query(
+      `SELECT id FROM audit_events WHERE entity_id = $1 AND action = 'delete'`,
+      [expenseId],
+    );
+    // Undone from the activity log (or by half a restore), then deleted by hand, deliberately.
+    await audit.rollback(event.id, userId, workspaceId);
+    expect(await txRepo.findOneBy({ id: expenseId })).not.toBeNull();
+    await txDelete.remove([expenseId], workspaceId, userId);
+    expect(await txRepo.findOneBy({ id: expenseId })).toBeNull();
+
+    const result = await restorer.restore(id, workspaceId, userId);
+
+    expect(result.expenses).toEqual([
+      expect.objectContaining({ transactionId: expenseId, status: 'already_undone' }),
+    ]);
+    expect(await txRepo.findOneBy({ id: expenseId })).toBeNull();
+    expect(result.transactionId).toBeNull();
+    expect((await live(id))?.deletedAt).toBeNull();
+    expect((await live(id))?.transactionId).toBeNull();
+  });
+
+  it('warns when the expense was typed in again by hand: restored, with the other row named', async () => {
+    const amount = 41.5;
+    const { id, expenseId } = await trashedWithExpense(amount);
+    const typed = await txRepo.save(
+      txRepo.create({
+        workspaceId,
+        transactionDate: new Date(DAY),
+        counterpartyName: 'acme store',
+        paymentPurpose: 'ACME Store',
+        currency: 'EUR',
+        transactionType: TransactionType.EXPENSE,
+        amount,
+        debit: amount,
+        credit: null,
+        isVerified: true,
+      }),
+    );
+
+    const result = await restorer.restore(id, workspaceId, userId);
+
+    expect(result.expenses).toEqual([
+      expect.objectContaining({
+        transactionId: expenseId,
+        status: 'restored',
+        possibleDuplicateOf: typed.id,
+      }),
+    ]);
+    // Not refused: both rows are there.
+    expect(await txRepo.findOneBy({ id: expenseId })).not.toBeNull();
+    expect(await txRepo.findOneBy({ id: typed.id })).not.toBeNull();
+  });
+
+  it('says nothing about a duplicate when no other row repeats it', async () => {
+    const { id } = await trashedWithExpense(31.17);
+    const result = await restorer.restore(id, workspaceId, userId);
+    expect(result.expenses[0]).not.toHaveProperty('possibleDuplicateOf');
+  });
+
   it('refuses a receipt that is not in the trash, and one that is not there', async () => {
     const id = await receipt();
-    await expect(restorer.restore(id, workspaceId, userId)).rejects.toMatchObject({ status: 409 });
+    await expect(restorer.restore(id, workspaceId, userId)).rejects.toMatchObject({
+      status: 409,
+      response: { code: 'RECEIPT_NOT_IN_TRASH' },
+    });
     await expect(restorer.restore(randomUUID(), workspaceId, userId)).rejects.toMatchObject({
       status: 404,
     });

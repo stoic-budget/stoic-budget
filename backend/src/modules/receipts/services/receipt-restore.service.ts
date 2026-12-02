@@ -63,7 +63,7 @@ export class ReceiptRestoreService {
       });
       if (!receipt) throw new NotFoundException(appError('RECEIPT_NOT_FOUND'));
       if (!receipt.deletedAt) {
-        throw new ConflictException(appError('STORAGE_FILE_NOT_IN_TRASH'));
+        throw new ConflictException(appError('RECEIPT_NOT_IN_TRASH'));
       }
       const auditIds = receipt.trashedExpenseAuditIds ?? [];
       // Booking a row again is what creating one is: a scoped key needs the
@@ -167,7 +167,11 @@ function linkedRow(
 ): string | null {
   if (receipt.transactionId) return receipt.transactionId;
   const back = expenses
-    .filter(expense => expense.status !== 'not_restored' && expense.transactionId)
+    .filter(
+      expense =>
+        (expense.status === 'restored' || expense.status === 'already_back') &&
+        expense.transactionId,
+    )
     .map(expense => expense.transactionId as string);
   const had = (deletedDiff as { before?: { transactionId?: unknown } } | null)?.before
     ?.transactionId;

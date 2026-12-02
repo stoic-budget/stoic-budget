@@ -25,15 +25,19 @@ export const ReceiptRestoreResult = Schema.Struct({
   /**
    * One entry per expense the delete took. `restored`: put back now.
    * `already_back`: it was undone from the activity log meanwhile.
+   * `already_undone`: it was undone before and deleted again on purpose: it stays deleted.
    * `not_restored`: it stays deleted, with `reason`.
+   * `possibleDuplicateOf`: a restored expense has a counting row with the same date,
+   * amount, currency and payee (say, re-entered by hand): the other row's id.
    */
   expenses: Schema.Array(
     Schema.Struct({
       auditEventId: Schema.String,
       /** Unknown when its history entry has expired. */
       transactionId: Schema.NullOr(Schema.String),
-      status: Schema.Literals(['restored', 'already_back', 'not_restored']),
+      status: Schema.Literals(['restored', 'already_back', 'already_undone', 'not_restored']),
       reason: Schema.optional(ReceiptExpenseRefusal),
+      possibleDuplicateOf: Schema.optional(Schema.String),
     }),
   ),
 });

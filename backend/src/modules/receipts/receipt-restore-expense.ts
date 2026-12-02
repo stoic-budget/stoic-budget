@@ -8,8 +8,9 @@ import type { AuditService } from '../audit/audit.service';
 export interface ExpenseOutcome {
   auditEventId: string;
   transactionId: string | null;
-  status: 'restored' | 'already_back' | 'not_restored';
+  status: 'restored' | 'already_back' | 'already_undone' | 'not_restored';
   reason?: ReceiptExpenseRefusal;
+  possibleDuplicateOf?: string;
 }
 
 const refused = (
@@ -35,7 +36,11 @@ function dayOf(before: unknown): string | null {
  *   return would change without anyone filing again;
  * - the undo refuses (a category, account or statement it needs is gone, a
  *   transfer's partner): refused;
- * - the row is there already (undone from the activity log meanwhile): already back.
+ * - the row is there already (undone from the activity log meanwhile): already back;
+ * - the event was undone before and the row deleted again since, on purpose: it is
+ *   not undone a second time (the undo wrote a rollback entry that names the event).
+ * A restored row that another counting row repeats (the same day, amount, currency
+ *   and payee) is reported, not refused.
  */
 export async function restoreExpense(
   { audit, manager }: { audit: AuditService; manager: EntityManager },
@@ -55,15 +60,24 @@ export async function restoreExpense(
   if (await manager.exists(Transaction, { where: { id: transactionId, workspaceId } })) {
     return { auditEventId, transactionId, status: 'already_back' };
   }
+  if (await wasUndoneBefore(manager, workspaceId, event.id)) {
+    return { auditEventId, transactionId, status: 'already_undone' };
+  }
   const day = dayOf((event.diff as { before?: unknown } | null)?.before);
   if (day && (await inFiledPeriod(manager, workspaceId, day))) {
     return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_PERIOD_FILED');
   }
   try {
     const result = await audit.rollback(event.id, userId, workspaceId);
-    return result.success
-      ? { auditEventId, transactionId, status: 'restored' }
-      : refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_UNDO_REFUSED');
+    if (!result.success)
+      return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_UNDO_REFUSED');
+    const twin = await repeatedRow(manager, workspaceId, transactionId);
+    return {
+      auditEventId,
+      transactionId,
+      status: 'restored',
+      ...(twin ? { possibleDuplicateOf: twin } : {}),
+    };
   } catch {
     return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_UNDO_REFUSED');
   }
@@ -82,4 +96,51 @@ async function inFiledPeriod(
       periodEnd: MoreThanOrEqual(day),
     },
   });
+}
+
+/** An undo of this event is in the trail already: `AuditService.rollback` writes `meta.rollbackOf`. */
+async function wasUndoneBefore(
+  manager: EntityManager,
+  workspaceId: string,
+  eventId: string,
+): Promise<boolean> {
+  const rows = (await manager.query(
+    `SELECT 1 FROM audit_events
+      WHERE workspace_id = $1 AND action = 'rollback' AND meta ->> 'rollbackOf' = $2 LIMIT 1`,
+    [workspaceId, eventId],
+  )) as unknown[];
+  return rows.length > 0;
+}
+
+/**
+ * Another row that counts and says the same: the restored row's day, amounts,
+ * currency and payee. (The import matchers compare a statement row with a hand-booked
+ * one, with their own tolerances; this asks only whether the same thing was typed twice.)
+ */
+async function repeatedRow(
+  manager: EntityManager,
+  workspaceId: string,
+  restoredId: string,
+): Promise<string | null> {
+  const restored = await manager.findOne(Transaction, { where: { id: restoredId, workspaceId } });
+  if (!restored) return null;
+  const query = manager
+    .getRepository(Transaction)
+    .createQueryBuilder('t')
+    .select('t.id')
+    .where('t.workspaceId = :workspaceId', { workspaceId })
+    .andWhere('t.id != :restoredId', { restoredId })
+    .andWhere('t.isVerified = true AND t.isDuplicate = false')
+    .andWhere('t.transactionDate = :day', { day: restored.transactionDate })
+    .andWhere('t.currency = :currency', { currency: restored.currency })
+    .andWhere('COALESCE(t.debit, 0) = :debit AND COALESCE(t.credit, 0) = :credit', {
+      debit: restored.debit ?? 0,
+      credit: restored.credit ?? 0,
+    });
+  if (restored.counterpartyName) {
+    query.andWhere('LOWER(t.counterpartyName) = LOWER(:payee)', {
+      payee: restored.counterpartyName,
+    });
+  }
+  return (await query.orderBy('t.id').getOne())?.id ?? null;
 }

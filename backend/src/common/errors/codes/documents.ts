@@ -125,6 +125,7 @@ export const DOCUMENTS_ERRORS = {
     'The account holds {{walletCurrency}}; the expense is in {{currency}}',
   // ── receipts ────────────────────────────────────────────────────────────
   RECEIPT_NOT_FOUND: 'Receipt not found',
+  RECEIPT_NOT_IN_TRASH: 'Receipt is not in the trash',
   RECEIPT_EXPENSE_EXPIRED: 'The expense could not be put back: its history entry has expired.',
   RECEIPT_EXPENSE_PERIOD_FILED:
     'The expense is dated in a period that is already filed, so it was not put back.',
