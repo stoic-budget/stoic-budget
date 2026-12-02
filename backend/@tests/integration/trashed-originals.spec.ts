@@ -33,6 +33,7 @@ import { generateTransactionFingerprint } from '../../src/common/utils/fingerpri
 import { splitDuplicates } from '../../src/modules/entity-imports/helpers/import-duplicates';
 import { flagStatementLookAlikes } from '../../src/modules/parsing/helpers/cross-statement-repeats.helper';
 import { flagFingerprintDuplicates } from '../../src/modules/parsing/helpers/fingerprint-duplicates.helper';
+import { repairTrashedCopies } from '../../src/modules/statements/trashed-copies-repair';
 import { StatementTrashService } from '../../src/modules/statements/statement-trash.service';
 import { takeBackStatementRows } from '../../src/modules/transactions/helpers/take-back-rows';
 import { CrossStatementDeduplicationService } from '../../src/modules/transactions/services/cross-statement-deduplication.service';
@@ -576,13 +577,85 @@ describe('a statement whose rows are copied elsewhere, in the trash (real Postgr
       expect(failures).toEqual([]);
     });
 
-    // Known gap: a differently worded export of the same days uploaded while a
-    // statement is in the trash counts beside it once the statement is restored
-    // (trash A, upload re-worded, restore A: twice). Review → Duplicates lists
-    // only rows already hidden, so there is no suggest-only place for the pair,
-    // and hiding it on restore made payments vanish (V1). Until Review can hold
-    // such a pair without hiding a row, restore checks exact fingerprints only.
-    it.todo('puts a re-worded export uploaded meanwhile in Review when its statement is restored');
+    // A differently worded export of the same days, uploaded while a statement
+    // is in the trash, would count beside it once it is restored. Restore runs
+    // the upload's look-alike check on the rows stored meanwhile.
+    it('treats a re-worded export uploaded meanwhile as a copy when its statement is restored', async () => {
+      const a = await statement('january.csv');
+      const a1 = await txRepo.save(row(a.id, dinner));
+      await trash.trash(a, userId, workspaceId);
+      const d = await statement('january-reworded.csv');
+      const d1 = row(d.id, dinner, {
+        counterpartyName: 'ACME BISTRO DINNER',
+        fingerprint: 'other-wording',
+        isVerified: false,
+      });
+      await upload(d, [d1]);
+      expect(await spent()).toBe(40);
+
+      const result = await trash.restore(a.id, userId, workspaceId);
+
+      expect(result).toMatchObject({ status: 'restored', copies: 1 });
+      expect(await spent()).toBe(40);
+      expect(await reload(a1.id)).toMatchObject({ isDuplicate: false });
+      expect(await reload(d1.id)).toMatchObject({
+        isDuplicate: true,
+        duplicateOfId: a1.id,
+        duplicateMatchType: expect.any(String),
+      });
+    });
+
+    it('leaves a re-worded row stored before the trash as it was, and says no copies', async () => {
+      const a = await statement('january.csv');
+      const a1 = await txRepo.save(row(a.id, dinner));
+      const d = await statement('january-reworded.csv');
+      const d1 = await txRepo.save(
+        row(d.id, dinner, { counterpartyName: 'ACME BISTRO DINNER', fingerprint: 'other-wording' }),
+      );
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await trash.trash(a, userId, workspaceId);
+
+      const result = await trash.restore(a.id, userId, workspaceId);
+
+      // The two were both kept before (a "keep both"); the trash does not change that.
+      expect(result).toMatchObject({ copies: 0 });
+      expect(await reload(d1.id)).toMatchObject({ isDuplicate: false });
+      expect(await reload(a1.id)).toMatchObject({ isDuplicate: false });
+    });
+
+    it('leaves a re-worded row on a filed return counted on restore', async () => {
+      const a = await statement('january.csv');
+      await txRepo.save(row(a.id, dinner));
+      await trash.trash(a, userId, workspaceId);
+      const d = await statement('january-reworded.csv');
+      const d1 = row(d.id, dinner, { counterpartyName: 'ACME BISTRO DINNER', fingerprint: 'x' });
+      await upload(d, [d1]);
+      await txRepo.update({ id: d1.id }, { taxAmount: 0, taxLocked: true });
+
+      const result = await trash.restore(a.id, userId, workspaceId);
+
+      expect(result).toMatchObject({ copies: 0 });
+      expect(await reload(d1.id)).toMatchObject({ isDuplicate: false });
+    });
+
+    it('moves the copies of a re-worded row on to the restored row it copies', async () => {
+      const a = await statement('january.csv');
+      const a1 = await txRepo.save(row(a.id, dinner));
+      await trash.trash(a, userId, workspaceId);
+      const d = await statement('january-reworded.csv');
+      const d1 = row(d.id, dinner, { counterpartyName: 'ACME BISTRO DINNER', fingerprint: 'x' });
+      await upload(d, [d1]);
+      const e = await statement('january-third.csv');
+      const e1 = await txRepo.save(
+        row(e.id, dinner, { isDuplicate: true, duplicateOfId: d1.id, fingerprint: 'y' }),
+      );
+
+      await trash.restore(a.id, userId, workspaceId);
+
+      expect(await reload(d1.id)).toMatchObject({ isDuplicate: true, duplicateOfId: a1.id });
+      expect(await reload(e1.id)).toMatchObject({ isDuplicate: true, duplicateOfId: a1.id });
+      expect(await spent()).toBe(40);
+    });
 
     it('counts each payment once when several come back in one go', async () => {
       const failures: string[] = [];
@@ -712,5 +785,91 @@ describe('a statement whose rows are copied elsewhere, in the trash (real Postgr
     expect((await splitDuplicates(ctx, [{ ...imported }], null)).duplicates).toHaveLength(1);
     await statements.update({ id: a.id }, { deletedAt: new Date() });
     expect((await splitDuplicates(ctx, [{ ...imported }], null)).fresh).toHaveLength(1);
+  });
+
+  describe('repairing statements trashed before rows were set aside', () => {
+    const repair = (options: { dryRun: boolean; workspaceId?: string }) =>
+      repairTrashedCopies(dataSource, { workspaceId, ...options });
+
+    /** January (A) and B's copies of it, A trashed the old way: its rows count nowhere, B's stay hidden. */
+    const trashedTheOldWay = async () => {
+      const world = await overlapping();
+      await statements.update({ id: world.a.id }, { deletedAt: new Date() });
+      return world;
+    };
+
+    it('shows what it would change in a dry run and writes nothing', async () => {
+      const { a1, b1 } = await trashedTheOldWay();
+      expect(await spent()).toBe(0);
+
+      const result = await repair({ dryRun: true });
+
+      expect(result[workspaceId]).toMatchObject({
+        statements: 1,
+        statementsToRepair: 1,
+        rowsSetAside: 2,
+        copiesCounting: 2,
+        skippedLocked: 0,
+        failed: 0,
+      });
+      expect(await spent()).toBe(0);
+      expect(await reload(a1.id)).toMatchObject({ isDuplicate: false });
+      expect(await reload(b1.id)).toMatchObject({ isDuplicate: true });
+    });
+
+    it('counts the copies in place of the trashed rows, as trashing now does', async () => {
+      const { a, a1, b1, b2 } = await trashedTheOldWay();
+
+      const result = await repair({ dryRun: false });
+
+      expect(result[workspaceId]).toMatchObject({ rowsSetAside: 2, copiesCounting: 2, failed: 0 });
+      expect(await spent()).toBe(100);
+      expect(await reload(a1.id)).toMatchObject({ isDuplicate: true });
+      expect(await reload(b1.id)).toMatchObject({ isDuplicate: false, duplicateOfId: null });
+      expect(await reload(b2.id)).toMatchObject({ isDuplicate: false, duplicateOfId: null });
+      // And the statement comes back as one trashed after the change.
+      await trash.restore(a.id, userId, workspaceId);
+      expect(await spent()).toBe(100);
+      expect(await reload(a1.id)).toMatchObject({ isDuplicate: false });
+      expect(await reload(b1.id)).toMatchObject({ isDuplicate: true, duplicateOfId: a1.id });
+    });
+
+    it('changes nothing the second time', async () => {
+      await trashedTheOldWay();
+      await repair({ dryRun: false });
+
+      const again = await repair({ dryRun: false });
+
+      expect(again[workspaceId]).toMatchObject({
+        statementsToRepair: 0,
+        rowsSetAside: 0,
+        copiesCounting: 0,
+      });
+      expect(await spent()).toBe(100);
+    });
+
+    it('leaves a row on a filed return, and a statement of another workspace', async () => {
+      const { a1, b1 } = await trashedTheOldWay();
+      await txRepo.update({ id: a1.id }, { taxAmount: 0, taxLocked: true });
+
+      const other = await repair({ dryRun: false, workspaceId: randomUUID() });
+      expect(other).toEqual({});
+      expect(await reload(a1.id)).toMatchObject({ isDuplicate: false });
+
+      const result = await repair({ dryRun: false });
+
+      expect(result[workspaceId]).toMatchObject({ rowsSetAside: 1, skippedLocked: 1 });
+      expect(await reload(a1.id)).toMatchObject({ isDuplicate: false });
+      expect(await reload(b1.id)).toMatchObject({ isDuplicate: true });
+    });
+
+    it('does not touch a statement that is not in the trash', async () => {
+      const { a1 } = await overlapping();
+
+      const result = await repair({ dryRun: false });
+
+      expect(result).toEqual({});
+      expect(await reload(a1.id)).toMatchObject({ isDuplicate: false });
+    });
   });
 });

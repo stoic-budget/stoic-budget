@@ -217,7 +217,7 @@ describe('Storage bulk actions', () => {
 
     const answer = await service.bulkRestoreFromTrash(['st-1', 'st-2', 'st-missing'], ADMIN);
 
-    expect(answer).toEqual({ restored: 1, missing: 1, skipped: 1 });
+    expect(answer).toEqual({ restored: 1, copies: 0, missing: 1, skipped: 1 });
     expect(deps.statementRepository.rows.find((row: any) => row.id === 'st-2').deletedAt).toBeNull();
   });
 

@@ -215,10 +215,11 @@ export class StatementTrashService {
 
     // If the file is in trash, restore it from trash
     if (statement.deletedAt) {
+      const trashedAt = new Map([[statement.id, statement.deletedAt]]);
       statement.deletedAt = null;
-      await this.statementRepository.manager.transaction(async manager => {
+      const copies = await this.statementRepository.manager.transaction(async manager => {
         await manager.getRepository(Statement).save(statement);
-        await takeBackStatementRows(manager, workspaceId, [statement.id]);
+        return takeBackStatementRows(manager, workspaceId, [statement.id], trashedAt);
       });
 
       // Audit: record permanent removal (used for hard delete flow).
@@ -237,7 +238,7 @@ export class StatementTrashService {
         isUndoable: false,
       });
 
-      return { status: 'restored', source: 'trash' };
+      return { status: 'restored', source: 'trash', copies };
     }
 
     // Otherwise, restore file from database if it's missing from disk

@@ -23,7 +23,11 @@ export const FileTrashed = Schema.Struct({
 export type FileTrashed = Wire<typeof FileTrashed>;
 
 /** `POST /storage/files/:id/trash/restore`: `active` when it was not in the trash. */
-export const FileUntrashed = Schema.Struct({ status: Schema.Literals(['restored', 'active']) });
+export const FileUntrashed = Schema.Struct({
+  status: Schema.Literals(['restored', 'active']),
+  /** Rows stored while it was in the trash that were treated as copies of its rows. */
+  copies: Schema.optional(Schema.Number),
+});
 export type FileUntrashed = Wire<typeof FileUntrashed>;
 
 /** `DELETE /storage/files/:id/trash`. */
@@ -76,6 +80,8 @@ export type BulkFilesDeleted = Wire<typeof BulkFilesDeleted>;
 /** `POST /storage/files/trash/bulk/restore`. */
 export const BulkFilesRestored = Schema.Struct({
   restored: Schema.Number,
+  /** Rows stored while they were in the trash that were treated as copies of their rows. */
+  copies: Schema.optional(Schema.Number),
   missing: Schema.Number,
   skipped: Schema.optional(Schema.Number),
 });

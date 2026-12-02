@@ -35,6 +35,8 @@
     "seed:demo": "npm run build:scripts && node dist/scripts/seed-demo.js",
     "backfill:invoice-vat": "npm run build:scripts && node dist/scripts/backfill-invoice-vat.js",
     "backfill:invoice-vat:dev": "ts-node --transpile-only -r tsconfig-paths/register scripts/backfill-invoice-vat.ts",
+    "repair:trashed-copies": "npm run build:scripts && node dist/scripts/repair-trashed-statement-copies.js",
+    "repair:trashed-copies:dev": "ts-node --transpile-only -r tsconfig-paths/register scripts/repair-trashed-statement-copies.ts",
     "seed:demo:dev": "ts-node --transpile-only -r tsconfig-paths/register scripts/seed-demo.ts",
     "seed:public-demo": "node dist/scripts/seed-public-demo.js",
     "seed:public-demo:dev": "ts-node --transpile-only -r tsconfig-paths/register scripts/seed-public-demo.ts",

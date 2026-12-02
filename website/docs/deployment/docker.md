@@ -132,6 +132,24 @@ source checkout.
 Do not file a VAT return while it runs. Filing computes its totals before it locks the rows, so a filing in the same
 moment can snapshot the old figure of a row that ends up with the new one.
 
+## Repair documents trashed before their copies were counted
+
+Documents moved to the trash before a row's copies elsewhere were counted in its place left those copies hidden: the
+payment counted nowhere until the document was restored. A one-off command sets such documents' rows aside the way
+trashing does today, so the copies count again, and a later restore gives the rows their place back. Take a backup
+(`make db-backup`), then read the dry run before the real one:
+
+```bash
+docker exec seneca-backend node dist/scripts/repair-trashed-statement-copies.js --dry-run
+docker exec seneca-backend node dist/scripts/repair-trashed-statement-copies.js
+```
+
+From a source checkout, `npm run repair:trashed-copies -- --dry-run` does the same (`:dev` in the backend runs it with
+`ts-node`); `--workspace=<id>` limits the run to one workspace. Rows in a filed tax return are left as they are. The
+output is counts per workspace (documents in the trash, rows set aside, copies counting instead); a real run writes one
+audit event with the same counts, and a second run changes nothing. It needs the backend image, like the VAT command
+above.
+
 ## Optional: receipt maps
 
 ```bash
