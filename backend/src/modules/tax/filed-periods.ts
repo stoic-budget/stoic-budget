@@ -1,7 +1,19 @@
 import { ConflictException } from '@nestjs/common';
-import { type EntityManager, LessThanOrEqual, MoreThanOrEqual, Not } from 'typeorm';
+import {
+  type EntityManager,
+  LessThanOrEqual,
+  MoreThanOrEqual,
+  Not,
+  type Repository,
+} from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { redactPrivate } from '../../common/utils/transaction-privacy.util';
 import { TaxReturn, TaxReturnStatus } from '../../entities/tax-return.entity';
+import type { Transaction } from '../../entities/transaction.entity';
+import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { toDateOnly } from './jurisdictions.service';
+import { returnRows } from './return-rows';
+import { vatFiguresOf } from './vat-figures';
 
 /**
  * Refuses to file a period that is filed already, or that overlaps one that
@@ -71,7 +83,125 @@ export async function idsToUnlock(manager: EntityManager, reopening: TaxReturn):
   return own.filter(id => !held.has(id));
 }
 
+/**
+ * The filing time, from the database clock: `verified_at` is stamped by that
+ * clock (`clock_timestamp()`), and the two are compared to tell a row
+ * confirmed after the filing; the app's clock may run apart from it.
+ */
+export async function filingTime(manager: EntityManager): Promise<Date> {
+  const [{ now }] = await manager.query('SELECT clock_timestamp() AS now');
+  return new Date(now);
+}
+
 /** One filing or reopening per workspace at a time, until the transaction ends. */
 async function lockFilings(manager: EntityManager, workspaceId: string): Promise<void> {
   await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`tax-returns:${workspaceId}`]);
+}
+
+/** A row the return of its period counts today but whose filed snapshot does not hold. */
+export interface NotInFiledReturnRow {
+  transactionId: string;
+  /** Why the filed return lacks it: confirmed, or moved in or taxed, after filing, or no rate. */
+  reason: 'confirmed_late' | 'changed_late' | 'no_rate';
+  date: string;
+  counterparty: string;
+  /** What the return reports for it: the notional figure under reverse charge. */
+  taxAmount: number;
+  currency: string;
+  /** When it was confirmed, when known (rows confirmed before #669 have no time). */
+  confirmedAt: Date | null;
+}
+
+/**
+ * The rows of a filed period that the return counts today but its snapshot
+ * does not hold (#669). Each is in neither this return nor the next one,
+ * which selects by date, so its tax would go unreported. Of the rows the
+ * return counts today (`returnRows`, figure not zero) and the snapshot lacks:
+ * - a row confirmed after the filing (`verified_at`, stamped by the database
+ *   on confirmation only, never by an unrelated edit) is `confirmed_late`;
+ * - a row whose date, tax or counted flags changed after the filing
+ *   (`return_changed_at`, stamped the same way) is `changed_late`: moved into
+ *   the period, taxed, a hold posted, its statement back from the trash;
+ * - a row whose day has no exchange rate into the return's currency is
+ *   `no_rate`: the return leaves such rows out, so it is listed always.
+ * Any other such row is unchanged since the filing and was left out by the
+ * rules of that time (a return filed before a rule changed): not listed.
+ */
+export async function notInFiledReturn(
+  transactions: Repository<Transaction>,
+  rates: Pick<ExchangeRatesService, 'getRateOrNull'>,
+  filed: Pick<
+    TaxReturn,
+    'workspaceId' | 'periodStart' | 'periodEnd' | 'filedAt' | 'snapshot' | 'currency'
+  >,
+): Promise<NotInFiledReturnRow[]> {
+  if (!filed.filedAt) {
+    return [];
+  }
+  const filedAt = new Date(filed.filedAt).getTime();
+  const inSnapshot = new Set((filed.snapshot ?? []).map(line => line.transactionId));
+  const rows = await returnRows(
+    transactions,
+    filed.workspaceId,
+    filed.periodStart,
+    filed.periodEnd,
+  );
+  const listed: NotInFiledReturnRow[] = [];
+  for (const row of rows) {
+    // Read before redaction: a private row's side comes from the category it had.
+    const tax = vatFiguresOf(row).tax;
+    if (inSnapshot.has(row.id) || !Number.isFinite(tax) || tax === 0) {
+      continue;
+    }
+    const reason = await reasonLeftOut(rates, filed, row, filedAt);
+    if (!reason) {
+      continue;
+    }
+    redactPrivate(row, null);
+    listed.push({
+      transactionId: row.id,
+      reason,
+      date: toDateOnly(row.transactionDate),
+      counterparty: row.counterpartyName,
+      taxAmount: tax,
+      currency: row.currency,
+      confirmedAt: row.verifiedAt,
+    });
+  }
+  return listed;
+}
+
+/** Why the filed return lacks a row it would count today, or null when nothing says. */
+async function reasonLeftOut(
+  rates: Pick<ExchangeRatesService, 'getRateOrNull'>,
+  filed: Pick<TaxReturn, 'workspaceId' | 'currency'>,
+  row: Transaction,
+  filedAt: number,
+): Promise<NotInFiledReturnRow['reason'] | null> {
+  if ((row.verifiedAt?.getTime() ?? 0) > filedAt) {
+    return 'confirmed_late';
+  }
+  if ((row.returnChangedAt?.getTime() ?? 0) > filedAt) {
+    return 'changed_late';
+  }
+  const from = (row.currency || filed.currency).toUpperCase();
+  if (from === filed.currency.toUpperCase()) {
+    return null;
+  }
+  const rate = await rates.getRateOrNull(
+    from,
+    filed.currency,
+    new Date(row.transactionDate),
+    filed.workspaceId,
+  );
+  return rate === null ? 'no_rate' : null;
+}
+
+/** A filed return, with the rows of its period it does not hold. */
+export async function withNotInFiledReturn(
+  transactions: Repository<Transaction>,
+  filed: TaxReturn,
+  rates: Pick<ExchangeRatesService, 'getRateOrNull'>,
+): Promise<TaxReturn & { notInFiledReturn: NotInFiledReturnRow[] }> {
+  return { ...filed, notInFiledReturn: await notInFiledReturn(transactions, rates, filed) };
 }

@@ -79,6 +79,7 @@ const TRIGGER_WRITTEN = { select: false, insert: false, update: false } as const
 
 @Entity('transactions')
 @Index('IDX_transactions_workspace_date_amount', ['workspaceId', 'transactionDate', 'amount'])
+@Index('IDX_transactions_workspace_statement', ['workspaceId', 'statementId'])
 // Partial, matching the migration: only split rows are ever looked up by group.
 @Index('IDX_transactions_workspace_split_group', ['workspaceId', 'splitGroupId'], {
   where: '"split_group_id" IS NOT NULL',
@@ -450,11 +451,7 @@ export class Transaction {
   })
   enrichmentConfidence: number | null;
 
-  @Column({
-    name: 'transaction_type',
-    type: 'enum',
-    enum: TransactionType,
-  })
+  @Column({ name: 'transaction_type', type: 'enum', enum: TransactionType })
   transactionType: TransactionType;
 
   @Column({ type: 'text', nullable: true })
@@ -462,6 +459,14 @@ export class Transaction {
 
   @Column({ name: 'is_verified', default: false })
   isVerified: boolean;
+
+  /** When the row was confirmed; set and cleared by a database trigger. NULL = before #669. */
+  @Column({ name: 'verified_at', type: 'timestamptz', nullable: true })
+  verifiedAt: Date | null;
+
+  /** When its date, tax or counted flags last changed; set by a database trigger (#669). */
+  @Column({ name: 'return_changed_at', type: 'timestamptz', nullable: true })
+  returnChangedAt: Date | null;
 
   @Column({ name: 'is_duplicate', default: false })
   isDuplicate: boolean;
