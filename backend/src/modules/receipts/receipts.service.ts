@@ -786,7 +786,7 @@ export class ReceiptsService {
   async delete(id: string, workspaceId: string, userId: string, opts: ExpenseDeleteOptions = {}) {
     const receipt = await this.receiptRepository.findOne({ where: { id, workspaceId } });
     // Everything that can refuse is asked before the scan's statement is trashed.
-    const scope = { workspaceId, userId, ...opts };
+    const scope = { workspaceId, userId, receipts: this.receiptRepository, ...opts };
     const expenseIds = receipt
       ? await expenseRowsOf(this.transactionRepository, this.transactionDelete, receipt, scope)
       : [];
@@ -796,7 +796,7 @@ export class ReceiptsService {
       { ...scope, id, receipt, expenseIds, permanent: opts.permanent },
     );
 
-    if (receipt) {
+    if (receipt && statementDeleted !== null) {
       await this.recordAudit({
         workspaceId,
         actorType: ActorType.USER,

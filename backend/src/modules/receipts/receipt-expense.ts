@@ -1,4 +1,5 @@
 import { promises as fs } from 'node:fs';
+import { NotFoundException } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 import { assertApiKeyScopes, type PermissionSubject } from '../../common/authz/request-permissions';
 import { Permission } from '../../common/enums/permissions.enum';
@@ -26,9 +27,30 @@ export interface ExpenseDeleteOptions {
  * refuse their delete (a filed return: 409, a split loan payment) refuses
  * here, before the receipt's own steps touch anything (#649).
  */
-type ExpenseScope = { workspaceId: string; userId: string };
+type ExpenseScope = { workspaceId: string; userId: string; receipts: Repository<Receipt> };
 
 export async function expenseRowsOf(
+  transactions: Repository<Transaction>,
+  transactionDelete: TransactionDeleteService,
+  receipt: Receipt,
+  scope: ExpenseDeleteOptions & ExpenseScope,
+): Promise<string[]> {
+  try {
+    return await bookedRows(transactions, transactionDelete, receipt, scope);
+  } catch (error) {
+    // A delete of the same receipt at the same moment took its rows between the
+    // read and the check: the receipt is trashed now, and this one has nothing to do.
+    if (
+      error instanceof NotFoundException &&
+      !(await scope.receipts.existsBy({ id: receipt.id, workspaceId: scope.workspaceId }))
+    ) {
+      return [];
+    }
+    throw error;
+  }
+}
+
+async function bookedRows(
   transactions: Repository<Transaction>,
   transactionDelete: TransactionDeleteService,
   receipt: Receipt,
