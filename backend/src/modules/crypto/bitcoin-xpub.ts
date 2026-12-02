@@ -57,6 +57,7 @@ export function isValidExtendedKey(value: string): boolean {
   try {
     const payload = base58check.decode(value.trim());
     const version = new DataView(payload.buffer, payload.byteOffset).getUint32(0);
+    // HDKey.fromExtendedKey below enforces the same version; kept as defence in depth.
     if (payload.length !== 78 || version !== VERSIONS[kind]) {
       return false;
     }

@@ -504,7 +504,7 @@ describe('CryptoService.connect', () => {
       findOne: vi.fn(async () => null),
       create: vi.fn((row: Record<string, unknown>) => row),
       save: vi.fn(async (row: Record<string, unknown>) => {
-        const stored = { id: 'w-new', ...row };
+        const stored = { id: 'w-new', createdAt: new Date(), ...row };
         saved.push(stored);
         return stored;
       }),

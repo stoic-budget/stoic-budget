@@ -7,6 +7,10 @@ import { BITCOIN_CHAIN_ID } from '../../../../src/modules/crypto/crypto.constant
 import { CryptoController } from '../../../../src/modules/crypto/crypto.controller';
 import { CryptoService } from '../../../../src/modules/crypto/crypto.service';
 import { EXTENDED_KEY_LIMIT } from '../../../../src/modules/crypto/crypto-connect';
+import {
+  CryptoFirstSyncQueue,
+  ENQUEUE_TIMEOUT_MS,
+} from '../../../../src/modules/crypto/crypto-first-sync.queue';
 import { CryptoFirstSyncProcessor } from '../../../../src/modules/crypto/crypto-first-sync.processor';
 import { OWN_ADDRESS_WINDOW } from '../../../../src/modules/crypto/own-addresses';
 
@@ -35,7 +39,7 @@ function build(options: { queue?: { enqueue: ReturnType<typeof vi.fn> } | null; 
     ),
     create: vi.fn((row: Record<string, unknown>) => row),
     save: vi.fn(async (row: Record<string, unknown>) => {
-      const saved = { id: `w-${stored.length + 1}`, ...row };
+      const saved = { id: `w-${stored.length + 1}`, createdAt: new Date(), ...row };
       stored.push(saved);
       return saved;
     }),
@@ -224,5 +228,46 @@ describe('POST /crypto/wallets', () => {
 
     expect(Reflect.getMetadata('THROTTLER:LIMITdefault', handler)).toBe(6);
     expect(Reflect.getMetadata('THROTTLER:TTLdefault', handler)).toBe(60000);
+  });
+});
+
+describe('Redis not answering', () => {
+  afterEach(() => vi.useRealTimers());
+
+  const neverAnswers = () =>
+    new CryptoFirstSyncQueue({ add: vi.fn(() => new Promise(() => undefined)) } as never);
+
+  it('does not hold the connect request: the read falls back in-process, once', async () => {
+    vi.useFakeTimers();
+    const { service, syncService } = build({ queue: neverAnswers() as never });
+
+    const connected = service.connect(WORKSPACE, 'u-1', { address: ZPUB });
+    await vi.advanceTimersByTimeAsync(ENQUEUE_TIMEOUT_MS + 10);
+    const views = await connected;
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(views).toHaveLength(1);
+    expect(syncService.syncWallet).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers false after the timeout, and true when Redis takes the job', async () => {
+    vi.useFakeTimers();
+    const pending = neverAnswers().enqueue({ workspaceId: WORKSPACE, walletId: 'w-1' });
+    await vi.advanceTimersByTimeAsync(ENQUEUE_TIMEOUT_MS);
+    expect(await pending).toBe(false);
+
+    const ok = new CryptoFirstSyncQueue({ add: vi.fn(async () => ({})) } as never);
+    expect(await ok.enqueue({ workspaceId: WORKSPACE, walletId: 'w-1' })).toBe(true);
+  });
+
+  it('skips a wallet already read when the late job turns up', async () => {
+    const repo = { findOne: vi.fn(async () => ({ id: 'w-1', lastSyncedAt: new Date() })) };
+    const sync = { syncWallet: vi.fn() };
+
+    await new CryptoFirstSyncProcessor(repo as never, sync as never).process({
+      data: { workspaceId: WORKSPACE, walletId: 'w-1' },
+    } as never);
+
+    expect(sync.syncWallet).not.toHaveBeenCalled();
   });
 });

@@ -104,6 +104,7 @@ export class CryptoService {
       label: wallet.label,
       lastSyncedAt: wallet.lastSyncedAt?.toISOString() ?? null,
       lastSyncError: wallet.lastSyncError,
+      createdAt: wallet.createdAt.toISOString(),
       transactionCount: countByWallet.get(wallet.id) ?? 0,
     }));
   }
@@ -135,8 +136,7 @@ export class CryptoService {
 
     await startFirstSync({ syncService: this.syncService, queue: this.firstSyncQueue }, created);
 
-    const createdIds = new Set(created.map(wallet => wallet.id));
-    return (await this.findAll(workspaceId)).filter(view => createdIds.has(view.id));
+    return (await this.findAll(workspaceId)).filter(view => created.some(w => w.id === view.id));
   }
 
   /**

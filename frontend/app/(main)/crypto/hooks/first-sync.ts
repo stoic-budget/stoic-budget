@@ -1,15 +1,43 @@
 import { useEffect, useRef } from 'react';
 
 export const FIRST_SYNC_POLL_MS = 5000;
+/** After a failed first read the queue tries again a minute later: look less often. */
+export const FIRST_SYNC_RETRY_POLL_MS = 15_000;
+/** Past this, a wallet that never synced is left as "Not synced yet" and the page stops asking. */
+export const FIRST_SYNC_WINDOW_MS = 10 * 60 * 1000;
 
-/** An address wallet whose first sync has neither finished nor recorded a failure. */
-export const isWaitingForFirstSync = (wallet: {
+interface SyncState {
   kind: string;
   lastSyncedAt: string | null;
   lastSyncError: string | null;
-}): boolean => wallet.kind === 'onchain' && !(wallet.lastSyncedAt || wallet.lastSyncError);
+  createdAt: string;
+}
 
-/** When the last waiting wallet has been read, its figures are new: refresh the rest. */
+/** An address wallet that has never been read. */
+export const isUnsynced = (wallet: SyncState): boolean =>
+  wallet.kind === 'onchain' && !wallet.lastSyncedAt;
+
+/**
+ * How long to wait before asking again about one wallet: soon while its first read
+ * is running, later once that read failed (a retry may still succeed), never once
+ * it has synced or has been waiting longer than the window.
+ */
+export function firstSyncPollInterval(wallet: SyncState, now: number): number | false {
+  const age = now - Date.parse(wallet.createdAt);
+  if (!(isUnsynced(wallet) && age >= 0 && age < FIRST_SYNC_WINDOW_MS)) return false;
+  return wallet.lastSyncError ? FIRST_SYNC_RETRY_POLL_MS : FIRST_SYNC_POLL_MS;
+}
+
+/** The soonest any wallet needs asking about, or false when none does. */
+export function walletsPollInterval(wallets: SyncState[] | undefined, now: number): number | false {
+  const waits = (wallets ?? []).flatMap(wallet => {
+    const wait = firstSyncPollInterval(wallet, now);
+    return wait === false ? [] : [wait];
+  });
+  return waits.length > 0 ? Math.min(...waits) : false;
+}
+
+/** When the last unread wallet has been read, its figures are new: refresh the rest. */
 export function useRefreshWhenFirstSyncEnds(waiting: boolean, refresh: () => unknown): void {
   const wasWaiting = useRef(false);
   useEffect(() => {

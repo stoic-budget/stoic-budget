@@ -24,8 +24,9 @@ export class CryptoFirstSyncProcessor extends WorkerHost {
     const wallet = await this.walletRepo.findOne({
       where: { id: job.data.walletId, workspaceId: job.data.workspaceId },
     });
-    // Removed while it waited: nothing to read.
-    if (wallet) {
+    // Removed while it waited, or already read (the in-process fallback ran when
+    // this job was slow to queue): nothing to read.
+    if (wallet && !wallet.lastSyncedAt) {
       await this.syncService.syncWallet(wallet);
     }
   }

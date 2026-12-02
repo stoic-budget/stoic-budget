@@ -18,11 +18,7 @@ import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { apiQueryDecoded, checkContract } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { type CryptoError, connectRefusalMessage, resolveConnectError } from './connect-error';
-import {
-  FIRST_SYNC_POLL_MS,
-  isWaitingForFirstSync,
-  useRefreshWhenFirstSyncEnds,
-} from './first-sync';
+import { isUnsynced, useRefreshWhenFirstSyncEnds, walletsPollInterval } from './first-sync';
 
 export type {
   ChainFamily,
@@ -110,8 +106,7 @@ export function useCrypto(): UseCryptoState {
     enabled: Boolean(workspaceId),
     // A key is read in the background after it is connected: look again until its
     // first sync has either finished or recorded why it did not.
-    refetchInterval: query =>
-      query.state.data?.some(isWaitingForFirstSync) ? FIRST_SYNC_POLL_MS : false,
+    refetchInterval: query => walletsPollInterval(query.state.data, Date.now()),
   });
 
   const summaryQuery = useQuery({
@@ -172,10 +167,7 @@ export function useCrypto(): UseCryptoState {
     return queryClient.invalidateQueries({ queryKey: ['crypto'] });
   }, [queryClient]);
 
-  useRefreshWhenFirstSyncEnds(
-    walletsQuery.data?.some(isWaitingForFirstSync) ?? false,
-    invalidateCrypto,
-  );
+  useRefreshWhenFirstSyncEnds(walletsQuery.data?.some(isUnsynced) ?? false, invalidateCrypto);
 
   const connectMutation = useMutation({
     mutationFn: async (variables: {
