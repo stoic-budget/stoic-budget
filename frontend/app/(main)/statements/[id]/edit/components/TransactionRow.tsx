@@ -112,7 +112,7 @@ export type TransactionRowProps = {
   transaction: Transaction;
   selectedRows: Set<string>;
   locale: string;
-  formatNumber: (n?: number | null) => string;
+  formatNumber: (n?: number | null, currency?: string | null) => string;
   confirmDeleteLabel: string;
   deleteLabel: string;
   moreActionsLabel: string;
@@ -154,7 +154,12 @@ export function TransactionRow({
   const missingCategory = computeMissingCategory(transaction);
   const rowSx = getRowSx(missingCategory);
   const display = (field: keyof Transaction): string =>
-    getFieldDisplay({ tx: transaction, field, locale, fmt: formatNumber });
+    getFieldDisplay({
+      tx: transaction,
+      field,
+      locale,
+      fmt: value => formatNumber(value, transaction.currency),
+    });
   return (
     <TableRow hover sx={rowSx}>
       <TableCell padding="checkbox">
@@ -188,9 +193,9 @@ export function TransactionRow({
         }}
       >
         {Number(transaction.credit) > 0
-          ? `+${formatNumber(Number(transaction.credit))}`
+          ? `+${formatNumber(Number(transaction.credit), transaction.currency)}`
           : Number(transaction.debit) > 0
-            ? `−${formatNumber(Number(transaction.debit))}`
+            ? `−${formatNumber(Number(transaction.debit), transaction.currency)}`
             : '—'}
       </TableCell>
       <TableCell sx={{ minWidth: 150 }}>
