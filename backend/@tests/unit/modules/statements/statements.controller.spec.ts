@@ -118,6 +118,16 @@ describe('StatementsController', () => {
     expect(statementsService.createManualExpense).toHaveBeenCalledTimes(2);
   });
 
+  it('re-reads every row when a decimal mark is chosen, whatever the mode', async () => {
+    const reprocess = vi.fn().mockResolvedValue({});
+    const direct = new StatementsController({ reprocess } as unknown as StatementsService, {} as unknown as StatementStageService);
+    const user = { id: 'user-1' } as User;
+    await direct.reprocess({ id: 's1' }, user, 'ws-1', { mode: 'merge', decimalMark: ',' });
+    expect(reprocess).toHaveBeenLastCalledWith('s1', 'user-1', 'ws-1', 'replace', ',');
+    await direct.reprocess({ id: 's1' }, user, 'ws-1', {});
+    expect(reprocess).toHaveBeenLastCalledWith('s1', 'user-1', 'ws-1', 'merge', undefined);
+  });
+
   it('passes filter dto to findAll and keeps items alias', async () => {
     statementsService.findAll.mockResolvedValue({
       data: [{ id: 'stmt-1' }],

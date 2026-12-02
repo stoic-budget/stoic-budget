@@ -11,11 +11,15 @@ export interface DecimalMarkChoice {
 }
 
 /** The mark the person chose, else the one the file's figures vote for. */
-export function chooseDecimalMark(cells: unknown[], chosen?: DecimalMark): DecimalMarkChoice {
+export function chooseDecimalMark(
+  cells: unknown[],
+  chosen?: DecimalMark,
+  askAbout?: unknown[],
+): DecimalMarkChoice {
   if (chosen) {
     return { decimalMark: chosen };
   }
-  const { mark, sure, example } = threeDecimalReading(cells);
+  const { mark, sure, example } = threeDecimalReading(cells, askAbout);
   return { decimalMark: mark, askAbout: sure ? undefined : example };
 }
 
@@ -36,4 +40,25 @@ export function decimalMarkCheck(
   return askAbout && threeDecimal
     ? { code: 'decimal_mark', passed: false, detail: { example: askAbout } }
     : null;
+}
+
+/**
+ * The amount cells of the rows in a three-decimal currency: the row's own
+ * (a currency column), else the file's, else the account's. Only those can be
+ * asked about, whatever other rows say.
+ */
+export function threeDecimalCells(
+  rows: unknown[][],
+  amountColumns: number[],
+  currencyColumn: number | undefined,
+  ...fallbacks: Array<string | undefined>
+): unknown[] {
+  return rows
+    .filter(row => {
+      const own = String(currencyColumn === undefined ? '' : (row?.[currencyColumn] ?? ''))
+        .trim()
+        .toUpperCase();
+      return minorUnitsOf(/^[A-Z]{3}$/.test(own) ? own : fallbacks.find(Boolean)) > 2;
+    })
+    .flatMap(row => amountColumns.map(index => row?.[index]));
 }

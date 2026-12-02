@@ -7,8 +7,8 @@ import { useIntlayer } from '@/app/i18n';
 import type { StatementParsingDetails } from '../editHelpers';
 import { type DecimalMark, useDecimalMarkAnswer } from '../hooks/useDecimalMarkAnswer';
 
-/** A figure with one mark before exactly three digits: "1,500", "12.345". */
-const AMBIGUOUS = /^(\d+)([.,])(\d{3})$/;
+/** A figure with one mark before exactly three digits: "1,500", "12.345", ",500" (no whole part). */
+const AMBIGUOUS = /^(\d*)([.,])(\d{3})$/;
 
 /** The figure the file leaves open, from the parser's failed `decimal_mark` check. */
 export function openFigure(checks: StatementParsingDetails['checks']): string | null {
@@ -32,7 +32,7 @@ export function DecimalMarkQuestion({
   onRead: () => void;
 }): React.ReactElement | null {
   const t = useIntlayer('statementDecimalMarkQuestion');
-  const { answering, failed, answer } = useDecimalMarkAnswer(statementId, onRead);
+  const { answering, error, answer } = useDecimalMarkAnswer(statementId, onRead, t.failed.value);
   const example = openFigure(checks);
   const match = example ? AMBIGUOUS.exec(example) : null;
   if (!(example && match)) {
@@ -41,12 +41,15 @@ export function DecimalMarkQuestion({
   const [, whole, mark, fils] = match as unknown as [string, string, DecimalMark, string];
   const other: DecimalMark = mark === '.' ? ',' : '.';
   const choices: Array<{ decimalMark: DecimalMark; label: string }> = [
-    { decimalMark: mark, label: t.asDecimal.value.replace('{value}', `${whole}.${fils}`) },
+    { decimalMark: mark, label: t.asDecimal.value.replace('{value}', `${whole || '0'}.${fils}`) },
     { decimalMark: other, label: t.asGrouping.value.replace('{value}', `${whole}${fils}.000`) },
   ];
   return (
     <Box sx={{ mt: 1 }} data-testid="decimal-mark-question">
       <Typography variant="body2">{t.question.value.replace('{example}', example)}</Typography>
+      <Typography variant="body2" sx={{ color: 'var(--text-muted)' }}>
+        {t.replaceNote}
+      </Typography>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mt: 0.5 }}>
         {choices.map(choice => (
           <Button
@@ -66,9 +69,9 @@ export function DecimalMarkQuestion({
           {t.reading}
         </Typography>
       ) : null}
-      {failed ? (
+      {error ? (
         <Typography variant="body2" sx={{ mt: 0.5, color: 'var(--money-down)' }}>
-          {t.failed}
+          {error}
         </Typography>
       ) : null}
     </Box>

@@ -7,6 +7,9 @@ import { DecimalMarkQuestion, openFigure } from './DecimalMarkQuestion';
 
 const post = vi.fn();
 const get = vi.fn();
+vi.mock('@/app/lib/api-error', () => ({
+  getApiErrorMessage: (error: { message?: string }, fallback?: string) => error?.message ?? fallback,
+}));
 vi.mock('@/app/lib/api', () => ({
   default: { post: (...args: unknown[]) => post(...args), get: (...args: unknown[]) => get(...args) },
 }));
@@ -71,12 +74,44 @@ describe('DecimalMarkQuestion', () => {
     });
   });
 
-  it('says so and does not refresh when the re-read fails', async () => {
-    post.mockRejectedValueOnce(new Error('500'));
+  it('says what the re-read replaces', async () => {
+    await render(asked);
+    expect(container.textContent).toContain('edited by hand are replaced by the new reading');
+  });
+
+  it('shows the refusal of the server in its words, and does not refresh', async () => {
+    post.mockRejectedValueOnce(new Error('Rows in a filed period cannot be removed'));
     await render(asked);
     await act(async () => buttons()[0].click());
-    expect(container.textContent).toContain('The file could not be read again');
+    expect(container.textContent).toContain('Rows in a filed period cannot be removed');
     expect(onRead).not.toHaveBeenCalled();
+  });
+
+  it('words a figure without a whole part', async () => {
+    await render([{ code: 'decimal_mark', passed: false, detail: { example: ',500' } }]);
+    expect(buttons().map(button => button.textContent)).toEqual([
+      'Read ,500 as 0.500 (decimals)',
+      'Read ,500 as 500.000 (thousands)',
+    ]);
+  });
+
+  it('stops polling and refreshes nothing once the page is gone', async () => {
+    vi.useFakeTimers();
+    try {
+      get.mockResolvedValue({ data: { status: 'processing' } });
+      await render(asked);
+      await act(async () => buttons()[0].click());
+      expect(get).toHaveBeenCalledTimes(1);
+      await act(async () => root.unmount());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(get).toHaveBeenCalledTimes(1);
+      expect(onRead).not.toHaveBeenCalled();
+      root = createRoot(container);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('asks nothing when no decimal mark check failed', async () => {

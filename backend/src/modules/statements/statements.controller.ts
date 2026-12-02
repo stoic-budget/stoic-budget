@@ -318,8 +318,9 @@ export class StatementsController {
     @WorkspaceId() workspaceId: string,
     @SchemaQuery(ReprocessStatementQuery) { mode, decimalMark }: ReprocessStatementQuery,
   ) {
-    // Default to 'merge' mode to preserve user edits
-    const reprocessMode = mode || 'merge';
+    // Default to 'merge' mode to preserve user edits; a chosen decimal mark re-reads every row
+    // (merge would keep hand-edited rows at the old scale beside new ones at the new).
+    const reprocessMode = decimalMark ? 'replace' : mode || 'merge';
     return this.statementsService.reprocess(id, user.id, workspaceId, reprocessMode, decimalMark);
   }
 

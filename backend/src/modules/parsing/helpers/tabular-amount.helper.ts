@@ -33,11 +33,25 @@ export function tabularAmount(
 /** The mark a three-decimal file reads with, whether a figure said it for sure, and a figure that left it open. */
 export interface DecimalMarkReading {
   mark: DecimalMark;
-  /** A figure said it for sure (both marks, spaces, four digits, a repeated mark). */
+  /** The file settles the mark: a sure figure, or hints that agree with no figure reading the other mark. */
   sure: boolean;
   /** The first figure with one mark before exactly three digits ("1,500"): a decimal or thousands? */
   example?: string;
 }
+
+const splitFigure = (value: unknown) =>
+  /^(.*?)([.,])(\d+)$/.exec(
+    String(value ?? '')
+      .replace(/[^\d.,\s]/g, '')
+      .trim(),
+  ) as unknown as [string, string, DecimalMark, string] | null;
+
+/** One mark before exactly three digits, nothing else to say which it is: "1,500", "12.345". */
+const isOpenFigure = ([, whole, mark, fraction]: [string, string, DecimalMark, string]): boolean =>
+  fraction.length === 3 &&
+  !whole.includes(mark) &&
+  !/[\s.,]/.test(whole) &&
+  !/^\d{4,}$/.test(whole);
 
 /**
  * The decimal mark of a file in a three-decimal currency, where "12,345" or
@@ -46,24 +60,26 @@ export interface DecimalMarkReading {
  * with four or more digits before a lone mark ("1234,567"), or by repeating a
  * mark that then groups ("1,234,567"); those decide. One or two digits after
  * a mark ("0,50") only hint, and a hint does not hold against a figure that
- * reads the other mark before three digits ("-12.345"). The dot otherwise,
- * as Gulf banks write, with `sure` false so the person can be asked.
+ * reads the other mark before three digits ("-12.345"); where no such figure
+ * contradicts them, hints that agree settle it too ("-12,345" with "0,50": a
+ * thousands comma is not followed by two digits). The dot otherwise, as Gulf
+ * banks write, with `sure` false so the person can be asked. `askAbout` limits
+ * the figure named to those of rows in a three-decimal currency, one with a
+ * whole part first.
  */
-export function threeDecimalReading(values: unknown[]): DecimalMarkReading {
+export function threeDecimalReading(
+  values: unknown[],
+  askAbout: unknown[] = values,
+): DecimalMarkReading {
   const sure: DecimalMark[] = [];
   const hints: DecimalMark[] = [];
   const beforeThree = new Set<DecimalMark>();
-  let example: string | undefined;
   for (const value of values) {
-    const match = /^(.*?)([.,])(\d+)$/.exec(
-      String(value ?? '')
-        .replace(/[^\d.,\s]/g, '')
-        .trim(),
-    );
+    const match = splitFigure(value);
     if (!match) {
       continue;
     }
-    const [, whole, mark, fraction] = match as unknown as [string, string, DecimalMark, string];
+    const [, whole, mark, fraction] = match;
     const other: DecimalMark = mark === '.' ? ',' : '.';
     if (whole.includes(mark)) {
       sure.push(other);
@@ -73,13 +89,23 @@ export function threeDecimalReading(values: unknown[]): DecimalMarkReading {
       hints.push(mark);
     } else if (fraction.length === 3) {
       beforeThree.add(mark);
-      example ??= `${whole}${mark}${fraction}`;
     }
   }
   const votes =
     sure.length > 0 ? sure : hints.filter(mark => !beforeThree.has(mark === '.' ? ',' : '.'));
   const commas = votes.filter(mark => mark === ',').length;
-  return { mark: commas > votes.length - commas ? ',' : '.', sure: sure.length > 0, example };
+  const mark: DecimalMark = commas > votes.length - commas ? ',' : '.';
+  const settled = sure.length > 0 || (votes.length > 0 && votes.every(vote => vote === mark));
+  const open = askAbout
+    .map(splitFigure)
+    .filter(match => match && isOpenFigure(match)) as unknown as [
+    string,
+    string,
+    DecimalMark,
+    string,
+  ][];
+  const first = open.find(([, whole]) => whole !== '') ?? open[0];
+  return { mark, sure: settled, example: first && `${first[1]}${first[2]}${first[3]}` };
 }
 
 export const threeDecimalMark = (values: unknown[]): DecimalMark =>

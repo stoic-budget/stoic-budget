@@ -1,6 +1,6 @@
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import type { DecimalMark } from '../../entity-imports/apps/app-amounts';
-import { chooseDecimalMark } from '../helpers/decimal-mark-check.helper';
+import { chooseDecimalMark, threeDecimalCells } from '../helpers/decimal-mark-check.helper';
 import {
   amountSide,
   compactDate,
@@ -239,12 +239,20 @@ export abstract class BaseTabularParser extends BaseParser {
     columnMapping: TabularColumnMapping,
     accountCurrency?: string,
     chosenMark?: DecimalMark,
+    fileCurrency?: string,
   ): AmountReading {
     const columns = [columnMapping.debit, columnMapping.credit, columnMapping.amount].filter(
       (index): index is number => index !== undefined,
     );
     const cells = rows.flatMap(row => columns.map(index => row?.[index]));
-    return { accountCurrency, ...chooseDecimalMark(cells, chosenMark) };
+    const askAbout = threeDecimalCells(
+      rows,
+      columns,
+      columnMapping.currency,
+      fileCurrency,
+      accountCurrency,
+    );
+    return { accountCurrency, ...chooseDecimalMark(cells, chosenMark, askAbout) };
   }
 
   protected parseRow(

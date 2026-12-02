@@ -108,6 +108,33 @@ describe('CsvParser', () => {
       expect(read.transactions.map(row => row.debit ?? row.credit)).toEqual([12.345, 1.5, 1234.567]);
     });
 
+    it('does not ask when the other figures settle the mark', async () => {
+      const file = write('tnd-hint.csv', [header, '02.03.2026;ACME Store;-12,345', '03.03.2026;Member One;0,50']);
+      const read = await parser.parse(file, undefined, undefined, 'TND');
+      expect(asked(read)).toEqual([]);
+      expect(read.transactions.map(row => row.debit ?? row.credit)).toEqual([12.345, 0.5]);
+      // A figure reading the other mark before three digits contradicts the hint.
+      const contradicted = write('tnd-contra.csv', [header, '02.03.2026;ACME Store;-12.345', '03.03.2026;Member One;0,50']);
+      expect(asked(await parser.parse(contradicted, undefined, undefined, 'TND'))).toHaveLength(1);
+    });
+
+    it('names a figure with a whole part, and one without when nothing else is open', async () => {
+      const both = write('kwd-no-whole.csv', [header, '02.03.2026;ACME Store;-,500', '03.03.2026;Member One;1,500']);
+      expect(asked(await parser.parse(both, undefined, undefined, 'KWD'))[0]).toMatchObject({ detail: { example: '1,500' } });
+      const only = write('kwd-only-no-whole.csv', [header, '02.03.2026;ACME Store;-,500']);
+      expect(asked(await parser.parse(only, undefined, undefined, 'KWD'))[0]).toMatchObject({ detail: { example: ',500' } });
+    });
+
+    it('quotes a figure of a three-decimal row, not of another currency', async () => {
+      const file = write('mixed.csv', [
+        'Date;Payee;Amount;Currency',
+        '02.03.2026;ACME Store;1,500;USD',
+        '03.03.2026;Member One;0,250;KWD',
+      ]);
+      const read = await parser.parse(file);
+      expect(asked(read)).toEqual([{ code: 'decimal_mark', passed: false, detail: { example: '0,250' } }]);
+    });
+
     it('does not ask in a two-decimal currency, where "1,500" is 1,500', async () => {
       const file = write('eur-open.csv', allAmbiguous);
       for (const currency of ['EUR', 'JPY', undefined]) {

@@ -58,7 +58,13 @@ export class CsvParser extends BaseTabularParser {
           'dmy');
 
     const reading = {
-      ...this.amountReading(dataRows, columnMapping, accountCurrency, decimalMark),
+      ...this.amountReading(
+        dataRows,
+        columnMapping,
+        accountCurrency,
+        decimalMark,
+        preset?.currency ?? detectedCurrency,
+      ),
       invertSign: preset?.amountSign === 'inverted',
     };
     const transactions: ParsedTransaction[] = [];
