@@ -263,7 +263,10 @@ describe('Transaction list filters (e2e)', () => {
   it('narrows to rows carrying a tag, their own or their statement’s', async () => {
     expect(await names(`tagIds=${tagA}`)).toEqual(['bakery', 'buds']);
     expect(await names(`tagIds=${tagA}&tagIds=${tagA}`)).toEqual(['bakery', 'buds']);
-    expect(await names('untagged=true')).toEqual(['garden', 'sale', 'secret']);
+    // Whether another member's private row carries a tag is theirs to know:
+    // it is left out of "untagged", as of "no payee".
+    expect(await names('untagged=true')).toEqual(['garden', 'sale']);
+    expect(await names('untagged=true', partner)).toEqual(['garden', 'sale', 'secret']);
   });
 
   it('keeps readable rows without a payee', async () => {

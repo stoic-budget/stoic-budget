@@ -96,6 +96,15 @@ export async function movePayeesInto(
      ON CONFLICT (subscription_id, payee_id) DO NOTHING`,
     [targetId, workspaceId, sourceIds],
   );
+  // A habit that remembered a source remembers the target: its owner's
+  // purchases there keep being marked, and "not this payee" still reaches them.
+  await manager.query(
+    `INSERT INTO habit_payees (workspace_id, tag_id, payee_id)
+     SELECT workspace_id, tag_id, $1 FROM habit_payees
+      WHERE workspace_id = $2 AND payee_id = ANY($3::uuid[])
+     ON CONFLICT (tag_id, payee_id) DO NOTHING`,
+    [targetId, workspaceId, sourceIds],
+  );
   // A rule that gave rows one of the sources gives them the target from now on.
   await manager.query(
     `UPDATE categorization_rules SET result = jsonb_set(result, '{payeeId}', to_jsonb($1::text))

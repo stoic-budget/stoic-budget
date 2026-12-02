@@ -1,6 +1,6 @@
 import { Controller, Get, Put } from '@nestjs/common';
 import { ApiOperation, ApiResponse } from '@nestjs/swagger';
-import { WorkspaceId } from '../../common/decorators/workspace.decorator';
+import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaBody } from '../../common/effect/schema-body';
 import { SchemaParams } from '../../common/effect/schema-query';
@@ -23,8 +23,9 @@ export class ReceiptTagsController {
   async getTags(
     @SchemaParams(ReceiptParams) { id }: ReceiptParams,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    return this.receiptTagsService.getTags(id, workspaceId);
+    return this.receiptTagsService.getTags(id, workspaceId, selfMemberId);
   }
 
   @Put(':id/tags')
@@ -37,7 +38,8 @@ export class ReceiptTagsController {
     @SchemaParams(ReceiptParams) { id }: ReceiptParams,
     @SchemaBody(SetReceiptTagsBody) dto: SetReceiptTagsBody,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    return this.receiptTagsService.setTags(id, workspaceId, dto.tagIds);
+    return this.receiptTagsService.setTags(id, workspaceId, dto.tagIds, selfMemberId);
   }
 }

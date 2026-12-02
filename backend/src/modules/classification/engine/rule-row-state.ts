@@ -39,7 +39,8 @@ type StoredRow = Pick<
  */
 export function storedState(
   row: StoredRow,
-  tagIds: readonly string[] = row.tags?.map(tag => tag.id) ?? [],
+  // Shared tags only: a rule never reads a member's private tag (see rule-tags).
+  tagIds: readonly string[] = row.tags?.filter(tag => !tag.ownerMemberId).map(tag => tag.id) ?? [],
 ): RuleRowState {
   return {
     categoryId: row.categoryId ?? null,

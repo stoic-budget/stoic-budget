@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { canSeeTag } from '../../common/utils/tag-privacy.util';
 import type { TagSummary } from '../../contracts';
 import { Category } from '../../entities/category.entity';
 import { Payee } from '../../entities/payee.entity';
@@ -12,6 +13,7 @@ import { buildRateMap, convertWith, normalizeCurrency } from '../goals/goal-mone
 import { countedFlowsQuery, perTag } from '../reports/tag-flows.util';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { summarizeTag } from './tag-summary.util';
+import { tagView } from './tag-view';
 
 interface RawRow {
   day: string;
@@ -46,7 +48,8 @@ export class TagSummaryService {
     viewerMemberId: string | null,
   ): Promise<TagSummary> {
     const tag = await this.tagRepository.findOne({ where: { id: tagId, workspaceId } });
-    if (!tag) {
+    // Another member's private tag is "not found", the same answer as another workspace's.
+    if (!(tag && canSeeTag(tag, viewerMemberId))) {
       throw new NotFoundException(appError('STORAGE_TAG_NOT_FOUND'));
     }
 
@@ -113,13 +116,7 @@ export class TagSummaryService {
     ]);
 
     return {
-      tag: {
-        id: tag.id,
-        name: tag.name,
-        color: tag.color ?? null,
-        description: tag.description ?? null,
-        tagDate: tag.tagDate ?? null,
-      },
+      tag: tagView(tag),
       currency: target,
       ...summarizeTag(rows, {
         categories: new Map(categories.map(category => [category.id, category.name])),

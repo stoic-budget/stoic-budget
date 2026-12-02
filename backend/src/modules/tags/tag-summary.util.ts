@@ -1,5 +1,6 @@
 import type { TagSummary } from '../../contracts';
 import { rankPayees, round2 } from '../categories/category-summary.util';
+import { byYear, tagRhythm, todayUtc } from './tag-rhythm.util';
 
 /** One group of counted tagged rows: a day, a side, a category and a payee. */
 export interface TagSummaryRow {
@@ -36,6 +37,7 @@ export function monthsBetween(first: string, last: string): string[] {
 export function summarizeTag(
   rows: TagSummaryRow[],
   names: { categories: Map<string, string>; payees: Map<string, string> },
+  today = todayUtc(),
 ): Omit<TagSummary, 'tag' | 'currency' | 'missingRates'> {
   const total = { income: 0, expense: 0 };
   for (const row of rows) {
@@ -89,5 +91,12 @@ export function summarizeTag(
       }))
       .sort((a, b) => b.amount - a.amount),
     topPayees: rankPayees(byPayee, names.payees),
+    // When, how often and how much a year: what a habit is read by.
+    daysSinceLast: tagRhythm(days, today).daysSinceLast,
+    longestGapDays: tagRhythm(
+      rows.filter(row => row.type === direction).map(row => row.day),
+      today,
+    ).longestGapDays,
+    years: byYear(rows.filter(row => row.type === direction)),
   };
 }

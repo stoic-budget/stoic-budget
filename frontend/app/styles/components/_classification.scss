@@ -181,6 +181,20 @@
   &__optional {
     font-weight: $seneca-font-weight-regular;
   }
+
+  &__hint {
+    font-size: $seneca-font-size-sm;
+    color: var(--text-muted);
+  }
+
+  &__private {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: $seneca-font-size-sm;
+    color: var(--text-muted);
+  }
 }
 
 /* The tag chips and the add menu (TagPicker.tsx). */

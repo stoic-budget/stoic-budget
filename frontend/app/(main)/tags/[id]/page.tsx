@@ -11,7 +11,7 @@ import {
   monthBounds,
   monthLabel,
 } from '@/app/components/charts/MonthBars';
-import { Tag } from '@/app/components/icons';
+import { TagGlyph } from '@/app/components/tags/TagGlyph';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { LoadError } from '@/app/components/ui/load-error';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -62,7 +62,7 @@ export default function TagPage(): React.JSX.Element {
         <>
           <header className="seneca-category-page__header">
             <span className="seneca-tag-page__badge">
-              <Tag size={22} aria-hidden />
+              <TagGlyph tag={tag} size={22} />
             </span>
             <div className="seneca-category-page__title">
               <h1>{tag.name}</h1>

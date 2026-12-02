@@ -45,6 +45,7 @@ export class ReceiptRestoreService {
     workspaceId: string,
     userId: string,
     apiKey?: PermissionSubject['apiKey'],
+    viewerMemberId: string | null = null,
   ): Promise<ReceiptRestoreResult> {
     await ensureCanEdit(
       this.memberRepository,
@@ -70,12 +71,18 @@ export class ReceiptRestoreService {
       // scope that books a row without a statement (the manual expense's).
       if (auditIds.length > 0) assertApiKeyScopes([Permission.STATEMENT_UPLOAD], apiKey);
 
+      // Not all-or-nothing: each undo commits on its own connection (the audit
+      // service's transaction), outside this one, which holds the receipt's lock
+      // and carries only the receipt's own changes. If the process dies midway the
+      // receipt stays in the trash with its ids, the expenses undone so far stay
+      // back, and a retry reports them as `already_back` and goes on.
       const expenses: ExpenseOutcome[] = [];
       for (const auditEventId of auditIds) {
         expenses.push(
           await restoreExpense({ audit: this.auditService, manager }, auditEventId, {
             workspaceId,
             userId,
+            viewerMemberId,
           }),
         );
       }

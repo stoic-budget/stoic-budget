@@ -45,6 +45,7 @@ import {
   type PayablePaidEvent,
 } from '../notifications/events/notification-events';
 import { NotificationsService } from '../notifications/notifications.service';
+import { findVisibleTags } from '../tags/visible-tags';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { ExportFormat, PayablesSortOption } from './dto/filter-payables.dto';
 import { syncInvoiceTax } from './invoice-payment-tax';
@@ -1287,22 +1288,18 @@ export class PayablesService {
   }
 
   /**
-   * The workspace's tags with these ids. A bad id and another workspace's tag
-   * are refused alike, never dropped, so the caller never thinks a tag was applied.
+   * The workspace's shared tags with these ids. A bad id, another workspace's
+   * tag and a private one are refused alike, never dropped, so the caller never
+   * thinks a tag was applied. A bill is the household's: no private tag goes
+   * on one, so none is ever there to hide.
    */
   private async workspaceTags(workspaceId: string, tagIds: readonly string[]): Promise<Tag[]> {
-    const uniqueIds = [...new Set(tagIds)];
-    if (uniqueIds.length === 0) {
-      return [];
-    }
-    const tags = await this.tagRepository.find({
-      where: { id: In(uniqueIds), workspaceId },
-      order: { name: 'ASC' },
-    });
-    if (tags.length !== uniqueIds.length) {
+    const unique = new Set(tagIds);
+    const tags = await findVisibleTags(this.tagRepository.manager, [...unique], workspaceId, null);
+    if (tags.length !== unique.size) {
       throw new BadRequestException(appError('TRANSACTION_TAGS_NOT_FOUND'));
     }
-    return tags;
+    return tags.sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /** The tags of a page of bills, by bill id, sorted by name. */

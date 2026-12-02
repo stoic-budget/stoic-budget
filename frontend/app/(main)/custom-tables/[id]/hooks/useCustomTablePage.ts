@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useCallback, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
+import { showUndoToast } from '@/app/components/ui/undo-toast';
 import { useWorkspace } from '@/app/contexts/WorkspaceContext';
 import { useAuth } from '@/app/hooks/useAuth';
 import { useIntlayer } from '@/app/i18n';
@@ -10,7 +11,6 @@ import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import { resolveCurrencyCode } from '@/app/lib/format-money';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
-import { showUndoToast } from '../components/UndoToast';
 import { buildDetailLabels } from '../labels';
 import { useAggregateSelection } from './useAggregateSelection';
 import { useColumnEditor } from './useColumnEditor';

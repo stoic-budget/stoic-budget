@@ -29,6 +29,7 @@ type SectionNameKey =
   | 'monthClose'
   | 'moneyOwed'
   | 'taxes'
+  | 'habits'
   | 'advice';
 
 const NAME_KEYS: Record<Exclude<OverviewSectionId, 'getting-started'>, SectionNameKey> = {
@@ -50,6 +51,7 @@ const NAME_KEYS: Record<Exclude<OverviewSectionId, 'getting-started'>, SectionNa
   'month-close': 'monthClose',
   'money-owed': 'moneyOwed',
   taxes: 'taxes',
+  habits: 'habits',
   advice: 'advice',
 };
 

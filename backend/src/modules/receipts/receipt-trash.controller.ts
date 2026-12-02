@@ -1,6 +1,6 @@
 import { Controller, Delete, Get, HttpCode, HttpStatus, Post, Req } from '@nestjs/common';
 import { ApiOperation } from '@nestjs/swagger';
-import { WorkspaceId } from '../../common/decorators/workspace.decorator';
+import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaParams, SchemaQuery } from '../../common/effect/schema-query';
 import { SchemaResponse } from '../../common/effect/schema-response';
@@ -69,7 +69,8 @@ export class ReceiptTrashController {
     @WorkspaceId() workspaceId: string,
     @CurrentUser() user: User,
     @Req() { apiKey }: AuthenticatedRequest,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    return this.restoreService.restore(id, workspaceId, user.id, apiKey);
+    return this.restoreService.restore(id, workspaceId, user.id, apiKey, selfMemberId);
   }
 }

@@ -45,7 +45,11 @@ function dayOf(before: unknown): string | null {
 export async function restoreExpense(
   { audit, manager }: { audit: AuditService; manager: EntityManager },
   auditEventId: string,
-  { workspaceId, userId }: { workspaceId: string; userId: string },
+  {
+    workspaceId,
+    userId,
+    viewerMemberId = null,
+  }: { workspaceId: string; userId: string; viewerMemberId?: string | null },
 ): Promise<ExpenseOutcome> {
   const event = await audit.findEventById(auditEventId, workspaceId);
   if (!event) return refused(auditEventId, null, 'RECEIPT_EXPENSE_EXPIRED');
@@ -71,7 +75,7 @@ export async function restoreExpense(
     const result = await audit.rollback(event.id, userId, workspaceId);
     if (!result.success)
       return refused(auditEventId, transactionId, 'RECEIPT_EXPENSE_UNDO_REFUSED');
-    const twin = await repeatedRow(manager, workspaceId, transactionId);
+    const twin = await repeatedRow(manager, workspaceId, transactionId, viewerMemberId);
     return {
       auditEventId,
       transactionId,
@@ -116,11 +120,13 @@ async function wasUndoneBefore(
  * Another row that counts and says the same: the restored row's day, amounts,
  * currency and payee. (The import matchers compare a statement row with a hand-booked
  * one, with their own tolerances; this asks only whether the same thing was typed twice.)
+ * It looks only at rows the restorer can read (`canReadPrivate`).
  */
 async function repeatedRow(
   manager: EntityManager,
   workspaceId: string,
   restoredId: string,
+  viewerMemberId: string | null,
 ): Promise<string | null> {
   const restored = await manager.findOne(Transaction, { where: { id: restoredId, workspaceId } });
   if (!restored) return null;
@@ -131,6 +137,8 @@ async function repeatedRow(
     .where('t.workspaceId = :workspaceId', { workspaceId })
     .andWhere('t.id != :restoredId', { restoredId })
     .andWhere('t.isVerified = true AND t.isDuplicate = false')
+    // Only rows the restorer may read: a private row of another member is not even confirmed to exist.
+    .andWhere('(t.isPrivate = false OR t.ownerMemberId = :viewerMemberId)', { viewerMemberId })
     .andWhere('t.transactionDate = :day', { day: restored.transactionDate })
     .andWhere('t.currency = :currency', { currency: restored.currency })
     .andWhere('COALESCE(t.debit, 0) = :debit AND COALESCE(t.credit, 0) = :credit', {

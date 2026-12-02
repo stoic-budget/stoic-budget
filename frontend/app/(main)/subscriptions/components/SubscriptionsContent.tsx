@@ -24,7 +24,7 @@ import { useQuickActions } from '@/app/components/mobile/quick-actions-store';
 import { EmptyState } from '@/app/components/ui/EmptyState';
 import { CalendarLineIcon, SearchLineIcon } from '@/app/components/ui/empty-state-icons';
 import { LoadError } from '@/app/components/ui/load-error';
-import { joinSummary, PageTitle } from '@/app/components/ui/page-title';
+import { PageTitle } from '@/app/components/ui/page-title';
 import {
   fillTemplateNodes,
   PRIVATE_CLASS,
@@ -56,7 +56,9 @@ import { SubscriptionDetailsDrawer } from './SubscriptionDetailsDrawer';
 import { SubscriptionFormDrawer } from './SubscriptionFormDrawer';
 import { SubscriptionsPastMonth } from './SubscriptionsPastMonth';
 import { SubscriptionsListSkeleton } from './SubscriptionsSkeleton';
+import { SubscriptionsSwitch } from './SubscriptionsSwitch';
 import { filterSubscriptions } from './subscription-filter.utils';
+import { subscriptionsTitleSummary } from './subscriptions-title';
 
 // Its own chunk: the matrix only renders for workspaces with enough
 // subscriptions to need it.
@@ -192,26 +194,14 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
     };
   }, [props.chargeCalendar, visibleSubscriptions]);
 
-  const statusLabels: Record<string, string> = {
-    all: t.tabAll.value,
-    detected: t.tabDetected.value,
-    active: t.tabActive.value,
-    paused: t.tabPaused.value,
-    cancelled: t.tabCancelled.value,
-  };
-  const riskLabels: Record<string, string> = {
-    price_changed: t.riskPriceChanged.value,
-    date_shifted: t.riskDateShifted.value,
-    missing_charge: t.riskMissingCharge.value,
-  };
-  const titleSummary = joinSummary([
-    statusLabels[props.statusFilter],
-    search.trim() && `${t.searchLabel.value}: “${search.trim()}”`,
-    ownerId && ownerLabel(ownerId),
+  const titleSummary = subscriptionsTitleSummary(t, {
+    status: props.statusFilter,
+    search,
+    owner: ownerId && ownerLabel(ownerId),
     category,
-    riskStatus && riskLabels[riskStatus],
-    view === 'matrix' && t.upcomingCharges.value,
-  ]);
+    riskStatus,
+    matrix: view === 'matrix',
+  });
 
   return (
     <Box
@@ -224,6 +214,7 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
     >
       <Box sx={{ mb: 2 }}>
         <PageTitle path="/subscriptions" summary={titleSummary} />
+        <SubscriptionsSwitch current="subscriptions" />
       </Box>
       <SubscriptionsPastMonth currency={props.workspaceCurrency} />
       <Box

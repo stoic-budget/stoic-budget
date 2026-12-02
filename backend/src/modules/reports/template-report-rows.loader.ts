@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
-import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
+import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type { GenerateReportBody } from '../../contracts';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
@@ -93,7 +93,8 @@ export class TemplateReportRowsLoader {
       .leftJoinAndSelect('transaction.category', 'category')
       .leftJoinAndSelect('category.parent', 'categoryParent')
       .leftJoinAndSelect('transaction.wallet', 'wallet')
-      .leftJoinAndSelect('transaction.tags', 'tags')
+      // A report carries nobody's private tags (see the redaction below).
+      .leftJoinAndSelect('transaction.tags', 'tags', 'tags.owner_member_id IS NULL')
       .andWhere('transaction.transactionDate BETWEEN :dateFrom AND :dateTo', { dateFrom, dateTo });
     // An empty list would compile to `IN ()` and match nothing: an unset filter adds no condition.
     if (dto.walletIds?.length) {
@@ -127,7 +128,10 @@ export class TemplateReportRowsLoader {
         counterparty: transaction.counterpartyName || '',
         accountName: transaction.wallet?.name ?? '',
         comment: transaction.comments ?? '',
-        tags: (transaction.tags ?? []).map(tag => tag.name),
+        // Which tag another member's private row carries is what it hides.
+        tags: canReadPrivate(transaction, null)
+          ? (transaction.tags ?? []).map(tag => tag.name)
+          : [],
         isIncome: transaction.transactionType === TransactionType.INCOME,
         amount: 0,
         originalAmount: Math.abs(Number(transaction.amount || 0)),
