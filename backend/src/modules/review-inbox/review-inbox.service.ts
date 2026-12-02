@@ -24,8 +24,8 @@ import { isUncategorizedName } from '../categories/uncategorized-category';
 import { TransactionsService } from '../transactions/transactions.service';
 import { afterApproval } from './after-approval';
 import { DuplicateDecision, ReviewInboxKind } from './dto/review-inbox.dto';
-import { documentOf, withDocument } from './review-document';
 import { resolveDuplicate } from './resolve-duplicate';
+import { documentOf, withDocument } from './review-document';
 import {
   pendingReceiptsQuery,
   QUEUE_DATE_COLUMN,
