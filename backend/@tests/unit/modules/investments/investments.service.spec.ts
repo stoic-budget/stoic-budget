@@ -37,12 +37,14 @@ function createService(
     /** Rate to EUR by currency and day; absent means no rate. */
     rates?: Record<string, Array<{ date: string; rate: number }>>;
     accounts?: Array<{ id: string; name: string }>;
+    holdings?: Array<Record<string, unknown>>;
   } = {},
 ) {
   const qb = queryBuilder(options.rows);
   const transactionRepository = { createQueryBuilder: vi.fn(() => qb) };
   const exchangeRates = {
     getRateCurve: vi.fn(async (from: string) => options.rates?.[from] ?? []),
+    getRateOrNull: vi.fn(async () => null),
   };
   const accountRepository = {
     find: vi.fn(async () =>
@@ -59,7 +61,7 @@ function createService(
   );
   const service = new InvestmentsService(
     accountRepository as never,
-    { find: vi.fn(async () => []) } as never,
+    { find: vi.fn(async () => options.holdings ?? []) } as never,
     transactionRepository as never,
     { findOne: vi.fn(async () => ({ currency: 'EUR' })) } as never,
     { seedDefaultAccounts: vi.fn(async () => undefined) } as never,
@@ -153,6 +155,35 @@ describe('InvestmentsService flows', () => {
       netInvested: 700,
       gain: -675,
     });
+  });
+});
+
+describe('InvestmentsService account gain with a holding that has no rate (#1218)', () => {
+  it('has no gain to state, rather than losing what was paid into the holding', async () => {
+    const { service } = createService({
+      accounts: [{ id: 'account-1', name: 'Broker' }],
+      rows: [row({ type: 'expense', pairKind: 'investment', debit: '1000' })],
+      holdings: [
+        {
+          id: 'h1',
+          workspaceId: 'ws-1',
+          accountId: 'account-1',
+          name: 'Example Fund',
+          assetClass: 'stock',
+          quantity: '2',
+          price: '100',
+          priceCurrency: 'JPY',
+          priceSource: 'manual',
+          createdAt: new Date(),
+        },
+      ],
+    });
+
+    const [account] = await service.listAccounts('ws-1');
+
+    expect(account.holdings[0].noRate).toBe(true);
+    expect(account.gain).toBeNull();
+    expect(account.contributed).toBe(1000);
   });
 });
 

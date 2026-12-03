@@ -41,3 +41,16 @@ export const resolvePermanentDeletionDate = (
 
   return new Date(deletedDate.getTime() + ttlDays * MS_PER_DAY);
 };
+
+/**
+ * What a restore tells the user: the plain "restored", and, when rows stored
+ * while the document was in the trash were treated as copies of its rows, how many.
+ * `answer` is the restore's response, unchecked.
+ */
+export const restoredMessage = (tx: (path: string[]) => string, answer: unknown): string => {
+  const copies = (answer as { copies?: unknown } | null)?.copies;
+  if (typeof copies !== 'number' || copies <= 0) {
+    return tx(['trash', 'restoreSuccess']);
+  }
+  return tx(['trash', 'restoreCopies']).replace('{count}', String(copies));
+};

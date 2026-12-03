@@ -39,7 +39,7 @@ else
 fi
 
 cp "$CACHE/validator.jar" "$WORK/"
-cp -r "$CACHE/config" "$WORK/"
+cp -R "$CACHE/config" "$WORK/"
 # The glob is the container's, not this shell's.
 docker run --rm -v "$WORK":/w -w /w eclipse-temurin:21-jre \
   sh -c 'java -jar validator.jar -s config/scenarios.xml -r config -o out in/*.xml'

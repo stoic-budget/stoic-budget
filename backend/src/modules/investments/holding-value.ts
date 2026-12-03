@@ -27,7 +27,9 @@ export async function holdingView(
   hasTrades: boolean,
   priceHealth: PriceHealth | null = null,
 ): Promise<HoldingView> {
-  const value = (await holdingValueIn(holding, currency, rates)) ?? 0;
+  const converted = await holdingValueIn(holding, currency, rates);
+  // No rate is no value: 0 here is only a placeholder the screens must not read as money.
+  const value = converted ?? 0;
   return {
     id: holding.id,
     symbol: holding.symbol,
@@ -39,6 +41,7 @@ export async function holdingView(
     priceSource: holding.priceSource,
     pricedAt: holding.pricedAt?.toISOString() ?? null,
     value: Math.round(value * 100) / 100,
+    noRate: converted === null,
     hasTrades,
     priceHealth: holding.symbol ? priceHealth : null,
     ...readClassification(holding),

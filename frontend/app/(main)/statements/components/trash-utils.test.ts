@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolvePermanentDeletionDate, resolveTrashEntityType } from './trash-utils';
+import { resolvePermanentDeletionDate, resolveTrashEntityType, restoredMessage } from './trash-utils';
 
 describe('resolveTrashEntityType', () => {
   it('defaults to statement when type is missing', () => {
@@ -27,5 +27,20 @@ describe('resolvePermanentDeletionDate', () => {
   it('adds ttl days to deletedAt', () => {
     const result = resolvePermanentDeletionDate('2026-01-01T00:00:00.000Z', 30);
     expect(result?.toISOString()).toBe('2026-01-31T00:00:00.000Z');
+  });
+});
+
+describe('restoredMessage', () => {
+  const tx = (path: string[]) =>
+    ({ restoreSuccess: 'File restored', restoreCopies: '{count} row(s) are copies' })[path[1]] ?? '';
+
+  it('says only "restored" when no row was treated as a copy', () => {
+    expect(restoredMessage(tx, { status: 'restored' })).toBe('File restored');
+    expect(restoredMessage(tx, { status: 'restored', copies: 0 })).toBe('File restored');
+    expect(restoredMessage(tx, undefined)).toBe('File restored');
+  });
+
+  it('tells how many rows were treated as copies', () => {
+    expect(restoredMessage(tx, { status: 'restored', copies: 3 })).toBe('3 row(s) are copies');
   });
 });
