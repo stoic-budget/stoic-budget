@@ -33,6 +33,21 @@
     gap: 8px 32px;
   }
 
+  // The payee's figures on a phone: two by two, so no figure sits alone on a
+  // line; an odd last one takes the whole row. Categories and tags (ui/figures)
+  // keep the flowing row, where three short figures fit side by side.
+  &__figures--pairs {
+    @media (max-width: 599px) {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px 16px;
+
+      > :last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+      }
+    }
+  }
+
   &__figure-label {
     display: block;
     font-size: 13px;
