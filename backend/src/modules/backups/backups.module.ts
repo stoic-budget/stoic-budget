@@ -20,6 +20,7 @@ import { BackupRestoreService } from './backup-restore.service';
 import { BackupSchedulerService } from './backup-scheduler.service';
 import { BackupsController } from './backups.controller';
 import { BackupsService } from './backups.service';
+import { RemoteBackupRemovalService } from './remote-backup-removal.service';
 
 @Module({
   imports: [
@@ -49,8 +50,9 @@ import { BackupsService } from './backups.service';
     BackupSchedulerService,
     BackupsService,
     FileStorageService,
+    RemoteBackupRemovalService,
   ],
   // Workspace versions are taken and opened with the same collect and restore.
-  exports: [BackupDataService, BackupKeyService, BackupRestoreService],
+  exports: [BackupDataService, BackupKeyService, BackupRestoreService, RemoteBackupRemovalService],
 })
 export class BackupsModule {}

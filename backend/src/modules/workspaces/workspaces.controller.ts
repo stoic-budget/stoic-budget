@@ -13,7 +13,7 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { SchemaBody } from '../../common/effect/schema-body';
-import { SchemaParams } from '../../common/effect/schema-query';
+import { SchemaParams, SchemaQuery } from '../../common/effect/schema-query';
 import { SchemaResponse } from '../../common/effect/schema-response';
 import { toEnum } from '../../common/effect/to-enum';
 import { withoutNulls } from '../../common/effect/without-nulls';
@@ -24,6 +24,7 @@ import {
   CreateDemoWorkspaceBody,
   CreateWorkspaceBody,
   CurrentWorkspaceMemberParams,
+  DeleteWorkspaceQuery,
   InvitationAccepted,
   InvitationPreview,
   InvitationSent,
@@ -49,6 +50,7 @@ import type { User } from '../../entities';
 import { WorkspaceRole } from '../../entities/workspace-member.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Public } from '../auth/decorators/public.decorator';
+import { RemoteBackupRemovalService } from '../backups/remote-backup-removal.service';
 import { DemoWorkspaceService } from './demo-workspace/demo-workspace.service';
 import { requestAppOrigin } from './request-app-origin.util';
 import { WorkspacesService } from './workspaces.service';
@@ -58,6 +60,7 @@ export class WorkspacesController {
   constructor(
     private readonly workspacesService: WorkspacesService,
     private readonly demoWorkspaceService: DemoWorkspaceService,
+    private readonly remoteBackups: RemoteBackupRemovalService,
   ) {}
 
   @Get()
@@ -144,8 +147,15 @@ export class WorkspacesController {
   async deleteWorkspace(
     @CurrentUser() user: User,
     @SchemaParams(WorkspaceIdParams) { id }: WorkspaceIdParams,
+    @SchemaQuery(DeleteWorkspaceQuery) { deleteRemoteBackups }: DeleteWorkspaceQuery,
   ) {
+    // Read first: the delete cascades the destination and its credentials away (#1214).
+    const remote = deleteRemoteBackups ? await this.remoteBackups.locate(id) : null;
     await this.workspacesService.deleteWorkspace(id, user.id);
+    // Only once the delete went through, and never waited for.
+    if (remote) {
+      this.remoteBackups.removeInBackground(remote);
+    }
     return deletedResponse('Workspace');
   }
 

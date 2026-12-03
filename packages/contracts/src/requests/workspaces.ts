@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { Email, optionalNullable } from '../common/requests';
+import { BooleanInput, Email, optionalNullable } from '../common/requests';
 import type { Wire } from '../common/wire';
 import { MonthStartSetting } from '../workspaces/pay-periods';
 import { AppLocale } from './users';
@@ -136,6 +136,15 @@ const RowId = Schema.String.check(Schema.isUUID());
 /** `/workspaces/:id` and the routes under it. */
 export const WorkspaceIdParams = Schema.Struct({ id: RowId });
 export type WorkspaceIdParams = Wire<typeof WorkspaceIdParams>;
+
+/**
+ * `DELETE /workspaces/:id`: also remove the archives this app sent to the
+ * workspace's WebDAV backup folder. Off unless asked: the folder is the owner's.
+ */
+export const DeleteWorkspaceQuery = Schema.Struct({
+  deleteRemoteBackups: Schema.optional(BooleanInput),
+});
+export type DeleteWorkspaceQuery = Wire<typeof DeleteWorkspaceQuery>;
 
 /** `/workspaces/:id/members/:userId`, its role and permissions. */
 export const WorkspaceMemberParams = Schema.Struct({ id: RowId, userId: RowId });
