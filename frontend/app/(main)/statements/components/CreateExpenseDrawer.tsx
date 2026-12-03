@@ -26,7 +26,6 @@ import { getReceiptLocationCapture } from '@/app/lib/receipt-location-capture';
 import { type StatementCategoryNode } from '@/app/lib/statement-categories';
 import {
   type CreateTaxRatePayload,
-  isScanFile,
   type ManualExpenseDraft,
   SCAN_FILE_ACCEPT,
   type StatementExpenseMode,
@@ -38,6 +37,7 @@ import { BudgetImpactNotice } from './BudgetImpactNotice';
 import { ExpenseAccountField } from './ExpenseAccountField';
 import { ExpenseDatePicker } from './ExpenseDatePicker';
 import { DetailField } from './ExpenseDetailField';
+import { useWindowFileDrop } from './hooks/useWindowFileDrop';
 import { ScanImportLinks } from './ScanImportLinks';
 
 type Props = {
@@ -142,12 +142,9 @@ export default function CreateExpenseDrawer({
   const scanGalleryInputRef = useRef<HTMLInputElement>(null);
   // Shown instead of the camera the first time, until this device has a choice.
   const [locationConsentOpen, setLocationConsentOpen] = useState(false);
-  // A file is being dragged over the window; lights up the drop zone.
-  const [dragActive, setDragActive] = useState(false);
   useEffect(() => {
     if (!open) {
       setLocationConsentOpen(false);
-      setDragActive(false);
     }
   }, [open]);
   const openCamera = (): void => {
@@ -218,43 +215,7 @@ export default function CreateExpenseDrawer({
     onSubmitScan,
     onSubmitManual,
   });
-  // In scan mode the whole window takes a dropped receipt: the drawer is modal, so a
-  // file that misses the dashed zone would otherwise be opened by the browser in a new tab.
-  useEffect(() => {
-    if (!open || mode !== 'scan' || isMobile) {
-      return;
-    }
-    const handleDragOver = (event: DragEvent): void => {
-      if (!event.dataTransfer?.types.includes('Files')) {
-        return;
-      }
-      event.preventDefault();
-      setDragActive(true);
-    };
-    const handleDragLeave = (event: DragEvent): void => {
-      // relatedTarget is null only when the pointer leaves the window.
-      if (event.relatedTarget === null) {
-        setDragActive(false);
-      }
-    };
-    const handleDrop = (event: DragEvent): void => {
-      event.preventDefault();
-      setDragActive(false);
-      // Same types the "Choose files" picker accepts.
-      const receipts = Array.from(event.dataTransfer?.files ?? []).filter(isScanFile);
-      if (receipts.length > 0) {
-        handleFilesSelected(receipts);
-      }
-    };
-    window.addEventListener('dragover', handleDragOver);
-    window.addEventListener('dragleave', handleDragLeave);
-    window.addEventListener('drop', handleDrop);
-    return () => {
-      window.removeEventListener('dragover', handleDragOver);
-      window.removeEventListener('dragleave', handleDragLeave);
-      window.removeEventListener('drop', handleDrop);
-    };
-  }, [open, mode, isMobile, handleFilesSelected]);
+  const dragActive = useWindowFileDrop(open && mode === 'scan' && !isMobile, handleFilesSelected);
   // Field errors wait for the first "Create" press; an untouched form is not wrong yet.
   const [showFieldErrors, setShowFieldErrors] = useState(false);
   useEffect(() => {
