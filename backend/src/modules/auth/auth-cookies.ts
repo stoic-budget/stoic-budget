@@ -1,4 +1,5 @@
 import type { CookieOptions, Response } from 'express';
+import { isShortLived } from './refresh-token';
 
 export const ACCESS_TOKEN_COOKIE = 'access_token';
 export const REFRESH_TOKEN_COOKIE = 'refresh_token';
@@ -69,26 +70,33 @@ const maxAgeFrom = (value: string | undefined, fallbackMs: number): number =>
 const THIRTY_MINUTES_MS = 30 * UNIT_MS.m;
 const THIRTY_DAYS_MS = 30 * UNIT_MS.d;
 
+/** No Max-Age makes a session cookie, which the browser drops when it closes. */
+const lifetime = (refreshToken: string | undefined, maxAge: number): CookieOptions =>
+  refreshToken && isShortLived(refreshToken) ? {} : { maxAge };
+
 export function setAuthCookies(
   res: Response,
   tokens: { accessToken: string; refreshToken: string },
 ): void {
   res.cookie(ACCESS_TOKEN_COOKIE, tokens.accessToken, {
     ...baseOptions(),
-    maxAge: maxAgeFrom(process.env.JWT_EXPIRES_IN, THIRTY_MINUTES_MS),
+    ...lifetime(tokens.refreshToken, maxAgeFrom(process.env.JWT_EXPIRES_IN, THIRTY_MINUTES_MS)),
   });
 
   res.cookie(REFRESH_TOKEN_COOKIE, tokens.refreshToken, {
     ...baseOptions(),
-    maxAge: maxAgeFrom(process.env.JWT_REFRESH_EXPIRES_IN, THIRTY_DAYS_MS),
+    ...lifetime(
+      tokens.refreshToken,
+      maxAgeFrom(process.env.JWT_REFRESH_EXPIRES_IN, THIRTY_DAYS_MS),
+    ),
   });
 }
 
-export function setCsrfCookie(res: Response, token: string): void {
+export function setCsrfCookie(res: Response, token: string, refreshToken?: string): void {
   res.cookie(CSRF_TOKEN_COOKIE, token, {
     ...baseOptions(),
     httpOnly: false,
-    maxAge: maxAgeFrom(process.env.JWT_REFRESH_EXPIRES_IN, THIRTY_DAYS_MS),
+    ...lifetime(refreshToken, maxAgeFrom(process.env.JWT_REFRESH_EXPIRES_IN, THIRTY_DAYS_MS)),
   });
 }
 

@@ -33,6 +33,7 @@ import { AuditAction, EntityType, Severity } from '../../entities/audit-event.en
 import { AuditService } from '../audit/audit.service';
 import { CategoriesService } from '../categories/categories.service';
 import type { AuthResponseDto, LoginResultDto } from './dto/auth-response.dto';
+import { jwtRefreshSecret, signRefreshToken } from './refresh-token';
 import { recordSecurityEvent } from './security-audit.util';
 import { StandingAccessService } from './standing-access/standing-access.service';
 import type { JwtPayload } from './strategies/jwt.strategy';
@@ -41,6 +42,8 @@ import { type SecondFactorContext, TwoFactorService } from './two-factor.service
 
 /** Where a login comes from, and the attempt a second-factor passkey challenge is bound to. */
 export interface SessionContext extends SecondFactorContext {
+  /** Signed in without "remember me". */
+  shortLived?: boolean;
   userAgent?: string | null;
   ipAddress?: string | null;
 }
@@ -62,15 +65,10 @@ const toJwtExpiresIn = (value: string | undefined, fallback: StringValue): Strin
 // Access-токен короткоживущий (см. .claude/rules/security.md §1: 15–30 минут);
 // длинная сессия живёт в refresh-токене, который ротируется на каждом /refresh.
 const DEFAULT_ACCESS_TOKEN_EXPIRES_IN = '30m' as const;
-const DEFAULT_REFRESH_TOKEN_EXPIRES_IN = '30d' as const;
 
 const jwtSecret = () =>
   process.env.JWT_SECRET ||
   (process.env.NODE_ENV !== 'production' ? DEV_DEFAULTS.JWT_SECRET : undefined);
-
-const jwtRefreshSecret = () =>
-  process.env.JWT_REFRESH_SECRET ||
-  (process.env.NODE_ENV !== 'production' ? DEV_DEFAULTS.JWT_REFRESH_SECRET : undefined);
 
 @Injectable()
 export class AuthService {
@@ -294,7 +292,8 @@ export class AuthService {
     // Update last login
     await this.userRepository.update(user.id, { lastLogin: new Date() });
 
-    return this.generateTokens(user, sessionContext);
+    const shortLived = loginDto.rememberMe === false;
+    return this.generateTokens(user, { ...sessionContext, shortLived });
   }
 
   private async validateInvitationForEmail(invitationToken: string | null, email: string) {
@@ -412,14 +411,9 @@ export class AuthService {
         type: 'refresh',
         tokenVersion: user.tokenVersion ?? 0,
         sessionId: payload.sessionId,
+        shortLived: payload.shortLived,
       };
-      const newRefreshToken = this.jwtService.sign(newRefreshPayload, {
-        secret: jwtRefreshSecret(),
-        expiresIn: toJwtExpiresIn(
-          process.env.JWT_REFRESH_EXPIRES_IN,
-          DEFAULT_REFRESH_TOKEN_EXPIRES_IN,
-        ),
-      });
+      const newRefreshToken = signRefreshToken(this.jwtService, newRefreshPayload);
 
       await this.authSessionRepository.update(
         { id: session.id },
@@ -569,6 +563,7 @@ export class AuthService {
       type: 'refresh',
       tokenVersion: user.tokenVersion ?? 0,
       sessionId,
+      shortLived: sessionContext?.shortLived,
     };
 
     const accessTokenOptions: JwtSignOptions = {
@@ -576,16 +571,8 @@ export class AuthService {
       expiresIn: toJwtExpiresIn(process.env.JWT_EXPIRES_IN, DEFAULT_ACCESS_TOKEN_EXPIRES_IN),
     };
 
-    const refreshTokenOptions: JwtSignOptions = {
-      secret: jwtRefreshSecret(),
-      expiresIn: toJwtExpiresIn(
-        process.env.JWT_REFRESH_EXPIRES_IN,
-        DEFAULT_REFRESH_TOKEN_EXPIRES_IN,
-      ),
-    };
-
     const accessToken = this.jwtService.sign(payload, accessTokenOptions);
-    const refreshToken = this.jwtService.sign(refreshPayload, refreshTokenOptions);
+    const refreshToken = signRefreshToken(this.jwtService, refreshPayload);
 
     const parsedDevice = this.parseUserAgent(sessionContext?.userAgent);
     await this.authSessionRepository.save(

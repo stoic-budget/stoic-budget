@@ -1,5 +1,6 @@
 import * as Schema from 'effect/Schema';
 import { Timestamp, type Wire } from '../common/wire';
+import { optionalNullable } from '../common/requests';
 
 /** WebAuthn's base64url text: credential ids, challenges, user handles. */
 const Base64Url = Schema.String.check(
@@ -128,7 +129,10 @@ export const PasskeyRenameBody = Schema.Struct({
 export type PasskeyRenameBody = Wire<typeof PasskeyRenameBody>;
 
 /** `POST /auth/passkey-login`. */
-export const PasskeySignInBody = Schema.Struct({ credential: PasskeyAssertion });
+export const PasskeySignInBody = Schema.Struct({
+  credential: PasskeyAssertion,
+  rememberMe: optionalNullable(Schema.Boolean),
+});
 export type PasskeySignInBody = Wire<typeof PasskeySignInBody>;
 
 /** `/auth/passkeys/:passkeyId`: a passkey's uuid. */

@@ -11,11 +11,14 @@ import { getPasskey } from '@/app/lib/webauthn';
  * browser, the authenticator offers its own passkeys, and the signed answer
  * comes back as a session. Throws what the browser or the server refused.
  */
-export function usePasskeySignIn(): { supported: boolean; signIn: () => Promise<AuthUser> } {
+export function usePasskeySignIn(): {
+  supported: boolean;
+  signIn: (rememberMe: boolean) => Promise<AuthUser>;
+} {
   const supported = usePasskeysSupported();
-  const signIn = useCallback(async (): Promise<AuthUser> => {
+  const signIn = useCallback(async (rememberMe: boolean): Promise<AuthUser> => {
     const options = await passkeysApi.signInOptions();
-    const result = await passkeysApi.signIn(await getPasskey(options));
+    const result = await passkeysApi.signIn(await getPasskey(options), rememberMe);
     if (!('user' in result)) {
       throw new Error('A passkey sign-in never asks for a second factor');
     }
