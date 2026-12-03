@@ -195,16 +195,17 @@ $seneca-sidebar-brand-height: 44px;
 }
 
 // ── Banners ──
-// Offline, demo, opened version, past month: on desktop they stay in view while the
-// page scrolls, above the sticky sidebar that starts below them. Below 1024px the
-// wrapper has no box: each strip behaves as on its own (offline sticks, the rest
-// scroll away) and the measured height is 0.
+// Offline, demo, opened version, past month: on desktop, beside the sidebar, they stay
+// in view while the page scrolls, above it. Pages without the shell (login, onboarding)
+// are sized to the whole window, so there the strips scroll away rather than cover them.
+// There, and below 1024px, the wrapper has no box: each strip behaves as on its own
+// (offline sticks, the rest scroll away) and the measured height is 0.
 .seneca-top-banners {
   display: contents;
 }
 
 @media (min-width: 1024px) {
-  .seneca-top-banners {
+  body:has(.seneca-shell__sidebar) .seneca-top-banners {
     display: block;
     position: sticky;
     top: 0;
