@@ -26,11 +26,27 @@ export const FilterChipButton = forwardRef<HTMLDivElement, FilterChipButtonProps
         clickable={!disabled}
         disabled={disabled}
         onClick={onClick as MouseEventHandler<HTMLDivElement> | undefined}
-        variant={active ? 'filled' : 'outlined'}
-        color={active ? 'primary' : 'default'}
+        variant="outlined"
         size="small"
         className={className}
         style={style}
+        // Token colours, not MUI's primary: a chosen chip is a soft sage tile with
+        // ink text in both themes, an unchosen one a hairline with muted text.
+        sx={{
+          height: 28,
+          px: 0.5,
+          fontSize: 13,
+          fontWeight: 500,
+          borderColor: active ? 'var(--primary)' : 'var(--border)',
+          bgcolor: active ? 'var(--primary-50)' : 'transparent',
+          color: active ? 'var(--foreground)' : 'var(--text-muted)',
+          // Tripled class and !important: the light theme's global button hover
+          // (_globals.scss) would otherwise paint over the chosen tile.
+          '&&&.MuiChip-clickable:hover, &&&.Mui-focusVisible': {
+            bgcolor: `var(${active ? '--primary-50' : '--surface-soft'}) !important`,
+            color: 'var(--foreground)',
+          },
+        }}
         {...(props as object)}
       />
     );
