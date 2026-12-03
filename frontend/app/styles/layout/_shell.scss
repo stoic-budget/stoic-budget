@@ -41,9 +41,10 @@ $seneca-sidebar-brand-height: 44px;
     display: flex;
     flex-direction: column;
     background: $seneca-color-surface;
+    // Below the banners (TopBanners measures them), so the whole sidebar fits.
     position: sticky;
-    top: 0;
-    height: 100vh;
+    top: var(--seneca-banners-height, 0px);
+    height: calc(100vh - var(--seneca-banners-height, 0px));
     overflow-y: auto;
     overflow-x: hidden;
     z-index: 40;
@@ -187,13 +188,30 @@ $seneca-sidebar-brand-height: 44px;
   }
 }
 
+// ── Banners ──
+// Offline, demo, opened version, past month: on desktop they stay in view while the
+// page scrolls, above the sticky sidebar that starts below them.
+@media (min-width: 1024px) {
+  .seneca-top-banners {
+    position: sticky;
+    top: 0;
+    z-index: 1100;
+  }
+}
+
 // ── Pin button ──
 // Outside the sidebar, on the seam between it and the page, level with the emblem;
-// it follows the sidebar's edge as the width animates.
+// it follows the sidebar's edge as the width animates. Sticky beside the sidebar
+// rather than fixed to the window: a banner above the shell (past month, version)
+// pushes the sidebar down, and the pin has to go down with it. The negative
+// margin gives back its width, so the page beside it does not move.
 .seneca-shell__sidebar-pin {
-  position: fixed;
-  top: calc(#{$seneca-focus-ring-reach} + #{0.5 * ($seneca-sidebar-brand-height - 24px)});
-  left: calc(var(--seneca-sidebar-width-full) + 4px);
+  $pin-top: calc(#{$seneca-focus-ring-reach} + #{0.5 * ($seneca-sidebar-brand-height - 24px)});
+  position: sticky;
+  top: calc(var(--seneca-banners-height, 0px) + #{$pin-top});
+  align-self: flex-start;
+  flex-shrink: 0;
+  margin: $pin-top -28px 0 4px;
   z-index: 1000;
   display: grid;
   place-items: center;
@@ -205,15 +223,11 @@ $seneca-sidebar-brand-height: 44px;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  transition: left 0.18s ease, background 0.1s, color 0.1s;
+  transition: background 0.1s, color 0.1s;
 
   &:hover {
     background: var(--surface-soft);
     color: var(--foreground);
-  }
-
-  &--rail {
-    left: calc(var(--seneca-sidebar-width-rail) + 4px);
   }
 }
 
@@ -330,7 +344,10 @@ $seneca-sidebar-fixed: 2 * $seneca-focus-ring-reach + 17px + 14px;
 .seneca-sidebar__footer {
   --seneca-sidebar-row: clamp(
     20px,
-    calc((100vh - #{$seneca-sidebar-fixed}) / (var(--seneca-sidebar-rows, 18) + 1.1) - 2px),
+    calc(
+      (100vh - var(--seneca-banners-height, 0px) - #{$seneca-sidebar-fixed}) /
+        (var(--seneca-sidebar-rows, 18) + 1.1) - 2px
+    ),
     40px
   );
   --seneca-sidebar-type: max(10px, calc(var(--seneca-sidebar-row) * 0.3125));
