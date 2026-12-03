@@ -5128,6 +5128,37 @@
     }
   }
 
+  // Spreadsheet and other-app imports, in the drawer's footer under the upload zone.
+  &__import-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 20px;
+  }
+
+  &__import-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 2px;
+    border: none;
+    background: none;
+    font: inherit;
+    font-size: 13px;
+    color: var(--text-muted);
+    cursor: pointer;
+
+    &:hover:not(:disabled),
+    &:focus-visible {
+      color: var(--primary);
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.6;
+    }
+  }
+
   // Quiet one-line attach row in place of a tall drop zone.
   &__attach {
     position: relative;

@@ -37,6 +37,8 @@ import { tokens } from '@/lib/theme-tokens';
 import { BudgetImpactNotice } from './BudgetImpactNotice';
 import { ExpenseAccountField } from './ExpenseAccountField';
 import { ExpenseDatePicker } from './ExpenseDatePicker';
+import { DetailField } from './ExpenseDetailField';
+import { ScanImportLinks } from './ScanImportLinks';
 
 type Props = {
   open: boolean;
@@ -59,37 +61,6 @@ type Props = {
   }) => Promise<void>;
   onCreateTaxRate?: (payload: CreateTaxRatePayload) => Promise<TaxRateOption>;
 };
-
-/**
- * One field of the "Confirm details" form: a label above a flat control, and a
- * validation message under it. Picker fields render a button styled as the same
- * control; its chevron marks that it opens a sub-drawer.
- */
-function DetailField({
-  id,
-  label,
-  error,
-  children,
-}: {
-  id: string;
-  label: string;
-  error?: string | null;
-  children: React.ReactNode;
-}): React.ReactElement {
-  return (
-    <div className="seneca-expense-drawer__field">
-      <label id={`${id}-label`} htmlFor={id} className="seneca-expense-drawer__label">
-        {label}
-      </label>
-      {children}
-      {error ? (
-        <p id={`${id}-error`} className="seneca-expense-drawer__error">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
 
 /** "25.5%", not "26%": a rate rounded for display reads as a different rate. */
 function formatTaxPercent(rate: number | string | null | undefined): string {
@@ -371,6 +342,7 @@ export default function CreateExpenseDrawer({
         position="right"
         width="lg"
         showCloseButton={false}
+        footer={mode === 'scan' ? <ScanImportLinks /> : undefined}
         title={
           <div className="seneca-payable-drawer__title-wrap">
             <button
