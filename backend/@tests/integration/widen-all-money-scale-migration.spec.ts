@@ -27,13 +27,17 @@ const ENTITIES = Object.values(entityIndex).filter(
   (value): value is Function => typeof value === 'function',
 );
 
-/** Loaded through Vite: TypeORM's glob loader would bypass the test transform. */
+/**
+ * Loaded through Vite: TypeORM's glob loader would bypass the test transform. Stops at the
+ * migration under test: "undo the last one" must keep meaning it when a later one lands.
+ */
 function loadMigrations(): Function[] {
   const modules = import.meta.glob<Record<string, unknown>>('../../src/migrations/*.ts', {
     eager: true,
   });
   return Object.keys(modules)
     .sort()
+    .filter(file => file.split('/').pop()! <= '1796223600731-WidenAllMoneyScale.ts')
     .flatMap(file =>
       Object.values(modules[file]).filter(
         (value): value is Function => typeof value === 'function',
