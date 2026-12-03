@@ -88,13 +88,13 @@ describe('Reverse charge on new rows (e2e)', () => {
       .expect(200);
 
     const next = await expense('100', '2026-04-10');
-    expect(await taxOf(next.id)).toEqual({ tax_amount: '0.00', tax_reverse_charge: true });
+    expect(await taxOf(next.id)).toEqual({ tax_amount: '0.0000', tax_reverse_charge: true });
 
     const split = await as(request(server()).post(`/transactions/${next.id}/split`))
       .send({ parts: [{ amount: 60 }, { amount: 40 }] })
       .expect(200);
     for (const part of split.body as Array<{ id: string }>) {
-      expect(await taxOf(part.id)).toEqual({ tax_amount: '0.00', tax_reverse_charge: true });
+      expect(await taxOf(part.id)).toEqual({ tax_amount: '0.0000', tax_reverse_charge: true });
     }
   });
 
@@ -121,7 +121,7 @@ describe('Reverse charge on new rows (e2e)', () => {
         [saved.id],
       );
 
-      expect(await taxOf(row.id)).toEqual({ tax_amount: '0.00', tax_reverse_charge: true });
+      expect(await taxOf(row.id)).toEqual({ tax_amount: '0.0000', tax_reverse_charge: true });
     } finally {
       fs.rmSync(filePath, { force: true });
     }
