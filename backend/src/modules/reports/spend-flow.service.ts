@@ -268,7 +268,7 @@ function applyDocumentType(qb: SelectQueryBuilder<Transaction>, type: string | u
   }
   if (type === 'receipt') {
     qb.andWhere(
-      `EXISTS (SELECT 1 FROM receipts r WHERE r.workspace_id = t.workspace_id
+      `EXISTS (SELECT 1 FROM receipts r WHERE r.workspace_id = t.workspace_id AND r.deleted_at IS NULL
         AND (r.transaction_id = t.id OR (t.statement_id IS NOT NULL AND r.statement_id = t.statement_id)))`,
     );
     return;

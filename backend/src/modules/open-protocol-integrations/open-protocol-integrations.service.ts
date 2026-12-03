@@ -44,6 +44,7 @@ import {
 } from '../../entities';
 import { AuditService } from '../audit/audit.service';
 import { sniffStatementFormat } from '../parsing/parsers/statement-formats.util';
+import { messageAlreadyImported } from '../receipts/helpers/message-imported';
 import { EmailReceiptParserService } from '../receipts/services/email-receipt-parser.service';
 import { ReceiptCategoryService } from '../receipts/services/receipt-category.service';
 import { ReceiptDuplicateService } from '../receipts/services/receipt-duplicate.service';
@@ -570,10 +571,7 @@ export class OpenProtocolIntegrationsService {
     const messageId = parsed.messageId || `uid-${uid}`;
     const syntheticId = `imap:${config.host}:${config.mailbox}:${messageId}`;
     // Per workspace: the same inbox may be set up in several workspaces.
-    const existing = await this.receiptRepository.findOne({
-      where: { workspaceId, messageId: syntheticId },
-    });
-    if (existing) {
+    if (await messageAlreadyImported(this.receiptRepository, workspaceId, syntheticId)) {
       return null;
     }
 

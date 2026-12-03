@@ -106,6 +106,14 @@ INTEGRATIONS_ENCRYPTION_KEY=<generated>
 `backend/.env.all-options` lists every infrastructure setting — parsing timeouts, concurrency,
 storage paths and more. Treat it as a reference and copy single values, not the whole file.
 
+## The trash
+
+A deleted statement or receipt goes to the trash and is deleted for good after `STORAGE_TRASH_TTL_DAYS`
+days (30 by default). A trashed receipt keeps its row, tags and files until then, and restoring it tries to
+bring back the expense its delete took, by undoing that delete in the activity log. The activity log keeps
+its entries for a year, so receipts are purged after 360 days at the latest, whatever this setting says
+(the server logs a warning when it is set higher). The trash screen shows each item's purge date.
+
 ## Integrations
 
 Configure SMTP, S3-compatible storage, WebDAV, IMAP, Telegram and the public App URL in

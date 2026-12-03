@@ -77,50 +77,85 @@ export class TransactionDeleteService {
    * "not found" either way, and nothing is deleted.
    */
   async remove(ids: readonly string[], workspaceId: string, userId: string): Promise<number> {
-    const unique = await this.rowsToRemove(ids, workspaceId, userId);
+    return (await this.removeWithEvents(ids, workspaceId, userId)).count;
+  }
 
-    const removed = await this.transactionRepository.manager.transaction(manager =>
-      this.deleteRows(manager, unique, workspaceId),
-    );
+  /**
+   * `remove`, answering also the audit events of the rows it deleted: undoing
+   * them brings the rows back (a receipt's trash keeps them for its restore).
+   *
+   * With `outer`, the rows, their links and their audit events are written in
+   * that caller's transaction, so a caller with steps of its own (a receipt
+   * going to the trash) commits or loses all of it together. What must not
+   * happen before the commit (the reports cache, the notice) is `afterCommit`:
+   * the caller runs it once its transaction is committed. Without `outer` it
+   * has been run already.
+   */
+  async removeWithEvents(
+    ids: readonly string[],
+    workspaceId: string,
+    userId: string,
+    outer?: EntityManager,
+    prepared?: string[],
+  ): Promise<{ count: number; auditEventIds: string[]; afterCommit: () => Promise<void> }> {
+    // With `outer`, the caller asks `rowsFor` before it opens its transaction: reads
+    // through other pool connections while it is open can starve the pool.
+    const unique = prepared ?? (await this.rowsToRemove(ids, workspaceId, userId));
 
-    await this.cacheManager.set(`reports:version:${workspaceId}`, Date.now().toString(), 0);
+    const removed = outer
+      ? await this.deleteRows(outer, unique, workspaceId)
+      : await this.transactionRepository.manager.transaction(manager =>
+          this.deleteRows(manager, unique, workspaceId),
+        );
 
     // One batch id, so the activity log shows the delete as one step; undo is per row.
     const batchId = removed.length > 1 ? randomUUID() : null;
+    const auditEventIds: string[] = [];
     for (const { row: transaction, links } of foldMirrors(removed)) {
       // Audit: record deletion for potential rollback, with what the delete
       // took apart around the row, so undo can put exactly that back.
-      await this.auditService.createEvent({
-        workspaceId,
-        actorType: ActorType.USER,
-        actorId: userId,
-        entityType: EntityType.TRANSACTION,
-        entityId: transaction.id,
-        action: AuditAction.DELETE,
-        diff: { before: transaction, after: null },
-        meta: { statementId: transaction.statementId, links },
-        batchId,
-        isUndoable: true,
-      });
+      const event = await this.auditService.createEvent(
+        {
+          workspaceId,
+          actorType: ActorType.USER,
+          actorId: userId,
+          entityType: EntityType.TRANSACTION,
+          entityId: transaction.id,
+          action: AuditAction.DELETE,
+          diff: { before: transaction, after: null },
+          meta: { statementId: transaction.statementId, links },
+          batchId,
+          isUndoable: true,
+        },
+        outer,
+      );
+      auditEventIds.push(event.id);
     }
 
-    // One notice for the lot. It names the row only when there is one, and
-    // never a private one: every member gets the notice, the merchant is the owner's.
-    const only = removed[0]?.row;
-    const label =
-      removed.length === 1 && only && !only.isPrivate
-        ? only.documentNumber || only.counterpartyName
-        : undefined;
-    this.eventEmitter?.emit('data.deleted', {
-      workspaceId,
-      actorId: userId,
-      actorName: await this.resolveActorName(userId),
-      entityType: 'transaction',
-      entityLabel: label,
+    const afterCommit = async () => {
+      await this.cacheManager.set(`reports:version:${workspaceId}`, Date.now().toString(), 0);
+      // One notice for the lot. It names the row only when there is one, and
+      // never a private one: every member gets the notice, the merchant is the owner's.
+      const only = removed[0]?.row;
+      const label =
+        removed.length === 1 && only && !only.isPrivate
+          ? only.documentNumber || only.counterpartyName
+          : undefined;
+      this.eventEmitter?.emit('data.deleted', {
+        workspaceId,
+        actorId: userId,
+        actorName: await this.resolveActorName(userId),
+        entityType: 'transaction',
+        entityLabel: label,
+        count: removed.length,
+      } satisfies DataDeletedEvent);
+    };
+    if (!outer) await afterCommit();
+    return {
       count: removed.length,
-    } satisfies DataDeletedEvent);
-
-    return removed.length;
+      auditEventIds,
+      afterCommit: outer ? afterCommit : async () => {},
+    };
   }
 
   /**
@@ -137,6 +172,11 @@ export class TransactionDeleteService {
       throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
     }
     await refuseUnremovable(this.transactionRepository, unique, workspaceId);
+  }
+
+  /** The rows a delete of these takes (loan legs, mirror legs), once the caller may delete. */
+  rowsFor(ids: readonly string[], workspaceId: string, userId: string): Promise<string[]> {
+    return this.rowsToRemove(ids, workspaceId, userId);
   }
 
   /** The rows a delete of these takes, once the caller may delete. */

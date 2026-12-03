@@ -56,10 +56,10 @@ import {
   categoryIfEdited,
   syncStatementCategory,
 } from './receipt-category-sync';
-import { type ExpenseDeleteOptions, expenseRowsOf, unlinkReceiptFiles } from './receipt-expense';
+import { deleteReceiptSteps } from './receipt-delete-steps';
+import { type ExpenseDeleteOptions, expenseRowsOf } from './receipt-expense';
 import { copyFileToTransaction } from './receipt-file-copy';
 import { ReceiptProcessorService } from './services/receipt-processor.service';
-import { trashScanStatement } from './trash-scan-statement';
 
 export interface ApproveReceiptOptions {
   /** Bank row to attach to; `null` forces a new transaction; omitted uses the stored suggestion. */
@@ -779,29 +779,24 @@ export class ReceiptsService {
   /**
    * Deletes the receipt, and the expense its approval booked (see
    * `expenseRowsOf`) through the transactions' own delete, which an undo in
-   * the activity log puts back. `withExpense` answers for a receipt approved
+   * the activity log puts back. The receipt itself goes to the trash (its row
+   * and files stay, every read skips it) unless `permanent`. `withExpense` answers for a receipt approved
    * before that was recorded; a scoped `apiKey` needs `transaction.delete` too.
    */
   async delete(id: string, workspaceId: string, userId: string, opts: ExpenseDeleteOptions = {}) {
     const receipt = await this.receiptRepository.findOne({ where: { id, workspaceId } });
     // Everything that can refuse is asked before the scan's statement is trashed.
-    const scope = { workspaceId, userId, ...opts };
+    const scope = { workspaceId, userId, receipts: this.receiptRepository, ...opts };
     const expenseIds = receipt
       ? await expenseRowsOf(this.transactionRepository, this.transactionDelete, receipt, scope)
       : [];
-    const statementDeleted = receipt?.statementId
-      ? await trashScanStatement(
-          this.statementRepository,
-          this.transactionRepository,
-          receipt.statementId,
-          workspaceId,
-        )
-      : false;
-    if (expenseIds.length > 0) await this.transactionDelete.remove(expenseIds, workspaceId, userId);
-    await unlinkReceiptFiles(receipt?.attachmentPaths);
-    await this.receiptRepository.delete({ id, workspaceId });
+    const statementDeleted = await deleteReceiptSteps(
+      this.receiptRepository.manager,
+      this.transactionDelete,
+      { ...scope, id, receipt, expenseIds, permanent: opts.permanent },
+    );
 
-    if (receipt) {
+    if (receipt && statementDeleted !== null) {
       await this.recordAudit({
         workspaceId,
         actorType: ActorType.USER,

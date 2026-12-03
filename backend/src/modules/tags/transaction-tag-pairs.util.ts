@@ -31,7 +31,7 @@ export function transactionTagPairsSql(viewerParam = `:${PRIVACY_VIEWER_PARAM}`)
   UNION
   SELECT tx.id, rt.tag_id
     FROM transactions tx
-    JOIN receipts r ON r.workspace_id = tx.workspace_id
+    JOIN receipts r ON r.workspace_id = tx.workspace_id AND r.deleted_at IS NULL
      AND (r.transaction_id = tx.id OR (tx.statement_id IS NOT NULL AND r.statement_id = tx.statement_id))
     JOIN receipt_tags rt ON rt.receipt_id = r.id
     ${tagJoin.replace('%s', 'rt.tag_id')}

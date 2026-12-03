@@ -177,6 +177,13 @@ export type ReceiptDeleteQuery = Wire<typeof ReceiptDeleteQuery>;
 export const ReceiptThumbnailQuery = Schema.Struct({ width: Schema.optional(NumericInput) });
 export type ReceiptThumbnailQuery = Wire<typeof ReceiptThumbnailQuery>;
 
+/** `GET /receipts/trash`: at most 100 are answered; 50 when absent. */
+export const ReceiptTrashQuery = Schema.Struct({
+  limit: Schema.optional(PageInput),
+  offset: Schema.optional(NumericInput.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
+});
+export type ReceiptTrashQuery = Wire<typeof ReceiptTrashQuery>;
+
 /** `GET /receipts/documents`: receipts as the Documents list and analytics read them. */
 export const ReceiptDocumentsQuery = Schema.Struct({
   status: Schema.optional(

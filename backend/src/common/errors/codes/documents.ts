@@ -128,8 +128,15 @@ export const DOCUMENTS_ERRORS = {
     'The account holds {{walletCurrency}}; the expense is in {{currency}}',
   // ── receipts ────────────────────────────────────────────────────────────
   RECEIPT_NOT_FOUND: 'Receipt not found',
+  RECEIPT_NOT_IN_TRASH: 'Receipt is not in the trash',
+  RECEIPT_EXPENSE_EXPIRED: 'The expense could not be put back: its history entry has expired.',
+  RECEIPT_EXPENSE_PERIOD_FILED:
+    'The expense is dated in a period that is already filed, so it was not put back.',
+  RECEIPT_EXPENSE_UNDO_REFUSED:
+    'The expense could not be put back: something it depended on is gone.',
   RECEIPT_ORIGINAL_NOT_FOUND: 'Original receipt not found',
   RECEIPT_SCAN_NO_FILES: 'No receipt files provided',
+  RECEIPT_RESTORE_IN_PROGRESS: 'This receipt is being restored. Try again in a few minutes.',
   // The reason is the OCR / validation text recorded on the failed scan.
   RECEIPT_SCAN_FAILED: '{{reason}}',
   RECEIPT_SCAN_UNPROCESSABLE: 'Receipt scan could not be processed',

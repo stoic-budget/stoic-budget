@@ -38,7 +38,10 @@ The Stoic Budget API is served from the backend at `/api/v1`.
 - `/import-sessions` — import session status and cancellation
 - `/transactions` — normalized bank transactions
 - `/receipts` — receipts, including `PATCH` and `DELETE /receipts/:id/location`, the Documents list feed
-  (`GET /receipts/documents`) and `GET /receipts/:id/thumbnail`
+  (`GET /receipts/documents`) and `GET /receipts/:id/thumbnail`. `DELETE /receipts/:id` moves a receipt to the
+  trash (with the expense its approval booked); `GET /receipts/trash` lists the trash,
+  `POST /receipts/:id/restore` brings a receipt back and says what became of its expense,
+  `DELETE /receipts/trash/:id` deletes one for good and `DELETE /receipts/trash` empties the trash
 - `/documents` — parser operations and debug tools
 - `/dashboard`, `/reports` — dashboards and reporting (for example `GET /dashboard/cash-flow?range=`)
 - `/budgets`, `/goals`, `/subscriptions`, `/custom-tables`

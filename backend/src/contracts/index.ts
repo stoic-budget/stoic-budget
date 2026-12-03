@@ -47,6 +47,7 @@ export * from './payables/payables';
 export * from './payees/payees';
 export * from './peppol/peppol';
 export * from './receipts/receipt-documents';
+export * from './receipts/receipt-trash';
 export * from './receipts/receipts';
 export * from './reference/balance-check';
 export * from './reference/category-summary';

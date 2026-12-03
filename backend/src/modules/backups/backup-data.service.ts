@@ -145,6 +145,8 @@ export class BackupDataService {
         where: (metadata.tableName === 'tags'
           ? { workspaceId, ownerMemberId: IsNull() }
           : { workspaceId }) as never,
+        // A trashed receipt is still the workspace's data, and its files with it.
+        withDeleted: metadata.tableName === 'receipts',
         order: this.byPrimaryKey(metadata),
         ...this.selectFor(metadata),
       });

@@ -46,7 +46,7 @@ const logoutMock = vi.fn().mockResolvedValue(undefined);
 const savedReceipt = { id: 'receipt-001', status: 'needs_review' };
 
 const receiptRepository = {
-  findOne: vi.fn().mockResolvedValue(null),
+  exists: vi.fn().mockResolvedValue(false),
   create: vi.fn().mockImplementation((data: unknown) => data),
   save: vi.fn().mockResolvedValue(savedReceipt),
 };
@@ -117,7 +117,7 @@ describe('OpenProtocolIntegrationsService.syncImap — already-seen messages', (
     });
     messageFlagsAddMock.mockResolvedValue(undefined);
     logoutMock.mockResolvedValue(undefined);
-    receiptRepository.findOne.mockResolvedValue(null);
+    receiptRepository.exists.mockResolvedValue(false);
     receiptRepository.save.mockResolvedValue(savedReceipt);
     receiptParserService.parseFromEmailOnly.mockResolvedValue({ amount: 11.99, currency: 'USD' });
     receiptDuplicateService.findPotentialDuplicates.mockResolvedValue([]);
@@ -198,8 +198,9 @@ describe('OpenProtocolIntegrationsService.syncImap — already-seen messages', (
 
     await createService().syncImap(user, 'ws-open');
 
-    expect(receiptRepository.findOne).toHaveBeenCalledWith({
+    expect(receiptRepository.exists).toHaveBeenCalledWith({
       where: { workspaceId: 'ws-open', messageId: expect.stringMatching(/^imap:/) },
+      withDeleted: true,
     });
     expect(receiptRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({ userId: 'user-1', workspaceId: 'ws-open' }),

@@ -342,6 +342,19 @@ describe('a workspace snapshot survives collect and restore (real Postgres)', ()
       transaction_id: groceriesRow,
       status: 'approved',
     });
+    // A receipt in the trash, with the audit event of the expense its delete took.
+    const trashedFile = writeDocument('trashed.jpg', 'trashed bytes');
+    await insert('receipts', {
+      workspace_id: workspaceId,
+      user_id: userId,
+      subject: 'Trashed ACME receipt',
+      sender: 'scan',
+      received_at: '2026-10-03T10:00:00Z',
+      attachment_paths: [trashedFile.path],
+      status: 'approved',
+      deleted_at: '2026-11-20T10:00:00Z',
+      trashed_expense_audit_ids: ['00000000-0000-4000-8000-0000000000aa'],
+    });
 
     // An invoice and a credit note, each with a line and its issued PDF.
     const client = await insert('clients', { workspace_id: workspaceId, name: 'Client GmbH', currency: 'EUR' });
@@ -574,11 +587,28 @@ describe('a workspace snapshot survives collect and restore (real Postgres)', ()
     ]);
   });
 
+  it('brings back a receipt in the trash with its files, and its audit ids resolve to nothing in the copy', async () => {
+    const copy = await roundTrip(workspaceId, 'Trash copy');
+    const [trashed] = await sql(
+      'SELECT deleted_at, attachment_paths, trashed_expense_audit_ids FROM receipts WHERE workspace_id = $1 AND deleted_at IS NOT NULL',
+      [copy.id],
+    );
+    expect(trashed.deleted_at).not.toBeNull();
+    expect(fs.readFileSync(trashed.attachment_paths[0], 'utf8')).toBe('trashed bytes');
+    tempFiles.push(trashed.attachment_paths[0]);
+    // A restore from this trash finds no such event in the copy's workspace: the expense is reported as expired.
+    const found = await sql('SELECT 1 FROM audit_events WHERE workspace_id = $1 AND id = ANY($2::uuid[])', [
+      copy.id,
+      trashed.trashed_expense_audit_ids ?? [],
+    ]);
+    expect(found).toEqual([]);
+  });
+
   it('brings back the documents: the statement file, the attachment and the issued PDFs', async () => {
     const copy = await roundTrip(workspaceId, 'Documents copy');
     const [statement] = await sql('SELECT file_path FROM statements WHERE workspace_id = $1', [copy.id]);
     expect(fs.readFileSync(statement.file_path, 'utf8')).toBe('%PDF-1.4 bank statement');
-    const [receipt] = await sql('SELECT attachment_paths FROM receipts WHERE workspace_id = $1', [copy.id]);
+    const [receipt] = await sql('SELECT attachment_paths FROM receipts WHERE workspace_id = $1 AND deleted_at IS NULL', [copy.id]);
     expect(fs.readFileSync(receipt.attachment_paths[0], 'utf8')).toBe('jpeg bytes');
     for (const file of [statement.file_path, receipt.attachment_paths[0]]) tempFiles.push(file);
 

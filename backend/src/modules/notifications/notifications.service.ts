@@ -45,7 +45,7 @@ const POINTS_AT_EXISTING_DOCUMENT = `(
   )
   OR EXISTS (
     SELECT 1 FROM receipts r
-    WHERE notification.entity_type = 'receipt' AND r.id = notification.entity_id
+    WHERE notification.entity_type = 'receipt' AND r.id = notification.entity_id AND r.deleted_at IS NULL
   )
 )`;
 

@@ -18,7 +18,9 @@ import {
 } from '../../entities/audit-event.entity';
 import { User } from '../../entities/user.entity';
 import { Workspace } from '../../entities/workspace.entity';
+import { resolveActorLabel } from './audit-actor-label';
 import { announceRollback, reversedDiff } from './audit-rolled-back.event';
+import { isUndoable } from './audit-undoable';
 import {
   AuditDescriptionService,
   renderAuditDescriptionEnglish,
@@ -29,6 +31,7 @@ import type {
   RollbackResult,
 } from './interfaces/audit-event.interface';
 import { RollbackService } from './rollback/rollback.service';
+import { rollbackDeleteWithin } from './rollback-delete-within';
 import { queryWorkspaceActivity, type WorkspaceActivityEntry } from './workspace-activity';
 
 const AUDIT_RETENTION_YEARS = 1;
@@ -70,7 +73,11 @@ export class AuditService {
     }
 
     if (dto.workspaceId) {
-      const workspace = await this.workspaceRepository.findOne({
+      // Through the caller's transaction when it has one: a lookup on another pool
+      // connection while it is open can starve the pool (parallel deletes wait on it).
+      const workspace = await (
+        manager?.getRepository(Workspace) ?? this.workspaceRepository
+      ).findOne({
         where: { id: dto.workspaceId },
         select: {
           id: true,
@@ -95,8 +102,11 @@ export class AuditService {
         isUndoable: dto.isUndoable ?? RollbackService.supports(dto.entityType),
       };
     }
-    const actorLabel = await this.resolveActorLabel(dto);
-    const isUndoable = this.isUndoable(dto.action, dto.entityType, dto.isUndoable);
+    const actorLabel = await resolveActorLabel(
+      dto,
+      manager?.getRepository(User) ?? this.userRepository,
+    );
+    const undoable = isUndoable(dto.action, dto.entityType, dto.isUndoable);
     // A caller-supplied description wins; otherwise emit a locale-independent
     // descriptor for clients and an English rendering for the stored column.
     const customDescription = dto.description?.trim();
@@ -119,7 +129,7 @@ export class AuditService {
       meta,
       batchId: dto.batchId ?? null,
       severity: dto.severity ?? Severity.INFO,
-      isUndoable,
+      isUndoable: undoable,
     });
 
     return (manager?.getRepository(AuditEvent) ?? this.auditEventRepository).save(event);
@@ -327,63 +337,22 @@ export class AuditService {
     };
   }
 
-  private async resolveActorLabel(dto: CreateAuditEventDto): Promise<string> {
-    if (dto.actorLabel?.trim()) {
-      return dto.actorLabel.trim();
-    }
-
-    if (dto.actorType === ActorType.USER && dto.actorId) {
-      const user = await this.userRepository.findOne({
-        where: { id: dto.actorId },
-        select: {
-          id: true,
-          email: true,
-          name: true,
-        },
-      });
-      if (user?.email) {
-        return user.email;
-      }
-      if (user?.name) {
-        return user.name;
-      }
-      return 'User';
-    }
-
-    if (dto.actorType === ActorType.INTEGRATION) {
-      return 'Integration';
-    }
-
-    if (dto.actorType === ActorType.AI) {
-      return 'AI assistant';
-    }
-
-    return 'System';
-  }
-
-  private isUndoable(action: AuditAction, entityType: EntityType, requested?: boolean): boolean {
-    // An undo button on an event that rollback cannot handle only fails when pressed.
-    if (!RollbackService.supports(entityType)) {
-      return false;
-    }
-    if (requested !== undefined) {
-      return requested;
-    }
-    if (action === AuditAction.ROLLBACK) {
-      return false;
-    }
-    if (action === AuditAction.UPDATE || action === AuditAction.DELETE) {
-      return true;
-    }
-    if (action === AuditAction.CREATE) {
-      return [
-        EntityType.TABLE_ROW,
-        EntityType.TABLE_CELL,
-        EntityType.CUSTOM_TABLE,
-        EntityType.CUSTOM_TABLE_COLUMN,
-      ].includes(entityType);
-    }
-    return false;
+  /** `rollback` of a transaction's delete inside the caller's transaction (see `rollbackDeleteWithin`). */
+  rollbackDeleteWithin(
+    manager: EntityManager,
+    eventId: string,
+    userId: string,
+    workspaceId: string,
+  ) {
+    const { rollbackService, eventEmitter } = this;
+    const createEvent = this.createEvent.bind(this);
+    return rollbackDeleteWithin(
+      { rollbackService, eventEmitter, createEvent },
+      manager,
+      eventId,
+      userId,
+      workspaceId,
+    );
   }
 
   /**

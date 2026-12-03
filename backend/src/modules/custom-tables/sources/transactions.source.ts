@@ -126,6 +126,7 @@ export class TransactionsSource implements SourceAdapter {
                FROM receipts r
                JOIN receipt_tags rt ON rt.receipt_id = r.id
               WHERE r.transaction_id = ANY($1::uuid[]) AND r.workspace_id = $2
+                AND r.deleted_at IS NULL
            ) x
            JOIN tags t ON t.id = x.tag_id
           -- A table is the workspace's: nobody's private tags go in.
