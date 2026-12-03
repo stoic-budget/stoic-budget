@@ -30,6 +30,7 @@ import { DemoBanner } from './components/demo/DemoBanner';
 import { KeyboardShortcutsProvider } from './components/keyboard-shortcuts-provider';
 import { OfflineBanner } from './components/pwa/OfflineBanner';
 import { ServiceWorkerRegistrar } from './components/pwa/ServiceWorkerRegistrar';
+import { TopBanners } from './components/TopBanners';
 import { PastMonthBanner } from './components/versions/PastMonthBanner';
 import { ReadOnlyEchoFilter } from './components/versions/ReadOnlyEchoFilter';
 import { VersionBanner } from './components/versions/VersionBanner';
@@ -117,13 +118,15 @@ function WorkspaceScopedProviders({
             <>
               <ReadOnlyEchoFilter />
               <ServiceWorkerRegistrar />
-              <OfflineBanner />
-              <DemoBanner />
-              <VersionBanner />
-              {/* Reads the address; under Suspense so it never holds the page's render. */}
-              <React.Suspense fallback={null}>
-                <PastMonthBanner />
-              </React.Suspense>
+              <TopBanners>
+                <OfflineBanner />
+                <DemoBanner />
+                <VersionBanner />
+                {/* Reads the address; under Suspense so it never holds the page's render. */}
+                <React.Suspense fallback={null}>
+                  <PastMonthBanner />
+                </React.Suspense>
+              </TopBanners>
             </>
           ) : null}
           <React.Fragment key={scopeKey}>{children}</React.Fragment>

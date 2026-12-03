@@ -117,7 +117,10 @@ export function TableGrid(props: TableGridProps) {
         loading={loading}
         skeletonRows={props.skeletonRows}
         className={`seneca-ct__grid${selecting ? ' seneca-ct__grid--selecting' : ''}`}
-        maxHeight={fillHeight ?? 'calc(100vh - var(--global-nav-height, 0px) - 232px)'}
+        maxHeight={
+          fillHeight ??
+          'calc(var(--seneca-viewport-height, 100vh) - var(--global-nav-height, 0px) - 232px)'
+        }
         virtualization={{ rowHeight: ROW_HEIGHT }}
         rowClassName={row => (row.id === revealRowId ? 'seneca-ct__row--new' : undefined)}
         onEndReached={hasMore && !loading ? props.onLoadMore : undefined}

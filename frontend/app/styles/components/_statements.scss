@@ -318,7 +318,7 @@
 .seneca-stmt-list {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - $global-nav-height);
+  height: calc(var(--seneca-viewport-height, 100vh) - $global-nav-height);
   min-height: 0;
   overflow: hidden;
   padding: var(--seneca-page-top, 24px) 16px 24px;
@@ -2973,7 +2973,7 @@
 .seneca-warnings {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - $global-nav-height);
+  height: calc(var(--seneca-viewport-height, 100vh) - $global-nav-height);
   min-height: 0;
   overflow: hidden;
   padding: 24px 16px;
@@ -5303,7 +5303,7 @@
 .seneca-unapproved {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - $global-nav-height);
+  height: calc(var(--seneca-viewport-height, 100vh) - $global-nav-height);
   min-height: 0;
   overflow: hidden;
   padding: var(--seneca-page-top, 24px) 16px 24px;

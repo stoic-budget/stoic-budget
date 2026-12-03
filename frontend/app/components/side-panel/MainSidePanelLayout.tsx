@@ -10,6 +10,8 @@ import { useLockBodyScroll } from '@/app/hooks/useLockBodyScroll';
 import { useIntlayer } from '@/app/i18n';
 import { SidePanel, useCurrentSidePanelConfig, useSidePanel } from './index';
 
+const PAGE_HEIGHT = 'calc(var(--seneca-viewport-height, 100vh) - var(--global-nav-height,0px))';
+
 type ClonableProps = Record<string, unknown>;
 const MOBILE_MENU_VISIBILITY_EVENT = 'seneca-mobile-menu-visibility';
 const SIDEPANEL_ACTIVE_BODY_ATTRIBUTE = 'data-side-panel-active';
@@ -253,10 +255,8 @@ function MainSidePanelLayoutInner({ children }: { children: React.ReactNode }) {
     <div
       style={{
         display: 'flex',
-        minHeight: 'calc(100vh - var(--global-nav-height,0px))',
-        ...(isStatementsPage
-          ? { height: 'calc(100vh - var(--global-nav-height,0px))', overflow: 'hidden' }
-          : {}),
+        minHeight: PAGE_HEIGHT,
+        ...(isStatementsPage ? { height: PAGE_HEIGHT, overflow: 'hidden' } : {}),
       }}
     >
       <div

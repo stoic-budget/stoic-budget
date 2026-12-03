@@ -292,7 +292,7 @@ export default function Sidebar({ initialCollapsed = false }: { initialCollapsed
           the sidebar and the page, level with the emblem, on every page. */}
       <button
         type="button"
-        className={`seneca-shell__sidebar-pin${collapsed ? ' seneca-shell__sidebar-pin--rail' : ''}`}
+        className="seneca-shell__sidebar-pin"
         onClick={toggleSidebarCollapsed}
         aria-pressed={!collapsed}
         aria-label={pinLabel}
