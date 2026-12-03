@@ -329,4 +329,28 @@ describe('WorkspaceOverviewView', () => {
     expect(screen.getByTestId('business-profile')).toBeInTheDocument();
     expect(screen.queryByTestId('workspace-currency-trigger')).toBeNull();
   });
+
+  it('opens the tax group for a tax link that only says what to highlight', () => {
+    searchState.query = 'focus=tax%3Aofficial-rates';
+    render(<WorkspaceOverviewView />);
+    expect(screen.getByTestId('tax-jurisdiction')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'General' }));
+    expect(replaceMock).toHaveBeenCalledWith('/workspaces/overview', { scroll: false });
+  });
+
+  it('keeps a visited group mounted, so unsaved input survives a tab switch', () => {
+    searchState.query = 'section=invoicing';
+    const view = render(<WorkspaceOverviewView />);
+    const profile = screen.getByTestId('business-profile');
+    expect(screen.queryByTestId('tax-jurisdiction')).toBeNull();
+    expect(screen.queryByText('Delete workspace', { selector: 'button' })).toBeNull();
+
+    searchState.query = 'section=taxes';
+    view.rerender(<WorkspaceOverviewView />);
+
+    expect(screen.getByTestId('business-profile')).toBe(profile);
+    expect(profile).not.toBeVisible();
+    expect(screen.getByTestId('tax-jurisdiction')).toBeVisible();
+  });
 });

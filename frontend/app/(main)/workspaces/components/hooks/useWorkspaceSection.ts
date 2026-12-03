@@ -10,17 +10,21 @@ const isSection = (value: string | null): value is WorkspaceSection =>
 
 /**
  * Which group of the workspace settings is open, kept in `?section=` so a link
- * (an invoice that lacks the business address, a tax hint) can open the right one.
+ * can open the right one. A tax notification links with `?focus=tax:…` alone (links
+ * already sent included), so that opens Taxes too.
  */
 export function useWorkspaceSection(): [WorkspaceSection, (next: WorkspaceSection) => void] {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const raw = params.get('section');
-  const section = isSection(raw) ? raw : 'general';
+  const fromFocus = params.get('focus')?.startsWith('tax:') ? 'taxes' : 'general';
+  const section = isSection(raw) ? raw : fromFocus;
 
   const setSection = (next: WorkspaceSection): void => {
     const query = new URLSearchParams(params.toString());
+    // The highlight belonged to the link that brought the person here.
+    query.delete('focus');
     if (next === 'general') {
       query.delete('section');
     } else {

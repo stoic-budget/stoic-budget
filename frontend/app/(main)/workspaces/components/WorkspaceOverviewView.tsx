@@ -27,6 +27,7 @@ import { BusinessProfileSection } from './BusinessProfileSection';
 import { DeleteWorkspaceModal } from './DeleteWorkspaceModal';
 import { useWorkspaceSection, WORKSPACE_SECTIONS } from './hooks/useWorkspaceSection';
 import { InvoiceSettingsSection } from './InvoiceSettingsSection';
+import { SectionPanel } from './SectionPanel';
 import { SettingsSection } from './SettingsSection';
 import { TaxJurisdictionSection } from './TaxJurisdictionSection';
 import { TaxRulesSection } from './TaxRulesSection';
@@ -370,38 +371,34 @@ export default function WorkspaceOverviewView() {
           </>
         )}
 
-        {section === 'invoicing' && (
-          <>
-            <BusinessProfileSection />
-            <InvoiceSettingsSection />
-          </>
-        )}
+        <SectionPanel active={section === 'invoicing'}>
+          <BusinessProfileSection />
+          <InvoiceSettingsSection />
+        </SectionPanel>
 
-        {section === 'taxes' && (
-          <>
-            <TaxJurisdictionSection
-              labels={{
-                title: t.tax.title.value,
-                description: t.tax.description.value,
-                none: t.tax.none.value,
-                placeholder: t.tax.placeholder.value,
-                ratesTitle: t.tax.ratesTitle.value,
-                apply: t.tax.apply.value,
-                applying: t.tax.applying.value,
-                switchWarning: t.tax.switchWarning.value,
-                noRates: t.tax.noRates.value,
-                loadError: t.tax.loadError.value,
-                saveError: t.tax.saveError.value,
-                saved: t.tax.saved.value,
-                disclaimer: t.tax.disclaimer.value,
-                reportError: t.tax.reportError.value,
-              }}
-            />
+        <SectionPanel active={section === 'taxes'}>
+          <TaxJurisdictionSection
+            labels={{
+              title: t.tax.title.value,
+              description: t.tax.description.value,
+              none: t.tax.none.value,
+              placeholder: t.tax.placeholder.value,
+              ratesTitle: t.tax.ratesTitle.value,
+              apply: t.tax.apply.value,
+              applying: t.tax.applying.value,
+              switchWarning: t.tax.switchWarning.value,
+              noRates: t.tax.noRates.value,
+              loadError: t.tax.loadError.value,
+              saveError: t.tax.saveError.value,
+              saved: t.tax.saved.value,
+              disclaimer: t.tax.disclaimer.value,
+              reportError: t.tax.reportError.value,
+            }}
+          />
 
-            <TaxStatusSection />
-            <TaxRulesSection />
-          </>
-        )}
+          <TaxStatusSection />
+          <TaxRulesSection />
+        </SectionPanel>
 
         {section === 'general' && currentWorkspace.memberRole === 'owner' && (
           <SettingsSection title={t.danger.title} tone="danger" description={t.danger.description}>
