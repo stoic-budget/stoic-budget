@@ -44,10 +44,11 @@ const items = [
   insight({ id: 'past', data: { month: '2026-01' }, title: 'About a past month' }),
 ];
 
+const loading = vi.hoisted(() => ({ pending: false }));
 const refresh = vi.hoisted(() => ({ mutate: vi.fn(), workspaceId: 'ws-1' as string | null }));
 
 vi.mock('@/app/hooks/useInsights', () => ({
-  useInsights: () => ({ items, isPending: false, dismiss }),
+  useInsights: () => ({ items, isPending: loading.pending, dismiss }),
   useRefreshInsights: () => ({ mutate: refresh.mutate }),
 }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => refresh.workspaceId }));
@@ -185,6 +186,16 @@ describe('AdvicePage', () => {
       expect(screen.queryByRole('figure')).toBeNull();
       expect(daily.enabled).not.toContain(true);
       auth.user = { showDailyQuote: true };
+      daily.quote = null;
+    });
+
+    it('waits for the list before standing above it, so it does not jump into its row', () => {
+      daily.quote = quote('not-loaded-yet');
+      loading.pending = true;
+      render(<AdvicePage />);
+
+      expect(screen.queryByRole('figure')).toBeNull();
+      loading.pending = false;
       daily.quote = null;
     });
 
