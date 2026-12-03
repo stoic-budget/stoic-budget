@@ -1,5 +1,6 @@
-import { renderWithQuery } from '@/app/test/query-wrapper';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { createTestQueryClient, renderWithQuery } from '@/app/test/query-wrapper';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { todayKey, useDailyQuote } from '@/app/hooks/useDailyQuote';
 import { AdviceQuote } from './AdviceQuote';
@@ -29,8 +30,8 @@ const quote = {
 };
 
 /** The page's wiring: the quote from the cache, so a thumb shows pressed at once. */
-function Harness(): React.JSX.Element | null {
-  const { quote: today } = useDailyQuote();
+function Harness({ enabled = true }: { enabled?: boolean }): React.JSX.Element | null {
+  const { quote: today } = useDailyQuote({ enabled });
   return today ? <AdviceQuote quote={today} /> : null;
 }
 
@@ -101,5 +102,19 @@ describe('AdviceQuote', () => {
     fail(new Error('offline'));
     await waitFor(() => expect(more.getAttribute('aria-pressed')).toBe('false'));
     expect(apiMocks.put).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows nothing once turned off, even the quote it already fetched', async () => {
+    const client = createTestQueryClient();
+    const view = (enabled: boolean): React.JSX.Element => (
+      <QueryClientProvider client={client}>
+        <Harness enabled={enabled} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view(true));
+    expect(await screen.findByText(quote.quote.text)).toBeTruthy();
+
+    rerender(view(false));
+    expect(screen.queryByText(quote.quote.text)).toBeNull();
   });
 });

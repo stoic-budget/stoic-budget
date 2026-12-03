@@ -238,7 +238,8 @@ export default function AdvicePage() {
   const items = everything.filter(item => !isWorkInsight(item)).sort(byImportance);
   // The quote sits under the advice it was picked for, or above the list without it.
   const { user } = useAuth();
-  const { quote } = useDailyQuote({ enabled: user?.showDailyQuote !== false });
+  // Waits for the profile: before it loads, a switched-off quote would be asked for.
+  const { quote } = useDailyQuote({ enabled: Boolean(user) && user?.showDailyQuote !== false });
   const quotedId = items.some(item => item.id === quote?.reason?.insightId)
     ? quote?.reason?.insightId
     : null;

@@ -69,7 +69,9 @@ vi.mock('@/app/hooks/useDailyQuote', () => ({
   },
   useQuoteVote: () => vi.fn(),
 }));
-const auth = vi.hoisted(() => ({ user: { showDailyQuote: true } as { showDailyQuote?: boolean } }));
+const auth = vi.hoisted(() => ({
+  user: { showDailyQuote: true } as { showDailyQuote?: boolean } | null,
+}));
 vi.mock('@/app/hooks/useAuth', () => ({ useAuth: () => auth }));
 vi.mock('@/app/components/insights/insight-href', () => ({ insightHref: () => '/somewhere' }));
 // The heading reads the whole sidebar config; it has tests of its own.
@@ -177,6 +179,18 @@ describe('AdvicePage', () => {
     it('is not asked for when turned off in settings', () => {
       daily.quote = quote('goal');
       auth.user = { showDailyQuote: false };
+      daily.enabled = [];
+      render(<AdvicePage />);
+
+      expect(screen.queryByRole('figure')).toBeNull();
+      expect(daily.enabled).not.toContain(true);
+      auth.user = { showDailyQuote: true };
+      daily.quote = null;
+    });
+
+    it('is not asked for while the profile, and so the switch, is still loading', () => {
+      daily.quote = quote('goal');
+      auth.user = null;
       daily.enabled = [];
       render(<AdvicePage />);
 
