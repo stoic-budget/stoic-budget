@@ -13,7 +13,7 @@ export default function HabitsPage() {
     <Box
       component="main"
       sx={{
-        minHeight: 'calc(100vh - var(--global-nav-height,0px))',
+        minHeight: 'calc(var(--seneca-viewport-height, 100vh) - var(--global-nav-height,0px))',
         px: { xs: 2, md: 4 },
         pt: 'var(--seneca-page-top, 16px)',
         pb: { xs: 2, md: 3 },

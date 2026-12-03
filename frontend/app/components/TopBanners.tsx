@@ -18,7 +18,9 @@ export function TopBanners({ children }: { children: React.ReactNode }): React.J
     }
     const rootStyle = document.documentElement.style;
     const observer = new ResizeObserver(() => {
-      rootStyle.setProperty('--seneca-banners-height', `${element.offsetHeight}px`);
+      // Not offsetHeight: strips are 32.5px high, and rounding leaves a seam.
+      const { height } = element.getBoundingClientRect();
+      rootStyle.setProperty('--seneca-banners-height', `${height}px`);
     });
     observer.observe(element);
     return (): void => {

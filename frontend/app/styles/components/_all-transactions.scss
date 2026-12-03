@@ -8,7 +8,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  height: calc(100vh - $global-nav-height);
+  height: calc(var(--seneca-viewport-height, 100vh) - $global-nav-height);
   min-height: 0;
   overflow-y: auto;
   padding: var(--seneca-page-top, 24px) 32px 24px;

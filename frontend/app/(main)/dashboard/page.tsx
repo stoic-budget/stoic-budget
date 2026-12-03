@@ -10,7 +10,7 @@ import { DashboardPullIndicator } from './components/DashboardPullIndicator';
 import { useDashboardPage } from './hooks/useDashboardPage';
 
 const MAIN_SX = {
-  minHeight: 'calc(100vh - var(--global-nav-height,0px))',
+  minHeight: 'calc(var(--seneca-viewport-height, 100vh) - var(--global-nav-height,0px))',
   display: 'flex',
   flexDirection: 'column',
 };

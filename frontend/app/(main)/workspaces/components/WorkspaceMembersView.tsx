@@ -486,7 +486,7 @@ export default function WorkspaceMembersView() {
     return (
       <Box
         sx={{
-          height: 'calc(100vh - var(--global-nav-height, 0px))',
+          height: 'calc(var(--seneca-viewport-height, 100vh) - var(--global-nav-height, 0px))',
           overflowY: 'auto',
           bgcolor: 'var(--background)',
         }}
@@ -503,7 +503,7 @@ export default function WorkspaceMembersView() {
   return (
     <Box
       sx={{
-        height: 'calc(100vh - var(--global-nav-height, 0px))',
+        height: 'calc(var(--seneca-viewport-height, 100vh) - var(--global-nav-height, 0px))',
         overflowY: 'auto',
         bgcolor: 'var(--background)',
       }}

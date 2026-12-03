@@ -357,7 +357,7 @@ body.ff-table-fullscreen {
   .seneca-shell__sidebar { display: none; }
 
   .seneca-shell__content > main {
-    height: 100vh;
+    height: var(--seneca-viewport-height, 100vh);
     overflow: hidden;
   }
 

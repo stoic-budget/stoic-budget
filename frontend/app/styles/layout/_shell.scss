@@ -5,6 +5,12 @@
 // shifts when the rail opens.
 $seneca-sidebar-brand-height: 44px;
 
+// What is left of the window under the top strips (offline, demo, past month):
+// pages that fill the window subtract from this, not from 100vh.
+:root {
+  --seneca-viewport-height: calc(100vh - var(--seneca-banners-height, 0px));
+}
+
 // ── Layout shell ──
 .seneca-shell {
   // Desktop has no top bar. The page starts on the brand row's line instead, so a
@@ -25,7 +31,7 @@ $seneca-sidebar-brand-height: 44px;
   --seneca-sidebar-width: var(--seneca-sidebar-width-full);
 
   display: flex;
-  min-height: 100vh;
+  min-height: var(--seneca-viewport-height);
 
   @media (min-width: 900px) {
     --seneca-page-x: 32px;
@@ -44,7 +50,7 @@ $seneca-sidebar-brand-height: 44px;
     // Below the banners (TopBanners measures them), so the whole sidebar fits.
     position: sticky;
     top: var(--seneca-banners-height, 0px);
-    height: calc(100vh - var(--seneca-banners-height, 0px));
+    height: var(--seneca-viewport-height);
     overflow-y: auto;
     overflow-x: hidden;
     z-index: 40;
@@ -190,9 +196,16 @@ $seneca-sidebar-brand-height: 44px;
 
 // ── Banners ──
 // Offline, demo, opened version, past month: on desktop they stay in view while the
-// page scrolls, above the sticky sidebar that starts below them.
+// page scrolls, above the sticky sidebar that starts below them. Below 1024px the
+// wrapper has no box: each strip behaves as on its own (offline sticks, the rest
+// scroll away) and the measured height is 0.
+.seneca-top-banners {
+  display: contents;
+}
+
 @media (min-width: 1024px) {
   .seneca-top-banners {
+    display: block;
     position: sticky;
     top: 0;
     z-index: 1100;
@@ -342,12 +355,11 @@ $seneca-sidebar-fixed: 2 * $seneca-focus-ring-reach + 17px + 14px;
 .seneca-sidebar__brand,
 .seneca-sidebar__nav,
 .seneca-sidebar__footer {
+  // What the rows may share: the window under the strips, less what is not a row.
+  --seneca-sidebar-room: calc(var(--seneca-viewport-height) - #{$seneca-sidebar-fixed});
   --seneca-sidebar-row: clamp(
     20px,
-    calc(
-      (100vh - var(--seneca-banners-height, 0px) - #{$seneca-sidebar-fixed}) /
-        (var(--seneca-sidebar-rows, 18) + 1.1) - 2px
-    ),
+    calc(var(--seneca-sidebar-room) / (var(--seneca-sidebar-rows, 18) + 1.1) - 2px),
     40px
   );
   --seneca-sidebar-type: max(10px, calc(var(--seneca-sidebar-row) * 0.3125));

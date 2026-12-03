@@ -54,7 +54,7 @@ export function WorkspaceMembersSkeleton({
     <Box
       aria-busy="true"
       sx={{
-        height: 'calc(100vh - var(--global-nav-height, 0px))',
+        height: 'calc(var(--seneca-viewport-height, 100vh) - var(--global-nav-height, 0px))',
         overflowY: 'auto',
         bgcolor: 'var(--background)',
       }}
