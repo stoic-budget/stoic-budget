@@ -11,6 +11,7 @@ import {
   loadStatementSources,
   type StatementSource,
 } from '../helpers/statement-sources';
+import { stringSimilarity } from '../helpers/string-similarity';
 import { unmarkDuplicate } from '../helpers/unmark-duplicate';
 
 export interface DuplicateCandidate {
@@ -51,6 +52,8 @@ export class CrossStatementDeduplicationService {
    *   group (or its `matchedFields`) cannot tell what that row was.
    * @param otherStatementsOnly Pair a row only with rows of other statements
    *   (or entered by hand), each original with one row at most.
+   * @param mayBeCopy Narrows the rows a row can be paired with (a restore looks
+   *   only at rows stored meanwhile).
    */
   async findDuplicates(
     workspaceId: string,
@@ -58,6 +61,7 @@ export class CrossStatementDeduplicationService {
     threshold = 0.85,
     viewerMemberId?: string | null,
     otherStatementsOnly = false,
+    mayBeCopy?: (row: Transaction) => boolean,
   ): Promise<DuplicateGroup[]> {
     this.logger.log(
       `Finding duplicates in workspace ${workspaceId}${statementId ? ` for statement ${statementId}` : ''}`,
@@ -117,6 +121,7 @@ export class CrossStatementDeduplicationService {
             t.id !== transaction.id &&
             !processedIds.has(t.id) &&
             !(t.isDuplicate || t.isPending) &&
+            (mayBeCopy?.(t) ?? true) &&
             isComparable(transaction, t, sources, otherStatementsOnly),
         )
         .map(candidate => ({
@@ -324,7 +329,7 @@ export class CrossStatementDeduplicationService {
     }
 
     // Counterparty similarity (Levenshtein-based fuzzy match)
-    scores.counterparty = this.stringSimilarity(
+    scores.counterparty = stringSimilarity(
       t1.counterpartyName.toLowerCase(),
       t2.counterpartyName.toLowerCase(),
     );
@@ -333,7 +338,7 @@ export class CrossStatementDeduplicationService {
     }
 
     // Purpose similarity
-    scores.purpose = this.stringSimilarity(
+    scores.purpose = stringSimilarity(
       t1.paymentPurpose.toLowerCase(),
       t2.paymentPurpose.toLowerCase(),
     );
@@ -387,45 +392,6 @@ export class CrossStatementDeduplicationService {
       matchType,
       matchedFields,
     };
-  }
-
-  /**
-   * Calculate string similarity using Levenshtein distance
-   */
-  private stringSimilarity(s1: string, s2: string): number {
-    if (s1 === s2) {
-      return 1.0;
-    }
-    if (s1.length === 0 || s2.length === 0) {
-      return 0;
-    }
-
-    const matrix: number[][] = [];
-
-    for (let i = 0; i <= s2.length; i++) {
-      matrix[i] = [i];
-    }
-
-    for (let j = 0; j <= s1.length; j++) {
-      matrix[0][j] = j;
-    }
-
-    for (let i = 1; i <= s2.length; i++) {
-      for (let j = 1; j <= s1.length; j++) {
-        if (s2.charAt(i - 1) === s1.charAt(j - 1)) {
-          matrix[i][j] = matrix[i - 1][j - 1];
-        } else {
-          matrix[i][j] = Math.min(
-            matrix[i - 1][j - 1] + 1, // substitution
-            matrix[i][j - 1] + 1, // insertion
-            matrix[i - 1][j] + 1, // deletion
-          );
-        }
-      }
-    }
-
-    const maxLength = Math.max(s1.length, s2.length);
-    return 1 - matrix[s2.length][s1.length] / maxLength;
   }
 
   private getMinDate(transactions: Transaction[]): Date {

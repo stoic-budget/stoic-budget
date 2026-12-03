@@ -191,7 +191,9 @@ export function LotDetailsDialog({
           helperText={
             <>
               {t.value.value}:{' '}
-              <PrivateAmount>{formatMoney(lot.value, currency, locale)}</PrivateAmount>
+              <PrivateAmount>
+                {lot.noRate ? '—' : formatMoney(lot.value, currency, locale)}
+              </PrivateAmount>
             </>
           }
           fullWidth

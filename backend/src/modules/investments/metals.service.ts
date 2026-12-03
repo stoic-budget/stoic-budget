@@ -411,9 +411,14 @@ export class MetalsService {
     const fineOunces = fineTroyOunces(lot);
     const acquiredOn = lot.acquiredOn ? String(lot.acquiredOn).slice(0, 10) : null;
     const price = Number(lot.price);
-    const value = round2(
-      await this.convert(fineOunces * price, lot.priceCurrency, currency, lot.workspaceId),
+    // No rate: the melt value is unknown, not nothing. 0 stays as the placeholder the totals skip.
+    const melt = await this.convertOrNull(
+      fineOunces * price,
+      lot.priceCurrency,
+      currency,
+      lot.workspaceId,
     );
+    const value = round2(melt ?? 0);
     // No rate for the purchase day: the cost is unknown, and the lot counts as
     // unpriced rather than bought for nothing (#655).
     const converted =
@@ -444,17 +449,19 @@ export class MetalsService {
       priceSource: lot.priceSource,
       pricedAt: lot.pricedAt?.toISOString() ?? null,
       value,
+      noRate: melt === null,
       acquiredOn,
       counterparty: lot.counterparty,
       costTotal: lot.costTotal === null ? null : Number(lot.costTotal),
       costCurrency: lot.costCurrency,
       cost,
-      gain: cost === null ? null : round2(value - cost),
+      gain: cost === null || melt === null ? null : round2(value - cost),
       costPerOunce: cost !== null && fineOunces > 0 ? round2(cost / fineOunces) : null,
       premium: premium?.amount ?? null,
       premiumPercent: premium?.percent ?? null,
       dealerValue,
-      roi: cost !== null && cost > 0 ? round2((dealerValue / cost - 1) * 100) : null,
+      roi:
+        melt !== null && cost !== null && cost > 0 ? round2((dealerValue / cost - 1) * 100) : null,
       taxFreeFrom:
         acquiredOn && context.jurisdiction && HOLDING_PERIOD_JURISDICTIONS.has(context.jurisdiction)
           ? oneYearOn(acquiredOn)
@@ -466,14 +473,12 @@ export class MetalsService {
       insured:
         lot.insuredValue === null
           ? null
-          : round2(
-              await this.convert(
-                Number(lot.insuredValue),
-                lot.insuredCurrency ?? currency,
-                currency,
-                lot.workspaceId,
-              ),
-            ),
+          : await this.convertOrNull(
+              Number(lot.insuredValue),
+              lot.insuredCurrency ?? currency,
+              currency,
+              lot.workspaceId,
+            ).then(converted => (converted === null ? null : round2(converted))),
       receipt: lot.receiptId ? (context.receipts.get(lot.receiptId) ?? null) : null,
       ownerUserId: lot.ownerUserId,
     };
@@ -528,27 +533,26 @@ export class MetalsService {
     const { currency } = context;
     const soldOn = String(sale.soldOn).slice(0, 10);
     const acquiredOn = sale.acquiredOn ? String(sale.acquiredOn).slice(0, 10) : null;
+    // A sale's proceeds with no rate stay 0: a known gap, the sale's own figure has no flag yet.
     const proceeds = round2(
-      await this.convert(
+      (await this.convertOrNull(
         Number(sale.proceeds),
         sale.proceedsCurrency,
         currency,
         sale.workspaceId,
         soldOn,
-      ),
+      )) ?? 0,
     );
     const costBasis =
       sale.costBasis === null
         ? null
-        : round2(
-            await this.convert(
-              Number(sale.costBasis),
-              sale.costCurrency ?? currency,
-              currency,
-              sale.workspaceId,
-              acquiredOn ?? soldOn,
-            ),
-          );
+        : await this.convertOrNull(
+            Number(sale.costBasis),
+            sale.costCurrency ?? currency,
+            currency,
+            sale.workspaceId,
+            acquiredOn ?? soldOn,
+          ).then(converted => (converted === null ? null : round2(converted)));
     return {
       id: sale.id,
       metal: sale.metal,
@@ -722,13 +726,9 @@ export class MetalsService {
   /**
    * Converts at the rate of `on`, not of today: what a lot cost in March is a
    * March amount, and a sale made then fetched what it fetched then. Today's
-   * rate belongs only to what is worth something today.
+   * rate belongs only to what is worth something today. Null when no rate is known:
+   * an amount that cannot be converted is unknown, not zero.
    */
-  private async convert(...args: Parameters<MetalsService['convertOrNull']>): Promise<number> {
-    return (await this.convertOrNull(...args)) ?? 0;
-  }
-
-  /** Null when no rate is known: a cost that cannot be converted is unknown, not zero. */
   private async convertOrNull(
     amount: number,
     from: string,

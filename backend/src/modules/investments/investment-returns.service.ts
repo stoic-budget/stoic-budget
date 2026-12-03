@@ -201,6 +201,14 @@ export class InvestmentReturnsService {
         blockers.push('no_contributions');
         flags.push({ code: 'no_contributions', sourceId: account.id });
       }
+      const unrated = [
+        ...new Set(account.holdings.filter(h => h.noRate).map(h => h.priceCurrency)),
+      ];
+      if (unrated.length > 0) {
+        // Its value leaves them out while the money paid in does not: no honest return.
+        blockers.push('missing_fx');
+        flags.push({ code: 'missing_fx', sourceId: account.id, detail: unrated.join(', ') });
+      }
       const notes = priceNotes(account.holdings, account.id, today, flags);
       return {
         kind: 'account',

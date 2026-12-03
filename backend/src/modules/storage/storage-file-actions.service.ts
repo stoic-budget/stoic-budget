@@ -8,6 +8,7 @@ import { Category, Statement, Tag, Transaction } from '../../entities';
 import { StatementsService } from '../statements/statements.service';
 import { tagView } from '../tags/tag-view';
 import { findVisibleTags, tagViewerOf } from '../tags/visible-tags';
+import { lockRestore } from '../transactions/helpers/restore-look-alikes';
 import {
   setAsideStatementRows,
   takeBackStatementRows,
@@ -128,12 +129,14 @@ export class StorageFileActionsService {
     if (!statement.deletedAt) {
       return { status: 'active' };
     }
+    const trashedAt = new Map([[statement.id, statement.deletedAt]]);
     statement.deletedAt = null;
-    await this.statementRepository.manager.transaction(async manager => {
+    const copies = await this.statementRepository.manager.transaction(async manager => {
+      await lockRestore(manager, statement.workspaceId);
       await manager.save(statement);
-      await takeBackStatementRows(manager, statement.workspaceId, [statement.id]);
+      return takeBackStatementRows(manager, statement.workspaceId, [statement.id], trashedAt);
     });
-    return { status: 'restored' };
+    return { status: 'restored', copies };
   }
 
   async deleteFilePermanently(statementId: string, userId: string) {
@@ -201,18 +204,30 @@ export class StorageFileActionsService {
     const restored = statements.filter(st => st.deletedAt);
     const restoreIds = restored.map(st => st.id);
 
+    let copies = 0;
     if (restoreIds.length) {
-      await this.statementRepository.manager.transaction(async manager => {
+      copies = await this.statementRepository.manager.transaction(async manager => {
+        const workspaceIds = [...new Set(restored.map(st => st.workspaceId))].sort();
+        for (const workspaceId of workspaceIds) await lockRestore(manager, workspaceId);
         await manager.getRepository(Statement).update({ id: In(restoreIds) }, { deletedAt: null });
-        for (const workspaceId of new Set(restored.map(st => st.workspaceId))) {
-          const ids = restored.filter(st => st.workspaceId === workspaceId).map(st => st.id);
-          await takeBackStatementRows(manager, workspaceId, ids);
+        let flagged = 0;
+        for (const workspaceId of workspaceIds) {
+          const own = restored.filter(st => st.workspaceId === workspaceId);
+          const trashedAt = new Map(own.map(st => [st.id, st.deletedAt as Date]));
+          flagged += await takeBackStatementRows(
+            manager,
+            workspaceId,
+            own.map(st => st.id),
+            trashedAt,
+          );
         }
+        return flagged;
       });
     }
 
     return {
       restored: restoreIds.length,
+      copies,
       missing: uniqueIds.length - statements.length,
       skipped: statements.length - restoreIds.length,
     };

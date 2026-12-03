@@ -636,5 +636,18 @@ describe('MetalsService', () => {
     });
     const summary = await service.getSummary(WORKSPACE);
     expect(summary.value).toBe(0);
+    // The lot says so, rather than reading as worth nothing (#1218).
+    expect(summary.lots[0].noRate).toBe(true);
+  });
+
+  it('does not flag a lot that converts, and leaves the insured value unknown without a rate', async () => {
+    const { service } = build({ lots: [krugerrands()] });
+    expect((await service.getSummary(WORKSPACE)).lots[0].noRate).toBe(false);
+    const missing = build({
+      lots: [krugerrands({ priceCurrency: 'USD', insuredValue: '5000', insuredCurrency: 'CHF' })],
+      rate: null,
+    });
+    const [lot] = (await missing.service.getSummary(WORKSPACE)).lots;
+    expect(lot.insured).toBeNull();
   });
 });

@@ -54,7 +54,7 @@ export function metalTotals(
     totals.fineOunces = round8(totals.fineOunces + lot.fineOunces);
     totals.value = round2(totals.value + lot.value);
     totals.dealerValue = round2(totals.dealerValue + lot.dealerValue);
-    if (lot.cost === null) {
+    if (lot.cost === null || lot.noRate) {
       totals.unpricedLots += 1;
     } else {
       totals.cost = round2(totals.cost + lot.cost);
@@ -78,7 +78,8 @@ export function metalTotals(
     totals.realized = round2(totals.realized + (sale.realized ?? 0));
   }
 
-  const priced = lots.filter(lot => lot.cost !== null);
+  // A lot with no rate has no value to set against its cost, as one with no cost has no cost.
+  const priced = lots.filter(lot => lot.cost !== null && !lot.noRate);
   const cost = round2(priced.reduce((sum, lot) => sum + (lot.cost ?? 0), 0));
   return {
     byMetal: [...byMetal.values()]

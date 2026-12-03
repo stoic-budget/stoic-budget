@@ -34,6 +34,7 @@
     "migration:generate": "npm --prefix backend run migration:generate",
     "create-admin": "npm --prefix backend run create-admin",
     "backfill:invoice-vat": "npm --prefix backend run backfill:invoice-vat --",
+    "repair:trashed-copies": "npm --prefix backend run repair:trashed-copies --",
     "knip": "knip",
     "test": "npm run licenses:check && npm --prefix backend run test:unit && npm --prefix frontend run test",
     "test:backend": "npm --prefix backend run test:unit",

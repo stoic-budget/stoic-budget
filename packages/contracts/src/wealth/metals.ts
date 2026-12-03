@@ -41,6 +41,8 @@ export const MetalLot = Schema.Struct({
   pricedAt: Schema.NullOr(Timestamp),
   /** Melt value in the workspace currency. */
   value: Schema.Number,
+  /** No exchange rate to the workspace currency: `value` and `dealerValue` are 0 only because they are unknown. */
+  noRate: Schema.optional(Schema.Boolean),
   acquiredOn: Schema.NullOr(DateOnly),
   counterparty: Schema.NullOr(Schema.String),
   /** What was paid, as entered and in the workspace currency. */

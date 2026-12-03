@@ -117,7 +117,8 @@ export class InvestmentsService {
         withdrawn: round2(totals.withdrawal),
         income: round2(totals.income),
         netInvested: round2(netInvested),
-        gain: round2(value - netInvested + totals.income),
+        // Flows are the account's, not a holding's: with a holding left out of `value`, a gain would read as a loss.
+        gain: rows.some(row => row.noRate) ? null : round2(value - netInvested + totals.income),
         holdings: rows,
       });
     }

@@ -48,6 +48,8 @@ export function metalsSource(
   const metalFlows: TrackedSource['flows'] = [];
   const missingCost: string[] = [];
   for (const lot of metals.lots) {
+    // Its value is left out of liveValue: its cost must not count as money put in.
+    if (lot.noRate) continue;
     if (lot.cost === null || !lot.acquiredOn) {
       missingCost.push(lot.name);
     } else {

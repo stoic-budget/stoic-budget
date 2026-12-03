@@ -44,7 +44,7 @@ export function SellLotDialog({
   useEffect(() => {
     if (!lot) return;
     setPieces(String(lot.quantity));
-    setProceeds(String(round2(lot.dealerValue)));
+    setProceeds(lot.noRate ? '' : String(round2(lot.dealerValue)));
     setSoldOn(localToday());
     setCounterparty(lot.counterparty ?? '');
   }, [lot]);
