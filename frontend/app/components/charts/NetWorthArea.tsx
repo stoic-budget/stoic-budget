@@ -29,7 +29,7 @@ export interface NetWorthAreaPoint {
 export interface NetWorthAreaProps {
   points: NetWorthAreaPoint[];
   /** Growth reads as success, decline as danger. */
-  positive: boolean;
+  positive: boolean | null;
   locale: string;
   formatValue: (value: number) => string;
   /**
@@ -49,7 +49,11 @@ export interface NetWorthAreaProps {
 
 const MARKER_LABEL = { fontSize: 11, fill: 'var(--muted-foreground)' } as const;
 
-export function trendColor(positive: boolean): string {
+/** Growth or decline; `null` is a calm line that leaves the colour to the figures around it. */
+export function trendColor(positive: boolean | null): string {
+  if (positive === null) {
+    return 'var(--primary)';
+  }
   return positive ? 'var(--money-up)' : 'var(--money-down)';
 }
 

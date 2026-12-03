@@ -35,7 +35,11 @@ export function CustomRange({
 
   if (!isOpen) {
     return (
-      <Button size="small" sx={{ textTransform: 'none' }} onClick={() => setIsOpen(true)}>
+      <Button
+        size="small"
+        sx={{ textTransform: 'none', justifySelf: 'start', px: 0, minWidth: 0, fontSize: 14 }}
+        onClick={() => setIsOpen(true)}
+      >
         {labels.custom}
       </Button>
     );

@@ -1,6 +1,5 @@
 'use client';
 
-import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
@@ -14,7 +13,6 @@ import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import type { NetWorthData, NetWorthDenominated, NetWorthView } from '../hooks/useNetWorth';
 import { nextMilestone } from '../milestone';
 import { useNetWorthDisplay } from '../net-worth-display';
-import { ChartDisplayOptions } from './ChartDisplayOptions';
 import { LeftOutAccountsNote } from './LeftOutAccountsNote';
 import { NetWorthChart } from './NetWorthChart';
 import { NoRateNote } from './NoRateNote';
@@ -28,27 +26,34 @@ interface NetWorthHeadlineProps {
   denominate: 'XAU' | null;
   view: NetWorthView;
   locale: string;
+  /** Under the chart: the window tabs. */
+  footer?: React.ReactNode;
+  /** Under a hairline at the foot of the card: the figures that make up the total. */
+  figures?: React.ReactNode;
 }
 
 function daysBetween(from: string, to: string): number {
   return Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000));
 }
 
-/** The figure, how it moved over the window, the chart, and the two sides under it. */
+/** The figure, how it moved over the window, the chart and the window under it. */
 export function NetWorthHeadline({
   data,
   inMetal,
   denominate,
   view,
   locale,
+  footer,
+  figures,
 }: NetWorthHeadlineProps): React.JSX.Element {
   const t = useIntlayer('netWorthPage');
   const display = useNetWorthDisplay();
   const currency = data.currency;
   const formatOunces = (value: number) =>
     `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value)} ozt`;
-  const show = (value: number) =>
-    inMetal ? formatOunces(value) : formatMoney(value, currency, locale);
+  // Whole units: the page is an overview, the cents wait in the tooltips.
+  const whole = (value: number) => formatMoney(value, currency, locale, { fractionDigits: 0 });
+  const show = (value: number) => (inMetal ? formatOunces(value) : whole(value));
   // The chart's value lines: whole units, short enough for the axis.
   const tick = (value: number) =>
     inMetal ? formatOunces(value) : formatMoney(value, currency, locale, { notation: 'compact' });
@@ -63,7 +68,17 @@ export function NetWorthHeadline({
 
   return (
     <Box sx={cardSx}>
-      <Typography variant="h3" sx={{ fontWeight: 500, lineHeight: 1.1 }}>
+      {/* The one large figure on the page; everything else stays smaller and quieter. */}
+      <Typography
+        component="p"
+        sx={{
+          fontSize: { xs: 36, sm: 44 },
+          fontWeight: 400,
+          lineHeight: 1.1,
+          letterSpacing: '-0.02em',
+          fontVariantNumeric: 'tabular-nums',
+        }}
+      >
         {inMetal ? (
           <PrivateAmount>{formatOunces(headline.current)}</PrivateAmount>
         ) : (
@@ -119,15 +134,15 @@ export function NetWorthHeadline({
                 locale,
               ),
             ),
-            { value: formatMoney(data.allTimeHigh.value, currency, locale) },
+            { value: whole(data.allTimeHigh.value) },
           )}
         </Typography>
       )}
       {milestone && (
         <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
           {fillTemplateNodes(t.milestoneRemaining.value, {
-            target: formatMoney(milestone.target, currency, locale),
-            remaining: formatMoney(milestone.remaining, currency, locale),
+            target: whole(milestone.target),
+            remaining: whole(milestone.remaining),
           })}
           {milestone.reachedOn &&
             ` — ${t.milestonePace.value.replace(
@@ -139,10 +154,16 @@ export function NetWorthHeadline({
 
       <LeftOutAccountsNote count={data.accountsLeftOut} />
 
+      {/* Said, not shouted: the total is still right for what it counts. The
+          count is enough on the page; the codes wait in the tooltip. */}
       {data.missingRates.length > 0 && (
-        <Alert severity="warning" sx={{ mt: 2 }}>
-          {`${t.missingRates.value}: ${data.missingRates.join(', ')}`}
-        </Alert>
+        <Typography
+          variant="body2"
+          title={`${t.missingRates.value}: ${data.missingRates.join(', ')}`}
+          sx={{ color: 'text.secondary', mt: 0.5, width: 'fit-content', cursor: 'help' }}
+        >
+          {t.missingRatesCount.value.replace('{{count}}', String(data.missingRates.length))}
+        </Typography>
       )}
       <UnpricedHoldingsNote />
       <NoRateNote />
@@ -151,7 +172,8 @@ export function NetWorthHeadline({
         <Box sx={{ mt: 2 }}>
           <NetWorthChart
             points={inMetal ? inMetal.series : data.series}
-            positive={isPositive}
+            // The line stays calm; the change above already says which way it went.
+            positive={view === 'performance' ? null : isPositive}
             view={view}
             zeroBaseline={display.zeroBaseline}
             formatValue={show}
@@ -162,30 +184,16 @@ export function NetWorthHeadline({
               net: t.title.value,
             }}
           />
-          <ChartDisplayOptions display={display} />
+          {footer && <Box sx={{ mt: 1.5, overflowX: 'auto' }}>{footer}</Box>}
+          {figures && (
+            <Box sx={{ mt: 3, pt: 3, borderTop: '1px solid', borderColor: 'divider' }}>
+              {figures}
+            </Box>
+          )}
         </Box>
       ) : (
         <EmptyState illustration="net-worth" description={t.empty} compact />
       )}
-
-      <Box sx={{ display: 'flex', gap: 4, mt: 2, flexWrap: 'wrap' }}>
-        <Box>
-          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-            {t.assets}
-          </Typography>
-          <Typography variant="body1" sx={{ fontWeight: 500 }}>
-            <WholeMoney value={data.assetsTotal} currency={currency} locale={locale} />
-          </Typography>
-        </Box>
-        <Box>
-          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-            {t.liabilities}
-          </Typography>
-          <Typography variant="body1" sx={{ fontWeight: 500 }}>
-            <WholeMoney value={data.liabilitiesTotal} currency={currency} locale={locale} />
-          </Typography>
-        </Box>
-      </Box>
     </Box>
   );
 }

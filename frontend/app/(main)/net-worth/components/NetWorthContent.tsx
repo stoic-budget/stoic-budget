@@ -1,28 +1,25 @@
 'use client';
 
 import Box from '@mui/material/Box';
+import Link from 'next/link';
+import { ChevronRight } from '@/app/components/icons';
 import { LoadError } from '@/app/components/ui/load-error';
 import { useAttentionFocus } from '@/app/hooks/useAttentionFocus';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { FALLBACK_CURRENCY } from '@/app/lib/currency';
-import { formatMoney } from '@/app/lib/format-money';
 import { useNetWorth } from '../hooks/useNetWorth';
-import { AllocationCard } from './AllocationCard';
-import { AllocationMixCard } from './AllocationMixCard';
-import { AttributionCard } from './AttributionCard';
-import { HoldingsSection } from './HoldingsSection';
-import { ASSET_CLASS_KEYS, InvestmentsCard } from './InvestmentsCard';
-import { MetalsCard } from './MetalsCard';
+import { NetWorthBreakdown } from './NetWorthBreakdown';
 import { NetWorthControls } from './NetWorthControls';
+import { NetWorthFigures } from './NetWorthFigures';
 import { NetWorthHeadline } from './NetWorthHeadline';
+import { NetWorthRangeTabs } from './NetWorthRangeTabs';
 import { NetWorthSkeleton } from './NetWorthSkeleton';
-import { CardTitle, cardSx } from './net-worth-ui';
-import { PropertyCard } from './property/PropertyCard';
-import { RiskCard } from './RiskCard';
+import { cardSx } from './net-worth-ui';
 
 export function NetWorthContent() {
   const t = useIntlayer('netWorthPage');
-  useAttentionFocus();
+  // The id outlives `?focus=`, which is cleared before the breakdown has its data.
+  const focus = useAttentionFocus();
   const { locale } = useLocale();
   const {
     data,
@@ -46,19 +43,18 @@ export function NetWorthContent() {
   // Measured in metal, the figures are ounces; the money ones stay untouched
   // underneath, so the toggle changes the unit and nothing else.
   const inMetal = denominate ? (data?.denominated ?? null) : null;
+  const hasData = Boolean(data && (data.assetsTotal !== 0 || data.liabilitiesTotal !== 0));
 
   return (
     <Box sx={{ px: { xs: 2, md: 4 }, pt: 'var(--seneca-page-top, 24px)', pb: 3, width: '100%' }}>
       <NetWorthControls
         currency={currency}
-        range={range}
         custom={custom}
         view={view}
         window={data ? { from: data.from, to: data.to } : null}
         lines={data?.assetLines ?? (isPending ? null : [])}
         excluded={excluded}
         denominate={denominate}
-        setRange={setRange}
         setCustom={setCustom}
         setView={setView}
         setExcluded={setExcluded}
@@ -80,97 +76,44 @@ export function NetWorthContent() {
             transition: 'opacity 150ms ease',
           }}
         >
+          {/* Read top to bottom: the total over its window, its sides and what
+              moved it, then the total taken apart. Editing what is held lives
+              on its own page. */}
           <NetWorthHeadline
             data={data}
             inMetal={inMetal}
             denominate={denominate}
             view={view}
             locale={locale}
+            footer={
+              <NetWorthRangeTabs range={range} isCustom={custom !== null} onChange={setRange} />
+            }
+            // An empty balance sheet has nothing to split: the headline's empty state says so once.
+            figures={hasData ? <NetWorthFigures data={data} locale={locale} /> : undefined}
           />
 
-          <AttributionCard
-            attribution={data.attribution}
-            savings={data.savings}
-            formatMoney={value => formatMoney(value, currency, locale)}
-            labels={{
-              title: t.changeTitle.value,
-              hint: t.changeHint.value,
-              savings: t.savingsRate.value,
-              kinds: {
-                money: t.changeMoney.value,
-                revaluation: t.changeRevaluation.value,
-                fx: t.changeFx.value,
-              },
+          {hasData && (
+            <NetWorthBreakdown data={data} locale={locale} classify={classify} focus={focus} />
+          )}
+
+          <Box
+            component={Link}
+            href="/holdings"
+            sx={{
+              ...cardSx,
+              py: 2,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              fontSize: 15,
+              fontWeight: 500,
+              color: 'text.primary',
+              textDecoration: 'none',
+              '&:hover': { borderColor: 'var(--primary)' },
             }}
-          />
-
-          {/* Read top to bottom: the total, what moved it, how it splits, how
-              much of it is at risk; the editing comes last, folded away under Holdings. */}
-          <AllocationCard
-            title={t.allocation.value}
-            views={[
-              { key: 'sheet', label: t.balanceSheet.value, items: data.breakdown },
-              {
-                key: 'class',
-                label: t.assetClasses.value,
-                items: data.byAssetClass.map(item => ({
-                  code: item.key ?? 'other',
-                  name: t[
-                    ASSET_CLASS_KEYS[
-                      (item.key ?? 'other') as keyof typeof ASSET_CLASS_KEYS
-                    ] as 'classOther'
-                  ].value,
-                  amount: item.amount,
-                  percent: item.percent,
-                })),
-              },
-            ]}
-            currency={currency}
-            locale={locale}
-          />
-
-          <AllocationMixCard locale={locale} excluded={excluded} />
-
-          <RiskCard
-            byRisk={data.byRisk}
-            byRole={data.byRole}
-            riskyPercent={data.riskyPercent}
-            lines={data.assetLines}
-            currency={currency}
-            locale={locale}
-            labels={{
-              title: t.riskTitle.value,
-              riskyShare: t.riskyShare.value,
-              riskyHint: t.riskyHint.value,
-              unclassified: t.unclassified.value,
-              riskColumn: t.riskColumn.value,
-              roleColumn: t.roleColumn.value,
-              risk: {
-                low: t.riskLow.value,
-                medium: t.riskMedium.value,
-                high: t.riskHigh.value,
-              },
-              role: {
-                income: t.roleIncome.value,
-                neutral: t.roleNeutral.value,
-                drain: t.roleDrain.value,
-              },
-            }}
-            onClassify={classify}
-          />
-
-          <PropertyCard properties={data.properties} currency={currency} locale={locale} />
-
-          <Box sx={cardSx}>
-            <CardTitle>{t.holdingsTitle}</CardTitle>
-            <Box sx={{ mt: 1.5 }}>
-              <HoldingsSection title={t.investmentsTitle.value}>
-                <InvestmentsCard currency={currency} locale={locale} embedded />
-              </HoldingsSection>
-              <HoldingsSection title={t.metalsTitle.value}>
-                <MetalsCard currency={currency} locale={locale} embedded />
-              </HoldingsSection>
-            </Box>
+          >
+            {t.holdingsLink}
+            <ChevronRight size={18} color="var(--text-muted)" aria-hidden />
           </Box>
         </Box>
       )}

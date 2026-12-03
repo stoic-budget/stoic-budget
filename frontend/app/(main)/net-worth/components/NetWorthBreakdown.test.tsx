@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { NetWorthData } from '../hooks/useNetWorth';
+import { NetWorthBreakdown } from './NetWorthBreakdown';
+import { NetWorthFigures } from './NetWorthFigures';
+
+vi.mock('@/app/i18n', async () => {
+  const { autoDictionary, value } = await import(
+    '@/app/components/dashboard/__tests__/intlayer-mock'
+  );
+  return {
+    useIntlayer: () =>
+      autoDictionary({
+        changeTitle: value('What changed it'),
+        balanceSheet: value('Balance sheet'),
+        assetClasses: value('By asset class'),
+        riskTitle: value('Risk'),
+        allocation: value('Asset allocation'),
+        assets: value('Assets'),
+        liabilities: value('Liabilities'),
+        changeMoney: value('Money'),
+        changeRevaluation: value('Revaluation'),
+        changeFx: value('Exchange rate'),
+        savingsRate: value('{{rate}}% of {{income}} kept'),
+      }),
+    useLocale: () => ({ locale: 'en' }),
+  };
+});
+
+const CASH = { id: 'line-cash', code: 'cash', name: 'Cash', amount: -300 };
+
+function netWorth(overrides: Partial<NetWorthData> = {}): NetWorthData {
+  return {
+    range: '90d',
+    from: '2026-08-29',
+    to: '2026-11-27',
+    currency: 'USD',
+    current: 1000,
+    previous: 1100,
+    change: -100,
+    changePercent: -9.09,
+    assetsTotal: 1200,
+    liabilitiesTotal: -200,
+    series: [],
+    breakdown: [{ code: 'cash', name: 'Cash', amount: 1200, percent: 100 }],
+    byRisk: [],
+    byRole: [],
+    riskyPercent: 0,
+    assetLines: [],
+    missingRates: [],
+    excluded: [],
+    accountsLeftOut: 0,
+    attribution: {
+      byAccount: [CASH],
+      byKind: [
+        { kind: 'money', amount: -300 },
+        { kind: 'revaluation', amount: 200 },
+        { kind: 'fx', amount: 0 },
+      ],
+    },
+    savings: { income: 2000, kept: 300, rate: 15 },
+    allTimeHigh: null,
+    byAssetClass: [],
+    groups: [],
+    properties: [],
+    ...overrides,
+  };
+}
+
+describe('NetWorthBreakdown', () => {
+  it('offers only the cuts that have something in them, and opens on what changed it', () => {
+    render(<NetWorthBreakdown data={netWorth()} locale="en" classify={vi.fn()} focus={null} />);
+
+    const tabs = screen.getAllByRole('tab').map(tab => tab.textContent);
+    // No asset classes and no lines to rate: no empty tabs for them.
+    expect(tabs).toEqual(['What changed it', 'Balance sheet']);
+    expect(screen.getByRole('tab', { name: 'What changed it' }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+    expect(screen.getByText(CASH.name)).toBeInTheDocument();
+  });
+
+  it('switches to the balance sheet', () => {
+    render(<NetWorthBreakdown data={netWorth()} locale="en" classify={vi.fn()} focus={null} />);
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Balance sheet' }));
+
+    expect(screen.getByText('100%')).toBeInTheDocument();
+    expect(screen.queryByText('−$300.00')).not.toBeInTheDocument();
+  });
+
+  it('opens on risk when a link asks for the risk card', () => {
+    const line = {
+      id: 'line-1',
+      code: 'cash',
+      name: 'Savings',
+      amount: 1200,
+      capitalRole: null,
+      riskLevel: null,
+    } as unknown as NetWorthData['assetLines'][number];
+
+    const { container } = render(
+      <NetWorthBreakdown
+        data={netWorth({ assetLines: [line] })}
+        locale="en"
+        classify={vi.fn()}
+        focus="card:risk"
+      />,
+    );
+
+    expect(screen.getByRole('tab', { name: 'Risk' }).getAttribute('aria-selected')).toBe('true');
+    expect(container.querySelector('[data-attention="card:risk"]')).not.toBeNull();
+  });
+});
+
+describe('NetWorthFigures', () => {
+  it('shows both sides and what moved the total, coloured only where it moved', () => {
+    render(<NetWorthFigures data={netWorth()} locale="en" />);
+
+    expect(screen.getByText('Assets')).toBeInTheDocument();
+    expect(screen.getByText('Liabilities')).toBeInTheDocument();
+    expect(screen.getByText('−$300')).toBeInTheDocument();
+    expect(screen.getByText('+$200')).toBeInTheDocument();
+    // A zero has no sign.
+    expect(screen.getByText('$0')).toBeInTheDocument();
+    // The savings rate sits under the money the user moved.
+    expect(screen.getByText(/15% of/)).toBeInTheDocument();
+  });
+});

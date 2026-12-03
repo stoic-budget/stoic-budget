@@ -5,6 +5,7 @@ import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { EmptyState } from '@/app/components/ui/EmptyState';
+import { Kpi } from '@/app/components/ui/kpi';
 import { LoadError } from '@/app/components/ui/load-error';
 import { joinSummary, PageTitle } from '@/app/components/ui/page-title';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
@@ -21,7 +22,7 @@ import {
 import { ForecastCaveats } from './ForecastCaveats';
 import { ForecastChart } from './ForecastChart';
 import { ForecastEvents } from './ForecastEvents';
-import { FORECAST_CARD_SX, Kpi } from './ForecastKpi';
+import { FORECAST_CARD_SX } from './ForecastKpi';
 import { ForecastSkeleton } from './ForecastSkeleton';
 import { ForecastUpcomingHeader, fill } from './ForecastUpcomingHeader';
 import { PaycheckPlanner } from './PaycheckPlanner';

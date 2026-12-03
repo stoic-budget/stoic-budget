@@ -32,17 +32,11 @@ export type {
   RiskLevel,
 } from '@/app/lib/contracts';
 
-export const NET_WORTH_RANGES: NetWorthRange[] = [
-  '1d',
-  '30d',
-  '90d',
-  '180d',
-  'ytd',
-  '1y',
-  '3y',
-  '5y',
-  'all',
-];
+/**
+ * The windows offered as tabs: six, as a phone's stock chart has. `1d`, `3y`
+ * and `5y` still open from a link, and a custom window covers the rest.
+ */
+export const NET_WORTH_RANGES: NetWorthRange[] = ['30d', '90d', '180d', 'ytd', '1y', 'all'];
 
 /** Which shape of the same window the user is looking at. */
 export type NetWorthView = 'performance' | 'breakdown';

@@ -12,6 +12,7 @@ import {
   FileText,
   Flag,
   Inbox,
+  Landmark,
   LayoutDashboard,
   Lightbulb,
   PiggyBank,
@@ -83,6 +84,7 @@ export function buildNavItems(nav: {
   workspaces: unknown;
   reports: unknown;
   netWorth: unknown;
+  holdings: unknown;
   forecast: unknown;
   advice: unknown;
   budgets: unknown;
@@ -222,6 +224,14 @@ export function buildNavItems(nav: {
       group: 'analytics',
       icon: React.createElement(Lightbulb, { size: 18 }),
       permission: 'statement.view',
+    },
+    {
+      label: nav.holdings as ReactNode,
+      path: '/holdings',
+      group: 'investments',
+      icon: React.createElement(Landmark, { size: 18 }),
+      // Investments, metals and property read through the same guard as net worth.
+      permission: 'report.view',
     },
     {
       label: nav.crypto as ReactNode,

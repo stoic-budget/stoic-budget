@@ -3,9 +3,10 @@
 import Box from '@mui/material/Box';
 import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
+import { Kpi } from '@/app/components/ui/kpi';
 import { useIntlayer } from '@/app/i18n';
 import type { ForecastScenario } from '../hooks/useForecast';
-import { FORECAST_CARD_SX, Kpi } from './ForecastKpi';
+import { FORECAST_CARD_SX } from './ForecastKpi';
 import { ForecastUpcomingHeader, fill } from './ForecastUpcomingHeader';
 
 const ROW_KEYS = ['row-0', 'row-1', 'row-2', 'row-3', 'row-4', 'row-5'];
