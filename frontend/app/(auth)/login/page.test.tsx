@@ -330,6 +330,24 @@ describe('LoginPage locale persistence', () => {
       expect(locationHref).toBe('/dashboard');
     });
 
+    it('tells the passkey sign-in that the box was cleared', async () => {
+      apiPost.mockImplementation(async (url: string) => ({
+        data: url === '/auth/passkey-login/options' ? options : signedIn,
+      }));
+      getPasskey.mockResolvedValue(assertion);
+      await render();
+
+      await act(async () => {
+        (container.querySelector('input[type="checkbox"]') as HTMLInputElement).click();
+      });
+      await click(buttonNamed('Sign in with a passkey'));
+
+      expect(apiPost).toHaveBeenLastCalledWith('/auth/passkey-login', {
+        credential: assertion,
+        rememberMe: false,
+      });
+    });
+
     it('says so quietly when the browser prompt is closed', async () => {
       apiPost.mockResolvedValue({ data: options });
       getPasskey.mockRejectedValue(new DOMException('closed', 'NotAllowedError'));
@@ -434,6 +452,21 @@ describe('LoginPage locale persistence', () => {
       expect.objectContaining({ rememberMe: false }),
     );
     expect(storage.has('rememberedEmail')).toBe(false);
+  });
+
+  it('remembers the address of a sign-in made with the box ticked', async () => {
+    apiPost.mockResolvedValue({ data: { user: authUser({ email: 'member-1@example.com' }) } });
+    await act(async () => {
+      root.render(<LoginPage />);
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true }));
+      await Promise.resolve();
+    });
+
+    expect(storage.get('rememberedEmail')).toBe('member-1@example.com');
   });
 
   it('fills in the shared account on a demo server and offers no password reset', async () => {

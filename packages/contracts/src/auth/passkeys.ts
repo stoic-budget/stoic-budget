@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
-import { Timestamp, type Wire } from '../common/wire';
 import { optionalNullable } from '../common/requests';
+import { Timestamp, type Wire } from '../common/wire';
 
 /** WebAuthn's base64url text: credential ids, challenges, user handles. */
 const Base64Url = Schema.String.check(

@@ -404,6 +404,17 @@ describe('AuthService', () => {
       );
     });
 
+    it('keeps the long session for a client that sends no "remember me"', async () => {
+      vi.spyOn(userRepository, 'findOne').mockResolvedValue(mockUser as User);
+
+      await service.login({ email: 'test@example.com', password: 'password123' });
+
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'refresh', shortLived: false }),
+        expect.objectContaining({ expiresIn: '30d' }),
+      );
+    });
+
     it('signs a one-day refresh token without "remember me"', async () => {
       vi.spyOn(userRepository, 'findOne').mockResolvedValue(mockUser as User);
 
