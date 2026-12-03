@@ -42,7 +42,7 @@ export function SettingsSection({
           component="h2"
           sx={{
             fontSize: 15,
-            fontWeight: 600,
+            fontWeight: 500,
             color: tone === 'danger' ? 'error.main' : 'text.primary',
           }}
         >

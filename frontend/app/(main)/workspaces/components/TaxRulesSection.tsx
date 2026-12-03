@@ -149,7 +149,9 @@ export function TaxRulesSection(): React.ReactElement {
           ) : null}
 
           {rates.length === 0 ? (
-            <Alert severity="info">{t.needJurisdiction}</Alert>
+            <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
+              {t.needJurisdiction}
+            </Typography>
           ) : (
             <>
               {rules.length > 0 ? (
