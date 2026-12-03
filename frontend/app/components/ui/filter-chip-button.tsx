@@ -40,8 +40,11 @@ export const FilterChipButton = forwardRef<HTMLDivElement, FilterChipButtonProps
           borderColor: active ? 'var(--primary)' : 'var(--border)',
           bgcolor: active ? 'var(--primary-50)' : 'transparent',
           color: active ? 'var(--foreground)' : 'var(--text-muted)',
-          '&.MuiChip-clickable:hover': {
-            bgcolor: active ? 'var(--primary-50)' : 'var(--surface-soft)',
+          // Tripled class and !important: the light theme's global button hover
+          // (_globals.scss) would otherwise paint over the chosen tile.
+          '&&&.MuiChip-clickable:hover, &&&.Mui-focusVisible': {
+            bgcolor: `var(${active ? '--primary-50' : '--surface-soft'}) !important`,
+            color: 'var(--foreground)',
           },
         }}
         {...(props as object)}
