@@ -44,13 +44,36 @@ const items = [
   insight({ id: 'past', data: { month: '2026-01' }, title: 'About a past month' }),
 ];
 
+const loading = vi.hoisted(() => ({ pending: false }));
 const refresh = vi.hoisted(() => ({ mutate: vi.fn(), workspaceId: 'ws-1' as string | null }));
 
 vi.mock('@/app/hooks/useInsights', () => ({
-  useInsights: () => ({ items, isPending: false, dismiss }),
+  useInsights: () => ({ items, isPending: loading.pending, dismiss }),
   useRefreshInsights: () => ({ mutate: refresh.mutate }),
 }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => refresh.workspaceId }));
+// The quote of the day, picked for one of the lines; null when there is none.
+const daily = vi.hoisted(() => ({
+  quote: null as null | {
+    date: string;
+    quote: { id: string; text: string; author: string; source: string; sourceUrl: string };
+    theme: string | null;
+    reason: { insightId: string; type: string; title: string } | null;
+    vote: null;
+  },
+  enabled: [] as boolean[],
+}));
+vi.mock('@/app/hooks/useDailyQuote', () => ({
+  useDailyQuote: ({ enabled }: { enabled: boolean }) => {
+    daily.enabled.push(enabled);
+    return { quote: enabled ? daily.quote : null };
+  },
+  useQuoteVote: () => vi.fn(),
+}));
+const auth = vi.hoisted(() => ({
+  user: { showDailyQuote: true } as { showDailyQuote?: boolean } | null,
+}));
+vi.mock('@/app/hooks/useAuth', () => ({ useAuth: () => auth }));
 vi.mock('@/app/components/insights/insight-href', () => ({ insightHref: () => '/somewhere' }));
 // The heading reads the whole sidebar config; it has tests of its own.
 vi.mock('@/app/components/ui/page-title', () => ({ PageTitle: () => null }));
@@ -115,5 +138,77 @@ describe('AdvicePage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'dismiss: A goal does not fit' }));
     expect(dismiss).toHaveBeenCalledWith('goal');
+  });
+
+  describe('the quote of the day', () => {
+    const quote = (insightId: string | null) => ({
+      date: '2026-03-14',
+      quote: {
+        id: 'seneca-letter-2',
+        text: 'It is not the man who has too little, but the man who craves more, that is poor.',
+        author: 'Seneca',
+        source: 'Moral Letters to Lucilius, Letter 2',
+        sourceUrl: 'https://example.org/letter-2',
+      },
+      theme: 'temperance',
+      reason: insightId ? { insightId, type: 'stoic.goal', title: 'A goal does not fit' } : null,
+      vote: null,
+    });
+
+    it('sits under the advice it was picked for, and nowhere else', () => {
+      daily.quote = quote('goal');
+      render(<AdvicePage />);
+
+      const figure = screen.getByRole('figure', { name: 'quoteLabel' });
+      expect(figure.closest('li')).toBe(screen.getByText('A goal does not fit').closest('li'));
+      expect(screen.getAllByRole('figure')).toHaveLength(1);
+      expect(within(figure).getByText(daily.quote.quote.text)).toBeTruthy();
+      // The thumbs are beside the quote, not inside the row's link.
+      expect(within(figure).getByRole('button', { name: 'quoteMore' }).closest('a')).toBeNull();
+      daily.quote = null;
+    });
+
+    it('stands above the list when its advice is not on it', () => {
+      daily.quote = quote('dismissed-earlier');
+      render(<AdvicePage />);
+
+      const figure = screen.getByRole('figure', { name: 'quoteLabel' });
+      expect(figure.closest('li')).toBeNull();
+      daily.quote = null;
+    });
+
+    it('is not asked for when turned off in settings', () => {
+      daily.quote = quote('goal');
+      auth.user = { showDailyQuote: false };
+      daily.enabled = [];
+      render(<AdvicePage />);
+
+      expect(screen.queryByRole('figure')).toBeNull();
+      expect(daily.enabled).not.toContain(true);
+      auth.user = { showDailyQuote: true };
+      daily.quote = null;
+    });
+
+    it('waits for the list before standing above it, so it does not jump into its row', () => {
+      daily.quote = quote('not-loaded-yet');
+      loading.pending = true;
+      render(<AdvicePage />);
+
+      expect(screen.queryByRole('figure')).toBeNull();
+      loading.pending = false;
+      daily.quote = null;
+    });
+
+    it('is not asked for while the profile, and so the switch, is still loading', () => {
+      daily.quote = quote('goal');
+      auth.user = null;
+      daily.enabled = [];
+      render(<AdvicePage />);
+
+      expect(screen.queryByRole('figure')).toBeNull();
+      expect(daily.enabled).not.toContain(true);
+      auth.user = { showDailyQuote: true };
+      daily.quote = null;
+    });
   });
 });
