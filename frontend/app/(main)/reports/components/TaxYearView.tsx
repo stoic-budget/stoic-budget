@@ -199,7 +199,7 @@ export function TaxYearView(): React.ReactElement {
         ) : (
           <Typography sx={HINT_SX}>
             {t.reserveNotSet.value}{' '}
-            <Link href="/workspaces" style={{ color: 'var(--primary)' }}>
+            <Link href="/workspaces/overview?section=taxes" style={{ color: 'var(--primary)' }}>
               {t.reserveSetUp.value}
             </Link>
           </Typography>

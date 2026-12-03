@@ -5,8 +5,10 @@ import Skeleton from '@mui/material/Skeleton';
 import type React from 'react';
 import { Save } from '@/app/components/icons';
 import { SnapshotSkeleton } from '@/app/components/ui/snapshot-skeleton/SnapshotSkeleton';
+import { TextTabs } from '@/app/components/ui/text-tabs';
 import { useIntlayer } from '@/app/i18n';
 import { tokens } from '@/lib/theme-tokens';
+import { useWorkspaceSection, WORKSPACE_SECTIONS } from './hooks/useWorkspaceSection';
 import { SettingsSection } from './SettingsSection';
 
 const FIELD_LABEL_STYLE: React.CSSProperties = {
@@ -47,66 +49,72 @@ function FieldSkeleton({
 }
 
 /**
- * The Overview tab before the workspace is known: the same sections with their
- * titles and field labels, placeholders where the workspace's values go.
+ * The Overview tab before the workspace is known: the tabs, then the titles and
+ * field labels of General, or one placeholder for a group that loads its own.
  */
 export function WorkspaceOverviewSkeleton(): React.JSX.Element {
   const t = useIntlayer('workspaceOverview');
-  const business = useIntlayer('businessProfile');
-  const invoice = useIntlayer('invoiceSettings');
+  const [section, setSection] = useWorkspaceSection();
 
   return (
     <Box aria-busy="true" sx={{ bgcolor: 'var(--background)' }}>
       <Box sx={{ maxWidth: 1120, px: { xs: 2.5, sm: 4 }, py: 3 }}>
-        <SettingsSection title={t.background.title} description={t.background.description}>
-          <Skeleton
-            variant="rounded"
-            sx={{
-              width: '100%',
-              maxWidth: 360,
-              height: 'auto',
-              aspectRatio: '2.8/1',
-              borderRadius: tokens.radius.md,
-            }}
+        <Box sx={{ mb: 1, overflowX: 'auto' }}>
+          <TextTabs
+            value={section}
+            onChange={setSection}
+            options={WORKSPACE_SECTIONS.map(key => ({ value: key, label: t.sections[key].value }))}
+            ariaLabel={t.sections.aria.value}
           />
-        </SettingsSection>
+        </Box>
 
-        <SettingsSection title={t.details.title} description={t.details.description}>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-            <FieldSkeleton label={t.details.name} height={38} />
-            <FieldSkeleton label={t.details.descriptionLabel} height={80} value={false} />
-            <FieldSkeleton label={t.details.currency} height={38} />
-            <Box>
-              <Box
-                component="span"
+        {section === 'general' ? (
+          <>
+            <SettingsSection title={t.background.title} description={t.background.description}>
+              <Skeleton
+                variant="rounded"
                 sx={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 1,
-                  px: 2,
-                  py: 1,
-                  fontSize: 14,
-                  fontWeight: 500,
-                  color: 'var(--primary-foreground)',
-                  bgcolor: 'var(--primary-fill)',
+                  width: '100%',
+                  maxWidth: 360,
+                  height: 'auto',
+                  aspectRatio: '2.8/1',
                   borderRadius: tokens.radius.md,
-                  opacity: 0.6,
                 }}
-              >
-                <Save size={16} />
-                {t.details.save}
+              />
+            </SettingsSection>
+
+            <SettingsSection title={t.details.title} description={t.details.description}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+                <FieldSkeleton label={t.details.name} height={38} />
+                <FieldSkeleton label={t.details.descriptionLabel} height={80} value={false} />
+                <FieldSkeleton label={t.details.currency} height={38} />
+                <Box>
+                  <Box
+                    component="span"
+                    sx={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 1,
+                      px: 2,
+                      py: 1,
+                      fontSize: 14,
+                      fontWeight: 500,
+                      color: 'var(--primary-foreground)',
+                      bgcolor: 'var(--primary-fill)',
+                      borderRadius: tokens.radius.md,
+                      opacity: 0.6,
+                    }}
+                  >
+                    <Save size={16} />
+                    {t.details.save}
+                  </Box>
+                </Box>
               </Box>
-            </Box>
-          </Box>
-        </SettingsSection>
-
-        <SettingsSection title={business.title} description={business.description}>
-          <SnapshotSkeleton id="workspace-business-profile" loading fallback="panel" />
-        </SettingsSection>
-
-        <SettingsSection title={invoice.title} description={invoice.description}>
-          <SnapshotSkeleton id="workspace-invoice-settings" loading fallback="panel" />
-        </SettingsSection>
+            </SettingsSection>
+          </>
+        ) : (
+          <SnapshotSkeleton id={`workspace-section-${section}`} loading fallback="panel" />
+        )}
       </Box>
     </Box>
   );

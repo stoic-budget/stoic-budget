@@ -36,6 +36,17 @@ const FIELDS = [
   ['invoiceFooter'],
 ] as const satisfies ReadonlyArray<readonly [keyof BusinessProfileInput]>;
 
+/** The same fields in small named groups, so the form reads as a few short lists. */
+const GROUPS = [
+  ['company', ['legalName', 'contactName', 'registrationId', 'taxId', 'taxNumber']],
+  ['address', ['addressLines', 'street', 'postalCode', 'city', 'countryCode']],
+  ['contacts', ['email', 'phone', 'website']],
+  ['payment', ['bankName', 'bankAccount', 'bankCode', 'paymentInstructions']],
+  ['document', ['invoiceFooter']],
+] as const satisfies ReadonlyArray<readonly [string, ReadonlyArray<(typeof FIELDS)[number][0]>]>;
+
+const GROUP_TITLE_SX = { fontSize: 13, fontWeight: 500, color: 'text.secondary', mb: 1.5 } as const;
+
 const MULTILINE = new Set<string>(['addressLines', 'paymentInstructions', 'invoiceFooter']);
 
 type Draft = Record<keyof BusinessProfileInput, string>;
@@ -170,42 +181,72 @@ export function BusinessProfileSection(): React.ReactElement {
           <Stack spacing={2}>
             {failed === 'load' ? <Alert severity="error">{t.loadError}</Alert> : null}
             {failed === 'save' ? <Alert severity="error">{t.saveError}</Alert> : null}
+            {/* Said quietly: a dot and a line, not two coloured boxes over the form. */}
             {missing.length > 0 ? (
-              <Alert severity="warning">
+              <Box
+                sx={{
+                  display: 'flex',
+                  alignItems: 'baseline',
+                  gap: 1,
+                  fontSize: 13,
+                  color: 'text.secondary',
+                }}
+              >
+                <Box
+                  component="span"
+                  aria-hidden
+                  sx={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    bgcolor: 'var(--attention)',
+                    flexShrink: 0,
+                    transform: 'translateY(-1px)',
+                  }}
+                />
                 {String(t.requiredHint.value).replace(
                   '{fields}',
                   missing
                     .map(field => label[field as keyof BusinessProfileInput] ?? field)
                     .join(', '),
                 )}
-              </Alert>
+              </Box>
             ) : null}
-            <Alert severity="info">{t.einvoiceHint}</Alert>
-
-            <Box
-              sx={{
-                display: 'grid',
-                gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
-                gap: 2,
-              }}
-            >
-              {FIELDS.map(([field]) => (
-                <TextField
-                  key={field}
-                  label={label[field]}
-                  value={draft?.[field] ?? ''}
-                  onChange={event =>
-                    setDraft(previous =>
-                      previous ? { ...previous, [field]: event.target.value } : previous,
-                    )
-                  }
-                  size="small"
-                  multiline={MULTILINE.has(field)}
-                  minRows={MULTILINE.has(field) ? 2 : undefined}
-                  sx={{ gridColumn: MULTILINE.has(field) ? { sm: 'span 2' } : undefined }}
-                />
-              ))}
+            <Box sx={{ fontSize: 13, lineHeight: 1.5, color: 'text.secondary' }}>
+              {t.einvoiceHint}
             </Box>
+
+            {GROUPS.map(([group, fields]) => (
+              <Box key={group} component="fieldset" sx={{ border: 0, p: 0, m: 0, mt: 3 }}>
+                <Box component="legend" sx={{ ...GROUP_TITLE_SX, p: 0 }}>
+                  {t.groups[group]}
+                </Box>
+                <Box
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))' },
+                    gap: 2,
+                  }}
+                >
+                  {fields.map(field => (
+                    <TextField
+                      key={field}
+                      label={label[field]}
+                      value={draft?.[field] ?? ''}
+                      onChange={event =>
+                        setDraft(previous =>
+                          previous ? { ...previous, [field]: event.target.value } : previous,
+                        )
+                      }
+                      size="small"
+                      multiline={MULTILINE.has(field)}
+                      minRows={MULTILINE.has(field) ? 2 : undefined}
+                      sx={{ gridColumn: MULTILINE.has(field) ? { sm: 'span 2' } : undefined }}
+                    />
+                  ))}
+                </Box>
+              </Box>
+            ))}
 
             <Stack
               direction="row"

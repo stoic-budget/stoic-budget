@@ -31,8 +31,12 @@ vi.mock('next/image', () => ({
   ),
 }));
 
+const searchState = vi.hoisted(() => ({ query: '' }));
+
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: replaceMock }),
+  usePathname: () => '/workspaces/overview',
+  useSearchParams: () => new URLSearchParams(searchState.query),
 }));
 
 vi.mock('@/app/lib/api', () => ({
@@ -75,6 +79,15 @@ vi.mock('@/app/contexts/WorkspaceContext', () => ({
 
 // Reads the VAT status and the reserve through React Query; TaxStatusSection.test.tsx covers it.
 vi.mock('./TaxStatusSection', () => ({ TaxStatusSection: () => null }));
+// Each loads its own settings; their own tests cover them. Here only where they appear.
+vi.mock('./BusinessProfileSection', () => ({
+  BusinessProfileSection: () => <div data-testid="business-profile" />,
+}));
+vi.mock('./InvoiceSettingsSection', () => ({ InvoiceSettingsSection: () => null }));
+vi.mock('./TaxJurisdictionSection', () => ({
+  TaxJurisdictionSection: () => <div data-testid="tax-jurisdiction" />,
+}));
+vi.mock('./TaxRulesSection', () => ({ TaxRulesSection: () => null }));
 
 vi.mock('react-hot-toast', () => ({
   default: {
@@ -87,6 +100,7 @@ import WorkspaceOverviewView from './WorkspaceOverviewView';
 
 describe('WorkspaceOverviewView', () => {
   beforeEach(() => {
+    searchState.query = '';
     deleteMock.mockReset();
     remoteBackupsMock.on = false;
     replaceMock.mockReset();
@@ -294,5 +308,49 @@ describe('WorkspaceOverviewView', () => {
     expect(replaceMock).toHaveBeenCalledWith('/workspaces/list');
 
     confirmSpy.mockRestore();
+  });
+
+  it('splits the settings into groups and opens the one the link names', () => {
+    render(<WorkspaceOverviewView />);
+    // General by default: name and currency, nothing about invoices or tax.
+    expect(screen.getByTestId('workspace-currency-trigger')).toBeInTheDocument();
+    expect(screen.queryByTestId('business-profile')).toBeNull();
+    expect(screen.queryByTestId('tax-jurisdiction')).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Taxes' }));
+    expect(replaceMock).toHaveBeenCalledWith('/workspaces/overview?section=taxes', {
+      scroll: false,
+    });
+  });
+
+  it('opens the invoicing group from ?section=invoicing', () => {
+    searchState.query = 'section=invoicing';
+    render(<WorkspaceOverviewView />);
+    expect(screen.getByTestId('business-profile')).toBeInTheDocument();
+    expect(screen.queryByTestId('workspace-currency-trigger')).toBeNull();
+  });
+
+  it('opens the tax group for a tax link that only says what to highlight', () => {
+    searchState.query = 'focus=tax%3Aofficial-rates';
+    render(<WorkspaceOverviewView />);
+    expect(screen.getByTestId('tax-jurisdiction')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'General' }));
+    expect(replaceMock).toHaveBeenCalledWith('/workspaces/overview', { scroll: false });
+  });
+
+  it('keeps a visited group mounted, so unsaved input survives a tab switch', () => {
+    searchState.query = 'section=invoicing';
+    const view = render(<WorkspaceOverviewView />);
+    const profile = screen.getByTestId('business-profile');
+    expect(screen.queryByTestId('tax-jurisdiction')).toBeNull();
+    expect(screen.queryByText('Delete workspace', { selector: 'button' })).toBeNull();
+
+    searchState.query = 'section=taxes';
+    view.rerender(<WorkspaceOverviewView />);
+
+    expect(screen.getByTestId('business-profile')).toBe(profile);
+    expect(profile).not.toBeVisible();
+    expect(screen.getByTestId('tax-jurisdiction')).toBeVisible();
   });
 });

@@ -1,12 +1,11 @@
 'use client';
 
 import Box from '@mui/material/Box';
-import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ChevronDown, ChevronLeft, ImageIcon, Save, Trash2 } from '@/app/components/icons';
+import { ChevronDown, ChevronLeft, Save, Trash2 } from '@/app/components/icons';
 import { CurrencyDrawer } from '@/app/components/receipts/components/CurrencyDrawer';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
 import { TextTabs } from '@/app/components/ui/text-tabs';
@@ -20,33 +19,20 @@ import {
   type CurrencySearchItem,
 } from '@/app/lib/statement-expense-drawer';
 import { tokens } from '@/lib/theme-tokens';
-import { AVAILABLE_BACKGROUNDS, PLAIN_BACKGROUND } from '../constants';
+import { AVAILABLE_BACKGROUNDS } from '../constants';
 import { BackgroundPhotoSearch } from './BackgroundPhotoSearch';
 import { BackgroundPreviewCard } from './BackgroundPreviewCard';
 import { BackgroundSelector } from './BackgroundSelector';
 import { BusinessProfileSection } from './BusinessProfileSection';
 import { DeleteWorkspaceModal } from './DeleteWorkspaceModal';
+import { useWorkspaceSection, WORKSPACE_SECTIONS } from './hooks/useWorkspaceSection';
 import { InvoiceSettingsSection } from './InvoiceSettingsSection';
+import { SectionPanel } from './SectionPanel';
 import { SettingsSection } from './SettingsSection';
 import { TaxJurisdictionSection } from './TaxJurisdictionSection';
 import { TaxRulesSection } from './TaxRulesSection';
 import { TaxStatusSection } from './TaxStatusSection';
-
-const resolveBackgroundSrc = (backgroundImage: string | null) => {
-  if (!backgroundImage || backgroundImage === PLAIN_BACKGROUND) {
-    return null;
-  }
-
-  if (
-    backgroundImage.startsWith('http://') ||
-    backgroundImage.startsWith('https://') ||
-    backgroundImage.startsWith('/')
-  ) {
-    return backgroundImage;
-  }
-
-  return `/workspace-backgrounds/${backgroundImage}`;
-};
+import { resolveBackgroundSrc, WorkspaceBackgroundSection } from './WorkspaceBackgroundSection';
 
 /** Inputs are outlined, not filled: a hole cut into the page reads heavier than a line. */
 const FIELD_STYLE: React.CSSProperties = {
@@ -94,6 +80,7 @@ export default function WorkspaceOverviewView() {
   const [currencySearch, setCurrencySearch] = useState('');
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [recentCurrencies, setRecentCurrencies] = useState<string[]>([]);
+  const [section, setSection] = useWorkspaceSection();
 
   useEffect(() => {
     if (!currentWorkspace) {
@@ -266,235 +253,154 @@ export default function WorkspaceOverviewView() {
         sx={{ maxWidth: 1120, px: { xs: 2.5, sm: 4 }, py: 3 }}
         data-tour-id="workspace-side-panel"
       >
-        <SettingsSection
-          title={t.background.title}
-          description={t.background.description}
-          tourId="workspace-background"
-        >
-          {/* The preview is the control: click it (or its hover label) to change the image. */}
-          <Box
-            component="button"
-            type="button"
-            data-testid="workspace-background-trigger"
-            aria-label={t.background.changeAria.value}
-            onClick={() => setShowBackgroundPicker(true)}
-            disabled={savingBackground}
-            sx={{
-              position: 'relative',
-              display: 'block',
-              aspectRatio: '2.8/1',
-              width: '100%',
-              maxWidth: 360,
-              p: 0,
-              overflow: 'hidden',
-              border: '1px solid var(--border)',
-              borderRadius: tokens.radius.md,
-              bgcolor: 'transparent',
-              cursor: 'pointer',
-              opacity: savingBackground ? 0.6 : 1,
-              '&:hover .workspace-background-change, &:focus-visible .workspace-background-change':
-                {
-                  opacity: 1,
-                },
-            }}
-          >
-            {resolveBackgroundSrc(currentWorkspace.backgroundImage) ? (
-              <img
-                src={resolveBackgroundSrc(currentWorkspace.backgroundImage) || ''}
-                alt={t.background.currentAlt.value}
-                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-              />
-            ) : currentWorkspace.backgroundImage === PLAIN_BACKGROUND ? (
-              <Box sx={{ height: '100%', bgcolor: 'var(--icon-badge-bg)' }} />
-            ) : (
-              <Box
-                sx={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  height: '100%',
-                  px: 2,
-                  textAlign: 'center',
-                }}
-              >
-                <Typography variant="caption" sx={{ color: 'var(--muted-foreground)' }}>
-                  {t.background.none}
-                </Typography>
-              </Box>
-            )}
-            <Box
-              component="span"
-              className="workspace-background-change"
-              sx={{
-                position: 'absolute',
-                inset: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 0.5,
-                fontSize: 13,
-                fontWeight: 500,
-                color: '#fff',
-                bgcolor: 'rgba(0, 0, 0, 0.45)',
-                opacity: 0,
-                transition: 'opacity 150ms ease',
-                '@media (hover: none)': { opacity: 1, bgcolor: 'rgba(0, 0, 0, 0.3)' },
-              }}
-            >
-              <ImageIcon size={15} />
-              {t.background.change}
-            </Box>
-          </Box>
-          {/* A searched photo is shown only with its credit — the CC licence asks for it. */}
-          {currentWorkspace.backgroundAttribution && (
-            <Typography
-              variant="caption"
-              data-testid="workspace-background-credit"
-              sx={{ display: 'block', maxWidth: 360, mt: 1, color: 'var(--muted-foreground)' }}
-            >
-              {currentWorkspace.backgroundAttribution}
-              {currentWorkspace.backgroundSourceUrl && (
-                <>
-                  {' '}
-                  <Link
-                    href={currentWorkspace.backgroundSourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+        {/* Three groups instead of one long form; each opens on its own. */}
+        <Box sx={{ mb: 1, overflowX: 'auto' }}>
+          <TextTabs
+            value={section}
+            onChange={setSection}
+            options={WORKSPACE_SECTIONS.map(key => ({ value: key, label: t.sections[key].value }))}
+            ariaLabel={t.sections.aria.value}
+          />
+        </Box>
+
+        {section === 'general' && (
+          <>
+            <WorkspaceBackgroundSection
+              currentWorkspace={currentWorkspace}
+              savingBackground={savingBackground}
+              onOpen={() => setShowBackgroundPicker(true)}
+            />
+
+            <SettingsSection title={t.details.title} description={t.details.description}>
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
+                <Box>
+                  <label htmlFor="workspace-name" style={FIELD_LABEL_STYLE}>
+                    {t.details.name}
+                  </label>
+                  <input
+                    id="workspace-name"
+                    data-tour-id="workspace-name"
+                    type="text"
+                    value={name}
+                    onChange={event => setName(event.target.value)}
+                    style={FIELD_STYLE}
+                  />
+                </Box>
+
+                <Box>
+                  <label htmlFor="workspace-description" style={FIELD_LABEL_STYLE}>
+                    {t.details.descriptionLabel}
+                  </label>
+                  <textarea
+                    id="workspace-description"
+                    value={description}
+                    onChange={event => setDescription(event.target.value)}
+                    rows={2}
+                    style={{ ...FIELD_STYLE, minHeight: 80, resize: 'vertical' }}
+                  />
+                </Box>
+
+                <Box>
+                  <label htmlFor="workspace-currency-trigger" style={FIELD_LABEL_STYLE}>
+                    {t.details.currency}
+                  </label>
+                  <button
+                    id="workspace-currency-trigger"
+                    data-testid="workspace-currency-trigger"
+                    data-tour-id="workspace-currency"
+                    type="button"
+                    onClick={() => setCurrencyDrawerOpen(true)}
+                    style={{
+                      ...FIELD_STYLE,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      cursor: 'pointer',
+                    }}
                   >
-                    {t.background.source}
-                  </Link>
-                </>
-              )}
-            </Typography>
-          )}
-        </SettingsSection>
+                    <span
+                      style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                    >
+                      {selectedCurrencyItem?.label || notSelectedLabel}
+                    </span>
+                    <ChevronDown
+                      size={16}
+                      style={{ color: 'var(--muted-foreground)', flexShrink: 0 }}
+                    />
+                  </button>
+                </Box>
 
-        <SettingsSection title={t.details.title} description={t.details.description}>
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-            <Box>
-              <label htmlFor="workspace-name" style={FIELD_LABEL_STYLE}>
-                {t.details.name}
-              </label>
-              <input
-                id="workspace-name"
-                data-tour-id="workspace-name"
-                type="text"
-                value={name}
-                onChange={event => setName(event.target.value)}
-                style={FIELD_STYLE}
-              />
-            </Box>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
+                  <button
+                    type="button"
+                    onClick={handleSave}
+                    disabled={!isDirty || saving}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      border: 'none',
+                      background: 'var(--primary-fill)',
+                      padding: '8px 16px',
+                      fontSize: 14,
+                      fontWeight: 500,
+                      color: '#fff',
+                      cursor: !isDirty || saving ? 'not-allowed' : 'pointer',
+                      borderRadius: tokens.radius.md,
+                      opacity: !isDirty || saving ? 0.6 : 1,
+                    }}
+                  >
+                    <Save size={16} />
+                    {saving ? t.details.saving : t.details.save}
+                  </button>
 
-            <Box>
-              <label htmlFor="workspace-description" style={FIELD_LABEL_STYLE}>
-                {t.details.descriptionLabel}
-              </label>
-              <textarea
-                id="workspace-description"
-                value={description}
-                onChange={event => setDescription(event.target.value)}
-                rows={2}
-                style={{ ...FIELD_STYLE, minHeight: 80, resize: 'vertical' }}
-              />
-            </Box>
+                  {isDirty && (
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        fontWeight: 500,
+                        color: 'warning.main',
+                      }}
+                    >
+                      {t.details.unsaved}
+                    </Typography>
+                  )}
+                </Box>
+              </Box>
+            </SettingsSection>
+          </>
+        )}
 
-            <Box>
-              <label htmlFor="workspace-currency-trigger" style={FIELD_LABEL_STYLE}>
-                {t.details.currency}
-              </label>
-              <button
-                id="workspace-currency-trigger"
-                data-testid="workspace-currency-trigger"
-                data-tour-id="workspace-currency"
-                type="button"
-                onClick={() => setCurrencyDrawerOpen(true)}
-                style={{
-                  ...FIELD_STYLE,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  cursor: 'pointer',
-                }}
-              >
-                <span
-                  style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
-                >
-                  {selectedCurrencyItem?.label || notSelectedLabel}
-                </span>
-                <ChevronDown
-                  size={16}
-                  style={{ color: 'var(--muted-foreground)', flexShrink: 0 }}
-                />
-              </button>
-            </Box>
+        <SectionPanel active={section === 'invoicing'}>
+          <BusinessProfileSection />
+          <InvoiceSettingsSection />
+        </SectionPanel>
 
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5 }}>
-              <button
-                type="button"
-                onClick={handleSave}
-                disabled={!isDirty || saving}
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  border: 'none',
-                  background: 'var(--primary-fill)',
-                  padding: '8px 16px',
-                  fontSize: 14,
-                  fontWeight: 500,
-                  color: '#fff',
-                  cursor: !isDirty || saving ? 'not-allowed' : 'pointer',
-                  borderRadius: tokens.radius.md,
-                  opacity: !isDirty || saving ? 0.6 : 1,
-                }}
-              >
-                <Save size={16} />
-                {saving ? t.details.saving : t.details.save}
-              </button>
+        <SectionPanel active={section === 'taxes'}>
+          <TaxJurisdictionSection
+            labels={{
+              title: t.tax.title.value,
+              description: t.tax.description.value,
+              none: t.tax.none.value,
+              placeholder: t.tax.placeholder.value,
+              ratesTitle: t.tax.ratesTitle.value,
+              apply: t.tax.apply.value,
+              applying: t.tax.applying.value,
+              switchWarning: t.tax.switchWarning.value,
+              noRates: t.tax.noRates.value,
+              loadError: t.tax.loadError.value,
+              saveError: t.tax.saveError.value,
+              saved: t.tax.saved.value,
+              disclaimer: t.tax.disclaimer.value,
+              reportError: t.tax.reportError.value,
+            }}
+          />
 
-              {isDirty && (
-                <Typography
-                  variant="body2"
-                  sx={{
-                    fontWeight: 500,
-                    color: 'warning.main',
-                  }}
-                >
-                  {t.details.unsaved}
-                </Typography>
-              )}
-            </Box>
-          </Box>
-        </SettingsSection>
+          <TaxStatusSection />
+          <TaxRulesSection />
+        </SectionPanel>
 
-        <BusinessProfileSection />
-
-        <InvoiceSettingsSection />
-
-        <TaxJurisdictionSection
-          labels={{
-            title: t.tax.title.value,
-            description: t.tax.description.value,
-            none: t.tax.none.value,
-            placeholder: t.tax.placeholder.value,
-            ratesTitle: t.tax.ratesTitle.value,
-            apply: t.tax.apply.value,
-            applying: t.tax.applying.value,
-            switchWarning: t.tax.switchWarning.value,
-            noRates: t.tax.noRates.value,
-            loadError: t.tax.loadError.value,
-            saveError: t.tax.saveError.value,
-            saved: t.tax.saved.value,
-            disclaimer: t.tax.disclaimer.value,
-            reportError: t.tax.reportError.value,
-          }}
-        />
-
-        <TaxStatusSection />
-
-        <TaxRulesSection />
-
-        {currentWorkspace.memberRole === 'owner' && (
+        {section === 'general' && currentWorkspace.memberRole === 'owner' && (
           <SettingsSection title={t.danger.title} tone="danger" description={t.danger.description}>
             <button
               type="button"
