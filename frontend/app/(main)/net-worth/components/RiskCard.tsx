@@ -12,15 +12,13 @@ import {
   CAPITAL_ROLES,
   type CapitalRole,
   type NetWorthAssetLine,
-  type NetWorthClassificationItem,
   RISK_LEVELS,
   RISKY_ALLOCATION_THRESHOLD,
   type RiskLevel,
 } from '../hooks/useNetWorth';
-import { CardTitle, cardSx, plainLineName, WholeMoney } from './net-worth-ui';
+import { plainLineName, WholeMoney } from './net-worth-ui';
 
 interface RiskCardLabels {
-  title: string;
   riskyShare: string;
   riskyHint: string;
   unclassified: string;
@@ -31,8 +29,6 @@ interface RiskCardLabels {
 }
 
 interface RiskCardProps {
-  byRisk: NetWorthClassificationItem[];
-  byRole: NetWorthClassificationItem[];
   riskyPercent: number;
   lines: NetWorthAssetLine[];
   currency: string;
@@ -43,19 +39,6 @@ interface RiskCardProps {
     patch: { capitalRole?: CapitalRole | null; riskLevel?: RiskLevel | null },
   ) => void;
 }
-
-/**
- * Name, amount, risk, role: the same columns in the header and every line.
- * A phone has no room for four columns, so there risk and role go under the
- * name and amount, and the column titles are dropped (the values name themselves).
- */
-export const LINE_GRID = {
-  display: 'grid',
-  gridTemplateColumns: { xs: 'minmax(0, 1fr) auto', sm: 'minmax(0, 1fr) 120px 140px 140px' },
-  columnGap: 3,
-  rowGap: 0.5,
-  alignItems: 'center',
-} as const;
 
 /**
  * A value shown as plain text that turns into a menu when clicked: two
@@ -100,10 +83,12 @@ function InlineChoice<T extends string>({
           background: 'none',
           font: 'inherit',
           typography: 'body2',
-          color: 'text.primary',
+          color: 'text.secondary',
           cursor: 'pointer',
           textAlign: 'left',
-          '& svg': { opacity: 0, transition: 'opacity 0.15s' },
+          position: 'relative',
+          // The chevron hangs outside the text, so an unhovered choice takes only its words.
+          '& svg': { position: 'absolute', left: '100%', opacity: 0, transition: 'opacity 0.15s' },
           '&:hover svg, &:focus-visible svg': { opacity: 0.6 },
         }}
       >
@@ -131,12 +116,15 @@ function InlineChoice<T extends string>({
 }
 
 /** The share in medium or high risk against the 20% limit, as a thin bar with the limit marked. */
-function RiskLimitBar({ percent, label }: { percent: number; label: string }) {
+function RiskLimitBar({ percent, label, hint }: { percent: number; label: string; hint: string }) {
   const over = percent > RISKY_ALLOCATION_THRESHOLD;
   return (
-    <Box sx={{ mb: 4.5 }}>
-      <Typography variant="body2" sx={{ mb: 1, fontVariantNumeric: 'tabular-nums' }}>
+    <Box sx={{ mb: 4 }}>
+      <Typography sx={{ fontSize: 15, fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>
         {label}: <PrivateAmount>{percent}%</PrivateAmount>
+      </Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.25, mb: 1.5 }}>
+        {hint}
       </Typography>
       <Box
         role="img"
@@ -185,8 +173,6 @@ function RiskLimitBar({ percent, label }: { percent: number; label: string }) {
 }
 
 export function RiskCard({
-  byRisk,
-  byRole,
   riskyPercent,
   lines,
   currency,
@@ -194,16 +180,11 @@ export function RiskCard({
   labels,
   onClassify,
 }: RiskCardProps) {
-  if (lines.length === 0) {
+  // An empty line has nothing at risk; rating it can wait until it holds something.
+  const held = lines.filter(line => line.amount !== 0).sort((a, b) => b.amount - a.amount);
+  if (held.length === 0) {
     return null;
   }
-
-  const money = (value: number) => <WholeMoney value={value} currency={currency} locale={locale} />;
-
-  const riskLabel = (key: string | null) =>
-    key === null ? labels.unclassified : labels.risk[key as RiskLevel];
-  const roleLabel = (key: string | null) =>
-    key === null ? labels.unclassified : labels.role[key as CapitalRole];
 
   const riskOptions = [
     { key: '' as const, text: labels.unclassified },
@@ -215,115 +196,60 @@ export function RiskCard({
   ];
 
   return (
-    <Box data-attention="card:risk" sx={cardSx}>
-      {/* Two columns on a wide screen: the reading (limit and totals) on the
-          left, the lines and their choices on the right, with room between. */}
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: { xs: '1fr', lg: 'minmax(280px, 1fr) minmax(0, 2fr)' },
-          columnGap: 8,
-          rowGap: 4,
-        }}
-      >
-        <Box>
-          <CardTitle>{labels.title}</CardTitle>
-          <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5, mb: 3 }}>
-            {labels.riskyHint}
-          </Typography>
+    // The breakdown card is its frame and its tab is its title. One column:
+    // the verdict, then each line with its two choices under its name.
+    <Box data-attention="card:risk" sx={{ maxWidth: 720 }}>
+      <RiskLimitBar percent={riskyPercent} label={labels.riskyShare} hint={labels.riskyHint} />
 
-          <RiskLimitBar percent={riskyPercent} label={labels.riskyShare} />
-
-          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
-            <Summary items={byRisk} label={riskLabel} money={money} />
-            <Summary items={byRole} label={roleLabel} money={money} />
-          </Box>
-        </Box>
-
-        <Box>
-          {/* Visual column titles; each choice names itself for screen readers. */}
-          <Box aria-hidden sx={{ ...LINE_GRID, display: { xs: 'none', sm: 'grid' }, pb: 1 }}>
-            <span />
-            <span />
-            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-              {labels.riskColumn}
-            </Typography>
-            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-              {labels.roleColumn}
-            </Typography>
-          </Box>
-          {lines.map(line => (
-            <Box
-              key={line.id}
-              sx={{ ...LINE_GRID, py: 1.5, borderTop: '1px solid', borderColor: 'divider' }}
-            >
-              <Typography variant="body2" sx={{ minWidth: 0 }} noWrap>
-                {plainLineName(localizeBalanceAccountName(line.name, locale))}
-              </Typography>
-              <Typography
-                variant="body2"
-                sx={{ fontWeight: 500, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
-              >
-                {money(line.amount)}
-              </Typography>
-              {/* Cash is the zero-risk anchor, so its risk is shown but locked. */}
-              <Box>
-                <InlineChoice<RiskLevel>
-                  label={labels.riskColumn}
-                  value={{ key: line.riskLevel ?? '', text: riskLabel(line.riskLevel) }}
-                  options={riskOptions}
-                  disabled={!line.isClassifiable}
-                  onChange={key => onClassify(line.id, { riskLevel: key || null })}
-                />
-              </Box>
-              <Box sx={{ justifySelf: { xs: 'end', sm: 'stretch' } }}>
-                <InlineChoice<CapitalRole>
-                  label={labels.roleColumn}
-                  value={{ key: line.capitalRole ?? '', text: roleLabel(line.capitalRole) }}
-                  options={roleOptions}
-                  disabled={!line.isClassifiable}
-                  onChange={key => onClassify(line.id, { capitalRole: key || null })}
-                />
-              </Box>
-            </Box>
-          ))}
-        </Box>
-      </Box>
-    </Box>
-  );
-}
-
-function Summary({
-  items,
-  label,
-  money,
-}: {
-  items: NetWorthClassificationItem[];
-  label: (key: string | null) => string;
-  money: (value: number) => React.ReactNode;
-}) {
-  return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-      {items.map(item => (
+      {held.map(line => (
         <Box
-          key={String(item.key)}
-          sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 72px 96px', columnGap: 2 }}
+          key={line.id}
+          sx={{
+            display: 'grid',
+            gridTemplateColumns: 'minmax(0, 1fr) auto',
+            columnGap: 3,
+            rowGap: 0.25,
+            py: 1.25,
+            borderTop: '1px solid',
+            borderColor: 'divider',
+          }}
         >
-          <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>
-            {label(item.key)}
+          <Typography variant="body2" sx={{ minWidth: 0 }} noWrap>
+            {plainLineName(localizeBalanceAccountName(line.name, locale))}
           </Typography>
           <Typography
             variant="body2"
-            sx={{ textAlign: 'right', color: 'text.secondary', fontVariantNumeric: 'tabular-nums' }}
+            sx={{ fontWeight: 500, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
           >
-            <PrivateAmount>{item.percent}%</PrivateAmount>
+            <WholeMoney value={line.amount} currency={currency} locale={locale} />
           </Typography>
-          <Typography
-            variant="body2"
-            sx={{ textAlign: 'right', fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}
-          >
-            {money(item.amount)}
-          </Typography>
+          {/* Not set shows the question ("Risk", "Role"), not "Unclassified" twice.
+              Cash is the zero-risk anchor, so its risk is shown but locked. */}
+          <Box sx={{ display: 'flex', gap: 0.75, alignItems: 'center', minWidth: 0 }}>
+            <InlineChoice<RiskLevel>
+              label={labels.riskColumn}
+              value={{
+                key: line.riskLevel ?? '',
+                text: line.riskLevel ? labels.risk[line.riskLevel] : labels.riskColumn,
+              }}
+              options={riskOptions}
+              disabled={!line.isClassifiable}
+              onChange={key => onClassify(line.id, { riskLevel: key || null })}
+            />
+            <Typography variant="body2" aria-hidden sx={{ color: 'text.secondary' }}>
+              ·
+            </Typography>
+            <InlineChoice<CapitalRole>
+              label={labels.roleColumn}
+              value={{
+                key: line.capitalRole ?? '',
+                text: line.capitalRole ? labels.role[line.capitalRole] : labels.roleColumn,
+              }}
+              options={roleOptions}
+              disabled={!line.isClassifiable}
+              onChange={key => onClassify(line.id, { capitalRole: key || null })}
+            />
+          </Box>
         </Box>
       ))}
     </Box>

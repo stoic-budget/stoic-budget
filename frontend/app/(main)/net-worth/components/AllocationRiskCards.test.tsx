@@ -6,7 +6,6 @@ import { plainLineName } from './net-worth-ui';
 import { RiskCard } from './RiskCard';
 
 const labels = {
-  title: 'Risk and capital role',
   riskyShare: 'At risk',
   riskyHint: 'The 80/20 rule',
   unclassified: 'Not set',
@@ -83,8 +82,6 @@ describe('RiskCard', () => {
     const onClassify = vi.fn();
     render(
       <RiskCard
-        byRisk={[]}
-        byRole={[]}
         riskyPercent={15.3}
         lines={lines}
         currency="EUR"
@@ -105,8 +102,6 @@ describe('RiskCard', () => {
   it('measures the share at risk against the 20% limit', () => {
     render(
       <RiskCard
-        byRisk={[]}
-        byRole={[]}
         riskyPercent={15.3}
         lines={lines}
         currency="EUR"
@@ -118,5 +113,25 @@ describe('RiskCard', () => {
 
     expect(screen.getByRole('img', { name: 'At risk: 15.3% / 20%' })).toBeInTheDocument();
     expect(screen.getByText('20%')).toBeInTheDocument();
+  });
+
+  it('leaves out empty lines and asks the question where nothing is set', () => {
+    const empty = { ...lines[1], id: 'empty', name: 'Inventory', amount: 0 };
+    const unset = { ...lines[1], id: 'unset', capitalRole: null, riskLevel: null };
+    render(
+      <RiskCard
+        riskyPercent={0}
+        lines={[unset, empty]}
+        currency="EUR"
+        locale="en"
+        labels={labels}
+        onClassify={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText(empty.name)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Risk: Risk' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Role: Role' })).toBeInTheDocument();
+    expect(screen.queryByText(labels.unclassified)).toBeNull();
   });
 });

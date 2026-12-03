@@ -18,6 +18,8 @@ interface AttributionCardProps {
     savings: string;
     kinds: Record<NetWorthChangeKind, string>;
   };
+  /** Inside the breakdown card: the lines only; the figures above it say the rest. */
+  embedded?: boolean;
 }
 
 /**
@@ -34,6 +36,7 @@ export function AttributionCard({
   savings,
   formatMoney,
   labels,
+  embedded = false,
 }: AttributionCardProps): React.JSX.Element | null {
   if (attribution.byAccount.length === 0) {
     return null;
@@ -45,6 +48,10 @@ export function AttributionCard({
   const signed = (amount: number) =>
     `${amount > 0 ? '+' : amount < 0 ? '−' : ''}${formatMoney(Math.abs(amount))}`;
   const figureSx = { fontWeight: 500, fontVariantNumeric: 'tabular-nums' } as const;
+
+  if (embedded) {
+    return <AttributionLines rows={attribution.byAccount} signed={signed} tone={tone} />;
+  }
 
   return (
     <Box sx={cardSx}>
@@ -79,18 +86,36 @@ export function AttributionCard({
         </Box>
       )}
 
-      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-        {attribution.byAccount.map(row => (
-          <Box key={row.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-            <Typography variant="body2" sx={{ flexGrow: 1, minWidth: 0 }} noWrap>
-              {plainLineName(row.name)}
-            </Typography>
-            <Typography variant="body2" sx={{ ...figureSx, color: tone(row.amount) }}>
-              <PrivateAmount>{signed(row.amount)}</PrivateAmount>
-            </Typography>
-          </Box>
-        ))}
-      </Box>
+      <AttributionLines rows={attribution.byAccount} signed={signed} tone={tone} />
+    </Box>
+  );
+}
+
+/** Each line and how much it moved the total. */
+function AttributionLines({
+  rows,
+  signed,
+  tone,
+}: {
+  rows: NetWorthAttribution['byAccount'];
+  signed: (amount: number) => string;
+  tone: (amount: number) => string;
+}): React.JSX.Element {
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+      {rows.map(row => (
+        <Box key={row.id} sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
+          <Typography variant="body2" sx={{ flexGrow: 1, minWidth: 0 }} noWrap>
+            {plainLineName(row.name)}
+          </Typography>
+          <Typography
+            variant="body2"
+            sx={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums', color: tone(row.amount) }}
+          >
+            <PrivateAmount>{signed(row.amount)}</PrivateAmount>
+          </Typography>
+        </Box>
+      ))}
     </Box>
   );
 }

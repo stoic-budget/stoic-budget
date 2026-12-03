@@ -28,9 +28,17 @@ interface AllocationCardProps {
   views: AllocationView[];
   currency: string;
   locale: string;
+  /** Inside the breakdown card: no frame and no title of its own. */
+  embedded?: boolean;
 }
 
-export function AllocationCard({ title, views, currency, locale }: AllocationCardProps) {
+export function AllocationCard({
+  title,
+  views,
+  currency,
+  locale,
+  embedded = false,
+}: AllocationCardProps) {
   const shown = views.filter(view => view.items.length > 0);
   const [picked, setPicked] = useState<string | null>(null);
   const privacy = usePrivacyMode();
@@ -40,28 +48,30 @@ export function AllocationCard({ title, views, currency, locale }: AllocationCar
   }
 
   return (
-    <Box sx={cardSx}>
-      <Box
-        sx={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: 2,
-          flexWrap: 'wrap',
-        }}
-      >
-        <CardTitle>{title}</CardTitle>
-        {shown.length > 1 && (
-          <TextTabs
-            value={view.key}
-            onChange={setPicked}
-            options={shown.map(entry => ({ value: entry.key, label: entry.label }))}
-            ariaLabel={title}
-          />
-        )}
-      </Box>
+    <Box sx={embedded ? undefined : cardSx}>
+      {!embedded && (
+        <Box
+          sx={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 2,
+            flexWrap: 'wrap',
+          }}
+        >
+          <CardTitle>{title}</CardTitle>
+          {shown.length > 1 && (
+            <TextTabs
+              value={view.key}
+              onChange={setPicked}
+              options={shown.map(entry => ({ value: entry.key, label: entry.label }))}
+              ariaLabel={title}
+            />
+          )}
+        </Box>
+      )}
 
-      <Box sx={{ display: 'flex', gap: '2px', height: 8, mt: 2, mb: 2 }}>
+      <Box sx={{ display: 'flex', gap: '2px', height: 8, mt: embedded ? 0 : 2, mb: 2 }}>
         {view.items.map((item, index) => (
           <Box
             key={item.code}

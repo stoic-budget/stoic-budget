@@ -1,18 +1,13 @@
 'use client';
 
-import Badge from '@mui/material/Badge';
-import Button from '@mui/material/Button';
-import Checkbox from '@mui/material/Checkbox';
-import ListItemText from '@mui/material/ListItemText';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
-import { useState } from 'react';
-import { SlidersHorizontal } from '@/app/components/icons';
+import Box from '@mui/material/Box';
+import Typography from '@mui/material/Typography';
 import type { NetWorthAssetLine } from '../hooks/useNetWorth';
+import { CheckRow } from './CheckRow';
+import { plainLineName } from './net-worth-ui';
 
 interface AccountFilterProps {
-  /** Null while the page loads: the button holds its place, disabled. */
-  lines: NetWorthAssetLine[] | null;
+  lines: NetWorthAssetLine[];
   excluded: string[];
   onChange: (ids: string[]) => void;
   labels: { accounts: string; showAll: string };
@@ -31,9 +26,7 @@ export function AccountFilter({
   onChange,
   labels,
 }: AccountFilterProps): React.JSX.Element | null {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-
-  if (lines?.length === 0) {
+  if (lines.length === 0) {
     return null;
   }
 
@@ -41,38 +34,39 @@ export function AccountFilter({
     onChange(excluded.includes(id) ? excluded.filter(other => other !== id) : [...excluded, id]);
 
   return (
-    <>
-      <Badge badgeContent={excluded.length} color="primary">
-        <Button
-          size="small"
-          variant="outlined"
-          startIcon={<SlidersHorizontal size={16} />}
-          sx={{ textTransform: 'none' }}
-          disabled={lines === null}
-          onClick={event => setAnchor(event.currentTarget)}
-        >
-          {labels.accounts}
-        </Button>
-      </Badge>
-
-      <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}>
-        {(lines ?? []).map(line => (
-          <MenuItem key={line.id} dense onClick={() => toggle(line.id)}>
-            <Checkbox
-              size="small"
-              checked={!excluded.includes(line.id)}
-              tabIndex={-1}
-              disableRipple
-            />
-            <ListItemText primary={line.name} />
-          </MenuItem>
-        ))}
+    <Box>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+        <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>{labels.accounts}</Typography>
         {excluded.length > 0 && (
-          <MenuItem dense onClick={() => onChange([])}>
-            <ListItemText primary={labels.showAll} />
-          </MenuItem>
+          <Box
+            component="button"
+            type="button"
+            onClick={() => onChange([])}
+            sx={{
+              border: 0,
+              background: 'none',
+              p: 0,
+              font: 'inherit',
+              fontSize: 13,
+              color: 'var(--primary)',
+              cursor: 'pointer',
+            }}
+          >
+            {labels.showAll}
+          </Box>
         )}
-      </Menu>
-    </>
+      </Box>
+      {/* The side padding keeps the rows' hover fill inside the scroll box. */}
+      <Box sx={{ display: 'grid', maxHeight: 260, overflowY: 'auto', mt: 1, px: 1, mx: -1 }}>
+        {lines.map(line => (
+          <CheckRow
+            key={line.id}
+            label={plainLineName(line.name)}
+            checked={!excluded.includes(line.id)}
+            onToggle={() => toggle(line.id)}
+          />
+        ))}
+      </Box>
+    </Box>
   );
 }

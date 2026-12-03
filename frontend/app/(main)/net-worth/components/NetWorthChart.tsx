@@ -8,8 +8,8 @@ import type { NetWorthPoint, NetWorthView } from '../hooks/useNetWorth';
 
 interface NetWorthChartProps {
   points: NetWorthPoint[];
-  /** Colours the line: growth reads as success, decline as danger. */
-  positive: boolean;
+  /** Colours the line: growth reads as success, decline as danger; `null` keeps it calm. */
+  positive: boolean | null;
   /** The net line, or the two sides; the dashboard card always draws the line. */
   view?: NetWorthView;
   /** Start the value axis at zero; off by default, as the chart has always been. */

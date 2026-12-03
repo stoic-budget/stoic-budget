@@ -27,6 +27,7 @@ const nav = {
   workspaces: 'Workspaces',
   reports: 'Reports',
   netWorth: 'Net worth',
+  holdings: 'Holdings',
   forecast: 'Forecast',
   advice: 'Advice',
   budgets: 'Budgets',
@@ -162,7 +163,7 @@ describe('groupNavItems', () => {
       '/goals',
       '/subscriptions',
       'analytics: /reports /net-worth /forecast /advice',
-      'investments: /crypto /roi',
+      'investments: /holdings /crypto /roi',
       'business: /invoices /ledger /custom-tables',
       '/workspaces',
     ]);
