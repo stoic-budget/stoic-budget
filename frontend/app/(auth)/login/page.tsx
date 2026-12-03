@@ -4,16 +4,17 @@ import { Box, Button, IconButton, InputAdornment, TextField, Typography } from '
 import CircularProgress from '@mui/material/CircularProgress';
 import NextLink from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import { AuthLanguageSwitcher } from '@/app/components/AuthLanguageSwitcher';
 import { BrandLockup } from '@/app/components/BrandLockup';
 import { Eye, EyeOff } from '@/app/components/icons';
+import { Checkbox } from '@/app/components/ui/checkbox';
 import { useDemoStatus } from '@/app/hooks/useDemoStatus';
 import { useRegistrationStatus } from '@/app/hooks/useRegistrationStatus';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
-import type { PasskeyRequestOptions } from '@/app/lib/contracts';
+import type { AuthUser, PasskeyRequestOptions } from '@/app/lib/contracts';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { safeInternalPath } from '@/app/lib/safe-path';
 import { getPasskey, isPasskeyPromptDismissed } from '@/app/lib/webauthn';
@@ -21,6 +22,7 @@ import { AuthHero } from '../AuthHero';
 import AuthLayout from '../AuthLayout';
 import { completeSignIn } from './complete-sign-in';
 import { usePasskeySignIn } from './hooks/usePasskeySignIn';
+import { useRememberMe } from './hooks/useRememberMe';
 import { OidcCompletion } from './OidcCompletion';
 import { OidcSignInButton } from './OidcSignInButton';
 import { PasskeyButton } from './PasskeyButton';
@@ -63,6 +65,8 @@ function LoginPageContent(): React.JSX.Element {
   const [twoFactorRequired, setTwoFactorRequired] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const demo = useDemoStatus();
+  const prefillEmail = useCallback((saved: string) => setEmail(current => current || saved), []);
+  const { rememberMe, setRememberMe, saveEmail } = useRememberMe(prefillEmail);
 
   // A demo server offers its shared account: filled in, one click to sign in.
   useEffect(() => {
@@ -96,11 +100,17 @@ function LoginPageContent(): React.JSX.Element {
       });
   };
 
+  const finish = (user: AuthUser) => {
+    saveEmail(user.email);
+    completeSignIn(user, destination);
+  };
+
   /** The password login, with a second factor when the first answer asked for one. */
   const login = async (secondFactor: SecondFactor) => {
     const response = await apiClient.post('/auth/login', {
       email,
       password,
+      rememberMe,
       ...secondFactor,
     } satisfies ContractInput<'LoginBody'>);
     const result = await checkContract('LoginResponse', response.data, '/auth/login');
@@ -111,7 +121,7 @@ function LoginPageContent(): React.JSX.Element {
       setHasPasskey(Boolean(result.passkeyOptions));
       return result.passkeyOptions ?? null;
     }
-    completeSignIn(result.user, destination);
+    finish(result.user);
     return null;
   };
 
@@ -134,7 +144,7 @@ function LoginPageContent(): React.JSX.Element {
 
   const signInWithPasskey = () =>
     attempt(async () => {
-      completeSignIn(await passkeySignIn.signIn(), destination);
+      finish(await passkeySignIn.signIn(rememberMe));
     });
 
   // The name is the logo on the left; the right half only says what it is for.
@@ -252,6 +262,12 @@ function LoginPageContent(): React.JSX.Element {
               )}
             </div>
           )}
+          <Checkbox
+            className="seneca-auth-remember"
+            label={t.rememberMe}
+            checked={rememberMe}
+            onCheckedChange={setRememberMe}
+          />
           <Button
             type="submit"
             fullWidth

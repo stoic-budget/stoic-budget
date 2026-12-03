@@ -15,6 +15,8 @@ export interface JwtRefreshPayload {
   type: 'refresh';
   tokenVersion?: number;
   sessionId?: string;
+  /** Signed in without "remember me": kept on every rotation. */
+  shortLived?: boolean;
   iat?: number;
   exp?: number;
   jti?: string;
