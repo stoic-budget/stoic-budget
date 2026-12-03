@@ -130,3 +130,34 @@ describe('loan form', () => {
     });
   });
 });
+
+describe('loan form amounts in the account\'s currency (#1216)', () => {
+  it('takes fils for a KWD loan, extra payment and monthly extra', () => {
+    const body = formToBody(
+      filled({
+        principal: '1000,125',
+        extraPayments: [{ date: '2026-09-15', amount: '0.001' }],
+        monthlyExtra: '25.5',
+        monthlyExtraFrom: '2026-06-30',
+      }),
+      'KWD',
+    );
+
+    expect(body?.principal).toBe(1000.125);
+    expect(body?.extraPayments).toEqual([{ date: '2026-09-15', amount: 0.001 }]);
+    expect(body?.recurringExtra).toEqual({ amount: 25.5, from: '2026-06-30' });
+  });
+
+  it('refuses a third decimal for USD and none-given, as before', () => {
+    expect(formToBody(filled({ principal: '1000.125' }), 'USD')).toBeNull();
+    expect(formToBody(filled({ principal: '1000.125' }))).toBeNull();
+    expect(formToBody(filled({ principal: '1000.12' }), 'USD')?.principal).toBe(1000.12);
+  });
+
+  it('refuses a fourth decimal for KWD and keeps JPY at two decimals, as before', () => {
+    expect(formToBody(filled({ principal: '1000.1255' }), 'KWD')).toBeNull();
+    expect(formToBody(filled({ principal: '120000.55' }), 'JPY')?.principal).toBe(120000.55);
+    expect(formToBody(filled({ principal: '120000.555' }), 'JPY')).toBeNull();
+    expect(formToBody(filled({ principal: '120000' }), 'JPY')?.principal).toBe(120000);
+  });
+});

@@ -623,7 +623,7 @@ describe('a workspace snapshot survives collect and restore (real Postgres)', ()
   it("brings back a card's credit limit", async () => {
     const copy = await roundTrip(workspaceId, 'Card copy');
     const cards = await sql(
-      "SELECT name, credit_limit FROM wallets WHERE workspace_id = $1 AND type = 'credit_card'",
+      "SELECT name, credit_limit::numeric(15,2) AS credit_limit FROM wallets WHERE workspace_id = $1 AND type = 'credit_card'",
       [copy.id],
     );
     expect(cards).toEqual([{ name: 'ACME Card', credit_limit: '5000.00' }]);

@@ -9,6 +9,7 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { Category } from './category.entity';
 import { Goal } from './goal.entity';
 import { User } from './user.entity';
@@ -87,7 +88,7 @@ export class Budget {
   @Column({ length: 255 })
   name: string;
 
-  @Column({ name: 'limit_amount', type: 'decimal', precision: 15, scale: 2 })
+  @Column({ name: 'limit_amount', type: 'decimal', ...MONEY_SCALE })
   limitAmount: number;
 
   /** Earlier limits, each with the day it stopped applying (rollover reads them). */

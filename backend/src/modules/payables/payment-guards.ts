@@ -1,29 +1,39 @@
 import { BadRequestException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { roundToScale } from '../../common/utils/money.util';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import type { Payable } from '../../entities/payable.entity';
+import { halfUnit } from './payable-money';
 
 /**
  * A payment recorded on a bill: more than zero, with a fee below it (some
  * money must arrive), and no more than is still outstanding.
  */
-export function assertPaymentFits(amount: number, fee: number, outstanding: number): void {
+export function assertPaymentFits(
+  amount: number,
+  fee: number,
+  outstanding: number,
+  currency?: string | null,
+): void {
   if (amount <= 0) {
     throw new BadRequestException(appError('PAYABLE_PAYMENT_NOT_POSITIVE'));
   }
   if (fee >= amount) {
     throw new BadRequestException(appError('PAYABLE_FEE_NOT_BELOW_PAYMENT'));
   }
-  if (amount > outstanding + 0.005) {
+  if (amount > outstanding + halfUnit(currency)) {
     throw new BadRequestException(
-      appError('PAYABLE_PAYMENT_EXCEEDS_OUTSTANDING', { outstanding: outstanding.toFixed(2) }),
+      appError('PAYABLE_PAYMENT_EXCEEDS_OUTSTANDING', {
+        outstanding: outstanding.toFixed(amountScaleOf(currency)),
+      }),
     );
   }
 }
 
 /** Money taken for a bill needs something still owed on it. */
-export function assertSomethingOwed(outstanding: number): void {
-  if (outstanding <= 0.005) {
+export function assertSomethingOwed(outstanding: number, currency?: string | null): void {
+  if (outstanding <= halfUnit(currency)) {
     throw new BadRequestException(
       appError('PAYABLE_PAYMENT_EXCEEDS_OUTSTANDING', { outstanding: '0.00' }),
     );
@@ -48,7 +58,10 @@ export async function assertRowHasRoomFor(
   if (!row || row.currency.toUpperCase() !== payable.currency.toUpperCase()) {
     throw new BadRequestException(appError('PAYABLE_BOOK_NEEDS_SOURCE'));
   }
-  if (Math.round((Number(row.total) - Number(row.used)) * 100) < Math.round(amount * 100)) {
+  if (
+    roundToScale(Number(row.total) - Number(row.used), row.currency) <
+    roundToScale(amount, row.currency)
+  ) {
     throw new BadRequestException(appError('PAYABLE_PAYMENT_SHORT'));
   }
 }

@@ -7,6 +7,7 @@ const card = (balance: number, creditLimit: string | null = '5000.00') => ({
   type: 'credit_card' as const,
   balance,
   creditLimit,
+  currency: 'USD',
 });
 
 describe('parseCreditLimit', () => {
@@ -39,12 +40,36 @@ describe('parseCreditLimit', () => {
     '149257142.61',
     '0',
     '0.00',
-    '100.123',
+    '100.1234',
     '10000000000000',
   ])('agrees with the contract on %s', text => {
     const parsed = parseCreditLimit(text);
     const accepted = Schema.is(CreditLimit)(Number(text));
     expect(parsed !== 'invalid').toBe(accepted);
+  });
+});
+
+describe('parseCreditLimit in the account\'s currency (#1216)', () => {
+  it('takes a third decimal for a three-decimal currency, as the contract does', () => {
+    expect(parseCreditLimit('500.125', 'KWD')).toBe(500.125);
+    expect(parseCreditLimit('500,25', 'BHD')).toBe(500.25);
+    expect(Schema.is(CreditLimit)(500.125)).toBe(true);
+    expect(parseCreditLimit('500.125', 'USD')).toBe('invalid');
+    expect(parseCreditLimit('500.1255', 'KWD')).toBe('invalid');
+  });
+
+  it('still reads a comma before three digits as a thousands mark', () => {
+    expect(parseCreditLimit('5,000', 'KWD')).toBe('invalid');
+  });
+
+  it('keeps a JPY limit at two decimals, as before', () => {
+    expect(parseCreditLimit('150000', 'JPY')).toBe(150000);
+    expect(parseCreditLimit('1500.5', 'JPY')).toBe(1500.5);
+  });
+
+  it('leaves a USD limit as it was', () => {
+    expect(parseCreditLimit('1500.55', 'USD')).toBe(1500.55);
+    expect(parseCreditLimit('1500.55')).toBe(1500.55);
   });
 });
 

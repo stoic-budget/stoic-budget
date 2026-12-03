@@ -5,7 +5,7 @@ const toDay = (value: string | Date): string =>
   typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
 
 /** Stored terms as the schedule engine takes them. */
-export function planInputOf(terms: LoanTerms): LoanPlanInput {
+export function planInputOf(terms: LoanTerms, currency?: string): LoanPlanInput {
   return {
     principal: Number(terms.principal),
     startDate: toDay(terms.startDate),
@@ -18,5 +18,6 @@ export function planInputOf(terms: LoanTerms): LoanPlanInput {
     extraPayments: terms.extraPayments,
     recurringExtras: terms.recurringExtra ? [terms.recurringExtra] : [],
     extraMode: terms.extraMode,
+    currency,
   };
 }

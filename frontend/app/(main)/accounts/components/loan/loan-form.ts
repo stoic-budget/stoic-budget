@@ -5,6 +5,7 @@ import type {
   LoanTermsBody,
   LoanTermsItem,
 } from '@/app/lib/contracts';
+import { amountScaleOf } from '@/app/lib/currency';
 
 /** The terms as the person types them: every field a string until it is sent. */
 export interface LoanForm {
@@ -47,9 +48,14 @@ const AMOUNT_LIMIT = 1e12;
 const hasDecimals = (number: number, places: number) =>
   Math.abs(Math.round(number * 10 ** places) - number * 10 ** places) < 1e-6;
 
-const money = (value: string) => {
+/** An amount of at least one minor unit of the loan's currency, with no finer digits (#1216). */
+const money = (value: string, currency?: string) => {
+  const places = amountScaleOf(currency);
   const number = parseNumber(value);
-  return number !== null && number >= 0.01 && number < AMOUNT_LIMIT && hasDecimals(number, 2)
+  return number !== null &&
+    number >= 10 ** -places &&
+    number < AMOUNT_LIMIT &&
+    hasDecimals(number, places)
     ? number
     : null;
 };
@@ -119,8 +125,8 @@ export function termsToForm(terms: LoanTermsItem): LoanForm {
  * the form is not filled in right. A half-filled row is never dropped quietly:
  * the form sends exactly what it shows, or nothing.
  */
-export function formToBody(form: LoanForm): LoanTermsBody | null {
-  const principal = money(form.principal);
+export function formToBody(form: LoanForm, currency?: string): LoanTermsBody | null {
+  const principal = money(form.principal, currency);
   const termMonths = whole(form.termMonths, 1, 600);
   const paymentDay = whole(form.paymentDay, 1, 31);
   const annualRate = rate(form.annualRate);
@@ -139,9 +145,9 @@ export function formToBody(form: LoanForm): LoanTermsBody | null {
   }));
   const extraPayments = form.extraPayments.map(extra => ({
     date: DATE.test(extra.date) ? extra.date : null,
-    amount: money(extra.amount),
+    amount: money(extra.amount, currency),
   }));
-  const monthly = form.monthlyExtra.trim() === '' ? null : money(form.monthlyExtra);
+  const monthly = form.monthlyExtra.trim() === '' ? null : money(form.monthlyExtra, currency);
   const remindDaysBefore = form.remind ? whole(form.remindDaysBefore, 0, 30) : null;
   if (
     (form.remind && remindDaysBefore === null) ||

@@ -34,6 +34,7 @@ const facts = (overrides: Partial<TransactionFacts> = {}): TransactionFacts => (
   isDuplicate: false,
   isVerified: true,
   isPending: false,
+  currency: 'EUR',
   cryptoWalletId: null,
   categoryId: 'cat-1',
   branchId: null,
@@ -251,9 +252,9 @@ describe('ledger posting rules', () => {
     const lines = toBaseLines(legsOf(facts({ amount: '121.00', taxAmount: '21.00' })), 'USD', 'EUR', 0.9);
 
     it('round-trips through the column format exactly', () => {
-      const stored = lines.map(line => toLineColumns(line));
+      const stored = lines.map(line => toLineColumns(line, 'EUR'));
       expect(stored[0]).toMatchObject({ debit: '100.00', credit: '0.00', baseDebit: '90.00', fxRate: '0.90000000' });
-      expect(sameLines(stored.map(fromLineColumns), lines)).toBe(true);
+      expect(sameLines(stored.map(row => fromLineColumns(row, 'EUR')), lines)).toBe(true);
     });
 
     it('treats line order as irrelevant but any amount change as a difference', () => {
@@ -400,20 +401,88 @@ describe('revaluationLines', () => {
 
   it('round-trips a line with no document amount through the columns, and reverses it', () => {
     const [line] = revaluationLines([usd(100000, 90000)], () => 0.95, 'EUR', FX);
-    const columns = toLineColumns(line);
+    const columns = toLineColumns(line, 'EUR');
 
     expect(columns).toMatchObject({ debit: '0.00', credit: '0.00', baseDebit: '50.00', baseCredit: '0.00' });
-    expect(fromLineColumns({ ...columns, categoryId: null, branchId: null })).toEqual({
+    expect(fromLineColumns({ ...columns, categoryId: null, branchId: null }, 'EUR')).toEqual({
       ...line,
       categoryId: null,
       branchId: null,
     });
-    expect(toLineColumns(reversedLines([line])[0])).toMatchObject({ baseDebit: '0.00', baseCredit: '50.00' });
+    expect(toLineColumns(reversedLines([line])[0], 'EUR')).toMatchObject({ baseDebit: '0.00', baseCredit: '50.00' });
   });
 
   it('refuses a missing rate', () => {
     expect(() => revaluationLines([usd(100, 90)], () => Number.NaN, 'EUR', FX)).toThrow(
       /Invalid exchange rate/,
     );
+  });
+});
+
+describe('minor units follow the currency (#1216)', () => {
+  const kwdFacts = (overrides: Partial<TransactionFacts> = {}) =>
+    facts({ amount: '12.345', debit: '12.345', taxAmount: '1.123', currency: 'KWD', ...overrides });
+  const legsOfKwd = (tx: TransactionFacts) => {
+    const result = transactionLegs(tx, ACCOUNTS);
+    if ('skip' in result) throw new Error('skipped');
+    return result.legs;
+  };
+
+  it('books a KWD amount to the fils: 12.345 is 12345 fils, tax 1.123 is 1123', () => {
+    expect(legsOfKwd(kwdFacts()).map(leg => [leg.accountId, leg.side, leg.amountMinor])).toEqual([
+      ['category', 'debit', 11222],
+      ['vat-in', 'debit', 1123],
+      ['cash', 'credit', 12345],
+    ]);
+  });
+
+  it('stores KWD columns to the fils and reads them back to the same legs', () => {
+    const lines = toBaseLines(legsOfKwd(kwdFacts()), 'KWD', 'KWD', 1);
+    const stored = lines.map(line => toLineColumns(line, 'KWD'));
+    expect(stored.find(row => row.credit !== '0.000')).toMatchObject({
+      credit: '12.345',
+      baseCredit: '12.345',
+      debit: '0.000',
+    });
+    expect(sameLines(stored.map(row => fromLineColumns(row, 'KWD')), lines)).toBe(true);
+  });
+
+  it('converts KWD fils to USD cents, each in its own scale: 12.345 KWD at 3.25 is 40.12 USD', () => {
+    const lines = toBaseLines(legsOfKwd(kwdFacts({ taxAmount: null })), 'KWD', 'USD', 3.25);
+    const cash = lines.find(line => line.accountId === 'cash');
+    expect(cash).toMatchObject({ amountMinor: 12345, baseMinor: 4012 });
+    expect(toLineColumns(cash as BaseLine, 'USD')).toMatchObject({ credit: '12.345', baseCredit: '40.12' });
+    expect(baseDifference(lines)).toBe(0);
+  });
+
+  it('converts USD cents to KWD fils: 40.12 USD at 0.3077 is 12.345 KWD', () => {
+    const usd = transactionLegs(
+      kwdFacts({ amount: '40.12', debit: '40.12', taxAmount: null, currency: 'USD' }),
+      ACCOUNTS,
+    );
+    if ('skip' in usd) throw new Error('skipped');
+    const lines = toBaseLines(usd.legs, 'USD', 'KWD', 0.3077);
+    expect(lines.find(line => line.accountId === 'cash')).toMatchObject({
+      amountMinor: 4012,
+      baseMinor: 12345,
+    });
+    expect(baseDifference(lines)).toBe(0);
+  });
+
+  it('leaves a USD and a JPY value as they were', () => {
+    const usd = transactionLegs(facts({ amount: '12.34', debit: '12.34', currency: 'USD' }), ACCOUNTS);
+    if ('skip' in usd) throw new Error('skipped');
+    expect(usd.legs.map(leg => leg.amountMinor)).toEqual([1234, 1234]);
+    expect(toLineColumns(toBaseLines(usd.legs, 'USD', 'USD', 1)[0], 'USD')).toMatchObject({ debit: '12.34', baseDebit: '12.34' });
+
+    const yen = transactionLegs(facts({ amount: '1500', debit: '1500', currency: 'JPY' }), ACCOUNTS);
+    if ('skip' in yen) throw new Error('skipped');
+    // Whole-unit rounding for JPY is a separate decision: it counts in hundredths, as before.
+    expect(yen.legs.map(leg => leg.amountMinor)).toEqual([150000, 150000]);
+    expect(toLineColumns(toBaseLines(yen.legs, 'JPY', 'JPY', 1)[0], 'JPY')).toMatchObject({ debit: '1500.00', baseDebit: '1500.00' });
+  });
+
+  it('opens a TND balance of 2000.125 to the millime', () => {
+    expect(openingBalanceLegs('2000.125', 'cash', 'opening', 'TND')[0].amountMinor).toBe(2000125);
   });
 });

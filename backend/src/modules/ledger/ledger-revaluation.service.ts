@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, IsNull, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { fromMinor, toMinor } from '../../common/utils/money.util';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import {
   ActorType,
   AuditAction,
@@ -130,7 +131,13 @@ export class LedgerRevaluationService {
           fxLoss: system[LEDGER_ACCOUNT_CODES.FX_LOSS],
         },
       );
-      if (sameDay && sameLines(sameDay.lines.map(fromLineColumns), lines)) {
+      if (
+        sameDay &&
+        sameLines(
+          sameDay.lines.map(line => fromLineColumns(line, sameDay.baseCurrency)),
+          lines,
+        )
+      ) {
         return { entry: sameDay, changed: false };
       }
       if (sameDay) {
@@ -270,8 +277,8 @@ export class LedgerRevaluationService {
     return rows.map(row => ({
       accountId: row.account_id,
       currency: row.currency,
-      docMinor: toMinor(row.doc),
-      baseMinor: toMinor(row.base),
+      docMinor: toMinor(row.doc, row.currency),
+      baseMinor: toMinor(row.base, baseCurrency),
     }));
   }
 
@@ -284,10 +291,11 @@ export class LedgerRevaluationService {
       entry_no: string | null;
       entry_date: string;
       posted_at: Date | null;
+      base_currency: string;
       gain: string;
       loss: string;
     }> = await this.entryRepository.query(
-      `SELECT e."id", e."entry_no", e."entry_date"::text AS "entry_date", e."posted_at",
+      `SELECT e."id", e."entry_no", e."entry_date"::text AS "entry_date", e."posted_at", e."base_currency",
               coalesce(sum(l."base_credit") FILTER (WHERE a."code" = $3), 0) AS "gain",
               coalesce(sum(l."base_debit") FILTER (WHERE a."code" = $4), 0) AS "loss"
          FROM "journal_entries" e
@@ -303,8 +311,12 @@ export class LedgerRevaluationService {
       entryNo: row.entry_no,
       entryDate: row.entry_date,
       postedAt: row.posted_at,
-      gain: fromMinor(toMinor(row.gain)).toFixed(2),
-      loss: fromMinor(toMinor(row.loss)).toFixed(2),
+      gain: fromMinor(toMinor(row.gain, row.base_currency), row.base_currency).toFixed(
+        amountScaleOf(row.base_currency),
+      ),
+      loss: fromMinor(toMinor(row.loss, row.base_currency), row.base_currency).toFixed(
+        amountScaleOf(row.base_currency),
+      ),
     }));
   }
 }

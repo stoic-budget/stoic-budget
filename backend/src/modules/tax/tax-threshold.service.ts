@@ -4,7 +4,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, IsNull, Not, Raw, Repository } from 'typeorm';
 import { countedWhere } from '../../common/utils/counted-transactions.util';
-import { fromMinor, roundHalfAwayFromZero, toMinor } from '../../common/utils/money.util';
+import { convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
 import { readWorkspaceProfile } from '../../common/utils/workspace-profile.util';
 import { TaxThresholdPeriod } from '../../entities/tax-jurisdiction.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -171,10 +171,10 @@ export class TaxThresholdService {
         continue;
       }
 
-      turnoverMinor += roundHalfAwayFromZero(toMinor(net) * rate);
+      turnoverMinor += convertMinor(toMinor(net, from), from, jurisdiction.currency, rate);
     }
 
-    const turnover = fromMinor(turnoverMinor);
+    const turnover = fromMinor(turnoverMinor, jurisdiction.currency);
 
     return {
       threshold,

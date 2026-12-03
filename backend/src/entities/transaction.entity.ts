@@ -382,10 +382,10 @@ export class Transaction {
    * corrected. `taxRateId` above pins the exact rate version these figures
    * came from.
    */
-  @Column({ name: 'tax_amount', type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ name: 'tax_amount', type: 'decimal', ...MONEY_SCALE, nullable: true })
   taxAmount: number | null;
 
-  @Column({ name: 'tax_net_amount', type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ name: 'tax_net_amount', type: 'decimal', ...MONEY_SCALE, nullable: true })
   taxNetAmount: number | null;
 
   /** How the rate was chosen, kept so an unexpected figure can be traced back. */
@@ -400,7 +400,7 @@ export class Transaction {
    * case; under reverse charge `taxAmount` is zero and this carries the figure
    * the return reports on both sides so the entries cancel.
    */
-  @Column({ name: 'tax_notional_amount', type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ name: 'tax_notional_amount', type: 'decimal', ...MONEY_SCALE, nullable: true })
   taxNotionalAmount: number | null;
 
   /** Which rule produced these figures, when one did. */

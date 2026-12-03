@@ -107,6 +107,7 @@ export function LoanSection({
       <LoanTermsDrawer
         open={drawer !== null}
         initial={drawer ?? emptyLoanForm(0, localToday())}
+        currency={account.currency}
         editing={terms !== null}
         saving={mutations.saving}
         onClose={close}

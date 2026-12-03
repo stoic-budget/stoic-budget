@@ -12,7 +12,6 @@ import { DataSource } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { appError } from '../../../common/errors/app-error';
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
-import { toMinor } from '../../../common/utils/money.util';
 import { extractTextFromPdf } from '../../../common/utils/pdf-parser.util';
 import { Semaphore } from '../../../common/utils/semaphore.util';
 import { ImportSessionMode } from '../../../entities/import-session.entity';
@@ -29,7 +28,7 @@ import type {
 } from '../../notifications/events/notification-events';
 import { MetricsService } from '../../observability/metrics.service';
 import { partyOf } from '../../tax/assignment-party';
-import { TaxAssignmentService } from '../../tax/tax-assignment.service';
+import { assignmentAmount, TaxAssignmentService } from '../../tax/tax-assignment.service';
 import { CrossStatementDeduplicationService } from '../../transactions/services/cross-statement-deduplication.service';
 import { ManualRowDuplicateService } from '../../transactions/services/manual-row-duplicate.service';
 import { TransactionFingerprintService } from '../../transactions/services/transaction-fingerprint.service';
@@ -980,7 +979,7 @@ export class StatementProcessingService {
       const taxAssignment = await this.taxAssignmentService.resolve({
         workspaceId: statement.workspaceId,
         transactionDate: parsed.transactionDate,
-        amountMinor: toMinor(amount ?? 0),
+        ...assignmentAmount(amount ?? 0, currency),
         categoryId: classification.categoryId ?? null,
         transactionType,
         ...partyOf(transaction),

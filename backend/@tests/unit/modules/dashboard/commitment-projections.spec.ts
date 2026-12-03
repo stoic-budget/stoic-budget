@@ -142,6 +142,8 @@ describe('projecting a loan series', () => {
     expect(amounts).toEqual([500, 500, 500, 500, 500, 500, 100_500]);
     expect(find).toHaveBeenCalledWith({
       where: expect.objectContaining({ workspaceId: 'ws-1' }),
+      // The account's currency sets the minor unit of the schedule (#1216).
+      relations: { wallet: true },
     });
   });
 

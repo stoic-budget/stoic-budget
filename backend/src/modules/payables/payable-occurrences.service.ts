@@ -9,6 +9,7 @@ import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { formatDay, toDay } from '../../common/recurrence/date-only';
 import type { PayableOccurrenceBody } from '../../contracts';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import { Payable, PayableStatus } from '../../entities/payable.entity';
 import { PayableMatchRejection } from '../../entities/payable-match-rejection.entity';
 import { PayablePayment } from '../../entities/payable-payment.entity';
@@ -172,7 +173,8 @@ export class PayableOccurrencesService {
 
   /** As a read returns it: decimals as strings, the due day as YYYY-MM-DD. */
   private asStored(payable: Payable): Payable {
-    const decimal = (value: number | string) => Number(value).toFixed(2);
+    const decimal = (value: number | string) =>
+      Number(value).toFixed(amountScaleOf(payable.currency));
     payable.amount = decimal(payable.amount) as unknown as number;
     payable.paidAmount = decimal(payable.paidAmount ?? 0) as unknown as number;
     payable.baseAmount = payable.baseAmount == null ? null : decimal(payable.baseAmount);

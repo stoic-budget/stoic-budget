@@ -67,7 +67,7 @@ export async function recordCashPayment(
 
   const isIncome = payable.direction === PayableDirection.RECEIVABLE;
   // All still owed when not said: part may be paid already.
-  const amount = round2(paidAmount ?? outstandingOf(payable));
+  const amount = round2(paidAmount ?? outstandingOf(payable), payable.currency);
   const transactions = manager.getRepository(Transaction);
   if (loan && !wallet) {
     // Cash paid in at the bank: money from no account of the person's reaches the loan.

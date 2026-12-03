@@ -1,5 +1,6 @@
 import type { Repository } from 'typeorm';
 import { countedSql, onlyCounted } from '../../common/utils/counted-transactions.util';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import type { Transaction } from '../../entities/transaction.entity';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
@@ -186,5 +187,7 @@ export async function runningBalances(
     );
     running.set(row.id, (running.get(row.id) ?? 0) + converted);
   }
-  return new Map([...running].map(([id, balance]) => [id, balance.toFixed(2)]));
+  return new Map(
+    [...running].map(([id, balance]) => [id, balance.toFixed(amountScaleOf(targets.get(id)))]),
+  );
 }

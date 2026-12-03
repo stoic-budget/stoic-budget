@@ -291,7 +291,7 @@ describe('settling payables (real Postgres)', () => {
       status: 'posted',
     });
     const [line] = await query<{ credit: string; wallet_id: string }>(
-      `SELECT l."credit", a."wallet_id" FROM "journal_lines" l
+      `SELECT l."credit"::numeric(15,2) AS "credit", a."wallet_id" FROM "journal_lines" l
          JOIN "journal_entries" e ON e."id" = l."entry_id"
          JOIN "ledger_accounts" a ON a."id" = l."account_id"
         WHERE e."source_transaction_id" = $1 AND l."credit" > 0`,

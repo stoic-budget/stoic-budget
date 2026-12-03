@@ -8,6 +8,7 @@ import { AuditModule } from '../audit/audit.module';
 import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
 import { LoansModule } from '../loans/loans.module';
 import { WorkspaceCurrencyModule } from '../workspaces/workspace-currency.module';
+import { MoneyFitSubscriber } from './money-fit.subscriber';
 import { StatementCoverageService } from './statement-coverage.service';
 import { WalletBalanceCheckController } from './wallet-balance-check.controller';
 import { WalletBalanceCheckService } from './wallet-balance-check.service';
@@ -32,6 +33,7 @@ import { WalletsService } from './wallets.service';
     WalletCoverageService,
     StatementCoverageService,
     WalletBalanceCheckService,
+    MoneyFitSubscriber,
   ],
   exports: [WalletsService],
 })

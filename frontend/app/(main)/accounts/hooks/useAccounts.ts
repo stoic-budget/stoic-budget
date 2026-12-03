@@ -66,7 +66,7 @@ export function toPayload(form: AccountForm) {
   // The form refuses to save an invalid amount or limit, so 'invalid' never gets here.
   const opening = parseOpeningBalance(form.openingBalance);
   const typed = opening === 'invalid' ? 0 : opening;
-  const limit = parseCreditLimit(form.creditLimit);
+  const limit = parseCreditLimit(form.creditLimit, form.currency);
   return {
     type: form.type,
     name: form.name.trim(),

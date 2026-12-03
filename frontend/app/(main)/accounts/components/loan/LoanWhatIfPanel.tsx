@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import { useIntlayer } from '@/app/i18n';
 import type { LoanExtraMode, LoanSchedule } from '@/app/lib/contracts';
+import { amountScaleOf } from '@/app/lib/currency';
 import { useLoanWhatIf } from '../../hooks/useLoan';
 import { Field } from '../AccountSideDrawer';
 import {
@@ -17,9 +18,10 @@ import {
 } from '../account-detail-styles';
 import { parseNumber } from './loan-form';
 
-const positive = (value: string) => {
+const positive = (value: string, currency: string) => {
   const number = parseNumber(value);
-  return number !== null && number >= 0.01 ? Math.round(number * 100) / 100 : null;
+  const unit = 10 ** amountScaleOf(currency);
+  return number !== null && number >= 1 / unit ? Math.round(number * unit) / unit : null;
 };
 
 /** Extra payments tried on top of the plan: months and interest they would save. Nothing is saved. */
@@ -50,8 +52,8 @@ export function LoanWhatIfPanel({
       setter(value);
       whatIf.reset();
     };
-  const oneOffAmount = positive(oneOff);
-  const monthlyAmount = positive(monthly);
+  const oneOffAmount = positive(oneOff, schedule.currency);
+  const monthlyAmount = positive(monthly, schedule.currency);
   const canRun =
     (oneOffAmount !== null && /^\d{4}-\d{2}-\d{2}$/.test(oneOffDate)) || monthlyAmount !== null;
   const result = whatIf.result;

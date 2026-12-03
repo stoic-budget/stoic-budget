@@ -8,7 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { fromMinor, toMinor } from '../../common/utils/money.util';
+import { toMinor } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import type {
   CreateJournalEntryBody,
@@ -35,6 +35,7 @@ import type {
   JournalEntrySummaryDto,
   PaginatedJournalEntriesDto,
 } from './dto/journal-entry-response.dto';
+import { decimalFromMinor as decimal, decimalOf } from './ledger-line-columns';
 import {
   type BaseLine,
   baseDifference,
@@ -44,7 +45,6 @@ import {
 } from './ledger-posting.rules';
 import { LedgerPostingError, LedgerPostingService } from './ledger-posting.service';
 
-const decimal = (minor: number): string => fromMinor(minor).toFixed(2);
 const today = (): string => new Date().toISOString().slice(0, 10);
 const dateOnly = (value: Date | string): string =>
   typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
@@ -133,7 +133,7 @@ export class LedgerEntriesService {
     const totals = new Map<string, string>();
     if (entries.length > 0) {
       const rows: Array<{ entry_id: string; total: string }> = await this.entryRepository.query(
-        `SELECT "entry_id", sum("base_debit")::numeric(15,2) AS "total"
+        `SELECT "entry_id", sum("base_debit")::numeric(17,4) AS "total"
            FROM "journal_lines" WHERE "entry_id" = ANY($1) GROUP BY "entry_id"`,
         [entries.map(entry => entry.id)],
       );
@@ -145,7 +145,7 @@ export class LedgerEntriesService {
     return {
       data: entries.map(entry => ({
         ...this.summaryOf(entry),
-        baseTotal: totals.get(entry.id) ?? '0.00',
+        baseTotal: decimalOf(Number(totals.get(entry.id) ?? 0), entry.baseCurrency),
       })),
       total,
       page,
@@ -174,7 +174,7 @@ export class LedgerEntriesService {
         : null;
 
     const lines = [...entry.lines].sort((a, b) => a.lineNo - b.lineNo);
-    const base = lines.map(fromLineColumns);
+    const base = lines.map(line => fromLineColumns(line, entry.baseCurrency));
     const debit = base.filter(line => line.side === 'debit').reduce((s, l) => s + l.baseMinor, 0);
     const credit = base.filter(line => line.side === 'credit').reduce((s, l) => s + l.baseMinor, 0);
 
@@ -191,17 +191,17 @@ export class LedgerEntriesService {
         accountCode: line.account.code,
         accountName: line.account.name,
         side: base[index].side,
-        amount: decimal(base[index].amountMinor),
+        amount: decimal(base[index].amountMinor, line.currency),
         currency: line.currency,
-        baseAmount: decimal(base[index].baseMinor),
+        baseAmount: decimal(base[index].baseMinor, entry.baseCurrency),
         fxRate: line.fxRate,
         categoryId: line.categoryId,
         branchId: line.branchId,
       })),
       totals: {
-        baseDebit: decimal(debit),
-        baseCredit: decimal(credit),
-        difference: decimal(debit - credit),
+        baseDebit: decimal(debit, entry.baseCurrency),
+        baseCredit: decimal(credit, entry.baseCurrency),
+        difference: decimal(debit - credit, entry.baseCurrency),
       },
     };
   }
@@ -251,7 +251,7 @@ export class LedgerEntriesService {
             memo: dto.memo === undefined ? entry.memo : dto.memo?.trim() || null,
           },
         );
-        await this.postingService.replaceLines(manager, entry.id, lines);
+        await this.postingService.replaceLines(manager, entry.id, lines, baseCurrency);
       }),
     );
     return this.findOne(workspaceId, id);
@@ -292,7 +292,7 @@ export class LedgerEntriesService {
         this.assertBookable(lines, baseCurrency);
 
         await manager.getRepository(JournalEntry).update({ id: entry.id }, { baseCurrency });
-        await this.postingService.replaceLines(manager, entry.id, lines);
+        await this.postingService.replaceLines(manager, entry.id, lines, baseCurrency);
         await this.postingService.promote(manager, entry, userId);
         return true;
       }),
@@ -375,11 +375,12 @@ export class LedgerEntriesService {
       .getRepository(JournalLine)
       .find({ where: { entryId }, order: { lineNo: 'ASC' } });
     return rows.map(row => {
-      const line = fromLineColumns(row);
+      // Only the document amount goes back to the client; the base one is rebuilt.
+      const line = fromLineColumns(row, row.currency);
       return {
         accountId: line.accountId,
         side: line.side,
-        amount: decimal(line.amountMinor),
+        amount: decimal(line.amountMinor, line.currency),
         currency: line.currency,
         categoryId: line.categoryId,
         branchId: line.branchId,
@@ -480,7 +481,7 @@ export class LedgerEntriesService {
         appError('LEDGER_LINE_REFERENCE_NOT_FOUND', { line: index + 1 }),
       );
     }
-    const amountMinor = toMinor(input.amount);
+    const amountMinor = toMinor(input.amount, currency);
     if (amountMinor <= 0) {
       throw new BadRequestException(appError('LEDGER_LINE_AMOUNT_NOT_POSITIVE'));
     }
@@ -502,7 +503,7 @@ export class LedgerEntriesService {
     if (difference !== 0) {
       throw new UnprocessableEntityException(
         appError('LEDGER_ENTRY_UNBALANCED', {
-          difference: decimal(difference),
+          difference: decimal(difference, baseCurrency),
           currency: baseCurrency,
         }),
       );

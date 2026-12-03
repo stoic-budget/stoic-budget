@@ -1,6 +1,7 @@
 import * as Schema from 'effect/Schema';
 import * as SchemaTransformation from 'effect/SchemaTransformation';
 import * as Struct from 'effect/Struct';
+import { amountScaleOf } from './currency-minor-units';
 
 /**
  * Building blocks for request bodies. They reproduce what the class-validator
@@ -117,7 +118,7 @@ export const Url = Schema.String.check(
   Schema.isPattern(/^https?:\/\/[^\s/$.?#][^\s]*$/i, { message: 'Expected an http(s) URL' }),
 );
 
-/** Money as it is stored: no more than two decimal places. */
+/** Money in a two-decimal currency: no more than two decimal places. Money of any currency takes `isAtMostThreeDecimals` here and `fitsCurrencyMinorUnits` against its row's currency. */
 export const isAtMostTwoDecimals = Schema.makeFilter<number>(value =>
   Math.abs(Math.round(value * 100) - value * 100) < 1e-6
     ? undefined
@@ -133,3 +134,13 @@ export const isAtMostThreeDecimals = Schema.makeFilter<number>(value =>
     ? undefined
     : 'Expected at most 3 decimal places',
 );
+
+/**
+ * Whether an amount has no finer digits than its currency's minor unit: 12.345
+ * fits KWD and not USD, 1500 fits JPY and 1500.5 does not (#1216). Judged on
+ * the number as written, so a binary tail (1.005) does not pass for 1.01.
+ */
+export const fitsCurrencyMinorUnits = (
+  value: number,
+  currency: string | null | undefined,
+): boolean => Number(value.toFixed(amountScaleOf(currency))) === value;

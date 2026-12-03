@@ -205,7 +205,7 @@ describe('Import from another app (e2e)', () => {
         [owner.workspaceId],
       );
       expect(budgets.map(row => Number(row.limit_amount)).sort((a, b) => a - b)).toEqual([320, 1200]);
-      expect(budgets.find(row => row.id === groceriesBudgetId)?.limit_amount).toBe('320.00');
+      expect(budgets.find(row => row.id === groceriesBudgetId)?.limit_amount).toBe('320.0000');
     });
 
     it('reading the same files again adds nothing', async () => {
@@ -259,7 +259,7 @@ describe('Import from another app (e2e)', () => {
       expect(categories.map(row => row.name)).toEqual(['Books', 'Fun']);
       expect(await q('SELECT id FROM payees WHERE workspace_id = $1 AND name = $2', [owner.workspaceId, 'Bean Cafe'])).toHaveLength(0);
       const [budget] = await q<{ limit_amount: string }>('SELECT limit_amount FROM budgets WHERE id = $1', [groceriesBudgetId]);
-      expect(budget.limit_amount).toBe('100.00');
+      expect(budget.limit_amount).toBe('100.0000');
       expect(await count('budgets', owner.workspaceId)).toBe(1);
     });
   });

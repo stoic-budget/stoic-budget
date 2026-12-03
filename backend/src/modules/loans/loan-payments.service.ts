@@ -42,7 +42,11 @@ export class LoanPaymentsService {
       this.toItem(row, plans.get(row.id), interest.get(row.id), fromWallets, viewerMemberId),
     );
     const split = items.flatMap(item => (item.split ? [item.split] : []));
-    const sum = (values: number[]) => fromMinor(values.reduce((s, v) => s + toMinor(v), 0));
+    const sum = (values: number[]) =>
+      fromMinor(
+        values.reduce((s, v) => s + toMinor(v, wallet.currency), 0),
+        wallet.currency,
+      );
     return {
       currency: wallet.currency,
       autoSplit: terms.autoSplit,
@@ -62,11 +66,11 @@ export class LoanPaymentsService {
     fromWallets: Map<string, { id: string; name: string }>,
     viewerMemberId: string | null,
   ): LoanPaymentItem {
-    const amount = toMinor(amountOf(row));
+    const amount = toMinor(amountOf(row), row.currency);
     return {
       transactionId: row.id,
       date: toDay(row.transactionDate),
-      amount: fromMinor(amount),
+      amount: fromMinor(amount, row.currency),
       currency: row.currency,
       counterpartyName: canReadPrivate(row, viewerMemberId)
         ? row.counterpartyName
@@ -76,8 +80,8 @@ export class LoanPaymentsService {
       split: interest
         ? {
             interestTransactionId: interest.id,
-            interest: fromMinor(interest.minor),
-            principal: fromMinor(amount - interest.minor),
+            interest: fromMinor(interest.minor, row.currency),
+            principal: fromMinor(amount - interest.minor, row.currency),
           }
         : null,
       suggestion: plan?.suggestion ?? null,

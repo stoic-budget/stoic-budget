@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LoanPaymentItem, LoanPayments } from '@/app/lib/contracts';
 import { renderWithQuery } from '@/app/test/query-wrapper';
 import { LoanPaymentsCard } from './LoanPaymentsCard';
-import { interestFrom, paymentState } from './loan-payment-split';
+import { interestFrom, paymentState, principalAfter } from './loan-payment-split';
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), delete: vi.fn() }));
 
@@ -122,6 +122,13 @@ describe('loan payment split helpers', () => {
     expect(interestFrom('0', 100)).toBeNull();
     expect(interestFrom('1.234', 100)).toBeNull();
     expect(interestFrom('', 100)).toBeNull();
+    // A fils in a three-decimal currency, the whole yen in one without minor units (#1216).
+    expect(interestFrom('1.234', 100, 'KWD')).toBe(1.234);
+    expect(interestFrom('1.2345', 100, 'KWD')).toBeNull();
+    expect(interestFrom('1.5', 100, 'JPY')).toBe(1.5);
+    expect(interestFrom('1.555', 100, 'JPY')).toBeNull();
+    expect(principalAfter(100, 1.234, 'KWD')).toBe(98.766);
+    expect(principalAfter(100, 55.5)).toBe(44.5);
   });
 
   it('says a payment no period took is all principal', () => {

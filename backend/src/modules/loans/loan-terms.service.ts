@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { assertFound } from '../../common/utils/assert-found.util';
+import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
 import type { LoanTermsBody, LoanTermsItem, LoanTermsState } from '../../contracts';
 import { LoanTerms } from '../../entities/loan-terms.entity';
 import { DEBT_WALLET_TYPES, Wallet } from '../../entities/wallet.entity';
@@ -35,6 +36,16 @@ export class LoanTermsService {
     if (paymentDates(body).at(-1)?.length !== 10) {
       throw new BadRequestException(appError('LOAN_TERMS_END_TOO_LATE'));
     }
+    const { currency } = await this.walletOf(walletId, workspaceId);
+    assertAmountsFitCurrency(
+      [
+        body.principal,
+        ...(body.extraPayments ?? []).map(extra => extra.amount),
+        body.recurringExtra?.amount,
+      ],
+      currency,
+      'amount',
+    );
     const rateChanges = (body.rateChanges ?? []).map(({ from, annualRate }) => ({
       from,
       annualRate,
@@ -46,6 +57,7 @@ export class LoanTermsService {
         extraPayments: [],
         recurringExtras: [],
         extraMode: 'reduce_term',
+        currency,
       })
     ) {
       throw new BadRequestException(appError('LOAN_TERMS_ROUNDING'));
@@ -116,7 +128,7 @@ export class LoanTermsService {
     const wallet = await this.walletOf(walletId, workspaceId);
     const terms = await this.terms.findOne({ where: { walletId: wallet.id, workspaceId } });
     assertFound(terms, 'Loan terms');
-    return { wallet, terms, input: planInputOf(terms) };
+    return { wallet, terms, input: planInputOf(terms, wallet.currency) };
   }
 
   private async walletOf(walletId: string, workspaceId: string): Promise<Wallet> {

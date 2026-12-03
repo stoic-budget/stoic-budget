@@ -5,6 +5,7 @@ import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import type { Transaction } from '../editHelpers';
 import type { RowValues } from '../hooks/useRowFixes';
+import { signedRowAmount } from './row-amount';
 
 export type RowEditLabels = {
   editRow: string;
@@ -46,11 +47,14 @@ function Labelled({
  */
 export function RowEditDialog({
   row,
+  currency,
   labels,
   onClose,
   onSave,
 }: {
   row: Transaction | null;
+  /** The statement's currency, which sets how fine the amount may be; three decimals when unknown. */
+  currency?: string;
   labels: RowEditLabels;
   onClose: () => void;
   onSave: (values: RowValues) => Promise<boolean>;
@@ -72,7 +76,7 @@ export function RowEditDialog({
       transactionDate: date,
       counterpartyName: counterparty.trim(),
       paymentPurpose: purpose.trim(),
-      amount: Math.round((side === 'out' ? -value : value) * 100) / 100,
+      amount: signedRowAmount(side, value, currency),
     });
     setSaving(false);
     if (saved) {

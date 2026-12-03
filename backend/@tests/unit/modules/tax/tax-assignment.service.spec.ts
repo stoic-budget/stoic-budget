@@ -880,4 +880,38 @@ describe('TaxAssignmentService', () => {
       expect(ratesService.findOne).not.toHaveBeenCalled();
     });
   });
+
+  describe('the currency sets the minor unit (#1216)', () => {
+    const inclusive12 = { ...STANDARD_RATE, rate: 12 };
+
+    it('assesses a KWD row to the fils: 12.345 KWD at 12% inclusive carries 1.323 of tax', async () => {
+      ruleRepo.find.mockResolvedValue([rule()]);
+      ratesService.findByCodeForDate.mockResolvedValue(inclusive12);
+
+      const result = await service.resolve({ ...base, amountMinor: 12345, currency: 'KWD' });
+
+      // 12345 * 12 / 112 = 1322.6 fils: rounded once, net is the rest.
+      expect(result).toMatchObject({ taxAmount: 1.323, taxNetAmount: 11.022 });
+    });
+
+    it('assesses a USD row as before: 12.34 at 12% inclusive carries 1.32', async () => {
+      ruleRepo.find.mockResolvedValue([rule()]);
+      ratesService.findByCodeForDate.mockResolvedValue(inclusive12);
+
+      const result = await service.resolve({ ...base, amountMinor: 1234, currency: 'USD' });
+      const unnamed = await service.resolve({ ...base, amountMinor: 1234 });
+
+      expect(result).toMatchObject({ taxAmount: 1.32, taxNetAmount: 11.02 });
+      expect(unnamed).toEqual(result);
+    });
+
+    it('assesses a JPY row in hundredths, as before', async () => {
+      ruleRepo.find.mockResolvedValue([rule()]);
+      ratesService.findByCodeForDate.mockResolvedValue(inclusive12);
+
+      const result = await service.resolve({ ...base, amountMinor: 1120, currency: 'JPY' });
+
+      expect(result).toMatchObject({ taxAmount: 1.2, taxNetAmount: 10 });
+    });
+  });
 });

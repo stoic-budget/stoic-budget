@@ -609,3 +609,41 @@ describe('whatIf', () => {
     expect(result).toMatchObject({ monthsSaved: 0, interestSaved: 0, paymentAfter: null });
   });
 });
+
+describe('amounts in the currency\'s own minor unit (#1216)', () => {
+  const total = (rows: Array<{ principal: number; extra: number }>, currency: string) =>
+    rows.reduce((sum, row) => sum + toMinor(row.principal + row.extra, currency), 0);
+
+  it('repays a KWD loan of 1000.125 to the fils: three decimals, principal back exactly', () => {
+    const schedule = buildSchedule(loan({ principal: 1000.125, currency: 'KWD' }));
+
+    expect(total(schedule.rows, 'KWD')).toBe(1_000_125);
+    for (const row of schedule.rows) {
+      expect(Number(row.payment.toFixed(3))).toBe(row.payment);
+      expect(Number(row.interest.toFixed(3))).toBe(row.interest);
+      expect(row.balance).toBeGreaterThanOrEqual(0);
+    }
+    expect(schedule.rows.at(-1)?.balance).toBe(0);
+  });
+
+  it('keeps a USD loan, with the currency named or not, to the cent exactly as before', () => {
+    const unnamed = buildSchedule(loan({ principal: 1000.12 }));
+    const named = buildSchedule(loan({ principal: 1000.12, currency: 'USD' }));
+
+    expect(named).toEqual(unnamed);
+    expect(total(named.rows, 'USD')).toBe(100_012);
+  });
+
+  it('counts a JPY loan exactly as without a currency: whole-unit rounding is a separate decision', () => {
+    const named = buildSchedule(loan({ principal: 120_000, currency: 'JPY' }));
+
+    expect(named).toEqual(buildSchedule(loan({ principal: 120_000 })));
+    expect(total(named.rows, 'JPY')).toBe(12_000_000);
+  });
+
+  it('projects a KWD balance to the fils', () => {
+    const projection = projectSchedule(loan({ currency: 'KWD' }), '2026-03-20', 7500.125);
+
+    expect(projection?.startBalance).toBe(7500.125);
+  });
+});

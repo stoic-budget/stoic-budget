@@ -1,12 +1,23 @@
 import type { WalletItem } from '@/app/lib/contracts';
+import { amountScaleOf } from '@/app/lib/currency';
 
-/** The contract's ceiling (`CreditLimit`): what a `decimal(15,2)` column holds. */
+/** The contract's ceiling (`CreditLimit`): what a `numeric(17,4)` column holds. */
 const MAX_CREDIT_LIMIT = 10_000_000_000_000;
 
-const round2 = (value: number) => Math.round(value * 100) / 100;
+const roundTo = (value: number, currency?: string) => {
+  const unit = 10 ** amountScaleOf(currency);
+  return Math.round(value * unit) / unit;
+};
 
-/** Digits with up to two decimals after a point or a comma: nothing else is read as money. */
-const PLAIN_AMOUNT = /^\d+([.,]\d{1,2})?$/;
+/**
+ * Digits with up to the currency's decimals after a point or a comma: nothing
+ * else is read as money. In a three-decimal currency (KWD 5.250) a comma
+ * before three digits stays refused: it reads as a thousands mark ("5,000").
+ */
+const plainAmount = (currency?: string) => {
+  const places = amountScaleOf(currency);
+  return places === 0 ? /^\d+$/ : new RegExp(`^\\d+([.,]\\d{1,${places}})?$`);
+};
 
 /**
  * The limit as typed in the form: empty means none (null), anything the API
@@ -15,12 +26,12 @@ const PLAIN_AMOUNT = /^\d+([.,]\d{1,2})?$/;
  * "5.000", "1e3" or "0x1F4" could each mean two things, so the form says so
  * instead of sending a number the person did not type.
  */
-export function parseCreditLimit(text: string): number | null | 'invalid' {
+export function parseCreditLimit(text: string, currency?: string): number | null | 'invalid' {
   const trimmed = text.trim();
   if (trimmed === '') {
     return null;
   }
-  if (!PLAIN_AMOUNT.test(trimmed)) {
+  if (!plainAmount(currency).test(trimmed) || /,\d{3}$/.test(trimmed)) {
     return 'invalid';
   }
   const value = Number(trimmed.replace(',', '.'));
@@ -43,13 +54,13 @@ export interface CreditLimitState {
  * available = limit + balance in both cases. Null when there is nothing to show.
  */
 export function creditLimitState(
-  account: Pick<WalletItem, 'type' | 'balance' | 'creditLimit'>,
+  account: Pick<WalletItem, 'type' | 'balance' | 'creditLimit' | 'currency'>,
 ): CreditLimitState | null {
   const limit = Number(account.creditLimit);
   if (account.type !== 'credit_card' || account.creditLimit === null || !(limit > 0)) {
     return null;
   }
-  const available = round2(limit + account.balance);
+  const available = roundTo(limit + account.balance, account.currency);
   const owed = Math.max(0, -account.balance);
   return {
     limit,

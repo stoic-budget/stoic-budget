@@ -31,8 +31,13 @@ export const NON_TAXABLE_NATURES = new Set(['transfer', 'salary', 'loan', 'tax']
 export interface AssignmentInput {
   workspaceId: string;
   transactionDate: Date | string;
-  /** Signed amount in minor units: negative for refunds and credit notes. */
+  /**
+   * Signed amount in the minor units of `currency`: negative for refunds and
+   * credit notes.
+   */
   amountMinor: number;
+  /** The amount's currency, which sets its minor unit; two decimals when left out. */
+  currency?: string | null;
   categoryId: string | null;
   transactionType: TransactionType;
   transactionNature?: string | null;
@@ -82,7 +87,8 @@ export function assignmentInputOf(transaction: Transaction): AssignmentInput {
   return {
     workspaceId: transaction.workspaceId,
     transactionDate: transaction.transactionDate,
-    amountMinor: toMinor(Number(raw ?? 0)),
+    amountMinor: toMinor(Number(raw ?? 0), transaction.currency),
+    currency: transaction.currency,
     categoryId: transaction.categoryId,
     transactionType: transaction.transactionType,
     transactionNature: transaction.transactionNature ?? null,
@@ -208,6 +214,7 @@ export class TaxAssignmentService {
       workspaceId,
       transactionDate,
       amountMinor,
+      currency,
       categoryId,
       transactionType,
       transactionNature,
@@ -242,7 +249,7 @@ export class TaxAssignmentService {
         : await this.taxRatesService.findOne(explicitTaxRateId, workspaceId).catch(() => null);
 
       if (rate) {
-        return this.assess(rate, null, TaxSource.MANUAL, amountMinor, reverseCharged);
+        return this.assess(rate, null, TaxSource.MANUAL, amountMinor, reverseCharged, currency);
       }
       // A rate that does not belong to this workspace is not a reason to fall
       // back to a different one and silently tax the row at the wrong rate.
@@ -282,7 +289,7 @@ export class TaxAssignmentService {
       );
 
       if (rate) {
-        return this.assess(rate, rule.id, TaxSource.RULE, amountMinor, reverseCharged);
+        return this.assess(rate, rule.id, TaxSource.RULE, amountMinor, reverseCharged, currency);
       }
 
       // The rule names a code with no version in force on this date. Better to
@@ -311,7 +318,7 @@ export class TaxAssignmentService {
       manager,
     );
     if (fallback) {
-      return this.assess(fallback, null, TaxSource.DEFAULT, amountMinor, reverseCharged);
+      return this.assess(fallback, null, TaxSource.DEFAULT, amountMinor, reverseCharged, currency);
     }
 
     return NOT_ASSESSED;
@@ -371,6 +378,7 @@ export class TaxAssignmentService {
     source: TaxSource,
     amountMinor: number,
     autoReverseCharge = false,
+    currency?: string | null,
   ): Assignment {
     // Either the rate is itself a reverse-charge rate, or the counterparty
     // makes this supply one.
@@ -387,15 +395,21 @@ export class TaxAssignmentService {
       taxRateId: rate.id,
       taxRuleId: ruleId,
       taxSource: source,
-      taxAmount: fromMinor(breakdown.taxMinor),
-      taxNetAmount: fromMinor(breakdown.netMinor),
+      taxAmount: fromMinor(breakdown.taxMinor, currency),
+      taxNetAmount: fromMinor(breakdown.netMinor, currency),
       taxReverseCharge: isReverseCharge,
-      taxNotionalAmount: fromMinor(breakdown.notionalTaxMinor),
+      taxNotionalAmount: fromMinor(breakdown.notionalTaxMinor, currency),
     };
   }
 }
 
+/** The amount and currency fields of an `AssignmentInput`, for callers holding a major-unit amount. */
+export const assignmentAmount = (amount: number | string, currency: string) => ({
+  amountMinor: toMinor(amount, currency),
+  currency,
+});
+
 /** Convenience for callers holding a major-unit amount. */
-export function amountToMinor(amount: number | string | null): number {
-  return amount === null ? 0 : toMinor(amount);
+export function amountToMinor(amount: number | string | null, currency?: string | null): number {
+  return amount === null ? 0 : toMinor(amount, currency);
 }

@@ -9,6 +9,7 @@ import {
   Unique,
   UpdateDateColumn,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { Wallet } from './wallet.entity';
 import { Workspace } from './workspace.entity';
 
@@ -61,7 +62,7 @@ export class LoanTerms {
   @Column({ name: 'wallet_id', type: 'uuid' })
   walletId: string;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2 })
+  @Column({ type: 'decimal', ...MONEY_SCALE })
   principal: string;
 
   @Column({ name: 'start_date', type: 'date' })

@@ -9,6 +9,7 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { TaxJurisdiction } from './tax-jurisdiction.entity';
 import { Workspace } from './workspace.entity';
 
@@ -69,15 +70,15 @@ export class TaxReturn {
   status: TaxReturnStatus;
 
   /** Tax charged on income. */
-  @Column({ name: 'output_tax', type: 'decimal', precision: 15, scale: 2, default: 0 })
+  @Column({ name: 'output_tax', type: 'decimal', ...MONEY_SCALE, default: 0 })
   outputTax: number;
 
   /** Tax paid on expenses and reclaimable. */
-  @Column({ name: 'input_tax', type: 'decimal', precision: 15, scale: 2, default: 0 })
+  @Column({ name: 'input_tax', type: 'decimal', ...MONEY_SCALE, default: 0 })
   inputTax: number;
 
   /** output − input. Negative means a refund is due. */
-  @Column({ name: 'net_payable', type: 'decimal', precision: 15, scale: 2, default: 0 })
+  @Column({ name: 'net_payable', type: 'decimal', ...MONEY_SCALE, default: 0 })
   netPayable: number;
 
   /** The jurisdiction's currency, which is what the return is filed in. */

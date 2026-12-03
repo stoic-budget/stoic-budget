@@ -51,7 +51,16 @@ import { ExportFormat, PayablesSortOption } from './dto/filter-payables.dto';
 import { syncInvoiceTax } from './invoice-payment-tax';
 import { afterPaymentRemoved } from './own-payment-row';
 import { deletePayment, recordCashPayment } from './payable-cash-payment';
-import { outstandingOf, round2, startOfDay, toDateString } from './payable-money';
+import {
+  asStored,
+  halfUnit,
+  outstandingOf,
+  paidOf,
+  roundFor,
+  startOfDay,
+  toDateString,
+  unpaidStatusOf,
+} from './payable-money';
 import { notifyMarkedPaid } from './payable-notifications';
 import { assertOneSource, exactSubset, isClosed, notRejectedSql } from './payable-payments.util';
 import { applyPayableFilters, parsePayableDate } from './payable-query.util';
@@ -195,7 +204,7 @@ export class PayablesService {
     });
 
     if (!payment) {
-      return this.asStored(await this.payableRepository.save(payable));
+      return asStored(await this.payableRepository.save(payable));
     }
     const saved = await this.inPaymentTransaction(async manager =>
       this.settle(manager, await manager.getRepository(Payable).save(payable), payment, userId),
@@ -276,7 +285,7 @@ export class PayablesService {
     }
     // A bill of a series is saved with its rule, under the series lock.
     const inSeries = this.recurrence?.applyUpdate(payable, dto);
-    const saved = this.asStored(await (inSeries ?? this.payableRepository.save(payable)));
+    const saved = asStored(await (inSeries ?? this.payableRepository.save(payable)));
     if (Number(saved.amount) === amountBefore) return saved;
     // A new amount means a new status: the payment log decides paid, part paid or
     // open. Under the row lock, so a payment recorded meanwhile is counted.
@@ -340,7 +349,7 @@ export class PayablesService {
         throw new ConflictException(appError('PAYABLE_ALREADY_LINKED'));
       }
       // Nothing left to pay (and not marked paid): never an empty wallet row.
-      assertSomethingOwed(outstandingOf(payable));
+      assertSomethingOwed(outstandingOf(payable), payable.currency);
       transactionId = await this.recordCashPayment(
         manager,
         payable,
@@ -407,7 +416,7 @@ export class PayablesService {
       Number(transaction.debit ?? 0),
       Number(transaction.credit ?? 0),
     );
-    if (Math.round(paid * 100) < Math.round(outstandingOf(payable) * 100)) {
+    if (roundFor(payable, paid) < roundFor(payable, outstandingOf(payable))) {
       throw new BadRequestException(appError('PAYABLE_PAYMENT_SHORT'));
     }
   }
@@ -465,8 +474,8 @@ export class PayablesService {
 
       // An archived bill (a voided invoice's) is closed: nothing is left to pay on it.
       const outstanding = isClosed(payable) ? 0 : outstandingOf(payable);
-      const amount = round2(dto.amount);
-      assertPaymentFits(amount, Number(dto.feeAmount ?? 0), outstanding);
+      const amount = roundFor(payable, dto.amount);
+      assertPaymentFits(amount, Number(dto.feeAmount ?? 0), outstanding, payable.currency);
 
       let transactionId = dto.linkedTransactionId ?? null;
       if (dto.payFromWalletId || dto.inHand) {
@@ -476,13 +485,13 @@ export class PayablesService {
           payable,
           dto.payFromWalletId ?? null,
           { paidOn: dto.paidOn, categoryId: dto.categoryId },
-          round2(amount - Number(dto.feeAmount ?? 0)),
+          roundFor(payable, amount - Number(dto.feeAmount ?? 0)),
         );
       }
 
       await this.recordPayment(manager, payable, {
         amount,
-        feeAmount: dto.feeAmount ? round2(dto.feeAmount) : 0,
+        feeAmount: dto.feeAmount ? roundFor(payable, dto.feeAmount) : 0,
         paidOn: dto.paidOn,
         transactionId,
         ownTransaction: Boolean(dto.payFromWalletId || dto.inHand),
@@ -538,7 +547,7 @@ export class PayablesService {
         throw new ConflictException(appError('PAYABLE_ALREADY_LINKED'));
       }
       // What reached the account: the payment less what the processor kept.
-      const net = round2(Number(payment.amount) - Number(payment.feeAmount ?? 0));
+      const net = roundFor(payable, Number(payment.amount) - Number(payment.feeAmount ?? 0));
 
       let transactionId: string;
       if (dto.payFromWalletId || dto.inHand) {
@@ -562,7 +571,7 @@ export class PayablesService {
           .getRepository(Payable)
           .update({ id, workspaceId }, { linkedTransactionId: transactionId });
       }
-      return this.asStored(
+      return asStored(
         await manager.getRepository(Payable).findOneOrFail({ where: { id, workspaceId } }),
       );
     });
@@ -581,7 +590,7 @@ export class PayablesService {
     if (linked === 0) {
       return payable;
     }
-    return this.asStored(
+    return asStored(
       await manager.getRepository(Payable).findOneOrFail({
         where: { id: payable.id, workspaceId: payable.workspaceId },
       }),
@@ -658,7 +667,9 @@ export class PayablesService {
       throw new NotFoundException(appError('PAYABLE_TRANSACTION_NOT_FOUND'));
     }
 
-    const total = round2(
+    const half = halfUnit(transaction.currency);
+    const total = roundFor(
+      transaction,
       Number(transaction.amount ?? transaction.debit ?? transaction.credit ?? 0),
     );
     const spent = await this.paymentRepository
@@ -667,7 +678,7 @@ export class PayablesService {
       .where('payment.transactionId = :transactionId', { transactionId })
       .andWhere('payment.workspaceId = :workspaceId', { workspaceId })
       .getRawOne<{ sum: string }>();
-    const available = round2(total - Number(spent?.sum ?? 0));
+    const available = roundFor(transaction, total - Number(spent?.sum ?? 0));
 
     const empty: AllocationSuggestion = {
       transactionId,
@@ -677,7 +688,7 @@ export class PayablesService {
       unallocated: available,
       allocations: [],
     };
-    if (available <= 0.005) {
+    if (available <= half) {
       return empty;
     }
 
@@ -695,7 +706,7 @@ export class PayablesService {
           AND upper(p."currency") = upper($2)
           AND p."direction" = $3
           AND p."status" NOT IN ('paid', 'archived')
-          AND p."amount" - COALESCE(p."paid_amount", 0) > 0.005
+          AND p."amount" - COALESCE(p."paid_amount", 0) > ${half}
           AND NOT EXISTS (
             SELECT 1 FROM "payable_payments" pp
              WHERE pp."payable_id" = p."id" AND pp."transaction_id" = $4
@@ -727,7 +738,7 @@ export class PayablesService {
       payableId: row.id,
       vendor: row.vendor,
       dueDate: row.due_date,
-      outstanding: round2(Number(row.outstanding)),
+      outstanding: roundFor(transaction, Number(row.outstanding)),
     }));
 
     const exact = exactSubset(
@@ -751,18 +762,18 @@ export class PayablesService {
     let left = available;
     const allocations = [];
     for (const bill of pool) {
-      if (left <= 0.005) {
+      if (left <= half) {
         break;
       }
       const amount = Math.min(left, bill.outstanding);
       allocations.push({
         ...bill,
-        amount: round2(amount),
-        partial: amount < bill.outstanding - 0.005,
+        amount: roundFor(transaction, amount),
+        partial: amount < bill.outstanding - half,
       });
-      left = round2(left - amount);
+      left = roundFor(transaction, left - amount);
     }
-    return { ...empty, unallocated: round2(left), allocations };
+    return { ...empty, unallocated: roundFor(transaction, left), allocations };
   }
 
   private async recordPayment(
@@ -831,9 +842,9 @@ export class PayablesService {
       .getRepository(PayablePayment)
       .find({ where: { payableId: payable.id, workspaceId } });
 
-    const paid = round2(payments.reduce((sum, row) => sum + Number(row.amount), 0));
+    const paid = paidOf(payable, payments);
     const total = Number(payable.amount);
-    const fullyPaid = paid >= total - 0.005;
+    const fullyPaid = paid >= total - halfUnit(payable.currency);
     const lastPaidOn = payments
       .map(row => row.paidOn)
       .sort()
@@ -851,9 +862,9 @@ export class PayablesService {
         ? PayableStatus.PAID
         : paid > 0
           ? PayableStatus.PARTIALLY_PAID
-          : this.unpaidStatusOf(payable);
+          : unpaidStatusOf(payable);
     }
-    const saved = this.asStored(await payables.save(payable));
+    const saved = asStored(await payables.save(payable));
     if (!wasPaid && saved.status === PayableStatus.PAID) {
       this.queueEvent(manager, 'payable.paid', {
         workspaceId,
@@ -867,32 +878,6 @@ export class PayablesService {
       } satisfies PayablePaidEvent);
     }
     return saved;
-  }
-
-  /**
-   * The payable as a read returns it. `save` leaves the values just assigned
-   * in the money and date columns, where every read has what Postgres sends:
-   * one endpoint must not answer `50` and the next `"50.00"`.
-   */
-  private asStored(payable: Payable): Payable {
-    const decimal = (value: number | string | null | undefined) =>
-      Number(value ?? 0).toFixed(2) as unknown as number;
-    payable.amount = decimal(payable.amount);
-    payable.paidAmount = decimal(payable.paidAmount);
-    // A `date` column reads back as YYYY-MM-DD, not as the Date just assigned.
-    if (payable.dueDate instanceof Date) {
-      payable.dueDate = toDateString(payable.dueDate) as unknown as Date;
-    }
-    return payable;
-  }
-
-  /** What an unpaid bill reads as: overdue if its day has passed, else to pay. */
-  private unpaidStatusOf(payable: Payable): PayableStatus {
-    if (payable.status === PayableStatus.SCHEDULED) {
-      return PayableStatus.SCHEDULED;
-    }
-    const due = payable.dueDate ? toDateString(payable.dueDate) : null;
-    return due && due < toDateString(new Date()) ? PayableStatus.OVERDUE : PayableStatus.TO_PAY;
   }
 
   async findPaymentCandidates(
@@ -912,7 +897,7 @@ export class PayablesService {
             order: { paidOn: 'ASC' },
           });
     const target = unbookedPayment
-      ? round2(Number(unbookedPayment.amount) - Number(unbookedPayment.feeAmount ?? 0))
+      ? roundFor(payable, Number(unbookedPayment.amount) - Number(unbookedPayment.feeAmount ?? 0))
       : outstanding;
     const rows: Array<{
       id: string;
@@ -956,7 +941,7 @@ export class PayablesService {
           AND COALESCE((
                 SELECT SUM(pp."amount") FROM "payable_payments" pp
                  WHERE pp."transaction_id" = t."id"
-              ), 0) < coalesce(t."amount", t."debit", t."credit") - 0.005
+              ), 0) < coalesce(t."amount", t."debit", t."credit") - ${halfUnit(payable.currency)}
           -- A bill carrying the legacy single link but no payment rows still
           -- has that transaction spoken for.
           AND NOT EXISTS (

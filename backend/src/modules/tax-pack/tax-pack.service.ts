@@ -10,7 +10,7 @@ import { FileStorageService } from '../../common/services/file-storage.service';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { toCsv } from '../../common/utils/csv.util';
 import { sanitizeArchiveEntryName } from '../../common/utils/filename.util';
-import { fromMinor, roundHalfAwayFromZero, toMinor } from '../../common/utils/money.util';
+import { addMoney, convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
 import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
 import { Receipt } from '../../entities/receipt.entity';
@@ -119,8 +119,8 @@ export class TaxPackService {
 
     const reportRows: TaxYearRow[] = [];
     const byCategory = new Map<string, TaxYearCategory>();
-    let incomeMinor = 0;
-    let expenseMinor = 0;
+    let incomeSum = 0;
+    let expenseSum = 0;
 
     for (const row of rows) {
       const amount = rowAmount(row);
@@ -153,11 +153,11 @@ export class TaxPackService {
       entry.count++;
       entry.documentCount += docs;
       if (converted !== null) {
-        entry.total = fromMinor(toMinor(entry.total) + toMinor(converted));
+        entry.total = addMoney(entry.total, converted, currency);
         if (type === 'income') {
-          incomeMinor += toMinor(converted);
+          incomeSum += toMinor(converted, currency);
         } else {
-          expenseMinor += toMinor(converted);
+          expenseSum += toMinor(converted, currency);
         }
       }
       byCategory.set(key, entry);
@@ -168,7 +168,7 @@ export class TaxPackService {
       currency,
       categories: [...byCategory.values()].sort((a, b) => b.total - a.total),
       rows: reportRows,
-      total: { income: fromMinor(incomeMinor), expense: fromMinor(expenseMinor) },
+      total: { income: fromMinor(incomeSum, currency), expense: fromMinor(expenseSum, currency) },
       missingRateCurrencies: [...missing],
     };
   }
@@ -263,7 +263,7 @@ export class TaxPackService {
         total: 0,
       };
       entry.count++;
-      entry.total = fromMinor(toMinor(entry.total) + toMinor(converted ?? 0));
+      entry.total = addMoney(entry.total, converted ?? 0, currency);
       summary.set(key, entry);
     }
 
@@ -477,7 +477,7 @@ export class TaxPackService {
         missing.add(source);
         return null;
       }
-      return fromMinor(roundHalfAwayFromZero(toMinor(amount) * rate));
+      return fromMinor(convertMinor(toMinor(amount, source), source, to, rate), to);
     };
   }
 }

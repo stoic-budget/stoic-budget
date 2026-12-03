@@ -9,6 +9,7 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { Goal } from './goal.entity';
 import { User } from './user.entity';
 import { Workspace } from './workspace.entity';
@@ -58,11 +59,11 @@ export class GoalItem {
   @Column({ length: 150 })
   name: string;
 
-  @Column({ name: 'estimated_amount', type: 'decimal', precision: 15, scale: 2 })
+  @Column({ name: 'estimated_amount', type: 'decimal', ...MONEY_SCALE })
   estimatedAmount: number;
 
   /** What it actually cost. Null while the line is still only a plan. */
-  @Column({ name: 'actual_amount', type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ name: 'actual_amount', type: 'decimal', ...MONEY_SCALE, nullable: true })
   actualAmount: number | null;
 
   @Column()

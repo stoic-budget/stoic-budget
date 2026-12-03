@@ -36,6 +36,7 @@ export function factsOf(tx: Transaction): PostingFacts {
     isDuplicate: tx.isDuplicate,
     isVerified: tx.isVerified,
     isPending: tx.isPending,
+    currency: tx.currency,
     cryptoWalletId: tx.cryptoWalletId,
     categoryId: tx.categoryId,
     branchId: tx.branchId,

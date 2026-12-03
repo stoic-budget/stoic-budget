@@ -10,7 +10,6 @@ import { appError } from '../../common/errors/app-error';
 import { calculateFileHash } from '../../common/utils/file-hash.util';
 import { resolveFileType, validateFile } from '../../common/utils/file-validator.util';
 import { normalizeFilename } from '../../common/utils/filename.util';
-import { toMinor } from '../../common/utils/money.util';
 import { readUploadedFile, resolveUploadsDir } from '../../common/utils/uploads.util';
 import type { CreateManualExpenseBody } from '../../contracts';
 import { Category, Wallet, WorkspaceMember } from '../../entities';
@@ -26,7 +25,7 @@ import { User } from '../../entities/user.entity';
 import { AuditService } from '../audit/audit.service';
 import { transactionCreatedEvent } from '../notifications/events/notification-events';
 import { partyOf } from '../tax/assignment-party';
-import { TaxAssignmentService } from '../tax/tax-assignment.service';
+import { assignmentAmount, TaxAssignmentService } from '../tax/tax-assignment.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { readManualExpenseInput } from './manual-expense-input';
 import { ensureCanEditStatements } from './statement-access';
@@ -142,7 +141,7 @@ export class ManualExpenseService {
     const taxAssignment = await this.taxAssignmentService.resolve({
       workspaceId,
       transactionDate,
-      amountMinor: toMinor(amountValue),
+      ...assignmentAmount(amountValue, currency),
       categoryId: category.id,
       transactionType: TransactionType.EXPENSE,
       explicitTaxRateId: taxRateId || null,
