@@ -29,6 +29,7 @@ import { TrashListSkeleton } from './TrashListSkeleton';
 import {
   resolvePermanentDeletionDate,
   resolveTrashEntityType,
+  restoredMessage,
   type TrashEntityType,
 } from './trash-utils';
 
@@ -94,7 +95,6 @@ export default function TrashListView() {
     entityTypeWorkspace: tx(['trash', 'entityTypes', 'workspace']),
     selectAll: tx(['trash', 'selectAll']),
     restoreLoading: tx(['trash', 'restoreLoading']),
-    restoreSuccess: tx(['trash', 'restoreSuccess']),
     restoreFailed: tx(['trash', 'restoreFailed']),
     deleteLoading: tx(['trash', 'deleteLoading']),
     deleteSuccess: tx(['trash', 'deleteSuccess']),
@@ -234,11 +234,11 @@ export default function TrashListView() {
     const toastId = toast.loading(labels.restoreLoading);
 
     await (async () => {
-      await apiClient.post(`/storage/files/${id}/trash/restore`);
+      const answer = await apiClient.post(`/storage/files/${id}/trash/restore`);
       removeFilesFromState([id]);
       // A restored statement's rows count again in every figure.
       invalidateFinancialData();
-      toast.success(labels.restoreSuccess, { id: toastId });
+      toast.success(restoredMessage(tx, answer.data), { id: toastId });
     })().catch(async error => {
       console.error('Failed to restore trash file:', error);
       toast.error(labels.restoreFailed, { id: toastId });
@@ -252,13 +252,13 @@ export default function TrashListView() {
     const toastId = toast.loading(labels.restoreLoading);
 
     await (async () => {
-      await apiClient.post('/storage/files/trash/bulk/restore', {
+      const answer = await apiClient.post('/storage/files/trash/bulk/restore', {
         statementIds: selectedIds,
       } satisfies ContractInput<'BulkFileActionBody'>);
       removeFilesFromState(selectedIds);
       // A restored statement's rows count again in every figure.
       invalidateFinancialData();
-      toast.success(labels.restoreSuccess, { id: toastId });
+      toast.success(restoredMessage(tx, answer.data), { id: toastId });
     })().catch(async error => {
       console.error('Failed to bulk restore trash files:', error);
       toast.error(labels.restoreFailed, { id: toastId });

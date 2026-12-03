@@ -14,7 +14,13 @@ interface AccountSeed {
   id: string;
   name?: string;
   value: number;
-  holdings?: Array<{ name: string; priceSource: InvestmentPriceSource; pricedAt: Date | null }>;
+  holdings?: Array<{
+    name: string;
+    priceSource: InvestmentPriceSource;
+    pricedAt: Date | null;
+    priceCurrency?: string;
+    noRate?: boolean;
+  }>;
 }
 
 function createService(
@@ -29,7 +35,12 @@ function createService(
     metals?: {
       accountId: string;
       value: number;
-      lots: Array<{ name: string; cost: number | null; acquiredOn: string | null }>;
+      lots: Array<{
+        name: string;
+        cost: number | null;
+        acquiredOn: string | null;
+        noRate?: boolean;
+      }>;
       sales?: Array<{
         lotName: string;
         proceeds: number;
@@ -199,6 +210,41 @@ describe('InvestmentReturnsService', () => {
 
     expect(result.summary).toMatchObject({ startValue: 1100, endValue: 1200, gain: 100 });
     expect(result.summary.returnPercent).toBeCloseTo(9.09, 2);
+  });
+
+  it('keeps an account with a holding that has no rate out of the return (#1218)', async () => {
+    const service = createService({
+      accounts: [
+        {
+          id: 'broker',
+          value: 0,
+          holdings: [{ name: 'Fund', ...fresh, priceCurrency: 'JPY', noRate: true }],
+        },
+      ],
+      flows: [{ accountId: 'broker', date: daysAgo(100), amount: 1000, kind: 'contribution' }],
+    });
+
+    const result = await service.getReturns('ws', 'all');
+
+    expect(result.sources[0]).toMatchObject({ includedInReturn: false });
+    expect(result.flags).toContainEqual({ code: 'missing_fx', sourceId: 'broker', detail: 'JPY' });
+  });
+
+  it('does not count the cost of a metal lot with no rate as money put in (#1218)', async () => {
+    const service = createService({
+      metals: {
+        accountId: 'metals',
+        value: 2600,
+        lots: [
+          { name: 'ACME coin', cost: 2000, acquiredOn: daysAgo(100) },
+          { name: 'Sample bar', cost: 2000, acquiredOn: daysAgo(100), noRate: true },
+        ],
+      },
+    });
+
+    const result = await service.getReturns('ws', 'all');
+
+    expect(result.sources.find(source => source.kind === 'metals')?.contributions).toBe(2000);
   });
 
   it('does not take a value nobody paid for as a gain', async () => {

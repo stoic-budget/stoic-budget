@@ -590,8 +590,8 @@ export function MetalsCard({ currency, locale, embedded = false }: MetalsCardPro
                       </>
                     )}
                   </td>
-                  <td className={PRIVATE_CLASS}>{money(lot.value)}</td>
-                  <td className={PRIVATE_CLASS}>{money(lot.dealerValue)}</td>
+                  <td className={PRIVATE_CLASS}>{lot.noRate ? '—' : money(lot.value)}</td>
+                  <td className={PRIVATE_CLASS}>{lot.noRate ? '—' : money(lot.dealerValue)}</td>
                   <td>
                     {lot.roi === null ? (
                       '—'
