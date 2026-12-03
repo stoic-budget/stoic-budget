@@ -17,8 +17,8 @@ const BLOCKING: ReadonlySet<ReturnsFlagCode> = new Set([
   'crypto_face_value',
 ]);
 
-/** Flags fixed on the net worth page, where the holdings, lots and wallets are. */
-const FIXED_ON_NET_WORTH: ReadonlySet<ReturnsFlagCode> = new Set([
+/** Flags fixed on the Holdings page, where the holdings, lots and wallets are. */
+const FIXED_ON_HOLDINGS: ReadonlySet<ReturnsFlagCode> = new Set([
   'stale_price',
   'manual_price',
   'metal_cost_missing',
@@ -64,9 +64,9 @@ export function ReturnsFlags({ flags, sources, sourceName }: ReturnsFlagsProps) 
           key={`${flag.code}-${flag.sourceId ?? ''}-${flag.detail ?? ''}`}
           severity={BLOCKING.has(flag.code) ? 'warning' : 'info'}
           action={
-            FIXED_ON_NET_WORTH.has(flag.code) ? (
-              <Link href="/net-worth" style={{ whiteSpace: 'nowrap' }}>
-                {t.openNetWorth}
+            FIXED_ON_HOLDINGS.has(flag.code) ? (
+              <Link href="/holdings" style={{ whiteSpace: 'nowrap' }}>
+                {t.openHoldings}
               </Link>
             ) : undefined
           }

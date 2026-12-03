@@ -160,14 +160,14 @@ describe('PerformanceTab', () => {
     expect(screen.queryByText(/at face value/)).toBeNull();
   });
 
-  it('points to the net worth page when there is nothing to measure', () => {
+  it('points to the holdings page when there is nothing to measure', () => {
     hook.data = returns({ sources: [] });
 
     render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
 
-    expect(screen.getByRole('link', { name: 'Open Net worth' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Holdings' })).toHaveAttribute(
       'href',
-      '/net-worth',
+      '/holdings',
     );
   });
 
