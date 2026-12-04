@@ -345,7 +345,7 @@ function MetalTotalsRow({
           value={discount}
           onChange={event => setDiscount(event.target.value)}
           onBlur={() => {
-            const percent = Number(discount);
+            const percent = Number(discount.replace(/^(\d+),(\d{1,2})$/, '$1.$2'));
             if (Number.isFinite(percent) && percent !== totals.dealerDiscount) {
               onDiscount(totals.metal, Math.min(Math.max(percent, 0), 90));
             }

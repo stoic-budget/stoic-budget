@@ -301,6 +301,43 @@ describe('MetalsCard', () => {
     expect(hookMock.setDealerDiscount).toHaveBeenCalledWith('XAU', 7);
   });
 
+  it('reads a dealer discount typed with a decimal comma', () => {
+    hookMock.summary = summary;
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+
+    const field = screen.getByLabelText('Dealer discount, %');
+    fireEvent.change(field, { target: { value: '2,5' } });
+    fireEvent.blur(field);
+    expect(hookMock.setDealerDiscount).toHaveBeenCalledWith('XAU', 2.5);
+  });
+
+  const openLot = async () => {
+    hookMock.summary = summary;
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Krugerrand' }));
+    return within(await screen.findByRole('dialog'));
+  };
+
+  it.each([
+    ['2500,50', 2500.5],
+    ['2500.5', 2500.5],
+    ['', undefined],
+  ])('saves an insured value typed "%s" as %s', async (typed, insuredValue) => {
+    const dialog = await openLot();
+    fireEvent.change(dialog.getByLabelText('Insured for (EUR)'), { target: { value: typed } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(hookMock.updateLot).toHaveBeenCalled());
+    expect(hookMock.updateLot.mock.calls[0]?.[1]?.insuredValue).toBe(insuredValue);
+  });
+
+  it.each(['2 500', '1,500', 'about 10'])('saves nothing over an insured value typed "%s"', async typed => {
+    const dialog = await openLot();
+    fireEvent.change(dialog.getByLabelText('Insured for (EUR)'), { target: { value: typed } });
+
+    expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
   it('opens the lot details from its name and saves where it is kept', async () => {
     hookMock.summary = summary;
     renderWithQuery(<MetalsCard currency="EUR" locale="en" />);

@@ -13,6 +13,7 @@ import { ImportFromFileButton } from '@/app/components/import-wizard/ImportFromF
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
+import { readTypedPrice } from '@/app/lib/typed-price';
 import {
   ASSET_CLASSES,
   type InvestmentAccount,
@@ -23,7 +24,6 @@ import { AccountGain } from './AccountGain';
 import { AddAccountDialog } from './AddAccountDialog';
 import { HoldingPriceCells } from './HoldingPriceCells';
 import { HoldingTradesDrawer } from './HoldingTradesDrawer';
-import { readTypedPrice } from './investment-price';
 import { CardTitle, cardSx } from './net-worth-ui';
 
 /**
