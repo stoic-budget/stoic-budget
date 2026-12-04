@@ -4,6 +4,9 @@ import { enqueue, indexedDbStore, isOfflineStoreAvailable } from '@/app/lib/offl
 import { readOpenWorkspaceId } from '@/app/lib/open-workspace';
 import type { ManualExpenseDraft } from '@/app/lib/statement-expense-drawer';
 
+// What the endpoint takes (`FilesInterceptor('files', 5)`).
+const MAX_ATTACHMENTS = 5;
+
 export interface ManualExpensePayload {
   draft: ManualExpenseDraft;
   date: string;
@@ -41,6 +44,10 @@ export async function submitManualExpense(
   const fields = manualExpenseFields(payload, taxRateId);
 
   if (isOfflineStoreAvailable() && typeof navigator !== 'undefined' && !navigator.onLine) {
+    // Refused now, while the form is still open: the replay would only drop it.
+    if (payload.files.length > MAX_ATTACHMENTS) {
+      throw new Error(messages.failed);
+    }
     await enqueue(indexedDbStore, {
       kind: 'manual-expense',
       workspaceId: readOpenWorkspaceId(),

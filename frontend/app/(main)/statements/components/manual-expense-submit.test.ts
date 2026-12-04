@@ -12,6 +12,9 @@ vi.mock('@/app/lib/offline/offline-queue', () => ({
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn() } }));
 
 const merchant = 'ACME Store';
+const workspaceId = 'workspace-1';
+const receipt = new File(['x'], 'receipt.png', { type: 'image/png' });
+vi.mock('@/app/lib/open-workspace', () => ({ readOpenWorkspaceId: () => 'workspace-1' }));
 const payload = {
   draft: {
     amount: ' 12.50 ',
@@ -22,7 +25,7 @@ const payload = {
     walletId: 'wallet-1',
   },
   date: '2026-01-15',
-  files: [],
+  files: [receipt],
   allowDuplicates: false,
 } as unknown as Parameters<typeof submitManualExpense>[0];
 const messages = { created: 'created', failed: 'failed', savedOffline: 'saved' };
@@ -43,6 +46,7 @@ describe('submitManualExpense', () => {
     await submitManualExpense(payload, 'tax-1', refresh, messages);
 
     expect(post.mock.calls.map(call => call[0])).toEqual(['/statements/manual-expense']);
+    expect((post.mock.calls[0]?.[1] as FormData).getAll('files')).toHaveLength(1);
     expect(refresh).toHaveBeenCalledOnce();
     expect(queued).not.toHaveBeenCalled();
   });
@@ -55,8 +59,20 @@ describe('submitManualExpense', () => {
     expect(post).not.toHaveBeenCalled();
     expect(queued.mock.calls[0]?.[1]).toMatchObject({
       kind: 'manual-expense',
+      workspaceId,
+      files: [receipt],
       fields: { amount: '12.50', merchant, walletId: 'wallet-1', taxRateId: 'tax-1' },
     });
+  });
+
+  it('refuses offline what the server would refuse for its attachments', async () => {
+    online(false);
+    const files = Array.from({ length: 6 }, () => receipt);
+
+    await expect(submitManualExpense({ ...payload, files }, '', vi.fn(), messages)).rejects.toThrow(
+      'failed',
+    );
+    expect(queued).not.toHaveBeenCalled();
   });
 
   it('says it failed when the server refuses', async () => {
