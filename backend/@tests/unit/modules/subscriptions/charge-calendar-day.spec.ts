@@ -14,6 +14,17 @@ describe.each(['America/New_York', 'UTC', 'Europe/Berlin'])('a next charge on th
     expect(buckets).toEqual([0, 1, 0]);
   });
 
+  it('keeps a date built from local parts in its own month', () => {
+    const buckets = projectMonthlyCharges(
+      new Date(2027, 0, 1),
+      SubscriptionFrequency.ANNUAL,
+      new Date(2026, 11, 15),
+      3,
+    );
+
+    expect(buckets).toEqual([0, 1, 0]);
+  });
+
   it('is still to pay in January on the last day of December', () => {
     const month = { start: new Date(2027, 0, 1), end: new Date(2027, 0, 31) };
 
