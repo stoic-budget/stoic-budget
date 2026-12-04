@@ -46,11 +46,14 @@ export function parseImportNumber(raw: string): { value: number | null; currency
 export function statedCurrency(column: string, amountCell: string): string | null {
   const written = normalizeCurrencyCode(column);
   if (written || /[$¥]/.test(amountCell)) {
-    return written;
+    return knownCurrency(written);
   }
-  const { currency } = parseImportNumber(amountCell);
-  return currency && Intl.supportedValuesOf('currency').includes(currency) ? currency : null;
+  return knownCurrency(parseImportNumber(amountCell).currency);
 }
+
+/** Any three letters read as a code; only a real one may re-denominate a record. */
+const knownCurrency = (code: string | null): string | null =>
+  code && Intl.supportedValuesOf('currency').includes(code) ? code : null;
 
 /** Order of day and month in numeric dates such as `03/04/2026`. */
 export type DateOrder = 'dmy' | 'mdy';

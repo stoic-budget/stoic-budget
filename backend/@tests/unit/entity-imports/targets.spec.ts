@@ -497,6 +497,15 @@ describe('the currency a re-imported row names', () => {
     expect(result).toMatchObject({ status: 'skipped', reason: 'unchanged' });
   });
 
+  it.each(['$', 'tbd'])('does not take a currency from a column saying "%s"', async currency => {
+    const budgets = repoMock([{ ...budget, currency: 'CAD' }]);
+    const ctx = buildContext({ category: 0, limit: 1, currency: 2 }, { Budget: budgets });
+
+    const [result] = await new BudgetsTarget().run([['Food', '500', currency]], ctx, false);
+
+    expect(result).toMatchObject({ status: 'skipped', reason: 'unchanged' });
+  });
+
   it('updates a subscription whose price is the same number in another currency', async () => {
     const subscriptions = repoMock([{ ...plan }]);
     const ctx = buildContext({ vendorName: 0, amount: 1, currency: 2 }, { Subscription: subscriptions });
