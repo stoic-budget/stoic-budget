@@ -69,3 +69,10 @@ export const formatMoney = (
     maximumFractionDigits: fractionDigits,
   }).format(value);
 };
+
+/** A stored exchange rate with the four decimals its column keeps. */
+export const formatStoredRate = (rate: number | string, locale?: string): string =>
+  Number(rate).toLocaleString(resolveLocale(locale), {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  });

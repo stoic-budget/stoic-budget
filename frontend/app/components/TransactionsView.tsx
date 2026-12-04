@@ -20,6 +20,7 @@ import { Select } from '@/app/components/ui/select';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import type { StatementTransaction } from '@/app/lib/contracts';
 import { FALLBACK_CURRENCY, minorUnitsOf } from '@/app/lib/currency';
+import { formatStoredRate } from '@/app/lib/format-money';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import { resolveLocaleTag } from '@/app/lib/user-format';
 import { formatStoredDate } from '@/app/lib/user-format-store';
@@ -179,12 +180,7 @@ export default function TransactionsView({ transactions }: TransactionsViewProps
           t.dash
         ),
       currency: tx => tx.currency || FALLBACK_CURRENCY,
-      exchangeRate: tx =>
-        tx.exchangeRate
-          ? Number(tx.exchangeRate).toLocaleString(resolveLocaleTag(locale), {
-              minimumFractionDigits: 2,
-            })
-          : t.dash,
+      exchangeRate: tx => (tx.exchangeRate ? formatStoredRate(tx.exchangeRate, locale) : t.dash),
       transactionType: tx => (
         <Chip
           label={getTypeLabel(tx.transactionType)}
