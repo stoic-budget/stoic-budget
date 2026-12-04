@@ -141,7 +141,7 @@ export class ReceiptSplitService {
       ? this.checkReviewed(lines, reviewed, enabled)
       : this.categorise(lines, enabled);
     const fallback = receipt.parsedData?.categoryId ?? transaction.categoryId ?? null;
-    const parts = groupLineItemsIntoParts(items, total, fallback);
+    const parts = groupLineItemsIntoParts(items, total, fallback, transaction.currency);
     const nameOf = new Map(categories.map(category => [category.id, category.name]));
 
     return {
