@@ -46,7 +46,11 @@ export interface ParsedExchangeFile {
 }
 
 /** Money on the exchange is not a holding we can price; those rows are skipped. */
-const FIAT = new Set(['USD', 'EUR', 'GBP', 'CHF', 'KZT', 'PLN', 'CZK', 'SEK', 'NOK', 'DKK']);
+const FIAT = new Set([
+  ...['USD', 'EUR', 'GBP', 'CHF', 'KZT', 'PLN', 'CZK', 'SEK', 'NOK', 'DKK'],
+  // Not every ISO code: RON, GEL and MNT are listed coins too.
+  ...['CAD', 'AUD', 'JPY'],
+]);
 
 /** Kraken's own spellings, which no other exchange uses. */
 const KRAKEN_ASSETS: Record<string, string> = {
@@ -60,6 +64,10 @@ const KRAKEN_ASSETS: Record<string, string> = {
   ZUSD: 'USD',
   ZEUR: 'EUR',
   ZGBP: 'GBP',
+  ZCAD: 'CAD',
+  ZAUD: 'AUD',
+  ZJPY: 'JPY',
+  ZCHF: 'CHF',
 };
 
 export function parseExchangeCsv(text: string): ParsedExchangeFile | null {

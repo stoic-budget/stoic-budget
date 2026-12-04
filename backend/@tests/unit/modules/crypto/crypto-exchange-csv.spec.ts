@@ -209,3 +209,23 @@ describe('splitCsv', () => {
     expect(splitCsv('"say ""hi""",2')).toEqual([['say "hi"', '2']]);
   });
 });
+
+describe('parseExchangeCsv fiat', () => {
+  const deposit = (asset: string) =>
+    [
+      KRAKEN.split('\n')[0],
+      `"L9","R9","2026-04-15 09:00:00","deposit","","currency","${asset}","spot",500.0,0.0,500.0`,
+    ].join('\n');
+
+  it.each(['ZCAD', 'ZAUD', 'ZJPY', 'ZCHF', 'CAD', 'AUD', 'JPY'])(
+    'holds no coins for a %s deposit',
+    asset => {
+      expect(parseExchangeCsv(deposit(asset))?.entries).toEqual([]);
+    },
+  );
+
+  // An ISO code that is also a listed coin stays a holding.
+  it('still imports RON', () => {
+    expect(parseExchangeCsv(deposit('RON'))?.entries).toMatchObject([{ asset: 'RON', amount: 500 }]);
+  });
+});
