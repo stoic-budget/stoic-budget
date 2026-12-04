@@ -31,6 +31,9 @@ export function mostCommonCurrency(
   return best;
 }
 
+/** "Credit Limit", "Available Credit", "Debit Card": they name a side but hold no money of the row. */
+export const NOT_A_SIDE_HEADER = /limit|available|\bcard\b/;
+
 /** Headers a side column goes by: Type, Dr/Cr, Debit/Credit (Indicator), Direction, Тип, Tipo, Soll/Haben. */
 const SIDE_HEADER = new RegExp(
   [
