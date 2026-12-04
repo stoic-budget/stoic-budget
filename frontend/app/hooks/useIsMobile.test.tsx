@@ -1,6 +1,7 @@
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createRoot, hydrateRoot } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBreakpoint, useIsMobile, useIsTablet } from './useIsMobile';
 
 type ChangeListener = (event: MediaQueryListEvent) => void;
@@ -124,5 +125,27 @@ describe('useIsMobile', () => {
     expect(probe.dataset.breakpoint).toBe('desktop');
     expect(probe.dataset.mobile).toBe('false');
     expect(probe.dataset.tablet).toBe('false');
+  });
+
+  it('hydrates a phone with the markup the server rendered, then switches', async () => {
+    const seen: boolean[] = [];
+    function Probe() {
+      const isMobile = useIsMobile();
+      seen.push(isMobile);
+      return <span>{isMobile ? 'phone' : 'wide'}</span>;
+    }
+    const host = document.createElement('div');
+    host.innerHTML = renderToString(<Probe />);
+    expect(host.textContent).toBe('wide');
+    seen.length = 0;
+    const onRecoverableError = vi.fn();
+
+    await act(async () => {
+      hydrateRoot(host, <Probe />, { onRecoverableError });
+    });
+
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(seen[0]).toBe(false);
+    expect(host.textContent).toBe('phone');
   });
 });

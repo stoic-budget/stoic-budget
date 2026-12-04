@@ -224,9 +224,24 @@
     gap: 6px 24px;
     margin: 12px 0 0;
     font-size: $seneca-font-size-base;
+    container-type: inline-size;
 
     div {
       display: contents;
+    }
+
+    // Half a phone's width: side by side the values ran out of the tile.
+    dt,
+    dd {
+      @container (max-width: 210px) {
+        grid-column: 1 / -1;
+      }
+    }
+
+    dd {
+      @container (max-width: 210px) {
+        margin-bottom: 2px;
+      }
     }
 
     dt {

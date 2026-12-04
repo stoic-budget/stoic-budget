@@ -45,10 +45,15 @@ export function Breadcrumbs({
           <Link href={parent}>{parentLabel}</Link>
         </>
       ) : null}
-      <span aria-hidden="true">/</span>
-      <span aria-current="page" className="seneca-breadcrumbs__current">
-        {current}
-      </span>
+      {/* Still loading, or the thing is not there: no separator leading nowhere. */}
+      {current ? (
+        <>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page" className="seneca-breadcrumbs__current">
+            {current}
+          </span>
+        </>
+      ) : null}
     </nav>
   );
 }

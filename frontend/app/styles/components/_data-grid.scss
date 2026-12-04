@@ -202,6 +202,16 @@
     text-align: center;
     color: $seneca-color-ink-500;
 
+    // A table wider than a phone scrolls sideways; its empty message must not
+    // sit in the middle of that width, half off the screen.
+    @media (max-width: 767px) {
+      > * {
+        position: sticky;
+        left: 16px;
+        width: calc(100vw - 66px);
+      }
+    }
+
     @include dark {
       color: $seneca-color-ink-500-dk;
     }

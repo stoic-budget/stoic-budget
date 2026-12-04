@@ -122,10 +122,26 @@ export function BudgetsContent({
   return (
     <Box sx={{ px: { xs: 2, md: 4 }, pt: 'var(--seneca-page-top, 24px)', pb: 3, width: '100%' }}>
       <Box
-        sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 2, mb: 3 }}
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: { xs: 'flex-start', md: 'flex-end' },
+          alignItems: 'center',
+          gap: 2,
+          mb: 3,
+          '& > .seneca-page-title': { flexBasis: 200 },
+        }}
       >
         <PageTitle path="/budgets" />
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 1.5 }}>
+        <Box
+          sx={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            justifyContent: 'flex-end',
+            gap: 1.5,
+            ml: { xs: -1, md: 0 },
+          }}
+        >
           {/* Budgets can fund a goal, so the goals page is reached from here. */}
           {/* Secondary ways in are links; the page keeps one filled button. */}
           {hasPermission('goal.view') && (

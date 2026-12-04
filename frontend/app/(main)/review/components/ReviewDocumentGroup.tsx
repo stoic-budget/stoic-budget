@@ -151,9 +151,9 @@ export function ReviewDocumentGroup({
               </Typography>
               <Typography
                 variant="caption"
-                noWrap
                 component="span"
                 sx={{
+                  // It wraps: cut to one line, a phone lost the rows toggle off the edge.
                   fontSize: 11,
                   fontWeight: 500,
                   color: 'var(--muted-foreground)',

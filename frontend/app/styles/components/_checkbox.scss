@@ -1,0 +1,23 @@
+@use '../abstracts' as *;
+
+// An unchecked box is an outline. The filled near-white one vanished on cards
+// (settings, forms, drawers). `:where` keeps this easy to override.
+:where(.MuiCheckbox-root:not(.Mui-checked):not(.MuiCheckbox-indeterminate)) .MuiSvgIcon-root rect {
+  x: 1px;
+  y: 1px;
+  width: 22px;
+  height: 22px;
+  fill: transparent;
+  // ink-400 keeps the outline at 3:1 against white, the minimum for a control.
+  stroke: $seneca-color-ink-400;
+  stroke-width: 2;
+
+  @include dark {
+    stroke: $seneca-color-ink-600-dk;
+  }
+}
+
+// A box that cannot be ticked must not look like one that can.
+:where(.MuiCheckbox-root.Mui-disabled) .MuiSvgIcon-root {
+  opacity: 0.45;
+}

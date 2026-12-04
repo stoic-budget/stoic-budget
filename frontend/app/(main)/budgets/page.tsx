@@ -1,6 +1,7 @@
 'use client';
 
 import Box from '@mui/material/Box';
+import { useConfirmDelete } from '@/app/components/useConfirmDelete';
 import { useAttentionFocus } from '@/app/hooks/useAttentionFocus';
 import { BudgetsContent } from './components/BudgetsContent';
 import { useBudgetsPage } from './hooks/useBudgetsPage';
@@ -9,6 +10,7 @@ export default function BudgetsPage() {
   const state = useBudgetsPage();
   // Stoic advice links here with ?focus=stoic:<class> or category:<id>.
   useAttentionFocus();
+  const confirmDelete = useConfirmDelete(state.budgets, state.handleDelete);
 
   return (
     <Box
@@ -19,7 +21,8 @@ export default function BudgetsPage() {
         flexDirection: 'column',
       }}
     >
-      <BudgetsContent {...state} />
+      <BudgetsContent {...state} handleDelete={confirmDelete.ask} />
+      {confirmDelete.dialog}
     </Box>
   );
 }
