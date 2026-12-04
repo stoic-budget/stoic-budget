@@ -43,3 +43,17 @@ describe('parsePaidCell', () => {
     expect(parsePaidCell('✗')).toEqual({ value: false, error: false });
   });
 });
+
+describe('a number below one with three decimals', () => {
+  it.each([
+    ['0.125', 0.125],
+    ['0,125', 0.125],
+    ['-0.125', -0.125],
+    // Anything else before a single mark with three digits stays grouped thousands.
+    ['1,234', 1234],
+    ['1.234', 1234],
+    ['10,125', 10125],
+  ])('reads "%s" as %s', (typed, value) => {
+    expect(parseNumberCell(typed).value).toBe(value);
+  });
+});
