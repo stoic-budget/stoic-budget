@@ -2,6 +2,7 @@ import type { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { type Transaction, TransferPairKind } from '../../entities';
 import { normalizeCurrencyCode } from '../exchange-rates/currency-converter';
+import { toDateOnly } from '../wallets/wallet-ledger';
 
 /** One leg of a paired transfer, as the cash walk reads it. */
 export type TransferLegRow = {
@@ -82,7 +83,7 @@ export function alignTransferLegs(
 
   const corrections: Array<CashMovement & { walletId: string }> = [];
   for (const pair of byPair.values()) {
-    const dates = pair.map(leg => toDateOnly(leg.date));
+    const dates = pair.map(leg => toDateOnly(leg.date) as string);
     const start = dates.reduce((earliest, date) => (date < earliest ? date : earliest));
     pair.forEach((leg, index) => {
       const date = dates[index];
@@ -96,10 +97,6 @@ export function alignTransferLegs(
     });
   }
   return corrections;
-}
-
-function toDateOnly(value: string | Date): string {
-  return new Date(value).toISOString().split('T')[0];
 }
 
 function toNumber(value: unknown): number {
