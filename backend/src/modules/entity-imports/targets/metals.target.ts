@@ -48,9 +48,15 @@ export class MetalsTarget implements ImportTarget {
       }
       const { value: pieces } = parseImportNumber(ctx.cell(row, 'quantity'));
       const quantity = pieces === null || pieces <= 0 ? 1 : pieces;
-      const weightUnit =
-        (resolveEnumAlias('weightUnit', ctx.cell(row, 'weightUnit')) as MetalWeightUnit | null) ??
-        MetalWeightUnit.TROY_OUNCE;
+      // Only a missing unit means troy ounces: an unknown one is never guessed.
+      const unit = ctx.cell(row, 'weightUnit').trim();
+      const weightUnit = unit
+        ? (resolveEnumAlias('weightUnit', unit) as MetalWeightUnit | null)
+        : MetalWeightUnit.TROY_OUNCE;
+      if (!weightUnit) {
+        results.push({ index, status: 'error', reason: 'weightUnit' });
+        continue;
+      }
       const purity = parsePurity(ctx.cell(row, 'purity'));
       if (purity === null) {
         results.push({ index, status: 'error', reason: 'purity' });

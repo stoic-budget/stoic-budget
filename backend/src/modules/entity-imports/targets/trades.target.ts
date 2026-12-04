@@ -26,7 +26,7 @@ import {
   parseImportDate,
   parseImportNumber,
 } from '../helpers/import-values';
-import { resolveEnumAlias } from '../target-aliases';
+import { resolveWording } from '../money-wording';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
 import { balanceDifference, bookKey, coveredByLater, statedBookEnds } from './trade-balance';
 import { bySymbol, parseRatio, sameTrade } from './trade-rows';
@@ -91,7 +91,7 @@ export class TradesTarget implements ImportTarget {
     const statementEnds = statedBookEnds(rows, ctx, order);
 
     for (const [index, row] of rows.entries()) {
-      const stated = resolveEnumAlias('tradeKind', ctx.cell(row, 'kind')) as
+      const stated = resolveWording('tradeKind', ctx.cell(row, 'kind')) as
         | TradeKind
         | 'balance'
         | null;
@@ -222,7 +222,7 @@ export class TradesTarget implements ImportTarget {
       if (!(ctx.createMissingHoldings && ctx.investmentAccountId)) return 'holding_not_found';
       const repo = ctx.manager.getRepository(InvestmentHolding);
       const assetClass =
-        (resolveEnumAlias(
+        (resolveWording(
           'assetClass',
           ctx.cell(row, 'assetClass'),
         ) as InvestmentAssetClass | null) ?? InvestmentAssetClass.OTHER;

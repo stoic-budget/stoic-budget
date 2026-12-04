@@ -11,7 +11,7 @@ import {
   parseImportDate,
   parseImportNumber,
 } from '../helpers/import-values';
-import { resolveEnumAlias } from '../target-aliases';
+import { resolveWording } from '../money-wording';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
 
 /** Same vendor, amount and due date already present → skipped, never duplicated. */
@@ -57,10 +57,10 @@ export class PayablesTarget implements ImportTarget {
         continue;
       }
       const status =
-        (resolveEnumAlias('status', ctx.cell(row, 'status')) as PayableStatus | null) ??
+        (resolveWording('status', ctx.cell(row, 'status')) as PayableStatus | null) ??
         PayableStatus.TO_PAY;
       const direction =
-        (resolveEnumAlias('direction', ctx.cell(row, 'direction')) as PayableDirection | null) ??
+        (resolveWording('direction', ctx.cell(row, 'direction')) as PayableDirection | null) ??
         (value < 0 ? PayableDirection.PAYABLE : PayableDirection.PAYABLE);
       const saved = await repo.save(
         repo.create({

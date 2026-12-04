@@ -11,7 +11,7 @@ import {
   parseImportDate,
   parseImportNumber,
 } from '../helpers/import-values';
-import { resolveEnumAlias } from '../target-aliases';
+import { resolveWording } from '../money-wording';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
 
 /**
@@ -46,8 +46,8 @@ export class SubscriptionsTarget implements ImportTarget {
       seenInFile.add(key);
       const amount = Math.abs(value);
       const frequency =
-        (resolveEnumAlias(
-          'frequency',
+        (resolveWording(
+          'subscriptionFrequency',
           ctx.cell(row, 'frequency'),
         ) as SubscriptionFrequency | null) ?? SubscriptionFrequency.MONTHLY;
       const nextChargeDate = parseImportDate(ctx.cell(row, 'nextChargeDate'));
