@@ -83,6 +83,7 @@ import {
 } from './month-status-history';
 import { payeeMatchesVendor } from './payee-match.util';
 import type { BusinessSubscriptionsReport } from './subscription-business-report';
+import { toChargeRow, toDay } from './subscription-charge-row';
 import { rememberDismissedVendors } from './subscription-dismissals';
 import { dueRows } from './subscription-due-rows';
 import {
@@ -1514,14 +1515,6 @@ export class SubscriptionsService {
   }
 }
 
-/** A `date` column comes back from Postgres as a string but is assigned as a Date; both read as a day here. */
-function toDay(value: Date | string | null | undefined): string | null {
-  if (!value) {
-    return null;
-  }
-  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
-}
-
 /** A day in local time, as a `date` column stores it. */
 function localDay(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
@@ -1584,21 +1577,6 @@ async function learnPayeeRule(
      ON CONFLICT (subscription_id, payee_id) DO NOTHING`,
     [subscription.workspaceId, subscription.id, transaction.payeeId],
   );
-}
-
-/** A charge as `SubscriptionChargeRow`: decimals as strings, days as YYYY-MM-DD. */
-function toChargeRow(charge: SubscriptionCharge): SubscriptionChargeRow {
-  return {
-    id: charge.id,
-    transactionId: charge.transactionId ?? null,
-    amount: Number(charge.amount).toFixed(2),
-    currency: charge.currency,
-    chargeDate: toDay(charge.chargeDate) ?? '',
-    expectedAmount: Number(charge.expectedAmount).toFixed(2),
-    expectedDate: toDay(charge.expectedDate),
-    matchStatus: charge.matchStatus,
-    createdAt: new Date(charge.createdAt).toISOString(),
-  };
 }
 
 /** The charge in the audit trail. */

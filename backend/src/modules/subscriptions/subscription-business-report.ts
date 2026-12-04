@@ -1,7 +1,12 @@
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import type {
   SubscriptionFrequency,
   SubscriptionRiskStatus,
 } from '../../entities/subscription.entity';
+
+/** A stored amount as printed in its own currency: three digits for a three-decimal one. */
+export const inOwnDigits = (amount: number | string, currency: string): string =>
+  Number(amount).toFixed(amountScaleOf(currency));
 
 export interface BusinessSubscriptionsReport {
   currency: string;
