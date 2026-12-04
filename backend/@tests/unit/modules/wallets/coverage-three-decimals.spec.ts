@@ -59,3 +59,24 @@ describe('statement coverage in a currency with three decimals', () => {
     expect(result.movementMismatches).toHaveLength(found);
   });
 });
+
+describe('two statements of one period whose closing balances differ by four of the third decimal', () => {
+  const twice = (currency: string) =>
+    computeCoverage(
+      'wallet-1',
+      currency,
+      [
+        month('a', '2026-01-01', '2026-01-31', 10, 20),
+        month('bb', '2026-01-01', '2026-01-31', 10, 20.004),
+      ],
+      '2026-03-01',
+    ).periods.map(period => period.duplicateOf?.kind ?? null);
+
+  it('are two statements in dinars', () => {
+    expect(twice('KWD')).toEqual([null, null]);
+  });
+
+  it('are the same month twice in euros', () => {
+    expect(twice('EUR')).toEqual([null, 'same_range']);
+  });
+});
