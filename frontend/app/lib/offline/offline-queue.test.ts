@@ -45,6 +45,15 @@ describe('offline queue', () => {
     expect(await store.list()).toEqual([]);
   });
 
+  it.each([500, 502, 503, 429])('keeps an entry answered %i and goes on to the next', async status => {
+    const store = createMemoryStore([entry('a', '1'), entry('b', '2')]);
+    const result = await replay(store, async item =>
+      item.id === 'a' ? { ok: false as const, status, error: 'later' } : { ok: true as const },
+    );
+    expect(result).toEqual({ sent: 1, kept: 1 });
+    expect((await store.list()).map(item => item.id)).toEqual(['a']);
+  });
+
   it('keeps an entry whose first send is still running (409), for next time', async () => {
     const store = createMemoryStore([entry('a', '1')]);
     const result = await replay(store, async () => ({
