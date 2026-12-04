@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 
 export type ViewportBreakpoint = 'mobile' | 'tablet' | 'desktop';
 
@@ -22,8 +22,11 @@ const getBreakpointFromMedia = (
   return 'desktop';
 };
 
+const hasMatchMedia = (): boolean =>
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function';
+
 const getCurrentBreakpoint = (): ViewportBreakpoint => {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+  if (!hasMatchMedia()) {
     return 'desktop';
   }
 
@@ -33,10 +36,10 @@ const getCurrentBreakpoint = (): ViewportBreakpoint => {
   return getBreakpointFromMedia(mobile.matches, tablet.matches);
 };
 
-const subscribeToMediaQuery = (
-  mediaQuery: MediaQueryList,
-  listener: (event: MediaQueryListEvent) => void,
-) => {
+/** The server knows no viewport, so it always renders the desktop markup. */
+const getServerBreakpoint = (): ViewportBreakpoint => 'desktop';
+
+const subscribeToMediaQuery = (mediaQuery: MediaQueryList, listener: () => void) => {
   if (typeof mediaQuery.addEventListener === 'function') {
     mediaQuery.addEventListener('change', listener);
     return () => mediaQuery.removeEventListener('change', listener);
@@ -46,41 +49,33 @@ const subscribeToMediaQuery = (
   return () => mediaQuery.removeListener(listener);
 };
 
+const subscribeToBreakpoint = (listener: () => void) => {
+  if (!hasMatchMedia()) {
+    return () => undefined;
+  }
+
+  const unsubscribeMobile = subscribeToMediaQuery(window.matchMedia(MOBILE_QUERY), listener);
+  const unsubscribeTablet = subscribeToMediaQuery(window.matchMedia(TABLET_QUERY), listener);
+
+  return () => {
+    unsubscribeMobile();
+    unsubscribeTablet();
+  };
+};
+
+/**
+ * Reads the server's answer while hydrating, so a phone's first client render matches
+ * the server's HTML, and the real viewport everywhere else (no desktop frame when
+ * a component mounts during client navigation).
+ */
 export function useBreakpoint(): ViewportBreakpoint {
-  const [breakpoint, setBreakpoint] = useState<ViewportBreakpoint>(() => getCurrentBreakpoint());
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
-    }
-
-    const mobileQuery = window.matchMedia(MOBILE_QUERY);
-    const tabletQuery = window.matchMedia(TABLET_QUERY);
-
-    const updateBreakpoint = () => {
-      setBreakpoint(getBreakpointFromMedia(mobileQuery.matches, tabletQuery.matches));
-    };
-
-    updateBreakpoint();
-
-    const unsubscribeMobile = subscribeToMediaQuery(mobileQuery, updateBreakpoint);
-    const unsubscribeTablet = subscribeToMediaQuery(tabletQuery, updateBreakpoint);
-
-    return () => {
-      unsubscribeMobile();
-      unsubscribeTablet();
-    };
-  }, []);
-
-  return breakpoint;
+  return useSyncExternalStore(subscribeToBreakpoint, getCurrentBreakpoint, getServerBreakpoint);
 }
 
 export function useIsMobile(): boolean {
-  const breakpoint = useBreakpoint();
-  return useMemo(() => breakpoint === 'mobile', [breakpoint]);
+  return useBreakpoint() === 'mobile';
 }
 
 export function useIsTablet(): boolean {
-  const breakpoint = useBreakpoint();
-  return useMemo(() => breakpoint === 'tablet', [breakpoint]);
+  return useBreakpoint() === 'tablet';
 }
