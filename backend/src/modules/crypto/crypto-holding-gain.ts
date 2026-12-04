@@ -61,9 +61,11 @@ export function holdingGain(
 
 /**
  * A unit price kept to six decimals: cents hide what matters for a stablecoin
- * ($0.9991, not $1.00) or a coin worth a fraction of a cent.
+ * ($0.9991, not $1.00) or a coin worth a fraction of a cent. Below a tenth of a
+ * cent, where six decimals leave one or two digits, five digits are kept.
  */
-export const roundPrice = (value: number): number => Math.round(value * 1e6) / 1e6;
+export const roundPrice = (value: number): number =>
+  Math.abs(value) < 0.001 ? Number(value.toPrecision(5)) : Math.round(value * 1e6) / 1e6;
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
