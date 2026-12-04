@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { GoalAccount } from '../../contracts';
 import type { Goal, GoalContribution } from '../../entities';
 import { round2, toNumber } from './goal-money.util';
@@ -46,7 +47,7 @@ const NO_PROGRESS: GoalProgress = { amount: 0, account: null, since: null };
 
 export function toProgress(goal: Goal, progress: GoalProgress = NO_PROGRESS): GoalWithProgress {
   const targetAmount = toNumber(goal.targetAmount);
-  const current = round2(progress.amount);
+  const current = roundToScale(progress.amount, goal.currency);
 
   return {
     id: goal.id,
@@ -56,7 +57,7 @@ export function toProgress(goal: Goal, progress: GoalProgress = NO_PROGRESS): Go
     targetDate: goal.targetDate,
     currentAmount: current,
     // A goal can be overshot; what is left to save is never negative.
-    remaining: round2(Math.max(targetAmount - current, 0)),
+    remaining: roundToScale(Math.max(targetAmount - current, 0), goal.currency),
     percent: targetAmount > 0 ? round2((current / targetAmount) * 100) : 0,
     isReached: current >= targetAmount,
     createdAt: goal.createdAt,
