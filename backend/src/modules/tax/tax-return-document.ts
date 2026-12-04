@@ -183,6 +183,9 @@ export async function buildTaxReturnPdf(input: TaxReturnDocumentInput): Promise<
                 ...rows.map(row =>
                   header.map(key => {
                     const value = row[key];
+                    // A rate is no sum of money: 0.00192 must not print as 0.00.
+                    if (key === 'Exchange rate')
+                      return String(Number(Number(value).toPrecision(8)));
                     return typeof value === 'number' ? value.toFixed(2) : String(value ?? '');
                   }),
                 ),
