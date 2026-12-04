@@ -219,7 +219,7 @@
   // wide tile does not push each value to the far edge, away from its label.
   &__stat-details {
     display: grid;
-    grid-template-columns: max-content max-content;
+    grid-template-columns: max-content auto;
     justify-content: start;
     gap: 6px 24px;
     margin: 12px 0 0;
@@ -255,6 +255,11 @@
       color: var(--foreground);
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
+    }
+
+    // A sentence in place of a figure wraps; a figure never does.
+    dd.seneca-dashboard__stat-text {
+      white-space: normal;
     }
   }
 

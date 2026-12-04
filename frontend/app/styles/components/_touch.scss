@@ -13,8 +13,13 @@
     }
   }
 
-  // Tabs sit side by side: grow more up and down than into the neighbour.
+  // Tabs sit side by side and may wrap: each hit area stops half way to the
+  // next, and wrapped rows move apart to leave room for both.
+  .seneca-text-tabs {
+    row-gap: 16px;
+  }
+
   .seneca-text-tabs__tab::after {
-    inset: -10px -7px;
+    inset: -8px -7px;
   }
 }

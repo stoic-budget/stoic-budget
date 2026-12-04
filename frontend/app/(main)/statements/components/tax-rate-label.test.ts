@@ -10,6 +10,14 @@ describe('taxRateLabel', () => {
     expect(taxRateLabel({ name: 'Rate 112%', rate: 12 })).toBe('Rate 112% (12%)');
   });
 
+  it.each([
+    ['VAT 12,5%', '12.50'],
+    ['TVA 20 %', 20],
+    ['VAT 19.00%', 19],
+  ])('reads the rate %s already carries', (name, rate) => {
+    expect(taxRateLabel({ name, rate })).toBe(name);
+  });
+
   it('does not say it twice', () => {
     expect(taxRateLabel({ name: 'Tax exempt (0%)', rate: 0 })).toBe('Tax exempt (0%)');
   });

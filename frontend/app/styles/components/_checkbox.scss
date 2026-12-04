@@ -8,16 +8,11 @@
   width: 22px;
   height: 22px;
   fill: transparent;
-  // ink-400 keeps the outline at 3:1 against white, the minimum for a control.
-  stroke: $seneca-color-ink-400;
+  // At least 3:1, the minimum for a control, on cards, the page and soft fills.
+  stroke: $seneca-color-text-muted;
   stroke-width: 2;
 
   @include dark {
     stroke: $seneca-color-ink-600-dk;
   }
-}
-
-// A box that cannot be ticked must not look like one that can.
-:where(.MuiCheckbox-root.Mui-disabled) .MuiSvgIcon-root {
-  opacity: 0.45;
 }

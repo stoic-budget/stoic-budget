@@ -122,7 +122,8 @@ export function WorkspaceBackgroundSection({
               px: 1.25,
               py: 0.5,
               borderRadius: tokens.radius.sm,
-              bgcolor: 'rgba(0, 0, 0, 0.55)',
+              color: 'var(--background)',
+              bgcolor: 'var(--foreground)',
             },
           }}
         >

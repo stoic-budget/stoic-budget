@@ -45,6 +45,8 @@ Not walked: cold start of the offline page, push notification tap, real camera a
 
 ## Issues fixed
 
+F1, F2 and F7 are delivered separately, in pull request #1279 (branch `fix/crypto-offline-expense`); everything else in the table is on this branch. The test totals under Result were recorded with both sets together.
+
 | # | Problem | Fix | P |
 |---|---|---|---|
 | F1 | /crypto crashed on every load (`isRefusal(null)`, introduced in 4c2855771, on main) | null-safe check, test | P0 |
@@ -102,6 +104,8 @@ Only reduced motion and the quick-actions menu were checked in code and computed
 - Row "Delete" elsewhere that already asks first (goals, tags).
 
 ## Result
+
+Review of #1280 found what the sweep missed (a clipped Runway line at 360px, overlapping hit areas of wrapped tabs, among others); those are fixed on this branch.
 
 - Found and fixed: 2 P0, 7 P1, 10 P2, 2 P3 (table above). Remaining: table above. Product decisions: 5.
 - Flows in the matrix: 22 rows. 13 complete (one of them only up to the dialog, one with the Back behaviour left as a decision), 9 fixed (counting rows whose path needed a fix). Flows listed under "Not walked" were not tried at all, so none is claimed as "not testable here".

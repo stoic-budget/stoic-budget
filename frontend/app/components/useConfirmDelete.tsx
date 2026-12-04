@@ -13,19 +13,22 @@ export function useConfirmDelete(
   remove: (id: string) => void,
 ): { ask: (id: string) => void; dialog: React.JSX.Element } {
   const ui = useIntlayer('uiShell');
-  const [id, setId] = useState<string | null>(null);
-  const name = items.find(item => item.id === id)?.name ?? '';
+  // The name is taken when asked, and stays while the dialog fades out.
+  const [target, setTarget] = useState({ id: '', name: '' });
+  const [open, setOpen] = useState(false);
 
   return {
-    ask: setId,
+    ask: id => {
+      setTarget({ id, name: items.find(item => item.id === id)?.name ?? '' });
+      setOpen(true);
+    },
     dialog: (
       <ConfirmModal
-        isOpen={id !== null}
-        onClose={() => setId(null)}
-        onConfirm={() => {
-          if (id !== null) remove(id);
-        }}
-        title={ui.deleteQuestion.value.replace('{{name}}', name)}
+        isOpen={open}
+        onClose={() => setOpen(false)}
+        onConfirm={() => remove(target.id)}
+        // A function, so a "$" in a name is not read as a replacement pattern.
+        title={ui.deleteQuestion.value.replace('{{name}}', () => target.name)}
         message={ui.cannotBeUndone.value}
         confirmText={ui.deleteItem.value}
         isDestructive
