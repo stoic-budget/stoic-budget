@@ -339,7 +339,7 @@ export class BudgetsService {
 
     for (const budget of budgets) {
       const { start } = await this.periodRange(budget, now);
-      const currentStart = new Date(budget.currentPeriodStart);
+      const currentStart = parseDateOnly(budget.currentPeriodStart);
 
       if (start.getTime() > currentStart.getTime()) {
         budget.currentPeriodStart = start;
