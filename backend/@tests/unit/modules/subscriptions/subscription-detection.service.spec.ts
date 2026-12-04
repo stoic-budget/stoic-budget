@@ -175,6 +175,52 @@ describe('SubscriptionDetectionService price changes', () => {
     );
   });
 
+  it.each([
+    ['every charge', ['ILS', 'ILS', 'ILS', 'ILS']],
+    ['the latest two charges', ['USD', 'USD', 'ILS', 'ILS']],
+  ])('never reads a price change off another currency: %s', async (_label, currencies) => {
+    const existing = {
+      id: 'sub-1',
+      vendorName: 'Spotify',
+      currency: 'USD',
+      amount: 10,
+      frequency: SubscriptionFrequency.MONTHLY,
+      status: SubscriptionStatus.ACTIVE,
+      detectionMeta: {},
+    } as unknown as Subscription;
+    subscriptionRepository.findOne.mockResolvedValue(existing);
+    workspaceRepository.findOne.mockResolvedValue({ settings: null });
+    const dates = ['2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01'];
+    await build(
+      dates.map((date, i) => ({ ...charge(date, i < 2 ? 10 : 11), currency: currencies[i] })),
+    );
+
+    await service.runDetection('ws-1');
+
+    expect(existing.amount).toBe(10);
+    expect(notificationsService.createForWorkspaceMembers).not.toHaveBeenCalled();
+  });
+
+  it('still reads a new price off charges that carry no currency', async () => {
+    const existing = {
+      id: 'sub-1',
+      vendorName: 'Spotify',
+      currency: 'USD',
+      amount: 10,
+      frequency: SubscriptionFrequency.MONTHLY,
+      status: SubscriptionStatus.ACTIVE,
+      detectionMeta: {},
+    } as unknown as Subscription;
+    subscriptionRepository.findOne.mockResolvedValue(existing);
+    workspaceRepository.findOne.mockResolvedValue({ settings: null });
+    const dates = ['2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01'];
+    await build(dates.map((date, i) => ({ ...charge(date, i < 2 ? 10 : 11), currency: null })));
+
+    await service.runDetection('ws-1');
+
+    expect(existing.amount).toBe(11);
+  });
+
   it('detects subscriptions from confirmed charges only', async () => {
     await build([]);
 

@@ -24,7 +24,7 @@ import { Workspace } from '../../entities/workspace.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { nextChargeAfter } from './charge-calendar.util';
 import { dismissedVendorsOf, subscriptionVendorKey } from './subscription-dismissals';
-import { describePriceChange, type PriceChange } from './subscription-insights.util';
+import { describePriceChange, type PriceChange, pricedIn } from './subscription-insights.util';
 import { vendorsWaitingInReview } from './subscription-waiting-vendors';
 
 @Injectable()
@@ -121,7 +121,8 @@ export class SubscriptionDetectionService {
           // The latest charges settled on a new price: record it, flag it,
           // and say what it costs over a year — the number people ask for.
           const settled = (result.detectionMeta as { settledAmount?: number | null }).settledAmount;
-          const current = typeof settled === 'number' ? settled : Number(existing.amount);
+          const priced = typeof settled === 'number' && pricedIn(txs, existing.currency);
+          const current = priced ? settled : Number(existing.amount);
           const change = describePriceChange(Number(existing.amount), current, existing.frequency);
           if (
             change &&
