@@ -544,7 +544,7 @@ export abstract class BerekeBaseParser<ColumnKey extends string> extends BasePar
   }
 
   protected extractAmountsFromText(text: string): number[] {
-    const matches = text.match(/\d{1,3}(?:\s\d{3})*(?:[.,]\d{2})/g) || [];
+    const matches = text.match(/(?<!\d)(?:\d{1,3}(?:\s\d{3})+|\d+)(?:[.,]\d{2})/g) || [];
     return matches
       .map(match => this.normalizeNumberValue(match))
       .filter((value): value is number => value !== null);
@@ -570,7 +570,7 @@ export abstract class BerekeBaseParser<ColumnKey extends string> extends BasePar
       .replace(/\b\d{6,}\b/g, '')
       .replace(/KZ\d{10,}/gi, '')
       .replace(/\b\d{12}\b/g, '')
-      .replace(/\d{1,3}(?:\s\d{3})*(?:[.,]\d{2})/g, '')
+      .replace(/(?<!\d)(?:\d{1,3}(?:\s\d{3})+|\d+)(?:[.,]\d{2})/g, '')
       .replace(/\s+/g, ' ')
       .trim();
   }

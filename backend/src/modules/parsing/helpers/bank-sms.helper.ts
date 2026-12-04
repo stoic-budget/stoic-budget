@@ -1,3 +1,4 @@
+import { roundToScale } from '../../../common/utils/money.util';
 import { type Money, moneyIn, paymentOf } from './bank-sms-money.helper';
 import {
   blank,
@@ -193,7 +194,7 @@ export function parseBankSms(input: string, received: Date): SmsReading {
   }
   const direction = directionOf(said);
   return {
-    amount: Math.round(payment.amount * 100) / 100,
+    amount: roundToScale(payment.amount, payment.currency),
     currency: payment.currency,
     direction,
     date: dayOfMessage(text, received),
