@@ -131,7 +131,9 @@ export function canPostEntry(state: {
   savedLines: number;
   dirty: boolean;
 }): boolean {
-  return !state.dirty && state.savedLines >= 2 && state.savedDifference === '0.00';
+  // Zero in however many digits the base currency has: "0.000" for KWD, "0" for JPY.
+  const balanced = Boolean(state.savedDifference) && Number(state.savedDifference) === 0;
+  return !state.dirty && state.savedLines >= 2 && balanced;
 }
 
 /** System accounts are named by code in the UI's language; the stored English name is the fallback. */

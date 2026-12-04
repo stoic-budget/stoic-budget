@@ -112,6 +112,13 @@ describe('ledger helpers', () => {
     expect(canPostEntry({ savedDifference: '0.01', savedLines: 2, dirty: false })).toBe(false);
     expect(canPostEntry({ savedDifference: '0.00', savedLines: 1, dirty: false })).toBe(false);
     expect(canPostEntry({ savedDifference: null, savedLines: 0, dirty: false })).toBe(false);
+    // The server prints the difference in the base currency's own digits.
+    expect(canPostEntry({ savedDifference: '0.000', savedLines: 2, dirty: false })).toBe(true);
+    expect(canPostEntry({ savedDifference: '0', savedLines: 2, dirty: false })).toBe(true);
+    expect(canPostEntry({ savedDifference: '0.001', savedLines: 2, dirty: false })).toBe(false);
+    // An unknown difference is not a balanced one.
+    expect(canPostEntry({ savedDifference: null, savedLines: 2, dirty: false })).toBe(false);
+    expect(canPostEntry({ savedDifference: '', savedLines: 2, dirty: false })).toBe(false);
   });
 
   it('names system accounts in the UI language and custom ones as typed', () => {

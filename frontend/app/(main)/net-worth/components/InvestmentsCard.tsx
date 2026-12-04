@@ -23,6 +23,7 @@ import { AccountGain } from './AccountGain';
 import { AddAccountDialog } from './AddAccountDialog';
 import { HoldingPriceCells } from './HoldingPriceCells';
 import { HoldingTradesDrawer } from './HoldingTradesDrawer';
+import { readTypedPrice } from './investment-price';
 import { CardTitle, cardSx } from './net-worth-ui';
 
 /**
@@ -50,6 +51,8 @@ interface InvestmentsCardProps {
   embedded?: boolean;
 }
 
+const DECIMAL_INPUT = { htmlInput: { inputMode: 'decimal' as const } };
+
 function AddHoldingRow({
   account,
   onAdd,
@@ -72,7 +75,8 @@ function AddHoldingRow({
   const [assetClass, setAssetClass] = useState<InvestmentAssetClass>('etf');
   const [quantity, setQuantity] = useState('');
   const [price, setPrice] = useState('');
-  const canSave = (symbol.trim() || name.trim()) && Number(quantity) > 0;
+  const typedPrice = readTypedPrice(price);
+  const canSave = (symbol.trim() || name.trim()) && Number(quantity) > 0 && typedPrice !== null;
 
   const submit = async () => {
     await onAdd({
@@ -81,7 +85,7 @@ function AddHoldingRow({
       assetClass,
       quantity: Number(quantity),
       // Empty price with a symbol: the server fetches one.
-      price: price.trim() ? Number(price) : undefined,
+      price: typedPrice ?? undefined,
       priceCurrency: account.currency,
     });
     setSymbol('');
@@ -124,19 +128,16 @@ function AddHoldingRow({
         value={quantity}
         onChange={event => setQuantity(event.target.value)}
         sx={{ width: 100 }}
-        slotProps={{
-          htmlInput: { inputMode: 'decimal' },
-        }}
+        slotProps={DECIMAL_INPUT}
       />
       <TextField
         size="small"
         label={`${t.price.value} (${account.currency})`}
         value={price}
+        error={typedPrice === null}
         onChange={event => setPrice(event.target.value)}
         sx={{ width: 130 }}
-        slotProps={{
-          htmlInput: { inputMode: 'decimal' },
-        }}
+        slotProps={DECIMAL_INPUT}
       />
       <Button size="small" variant="outlined" disabled={!canSave || saving} onClick={submit}>
         {t.addHolding}

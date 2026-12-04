@@ -69,6 +69,24 @@ describe('EditableCell', () => {
     expect(onUpdate).toHaveBeenCalledWith('r1', 'c', 1234.5);
   });
 
+  it('saves nothing when a number cell is opened and left as it was', () => {
+    const onUpdate = vi.fn().mockResolvedValue(undefined);
+    render(
+      <EditableCell
+        column={column({ type: 'number' })}
+        row={row(12.345)}
+        fallbackCurrency="KWD"
+        missingRequired={false}
+        onUpdate={onUpdate}
+        labels={labels}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit: Amount' }));
+    fireEvent.blur(screen.getByRole('textbox'));
+
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
   it('toggles booleans without entering edit mode', () => {
     const onUpdate = vi.fn().mockResolvedValue(undefined);
     render(
