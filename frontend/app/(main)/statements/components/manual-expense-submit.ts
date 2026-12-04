@@ -1,0 +1,71 @@
+import toast from 'react-hot-toast';
+import apiClient from '@/app/lib/api';
+import { enqueue, indexedDbStore, isOfflineStoreAvailable } from '@/app/lib/offline/offline-queue';
+import { readOpenWorkspaceId } from '@/app/lib/open-workspace';
+import type { ManualExpenseDraft } from '@/app/lib/statement-expense-drawer';
+
+export interface ManualExpensePayload {
+  draft: ManualExpenseDraft;
+  date: string;
+  files: File[];
+  allowDuplicates: boolean;
+}
+
+function manualExpenseFields(
+  { draft, date, allowDuplicates }: ManualExpensePayload,
+  taxRateId: string,
+): Record<string, string> {
+  return {
+    amount: draft.amount.trim(),
+    currency: draft.currency.trim(),
+    merchant: draft.merchant.trim(),
+    description: draft.description.trim(),
+    categoryId: draft.categoryId,
+    ...(taxRateId ? { taxRateId } : {}),
+    ...(draft.walletId ? { walletId: draft.walletId } : {}),
+    date,
+    allowDuplicates: allowDuplicates ? 'true' : 'false',
+  };
+}
+
+/**
+ * Books a hand-entered expense. With no network it waits on the device and goes
+ * out when the connection is back, as receipt photos do.
+ */
+export async function submitManualExpense(
+  payload: ManualExpensePayload,
+  taxRateId: string,
+  onSuccess: () => Promise<void>,
+  messages: { created: string; failed: string; savedOffline: string },
+): Promise<void> {
+  const fields = manualExpenseFields(payload, taxRateId);
+
+  if (isOfflineStoreAvailable() && typeof navigator !== 'undefined' && !navigator.onLine) {
+    await enqueue(indexedDbStore, {
+      kind: 'manual-expense',
+      workspaceId: readOpenWorkspaceId(),
+      fields,
+      files: payload.files,
+    });
+    toast.success(messages.savedOffline);
+    return;
+  }
+
+  const formData = new FormData();
+  for (const [key, value] of Object.entries(fields)) {
+    formData.append(key, value);
+  }
+  for (const file of payload.files) {
+    formData.append('files', file);
+  }
+  try {
+    await apiClient.post('/statements/manual-expense', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  } catch (error: unknown) {
+    console.error('Failed to create manual expense:', error);
+    throw new Error(messages.failed, { cause: error });
+  }
+  toast.success(messages.created);
+  await onSuccess();
+}
