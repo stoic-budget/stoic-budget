@@ -452,3 +452,70 @@ describe('TransactionsTarget', () => {
     });
   });
 });
+
+describe('the currency a re-imported row names', () => {
+  const budget = { id: 'b-1', categoryId: 'cat-food', periodType: 'monthly', limitAmount: '500.00', currency: 'EUR' };
+  const plan = {
+    id: 'sub-1', vendorName: 'Acme Cloud', amount: '10.00', frequency: SubscriptionFrequency.MONTHLY,
+    nextChargeDate: null, currency: 'EUR',
+  };
+
+  it.each([
+    ['a currency column', { category: 0, limit: 1, currency: 2 }, ['Food', '500', 'usd']],
+    ['the limit cell', { category: 0, limit: 1 }, ['Food', '500 USD']],
+  ])('rewrites a budget when %s names another one', async (_label, mapping, row) => {
+    const budgets = repoMock([{ ...budget }]);
+    const ctx = buildContext(mapping as Record<string, number>, { Budget: budgets });
+
+    const [result] = await new BudgetsTarget().run([row], ctx, false);
+
+    expect(result.status).toBe('updated');
+    // Old limits were in euros, so they leave the history.
+    expect(budgets.update).toHaveBeenCalledWith('b-1', { limitAmount: 500, currency: 'USD', limitHistory: [] });
+    expect(ctx.updated[0]).toMatchObject({ before: { currency: 'EUR' } });
+  });
+
+  it.each([
+    ['no currency', ['Food', '500', '']],
+    ['the same one in lower case', ['Food', '500', 'eur']],
+  ])('leaves a budget alone when the row names %s', async (_label, row) => {
+    const budgets = repoMock([{ ...budget }]);
+    const ctx = buildContext({ category: 0, limit: 1, currency: 2 }, { Budget: budgets });
+
+    const [result] = await new BudgetsTarget().run([row], ctx, false);
+
+    expect(result).toMatchObject({ status: 'skipped', reason: 'unchanged' });
+    expect(budgets.update).not.toHaveBeenCalled();
+  });
+
+  it.each(['$500', '500 per'])('does not take a currency from "%s"', async limit => {
+    const budgets = repoMock([{ ...budget, currency: 'CAD' }]);
+    const ctx = buildContext({ category: 0, limit: 1 }, { Budget: budgets });
+
+    const [result] = await new BudgetsTarget().run([['Food', limit]], ctx, false);
+
+    expect(result).toMatchObject({ status: 'skipped', reason: 'unchanged' });
+  });
+
+  it('updates a subscription whose price is the same number in another currency', async () => {
+    const subscriptions = repoMock([{ ...plan }]);
+    const ctx = buildContext({ vendorName: 0, amount: 1, currency: 2 }, { Subscription: subscriptions });
+
+    const [result] = await new SubscriptionsTarget().run([['Acme Cloud', '10', 'USD']], ctx, false);
+
+    expect(result.status).toBe('updated');
+    expect(subscriptions.update).toHaveBeenCalledWith('sub-1', expect.objectContaining({ currency: 'USD' }));
+  });
+
+  it.each([
+    ['no currency', ['Acme Cloud', '10', '']],
+    ['the same one in lower case', ['Acme Cloud', '10', 'eur']],
+  ])('leaves a subscription alone when the row names %s', async (_label, row) => {
+    const subscriptions = repoMock([{ ...plan }]);
+    const ctx = buildContext({ vendorName: 0, amount: 1, currency: 2 }, { Subscription: subscriptions });
+
+    const [result] = await new SubscriptionsTarget().run([row], ctx, false);
+
+    expect(result).toMatchObject({ status: 'skipped', reason: 'unchanged' });
+  });
+});

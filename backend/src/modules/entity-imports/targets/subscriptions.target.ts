@@ -10,6 +10,7 @@ import {
   normalizeCurrencyCode,
   parseImportDate,
   parseImportNumber,
+  statedCurrency,
 } from '../helpers/import-values';
 import { resolveWording } from '../money-wording';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
@@ -55,9 +56,11 @@ export class SubscriptionsTarget implements ImportTarget {
         normalizeCurrencyCode(ctx.cell(row, 'currency')) ?? cellCurrency ?? ctx.currency;
       const current = byVendor.get(key);
       if (current) {
+        const stated = statedCurrency(ctx.cell(row, 'currency'), ctx.cell(row, 'amount'));
         const unchanged =
           Number(current.amount) === amount &&
           current.frequency === frequency &&
+          (stated === null || stated === current.currency?.toUpperCase()) &&
           (nextChargeDate === null ||
             (current.nextChargeDate &&
               new Date(current.nextChargeDate).toISOString().slice(0, 10) === nextChargeDate));

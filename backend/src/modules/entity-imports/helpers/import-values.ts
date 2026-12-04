@@ -39,6 +39,19 @@ export function parseImportNumber(raw: string): { value: number | null; currency
   return { value: normalizeNumber(cleaned, { loneDotIsDecimal: true }), currency };
 }
 
+/**
+ * The currency a row states itself, never a fallback: its currency column, else a
+ * code or an unshared symbol in the amount cell ("$" and "¥" are several currencies).
+ */
+export function statedCurrency(column: string, amountCell: string): string | null {
+  const written = normalizeCurrencyCode(column);
+  if (written || /[$¥]/.test(amountCell)) {
+    return written;
+  }
+  const { currency } = parseImportNumber(amountCell);
+  return currency && Intl.supportedValuesOf('currency').includes(currency) ? currency : null;
+}
+
 /** Order of day and month in numeric dates such as `03/04/2026`. */
 export type DateOrder = 'dmy' | 'mdy';
 
