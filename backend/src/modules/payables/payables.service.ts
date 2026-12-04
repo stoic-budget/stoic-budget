@@ -674,7 +674,7 @@ export class PayablesService {
     );
     const spent = await this.paymentRepository
       .createQueryBuilder('payment')
-      .select('COALESCE(SUM(payment.amount), 0)', 'sum')
+      .select('COALESCE(SUM(payment.amount - payment.feeAmount), 0)', 'sum')
       .where('payment.transactionId = :transactionId', { transactionId })
       .andWhere('payment.workspaceId = :workspaceId', { workspaceId })
       .getRawOne<{ sum: string }>();
@@ -939,7 +939,7 @@ export class PayablesService {
           )
           AND ${notRejectedSql('$9', 't."id"')}
           AND COALESCE((
-                SELECT SUM(pp."amount") FROM "payable_payments" pp
+                SELECT SUM(pp."amount" - pp."fee_amount") FROM "payable_payments" pp
                  WHERE pp."transaction_id" = t."id"
               ), 0) < coalesce(t."amount", t."debit", t."credit") - ${halfUnit(payable.currency)}
           -- A bill carrying the legacy single link but no payment rows still
