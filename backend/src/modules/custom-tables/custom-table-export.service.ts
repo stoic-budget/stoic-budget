@@ -173,9 +173,13 @@ export class CustomTableExportService {
         const value = evaluator
           ? evaluator.aggregate(aggregate === 'count' ? 'counta' : aggregate, col.key)
           : null;
+        // Over rows in several currencies the figure is converted (#648); a formula
+        // would add them raw again once the sheet recalculates.
+        const converted = aggregate !== 'count' && evaluator?.money?.keys.has(col.key);
+        if (converted && typeof value !== 'number') return;
         worksheet[`${letter}${rowCount + 2}`] = {
           t: 'n',
-          f: `${fn}(${letter}2:${letter}${rowCount + 1})`,
+          ...(converted ? {} : { f: `${fn}(${letter}2:${letter}${rowCount + 1})` }),
           ...(typeof value === 'number' ? { v: value } : {}),
         };
         wroteTotals = true;
