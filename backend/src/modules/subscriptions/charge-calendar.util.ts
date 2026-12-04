@@ -79,7 +79,7 @@ export function projectMonthlyCharges(
   const buckets = new Array<number>(span).fill(0);
   if (!nextChargeDate || span <= 0) return buckets;
 
-  const anchor = new Date(nextChargeDate);
+  const anchor = columnDay(nextChargeDate);
   if (Number.isNaN(anchor.getTime())) return buckets;
 
   const first = bucketOf(from);
@@ -117,7 +117,7 @@ export function splitMonthCharges(
   const split = { paid: 0, unpaid: 0 };
   if (!nextChargeDate) return split;
 
-  const anchor = new Date(nextChargeDate);
+  const anchor = columnDay(nextChargeDate);
   if (Number.isNaN(anchor.getTime())) return split;
 
   const first = new Date(month.start.getFullYear(), month.start.getMonth(), month.start.getDate());
@@ -177,6 +177,11 @@ export function countChargesBetween(
     if (at >= first && !paid.has(dayKey(charge))) count += 1;
   }
   return count;
+}
+
+function columnDay(date: Date): Date {
+  // Both callers pass `new Date('YYYY-MM-DD')`, midnight UTC: the day is the UTC one.
+  return Number.isNaN(date.getTime()) ? date : localDayOf(date.toISOString());
 }
 
 function localDayOf(value: string): Date {
