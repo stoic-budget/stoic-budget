@@ -169,7 +169,7 @@ export class SubscriptionsService {
       vendorName: dto.vendorName,
       amount: dto.amount,
       frequency: toEnum(SubscriptionFrequency, dto.frequency),
-      currency: dto.currency ?? 'USD',
+      currency: (dto.currency ?? 'USD').toUpperCase(),
       categoryId: dto.categoryId ?? null,
       budgetId: dto.budgetId ?? null,
       nextChargeDate: dto.nextChargeDate ? new Date(dto.nextChargeDate) : null,
@@ -293,7 +293,7 @@ export class SubscriptionsService {
     if (dto.frequency != null)
       subscription.frequency = toEnum(SubscriptionFrequency, dto.frequency);
     if (dto.status != null) subscription.status = toEnum(SubscriptionStatus, dto.status);
-    if (dto.currency != null) subscription.currency = dto.currency;
+    if (dto.currency != null) subscription.currency = dto.currency.toUpperCase();
     if (dto.categoryId !== undefined) {
       await this.assertCategoryInWorkspace(dto.categoryId, workspaceId);
       subscription.categoryId = dto.categoryId;
