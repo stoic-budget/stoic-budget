@@ -49,9 +49,10 @@ export function pricedIn(
   charges: Array<{ currency?: string | null }>,
   currency: string | null | undefined,
 ): boolean {
+  const own = currency?.trim().toUpperCase();
   return charges
     .slice(-2)
-    .every(charge => (charge.currency || currency) === (currency || charge.currency));
+    .every(charge => !(own && charge.currency) || charge.currency.trim().toUpperCase() === own);
 }
 
 /** Months between two dates, at least one so a brand-new counter does not divide by zero. */

@@ -221,6 +221,26 @@ describe('SubscriptionDetectionService price changes', () => {
     expect(existing.amount).toBe(11);
   });
 
+  it('reads a new price of a plan whose currency is stored in lower case', async () => {
+    const existing = {
+      id: 'sub-1',
+      vendorName: 'Spotify',
+      currency: 'usd',
+      amount: 10,
+      frequency: SubscriptionFrequency.MONTHLY,
+      status: SubscriptionStatus.ACTIVE,
+      detectionMeta: {},
+    } as unknown as Subscription;
+    subscriptionRepository.findOne.mockResolvedValue(existing);
+    workspaceRepository.findOne.mockResolvedValue({ settings: null });
+    const dates = ['2026-05-01', '2026-06-01', '2026-07-01', '2026-08-01'];
+    await build(dates.map((date, i) => charge(date, i < 2 ? 10 : 11)));
+
+    await service.runDetection('ws-1');
+
+    expect(existing.amount).toBe(11);
+  });
+
   it('detects subscriptions from confirmed charges only', async () => {
     await build([]);
 
