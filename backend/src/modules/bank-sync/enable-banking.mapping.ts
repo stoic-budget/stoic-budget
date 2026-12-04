@@ -158,6 +158,8 @@ function stripSepaPrefix(line: string): string {
   return line.replace(SEPA_PREFIX_RE, '').trim();
 }
 
+const NO_MONEY_STATUSES = new Set(['CNCL', 'RJCT', 'SCHD']);
+
 /**
  * Maps one ISO 20022 entry onto a provider row.
  *
@@ -166,6 +168,8 @@ function stripSepaPrefix(line: string): string {
  * has none would label the row with the account holder's own name.
  */
 export function normalizeTransaction(raw: EnableBankingTransaction): BankSyncTransaction | null {
+  // Cancelled, rejected or only scheduled: no money has moved.
+  if (NO_MONEY_STATUSES.has(raw.status ?? '')) return null;
   const id = raw.entry_reference || raw.transaction_id;
   const posted = raw.booking_date || raw.value_date || raw.transaction_date;
   const rawAmount = (raw.transaction_amount?.amount ?? '').trim();
