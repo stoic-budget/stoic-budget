@@ -11,6 +11,7 @@ import {
   parseImportDate,
   parseImportNumber,
 } from '../helpers/import-values';
+import { resolveWording } from '../money-wording';
 import { resolveEnumAlias } from '../target-aliases';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
 
@@ -51,7 +52,7 @@ export class MetalsTarget implements ImportTarget {
       // Only a missing unit means troy ounces: an unknown one is never guessed.
       const unit = ctx.cell(row, 'weightUnit').trim();
       const weightUnit = unit
-        ? (resolveEnumAlias('weightUnit', unit) as MetalWeightUnit | null)
+        ? (resolveWording('weightUnit', unit) as MetalWeightUnit | null)
         : MetalWeightUnit.TROY_OUNCE;
       if (!weightUnit) {
         results.push({ index, status: 'error', reason: 'weightUnit' });

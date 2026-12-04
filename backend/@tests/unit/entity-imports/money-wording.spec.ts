@@ -42,6 +42,13 @@ describe('how often a subscription charges', () => {
     ['weekly', 'weekly'],
     ['annual', 'annual'],
     ['monthly', 'monthly'],
+    ['every other week', 'biweekly'],
+    ['раз в две недели', 'biweekly'],
+    ['every 3 months', 'quarterly'],
+    ['every 12 months', 'annual'],
+    ['twice a year', 'semiannual'],
+    ['каждые полгода', 'semiannual'],
+    ['bi-annual', 'semiannual'],
   ])('reads "%s"', (cell, frequency) => {
     expect(resolveWording('subscriptionFrequency', cell)).toBe(frequency);
   });
@@ -106,7 +113,11 @@ describe('a metal weight', () => {
     },
   );
 
-  it.each(['kilograms', 'Kilogramm', 'kgs'])('reads "%s" as kilograms, not grams', async unit => {
+  it.each(['milligrams', 'mg', 'мг'])('is refused in "%s", never taken for grams', async unit => {
+    expect((await run(unit)).result.status).toBe('error');
+  });
+
+  it.each(['kilograms', 'Kilogramm', 'kgs', 'kilogramme', 'Kilogramos', 'килограмма'])('reads "%s" as kilograms, not grams', async unit => {
     expect((await run(unit)).saved[0]).toMatchObject({ weightUnit: MetalWeightUnit.KILOGRAM });
   });
 });

@@ -24,11 +24,22 @@ const NOT_FULLY_PAID =
 
 // Checked before the plain lookup: "biweekly" holds "weekly", "semi annual" holds "annual".
 const FREQUENCIES: [string, RegExp][] = [
-  ['biweekly', /\bbi ?weekly\b|\bfortnight(?:ly)?\b|\bevery (?:2|two) weeks\b|zweiwöchentlich/],
+  [
+    'biweekly',
+    /\bbi ?weekly\b|\bfortnight(?:ly)?\b|\bevery (?:2|two|other) weeks?\b|zweiwöchentlich|(?:раз в|каждые) (?:2|две) недели/,
+  ],
   [
     'semiannual',
-    /\bsemi ?annual(?:ly)?\b|\bbiannual(?:ly)?\b|\bhalf ?yearly\b|\bevery (?:6|six) months\b|halbjährlich|раз в полгода/,
+    /\b(?:semi|bi) ?annual(?:ly)?\b|\bhalf ?yearly\b|\bevery (?:6|six) months\b|\btwice a year\b|halbjährlich|(?:раз в|каждые) полгода/,
   ],
+  ['quarterly', /\bevery (?:3|three) months\b/],
+  ['annual', /\bevery (?:12|twelve) months\b/],
+];
+
+// "kilogramme" and "килограмма" hold "gramme" and "грамм": the prefix is read first.
+const WEIGHT_PREFIXES: [string | null, RegExp][] = [
+  ['kg', /^(?:kilo|кило)/],
+  [null, /^(?:milli|милли)|^(?:mg|мг)$/],
 ];
 
 const TAX_ON_A_DIVIDEND =
@@ -38,6 +49,10 @@ export function resolveWording(field: string, raw: string): string | null {
   const words = normalizeHeader(raw);
   if (field === 'type') {
     return DIRECTION_WORDS[words || raw.trim()] ?? resolveEnumAlias(field, raw);
+  }
+  if (field === 'weightUnit') {
+    const prefix = WEIGHT_PREFIXES.find(([, pattern]) => pattern.test(words));
+    return prefix ? prefix[0] : resolveEnumAlias(field, raw);
   }
   if (field === 'subscriptionFrequency') {
     const found = FREQUENCIES.find(([, pattern]) => pattern.test(words));
