@@ -1606,7 +1606,7 @@ export class DashboardService {
     const forecast: Array<{ date: string; income: number; expense: number }> = [];
     for (let i = 0; i < forecastWeeks; i++) {
       week++;
-      if (week > 52) {
+      if (week > Number(this.isoYearWeek(new Date(year, 11, 28)).slice(5))) {
         week = 1;
         year++;
       }
