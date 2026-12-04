@@ -9,6 +9,7 @@ import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { ChevronDown } from '@/app/components/icons';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { useIntlayer } from '@/app/i18n';
+import { readTypedPrice } from '@/app/lib/typed-price';
 import {
   METALS,
   type Metal,
@@ -61,7 +62,9 @@ export function AddLotDialog({
   // A fineness is a fraction: 999 would value the lot a thousand times over.
   const purityValue = purity.trim() ? Number(purity) : null;
   const purityInvalid = purityValue !== null && !(purityValue > 0 && purityValue <= 1);
-  const canSave = Number(pieces) > 0 && Number(unitWeight) > 0 && !purityInvalid && !saving;
+  const paidValue = readTypedPrice(paid);
+  const canSave =
+    Number(pieces) > 0 && Number(unitWeight) > 0 && !purityInvalid && paidValue !== null && !saving;
 
   const submit = async () => {
     await onAdd({
@@ -71,7 +74,7 @@ export function AddLotDialog({
       unitWeight: Number(unitWeight),
       weightUnit,
       purity: purityValue ?? undefined,
-      costTotal: paid.trim() ? Number(paid) : undefined,
+      costTotal: paidValue ?? undefined,
       costCurrency: paid.trim() ? currency : undefined,
       acquiredOn: acquiredOn || undefined,
       counterparty: dealer.trim() || undefined,
@@ -196,6 +199,7 @@ export function AddLotDialog({
             size="small"
             label={`${t.paid.value} (${currency})`}
             value={paid}
+            error={paidValue === null}
             onChange={event => setPaid(event.target.value)}
             slotProps={{ ...LABEL_ON_TOP, htmlInput: { inputMode: 'decimal' } }}
           />

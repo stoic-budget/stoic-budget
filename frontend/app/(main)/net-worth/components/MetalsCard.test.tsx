@@ -301,6 +301,33 @@ describe('MetalsCard', () => {
     expect(hookMock.setDealerDiscount).toHaveBeenCalledWith('XAU', 7);
   });
 
+  const typePaid = (paid: string) => {
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add metal' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Weight of one'), { target: { value: '1' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'More details' }));
+    fireEvent.change(dialog.getByLabelText('Paid (EUR)'), { target: { value: paid } });
+    return dialog.getByRole('button', { name: 'Add lot' });
+  };
+
+  it.each([
+    ['1850,50', 1850.5, 'EUR'],
+    ['1850.5', 1850.5, 'EUR'],
+    ['', undefined, undefined],
+  ])('saves a lot paid "%s" as %s', async (typed, costTotal, costCurrency) => {
+    fireEvent.click(typePaid(typed));
+
+    await waitFor(() => expect(hookMock.addLot).toHaveBeenCalled());
+    expect(hookMock.addLot).toHaveBeenCalledWith(
+      expect.objectContaining({ costTotal, costCurrency }),
+    );
+  });
+
+  it.each(['1,850', '1 850', 'about 10'])('does not save a lot paid "%s"', typed => {
+    expect(typePaid(typed)).toBeDisabled();
+  });
+
   it('reads a dealer discount typed with a decimal comma', () => {
     hookMock.summary = summary;
     renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
