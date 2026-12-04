@@ -16,6 +16,11 @@ import {
   lineItemsReconcile,
   scoreAmountCandidate as scoreSharedAmountCandidate,
 } from '../../../common/utils/receipt-extraction.util';
+import {
+  isTotalLine,
+  readTaxFigure,
+  TOTAL_KEYWORD_REGEX,
+} from '../../../common/utils/receipt-figures.util';
 import { extractBrandFromSender } from '../../../common/utils/sender-brand.util';
 import { stripHtml } from '../../../common/utils/strip-html.util';
 import type { Receipt } from '../../../entities';
@@ -70,9 +75,6 @@ const AMOUNT_LIKE_VENDOR_PATTERN = /^[$€£¥₽₸]\s*[\d,.]+$|^[\d,.]+\s*[$�
 const EMAIL_LIKE_VENDOR_PATTERN = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 
 const ID_LIKE_VENDOR_PATTERN = /^[A-Z0-9]{6,}-\d+$/;
-
-const TOTAL_KEYWORD_REGEX =
-  /\b(grand\s*total|total\s*amount|amount\s*(due|charged|paid|to\s*pay)|total|итого|сумма|всего|к\s*оплате|оплата|celkem)\b/i;
 
 const NUMBER_PATTERN = '-?\\d{1,3}(?:[\\s.,]\\d{3})*(?:[.,]\\d{1,2})|-?\\d+(?:[.,]\\d{1,2})';
 
@@ -210,7 +212,7 @@ export class EmailReceiptParserService {
       const currency = amountWithCurrency?.currency || this.extractCurrency(text);
       const date = this.extractDate(text);
       const vendor = this.extractVendor(text, context.sender);
-      const tax = this.extractTax(text);
+      const tax = readTaxFigure(text);
       let lineItems = await this.extractLineItems(text);
 
       if (!lineItemsReconcile(lineItems, { totalAmount: amount, tax })) {
@@ -262,7 +264,7 @@ export class EmailReceiptParserService {
 
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index];
-      const hasTotalKeyword = this.hasTotalKeyword(line);
+      const hasTotalKeyword = isTotalLine(line);
       const fragments = extractSharedAmountFragments(
         line,
         hasTotalKeyword,
@@ -394,28 +396,6 @@ export class EmailReceiptParserService {
 
     if (senderBrand) {
       return senderBrand;
-    }
-
-    return undefined;
-  }
-
-  private extractTax(text: string): number | undefined {
-    const patterns = [
-      /tax[:\s]+(\d+[\s,.]?\d*)/i,
-      /vat[:\s]+(\d+[\s,.]?\d*)/i,
-      /НДС[:\s]+(\d+[\s,.]?\d*)/i,
-      /налог[:\s]+(\d+[\s,.]?\d*)/i,
-    ];
-
-    for (const pattern of patterns) {
-      const match = text.match(pattern);
-      if (match) {
-        const numStr = match[1].replace(/[\s,]/g, '');
-        const num = Number.parseFloat(numStr);
-        if (!Number.isNaN(num)) {
-          return num;
-        }
-      }
     }
 
     return undefined;

@@ -1,4 +1,5 @@
 import { extractAmountFragments as extractSharedAmountFragments } from './receipt-extraction.util';
+import { plainFigure } from './receipt-figures.util';
 
 export interface ReceiptAmountParserLike {
   parseAmount(amountString: string): Promise<{ amount: number; currency?: string } | null>;
@@ -135,10 +136,11 @@ export async function parseAmountFragment(
   }
 
   const currency = options.extractCurrency(normalized);
-  const numberPart = extractBestNumberPart(normalized, options.numberPattern);
-  if (!numberPart) {
+  const printed = extractBestNumberPart(normalized, options.numberPattern);
+  if (!printed) {
     return null;
   }
+  const numberPart = plainFigure(printed);
 
   const parsedNumber = await options.amountParser.parseAmount(numberPart);
   if (parsedNumber && options.amountParser.isValidAmount(parsedNumber.amount)) {
