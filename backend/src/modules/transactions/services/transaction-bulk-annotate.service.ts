@@ -73,16 +73,16 @@ export class TransactionBulkAnnotateService {
       const addedBy = new Map<string, string[]>();
 
       for (const row of rows) {
+        // Another member's private row: its tags and its comment are theirs to
+        // read and so to write. Adding blind would also make "already there" a
+        // yes/no answer about what the caller cannot see.
+        if (!canReadPrivate(row, viewerMemberId)) {
+          skippedPrivate += 1;
+          continue;
+        }
         const had = current.get(row.id) ?? [];
         const added = tagsToAdd(had, tagIds);
-        // Another member's private row: its comment is theirs to read and so to
-        // write. Appending blind would also make "already there" a yes/no
-        // answer about text the caller cannot see.
-        const readable = canReadPrivate(row, viewerMemberId);
-        if (note && !readable) {
-          skippedPrivate += 1;
-        }
-        let comment = note && readable ? appendNote(row.comments, note) : null;
+        let comment = note ? appendNote(row.comments, note) : null;
         // The comment field takes 1000 characters; a longer one could not be edited by hand.
         if (comment !== null && comment.length > COMMENT_MAX_LENGTH) {
           skippedTooLong += 1;

@@ -1,5 +1,6 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { appError } from '../../../common/errors/app-error';
+import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import { type Transaction, TransferPairKind } from '../../../entities/transaction.entity';
 
 /**
@@ -21,14 +22,20 @@ export function assertSplitAllowed(row: Pick<Transaction, 'splitGroupId' | 'tran
 }
 
 /**
- * Before editing: an adjustment takes no category and no tax mark. Either would
- * put it in the tax figures and the ledger's profit and loss; the database
- * clears them anyway (trigger TRG_transactions_adjustment_uncategorised).
+ * Before editing: another member's private row is not found, as it reads
+ * elsewhere (common/utils/private-row-writes.util). And an adjustment takes no
+ * category and no tax mark. Either would put it in the tax figures and the
+ * ledger's profit and loss; the database clears them anyway (trigger
+ * TRG_transactions_adjustment_uncategorised).
  */
 export function assertEditAllowed(
-  row: Pick<Transaction, 'transferPairKind'>,
+  row: Pick<Transaction, 'transferPairKind' | 'isPrivate' | 'ownerMemberId'>,
   dto: { categoryId?: string | null; taxRelevant?: boolean | null },
+  viewerMemberId: string | null,
 ) {
+  if (!canReadPrivate(row, viewerMemberId)) {
+    throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
+  }
   if (isAdjustment(row) && (dto.categoryId || dto.taxRelevant)) {
     throw new BadRequestException(appError('TRANSACTION_ADJUSTMENT_CATEGORY'));
   }

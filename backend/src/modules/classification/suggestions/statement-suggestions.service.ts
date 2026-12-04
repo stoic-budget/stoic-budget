@@ -72,6 +72,8 @@ export class StatementSuggestionsService {
       .andWhere('t.taxLocked = false')
       .andWhere('t.splitGroupId IS NULL')
       .andWhere('t.transferPairId IS NULL')
+      // A private row stays in Private: its own category is its owner's secret.
+      .andWhere('t.isPrivate = false')
       .andWhere('(t.categoryId IS NULL OR t.categorySource IN (:...replaceable))', {
         replaceable: REPLACEABLE,
       })
