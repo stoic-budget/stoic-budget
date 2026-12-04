@@ -1,5 +1,6 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { TagSummary } from '../../contracts';
-import { rankPayees, round2 } from '../categories/category-summary.util';
+import { rankPayees } from '../categories/category-summary.util';
 import { byYear, tagRhythm, todayUtc } from './tag-rhythm.util';
 
 /** One group of counted tagged rows: a day, a side, a category and a payee. */
@@ -38,7 +39,9 @@ export function summarizeTag(
   rows: TagSummaryRow[],
   names: { categories: Map<string, string>; payees: Map<string, string> },
   today = todayUtc(),
+  currency?: string,
 ): Omit<TagSummary, 'tag' | 'currency' | 'missingRates'> {
+  const money = (value: number) => roundToScale(value, currency);
   const total = { income: 0, expense: 0 };
   for (const row of rows) {
     total[row.type] += row.amount;
@@ -69,9 +72,9 @@ export function summarizeTag(
   }
 
   return {
-    spent: round2(total.expense),
-    received: round2(total.income),
-    net: round2(total.income - total.expense),
+    spent: money(total.expense),
+    received: money(total.income),
+    net: money(total.income - total.expense),
     firstDate,
     lastDate,
     direction,
@@ -79,7 +82,7 @@ export function summarizeTag(
       plotted.length > 0
         ? monthsBetween(plotted[0], plotted[plotted.length - 1]).map(month => ({
             month,
-            amount: round2(byMonth.get(month) ?? 0),
+            amount: money(byMonth.get(month) ?? 0),
           }))
         : [],
     categories: [...byCategory]
@@ -87,7 +90,7 @@ export function summarizeTag(
       .map(([id, amount]) => ({
         id,
         name: id ? (names.categories.get(id) ?? null) : null,
-        amount: round2(amount),
+        amount: money(amount),
       }))
       .sort((a, b) => b.amount - a.amount),
     topPayees: rankPayees(byPayee, names.payees),
@@ -97,6 +100,9 @@ export function summarizeTag(
       rows.filter(row => row.type === direction).map(row => row.day),
       today,
     ).longestGapDays,
-    years: byYear(rows.filter(row => row.type === direction)),
+    years: byYear(
+      rows.filter(row => row.type === direction),
+      currency,
+    ),
   };
 }

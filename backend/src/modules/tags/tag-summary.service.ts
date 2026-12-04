@@ -118,10 +118,15 @@ export class TagSummaryService {
     return {
       tag: tagView(tag),
       currency: target,
-      ...summarizeTag(rows, {
-        categories: new Map(categories.map(category => [category.id, category.name])),
-        payees: new Map(payees.map(payee => [payee.id, payee.name])),
-      }),
+      ...summarizeTag(
+        rows,
+        {
+          categories: new Map(categories.map(category => [category.id, category.name])),
+          payees: new Map(payees.map(payee => [payee.id, payee.name])),
+        },
+        undefined,
+        target,
+      ),
       missingRates: [...missingRates].sort(),
     };
   }

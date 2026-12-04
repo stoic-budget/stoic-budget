@@ -4,6 +4,8 @@
  * if that is longer) and what it came to each calendar year.
  */
 
+import { roundToScale } from '../../common/utils/money.util';
+
 const DAY_MS = 86_400_000;
 
 /** Whole days from one `YYYY-MM-DD` to another. */
@@ -39,6 +41,7 @@ export function tagRhythm(
 /** Amounts and uses by calendar year, oldest first. */
 export function byYear(
   rows: ReadonlyArray<{ day: string; amount: number; count: number }>,
+  currency?: string,
 ): Array<{ year: number; amount: number; count: number }> {
   const years = new Map<number, { amount: number; count: number }>();
   for (const row of rows) {
@@ -52,7 +55,7 @@ export function byYear(
     .sort(([a], [b]) => a - b)
     .map(([year, total]) => ({
       year,
-      amount: Math.round(total.amount * 100) / 100,
+      amount: roundToScale(total.amount, currency),
       count: total.count,
     }));
 }
