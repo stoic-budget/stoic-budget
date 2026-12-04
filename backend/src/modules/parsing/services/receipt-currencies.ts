@@ -14,9 +14,14 @@ export const THREE_DECIMAL_CURRENCIES: Array<[string, CurrencyInfo]> = [
 
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** The rand's "R" is a letter too ("Section R"): it counts only beside a figure. */
+/**
+ * The rand's "R" is a letter too ("Section R", a tyre's "R16", a "4R" print):
+ * it counts only beside a figure with two decimals, or spaced before a figure.
+ */
+const RAND = /\bR[ \t]*\d[\d ,.]*[.,]\d{2}(?!\d)|\bR[ \t]+\d|\d[.,]\d{2}[ \t]*R\b/;
+
 const symbolPattern = (symbol: string) =>
-  symbol === 'R' ? /\bR[ \t]*(?=\d)|\d[ \t]*R\b/ : new RegExp(`\\b${escapeRegex(symbol)}\\b`);
+  symbol === 'R' ? RAND : new RegExp(`\\b${escapeRegex(symbol)}\\b`);
 
 /** The first known currency whose code or symbol the text carries. */
 export function currencyInText(

@@ -14,7 +14,7 @@ import {
 import { checkBalanceChain, checkDatesInPeriod } from './statement-checks.helper';
 import type { NumericDateOrder } from './statement-date.helper';
 import { findHeaderPeriod } from './statement-header-period.helper';
-import { findStatementBalances } from './statement-metadata.helper';
+import { findCardBalances, findStatementBalances } from './statement-metadata.helper';
 
 /** Rows a week either side of a printed range still place it. */
 const PERIOD_SLACK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -93,13 +93,10 @@ export function accountStatement(
   );
   const times = transactions.map(t => t.transactionDate.getTime());
   const period = plausiblePeriod(findHeaderPeriod(text, dateOrder), transactions);
-  const labelled = findStatementBalances(context.texts.get(accountNumber) ?? '', dateOrder);
-  const sign = isCard ? -1 : 1;
-  const balanceStart =
-    openingBalanceFromRows(rows, dateOrder) ??
-    (labelled.start === null ? null : sign * labelled.start);
-  const balanceEnd =
-    closingBalanceFromRows(rows, dateOrder) ?? (labelled.end === null ? null : sign * labelled.end);
+  const readLabels = isCard ? findCardBalances : findStatementBalances;
+  const labelled = readLabels(context.texts.get(accountNumber) ?? '', dateOrder);
+  const balanceStart = openingBalanceFromRows(rows, dateOrder) ?? labelled.start;
+  const balanceEnd = closingBalanceFromRows(rows, dateOrder) ?? labelled.end;
   return {
     metadata: {
       accountNumber,

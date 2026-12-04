@@ -52,6 +52,7 @@ import {
   detectStatementCurrency,
   findAccountNumber,
   findBalanceRowPeriod,
+  findCardBalances,
   findStatementAnchor,
   findStatementBalances,
   findStatementTotals,
@@ -63,8 +64,6 @@ import type {
   ParsedTransaction,
 } from '../interfaces/parsed-statement.interface';
 import { BaseParser } from './base.parser';
-
-const negate = (value: number | null) => (value === null ? null : -value);
 
 export class GenericPdfParser extends BaseParser {
   /** How the table is read: the built-in headings, or a workspace's taught layout on top. */
@@ -315,8 +314,7 @@ export class GenericPdfParser extends BaseParser {
     dateOrder: NumericDateOrder,
     isCard: boolean,
   ) {
-    const printed = findStatementBalances(text, dateOrder);
-    const labelled = isCard ? { start: negate(printed.start), end: negate(printed.end) } : printed;
+    const labelled = (isCard ? findCardBalances : findStatementBalances)(text, dateOrder);
     const balanceStart =
       this.extractBalance(text, 'Остаток на начало') ??
       this.extractBalance(text, 'Остаток на начало периода') ??
