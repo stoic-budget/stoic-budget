@@ -35,11 +35,17 @@ describe('a receipt currency read from its text', () => {
 });
 
 describe('a lone R that is not a rand sign', () => {
-  it.each(['Tyre 205/55 R16  Total 89.00', 'Photo Print 4R  Total 12.00'])('reads %s', text => {
+  it.each(['Tyre 205/55 R16  Total 89.00', 'Photo Print 4R  Total 12.00', 'Tyre 205/55 R16   89.00'])('reads %s', text => {
     expect(amounts.detectCurrencyFromContext(text)).not.toBe('ZAR');
   });
 
   it.each(['Total R 1 250.00', 'Total R45,90', 'Total 45.90 R'])('still reads %s as rand', text => {
+    expect(amounts.detectCurrencyFromContext(text)).toBe('ZAR');
+  });
+});
+
+describe('a rand figure glued to its sign', () => {
+  it.each(['Total R7 822.73', 'Total R1,250.00', 'Total R1250.00'])('reads %s', text => {
     expect(amounts.detectCurrencyFromContext(text)).toBe('ZAR');
   });
 });

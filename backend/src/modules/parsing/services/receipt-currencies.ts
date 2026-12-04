@@ -18,7 +18,7 @@ const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$
  * The rand's "R" is a letter too ("Section R", a tyre's "R16", a "4R" print):
  * it counts only beside a figure with two decimals, or spaced before a figure.
  */
-const RAND = /\bR[ \t]*\d[\d ,.]*[.,]\d{2}(?!\d)|\bR[ \t]+\d|\d[.,]\d{2}[ \t]*R\b/;
+const RAND = /\bR(?:\d{1,3}(?:[ ,.]\d{3})+|\d+)[.,]\d{2}(?!\d)|\bR[ \t]+\d|\d[.,]\d{2}[ \t]*R\b/;
 
 const symbolPattern = (symbol: string) =>
   symbol === 'R' ? RAND : new RegExp(`\\b${escapeRegex(symbol)}\\b`);
