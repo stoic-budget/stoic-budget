@@ -37,7 +37,7 @@ export async function nearestStoredQuote(
   return closestQuote([asQuote(direct, false), asQuote(reverse, true)]);
 }
 
-/** The latest of the quotes found on or before the day. */
+/** The latest of the quotes found on or before the day; of two on one day, the one given first. */
 export function closestQuote(quotes: Array<RateQuote | null>): RateQuote | null {
   const found = quotes.filter((quote): quote is RateQuote => quote !== null);
   found.sort((a, b) => b.rateDate.localeCompare(a.rateDate));
