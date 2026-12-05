@@ -13,9 +13,13 @@ import {
   LAST_MONTH_END,
   type MoneyFixture,
   maskedSnapshot,
+  NEGATIVE_MONTH,
+  NEGATIVE_MONTH_END,
   seedMoneyFixture,
   stubRateProviders,
   UNRATED,
+  UNRATED_MONTH,
+  UNRATED_MONTH_END,
 } from './helpers/money-fixture';
 
 /**
@@ -28,7 +32,8 @@ import {
  *
  * `MONEY_SNAPSHOT=<file>` writes every answer, ids and instants masked, to
  * compare two commits run on the same day: a step that claims to change no
- * figure must give the same file.
+ * figure must give the same file. A step that touches a module this file does
+ * not reach first adds that module's screens here.
  *
  * Not reached here, so a change to their rounding is not caught by this file:
  * invoices, payables, subscriptions, budgets, goals, tax, DATEV, ledger,
@@ -41,12 +46,21 @@ describe('Money screens converge (e2e)', () => {
   let fixture: MoneyFixture;
   const email = `money-net-${Date.now()}@example.com`;
   const range = `dateFrom=${LAST_MONTH}-01&dateTo=${LAST_MONTH_END}`;
+  const monthly = (month: string) =>
+    `/reports/monthly?year=${month.slice(0, 4)}&month=${Number(month.slice(5))}`;
+  const mapOf = (month: string, end: string) =>
+    `/reports/cash-flow-map?dateFrom=${month}-01&dateTo=${end}`;
   const urls = {
     cashFlowMap: () => `/reports/cash-flow-map?${range}`,
     spendFlow: () => `/reports/spend-flow?${range}`,
     topCategories: () => `/reports/top-categories?${range}`,
-    monthly: () =>
-      `/reports/monthly?year=${LAST_MONTH.slice(0, 4)}&month=${Number(LAST_MONTH.slice(5))}`,
+    monthly: () => monthly(LAST_MONTH),
+    negativeMap: () => mapOf(NEGATIVE_MONTH, NEGATIVE_MONTH_END),
+    negativeMonthly: () => monthly(NEGATIVE_MONTH),
+    negativeDashboard: () => `/dashboard?range=month&date=${NEGATIVE_MONTH_END}`,
+    unratedMap: () => mapOf(UNRATED_MONTH, UNRATED_MONTH_END),
+    unratedMonthly: () => monthly(UNRATED_MONTH),
+    unratedDashboard: () => `/dashboard?range=month&date=${UNRATED_MONTH_END}`,
     dashboardMonth: () => `/dashboard?range=month&date=${LAST_MONTH_END}`,
     dashboard: () => '/dashboard',
     food: () => `/categories/${fixture.categories.food}/summary`,
@@ -95,6 +109,7 @@ describe('Money screens converge (e2e)', () => {
 
   describe('agree', () => {
     // Food: 1.005 + 2.675 + 1.005×3 KWD + 100 JPY×0.00625 + 10.10 EUR = 17.42.
+    // B4 moves the agreeing figures below, all together: see the Food pair.
     it('on what a category spent last month', () => {
       const { food, cashFlowMap, spendFlow, monthly } = screens;
       expect(lastMonthOf(food)).toBe(17.42);
@@ -111,41 +126,57 @@ describe('Money screens converge (e2e)', () => {
       expect([topCategories.totals.income, topCategories.totals.expense]).toEqual([2001.01, 18.55]);
     });
 
-    // 2712.90 EUR + 94.65 KWD at today's 4.
+    // 2712.90 and 200 EUR, and 93.523 KWD at today's 4: 3286.992.
     it('on what the accounts hold: wallets, balance sheet and net worth', () => {
       const { wallets, walletSummary, balanceSheet, netWorth } = screens;
-      const inEuro = wallets.map((wallet: any) =>
-        wallet.currency === 'KWD' ? wallet.balance * 4 : wallet.balance,
-      );
-      expect(inEuro.reduce((sum: number, value: number) => sum + value, 0)).toBeCloseTo(3091.5, 10);
-      expect(walletSummary.assets).toBe(3091.5);
-      expect(balanceSheet.assets.total).toBe(3091.5);
-      expect(netWorth.current).toBe(3091.5);
+      expect(wallets.map((wallet: any) => wallet.balance).sort()).toEqual([200, 2712.9, 93.523]);
+      expect(walletSummary.assets).toBe(3286.99);
+      expect(balanceSheet.assets.total).toBe(3286.99);
+      expect(netWorth.current).toBe(3286.99);
     });
 
-    it('on naming a currency that has no rate', () => {
-      expect(screens.cashFlowMap.missingRates).toEqual([UNRATED]);
-      expect(screens.monthly.missingRates).toEqual([UNRATED]);
-      expect(screens.travel.missingRates).toEqual([UNRATED]);
-      expect(screens.dashboardMonth.snapshot.notCountedRates).toEqual([UNRATED]);
+    // The negative half: 1.125 KWD at 1 is the month's only flow.
+    it('on a month that ends below zero, between the two reports', () => {
+      expect(screens.negativeMap.net).toBe(-1.13);
+      expect(screens.negativeMonthly.summary.difference).toBe(-1.13);
+    });
+
+    // B2 turns these totals into "no total" and edits this test.
+    it('on leaving out a currency that has no rate, and naming it', () => {
+      expect(screens.unratedMap.expense.total).toBe(0);
+      expect(screens.unratedMap.missingRates).toEqual([UNRATED]);
+      expect(screens.unratedMonthly.summary.totalExpense).toBe(0);
+      expect(screens.unratedMonthly.missingRates).toEqual([UNRATED]);
+      expect(screens.unratedDashboard.snapshot.expense30d).toBe(0);
+      expect(screens.unratedDashboard.snapshot.notCountedRates).toEqual([UNRATED]);
     });
   });
 
+  /**
+   * Each pair says what the approved rule (each row rounded half away from
+   * zero in the target currency, then summed) makes of it.
+   */
   describe('differ today', () => {
-    // B4, B7: one exact total, 18.545, shown three ways.
+    // B4, B7 → 18.57 everywhere: one exact total, 18.545, shown three ways.
     it('on the month’s spending', () => {
       expect(screens.cashFlowMap.expense.total).toBe(18.55);
       expect(screens.spendFlow.total).toBe(18.54);
       expect(screens.dashboardMonth.snapshot.expense30d).toBeCloseTo(18.545, 10);
     });
 
-    // B4, B7: the dashboard sends the unrounded sum.
+    // B4, B7 → 2001.01: the dashboard sends the unrounded sum.
     it('on the month’s income', () => {
       expect(screens.cashFlowMap.income.total).toBe(2001.01);
       expect(screens.dashboardMonth.snapshot.income30d).toBeCloseTo(2001.005, 10);
     });
 
-    // B7: the same day, summed from rounded rows by one and from exact rows by the other.
+    // B7 → −1.13.
+    it('on the net below zero', () => {
+      expect(screens.negativeDashboard.snapshot.netFlow30d).toBeCloseTo(-1.125, 10);
+      expect(screens.negativeMap.net).toBe(-1.13);
+    });
+
+    // B7 → 5.45: summed from rounded rows by one, from exact rows by the other.
     it('on one day’s spending', () => {
       const day = (rows: any[]) => rows.find(row => row.date === `${LAST_MONTH}-04`).expense;
       // A float sum: its last digit follows the order the rows came in.
@@ -153,18 +184,21 @@ describe('Money screens converge (e2e)', () => {
       expect(day(screens.dashboardMonth.cashFlow)).toBeCloseTo(5.43, 10);
     });
 
-    // B4: top categories adds the refund to the spending and calls the category income.
+    // B4, B7 → 17.44 on every screen that today agrees on 17.42; top categories
+    // also stops adding the refund to the spending and calling it income.
     it('on a category with a refund', () => {
       const food = named<any>(screens.topCategories.categories, 'Food');
       expect([food.amount, food.type]).toEqual([18.43, 'income']);
       expect(lastMonthOf(screens.food)).toBe(17.42);
     });
 
-    // B5, B2: the dashboard's balance has no opening balances and counts 500 of
-    // the currency without a rate as 500 EUR.
+    // B5, B2: 3286.99 − 1386.10 = 1900.892, all of it: the dashboard has no
+    // opening balances (1000 EUR + 100.123 KWD at 4 = 1400.492), takes off 500
+    // of the currency without a rate at face value (500), and takes off the yen
+    // booked to no account (0.40). → the accounts' figure.
     it('on the balance', () => {
-      expect(screens.dashboard.snapshot.totalBalance).toBe(1390.6);
-      expect(screens.netWorth.current).toBe(3091.5);
+      expect(screens.dashboard.snapshot.totalBalance).toBe(1386.1);
+      expect(screens.netWorth.current).toBe(3286.99);
       expect(screens.dashboard.snapshot.missingRates).toEqual([UNRATED]);
     });
   });

@@ -6,9 +6,11 @@ import { type E2eAccount, registerAccount } from './e2e-app';
 
 /**
  * A small multi-currency workspace whose figures sit on rounding boundaries:
- * converted amounts of 1.005, 2.675 and a net of −1.125, a Kuwaiti dinar with
- * its third decimal, yen, a currency with no rate, a rate that differs between
- * the two booking days and today, a refund, a transfer and an excluded row.
+ * converted amounts of 1.005 and 2.675, a month whose only flow is 1.125 out
+ * (a net of −1.125), a Kuwaiti dinar balance ending in fils, yen booked to no
+ * account, a currency with no rate in a month of its own, a rate that differs
+ * between the two booking days and today, a refund, a two-legged transfer and a
+ * row left out of budgets.
  */
 
 /** Never reaches the internet: only the rates entered by hand exist. */
@@ -25,26 +27,37 @@ export const BASE = 'EUR';
 export const UNRATED = 'ZZM';
 
 const now = new Date();
-export const LAST_MONTH = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))
-  .toISOString()
-  .slice(0, 7);
-export const LAST_MONTH_END = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0))
-  .toISOString()
-  .slice(0, 10);
+const monthBack = (back: number) =>
+  new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)).toISOString().slice(0, 7);
+const endOf = (month: string) => {
+  const [year, index] = month.split('-').map(Number);
+  return new Date(Date.UTC(year, index, 0)).toISOString().slice(0, 10);
+};
+/** The measured month: every currency in it has a rate. */
+export const LAST_MONTH = monthBack(1);
+export const LAST_MONTH_END = endOf(LAST_MONTH);
+/** Nothing but 1.125 spent. */
+export const NEGATIVE_MONTH = monthBack(2);
+export const NEGATIVE_MONTH_END = endOf(NEGATIVE_MONTH);
+/** Nothing but money in the currency with no rate. */
+export const UNRATED_MONTH = monthBack(3);
+export const UNRATED_MONTH_END = endOf(UNRATED_MONTH);
 export const TODAY = now.toISOString().slice(0, 10);
 export const DAY_A = `${LAST_MONTH}-04`;
 export const DAY_B = `${LAST_MONTH}-16`;
+const DAY_NEGATIVE = `${NEGATIVE_MONTH}-04`;
+const DAY_UNRATED = `${UNRATED_MONTH}-16`;
 
 /** One unit of the currency in EUR, per day. */
 export const RATES = {
-  KWD: { [DAY_A]: 1, [DAY_B]: 3, [TODAY]: 4 },
+  KWD: { [DAY_NEGATIVE]: 1, [DAY_A]: 1, [DAY_B]: 3, [TODAY]: 4 },
   JPY: { [DAY_A]: 0.00625, [DAY_B]: 0.005, [TODAY]: 0.004 },
 } as const;
 
 export interface MoneyFixture {
   owner: E2eAccount;
   categories: { food: string; travel: string; salary: string };
-  wallets: { euro: string; dinar: string };
+  wallets: { euro: string; savings: string; dinar: string };
   as: (req: request.Test) => request.Test;
   get: <T = any>(url: string) => Promise<T>;
 }
@@ -88,7 +101,8 @@ export async function seedMoneyFixture(
     (await post('/wallets', { name, currency, initialBalance, type: 'checking' })).id as string;
   const wallets = {
     euro: await wallet('Example Euro', BASE, 1000),
-    dinar: await wallet('Example Dinar', 'KWD', 100.125),
+    savings: await wallet('Example Savings', BASE, 0),
+    dinar: await wallet('Example Dinar', 'KWD', 100.123),
   };
 
   const spend = async (
@@ -135,17 +149,20 @@ export async function seedMoneyFixture(
   await spend('1.005', 'KWD', DAY_B, categories.food, wallets.dinar);
   await spend('100', 'JPY', DAY_A, categories.food);
   await spend('10.10', BASE, DAY_B, categories.food, wallets.euro);
-  // Travel nets −1.125: 1.125 KWD out at 1, nothing back; plus money with no rate.
   await spend('1.125', 'KWD', DAY_A, categories.travel, wallets.dinar);
-  await spend('500', UNRATED, DAY_B, categories.travel);
+  await spend('1.125', 'KWD', DAY_NEGATIVE, categories.travel, wallets.dinar);
+  await spend('500', UNRATED, DAY_UNRATED, categories.travel);
   // A refund into a spending category, and income.
   await receive('0.335', 'KWD', DAY_B, categories.food, wallets.dinar);
   await receive('2000', BASE, DAY_B, categories.salary, wallets.euro);
-  // Neither is income nor spending.
-  const transfer = await spend('200', BASE, DAY_B, categories.travel, wallets.euro);
+  // A move between own accounts, both legs: neither income nor spending.
+  const out = await spend('200', BASE, DAY_B, categories.travel, wallets.euro);
+  await receive('200', BASE, DAY_B, categories.salary, wallets.savings);
   await dataSource.query(
-    'UPDATE transactions SET transfer_pair_id = gen_random_uuid() WHERE id = $1',
-    [transfer],
+    `UPDATE transactions SET transfer_pair_id = pair.id
+       FROM (SELECT gen_random_uuid() AS id) pair
+      WHERE workspace_id = $1 AND (transactions.id = $2 OR wallet_id = $3)`,
+    [owner.workspaceId, out, wallets.savings],
   );
   const excluded = await spend('77', BASE, DAY_B, categories.travel, wallets.euro);
   await dataSource.query('UPDATE transactions SET excluded_from_budgets = true WHERE id = $1', [
