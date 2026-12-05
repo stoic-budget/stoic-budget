@@ -26,9 +26,10 @@ import {
  * The safety net for the single money core: the same workspace read through
  * every money screen, what they agree on and where they do not yet.
  *
- * "Agree" tests must stay green through every step. "Differ" tests pin today's
- * two figures and name the step of the plan that changes them: that step edits
- * the expectation, so no figure moves unseen.
+ * "Agree" tests pin what the screens already say alike: a step may move such a
+ * figure only on all of them at once. "Differ" tests pin today's two figures and
+ * name the step of the plan that changes them: that step edits the expectation,
+ * so no figure moves unseen.
  *
  * `MONEY_SNAPSHOT=<file>` writes every answer, ids and instants masked, to
  * compare two commits run on the same day: a step that claims to change no
@@ -122,8 +123,14 @@ describe('Money screens converge (e2e)', () => {
     it('on the month’s totals between the three reports', () => {
       const { cashFlowMap, monthly, topCategories } = screens;
       expect([cashFlowMap.income.total, cashFlowMap.expense.total]).toEqual([2001.01, 18.55]);
-      expect([monthly.summary.totalIncome, monthly.summary.totalExpense]).toEqual([2001.01, 18.55]);
-      expect([topCategories.totals.income, topCategories.totals.expense]).toEqual([2001.01, 18.55]);
+      // The other two send float sums, whose last digit follows the order of the rows.
+      for (const [income, expense] of [
+        [monthly.summary.totalIncome, monthly.summary.totalExpense],
+        [topCategories.totals.income, topCategories.totals.expense],
+      ]) {
+        expect(income).toBeCloseTo(2001.01, 10);
+        expect(expense).toBeCloseTo(18.55, 10);
+      }
     });
 
     // 2712.90 and 200 EUR, and 93.523 KWD at today's 4: 3286.992.
@@ -138,14 +145,14 @@ describe('Money screens converge (e2e)', () => {
     // The negative half: 1.125 KWD at 1 is the month's only flow.
     it('on a month that ends below zero, between the two reports', () => {
       expect(screens.negativeMap.net).toBe(-1.13);
-      expect(screens.negativeMonthly.summary.difference).toBe(-1.13);
+      expect(screens.negativeMonthly.summary.difference).toBeCloseTo(-1.13, 10);
     });
 
     // B2 turns these totals into "no total" and edits this test.
     it('on leaving out a currency that has no rate, and naming it', () => {
       expect(screens.unratedMap.expense.total).toBe(0);
       expect(screens.unratedMap.missingRates).toEqual([UNRATED]);
-      expect(screens.unratedMonthly.summary.totalExpense).toBe(0);
+      expect(screens.unratedMonthly.summary.totalExpense).toBeCloseTo(0, 10);
       expect(screens.unratedMonthly.missingRates).toEqual([UNRATED]);
       expect(screens.unratedDashboard.snapshot.expense30d).toBe(0);
       expect(screens.unratedDashboard.snapshot.notCountedRates).toEqual([UNRATED]);
@@ -188,14 +195,16 @@ describe('Money screens converge (e2e)', () => {
     // also stops adding the refund to the spending and calling it income.
     it('on a category with a refund', () => {
       const food = named<any>(screens.topCategories.categories, 'Food');
-      expect([food.amount, food.type]).toEqual([18.43, 'income']);
+      expect(food.amount).toBeCloseTo(18.43, 10);
+      expect(food.type).toBe('income');
       expect(lastMonthOf(screens.food)).toBe(17.42);
     });
 
     // B5, B2: 3286.99 − 1386.10 = 1900.892, all of it: the dashboard has no
     // opening balances (1000 EUR + 100.123 KWD at 4 = 1400.492), takes off 500
     // of the currency without a rate at face value (500), and takes off the yen
-    // booked to no account (0.40). → the accounts' figure.
+    // booked to no account (0.40). B5, open: whether rows booked to no account
+    // (the yen, the unrated 500) belong in the balance is not decided.
     it('on the balance', () => {
       expect(screens.dashboard.snapshot.totalBalance).toBe(1386.1);
       expect(screens.netWorth.current).toBe(3286.99);
