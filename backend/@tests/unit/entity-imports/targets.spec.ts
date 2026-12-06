@@ -516,6 +516,30 @@ describe('the currency a re-imported row names', () => {
     expect(subscriptions.update).toHaveBeenCalledWith('sub-1', expect.objectContaining({ currency: 'USD' }));
   });
 
+  it('keeps the currency of a subscription whose row changes only the amount', async () => {
+    const subscriptions = repoMock([{ ...plan }]);
+    const ctx = buildContext({ vendorName: 0, amount: 1 }, { Subscription: subscriptions });
+    ctx.currency = 'USD';
+
+    const [result] = await new SubscriptionsTarget().run([['Acme Cloud', '12']], ctx, false);
+
+    expect(result.status).toBe('updated');
+    expect(subscriptions.update).toHaveBeenCalledWith('sub-1', expect.objectContaining({ amount: 12, currency: 'EUR' }));
+  });
+
+  it.each(['every 2 months', 'bimonthly', 'every 2 years', 'twice a month'])(
+    'refuses a subscription row billed "%s", which no plan has a value for',
+    async frequency => {
+      const subscriptions = repoMock([]);
+      const ctx = buildContext({ vendorName: 0, amount: 1, frequency: 2 }, { Subscription: subscriptions });
+
+      const [result] = await new SubscriptionsTarget().run([['Acme Cloud', '10', frequency]], ctx, false);
+
+      expect(result).toMatchObject({ status: 'error', reason: 'frequency' });
+      expect(subscriptions.save).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([
     ['no currency', ['Acme Cloud', '10', '']],
     ['the same one in lower case', ['Acme Cloud', '10', 'eur']],

@@ -12,7 +12,7 @@ import {
   parseImportNumber,
   statedCurrency,
 } from '../helpers/import-values';
-import { resolveWording } from '../money-wording';
+import { isUnsupportedFrequency, resolveWording } from '../money-wording';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
 
 /**
@@ -37,6 +37,10 @@ export class SubscriptionsTarget implements ImportTarget {
       }
       if (value === null || value === 0) {
         results.push({ index, status: 'error', reason: 'amount' });
+        continue;
+      }
+      if (isUnsupportedFrequency(ctx.cell(row, 'frequency'))) {
+        results.push({ index, status: 'error', reason: 'frequency' });
         continue;
       }
       const key = nameKey(vendorName);
@@ -84,7 +88,8 @@ export class SubscriptionsTarget implements ImportTarget {
           await repo.update(current.id, {
             amount,
             frequency,
-            currency,
+            // Only a currency the row states changes it; a row that moves the price keeps it.
+            currency: stated ?? current.currency,
             // A plain update runs no entity hook: the billing day is set here.
             ...(nextChargeDate
               ? {

@@ -1,7 +1,7 @@
 import * as nodeFs from 'node:fs';
 import { MetalWeightUnit } from '@/entities/investment-holding.entity';
 import { brokerRow, readRevolutTrading } from '@/modules/entity-imports/broker/revolut-trading';
-import { resolveWording } from '@/modules/entity-imports/money-wording';
+import { isUnsupportedFrequency, resolveWording } from '@/modules/entity-imports/money-wording';
 import { MetalsTarget } from '@/modules/entity-imports/targets/metals.target';
 import { PayablesTarget } from '@/modules/entity-imports/targets/payables.target';
 import { SubscriptionsTarget } from '@/modules/entity-imports/targets/subscriptions.target';
@@ -52,6 +52,18 @@ describe('how often a subscription charges', () => {
   ])('reads "%s"', (cell, frequency) => {
     expect(resolveWording('subscriptionFrequency', cell)).toBe(frequency);
   });
+});
+
+describe('a billing period no plan has a value for', () => {
+  it.each(['every 2 months', 'bimonthly', 'every other month', 'semimonthly', 'twice a month', 'every 2 years', 'every 4 weeks'])(
+    'is unsupported: "%s"',
+    cell => expect(isUnsupportedFrequency(cell)).toBe(true),
+  );
+
+  it.each(['monthly', 'every month', 'every 3 months', 'every 6 months', 'every 12 months', 'every 2 weeks', 'twice a year', 'yearly', ''])(
+    'is left alone: "%s"',
+    cell => expect(isUnsupportedFrequency(cell)).toBe(false),
+  );
 });
 
 describe('what a dividend line is', () => {

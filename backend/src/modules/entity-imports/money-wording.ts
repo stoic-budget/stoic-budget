@@ -36,6 +36,15 @@ const FREQUENCIES: [string, RegExp][] = [
   ['annual', /\bevery (?:12|twelve) months\b/],
 ];
 
+// A period the plans have no value for. Read as monthly or annual it would bill twice or half as
+// much, so the importer refuses the row instead.
+const NO_SUCH_FREQUENCY =
+  /\bbi ?monthly\b|\bsemi ?monthly\b|\bevery other (?:month|year)\b|\btwice (?:a|per) month\b|\bevery (?:(?:2|4|5|7|8|9|10|11|two|four|five) months?|(?:[2-9]|two|three|four|five) years?|(?:[3-9]|three|four|five) weeks?)\b/;
+
+export function isUnsupportedFrequency(raw: string): boolean {
+  return NO_SUCH_FREQUENCY.test(normalizeHeader(raw));
+}
+
 // "kilogramme" and "килограмма" hold "gramme" and "грамм": the prefix is read first.
 const WEIGHT_PREFIXES: [string | null, RegExp][] = [
   ['kg', /^(?:kilo|кило)/],
