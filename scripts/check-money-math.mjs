@@ -21,7 +21,7 @@ const EXEMPT = [
 
 // A cut day moves money where rows are dated, priced or put into periods.
 const MONEY_AREAS =
-  'balance|bank-sync|budgets|crypto|dashboard|exchange-rates|forecast|goals|investments|invoices|ledger|loans|net-worth|payables|payees|receipts|reports|subscriptions|tax|tax-pack|transactions|wallets';
+  'accounts|advice|balance|bank-sync|budgets|categories|crypto|custom-tables|dashboard|data-entry|datev|e-invoices|entity-imports|exchange-rates|forecast|goals|holdings|import|insights|investments|invoices|ledger|loans|net-worth|pay-period|payables|payees|peppol|receipts|reports|review|review-inbox|roi|rules|smb|statements|subscriptions|tags|tax|tax-pack|transactions|wallets';
 const MONEY_CODE = new RegExp(
   `^(backend/src/modules/(${MONEY_AREAS})/|frontend/app/\\(main\\)/(${MONEY_AREAS}|statements)/)`,
 );
@@ -34,15 +34,20 @@ export const KINDS = [
       /\bfunction\s+round\w*\s*[(<]|\bconst\s+round\w*\s*=\s*(?:function\b|\w+\s*=>|\([^()]*\)\s*(?::\s*[\w[\]| ]+)?=>)/g,
   },
   {
-    // Rounding to decimals: scaled up, rounded, scaled back by the same figure.
+    // Rounding to decimals: scaled up, rounded, scaled back by the same figure; or by a step.
     kind: 'rounding by hand',
-    pattern: /Math\.(?:round|floor|ceil|trunc)\(.*\*\s*(100|1000|10000|1e[2-4])\)+\s*\/\s*\1\b/g,
+    pattern: [
+      /Math\.(?:round|floor|ceil|trunc)\(.*\*\s*(100|1000|10000|1e[2-4])\)+\s*\/\s*\1\b/g,
+      /Math\.(?:floor|trunc)\(.*\*\s*(?:100|1000|10000|1e[2-4])\s*\+\s*0?\.5\)\s*\/\s*(?:100|1000|10000|1e[2-4])\b/g,
+      /Math\.(?:round|floor|ceil|trunc)\(.*\/\s*0?\.0+1\)\s*\*\s*0?\.0+1\b/g,
+    ],
   },
   { kind: 'toFixed', pattern: /\.toFixed\(\s*2\s*\)/g, skip: /score|confidence|percent|\bMB\b/i },
   {
     kind: 'day cut from an instant',
     only: MONEY_CODE,
-    pattern: /toISOString\(\)\s*\.\s*(?:slice\(\s*0\s*,\s*(?:7|10)\s*\)|split\(\s*['"]T['"]\s*\))/g,
+    pattern:
+      /toISOString\(\)\s*\.\s*(?:(?:slice|substring)\(\s*0\s*,\s*(?:7|10)\s*\)|split\(\s*['"]T['"]\s*\))/g,
   },
   {
     kind: 'own currency format',
@@ -68,9 +73,14 @@ export function countMoneyMath(source, file) {
   const counts = {};
   for (const { kind, pattern, except, only, skip } of KINDS) {
     if (except?.test(file) || (only && !only.test(file))) continue;
-    const count = lines
+    // A chain broken over lines (`Math.round(x * 100)` then `/ 100`) is read as one.
+    const code = lines
       .filter(line => !skip?.test(line))
-      .reduce((total, line) => total + (line.match(pattern)?.length ?? 0), 0);
+      .join('\n')
+      .replace(/\n\s*(?=[./*+])/g, ' ');
+    const count = [pattern]
+      .flat()
+      .reduce((total, one) => total + (code.match(one)?.length ?? 0), 0);
     if (count > 0) counts[kind] = count;
   }
   return counts;
