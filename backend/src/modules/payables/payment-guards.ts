@@ -41,6 +41,7 @@ export function assertSomethingOwed(outstanding: number, currency?: string | nul
 }
 
 /**
+ * The row is locked while it is read, so two payments landing on it at once cannot both fit.
  * A row may pay several bills, but not more than its own amount, in the bill's currency.
  * A row in another currency is refused, unless `skipOtherCurrency`: a payment that points at
  * such a row has no honest comparison, and is let through as it always was.
@@ -57,7 +58,8 @@ export async function assertRowHasRoomFor(
             GREATEST(ABS(COALESCE(t.amount, 0)), COALESCE(t.debit, 0), COALESCE(t.credit, 0)) AS total,
             COALESCE((SELECT SUM(pp.amount - pp.fee_amount) FROM payable_payments pp
                       WHERE pp.transaction_id = t.id), 0) AS used
-       FROM transactions t WHERE t.id = $1 AND t.workspace_id = $2`,
+       FROM transactions t WHERE t.id = $1 AND t.workspace_id = $2
+      FOR NO KEY UPDATE OF t`,
     [transactionId, payable.workspaceId],
   );
   if (row && skipOtherCurrency && row.currency.toUpperCase() !== payable.currency.toUpperCase()) {

@@ -559,6 +559,21 @@ describe('settling payables (real Postgres)', () => {
       ).toBeNull();
     });
 
+    it('counts what reached the row: the payment less the processor fee', async () => {
+      const row = await transaction({ amount: 98.5, debit: 98.5 });
+      const payable = await bill({ amount: 100 });
+
+      expect(
+        await errorOf(
+          payables.addPayment(payable.id, workspaceId, userId, {
+            amount: 100,
+            feeAmount: 1.5,
+            linkedTransactionId: row.id,
+          }),
+        ),
+      ).toBeNull();
+    });
+
     it('does not compare a row in another currency', async () => {
       const row = await transaction({ amount: 10, debit: 10, currency: 'USD' });
       const payable = await bill({ amount: 80 });
