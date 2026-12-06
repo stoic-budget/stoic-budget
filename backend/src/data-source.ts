@@ -7,7 +7,7 @@ import { DataSource } from 'typeorm';
 config();
 
 const databaseUrl =
-  process.env.DATABASE_URL || 'postgresql://stoic_budget:stoic_budget@localhost:5432/stoic_budget';
+  process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5432/finflow';
 
 const resolveCompiledGlob = (compiledDirName: string, sourceDirName: string) => {
   const compiledDir = path.join(__dirname, compiledDirName);

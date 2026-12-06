@@ -32,7 +32,7 @@ echo "Checking that the database holds no account but the demo's"
 # The script runs in the postgres container, with its own variables; a fresh
 # database, or one without tables yet, counts as empty.
 others="$(compose exec -T -e DEMO_EMAIL="$demo_email" postgres sh -s <<'SH'
-db="${POSTGRES_DB:-stoic_budget}"
+db="${POSTGRES_DB:-finflow}"
 q() { psql -X -q -v ON_ERROR_STOP=1 -At -U "$POSTGRES_USER" "$@"; }
 exists="$(echo "SELECT count(*) FROM pg_database WHERE datname = :'db'" | q -d postgres -v db="$db")"
 [ "$exists" = 1 ] || { echo 0; exit 0; }
@@ -56,7 +56,7 @@ echo "Recreating the database"
 # Single quotes on purpose: the variables are the postgres container's own.
 # shellcheck disable=SC2016
 compose exec -T postgres sh -c '
-  db="${POSTGRES_DB:-stoic_budget}"
+  db="${POSTGRES_DB:-finflow}"
   psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
     -c "DROP DATABASE IF EXISTS \"$db\" WITH (FORCE)" \
     -c "CREATE DATABASE \"$db\" OWNER \"$POSTGRES_USER\""'

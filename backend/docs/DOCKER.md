@@ -126,7 +126,7 @@ docker compose down -v
 ```bash
 make db-shell
 # или
-docker compose exec postgres psql -U "$POSTGRES_USER" -d "${POSTGRES_DB:-stoic_budget}"
+docker compose exec postgres psql -U "$POSTGRES_USER" -d "${POSTGRES_DB:-finflow}"
 ```
 
 ### Выполнение миграций
@@ -210,7 +210,7 @@ docker compose ps postgres
 docker compose logs postgres
 
 # Проверьте подключение
-docker compose exec postgres psql -U "$POSTGRES_USER" -d "${POSTGRES_DB:-stoic_budget}" -c "SELECT 1;"
+docker compose exec postgres psql -U "$POSTGRES_USER" -d "${POSTGRES_DB:-finflow}" -c "SELECT 1;"
 ```
 
 ### Проблема: Порты заняты

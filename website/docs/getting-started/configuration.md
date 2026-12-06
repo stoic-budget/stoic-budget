@@ -14,7 +14,7 @@ container. `docker-compose.yml` refuses to start without:
 ```bash
 POSTGRES_USER=
 POSTGRES_PASSWORD=
-POSTGRES_DB=stoic_budget              # optional, defaults to stoic_budget
+POSTGRES_DB=stoic_budget              # optional, defaults to finflow (the name installs made before the rename use)
 JWT_SECRET=                      # openssl rand -base64 32
 JWT_REFRESH_SECRET=
 INTEGRATIONS_ENCRYPTION_KEY=
