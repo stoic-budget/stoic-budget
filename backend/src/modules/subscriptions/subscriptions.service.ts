@@ -550,7 +550,7 @@ export class SubscriptionsService {
         if (!sub.nextChargeDate) return { count: 0, amount: 0 };
         let count = 0;
         for (
-          let charge = new Date(sub.nextChargeDate);
+          let charge = calendar.columnDay(new Date(sub.nextChargeDate));
           charge <= monthAhead;
           charge = this.addInterval(charge, sub)
         ) {
@@ -975,7 +975,7 @@ export class SubscriptionsService {
 
     const byWorkspace = new Map<string, Subscription[]>();
     for (const sub of upcoming) {
-      if (!sub.nextChargeDate || new Date(sub.nextChargeDate) < today) continue;
+      if (!sub.nextChargeDate || calendar.columnDay(new Date(sub.nextChargeDate)) < today) continue;
       const list = byWorkspace.get(sub.workspaceId) ?? [];
       list.push(sub);
       byWorkspace.set(sub.workspaceId, list);

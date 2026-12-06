@@ -179,7 +179,7 @@ export function countChargesBetween(
   return count;
 }
 
-function columnDay(date: Date): Date {
+export function columnDay(date: Date): Date {
   // The service passes `new Date('YYYY-MM-DD')`, midnight UTC: there the day is the
   // UTC one. Any other Date already holds it in its local parts.
   return date.getTime() % 86_400_000 === 0 ? localDayOf(date.toISOString()) : date;

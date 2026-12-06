@@ -9,6 +9,7 @@ import {
 import { SubscriptionCharge } from '@/entities/subscription-charge.entity';
 import { Transaction, TransactionCategorySource } from '@/entities/transaction.entity';
 import { SubscriptionsService } from '@/modules/subscriptions/subscriptions.service';
+import { pinZone } from '../../pin-zone';
 
 const createRepoMock = () => ({
   create: vi.fn(),
@@ -1314,6 +1315,29 @@ describe('SubscriptionsService', () => {
       expect(notificationsService.createForWorkspaceMembers.mock.calls[0][0].messageKey).toBe(
         'subscription.upcoming.one',
       );
+    });
+
+    describe('west of UTC', () => {
+      pinZone('America/New_York');
+
+      it('reminds of a charge due today, not only of the ones after it', async () => {
+        const now = new Date();
+        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        subscriptionRepository.find.mockResolvedValue([
+          {
+            id: 'sub-dropbox',
+            workspaceId: 'ws-1',
+            vendorName: 'Dropbox',
+            amount: '11.99',
+            currency: 'EUR',
+            nextChargeDate: today,
+          },
+        ]);
+
+        await service.checkUpcomingCharges();
+
+        expect(notificationsService.createForWorkspaceMembers).toHaveBeenCalledTimes(1);
+      });
     });
   });
   describe('paid from a budget', () => {
