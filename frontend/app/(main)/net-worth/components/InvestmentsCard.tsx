@@ -13,7 +13,7 @@ import { ImportFromFileButton } from '@/app/components/import-wizard/ImportFromF
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
-import { readTypedPrice } from '@/app/lib/typed-price';
+import { readTypedNumber, readTypedPrice } from '@/app/lib/typed-price';
 import {
   ASSET_CLASSES,
   type InvestmentAccount,
@@ -76,14 +76,15 @@ function AddHoldingRow({
   const [quantity, setQuantity] = useState('');
   const [price, setPrice] = useState('');
   const typedPrice = readTypedPrice(price);
-  const canSave = (symbol.trim() || name.trim()) && Number(quantity) > 0 && typedPrice !== null;
+  const quantityValue = readTypedNumber(quantity);
+  const canSave = (symbol.trim() || name.trim()) && (quantityValue ?? 0) > 0 && typedPrice !== null;
 
   const submit = async () => {
     await onAdd({
       symbol: symbol.trim() || null,
       name: name.trim() || undefined,
       assetClass,
-      quantity: Number(quantity),
+      quantity: quantityValue ?? 0,
       // Empty price with a symbol: the server fetches one.
       price: typedPrice ?? undefined,
       priceCurrency: account.currency,

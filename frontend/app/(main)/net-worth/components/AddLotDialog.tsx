@@ -9,7 +9,7 @@ import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { ChevronDown } from '@/app/components/icons';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { useIntlayer } from '@/app/i18n';
-import { readTypedPrice } from '@/app/lib/typed-price';
+import { readTypedNumber, readTypedPrice } from '@/app/lib/typed-price';
 import {
   METALS,
   type Metal,
@@ -60,18 +60,25 @@ export function AddLotDialog({
   const [moreOpen, setMoreOpen] = useState(false);
 
   // A fineness is a fraction: 999 would value the lot a thousand times over.
-  const purityValue = purity.trim() ? Number(purity) : null;
-  const purityInvalid = purityValue !== null && !(purityValue > 0 && purityValue <= 1);
+  const purityValue = readTypedNumber(purity);
+  const purityInvalid =
+    purityValue === null || (purityValue !== undefined && !(purityValue > 0 && purityValue <= 1));
   const paidValue = readTypedPrice(paid);
+  const piecesValue = readTypedNumber(pieces);
+  const unitWeightValue = readTypedNumber(unitWeight);
   const canSave =
-    Number(pieces) > 0 && Number(unitWeight) > 0 && !purityInvalid && paidValue !== null && !saving;
+    (piecesValue ?? 0) > 0 &&
+    (unitWeightValue ?? 0) > 0 &&
+    !purityInvalid &&
+    paidValue !== null &&
+    !saving;
 
   const submit = async () => {
     await onAdd({
       metal,
       name: name.trim() || undefined,
-      quantity: Number(pieces),
-      unitWeight: Number(unitWeight),
+      quantity: piecesValue ?? 0,
+      unitWeight: unitWeightValue ?? 0,
       weightUnit,
       purity: purityValue ?? undefined,
       costTotal: paidValue ?? undefined,

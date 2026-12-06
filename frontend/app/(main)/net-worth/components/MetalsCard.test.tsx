@@ -324,6 +324,17 @@ describe('MetalsCard', () => {
     );
   });
 
+  it('saves a lot whose weight is typed with a decimal comma', async () => {
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add metal' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Weight of one'), { target: { value: '31,1' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Add lot' }));
+
+    await waitFor(() => expect(hookMock.addLot).toHaveBeenCalled());
+    expect(hookMock.addLot).toHaveBeenCalledWith(expect.objectContaining({ unitWeight: 31.1 }));
+  });
+
   it.each(['1,850', '1 850', 'about 10'])('does not save a lot paid "%s"', typed => {
     expect(typePaid(typed)).toBeDisabled();
   });

@@ -8,7 +8,7 @@ import type React from 'react';
 import { useState } from 'react';
 import { Trash2 } from '@/app/components/icons';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
-import { readTypedPrice } from '@/app/lib/typed-price';
+import { readTypedPrice, typedDecimalText } from '@/app/lib/typed-price';
 import type { ManualHoldingInput } from '../hooks/useCrypto';
 
 type ManualHoldingsDialogProps = {
@@ -57,11 +57,12 @@ export function ManualHoldingsDialog({
   }
 
   const costPerUnit = readTypedPrice(cost);
+  const amountText = typedDecimalText(amount);
 
   const submit = async (): Promise<void> => {
     const saved = await onSave({
       asset: asset.trim().toUpperCase(),
-      amount: amount.trim(),
+      amount: amountText ?? '',
       costPerUnit: costPerUnit ?? undefined,
     });
     if (saved) {
@@ -73,7 +74,7 @@ export function ManualHoldingsDialog({
   };
 
   const valid =
-    /^[A-Za-z0-9.$]{2,20}$/.test(asset.trim()) && Number(amount) > 0 && costPerUnit !== null;
+    /^[A-Za-z0-9.$]{2,20}$/.test(asset.trim()) && Number(amountText) > 0 && costPerUnit !== null;
 
   return (
     <ModalShell

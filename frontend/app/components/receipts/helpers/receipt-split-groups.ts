@@ -25,6 +25,8 @@ export function groupSplitItems(
   fallbackCategoryId: string | null = null,
   currency?: string | null,
 ): SplitPreviewPart[] {
+  // Printed digits of the currency (0 for JPY), as the server books a receipt. A bill's payments
+  // use `amountScaleOf` (at least 2) instead, as the server does there: do not unify the two.
   const scale = 10 ** minorUnitsOf(currency || 'EUR');
   const round = (value: number) =>
     (Math.sign(value) * Math.round(Math.abs(Number((value * scale).toPrecision(15))))) / scale;
