@@ -1,3 +1,4 @@
+import { localDay } from '../../../common/recurrence/date-only';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
@@ -117,7 +118,8 @@ export function parseImportDate(raw: string, order?: DateOrder | null): string |
     return new Date(Date.UTC(1899, 11, 30) + serial * 86_400_000).toISOString().slice(0, 10);
   }
   const date = normalizeDate(text);
-  return date && !Number.isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : null;
+  // `normalizeDate` builds local midnight: its day is read with local parts, not as a UTC instant.
+  return date && !Number.isNaN(date.getTime()) ? localDay(date) : null;
 }
 
 const TRUE_WORDS = ['true', 'yes', 'y', '1', 'да', '+', '✓', '✔', 'x'];
