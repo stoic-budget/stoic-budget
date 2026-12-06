@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { CategorySummary } from '../../contracts';
 
 /** A category as the summary needs it. */
@@ -117,13 +118,15 @@ export function summarize(
 export function rankPayees(
   byPayee: Map<string, { amount: number; count: number }>,
   payeeNames: Map<string, string>,
+  /** Rounds in this currency's own digits; two decimals when it is not given. */
+  currency?: string,
 ): Array<{ id: string; name: string; amount: number; count: number }> {
   return [...byPayee]
     .filter(([id, totals]) => payeeNames.has(id) && totals.amount !== 0)
     .map(([id, totals]) => ({
       id,
       name: payeeNames.get(id) as string,
-      amount: round2(totals.amount),
+      amount: currency ? roundToScale(totals.amount, currency) : round2(totals.amount),
       count: totals.count,
     }))
     .sort((a, b) => b.amount - a.amount || b.count - a.count)

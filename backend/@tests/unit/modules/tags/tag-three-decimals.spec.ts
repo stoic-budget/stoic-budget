@@ -10,6 +10,18 @@ const row = (day: string, amount: number): TagSummaryRow => ({
 });
 
 describe('a tag page in a currency with three decimals', () => {
+  it('ranks a payee in fils too, not in cents', () => {
+    const summary = summarizeTag(
+      [{ ...row('2026-01-05', 12.345), payeeId: 'p' }],
+      { categories: new Map(), payees: new Map([['p', 'ACME Store']]) },
+      '2026-02-01',
+      'KWD',
+    );
+
+    expect(summary.spent).toBe(12.345);
+    expect(summary.topPayees).toMatchObject([{ name: 'ACME Store', amount: 12.345 }]);
+  });
+
   it('adds fils instead of rounding to cents', () => {
     const summary = summarizeTag(
       [row('2026-01-05', 1.234), row('2026-01-06', 1.234)],

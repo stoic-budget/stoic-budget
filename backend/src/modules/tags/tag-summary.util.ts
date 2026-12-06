@@ -93,7 +93,7 @@ export function summarizeTag(
         amount: money(amount),
       }))
       .sort((a, b) => b.amount - a.amount),
-    topPayees: rankPayees(byPayee, names.payees),
+    topPayees: rankPayees(byPayee, names.payees, currency),
     // When, how often and how much a year: what a habit is read by.
     daysSinceLast: tagRhythm(days, today).daysSinceLast,
     longestGapDays: tagRhythm(
