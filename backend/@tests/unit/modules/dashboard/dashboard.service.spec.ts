@@ -76,6 +76,12 @@ describe('DashboardService', () => {
   const transactionRepo = createRepoMock();
   // Raw queries: the account count for the opening balance (none unless a test says so).
   (transactionRepo as any).query = vi.fn(async () => [{ count: 0 }]);
+  // The rows booked to no account, what the all-accounts balance adds to the accounts' own.
+  const mockHeld = (unassigned: Array<{ currency: string; balance: string }>) =>
+    (transactionRepo as any).query.mockImplementation(async (sql: string) => {
+      if (/wallet_id IS NULL/.test(sql)) return unassigned;
+      return /COUNT\(\*\)/.test(sql) ? [{ count: 0 }] : [];
+    });
   const statementRepo = createRepoMock();
   const payableRepo = createRepoMock();
   // Raw queries: the newest bill of each repeating series (none unless a test says so).
@@ -100,7 +106,7 @@ describe('DashboardService', () => {
     workspaceRepo.findOne.mockResolvedValue({ currency: 'KZT' });
     exchangeRatesService.getRate.mockResolvedValue(1);
     exchangeRatesService.getRateOrNull.mockResolvedValue(1);
-    (transactionRepo as any).query.mockResolvedValue([{ count: 0 }]);
+    mockHeld([]);
     budgetsService.withinLimitSpending.mockResolvedValue([]);
     service = new DashboardService(
       transactionRepo,
@@ -512,12 +518,12 @@ describe('DashboardService', () => {
     const txQb = createQueryBuilderMock([
       { currency: 'USD', income: '1200', expense: '200', unapprovedCash: '0' },
     ]);
-    const balanceQb = createQueryBuilderMock([{ currency: 'USD', balance: '1500.5' }]);
+    mockHeld([{ currency: 'USD', balance: '1500.5' }]);
     const payableQb = createQueryBuilderMock([
       { currency: 'USD', totalPayable: '300', totalOverdue: '50' },
     ]);
 
-    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb).mockReturnValueOnce(balanceQb);
+    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb);
     payableRepo.createQueryBuilder.mockReturnValue(payableQb);
     workspaceRepo.findOne.mockResolvedValue({ currency: 'USD' });
 
@@ -547,8 +553,7 @@ describe('DashboardService', () => {
     const txQb = createQueryBuilderMock([
       { currency: 'USD', income: '0', expense: '0', unapprovedCash: '0' },
     ]);
-    const balanceQb = createQueryBuilderMock([{ currency: 'USD', balance: '0' }]);
-    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb).mockReturnValueOnce(balanceQb);
+    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb);
     payableRepo.createQueryBuilder.mockReturnValue(createQueryBuilderMock([]));
     workspaceRepo.findOne.mockResolvedValue({ currency: 'USD' });
 
@@ -560,7 +565,11 @@ describe('DashboardService', () => {
     expect(column('AS expense')).toContain('t.is_verified = true');
     // Unapproved cash measures what still waits, so it keeps the unconfirmed rows.
     expect(column('AS "unapprovedCash"')).not.toContain('is_verified');
-    expect(balanceQb.andWhere).toHaveBeenCalledWith('t.isVerified = true');
+    // The balance counts rows as an account does: confirmed, not duplicate, not pending.
+    const heldSql = (transactionRepo as any).query.mock.calls
+      .map(([sql]: [string]) => sql)
+      .find((sql: string) => /wallet_id IS NULL/.test(sql));
+    expect(heldSql).toContain('is_verified = true');
   });
 
   it('counts uncategorised rows for data health whether or not they are confirmed', async () => {
@@ -593,7 +602,7 @@ describe('DashboardService', () => {
       { currency: 'USD', income: '10', expense: '2', unapprovedCash: '1' },
       { currency: 'KZT', income: '1000', expense: '500', unapprovedCash: '0' },
     ]);
-    const balanceQb = createQueryBuilderMock([
+    mockHeld([
       { currency: 'USD', balance: '3' },
       { currency: 'KZT', balance: '700' },
     ]);
@@ -602,7 +611,7 @@ describe('DashboardService', () => {
       { currency: 'KZT', totalPayable: '200', totalOverdue: '50' },
     ]);
 
-    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb).mockReturnValueOnce(balanceQb);
+    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb);
     payableRepo.createQueryBuilder.mockReturnValue(payableQb);
     workspaceRepo.findOne.mockResolvedValue({ currency: 'KZT' });
     exchangeRatesService.getRate.mockResolvedValue(500);
@@ -765,12 +774,12 @@ describe('DashboardService', () => {
     const txQb = createQueryBuilderMock([
       { currency: 'USD', income: '1200', expense: '200', unapprovedCash: '0' },
     ]);
-    const balanceQb = createQueryBuilderMock([{ currency: 'USD', balance: '1500.5' }]);
+    mockHeld([{ currency: 'USD', balance: '1500.5' }]);
     const payableQb = createQueryBuilderMock([
       { currency: 'USD', totalPayable: '300', totalOverdue: '50' },
     ]);
 
-    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb).mockReturnValueOnce(balanceQb);
+    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb);
     payableRepo.createQueryBuilder.mockReturnValue(payableQb);
     workspaceRepo.findOne.mockResolvedValue({ currency: 'USD' });
 
@@ -787,19 +796,23 @@ describe('DashboardService', () => {
     const txQb = createQueryBuilderMock([
       { currency: 'USD', income: '1200', expense: '200', unapprovedCash: '0' },
     ]);
-    const balanceQb = createQueryBuilderMock([{ currency: 'USD', balance: '1500.5' }]);
+    mockHeld([{ currency: 'USD', balance: '1500.5' }]);
     const payableQb = createQueryBuilderMock([
       { currency: 'USD', totalPayable: '300', totalOverdue: '50' },
     ]);
 
-    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb).mockReturnValueOnce(balanceQb);
+    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb);
     payableRepo.createQueryBuilder.mockReturnValue(payableQb);
     workspaceRepo.findOne.mockResolvedValue({ currency: 'USD' });
 
     await (service as any).getSnapshot('ws-1', new Date('2026-02-01'), new Date('2026-03-01'));
 
     expect(txQb.andWhere).toHaveBeenCalledWith('t.isDuplicate = false');
-    expect(balanceQb.andWhere).toHaveBeenCalledWith('t.isDuplicate = false');
+    // The balance counts rows as an account does: confirmed, not duplicate, not pending.
+    const heldSql = (transactionRepo as any).query.mock.calls
+      .map(([sql]: [string]) => sql)
+      .find((sql: string) => /wallet_id IS NULL/.test(sql));
+    expect(heldSql).toContain('is_duplicate = false');
   });
 
   it('applyActiveStatementTransactionFilters applies the shared workspace and date filters', () => {
@@ -1439,11 +1452,8 @@ describe('DashboardService', () => {
       return date;
     };
 
-    const primeBalance = (balance: string) => {
-      transactionRepo.createQueryBuilder.mockReturnValue(
-        createQueryBuilderMock([{ currency: 'KZT', balance }]),
-      );
-    };
+    // No account yet: the money there is is what the rows booked to no account add up to.
+    const primeBalance = (balance: string) => mockHeld([{ currency: 'KZT', balance }]);
 
     it('starts from the everyday accounts and the banks no account holds, once there are accounts', async () => {
       const query = (transactionRepo as any).query as Mock;

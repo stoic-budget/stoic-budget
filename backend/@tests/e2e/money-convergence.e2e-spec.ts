@@ -200,14 +200,19 @@ describe('Money screens converge (e2e)', () => {
       expect(lastMonthOf(screens.food)).toBe(17.42);
     });
 
-    // B5, B2: 3286.99 − 1386.10 = 1900.892, all of it: the dashboard has no
-    // opening balances (1000 EUR + 100.123 KWD at 4 = 1400.492), takes off 500
-    // of the currency without a rate at face value (500), and takes off the yen
-    // booked to no account (0.40). B5, open: whether rows booked to no account
-    // (the yen, the unrated 500) belong in the balance is not decided.
-    it('on the balance', () => {
-      expect(screens.dashboard.snapshot.totalBalance).toBe(1386.1);
+    // B5: the dashboard now counts what the accounts hold, 1000 EUR + 100.123 KWD at 4 and the
+    // month's rows, plus the rows booked to no account that rate: 0.40 of yen spent. Net worth
+    // and the wallets still stop at the accounts, 3286.99; the gap is exactly that yen row, and
+    // its move into the net worth page's total is the next B5 commit. The 500 of the currency
+    // without a rate is left out and named on both, not counted at face value any more.
+    it('on the balance: the rows booked to no account', () => {
+      const unassignedYen = 0.4;
+      expect(screens.dashboard.snapshot.totalBalance).toBe(3286.59);
       expect(screens.netWorth.current).toBe(3286.99);
+      expect(screens.netWorth.current - screens.dashboard.snapshot.totalBalance).toBeCloseTo(
+        unassignedYen,
+        10,
+      );
       expect(screens.dashboard.snapshot.missingRates).toEqual([UNRATED]);
     });
   });

@@ -8,6 +8,7 @@ import {
   type Repository,
   type SelectQueryBuilder,
 } from 'typeorm';
+import { localDay } from '../../common/recurrence/date-only';
 import { flowsSql, onlyFlows } from '../../common/utils/counted-transactions.util';
 import {
   beginMissingRates,
@@ -56,7 +57,7 @@ import {
   uncategorizedRowsQuery,
   unconfirmedRowsQuery,
 } from '../review-inbox/review-queue.queries';
-import { allTimeBalance } from './all-time-balance';
+import { totalHeld } from './accounts-total';
 import { BANK_DISPLAY_NAMES, maskAccountNumber } from './bank-display-names';
 import { recentRowHrefs } from './bill-hrefs';
 import { loanBills, type SpendableShare } from './card-loan-bills';
@@ -327,8 +328,24 @@ export class DashboardService {
 
   /** All-time net of every approved transaction, converted into `targetCurrency`. */
   private getAllTimeBalance(workspaceId: string, targetCurrency: string): Promise<number> {
-    return allTimeBalance(this.transactionRepo, workspaceId, (amount, from) =>
-      this.convertDashboardAmount(amount, from, targetCurrency, workspaceId),
+    return this.heldTotal(workspaceId, targetCurrency);
+  }
+
+  /**
+   * Every active account and every row booked to no account, at today's rate. A currency without
+   * one is left out and named, as the net worth page does, not counted at face value.
+   */
+  private async heldTotal(workspaceId: string, targetCurrency: string): Promise<number> {
+    const held = await totalHeld(this.transactionRepo, this.exchangeRatesService, workspaceId);
+    const today = localDay(new Date());
+    const convert = await this.dayConverter(
+      targetCurrency,
+      held.map(row => ({ currency: row.currency, day: today })),
+      workspaceId,
+    );
+    return roundToScale(
+      held.reduce((total, row) => total + convert(row.balance, row.currency, today), 0),
+      targetCurrency,
     );
   }
 
