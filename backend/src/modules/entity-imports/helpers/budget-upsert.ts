@@ -43,6 +43,8 @@ export async function upsertBudget(
     periodType: BudgetPeriodType;
     limit: number;
     currency: string;
+    /** The currency the row itself states: it alone may change a budget's. */
+    stated?: string | null;
     name: string;
   },
 ): Promise<Pick<RowResult, 'status' | 'reason' | 'id'>> {
@@ -50,7 +52,9 @@ export async function upsertBudget(
   const key = `${input.categoryId}|${input.periodType}`;
   const current = byKey.get(key);
   if (current) {
-    if (Number(current.limitAmount) === input.limit) {
+    const recurrency =
+      input.stated && input.stated !== current.currency.toUpperCase() ? input.stated : undefined;
+    if (Number(current.limitAmount) === input.limit && !recurrency) {
       return { status: 'skipped', reason: 'unchanged', id: current.id };
     }
     ctx.updated.push({
@@ -66,7 +70,8 @@ export async function upsertBudget(
     // The old limit stays in the history, so rollover counts past periods at it.
     await repo.update(current.id, {
       limitAmount: input.limit,
-      ...limitHistoryAfter(current, { limitAmount: input.limit }),
+      ...(recurrency ? { currency: recurrency } : {}),
+      ...limitHistoryAfter(current, { limitAmount: input.limit, currency: recurrency }),
     });
     return { status: 'updated', id: current.id };
   }

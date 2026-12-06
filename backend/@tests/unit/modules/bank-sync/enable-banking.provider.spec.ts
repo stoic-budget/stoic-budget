@@ -1,3 +1,5 @@
+import { planPendingRows } from '@/modules/bank-sync/bank-sync-pending';
+import { providerRowKey } from '@/modules/bank-sync/bank-sync-ofx.util';
 import { generateKeyPairSync } from 'node:crypto';
 import { BadRequestException } from '@nestjs/common';
 import {
@@ -384,6 +386,32 @@ describe('EnableBankingProvider normalization', () => {
     expect(
       normalizeTransaction({ ...base, remittance_information: ['BMW+Service'] })?.description,
     ).toBe('BMW+Service');
+  });
+
+  it.each(['CNCL', 'RJCT', 'SCHD'])('imports no money for an entry the bank marks %s', status => {
+    expect(normalizeTransaction({ ...base, status })).toBeNull();
+  });
+
+  it('never books a stored hold that comes back cancelled: it lapses instead', () => {
+    const cancelled = normalizeTransaction({ ...base, status: 'CNCL' });
+    const plan = (posted: string) =>
+      planPendingRows({
+        accountId: 'acc-1',
+        stored: [
+          {
+            id: 'tx-1',
+            documentNumber: providerRowKey('acc-1', 'T-1'),
+            transactionDate: new Date(posted),
+          } as never,
+        ],
+        rows: cancelled ? [cancelled] : [],
+        known: new Set(),
+        now: new Date('2026-09-25T00:00:00.000Z'),
+        isSame: () => false,
+      });
+
+    expect(plan('2026-09-20')).toEqual({ post: [], refresh: [], remove: [], incoming: [] });
+    expect(plan('2026-09-01').remove).toEqual(['tx-1']);
   });
 
   it('marks only what the bank calls pending, and falls back through the dates', () => {

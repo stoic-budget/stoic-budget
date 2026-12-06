@@ -1,3 +1,4 @@
+import { localDay } from '../../../common/recurrence/date-only';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
@@ -38,6 +39,22 @@ export function parseImportNumber(raw: string): { value: number | null; currency
   cleaned = cleaned.replace(/%/g, '').trim();
   return { value: normalizeNumber(cleaned, { loneDotIsDecimal: true }), currency };
 }
+
+/**
+ * The currency a row states itself, never a fallback: its currency column, else a
+ * code or an unshared symbol in the amount cell ("$" and "¥" are several currencies).
+ */
+export function statedCurrency(column: string, amountCell: string): string | null {
+  const written = normalizeCurrencyCode(column);
+  if (written || /[$¥]/.test(amountCell)) {
+    return knownCurrency(written);
+  }
+  return knownCurrency(parseImportNumber(amountCell).currency);
+}
+
+/** Any three letters read as a code; only a real one may re-denominate a record. */
+const knownCurrency = (code: string | null): string | null =>
+  code && Intl.supportedValuesOf('currency').includes(code) ? code : null;
 
 /** Order of day and month in numeric dates such as `03/04/2026`. */
 export type DateOrder = 'dmy' | 'mdy';
@@ -101,7 +118,8 @@ export function parseImportDate(raw: string, order?: DateOrder | null): string |
     return new Date(Date.UTC(1899, 11, 30) + serial * 86_400_000).toISOString().slice(0, 10);
   }
   const date = normalizeDate(text);
-  return date && !Number.isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : null;
+  // `normalizeDate` builds local midnight: its day is read with local parts, not as a UTC instant.
+  return date && !Number.isNaN(date.getTime()) ? localDay(date) : null;
 }
 
 const TRUE_WORDS = ['true', 'yes', 'y', '1', 'да', '+', '✓', '✔', 'x'];

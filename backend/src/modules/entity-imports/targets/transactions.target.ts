@@ -11,7 +11,7 @@ import {
   parseImportDate,
   parseImportNumber,
 } from '../helpers/import-values';
-import { resolveEnumAlias } from '../target-aliases';
+import { resolveWording } from '../money-wording';
 import { accountOfImport, importHeader } from './import-account';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
 
@@ -104,7 +104,7 @@ export class TransactionsTarget implements ImportTarget {
     // keeps money in and out apart; an all-positive expense sheet must not turn into income.
     const mixedSigns = splitColumns || (signs.has(-1) && signs.has(1));
     for (const { index, date, value, cellCurrency, merchant, row } of parsedValues) {
-      const typeAlias = resolveEnumAlias('type', ctx.cell(row, 'type'));
+      const typeAlias = resolveWording('type', ctx.cell(row, 'type'));
       const type =
         typeAlias === 'income'
           ? TransactionType.INCOME
