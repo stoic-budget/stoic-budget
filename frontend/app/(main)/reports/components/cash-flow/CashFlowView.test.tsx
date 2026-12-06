@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CashFlowView } from './CashFlowView';
 import type { CashFlowMapData } from './useCashFlowMap';
 
+vi.mock('@/app/contexts/CurrencyDisplayContext', () => ({
+  useCurrencyDisplay: () => ({ showConverted: false, workspaceCurrency: 'EUR' }),
+}));
+
 const appLocale = vi.hoisted(() => ({ current: 'en' }));
 vi.mock('@/app/i18n', async importOriginal => ({
   ...(await importOriginal<typeof import('@/app/i18n')>()),

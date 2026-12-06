@@ -8,6 +8,7 @@ import type React from 'react';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { LoadError } from '@/app/components/ui/load-error';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
+import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { usePayeeName } from '@/app/lib/use-payee-name';
@@ -42,12 +43,13 @@ const formatDate = (date: string): string =>
   formatStoredDateWithOptions(date, { day: 'numeric', month: 'short' });
 
 export function ReconcileView(): React.JSX.Element {
+  const { workspaceCurrency } = useCurrencyDisplay();
   const t = useIntlayer('reconcilePage');
   const payeeName = usePayeeName();
   const { locale } = useLocale();
   const { data, isPending, isFetching, error, confirm, confirming } = useReconciliation();
   const money = (value: number, currency?: string) =>
-    formatMoney(value, currency ?? data?.currency ?? 'KZT', locale);
+    formatMoney(value, currency ?? data?.currency ?? workspaceCurrency, locale);
 
   return (
     // minmax(0, 1fr): grid items default to min-width: auto, and the ageing

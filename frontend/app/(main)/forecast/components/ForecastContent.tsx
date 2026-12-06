@@ -10,6 +10,7 @@ import { LoadError } from '@/app/components/ui/load-error';
 import { joinSummary, PageTitle } from '@/app/components/ui/page-title';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { TextTabs } from '@/app/components/ui/text-tabs';
+import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
@@ -31,6 +32,7 @@ const formatDate = (date: string): string =>
   formatStoredDateWithOptions(date, { day: 'numeric', month: 'short' });
 
 export function ForecastContent() {
+  const { workspaceCurrency } = useCurrencyDisplay();
   const t = useIntlayer('forecastPage');
   const { locale } = useLocale();
   const {
@@ -54,7 +56,7 @@ export function ForecastContent() {
     }
   }
 
-  const currency = data?.currency ?? 'KZT';
+  const currency = data?.currency ?? workspaceCurrency;
   // Whole sums without ".00" (−€850, not −€850.00); cents only where there are some.
   const formatAmount = (value: number) =>
     formatMoney(value, currency, locale, Number.isInteger(value) ? { fractionDigits: 0 } : {});

@@ -11,6 +11,10 @@ import { renderWithQuery } from '@/app/test/query-wrapper';
 import DetailsDrawer from './DetailsDrawer';
 import type { Category, Transaction } from './types';
 
+vi.mock('@/app/contexts/CurrencyDisplayContext', () => ({
+  useCurrencyDisplay: () => ({ showConverted: false, workspaceCurrency: 'EUR' }),
+}));
+
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }));
 const router = vi.hoisted(() => ({ push: vi.fn() }));
 

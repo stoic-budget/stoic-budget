@@ -23,6 +23,7 @@ import { LazyECharts } from '@/app/components/ui/lazy-echarts';
 import { LoadError } from '@/app/components/ui/load-error';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
 import { TextTabs } from '@/app/components/ui/text-tabs';
+import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
@@ -214,6 +215,7 @@ export function CashFlowView({
   /** Hears the period shown, as "Aug" or "Jul 2 – Aug 1", for the page heading. */
   onPeriodChange?: (label: string) => void;
 }): React.JSX.Element {
+  const { workspaceCurrency } = useCurrencyDisplay();
   const t = useIntlayer('reportsPage');
   const labels = t.labels as Record<string, { value?: string } | undefined>;
   const text: Text = (key, fallback) => labels[key]?.value ?? fallback;
@@ -229,7 +231,7 @@ export function CashFlowView({
   const [categoriesView, setCategoriesView] = useState<'map' | 'table'>('map');
   const [draftCategories, setDraftCategories] = useState<string[]>([]);
 
-  const currency = data?.currency ?? 'KZT';
+  const currency = data?.currency ?? workspaceCurrency;
   const formatAmount = (value: number) => formatMoney(value, currency, locale);
   // Whole units from 100 up, where cents are noise; below that rounding would lie
   // ($0.78 is not "$1"). The exact amount is in the tooltip either way.

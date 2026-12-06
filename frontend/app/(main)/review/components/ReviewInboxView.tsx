@@ -39,6 +39,7 @@ import { sharedMuiTabsSx } from '@/app/components/ui/mui-tabs';
 import { PageTitle } from '@/app/components/ui/page-title';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { Select } from '@/app/components/ui/select';
+import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useKeyboardShortcuts } from '@/app/hooks/use-keyboard-shortcuts';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -123,6 +124,7 @@ const headerStyle = (column: ReviewColumn): React.CSSProperties => ({
 type Props = { state: UseReviewInboxResult };
 
 export function ReviewInboxView({ state }: Props) {
+  const { workspaceCurrency } = useCurrencyDisplay();
   const t = useIntlayer('reviewInbox');
   const payeeName = usePayeeName();
   const tOwner = useIntlayer('transactionOwner');
@@ -461,7 +463,7 @@ export function ReviewInboxView({ state }: Props) {
               minimumFractionDigits: 2,
               maximumFractionDigits: 2,
             }).format(item.amount),
-            currency: (('currency' in item && item.currency) || 'KZT').toUpperCase(),
+            currency: (('currency' in item && item.currency) || workspaceCurrency).toUpperCase(),
           }
         : null;
     const document = documentOf(item);

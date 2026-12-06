@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ForecastData } from '../hooks/useForecast';
 import { ForecastContent } from './ForecastContent';
 
+vi.mock('@/app/contexts/CurrencyDisplayContext', () => ({
+  useCurrencyDisplay: () => ({ showConverted: false, workspaceCurrency: 'EUR' }),
+}));
+
 const hookMock = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
   toggleExcluded: vi.fn(),

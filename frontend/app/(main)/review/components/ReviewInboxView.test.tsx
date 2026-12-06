@@ -6,6 +6,10 @@ import { renderWithQuery } from '@/app/test/query-wrapper';
 import type { UseReviewInboxResult } from '../hooks/useReviewInbox';
 import { ReviewInboxView } from './ReviewInboxView';
 
+vi.mock('@/app/contexts/CurrencyDisplayContext', () => ({
+  useCurrencyDisplay: () => ({ showConverted: false, workspaceCurrency: 'EUR' }),
+}));
+
 const appLocale = vi.hoisted(() => ({ current: 'en' }));
 vi.mock('@/app/i18n', async importOriginal => ({
   ...(await importOriginal<typeof import('@/app/i18n')>()),
