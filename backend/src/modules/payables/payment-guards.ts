@@ -40,12 +40,17 @@ export function assertSomethingOwed(outstanding: number, currency?: string | nul
   }
 }
 
-/** A row may pay several bills, but not more than its own amount, in the bill's currency. */
+/**
+ * A row may pay several bills, but not more than its own amount, in the bill's currency.
+ * A row in another currency is refused, unless `skipOtherCurrency`: a payment that points at
+ * such a row has no honest comparison, and is let through as it always was.
+ */
 export async function assertRowHasRoomFor(
   manager: EntityManager,
   payable: Payable,
   transactionId: string,
   amount: number,
+  skipOtherCurrency = false,
 ): Promise<void> {
   const [row]: Array<{ currency: string; total: string; used: string }> = await manager.query(
     `SELECT t.currency,
@@ -55,6 +60,9 @@ export async function assertRowHasRoomFor(
        FROM transactions t WHERE t.id = $1 AND t.workspace_id = $2`,
     [transactionId, payable.workspaceId],
   );
+  if (row && skipOtherCurrency && row.currency.toUpperCase() !== payable.currency.toUpperCase()) {
+    return;
+  }
   if (!row || row.currency.toUpperCase() !== payable.currency.toUpperCase()) {
     throw new BadRequestException(appError('PAYABLE_BOOK_NEEDS_SOURCE'));
   }

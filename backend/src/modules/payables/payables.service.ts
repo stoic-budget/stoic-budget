@@ -470,6 +470,22 @@ export class PayablesService {
       const outstanding = isClosed(payable) ? 0 : outstandingOf(payable);
       const amount = roundFor(payable, dto.amount);
       assertPaymentFits(amount, Number(dto.feeAmount ?? 0), outstanding, payable.currency);
+      const alreadyOnBill =
+        dto.linkedTransactionId &&
+        (await manager
+          .getRepository(PayablePayment)
+          .existsBy({ payableId: id, transactionId: dto.linkedTransactionId, workspaceId }));
+      // A retried request meets its own payment, which recordPayment answers once.
+      if (dto.linkedTransactionId && !alreadyOnBill) {
+        // What reached the row: the payment less the processor's fee, as bookPayment checks it.
+        await assertRowHasRoomFor(
+          manager,
+          payable,
+          dto.linkedTransactionId,
+          roundFor(payable, amount - Number(dto.feeAmount ?? 0)),
+          true,
+        );
+      }
 
       let transactionId = dto.linkedTransactionId ?? null;
       if (dto.payFromWalletId || dto.inHand) {

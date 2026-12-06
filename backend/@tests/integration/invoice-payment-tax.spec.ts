@@ -584,12 +584,12 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   it('gives the row back when it comes to pay a second bill, and takes it again when that one leaves', async () => {
     const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
     const other = await plainBill(50);
-    const row = await bankRow(107);
+    const row = await bankRow(157);
     await link(invoice, row, 107);
     await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 7 });
 
     await link(other, row, 50);
-    await settlesTo(row.id, engine(107));
+    await settlesTo(row.id, engine(157));
 
     const [payment] = await payables.listPayments(other.id, workspaceId);
     await payables.removePayment(other.id, payment.id, workspaceId);

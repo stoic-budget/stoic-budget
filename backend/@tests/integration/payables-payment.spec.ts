@@ -519,4 +519,58 @@ describe('settling payables (real Postgres)', () => {
     ).toEqual({ status: 400, code: 'PAYABLE_PAYMENT_SHORT' });
     expect((await payableRepo.findOneByOrFail({ id: payable.id })).status).toBe(PayableStatus.TO_PAY);
   });
+
+  describe('addPayment on a linked bank row', () => {
+    it('refuses a payment bigger than what is left on the row', async () => {
+      const row = await transaction({ amount: 100, debit: 100 });
+      const first = await bill({ amount: 80 });
+      const second = await bill({ amount: 80 });
+      await payables.addPayment(first.id, workspaceId, userId, {
+        amount: 80,
+        linkedTransactionId: row.id,
+      });
+
+      expect(
+        await errorOf(
+          payables.addPayment(second.id, workspaceId, userId, {
+            amount: 80,
+            linkedTransactionId: row.id,
+          }),
+        ),
+      ).toEqual({ status: 400, code: 'PAYABLE_PAYMENT_SHORT' });
+    });
+
+    it('lets two bills share a row up to its amount', async () => {
+      const row = await transaction({ amount: 100, debit: 100 });
+      const first = await bill({ amount: 60 });
+      const second = await bill({ amount: 40 });
+      await payables.addPayment(first.id, workspaceId, userId, {
+        amount: 60,
+        linkedTransactionId: row.id,
+      });
+
+      expect(
+        await errorOf(
+          payables.addPayment(second.id, workspaceId, userId, {
+            amount: 40,
+            linkedTransactionId: row.id,
+          }),
+        ),
+      ).toBeNull();
+    });
+
+    it('does not compare a row in another currency', async () => {
+      const row = await transaction({ amount: 10, debit: 10, currency: 'USD' });
+      const payable = await bill({ amount: 80 });
+
+      expect(
+        await errorOf(
+          payables.addPayment(payable.id, workspaceId, userId, {
+            amount: 80,
+            linkedTransactionId: row.id,
+          }),
+        ),
+      ).toBeNull();
+    });
+  });
 });
