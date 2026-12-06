@@ -68,6 +68,33 @@ test('leaves alone calls of the core, comments and a line marked as not money', 
   }
 });
 
+test('leaves a score, a percentage and a file size to their own toFixed', () => {
+  for (const line of [
+    'confidence: Number(best.score.toFixed(2)),',
+    '{Math.abs(percent).toFixed(2)}%',
+    '{(file.size / 1024 / 1024).toFixed(2)} MB',
+  ]) {
+    assert.deepEqual(countMoneyMath(line, OLD), {}, line);
+  }
+});
+
+test('watches cut days only where a day can move money', () => {
+  const line = 'const day = date.toISOString().slice(0, 10);';
+  for (const file of [
+    'backend/src/modules/ledger/ledger-entries.service.ts',
+    'frontend/app/(main)/net-worth/components/range.ts',
+  ]) {
+    assert.deepEqual(countMoneyMath(line, file), { 'day cut from an instant': 1 }, file);
+  }
+  for (const file of [
+    'backend/src/modules/calendar-feed/ics-writer.ts',
+    'backend/src/modules/storage/storage-versions.service.ts',
+    'frontend/app/components/new.ts',
+  ]) {
+    assert.deepEqual(countMoneyMath(line, file), {}, file);
+  }
+});
+
 test('lets the exchange-rate module look rates up', () => {
   const file = 'backend/src/modules/exchange-rates/day-converter.ts';
   assert.deepEqual(countMoneyMath('rates.getRateOrNull(a, b)', file), {});
