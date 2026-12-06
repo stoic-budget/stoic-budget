@@ -28,16 +28,16 @@ for yourself: you are the review, the author's checks are not.
 
 ## How to run things
 
-Dev containers bind-mount the main tree only. For the main tree use `docker exec seneca-backend ...`.
+Dev containers bind-mount the main tree only. For the main tree use `docker compose exec backend ...` from its root (containers have no fixed name; the compose project is the directory name, `lumio` here).
 For a worktree or any other checkout, start a throwaway container on it
 (`SCRATCH` is your scratchpad directory if you have one, else `SCRATCH=$(mktemp -d)`; keep the env
 file there, `chmod 600` — it holds secrets, never print it):
 
 ```bash
-docker exec seneca-backend env | grep -vE '^(PATH|HOSTNAME|HOME|NODE_VERSION|YARN_VERSION|PWD|SHLVL|TERM)=' > "$SCRATCH/backend.env"
-docker run --rm --network lumio_finflow-network --env-file "$SCRATCH/backend.env" \
+docker compose exec -T backend env | grep -vE '^(PATH|HOSTNAME|HOME|NODE_VERSION|YARN_VERSION|PWD|SHLVL|TERM)=' > "$SCRATCH/backend.env"
+docker run --rm --network lumio_stoic-budget-network --env-file "$SCRATCH/backend.env" \
   -v "<checkout>/backend":/app -v lumio_backend_node_modules:/app/node_modules:ro -w /app \
-  --entrypoint sh seneca-backend:dev -c 'node node_modules/.bin/jest --config jest.unit.config.ts <pattern>'
+  --entrypoint sh stoic-budget-backend:dev -c 'node node_modules/.bin/jest --config jest.unit.config.ts <pattern>'
 ```
 
 - Use `node node_modules/.bin/<tool>`, not `npx` (npx is broken in that image). Without the env file,
@@ -46,13 +46,13 @@ docker run --rm --network lumio_finflow-network --env-file "$SCRATCH/backend.env
 - Backend lint: mount the whole checkout (`-v <checkout>:/repo -v lumio_backend_node_modules:/repo/backend/node_modules:ro -w /repo/backend`)
   and run `node_modules/.bin/biome check --config-path=.. <files>`.
 - Frontend: tests are Vitest (`vitest run <file>`); lint is Biome (`npm --prefix frontend run lint:check`).
-  Use the `seneca-frontend:dev` image with the `lumio_frontend_node_modules` volume the same way.
+  Use the `stoic-budget-frontend:dev` image with the `lumio_frontend_node_modules` volume the same way.
 - Known environment-only failures, not regressions: `@tests/integration/hapoalim-parser-test.spec.ts`
   (fixtures live outside `backend/`), `@tests/unit/electron/external-url-policy.spec.ts`,
   `@tests/unit/modules/auth/auth.controller.spec.ts` (`FRONTEND_URL` differs in the container).
   Anything else failing is yours to explain.
 
-**Scratch database** for DB behaviour and e2e: `docker exec seneca-postgres psql -U finflow -d postgres -c "CREATE DATABASE <name>"`,
+**Scratch database** for DB behaviour and e2e: `docker compose exec postgres psql -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE <name>"`,
 point `DATABASE_URL` at it (and `REDIS_URL` at db `/1`, unset `SMTP*`/`MAIL*`/`RESEND*`, `NODE_ENV=test` for e2e),
 then `DROP DATABASE` when done. `@tests/integration/transaction-split-invariant.spec.ts` shows how a spec
 builds its own scratch DB from the real migrations. To test against realistic data, `pg_dump` the dev DB
