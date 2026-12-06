@@ -32,7 +32,10 @@ test('names each way money gets its own arithmetic', () => {
     ['function roundTotal(value: number) {', 'rounding helper'],
     ['return Math.round(value * 100) / 100;', 'rounding by hand'],
     ['return Math.ceil(value * 1000) / 1000;', 'rounding by hand'],
-    ['return Math.round(rows.reduce((sum, row) => sum + row.value, 0) * 100) / 100;', 'rounding by hand'],
+    [
+      'return Math.round(rows.reduce((sum, row) => sum + row.value, 0) * 100) / 100;',
+      'rounding by hand',
+    ],
     ['export const round2 = (value: number) => value;', 'rounding helper'],
     ['const roundTo = (value: number, digits: number): number =>', 'rounding helper'],
     ['amount.toFixed(2)', 'toFixed'],
