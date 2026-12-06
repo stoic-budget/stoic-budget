@@ -7,7 +7,8 @@ export function typedDecimalText(raw: string): string | null | undefined {
   const text = raw.trim();
   if (!text) return undefined;
   const parts = /^(\d+),(\d+)$/.exec(text);
-  const plain = parts && (parts[1] === '0' || parts[2].length <= 2) ? `${parts[1]}.${parts[2]}` : text;
+  const plain =
+    parts && (parts[1] === '0' || parts[2].length <= 2) ? `${parts[1]}.${parts[2]}` : text;
   return Number.isFinite(Number(plain)) ? plain : null;
 }
 
