@@ -10,6 +10,7 @@ import { attemptWithRetry } from '../../common/effect/attempt-with-retry';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
 import { localDay } from '../../common/recurrence/date-only';
+import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { formatMoney } from '../../common/utils/format-money.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type { SendTelegramReportBody, TelegramConnection } from '../../contracts';
@@ -795,7 +796,8 @@ export class TelegramService {
       if (!categoryId) {
         throw new Error('No fallback category available');
       }
-      const currency = parsed.currency || (await this.workspaceCurrency(workspaceId)) || 'KZT';
+      const currency =
+        parsed.currency || currencyCodeOrDefault(await this.workspaceCurrency(workspaceId));
       const statement = await this.statementsService.createManualExpense({
         user,
         workspaceId,

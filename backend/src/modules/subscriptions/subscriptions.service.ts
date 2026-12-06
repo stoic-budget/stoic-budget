@@ -12,6 +12,7 @@ import { type EntityManager, In, LessThanOrEqual, Repository } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
+import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
@@ -781,7 +782,7 @@ export class SubscriptionsService {
    */
   async getBusinessReport(workspaceId: string): Promise<BusinessSubscriptionsReport> {
     const workspace = await this.workspaceRepository.findOne({ where: { id: workspaceId } });
-    const currency = workspace?.currency?.toUpperCase() ?? 'KZT';
+    const currency = currencyCodeOrDefault(workspace?.currency);
     const subs = await this.subscriptionRepository.find({
       where: { workspaceId, status: SubscriptionStatus.ACTIVE },
       relations: {

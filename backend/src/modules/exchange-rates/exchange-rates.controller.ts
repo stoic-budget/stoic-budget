@@ -8,6 +8,7 @@ import { SchemaBody } from '../../common/effect/schema-body';
 import { SchemaQuery } from '../../common/effect/schema-query';
 import { SchemaResponse } from '../../common/effect/schema-response';
 import { Permission } from '../../common/enums/permissions.enum';
+import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import {
   BulkConversion,
   BulkConvertBody,
@@ -63,7 +64,7 @@ export class ExchangeRatesController {
         currency: true,
       },
     });
-    const currency = (workspace?.currency || 'KZT').toUpperCase();
+    const currency = currencyCodeOrDefault(workspace?.currency);
     const currencies = await this.exchangeRatesService.coverageForWorkspace(workspaceId, currency);
     return {
       currency,
