@@ -40,8 +40,6 @@ const LIVE_STATEMENT_STATUSES = [
   StatementStatus.COMPLETED,
 ];
 
-const round2 = (value: number) => Math.round(value * 100) / 100;
-
 @Injectable()
 export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
   constructor(
@@ -141,8 +139,8 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
 
     return {
       currency: target,
-      assets: round2(assetsTotal),
-      debts: round2(debtsTotal),
+      assets: roundToScale(assetsTotal, target),
+      debts: roundToScale(debtsTotal, target),
       unconverted,
     };
   }
@@ -160,7 +158,7 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
     let balance = Number(wallet.initialBalance) || 0;
     return (ledgers.get(wallet.id)?.days ?? []).map(day => {
       balance += day.net;
-      return { date: day.date, balance: round2(balance) };
+      return { date: day.date, balance: roundToScale(balance, wallet.currency) };
     });
   }
 
@@ -208,7 +206,7 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
           own,
           dates[index] > lastRateDate ? lastRateDate : dates[index],
         );
-        return rate === 0 ? null : round2(balance * rate);
+        return rate === 0 ? null : roundToScale(balance * rate, currency);
       });
     });
 

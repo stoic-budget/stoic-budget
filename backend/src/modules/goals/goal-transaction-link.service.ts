@@ -11,6 +11,7 @@ import { GoalItem, GoalItemStatus } from '../../entities/goal-item.entity';
 import { Receipt } from '../../entities/receipt.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
+import { parseDateOnly } from '../budgets/budget-period.util';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { normalizeCurrency, toDateOnly, toNumber } from './goal-money.util';
 import { GoalProgressService } from './goal-progress.service';
@@ -118,7 +119,7 @@ export class GoalTransactionLinkService {
           goal.id,
           workspaceId,
           amount,
-          toDateOnly(new Date(transaction.transactionDate)),
+          toDateOnly(parseDateOnly(transaction.transactionDate)),
           transaction.counterpartyName?.slice(0, 200) || null,
           userId,
           transaction.id,
@@ -150,7 +151,7 @@ export class GoalTransactionLinkService {
       { id: current.id, workspaceId },
       {
         amount: sign * (await this.magnitudeIn(transaction, goal.currency)),
-        contributionDate: toDateOnly(new Date(transaction.transactionDate)),
+        contributionDate: toDateOnly(parseDateOnly(transaction.transactionDate)),
       },
     );
     const items = this.contributionRepository.manager.getRepository(GoalItem);

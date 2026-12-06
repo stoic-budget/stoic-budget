@@ -7,6 +7,7 @@ import {
 import type { Category } from '../../entities/category.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import { daySql } from '../exchange-rates/day-converter';
+import { toDateOnly } from '../wallets/wallet-ledger';
 
 const MONTHS_LISTED = 12;
 
@@ -18,8 +19,8 @@ export const AMOUNT_SQL =
 export const TX_DAY = daySql('transaction');
 
 export const round2 = (value: number) => Math.round(value * 100) / 100;
-export const toDateOnly = (value: string | Date | null) =>
-  value ? new Date(value).toISOString().slice(0, 10) : null;
+/** A `date` column's day: a raw query hands it back as local midnight. */
+export { toDateOnly };
 
 /** The twelve `YYYY-MM` months ending with `end`'s, newest first. */
 export function monthsTo(end: Date): string[] {

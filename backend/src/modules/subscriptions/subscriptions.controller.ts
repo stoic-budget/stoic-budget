@@ -50,7 +50,7 @@ import {
 import { SubscriptionStatus } from '../../entities/subscription.entity';
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
-import { monthlyCostCell } from './subscription-business-report';
+import { inOwnDigits, monthlyCostCell } from './subscription-business-report';
 import { SubscriptionsService } from './subscriptions.service';
 
 @Controller('subscriptions')
@@ -146,7 +146,7 @@ export class SubscriptionsController {
         cell(row.vendorName),
         cell(row.owner),
         monthlyCostCell(row, report.missingRates, cell),
-        row.amount.toFixed(2),
+        inOwnDigits(row.amount, row.subscriptionCurrency),
         cell(row.subscriptionCurrency),
         cell(row.frequency),
         cell(row.nextChargeDate ? String(row.nextChargeDate).slice(0, 10) : ''),

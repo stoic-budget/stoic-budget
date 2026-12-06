@@ -2,10 +2,12 @@ import type { Subscription, SubscriptionFrequency } from '../../entities/subscri
 
 const CHARGES_PER_YEAR: Record<SubscriptionFrequency, number> = {
   weekly: 52,
+  biweekly: 26,
   monthly: 12,
   quarterly: 4,
+  semiannual: 2,
   annual: 1,
-} as Record<SubscriptionFrequency, number>;
+};
 
 export const PRICE_CHANGE_THRESHOLD = 0.05;
 
@@ -29,7 +31,7 @@ export function describePriceChange(
   if (!(previous > 0 && current > 0)) return null;
   if (Math.abs(current - previous) / previous <= PRICE_CHANGE_THRESHOLD) return null;
   const delta = Math.round((current - previous) * 100) / 100;
-  const perYear = CHARGES_PER_YEAR[frequency] ?? 12;
+  const perYear = CHARGES_PER_YEAR[frequency];
   return {
     previous,
     current,
@@ -37,6 +39,20 @@ export function describePriceChange(
     yearlyDelta: Math.round(delta * perYear * 100) / 100,
     detectedAt: now.toISOString(),
   };
+}
+
+/**
+ * Whether the two charges that settle a price are in the plan's own currency: 37 ILS is
+ * no new price for a 10 USD plan. A charge that names no currency is read as the plan's.
+ */
+export function pricedIn(
+  charges: Array<{ currency?: string | null }>,
+  currency: string | null | undefined,
+): boolean {
+  const own = currency?.trim().toUpperCase();
+  return charges
+    .slice(-2)
+    .every(charge => !(own && charge.currency) || charge.currency.trim().toUpperCase() === own);
 }
 
 /** Months between two dates, at least one so a brand-new counter does not divide by zero. */
