@@ -15,6 +15,7 @@ describe('buildTaxReturnPdf exchange rates', () => {
     [0.00192, '0.00192'],
     [1.0834, '1.0834'],
     [0.0019200184321769, '0.0019200184'],
+    [0.0000001, '0.0000001'],
   ])('prints the rate %s as %s', async (exchangeRate, shown) => {
     await buildTaxReturnPdf({
       jurisdictionName: 'Germany',

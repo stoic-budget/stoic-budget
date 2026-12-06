@@ -76,7 +76,12 @@ function toDate(value: unknown): Date | null {
 
 /** A number cell as the number it is; typed text is read as a statement figure. */
 function toAmount(value: unknown): number | null {
-  return typeof value === 'number' ? value : normalizeNumber(String(value ?? ''));
+  if (typeof value === 'number') {
+    return value;
+  }
+  const text = String(value ?? '').trim();
+  // A CSV cell the library left as text: a number written with an exponent is still a number.
+  return /^[+-]?\d+(?:\.\d+)?e[+-]?\d+$/i.test(text) ? Number(text) : normalizeNumber(text);
 }
 
 function matchHeader(headers: string[], accepted: string[]): string | null {
