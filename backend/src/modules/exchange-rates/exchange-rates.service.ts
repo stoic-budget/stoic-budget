@@ -140,7 +140,7 @@ export class ExchangeRatesService {
       ? await this.findEarlierManualRate(manualWorkspace, normalizedFrom, normalizedTo, rateDate)
       : null;
     // The closer of the two to the requested day.
-    const quote = closestQuote([providerQuote, manualQuote]);
+    const quote = closestQuote([manualQuote, providerQuote]);
     if (!quote) {
       return null;
     }
@@ -202,8 +202,8 @@ export class ExchangeRatesService {
 
     // 1. Redis cache
     const cached = await this.cacheManager.get<number>(cacheKey);
-    if (cached !== null && cached !== undefined) {
-      return cached;
+    if (Number(cached) > 0) {
+      return cached as number;
     }
 
     // 2. Database
@@ -214,10 +214,11 @@ export class ExchangeRatesService {
         rateDate: new Date(rateDate),
       },
     });
-    if (dbRate) {
+    // A rate too small for its column is stored as zero, and zero would turn money into nothing.
+    if (Number(dbRate?.rate) > 0) {
       const ttl = this.isToday(rateDate) ? 4 * 3600 : 0; // 4h for today, permanent for historical
-      await this.cacheManager.set(cacheKey, Number(dbRate.rate), ttl);
-      return Number(dbRate.rate);
+      await this.cacheManager.set(cacheKey, Number(dbRate?.rate), ttl);
+      return Number(dbRate?.rate);
     }
 
     const reverseDbRate = await this.exchangeRateRepository.findOne({
