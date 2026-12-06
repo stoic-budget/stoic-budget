@@ -8,6 +8,7 @@ import type React from 'react';
 import { useState } from 'react';
 import { Trash2 } from '@/app/components/icons';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
+import { readTypedPrice, typedDecimalText } from '@/app/lib/typed-price';
 import type { ManualHoldingInput } from '../hooks/useCrypto';
 
 type ManualHoldingsDialogProps = {
@@ -55,11 +56,14 @@ export function ManualHoldingsDialog({
     return null;
   }
 
+  const costPerUnit = readTypedPrice(cost);
+  const amountText = typedDecimalText(amount);
+
   const submit = async (): Promise<void> => {
     const saved = await onSave({
       asset: asset.trim().toUpperCase(),
-      amount: amount.trim(),
-      costPerUnit: cost.trim() === '' ? undefined : Number(cost),
+      amount: amountText ?? '',
+      costPerUnit: costPerUnit ?? undefined,
     });
     if (saved) {
       setAsset('');
@@ -69,7 +73,8 @@ export function ManualHoldingsDialog({
     }
   };
 
-  const valid = /^[A-Za-z0-9.$]{2,20}$/.test(asset.trim()) && Number(amount) > 0;
+  const valid =
+    /^[A-Za-z0-9.$]{2,20}$/.test(asset.trim()) && Number(amountText) > 0 && costPerUnit !== null;
 
   return (
     <ModalShell
@@ -136,6 +141,7 @@ export function ManualHoldingsDialog({
           size="small"
           label={labels.costPerUnit}
           value={cost}
+          error={costPerUnit === null}
           onChange={event => setCost(event.target.value)}
           slotProps={{ ...LABEL_ON_TOP, htmlInput: { inputMode: 'decimal' } }}
         />

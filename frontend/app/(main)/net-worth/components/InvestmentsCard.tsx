@@ -13,6 +13,7 @@ import { ImportFromFileButton } from '@/app/components/import-wizard/ImportFromF
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
+import { readTypedNumber, readTypedPrice } from '@/app/lib/typed-price';
 import {
   ASSET_CLASSES,
   type InvestmentAccount,
@@ -50,6 +51,8 @@ interface InvestmentsCardProps {
   embedded?: boolean;
 }
 
+const DECIMAL_INPUT = { htmlInput: { inputMode: 'decimal' as const } };
+
 function AddHoldingRow({
   account,
   onAdd,
@@ -72,16 +75,18 @@ function AddHoldingRow({
   const [assetClass, setAssetClass] = useState<InvestmentAssetClass>('etf');
   const [quantity, setQuantity] = useState('');
   const [price, setPrice] = useState('');
-  const canSave = (symbol.trim() || name.trim()) && Number(quantity) > 0;
+  const typedPrice = readTypedPrice(price);
+  const quantityValue = readTypedNumber(quantity);
+  const canSave = (symbol.trim() || name.trim()) && (quantityValue ?? 0) > 0 && typedPrice !== null;
 
   const submit = async () => {
     await onAdd({
       symbol: symbol.trim() || null,
       name: name.trim() || undefined,
       assetClass,
-      quantity: Number(quantity),
+      quantity: quantityValue ?? 0,
       // Empty price with a symbol: the server fetches one.
-      price: price.trim() ? Number(price) : undefined,
+      price: typedPrice ?? undefined,
       priceCurrency: account.currency,
     });
     setSymbol('');
@@ -124,19 +129,16 @@ function AddHoldingRow({
         value={quantity}
         onChange={event => setQuantity(event.target.value)}
         sx={{ width: 100 }}
-        slotProps={{
-          htmlInput: { inputMode: 'decimal' },
-        }}
+        slotProps={DECIMAL_INPUT}
       />
       <TextField
         size="small"
         label={`${t.price.value} (${account.currency})`}
         value={price}
+        error={typedPrice === null}
         onChange={event => setPrice(event.target.value)}
         sx={{ width: 130 }}
-        slotProps={{
-          htmlInput: { inputMode: 'decimal' },
-        }}
+        slotProps={DECIMAL_INPUT}
       />
       <Button size="small" variant="outlined" disabled={!canSave || saving} onClick={submit}>
         {t.addHolding}

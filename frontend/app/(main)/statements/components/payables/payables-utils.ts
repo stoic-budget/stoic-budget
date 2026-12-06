@@ -1,4 +1,4 @@
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
+import { amountScaleOf, FALLBACK_CURRENCY } from '@/app/lib/currency';
 import type {
   Payable,
   PayableDirection,
@@ -69,8 +69,8 @@ export const formatMoney = (
   new Intl.NumberFormat(resolveLocale(locale), {
     style: 'currency',
     currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: amountScaleOf(currency),
+    maximumFractionDigits: amountScaleOf(currency),
   }).format(toNumber(value));
 
 export const formatPayableDate = (value?: string | null, locale = 'en'): string => {
@@ -81,9 +81,19 @@ export const formatPayableDate = (value?: string | null, locale = 'en'): string 
   return formatStoredDate(date, resolveLocale(locale));
 };
 
+/** A figure in the digits of its bill's currency: three for dinars, else two. */
+export const toBillScale = (value: number, currency?: string): number => {
+  const scale = 10 ** amountScaleOf(currency);
+  return Math.round(value * scale) / scale;
+};
+
+/** Below half the smallest unit two amounts of a bill are the same. */
+export const halfUnitOf = (currency?: string): number => 0.5 / 10 ** amountScaleOf(currency);
+
 /** What is still owed on a bill: its amount less the payments recorded against it. */
-export const outstandingOf = (payable: Pick<Payable, 'amount' | 'paidAmount'>): number =>
-  Math.round((toNumber(payable.amount) - toNumber(payable.paidAmount)) * 100) / 100;
+export const outstandingOf = (
+  payable: Pick<Payable, 'amount' | 'paidAmount'> & { currency?: string },
+): number => toBillScale(toNumber(payable.amount) - toNumber(payable.paidAmount), payable.currency);
 
 export const isPayableOverdue = (payable: Pick<Payable, 'status' | 'dueDate'>): boolean => {
   if (!payable.dueDate) {

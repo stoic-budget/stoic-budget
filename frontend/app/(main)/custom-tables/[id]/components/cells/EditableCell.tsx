@@ -84,6 +84,11 @@ function TextEditor({ column, row, onUpdate, done }: EditorProps) {
   }, []);
 
   const commit = async () => {
+    // Left as it was: reading the printed number back would turn 12.345 into 12345.
+    if (value === initial) {
+      done();
+      return;
+    }
     const trimmed = value.trim();
     const next: CustomTableCellValue =
       trimmed === '' ? null : numeric ? parseLocalizedNumber(trimmed) : value;

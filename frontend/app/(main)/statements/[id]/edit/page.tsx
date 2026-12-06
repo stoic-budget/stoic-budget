@@ -27,6 +27,7 @@ import { formatStoredDate } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import { BalanceReviewAlert, balanceReviewLabels } from './components/BalanceReviewAlert';
 import { BulkSelectionBar } from './components/BulkSelectionBar';
+import { checkClosingBalance } from './components/balance-check';
 import { EditStatementSkeleton } from './components/EditStatementSkeleton';
 import { ParsingFacts } from './components/ParsingFacts';
 import { StatementDetailsFields } from './components/StatementDetailsFields';
@@ -202,15 +203,14 @@ export default function EditStatementPage(): React.JSX.Element {
   const openingBalance = toAmount(statement?.balanceStart);
   const safeExpense = !Number.isNaN(totalExpense) && totalExpense >= 0 ? totalExpense : 0;
   const safeIncome = !Number.isNaN(totalIncome) && totalIncome >= 0 ? totalIncome : 0;
-  const closingBalance =
-    openingBalance === null
-      ? null
-      : Math.round((openingBalance - safeExpense + safeIncome) * 100) / 100;
   const bankClosing = toAmount(statement?.balanceEnd);
-  const closingMatches =
-    closingBalance !== null &&
-    bankClosing !== null &&
-    Math.abs(closingBalance - bankClosing) < 0.01;
+  const { closing: closingBalance, matches: closingMatches } = checkClosingBalance({
+    opening: openingBalance,
+    expense: safeExpense,
+    income: safeIncome,
+    bank: bankClosing,
+    currency: statementCurrency,
+  });
 
   return (
     <Container

@@ -5,6 +5,7 @@ import type {
   MarkPayablePaidInput,
 } from '@/app/lib/payables-api';
 import { type AmountState, type CashState, cashSource } from './MarkPaidFields';
+import { halfUnitOf, toBillScale } from './payables-utils';
 
 export type { CashState };
 
@@ -29,14 +30,16 @@ export function buildResult(
     cash: CashState;
     amount: AmountState;
     outstanding: number;
+    currency?: string;
   },
 ): MarkPaidResult | null {
-  const amount = Math.round(Number(selected.amount.amount) * 100) / 100;
-  const fee = Math.round(Number(selected.amount.feeAmount || 0) * 100) / 100;
-  if (!Number.isFinite(amount) || amount <= 0 || amount > selected.outstanding + 0.005) {
+  const amount = toBillScale(Number(selected.amount.amount), selected.currency);
+  const fee = toBillScale(Number(selected.amount.feeAmount || 0), selected.currency);
+  const slack = halfUnitOf(selected.currency);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > selected.outstanding + slack) {
     return null;
   }
-  const settlesInFull = amount >= selected.outstanding - 0.005 && fee <= 0;
+  const settlesInFull = amount >= selected.outstanding - slack && fee <= 0;
 
   if (mode === 'match') {
     if (!selected.transactionId) {

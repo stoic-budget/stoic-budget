@@ -368,6 +368,26 @@ describe('MarkPaidDialog', () => {
     });
   });
 
+  it('opens a dinar bill on all three decimals and sends a part of it whole', async () => {
+    apiMocks.paymentCandidates.mockResolvedValue([candidate('tx-1')]);
+    const bill = { ...payable, amount: '100.125', currency: 'KWD' } as Payable;
+    const { onConfirm } = renderDialog(bill);
+
+    expect(await screen.findByText('Payee tx-1 — Invoice')).toBeInTheDocument();
+    expect(amountField()).toHaveValue(100.125);
+    expect(amountField()).toHaveAttribute('step', '0.001');
+
+    fireEvent.change(amountField(), { target: { value: '100.121' } });
+    expect(screen.getByText('partialHint')).toBeInTheDocument();
+    fireEvent.change(amountField(), { target: { value: '50.125' } });
+    fireEvent.click(screen.getByRole('button', { name: 'confirm' }));
+
+    expect(onConfirm).toHaveBeenCalledWith(bill, {
+      kind: 'payment',
+      payload: { amount: 50.125, linkedTransactionId: 'tx-1' },
+    });
+  });
+
   it('shows what is already paid and offers to take a payment back', async () => {
     apiMocks.paymentCandidates.mockResolvedValue([]);
     apiMocks.payments.mockResolvedValue([

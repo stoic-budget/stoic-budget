@@ -101,6 +101,32 @@ describe('InvestmentsCard', () => {
     );
   });
 
+  const addWithPrice = (price: string) => {
+    hookMock.accounts = [pension];
+    render(<InvestmentsCard currency="USD" locale="en" />);
+    fireEvent.change(screen.getByLabelText('Ticker'), { target: { value: 'ACMX' } });
+    fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('Price (USD)'), { target: { value: price } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add holding' }));
+  };
+
+  it.each([
+    ['152,30', 152.3],
+    ['1.234', 1.234],
+    ['0.125', 0.125],
+    ['', undefined],
+  ])('adds a holding priced "%s" at %s', (typed, price) => {
+    addWithPrice(typed);
+
+    expect(hookMock.addHolding).toHaveBeenCalledWith('acc-1', expect.objectContaining({ price }));
+  });
+
+  it.each(['1,234.5', '1,500', 'about 10', '-5'])('adds nothing at a price it cannot read: "%s"', price => {
+    addWithPrice(price);
+
+    expect(hookMock.addHolding).not.toHaveBeenCalled();
+  });
+
   it('says since when the price feed has stopped for a holding', () => {
     const [holding] = pension.holdings;
     hookMock.accounts = [
