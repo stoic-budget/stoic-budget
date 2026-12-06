@@ -69,7 +69,7 @@ import { PayablesExportService } from './payables-export.service';
 import { paymentDayOf } from './payment-day';
 import { assertPaymentFits, assertRowHasRoomFor, assertSomethingOwed } from './payment-guards';
 import { summaryRates } from './summary-rates';
-import { UnbookedPaymentsService } from './unbooked-payments.service';
+import { stampUnbooked, UnbookedPaymentsService } from './unbooked-payments.service';
 
 /** A transaction that may be the payment of a bill. */
 export type { PaymentCandidate };
@@ -220,18 +220,12 @@ export class PayablesService {
       .take(limit);
 
     const [data, total] = await queryBuilder.getManyAndCount();
-    // What each bill says came in (or went out) without the money being in an account yet.
-    const unbooked =
-      (await this.unbookedPayments?.unbookedByPayable(
-        workspaceId,
-        data.map(item => item.id),
-      )) ?? new Map<string, number>();
+    await stampUnbooked(this.unbookedPayments, workspaceId, data);
     const tagsByPayable = await this.tagsOf(
       workspaceId,
       data.map(item => item.id),
     );
     for (const item of data) {
-      item.unbookedAmount = (unbooked.get(item.id) ?? 0).toFixed(2);
       item.tags = tagsByPayable.get(item.id) ?? [];
     }
 

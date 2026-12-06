@@ -379,7 +379,6 @@ export class DatevService {
         }
         amountMinor = Math.round(originalMinor * rate);
         suffix = ` (${currency} ${(originalMinor / 100).toFixed(2)})`;
-        converted++;
       }
       if (!row.categoryId) {
         uncategorized++;
@@ -397,6 +396,7 @@ export class DatevService {
         continue;
       }
 
+      if (suffix) converted++;
       bookings.push(
         ...(await datevBookings(this.transactionRepository.manager, row, {
           amounts: { amountMinor, originalMinor, suffix },

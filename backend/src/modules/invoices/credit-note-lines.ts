@@ -3,7 +3,7 @@ import { fromMinor } from '../../common/utils/money.util';
 import type { CreditNoteLineItem } from '../../entities/credit-note-line-item.entity';
 import type { Invoice } from '../../entities/invoice.entity';
 import type { InvoiceLineItem } from '../../entities/invoice-line-item.entity';
-import { priceLines, totalsOf } from './invoice-pricing';
+import { lineAmount, priceLines, totalsOf } from './invoice-pricing';
 
 /** One invoice's share of a credit note, resolved against what it can carry. */
 export interface ResolvedApplication {
@@ -86,7 +86,9 @@ export async function fitToTarget(
   pricesIncludeTax: boolean,
   target: number,
 ): Promise<void> {
-  const last = lines.reduce<CreditNoteLineItem | undefined>(
+  // A line given away comes to nothing whatever its price: moving it would change no total.
+  const paying = lines.filter(line => lineAmount(line) !== 0);
+  const last = paying.reduce<CreditNoteLineItem | undefined>(
     (largest, line) =>
       !largest || Number(line.unitPrice) > Number(largest.unitPrice) ? line : largest,
     undefined,

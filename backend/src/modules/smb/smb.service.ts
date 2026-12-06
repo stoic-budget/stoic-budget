@@ -33,7 +33,7 @@ import {
   type OpenItem,
   type ReconciliationMatch,
 } from './reconciliation.util';
-import { amountToRemind, openSentence } from './reminder-amount';
+import { amountToRemind, openSentence, reminderFigure } from './reminder-amount';
 
 const LOOKBACK_DAYS = 120;
 
@@ -170,7 +170,7 @@ export class SmbService {
     const fill = (template: string) =>
       template
         .replaceAll('{{number}}', invoice.invoiceNumber ?? invoice.id.slice(0, 8))
-        .replaceAll('{{total}}', `${Number(invoice.total).toFixed(2)} ${invoice.currency}`)
+        .replaceAll('{{total}}', reminderFigure(Number(invoice.total), invoice.currency))
         .replaceAll('{{open}}', openSentence(locale, due, invoice))
         .replaceAll('{{due}}', String(invoice.dueDate).slice(0, 10))
         .replaceAll('{{state}}', state)

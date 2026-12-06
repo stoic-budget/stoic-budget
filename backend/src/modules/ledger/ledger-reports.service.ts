@@ -469,7 +469,8 @@ export class LedgerReportsService {
       openingBalance: decimal(direction * openingMinor),
       closingBalance: decimal(direction * toMinor(closing.balance, baseCurrency)),
       lines: lines.map(line => {
-        const isDebit = toMinor(line.debit, line.currency) > 0;
+        // A revaluation line has no document amount: its base amount gives the side.
+        const isDebit = Number(line.debit) > 0 || Number(line.base_debit) > 0;
         return {
           entryId: line.entry_id,
           lineNo: Number(line.line_no),
