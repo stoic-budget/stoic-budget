@@ -4,7 +4,7 @@ description: Full reference of developer commands
 ---
 
 Run `make help` for the same list in your terminal. Docker targets use `docker compose` (v2) and the
-`finflow-*` container names.
+compose service names (`backend`, `frontend`, `postgres`, `redis`).
 
 ## Setup
 
@@ -44,7 +44,7 @@ release with `IMAGE_TAG`.
 
 ## Database
 
-These run inside the running `seneca-backend` container. The production backend image ships without npm, so use
+These run inside the running `backend` container. The production backend image ships without npm, so use
 `migrate*` against the dev stack; in production, migrations run automatically on start.
 
 - `make migrate` - Run database migrations
@@ -57,7 +57,7 @@ These run inside the running `seneca-backend` container. The production backend 
 ## User management
 
 - `make admin email=admin@example.com password=admin123 name="Admin"` - Create an admin user
-- `make seed-demo` - Create the demo user (`demo@seneca.dev` / `demo123`)
+- `make seed-demo` - Create the demo user (`demo@stoic-budget.dev` / `demo123`)
 
 ## Testing
 

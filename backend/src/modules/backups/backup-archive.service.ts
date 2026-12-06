@@ -7,11 +7,13 @@ import AdmZip = require('adm-zip');
 
 const scrypt = promisify(crypto.scrypt);
 const ARCHIVE_FORMAT_VERSION = 1;
-/** Archives made before the rename to Seneca say 'lumio-backup'; they restore the same way. */
-const ARCHIVE_FORMATS = ['seneca-backup', 'lumio-backup'] as const;
-export const BACKUP_FILE_EXTENSION = '.seneca-backup';
+/** Archives made under the earlier names ('seneca-backup', 'lumio-backup') restore the same way. */
+const ARCHIVE_FORMATS = ['stoic-budget-backup', 'seneca-backup', 'lumio-backup'] as const;
+export const BACKUP_FILE_EXTENSION = '.stoic-budget-backup';
+const LEGACY_BACKUP_FILE_EXTENSIONS = ['.seneca-backup', '.lumio-backup'];
 export const isBackupFileName = (name: string): boolean =>
-  name.endsWith(BACKUP_FILE_EXTENSION) || name.endsWith('.lumio-backup');
+  name.endsWith(BACKUP_FILE_EXTENSION) ||
+  LEGACY_BACKUP_FILE_EXTENSIONS.some((extension) => name.endsWith(extension));
 const DATA_KEY_LENGTH = 32;
 
 /**
@@ -106,7 +108,7 @@ export class BackupArchiveService {
     const encryption = input.encryption || (await this.initializeEncryption(input.password || ''));
     const encryptedPayload = this.encrypt(payload.toBuffer(), encryption.dataKey);
     const manifest: BackupManifest = {
-      format: 'seneca-backup',
+      format: 'stoic-budget-backup',
       formatVersion: ARCHIVE_FORMAT_VERSION,
       createdAt: new Date().toISOString(),
       collections: collectionCounts,

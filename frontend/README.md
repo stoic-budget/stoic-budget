@@ -1,4 +1,4 @@
-# Seneca Frontend
+# Stoic Budget Frontend
 
 Frontend приложение для системы обработки банковских выписок на базе Next.js.
 

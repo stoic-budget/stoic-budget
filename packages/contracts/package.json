@@ -1,5 +1,5 @@
 {
-  "name": "@seneca/contracts",
+  "name": "@stoic-budget/contracts",
   "version": "0.0.0",
   "private": true,
   "description": "API request/response schemas shared by backend and frontend. Synced into both apps by scripts/sync-contracts.mjs.",

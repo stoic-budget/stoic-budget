@@ -7,13 +7,15 @@
 #   scripts/validate-xrechnung.sh [file.xml ...]
 #
 # Needs docker. Downloads the validator and its configuration once into
-# ${XDG_CACHE_HOME:-~/.cache}/seneca-kosit.
+# ${XDG_CACHE_HOME:-~/.cache}/stoic-budget-kosit.
 set -euo pipefail
+# The backend container, found by compose service: its name depends on the compose project.
+BACKEND="$(docker compose -f "$(dirname "$0")/../../docker-compose.yml" ps -q backend)"
 
 VALIDATOR_VERSION=1.6.3
 CONFIG_RELEASE=v2026-08-31
 CONFIG_ASSET=xrechnung-3.0.2-validator-configuration-2026-08-31.zip
-CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/seneca-kosit"
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/stoic-budget-kosit"
 
 mkdir -p "$CACHE"
 if [ ! -f "$CACHE/validator.jar" ]; then
@@ -34,8 +36,8 @@ if [ "$#" -gt 0 ]; then
   cp "$@" "$WORK/in/"
 else
   # The writer's scenarios, generated inside the dev backend container.
-  docker exec seneca-backend sh -c 'cd /app && rm -rf /tmp/xrechnung-out && XRECHNUNG_OUT=/tmp/xrechnung-out npx jest --config jest.unit.config.ts @tests/unit/modules/e-invoices/xrechnung-writer >/dev/null'
-  docker cp seneca-backend:/tmp/xrechnung-out/. "$WORK/in/"
+  docker exec "$BACKEND" sh -c 'cd /app && rm -rf /tmp/xrechnung-out && XRECHNUNG_OUT=/tmp/xrechnung-out npx jest --config jest.unit.config.ts @tests/unit/modules/e-invoices/xrechnung-writer >/dev/null'
+  docker cp "$BACKEND":/tmp/xrechnung-out/. "$WORK/in/"
 fi
 
 cp "$CACHE/validator.jar" "$WORK/"

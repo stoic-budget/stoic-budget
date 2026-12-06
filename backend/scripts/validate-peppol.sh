@@ -8,13 +8,15 @@
 #   scripts/validate-peppol.sh [file.xml ...]
 #
 # Needs docker. Downloads everything once into
-# ${XDG_CACHE_HOME:-~/.cache}/seneca-kosit/peppol. A fatal rule fails the run;
+# ${XDG_CACHE_HOME:-~/.cache}/stoic-budget-kosit/peppol. A fatal rule fails the run;
 # warnings are printed.
 set -euo pipefail
+# The backend container, found by compose service: its name depends on the compose project.
+BACKEND="$(docker compose -f "$(dirname "$0")/../../docker-compose.yml" ps -q backend)"
 
 PEPPOL_RULES=v3.0.20
 CEN_RULES=1.3.17
-CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/seneca-kosit/peppol"
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/stoic-budget-kosit/peppol"
 JAVA="docker run --rm -v $CACHE:/c -w /c eclipse-temurin:21-jre java -cp saxon.jar net.sf.saxon.Transform"
 
 mkdir -p "$CACHE"
@@ -45,8 +47,8 @@ rm -rf "$WORK" && mkdir -p "$WORK/in"
 if [ "$#" -gt 0 ]; then
   cp "$@" "$WORK/in/"
 else
-  docker exec seneca-backend sh -c 'cd /app && rm -rf /tmp/peppol-out && PEPPOL_OUT=/tmp/peppol-out npx jest --config jest.unit.config.ts @tests/unit/modules/e-invoices/peppol-ubl-writer >/dev/null 2>&1'
-  docker cp seneca-backend:/tmp/peppol-out/. "$WORK/in/"
+  docker exec "$BACKEND" sh -c 'cd /app && rm -rf /tmp/peppol-out && PEPPOL_OUT=/tmp/peppol-out npx jest --config jest.unit.config.ts @tests/unit/modules/e-invoices/peppol-ubl-writer >/dev/null 2>&1'
+  docker cp "$BACKEND":/tmp/peppol-out/. "$WORK/in/"
 fi
 
 status=0

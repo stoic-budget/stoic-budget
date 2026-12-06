@@ -11,7 +11,7 @@ export const getDatabaseConfig = (configService: ConfigService): TypeOrmModuleOp
     : 'dist/migrations/*.js';
   const databaseUrl =
     configService.get<string>('DATABASE_URL') ||
-    'postgresql://finflow:finflow@localhost:5432/finflow';
+    'postgresql://stoic_budget:stoic_budget@localhost:5432/stoic_budget';
   // In dev, nodemon keeps the container alive after a crash, so Docker never restarts it.
   // After a Docker/host restart the backend can come up before postgres; wait ~3 min instead of ~27 s.
   const isDevelopment = configService.get<string>('NODE_ENV') === 'development';
