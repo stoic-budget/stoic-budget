@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, IsNull, Not, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { toDay } from '../../common/recurrence/date-only';
 import { toMinor } from '../../common/utils/money.util';
 import {
   CryptoWallet,
@@ -71,7 +72,7 @@ const MEMO_LIMIT = 500;
 
 /** `date` columns arrive as 'YYYY-MM-DD' strings; tests and callers may pass Dates. */
 function toDateOnly(value: Date | string): string {
-  return typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+  return toDay(value);
 }
 
 /** Everything the entry depends on. A change between plan and lock means re-plan. */

@@ -1,3 +1,4 @@
+import { toDay } from '../../../common/recurrence/date-only';
 import {
   canReadPrivate,
   PRIVATE_PLACEHOLDER,
@@ -40,8 +41,7 @@ export interface ChangePlan {
 type SkipReason = McpSkippedRows['reason'];
 const REASONS: SkipReason[] = ['not_found', 'unchanged', 'private', 'tax_locked', 'adjustment'];
 
-const dayOf = (value: string | Date): string =>
-  value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+const dayOf = (value: string | Date): string => toDay(value);
 
 /**
  * Why a row would be left alone, or null when the call changes it. Mirrors what

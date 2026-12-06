@@ -1,4 +1,4 @@
-import { localDay } from '../../../common/recurrence/date-only';
+import { localDay, toDay } from '../../../common/recurrence/date-only';
 
 // Cell values, dates and periods as the reports read them: custom-table cells
 // are free text, so numbers and dates are parsed leniently.
@@ -161,5 +161,5 @@ export function toDateKey(value: unknown): string {
  * calling Date methods on it throws.
  */
 export function dayOf(value: Date | string): string {
-  return typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+  return toDay(value);
 }

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { toDay } from '../../common/recurrence/date-only';
 import { countedSql } from '../../common/utils/counted-transactions.util';
 import type { LinkContributionBody } from '../../contracts';
 import { BalanceAccount } from '../../entities/balance-account.entity';
@@ -365,5 +366,5 @@ function movement(kind: InvestmentFlowKind): 'moved' | 'income' {
 }
 
 function toDateOnly(value: string | Date): string {
-  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+  return toDay(value);
 }

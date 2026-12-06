@@ -1,3 +1,4 @@
+import { toDay as dayOf } from '../../common/recurrence/date-only';
 import type { SubscriptionChargeRow } from '../../contracts';
 import type { SubscriptionCharge } from '../../entities/subscription-charge.entity';
 import { inOwnDigits } from './subscription-business-report';
@@ -7,7 +8,7 @@ export function toDay(value: Date | string | null | undefined): string | null {
   if (!value) {
     return null;
   }
-  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+  return dayOf(value);
 }
 
 /** A charge as `SubscriptionChargeRow`: decimals as strings, days as YYYY-MM-DD. */

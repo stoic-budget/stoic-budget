@@ -1,3 +1,4 @@
+import { toDay } from '../../common/recurrence/date-only';
 import { minorPerMajor, roundToScale } from '../../common/utils/money.util';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import { type Payable, PayableStatus } from '../../entities/payable.entity';
@@ -39,8 +40,7 @@ export const startOfDay = (date: Date): Date => {
 };
 
 /** `YYYY-MM-DD` of a date column or a `Date`. */
-export const toDateString = (value: Date | string): string =>
-  typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+export const toDateString = (value: Date | string): string => toDay(value);
 
 /**
  * The payable as a read returns it. `save` leaves the values just assigned

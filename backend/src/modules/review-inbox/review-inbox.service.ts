@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository, type SelectQueryBuilder } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { toDay } from '../../common/recurrence/date-only';
 import {
   applyOwnerFilter,
   type OwnerFilter,
@@ -373,7 +374,7 @@ function absAmount(row: Transaction): number {
 }
 
 function toDateString(value: Date | string): string {
-  return typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+  return toDay(value);
 }
 
 /**

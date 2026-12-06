@@ -7,6 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, IsNull, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { toDay } from '../../common/recurrence/date-only';
 import { fromMinor, toMinor } from '../../common/utils/money.util';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import {
@@ -52,8 +53,7 @@ export type RevaluationResult =
  */
 const NOT_REVALUED = [LEDGER_ACCOUNT_CODES.SUSPENSE, LEDGER_ACCOUNT_CODES.TRANSFERS];
 
-const toDate = (value: Date | string): string =>
-  typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+const toDate = (value: Date | string): string => toDay(value);
 
 /**
  * Revalues foreign-currency balances at the rate of a given day.

@@ -8,7 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { localDay } from '../../common/recurrence/date-only';
+import { localDay, toDay } from '../../common/recurrence/date-only';
 import { toMinor } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import type {
@@ -47,8 +47,7 @@ import {
 import { LedgerPostingError, LedgerPostingService } from './ledger-posting.service';
 
 const today = (): string => localDay(new Date());
-const dateOnly = (value: Date | string): string =>
-  typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+const dateOnly = (value: Date | string): string => toDay(value);
 
 /** Turns engine errors into the API's coded errors; anything else passes through. */
 function asHttpError(error: unknown): unknown {

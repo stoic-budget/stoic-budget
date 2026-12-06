@@ -1,3 +1,4 @@
+import { toDay } from '../../common/recurrence/date-only';
 import { type CryptoWallet, CryptoWalletKind } from '../../entities/crypto-wallet.entity';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
 import type { LotEvent } from './crypto-lots';
@@ -146,5 +147,5 @@ function manualLots(wallets: LotWallet[]): LotEvent[] {
 }
 
 function isoDate(value: Date | string): string {
-  return typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+  return toDay(value);
 }

@@ -1,3 +1,4 @@
+import { toDay } from '../../common/recurrence/date-only';
 /**
  * Values a notification message is built from. Plain strings and numbers go in
  * as they are; the structured ones are formatted in the recipient's locale when
@@ -81,7 +82,7 @@ function safeLocale(locale: string): string {
 }
 
 function dayOf(value: string | Date): Date {
-  const iso = typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+  const iso = toDay(value);
   return new Date(`${iso}T00:00:00Z`);
 }
 
