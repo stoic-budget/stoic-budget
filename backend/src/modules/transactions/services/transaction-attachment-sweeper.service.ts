@@ -4,6 +4,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
+import { localDay } from '../../../common/recurrence/date-only';
 import { resolveUploadsDir } from '../../../common/utils/uploads.util';
 import { TransactionAttachment } from '../../../entities/transaction-attachment.entity';
 import { attachmentsDir } from './transaction-attachment-files';
@@ -91,7 +92,7 @@ export class TransactionAttachmentSweeperService {
       };
     }
 
-    const day = new Date(now).toISOString().slice(0, 10);
+    const day = localDay(new Date(now));
     const trash = path.join(resolveUploadsDir(), QUARANTINE_SUBDIR, day);
     let quarantined = 0;
     if (orphans.length > 0) await fs.mkdir(trash, { recursive: true });

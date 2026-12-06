@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { localDay } from '../../common/recurrence/date-only';
 import { countedSql } from '../../common/utils/counted-transactions.util';
 import type { StatementCoverage } from '../../contracts';
 import { Statement } from '../../entities/statement.entity';
@@ -133,7 +134,7 @@ export class StatementCoverageService {
       wallet.id,
       normalizeCurrencyCode(wallet.currency),
       inputs,
-      now.toISOString().slice(0, 10),
+      localDay(now),
     );
   }
 }

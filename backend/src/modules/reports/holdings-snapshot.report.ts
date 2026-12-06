@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { localDay } from '../../common/recurrence/date-only';
 import { roundToScale } from '../../common/utils/money.util';
 import { CryptoHoldingsService } from '../crypto/crypto-holdings.service';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
@@ -38,7 +39,7 @@ export class HoldingsSnapshotReport {
     currency: string,
     now = new Date(),
   ): Promise<{ document: ReportDocument; missingRates: string[] }> {
-    const today = now.toISOString().slice(0, 10);
+    const today = localDay(now);
     const [accounts, metals, crypto] = await Promise.all([
       this.investmentsService.listAccounts(workspaceId),
       this.metalsService.getSummary(workspaceId),
