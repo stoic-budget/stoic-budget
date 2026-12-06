@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { localDay } from '../../common/recurrence/date-only';
 import { roundToScale } from '../../common/utils/money.util';
 import { readablePrivateSql } from '../../common/utils/transaction-privacy.util';
 import type {
@@ -67,7 +68,7 @@ export class PayeesOverviewService {
     const page = query.page ?? 1;
     const limit = query.limit ?? DEFAULT_LIMIT;
     const search = query.search?.trim() ?? '';
-    const end = query.month ? lastDayOf(query.month) : new Date().toISOString().slice(0, 10);
+    const end = query.month ? lastDayOf(query.month) : localDay(new Date());
     const target = normalizeCurrencyCode(await this.workspaceCurrency.resolve(workspaceId));
 
     const grouped = payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
@@ -181,7 +182,7 @@ export class PayeesOverviewService {
     if (!payee) {
       throw new NotFoundException(appError('PAYEE_NOT_FOUND'));
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay(new Date());
     const months = monthsTo(new Date(today)).reverse();
     const target = normalizeCurrencyCode(await this.workspaceCurrency.resolve(workspaceId));
 

@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { localDay } from '../../common/recurrence/date-only';
 import { toMinor } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import type {
@@ -45,7 +46,7 @@ import {
 } from './ledger-posting.rules';
 import { LedgerPostingError, LedgerPostingService } from './ledger-posting.service';
 
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => localDay(new Date());
 const dateOnly = (value: Date | string): string =>
   typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
 

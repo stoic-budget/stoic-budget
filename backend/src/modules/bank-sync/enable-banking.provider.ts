@@ -9,6 +9,7 @@ import {
 } from 'effect/http';
 import { EffectRuntime } from '../../common/effect/effect-runtime';
 import { appError } from '../../common/errors/app-error';
+import { localDay } from '../../common/recurrence/date-only';
 import {
   BANK_SYNC_FETCH,
   type BankSyncAccount,
@@ -224,7 +225,7 @@ export class EnableBankingProvider implements RedirectBankSyncProvider {
     since?: Date,
   ): Promise<BankSyncTransaction[]> {
     const from = (since ?? new Date(Date.now() - 90 * DAY_MS)).toISOString().slice(0, 10);
-    const to = new Date().toISOString().slice(0, 10);
+    const to = localDay(new Date());
     const raw: unknown[] = [];
     let continuationKey: string | undefined;
 

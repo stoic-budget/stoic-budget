@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type SelectQueryBuilder } from 'typeorm';
+import { localDay } from '../../common/recurrence/date-only';
 import { CustomTable } from '../../entities/custom-table.entity';
 import { CustomTableColumn } from '../../entities/custom-table-column.entity';
 import type { CustomTableRow } from '../../entities/custom-table-row.entity';
@@ -224,4 +225,4 @@ function withConversion(
   return { ...rest, value, currency, convertedAtTodayRate: true, ...named };
 }
 
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => localDay(new Date());

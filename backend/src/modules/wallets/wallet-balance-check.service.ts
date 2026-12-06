@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { localDay } from '../../common/recurrence/date-only';
 import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
 import { payeeKeyOf } from '../../common/utils/payee-key.util';
 import type {
@@ -305,7 +306,7 @@ export class WalletBalanceCheckService {
 
 /** The bank cannot show tomorrow's balance; a day of slack for time zones ahead of UTC. */
 function assertNotFuture(date: string): void {
-  if (date > addDays(new Date().toISOString().slice(0, 10), 1)) {
+  if (date > addDays(localDay(new Date()), 1)) {
     throw new BadRequestException(appError('BALANCE_CHECK_FUTURE_DATE'));
   }
 }

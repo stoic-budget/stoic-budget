@@ -4,6 +4,7 @@
  * if that is longer) and what it came to each calendar year.
  */
 
+import { localDay } from '../../common/recurrence/date-only';
 import { roundToScale } from '../../common/utils/money.util';
 
 const DAY_MS = 86_400_000;
@@ -15,7 +16,7 @@ export function daysBetween(from: string, to: string): number {
 
 /** Today as `YYYY-MM-DD` in UTC, the way the rows' days are stored. */
 export function todayUtc(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localDay(new Date());
 }
 
 /**

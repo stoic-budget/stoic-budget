@@ -7,6 +7,7 @@ import { Exit, Schema } from 'effect';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
 import type { PermissionSubject } from '../../../common/authz/request-permissions';
 import { appError } from '../../../common/errors/app-error';
+import { localDay } from '../../../common/recurrence/date-only';
 import {
   AppImportAccountChoices,
   type AppImportForm,
@@ -197,7 +198,7 @@ export class AppImportService {
     const plan = planTransactions(txns, known, names, ref);
     const budgetPlan = planBudgets(
       files.flatMap(file => file.budgets),
-      new Date().toISOString().slice(0, 10),
+      localDay(new Date()),
     );
     const budgetRows = files
       .flatMap(file => file.budgets)

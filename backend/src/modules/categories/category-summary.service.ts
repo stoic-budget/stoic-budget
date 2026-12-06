@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { localDay } from '../../common/recurrence/date-only';
 import { onlyFlows } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import {
@@ -44,7 +45,7 @@ export class CategorySummaryService {
     categoryId: string,
     viewerMemberId: string | null,
     netRefunds = false,
-    today = new Date().toISOString().slice(0, 10),
+    today = localDay(new Date()),
   ): Promise<CategorySummary> {
     const categories = await this.categoryRepository.find({
       where: { workspaceId },

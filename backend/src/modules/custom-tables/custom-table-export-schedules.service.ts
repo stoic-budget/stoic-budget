@@ -4,6 +4,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { localDay } from '../../common/recurrence/date-only';
 import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
 import { sanitizeArchiveEntryName } from '../../common/utils/filename.util';
 import { resolveInUploadsDir, resolveUploadsDir } from '../../common/utils/uploads.util';
@@ -160,7 +161,7 @@ export class CustomTableExportSchedulesService {
     const dir = this.exportsDir();
     await fs.promises.mkdir(dir, { recursive: true });
     // Имя со штампом времени: прошлые выгрузки не затираются, их можно сверить.
-    const date = new Date().toISOString().slice(0, 10);
+    const date = localDay(new Date());
     // Пользователь видит имя из названия таблицы, но без пути и управляющих символов.
     const stamped = `${date}-${sanitizeArchiveEntryName(fileName)}`;
     // На диске — только id, дата и формат: название таблицы задаёт редактор,

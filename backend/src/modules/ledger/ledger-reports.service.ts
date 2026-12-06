@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { localDay } from '../../common/recurrence/date-only';
 import { fromMinor, toMinor } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
@@ -24,7 +25,7 @@ const decimalIn =
   (currency: string) =>
   (minor: number): string =>
     fromMinor(minor, currency).toFixed(amountScaleOf(currency));
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => localDay(new Date());
 const startOfYear = (date: string): string => `${date.slice(0, 4)}-01-01`;
 
 export type {

@@ -1,3 +1,4 @@
+import { localDay } from '../../common/recurrence/date-only';
 import { roundToScale } from '../../common/utils/money.util';
 import type { GoalAccount } from '../../contracts';
 import type { Goal, GoalContribution } from '../../entities';
@@ -109,5 +110,5 @@ export function firstDayOfNextMonth(month: string): string {
 }
 
 export function today(): string {
-  return new Date().toISOString().split('T')[0];
+  return localDay(new Date());
 }

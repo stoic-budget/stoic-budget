@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { localDay } from '../../common/recurrence/date-only';
 import { appDefaultCurrency } from '../../common/utils/currency.util';
 import { roundToScale } from '../../common/utils/money.util';
 import {
@@ -94,7 +95,7 @@ export class CustomTableMoneyTotalService {
       addAmount(amounts, columnCurrency, Number(items[0]?.value ?? 0) || 0);
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay(new Date());
     const converter = await CurrencyConverter.load(
       this.exchangeRates,
       target,

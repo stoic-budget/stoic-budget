@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
+import { localDay } from '../../common/recurrence/date-only';
 import { onlyFlows } from '../../common/utils/counted-transactions.util';
 import {
   applyOwnerFilter,
@@ -278,7 +279,7 @@ function normalizeCurrency(currency: string | null | undefined): string {
 }
 
 function today(): string {
-  return shiftDays(new Date().toISOString().slice(0, 10), 0);
+  return shiftDays(localDay(new Date()), 0);
 }
 
 function shiftDays(date: string, days: number): string {

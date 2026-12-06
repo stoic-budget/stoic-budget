@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { localDay } from '../../common/recurrence/date-only';
 import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
 import { roundToScale } from '../../common/utils/money.util';
 import {
@@ -88,5 +89,5 @@ export class LoanScheduleService {
 }
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localDay(new Date());
 }

@@ -1,3 +1,5 @@
+import { localDay } from '../../../common/recurrence/date-only';
+
 // Cell values, dates and periods as the reports read them: custom-table cells
 // are free text, so numbers and dates are parsed leniently.
 
@@ -140,7 +142,7 @@ export function toDateKey(value: unknown): string {
   try {
     const dateInput = toParsableDateInput(value);
     if (dateInput === null) {
-      return new Date().toISOString().split('T')[0];
+      return localDay(new Date());
     }
 
     const asDate = new Date(dateInput);
@@ -150,7 +152,7 @@ export function toDateKey(value: unknown): string {
   } catch {
     // ignore
   }
-  return new Date().toISOString().split('T')[0];
+  return localDay(new Date());
 }
 
 /**

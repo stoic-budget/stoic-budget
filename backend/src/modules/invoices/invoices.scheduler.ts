@@ -3,6 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, LessThanOrEqual, Not, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { localDay } from '../../common/recurrence/date-only';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
 import { InvoiceLineItem } from '../../entities/invoice-line-item.entity';
@@ -23,7 +24,7 @@ export class InvoicesScheduler {
 
   @Cron(CronExpression.EVERY_DAY_AT_8AM)
   async generateRecurringInvoices(): Promise<void> {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay(new Date());
     // A past version keeps its copied recurring templates but never issues from them.
     const templates = await this.invoiceRepository.find({
       where: {

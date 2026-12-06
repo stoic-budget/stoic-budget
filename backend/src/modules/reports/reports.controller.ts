@@ -10,6 +10,7 @@ import { SchemaResponse } from '../../common/effect/schema-response';
 import { toEnum } from '../../common/effect/to-enum';
 import { Permission } from '../../common/enums/permissions.enum';
 import { HideInternalColumnsInterceptor } from '../../common/interceptors/hide-internal-columns.interceptor';
+import { localDay } from '../../common/recurrence/date-only';
 import { buildContentDisposition } from '../../common/utils/http-file.util';
 import {
   AvailableCustomTables,
@@ -215,7 +216,7 @@ export class ReportsController {
         ? await this.reportsService.getLatestTransactionDate(workspaceId)
         : date ||
           (await this.reportsService.getLatestTransactionDate(workspaceId)) ||
-          new Date().toISOString().split('T')[0];
+          localDay(new Date());
     return this.reportsService.generateDailyReport(
       workspaceId,
       reportDate ?? '',
@@ -286,7 +287,7 @@ export class ReportsController {
       );
     } else {
       // Daily report for today
-      const today = new Date().toISOString().split('T')[0];
+      const today = localDay(new Date());
       reportData = await this.reportsService.generateDailyReport(
         workspaceId,
         today,

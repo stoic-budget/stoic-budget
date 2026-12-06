@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { localDay } from '../../common/recurrence/date-only';
 import { WorkspaceCrudBaseService } from '../../common/services/workspace-crud-base.service';
 import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
 import { roundToScale } from '../../common/utils/money.util';
@@ -121,7 +122,7 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
       }
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay(new Date());
     const currencies = new Set([...assets.keys(), ...debts.keys()]);
     const converter = await CurrencyConverter.load(
       this.exchangeRates,
@@ -179,7 +180,7 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
       wallets,
     );
     // Rates exist up to today; a later day of this month takes today's, never a fetch for the future.
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDay(new Date());
     const rateDates = dates.some(date => date <= today)
       ? dates.filter(date => date <= today)
       : dates;

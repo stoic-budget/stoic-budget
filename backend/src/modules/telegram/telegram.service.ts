@@ -9,6 +9,7 @@ import { hasPermissions } from '../../common/authz/request-permissions';
 import { attemptWithRetry } from '../../common/effect/attempt-with-retry';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
+import { localDay } from '../../common/recurrence/date-only';
 import { formatMoney } from '../../common/utils/format-money.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type { SendTelegramReportBody, TelegramConnection } from '../../contracts';
@@ -803,7 +804,7 @@ export class TelegramService {
           currency,
           merchant: parsed.merchant || 'Telegram',
           categoryId,
-          date: new Date().toISOString().slice(0, 10),
+          date: localDay(new Date()),
           description: text.slice(0, 500),
         },
         files: [],
