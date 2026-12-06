@@ -138,7 +138,7 @@ describe('WalletsService.balanceDays', () => {
 
   it('asks for no rate past today, and gives the days still to come the latest one', async () => {
     const today = '2026-11-14';
-    vi.setSystemTime(new Date(`${today}T12:00:00Z`));
+    vi.setSystemTime(new Date(`${today}T12:00:00`));
     const { service, exchangeRates } = setup([{ date: '2026-10-31', rate: USD_RATE }]);
 
     const result = await service.balanceDays(WORKSPACE, MONTH);
