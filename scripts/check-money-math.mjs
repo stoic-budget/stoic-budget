@@ -20,12 +20,18 @@ const EXEMPT = [
 ];
 
 export const KINDS = [
-  { kind: 'rounding helper', pattern: /\b(?:function|const)\s+round\w*\s*(?:=|\()/g },
   {
-    kind: 'rounding by hand',
-    pattern: /Math\.(?:round|floor|ceil|trunc)\(.*[*/]\s*(?:100|1000|10000|1e[2-4])\b/g,
+    // A function, not a value that happens to be called `rounded`.
+    kind: 'rounding helper',
+    pattern:
+      /\bfunction\s+round\w*\s*[(<]|\bconst\s+round\w*\s*=\s*(?:function\b|\w+\s*=>|\([^()]*\)\s*(?::\s*[\w[\]| ]+)?=>)/g,
   },
-  { kind: 'toFixed', pattern: /\.toFixed\(\s*[234]\s*\)/g },
+  {
+    // Rounding to decimals: scaled up, rounded, scaled back by the same figure.
+    kind: 'rounding by hand',
+    pattern: /Math\.(?:round|floor|ceil|trunc)\(.*\*\s*(100|1000|10000|1e[2-4])\)+\s*\/\s*\1\b/g,
+  },
+  { kind: 'toFixed', pattern: /\.toFixed\(\s*2\s*\)/g },
   {
     kind: 'day cut from an instant',
     pattern: /toISOString\(\)\s*\.\s*(?:slice\(\s*0\s*,\s*(?:7|10)\s*\)|split\(\s*['"]T['"]\s*\))/g,
@@ -60,21 +66,28 @@ export function countMoneyMath(source, file) {
   return counts;
 }
 
-/** Files where a kind is new or grew: `[{ file, kind, count, before }]`. */
+/**
+ * Files where a kind is new or grew, for the kinds whose total over the changed files grew:
+ * a function moved from one file to another adds nothing. `[{ file, kind, count, before }]`.
+ */
 export function findMoneyMath(cwd, options) {
-  return changedFiles(cwd, options)
+  const rows = changedFiles(cwd, options)
     .filter(({ file }) => isChecked(file))
     .flatMap(({ file, befores, after }) => {
       const earlier = befores.map(source => countMoneyMath(source, file));
-      return Object.entries(countMoneyMath(after, file))
-        .map(([kind, count]) => ({
-          file,
-          kind,
-          count,
-          before: Math.max(0, ...earlier.map(counts => counts[kind] ?? 0)),
-        }))
-        .filter(({ count, before }) => count > before);
+      const now = countMoneyMath(after, file);
+      return KINDS.map(({ kind }) => ({
+        file,
+        kind,
+        count: now[kind] ?? 0,
+        before: Math.max(0, ...earlier.map(counts => counts[kind] ?? 0)),
+      }));
     });
+  const growth = new Map();
+  for (const { kind, count, before } of rows) {
+    growth.set(kind, (growth.get(kind) ?? 0) + count - before);
+  }
+  return rows.filter(({ kind, count, before }) => count > before && growth.get(kind) > 0);
 }
 
 export function report(found) {

@@ -31,8 +31,10 @@ test('names each way money gets its own arithmetic', () => {
     ['const round2 = (value: number) => value;', 'rounding helper'],
     ['function roundTotal(value: number) {', 'rounding helper'],
     ['return Math.round(value * 100) / 100;', 'rounding by hand'],
-    ['const tax = Math.round((net * rate) / 100);', 'rounding by hand'],
     ['return Math.ceil(value * 1000) / 1000;', 'rounding by hand'],
+    ['return Math.round(rows.reduce((sum, row) => sum + row.value, 0) * 100) / 100;', 'rounding by hand'],
+    ['export const round2 = (value: number) => value;', 'rounding helper'],
+    ['const roundTo = (value: number, digits: number): number =>', 'rounding helper'],
     ['amount.toFixed(2)', 'toFixed'],
     ['date.toISOString().slice(0, 10)', 'day cut from an instant'],
     ["date.toISOString().split('T')[0]", 'day cut from an instant'],
@@ -45,6 +47,15 @@ test('names each way money gets its own arithmetic', () => {
 
 test('leaves alone calls of the core, comments and a line marked as not money', () => {
   for (const line of [
+    // A value named after what was done to it is not a helper.
+    'const rounded = roundToCurrency(value, currency);',
+    'const rounded = round2(income);',
+    'const roundedTotal = (net + tax);',
+    // Neither a percentage nor a clock is money rounded by hand.
+    'const percent = Math.round(share * 100);',
+    'const seconds = Math.floor(Date.now() / 1000);',
+    'timeToExpire: Math.ceil(timeToExpire / 1000),',
+    'reason: `ngram-score:${score.toFixed(3)}`,',
     'roundToCurrency(value, currency)',
     'Math.round(width / 2)',
     '// Math.round(value * 100) / 100 used to live here',
@@ -99,6 +110,20 @@ test('lets an old file change while no kind grows, and does not let kinds be tra
   git('add', '-A');
   assert.deepEqual(findMoneyMath(root, { staged: true }), [
     { file: OLD, kind: 'toFixed', count: 1, before: 0 },
+  ]);
+});
+
+test('lets a function move to a new file, but not be copied there', () => {
+  const { root, git, write } = makeRepo();
+  write(OLD, rounding);
+  write(NEW, rounding);
+  git('add', '-A');
+  assert.deepEqual(findMoneyMath(root, { staged: true }), []);
+
+  write(OLD, rounding.repeat(2));
+  git('add', '-A');
+  assert.deepEqual(findMoneyMath(root, { staged: true }), [
+    { file: NEW, kind: 'rounding by hand', count: 1, before: 0 },
   ]);
 });
 
