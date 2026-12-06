@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
 import type { AgeingReport, AgeingRow } from '../../contracts';
 import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
 import { PayableStatus } from '../../entities/payable.entity';
@@ -136,9 +137,7 @@ export class InvoiceAgeingService {
       .filter(row => row.clientId === clientId)
       .map(row => ({
         currency: row.currency,
-        amount:
-          Math.round((row.days1to30 + row.days31to60 + row.days61to90 + row.days90plus) * 100) /
-          100,
+        amount: roundToScale(row.days1to30 + row.days31to60 + row.days61to90 + row.days90plus),
       }))
       .filter(row => row.amount > 0);
   }

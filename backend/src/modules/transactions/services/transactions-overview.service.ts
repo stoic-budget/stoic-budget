@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { onlyFlows } from '../../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../../common/utils/currency.util';
+import { roundToScale } from '../../../common/utils/money.util';
 import { applyOwnerFilter, type OwnerFilter } from '../../../common/utils/transaction-owner.util';
 import { PRIVATE_PLACEHOLDER } from '../../../common/utils/transaction-privacy.util';
 import type { TransactionsOverview } from '../../../contracts';
@@ -278,7 +279,7 @@ class Slices {
 
   list(): Array<{ key: string; name: string; value: number }> {
     return [...this.byKey.values()]
-      .map(slice => ({ ...slice, value: Math.round(slice.value * 100) / 100 }))
+      .map(slice => ({ ...slice, value: roundToScale(slice.value) }))
       .filter(slice => slice.value > 0)
       .sort((a, b) => b.value - a.value);
   }

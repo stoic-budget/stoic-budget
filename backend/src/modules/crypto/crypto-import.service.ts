@@ -4,6 +4,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { roundToScale } from '../../common/utils/money.util';
 import {
   CryptoWallet,
   type CryptoWalletBalance,
@@ -230,7 +231,7 @@ export class CryptoImportService {
       return null;
     }
     if (entry.value.currency === currency) {
-      return Math.round(entry.value.amount * 100) / 100;
+      return roundToScale(entry.value.amount);
     }
     const rate = await this.exchangeRatesService.getRateOrNull(
       entry.value.currency,
@@ -238,7 +239,7 @@ export class CryptoImportService {
       date,
       workspaceId,
     );
-    return rate === null ? null : Math.round(entry.value.amount * rate * 100) / 100;
+    return rate === null ? null : roundToScale(entry.value.amount * rate);
   }
 
   /** What the coin was worth that day, for a file that states no money. */
@@ -259,7 +260,7 @@ export class CryptoImportService {
       date,
       workspaceId,
     );
-    return usdRate === null ? null : Math.round(amount * usdPrice * usdRate * 100) / 100;
+    return usdRate === null ? null : roundToScale(amount * usdPrice * usdRate);
   }
 
   /** One wallet per exchange per workspace, created on the first import. */

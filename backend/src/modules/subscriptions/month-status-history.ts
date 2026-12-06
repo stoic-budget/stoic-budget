@@ -1,4 +1,5 @@
 import { Between, type FindOperator, type Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
 import type { PayPeriodContext, SubscriptionMonthStatus } from '../../contracts';
 import type { SubscriptionCharge } from '../../entities/subscription-charge.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
@@ -140,7 +141,7 @@ export async function pastMonthStatus(
       subscriptionId: charge.subscriptionId,
       vendorName: charge.subscription.vendorName,
       vendorDomain: charge.subscription.vendorDomain ?? null,
-      amount: Math.round(((item?.amount ?? 0) + converted) * 100) / 100,
+      amount: roundToScale((item?.amount ?? 0) + converted),
       paid: true,
       nextChargeDate: dayText,
     });
@@ -149,7 +150,7 @@ export async function pastMonthStatus(
   return {
     currency,
     month,
-    paidAmount: Math.round(paidAmount * 100) / 100,
+    paidAmount: roundToScale(paidAmount),
     paidCount: rows.length,
     unpaidAmount: 0,
     unpaidCount: 0,

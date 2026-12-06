@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { appError } from '../../../common/errors/app-error';
+import { roundToScale } from '../../../common/utils/money.util';
 import type { WalletType } from '../../../entities/wallet.entity';
 import { nameKey } from '../helpers/import-values';
 import type { AppTxn } from './app-model';
@@ -114,7 +115,7 @@ export function planAccounts(
   for (const txn of txns.filter(item => item.opening)) {
     const account = plan.get(nameKey(txn.account));
     if (account?.status === 'created' || account?.takesOpening) {
-      account.opening = Math.round((account.opening + txn.amount) * 100) / 100;
+      account.opening = roundToScale(account.opening + txn.amount);
     } else if (account) {
       account.openingsSkipped += 1;
     }

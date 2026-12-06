@@ -1,11 +1,12 @@
 import * as xlsx from 'xlsx';
+import { roundToScale } from '../../common/utils/money.util';
 import type { BalanceAccountNode, BalanceSheetResponse } from '../../contracts';
 import { loadPdfMake } from '../reports/report-document.util';
 
 /** The balance sheet as a spreadsheet or a PDF, two columns side by side. */
 
 function formatAmount(value: number, currency: string): string {
-  return `${round2(value).toFixed(2)} ${currency}`;
+  return `${roundToScale(value).toFixed(2)} ${currency}`;
 }
 
 function getExportLabels(locale?: string): Record<string, string> {
@@ -58,7 +59,7 @@ function flattenForExport(
   for (const account of accounts) {
     rows.push({
       label: `${'  '.repeat(level)}${account.name}`,
-      amount: round2(account.amount),
+      amount: roundToScale(account.amount),
     });
 
     if (account.children.length > 0) {
@@ -95,22 +96,22 @@ export async function exportBalanceAsExcel(
     const right = rightRows[i];
     rows.push([
       left?.label || '',
-      left ? round2(left.amount) : '',
+      left ? roundToScale(left.amount) : '',
       right?.label || '',
-      right ? round2(right.amount) : '',
+      right ? roundToScale(right.amount) : '',
     ]);
   }
 
   rows.push(['', '', '', '']);
   rows.push([
     labels.total,
-    round2(data.assets.total),
+    roundToScale(data.assets.total),
     labels.total,
-    round2(data.liabilities.total),
+    roundToScale(data.liabilities.total),
   ]);
   rows.push([
     labels.difference,
-    round2(data.difference),
+    roundToScale(data.difference),
     labels.balanced,
     data.isBalanced ? labels.yes : labels.no,
   ]);
@@ -192,8 +193,4 @@ export async function exportBalanceAsPdf(
       resolve(Buffer.from(buffer));
     });
   });
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

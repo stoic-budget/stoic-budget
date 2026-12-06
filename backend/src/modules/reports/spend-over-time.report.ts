@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
 import type { SpendOverTimeQuery } from '../../contracts';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { applyReportFilters } from './helpers/report-filters.util';
@@ -9,7 +10,6 @@ import {
   formatMonthLabel,
   formatMonthPeriod,
   getIsoWeekInfo,
-  round2,
   toDateKey,
   toEndOfUtcDay,
   toStartOfUtcDay,
@@ -118,8 +118,8 @@ export class SpendOverTimeReport {
     const valuesByPeriod = new Map<string, { income: number; expense: number; count: number }>();
     for (const row of rows) {
       const value = valuesByPeriod.get(row.period) ?? { income: 0, expense: 0, count: 0 };
-      value.income = round2(value.income + convert(row.income, row.currency, row.day));
-      value.expense = round2(value.expense + convert(row.expense, row.currency, row.day));
+      value.income = roundToScale(value.income + convert(row.income, row.currency, row.day));
+      value.expense = roundToScale(value.expense + convert(row.expense, row.currency, row.day));
       value.count += Number(row.count || 0);
       valuesByPeriod.set(row.period, value);
     }
@@ -169,7 +169,7 @@ export class SpendOverTimeReport {
         label,
         income: current.income,
         expense: current.expense,
-        net: round2(net),
+        net: roundToScale(net),
         count: current.count,
       });
 
@@ -203,11 +203,11 @@ export class SpendOverTimeReport {
       points,
       // Converted amounts add up with float tails: every figure is to the cent.
       totals: {
-        income: round2(totals.income),
-        expense: round2(totals.expense),
-        net: round2(totals.net),
+        income: roundToScale(totals.income),
+        expense: roundToScale(totals.expense),
+        net: roundToScale(totals.net),
         count: totals.count,
-        avgPerPeriod: round2(avgPerPeriod),
+        avgPerPeriod: roundToScale(avgPerPeriod),
       },
     };
   }

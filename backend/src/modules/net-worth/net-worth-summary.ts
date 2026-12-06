@@ -1,5 +1,5 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { NetWorthAssetLine, NetWorthClassificationItem, NetWorthPoint } from '../../contracts';
-import { round2 } from './net-worth-math';
 
 /**
  * Totals per classification bucket, with unlabelled lines kept as their own
@@ -20,8 +20,8 @@ export function groupBy(
   return [...totals.entries()]
     .map(([key, amount]) => ({
       key,
-      amount: round2(amount),
-      percent: total > 0 ? round2((amount / total) * 100) : 0,
+      amount: roundToScale(amount),
+      percent: total > 0 ? roundToScale((amount / total) * 100) : 0,
     }))
     .filter(item => item.amount !== 0)
     .sort((a, b) => b.amount - a.amount);

@@ -1,4 +1,5 @@
 import type { Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
 import { type Budget, BudgetRolloverMode } from '../../entities/budget.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
@@ -95,7 +96,7 @@ export async function measurePeriods(
       pastPeriods(budget, periods, values).map((period, index) => {
         const available = resolveAvailable(period.limit, mode, [], carried).availableAmount;
         if (mode !== BudgetRolloverMode.NONE) carried = carryAfter(mode, carried, period);
-        const spent = Math.round(period.spent * 100) / 100;
+        const spent = roundToScale(period.spent);
         return {
           start: periods[index].start,
           end: period.end,

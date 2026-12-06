@@ -17,8 +17,6 @@ export const AMOUNT_SQL =
 
 /** A row's day, the date its amount converts at (each day at its own rate, as Reports). */
 export const TX_DAY = daySql('transaction');
-
-export const round2 = (value: number) => Math.round(value * 100) / 100;
 /** A `date` column's day: a raw query hands it back as local midnight. */
 export { toDateOnly };
 

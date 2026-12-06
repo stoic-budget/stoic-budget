@@ -1,3 +1,4 @@
+import { roundToScale } from '../../../common/utils/money.util';
 import { BudgetPeriodType } from '../../../entities/budget.entity';
 import { CustomTableColumnType } from '../../../entities/custom-table-column.entity';
 import type { BudgetsService } from '../../budgets/budgets.service';
@@ -53,7 +54,7 @@ export class BudgetsSource implements SourceAdapter {
           category: budget.category?.name ?? '',
           limit,
           spent,
-          remaining: Math.round((limit - spent) * 100) / 100,
+          remaining: roundToScale(limit - spent),
           percentUsed: limit > 0 ? Math.round((spent / limit) * 100) : 0,
           periodType: budget.periodType,
           periodStart: toDateOnly(budget.currentPeriodStart),

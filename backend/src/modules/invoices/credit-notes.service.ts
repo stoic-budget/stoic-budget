@@ -8,7 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { fromMinor } from '../../common/utils/money.util';
+import { fromMinor, roundToScale } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import type { CreateCreditNoteBody, InvoicesQuery } from '../../contracts';
 import { Client } from '../../entities/client.entity';
@@ -29,7 +29,7 @@ import { documentLines, priceEach, totalsOf } from './invoice-pricing';
 import { InvoiceXRechnungService } from './invoice-xrechnung.service';
 
 function round2(value: number): number {
-  return Math.round(Number(value) * 100) / 100;
+  return roundToScale(Number(value));
 }
 
 /**

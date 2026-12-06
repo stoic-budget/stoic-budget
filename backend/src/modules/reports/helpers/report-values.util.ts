@@ -153,10 +153,6 @@ export function toDateKey(value: unknown): string {
   return new Date().toISOString().split('T')[0];
 }
 
-export function round2(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
 /**
  * The calendar day of a `date` column as YYYY-MM-DD. Postgres hands such a
  * column back as that string, not as the `Date` the entity declares, so

@@ -1,5 +1,5 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { DashboardTopCategory } from '../../contracts';
-import { round2 } from '../categories/category-summary.util';
 
 /** How many individual categories the donut shows before folding the rest into "Other". */
 const TOP_CATEGORIES_LIMIT = 8;
@@ -21,7 +21,7 @@ export function foldTopCategories(
 
   const withPercent: DashboardTopCategory[] = top.map(row => ({
     ...row,
-    percent: round2((row.amount / total) * 100),
+    percent: roundToScale((row.amount / total) * 100),
   }));
 
   if (rest.length > 0) {
@@ -30,7 +30,7 @@ export function foldTopCategories(
     // Absorbing the rounding remainder here (rather than computing this
     // bucket's percent from its own amount) guarantees the displayed
     // percentages always sum to exactly 100.
-    const otherPercent = round2(100 - withPercent.reduce((sum, row) => sum + row.percent, 0));
+    const otherPercent = roundToScale(100 - withPercent.reduce((sum, row) => sum + row.percent, 0));
     withPercent.push({
       id: null,
       name: null,

@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertFound } from '../../common/utils/assert-found.util';
 import { flowsSql } from '../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
 import type {
   GoalFlowBudget,
@@ -37,7 +38,6 @@ import {
   buildRateMap,
   convertWith,
   normalizeCurrency,
-  round2,
   toDateOnly,
   toNumber,
 } from './goal-money.util';
@@ -191,13 +191,13 @@ export class GoalFlowService {
         id: budgetNodeId,
         kind: 'budget',
         name: budget.name,
-        planned: round2(plannedMonthly),
-        actual: round2(budgetActual),
+        planned: roundToScale(plannedMonthly),
+        actual: roundToScale(budgetActual),
         color: budget.category?.color ?? null,
       });
       // A budget with no spending still gets an edge, otherwise an untouched
       // limit vanishes from the picture instead of reading as unused.
-      links.push({ source: goalNodeId, target: budgetNodeId, value: round2(budgetActual) });
+      links.push({ source: goalNodeId, target: budgetNodeId, value: roundToScale(budgetActual) });
 
       for (const entry of categoryNodes) {
         nodes.push(entry.node);
@@ -220,14 +220,14 @@ export class GoalFlowService {
         periodType: budget.periodType,
         limitAmount,
         limitCurrency: budget.currency,
-        plannedMonthly: round2(plannedMonthly),
-        actualMonthly: round2(budgetActual),
+        plannedMonthly: roundToScale(plannedMonthly),
+        actualMonthly: roundToScale(budgetActual),
         nativePeriod: {
           start: toDateOnly(native?.start ?? window.start),
           end: toDateOnly(native?.end ?? window.end),
-          actual: round2(native?.actual ?? 0),
+          actual: roundToScale(native?.actual ?? 0),
         },
-        percentUsed: plannedMonthly > 0 ? round2((budgetActual / plannedMonthly) * 100) : 0,
+        percentUsed: plannedMonthly > 0 ? roundToScale((budgetActual / plannedMonthly) * 100) : 0,
         category: budget.category
           ? {
               id: budget.category.id,
@@ -243,8 +243,8 @@ export class GoalFlowService {
       id: goalNodeId,
       kind: 'goal',
       name: goal.name,
-      planned: round2(plannedTotal),
-      actual: round2(actualTotal),
+      planned: roundToScale(plannedTotal),
+      actual: roundToScale(actualTotal),
       color: null,
     });
 
@@ -253,20 +253,20 @@ export class GoalFlowService {
         id: goal.id,
         name: goal.name,
         targetAmount,
-        currentAmount: round2(contributed),
-        remaining: round2(Math.max(targetAmount - contributed, 0)),
+        currentAmount: roundToScale(contributed),
+        remaining: roundToScale(Math.max(targetAmount - contributed, 0)),
         targetDate: goal.targetDate,
       },
       month: key,
       currency,
-      plannedTotal: round2(plannedTotal),
-      actualTotal: round2(actualTotal),
-      variance: round2(actualTotal - plannedTotal),
+      plannedTotal: roundToScale(plannedTotal),
+      actualTotal: roundToScale(actualTotal),
+      variance: roundToScale(actualTotal - plannedTotal),
       nodes,
       links,
       budgets: flowBudgets,
       excluded: {
-        cashAmount: round2(
+        cashAmount: roundToScale(
           cash.rows.reduce((sum, row) => sum + spent(row.total, row.currency, row.day), 0),
         ),
         cashEntryCount: cash.count,
@@ -322,7 +322,7 @@ export class GoalFlowService {
             kind: 'category' as const,
             name: categoryNames.get(categoryId) ?? budget.category?.name ?? budget.name,
             planned: null,
-            actual: round2(amount),
+            actual: roundToScale(amount),
             color: isBudgetCategory ? (budget.category?.color ?? null) : null,
           },
           merchants: this.buildMerchantNodes(
@@ -343,7 +343,7 @@ export class GoalFlowService {
       kind: 'merchant' as const,
       name: merchant,
       planned: null,
-      actual: round2(amount),
+      actual: roundToScale(amount),
       color: null,
     }));
 
@@ -361,7 +361,7 @@ export class GoalFlowService {
         // the way the dashboard's `isOther` category does.
         name: '',
         planned: null,
-        actual: round2(tail.reduce((sum, [, amount]) => sum + amount, 0)),
+        actual: roundToScale(tail.reduce((sum, [, amount]) => sum + amount, 0)),
         color: null,
         mergedCount: tail.length,
       },

@@ -6,6 +6,7 @@ import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { roundToScale } from '../../common/utils/money.util';
 import {
   readWorkspaceProfile,
   type WorkspaceProfile,
@@ -123,7 +124,7 @@ export class BalanceService {
   }
 
   private round(value: number): number {
-    return Math.round(value * 100) / 100;
+    return roundToScale(value);
   }
 
   private resolveAccountName(node: BalanceAccountNode, locale?: string): string {

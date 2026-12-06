@@ -12,6 +12,7 @@ import { type EntityManager, In, LessThanOrEqual, Repository } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
+import { roundToScale } from '../../common/utils/money.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type {
@@ -563,8 +564,9 @@ export class SubscriptionsService {
       }),
     );
     const upcoming30DaysCount = upcoming30Days.reduce((sum, next) => sum + next.count, 0);
-    const upcoming30DaysAmount =
-      Math.round(upcoming30Days.reduce((sum, next) => sum + next.amount, 0) * 100) / 100;
+    const upcoming30DaysAmount = roundToScale(
+      upcoming30Days.reduce((sum, next) => sum + next.amount, 0),
+    );
 
     const priceChanged = active.filter(sub => sub.riskStatus === 'price_changed');
     const priceChangeCount = priceChanged.length;
@@ -574,8 +576,9 @@ export class SubscriptionsService {
         return toWorkspace.convert(Number(change?.yearlyDelta ?? 0), sub.currency);
       }),
     );
-    const priceChangeYearlyEffect =
-      Math.round(yearlyEffects.reduce((sum, value) => sum + value, 0) * 100) / 100;
+    const priceChangeYearlyEffect = roundToScale(
+      yearlyEffects.reduce((sum, value) => sum + value, 0),
+    );
     const duplicateCount = findDuplicateGroups([...active, ...detected]).length;
     const overdueReviewCount = active.filter(
       sub => sub.reviewAt && new Date(sub.reviewAt) < now,
@@ -586,7 +589,7 @@ export class SubscriptionsService {
     );
 
     return {
-      totalMonthlyCost: Math.round(totalMonthlyCost * 100) / 100,
+      totalMonthlyCost: roundToScale(totalMonthlyCost),
       activeCount: active.length,
       upcomingCount,
       upcoming30DaysCount,
@@ -595,7 +598,7 @@ export class SubscriptionsService {
       priceChangeYearlyEffect,
       duplicateCount,
       overdueReviewCount,
-      realizedAnnualSavings: Math.round(realizedAnnualSavings * 100) / 100,
+      realizedAnnualSavings: roundToScale(realizedAnnualSavings),
       ...toWorkspace.missingRates(),
     };
   }
@@ -647,7 +650,7 @@ export class SubscriptionsService {
           subscriptionId: sub.id,
           vendorName: sub.vendorName,
           vendorDomain: sub.vendorDomain ?? null,
-          amounts: occurrences.map(count => Math.round(amount * count * 100) / 100),
+          amounts: occurrences.map(count => roundToScale(amount * count)),
           kind: 'subscription',
         };
       }),
@@ -671,13 +674,12 @@ export class SubscriptionsService {
       );
 
     // Money going out; invoices are money coming in and stay out of the totals.
-    const monthTotals = monthLabels.map(
-      (_, index) =>
-        Math.round(
-          visibleRows
-            .filter(row => row.kind !== 'invoice')
-            .reduce((sum, row) => sum + row.amounts[index], 0) * 100,
-        ) / 100,
+    const monthTotals = monthLabels.map((_, index) =>
+      roundToScale(
+        visibleRows
+          .filter(row => row.kind !== 'invoice')
+          .reduce((sum, row) => sum + row.amounts[index], 0),
+      ),
     );
 
     return {
@@ -747,7 +749,7 @@ export class SubscriptionsService {
         subscriptionId: sub.id,
         vendorName: sub.vendorName,
         vendorDomain: sub.vendorDomain ?? null,
-        amount: Math.round(amount * (paid + unpaid) * 100) / 100,
+        amount: roundToScale(amount * (paid + unpaid)),
         paid: unpaid === 0,
         nextChargeDate: toDay(sub.nextChargeDate),
       });
@@ -762,8 +764,8 @@ export class SubscriptionsService {
       currency: workspaceCurrency,
       month: key,
       ...status,
-      paidAmount: Math.round(status.paidAmount * 100) / 100,
-      unpaidAmount: Math.round(status.unpaidAmount * 100) / 100,
+      paidAmount: roundToScale(status.paidAmount),
+      unpaidAmount: roundToScale(status.unpaidAmount),
       paidByCurrency: paidByCurrency.list(),
       unpaidByCurrency: unpaidByCurrency.list(),
       items,
@@ -800,7 +802,7 @@ export class SubscriptionsService {
         vendorName: sub.vendorName,
         owner: sub.owner?.name || sub.owner?.email || null,
         ownerId: sub.ownerId ?? null,
-        monthlyCost: Math.round(monthly * 100) / 100,
+        monthlyCost: roundToScale(monthly),
         frequency: sub.frequency,
         amount: Number(sub.amount),
         subscriptionCurrency: sub.currency,
@@ -818,7 +820,7 @@ export class SubscriptionsService {
         monthlyCost: 0,
         count: 0,
       };
-      current.monthlyCost = Math.round((current.monthlyCost + row.monthlyCost) * 100) / 100;
+      current.monthlyCost = roundToScale(current.monthlyCost + row.monthlyCost);
       current.count += 1;
       byOwnerMap.set(key, current);
     }
@@ -826,7 +828,7 @@ export class SubscriptionsService {
       currency,
       rows,
       byOwner: [...byOwnerMap.values()].sort((a, b) => b.monthlyCost - a.monthlyCost),
-      totalMonthlyCost: Math.round(rows.reduce((sum, row) => sum + row.monthlyCost, 0) * 100) / 100,
+      totalMonthlyCost: roundToScale(rows.reduce((sum, row) => sum + row.monthlyCost, 0)),
       ...toWorkspace.missingRates(),
     };
   }

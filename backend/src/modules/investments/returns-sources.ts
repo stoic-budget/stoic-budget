@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { ReturnsFlag, ReturnsFlagCode, ReturnsSource } from '../../contracts';
 import { InvestmentPriceSource } from '../../entities/investment-holding.entity';
 import { isoDate, shiftDays } from '../balance/snapshot-series';
@@ -103,11 +104,11 @@ export function cryptoSource({
     return null;
   }
 
-  const value = round2(holdings.reduce((sum, holding) => sum + holding.value, 0));
+  const value = roundToScale(holdings.reduce((sum, holding) => sum + holding.value, 0));
   const costHeld = holdings.reduce((sum, holding) => sum + (holding.cost ?? 0), 0);
   // A coin sold to the last unit is no holding, but its gain was made (#655).
   const realized = holdings.reduce((sum, holding) => sum + holding.realized, realizedClosed);
-  const netInvested = round2(costHeld - realized);
+  const netInvested = roundToScale(costHeld - realized);
 
   const codes: ReturnsFlagCode[] = ['crypto_not_in_return'];
   if (
@@ -131,7 +132,7 @@ export function cryptoSource({
       contributions: netInvested,
       withdrawals: 0,
       income: 0,
-      gain: round2(value - netInvested),
+      gain: roundToScale(value - netInvested),
       returnPercent: null,
       includedInReturn: false,
       flags: codes,
@@ -185,8 +186,4 @@ export function dedupe(flags: ReturnsFlag[]): ReturnsFlag[] {
     seen.add(key);
     return true;
   });
-}
-
-export function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

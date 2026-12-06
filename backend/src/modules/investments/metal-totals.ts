@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type {
   Metal,
   MetalLot as MetalLotView,
@@ -5,7 +6,6 @@ import type {
   MetalTotals as MetalTotalsView,
 } from '../../contracts';
 
-const round2 = (value: number) => Math.round(value * 100) / 100;
 const round8 = (value: number) => Math.round(value * 1e8) / 1e8;
 
 /**
@@ -52,16 +52,16 @@ export function metalTotals(
   for (const lot of lots) {
     const totals = totalsFor(lot.metal);
     totals.fineOunces = round8(totals.fineOunces + lot.fineOunces);
-    totals.value = round2(totals.value + lot.value);
-    totals.dealerValue = round2(totals.dealerValue + lot.dealerValue);
+    totals.value = roundToScale(totals.value + lot.value);
+    totals.dealerValue = roundToScale(totals.dealerValue + lot.dealerValue);
     if (lot.cost === null || lot.noRate) {
       totals.unpricedLots += 1;
     } else {
-      totals.cost = round2(totals.cost + lot.cost);
+      totals.cost = roundToScale(totals.cost + lot.cost);
       totals.pricedOunces = round8(totals.pricedOunces + lot.fineOunces);
-      totals.pricedValue = round2(totals.pricedValue + lot.value);
+      totals.pricedValue = roundToScale(totals.pricedValue + lot.value);
     }
-    totals.gain = round2(totals.pricedValue - totals.cost);
+    totals.gain = roundToScale(totals.pricedValue - totals.cost);
     totals.price = lot.price;
     // The oldest quote wins: a total is only as fresh as its stalest lot.
     // ISO timestamps order the same way as the instants they name.
@@ -71,23 +71,25 @@ export function metalTotals(
   }
   for (const totals of byMetal.values()) {
     totals.costPerOunce =
-      totals.pricedOunces > 0 && totals.cost > 0 ? round2(totals.cost / totals.pricedOunces) : null;
+      totals.pricedOunces > 0 && totals.cost > 0
+        ? roundToScale(totals.cost / totals.pricedOunces)
+        : null;
   }
   for (const sale of sales) {
     const totals = totalsFor(sale.metal);
-    totals.realized = round2(totals.realized + (sale.realized ?? 0));
+    totals.realized = roundToScale(totals.realized + (sale.realized ?? 0));
   }
 
   // A lot with no rate has no value to set against its cost, as one with no cost has no cost.
   const priced = lots.filter(lot => lot.cost !== null && !lot.noRate);
-  const cost = round2(priced.reduce((sum, lot) => sum + (lot.cost ?? 0), 0));
+  const cost = roundToScale(priced.reduce((sum, lot) => sum + (lot.cost ?? 0), 0));
   return {
     byMetal: [...byMetal.values()]
       .map(({ pricedOunces: _ounces, pricedValue: _value, ...totals }) => totals)
       .sort((a, b) => b.value - a.value),
-    value: round2(lots.reduce((sum, lot) => sum + lot.value, 0)),
+    value: roundToScale(lots.reduce((sum, lot) => sum + lot.value, 0)),
     cost,
-    gain: round2(priced.reduce((sum, lot) => sum + lot.value, 0) - cost),
+    gain: roundToScale(priced.reduce((sum, lot) => sum + lot.value, 0) - cost),
     unpricedLots: lots.length - priced.length,
   };
 }

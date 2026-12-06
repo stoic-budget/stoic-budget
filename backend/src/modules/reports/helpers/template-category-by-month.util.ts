@@ -1,6 +1,6 @@
+import { roundToScale } from '../../../common/utils/money.util';
 import type { ReportDocument } from '../report-document.util';
 import type { TemplateLabels, TemplateReportRow } from '../report-template.types';
-import { round2 } from './report-values.util';
 import { byGroupThenAmount } from './template-category-totals.util';
 
 export function monthKeys(dateFrom: string, dateTo: string): string[] {
@@ -67,16 +67,16 @@ export function buildCategoryByMonthDocument(
       rows: entries.map(entry => [
         entry.groupName,
         entry.categoryName,
-        ...entry.perMonth.map(value => round2(value)),
-        round2(entry.total),
-        round2(entry.total / months.length),
+        ...entry.perMonth.map(value => roundToScale(value)),
+        roundToScale(entry.total),
+        roundToScale(entry.total / months.length),
       ]),
       total: [
         text.total,
         '',
-        ...perMonthTotal.map(value => round2(value)),
-        round2(sectionTotal),
-        round2(sectionTotal / months.length),
+        ...perMonthTotal.map(value => roundToScale(value)),
+        roundToScale(sectionTotal),
+        roundToScale(sectionTotal / months.length),
       ],
     };
   };
@@ -107,13 +107,13 @@ export function buildCategoryByMonthDocument(
           [
             text.netTotal,
             '',
-            ...net.map(value => round2(value)),
-            round2(netTotal),
-            round2(netTotal / months.length),
+            ...net.map(value => roundToScale(value)),
+            roundToScale(netTotal),
+            roundToScale(netTotal / months.length),
           ],
         ],
       },
     ],
-    footer: [[text.netTotal, round2(netTotal)]],
+    footer: [[text.netTotal, roundToScale(netTotal)]],
   };
 }

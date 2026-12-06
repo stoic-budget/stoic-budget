@@ -1,3 +1,4 @@
+import { roundToScale } from '../../../../common/utils/money.util';
 import { detectDecimalMark, parseAppAmount, readDateColumn } from '../app-amounts';
 import type { Delimiter } from '../app-file-text';
 import { cellOf, type DetectedFormat } from '../app-formats';
@@ -54,7 +55,7 @@ export function parseYnabRegister(
     const account = cell(row, 'account');
     const outflow = parseAppAmount(cell(row, 'outflow'), mark) ?? 0;
     const inflow = parseAppAmount(cell(row, 'inflow'), mark) ?? 0;
-    const amount = Math.round((Math.abs(inflow) - Math.abs(outflow)) * 100) / 100;
+    const amount = roundToScale(Math.abs(inflow) - Math.abs(outflow));
     if (!account) {
       problems.push({ fileName, row: line, reason: 'account' });
       return;

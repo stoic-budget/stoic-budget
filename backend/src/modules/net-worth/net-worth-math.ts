@@ -7,7 +7,3 @@ export function toNumber(value: unknown): number {
 export function round4(value: number): number {
   return Math.round(value * 10000) / 10000;
 }
-
-export function round2(value: number): number {
-  return Math.round(value * 100) / 100;
-}

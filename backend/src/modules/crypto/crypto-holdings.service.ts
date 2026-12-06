@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
@@ -110,7 +111,7 @@ export class CryptoHoldingsService {
         .filter(([asset]) => usdPrices[asset] !== undefined)
         .map(([asset, amount]) => {
           const { price, asOf } = usdPrices[asset];
-          const value = round2(Number(amount) * price * usdToCurrency);
+          const value = roundToScale(Number(amount) * price * usdToCurrency);
           return {
             asset,
             amount,
@@ -202,7 +203,7 @@ export class CryptoHoldingsService {
         (!range.from || disposal.date >= range.from) && (!range.to || disposal.date <= range.to),
     );
     const total = (pick: (disposal: Disposal) => number): number =>
-      round2(inRange.reduce((sum, disposal) => sum + pick(disposal), 0));
+      roundToScale(inRange.reduce((sum, disposal) => sum + pick(disposal), 0));
 
     return {
       currency,
@@ -260,11 +261,7 @@ export class CryptoHoldingsService {
     // Without a USD rate the values are USD: the snapshot says so, not the workspace currency (#787).
     return {
       currency: missingRates ? 'USD' : currency,
-      value: round2(holdings.reduce((total, holding) => total + holding.value, 0)),
+      value: roundToScale(holdings.reduce((total, holding) => total + holding.value, 0)),
     };
   }
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

@@ -1,4 +1,5 @@
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
+import { roundToScale } from '../../common/utils/money.util';
 import type { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
 import { CHAIN_NAMES } from './crypto.constants';
@@ -37,9 +38,11 @@ export function transferRow(
 ): QueryDeepPartialEntity<Transaction> {
   const fee = price?.fee ?? null;
   const fiatAmount = price
-    ? round2((Number(transfer.amount) * price.usdPrice + (fee?.usdValue ?? 0)) * price.usdRate)
+    ? roundToScale(
+        (Number(transfer.amount) * price.usdPrice + (fee?.usdValue ?? 0)) * price.usdRate,
+      )
     : null;
-  const feeFiat = price && fee ? round2(fee.usdValue * price.usdRate) : null;
+  const feeFiat = price && fee ? roundToScale(fee.usdValue * price.usdRate) : null;
   const isIncome = transfer.direction === 'in';
   return {
     workspaceId: wallet.workspaceId,
@@ -91,8 +94,4 @@ function shortenAddress(address: string): string {
     return '';
   }
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

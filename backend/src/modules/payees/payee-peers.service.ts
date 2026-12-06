@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { roundToScale } from '../../common/utils/money.util';
 import type { PayeePeers } from '../../contracts';
 import { Category } from '../../entities/category.entity';
 import { Payee } from '../../entities/payee.entity';
@@ -11,7 +12,7 @@ import { normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import { type DayRow, loadDayConverter } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
-import { AMOUNT_SQL, categoryNamesOf, monthsTo, payeeFlows, round2, TX_DAY } from './payee-flows';
+import { AMOUNT_SQL, categoryNamesOf, monthsTo, payeeFlows, TX_DAY } from './payee-flows';
 
 /** Other payees drawn against this one: enough to compare, few enough to read. */
 const PEERS_SHOWN = 5;
@@ -131,7 +132,7 @@ export class PayeePeersService {
     ]);
     const nameOf = new Map(names.map(peer => [peer.id, peer.name]));
     const round = (values: number[] | undefined) =>
-      (values ?? months.map(() => 0)).map(value => round2(value));
+      (values ?? months.map(() => 0)).map(value => roundToScale(value));
 
     return {
       currency: target,

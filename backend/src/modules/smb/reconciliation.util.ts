@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 /**
  * Bank rows against open bills and receivables, ageing buckets and duplicate
  * bills — pure functions over already-loaded rows, so the rules can be read
@@ -78,7 +79,7 @@ export function matchOpenItems(items: OpenItem[], rows: BankRow[]): Reconciliati
       candidates.push({
         itemId: item.id,
         transactionId: row.id,
-        confidence: Math.round(confidence * 100) / 100,
+        confidence: roundToScale(confidence),
         reasons,
       });
     }
@@ -131,17 +132,17 @@ export function ageing(items: OpenItem[], today: string, topN = 5): AgeingRow[] 
     for (const item of items) {
       if (item.direction !== direction) continue;
       const bucket = bucketFor(item.dueDate, today);
-      buckets[bucket] = round(buckets[bucket] + item.amountInWorkspace);
+      buckets[bucket] = roundToScale(buckets[bucket] + item.amountInWorkspace);
       const current = byVendor.get(item.vendor) ?? { amount: 0, bucket: 'current' as AgeingBucket };
       byVendor.set(item.vendor, {
-        amount: round(current.amount + item.amountInWorkspace),
+        amount: roundToScale(current.amount + item.amountInWorkspace),
         bucket:
           AGEING_BUCKETS.indexOf(bucket) > AGEING_BUCKETS.indexOf(current.bucket)
             ? bucket
             : current.bucket,
       });
     }
-    const total = round(Object.values(buckets).reduce((sum, value) => sum + value, 0));
+    const total = roundToScale(Object.values(buckets).reduce((sum, value) => sum + value, 0));
     const top = [...byVendor.entries()]
       .map(([vendor, value]) => ({ vendor, ...value }))
       .sort((a, b) => b.amount - a.amount)
@@ -203,8 +204,4 @@ function daysBetween(from: string, to: string): number {
   const [fy, fm, fd] = from.slice(0, 10).split('-').map(Number);
   const [ty, tm, td] = to.slice(0, 10).split('-').map(Number);
   return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
-}
-
-function round(value: number): number {
-  return Math.round(value * 100) / 100;
 }

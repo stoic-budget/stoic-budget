@@ -1,4 +1,5 @@
 import type { Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
 import type { Transaction } from '../../entities/transaction.entity';
 import { SPENDABLE_WALLET_TYPES, type WalletType } from '../../entities/wallet.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
@@ -108,5 +109,5 @@ export async function spendableBalance(
     ...[...held].map(([currency, balance]) => ({ currency, balance: String(balance) })),
     ...banks,
   ];
-  return Math.round((await sumConverted(rows, convert)) * 100) / 100;
+  return roundToScale(await sumConverted(rows, convert));
 }

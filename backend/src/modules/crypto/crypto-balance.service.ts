@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, MoreThanOrEqual, type Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
 import { BalanceAccount, BalanceAccountKind } from '../../entities/balance-account.entity';
 import { BalanceSnapshot } from '../../entities/balance-snapshot.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
@@ -139,7 +140,7 @@ export class CryptoBalanceService {
     }
     const currency = await this.holdingsService.getWorkspaceCurrency(workspaceId);
     const { values, missing } = await this.inCurrency([snapshot], currency, workspaceId);
-    return { portfolioValue: Math.round(values[0] * 100) / 100, ...missingRates(missing) };
+    return { portfolioValue: roundToScale(values[0]), ...missingRates(missing) };
   }
 
   /**

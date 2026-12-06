@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import { BudgetRolloverMode } from '../../entities/budget.entity';
 
 /** A settled period: what was spent, and the limit it had. */
@@ -26,8 +27,8 @@ export function resolveAvailable(
   }
   const availableAmount = availableWith(limit, mode, carried);
   return {
-    carriedAmount: round(availableAmount - limit),
-    availableAmount: round(availableAmount),
+    carriedAmount: roundToScale(availableAmount - limit),
+    availableAmount: roundToScale(availableAmount),
   };
 }
 
@@ -46,10 +47,6 @@ function availableWith(limit: number, mode: BudgetRolloverMode, carried: number)
 
 /** Used it all and more: a percentage that can pass 100, or 0 when nothing is available. */
 export function percentOf(spent: number, available: number): number {
-  if (available > 0) return round((spent / available) * 100);
+  if (available > 0) return roundToScale((spent / available) * 100);
   return spent > 0 ? 100 : 0;
-}
-
-function round(value: number): number {
-  return Math.round(value * 100) / 100;
 }

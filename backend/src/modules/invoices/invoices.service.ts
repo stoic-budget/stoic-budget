@@ -9,7 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
-import { fromMinor } from '../../common/utils/money.util';
+import { fromMinor, roundToScale } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { assertWorkspaceOwned } from '../../common/utils/workspace-refs.util';
 import type {
@@ -72,13 +72,13 @@ const AMOUNT_CREDITED_SQL = `COALESCE((
 ), 0)`;
 
 function applyAmounts(invoice: Invoice, paid: unknown, credited: unknown): Invoice {
-  const amountPaid = Math.round(Number(paid ?? 0) * 100) / 100;
-  const amountCredited = Math.round(Number(credited ?? 0) * 100) / 100;
+  const amountPaid = roundToScale(Number(paid ?? 0));
+  const amountCredited = roundToScale(Number(credited ?? 0));
   invoice.amountPaid = amountPaid;
   invoice.amountCredited = amountCredited;
   // What the client still owes: the credited part is not owed and was never
   // paid, so both come off the total.
-  invoice.amountDue = Math.round((Number(invoice.total) - amountPaid - amountCredited) * 100) / 100;
+  invoice.amountDue = roundToScale(Number(invoice.total) - amountPaid - amountCredited);
   return invoice;
 }
 

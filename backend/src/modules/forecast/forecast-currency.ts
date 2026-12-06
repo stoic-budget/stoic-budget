@@ -1,18 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { beginMissingRates, withMissingRates } from '../../common/utils/currency.util';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-
 /** A three-letter code in upper case; the old default when there is none. */
 export function normalizeCurrency(currency: string | null | undefined): string {
   const normalized = String(currency || '')
     .trim()
     .toUpperCase();
   return /^[A-Z]{3}$/.test(normalized) ? normalized : 'KZT';
-}
-
-/** Cents. */
-export function round(value: number): number {
-  return Math.round(value * 100) / 100;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { roundToScale } from '@/app/lib/currency';
 /**
  * Squarified treemap layout (Bruls, Huizing, van Wijk): rows of tiles whose
  * aspect ratios stay as close to 1 as the order allows. Pure, so the tiles
@@ -77,15 +78,11 @@ export function layoutTreemap(items: TreemapItem[], width: number, height: numbe
   if (row.length > 0) flush();
   return tiles.map(tile => ({
     ...tile,
-    x: round(tile.x),
-    y: round(tile.y),
-    width: round(tile.width),
-    height: round(tile.height),
+    x: roundToScale(tile.x),
+    y: roundToScale(tile.y),
+    width: roundToScale(tile.width),
+    height: roundToScale(tile.height),
   }));
-}
-
-function round(value: number): number {
-  return Math.round(value * 100) / 100;
 }
 
 /**

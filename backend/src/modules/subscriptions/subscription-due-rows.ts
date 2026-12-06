@@ -1,4 +1,5 @@
 import { In, type Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
 import { type Invoice, InvoiceStatus } from '../../entities/invoice.entity';
 import { type Payable, PayableDirection, PayableStatus } from '../../entities/payable.entity';
 import { outstandingOf } from '../payables/payable-money';
@@ -53,7 +54,7 @@ export async function dueRows(
     const owed = outstandingOf(payable);
     if (owed <= 0) continue;
     const amounts = Array.from({ length: horizon }, () => 0);
-    amounts[index] = Math.round((await convert(owed, payable.currency)) * 100) / 100;
+    amounts[index] = roundToScale(await convert(owed, payable.currency));
     rows.push({
       subscriptionId: payable.id,
       vendorName: payable.vendor,
@@ -75,8 +76,7 @@ export async function dueRows(
     const index = bucket(invoice.dueDate);
     if (index < 0) continue;
     const amounts = Array.from({ length: horizon }, () => 0);
-    amounts[index] =
-      Math.round((await convert(Number(invoice.total), invoice.currency)) * 100) / 100;
+    amounts[index] = roundToScale(await convert(Number(invoice.total), invoice.currency));
     const client = (invoice as { client?: { name?: string } }).client;
     rows.push({
       subscriptionId: invoice.id,

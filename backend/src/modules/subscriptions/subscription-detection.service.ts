@@ -249,7 +249,7 @@ export class SubscriptionDetectionService {
         occurrenceCount: txs.length,
         // The price the last two charges agree on; null while the latest charge stands alone.
         settledAmount: this.settledAmount(amounts, txs[0].currency),
-        amountVariance: Math.round(maxVariance * 100) / 100,
+        amountVariance: roundToScale(maxVariance),
         medianIntervalDays: Math.round(medianInterval),
         transactionIds: txs.map(t => t.id).slice(-5),
       },

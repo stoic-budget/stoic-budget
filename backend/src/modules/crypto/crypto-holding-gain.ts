@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { AssetBasis } from './crypto-lots';
 
 /** The cost side of one holding, as the crypto page and the returns page read it. */
@@ -46,14 +47,14 @@ export function holdingGain(
     };
   }
   const exactCost = avgCost * amount;
-  const cost = round2(exactCost);
+  const cost = roundToScale(exactCost);
   return {
     avgCost: roundPrice(avgCost),
     cost,
-    unrealized: round2(value - cost),
+    unrealized: roundToScale(value - cost),
     // From the unrounded figures: on a few dollars, dividing two cent-rounded
     // numbers moved ETH's +24.0% to +23.6%.
-    unrealizedPercent: exactCost > 0 ? round2(((value - exactCost) / exactCost) * 100) : null,
+    unrealizedPercent: exactCost > 0 ? roundToScale(((value - exactCost) / exactCost) * 100) : null,
     realized,
     basisIncomplete: basis.incomplete,
   };
@@ -66,7 +67,3 @@ export function holdingGain(
  */
 export const roundPrice = (value: number): number =>
   Math.abs(value) < 0.001 ? Number(value.toPrecision(5)) : Math.round(value * 1e6) / 1e6;
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
-}

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { roundToScale } from '../../common/utils/money.util';
 import { CryptoHoldingsService } from '../crypto/crypto-holdings.service';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
@@ -11,8 +12,6 @@ import type { TemplateLabels } from './report-template.types';
 /** A quote older than this is called out: automatic stock prices may have stopped updating. */
 const STALE_PRICE_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 /**
  * Everything the workspace holds, priced today: securities and funds, metal
@@ -88,7 +87,7 @@ export class HoldingsSnapshotReport {
         holding.priceCurrency,
         holding.pricedAt ? new Date(holding.pricedAt as string).toISOString().slice(0, 10) : '',
         holding.priceSource === 'auto' ? text.priceAuto : text.priceManual,
-        round2(value),
+        roundToScale(value),
       ];
     });
     const securitiesTotal = Array.from(accountValue.values()).reduce((sum, v) => sum + v, 0);
@@ -96,9 +95,9 @@ export class HoldingsSnapshotReport {
       const value = accountValue.get(account.id) ?? 0;
       return [
         account.name,
-        round2(value),
-        round2(account.contributed),
-        round2(value - account.contributed),
+        roundToScale(value),
+        roundToScale(account.contributed),
+        roundToScale(value - account.contributed),
       ];
     });
 
@@ -112,10 +111,10 @@ export class HoldingsSnapshotReport {
         lot.name,
         `${lot.quantity} × ${lot.unitWeight} ${lot.weightUnit}`,
         lot.purity,
-        round2(lot.fineOunces * 1000) / 1000,
-        round2(value),
-        lot.cost === null ? '' : round2(lot.cost),
-        lot.cost === null ? '' : round2(value - lot.cost),
+        roundToScale(lot.fineOunces * 1000) / 1000,
+        roundToScale(value),
+        lot.cost === null ? '' : roundToScale(lot.cost),
+        lot.cost === null ? '' : roundToScale(value - lot.cost),
         lot.storageLocation ?? '',
       ];
     });
@@ -128,11 +127,11 @@ export class HoldingsSnapshotReport {
       return [
         holding.asset,
         holding.amount,
-        round2(toCurrency(holding.price, 'USD')),
-        round2(value),
-        holding.avgCost === null ? '' : round2(toCurrency(holding.avgCost, 'USD')),
-        cost === null ? '' : round2(cost),
-        cost === null ? '' : round2(value - cost),
+        roundToScale(toCurrency(holding.price, 'USD')),
+        roundToScale(value),
+        holding.avgCost === null ? '' : roundToScale(toCurrency(holding.avgCost, 'USD')),
+        cost === null ? '' : roundToScale(cost),
+        cost === null ? '' : roundToScale(value - cost),
         holding.basisIncomplete ? text.basisIncomplete : '',
       ];
     });
@@ -170,7 +169,7 @@ export class HoldingsSnapshotReport {
             valueColumn,
           ],
           rows: securityRows,
-          total: [text.total, '', '', '', '', '', '', '', '', round2(securitiesTotal)],
+          total: [text.total, '', '', '', '', '', '', '', '', roundToScale(securitiesTotal)],
         },
         {
           title: text.investmentAccounts,
@@ -191,7 +190,7 @@ export class HoldingsSnapshotReport {
             text.storage,
           ],
           rows: metalRows,
-          total: [text.total, '', '', '', '', round2(metalsTotal), '', '', ''],
+          total: [text.total, '', '', '', '', roundToScale(metalsTotal), '', '', ''],
         },
         {
           title: text.crypto,
@@ -206,10 +205,10 @@ export class HoldingsSnapshotReport {
             '',
           ],
           rows: cryptoRows,
-          total: [text.total, '', '', round2(cryptoTotal), '', '', '', ''],
+          total: [text.total, '', '', roundToScale(cryptoTotal), '', '', '', ''],
         },
       ].filter(section => section.rows.length > 0),
-      footer: [[text.totalPortfolio, round2(securitiesTotal + metalsTotal + cryptoTotal)]],
+      footer: [[text.totalPortfolio, roundToScale(securitiesTotal + metalsTotal + cryptoTotal)]],
     };
 
     return { document, missingRates: converter.missing };

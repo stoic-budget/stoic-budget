@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { Subscription, SubscriptionFrequency } from '../../entities/subscription.entity';
 
 const CHARGES_PER_YEAR: Record<SubscriptionFrequency, number> = {
@@ -30,13 +31,13 @@ export function describePriceChange(
 ): PriceChange | null {
   if (!(previous > 0 && current > 0)) return null;
   if (Math.abs(current - previous) / previous <= PRICE_CHANGE_THRESHOLD) return null;
-  const delta = Math.round((current - previous) * 100) / 100;
+  const delta = roundToScale(current - previous);
   const perYear = CHARGES_PER_YEAR[frequency];
   return {
     previous,
     current,
     delta,
-    yearlyDelta: Math.round(delta * perYear * 100) / 100,
+    yearlyDelta: roundToScale(delta * perYear),
     detectedAt: now.toISOString(),
   };
 }
@@ -89,7 +90,7 @@ export function costPerUse(
   if (!(sub.usageCount && sub.usageSince)) return null;
   const paid =
     monthlyCost(Number(sub.amount), sub.frequency) * monthsBetween(new Date(sub.usageSince), now);
-  return Math.round((paid / sub.usageCount) * 100) / 100;
+  return roundToScale(paid / sub.usageCount);
 }
 
 /** Monthly amount to set aside so the next charge is covered by its date. */
@@ -101,7 +102,7 @@ export function monthlySetAside(
   // A `date` column comes back from TypeORM as a string.
   const next = nextChargeDate ? new Date(nextChargeDate) : null;
   const months = next ? Math.max(1, Math.ceil(monthsBetween(now, next))) : 1;
-  return Math.round((amount / months) * 100) / 100;
+  return roundToScale(amount / months);
 }
 
 const PLAN_WORDS =

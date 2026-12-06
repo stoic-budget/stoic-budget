@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { roundToScale } from '../../common/utils/money.util';
 import type { GoalAccount } from '../../contracts';
 import { type Goal, GoalContribution } from '../../entities';
 import { Transaction } from '../../entities/transaction.entity';
@@ -9,7 +10,7 @@ import { Wallet } from '../../entities/wallet.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { walletLedgers } from '../wallets/wallet-ledger';
 import { countedLinkSql } from './counted-contribution';
-import { normalizeCurrency, round2, toNumber } from './goal-money.util';
+import { normalizeCurrency, toNumber } from './goal-money.util';
 
 export type ProgressGoal = Pick<Goal, 'id' | 'currency' | 'walletId'>;
 
@@ -70,7 +71,7 @@ export class GoalProgressService {
         const balance = balanceAt(account, before);
         result.set(goal.id, {
           // An overdrawn account has saved nothing toward the goal, not less than nothing.
-          amount: account.rate === null ? 0 : round2(Math.max(balance * account.rate, 0)),
+          amount: account.rate === null ? 0 : roundToScale(Math.max(balance * account.rate, 0)),
           account: view(account.wallet, balance, account.rate === null ? 'no_rate' : 'following'),
           since: firstDay(account),
         });
@@ -108,7 +109,7 @@ export class GoalProgressService {
         continue;
       }
       const change = balanceAt(account, before) - balanceAt(account, from);
-      moved.set(goalId, round2(change * account.rate));
+      moved.set(goalId, roundToScale(change * account.rate));
     }
     return moved;
   }
@@ -258,7 +259,7 @@ function view(wallet: Wallet, balance: number, status: GoalAccount['status']): G
     id: wallet.id,
     name: wallet.name,
     currency: wallet.currency,
-    balance: round2(balance),
+    balance: roundToScale(balance),
     status,
   };
 }

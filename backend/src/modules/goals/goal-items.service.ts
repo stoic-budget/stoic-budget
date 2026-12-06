@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertFound } from '../../common/utils/assert-found.util';
+import { roundToScale } from '../../common/utils/money.util';
 import type {
   CreateGoalItemBody,
   GoalItemStatus as GoalItemStatusName,
@@ -14,7 +15,7 @@ import { GoalItem, GoalItemStatus } from '../../entities/goal-item.entity';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { buildRateMap, convertWith, normalizeCurrency, round2, toNumber } from './goal-money.util';
+import { buildRateMap, convertWith, normalizeCurrency, toNumber } from './goal-money.util';
 
 /** The contract's status names onto the column enum; a value missing on either side fails to compile. */
 const ITEM_STATUS: Record<GoalItemStatusName, GoalItemStatus> = {
@@ -212,7 +213,7 @@ export class GoalItemsService {
       workspaceId,
     );
 
-    return round2(
+    return roundToScale(
       items.reduce((sum, item) => sum + convertWith(rates, item.estimatedAmount, item.currency), 0),
     );
   }
@@ -259,12 +260,12 @@ export class GoalItemsService {
         createdAt: item.createdAt.toISOString(),
       })),
       summary: {
-        estimatedTotal: round2(estimatedTotal),
-        committedTotal: round2(committedTotal),
-        paidTotal: round2(paidTotal),
-        outstanding: round2(Math.max(committedTotal - paidTotal, 0)),
+        estimatedTotal: roundToScale(estimatedTotal),
+        committedTotal: roundToScale(committedTotal),
+        paidTotal: roundToScale(paidTotal),
+        outstanding: roundToScale(Math.max(committedTotal - paidTotal, 0)),
         targetAmount,
-        unallocated: round2(targetAmount - estimatedTotal),
+        unallocated: roundToScale(targetAmount - estimatedTotal),
       },
     };
   }

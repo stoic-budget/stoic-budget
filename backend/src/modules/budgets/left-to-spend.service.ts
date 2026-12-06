@@ -1,6 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
 import type { LeftToSpend } from '../../contracts';
 import { Budget, BudgetRolloverMode } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
@@ -30,8 +31,6 @@ import {
   plannedOverDays,
 } from './left-to-spend.util';
 import { spendingRows } from './spending-rows';
-
-const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 /** A counted budget with the days of the month it governs. */
 interface Governing {
@@ -128,9 +127,9 @@ export class LeftToSpendService {
     );
     return {
       ...answer,
-      allowed: round2(allowed),
-      spent: round2(spent),
-      left: round2(allowed - spent),
+      allowed: roundToScale(allowed),
+      spent: roundToScale(spent),
+      left: roundToScale(allowed - spent),
       unconverted: [...unconverted].sort(),
     };
   }

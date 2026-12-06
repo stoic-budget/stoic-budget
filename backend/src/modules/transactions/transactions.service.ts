@@ -13,7 +13,7 @@ import { Cache } from 'cache-manager';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
-import { roundToCurrency } from '../../common/utils/money.util';
+import { roundToCurrency, roundToScale } from '../../common/utils/money.util';
 import {
   applyOwnerFilter,
   assertOwnerMemberInWorkspace,
@@ -324,7 +324,7 @@ export class TransactionsService {
   }
 
   private round2(value: number): number {
-    return Math.round(value * 100) / 100;
+    return roundToScale(value);
   }
 
   /** Every workspace-scoped reference an update body can carry. */

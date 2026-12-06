@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import { CURRENCY_ALIASES } from '../parsing/helpers/currency-aliases.helper';
 
 /**
@@ -155,5 +156,5 @@ export function parseExpenseText(input: string): ParsedExpenseLine {
 
   const merchant = trimSeparators(chosen.merchantParts.join(' ')).replace(/\s+/g, ' ');
 
-  return { amount: Math.round(chosen.amount * 100) / 100, currency: chosen.currency, merchant };
+  return { amount: roundToScale(chosen.amount), currency: chosen.currency, merchant };
 }

@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { roundToScale } from '../../common/utils/money.util';
 import type { BalanceHistoryPoint } from '../../contracts';
 import {
   ActorType,
@@ -129,7 +130,7 @@ export class BalanceHistoryService {
           where: { workspaceId, accountId: account.id, snapshotDate },
         });
         const values = {
-          amount: round2(row.amount),
+          amount: roundToScale(row.amount),
           currency: row.currency || fallbackCurrency,
           createdBy: userId,
         };
@@ -199,8 +200,4 @@ function resolveDate(date: string): string {
 function toNumber(value: unknown): number {
   const parsed = typeof value === 'number' ? value : Number.parseFloat(String(value ?? ''));
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { roundToScale } from '../../common/utils/money.util';
 import { readablePrivateSql } from '../../common/utils/transaction-privacy.util';
 import type {
   PayeeDuplicateGroups,
@@ -29,7 +30,6 @@ import {
   lastDayOf,
   monthsTo,
   payeeFlows,
-  round2,
   TX_DAY,
   toDateOnly,
 } from './payee-flows';
@@ -160,13 +160,13 @@ export class PayeesOverviewService {
                 : null,
             vendorDomain: domains.get(id) ?? null,
             count: totals.count,
-            amount: round2(totals.amount),
+            amount: roundToScale(totals.amount),
             lastSeen: totals.lastSeen,
           },
         ];
       }),
       totalPayees: byPayee.size,
-      totalAmount: round2(ranked.reduce((sum, [, totals]) => sum + totals.amount, 0)),
+      totalAmount: roundToScale(ranked.reduce((sum, [, totals]) => sum + totals.amount, 0)),
       months: monthsTo(new Date(end)).map(month => ({ month, count: counts.get(month) ?? 0 })),
       missingRates: convert.missing,
     };
@@ -258,13 +258,13 @@ export class PayeesOverviewService {
       currency: target,
       months: months.map(month => ({
         month,
-        spent: round2(spent.get(month) ?? 0),
-        received: round2(received.get(month) ?? 0),
+        spent: roundToScale(spent.get(month) ?? 0),
+        received: roundToScale(received.get(month) ?? 0),
       })),
-      spentLastYear: round2(spentLastYear),
-      receivedLastYear: round2([...received.values()].reduce((sum, value) => sum + value, 0)),
+      spentLastYear: roundToScale(spentLastYear),
+      receivedLastYear: roundToScale([...received.values()].reduce((sum, value) => sum + value, 0)),
       count: Number(span?.count ?? 0),
-      averageSpent: spentCount > 0 ? round2(spentLastYear / spentCount) : null,
+      averageSpent: spentCount > 0 ? roundToScale(spentLastYear / spentCount) : null,
       firstSeen: toDateOnly(span?.firstSeen ?? null),
       lastSeen: toDateOnly(span?.lastSeen ?? null),
       aliases,

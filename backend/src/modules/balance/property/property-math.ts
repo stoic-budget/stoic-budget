@@ -1,3 +1,5 @@
+import { roundToScale } from '../../../common/utils/money.util';
+
 const DAY_MS = 86_400_000;
 
 const dayNumber = (date: string): number => Math.floor(Date.parse(`${date}T00:00:00Z`) / DAY_MS);
@@ -33,7 +35,7 @@ export function propertyEquity(
 ): { equity: number; ltv: number | null } {
   const owed = debt === null ? 0 : Math.max(0, debt);
   return {
-    equity: Math.round((value - owed) * 100) / 100,
+    equity: roundToScale(value - owed),
     ltv: debt === null || value <= 0 ? null : Math.round((owed / value) * 10_000) / 10_000,
   };
 }

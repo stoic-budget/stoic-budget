@@ -16,6 +16,7 @@ import {
   withLeftOutRates,
   withMissingRates,
 } from '../../common/utils/currency.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
 import type {
   DashboardActionItem,
@@ -108,10 +109,6 @@ const TREND_LIST_LIMIT = 10;
 const RECENT_TRANSACTIONS_LIMIT = 12;
 /** Upper bound on the commitments projection so a client can't request a decade of days. */
 const MAX_COMMITMENT_HORIZON_DAYS = 365;
-
-export function round2(value: number): number {
-  return Math.round(value * 100) / 100;
-}
 
 @Injectable()
 export class DashboardService {
@@ -565,19 +562,19 @@ export class DashboardService {
       sums.size === 0
         ? []
         : this.buildMonthlyBuckets(window.since, window.endDate).map(month => {
-            const income = round2(sums.get(month)?.income ?? 0);
-            const expense = round2(sums.get(month)?.expense ?? 0);
-            return { month, income, expense, net: round2(income - expense) };
+            const income = roundToScale(sums.get(month)?.income ?? 0);
+            const expense = roundToScale(sums.get(month)?.expense ?? 0);
+            return { month, income, expense, net: roundToScale(income - expense) };
           });
-    const income = round2(points.reduce((sum, point) => sum + point.income, 0));
-    const expense = round2(points.reduce((sum, point) => sum + point.expense, 0));
+    const income = roundToScale(points.reduce((sum, point) => sum + point.income, 0));
+    const expense = roundToScale(points.reduce((sum, point) => sum + point.expense, 0));
 
     return {
       range,
       currency,
       since: dateKey(window.since),
       endDate: dateKey(window.endDate),
-      totals: { income, expense, net: round2(income - expense) },
+      totals: { income, expense, net: roundToScale(income - expense) },
       points,
       notCountedRates: withLeftOutRates(),
     };
@@ -1086,7 +1083,11 @@ export class DashboardService {
       new Map(
         [...trendData.daily.values()].map(point => [
           point.date,
-          { date: point.date, income: round2(point.income), expense: round2(point.expense) },
+          {
+            date: point.date,
+            income: roundToScale(point.income),
+            expense: roundToScale(point.expense),
+          },
         ]),
       ),
       window.since,
@@ -1104,15 +1105,15 @@ export class DashboardService {
     return {
       dailyTrend,
       forecast,
-      categories: trendData.categories.map(row => ({ ...row, amount: round2(row.amount) })),
+      categories: trendData.categories.map(row => ({ ...row, amount: roundToScale(row.amount) })),
       counterparties: trendData.counterparties.map(row => ({
         ...row,
-        amount: round2(row.amount),
+        amount: roundToScale(row.amount),
       })),
       sources: {
         statements: {
-          income: round2(trendData.totals.income),
-          expense: round2(trendData.totals.expense),
+          income: roundToScale(trendData.totals.income),
+          expense: roundToScale(trendData.totals.expense),
           rows: trendData.totals.rows,
         },
       },
@@ -1560,8 +1561,8 @@ export class DashboardService {
       const factor = dowFactors[dow];
       forecast.push({
         date: dateKey(d),
-        income: Math.max(0, Math.round(wmaIncome * factor * 100) / 100),
-        expense: Math.max(0, Math.round(wmaExpense * factor * 100) / 100),
+        income: Math.max(0, roundToScale(wmaIncome * factor)),
+        expense: Math.max(0, roundToScale(wmaExpense * factor)),
       });
     }
     return forecast;
@@ -1612,8 +1613,8 @@ export class DashboardService {
       }
       forecast.push({
         date: `${year}-${String(week).padStart(2, '0')}`,
-        income: Math.max(0, Math.round(wmaIncome * 100) / 100),
-        expense: Math.max(0, Math.round(wmaExpense * 100) / 100),
+        income: Math.max(0, roundToScale(wmaIncome)),
+        expense: Math.max(0, roundToScale(wmaExpense)),
       });
     }
     return forecast;

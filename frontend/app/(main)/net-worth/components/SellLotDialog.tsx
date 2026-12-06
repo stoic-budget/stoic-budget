@@ -8,6 +8,7 @@ import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
+import { roundToScale } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
 import { localToday } from '@/app/lib/local-today';
 import type { MetalLot, SellLotInput } from '../hooks/useMetals';
@@ -44,7 +45,7 @@ export function SellLotDialog({
   useEffect(() => {
     if (!lot) return;
     setPieces(String(lot.quantity));
-    setProceeds(lot.noRate ? '' : String(round2(lot.dealerValue)));
+    setProceeds(lot.noRate ? '' : String(roundToScale(lot.dealerValue)));
     setSoldOn(localToday());
     setCounterparty(lot.counterparty ?? '');
   }, [lot]);
@@ -58,8 +59,8 @@ export function SellLotDialog({
   // has none: showing the weight and result of five coins out of two would be
   // a confident lie next to a disabled button.
   const share = piecesValid && lot.quantity > 0 ? sold / lot.quantity : null;
-  const costBasis = lot.cost === null || share === null ? null : round2(lot.cost * share);
-  const realized = costBasis === null ? null : round2(Number(proceeds || 0) - costBasis);
+  const costBasis = lot.cost === null || share === null ? null : roundToScale(lot.cost * share);
+  const realized = costBasis === null ? null : roundToScale(Number(proceeds || 0) - costBasis);
 
   return (
     <ModalShell
@@ -152,8 +153,4 @@ export function SellLotDialog({
 
 function formatOunces(value: number, locale: string): string {
   return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(value)} ozt`;
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

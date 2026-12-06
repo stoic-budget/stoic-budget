@@ -5,6 +5,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, IsNull, Not, type Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
+import { roundToScale } from '../../common/utils/money.util';
 import { fileStillNamed, resolveUploadsDir } from '../../common/utils/uploads.util';
 import type {
   MetalLot as MetalLotView,
@@ -130,9 +131,9 @@ export class MetalsService {
       cost,
       gain,
       unpricedLots,
-      dealerValue: round2(lots.reduce((sum, lot) => sum + lot.dealerValue, 0)),
-      realized: round2(sales.reduce((sum, sale) => sum + (sale.realized ?? 0), 0)),
-      insured: round2(lots.reduce((sum, lot) => sum + (lot.insured ?? 0), 0)),
+      dealerValue: roundToScale(lots.reduce((sum, lot) => sum + lot.dealerValue, 0)),
+      realized: roundToScale(sales.reduce((sum, sale) => sum + (sale.realized ?? 0), 0)),
+      insured: roundToScale(lots.reduce((sum, lot) => sum + (lot.insured ?? 0), 0)),
       byMetal,
       lots,
       sales,
@@ -418,7 +419,7 @@ export class MetalsService {
       currency,
       lot.workspaceId,
     );
-    const value = round2(melt ?? 0);
+    const value = roundToScale(melt ?? 0);
     // No rate for the purchase day: the cost is unknown, and the lot counts as
     // unpriced rather than bought for nothing (#655).
     const converted =
@@ -431,10 +432,10 @@ export class MetalsService {
             lot.workspaceId,
             acquiredOn,
           );
-    const cost = converted === null ? null : round2(converted);
+    const cost = converted === null ? null : roundToScale(converted);
     const discount = context.discounts[metal] ?? 0;
     const premium = await this.premiumAtPurchase(lot, cost, fineOunces, acquiredOn, context);
-    const dealerValue = round2(value * (1 - discount / 100));
+    const dealerValue = roundToScale(value * (1 - discount / 100));
     return {
       id: lot.id,
       metal,
@@ -455,13 +456,15 @@ export class MetalsService {
       costTotal: lot.costTotal === null ? null : Number(lot.costTotal),
       costCurrency: lot.costCurrency,
       cost,
-      gain: cost === null || melt === null ? null : round2(value - cost),
-      costPerOunce: cost !== null && fineOunces > 0 ? round2(cost / fineOunces) : null,
+      gain: cost === null || melt === null ? null : roundToScale(value - cost),
+      costPerOunce: cost !== null && fineOunces > 0 ? roundToScale(cost / fineOunces) : null,
       premium: premium?.amount ?? null,
       premiumPercent: premium?.percent ?? null,
       dealerValue,
       roi:
-        melt !== null && cost !== null && cost > 0 ? round2((dealerValue / cost - 1) * 100) : null,
+        melt !== null && cost !== null && cost > 0
+          ? roundToScale((dealerValue / cost - 1) * 100)
+          : null,
       taxFreeFrom:
         acquiredOn && context.jurisdiction && HOLDING_PERIOD_JURISDICTIONS.has(context.jurisdiction)
           ? oneYearOn(acquiredOn)
@@ -478,7 +481,7 @@ export class MetalsService {
               lot.insuredCurrency ?? currency,
               currency,
               lot.workspaceId,
-            ).then(converted => (converted === null ? null : round2(converted))),
+            ).then(converted => (converted === null ? null : roundToScale(converted))),
       receipt: lot.receiptId ? (context.receipts.get(lot.receiptId) ?? null) : null,
       ownerUserId: lot.ownerUserId,
     };
@@ -507,7 +510,10 @@ export class MetalsService {
     if (spot === null) return null;
     const melt = fineOunces * spot;
     if (!(melt > 0)) return null;
-    return { amount: round2(cost - melt), percent: round2(((cost - melt) / melt) * 100) };
+    return {
+      amount: roundToScale(cost - melt),
+      percent: roundToScale(((cost - melt) / melt) * 100),
+    };
   }
 
   /** A dated rate, asked for once per metal, currency and day. */
@@ -534,7 +540,7 @@ export class MetalsService {
     const soldOn = String(sale.soldOn).slice(0, 10);
     const acquiredOn = sale.acquiredOn ? String(sale.acquiredOn).slice(0, 10) : null;
     // A sale's proceeds with no rate stay 0: a known gap, the sale's own figure has no flag yet.
-    const proceeds = round2(
+    const proceeds = roundToScale(
       (await this.convertOrNull(
         Number(sale.proceeds),
         sale.proceedsCurrency,
@@ -552,7 +558,7 @@ export class MetalsService {
             currency,
             sale.workspaceId,
             acquiredOn ?? soldOn,
-          ).then(converted => (converted === null ? null : round2(converted)));
+          ).then(converted => (converted === null ? null : roundToScale(converted)));
     return {
       id: sale.id,
       metal: sale.metal,
@@ -562,7 +568,7 @@ export class MetalsService {
       proceeds,
       proceedsCurrency: sale.proceedsCurrency,
       costBasis,
-      realized: costBasis === null ? null : round2(proceeds - costBasis),
+      realized: costBasis === null ? null : roundToScale(proceeds - costBasis),
       soldOn,
       acquiredOn,
       counterparty: sale.counterparty,
@@ -775,8 +781,4 @@ function oneYearOn(date: string): string {
   const parsed = new Date(`${date}T00:00:00.000Z`);
   parsed.setUTCFullYear(parsed.getUTCFullYear() + 1);
   return parsed.toISOString().slice(0, 10);
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

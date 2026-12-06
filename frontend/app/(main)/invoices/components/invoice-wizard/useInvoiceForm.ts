@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
+import { FALLBACK_CURRENCY, roundToScale } from '@/app/lib/currency';
 import {
   type Client,
   type CreateInvoiceInput,
@@ -40,16 +40,14 @@ const addDays = (iso: string, days: number): string => {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 };
-
-const round2 = (value: number) => Math.round(value * 100) / 100;
 /** The server's `roundHalfAwayFromZero`, on minor units. */
 const halfAway = (value: number) => (value < 0 ? -Math.round(-value) : Math.round(value));
 
 /** Quantity × unit price after the line's discount or surcharge, as the backend prices it. */
 export function lineAmount(item: InvoiceLineItemInput): number {
-  const base = round2(Number(item.quantity || 0) * Number(item.unitPrice || 0));
+  const base = roundToScale(Number(item.quantity || 0) * Number(item.unitPrice || 0));
   const percent = Number(item.adjustmentPercent || 0);
-  return round2(base + (percent ? round2((base * percent) / 100) : 0));
+  return roundToScale(base + (percent ? roundToScale((base * percent) / 100) : 0));
 }
 
 /** The net whose tax, rounded once, adds back up to `gross`; null when none does. */

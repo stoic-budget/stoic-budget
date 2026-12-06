@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { appDefaultCurrency } from '../../common/utils/currency.util';
+import { roundToScale } from '../../common/utils/money.util';
 import {
   CustomTableColumn,
   CustomTableColumnType,
@@ -104,7 +105,7 @@ export class CustomTableMoneyTotalService {
     return {
       column: money.key,
       currency: target,
-      total: Math.round(total * 100) / 100,
+      total: roundToScale(total),
       missing: converter.missing,
       ...convertedCells(table.columns, table.viewSettings),
     };

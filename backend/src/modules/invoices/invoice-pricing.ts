@@ -1,6 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { In } from 'typeorm';
-import { fromMinor, toMinor } from '../../common/utils/money.util';
+import { fromMinor, roundToScale, toMinor } from '../../common/utils/money.util';
 import { TaxRate } from '../../entities/tax-rate.entity';
 import { computeTax, type TaxBreakdown } from '../tax/tax-calculation';
 import type { InvoiceDocumentLine } from './invoice-document';
@@ -48,7 +48,7 @@ export function lineAdjustmentAmount(item: PricableLine): number {
 }
 
 function round2(value: number): number {
-  return Math.round(Number(value) * 100) / 100;
+  return roundToScale(Number(value));
 }
 
 export async function taxRatesByLineItems(

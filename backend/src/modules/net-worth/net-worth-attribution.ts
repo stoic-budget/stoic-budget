@@ -1,5 +1,6 @@
 import type { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../common/utils/money.util';
 import type { NetWorthAttribution, NetWorthAttributionRow, NetWorthSavings } from '../../contracts';
 import { type BalanceAccount, BalanceAccountType, type Transaction } from '../../entities';
 import { CASH_ACCOUNT_CODE, DEBTS_ACCOUNT_CODE } from '../balance/balance.service';
@@ -9,7 +10,7 @@ import {
   type CurrencyConverter,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
-import { round2, toNumber } from './net-worth-math';
+import { toNumber } from './net-worth-math';
 
 /**
  * Where the change over the window came from.
@@ -97,24 +98,24 @@ export function buildAttribution(input: {
   }
 
   const rows = byAccount
-    .map(row => ({ ...row, amount: round2(row.amount) }))
+    .map(row => ({ ...row, amount: roundToScale(row.amount) }))
     .filter(row => row.amount !== 0)
     .sort((left, right) => Math.abs(right.amount) - Math.abs(left.amount));
 
   // A table that does not add up to the figure above it is worse than no
   // table: the pennies lost to rounding go to the largest line, and the last
   // kind absorbs them the same way.
-  const residual = round2(change - rows.reduce((sum, row) => sum + row.amount, 0));
+  const residual = roundToScale(change - rows.reduce((sum, row) => sum + row.amount, 0));
   if (residual !== 0 && rows.length > 0) {
-    rows[0] = { ...rows[0], amount: round2(rows[0].amount + residual) };
+    rows[0] = { ...rows[0], amount: roundToScale(rows[0].amount + residual) };
   }
 
-  const movedTotal = round2(money);
-  const revaluedTotal = round2(revaluation);
+  const movedTotal = roundToScale(money);
+  const revaluedTotal = roundToScale(revaluation);
   const byKind = [
     { kind: 'money' as const, amount: movedTotal },
     { kind: 'revaluation' as const, amount: revaluedTotal },
-    { kind: 'fx' as const, amount: round2(change - movedTotal - revaluedTotal) },
+    { kind: 'fx' as const, amount: roundToScale(change - movedTotal - revaluedTotal) },
   ].filter(row => row.amount !== 0);
 
   return { byAccount: rows, byKind };
@@ -199,10 +200,10 @@ export async function buildSavings(input: {
     income += converted;
   }
 
-  const rounded = round2(income);
+  const rounded = roundToScale(income);
   return {
     income: rounded,
     kept,
-    rate: rounded > 0 && !incomplete ? round2((kept / rounded) * 100) : null,
+    rate: rounded > 0 && !incomplete ? roundToScale((kept / rounded) * 100) : null,
   };
 }

@@ -1,3 +1,4 @@
+import { roundToScale } from '../../../common/utils/money.util';
 import type { PnlSection } from './revolut-pnl';
 import type { BrokerPeriod, BrokerRow, BrokerSection } from './revolut-trading';
 
@@ -36,7 +37,7 @@ export type BrokerCheck =
     };
 
 const round = (value: number) => Math.round(value * 1e8) / 1e8;
-const money = (value: number) => Math.round(value * 100) / 100;
+const money = (value: number) => roundToScale(value);
 
 /** An ETF by its name or a fund's ISIN country (Ireland, Luxembourg). */
 function assetClassOf(name: string, isin: string): 'etf' | 'stock' {

@@ -7,6 +7,7 @@ import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
 import { addMonthsClamped } from '../../common/recurrence/date-only';
 import { assertFound } from '../../common/utils/assert-found.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type { BudgetImpactQuery, CreateBudgetBody, UpdateBudgetBody } from '../../contracts';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
@@ -494,10 +495,10 @@ export class BudgetsService {
       reserve.items.push({
         subscriptionId: subscription.id,
         vendorName: subscription.vendorName,
-        amount: Math.round(amount * 100) / 100,
+        amount: roundToScale(amount),
       });
     }
-    reserve.amount = Math.round(total * 100) / 100;
+    reserve.amount = roundToScale(total);
     return reserve;
   }
 
@@ -554,7 +555,7 @@ export class BudgetsService {
       previousSpent,
     );
     return {
-      spentAmount: Math.round(spentAmount * 100) / 100,
+      spentAmount: roundToScale(spentAmount),
       percentUsed: percentOf(spentAmount, availableAmount),
       availableAmount,
       carriedAmount,
@@ -597,7 +598,7 @@ export class BudgetsService {
     // Refunds can net a currency to nothing or below: such a line says nothing.
     return [...byCurrency]
       .filter(([, amount]) => amount > 0.005)
-      .map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 }));
+      .map(([currency, amount]) => ({ currency, amount: roundToScale(amount) }));
   }
 
   /**
@@ -685,7 +686,7 @@ export class BudgetsService {
       const amount = await this.inCurrency(dto.amount, currency, budget.currency, now, workspaceId);
       if (amount === null) continue;
       const { spentAmount, availableAmount } = await this.measure(budget, now);
-      const remainingAfter = Math.round((availableAmount - spentAmount - amount) * 100) / 100;
+      const remainingAfter = roundToScale(availableAmount - spentAmount - amount);
       affected.push({
         id: budget.id,
         name: budget.name,
@@ -731,12 +732,12 @@ export class BudgetsService {
       [wallet],
     );
     const balance = Number(wallet.initialBalance) + (ledgers.get(wallet.id)?.net ?? 0);
-    const balanceAfter = Math.round((balance - converted) * 100) / 100;
+    const balanceAfter = roundToScale(balance - converted);
     return {
       walletId: wallet.id,
       name: wallet.name,
       currency: wallet.currency,
-      balance: Math.round(balance * 100) / 100,
+      balance: roundToScale(balance),
       balanceAfter,
       overdraws: balanceAfter < 0,
     };
@@ -798,7 +799,7 @@ export class BudgetsService {
     }
     const unconverted = [...missing]
       .filter(([, amount]) => amount > 0.005)
-      .map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 }));
+      .map(([currency, amount]) => ({ currency, amount: roundToScale(amount) }));
     // Refunds may outweigh a period's spending; nothing is spent below zero.
     return { spent: Math.max(0, spent), unconverted };
   }

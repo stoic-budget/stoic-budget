@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { roundToScale } from '../../../common/utils/money.util';
 import { InsightCategory, InsightSeverity, InsightType } from '../../../entities/insight.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
@@ -10,7 +11,7 @@ import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.servic
 import { buildRateMap, convertWith } from '../../goals/goal-money.util';
 import { NetWorthService } from '../../net-worth/net-worth.service';
 import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analyzer.interface';
-import { endOfMonth, monthKey, round2 } from './month-bounds';
+import { endOfMonth, monthKey } from './month-bounds';
 import { loadSpendingHistory, type SpendingHistory } from './spending-history';
 import {
   type CategoryAnomaly,
@@ -134,8 +135,8 @@ export class WealthAnalyzer implements InsightAnalyzer {
       deduplicationKey: `financial:idle_cash:${workspaceId}`,
       data: {
         priority: 32,
-        cash: round2(cash),
-        monthlySpending: round2(monthlySpending),
+        cash: roundToScale(cash),
+        monthlySpending: roundToScale(monthlySpending),
         months,
         threshold: IDLE_CASH_MONTHS,
       },
@@ -221,9 +222,9 @@ export class WealthAnalyzer implements InsightAnalyzer {
         month,
         categoryId: anomaly.categoryId,
         categoryName: anomaly.categoryName,
-        current: round2(anomaly.current),
-        usual: round2(anomaly.usual),
-        ratio: round2(anomaly.ratio),
+        current: roundToScale(anomaly.current),
+        usual: roundToScale(anomaly.usual),
+        ratio: roundToScale(anomaly.ratio),
       },
       actions: [{ type: 'VIEW_REPORT', payload: { workspaceId, categoryId: anomaly.categoryId } }],
       expiresAt: endOfMonth(now),

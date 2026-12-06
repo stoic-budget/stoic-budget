@@ -4,6 +4,7 @@
  * tree, and a per-category comparison with the previous period.
  */
 
+import { roundToScale } from '../../common/utils/money.util';
 import { isNettedRefund } from './refund.util';
 
 export interface CashFlowRow {
@@ -135,15 +136,15 @@ export function buildCashFlowMap(
         .map(([leafId, leafAmount]) => ({
           id: leafId,
           name: nameOf(leafId === '__none__' ? null : leafId),
-          amount: round(leafAmount),
-          previousAmount: previous ? round(previousBucket?.get(leafId) ?? 0) : null,
+          amount: roundToScale(leafAmount),
+          previousAmount: previous ? roundToScale(previousBucket?.get(leafId) ?? 0) : null,
         }))
         .sort((a, b) => b.amount - a.amount);
       return {
         id: rootId,
         name: nameOf(rootId === '__none__' ? null : rootId),
-        amount: round(amount),
-        previousAmount: previous ? round(previous.roots.get(rootId) ?? 0) : null,
+        amount: roundToScale(amount),
+        previousAmount: previous ? roundToScale(previous.roots.get(rootId) ?? 0) : null,
         children,
       };
     })
@@ -156,7 +157,7 @@ export function buildCashFlowMap(
         id: rootId,
         name: nameOf(rootId === '__none__' ? null : rootId),
         amount: 0,
-        previousAmount: round(amount),
+        previousAmount: roundToScale(amount),
         children: [],
       });
     }
@@ -180,9 +181,9 @@ export function buildCashFlowMap(
   const sortedSources = [...incomeBySource.entries()].sort((a, b) => b[1] - a[1]);
   const sources = sortedSources
     .slice(0, maxSources)
-    .map(([name, amount]) => ({ name, amount: round(amount) }));
+    .map(([name, amount]) => ({ name, amount: roundToScale(amount) }));
   const tail = sortedSources.slice(maxSources).reduce((sum, [, amount]) => sum + amount, 0);
-  if (tail > 0) sources.push({ name: options.labels.otherSources, amount: round(tail) });
+  if (tail > 0) sources.push({ name: options.labels.otherSources, amount: roundToScale(tail) });
 
   const expenseTotal = categoriesOut.reduce((sum, category) => sum + category.amount, 0);
   const previousIncome = previousRows
@@ -218,9 +219,9 @@ export function buildCashFlowMap(
   }
   if (transfers > 0) {
     nodes.push({ id: 'transfers', name: options.labels.transfers, kind: 'transfers' });
-    links.push({ source: totalId, target: 'transfers', value: round(transfers) });
+    links.push({ source: totalId, target: 'transfers', value: roundToScale(transfers) });
   }
-  const gap = round(expenseTotal + transfers - incomeTotal);
+  const gap = roundToScale(expenseTotal + transfers - incomeTotal);
   if (gap > 0) {
     nodes.push({ id: 'balance', name: options.labels.fromBalance, kind: 'balance' });
     links.push({ source: 'balance', target: totalId, value: gap });
@@ -230,16 +231,16 @@ export function buildCashFlowMap(
   }
 
   return {
-    income: { total: round(incomeTotal), sources },
-    expense: { total: round(expenseTotal), categories: categoriesOut },
-    transfers: round(transfers),
-    net: round(incomeTotal - expenseTotal),
+    income: { total: roundToScale(incomeTotal), sources },
+    expense: { total: roundToScale(expenseTotal), categories: categoriesOut },
+    transfers: roundToScale(transfers),
+    net: roundToScale(incomeTotal - expenseTotal),
     previous:
       previousIncome !== null && previousExpense !== null
         ? {
-            income: round(previousIncome),
-            expense: round(previousExpense),
-            net: round(previousIncome - previousExpense),
+            income: roundToScale(previousIncome),
+            expense: roundToScale(previousExpense),
+            net: roundToScale(previousIncome - previousExpense),
           }
         : null,
     sankey: { nodes, links },
@@ -345,8 +346,4 @@ function parse(date: string): Date {
 
 function format(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-function round(value: number): number {
-  return Math.round(value * 100) / 100;
 }

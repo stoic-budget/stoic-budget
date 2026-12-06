@@ -10,6 +10,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { countedSql } from '../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../common/utils/money.util';
 import type {
   ConnectCryptoWalletBody,
   CryptoGains,
@@ -353,7 +354,7 @@ export class CryptoService {
 
     return {
       currency,
-      portfolioValue: round2(holdings.reduce((total, holding) => total + holding.value, 0)),
+      portfolioValue: roundToScale(holdings.reduce((total, holding) => total + holding.value, 0)),
       income: flows.income,
       expense: flows.expense,
       walletCount,
@@ -504,7 +505,7 @@ export class CryptoService {
       .getRawMany<{ type: TransactionType; total: string }>();
 
     const totalFor = (type: TransactionType): number =>
-      round2(Number(rows.find(row => row.type === type)?.total ?? 0));
+      roundToScale(Number(rows.find(row => row.type === type)?.total ?? 0));
 
     return {
       income: totalFor(TransactionType.INCOME),
@@ -553,17 +554,15 @@ function totalGain(holdings: CryptoHolding[]): {
   realized: number;
 } {
   const withBasis = holdings.filter(holding => holding.cost !== null);
-  const realized = round2(holdings.reduce((sum, holding) => sum + holding.realized, 0));
+  const realized = roundToScale(holdings.reduce((sum, holding) => sum + holding.realized, 0));
   if (withBasis.length === 0) {
     return { cost: null, unrealized: null, realized };
   }
   return {
-    cost: round2(withBasis.reduce((sum, holding) => sum + (holding.cost ?? 0), 0)),
-    unrealized: round2(withBasis.reduce((sum, holding) => sum + (holding.unrealized ?? 0), 0)),
+    cost: roundToScale(withBasis.reduce((sum, holding) => sum + (holding.cost ?? 0), 0)),
+    unrealized: roundToScale(
+      withBasis.reduce((sum, holding) => sum + (holding.unrealized ?? 0), 0),
+    ),
     realized,
   };
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

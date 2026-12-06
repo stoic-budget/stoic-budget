@@ -2,6 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { flowsSql } from '../../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../../common/utils/money.util';
 import { Budget } from '../../../entities/budget.entity';
 import { InsightCategory, InsightSeverity, InsightType } from '../../../entities/insight.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
@@ -12,7 +13,7 @@ import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.servic
 import { NetWorthService } from '../../net-worth/net-worth.service';
 import { PayPeriodService, type ResolvedPayPeriod } from '../../pay-period/pay-period.service';
 import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analyzer.interface';
-import { dayOfRow, endOfMonth, monthBounds, monthKey, monthsBetween, round2 } from './month-bounds';
+import { dayOfRow, endOfMonth, monthBounds, monthKey, monthsBetween } from './month-bounds';
 import { monthlyTotalsByCurrency } from './monthly-totals';
 import { workspaceMoney } from './workspace-money';
 
@@ -262,8 +263,8 @@ export class FinancialAnalyzer implements InsightAnalyzer {
         month,
         categoryId: best.row.categoryId,
         categoryName: best.row.categoryName,
-        current: round2(best.row.total),
-        average: round2(best.average),
+        current: roundToScale(best.row.total),
+        average: roundToScale(best.average),
         increasePercent: Math.round(best.increasePercent),
       },
       actions: [
@@ -325,7 +326,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
         priority: 22,
         categoryId: top.categoryId,
         categoryName: top.categoryName,
-        amount: round2(top.total),
+        amount: roundToScale(top.total),
       },
       expiresAt: endOfMonth(new Date()),
     };
@@ -377,8 +378,8 @@ export class FinancialAnalyzer implements InsightAnalyzer {
         month: judged,
         currentRate: Math.round(currentRate),
         previousRate: Math.round(previousRate),
-        income: round2(current.income),
-        spent: round2(current.spent),
+        income: roundToScale(current.income),
+        spent: roundToScale(current.spent),
       },
       expiresAt: endOfMonth(now, payPeriod),
     };

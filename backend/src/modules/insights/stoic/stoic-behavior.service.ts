@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { flowsSql } from '../../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
@@ -22,7 +23,7 @@ import {
   loadDayConverter,
 } from '../../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
-import { buildRateMap, convertWith, round2 } from '../../goals/goal-money.util';
+import { buildRateMap, convertWith } from '../../goals/goal-money.util';
 import { unconfirmedRowsQuery } from '../../review-inbox/review-queue.queries';
 
 export interface MerchantMonth {
@@ -197,7 +198,7 @@ export class StoicBehaviorService {
       cashFlow: this.cashFlow(flowRows, convert, monthStart),
       subscriptions: {
         count: subscriptions.length,
-        monthlyTotal: round2(
+        monthlyTotal: roundToScale(
           subscriptions.reduce(
             (sum, item) =>
               sum + convertWith(rates, item.amount, item.currency) * MONTHLY_FACTOR[item.frequency],
@@ -281,7 +282,7 @@ export class StoicBehaviorService {
       bankName: [...entry.byBankName].sort((a, b) => b[1] - a[1])[0]?.[0] ?? name,
       categoryId: [...entry.byCategory].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
       count: countOf.get(name) ?? 0,
-      total: round2(entry.total),
+      total: roundToScale(entry.total),
     }));
   }
 
@@ -294,9 +295,9 @@ export class StoicBehaviorService {
     for (const row of rows) {
       const key = row.categoryId ?? 'none';
       const amount = convert(row.total, row.currency, row.day);
-      totalByCategory[key] = round2((totalByCategory[key] ?? 0) + amount);
+      totalByCategory[key] = roundToScale((totalByCategory[key] ?? 0) + amount);
       if (row.weekend === true || String(row.weekend) === 'true') {
-        weekendByCategory[key] = round2((weekendByCategory[key] ?? 0) + amount);
+        weekendByCategory[key] = roundToScale((weekendByCategory[key] ?? 0) + amount);
       }
     }
     return { weekendByCategory, totalByCategory };
@@ -308,7 +309,7 @@ export class StoicBehaviorService {
         new Date(monthStart.getFullYear(), monthStart.getMonth() - monthsAgo, 1),
       );
       const sum = (type: TransactionType) =>
-        round2(
+        roundToScale(
           rows
             .filter(row => row.month === key && row.type === type)
             .reduce((total, row) => total + convert(row.total, row.currency, row.day), 0),

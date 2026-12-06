@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type { GenerateReportBody } from '../../contracts';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -15,7 +16,7 @@ import {
 } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { countedTransactions } from './helpers/report-query.util';
-import { round2, toDateKey } from './helpers/report-values.util';
+import { toDateKey } from './helpers/report-values.util';
 import type { TemplateReportRow } from './report-template.types';
 
 /** The rows a template report reads, converted into the workspace currency. */
@@ -58,7 +59,7 @@ export class TemplateReportRowsLoader {
       rows.map(row => ({ currency: row.currency, day: toDateKey(row.transactionDate) })),
     );
     for (const row of rows) {
-      row.amount = round2(convert(row.amount, row.currency, toDateKey(row.transactionDate)));
+      row.amount = roundToScale(convert(row.amount, row.currency, toDateKey(row.transactionDate)));
     }
     return { currency, missingRates: convert.missing };
   }

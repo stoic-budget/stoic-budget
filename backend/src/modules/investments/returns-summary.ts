@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type {
   ReturnsFlag,
   ReturnsPoint,
@@ -8,7 +9,7 @@ import type {
 import { decimate, everyDay, shiftDays } from '../balance/snapshot-series';
 import type { ValuedInvestmentFlow } from './investment-flows.service';
 import { type CashFlow, cumulativeNet, modifiedDietz, xirr } from './returns-math';
-import { round2, type TrackedSource } from './returns-sources';
+import { type TrackedSource } from './returns-sources';
 
 const MAX_SERIES_POINTS = 200;
 const YEAR_DAYS = 365;
@@ -99,7 +100,9 @@ export function periodRow(
 ): Omit<ReturnsSource, 'includedInReturn' | 'flags'> {
   const inWindow = source.flows.filter(flow => flow.date > from && flow.date <= to);
   const total = (kind: Flow['kind']) =>
-    round2(inWindow.filter(flow => flow.kind === kind).reduce((sum, flow) => sum + flow.value, 0));
+    roundToScale(
+      inWindow.filter(flow => flow.kind === kind).reduce((sum, flow) => sum + flow.value, 0),
+    );
   const { gain, percent } = modifiedDietz({
     startValue,
     endValue: source.liveValue,
@@ -112,13 +115,13 @@ export function periodRow(
     id: source.id,
     name: source.name,
     scope: 'period',
-    startValue: round2(startValue),
-    endValue: round2(source.liveValue),
+    startValue: roundToScale(startValue),
+    endValue: roundToScale(source.liveValue),
     contributions: total('contribution'),
     withdrawals: total('withdrawal'),
     income: total('income'),
     gain,
-    returnPercent: percent === null ? null : round2(percent),
+    returnPercent: percent === null ? null : roundToScale(percent),
   };
 }
 
@@ -156,21 +159,21 @@ export function summarize(
     if (rate === null) {
       flags.push({ code: 'xirr_no_solution' });
     } else {
-      annualizedPercent = round2(rate * 100);
+      annualizedPercent = roundToScale(rate * 100);
     }
   }
 
   return {
-    startValue: round2(startValue),
-    endValue: round2(endValue),
-    contributions: round2(total('contribution')),
-    withdrawals: round2(total('withdrawal')),
-    income: round2(total('income')),
+    startValue: roundToScale(startValue),
+    endValue: roundToScale(endValue),
+    contributions: roundToScale(total('contribution')),
+    withdrawals: roundToScale(total('withdrawal')),
+    income: roundToScale(total('income')),
     gain,
-    netInvested: round2(
+    netInvested: roundToScale(
       all.reduce((sum, flow) => sum + (flow.kind === 'income' ? 0 : portfolioFlow(flow).amount), 0),
     ),
-    returnPercent: percent === null ? null : round2(percent),
+    returnPercent: percent === null ? null : roundToScale(percent),
     method: 'modified_dietz',
     annualizedPercent,
     annualizedMethod: annualizedPercent === null ? null : 'xirr',
@@ -191,7 +194,7 @@ export function buildSeries(
   );
   const points = days.map((date, index) => ({
     date,
-    value: round2(included.reduce((sum, source) => sum + valueAt(source, date), 0)),
+    value: roundToScale(included.reduce((sum, source) => sum + valueAt(source, date), 0)),
     netContributed: net[index],
   }));
   return decimate(points, MAX_SERIES_POINTS);

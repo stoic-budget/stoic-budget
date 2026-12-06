@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { flowsSql } from '../../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../../common/utils/money.util';
 import { Budget } from '../../../entities/budget.entity';
 import { Category, CategoryType, StoicClass } from '../../../entities/category.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
@@ -77,8 +78,6 @@ const emptyTotals = (): StoicTotals => ({
   [StoicClass.LEISURE]: 0,
   unclassified: 0,
 });
-
-const round2 = (value: number) => Math.round(value * 100) / 100;
 
 /**
  * Splits a workspace's plan (budget limits) and its reality (expenses) into
@@ -195,7 +194,7 @@ export class StoicLedgerService {
         parentId: category.parentId,
         stoicClass: classOf.get(category.id)?.stoicClass ?? null,
         source: classOf.get(category.id)?.source ?? null,
-        spent: round2(currentSpending.get(category.id) ?? 0),
+        spent: roundToScale(currentSpending.get(category.id) ?? 0),
         active: [...spending.values()].some(month => (month.get(category.id) ?? 0) > 0),
         budgeted: budgetedIds.has(category.id),
       })),
@@ -304,10 +303,10 @@ export class StoicLedgerService {
 
 function roundTotals(totals: StoicTotals): StoicTotals {
   return Object.fromEntries(
-    Object.entries(totals).map(([key, value]) => [key, round2(value)]),
+    Object.entries(totals).map(([key, value]) => [key, roundToScale(value)]),
   ) as StoicTotals;
 }
 
 function roundRecord(values: Map<string, number>): Record<string, number> {
-  return Object.fromEntries([...values].map(([key, value]) => [key, round2(value)]));
+  return Object.fromEntries([...values].map(([key, value]) => [key, roundToScale(value)]));
 }

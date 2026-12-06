@@ -1,5 +1,6 @@
 import type { Repository } from 'typeorm';
 import { onlyFlows } from '../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
 import { PENDING_MAX_AGE_DAYS } from '../bank-sync/bank-sync-pending';
@@ -115,7 +116,7 @@ export function inCurrency<T extends { amount: number; currency: string | null }
   return Promise.all(
     detected.map(async (income, index) => ({
       ...income,
-      amount: Math.round((await convert(income.amount, income.currency ?? currency)) * 100) / 100,
+      amount: roundToScale(await convert(income.amount, income.currency ?? currency)),
       sourceId: `income:${index}`,
     })),
   );

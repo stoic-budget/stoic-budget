@@ -1,6 +1,5 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { AssetBasis } from './crypto-lots';
-
-const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 /**
  * Gains realised on assets no priced holding carries: coins sold to the last
@@ -15,7 +14,7 @@ export function closedGains(
 ): { realizedClosed: number; closedBasisIncomplete: boolean } {
   const closed = [...basis.values()].filter(asset => !shown.has(asset.asset));
   return {
-    realizedClosed: round2(closed.reduce((sum, asset) => sum + (asset.realized ?? 0), 0)),
+    realizedClosed: roundToScale(closed.reduce((sum, asset) => sum + (asset.realized ?? 0), 0)),
     closedBasisIncomplete: closed.some(asset => asset.incomplete && asset.realized !== 0),
   };
 }

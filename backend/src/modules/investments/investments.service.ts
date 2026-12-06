@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, type Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
+import { roundToScale } from '../../common/utils/money.util';
 import { notInVersionWorkspace } from '../../common/workspaces/version-workspaces';
 import type {
   CreateInvestmentAccountBody,
@@ -26,7 +27,6 @@ import { saveHolding, setAssetClass } from './holding-classification';
 import { movedAccounts, priceHealthOf, workspaceCurrencyOf } from './holding-queries';
 import { holdingValueIn, holdingView } from './holding-value';
 import { InvestmentFlowsService } from './investment-flows.service';
-import { round2 } from './returns-sources';
 import { SecurityPricesService } from './security-prices.service';
 import { normalizeStockSymbol, StockPriceService } from './stock-price.service';
 import { tradedHoldingIds } from './traded-holdings';
@@ -98,7 +98,7 @@ export class InvestmentsService {
       for (const holding of holdings.filter(item => item.accountId === account.id)) {
         rows.push(await this.view(holding, currency, traded.has(holding.id), health));
       }
-      const value = round2(rows.reduce((sum, row) => sum + row.value, 0));
+      const value = roundToScale(rows.reduce((sum, row) => sum + row.value, 0));
       const totals = { contribution: 0, withdrawal: 0, income: 0 };
       for (const flow of flows) {
         if (flow.accountId === account.id) {
@@ -113,12 +113,14 @@ export class InvestmentsService {
         kind: account.accountKind as BalanceAccountKind.INVESTMENT | BalanceAccountKind.RETIREMENT,
         currency,
         value,
-        contributed: round2(totals.contribution),
-        withdrawn: round2(totals.withdrawal),
-        income: round2(totals.income),
-        netInvested: round2(netInvested),
+        contributed: roundToScale(totals.contribution),
+        withdrawn: roundToScale(totals.withdrawal),
+        income: roundToScale(totals.income),
+        netInvested: roundToScale(netInvested),
         // Flows are the account's, not a holding's: with a holding left out of `value`, a gain would read as a loss.
-        gain: rows.some(row => row.noRate) ? null : round2(value - netInvested + totals.income),
+        gain: rows.some(row => row.noRate)
+          ? null
+          : roundToScale(value - netInvested + totals.income),
         holdings: rows,
       });
     }
@@ -337,11 +339,11 @@ export class InvestmentsService {
         this.logger.warn(`No rate for account ${accountId}: keeping its last snapshot`);
         return;
       }
-      total += round2(value);
+      total += roundToScale(value);
     }
     await this.balanceService.updateSnapshot(userId, workspaceId, {
       accountId,
-      amount: round2(total),
+      amount: roundToScale(total),
       currency,
     });
   }

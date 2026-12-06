@@ -1,5 +1,5 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { Habit } from '../../contracts';
-import { round2 } from '../categories/category-summary.util';
 import { daysBetween } from '../tags/tag-rhythm.util';
 
 /** One habit's spending on one day, already in the workspace currency. */
@@ -63,11 +63,11 @@ export function habitOverview(input: {
       name: habit.name,
       icon: habit.icon,
       currency: input.currency,
-      thisMonth: round2(spent(habit.id, month)),
-      averageMonth: round2(before.reduce((sum, at) => sum + spent(habit.id, at), 0) / 12),
+      thisMonth: roundToScale(spent(habit.id, month)),
+      averageMonth: roundToScale(before.reduce((sum, at) => sum + spent(habit.id, at), 0) / 12),
       lastDate,
       daysSince: lastDate ? Math.max(daysBetween(lastDate, reference), 0) : null,
-      months: shown.map(at => ({ month: at, amount: round2(spent(habit.id, at)) })),
+      months: shown.map(at => ({ month: at, amount: roundToScale(spent(habit.id, at)) })),
       payees: input.payees.get(habit.id) ?? [],
     };
   });

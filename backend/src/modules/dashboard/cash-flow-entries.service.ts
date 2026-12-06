@@ -1,6 +1,7 @@
 import { forwardRef, Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
 import { canReadPrivate, PRIVATE_PLACEHOLDER } from '../../common/utils/transaction-privacy.util';
 import type { DashboardCashFlowEntriesResponse, DashboardCashFlowEntry } from '../../contracts';
 import { Payable } from '../../entities/payable.entity';
@@ -10,7 +11,7 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { BudgetWithinLimitService } from '../budgets/budget-within-limit.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { recentRowHrefs } from './bill-hrefs';
-import { DashboardService, round2 } from './dashboard.service';
+import { DashboardService } from './dashboard.service';
 import { parseMonthWindow } from './dashboard-window.util';
 
 /** The rows behind the dashboard cash flow card's day tooltip. */
@@ -100,7 +101,7 @@ export class CashFlowEntriesService {
     const entries: DashboardCashFlowEntry[] = [];
     for (const [index, row] of rows.entries()) {
       const kind = row.transactionType === TransactionType.INCOME ? 'income' : 'expense';
-      const amount = round2(
+      const amount = roundToScale(
         convert(kind === 'income' ? row.credit : row.debit, row.currency, row.date),
       );
       if (amount <= 0) {
@@ -110,7 +111,7 @@ export class CashFlowEntriesService {
       const within = kind === 'expense' ? budgetedById.get(row.id) : undefined;
       // The within-limit part, in the workspace currency and never above the expense.
       const budgeted = within
-        ? Math.min(amount, round2(convert(within.amount, within.currency, row.date)))
+        ? Math.min(amount, roundToScale(convert(within.amount, within.currency, row.date)))
         : 0;
       // Someone else's private row keeps its document to itself, as it keeps its name.
       const href = canReadPrivate(row, viewerMemberId) ? hrefOf(index) : null;

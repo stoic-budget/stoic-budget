@@ -5,7 +5,6 @@ import {
   periodBefore,
   periodKeyAt,
 } from '../../pay-period/pay-period-dates';
-
 /**
  * Month helpers of the analyzers. Each takes the workspace's month rule as
  * optional (`settings.monthStart`); without one they are calendar months.
@@ -42,8 +41,4 @@ export function monthKey(now: Date, payPeriod?: PayPeriodContext | null): string
 /** A day a query answered: `YYYY-MM-DD` as that local day, a timestamp as it is. */
 export function dayOfRow(value: string): Date {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? localMidnight(value) : new Date(value);
-}
-
-export function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

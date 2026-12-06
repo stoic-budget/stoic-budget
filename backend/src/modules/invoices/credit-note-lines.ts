@@ -1,5 +1,5 @@
 import type { EntityManager } from 'typeorm';
-import { fromMinor } from '../../common/utils/money.util';
+import { fromMinor, roundToScale } from '../../common/utils/money.util';
 import type { CreditNoteLineItem } from '../../entities/credit-note-line-item.entity';
 import type { Invoice } from '../../entities/invoice.entity';
 import type { InvoiceLineItem } from '../../entities/invoice-line-item.entity';
@@ -14,8 +14,6 @@ export interface ResolvedApplication {
   /** What the note takes off this invoice: what was asked, never more than is left on it. */
   target: number;
 }
-
-const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 /**
  * The note's lines for one invoice. A whole credit copies them as they are. A
@@ -97,15 +95,15 @@ export async function fitToTarget(
   let best: { unitPrice: number; gap: number } | null = null;
   for (let step = 0; step < 8; step++) {
     const priced = await priceLines(manager, lines, pricesIncludeTax);
-    const gap = round2(target - totalsOf(priced).total);
+    const gap = roundToScale(target - totalsOf(priced).total);
     const unit = Number(last.unitPrice);
     if (gap >= 0 && (!best || gap < best.gap)) best = { unitPrice: unit, gap };
     if (gap === 0) break;
     // How much of the line's price reaches its total (tax, discount), to move by the right step.
     const reach = unit > 0 ? fromMinor(priced[lines.indexOf(last)].grossMinor) / unit : 1;
-    const move = round2(gap / (reach || 1)) || (gap > 0 ? 0.01 : -0.01);
+    const move = roundToScale(gap / (reach || 1)) || (gap > 0 ? 0.01 : -0.01);
     if (unit + move <= 0) break;
-    last.unitPrice = round2(unit + move);
+    last.unitPrice = roundToScale(unit + move);
   }
   last.unitPrice = best?.unitPrice ?? last.unitPrice;
 }

@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 /**
  * The analytics sankey as a pure function over already-converted rows, in
  * one of four shapes:
@@ -225,7 +226,7 @@ function buildFlatFlow(
   options: SpendFlowOptions,
 ): SpendFlow {
   const sorted = sortByAmount(items);
-  const total = round2(sorted.reduce((sum, item) => sum + item.amount, 0));
+  const total = roundToScale(sorted.reduce((sum, item) => sum + item.amount, 0));
   if (total <= 0) {
     return emptyFlow();
   }
@@ -237,7 +238,7 @@ function buildFlatFlow(
   const { top, rest } = splitTop(sorted, options.maxMerchants, total * options.minMerchantShare);
   for (const item of top) {
     const id = `${shape.prefix}:${item.key}`;
-    const amount = round2(item.amount);
+    const amount = roundToScale(item.amount);
     nodes.push({
       id,
       kind: shape.kind,
@@ -250,7 +251,7 @@ function buildFlatFlow(
   }
   if (rest.length > 0) {
     const otherId = `other:${shape.kind}s`;
-    const amount = round2(rest.reduce((sum, item) => sum + item.amount, 0));
+    const amount = roundToScale(rest.reduce((sum, item) => sum + item.amount, 0));
     nodes.push({
       id: otherId,
       kind: 'other',
@@ -270,7 +271,7 @@ function buildCategoryFlow(
   byId: Map<string, SpendFlowCategory>,
   options: SpendFlowOptions,
 ): SpendFlow {
-  const total = round2(roots.reduce((sum, root) => sum + root.amount, 0));
+  const total = roundToScale(roots.reduce((sum, root) => sum + root.amount, 0));
   if (total <= 0) {
     return emptyFlow();
   }
@@ -290,7 +291,7 @@ function buildCategoryFlow(
   for (const root of kept) {
     const category = byId.get(root.rootId);
     const categoryNodeId = `cat:${root.rootId}`;
-    const amount = round2(root.amount);
+    const amount = roundToScale(root.amount);
     nodes.push({
       id: categoryNodeId,
       kind: 'category',
@@ -314,7 +315,7 @@ function buildCategoryFlow(
     );
     for (const child of top) {
       const childNodeId = `${childPrefix}:${root.rootId}:${child.key}`;
-      const childAmount = round2(child.amount);
+      const childAmount = roundToScale(child.amount);
       nodes.push({
         id: childNodeId,
         kind: childKind,
@@ -326,7 +327,7 @@ function buildCategoryFlow(
       links.push({ source: categoryNodeId, target: childNodeId, value: childAmount });
     }
     if (rest.length > 0) {
-      const restAmount = round2(rest.reduce((sum, child) => sum + child.amount, 0));
+      const restAmount = roundToScale(rest.reduce((sum, child) => sum + child.amount, 0));
       const otherId = `other:${root.rootId}`;
       nodes.push({
         id: otherId,
@@ -344,7 +345,7 @@ function buildCategoryFlow(
   // The category tail stops at the category column: a second column under
   // "other categories" would mix children of unrelated categories.
   if (tail.length > 0) {
-    const tailAmount = round2(tail.reduce((sum, root) => sum + root.amount, 0));
+    const tailAmount = roundToScale(tail.reduce((sum, root) => sum + root.amount, 0));
     nodes.push({
       id: 'cat:__other__',
       kind: 'other',
@@ -358,8 +359,4 @@ function buildCategoryFlow(
   }
 
   return { total, nodes, links };
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

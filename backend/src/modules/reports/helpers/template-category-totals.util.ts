@@ -1,6 +1,6 @@
+import { roundToScale } from '../../../common/utils/money.util';
 import type { ReportCell } from '../report-document.util';
 import type { TemplateReportRow } from '../report-template.types';
-import { round2 } from './report-values.util';
 
 /**
  * Where a category sorts: under its group, or — for a top-level category,
@@ -64,5 +64,5 @@ export function sumTotals(entries: CategoryTotal[]): number {
 }
 
 export function toAmountRows(entries: CategoryTotal[]): ReportCell[][] {
-  return entries.map(entry => [entry.groupName, entry.categoryName, round2(entry.total)]);
+  return entries.map(entry => [entry.groupName, entry.categoryName, roundToScale(entry.total)]);
 }

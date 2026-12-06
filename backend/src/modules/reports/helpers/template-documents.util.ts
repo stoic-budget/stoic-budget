@@ -1,7 +1,7 @@
+import { roundToScale } from '../../../common/utils/money.util';
 import type { GenerateReportBody } from '../../../contracts';
 import type { ReportDocument } from '../report-document.util';
 import type { TemplateLabels, TemplateReportRow } from '../report-template.types';
-import { round2 } from './report-values.util';
 import { buildCategoryByMonthDocument, monthKeys } from './template-category-by-month.util';
 import {
   byGroupThenAmount,
@@ -56,16 +56,16 @@ export function buildPnLDocument(
         title: text.revenue,
         columns,
         rows: toAmountRows(income),
-        total: [text.totalRevenue, '', round2(totalRevenue)],
+        total: [text.totalRevenue, '', roundToScale(totalRevenue)],
       },
       {
         title: text.expenses,
         columns,
         rows: toAmountRows(expense),
-        total: [text.totalExpenses, '', round2(totalExpenses)],
+        total: [text.totalExpenses, '', roundToScale(totalExpenses)],
       },
     ],
-    footer: [[text.netIncome, round2(totalRevenue - totalExpenses)]],
+    footer: [[text.netIncome, roundToScale(totalRevenue - totalExpenses)]],
   };
 }
 
@@ -123,15 +123,15 @@ export function buildCashFlowDocument(
         ],
         rows: sorted.map(([date, bucket]) => [
           date,
-          round2(bucket.income),
-          round2(bucket.expense),
-          round2(bucket.income - bucket.expense),
+          roundToScale(bucket.income),
+          roundToScale(bucket.expense),
+          roundToScale(bucket.income - bucket.expense),
         ]),
         total: [
           text.total,
-          round2(totalIncome),
-          round2(totalExpense),
-          round2(totalIncome - totalExpense),
+          roundToScale(totalIncome),
+          roundToScale(totalExpense),
+          roundToScale(totalIncome - totalExpense),
         ],
       },
     ],
@@ -150,9 +150,9 @@ export function buildExpenseByCategoryDocument(
   const categoryRows = byCategory.map(entry => [
     entry.groupName,
     entry.categoryName,
-    round2(entry.total),
+    roundToScale(entry.total),
     entry.count,
-    totalExpenses > 0 ? round2((entry.total / totalExpenses) * 100) : 0,
+    totalExpenses > 0 ? roundToScale((entry.total / totalExpenses) * 100) : 0,
   ]);
 
   return {
@@ -168,7 +168,13 @@ export function buildExpenseByCategoryDocument(
           text.percentOfTotal,
         ],
         rows: categoryRows,
-        total: [text.total, '', round2(totalExpenses), totalCount, categoryRows.length ? 100 : 0],
+        total: [
+          text.total,
+          '',
+          roundToScale(totalExpenses),
+          totalCount,
+          categoryRows.length ? 100 : 0,
+        ],
       },
     ],
   };
@@ -188,7 +194,7 @@ export function buildMonthlySummaryDocument(
   const topCategories = sumByCategory(expense)
     .sort((a, b) => b.total - a.total)
     .slice(0, 10)
-    .map(entry => [entry.categoryName, round2(entry.total)]);
+    .map(entry => [entry.categoryName, roundToScale(entry.total)]);
 
   return {
     title: text.titleMonthlySummary,
@@ -198,12 +204,12 @@ export function buildMonthlySummaryDocument(
         title: text.totals,
         columns: [text.metric, text.value],
         rows: [
-          [text.income, round2(totalIncome)],
-          [text.expenses, round2(totalExpense)],
+          [text.income, roundToScale(totalIncome)],
+          [text.expenses, roundToScale(totalExpense)],
           [text.transactions, rows.length],
           [
             text.savingsRate,
-            totalIncome > 0 ? round2(((totalIncome - totalExpense) / totalIncome) * 100) : 0,
+            totalIncome > 0 ? roundToScale(((totalIncome - totalExpense) / totalIncome) * 100) : 0,
           ],
         ],
       },
@@ -213,6 +219,6 @@ export function buildMonthlySummaryDocument(
         rows: topCategories,
       },
     ],
-    footer: [[text.netTotal, round2(totalIncome - totalExpense)]],
+    footer: [[text.netTotal, roundToScale(totalIncome - totalExpense)]],
   };
 }

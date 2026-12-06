@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertFound } from '../../common/utils/assert-found.util';
 import { flowsSql } from '../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../common/utils/money.util';
 import {
   type GoalPlanResponse,
   type GoalPlanStatus,
@@ -29,7 +30,6 @@ import {
   buildRateMap,
   convertWith,
   normalizeCurrency,
-  round2,
   toDateOnly,
   toNumber,
 } from './goal-money.util';
@@ -128,7 +128,7 @@ export class GoalPlanService {
     );
     const contributedInHistory = moved.get(goal.id) ?? 0;
     const perMonth =
-      monthsObserved === 0 ? 0 : round2(fromGoal(contributedInHistory) / monthsObserved);
+      monthsObserved === 0 ? 0 : roundToScale(fromGoal(contributedInHistory) / monthsObserved);
 
     const monthsNeeded =
       remaining === 0 ? 0 : perMonth > 0 ? Math.ceil(remaining / perMonth) : null;
@@ -169,19 +169,23 @@ export class GoalPlanService {
       goalId: goal.id,
       currency,
       target: {
-        declared: round2(declared),
-        estimated: round2(estimated),
-        unallocated: round2(declared - estimated),
+        declared: roundToScale(declared),
+        estimated: roundToScale(estimated),
+        unallocated: roundToScale(declared - estimated),
       },
-      saved: round2(savedTotal),
-      remaining: round2(remaining),
+      saved: roundToScale(savedTotal),
+      remaining: roundToScale(remaining),
       targetDate: goal.targetDate,
       monthsLeft,
-      requiredPerMonth: requiredPerMonth === null ? null : round2(requiredPerMonth),
+      requiredPerMonth: requiredPerMonth === null ? null : roundToScale(requiredPerMonth),
       pace: { perMonth, monthsObserved },
       forecast: { month: forecastMonth, monthsLate },
-      capacity: { income: round2(income), committed: round2(committed), free: round2(free) },
-      gap: requiredPerMonth === null ? null : round2(requiredPerMonth - free),
+      capacity: {
+        income: roundToScale(income),
+        committed: roundToScale(committed),
+        free: roundToScale(free),
+      },
+      gap: requiredPerMonth === null ? null : roundToScale(requiredPerMonth - free),
       status: resolveStatus(remaining, requiredPerMonth, free),
     };
   }

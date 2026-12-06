@@ -1,7 +1,7 @@
 import { roundToScale } from '../../common/utils/money.util';
 import type { GoalAccount } from '../../contracts';
 import type { Goal, GoalContribution } from '../../entities';
-import { round2, toNumber } from './goal-money.util';
+import { toNumber } from './goal-money.util';
 import type { GoalProgress } from './goal-progress.service';
 import type { LinkedTransaction } from './goal-transaction-link.service';
 
@@ -58,7 +58,7 @@ export function toProgress(goal: Goal, progress: GoalProgress = NO_PROGRESS): Go
     currentAmount: current,
     // A goal can be overshot; what is left to save is never negative.
     remaining: roundToScale(Math.max(targetAmount - current, 0), goal.currency),
-    percent: targetAmount > 0 ? round2((current / targetAmount) * 100) : 0,
+    percent: targetAmount > 0 ? roundToScale((current / targetAmount) * 100) : 0,
     isReached: current >= targetAmount,
     createdAt: goal.createdAt,
     cover: toCover(goal),

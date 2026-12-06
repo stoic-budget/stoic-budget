@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Between, IsNull, Not, Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { countedWhere } from '../../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../../common/utils/money.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import { TaxFilingPeriod } from '../../../entities/tax-jurisdiction.entity';
 import { TaxSource, Transaction } from '../../../entities/transaction.entity';
@@ -193,8 +194,8 @@ export function rowOf(
       figures.ratePercent === undefined
         ? Number(transaction.taxRate?.rate ?? 0)
         : figures.ratePercent,
-    net: Math.round(net * rate * 100) / 100,
-    tax: Math.round(tax * rate * 100) / 100,
+    net: roundToScale(net * rate),
+    tax: roundToScale(tax * rate),
     payeeId: named ? (payee?.id ?? null) : null,
     payeeName: named ? (payee?.name ?? null) : null,
     supplyType: payee?.supply_type ?? null,

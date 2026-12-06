@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { onlyFlows } from '../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
@@ -16,7 +17,7 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { lastDayOf, monthsTo } from '../payees/payee-flows';
 import { isNettedRefund } from '../reports/refund.util';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
-import { branchesOf, round2, type SummaryRow, summarize } from './category-summary.util';
+import { branchesOf, type SummaryRow, summarize } from './category-summary.util';
 
 /**
  * The category page: twelve months of one category and its subcategories,
@@ -162,7 +163,7 @@ export class CategorySummaryService {
         months,
         new Map(payees.map(payee => [payee.id, payee.name])),
       ),
-      otherDirection: otherDirection > 0 ? { amount: round2(otherDirection) } : null,
+      otherDirection: otherDirection > 0 ? { amount: roundToScale(otherDirection) } : null,
       missingRates: converter.missing,
     };
   }

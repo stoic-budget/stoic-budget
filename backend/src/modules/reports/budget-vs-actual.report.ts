@@ -1,6 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
 import type { GenerateReportBody } from '../../contracts';
 import { Budget, BudgetPeriodType, BudgetRolloverMode } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
@@ -18,8 +19,6 @@ interface BudgetLine {
   planned: number;
   actual: number;
 }
-
-const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 /**
  * Budget vs Actual: what each budget allowed over the report period against
@@ -156,20 +155,24 @@ export class BudgetVsActualReport {
             '',
             '',
             '',
-            round2(plannedTotal),
-            round2(actualTotal),
-            round2(plannedTotal - actualTotal),
+            roundToScale(plannedTotal),
+            roundToScale(actualTotal),
+            roundToScale(plannedTotal - actualTotal),
             plannedTotal > 0 ? Math.round((actualTotal / plannedTotal) * 100) : '',
           ],
         },
         {
           title: text.outsideBudgets,
           columns: [text.group, text.category, text.amount],
-          rows: outside.map(entry => [entry.groupName, entry.categoryName, round2(entry.total)]),
-          total: [text.total, '', round2(outsideTotal)],
+          rows: outside.map(entry => [
+            entry.groupName,
+            entry.categoryName,
+            roundToScale(entry.total),
+          ]),
+          total: [text.total, '', roundToScale(outsideTotal)],
         },
       ],
-      footer: [[text.totalExpenses, round2(actualTotal + outsideTotal)]],
+      footer: [[text.totalExpenses, roundToScale(actualTotal + outsideTotal)]],
     };
 
     return { document, missingRates: converter.missing };
@@ -190,9 +193,9 @@ export class BudgetVsActualReport {
       clipped
         ? `${this.periodLabel(budget.periodType, text)} (${window.from} — ${window.to})`
         : this.periodLabel(budget.periodType, text),
-      round2(planned),
-      round2(actual),
-      round2(planned - actual),
+      roundToScale(planned),
+      roundToScale(actual),
+      roundToScale(planned - actual),
       planned > 0 ? Math.round((actual / planned) * 100) : '',
     ];
   }

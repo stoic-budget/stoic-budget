@@ -1,6 +1,5 @@
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-
 /**
  * Money helpers shared by the goal read models.
  *
@@ -18,10 +17,6 @@ export function normalizeCurrency(currency: string | null | undefined): string {
 export function toNumber(value: unknown): number {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-export function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }
 
 export function toDateOnly(date: Date): string {

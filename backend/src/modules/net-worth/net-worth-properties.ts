@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { PropertyLine } from '../../contracts';
 import type { BalanceAccount } from '../../entities';
 import { balanceAccountName } from '../balance/balance-account-name';
@@ -5,7 +6,6 @@ import type { LinkedWalletDebt } from '../balance/property/balance-property.serv
 import { propertyKindOf } from '../balance/property/property-kind';
 import { propertyEquity } from '../balance/property/property-math';
 import type { CurrencyConverter } from '../exchange-rates/currency-converter';
-import { round2 } from './net-worth-math';
 import type { Valuation } from './net-worth-values';
 
 /** The loan accounts the properties among `leaves` are linked to. */
@@ -43,7 +43,7 @@ export function buildProperties(input: {
   for (const leaf of leaves) {
     const kind = propertyKindOf(leaf, accounts);
     if (!kind) continue;
-    const value = round2(valueAt(leaf.id, leaf.code, to));
+    const value = roundToScale(valueAt(leaf.id, leaf.code, to));
     const valued = valuation(leaf.id, to);
     const debt = debtOf(leaf, byId, walletDebts, valueAt, converter, to, locale);
     lines.push({
@@ -87,4 +87,4 @@ function debtOf(
   };
 }
 
-const owe = (amount: number): number => Math.max(0, round2(amount));
+const owe = (amount: number): number => Math.max(0, roundToScale(amount));
