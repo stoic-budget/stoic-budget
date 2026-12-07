@@ -200,7 +200,11 @@ describe('net worth keeps a departed member\'s accounts (real Postgres)', () => 
     const sheet = await balance.getBalanceSheet(workspaceId);
 
     expect(sheet.assets.total).toBeCloseTo(CHECKING + 1_000, 2);
-    expect(sheet.liabilities.total).toBeCloseTo(MORTGAGE, 2);
+    // Liabilities and equity together: the mortgage, and the opening balances that carry the rest.
+    const debts = sheet.liabilities.sections.find(section => section.accountType === 'liability');
+    expect(debts?.amount).toBeCloseTo(MORTGAGE, 2);
+    expect(sheet.liabilities.total).toBeCloseTo(sheet.assets.total, 2);
+    expect(sheet.difference).toBe(0);
   });
 
   it('lists the account set not to count among the left out', async () => {
