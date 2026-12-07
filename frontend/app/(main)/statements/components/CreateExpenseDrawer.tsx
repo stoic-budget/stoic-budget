@@ -26,7 +26,6 @@ import { getReceiptLocationCapture } from '@/app/lib/receipt-location-capture';
 import { type StatementCategoryNode } from '@/app/lib/statement-categories';
 import {
   type CreateTaxRatePayload,
-  isScanFile,
   type ManualExpenseDraft,
   SCAN_FILE_ACCEPT,
   type StatementExpenseMode,
@@ -37,6 +36,9 @@ import { BudgetImpactNotice } from './BudgetImpactNotice';
 import { ExpenseAccountField } from './ExpenseAccountField';
 import { ExpenseAmountRow } from './ExpenseAmountRow';
 import { ExpenseDatePicker } from './ExpenseDatePicker';
+import { DetailField } from './ExpenseDetailField';
+import { useWindowFileDrop } from './hooks/useWindowFileDrop';
+import { ScanImportLinks } from './ScanImportLinks';
 import { formatTaxPercent, taxRateLabel } from './tax-rate-label';
 
 type Props = {
@@ -60,37 +62,6 @@ type Props = {
   }) => Promise<void>;
   onCreateTaxRate?: (payload: CreateTaxRatePayload) => Promise<TaxRateOption>;
 };
-
-/**
- * One field of the "Confirm details" form: a label above a flat control, and a
- * validation message under it. Picker fields render a button styled as the same
- * control; its chevron marks that it opens a sub-drawer.
- */
-function DetailField({
-  id,
-  label,
-  error,
-  children,
-}: {
-  id: string;
-  label: string;
-  error?: string | null;
-  children: React.ReactNode;
-}): React.ReactElement {
-  return (
-    <div className="seneca-expense-drawer__field">
-      <label id={`${id}-label`} htmlFor={id} className="seneca-expense-drawer__label">
-        {label}
-      </label>
-      {children}
-      {error ? (
-        <p id={`${id}-error`} className="seneca-expense-drawer__error">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
 
 function controlClass(invalid: boolean, button = false): string {
   return [
@@ -167,12 +138,9 @@ export default function CreateExpenseDrawer({
   const scanGalleryInputRef = useRef<HTMLInputElement>(null);
   // Shown instead of the camera the first time, until this device has a choice.
   const [locationConsentOpen, setLocationConsentOpen] = useState(false);
-  // A file is being dragged over the window; lights up the drop zone.
-  const [dragActive, setDragActive] = useState(false);
   useEffect(() => {
     if (!open) {
       setLocationConsentOpen(false);
-      setDragActive(false);
     }
   }, [open]);
   const openCamera = (): void => {
@@ -243,43 +211,7 @@ export default function CreateExpenseDrawer({
     onSubmitScan,
     onSubmitManual,
   });
-  // In scan mode the whole window takes a dropped receipt: the drawer is modal, so a
-  // file that misses the dashed zone would otherwise be opened by the browser in a new tab.
-  useEffect(() => {
-    if (!open || mode !== 'scan' || isMobile) {
-      return;
-    }
-    const handleDragOver = (event: DragEvent): void => {
-      if (!event.dataTransfer?.types.includes('Files')) {
-        return;
-      }
-      event.preventDefault();
-      setDragActive(true);
-    };
-    const handleDragLeave = (event: DragEvent): void => {
-      // relatedTarget is null only when the pointer leaves the window.
-      if (event.relatedTarget === null) {
-        setDragActive(false);
-      }
-    };
-    const handleDrop = (event: DragEvent): void => {
-      event.preventDefault();
-      setDragActive(false);
-      // Same types the "Choose files" picker accepts.
-      const receipts = Array.from(event.dataTransfer?.files ?? []).filter(isScanFile);
-      if (receipts.length > 0) {
-        handleFilesSelected(receipts);
-      }
-    };
-    window.addEventListener('dragover', handleDragOver);
-    window.addEventListener('dragleave', handleDragLeave);
-    window.addEventListener('drop', handleDrop);
-    return () => {
-      window.removeEventListener('dragover', handleDragOver);
-      window.removeEventListener('dragleave', handleDragLeave);
-      window.removeEventListener('drop', handleDrop);
-    };
-  }, [open, mode, isMobile, handleFilesSelected]);
+  const dragActive = useWindowFileDrop(open && mode === 'scan' && !isMobile, handleFilesSelected);
   // Field errors wait for the first "Create" press; an untouched form is not wrong yet.
   const [showFieldErrors, setShowFieldErrors] = useState(false);
   useEffect(() => {
@@ -367,6 +299,7 @@ export default function CreateExpenseDrawer({
         position="right"
         width="lg"
         showCloseButton={false}
+        footer={mode === 'scan' ? <ScanImportLinks /> : undefined}
         title={
           <div className="seneca-payable-drawer__title-wrap">
             <button

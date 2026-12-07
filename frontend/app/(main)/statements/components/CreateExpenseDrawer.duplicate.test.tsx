@@ -7,6 +7,10 @@ import type { ManualExpenseDraft } from '@/app/lib/statement-expense-drawer';
 import CreateExpenseDrawer from './CreateExpenseDrawer';
 
 vi.mock('./ExpenseAccountField', () => ({ ExpenseAccountField: () => null }));
+// The import links bring their own dialogs and React Query; the drawer only places them.
+vi.mock('./ScanImportLinks', () => ({
+  ScanImportLinks: () => <div data-testid="scan-import-links" />,
+}));
 vi.mock('@/app/hooks/useIsMobile', () => ({ useIsMobile: () => false }));
 vi.mock('@mui/x-date-pickers/DatePicker', () => ({
   DatePicker: () => <input aria-label="Date" readOnly />,
