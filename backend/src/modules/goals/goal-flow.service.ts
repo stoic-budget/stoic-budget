@@ -27,6 +27,7 @@ import {
 } from '../budgets/budget-period.util';
 import { CategoriesService } from '../categories/categories.service';
 import {
+  convertRows,
   DAY_SQL,
   type DayConvert,
   type DayRow,
@@ -51,8 +52,8 @@ const MERCHANTS_PER_CATEGORY = 5;
 
 export type { GoalFlowBudget, GoalFlowLink, GoalFlowNode, GoalFlowNodeKind, GoalFlowResponse };
 
-type CategoryTotalRow = DayRow<'categoryId' | 'total'>;
-type MerchantTotalRow = DayRow<'categoryId' | 'total'> & { merchant: string | null };
+type CategoryTotalRow = DayRow<'categoryId' | 'total' | 'count'>;
+type MerchantTotalRow = DayRow<'categoryId' | 'total' | 'count'> & { merchant: string | null };
 
 /**
  * Reads a goal as a plan-versus-actual tree: the goal, the budgets declared for
@@ -180,6 +181,7 @@ export class GoalFlowService {
         categoryRows,
         merchantRows,
         spent,
+        currency,
       );
       const budgetActual = categoryNodes.reduce((sum, entry) => sum + entry.node.actual, 0);
 
@@ -286,6 +288,7 @@ export class GoalFlowService {
     categoryRows: CategoryTotalRow[],
     merchantRows: MerchantTotalRow[],
     convert: DayConvert,
+    currency: string,
   ): Array<{ node: GoalFlowNode; merchants: GoalFlowNode[] }> {
     const wanted = new Set(categoryIds);
     const totals = new Map<string, number>();
@@ -295,7 +298,8 @@ export class GoalFlowService {
       }
       totals.set(
         row.categoryId,
-        (totals.get(row.categoryId) ?? 0) + convert(row.total, row.currency, row.day),
+        (totals.get(row.categoryId) ?? 0) +
+          convertRows(convert, { ...row, amount: row.total }, currency),
       );
     }
 
@@ -305,7 +309,7 @@ export class GoalFlowService {
         continue;
       }
       const bucket = merchantsByCategory.get(row.categoryId) ?? new Map<string, number>();
-      const amount = convert(row.total, row.currency, row.day);
+      const amount = convertRows(convert, { ...row, amount: row.total }, currency);
       bucket.set(row.merchant, (bucket.get(row.merchant) ?? 0) + amount);
       merchantsByCategory.set(row.categoryId, bucket);
     }
@@ -428,15 +432,20 @@ export class GoalFlowService {
       return [];
     }
 
-    return this.expenseQuery(workspaceId, categoryIds, window)
-      .select('t.category_id', 'categoryId')
-      .addSelect('t.currency', 'currency')
-      .addSelect(DAY_SQL, 'day')
-      .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
-      .groupBy('t.category_id')
-      .addGroupBy('t.currency')
-      .addGroupBy(DAY_SQL)
-      .getRawMany<CategoryTotalRow>();
+    return (
+      this.expenseQuery(workspaceId, categoryIds, window)
+        .select('t.category_id', 'categoryId')
+        .addSelect('t.currency', 'currency')
+        .addSelect(DAY_SQL, 'day')
+        // Rows sharing an amount are one bucket with a count: each converts and rounds on its own.
+        .addSelect(flowAmountSql('t'), 'total')
+        .addSelect('COUNT(*)', 'count')
+        .groupBy('t.category_id')
+        .addGroupBy('t.currency')
+        .addGroupBy(DAY_SQL)
+        .addGroupBy(flowAmountSql('t'))
+        .getRawMany<CategoryTotalRow>()
+    );
   }
 
   private async loadMerchantTotals(
@@ -462,11 +471,13 @@ export class GoalFlowService {
       .addSelect(merchant, 'merchant')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
+      .addSelect(flowAmountSql('t'), 'total')
+      .addSelect('COUNT(*)', 'count')
       .groupBy('t.category_id')
       .addGroupBy(merchant)
       .addGroupBy('t.currency')
       .addGroupBy(DAY_SQL)
+      .addGroupBy(flowAmountSql('t'))
       .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
       .getRawMany<MerchantTotalRow>();
   }
@@ -522,7 +533,10 @@ export class GoalFlowService {
           const wanted = new Set(descendants.get(budget.categoryId) ?? [budget.categoryId]);
           const actual = rows
             .filter(row => wanted.has(row.categoryId))
-            .reduce((sum, row) => sum + convert(row.total, row.currency, row.day), 0);
+            .reduce(
+              (sum, row) => sum + convertRows(convert, { ...row, amount: row.total }, currency),
+              0,
+            );
           result.set(budget.id, { ...period, actual });
         }
       }),
