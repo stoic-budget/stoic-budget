@@ -153,4 +153,31 @@ describe('The balance does not depend on where a row is booked (e2e)', () => {
 
     expect(await total()).toBeCloseTo(before + 500, 10);
   });
+
+  it('a closing balance with no account number does not swallow the hand-entered rows', async () => {
+    const before = await total();
+    const insert = async (balanceEnd: number | null, day: string, amount: number) => {
+      const [statement] = await dataSource.query(
+        `INSERT INTO statements
+           (user_id, file_name, file_path, file_type, file_size, file_hash, bank_name, status,
+            currency, workspace_id, balance_end, statement_date_to)
+         VALUES ($1, 'example.pdf', '/tmp/example.pdf', 'pdf', 1, md5(random()::text), 'other',
+                 'completed', $2, $3, $4, $5) RETURNING id`,
+        [fixture.owner.userId, BASE, fixture.owner.workspaceId, balanceEnd, day],
+      );
+      await dataSource.query(
+        `INSERT INTO transactions
+           (transaction_date, counterparty_name, payment_purpose, transaction_type, workspace_id,
+            amount, debit, currency, statement_id, is_verified)
+         VALUES ($1, 'Example Payee', 'Invariant', 'expense', $2, $3, $3, $4, $5, true)`,
+        [day, fixture.owner.workspaceId, amount, BASE, statement.id],
+      );
+    };
+    // A hand-entered expense (no account number, no closing balance) and a statement that
+    // ends on 500 a day later and names no account: the 500 does not contain the 40.
+    await insert(null, DAY_A, 40);
+    await insert(500, DAY_B, 100);
+
+    expect(await total()).toBeCloseTo(before - 40 + 500, 10);
+  });
 });

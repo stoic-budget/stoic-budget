@@ -12,8 +12,8 @@ import { toDateOnly } from '../wallets/wallet-ledger';
  * The counted rows booked to no account, counted as an account counts its rows (`countedSql`,
  * no transfer or budget filter): a row moved from no account into one, or one leg of a transfer
  * between the two, leaves the total where it was. The rows of a bank statement are left out when
- * a statement of the same bank account that states its closing balance ends on the same day or
- * later: that balance has them, and is counted as such (see `banksWithoutAccount`).
+ * a statement of the same bank account (one that names its account number; a hand-entered or
+ * scanned row's statement has none) that states its closing balance ends on the same day or later: that balance has them, and is counted as such (see `banksWithoutAccount`).
  */
 export function unassignedRowsSql(alias: string): string {
   return `${alias}.wallet_id IS NULL AND ${countedSql(alias)} AND NOT ${coveredByClosingSql(alias)}`;
@@ -24,9 +24,10 @@ export function coveredByClosingSql(alias: string): string {
   return `EXISTS (
           SELECT 1 FROM statements s
             JOIN statements c ON c.workspace_id = s.workspace_id
-             AND c.bank_name IS NOT DISTINCT FROM s.bank_name
-             AND c.account_number IS NOT DISTINCT FROM s.account_number
              AND c.currency IS NOT DISTINCT FROM s.currency
+             AND (c.id = s.id OR (s.account_number IS NOT NULL
+                  AND c.bank_name IS NOT DISTINCT FROM s.bank_name
+                  AND c.account_number = s.account_number))
              AND c.deleted_at IS NULL AND c.balance_end IS NOT NULL
              AND c.status IN ('parsed', 'validated', 'completed') AND c.wallet_id IS NULL
              AND COALESCE(c.statement_date_to, c.created_at::date) >= COALESCE(s.statement_date_to, s.created_at::date)
