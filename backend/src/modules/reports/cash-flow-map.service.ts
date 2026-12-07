@@ -17,6 +17,7 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { Workspace } from '../../entities/workspace.entity';
 import { CurrencyConverter } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { markIncomplete } from './cash-flow-incomplete';
 import {
   buildCashFlowMap,
   type CashFlowMap,
@@ -182,7 +183,11 @@ export class CashFlowMapService {
     return {
       ...map,
       income: { ...map.income, total: known(map.income.total) },
-      expense: { ...map.expense, total: known(map.expense.total) },
+      expense: {
+        ...map.expense,
+        total: known(map.expense.total),
+        categories: markIncomplete(map.expense.categories, rawRows, nodes, converter),
+      },
       net: known(map.net),
       previous: map.previous && unrated ? { income: null, expense: null, net: null } : map.previous,
       currency,

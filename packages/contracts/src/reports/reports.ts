@@ -78,12 +78,15 @@ export const CashFlowMap = Schema.Struct({
         name: Schema.String,
         amount: Schema.Number,
         previousAmount: Schema.NullOr(Schema.Number),
+        /** True when spending in a currency with no rate is left out of `amount`: it is a part, not the figure. */
+        incomplete: Schema.optionalKey(Schema.Boolean),
         children: Schema.Array(
           Schema.Struct({
             id: Schema.String,
             name: Schema.String,
             amount: Schema.Number,
             previousAmount: Schema.NullOr(Schema.Number),
+            incomplete: Schema.optionalKey(Schema.Boolean),
           }),
         ),
       }),

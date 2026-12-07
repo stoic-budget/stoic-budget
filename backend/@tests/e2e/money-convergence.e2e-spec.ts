@@ -273,6 +273,16 @@ describe('Money screens converge (e2e)', () => {
       expect(screens.unratedGoalFlow.actualTotal).toBeNull();
       expect(screens.unratedGoalFlow.variance).toBeNull();
       expect(screens.unratedGoalFlow.missing).toEqual(travel.missing);
+      // The cash flow map marks the category holding the unrated spend as a part, not a figure.
+      const mapTravel = screens.unratedMap.expense.categories.find(
+        (entry: { id: string }) => entry.id === fixture.categories.travel,
+      );
+      expect(mapTravel.incomplete).toBe(true);
+      expect(
+        screens.unratedMap.expense.categories.filter(
+          (entry: { incomplete?: boolean }) => entry.incomplete,
+        ),
+      ).toHaveLength(1);
       expect(screens.unratedSpendFlow.total).toBeNull();
       expect(screens.unratedSpendFlow.missing).toEqual([
         { currency: UNRATED, firstDay: `${UNRATED_MONTH}-16` },
@@ -477,6 +487,10 @@ describe('Money screens converge (e2e)', () => {
       goalFlowAfter.budgets.find((entry: { name: string }) => entry.name === 'Travel limit')
         .actualMonthly,
     ).toBe(travelAfter.spentAmount);
+    const mapAfter = await fixture.get(urls.unratedMap());
+    expect(
+      mapAfter.expense.categories.some((entry: { incomplete?: boolean }) => entry.incomplete),
+    ).toBe(false);
     const flowAfter = await fixture.get(urls.unratedSpendFlow());
     expect(flowAfter.missing).toEqual([]);
     expect(flowAfter.total).toBe(250);

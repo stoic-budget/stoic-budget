@@ -112,16 +112,22 @@ function CategoryTable({
     amount: number,
     previous: number | null,
     child: boolean,
+    incomplete = false,
   ) => (
     <tr key={key}>
       <td style={child ? { paddingLeft: 24, color: 'var(--text-muted)' } : { fontWeight: 500 }}>
         <CategoryNameLink id={key.split(':').at(-1) ?? key} name={name} />
       </td>
-      <td className={`num ${PRIVATE_CLASS}`}>{formatTile(amount)}</td>
+      {/* Spending with no exchange rate is left out of this figure: a dash, never the part that has one. */}
+      <td className={`num ${PRIVATE_CLASS}`}>{incomplete ? '—' : formatTile(amount)}</td>
       {compare && <td className={`num muted ${PRIVATE_CLASS}`}>{formatTile(previous ?? 0)}</td>}
       {compare && (
         <td className="num muted">
-          <Delta amount={amount} previous={previous} formatAmount={formatTile} />
+          {incomplete ? (
+            '—'
+          ) : (
+            <Delta amount={amount} previous={previous} formatAmount={formatTile} />
+          )}
         </td>
       )}
     </tr>
@@ -160,6 +166,7 @@ function CategoryTable({
             category.amount,
             category.previousAmount,
             false,
+            category.incomplete,
           ),
           ...category.children.map(child =>
             row(
@@ -168,6 +175,7 @@ function CategoryTable({
               child.amount,
               child.previousAmount,
               true,
+              child.incomplete,
             ),
           ),
         ])}

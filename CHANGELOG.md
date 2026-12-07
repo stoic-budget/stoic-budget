@@ -232,6 +232,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### One counting rule for money on every screen (2026-12-07)
 
+- **Cash flow map categories follow.** A category or subcategory holding spending in a currency with no rate comes back with
+  `incomplete: true` (a category made only of such rows is listed with 0), and the table shows a dash instead of the part
+  that has a rate.
 - **Top categories rows follow.** In `/reports/top-categories` a category, bank or counterparty entry holding spending in a
   currency with no rate has `amount: null`, and every `percentage` is `null` while the total is unknown.
 - **Goal flow follows.** A goal's flow answers `null` for a budget's actual, planned and share, and for the three totals,
