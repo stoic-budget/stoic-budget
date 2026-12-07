@@ -329,7 +329,6 @@ describe('Private transactions (e2e)', () => {
 
       const routes: Array<(account: E2eAccount) => request.Test> = [
         account => as(account, request(server()).get(`/transactions/${ids.gift}/split`)),
-        account => as(account, request(server()).put(`/transactions/${ids.gift}`)).send({}),
         account => as(account, request(server()).get('/transactions/duplicates/detect')),
         account =>
           as(account, request(server()).get(`/transactions/${refundId}/transfer-candidates`)),
@@ -337,6 +336,9 @@ describe('Private transactions (e2e)', () => {
           as(account, request(server()).get(`/transactions/${refundId}/reimbursement-candidates`)),
       ];
       try {
+        // An edit of somebody else's private row finds nothing to answer with
+        // (private-row-writes.e2e-spec); the owner's comes back in full.
+        await as(partner, request(server()).put(`/transactions/${ids.gift}`)).send({}).expect(404);
         for (const route of routes) {
           const { mine, theirs } = await both(route);
           expect(theirs.text).toContain(ids.gift);

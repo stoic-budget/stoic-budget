@@ -73,7 +73,7 @@ export class AuthController {
       accessToken: tokens.access_token,
       refreshToken: tokens.refresh_token,
     });
-    setCsrfCookie(res, randomBytes(32).toString('hex'));
+    setCsrfCookie(res, randomBytes(32).toString('hex'), tokens.refresh_token);
   }
 
   private extractSessionContext(req: Request): SessionContext {

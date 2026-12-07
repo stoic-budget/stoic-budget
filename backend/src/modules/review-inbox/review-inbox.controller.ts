@@ -1,4 +1,5 @@
 import { Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaBody } from '../../common/effect/schema-body';
@@ -6,6 +7,7 @@ import { SchemaParams, SchemaQuery } from '../../common/effect/schema-query';
 import { SchemaResponse } from '../../common/effect/schema-response';
 import { toEnum } from '../../common/effect/to-enum';
 import { Permission } from '../../common/enums/permissions.enum';
+import { assertWritableRows } from '../../common/utils/private-row-writes.util';
 import { parseReviewerFilter } from '../../common/utils/transaction-owner.util';
 import {
   ApproveTransactionsBody,
@@ -28,7 +30,10 @@ import { ReviewInboxService } from './review-inbox.service';
 
 @Controller('review-inbox')
 export class ReviewInboxController {
-  constructor(private readonly reviewInboxService: ReviewInboxService) {}
+  constructor(
+    private readonly reviewInboxService: ReviewInboxService,
+    private readonly dataSource: DataSource,
+  ) {}
 
   @Get()
   @WorkspaceAuth(Permission.TRANSACTION_VIEW)
@@ -71,8 +76,9 @@ export class ReviewInboxController {
     @SchemaParams(StatementParams) { id }: StatementParams,
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    return this.reviewInboxService.approveStatement(workspaceId, user.id, id);
+    return this.reviewInboxService.approveStatement(workspaceId, user.id, selfMemberId, id);
   }
 
   @Post('transactions/approve')
@@ -83,10 +89,12 @@ export class ReviewInboxController {
     @SchemaBody(ApproveTransactionsBody) body: ApproveTransactionsBody,
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
     return this.reviewInboxService.approveTransactions(
       workspaceId,
       user.id,
+      selfMemberId,
       body.ids,
       body.categoryId ?? undefined,
     );
@@ -101,7 +109,9 @@ export class ReviewInboxController {
     @SchemaBody(ResolveDuplicateBody) body: ResolveDuplicateBody,
     @CurrentUser() _user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
+    await assertWritableRows(this.dataSource.manager, workspaceId, [id], selfMemberId);
     return this.reviewInboxService.resolveDuplicate(
       workspaceId,
       id,

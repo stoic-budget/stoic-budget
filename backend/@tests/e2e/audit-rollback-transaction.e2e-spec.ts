@@ -290,7 +290,8 @@ describe('Activity log undo of a transaction edit (e2e)', () => {
       .send({ isPrivate: true })
       .expect(200);
 
-    await rollback(commented).expect(409);
+    // Not found, as every other write to another member's private row (private-row-writes).
+    await rollback(commented).expect(404);
 
     const row = await rows().findOneByOrFail({ id: rowId });
     expect(row.isPrivate).toBe(true);

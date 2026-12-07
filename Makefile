@@ -3,9 +3,9 @@
 # Variables
 DOCKER_COMPOSE = docker compose
 DOCKER_COMPOSE_DEV = docker compose -f docker-compose.yml -f docker-compose.dev.yml
-DOCKER_EXEC_BACKEND = docker exec seneca-backend
-DOCKER_EXEC_FRONTEND = docker exec -it seneca-frontend
-DOCKER_EXEC_DB = docker exec -it seneca-postgres
+DOCKER_EXEC_BACKEND = $(DOCKER_COMPOSE) exec -T backend
+DOCKER_EXEC_FRONTEND = $(DOCKER_COMPOSE) exec frontend
+DOCKER_EXEC_DB = $(DOCKER_COMPOSE) exec postgres
 
 define wait_for_backend
 	@echo "⏳ Waiting for backend to become ready..."
@@ -21,7 +21,7 @@ endef
 define wait_for_users_table
 	@echo "⏳ Waiting for database schema..."
 	@for i in $$(seq 1 60); do \
-		if docker exec seneca-postgres psql -U finflow -d finflow -tAc "select 1 from information_schema.tables where table_schema='public' and table_name='users'" 2>/dev/null | grep -q 1; then \
+		if $(DOCKER_COMPOSE) exec -T postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -tAc "select 1 from information_schema.tables where table_schema='"'"'public'"'"' and table_name='"'"'users'"'"'"' 2>/dev/null | grep -q 1; then \
 			break; \
 		fi; \
 		sleep 2; \
@@ -71,7 +71,7 @@ upgrade: ## Pull release images from GHCR and restart (pin a version: make upgra
 		curl -sf "http://localhost:$$port/api/v1/health/ready" >/dev/null 2>&1 && { echo "✅ Stoic Budget upgraded"; exit 0; }; \
 		sleep 1; \
 	done; \
-	echo "❌ Backend not ready after 5 min: docker logs seneca-backend"; exit 1
+	echo "❌ Backend not ready after 5 min: docker compose logs backend"; exit 1
 	@docker image prune -f >/dev/null
 
 dev: ## Start all services in development mode (with hot reload)
@@ -83,7 +83,7 @@ dev: ## Start all services in development mode (with hot reload)
 	@echo "Frontend: http://localhost:3000"
 	@echo "Backend:  http://localhost:3001/api/v1"
 	@echo "Swagger:  http://localhost:3001/api/docs"
-	@echo "Run 'make seed-demo' to create demo@seneca.dev / demo123"
+	@echo "Run 'make seed-demo' to create demo@stoic-budget.dev / demo123"
 
 stop: ## Stop all services
 	@echo "🛑 Stopping Stoic Budget..."
@@ -160,12 +160,11 @@ migrate-generate: ## Generate a new migration (usage: make migrate-generate name
 
 db-shell: ## Open PostgreSQL shell
 	@echo "🐘 Opening database shell..."
-	@$(DOCKER_EXEC_DB) psql -U finflow -d finflow
+	@$(DOCKER_EXEC_DB) sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
 db-backup: ## Backup database
 	@echo "💾 Creating database backup..."
-	@# By service, not container name: containers were renamed finflow-* -> seneca-*,
-	@# and the first upgrade after that still finds the old one running.
+	@# By service, not container name: container names depend on the compose project.
 	@file=backup_$$(date +%Y%m%d_%H%M%S).sql; \
 	$(DOCKER_COMPOSE) exec -T postgres sh -c 'pg_dump -U "$$POSTGRES_USER" "$$POSTGRES_DB"' > $$file || { rm -f $$file; exit 1; }; \
 	echo "✅ Backup created: $$file"
@@ -189,13 +188,13 @@ admin: ## Create admin user (usage: make admin email=admin@example.com password=
 	fi
 	@echo "👤 Creating admin user..."
 	$(call wait_for_users_table)
-	@if docker inspect -f '{{.State.Running}}' seneca-backend >/dev/null 2>&1; then \
-		if [ "$$(docker exec seneca-backend printenv NODE_ENV 2>/dev/null)" = "development" ]; then \
-			docker exec seneca-backend sh -lc 'NODE_OPTIONS=--max-old-space-size=2048 npm run create-admin:dev -- $(email) $(password) "$(name)"'; \
-		elif docker exec seneca-backend sh -lc 'test -f dist/scripts/create-admin.js'; then \
-			docker exec seneca-backend node dist/scripts/create-admin.js $(email) $(password) "$(name)"; \
+	@if $(DOCKER_COMPOSE) ps --status running --services 2>/dev/null | grep -qx backend; then \
+		if [ "$$($(DOCKER_EXEC_BACKEND) printenv NODE_ENV 2>/dev/null)" = "development" ]; then \
+			$(DOCKER_EXEC_BACKEND) sh -lc 'NODE_OPTIONS=--max-old-space-size=2048 npm run create-admin:dev -- $(email) $(password) "$(name)"'; \
+		elif $(DOCKER_EXEC_BACKEND) sh -lc 'test -f dist/scripts/create-admin.js'; then \
+			$(DOCKER_EXEC_BACKEND) node dist/scripts/create-admin.js $(email) $(password) "$(name)"; \
 		else \
-			echo "❌ No create-admin entrypoint available in seneca-backend"; \
+			echo "❌ No create-admin entrypoint available in the backend container"; \
 			exit 1; \
 		fi; \
 	else \
@@ -203,16 +202,16 @@ admin: ## Create admin user (usage: make admin email=admin@example.com password=
 	fi
 	@echo "✅ Admin user created!"
 
-seed-demo: ## Create demo user (demo@seneca.dev / demo123)
+seed-demo: ## Create demo user (demo@stoic-budget.dev / demo123)
 	@echo "👤 Creating demo user..."
 	$(call wait_for_users_table)
-	@if docker inspect -f '{{.State.Running}}' seneca-backend >/dev/null 2>&1; then \
-		if [ "$$(docker exec seneca-backend printenv NODE_ENV 2>/dev/null)" = "development" ]; then \
-			docker exec seneca-backend sh -lc 'NODE_OPTIONS=--max-old-space-size=2048 npm run seed:demo:dev'; \
-		elif docker exec seneca-backend sh -lc 'test -f dist/scripts/seed-demo.js'; then \
-			docker exec seneca-backend node dist/scripts/seed-demo.js; \
+	@if $(DOCKER_COMPOSE) ps --status running --services 2>/dev/null | grep -qx backend; then \
+		if [ "$$($(DOCKER_EXEC_BACKEND) printenv NODE_ENV 2>/dev/null)" = "development" ]; then \
+			$(DOCKER_EXEC_BACKEND) sh -lc 'NODE_OPTIONS=--max-old-space-size=2048 npm run seed:demo:dev'; \
+		elif $(DOCKER_EXEC_BACKEND) sh -lc 'test -f dist/scripts/seed-demo.js'; then \
+			$(DOCKER_EXEC_BACKEND) node dist/scripts/seed-demo.js; \
 		else \
-			echo "❌ No seed-demo entrypoint available in seneca-backend"; \
+			echo "❌ No seed-demo entrypoint available in the backend container"; \
 			exit 1; \
 		fi; \
 	else \
@@ -306,16 +305,16 @@ health: ## Check health of all services
 	@echo "\n🌐 Frontend:"
 	@curl -s -o /dev/null -w "%{http_code}" http://localhost:3000 || echo "❌ Frontend not responding"
 	@echo "\n🐘 PostgreSQL:"
-	@$(DOCKER_EXEC_DB) pg_isready -U finflow || echo "❌ PostgreSQL not ready"
+	@$(DOCKER_EXEC_DB) sh -c 'pg_isready -U "$$POSTGRES_USER"' || echo "❌ PostgreSQL not ready"
 	@echo "\n🔴 Redis:"
-	@docker exec seneca-redis redis-cli ping || echo "❌ Redis not responding"
+	@$(DOCKER_COMPOSE) exec -T redis redis-cli ping || echo "❌ Redis not responding"
 	@echo ""
 
 ps: ## Show running containers
 	@$(DOCKER_COMPOSE) ps
 
 stats: ## Show container resource usage
-	@docker stats --no-stream seneca-backend seneca-frontend seneca-postgres seneca-redis
+	@docker stats --no-stream $$($(DOCKER_COMPOSE) ps -q)
 
 ##@ Documentation
 

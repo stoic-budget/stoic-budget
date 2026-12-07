@@ -500,15 +500,16 @@ describe('API contracts: ledger book (e2e)', () => {
       redacted(one.body);
       const parts = await call('get', `/transactions/${id}/split`, undefined, member).expect(200);
       redacted(parts.body[0]);
-      const edited = await call('put', `/transactions/${id}`, { comments: 'Seen' }, member).expect(200);
-      redacted(edited.body);
+      // A write finds nothing: the row is its owner's to change (private-row-writes.e2e-spec).
+      await call('put', `/transactions/${id}`, { comments: 'Seen' }, member).expect(404);
       const bulk = await call(
         'post',
         '/transactions/bulk-update',
         { items: [{ id, updates: { comments: 'Seen twice' } }] },
         member,
       ).expect(200);
-      redacted(bulk.body[0]);
+      matches(TransactionRecordList, bulk.body);
+      expect(bulk.body).toEqual([]);
     });
   });
 

@@ -21,6 +21,8 @@ export const LoginBody = Schema.Struct({
   twoFactorCode: optionalNullable(Schema.String),
   /** A passkey answering the second-factor challenge the first login attempt returned. */
   twoFactorPasskey: optionalNullable(PasskeyAssertion),
+  /** False signs in until the browser closes; absent keeps the long session. */
+  rememberMe: optionalNullable(Schema.Boolean),
 });
 export type LoginBody = Wire<typeof LoginBody>;
 

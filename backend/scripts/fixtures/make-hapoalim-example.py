@@ -8,7 +8,7 @@ Run it inside the backend dev image (it has Pillow and DejaVu Sans, which covers
 Hebrew), from the repository root:
 
   docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/repo -w /repo \
-    --entrypoint python3 seneca-backend:dev backend/scripts/fixtures/make-hapoalim-example.py
+    --entrypoint python3 stoic-budget-backend:dev backend/scripts/fixtures/make-hapoalim-example.py
 
 Tesseract is touchy about this layout: without the thin rules between foreign
 rows, or with a light summary bar, whole rows come out as noise. Re-run

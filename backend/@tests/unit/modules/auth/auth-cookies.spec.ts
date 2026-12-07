@@ -67,6 +67,18 @@ describe('auth cookies', () => {
     expect(find(set, REFRESH_TOKEN_COOKIE)?.options.maxAge).toBe(30 * 24 * 60 * 60 * 1000);
   });
 
+  it('sets session cookies for a sign-in without "remember me"', () => {
+    const claims = Buffer.from(JSON.stringify({ shortLived: true })).toString('base64url');
+    const refreshToken = `header.${claims}.signature`;
+    const { res, set } = makeResponse();
+
+    setAuthCookies(res, { accessToken: 'a', refreshToken });
+    setCsrfCookie(res, 'csrf', refreshToken);
+
+    expect(set).toHaveLength(3);
+    expect(set.filter(entry => 'maxAge' in entry.options)).toEqual([]);
+  });
+
   it('is not secure in development but is in production', () => {
     process.env.NODE_ENV = 'development';
     const dev = makeResponse();

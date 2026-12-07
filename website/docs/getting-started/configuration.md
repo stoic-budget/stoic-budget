@@ -14,7 +14,7 @@ container. `docker-compose.yml` refuses to start without:
 ```bash
 POSTGRES_USER=
 POSTGRES_PASSWORD=
-POSTGRES_DB=finflow              # optional, defaults to finflow
+POSTGRES_DB=stoic_budget              # optional, defaults to finflow (the name installs made before the rename use)
 JWT_SECRET=                      # openssl rand -base64 32
 JWT_REFRESH_SECRET=
 INTEGRATIONS_ENCRYPTION_KEY=
@@ -96,7 +96,7 @@ When the backend runs on your host, it reads `backend/.env`; edit it to override
 overrides go in `frontend/.env.local`). The generated development values:
 
 ```bash
-DATABASE_URL=postgresql://finflow:finflow@localhost:5434/finflow
+DATABASE_URL=postgresql://stoic_budget:stoic_budget@localhost:5434/stoic_budget
 REDIS_URL=redis://localhost:6379
 JWT_SECRET=<generated>
 JWT_REFRESH_SECRET=<generated>

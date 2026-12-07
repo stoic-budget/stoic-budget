@@ -1,5 +1,9 @@
 import * as crypto from 'node:crypto';
-import { BackupArchiveService } from '../../../../src/modules/backups/backup-archive.service';
+import {
+  BACKUP_FILE_EXTENSION,
+  BackupArchiveService,
+  isBackupFileName,
+} from '../../../../src/modules/backups/backup-archive.service';
 import AdmZip from 'adm-zip';
 
 /** A zip whose one entry says it unpacks to `size` bytes: what a zip bomb claims. */
@@ -12,6 +16,14 @@ const declaringSize = (zip: Buffer, size: number): Buffer => {
 
 describe('BackupArchiveService', () => {
   const service = new BackupArchiveService();
+
+  it('names new backups .stoic-budget-backup and still recognises the earlier names', () => {
+    expect(BACKUP_FILE_EXTENSION).toBe('.stoic-budget-backup');
+    expect(isBackupFileName('a.stoic-budget-backup')).toBe(true);
+    expect(isBackupFileName('a.seneca-backup')).toBe(true);
+    expect(isBackupFileName('a.lumio-backup')).toBe(true);
+    expect(isBackupFileName('a.zip')).toBe(false);
+  });
 
   it('round-trips JSON collections and original documents with a password', async () => {
     const archive = await service.create({

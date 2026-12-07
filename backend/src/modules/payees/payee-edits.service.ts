@@ -44,6 +44,8 @@ export class PayeeEditsService {
           SET category_id = $3, category_source = $4, category_reason = $5
         WHERE workspace_id = $1 AND payee_id = $2
           AND is_duplicate = false AND tax_locked = false
+          -- A private row stays in Private: its own category is its owner's secret.
+          AND is_private = false
           AND category_id IS DISTINCT FROM $3
           AND (category_id IS NULL OR category_source = ANY($6))
         RETURNING id`,

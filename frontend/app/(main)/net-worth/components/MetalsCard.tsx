@@ -71,8 +71,6 @@ const table = {
 interface MetalsCardProps {
   currency: string;
   locale: string;
-  /** Drawn inside the Holdings section, which supplies the frame and the title. */
-  embedded?: boolean;
 }
 
 function formatOunces(value: number, locale: string): string {
@@ -378,7 +376,7 @@ function MetalTotalsRow({
  * to, what the metal cost per ounce, and what a dealer would actually pay for
  * it — the number a decision to sell is made against.
  */
-export function MetalsCard({ currency, locale, embedded = false }: MetalsCardProps) {
+export function MetalsCard({ currency, locale }: MetalsCardProps) {
   const t = useIntlayer('netWorthPage');
   const {
     summary,
@@ -409,7 +407,7 @@ export function MetalsCard({ currency, locale, embedded = false }: MetalsCardPro
   }, [lots, sort]);
 
   return (
-    <Box sx={embedded ? undefined : cardSx} data-testid="metals-card">
+    <Box sx={cardSx} data-testid="metals-card">
       <Box
         sx={{
           display: 'flex',
@@ -420,13 +418,12 @@ export function MetalsCard({ currency, locale, embedded = false }: MetalsCardPro
         }}
       >
         <Box>
-          {/* Inside Holdings the section header already names it. */}
-          {embedded ? null : <CardTitle>{t.metalsTitle}</CardTitle>}
+          <CardTitle>{t.metalsTitle}</CardTitle>
           <Typography
             variant="body2"
             sx={{
               color: 'text.secondary',
-              mt: embedded ? 0 : 0.5,
+              mt: 0.5,
             }}
           >
             {t.metalsHint}

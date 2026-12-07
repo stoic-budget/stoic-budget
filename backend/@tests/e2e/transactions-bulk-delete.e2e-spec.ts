@@ -419,10 +419,12 @@ describe('Transactions bulk delete (e2e)', () => {
     await bulkDelete([shared]).expect(200);
     expect(await labels(`meta->>'entityLabel' = 'ACME Store - Shared lamp'`)).toHaveLength(1);
 
+    // The owner's own private row: only its owner may delete it, and the
+    // household hears that a row went, not which.
     const hidden = await book('ACME Store - Hidden gift');
     const [membership] = await dataSource.query(
       'SELECT id FROM workspace_members WHERE workspace_id = $1 AND user_id = $2',
-      [owner.workspaceId, viewer.userId],
+      [owner.workspaceId, owner.userId],
     );
     await rows().update(hidden, { isPrivate: true, ownerMemberId: membership.id });
     await bulkDelete([hidden]).expect(200);

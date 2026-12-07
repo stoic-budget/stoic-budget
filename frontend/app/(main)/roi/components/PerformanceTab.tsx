@@ -104,8 +104,8 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
         illustration="net-worth"
         description={t.empty}
         action={
-          <Button component={Link} href="/net-worth" variant="outlined" size="small">
-            {t.openNetWorth}
+          <Button component={Link} href="/holdings" variant="outlined" size="small">
+            {t.openHoldings}
           </Button>
         }
       />

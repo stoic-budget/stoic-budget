@@ -39,7 +39,6 @@ services:
 
   cloudflared:
     image: cloudflare/cloudflared:2024.12.2
-    container_name: seneca-cloudflared
     # A remotely managed tunnel: its public hostname and routes live in the
     # Cloudflare dashboard, the token is all the container needs.
     command: tunnel --no-autoupdate run
@@ -50,6 +49,6 @@ services:
     depends_on:
       - frontend
     networks:
-      - finflow-network
+      - stoic-budget-network
     restart: unless-stopped
     mem_limit: 128m

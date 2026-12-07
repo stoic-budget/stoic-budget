@@ -182,7 +182,7 @@ describe('review tools', () => {
       categoryId: 'c1',
       approve: true,
     });
-    expect(review.approveTransactions).toHaveBeenCalledWith('ws-1', 'user-1', ['a'], 'c1');
+    expect(review.approveTransactions).toHaveBeenCalledWith('ws-1', 'user-1', 'member-1', ['a'], 'c1');
   });
 
   it('counts the caller’s own queue when asked for “me”', async () => {
@@ -214,7 +214,7 @@ describe('receipt tools', () => {
 
     const result = await tool(tools, 'approve_receipt').run(ctx, { id: 'r1', transactionId: 't1' });
 
-    expect(receipts.approve).toHaveBeenCalledWith('r1', 'ws-1', 'user-1', { attachTo: 't1' });
+    expect(receipts.approve).toHaveBeenCalledWith('r1', 'ws-1', 'user-1', { attachTo: 't1', viewerMemberId: 'member-1' });
     expect(result).toEqual({ receiptId: 'r1', status: 'approved', transactionId: 't1', attached: true });
   });
 

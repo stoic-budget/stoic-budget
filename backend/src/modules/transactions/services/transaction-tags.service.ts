@@ -35,6 +35,8 @@ export class TransactionTagsService {
   /**
    * Replaces the tags the viewer can see — the payload is the desired end
    * state, not a delta. Another member's private tags on the row stay.
+   * Another member's private row is not found, as it reads elsewhere: its tags
+   * are its owner's to read, and so to write.
    */
   async setTags(
     transactionId: string,
@@ -43,6 +45,9 @@ export class TransactionTagsService {
     viewerMemberId: string | null,
   ): Promise<TagView[]> {
     const transaction = await this.loadTransaction(transactionId, workspaceId);
+    if (!canReadPrivate(transaction, viewerMemberId)) {
+      throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
+    }
     const uniqueIds = [...new Set(tagIds)];
     const tags = await findVisibleTags(
       this.transactionRepository.manager,

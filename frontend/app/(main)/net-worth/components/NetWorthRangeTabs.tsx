@@ -25,11 +25,15 @@ export function NetWorthRangeTabs({
 }): React.JSX.Element {
   const t = useIntlayer('netWorthPage');
   const label = useRangeLabel();
+  // A window only a link opens (1d, 3y, 5y) gets a tab of its own while it is on.
+  const offered = NET_WORTH_RANGES.includes(range)
+    ? NET_WORTH_RANGES
+    : [...NET_WORTH_RANGES, range];
   return (
     <TextTabs<string>
       value={isCustom ? '' : range}
       onChange={next => onChange(next as NetWorthRange)}
-      options={NET_WORTH_RANGES.map(option => ({ value: option, label: label(option) }))}
+      options={offered.map(option => ({ value: option, label: label(option) }))}
       ariaLabel={t.title.value}
     />
   );

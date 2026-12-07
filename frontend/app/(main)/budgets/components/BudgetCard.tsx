@@ -63,6 +63,7 @@ export function BudgetCard({
   onDelete,
 }: BudgetCardProps) {
   const t = useIntlayer('budgetsPage');
+  const ui = useIntlayer('uiShell');
   const { locale } = useLocale();
   const formatAmount = (amount: number, currency: string) =>
     formatMoney(amount, currency, locale, { fractionDigits: 0 });
@@ -132,10 +133,14 @@ export function BudgetCard({
           </Typography>
         </Box>
         <Box sx={{ display: 'flex', gap: 0.5 }}>
-          <IconButton size="small" onClick={() => onEdit(budget)}>
+          <IconButton size="small" aria-label={t.editBudget.value} onClick={() => onEdit(budget)}>
             <Pencil size={16} />
           </IconButton>
-          <IconButton size="small" onClick={() => onDelete(budget.id)}>
+          <IconButton
+            size="small"
+            aria-label={ui.deleteItem.value}
+            onClick={() => onDelete(budget.id)}
+          >
             <Trash2 size={16} />
           </IconButton>
         </Box>
