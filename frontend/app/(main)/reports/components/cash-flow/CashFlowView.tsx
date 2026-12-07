@@ -21,7 +21,6 @@ import { OwnerFilterDropdown } from '@/app/components/transactions/OwnerFilterDr
 import { EmptyState } from '@/app/components/ui/EmptyState';
 import { LazyECharts } from '@/app/components/ui/lazy-echarts';
 import { LoadError } from '@/app/components/ui/load-error';
-import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
@@ -42,7 +41,8 @@ import { presetRangeValues, QUICK_PERIOD_PRESETS } from '../report-period-preset
 import { CashFlowSkeleton } from './CashFlowSkeleton';
 import { CashFlowTab } from './CashFlowTab';
 import { CashFlowTile } from './CashFlowTile';
-import { CashFlowTreemap, CategoryNameLink } from './CashFlowTreemap';
+import { CashFlowTreemap } from './CashFlowTreemap';
+import { CategoryTable } from './CategoryTable';
 import { buildCashFlowSankey, cashFlowChartHeight } from './cash-flow.chart';
 import { MissingRatesNote } from './MissingRatesNote';
 import { useCashFlowMap } from './useCashFlowMap';
@@ -57,27 +57,6 @@ const QUIET_BUTTON_SX = {
   '&:hover': { color: 'var(--foreground)', bgcolor: 'var(--surface-soft)' },
 } as const;
 
-/** A change in spending, in grey: more spending is not an alarm. */
-function Delta({
-  amount,
-  previous,
-  formatAmount,
-}: {
-  amount: number;
-  previous: number | null;
-  formatAmount: (value: number) => string;
-}): React.JSX.Element | null {
-  if (previous === null) return null;
-  const delta = amount - previous;
-  if (Math.round(delta * 100) === 0) return <span>—</span>;
-  return (
-    <PrivateAmount>
-      {delta > 0 ? '+' : '−'}
-      {formatAmount(Math.abs(delta))}
-    </PrivateAmount>
-  );
-}
-
 /**
  * The share of what came in that was not spent. Nothing earned leaves nothing
  * to save a share of, so 0; spending more than came in is a negative rate.
@@ -85,103 +64,6 @@ function Delta({
 function savingsRate(income: number | null, expense: number | null): number | null {
   if (income === null || expense === null) return null;
   return income > 0 ? ((income - expense) / income) * 100 : 0;
-}
-
-type CashFlowData = NonNullable<ReturnType<typeof useCashFlowMap>['data']>;
-
-/**
- * The categories as numbers: amounts right-aligned in tabular figures, the
- * earlier period named by its dates, the change in grey.
- */
-function CategoryTable({
-  data,
-  previousLabel,
-  text,
-  formatTile,
-}: {
-  data: CashFlowData;
-  previousLabel: string;
-  text: Text;
-  formatTile: (value: number) => string;
-}): React.JSX.Element {
-  const categoryName = useCategoryName();
-  const compare = data.previous !== null;
-  const row = (
-    key: string,
-    name: string,
-    amount: number,
-    previous: number | null,
-    child: boolean,
-    incomplete = false,
-  ) => (
-    <tr key={key}>
-      <td style={child ? { paddingLeft: 24, color: 'var(--text-muted)' } : { fontWeight: 500 }}>
-        <CategoryNameLink id={key.split(':').at(-1) ?? key} name={name} />
-      </td>
-      {/* Spending with no exchange rate is left out of this figure: a dash, never the part that has one. */}
-      <td className={`num ${PRIVATE_CLASS}`}>{incomplete ? '—' : formatTile(amount)}</td>
-      {compare && <td className={`num muted ${PRIVATE_CLASS}`}>{formatTile(previous ?? 0)}</td>}
-      {compare && (
-        <td className="num muted">
-          {incomplete ? (
-            '—'
-          ) : (
-            <Delta amount={amount} previous={previous} formatAmount={formatTile} />
-          )}
-        </td>
-      )}
-    </tr>
-  );
-  return (
-    <Box
-      component="table"
-      sx={{
-        width: '100%',
-        borderCollapse: 'collapse',
-        '& th': {
-          textAlign: 'left',
-          py: 1,
-          fontSize: 13,
-          fontWeight: 500,
-          color: 'var(--text-muted)',
-        },
-        '& td': { py: 1, borderTop: 1, borderColor: 'divider', fontSize: 14 },
-        '& .num': { textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 500 },
-        '& .muted': { color: 'var(--text-muted)', fontWeight: 400 },
-      }}
-    >
-      <thead>
-        <tr>
-          <th>{text('cfCategory', 'Category')}</th>
-          <th className="num">{text('cfThisPeriod', 'This period')}</th>
-          {compare && <th className="num">{previousLabel}</th>}
-          {compare && <th className="num">{text('cfChange', 'Change')}</th>}
-        </tr>
-      </thead>
-      <tbody>
-        {data.expense.categories.flatMap(category => [
-          row(
-            category.id,
-            categoryName(category.name),
-            category.amount,
-            category.previousAmount,
-            false,
-            category.incomplete,
-          ),
-          ...category.children.map(child =>
-            row(
-              `${category.id}:${child.id}`,
-              categoryName(child.name),
-              child.amount,
-              child.previousAmount,
-              true,
-              child.incomplete,
-            ),
-          ),
-        ])}
-      </tbody>
-    </Box>
-  );
 }
 
 /** "Aug" for a whole month (with the year when it is not this one), else "Jul 2 – Aug 1". */
