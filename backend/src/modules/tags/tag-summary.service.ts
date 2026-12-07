@@ -9,8 +9,9 @@ import { Category } from '../../entities/category.entity';
 import { Payee } from '../../entities/payee.entity';
 import { Tag } from '../../entities/tag.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { convertRows, loadDayConverter } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { buildRateMap, convertWith, normalizeCurrency } from '../goals/goal-money.util';
+import { normalizeCurrency } from '../goals/goal-money.util';
 import { countedFlowsQuery, perTag } from '../reports/tag-flows.util';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { summarizeTag } from './tag-summary.util';
@@ -67,37 +68,40 @@ export class TagSummaryService {
       .addSelect('t.category_id', 'categoryId')
       .addSelect('t.payee_id', 'payeeId')
       .addSelect('COUNT(*)', 'count')
-      // The amount Reports' By tag sums.
-      .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'amount')
+      // The amount Reports' By tag sums; rows sharing one are a bucket, each converted on its own.
+      .addSelect(flowAmountSql('t'), 'amount')
       .groupBy('1')
       .addGroupBy('2')
       .addGroupBy('3')
       .addGroupBy('4')
       .addGroupBy('5')
+      .addGroupBy('7')
       .getRawMany<RawRow>();
 
     const target = normalizeCurrency(await this.workspaceCurrency.resolve(workspaceId));
-    const rates = await buildRateMap(
+    // Each row at its own day's rate, as Reports' By tag does.
+    const convert = await loadDayConverter(
       this.exchangeRates,
-      raw.map(row => normalizeCurrency(row.currency ?? target)),
       target,
+      raw.map(row => ({ currency: normalizeCurrency(row.currency ?? target), day: row.day })),
       workspaceId,
     );
-    const missingRates = new Set<string>();
     const rows = raw.map(row => {
       const currency = normalizeCurrency(row.currency ?? target);
-      if (!rates.has(currency)) {
-        missingRates.add(currency);
-      }
       return {
         day: row.day,
         type: row.type === TransactionType.INCOME ? ('income' as const) : ('expense' as const),
         categoryId: row.categoryId,
         payeeId: row.payeeId,
         count: Number(row.count),
-        amount: convertWith(rates, row.amount, currency),
+        amount: convertRows(
+          convert,
+          { amount: row.amount, count: row.count, currency, day: row.day },
+          target,
+        ),
       };
     });
+    const missingRates = new Set(convert.missing);
 
     const categoryIds = [...new Set(rows.flatMap(row => (row.categoryId ? [row.categoryId] : [])))];
     const payeeIds = [...new Set(rows.flatMap(row => (row.payeeId ? [row.payeeId] : [])))];

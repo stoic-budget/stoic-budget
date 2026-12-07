@@ -13,8 +13,9 @@ import type {
 import { HabitPayee } from '../../entities/habit-payee.entity';
 import { Tag } from '../../entities/tag.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { convertRows, loadDayConverter } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { buildRateMap, convertWith, normalizeCurrency } from '../goals/goal-money.util';
+import { normalizeCurrency } from '../goals/goal-money.util';
 import { countedFlowsQuery, perTag } from '../reports/tag-flows.util';
 import { forgetHabitPayee, restoreHabitPayee } from '../tags/habit-memory';
 import { todayUtc } from '../tags/tag-rhythm.util';
@@ -64,11 +65,20 @@ export class HabitsService {
         .select('tp.tag_id', 'tagId')
         .addSelect(`to_char(t.transaction_date, 'YYYY-MM-DD')`, 'day')
         .addSelect('t.currency', 'currency')
-        .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'amount')
+        // Rows sharing an amount are a bucket: each converts at its day's rate, then they add.
+        .addSelect(flowAmountSql('t'), 'amount')
+        .addSelect('COUNT(*)', 'count')
         .groupBy('1')
         .addGroupBy('2')
         .addGroupBy('3')
-        .getRawMany<{ tagId: string; day: string; currency: string | null; amount: string }>(),
+        .addGroupBy('4')
+        .getRawMany<{
+          tagId: string;
+          day: string;
+          currency: string | null;
+          amount: string;
+          count: string;
+        }>(),
       spending()
         .select('tp.tag_id', 'tagId')
         .addSelect(`to_char(MAX(t.transaction_date), 'YYYY-MM-DD')`, 'day')
@@ -83,10 +93,10 @@ export class HabitsService {
     ]);
 
     const currency = normalizeCurrency(target);
-    const rates = await buildRateMap(
+    const convert = await loadDayConverter(
       this.exchangeRates,
-      raw.map(row => normalizeCurrency(row.currency ?? currency)),
       currency,
+      raw.map(row => ({ currency: normalizeCurrency(row.currency ?? currency), day: row.day })),
       workspaceId,
     );
     const payees = new Map<string, Array<{ id: string; name: string }>>();
@@ -98,12 +108,18 @@ export class HabitsService {
     return habitOverview({
       habits: habits.map(habit => ({ id: habit.id, name: habit.name, icon: habit.icon })),
       // A currency without a rate is left out, as on the tag page.
-      rows: raw.flatMap(row => {
-        const code = normalizeCurrency(row.currency ?? currency);
-        return rates.has(code)
-          ? [{ tagId: row.tagId, day: row.day, amount: convertWith(rates, row.amount, code) }]
-          : [];
-      }),
+      rows: raw
+        .map(row => ({
+          tagId: row.tagId,
+          day: row.day,
+          amount: convertRows(
+            convert,
+            { ...row, currency: normalizeCurrency(row.currency ?? currency) },
+            currency,
+          ),
+          code: normalizeCurrency(row.currency ?? currency),
+        }))
+        .filter(row => !convert.missing.includes(row.code)),
       lastDates: new Map(last.map(row => [row.tagId, row.day])),
       payees,
       month: shown,
