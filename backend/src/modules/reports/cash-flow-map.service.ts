@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
 import { localDay } from '../../common/recurrence/date-only';
 import { onlyFlows } from '../../common/utils/counted-transactions.util';
+import { roundConvertedRow } from '../../common/utils/money.util';
 import {
   applyOwnerFilter,
   type OwnerFilter,
@@ -152,7 +153,7 @@ export class CashFlowMapService {
       raw
         .map(({ currency: rowCurrency, date, ...row }) => ({
           ...row,
-          amount: converter.convert(row.amount, rowCurrency, date),
+          amount: roundConvertedRow(converter.convert(row.amount, rowCurrency, date), currency),
         }))
         .filter(row => row.amount !== 0);
 
