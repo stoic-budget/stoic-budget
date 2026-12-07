@@ -157,7 +157,7 @@ export class StoicAnalyzer implements InsightAnalyzer {
 
   private async loadGoals(workspaceId: string, now: Date): Promise<StoicGoalView[]> {
     const open = (await this.goalsService.findAll(workspaceId)).filter(goal => !goal.isReached);
-    return Promise.all(
+    const views = await Promise.all(
       [
         ...open.filter(goal => goal.targetDate).slice(0, MAX_DATED_GOALS),
         ...open
@@ -169,6 +169,8 @@ export class StoicAnalyzer implements InsightAnalyzer {
           .slice(0, MAX_UNDATED_GOALS),
       ].map(async goal => {
         const plan = await this.goalPlanService.getPlan(goal.id, workspaceId, now);
+        // A plan with a currency that has no rate says nothing: no advice from an unknown status.
+        if (plan.status === 'unknown') return null;
         return {
           id: goal.id,
           name: goal.name,
@@ -181,6 +183,7 @@ export class StoicAnalyzer implements InsightAnalyzer {
         };
       }),
     );
+    return views.filter((view): view is StoicGoalView => view !== null);
   }
 
   /** The Forecast page's own numbers, income included, so the two never disagree. */

@@ -204,6 +204,8 @@ export const GoalPlanStatus = Schema.Literals([
   'on_track',
   'tight',
   'not_feasible',
+  /** A currency has no rate, so no figure of the plan can be told: see `missing`. */
+  'unknown',
 ]);
 export type GoalPlanStatus = Wire<typeof GoalPlanStatus>;
 
@@ -214,22 +216,24 @@ export const GoalPlanResponse = Schema.Struct({
   currency: Schema.String,
   target: Schema.Struct({
     /** What the user declared the goal costs. */
-    declared: Schema.Number,
+    declared: Schema.NullOr(Schema.Number),
     /** What its cost lines add up to. Zero when nothing has been itemised. */
     /** Null while a cost line's currency has no rate. */
     estimated: Schema.NullOr(Schema.Number),
     /** Declared minus estimated: negative means the estimate has outgrown the goal. */
     unallocated: Schema.NullOr(Schema.Number),
   }),
-  saved: Schema.Number,
-  remaining: Schema.Number,
+  saved: Schema.NullOr(Schema.Number),
+  remaining: Schema.NullOr(Schema.Number),
+  /** Currencies with no rate, each with the day a manual rate must cover. While any is listed the money figures are null. */
+  missing: Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
   targetDate: Schema.NullOr(Schema.String),
   /** Months left including the current one. Zero when the date has passed. */
   monthsLeft: Schema.NullOr(Schema.Number),
   /** What must be set aside each of those months. Null without a target date. */
   requiredPerMonth: Schema.NullOr(Schema.Number),
   /** What is actually being set aside, averaged over the observed history. */
-  pace: Schema.Struct({ perMonth: Schema.Number, monthsObserved: Schema.Number }),
+  pace: Schema.Struct({ perMonth: Schema.NullOr(Schema.Number), monthsObserved: Schema.Number }),
   /** When the goal arrives at the current pace; `month` null when nothing is contributed. */
   forecast: Schema.Struct({
     month: Schema.NullOr(Schema.String),
@@ -237,9 +241,9 @@ export const GoalPlanResponse = Schema.Struct({
   }),
   /** Room in the monthly budget: what comes in, what is already committed. */
   capacity: Schema.Struct({
-    income: Schema.Number,
-    committed: Schema.Number,
-    free: Schema.Number,
+    income: Schema.NullOr(Schema.Number),
+    committed: Schema.NullOr(Schema.Number),
+    free: Schema.NullOr(Schema.Number),
   }),
   /** Required minus free. Positive is the shortfall to close. */
   gap: Schema.NullOr(Schema.Number),

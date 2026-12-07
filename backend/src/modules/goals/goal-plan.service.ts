@@ -16,10 +16,12 @@ import {
   periodOf,
   shiftMonth,
 } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import { Goal } from '../../entities';
 import { Budget } from '../../entities/budget.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
+import { mergeMissing } from '../budgets/budget-missing';
 import {
   computeMonthRange,
   normalizeLimitToMonth,
@@ -39,6 +41,7 @@ import {
   buildRateMap,
   convertWith,
   normalizeCurrency,
+  ratesMissing,
   toDateOnly,
   toNumber,
 } from './goal-money.util';
@@ -175,29 +178,40 @@ export class GoalPlanService {
         0,
       ) / HISTORY_MONTHS;
     const free = income - committed;
+    // A currency left out anywhere (the goal's, a budget's, an income day) makes every figure unknown.
+    const today = toDateOnly(now);
+    const { known, unrated, missing } = rated(
+      mergeMissing([
+        ...ratesMissing(rates, [goalCurrency, ...budgets.map(budget => budget.currency)]).map(
+          code => ({ currency: code, firstDay: today }),
+        ),
+        ...received.missingFrom,
+      ]),
+    );
 
     return {
       goalId: goal.id,
       currency,
       target: {
-        declared: roundToScale(declared),
+        declared: known(roundToScale(declared)),
         estimated: estimated === null ? null : roundToScale(estimated),
         unallocated: estimated === null ? null : roundToScale(declared - estimated),
       },
-      saved: roundToScale(savedTotal),
-      remaining: roundToScale(remaining),
+      saved: known(roundToScale(savedTotal)),
+      remaining: known(roundToScale(remaining)),
+      missing,
       targetDate: goal.targetDate,
       monthsLeft,
-      requiredPerMonth: requiredPerMonth === null ? null : roundToScale(requiredPerMonth),
-      pace: { perMonth, monthsObserved },
-      forecast: { month: forecastMonth, monthsLate },
+      requiredPerMonth: requiredPerMonth === null ? null : known(roundToScale(requiredPerMonth)),
+      pace: { perMonth: known(perMonth), monthsObserved },
+      forecast: unrated ? { month: null, monthsLate: null } : { month: forecastMonth, monthsLate },
       capacity: {
-        income: roundToScale(income),
-        committed: roundToScale(committed),
-        free: roundToScale(free),
+        income: known(roundToScale(income)),
+        committed: known(roundToScale(committed)),
+        free: known(roundToScale(free)),
       },
-      gap: requiredPerMonth === null ? null : roundToScale(requiredPerMonth - free),
-      status: resolveStatus(remaining, requiredPerMonth, free),
+      gap: requiredPerMonth === null ? null : known(roundToScale(requiredPerMonth - free)),
+      status: unrated ? 'unknown' : resolveStatus(remaining, requiredPerMonth, free),
     };
   }
 

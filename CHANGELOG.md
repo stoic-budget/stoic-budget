@@ -232,6 +232,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### One counting rule for money on every screen (2026-12-07)
 
+- **Goal plans follow.** With a currency that has no rate (the goal's, a budget's, an income day) the plan's status is
+  `unknown` and its money figures are `null`, with `missing` naming what to add; the Stoic advice skips such a goal.
 - **Goal cost lines follow.** A goal's cost-line totals (estimate, committed, paid, outstanding, unallocated) and the
   plan's estimated figures are `null` while a line is in a currency with no rate; `missing` names it.
 - **Budgets follow.** A budget with a row that has no rate shows a dash for spent, used and left (and the carry from

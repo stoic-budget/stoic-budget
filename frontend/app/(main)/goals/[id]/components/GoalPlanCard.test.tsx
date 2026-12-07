@@ -15,6 +15,7 @@ function plan(overrides: Partial<GoalPlanResponse> = {}): GoalPlanResponse {
     target: { declared: 4000, estimated: 0, unallocated: 4000 },
     saved: 200,
     remaining: 3800,
+    missing: [],
     targetDate: '2027-06-30',
     monthsLeft: 9,
     requiredPerMonth: 422.22,
@@ -87,5 +88,24 @@ describe('GoalPlanCard', () => {
 
     expect(screen.getByText('No contributions in the last complete months')).toBeInTheDocument();
     expect(screen.getByText('$0.00')).toBeInTheDocument();
+  });
+});
+
+describe('GoalPlanCard with a currency that has no rate', () => {
+  it('shows no figure and no verdict, only what is missing', () => {
+    const unknown = plan({
+      status: 'unknown',
+      saved: null,
+      remaining: null,
+      requiredPerMonth: null,
+      missing: [{ currency: 'XYZ', firstDay: '2026-12-01' }],
+      capacity: { income: null, committed: null, free: null },
+      pace: { perMonth: null, monthsObserved: 3 },
+    });
+    const { container } = render(
+      <GoalPlanCard plan={unknown} locale="en" formatAmount={value => `$${value}`} />,
+    );
+    expect(container.textContent).not.toContain('$');
+    expect(container.textContent).toContain('Set a rate');
   });
 });
