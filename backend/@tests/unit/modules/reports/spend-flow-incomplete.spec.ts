@@ -1,5 +1,8 @@
 import type { DayConvert } from '../../../../src/modules/exchange-rates/day-converter';
-import { markIncompleteNodes } from '../../../../src/modules/reports/spend-flow-incomplete';
+import {
+  markIncompleteNodes,
+  markIncompleteTags,
+} from '../../../../src/modules/reports/spend-flow-incomplete';
 import type { SpendFlow } from '../../../../src/modules/reports/spend-flow.types';
 
 /** A converter that has a rate for EUR only, and names ZZQ as missing. */
@@ -53,5 +56,45 @@ describe('markIncompleteNodes', () => {
     const rows = [{ categoryId: 'root-b', merchantKey: null, total: '5', currency: 'EUR', day: '2026-11-03' }];
 
     expect(markIncompleteNodes(flow, rows, convert, 'EUR', [{ id: 'root-b', parentId: null }])).toBe(flow);
+  });
+
+  it('marks the first-level subcategory and the merchant-only node too', () => {
+    const subFlow: SpendFlow = {
+      ...flow,
+      nodes: [
+        node('total', 'total'),
+        node('sub:root-a:child-a', 'subcategory'),
+        node('sub:root-a:other-child', 'subcategory'),
+        node('m:acme-market', 'merchant'),
+        node('m:acme-cafe', 'merchant'),
+      ],
+    };
+    const rows = [
+      { categoryId: 'grandchild-a', merchantKey: 'acme-market', total: '40', currency: 'ZZQ', day: '2026-11-03' },
+    ];
+    const categories = [
+      { id: 'root-a', parentId: null },
+      { id: 'child-a', parentId: 'root-a' },
+      { id: 'grandchild-a', parentId: 'child-a' },
+    ];
+
+    const marked = markIncompleteNodes(subFlow, rows, convert, 'EUR', categories);
+
+    expect(marked.nodes.filter(entry => entry.incomplete).map(entry => entry.id)).toEqual([
+      'sub:root-a:child-a',
+      'm:acme-market',
+    ]);
+  });
+
+  it('marks the tag nodes that hold a row with no rate', () => {
+    const tagFlow: SpendFlow = { ...flow, nodes: [node('total', 'total'), node('tag:t1', 'tag'), node('tag:t2', 'tag')] };
+    const rows = [
+      { tagId: 't1', total: '40', currency: 'ZZQ', day: '2026-11-03' },
+      { tagId: 't2', total: '5', currency: 'EUR', day: '2026-11-03' },
+    ];
+
+    const marked = markIncompleteTags(tagFlow, rows, convert, 'EUR');
+
+    expect(marked.nodes.filter(entry => entry.incomplete).map(entry => entry.id)).toEqual(['tag:t1']);
   });
 });

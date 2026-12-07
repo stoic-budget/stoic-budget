@@ -34,12 +34,51 @@ export function markIncompleteNodes(
     }
     return current ?? '__none__';
   };
+  // The first-level subcategory on the way to the root, as the flow names it.
+  const subOf = (id: string | null): string => {
+    let current = id;
+    for (let guard = 0; current && guard < 10; guard += 1) {
+      const parent = parents.get(current);
+      if (!parent) return '__none__';
+      if (!parents.get(parent)) return current;
+      current = parent;
+    }
+    return '__none__';
+  };
   const ids = new Set<string>();
   for (const row of leftOut) {
     const root = rootOf(row.categoryId);
+    const merchant = row.merchantKey?.trim() || '__none__';
     ids.add(`cat:${root}`);
-    ids.add(`m:${root}:${row.merchantKey?.trim() || '__none__'}`);
+    ids.add(`m:${root}:${merchant}`);
+    ids.add(`sub:${root}:${subOf(row.categoryId)}`);
+    ids.add(`m:${merchant}`);
   }
+  return mark(flow, ids);
+}
+
+/** The tag flow's nodes (`tag:<id>`) holding a row with no rate. */
+export function markIncompleteTags(
+  flow: SpendFlow,
+  rows: ReadonlyArray<{ tagId: string; total: string; currency: string | null; day: string }>,
+  convert: DayConvert,
+  currency: string,
+): SpendFlow {
+  const ids = new Set(
+    rows
+      .filter(row =>
+        wasLeftOut(
+          convert,
+          { amount: row.total, currency: row.currency },
+          convertRows(convert, { ...row, amount: row.total }, currency),
+        ),
+      )
+      .map(row => `tag:${row.tagId}`),
+  );
+  return ids.size === 0 ? flow : mark(flow, ids);
+}
+
+function mark(flow: SpendFlow, ids: ReadonlySet<string>): SpendFlow {
   return {
     ...flow,
     nodes: flow.nodes.map(node => (ids.has(node.id) ? { ...node, incomplete: true } : node)),

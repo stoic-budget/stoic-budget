@@ -18,7 +18,7 @@ import { convertRows, DAY_SQL, loadDayConverter } from '../exchange-rates/day-co
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { normalizeCurrency } from '../goals/goal-money.util';
 import { buildSpendFlow, buildTagFlow, type SpendFlow } from './spend-flow.util';
-import { markIncompleteNodes } from './spend-flow-incomplete';
+import { markIncompleteNodes, markIncompleteTags } from './spend-flow-incomplete';
 import { countedFlowsQuery, perTag } from './tag-flows.util';
 
 const DEFAULT_MERCHANTS_PER_CATEGORY = 3;
@@ -243,7 +243,7 @@ export class SpendFlowService {
         minMerchantShare: MIN_MERCHANT_SHARE,
       },
     );
-    return this.withRates(flow, convert);
+    return this.withRates(markIncompleteTags(flow, rows, convert, currency), convert);
   }
 
   /** The flow with the total a dash while a currency has no rate; the parts stay as they are. */
