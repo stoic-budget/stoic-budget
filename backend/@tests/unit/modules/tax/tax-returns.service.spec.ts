@@ -579,4 +579,39 @@ describe('TaxReturnsService', () => {
       expect(totals.lines).toHaveLength(0);
     });
   });
+
+  describe('a filed return does not move when the counting rules do', () => {
+    it('shows the figures and lines it was filed with, whatever the rates and rows are now', async () => {
+      const line = { transactionId: 'a', taxAmount: '10.00' };
+      returnRepo.findOne.mockResolvedValue({
+        id: 'ret-1',
+        status: TaxReturnStatus.FILED,
+        jurisdictionId: 'j-kz',
+        currency: 'KZT',
+        outputTax: '0.00',
+        inputTax: '10.00',
+        netPayable: '-10.00',
+        snapshot: [line],
+        filedAt: new Date('2026-04-02'),
+      });
+      // Today the rate is different and the row has changed: neither may reach a filed return.
+      exchangeRates.getRateOrNull.mockResolvedValue(99);
+      transactionRepo.find.mockResolvedValue([tx({ id: 'a', taxAmount: '77.00' })]);
+      const jurisdictions = { findById: vi.fn().mockResolvedValue({ name: 'Kazakhstan', taxName: 'VAT' }) };
+      const filedService = new TaxReturnsService(
+        returnRepo,
+        transactionRepo,
+        adoption as never,
+        exchangeRates as never,
+        jurisdictions as never,
+        auditService as never,
+        { emit: vi.fn() } as never,
+      );
+
+      const document = await filedService.buildDocumentInput('ws-1', '2026-01-01', '2026-03-31');
+
+      expect(document).toMatchObject({ status: 'filed', outputTax: 0, inputTax: 10, netPayable: -10 });
+      expect(document.lines).toEqual([line]);
+    });
+  });
 });
