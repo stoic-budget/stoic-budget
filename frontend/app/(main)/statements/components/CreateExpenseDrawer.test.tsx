@@ -363,7 +363,7 @@ describe('CreateExpenseDrawer mobile uploads', () => {
         isEnabled: true,
       });
     });
-    expect(screen.getAllByText('VAT 12% (12%)').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('VAT 12%').length).toBeGreaterThan(0);
 
     await act(async () => {
       root.unmount();

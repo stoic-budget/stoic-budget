@@ -115,7 +115,16 @@ export function WorkspaceBackgroundSection({
             bgcolor: 'rgba(0, 0, 0, 0.45)',
             opacity: 0,
             transition: 'opacity 150ms ease',
-            '@media (hover: none)': { opacity: 1, bgcolor: 'rgba(0, 0, 0, 0.3)' },
+            // Always shown on touch, so in a corner: not over the photo or the "none" text.
+            '@media (hover: none)': {
+              opacity: 1,
+              inset: 'auto 8px 8px auto',
+              px: 1.25,
+              py: 0.5,
+              borderRadius: tokens.radius.sm,
+              color: 'var(--background)',
+              bgcolor: 'var(--foreground)',
+            },
           }}
         >
           <ImageIcon size={15} />

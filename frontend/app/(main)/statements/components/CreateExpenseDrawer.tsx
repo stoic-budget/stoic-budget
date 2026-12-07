@@ -30,13 +30,14 @@ import {
   type ManualExpenseDraft,
   SCAN_FILE_ACCEPT,
   type StatementExpenseMode,
-  sanitizeManualAmountInput,
   type TaxRateOption,
 } from '@/app/lib/statement-expense-drawer';
 import { tokens } from '@/lib/theme-tokens';
 import { BudgetImpactNotice } from './BudgetImpactNotice';
 import { ExpenseAccountField } from './ExpenseAccountField';
+import { ExpenseAmountRow } from './ExpenseAmountRow';
 import { ExpenseDatePicker } from './ExpenseDatePicker';
+import { formatTaxPercent, taxRateLabel } from './tax-rate-label';
 
 type Props = {
   open: boolean;
@@ -89,11 +90,6 @@ function DetailField({
       ) : null}
     </div>
   );
-}
-
-/** "25.5%", not "26%": a rate rounded for display reads as a different rate. */
-function formatTaxPercent(rate: number | string | null | undefined): string {
-  return `${Number(rate || 0)}%`;
 }
 
 function controlClass(invalid: boolean, button = false): string {
@@ -575,59 +571,21 @@ export default function CreateExpenseDrawer({
                     justifyContent: 'center',
                   }}
                 >
-                  <label htmlFor="expense-manual-amount" className="sr-only">
+                  <label
+                    id="expense-amount-label"
+                    htmlFor="expense-manual-amount"
+                    className="sr-only"
+                  >
                     {t.amount}
                   </label>
                   <div style={{ margin: '0 auto', width: 290, maxWidth: '100%' }}>
-                    <div
-                      style={{
-                        display: 'flex',
-                        height: 96,
-                        width: '100%',
-                        alignItems: 'flex-end',
-                        justifyContent: 'center',
-                        gap: 8,
-                      }}
-                    >
-                      <span
-                        style={{
-                          flexShrink: 0,
-                          lineHeight: 1,
-                          fontWeight: 600,
-                          color: 'var(--foreground)',
-                          fontSize: manualAmountFontSize,
-                        }}
-                      >
-                        {selectedCurrencySymbol}
-                      </span>
-                      <input
-                        ref={manualAmountInputRef}
-                        // biome-ignore lint/a11y/noAutofocus: amount is the step's sole input; drawer opens for typing
-                        autoFocus
-                        id="expense-manual-amount"
-                        inputMode="decimal"
-                        value={manualDraft.amount}
-                        onChange={event =>
-                          setManualDraft(prev => ({
-                            ...prev,
-                            amount: sanitizeManualAmountInput(event.target.value),
-                          }))
-                        }
-                        placeholder="0"
-                        style={{
-                          minWidth: 0,
-                          flex: 1,
-                          border: 0,
-                          outline: 'none',
-                          background: 'transparent',
-                          padding: 0,
-                          lineHeight: 1,
-                          fontWeight: 600,
-                          color: 'var(--foreground)',
-                          fontSize: manualAmountFontSize,
-                        }}
-                      />
-                    </div>
+                    <ExpenseAmountRow
+                      inputRef={manualAmountInputRef}
+                      symbol={selectedCurrencySymbol}
+                      fontSize={manualAmountFontSize}
+                      value={manualDraft.amount}
+                      onChange={amount => setManualDraft(prev => ({ ...prev, amount }))}
+                    />
 
                     <button
                       type="button"
@@ -760,7 +718,7 @@ export default function CreateExpenseDrawer({
                       onClick={() => setTaxRateDrawerOpen(true)}
                     >
                       {selectedTaxRate
-                        ? `${selectedTaxRate.name} (${formatTaxPercent(selectedTaxRate.rate)})${selectedTaxRate.isDefault ? t.defaultSuffix.value : ''}`
+                        ? `${taxRateLabel(selectedTaxRate)}${selectedTaxRate.isDefault ? t.defaultSuffix.value : ''}`
                         : t.optional}
                     </PickerButton>
                   </DetailField>

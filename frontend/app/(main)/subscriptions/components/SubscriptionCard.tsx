@@ -75,6 +75,7 @@ export function SubscriptionCard({
   duplicate = false,
 }: SubscriptionCardProps) {
   const t = useIntlayer('subscriptionsPage');
+  const ui = useIntlayer('uiShell');
   const { locale } = useLocale();
   const formatAmount = (amount: number, currency: string) =>
     `${formatWholeNumber(amount)} ${currency}`;
@@ -230,9 +231,12 @@ export function SubscriptionCard({
                 ) : (
                   onSinkingFund && (
                     <Button size="small" variant="outlined" color="inherit" onClick={onSinkingFund}>
-                      {fillTemplateNodes(t.setAside.value, {
-                        amount: formatAmount(setAside, subscription.currency),
-                      })}
+                      {/* One text run: as flex items of the button its words lost their space. */}
+                      <span>
+                        {fillTemplateNodes(t.setAside.value, {
+                          amount: formatAmount(setAside, subscription.currency),
+                        })}
+                      </span>
                     </Button>
                   )
                 ))}
@@ -241,10 +245,15 @@ export function SubscriptionCard({
             <Box />
           )}
           <Box>
-            <IconButton size="small" onClick={onEdit}>
+            <IconButton size="small" aria-label={t.editSubscription.value} onClick={onEdit}>
               <Pencil size={16} />
             </IconButton>
-            <IconButton size="small" color="error" onClick={onDelete}>
+            <IconButton
+              size="small"
+              color="error"
+              aria-label={ui.deleteItem.value}
+              onClick={onDelete}
+            >
               <Trash2 size={16} />
             </IconButton>
           </Box>
