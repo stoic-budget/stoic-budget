@@ -4,11 +4,13 @@ import type { Repository } from 'typeorm';
 import { roundToScale } from '../../common/utils/money.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type { TopCategoriesQuery } from '../../contracts';
+import { CategoryType } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
 import { applyReportFilters } from './helpers/report-filters.util';
 import { countedTransactions } from './helpers/report-query.util';
 import type { TopCategoriesReport as TopCategoriesResult } from './interfaces/top-categories-report.interface';
+import { isNettedRefund } from './refund.util';
 import { TemplateReportRowsLoader } from './template-report-rows.loader';
 
 /** Where the money went: the largest categories, banks and counterparties in a period. */
@@ -123,12 +125,29 @@ export class TopCategoriesReport {
         name: categoryName,
         amount: 0,
         transactions: 0,
-        type: transaction.transactionType,
+        // A category spent from is an expense category, whichever row came first.
+        type:
+          transaction.category?.type === CategoryType.EXPENSE
+            ? TransactionType.EXPENSE
+            : transaction.transactionType,
         color: transaction.category?.color,
         icon: transaction.category?.icon,
       };
-      categoryCurrent.amount += amount;
-      categoryCurrent.transactions += 1;
+      // Money back into a category it was spent from is income, as everywhere else (totals
+      // above): it is not added to what that category cost.
+      const refund = isNettedRefund(
+        {
+          type: transaction.transactionType === TransactionType.INCOME ? 'income' : 'expense',
+          isTransfer: false,
+          categoryId: transaction.category?.id ?? null,
+        },
+        true,
+        () => transaction.category?.type === CategoryType.EXPENSE,
+      );
+      if (!refund) {
+        categoryCurrent.amount += amount;
+        categoryCurrent.transactions += 1;
+      }
       categoryMap.set(categoryKey, categoryCurrent);
 
       const bankName = (transaction.statement?.bankName || 'Unknown').trim() || 'Unknown';

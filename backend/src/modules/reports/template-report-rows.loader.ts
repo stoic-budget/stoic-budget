@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
-import { roundToScale } from '../../common/utils/money.util';
+import { roundConvertedRow } from '../../common/utils/money.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type { GenerateReportBody } from '../../contracts';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -59,7 +59,10 @@ export class TemplateReportRowsLoader {
       rows.map(row => ({ currency: row.currency, day: toDateKey(row.transactionDate) })),
     );
     for (const row of rows) {
-      row.amount = roundToScale(convert(row.amount, row.currency, toDateKey(row.transactionDate)));
+      row.amount = roundConvertedRow(
+        convert(row.amount, row.currency, toDateKey(row.transactionDate)),
+        currency,
+      );
     }
     return { currency, missingRates: convert.missing };
   }

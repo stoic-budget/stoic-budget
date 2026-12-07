@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
 import type { Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
@@ -72,7 +73,11 @@ export class MonthlyReportGenerator {
     });
 
     const dailyTrends = Array.from(dailyMap.entries())
-      .map(([date, data]) => ({ date, ...data }))
+      .map(([date, data]) => ({
+        date,
+        income: roundToScale(data.income, money.currency),
+        expense: roundToScale(data.expense, money.currency),
+      }))
       .sort((a, b) => a.date.localeCompare(b.date));
 
     // Calculate category distribution

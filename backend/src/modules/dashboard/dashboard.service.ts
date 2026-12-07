@@ -628,28 +628,38 @@ export class DashboardService {
       .addSelect(DAY_SQL, 'day')
       .addSelect('t.currency', 'currency')
       .addSelect(
-        'COALESCE(SUM(CASE WHEN t.transactionType = :income THEN t.credit ELSE 0 END), 0)',
+        'COALESCE(CASE WHEN t.transactionType = :income THEN t.credit ELSE 0 END, 0)',
         'income',
       )
       .addSelect(
-        'COALESCE(SUM(CASE WHEN t.transactionType = :expense THEN t.debit ELSE 0 END), 0)',
+        'COALESCE(CASE WHEN t.transactionType = :expense THEN t.debit ELSE 0 END, 0)',
         'expense',
       )
-      .groupBy(`TO_CHAR(t.transactionDate, ${groupFormat})`)
-      .addGroupBy(DAY_SQL)
-      .addGroupBy('t.currency')
+      .addSelect('COUNT(*)', 'count')
+      // By position: date, day, currency, income, expense. Rows that share an amount are one
+      // bucket with a count, each converted and rounded on its own (`convertRows`).
+      .groupBy('1')
+      .addGroupBy('2')
+      .addGroupBy('3')
+      .addGroupBy('4')
+      .addGroupBy('5')
       .orderBy(`TO_CHAR(t.transactionDate, ${groupFormat})`, 'ASC')
       .setParameter('income', TransactionType.INCOME)
       .setParameter('expense', TransactionType.EXPENSE)
-      .getRawMany<DayRow<'date' | 'income' | 'expense'>>();
+      .getRawMany<DayRow<'date' | 'income' | 'expense' | 'count'>>();
 
     const convert = await this.dayConverter(targetCurrency, result, workspaceId);
     const points = new Map<string, DashboardCashFlowPoint>();
     for (const row of result) {
       const point = points.get(row.date) ?? { date: row.date, income: 0, expense: 0, budgeted: 0 };
-      point.income += convert(row.income, row.currency, row.day);
-      point.expense += convert(row.expense, row.currency, row.day);
+      const rows = { count: row.count, currency: row.currency, day: row.day };
+      point.income += convertRows(convert, { ...rows, amount: row.income }, targetCurrency);
+      point.expense += convertRows(convert, { ...rows, amount: row.expense }, targetCurrency);
       points.set(row.date, point);
+    }
+    for (const point of points.values()) {
+      point.income = round2(point.income, targetCurrency);
+      point.expense = round2(point.expense, targetCurrency);
     }
 
     return points;

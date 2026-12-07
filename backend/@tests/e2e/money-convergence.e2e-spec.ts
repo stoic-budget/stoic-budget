@@ -191,6 +191,23 @@ describe('Money screens converge (e2e)', () => {
       expect(screens.negativeDashboard.snapshot.netFlow30d).toBe(-1.13);
     });
 
+    // One day's spending: each row rounded on its own (1.00 + 2.67 + 1.13 + 0.63 with today's
+    // Math.round tails), then added and rounded once. B7 → 5.45.
+    it('on one day’s spending', () => {
+      const day = (rows: any[]) => rows.find(row => row.date === `${LAST_MONTH}-04`).expense;
+      expect(day(screens.monthly.dailyTrends)).toBe(5.44);
+      expect(day(screens.dashboardMonth.cashFlow)).toBe(5.44);
+    });
+
+    // A category with a refund: the refund is income, so it is not added to what the category
+    // cost. Top categories, the category page and spend flow all say 17.42 (B7 → 17.44).
+    it('on a category with a refund', () => {
+      const food = named<any>(screens.topCategories.categories, 'Food');
+      expect(food.amount).toBe(17.42);
+      expect(food.type).toBe('expense');
+      expect(lastMonthOf(screens.food)).toBe(17.42);
+    });
+
     // The parts add up to the total they are shown under (the point of rounding row by row).
     it('on parts equal to the whole in spend flow', () => {
       const flow = screens.spendFlow;
@@ -206,23 +223,4 @@ describe('Money screens converge (e2e)', () => {
   /**
    * Each pair says what the approved rule (each row rounded half away from
    * zero in the target currency, then summed) makes of it.
-   */
-  describe('differ today', () => {
-    // B7 → 5.45: summed from rounded rows by one, from exact rows by the other.
-    it('on one day’s spending', () => {
-      const day = (rows: any[]) => rows.find(row => row.date === `${LAST_MONTH}-04`).expense;
-      // A float sum: its last digit follows the order the rows came in.
-      expect(day(screens.monthly.dailyTrends)).toBeCloseTo(5.44, 10);
-      expect(day(screens.dashboardMonth.cashFlow)).toBeCloseTo(5.43, 10);
-    });
-
-    // B4, B7 → 17.44 on every screen that today agrees on 17.42; top categories
-    // also stops adding the refund to the spending and calling it income.
-    it('on a category with a refund', () => {
-      const food = named<any>(screens.topCategories.categories, 'Food');
-      expect(food.amount).toBeCloseTo(18.43, 10);
-      expect(food.type).toBe('income');
-      expect(lastMonthOf(screens.food)).toBe(17.42);
-    });
-  });
-});
+   */});
