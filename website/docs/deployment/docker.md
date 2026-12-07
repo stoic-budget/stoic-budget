@@ -77,7 +77,7 @@ the schema, also restore the backup into an empty database:
 
 ```bash
 docker compose stop backend frontend
-docker exec seneca-postgres sh -c 'dropdb -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
+docker compose exec postgres sh -c 'dropdb -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" "$POSTGRES_DB"'
 make db-restore file=backup_<timestamp>.sql
 make upgrade VERSION=<old tag>
 ```
@@ -114,8 +114,8 @@ those rows once. It changes stored VAT figures, so take a backup first (`make db
 run before the real one:
 
 ```bash
-docker exec seneca-backend node dist/scripts/backfill-invoice-vat.js --dry-run
-docker exec seneca-backend node dist/scripts/backfill-invoice-vat.js
+docker compose exec backend node dist/scripts/backfill-invoice-vat.js --dry-run
+docker compose exec backend node dist/scripts/backfill-invoice-vat.js
 ```
 
 From a source checkout, `npm run backfill:invoice-vat -- --dry-run` does the same (`:dev` in the backend runs it with
@@ -140,8 +140,8 @@ trashing does today, so the copies count again, and a later restore gives the ro
 (`make db-backup`), then read the dry run before the real one:
 
 ```bash
-docker exec seneca-backend node dist/scripts/repair-trashed-statement-copies.js --dry-run
-docker exec seneca-backend node dist/scripts/repair-trashed-statement-copies.js
+docker compose exec backend node dist/scripts/repair-trashed-statement-copies.js --dry-run
+docker compose exec backend node dist/scripts/repair-trashed-statement-copies.js
 ```
 
 From a source checkout, `npm run repair:trashed-copies -- --dry-run` does the same (`:dev` in the backend runs it with

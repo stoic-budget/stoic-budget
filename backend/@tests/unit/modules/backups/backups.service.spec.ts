@@ -69,7 +69,7 @@ describe('BackupsService', () => {
     );
     expect(destination.store).toHaveBeenCalledWith(
       configuration,
-      expect.stringMatching(/\.seneca-backup$/),
+      expect.stringMatching(/\.stoic-budget-backup$/),
       Buffer.from('encrypted archive'),
     );
     expect(run.status).toBe(BackupRunStatus.SUCCEEDED);

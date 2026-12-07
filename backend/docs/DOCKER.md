@@ -15,7 +15,7 @@ npm run setup:env   # или: make setup
 Compose не стартует без этих переменных в корневом `.env`:
 
 ```bash
-POSTGRES_USER=finflow
+POSTGRES_USER=stoic_budget
 POSTGRES_PASSWORD=<openssl rand -base64 32>
 JWT_SECRET=<openssl rand -base64 32>
 JWT_REFRESH_SECRET=<openssl rand -base64 32>
@@ -119,14 +119,14 @@ docker compose down -v
 
 ## Работа с базой данных
 
-Контейнеры называются `seneca-postgres`, `seneca-redis`, `seneca-backend`, `seneca-frontend`.
+Сервисы называются `postgres`, `redis`, `backend`, `frontend`; команды ниже обращаются к ним через `docker compose exec <сервис>`.
 
 ### Подключение к PostgreSQL
 
 ```bash
 make db-shell
 # или
-docker exec -it seneca-postgres psql -U "$POSTGRES_USER" -d "${POSTGRES_DB:-finflow}"
+docker compose exec postgres psql -U "$POSTGRES_USER" -d "${POSTGRES_DB:-finflow}"
 ```
 
 ### Выполнение миграций
@@ -210,7 +210,7 @@ docker compose ps postgres
 docker compose logs postgres
 
 # Проверьте подключение
-docker exec -it seneca-postgres psql -U "$POSTGRES_USER" -d "${POSTGRES_DB:-finflow}" -c "SELECT 1;"
+docker compose exec postgres psql -U "$POSTGRES_USER" -d "${POSTGRES_DB:-finflow}" -c "SELECT 1;"
 ```
 
 ### Проблема: Порты заняты
@@ -315,6 +315,5 @@ curl http://localhost:3000
 Для просмотра volumes (имя получает префикс проекта compose, обычно имя каталога):
 
 ```bash
-docker volume ls
-docker volume inspect seneca_postgres_data
+docker volume ls --filter name=postgres_data
 ```

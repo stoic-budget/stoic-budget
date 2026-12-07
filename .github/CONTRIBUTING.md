@@ -96,7 +96,7 @@ cd stoic-budget
 npm run setup:dev:docker   # or: make quick-dev
 ```
 
-Open http://localhost:3000 and login with `demo@seneca.dev` / `demo123`.
+Open http://localhost:3000 and login with `demo@stoic-budget.dev` / `demo123`.
 
 To run without Docker, or to run the apps on your host, see [Local Development](https://stoic-budget.github.io/stoic-budget/docs/getting-started/local-development).
 

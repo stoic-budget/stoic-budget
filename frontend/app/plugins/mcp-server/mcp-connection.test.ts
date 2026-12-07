@@ -3,8 +3,8 @@ import { claudeCodeCommand, mcpEndpointUrl, mcpJsonConfig } from './mcp-connecti
 
 describe('MCP connection snippets', () => {
   it('builds an absolute endpoint from a relative API base behind a proxy', () => {
-    expect(mcpEndpointUrl('/api/v1', 'https://seneca.example.com')).toBe(
-      'https://seneca.example.com/api/v1/mcp',
+    expect(mcpEndpointUrl('/api/v1', 'https://stoic-budget.example.com')).toBe(
+      'https://stoic-budget.example.com/api/v1/mcp',
     );
   });
 
