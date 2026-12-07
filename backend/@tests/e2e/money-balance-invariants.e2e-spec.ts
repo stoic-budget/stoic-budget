@@ -115,5 +115,15 @@ describe('The balance does not depend on where a row is booked (e2e)', () => {
     expect(await total()).toBeCloseTo(before + 500, 10);
     const netWorth = await fixture.get('/reports/net-worth?range=90d');
     expect(netWorth.current).toBeCloseTo(netBefore + 500, 10);
+
+    // Decided by default: once one row of the statement is in an account, the statement no longer
+    // stands for a bank no account holds. Its closing balance leaves, its other row counts as
+    // a sum, and the moved row counts through the account, so nothing is counted twice.
+    const euro = fixture.wallets.euro;
+    await dataSource.query(
+      `UPDATE transactions SET wallet_id = $1 WHERE statement_id = $2 AND debit = 120`,
+      [euro, statement.id],
+    );
+    expect(await total()).toBeCloseTo(before - 200, 10);
   });
 });
