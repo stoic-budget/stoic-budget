@@ -750,7 +750,7 @@ describe('DashboardService', () => {
     transactionRepo.createQueryBuilder.mockReturnValueOnce(
       createQueryBuilderMock([
         { ...row, day: '2026-02-03', amount: '10', count: '1' },
-        { ...row, day: '2026-02-20', amount: '20', count: '2' },
+        { ...row, day: '2026-02-20', amount: '10', count: '2' },
       ]),
     );
     exchangeRatesService.getRateOrNull.mockImplementation(
@@ -765,7 +765,7 @@ describe('DashboardService', () => {
 
     expect(category).toMatchObject({
       id: row.id,
-      amount: 10 * rateOn['2026-02-03'] + 20 * rateOn['2026-02-20'],
+      amount: 10 * rateOn['2026-02-03'] + 2 * 10 * rateOn['2026-02-20'],
       count: 3,
     });
   });
@@ -1052,8 +1052,8 @@ describe('DashboardService', () => {
 
   it('getTopMerchants returns top 5 expense merchants sorted by amount', async () => {
     const rows = [
-      { name: 'Kaspi', currency: 'KZT', amount: '50000', count: '10' },
-      { name: 'Halyk', currency: 'KZT', amount: '30000', count: '5' },
+      { name: 'Kaspi', currency: 'KZT', amount: '5000', count: '10' },
+      { name: 'Halyk', currency: 'KZT', amount: '6000', count: '5' },
     ];
     const qb = createQueryBuilderMock(rows);
     transactionRepo.createQueryBuilder.mockReturnValue(qb);
@@ -1081,10 +1081,10 @@ describe('DashboardService', () => {
         color: '#0584C7',
         icon: '/uploads/utilities.png',
         currency: 'KZT',
-        amount: '40000',
+        amount: '5000',
         count: '8',
       },
-      { id: null, name: null, color: null, icon: null, currency: 'KZT', amount: '15000', count: '3' },
+      { id: null, name: null, color: null, icon: null, currency: 'KZT', amount: '5000', count: '3' },
     ];
     const qb = createQueryBuilderMock(rows);
     transactionRepo.createQueryBuilder.mockReturnValue(qb);

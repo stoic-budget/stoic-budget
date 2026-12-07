@@ -212,6 +212,18 @@ describe('Money screens converge (e2e)', () => {
       expect(lastMonthOf(screens.food)).toBe(17.42);
     });
 
+    // The dashboard's own top lists give what the report gives for the same month.
+    it('on the dashboard’s top categories and merchants against the report', () => {
+      const lists = screens.dashboardMonth;
+      for (const name of ['Food', 'Travel']) {
+        expect(named<any>(lists.topCategories, name).amount).toBe(
+          named<any>(screens.topCategories.categories, name).amount,
+        );
+      }
+      const payee = screens.topCategories.counterparties.find((item: any) => item.type === 'expense');
+      expect(lists.topMerchants[0].amount).toBe(payee.amount);
+    });
+
     // The parts add up to the total they are shown under (the point of rounding row by row).
     it('on parts equal to the whole in spend flow', () => {
       const flow = screens.spendFlow;

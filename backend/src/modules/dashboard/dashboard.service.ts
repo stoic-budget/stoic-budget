@@ -682,7 +682,7 @@ export class DashboardService {
       .select(name, 'name')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(SUM(t.debit), 0)', 'amount')
+      .addSelect('COALESCE(t.debit, 0)', 'amount')
       .addSelect('COUNT(t.id)', 'count')
       .andWhere('t.transactionType = :expense', { expense: TransactionType.EXPENSE })
       .andWhere('t.counterpartyName IS NOT NULL')
@@ -690,6 +690,7 @@ export class DashboardService {
       .groupBy(name)
       .addGroupBy('t.currency')
       .addGroupBy(DAY_SQL)
+      .addGroupBy('COALESCE(t.debit, 0)')
       .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
       .getRawMany<DayRow<'name' | 'amount' | 'count'>>();
 
@@ -698,10 +699,11 @@ export class DashboardService {
     for (const row of result) {
       const key = row.name;
       const existing = rows.get(key) ?? { name: key, amount: 0, count: 0 };
-      existing.amount += convert(row.amount, row.currency, row.day);
+      existing.amount += convertRows(convert, row, targetCurrency);
       existing.count += Number.parseInt(row.count, 10) || 0;
       rows.set(key, existing);
     }
+    for (const entry of rows.values()) entry.amount = round2(entry.amount, targetCurrency);
 
     return Array.from(rows.values())
       .sort((a, b) => b.amount - a.amount)
@@ -728,7 +730,8 @@ export class DashboardService {
       .addSelect('c.icon', 'icon')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(SUM(t.debit), 0)', 'amount')
+      // One bucket per distinct amount, so each row converts and rounds on its own.
+      .addSelect('COALESCE(t.debit, 0)', 'amount')
       .addSelect('COUNT(t.id)', 'count')
       .andWhere('t.transactionType = :expense', { expense: TransactionType.EXPENSE })
       .groupBy('c.id')
@@ -737,6 +740,7 @@ export class DashboardService {
       .addGroupBy('c.icon')
       .addGroupBy('t.currency')
       .addGroupBy(DAY_SQL)
+      .addGroupBy('COALESCE(t.debit, 0)')
       .getRawMany<
         DayRow<'amount' | 'count'> & Record<'id' | 'name' | 'color' | 'icon', string | null>
       >();
@@ -754,10 +758,11 @@ export class DashboardService {
         amount: 0,
         count: 0,
       };
-      existing.amount += convert(row.amount, row.currency, row.day);
+      existing.amount += convertRows(convert, row, targetCurrency);
       existing.count += Number.parseInt(row.count, 10) || 0;
       rows.set(key, existing);
     }
+    for (const entry of rows.values()) entry.amount = round2(entry.amount, targetCurrency);
 
     return foldTopCategories([...rows.values()]);
   }
@@ -1357,12 +1362,13 @@ export class DashboardService {
         .addSelect('MAX(c.icon)', 'icon')
         .addSelect('t.currency', 'currency')
         .addSelect(DAY_SQL, 'day')
-        .addSelect('COALESCE(SUM(t.debit), 0)', 'amount')
+        .addSelect('COALESCE(t.debit, 0)', 'amount')
         .addSelect('COUNT(t.id)', 'count')
         .andWhere('t.transactionType = :expense', { expense: TransactionType.EXPENSE })
         .groupBy('c.name')
         .addGroupBy('t.currency')
         .addGroupBy(DAY_SQL)
+        .addGroupBy('COALESCE(t.debit, 0)')
         .getRawMany<
           DayRow<'name' | 'amount' | 'count'> & Record<'color' | 'icon', string | null>
         >(),
@@ -1370,7 +1376,7 @@ export class DashboardService {
         .select(incomeSource, 'name')
         .addSelect('t.currency', 'currency')
         .addSelect(DAY_SQL, 'day')
-        .addSelect('COALESCE(SUM(t.credit), 0)', 'amount')
+        .addSelect('COALESCE(t.credit, 0)', 'amount')
         .addSelect('COUNT(t.id)', 'count')
         .andWhere('t.transactionType = :income', { income: TransactionType.INCOME })
         .andWhere('t.counterpartyName IS NOT NULL')
@@ -1378,6 +1384,7 @@ export class DashboardService {
         .groupBy(incomeSource)
         .addGroupBy('t.currency')
         .addGroupBy(DAY_SQL)
+        .addGroupBy('COALESCE(t.credit, 0)')
         .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
         .getRawMany<DayRow<'name' | 'amount' | 'count'>>(),
       this.createTrendBaseQuery(workspaceId, since, endDate)
@@ -1398,10 +1405,11 @@ export class DashboardService {
       >();
       for (const { currency: from, day, amount, count, ...rest } of rows) {
         const entry = merged.get(rest.name) ?? { ...rest, amount: 0, count: 0 };
-        entry.amount += convert(amount, from, day);
+        entry.amount += convertRows(convert, { amount, count, currency: from, day }, currency);
         entry.count += Number.parseInt(count, 10) || 0;
         merged.set(rest.name, entry);
       }
+      for (const entry of merged.values()) entry.amount = round2(entry.amount, currency);
       return [...merged.values()]
         .sort((left, right) => right.amount - left.amount)
         .slice(0, TREND_LIST_LIMIT);
