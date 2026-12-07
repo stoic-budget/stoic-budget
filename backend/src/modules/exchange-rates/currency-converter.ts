@@ -34,6 +34,8 @@ export class CurrencyConverter {
     private readonly beforeFirstQuote = new Map<string, number>(),
     private readonly carryBack = false,
     private readonly missingCurrencies = new Set<string>(),
+    /** The earliest day each left-out currency was asked for: where a manual rate must start. */
+    private readonly missingFirstDays = new Map<string, string>(),
   ) {}
 
   static async load(
@@ -117,6 +119,7 @@ export class CurrencyConverter {
       this.beforeFirstQuote,
       true,
       this.missingCurrencies,
+      this.missingFirstDays,
     );
   }
 
@@ -128,12 +131,12 @@ export class CurrencyConverter {
     const key = rateKey(currency, date);
     const carried = this.carryBack ? this.beforeFirstQuote.get(key) : undefined;
     if (carried !== undefined) {
-      this.missingCurrencies.add(currency);
+      this.noteMissing(currency, date);
       return amount * carried;
     }
     const rate = this.rates.get(key);
     if (rate === null || rate === undefined) {
-      this.missingCurrencies.add(currency);
+      this.noteMissing(currency, date);
       return 0;
     }
     return amount * rate;
@@ -145,6 +148,20 @@ export class CurrencyConverter {
       total += this.convert(amount, currency, date);
     }
     return total;
+  }
+
+  private noteMissing(currency: string, date: string): void {
+    this.missingCurrencies.add(currency);
+    const first = this.missingFirstDays.get(currency);
+    if (first === undefined || date < first) this.missingFirstDays.set(currency, date);
+  }
+
+  /** `missing`, each with the earliest day it was asked for: a manual rate from that day covers it. */
+  get missingFrom(): Array<{ currency: string; firstDay: string }> {
+    return this.missing.map(currency => ({
+      currency,
+      firstDay: this.missingFirstDays.get(currency) as string,
+    }));
   }
 
   /** Currencies whose amounts were left out, or read at a carried quote, sorted. */

@@ -18,6 +18,8 @@ export type DayConvert = ((
 ) => number) & {
   /** Currencies left out for want of a rate, sorted. */
   readonly missing: string[];
+  /** The same, each with the earliest day that needed a rate. */
+  readonly missingFrom: Array<{ currency: string; firstDay: string }>;
 };
 
 /**
@@ -80,6 +82,7 @@ function asDayConvert(converter: CurrencyConverter, fallbackDay: string): DayCon
       ? converter.convert(value, currencyCodeOrDefault(currency), day ?? fallbackDay)
       : 0;
   };
+  Object.defineProperty(convert, 'missingFrom', { get: () => converter.missingFrom });
   return Object.defineProperty(convert, 'missing', { get: () => converter.missing }) as DayConvert;
 }
 
@@ -90,6 +93,7 @@ export function notingMisses(convert: DayConvert): DayConvert {
     if (value === 0) convert.missing.forEach(noteLeftOutRate);
     return value;
   };
+  Object.defineProperty(noting, 'missingFrom', { get: () => convert.missingFrom });
   return Object.defineProperty(noting, 'missing', { get: () => convert.missing }) as DayConvert;
 }
 
