@@ -3,7 +3,16 @@ import type { CashFlowCategory } from './cash-flow-map.util';
 
 /** CSV of the comparison table, one row per category and subcategory; a part with no rate has no amount. */
 export function cashFlowMapToCsv(
-  map: { expense: { categories: Array<CashFlowCategory & { incomplete?: boolean }> } },
+  map: {
+    expense: {
+      categories: Array<
+        Omit<CashFlowCategory, 'children'> & {
+          incomplete?: boolean;
+          children: Array<CashFlowCategory['children'][number] & { incomplete?: boolean }>;
+        }
+      >;
+    };
+  },
   currency: string,
 ): string {
   const lines = [

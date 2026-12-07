@@ -28,6 +28,8 @@ export type SpendFlowNode = {
   share: number;
   color: string | null;
   mergedCount?: number;
+  /** Spending with no exchange rate is left out of `amount`: it is a part, not the figure. */
+  incomplete?: boolean;
 };
 
 export type SpendFlowData = {

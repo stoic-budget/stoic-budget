@@ -164,6 +164,8 @@ export const SpendFlow = Schema.Struct({
       color: Schema.NullOr(Schema.String),
       /** How many small merchants (or tags) an `other` node stands for. */
       mergedCount: Schema.optional(Schema.Number),
+      /** True when spending in a currency with no rate is left out of `amount`: a part, not the figure. */
+      incomplete: Schema.optional(Schema.Boolean),
     }),
   ),
   links: Schema.Array(FlowLink),

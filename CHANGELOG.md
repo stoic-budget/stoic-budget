@@ -232,6 +232,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### One counting rule for money on every screen (2026-12-07)
 
+- **Spend flow nodes follow.** A category or merchant node holding spending in a currency with no rate carries
+  `incomplete: true` and the chart shows a dash for it.
 - **Cash flow map categories follow.** A category or subcategory holding spending in a currency with no rate comes back with
   `incomplete: true` (a category made only of such rows is listed with 0), and the table shows a dash instead of the part
   that has a rate.

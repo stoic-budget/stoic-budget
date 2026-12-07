@@ -34,6 +34,8 @@ export interface SpendFlowNode {
   color: string | null;
   /** Set on rolled-up nodes only: how many merchants or categories they stand for. */
   mergedCount?: number;
+  /** True when spending in a currency with no rate is left out of `amount`: a part, not the figure. */
+  incomplete?: boolean;
 }
 
 export interface SpendFlow {

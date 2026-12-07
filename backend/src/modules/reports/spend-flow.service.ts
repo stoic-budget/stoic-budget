@@ -18,6 +18,7 @@ import { convertRows, DAY_SQL, loadDayConverter } from '../exchange-rates/day-co
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { normalizeCurrency } from '../goals/goal-money.util';
 import { buildSpendFlow, buildTagFlow, type SpendFlow } from './spend-flow.util';
+import { markIncompleteNodes } from './spend-flow-incomplete';
 import { countedFlowsQuery, perTag } from './tag-flows.util';
 
 const DEFAULT_MERCHANTS_PER_CATEGORY = 3;
@@ -199,7 +200,7 @@ export class SpendFlowService {
         minMerchantShare: MIN_MERCHANT_SHARE,
       },
     );
-    return this.withRates(flow, convert);
+    return this.withRates(markIncompleteNodes(flow, rows, convert, currency, categories), convert);
   }
 
   /**

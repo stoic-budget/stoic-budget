@@ -143,6 +143,8 @@ export function buildSpendFlowSankey(
   // While a row has no rate the total is unknown, so is every share of it.
   const unrated = data.total === null;
   const figure = (node: SpendFlowNode): string => {
+    // A node that holds spending with no rate shows a dash, never the part that has one.
+    if (node.incomplete) return '—';
     if (!unrated) return `${formatAmount(node.amount)} · ${percent(node.share)}`;
     return node.kind === 'total' ? '—' : formatAmount(node.amount);
   };
