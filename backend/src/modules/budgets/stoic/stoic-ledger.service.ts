@@ -7,7 +7,12 @@ import { Budget } from '../../../entities/budget.entity';
 import { Category, CategoryType, StoicClass } from '../../../entities/category.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
-import { DAY_SQL, type DayRow, loadDayConverter } from '../../exchange-rates/day-converter';
+import {
+  convertRows,
+  DAY_SQL,
+  type DayRow,
+  loadDayConverter,
+} from '../../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { buildRateMap, convertWith, normalizeCurrency } from '../../goals/goal-money.util';
 import {
@@ -271,7 +276,9 @@ export class StoicLedgerService {
       .addSelect("to_char(t.transaction_date, 'YYYY-MM')", 'month')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
+      // Rows sharing an amount are a bucket: each converts and rounds on its own, then they add.
+      .addSelect(flowAmountSql('t'), 'total')
+      .addSelect('COUNT(*)', 'count')
       .where('t.workspace_id = :workspaceId', { workspaceId })
       .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
       .andWhere('t.category_id IS NOT NULL')
@@ -284,7 +291,8 @@ export class StoicLedgerService {
       .addGroupBy("to_char(t.transaction_date, 'YYYY-MM')")
       .addGroupBy('t.currency')
       .addGroupBy(DAY_SQL)
-      .getRawMany<DayRow<'categoryId' | 'month' | 'total'>>();
+      .addGroupBy(flowAmountSql('t'))
+      .getRawMany<DayRow<'categoryId' | 'month' | 'total' | 'count'>>();
     // Each day at its own rate, as the budget cards on the same page.
     const convert = await loadDayConverter(this.exchangeRatesService, currency, rows, workspaceId);
 
@@ -293,7 +301,8 @@ export class StoicLedgerService {
       const month = byMonth.get(row.month) ?? new Map<string, number>();
       month.set(
         row.categoryId,
-        (month.get(row.categoryId) ?? 0) + convert(row.total, row.currency, row.day),
+        (month.get(row.categoryId) ?? 0) +
+          convertRows(convert, { ...row, amount: row.total }, currency),
       );
       byMonth.set(row.month, month);
     }

@@ -17,8 +17,8 @@ import { RESERVE_WALLET_TYPES } from '../../../entities/wallet.entity';
 import { computeMonthRange, toMonthKey } from '../../budgets/budget-period.util';
 import { spendableBalance } from '../../dashboard/opening-balance';
 import {
+  convertRows,
   DAY_SQL,
-  type DayConvert,
   type DayRow,
   loadDayConverter,
 } from '../../exchange-rates/day-converter';
@@ -78,9 +78,11 @@ const CASH_FLOW_MONTHS = 8;
 
 const MERCHANT_NAME_SQL = 'COALESCE(payee.name, t.counterparty_name)';
 
-type MerchantRow = DayRow<'name' | 'bankName' | 'total'> & { categoryId: string | null };
-type WeekdayRow = DayRow<'total'> & { categoryId: string | null; weekend: boolean };
-type FlowRow = DayRow<'month' | 'total'> & { type: TransactionType };
+type MerchantRow = DayRow<'name' | 'bankName' | 'total' | 'count'> & { categoryId: string | null };
+type WeekdayRow = DayRow<'total' | 'count'> & { categoryId: string | null; weekend: boolean };
+type FlowRow = DayRow<'month' | 'total' | 'count'> & { type: TransactionType };
+/** A bucket of rows sharing an amount, in the workspace currency: each row converted and rounded, then added. */
+type BucketConvert = (row: DayRow<'total' | 'count'>) => number;
 
 @Injectable()
 export class StoicBehaviorService {
@@ -125,12 +127,14 @@ export class StoicBehaviorService {
         .addSelect('t.category_id', 'categoryId')
         .addSelect('t.currency', 'currency')
         .addSelect(DAY_SQL, 'day')
-        .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
+        .addSelect(flowAmountSql('t'), 'total')
+        .addSelect('COUNT(*)', 'count')
         .groupBy(MERCHANT_NAME_SQL)
         .addGroupBy('t.counterparty_name')
         .addGroupBy('t.category_id')
         .addGroupBy('t.currency')
         .addGroupBy(DAY_SQL)
+        .addGroupBy(flowAmountSql('t'))
         .getRawMany<MerchantRow>(),
       this.purchaseCounts(workspaceId, month),
       this.purchaseCounts(workspaceId, previous),
@@ -139,11 +143,13 @@ export class StoicBehaviorService {
         .addSelect('t.currency', 'currency')
         .addSelect(DAY_SQL, 'day')
         .addSelect('EXTRACT(ISODOW FROM t.transaction_date) IN (6, 7)', 'weekend')
-        .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
+        .addSelect(flowAmountSql('t'), 'total')
+        .addSelect('COUNT(*)', 'count')
         .groupBy('t.category_id')
         .addGroupBy('t.currency')
         .addGroupBy(DAY_SQL)
         .addGroupBy('EXTRACT(ISODOW FROM t.transaction_date) IN (6, 7)')
+        .addGroupBy(flowAmountSql('t'))
         .getRawMany<WeekdayRow>(),
       this.transactionRepository
         .createQueryBuilder('t')
@@ -151,7 +157,8 @@ export class StoicBehaviorService {
         .addSelect('t.transaction_type', 'type')
         .addSelect('t.currency', 'currency')
         .addSelect(DAY_SQL, 'day')
-        .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
+        .addSelect(flowAmountSql('t'), 'total')
+        .addSelect('COUNT(*)', 'count')
         .where('t.workspace_id = :workspaceId', { workspaceId })
         .andWhere('t.is_duplicate = false')
         .andWhere('t.transfer_pair_id IS NULL')
@@ -162,6 +169,7 @@ export class StoicBehaviorService {
         .addGroupBy('t.transaction_type')
         .addGroupBy('t.currency')
         .addGroupBy(DAY_SQL)
+        .addGroupBy(flowAmountSql('t'))
         .getRawMany<FlowRow>(),
       this.subscriptionRepository.find({
         // A detected one is only a guess until the person confirms it in Review.
@@ -181,7 +189,14 @@ export class StoicBehaviorService {
 
     // What was spent at each day's rate, as the dashboard; subscriptions to come at today's.
     const spent = [...merchantRows, ...weekdayRows, ...flowRows];
-    const convert = await loadDayConverter(this.exchangeRatesService, currency, spent, workspaceId);
+    const dayConvert = await loadDayConverter(
+      this.exchangeRatesService,
+      currency,
+      spent,
+      workspaceId,
+    );
+    const convert: BucketConvert = row =>
+      convertRows(dayConvert, { ...row, amount: row.total }, currency);
     const rates = await buildRateMap(
       this.exchangeRatesService,
       subscriptions.map(item => item.currency),
@@ -254,7 +269,7 @@ export class StoicBehaviorService {
   private mergeMerchants(
     rows: MerchantRow[],
     counts: Array<{ name: string; count: string }>,
-    convert: DayConvert,
+    convert: BucketConvert,
   ): MerchantMonth[] {
     const byName = new Map<
       string,
@@ -270,7 +285,7 @@ export class StoicBehaviorService {
         byCategory: new Map(),
         byBankName: new Map(),
       };
-      const amount = convert(row.total, row.currency, row.day);
+      const amount = convert(row);
       entry.total += amount;
       entry.byCategory.set(row.categoryId, (entry.byCategory.get(row.categoryId) ?? 0) + amount);
       entry.byBankName.set(row.bankName, (entry.byBankName.get(row.bankName) ?? 0) + amount);
@@ -288,13 +303,13 @@ export class StoicBehaviorService {
 
   private splitWeekend(
     rows: WeekdayRow[],
-    convert: DayConvert,
+    convert: BucketConvert,
   ): Pick<StoicBehavior, 'weekendByCategory' | 'totalByCategory'> {
     const weekendByCategory: Record<string, number> = {};
     const totalByCategory: Record<string, number> = {};
     for (const row of rows) {
       const key = row.categoryId ?? 'none';
-      const amount = convert(row.total, row.currency, row.day);
+      const amount = convert(row);
       totalByCategory[key] = roundToScale((totalByCategory[key] ?? 0) + amount);
       if (row.weekend === true || String(row.weekend) === 'true') {
         weekendByCategory[key] = roundToScale((weekendByCategory[key] ?? 0) + amount);
@@ -303,7 +318,7 @@ export class StoicBehaviorService {
     return { weekendByCategory, totalByCategory };
   }
 
-  private cashFlow(rows: FlowRow[], convert: DayConvert, monthStart: Date): CashFlowMonth[] {
+  private cashFlow(rows: FlowRow[], convert: BucketConvert, monthStart: Date): CashFlowMonth[] {
     return Array.from({ length: CASH_FLOW_MONTHS }, (_, monthsAgo) => {
       const key = toMonthKey(
         new Date(monthStart.getFullYear(), monthStart.getMonth() - monthsAgo, 1),
@@ -312,7 +327,7 @@ export class StoicBehaviorService {
         roundToScale(
           rows
             .filter(row => row.month === key && row.type === type)
-            .reduce((total, row) => total + convert(row.total, row.currency, row.day), 0),
+            .reduce((total, row) => total + convert(row), 0),
         );
       return {
         month: key,

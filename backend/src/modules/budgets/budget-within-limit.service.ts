@@ -2,6 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { flowAmountSql, flowsSql } from '../../common/utils/counted-transactions.util';
+import { roundConvertedRow } from '../../common/utils/money.util';
 import { Budget, BudgetRolloverMode } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -160,7 +161,10 @@ export class BudgetWithinLimitService {
         for (const { budget } of planned) {
           const currency = (row.currency || budget.currency).toUpperCase();
           const factor = await rate(currency, budget.currency.toUpperCase(), row.date);
-          inBudgetCurrency.set(budget.id, factor === null ? null : amount * factor);
+          inBudgetCurrency.set(
+            budget.id,
+            factor === null ? null : roundConvertedRow(amount * factor, budget.currency),
+          );
         }
         return {
           transactionId: row.id,

@@ -21,7 +21,12 @@ import {
   normalizeLimitToMonth,
   overlapsWindow,
 } from '../budgets/budget-period.util';
-import { DAY_SQL, type DayRow, loadDayConverter } from '../exchange-rates/day-converter';
+import {
+  convertRows,
+  DAY_SQL,
+  type DayRow,
+  loadDayConverter,
+} from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { orCalendar, periodBefore, periodKeyAt } from '../pay-period/pay-period-dates';
@@ -161,8 +166,10 @@ export class GoalPlanService {
       workspaceId,
     );
     const income =
-      incomeRows.reduce((sum, row) => sum + received(row.total, row.currency, row.day), 0) /
-      HISTORY_MONTHS;
+      incomeRows.reduce(
+        (sum, row) => sum + convertRows(received, { ...row, amount: row.total }, currency),
+        0,
+      ) / HISTORY_MONTHS;
     const free = income - committed;
 
     return {
@@ -198,22 +205,27 @@ export class GoalPlanService {
   private async loadIncome(
     workspaceId: string,
     window: { start: Date; end: Date },
-  ): Promise<DayRow<'total'>[]> {
-    return this.transactionRepository
-      .createQueryBuilder('t')
-      .select('t.currency', 'currency')
-      .addSelect(DAY_SQL, 'day')
-      .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
-      .where('t.workspace_id = :workspaceId', { workspaceId })
-      .andWhere('t.transaction_type = :type', { type: TransactionType.INCOME })
-      .andWhere('t.transaction_date >= :start', { start: window.start })
-      .andWhere('t.transaction_date <= :end', { end: window.end })
-      .andWhere('t.is_duplicate = false')
-      .andWhere('t.transfer_pair_id IS NULL')
-      .andWhere(flowsSql('t'))
-      .groupBy('t.currency')
-      .addGroupBy(DAY_SQL)
-      .getRawMany<DayRow<'total'>>();
+  ): Promise<DayRow<'total' | 'count'>[]> {
+    return (
+      this.transactionRepository
+        .createQueryBuilder('t')
+        .select('t.currency', 'currency')
+        .addSelect(DAY_SQL, 'day')
+        // Rows sharing an amount are a bucket: each converts and rounds on its own, then they add.
+        .addSelect(flowAmountSql('t'), 'total')
+        .addSelect('COUNT(*)', 'count')
+        .where('t.workspace_id = :workspaceId', { workspaceId })
+        .andWhere('t.transaction_type = :type', { type: TransactionType.INCOME })
+        .andWhere('t.transaction_date >= :start', { start: window.start })
+        .andWhere('t.transaction_date <= :end', { end: window.end })
+        .andWhere('t.is_duplicate = false')
+        .andWhere('t.transfer_pair_id IS NULL')
+        .andWhere(flowsSql('t'))
+        .groupBy('t.currency')
+        .addGroupBy(DAY_SQL)
+        .addGroupBy(flowAmountSql('t'))
+        .getRawMany<DayRow<'total' | 'count'>>()
+    );
   }
 
   private async getWorkspaceCurrency(workspaceId: string): Promise<string> {
