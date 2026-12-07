@@ -34,7 +34,13 @@ interface RawCashFlowRow extends CashFlowRow {
   date: string;
 }
 
-export interface CashFlowMapResponse extends CashFlowMap {
+/** The totals, null while a currency has no rate: a partial sum is not shown as a total. */
+export interface CashFlowMapResponse
+  extends Omit<CashFlowMap, 'income' | 'expense' | 'net' | 'previous'> {
+  income: Omit<CashFlowMap['income'], 'total'> & { total: number | null };
+  expense: Omit<CashFlowMap['expense'], 'total'> & { total: number | null };
+  net: number | null;
+  previous: { income: number | null; expense: number | null; net: number | null } | null;
   currency: string;
   period: { from: string; to: string };
   previousPeriod: { from: string; to: string } | null;
@@ -43,6 +49,8 @@ export interface CashFlowMapResponse extends CashFlowMap {
   netRefunds: boolean;
   /** Currencies left out of every figure because no rate was found for their day. */
   missingRates: string[];
+  /** The same, each with the earliest day a manual rate must cover. */
+  missing: Array<{ currency: string; firstDay: string }>;
   /** Every expense category of the workspace, for the filter chips. */
   availableCategories: CategoryNode[];
 }
@@ -169,14 +177,20 @@ export class CashFlowMapService {
         currency,
       },
     );
+    const unrated = converter.missing.length > 0;
     return {
       ...map,
+      income: { ...map.income, total: unrated ? null : map.income.total },
+      expense: { ...map.expense, total: unrated ? null : map.expense.total },
+      net: unrated ? null : map.net,
+      previous: map.previous && unrated ? { income: null, expense: null, net: null } : map.previous,
       currency,
       period: { from, to },
       previousPeriod: previous,
       includeTransfers,
       netRefunds,
       missingRates: converter.missing,
+      missing: converter.missingFrom,
       availableCategories: nodes
         .filter(node => {
           const category = categories.find(item => item.id === node.id);

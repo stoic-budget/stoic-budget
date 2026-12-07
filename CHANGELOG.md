@@ -232,6 +232,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### One counting rule for money on every screen (2026-12-07)
 
+- **No rate, no total (cash-flow map first).** When a currency has no exchange rate for one of its days,
+  the cash-flow map used to add up what it could and name the currency below. It now shows a dash for
+  income, spending and net instead of a partial sum, names the currencies, and links to where a rate is
+  added. In the API, `income.total`, `expense.total`, `net` and `previous.*` are `null` and `missing`
+  lists each currency with the earliest day a manual rate must cover. Other screens follow one by one.
 - **A refund lowers spending everywhere.** Money back into an expense category (a returned jacket) used to
   count as income unless you ticked "Refunds reduce their category" in Reports. It now lowers its category
   on every screen (reports, dashboard, category and payee pages, goals, budgets, habits, tags, insights)

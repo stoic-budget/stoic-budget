@@ -59,6 +59,8 @@ export const CashFlowMap = Schema.Struct({
   netRefunds: Schema.Boolean,
   /** Currencies left out of every figure for want of an exchange rate on their day. */
   missingRates: Schema.Array(Schema.String),
+  /** The same, each with the earliest day a manual rate must cover. The totals are null while any. */
+  missing: Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
   availableCategories: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -67,11 +69,11 @@ export const CashFlowMap = Schema.Struct({
     }),
   ),
   income: Schema.Struct({
-    total: Schema.Number,
+    total: Schema.NullOr(Schema.Number),
     sources: Schema.Array(Schema.Struct({ name: Schema.String, amount: Schema.Number })),
   }),
   expense: Schema.Struct({
-    total: Schema.Number,
+    total: Schema.NullOr(Schema.Number),
     categories: Schema.Array(
       Schema.Struct({
         id: Schema.String,
@@ -90,9 +92,13 @@ export const CashFlowMap = Schema.Struct({
     ),
   }),
   transfers: Schema.Number,
-  net: Schema.Number,
+  net: Schema.NullOr(Schema.Number),
   previous: Schema.NullOr(
-    Schema.Struct({ income: Schema.Number, expense: Schema.Number, net: Schema.Number }),
+    Schema.Struct({
+      income: Schema.NullOr(Schema.Number),
+      expense: Schema.NullOr(Schema.Number),
+      net: Schema.NullOr(Schema.Number),
+    }),
   ),
   sankey: Schema.Struct({
     nodes: Schema.Array(

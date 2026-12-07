@@ -44,6 +44,7 @@ import { CashFlowTab } from './CashFlowTab';
 import { CashFlowTile } from './CashFlowTile';
 import { CashFlowTreemap, CategoryNameLink } from './CashFlowTreemap';
 import { buildCashFlowSankey, cashFlowChartHeight } from './cash-flow.chart';
+import { MissingRatesNote } from './MissingRatesNote';
 import { useCashFlowMap } from './useCashFlowMap';
 
 type Text = (key: string, fallback: string) => string;
@@ -81,7 +82,8 @@ function Delta({
  * The share of what came in that was not spent. Nothing earned leaves nothing
  * to save a share of, so 0; spending more than came in is a negative rate.
  */
-function savingsRate(income: number, expense: number): number {
+function savingsRate(income: number | null, expense: number | null): number | null {
+  if (income === null || expense === null) return null;
   return income > 0 ? ((income - expense) / income) * 100 : 0;
 }
 
@@ -463,14 +465,13 @@ export function CashFlowView({
             ? ` · ${text('cfComparedWith', 'compared with {{period}}').replace('{{period}}', previousLabel)}`
             : ''}
         </Typography>
-        {data?.missingRates.length ? (
-          <Typography sx={{ fontSize: 14, color: 'var(--attention)' }}>
-            {text(
-              'cfMissingRates',
-              'No exchange rate for {{currencies}} — those amounts are not in the totals',
-            ).replace('{{currencies}}', data.missingRates.join(', '))}
-          </Typography>
-        ) : null}
+        <MissingRatesNote
+          missing={data?.missing ?? []}
+          message={text(
+            'cfRatesNeeded',
+            'No exchange rate for {{currencies}} — totals stay hidden until you add one',
+          )}
+        />
       </Box>
 
       {isPending && <CashFlowSkeleton text={text} filters={filters} />}
@@ -628,7 +629,7 @@ export function CashFlowView({
       )}
 
       {/* The leaderboards follow the same period; with nothing moved, the card above already says so. */}
-      {data && (data.income.total !== 0 || data.expense.total !== 0) ? (
+      {data && (data.income.total !== 0 || data.expense.total !== 0 || data.missing.length > 0) ? (
         <AnalyticsPeriodContext.Provider value={analyticsPeriod}>
           <CashFlowTab focusId={focusId} />
         </AnalyticsPeriodContext.Provider>

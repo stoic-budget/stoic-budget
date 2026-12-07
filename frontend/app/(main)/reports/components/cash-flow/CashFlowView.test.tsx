@@ -53,6 +53,7 @@ const data: CashFlowMapData = {
   includeTransfers: false,
   netRefunds: false,
   missingRates: [],
+  missing: [],
   availableCategories: [
     { id: 'food', name: 'Food', parentId: null },
     { id: 'groceries', name: 'Groceries', parentId: 'food' },
@@ -195,12 +196,29 @@ describe('CashFlowView', () => {
     expect(screen.getByText(/54%/)).toBeInTheDocument();
   });
 
-  it('names the currencies it could not convert, so the totals are not read as complete', () => {
-    const missing = ['CHF', 'JPY'];
-    hookMock.state = { ...hookMock.state, data: { ...data, missingRates: missing } };
+  it('shows a dash, not a partial sum, and names the currencies that need a rate', () => {
+    const missing = [
+      { currency: 'CHF', firstDay: '2026-09-03' },
+      { currency: 'JPY', firstDay: '2026-09-10' },
+    ];
+    hookMock.state = {
+      ...hookMock.state,
+      data: {
+        ...data,
+        missing,
+        income: { ...data.income, total: null },
+        expense: { ...data.expense, total: null },
+        net: null,
+        previous: null,
+      },
+    };
     render(<CashFlowView />);
 
-    expect(screen.getByText(new RegExp(missing.join(', ')))).toBeInTheDocument();
+    expect(screen.getByText(/CHF, JPY/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /rate/i }).getAttribute('href')).toContain(
+      'section=exchange-rates',
+    );
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3);
   });
 
   it('says nothing about rates when every amount converted', () => {

@@ -321,7 +321,10 @@ export function previousPeriod(from: string, to: string): { from: string; to: st
 }
 
 /** CSV of the comparison table, one row per category and subcategory. */
-export function cashFlowMapToCsv(map: CashFlowMap, currency: string): string {
+export function cashFlowMapToCsv(
+  map: { expense: { categories: CashFlowCategory[] } },
+  currency: string,
+): string {
   const lines = [
     ['category', 'subcategory', `amount_${currency}`, `previous_${currency}`, 'delta'].join(','),
   ];

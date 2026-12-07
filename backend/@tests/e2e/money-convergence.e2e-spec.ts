@@ -224,9 +224,13 @@ describe('Money screens converge (e2e)', () => {
       expect(screens.negativeMonthly.summary.difference).toBeCloseTo(-1.13, 10);
     });
 
-    // B2 turns these totals into "no total" and edits this test.
+    // B2 so far: the cash-flow map answers no total (never a partial one); the other screens
+    // below still leave the currency out and name it, and move one module at a time.
     it('on leaving out a currency that has no rate, and naming it', () => {
-      expect(screens.unratedMap.expense.total).toBe(0);
+      expect(screens.unratedMap.expense.total).toBeNull();
+      expect(screens.unratedMap.income.total).toBeNull();
+      expect(screens.unratedMap.net).toBeNull();
+      expect(screens.unratedMap.missing).toEqual([{ currency: UNRATED, firstDay: `${UNRATED_MONTH}-16` }]);
       expect(screens.unratedMap.missingRates).toEqual([UNRATED]);
       expect(screens.unratedMonthly.summary.totalExpense).toBeCloseTo(0, 10);
       expect(screens.unratedMonthly.missingRates).toEqual([UNRATED]);
@@ -380,4 +384,18 @@ describe('Money screens converge (e2e)', () => {
   /**
    * Each pair says what the approved rule (each row rounded half away from
    * zero in the target currency, then summed) makes of it.
-   */});
+   */
+
+  // The way out of a dash: a manual rate from the earliest missing day brings the total back.
+  it('shows the total again once a rate covers the earliest missing day', async () => {
+    const before = await fixture.get(urls.unratedMap());
+    expect(before.expense.total).toBeNull();
+    const [{ currency, firstDay }] = before.missing;
+    await fixture.post('/exchange-rates/manual', { from: currency, to: BASE, rate: 0.5, date: firstDay });
+    const after = await fixture.get(urls.unratedMap());
+    expect(after.missing).toEqual([]);
+    // 500 ZZM at 0.5.
+    expect(after.expense.total).toBe(250);
+    expect(after.income.total).toBe(0);
+  });
+});

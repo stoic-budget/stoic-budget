@@ -29,12 +29,14 @@ export interface CashFlowMapData {
   netRefunds: boolean;
   /** Currencies left out of every figure because no rate was found for their day. */
   missingRates: string[];
+  /** Each with the earliest day a manual rate must cover; the totals are null while any. */
+  missing: Array<{ currency: string; firstDay: string }>;
   availableCategories: Array<{ id: string; name: string; parentId: string | null }>;
-  income: { total: number; sources: Array<{ name: string; amount: number }> };
-  expense: { total: number; categories: CashFlowCategory[] };
+  income: { total: number | null; sources: Array<{ name: string; amount: number }> };
+  expense: { total: number | null; categories: CashFlowCategory[] };
   transfers: number;
-  net: number;
-  previous: { income: number; expense: number; net: number } | null;
+  net: number | null;
+  previous: { income: number | null; expense: number | null; net: number | null } | null;
   sankey: {
     nodes: Array<{
       id: string;
