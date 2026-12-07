@@ -278,6 +278,17 @@ describe('Money screens converge (e2e)', () => {
         { currency: UNRATED, firstDay: `${UNRATED_MONTH}-16` },
       ]);
       expect(screens.unratedTopCategories.totals.net).toBeNull();
+      // Each row follows the same rule as the total: the entry that holds the unrated spend is
+      // unknown, and no share is told against a total that is not known.
+      const travelRow = screens.unratedTopCategories.categories.find(
+        (entry: { id: string }) => entry.id === fixture.categories.travel,
+      );
+      expect(travelRow.amount).toBeNull();
+      expect(
+        screens.unratedTopCategories.categories.every(
+          (entry: { percentage: number | null }) => entry.percentage === null,
+        ),
+      ).toBe(true);
       expect(screens.unratedMonthly.comparison.currentPeriod.expense).toBeNull();
       expect(screens.unratedMonthly.missingRates).toEqual([UNRATED]);
       expect(screens.unratedDashboard.snapshot.expense30d).toBeNull();
@@ -472,6 +483,9 @@ describe('Money screens converge (e2e)', () => {
     const topAfter = await fixture.get(urls.unratedTopCategories());
     expect(topAfter.missingRates).toEqual([]);
     expect(topAfter.totals.expense).toBe(250);
+    expect(
+      topAfter.categories.find((entry: { id: string }) => entry.id === fixture.categories.travel).amount,
+    ).toBe(250);
     expect(after.income.total).toBe(0);
 
     // The accounts: the 500 ZZM booked to no account is minus 250 at the rate, so every figure that

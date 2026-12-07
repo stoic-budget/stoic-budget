@@ -232,6 +232,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### One counting rule for money on every screen (2026-12-07)
 
+- **Top categories rows follow.** In `/reports/top-categories` a category, bank or counterparty entry holding spending in a
+  currency with no rate has `amount: null`, and every `percentage` is `null` while the total is unknown.
 - **Goal flow follows.** A goal's flow answers `null` for a budget's actual, planned and share, and for the three totals,
   while spending or a limit is in a currency with no rate; `missing` names it. The goal page shows dashes, the same as
   the budget card.

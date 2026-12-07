@@ -97,8 +97,9 @@ export const TopCategoriesReport = Schema.Struct({
     Schema.Struct({
       id: Schema.NullOr(Schema.String),
       name: Schema.String,
-      amount: Schema.Number,
-      percentage: Schema.Number,
+      /** Null when a row of this entry is in a currency with no rate: never a smaller sum. */
+      amount: Schema.NullOr(Schema.Number),
+      percentage: Schema.NullOr(Schema.Number),
       transactions: Schema.Number,
       type: Flow,
       color: Schema.optionalKey(Schema.NullOr(Schema.String)),
@@ -108,16 +109,18 @@ export const TopCategoriesReport = Schema.Struct({
   banks: Schema.Array(
     Schema.Struct({
       bankName: Schema.String,
-      amount: Schema.Number,
-      percentage: Schema.Number,
+      /** Null when a row of this entry is in a currency with no rate: never a smaller sum. */
+      amount: Schema.NullOr(Schema.Number),
+      percentage: Schema.NullOr(Schema.Number),
       statements: Schema.Number,
     }),
   ),
   counterparties: Schema.Array(
     Schema.Struct({
       name: Schema.String,
-      amount: Schema.Number,
-      percentage: Schema.Number,
+      /** Null when a row of this entry is in a currency with no rate: never a smaller sum. */
+      amount: Schema.NullOr(Schema.Number),
+      percentage: Schema.NullOr(Schema.Number),
       transactions: Schema.Number,
       type: Flow,
     }),

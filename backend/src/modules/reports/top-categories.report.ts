@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { flowAmountOf } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type { TopCategoriesQuery } from '../../contracts';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
+import { wasLeftOut } from '../exchange-rates/day-converter';
 import { applyReportFilters } from './helpers/report-filters.util';
 import { countedTransactions } from './helpers/report-query.util';
 import type { TopCategoriesReport as TopCategoriesResult } from './interfaces/top-categories-report.interface';
@@ -70,9 +72,12 @@ export class TopCategoriesReport {
       await qb.orderBy('transaction.updatedAt', 'DESC').getMany(),
       selfMemberId,
     );
+    // What each row holds before conversion, to tell a gap (no rate) from a figure that rounds to 0.
+    const rawAmounts = new Map(transactions.map(row => [row, flowAmountOf(row)]));
     const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, transactions, {
       netRefunds: true,
     });
+    const missing = { missing: money.missingRates };
 
     const totals = {
       income: 0,
@@ -91,9 +96,13 @@ export class TopCategoriesReport {
         type: TransactionType;
         color?: string | null;
         icon?: string | null;
+        unrated?: boolean;
       }
     >();
-    const bankMap = new Map<string, { bankName: string; amount: number; statements: number }>();
+    const bankMap = new Map<
+      string,
+      { bankName: string; amount: number; statements: number; unrated?: boolean }
+    >();
     const counterpartyMap = new Map<
       string,
       {
@@ -101,13 +110,19 @@ export class TopCategoriesReport {
         amount: number;
         transactions: number;
         type: TransactionType;
+        unrated?: boolean;
       }
     >();
 
     transactions.forEach(transaction => {
       // A refund is a negative expense, so the amount keeps its sign.
       const amount = Number(transaction.amount || 0);
-      if (!amount) {
+      const leftOut = wasLeftOut(
+        missing,
+        { amount: rawAmounts.get(transaction) ?? 0, currency: transaction.currency },
+        amount,
+      );
+      if (!amount && !leftOut) {
         return;
       }
 
@@ -134,6 +149,7 @@ export class TopCategoriesReport {
       };
       categoryCurrent.amount += amount;
       categoryCurrent.transactions += 1;
+      if (leftOut) categoryCurrent.unrated = true;
       categoryMap.set(categoryKey, categoryCurrent);
 
       const bankName = (transaction.statement?.bankName || 'Unknown').trim() || 'Unknown';
@@ -144,6 +160,7 @@ export class TopCategoriesReport {
       };
       bankCurrent.amount += amount;
       bankCurrent.statements += 1;
+      if (leftOut) bankCurrent.unrated = true;
       bankMap.set(bankName, bankCurrent);
 
       const counterpartyName =
@@ -156,6 +173,7 @@ export class TopCategoriesReport {
       };
       counterpartyCurrent.amount += amount;
       counterpartyCurrent.transactions += 1;
+      if (leftOut) counterpartyCurrent.unrated = true;
       counterpartyMap.set(counterpartyName, counterpartyCurrent);
     });
 
@@ -168,28 +186,43 @@ export class TopCategoriesReport {
     const categories = Array.from(categoryMap.values())
       .sort((a, b) => b.amount - a.amount)
       .slice(0, safeLimit)
-      .map(item => ({
+      .map(({ unrated, ...item }) => ({
         ...item,
-        amount: roundToScale(item.amount, money.currency),
-        percentage: totalFlow > 0 ? Number(((item.amount / totalFlow) * 100).toFixed(2)) : 0,
+        amount: unrated ? null : roundToScale(item.amount, money.currency),
+        percentage:
+          unrated || money.missingRates.length > 0
+            ? null
+            : totalFlow > 0
+              ? Number(((item.amount / totalFlow) * 100).toFixed(2))
+              : 0,
       }));
 
     const banks = Array.from(bankMap.values())
       .sort((a, b) => b.amount - a.amount)
       .slice(0, safeLimit)
-      .map(item => ({
+      .map(({ unrated, ...item }) => ({
         ...item,
-        amount: roundToScale(item.amount, money.currency),
-        percentage: totalFlow > 0 ? Number(((item.amount / totalFlow) * 100).toFixed(2)) : 0,
+        amount: unrated ? null : roundToScale(item.amount, money.currency),
+        percentage:
+          unrated || money.missingRates.length > 0
+            ? null
+            : totalFlow > 0
+              ? Number(((item.amount / totalFlow) * 100).toFixed(2))
+              : 0,
       }));
 
     const counterparties = Array.from(counterpartyMap.values())
       .sort((a, b) => b.amount - a.amount)
       .slice(0, safeLimit)
-      .map(item => ({
+      .map(({ unrated, ...item }) => ({
         ...item,
-        amount: roundToScale(item.amount, money.currency),
-        percentage: totalFlow > 0 ? Number(((item.amount / totalFlow) * 100).toFixed(2)) : 0,
+        amount: unrated ? null : roundToScale(item.amount, money.currency),
+        percentage:
+          unrated || money.missingRates.length > 0
+            ? null
+            : totalFlow > 0
+              ? Number(((item.amount / totalFlow) * 100).toFixed(2))
+              : 0,
       }));
 
     return {
