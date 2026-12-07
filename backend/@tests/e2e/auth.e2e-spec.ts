@@ -143,6 +143,19 @@ describe('AuthController (e2e)', () => {
         });
     });
 
+    it('sets only session cookies without "remember me"', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email: testUser.email, password: testUser.password, rememberMe: false })
+        .expect(200);
+
+      const session = ([] as string[])
+        .concat(res.headers['set-cookie'] ?? [])
+        .filter(cookie => /^(access|refresh|csrf)_token=/.test(cookie));
+      expect(session).toHaveLength(3);
+      expect(session.filter(cookie => /max-age|expires/i.test(cookie))).toEqual([]);
+    });
+
     it('should reject invalid password', () => {
       return request(app.getHttpServer())
         .post('/auth/login')

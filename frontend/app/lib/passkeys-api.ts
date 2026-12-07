@@ -66,9 +66,10 @@ export const passkeysApi = {
     return checkContract('PasskeyRequestOptions', data, url);
   },
 
-  async signIn(credential: PasskeyAssertion): Promise<LoginResponse> {
+  async signIn(credential: PasskeyAssertion, rememberMe: boolean): Promise<LoginResponse> {
     const { data } = await apiClient.post('/auth/passkey-login', {
       credential,
+      rememberMe,
     } satisfies ContractInput<'PasskeySignInBody'>);
     return checkContract('LoginResponse', data, '/auth/passkey-login');
   },
