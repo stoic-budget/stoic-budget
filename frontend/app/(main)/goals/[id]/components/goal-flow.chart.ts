@@ -54,6 +54,10 @@ export function buildGoalFlowSankey(
         if (!node) {
           return '';
         }
+        // Spending (or a limit) with no exchange rate is missing: no figure, no verdict.
+        if (node.incomplete) {
+          return `${label(node)}<br/>${labels.actual}: —`;
+        }
         const actual = `${labels.actual}: ${formatAmount(node.actual)}`;
         if (node.planned === null) {
           return `${label(node)}<br/>${actual}`;
@@ -113,6 +117,7 @@ function nodeColor(node: GoalFlowNode, color: ThemeColor): string {
     case 'budget':
       // The one place the chart states a verdict rather than a quantity: a
       // budget past its declared limit reads as danger at a glance.
+      if (node.incomplete) return color.catOther;
       return node.planned !== null && node.actual > node.planned ? color.danger : color.success;
     case 'other':
       return color.catOther;

@@ -78,12 +78,17 @@ export function GoalBudgetList({
                 </Typography>
               </Typography>
             </Box>
-            <LinearProgress
-              variant="determinate"
-              value={Math.min(budget.percentUsed ?? 0, 100)}
-              color={progressColor(budget.percentUsed ?? 0)}
-              sx={{ height: 6, borderRadius: tokens.radius.full, my: 1 }}
-            />
+            {/* Unknown spending has no bar: an empty green one would read as room. */}
+            {budget.percentUsed === null ? (
+              <Box sx={{ height: 6, my: 1 }} />
+            ) : (
+              <LinearProgress
+                variant="determinate"
+                value={Math.min(budget.percentUsed, 100)}
+                color={progressColor(budget.percentUsed)}
+                sx={{ height: 6, borderRadius: tokens.radius.full, my: 1 }}
+              />
+            )}
             {/* The chart puts every budget on a monthly axis; this line is the
                 budget's own window, which is what /budgets shows. Printing both
                 keeps the two screens reconcilable instead of leaving the monthly

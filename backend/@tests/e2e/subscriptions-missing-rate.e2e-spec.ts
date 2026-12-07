@@ -102,16 +102,25 @@ describe('Subscriptions summary with a missing rate (e2e)', () => {
     ).toBeNull();
   });
 
-  it('shows the total again once a manual rate covers today', async () => {
-    const today = new Date().toISOString().slice(0, 10);
-    await as(request(server()).post('/exchange-rates/manual'))
-      .send({ from: 'XTS', to: 'EUR', rate: 0.5, date: today })
-      .expect(201);
+  it('shows the figures again once a manual rate starts on the day the answer names', async () => {
+    const before = await as(request(server()).get('/subscriptions/charge-calendar?months=2')).expect(200);
+    expect(before.body.missing.map((gap: { currency: string }) => gap.currency)).toEqual(['XBB', 'XTS']);
 
+    for (const gap of before.body.missing as Array<{ currency: string; firstDay: string }>) {
+      await as(request(server()).post('/exchange-rates/manual'))
+        .send({ from: gap.currency, to: 'EUR', rate: 0.5, date: gap.firstDay })
+        .expect(201);
+    }
+
+    const calendar = await as(request(server()).get('/subscriptions/charge-calendar?months=2')).expect(200);
+    expect(calendar.body.missing).toBeUndefined();
+    expect(calendar.body.monthTotals).not.toContain(null);
     const summary = await as(request(server()).get('/subscriptions/summary')).expect(200);
-
     // 10 EUR plus 10 XTS at 0.5.
     expect(summary.body.totalMonthlyCost).toBe(15);
     expect(summary.body.missingRates).toBeUndefined();
+    const status = await as(request(server()).get('/subscriptions/month-status')).expect(200);
+    expect(status.body.paidAmount).not.toBeNull();
+    expect(status.body.unpaidAmount).not.toBeNull();
   });
 });

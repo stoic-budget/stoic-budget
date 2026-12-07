@@ -203,15 +203,18 @@ export class GoalFlowService {
         id: budgetNodeId,
         kind: 'budget',
         name: budget.name,
-        planned: roundToScale(plannedMonthly),
+        planned: limitUnrated ? null : roundToScale(plannedMonthly),
         actual: roundToScale(budgetActual),
         color: budget.category?.color ?? null,
+        ...(leftOut || limitUnrated ? { incomplete: true } : {}),
       });
       // A budget with no spending still gets an edge, otherwise an untouched
       // limit vanishes from the picture instead of reading as unused.
       links.push({ source: goalNodeId, target: budgetNodeId, value: roundToScale(budgetActual) });
 
       for (const entry of categoryNodes) {
+        const categoryId = entry.node.id.slice('category:'.length);
+        if (spendLeftOut(spent, [categoryId], categoryRows)) entry.node.incomplete = true;
         nodes.push(entry.node);
         links.push({
           source: budgetNodeId,
@@ -263,6 +266,9 @@ export class GoalFlowService {
       planned: roundToScale(plannedTotal),
       actual: roundToScale(actualTotal),
       color: null,
+      ...(flowBudgets.some(item => item.actualMonthly === null || item.plannedMonthly === null)
+        ? { incomplete: true }
+        : {}),
     });
 
     const { known, missing } = rated(

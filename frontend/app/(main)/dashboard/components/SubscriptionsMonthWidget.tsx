@@ -217,7 +217,11 @@ export function SubscriptionsMonthWidget({
       ) : (
         <div className="seneca-dashboard__categories">
           <div className="seneca-dashboard__donut">
-            <LazyCategoryDonut slices={slices} formatAmount={formatAmount} />
+            <LazyCategoryDonut
+              slices={slices}
+              // Without a rate the parts are charge counts, not money: no currency on them.
+              formatAmount={data?.paidAmount === null ? String : formatAmount}
+            />
           </div>
           <div className="seneca-dashboard__list">
             {(data?.items ?? []).slice(0, MAX_ROWS).map(item => (

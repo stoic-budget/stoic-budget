@@ -269,6 +269,10 @@ describe('Money screens converge (e2e)', () => {
         (entry: { name: string }) => entry.name === 'Travel limit',
       );
       expect(goalTravel.actualMonthly).toBeNull();
+      // The sankey nodes say the same: the goal and the budget hold a part, not a figure.
+      const flowNodes = screens.unratedGoalFlow.nodes as Array<{ id: string; incomplete?: boolean }>;
+      expect(flowNodes.find(node => node.id.startsWith('goal:'))?.incomplete).toBe(true);
+      expect(flowNodes.find(node => node.id.startsWith('budget:'))?.incomplete).toBe(true);
       expect(goalTravel.percentUsed).toBeNull();
       expect(screens.unratedGoalFlow.actualTotal).toBeNull();
       expect(screens.unratedGoalFlow.variance).toBeNull();

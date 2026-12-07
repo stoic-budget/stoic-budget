@@ -232,6 +232,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### One counting rule for money on every screen (2026-12-07)
 
+- **Subscriptions: the rest.** Month status (`paidAmount`, `unpaidAmount`, each item's `amount`), the charge calendar
+  (`monthTotals`, each cell of `amounts`) and the business report (`monthlyCost`, `totalMonthlyCost`) are `null` where a
+  currency has no rate (they counted it at face value, or a past month left it out). The summary, month status and
+  calendar also answer `missing: [{ currency, firstDay }]`. The summary's `realizedAnnualSavings` is now converted from
+  the subscription's currency. The business-report CSV still prints the face value with its own code.
+- **Goal plans follow a followed account.** A goal that follows an account in a currency with no rate to the goal's gets
+  status `unknown`.
 - **Spend flow nodes follow.** A category or merchant node holding spending in a currency with no rate carries
   `incomplete: true` and the chart shows a dash for it.
 - **Cash flow map categories follow.** A category or subcategory holding spending in a currency with no rate comes back with

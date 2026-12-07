@@ -71,6 +71,9 @@ export const UpcomingSubscriptionList = Schema.Array(
 export type UpcomingSubscriptionList = Wire<typeof UpcomingSubscriptionList>;
 export type SubscriptionList = Wire<typeof SubscriptionList>;
 
+/** A currency with no rate, and the earliest day a manual rate must cover to make it known. */
+const MissingRate = Schema.Struct({ currency: Schema.String, firstDay: Schema.String });
+
 /** `GET /subscriptions/summary`, in the workspace currency. */
 export const SubscriptionSummary = Schema.Struct({
   /** The three money figures are null while a currency has no rate (see `missingRates`): never a face-value sum. */
@@ -90,6 +93,8 @@ export const SubscriptionSummary = Schema.Struct({
   realizedAnnualSavings: Schema.NullOr(Schema.Number),
   /** Currencies with no rate to the workspace's. Only when there are any. */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** The same, each with the earliest day a manual rate must cover. */
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
 });
 export type SubscriptionSummary = Wire<typeof SubscriptionSummary>;
 
@@ -112,6 +117,7 @@ export const SubscriptionMonthStatus = Schema.Struct({
    * amounts that add one are null, never a face-value or left-out sum.
    */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Each subscription charged this month, still to pay first, then by next charge date. */
   items: Schema.Array(
     Schema.Struct({
@@ -148,6 +154,7 @@ export const SubscriptionChargeCalendar = Schema.Struct({
   ),
   /** Currencies with no rate to the workspace's: their charges are null. Only when there are any (#787). */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
 });
 export type SubscriptionChargeCalendar = Wire<typeof SubscriptionChargeCalendar>;
 

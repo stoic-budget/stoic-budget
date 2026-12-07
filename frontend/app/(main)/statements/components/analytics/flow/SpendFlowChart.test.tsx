@@ -218,6 +218,22 @@ describe('SpendFlowChart', () => {
     expect(screen.getByText('Upload a statement')).toBeInTheDocument();
   });
 
+  it('does not say "nothing spent" when every row of the month lacks a rate', () => {
+    useSpendFlow.mockReturnValue({
+      data: {
+        ...flow,
+        total: null,
+        nodes: [],
+        links: [],
+        missing: [{ currency: 'ZZM', firstDay: '2026-09-02' }],
+      },
+      isError: false,
+    });
+    render(<SpendFlowChart {...props} />);
+    expect(screen.getByText(/No rate for ZZM/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing spent in/)).not.toBeInTheDocument();
+  });
+
   it('shows a sankey-shaped skeleton while loading', () => {
     useSpendFlow.mockReturnValue({ data: undefined, isError: false });
     render(<SpendFlowChart {...props} />);

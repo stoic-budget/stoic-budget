@@ -26,7 +26,7 @@ export function SubscriptionsPastMonth({
   const month = useSearchParams()?.get('month') ?? null;
   const { locale } = useLocale();
   const present = usePresentPeriod().current;
-  // Under the title: totals with a currency that has no rate count it at face value (#787).
+  // Under the title: figures with a currency that has no rate are dashes, and the currency is named (#787).
   const workspaceId = useWorkspaceId();
   // The summary's plans and the calendar's plans and bills, each currency once.
   const missingRates = [
@@ -37,7 +37,7 @@ export function SubscriptionsPastMonth({
   ].sort();
   const banner = (
     <Box sx={{ '& .seneca-dashboard__rates-banner': { mx: 0, mb: 2 } }}>
-      <MissingRatesBanner currencies={[...missingRates]} />
+      <MissingRatesBanner currencies={[]} notCounted={missingRates} />
     </Box>
   );
   if (!(month && parseMonthParam(month)) || month === present) {

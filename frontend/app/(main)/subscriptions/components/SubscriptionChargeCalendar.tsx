@@ -21,6 +21,10 @@ export function SubscriptionChargeCalendar({
   renderVendor,
 }: SubscriptionChargeCalendarProps) {
   const t = useIntlayer('subscriptionsPage');
+  // The same sentence the cash flow page uses for a figure that needs a rate.
+  const noRate = (
+    useIntlayer('reportsPage').labels as Record<string, { value?: string } | undefined>
+  ).cfRatesNeeded?.value;
   const peaks = monthPeaks(calendar.rows, monthLabels.length);
 
   return (
@@ -57,7 +61,7 @@ export function SubscriptionChargeCalendar({
                 </span>
               </th>
               {monthLabels.map((label, index) => {
-                const cell = row.amounts[index] ?? 0;
+                const cell = row.amounts[index];
                 // No rate for this charge's currency: a dash, never a face-value sum.
                 const amount = cell ?? 0;
                 const isPeak = isPeakAmount(amount, peaks[index]);
@@ -73,7 +77,10 @@ export function SubscriptionChargeCalendar({
                     }
                   >
                     {cell === null ? (
-                      <span>—</span>
+                      <>
+                        <span aria-hidden="true">—</span>
+                        <span className="seneca-charge-calendar__sr-only">{noRate}</span>
+                      </>
                     ) : amount > 0 ? (
                       <PrivateAmount>{formatAmount(amount)}</PrivateAmount>
                     ) : (

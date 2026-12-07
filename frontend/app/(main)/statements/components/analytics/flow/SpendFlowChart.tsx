@@ -245,7 +245,7 @@ export function SpendFlowChart({
     [flashNode],
   );
 
-  const renderBody = (): React.JSX.Element => {
+  const renderBody = (): React.JSX.Element | null => {
     if (query.isError) {
       return <Message text={errorLabel} />;
     }
@@ -255,6 +255,8 @@ export function SpendFlowChart({
       return <SpendFlowSkeleton columns={groupBy === 'merchant' || groupBy === 'tag' ? 2 : 3} />;
     }
     if (data.links.length === 0) {
+      // Every row of the month lacks a rate: the note above says so, "no spending" would be false.
+      if (data.missing.length > 0) return null;
       return (
         <AnalyticsMonthEmpty month={month} isIncome={type === 'income'} labels={emptyLabels} />
       );

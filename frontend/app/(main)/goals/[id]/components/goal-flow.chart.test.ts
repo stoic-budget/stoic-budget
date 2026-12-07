@@ -126,4 +126,21 @@ describe('buildGoalFlowSankey', () => {
     const option = buildGoalFlowSankey(response([budgetNode(500, 620)]), 'light', labels, money);
     expect(option.backgroundColor).toBe('transparent');
   });
+
+  it('shows no figure and no verdict for a node that misses an exchange rate', () => {
+    const option = buildGoalFlowSankey(
+      response([{ ...budgetNode(500, 120), incomplete: true }]),
+      'light',
+      labels,
+      money,
+    );
+    const tooltip = (
+      option.tooltip as { formatter: (params: { name: string }) => string }
+    ).formatter({ name: 'budget:b1' });
+
+    expect(tooltip).toContain('Actual: —');
+    expect(tooltip).not.toContain('Over');
+    expect(tooltip).not.toContain('Under');
+    expect(tooltip).not.toContain('120');
+  });
 });

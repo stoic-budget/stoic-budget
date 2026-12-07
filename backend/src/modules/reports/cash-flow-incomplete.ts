@@ -23,6 +23,8 @@ export function markIncomplete(
     missing: readonly string[];
     convert: (amount: number, currency: string, date: string) => number;
   },
+  /** The name of spending that has no category. */
+  uncategorised: string,
 ): Array<CashFlowCategory & { incomplete?: true }> {
   const byId = new Map(nodes.map(node => [node.id, node]));
   const rootOf = (id: string | null): string => {
@@ -56,7 +58,7 @@ export function markIncomplete(
     if (shown.has(id)) continue;
     marked.push({
       id,
-      name: byId.get(id)?.name ?? '',
+      name: byId.get(id)?.name ?? uncategorised,
       amount: 0,
       previousAmount: null,
       children: [],

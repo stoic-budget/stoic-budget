@@ -186,7 +186,13 @@ export class CashFlowMapService {
       expense: {
         ...map.expense,
         total: known(map.expense.total),
-        categories: markIncomplete(map.expense.categories, rawRows, nodes, converter),
+        categories: markIncomplete(
+          map.expense.categories,
+          rawRows,
+          nodes,
+          converter,
+          labels.uncategorised,
+        ),
       },
       net: known(map.net),
       previous: map.previous && unrated ? { income: null, expense: null, net: null } : map.previous,

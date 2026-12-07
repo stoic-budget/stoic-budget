@@ -141,6 +141,8 @@ export const GoalFlowNode = Schema.Struct({
   color: Schema.NullOr(Schema.String),
   /** Set on the rolled-up tail only: how many merchants it stands for. */
   mergedCount: Schema.optional(Schema.Number),
+  /** True when spending (or a limit) in a currency with no rate is missing from `actual`: it is a part, not the figure. */
+  incomplete: Schema.optional(Schema.Boolean),
 });
 export type GoalFlowNode = Wire<typeof GoalFlowNode>;
 
