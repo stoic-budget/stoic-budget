@@ -69,6 +69,8 @@ export interface CashFlowMapOptions {
   };
   /** How many income payers get their own node before the rest is rolled up. */
   maxSources?: number;
+  /** The report's currency: sets how many digits its figures keep. */
+  currency?: string;
   /**
    * Count money coming back into an expense category (a returned jacket) as a
    * refund that lowers that category, not as income. Off unless asked for, so
@@ -83,6 +85,8 @@ export function buildCashFlowMap(
   categories: CategoryNode[],
   options: CashFlowMapOptions,
 ): CashFlowMap {
+  /** To the digits the report's currency is stored with (three for a dinar). */
+  const round = (value: number): number => roundToScale(value, options.currency);
   const byId = new Map(categories.map(category => [category.id, category]));
   const rootOf = (id: string | null): string | null => {
     let current = id ? byId.get(id) : undefined;
@@ -136,15 +140,15 @@ export function buildCashFlowMap(
         .map(([leafId, leafAmount]) => ({
           id: leafId,
           name: nameOf(leafId === '__none__' ? null : leafId),
-          amount: roundToScale(leafAmount),
-          previousAmount: previous ? roundToScale(previousBucket?.get(leafId) ?? 0) : null,
+          amount: round(leafAmount),
+          previousAmount: previous ? round(previousBucket?.get(leafId) ?? 0) : null,
         }))
         .sort((a, b) => b.amount - a.amount);
       return {
         id: rootId,
         name: nameOf(rootId === '__none__' ? null : rootId),
-        amount: roundToScale(amount),
-        previousAmount: previous ? roundToScale(previous.roots.get(rootId) ?? 0) : null,
+        amount: round(amount),
+        previousAmount: previous ? round(previous.roots.get(rootId) ?? 0) : null,
         children,
       };
     })
@@ -157,7 +161,7 @@ export function buildCashFlowMap(
         id: rootId,
         name: nameOf(rootId === '__none__' ? null : rootId),
         amount: 0,
-        previousAmount: roundToScale(amount),
+        previousAmount: round(amount),
         children: [],
       });
     }
@@ -181,9 +185,9 @@ export function buildCashFlowMap(
   const sortedSources = [...incomeBySource.entries()].sort((a, b) => b[1] - a[1]);
   const sources = sortedSources
     .slice(0, maxSources)
-    .map(([name, amount]) => ({ name, amount: roundToScale(amount) }));
+    .map(([name, amount]) => ({ name, amount: round(amount) }));
   const tail = sortedSources.slice(maxSources).reduce((sum, [, amount]) => sum + amount, 0);
-  if (tail > 0) sources.push({ name: options.labels.otherSources, amount: roundToScale(tail) });
+  if (tail > 0) sources.push({ name: options.labels.otherSources, amount: round(tail) });
 
   const expenseTotal = categoriesOut.reduce((sum, category) => sum + category.amount, 0);
   const previousIncome = previousRows
@@ -219,9 +223,9 @@ export function buildCashFlowMap(
   }
   if (transfers > 0) {
     nodes.push({ id: 'transfers', name: options.labels.transfers, kind: 'transfers' });
-    links.push({ source: totalId, target: 'transfers', value: roundToScale(transfers) });
+    links.push({ source: totalId, target: 'transfers', value: round(transfers) });
   }
-  const gap = roundToScale(expenseTotal + transfers - incomeTotal);
+  const gap = round(expenseTotal + transfers - incomeTotal);
   if (gap > 0) {
     nodes.push({ id: 'balance', name: options.labels.fromBalance, kind: 'balance' });
     links.push({ source: 'balance', target: totalId, value: gap });
@@ -231,16 +235,16 @@ export function buildCashFlowMap(
   }
 
   return {
-    income: { total: roundToScale(incomeTotal), sources },
-    expense: { total: roundToScale(expenseTotal), categories: categoriesOut },
-    transfers: roundToScale(transfers),
-    net: roundToScale(incomeTotal - expenseTotal),
+    income: { total: round(incomeTotal), sources },
+    expense: { total: round(expenseTotal), categories: categoriesOut },
+    transfers: round(transfers),
+    net: round(incomeTotal - expenseTotal),
     previous:
       previousIncome !== null && previousExpense !== null
         ? {
-            income: roundToScale(previousIncome),
-            expense: roundToScale(previousExpense),
-            net: roundToScale(previousIncome - previousExpense),
+            income: round(previousIncome),
+            expense: round(previousExpense),
+            net: round(previousIncome - previousExpense),
           }
         : null,
     sankey: { nodes, links },

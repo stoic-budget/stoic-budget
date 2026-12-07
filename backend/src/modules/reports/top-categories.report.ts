@@ -174,9 +174,9 @@ export class TopCategoriesReport {
     });
 
     // Converted amounts add up with float tails: every figure is to the cent.
-    totals.income = roundToScale(totals.income);
-    totals.expense = roundToScale(totals.expense);
-    totals.net = roundToScale(totals.income - totals.expense);
+    totals.income = roundToScale(totals.income, money.currency);
+    totals.expense = roundToScale(totals.expense, money.currency);
+    totals.net = roundToScale(totals.income - totals.expense, money.currency);
 
     const totalFlow = totals.income + totals.expense;
     const categories = Array.from(categoryMap.values())
@@ -184,7 +184,7 @@ export class TopCategoriesReport {
       .slice(0, safeLimit)
       .map(item => ({
         ...item,
-        amount: roundToScale(item.amount),
+        amount: roundToScale(item.amount, money.currency),
         percentage: totalFlow > 0 ? Number(((item.amount / totalFlow) * 100).toFixed(2)) : 0,
       }));
 
@@ -193,7 +193,7 @@ export class TopCategoriesReport {
       .slice(0, safeLimit)
       .map(item => ({
         ...item,
-        amount: roundToScale(item.amount),
+        amount: roundToScale(item.amount, money.currency),
         percentage: totalFlow > 0 ? Number(((item.amount / totalFlow) * 100).toFixed(2)) : 0,
       }));
 
@@ -202,7 +202,7 @@ export class TopCategoriesReport {
       .slice(0, safeLimit)
       .map(item => ({
         ...item,
-        amount: roundToScale(item.amount),
+        amount: roundToScale(item.amount, money.currency),
         percentage: totalFlow > 0 ? Number(((item.amount / totalFlow) * 100).toFixed(2)) : 0,
       }));
 

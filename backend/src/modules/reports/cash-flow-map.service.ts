@@ -165,6 +165,7 @@ export class CashFlowMapService {
       {
         labels,
         netRefunds,
+        currency,
       },
     );
     return {
