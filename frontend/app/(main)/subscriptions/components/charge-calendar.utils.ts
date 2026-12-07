@@ -21,3 +21,18 @@ export const monthTotalsOf = (
       ? null
       : rows.reduce((sum, row) => sum + (row.amounts[index] ?? 0), 0),
   );
+
+/** The calendar with only the subscriptions the toolbar leaves visible, its totals recomputed. */
+export const visibleChargeCalendar = <
+  C extends {
+    months: readonly string[];
+    rows: readonly { subscriptionId: string; amounts: readonly (number | null)[] }[];
+  },
+>(
+  calendar: C,
+  visible: readonly { id: string }[],
+) => {
+  const ids = new Set(visible.map(item => item.id));
+  const rows = calendar.rows.filter(row => ids.has(row.subscriptionId));
+  return { ...calendar, rows, monthTotals: monthTotalsOf(rows, calendar.months.length) };
+};

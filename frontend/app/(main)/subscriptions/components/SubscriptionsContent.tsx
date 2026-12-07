@@ -51,7 +51,7 @@ import type {
   SubscriptionSummary,
   SubscriptionWorkspaceMember,
 } from '../hooks/useSubscriptionsPage';
-import { monthTotalsOf } from './charge-calendar.utils';
+import { visibleChargeCalendar } from './charge-calendar.utils';
 import { attentionGroups, RISK_LABELS, STATUS_LABELS, SubscriptionCard } from './SubscriptionCard';
 import { SubscriptionDetailsDrawer } from './SubscriptionDetailsDrawer';
 import { SubscriptionFormDrawer } from './SubscriptionFormDrawer';
@@ -183,15 +183,10 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
   const matrixView = showCalendar && view === 'matrix';
   // The toolbar filters both views, so the matrix keeps only visible
   // subscriptions and totals what is left.
-  const visibleCalendar = useMemo(() => {
-    const visibleIds = new Set(visibleSubscriptions.map(item => item.id));
-    const rows = props.chargeCalendar.rows.filter(row => visibleIds.has(row.subscriptionId));
-    return {
-      ...props.chargeCalendar,
-      rows,
-      monthTotals: monthTotalsOf(rows, props.chargeCalendar.months.length),
-    };
-  }, [props.chargeCalendar, visibleSubscriptions]);
+  const visibleCalendar = useMemo(
+    () => visibleChargeCalendar(props.chargeCalendar, visibleSubscriptions),
+    [props.chargeCalendar, visibleSubscriptions],
+  );
 
   const titleSummary = subscriptionsTitleSummary(t, {
     status: props.statusFilter,
