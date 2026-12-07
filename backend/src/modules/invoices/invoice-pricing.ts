@@ -83,10 +83,14 @@ export async function taxRatesByLineItems(
  * it is the only place that knows how to extract tax from a tax-inclusive
  * price and that a reverse-charged supply carries none.
  */
+/** How an invoice was priced: 1 before the money core (half cents round up), 2 after (away from zero). */
+export const PRICING_VERSION = 2;
+
 export async function priceLines(
   manager: EntityManager,
   lineItems: PricableLine[],
   pricesIncludeTax: boolean,
+  version = 1,
 ): Promise<PricedLine[]> {
   const rateById = await taxRatesByLineItems(manager, lineItems);
   const taxing = lineItems.map(item => {
@@ -105,7 +109,7 @@ export async function priceLines(
   }));
   // Tax is rounded once per rate, as the e-invoice does: the books, the PDF and
   // the XML then show the same total.
-  return roundByRateGroup(priced, taxing);
+  return roundByRateGroup(priced, taxing, version);
 }
 
 /** Every figure the document prints for a line, including its tax rate. */
@@ -113,9 +117,10 @@ export async function documentLines(
   manager: EntityManager,
   lineItems: PricableLine[],
   pricesIncludeTax: boolean,
+  version = 1,
 ): Promise<InvoiceDocumentLine[]> {
   const rateById = await taxRatesByLineItems(manager, lineItems);
-  const priced = await priceLines(manager, lineItems, pricesIncludeTax);
+  const priced = await priceLines(manager, lineItems, pricesIncludeTax, version);
   return lineItems.map((item, index) => {
     const rate = item.taxRateId ? rateById.get(item.taxRateId) : undefined;
     const line = priced[index];
@@ -160,8 +165,9 @@ export async function totalsFor(
   manager: EntityManager,
   lineItems: PricableLine[],
   pricesIncludeTax: boolean,
+  version = 1,
 ): Promise<ReturnType<typeof totalsOf>> {
-  return totalsOf(await priceLines(manager, lineItems, pricesIncludeTax));
+  return totalsOf(await priceLines(manager, lineItems, pricesIncludeTax, version));
 }
 
 /**
@@ -173,9 +179,10 @@ export async function priceEach(
   manager: EntityManager,
   groups: Array<{ lines: PricableLine[] }>,
   pricesIncludeTax: boolean,
+  version = 1,
 ): Promise<PricedLine[]> {
   const priced = await Promise.all(
-    groups.map(group => priceLines(manager, group.lines, pricesIncludeTax)),
+    groups.map(group => priceLines(manager, group.lines, pricesIncludeTax, version)),
   );
   return priced.flat();
 }

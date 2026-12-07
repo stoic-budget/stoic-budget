@@ -37,7 +37,7 @@ import { BusinessProfileService } from '../business-profile/business-profile.ser
 import { LedgerPostingError, LedgerPostingService } from '../ledger/ledger-posting.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { buildInvoicePdf } from './invoice-document';
-import { documentLines, priceLines, totalsFor } from './invoice-pricing';
+import { documentLines, PRICING_VERSION, priceLines, totalsFor } from './invoice-pricing';
 import { advanceIssueDate, shiftDueDate } from './invoice-recurrence.util';
 import { InvoiceSettingsService } from './invoice-settings.service';
 import { invoiceSettled } from './invoice-settled';
@@ -307,7 +307,10 @@ export class InvoicesService {
 
       const { lineItems, client, profile } = await this.sendableOrThrow(manager, invoice);
       // Priced as it is sent: a draft saved before a pricing change carries old totals.
-      Object.assign(invoice, await totalsFor(manager, lineItems, invoice.pricesIncludeTax));
+      Object.assign(
+        invoice,
+        await totalsFor(manager, lineItems, invoice.pricesIncludeTax, invoice.pricingVersion),
+      );
 
       invoice.invoiceNumber = await this.nextInvoiceNumber(manager, workspaceId);
       // The link's secret. 24 random bytes, so the url cannot be guessed from
@@ -362,7 +365,12 @@ export class InvoicesService {
           invoice,
           client,
           profile,
-          lines: await documentLines(manager, lineItems, invoice.pricesIncludeTax),
+          lines: await documentLines(
+            manager,
+            lineItems,
+            invoice.pricesIncludeTax,
+            invoice.pricingVersion,
+          ),
           logo: await this.businessProfile.logoDataUri(profile),
         }),
       );
@@ -514,6 +522,7 @@ export class InvoicesService {
           currency: input.currency,
           notes: input.notes,
           pricesIncludeTax: input.pricesIncludeTax,
+          pricingVersion: PRICING_VERSION,
           isRecurring: !!input.recurrenceInterval,
           recurrenceInterval: input.recurrenceInterval,
           nextIssueDate: input.recurrenceInterval
@@ -564,7 +573,10 @@ export class InvoicesService {
       where: { id: invoiceId },
     });
 
-    Object.assign(invoice, await totalsFor(manager, lineItems, invoice.pricesIncludeTax));
+    Object.assign(
+      invoice,
+      await totalsFor(manager, lineItems, invoice.pricesIncludeTax, invoice.pricingVersion),
+    );
     const saved = await manager.getRepository(Invoice).save(invoice);
     saved.lineItems = lineItems;
     return saved;
@@ -576,7 +588,12 @@ export class InvoicesService {
     invoice: Invoice,
     lineItems: InvoiceLineItem[],
   ): Promise<Array<{ amount: number; taxAmount: number; categoryId: string | null }>> {
-    const priced = await priceLines(manager, lineItems, invoice.pricesIncludeTax);
+    const priced = await priceLines(
+      manager,
+      lineItems,
+      invoice.pricesIncludeTax,
+      invoice.pricingVersion,
+    );
     return priced.map(line => ({
       amount: fromMinor(line.netMinor),
       taxAmount: fromMinor(line.taxMinor),
@@ -600,7 +617,12 @@ export class InvoicesService {
       invoice,
       client: invoice.client,
       profile,
-      lines: await documentLines(manager, lineItems, invoice.pricesIncludeTax),
+      lines: await documentLines(
+        manager,
+        lineItems,
+        invoice.pricesIncludeTax,
+        invoice.pricingVersion,
+      ),
       logo: await this.businessProfile.logoDataUri(profile),
       draft: invoice.status === InvoiceStatus.DRAFT,
     });

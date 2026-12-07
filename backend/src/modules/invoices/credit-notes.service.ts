@@ -116,6 +116,7 @@ export class CreditNotesService {
           issueDate,
           currency: first.invoice.currency,
           pricesIncludeTax: first.invoice.pricesIncludeTax,
+          pricingVersion: first.invoice.pricingVersion,
           reason: dto.reason ?? null,
           createdById: userId,
         }),
@@ -123,7 +124,7 @@ export class CreditNotesService {
 
       const groups = await this.copyLines(manager, note, resolved);
       const lineItems = groups.flatMap(group => group.lines);
-      const priced = await priceEach(manager, groups, note.pricesIncludeTax);
+      const priced = await priceEach(manager, groups, note.pricesIncludeTax, note.pricingVersion);
       const totals = totalsOf(priced);
       if (totals.total <= 0) {
         throw new BadRequestException(appError('CREDIT_NOTE_ZERO_TOTAL'));
@@ -353,7 +354,13 @@ export class CreditNotesService {
         repo.create({ ...line, creditNoteId: note.id, sortOrder: sortOrder++ }),
       );
       if (application.factor !== 1)
-        await fitToTarget(manager, rows, note.pricesIncludeTax, application.target);
+        await fitToTarget(
+          manager,
+          rows,
+          note.pricesIncludeTax,
+          application.target,
+          note.pricingVersion,
+        );
       groups.push({ application, lines: await repo.save(rows) });
     }
     return groups;
@@ -400,7 +407,7 @@ export class CreditNotesService {
       creditNote: note,
       client,
       profile,
-      lines: await documentLines(manager, lineItems, note.pricesIncludeTax),
+      lines: await documentLines(manager, lineItems, note.pricesIncludeTax, note.pricingVersion),
       creditedInvoices: resolved.map(
         row => row.invoice.invoiceNumber ?? row.invoice.id.slice(0, 8),
       ),

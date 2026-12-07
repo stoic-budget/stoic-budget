@@ -98,6 +98,13 @@ export class Invoice {
   @Column({ name: 'prices_include_tax', type: 'boolean', default: false })
   pricesIncludeTax: boolean;
 
+  /**
+   * How its lines were priced. 1: before the money core (a negative half cent rounds up).
+   * 2: away from zero. An issued document keeps the version it was priced with.
+   */
+  @Column({ name: 'pricing_version', type: 'smallint', default: 1 })
+  pricingVersion: number;
+
   /** Net of tax, whichever way the prices are quoted. */
   @Column({ type: 'decimal', precision: 15, scale: 2, default: 0 })
   subtotal: number;

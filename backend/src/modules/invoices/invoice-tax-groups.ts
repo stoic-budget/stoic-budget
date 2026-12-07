@@ -1,3 +1,4 @@
+import { roundHalfAwayFromZero } from '../../common/utils/money.util';
 import type { TaxBreakdown } from '../tax/tax-calculation';
 
 /** How a line is taxed: what decides the group it is rounded in. */
@@ -19,7 +20,13 @@ export interface LineTaxing {
  * rounded tax brings the same total back, and where none exists (a few gross
  * amounts cannot be reached at a given rate) the lines keep their own rounding.
  */
-export function roundByRateGroup<T extends TaxBreakdown>(lines: T[], taxing: LineTaxing[]): T[] {
+export function roundByRateGroup<T extends TaxBreakdown>(
+  lines: T[],
+  taxing: LineTaxing[],
+  version = 1,
+): T[] {
+  // Version 1 (issued before the money core) rounds a half cent up; later ones away from zero.
+  const round = version >= 2 ? roundHalfAwayFromZero : Math.round;
   const result = lines.map(line => ({ ...line }));
   const groups = new Map<string, number[]>();
   lines.forEach((_, index) => {
@@ -35,11 +42,11 @@ export function roundByRateGroup<T extends TaxBreakdown>(lines: T[], taxing: Lin
     if (isInclusive) {
       // The prices the client was quoted stay. Where no net brings the quoted
       // total back with its tax rounded once, the lines keep their own rounding.
-      const net = inclusiveNet(sum('grossMinor'), rate);
+      const net = inclusiveNet(sum('grossMinor'), rate, round);
       if (net === null) continue;
       spread(result, indexes, 'netMinor', net - sum('netMinor'));
     } else {
-      const tax = Math.round((sum('netMinor') * rate) / 100);
+      const tax = round((sum('netMinor') * rate) / 100);
       spread(result, indexes, 'grossMinor', sum('netMinor') + tax - sum('grossMinor'));
     }
     for (const index of indexes) {
@@ -51,11 +58,15 @@ export function roundByRateGroup<T extends TaxBreakdown>(lines: T[], taxing: Lin
 }
 
 /** The net whose tax, rounded once, adds back up to `gross`; null when none does. */
-function inclusiveNet(gross: number, rate: number): number | null {
-  const guess = Math.round((gross * 100) / (100 + rate));
+function inclusiveNet(
+  gross: number,
+  rate: number,
+  round: (value: number) => number,
+): number | null {
+  const guess = round((gross * 100) / (100 + rate));
   for (const step of [0, -1, 1, -2, 2]) {
     const net = guess + step;
-    if (net + Math.round((net * rate) / 100) === gross) return net;
+    if (net + round((net * rate) / 100) === gross) return net;
   }
   return null;
 }

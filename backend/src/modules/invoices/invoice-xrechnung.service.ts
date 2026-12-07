@@ -159,6 +159,8 @@ export class InvoiceXRechnungService {
       lineItems,
       client,
       workspace?.vatStatus ?? VatStatus.REGISTERED,
+      undefined,
+      invoice.pricingVersion,
     );
     const input: XRechnungInput = {
       number: invoice.invoiceNumber,
@@ -229,6 +231,7 @@ export class InvoiceXRechnungService {
         lineItems,
         applications.map(application => application.invoice),
       ),
+      note.pricingVersion,
     );
     const input: XRechnungInput = {
       typeCode: '381',

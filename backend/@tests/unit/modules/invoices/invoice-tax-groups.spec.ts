@@ -67,3 +67,39 @@ describe('roundByRateGroup', () => {
     expect(priced.map(l => l.taxMinor)).toEqual([19, 234, 235]);
   });
 });
+
+describe('roundByRateGroup by pricing version', () => {
+  const credit = [line(-50, 5, false)];
+  const taxing = credit.map(({ rate, isInclusive, isReverseCharge }) => ({
+    rate,
+    isInclusive,
+    isReverseCharge,
+  }));
+  const taxOf = (version?: number) =>
+    roundByRateGroup(
+      credit.map(l => l.breakdown),
+      taxing,
+      version,
+    )[0].taxMinor;
+
+  // -0.50 at 5 % is -0.025 of tax: a half cent, which only the two versions read differently.
+  it('keeps a document issued before the money core exactly as it was (version 1)', () => {
+    expect(taxOf()).toBe(-2);
+    expect(taxOf(1)).toBe(-2);
+  });
+
+  it('rounds a half cent away from zero in new documents (version 2)', () => {
+    expect(taxOf(2)).toBe(-3);
+  });
+
+  it('reads the same in both versions wherever there is no half cent or the sum is positive', () => {
+    const rows = [line(1235, 19, false), line(1235, 19, false), line(1235, 19, false)];
+    const run = (version: number) =>
+      roundByRateGroup(
+        rows.map(l => l.breakdown),
+        rows.map(({ rate, isInclusive, isReverseCharge }) => ({ rate, isInclusive, isReverseCharge })),
+        version,
+      ).map(l => l.taxMinor);
+    expect(run(2)).toEqual(run(1));
+  });
+});

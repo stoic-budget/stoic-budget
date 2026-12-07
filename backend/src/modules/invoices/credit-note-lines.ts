@@ -83,6 +83,7 @@ export async function fitToTarget(
   lines: CreditNoteLineItem[],
   pricesIncludeTax: boolean,
   target: number,
+  version = 1,
 ): Promise<void> {
   // A line given away comes to nothing whatever its price: moving it would change no total.
   const paying = lines.filter(line => lineAmount(line) !== 0);
@@ -94,7 +95,7 @@ export async function fitToTarget(
   if (!last) return;
   let best: { unitPrice: number; gap: number } | null = null;
   for (let step = 0; step < 8; step++) {
-    const priced = await priceLines(manager, lines, pricesIncludeTax);
+    const priced = await priceLines(manager, lines, pricesIncludeTax, version);
     const gap = roundToScale(target - totalsOf(priced).total);
     const unit = Number(last.unitPrice);
     if (gap >= 0 && (!best || gap < best.gap)) best = { unitPrice: unit, gap };

@@ -68,7 +68,7 @@ async function groupsOf(manager: EntityManager, invoice: Invoice): Promise<Group
   const lines = await manager
     .getRepository(InvoiceLineItem)
     .find({ where: { invoiceId: invoice.id }, order: { sortOrder: 'ASC' } });
-  const priced = await priceLines(manager, lines, invoice.pricesIncludeTax);
+  const priced = await priceLines(manager, lines, invoice.pricesIncludeTax, invoice.pricingVersion);
   const byRate = new Map<string | null, Group>();
   lines.forEach((line, index) => {
     const group = byRate.get(line.taxRateId) ?? {
