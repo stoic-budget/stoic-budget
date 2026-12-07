@@ -232,6 +232,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### One counting rule for money on every screen (2026-12-07)
 
+- **Spend flow follows.** Its total is `null` while a row has no rate, and the answer lists `missing`
+  (currency and the day a rate must start).
 - **Payees follow.** A payee with a row that has no rate shows a dash for its amount on the Payees page; the page
   total, the payee card's year and average, and the dashboard's top payees show a dash too, and a month with such a
   row is a gap in its bars.

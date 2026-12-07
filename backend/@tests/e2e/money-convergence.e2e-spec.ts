@@ -79,6 +79,8 @@ describe('Money screens converge (e2e)', () => {
     oddDashboard: () => `/dashboard?range=month&date=${ODD_MONTH_END}`,
     unratedMap: () => mapOf(UNRATED_MONTH, UNRATED_MONTH_END),
     unratedMonthly: () => monthly(UNRATED_MONTH),
+    unratedSpendFlow: () =>
+      `/reports/spend-flow?dateFrom=${UNRATED_MONTH}-01&dateTo=${UNRATED_MONTH_END}`,
     unratedTopCategories: () =>
       `/reports/top-categories?dateFrom=${UNRATED_MONTH}-01&dateTo=${UNRATED_MONTH_END}`,
     unratedDashboard: () => `/dashboard?range=month&date=${UNRATED_MONTH_END}`,
@@ -240,6 +242,10 @@ describe('Money screens converge (e2e)', () => {
       expect(screens.unratedMonthly.summary.totalExpense).toBeNull();
       expect(screens.unratedMonthly.summary.totalIncome).toBeNull();
       expect(screens.unratedTopCategories.totals.expense).toBeNull();
+      expect(screens.unratedSpendFlow.total).toBeNull();
+      expect(screens.unratedSpendFlow.missing).toEqual([
+        { currency: UNRATED, firstDay: `${UNRATED_MONTH}-16` },
+      ]);
       expect(screens.unratedTopCategories.totals.net).toBeNull();
       expect(screens.unratedMonthly.comparison.currentPeriod.expense).toBeNull();
       expect(screens.unratedMonthly.missingRates).toEqual([UNRATED]);
@@ -416,6 +422,9 @@ describe('Money screens converge (e2e)', () => {
     expect(monthlyAfter.summary.totalExpense).toBe(250);
     const dashboardAfter = await fixture.get(urls.unratedDashboard());
     expect(dashboardAfter.snapshot.expense30d).toBe(250);
+    const flowAfter = await fixture.get(urls.unratedSpendFlow());
+    expect(flowAfter.missing).toEqual([]);
+    expect(flowAfter.total).toBe(250);
     const topAfter = await fixture.get(urls.unratedTopCategories());
     expect(topAfter.missingRates).toEqual([]);
     expect(topAfter.totals.expense).toBe(250);

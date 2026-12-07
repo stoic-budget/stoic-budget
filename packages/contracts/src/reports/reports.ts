@@ -145,7 +145,10 @@ export const SpendFlow = Schema.Struct({
   type: Schema.Literals(['income', 'expense']),
   dateFrom: Schema.NullOr(Schema.String),
   dateTo: Schema.NullOr(Schema.String),
-  total: Schema.Number,
+  /** Null while a row has no rate for its day (see `missing`): never the smaller sum. */
+  total: Schema.NullOr(Schema.Number),
+  /** What to fix for the total: each currency with the earliest day a manual rate must cover. */
+  missing: Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
   nodes: Schema.Array(
     Schema.Struct({
       id: Schema.String,
