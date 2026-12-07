@@ -185,17 +185,26 @@ export function GoalItemsCard({
             }}
           >
             <Typography variant="caption">
-              {t.itemsEstimate}: <PrivateAmount>{money(summary.estimatedTotal)}</PrivateAmount>
+              {t.itemsEstimate}:{' '}
+              <PrivateAmount>
+                {summary.estimatedTotal === null ? '—' : money(summary.estimatedTotal)}
+              </PrivateAmount>
             </Typography>
             <Typography variant="caption">
-              {t.itemsPaid}: <PrivateAmount>{money(summary.paidTotal)}</PrivateAmount>
+              {t.itemsPaid}:{' '}
+              <PrivateAmount>
+                {summary.paidTotal === null ? '—' : money(summary.paidTotal)}
+              </PrivateAmount>
             </Typography>
             <Typography variant="caption">
-              {t.itemsOutstanding}: <PrivateAmount>{money(summary.outstanding)}</PrivateAmount>
+              {t.itemsOutstanding}:{' '}
+              <PrivateAmount>
+                {summary.outstanding === null ? '—' : money(summary.outstanding)}
+              </PrivateAmount>
             </Typography>
           </Box>
 
-          {summary.unallocated < 0 ? (
+          {summary.unallocated === null ? null : summary.unallocated < 0 ? (
             <Typography variant="body2" color="error" sx={{ mt: 1, fontWeight: 600 }}>
               {fillTemplateNodes(t.itemsOverTarget.value, { amount: money(-summary.unallocated) })}
             </Typography>

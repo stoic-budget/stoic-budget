@@ -232,6 +232,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### One counting rule for money on every screen (2026-12-07)
 
+- **Goal cost lines follow.** A goal's cost-line totals (estimate, committed, paid, outstanding, unallocated) and the
+  plan's estimated figures are `null` while a line is in a currency with no rate; `missing` names it.
 - **Budgets follow.** A budget with a row that has no rate shows a dash for spent, used and left (and the carry from
   a past period with such a row is unknown); `missing` names the currency and the day a manual rate must cover.
   No alert fires and none is claimed for it, so once a rate is added the next budget check (a new or confirmed row) can still fire it. The dashboard's "left to

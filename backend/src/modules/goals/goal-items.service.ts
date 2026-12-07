@@ -9,13 +9,21 @@ import type {
   GoalItemsResponse,
   UpdateGoalItemBody,
 } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import { Goal } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { GoalItem, GoalItemStatus } from '../../entities/goal-item.entity';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { buildRateMap, convertWith, normalizeCurrency, toNumber } from './goal-money.util';
+import {
+  buildRateMap,
+  convertWith,
+  normalizeCurrency,
+  ratesMissing,
+  toDateOnly,
+  toNumber,
+} from './goal-money.util';
 
 /** The contract's status names onto the column enum; a value missing on either side fails to compile. */
 const ITEM_STATUS: Record<GoalItemStatusName, GoalItemStatus> = {
@@ -200,7 +208,11 @@ export class GoalItemsService {
    * Returns 0 when nothing has been itemised, which reads as "no breakdown"
    * rather than "the move is free" — the caller compares it against the target.
    */
-  async estimatedTotal(goalId: string, workspaceId: string, currency: string): Promise<number> {
+  async estimatedTotal(
+    goalId: string,
+    workspaceId: string,
+    currency: string,
+  ): Promise<number | null> {
     const items = await this.itemRepository.find({ where: { goalId, workspaceId } });
     if (items.length === 0) {
       return 0;
@@ -213,6 +225,14 @@ export class GoalItemsService {
       workspaceId,
     );
 
+    // A line with no rate makes the estimate unknown, not a smaller sum.
+    if (
+      ratesMissing(
+        rates,
+        items.map(item => item.currency),
+      ).length > 0
+    )
+      return null;
     return roundToScale(
       items.reduce((sum, item) => sum + convertWith(rates, item.estimatedAmount, item.currency), 0),
     );
@@ -229,6 +249,11 @@ export class GoalItemsService {
       goal.workspaceId,
     );
 
+    const missing = ratesMissing(
+      rates,
+      items.map(item => item.currency),
+    ).map(code => ({ currency: code, firstDay: toDateOnly(new Date()) }));
+    const { known } = rated(missing);
     let estimatedTotal = 0;
     let committedTotal = 0;
     let paidTotal = 0;
@@ -260,12 +285,13 @@ export class GoalItemsService {
         createdAt: item.createdAt.toISOString(),
       })),
       summary: {
-        estimatedTotal: roundToScale(estimatedTotal),
-        committedTotal: roundToScale(committedTotal),
-        paidTotal: roundToScale(paidTotal),
-        outstanding: roundToScale(Math.max(committedTotal - paidTotal, 0)),
+        estimatedTotal: known(roundToScale(estimatedTotal)),
+        committedTotal: known(roundToScale(committedTotal)),
+        paidTotal: known(roundToScale(paidTotal)),
+        outstanding: known(roundToScale(Math.max(committedTotal - paidTotal, 0))),
         targetAmount,
-        unallocated: roundToScale(targetAmount - estimatedTotal),
+        unallocated: known(roundToScale(targetAmount - estimatedTotal)),
+        missing,
       },
     };
   }

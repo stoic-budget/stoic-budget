@@ -114,7 +114,7 @@ export class GoalPlanService {
     const fromGoal = (amount: number): number => convertWith(rates, amount, goalCurrency);
 
     const declared = fromGoal(toNumber(goal.targetAmount));
-    const estimated = fromGoal(estimatedInGoalCurrency);
+    const estimated = estimatedInGoalCurrency === null ? null : fromGoal(estimatedInGoalCurrency);
     const savedTotal = fromGoal(saved);
     const remaining = Math.max(declared - savedTotal, 0);
 
@@ -181,8 +181,8 @@ export class GoalPlanService {
       currency,
       target: {
         declared: roundToScale(declared),
-        estimated: roundToScale(estimated),
-        unallocated: roundToScale(declared - estimated),
+        estimated: estimated === null ? null : roundToScale(estimated),
+        unallocated: estimated === null ? null : roundToScale(declared - estimated),
       },
       saved: roundToScale(savedTotal),
       remaining: roundToScale(remaining),

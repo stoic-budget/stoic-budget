@@ -66,6 +66,11 @@ export async function addMissingRates(
   }
 }
 
+/** The currencies (normalized, sorted) `rates` has no rate for: what `convertWith` would drop. */
+export function ratesMissing(rates: Map<string, number>, currencies: string[]): string[] {
+  return [...new Set(currencies.map(normalizeCurrency))].filter(code => !rates.has(code)).sort();
+}
+
 /**
  * Converts with a map built by `buildRateMap`. A currency the map has no rate
  * for counts as nothing: leaving an amount out is a smaller error than counting

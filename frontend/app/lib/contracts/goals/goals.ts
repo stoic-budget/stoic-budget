@@ -218,9 +218,10 @@ export const GoalPlanResponse = Schema.Struct({
     /** What the user declared the goal costs. */
     declared: Schema.Number,
     /** What its cost lines add up to. Zero when nothing has been itemised. */
-    estimated: Schema.Number,
+    /** Null while a cost line's currency has no rate. */
+    estimated: Schema.NullOr(Schema.Number),
     /** Declared minus estimated: negative means the estimate has outgrown the goal. */
-    unallocated: Schema.Number,
+    unallocated: Schema.NullOr(Schema.Number),
   }),
   saved: Schema.Number,
   remaining: Schema.Number,
