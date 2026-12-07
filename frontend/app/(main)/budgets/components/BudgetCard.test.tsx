@@ -51,8 +51,8 @@ describe('BudgetCard', () => {
 
     expect(container.textContent).toContain('—');
     expect(container.textContent).not.toContain('0%');
-    // And it says why, naming the currency.
-    expect(container.textContent).toContain('XYZ');
+    // And points to where the rate goes (the sentence itself comes from the reports dictionary).
+    expect(container.textContent).toContain('Set a rate');
     expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
   });
 
