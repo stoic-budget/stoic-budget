@@ -22,7 +22,12 @@ import {
   type CurrencyAmounts,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
-import { convertRows, type DayRow, loadDayConverter } from '../exchange-rates/day-converter';
+import {
+  convertRows,
+  type DayRow,
+  loadDayConverter,
+  wasLeftOut,
+} from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { payeeDomains } from './payee-domains';
@@ -135,7 +140,7 @@ export class PayeesOverviewService {
       const converted = convertRows(convert, row, target);
       entry.amount += converted;
       // A row that came out as 0 for want of a rate makes the payee's figure a dash.
-      if (converted === 0 && Number(row.amount) !== 0) entry.unrated = true;
+      if (wasLeftOut(convert, row, converted)) entry.unrated = true;
       const seen = toDateOnly(row.lastSeen);
       if (seen && (!entry.lastSeen || seen > entry.lastSeen)) {
         entry.lastSeen = seen;
@@ -272,7 +277,7 @@ export class PayeesOverviewService {
     let spentCount = 0;
     for (const row of byMonth) {
       const value = convertRows(convert, row, target);
-      if (value === 0 && Number(row.amount) !== 0) unratedMonths.add(row.month);
+      if (wasLeftOut(convert, row, value)) unratedMonths.add(row.month);
       if (row.type === TransactionType.EXPENSE) {
         addAmount(spent, row.month, value);
         spentCount += Number(row.purchases);
@@ -295,6 +300,7 @@ export class PayeesOverviewService {
         roundToScale([...received.values()].reduce((sum, value) => sum + value, 0)),
       ),
       count: Number(span?.count ?? 0),
+      spentCount,
       averageSpent: spentCount > 0 ? known(roundToScale(spentLastYear / spentCount)) : null,
       firstSeen: toDateOnly(span?.firstSeen ?? null),
       lastSeen: toDateOnly(span?.lastSeen ?? null),

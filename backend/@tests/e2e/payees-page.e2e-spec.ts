@@ -346,6 +346,18 @@ describe('Payees page (e2e)', () => {
     expect(after.rows).toEqual([expect.objectContaining({ name: 'Example Kiosk', amount: 20 })]);
   });
 
+  it('keeps a figure for a rated row that merely rounds to nothing', async () => {
+    const day = '2026-03-10';
+    await as(owner, request(server()).post('/exchange-rates/manual'))
+      .send({ from: 'ZZN', to: currency, rate: 0.0001, date: day })
+      .expect(201);
+    await book('Example Penny Shop', 1, { transactionDate: new Date(day), currency: 'ZZN' });
+    const result = await overview('month=2026-03');
+    expect(result.missingRates).toEqual([]);
+    expect(result.rows).toEqual([expect.objectContaining({ name: 'Example Penny Shop', amount: 0 })]);
+    expect(result.totalAmount).toBe(0);
+  });
+
   it('shows another workspace none of it', async () => {
     const [storeRow] = (await overview(`month=${month}`)).rows;
     const othersView = (

@@ -109,6 +109,8 @@ export const PayeeSummary = Schema.Struct({
   spentLastYear: Schema.NullOr(Schema.Number),
   receivedLastYear: Schema.NullOr(Schema.Number),
   count: Schema.Number,
+  /** Payments (not refunds) in the last twelve months: which side the card leads with, rated or not. */
+  spentCount: Schema.Number,
   averageSpent: Schema.NullOr(Schema.Number),
   firstSeen: Schema.NullOr(DateOnly),
   lastSeen: Schema.NullOr(DateOnly),

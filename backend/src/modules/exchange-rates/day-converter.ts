@@ -98,6 +98,23 @@ export function notingMisses(convert: DayConvert): DayConvert {
 }
 
 /**
+ * Whether a converted row came out as a gap rather than a figure: it converted to 0 though it holds
+ * money, and its currency is one the converter left out. A rated row that merely rounds to 0 (1 KRW
+ * in USD) is a figure and stays one.
+ */
+export function wasLeftOut(
+  convert: { readonly missing: readonly string[] },
+  row: { amount: number | string | null; currency: string | null },
+  converted: number,
+): boolean {
+  return (
+    converted === 0 &&
+    Number(row.amount) !== 0 &&
+    convert.missing.includes((row.currency ?? '').toUpperCase())
+  );
+}
+
+/**
  * A bucket of `count` rows that share a currency, a day and an amount, in `target`: each row is
  * converted and rounded on its own, then the rows are added, so the figure is the same however the
  * rows were grouped. Group the query by `amount` too and read `COUNT(*)` beside it.

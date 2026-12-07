@@ -31,7 +31,9 @@ export type SpendFlowNode = {
 };
 
 export type SpendFlowData = {
-  total: number;
+  /** Null while a row has no rate for its day: see `missing`. */
+  total: number | null;
+  missing: Array<{ currency: string; firstDay: string }>;
   currency: string;
   type: 'income' | 'expense';
   dateFrom: string | null;

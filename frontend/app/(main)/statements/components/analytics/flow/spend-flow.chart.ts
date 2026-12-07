@@ -140,6 +140,12 @@ export function buildSpendFlowSankey(
     return node.kind === 'subcategory' ? labels.noSubcategory : labels.unknownMerchant;
   };
   const percent = (share: number): string => `${Math.round(share * 100)}%`;
+  // While a row has no rate the total is unknown, so is every share of it.
+  const unrated = data.total === null;
+  const figure = (node: SpendFlowNode): string => {
+    if (!unrated) return `${formatAmount(node.amount)} · ${percent(node.share)}`;
+    return node.kind === 'total' ? '—' : formatAmount(node.amount);
+  };
 
   // The earthy tones of every other chart, held by name (so Travel here is the
   // Travel of the donut). Second-column nodes pick; the third column inherits
@@ -192,9 +198,7 @@ export function buildSpendFlowSankey(
           return `${route}${formatAmount(band.linkValue(params.data?.source ?? '', params.data?.target ?? ''))}`;
         }
         const node = byId.get(String(params.name ?? ''));
-        return node
-          ? `${labelOf(node)}<br/>${formatAmount(node.amount)} · ${percent(node.share)}`
-          : '';
+        return node ? `${labelOf(node)}<br/>${figure(node)}` : '';
       },
     },
     series: [
@@ -232,7 +236,7 @@ export function buildSpendFlowSankey(
               return `{n|${labelOf(node)}}`;
             }
             // The name in ink, the amount and share under it in grey: 13px, no bold.
-            return `{n|${labelOf(node)}}\n{v|${formatAmount(node.amount)} · ${percent(node.share)}}`;
+            return `{n|${labelOf(node)}}\n{v|${figure(node)}}`;
           },
           rich: {
             n: { fontSize: 13, lineHeight: LINE_HEIGHT, color: color.textPrimary },

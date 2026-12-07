@@ -14,6 +14,7 @@ import { Category, CategoryType } from '../../entities/category.entity';
 import { Payee } from '../../entities/payee.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
+import { wasLeftOut } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { lastDayOf, monthsTo } from '../payees/payee-flows';
 import { isNettedRefund } from '../reports/refund.util';
@@ -138,7 +139,7 @@ export class CategorySummaryService {
       );
       if (row.type === direction || refund) {
         // Only a row the page adds up can make its month a gap.
-        if (converted === 0 && Number(row.amount) !== 0) unratedMonths.add(row.day.slice(0, 7));
+        if (wasLeftOut(converter, row, converted)) unratedMonths.add(row.day.slice(0, 7));
         rows.push({
           day: row.day,
           categoryId: row.categoryId,

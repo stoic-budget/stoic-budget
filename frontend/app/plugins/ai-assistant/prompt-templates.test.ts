@@ -47,6 +47,7 @@ const dashboard = (overrides: Record<string, unknown> = {}) => ({
     currency: CURRENCY,
     missingRates: [] as string[],
     notCountedRates: [] as string[],
+    missing: [] as Array<{ currency: string; firstDay: string }>,
   },
   actions: [],
   cashFlow: [
@@ -115,6 +116,7 @@ const trends = {
   counterparties: [{ name: 'ACME Payroll', amount: 3000, count: 1 }],
   sources: { statements: { income: 3000, expense: 1200, rows: 20 } },
   notCountedRates: [],
+  missing: [],
 };
 
 const forecast = (overrides: Record<string, unknown> = {}) => ({

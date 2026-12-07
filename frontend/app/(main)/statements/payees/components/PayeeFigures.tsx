@@ -21,7 +21,7 @@ export function PayeeFigures({
   const { locale } = useLocale();
   return (
     <div className="seneca-payees__figures">
-      {(summary.spentLastYear === null || summary.spentLastYear > 0) && (
+      {summary.spentCount > 0 && (
         <div>
           <span className="seneca-payees__figure-label">{t.spentYear}</span>
           <span className="seneca-payees__figure-value">

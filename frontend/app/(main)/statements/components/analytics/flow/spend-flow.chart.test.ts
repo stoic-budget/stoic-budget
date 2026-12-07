@@ -22,6 +22,7 @@ const format = (value: number): string => `${value.toFixed(2)} €`;
 
 const data: SpendFlowData = {
   total: 100,
+  missing: [],
   currency: 'EUR',
   type: 'expense',
   dateFrom: null,
@@ -59,6 +60,14 @@ describe('buildSpendFlowSankey', () => {
     expect(series.lineStyle.color).toBe('gradient');
     expect(series.label.formatter({ name: 'cat:food' })).toBe('{n|Food}\n{v|60.00 € · 60%}');
     expect(series.label.formatter({ name: 'total' })).toBe('{n|Total spend}\n{v|100.00 € · 100%}');
+  });
+
+  it('shows a dash for the total and no shares while a row has no rate', () => {
+    const unrated = { ...data, total: null, missing: [{ currency: 'ZZM', firstDay: '2026-04-10' }] };
+    const series = seriesOf(buildSpendFlowSankey(unrated, 'light', labels, format, { compact: false, isIncome: false }));
+
+    expect(series.label.formatter({ name: 'total' })).toBe('{n|Total spend}\n{v|—}');
+    expect(series.label.formatter({ name: 'cat:food' })).toBe('{n|Food}\n{v|60.00 €}');
   });
 
   it('localizes the nodes the server leaves unnamed', () => {
