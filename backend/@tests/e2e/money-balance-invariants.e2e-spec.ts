@@ -99,4 +99,28 @@ describe('The balance does not depend on where a row is booked (e2e)', () => {
       2,
     );
   });
+
+  it('a bank statement that states its closing balance counts once, not row by row', async () => {
+    const before = await total();
+    const [statement] = await dataSource.query(
+      `INSERT INTO statements
+         (user_id, file_name, file_path, file_type, file_size, file_hash, bank_name, status,
+          currency, workspace_id, balance_end, statement_date_to, account_number)
+       VALUES ($1, 'example.pdf', '/tmp/example.pdf', 'pdf', 1, md5(random()::text), 'other',
+               'completed', $2, $3, 500, $4, 'EX-0001') RETURNING id`,
+      [fixture.owner.userId, BASE, fixture.owner.workspaceId, DAY_A],
+    );
+    for (const amount of [120, 80]) {
+      await dataSource.query(
+        `INSERT INTO transactions
+           (transaction_date, counterparty_name, payment_purpose, transaction_type, workspace_id,
+            amount, debit, currency, statement_id, is_verified)
+         VALUES ($1, 'Example Payee', 'Invariant', 'expense', $2, $3, $3, $4, $5, true)`,
+        [DAY_A, fixture.owner.workspaceId, amount, BASE, statement.id],
+      );
+    }
+
+    // Its two rows (200 spent) are inside the 500 the statement ends on.
+    expect(await total()).toBeCloseTo(before + 500, 10);
+  });
 });

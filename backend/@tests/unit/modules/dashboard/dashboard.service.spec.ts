@@ -79,7 +79,7 @@ describe('DashboardService', () => {
   // The rows booked to no account, what the all-accounts balance adds to the accounts' own.
   const mockHeld = (unassigned: Array<{ currency: string; balance: string }>) =>
     (transactionRepo as any).query.mockImplementation(async (sql: string) => {
-      if (/wallet_id IS NULL/.test(sql)) return unassigned;
+      if (/t\.wallet_id IS NULL/.test(sql)) return unassigned;
       return /COUNT\(\*\)/.test(sql) ? [{ count: 0 }] : [];
     });
   const statementRepo = createRepoMock();
@@ -568,7 +568,7 @@ describe('DashboardService', () => {
     // The balance counts rows as an account does: confirmed, not duplicate, not pending.
     const heldSql = (transactionRepo as any).query.mock.calls
       .map(([sql]: [string]) => sql)
-      .find((sql: string) => /wallet_id IS NULL/.test(sql));
+      .find((sql: string) => /t\.wallet_id IS NULL/.test(sql));
     expect(heldSql).toContain('is_verified = true');
   });
 
@@ -811,7 +811,7 @@ describe('DashboardService', () => {
     // The balance counts rows as an account does: confirmed, not duplicate, not pending.
     const heldSql = (transactionRepo as any).query.mock.calls
       .map(([sql]: [string]) => sql)
-      .find((sql: string) => /wallet_id IS NULL/.test(sql));
+      .find((sql: string) => /t\.wallet_id IS NULL/.test(sql));
     expect(heldSql).toContain('is_duplicate = false');
   });
 

@@ -5,7 +5,7 @@ import { SPENDABLE_WALLET_TYPES, type WalletType } from '../../entities/wallet.e
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { walletLedgers } from '../wallets/wallet-ledger';
 
-type CurrencyBalance = { currency: string; balance: string };
+export type CurrencyBalance = { currency: string; balance: string };
 
 /** Each row's amount converted (one after another) and added up. */
 export async function sumConverted(
@@ -57,6 +57,32 @@ export async function accountBalances(
 }
 
 /**
+ * The latest closing balance of each bank no account holds yet: what a statement says is there,
+ * which already contains every row of it, so those rows are not added again.
+ */
+export function banksWithoutAccount(
+  transactionRepo: Repository<Transaction>,
+  workspaceId: string,
+): Promise<CurrencyBalance[]> {
+  return transactionRepo.query(
+    `SELECT latest.currency, latest.balance_end AS balance
+         FROM (
+           SELECT DISTINCT ON (s.bank_name, s.account_number, s.currency) s.currency, s.balance_end
+             FROM statements s
+            WHERE s.workspace_id = $1 AND s.deleted_at IS NULL AND s.balance_end IS NOT NULL
+              AND s.status IN ('parsed', 'validated', 'completed') AND s.wallet_id IS NULL
+              AND NOT EXISTS (
+                SELECT 1 FROM transactions held
+                 WHERE held.statement_id = s.id AND held.wallet_id IS NOT NULL
+              )
+            ORDER BY s.bank_name, s.account_number, s.currency,
+              COALESCE(s.statement_date_to, s.created_at::date) DESC, s.created_at DESC
+         ) latest`,
+    [workspaceId],
+  ) as Promise<CurrencyBalance[]>;
+}
+
+/**
  * The money there is today. With accounts, what the everyday ones hold minus
  * what the cards owe (savings and deposits are not for spending), plus the
  * latest closing balance of each bank no account holds yet. Without any
@@ -83,22 +109,7 @@ export async function spendableBalance(
 
   const [accounts, banks] = await Promise.all([
     accountBalances(transactionRepo, exchangeRates, workspaceId, walletTypes),
-    transactionRepo.query(
-      `SELECT latest.currency, latest.balance_end AS balance
-         FROM (
-           SELECT DISTINCT ON (s.bank_name, s.account_number, s.currency) s.currency, s.balance_end
-             FROM statements s
-            WHERE s.workspace_id = $1 AND s.deleted_at IS NULL AND s.balance_end IS NOT NULL
-              AND s.status IN ('parsed', 'validated', 'completed') AND s.wallet_id IS NULL
-              AND NOT EXISTS (
-                SELECT 1 FROM transactions held
-                 WHERE held.statement_id = s.id AND held.wallet_id IS NOT NULL
-              )
-            ORDER BY s.bank_name, s.account_number, s.currency,
-              COALESCE(s.statement_date_to, s.created_at::date) DESC, s.created_at DESC
-         ) latest`,
-      [workspaceId],
-    ) as Promise<CurrencyBalance[]>,
+    banksWithoutAccount(transactionRepo, workspaceId),
   ]);
   // Accounts summed per currency first, so each currency converts once.
   const held = new Map<string, number>();
