@@ -203,22 +203,31 @@ describe('Money screens converge (e2e)', () => {
       expect(day(screens.dashboardMonth.cashFlow)).toBe(5.44);
     });
 
-    // A category with a refund: the refund is income, so it is not added to what the category
-    // cost. Top categories, the category page and spend flow all say 17.42 (B7 → 17.44).
+    // A category with a refund: the refund is income under that category, not part of what the
+    // category cost. Top categories, the category page and spend flow all say 17.42 for Food
+    // (B7 → 17.44), and each type's entries add up to that type's total.
     it('on a category with a refund', () => {
-      const food = named<any>(screens.topCategories.categories, 'Food');
+      const entries: any[] = screens.topCategories.categories;
+      const food = entries.find(item => item.name.startsWith('Food') && item.type === 'expense');
       expect(food.amount).toBe(17.42);
-      expect(food.type).toBe('expense');
       expect(lastMonthOf(screens.food)).toBe(17.42);
+      const total = (type: string) =>
+        Math.round(
+          entries.filter(item => item.type === type).reduce((sum, item) => sum + item.amount, 0) *
+            100,
+        ) / 100;
+      expect(total('expense')).toBe(screens.topCategories.totals.expense);
+      expect(total('income')).toBe(screens.topCategories.totals.income);
     });
 
     // The dashboard's own top lists give what the report gives for the same month.
     it('on the dashboard’s top categories and merchants against the report', () => {
       const lists = screens.dashboardMonth;
       for (const name of ['Food', 'Travel']) {
-        expect(named<any>(lists.topCategories, name).amount).toBe(
-          named<any>(screens.topCategories.categories, name).amount,
+        const spent = screens.topCategories.categories.filter(
+          (item: any) => item.type === 'expense',
         );
+        expect(named<any>(lists.topCategories, name).amount).toBe(named<any>(spent, name).amount);
       }
       const payee = screens.topCategories.counterparties.find((item: any) => item.type === 'expense');
       expect(lists.topMerchants[0].amount).toBe(payee.amount);

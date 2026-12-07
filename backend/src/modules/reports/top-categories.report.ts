@@ -4,13 +4,11 @@ import type { Repository } from 'typeorm';
 import { roundToScale } from '../../common/utils/money.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type { TopCategoriesQuery } from '../../contracts';
-import { CategoryType } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
 import { applyReportFilters } from './helpers/report-filters.util';
 import { countedTransactions } from './helpers/report-query.util';
 import type { TopCategoriesReport as TopCategoriesResult } from './interfaces/top-categories-report.interface';
-import { isNettedRefund } from './refund.util';
 import { TemplateReportRowsLoader } from './template-report-rows.loader';
 
 /** Where the money went: the largest categories, banks and counterparties in a period. */
@@ -116,7 +114,9 @@ export class TopCategoriesReport {
         totals.expense += amount;
       }
 
-      const categoryKey = transaction.category?.id || 'without-category';
+      // One entry per category and type: money back into a category it was spent from is income
+      // under that category, not part of what it cost, so each type's entries add up to its total.
+      const categoryKey = `${transaction.category?.id || 'without-category'}:${transaction.transactionType}`;
       const categoryName =
         (transaction.category?.name || UNCATEGORIZED_CATEGORY_NAME).trim() ||
         UNCATEGORIZED_CATEGORY_NAME;
@@ -125,29 +125,12 @@ export class TopCategoriesReport {
         name: categoryName,
         amount: 0,
         transactions: 0,
-        // A category spent from is an expense category, whichever row came first.
-        type:
-          transaction.category?.type === CategoryType.EXPENSE
-            ? TransactionType.EXPENSE
-            : transaction.transactionType,
+        type: transaction.transactionType,
         color: transaction.category?.color,
         icon: transaction.category?.icon,
       };
-      // Money back into a category it was spent from is income, as everywhere else (totals
-      // above): it is not added to what that category cost.
-      const refund = isNettedRefund(
-        {
-          type: transaction.transactionType === TransactionType.INCOME ? 'income' : 'expense',
-          isTransfer: false,
-          categoryId: transaction.category?.id ?? null,
-        },
-        true,
-        () => transaction.category?.type === CategoryType.EXPENSE,
-      );
-      if (!refund) {
-        categoryCurrent.amount += amount;
-        categoryCurrent.transactions += 1;
-      }
+      categoryCurrent.amount += amount;
+      categoryCurrent.transactions += 1;
       categoryMap.set(categoryKey, categoryCurrent);
 
       const bankName = (transaction.statement?.bankName || 'Unknown').trim() || 'Unknown';
