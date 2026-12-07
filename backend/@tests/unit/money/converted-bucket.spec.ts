@@ -27,8 +27,7 @@ describe('a bucket of rows that share an amount', () => {
     );
   });
 
-  // B7: starts passing when roundConvertedRow becomes roundToCurrency; then drop `.fails`.
-  it.fails('mirrors a refund: the same rows with the other sign give the opposite total', () => {
+  it('mirrors a refund: the same rows with the other sign give the opposite total', () => {
     fc.assert(
       fc.property(amount, count, (one, n) => {
         expect(convertedBucket(-one, n, 'EUR') + convertedBucket(one, n, 'EUR')).toBeCloseTo(0, 6);

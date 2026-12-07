@@ -137,12 +137,11 @@ export const storedDecimal = (value: number, currency: string | null | undefined
 
 /**
  * How one converted row is rounded before rows are added. One name for it, so the rule changes in
- * one place. Today the stored scale (`roundToScale`, a `Math.round`: 1.005 gives 1.00, -1.125 gives
- * -1.12). B7 switches this one line to `roundToCurrency` (half away from zero in the currency's own
- * units: 1.01, and a refund mirrors its charge); the convergence spec then reads 18.57 everywhere.
+ * one place: half away from zero in the currency's own units (`roundToCurrency`), so 1.005 is
+ * 1.01 and a refund mirrors its charge (`Math.round` gave 1.00 and, for -1.125, -1.12).
  */
 export const roundConvertedRow = (value: number, currency: string | null | undefined): number =>
-  roundToScale(value, currency);
+  roundToCurrency(value, currency);
 
 /** `count` rows that each convert to `one` (before rounding): each rounded, then added, once. */
 export const convertedBucket = (

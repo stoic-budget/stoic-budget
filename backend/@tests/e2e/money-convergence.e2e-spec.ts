@@ -119,27 +119,27 @@ describe('Money screens converge (e2e)', () => {
   });
 
   describe('agree', () => {
-    // Food: 1.005 + 2.675 + 1.005×3 KWD + 100 JPY×0.00625 + 10.10 EUR = 17.42.
+    // Food: 1.005 + 2.675 + 1.005×3 KWD + 100 JPY×0.00625 + 10.10 EUR = 17.44 (row by row: 1.01 + 2.68 + 3.02 + 0.63 + 10.10).
     // B4 moves the agreeing figures below, all together: see the Food pair.
     it('on what a category spent last month', () => {
       const { food, cashFlowMap, spendFlow, monthly } = screens;
-      expect(lastMonthOf(food)).toBe(17.42);
-      expect(named<any>(cashFlowMap.expense.categories, 'Food').amount).toBe(17.42);
+      expect(lastMonthOf(food)).toBe(17.44);
+      expect(named<any>(cashFlowMap.expense.categories, 'Food').amount).toBe(17.44);
       expect(named<any>(spendFlow.nodes.filter((n: any) => n.kind === 'category'), 'Food').amount)
-        .toBe(17.42);
-      expect(named<any>(monthly.categoryDistribution, 'Food').amount).toBeCloseTo(17.42, 10);
+        .toBe(17.44);
+      expect(named<any>(monthly.categoryDistribution, 'Food').amount).toBeCloseTo(17.44, 10);
     });
 
     it('on the month’s totals between the three reports', () => {
       const { cashFlowMap, monthly, topCategories } = screens;
-      expect([cashFlowMap.income.total, cashFlowMap.expense.total]).toEqual([2001.01, 18.55]);
+      expect([cashFlowMap.income.total, cashFlowMap.expense.total]).toEqual([2001.01, 18.57]);
       // The other two send float sums, whose last digit follows the order of the rows.
       for (const [income, expense] of [
         [monthly.summary.totalIncome, monthly.summary.totalExpense],
         [topCategories.totals.income, topCategories.totals.expense],
       ]) {
         expect(income).toBeCloseTo(2001.01, 10);
-        expect(expense).toBeCloseTo(18.55, 10);
+        expect(expense).toBeCloseTo(18.57, 10);
       }
     });
 
@@ -190,36 +190,35 @@ describe('Money screens converge (e2e)', () => {
 
     // Each row converted at its own day's rate and rounded on its own, then added: the cash flow
     // map did it per row, spend flow and the dashboard now do it per distinct amount and count.
-    // By hand, the six spending rows at their day's rate: 1.005, 2.675, 3.015 (1.005 KWD at 3, a
-    // float 3.0149...), 0.625, 10.10, 1.125. Today's Math.round rounds them to 1.00 + 2.68 + 3.01 +
-    // 0.63 + 10.10 + 1.13 = 18.55 on all three screens; the approved half-away rule gives
-    // 1.01 + 2.68 + 3.02 + 0.63 + 10.10 + 1.13 = 18.57 (B7).
+    // By hand, the six spending rows at their day's rate: 1.005, 2.675, 3.015 (1.005 KWD at 3),
+    // 0.625, 10.10, 1.125, each rounded half away from zero: 1.01 + 2.68 + 3.02 + 0.63 + 10.10 +
+    // 1.13 = 18.57. (Math.round, before B7, read them as 1.00 and 3.01 and gave 18.55.)
     it('on the month’s spending, income and the net below zero', () => {
-      expect(screens.cashFlowMap.expense.total).toBe(18.55);
-      expect(screens.spendFlow.total).toBe(18.55);
-      expect(screens.dashboardMonth.snapshot.expense30d).toBe(18.55);
+      expect(screens.cashFlowMap.expense.total).toBe(18.57);
+      expect(screens.spendFlow.total).toBe(18.57);
+      expect(screens.dashboardMonth.snapshot.expense30d).toBe(18.57);
       expect(screens.cashFlowMap.income.total).toBe(2001.01);
       expect(screens.dashboardMonth.snapshot.income30d).toBe(2001.01);
       expect(screens.negativeMap.net).toBe(-1.13);
       expect(screens.negativeDashboard.snapshot.netFlow30d).toBe(-1.13);
     });
 
-    // One day's spending: 1.00 + 2.68 + 1.13 + 0.63 with today's rounding, each row on its own,
-    // then added and rounded once. B7: 1.01 + 2.68 + 1.13 + 0.63 = 5.45.
+    // One day's spending: each row on its own,
+    // then added and rounded once: 1.01 + 2.68 + 1.13 + 0.63 = 5.45.
     it('on one day’s spending', () => {
       const day = (rows: any[]) => rows.find(row => row.date === `${LAST_MONTH}-04`).expense;
-      expect(day(screens.monthly.dailyTrends)).toBe(5.44);
-      expect(day(screens.dashboardMonth.cashFlow)).toBe(5.44);
+      expect(day(screens.monthly.dailyTrends)).toBe(5.45);
+      expect(day(screens.dashboardMonth.cashFlow)).toBe(5.45);
     });
 
     // A category with a refund: the refund is income under that category, not part of what the
     // category cost. Top categories, the category page and spend flow all say 17.42 for Food
-    // (B7 → 17.44), and each type's entries add up to that type's total.
+    // , and each type's entries add up to that type's total.
     it('on a category with a refund', () => {
       const entries: any[] = screens.topCategories.categories;
       const food = entries.find(item => item.name.startsWith('Food') && item.type === 'expense');
-      expect(food.amount).toBe(17.42);
-      expect(lastMonthOf(screens.food)).toBe(17.42);
+      expect(food.amount).toBe(17.44);
+      expect(lastMonthOf(screens.food)).toBe(17.44);
       const total = (type: string) =>
         Math.round(
           entries.filter(item => item.type === type).reduce((sum, item) => sum + item.amount, 0) *

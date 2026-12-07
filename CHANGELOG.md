@@ -230,6 +230,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The AI result is applied only where rules, keywords and your corrections found nothing; the
   statement import and the custom-table conversion now agree on that order.
 
+#### One counting rule for money on every screen (2026-12-07)
+
+- **Past figures can move by a cent or two.** Reports, the dashboard, categories, payees, goals and
+  budgets now convert each transaction at its own day's rate, round it half away from zero in its
+  currency's own units, and only then add the rows up. A month that read 18.55 on one screen and 18.54
+  on another now reads 18.57 on both; a refund mirrors its charge. Issued invoices and filed tax returns
+  do not change.
+- Income and spending figures read one amount for a row: its credit (income) or debit (anything else),
+  the `amount` column only when the row has no such side. A row with no `amount` is no longer left out,
+  and one whose `amount` differs from its debit counts its debit.
+- The cash flow map, spend flow and the top categories report agree with the dashboard and the category
+  page for the same period; a refund into a spending category shows as income under that category.
+
 ### Removed
 
 #### Income tax declaration moves to the paid edition (2026-11-15)
