@@ -126,7 +126,6 @@ export class CategorySummaryService {
         normalizeCurrencyCode(row.currency),
         row.day,
       );
-      if (converted === 0 && Number(row.amount) !== 0) unratedMonths.add(row.day.slice(0, 7));
       const amount = convertedBucket(converted, Number(row.count), target);
       const refund = isNettedRefund(
         {
@@ -138,6 +137,8 @@ export class CategorySummaryService {
         id => expenseCategories.has(id),
       );
       if (row.type === direction || refund) {
+        // Only a row the page adds up can make its month a gap.
+        if (converted === 0 && Number(row.amount) !== 0) unratedMonths.add(row.day.slice(0, 7));
         rows.push({
           day: row.day,
           categoryId: row.categoryId,

@@ -210,6 +210,8 @@ describe('Money screens converge (e2e)', () => {
       expect(netWorth.change).toBeNull();
       expect(netWorth.assetsTotal).toBeNull();
       expect(screens.dashboard.snapshot.totalBalance).toBeNull();
+      // A held currency without a rate hides the balance, not the bills (they are in the base currency).
+      expect(screens.dashboard.snapshot.totalPayable).not.toBeNull();
       // The currency without a rate is named on each; net worth names the two it only carries
       // back to a first quote as well (those carry a figure).
       expect(screens.dashboard.snapshot.missingRates).toEqual([UNRATED]);
@@ -243,6 +245,9 @@ describe('Money screens converge (e2e)', () => {
       expect(screens.unratedMonthly.missingRates).toEqual([UNRATED]);
       expect(screens.unratedDashboard.snapshot.expense30d).toBeNull();
       expect(screens.unratedDashboard.snapshot.income30d).toBeNull();
+      expect(screens.unratedDashboard.snapshot.missing).toEqual([
+        { currency: UNRATED, firstDay: `${UNRATED_MONTH}-16` },
+      ]);
       expect(screens.unratedDashboard.snapshot.netFlow30d).toBeNull();
       expect(screens.unratedDashboard.snapshot.notCountedRates).toEqual([UNRATED]);
     });
@@ -405,6 +410,12 @@ describe('Money screens converge (e2e)', () => {
     expect(after.missing).toEqual([]);
     // 500 ZZM at 0.5.
     expect(after.expense.total).toBe(250);
+    // The cached monthly report and the dashboard month are read again, not served as they were.
+    const monthlyAfter = await fixture.get(urls.unratedMonthly());
+    expect(monthlyAfter.missingRates).toEqual([]);
+    expect(monthlyAfter.summary.totalExpense).toBe(250);
+    const dashboardAfter = await fixture.get(urls.unratedDashboard());
+    expect(dashboardAfter.snapshot.expense30d).toBe(250);
     const topAfter = await fixture.get(urls.unratedTopCategories());
     expect(topAfter.missingRates).toEqual([]);
     expect(topAfter.totals.expense).toBe(250);

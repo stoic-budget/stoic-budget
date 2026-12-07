@@ -676,7 +676,7 @@ describe('DashboardService', () => {
     expect(result.expense30d).toBe(0);
   });
 
-  it('getSnapshot keeps the bills a number when only a held currency has no rate', async () => {
+  it('getSnapshot keeps the bills a number when they are all in the workspace currency', async () => {
     transactionRepo.createQueryBuilder
       .mockReturnValueOnce(createQueryBuilderMock([]))
       .mockReturnValueOnce(createQueryBuilderMock([]));

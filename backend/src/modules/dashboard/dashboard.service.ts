@@ -355,6 +355,7 @@ export class DashboardService {
       currency: targetCurrency,
       missingRates,
       notCountedRates,
+      missing: convert.missingFrom,
     };
   }
 

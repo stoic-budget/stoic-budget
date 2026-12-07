@@ -39,6 +39,7 @@ function createDashboardPayload(balance: number) {
       currency: 'KZT',
       missingRates: [],
       notCountedRates: [],
+      missing: [],
     },
     actions: [],
     cashFlow: [],

@@ -25,6 +25,8 @@ export const DashboardFinancialSnapshot = Schema.Struct({
   missingRates: Schema.Array(Schema.String),
   /** Currencies whose rows were left out of income and spending: those are null too. */
   notCountedRates: Schema.Array(Schema.String),
+  /** What the flows lack, with the earliest day a manual rate must cover (as the cash-flow map). */
+  missing: Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
 });
 export type DashboardFinancialSnapshot = Wire<typeof DashboardFinancialSnapshot>;
 

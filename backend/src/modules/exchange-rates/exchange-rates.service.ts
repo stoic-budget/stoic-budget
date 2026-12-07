@@ -355,6 +355,8 @@ export class ExchangeRatesService {
       ['workspaceId', 'baseCurrency', 'targetCurrency', 'rateDate'],
     );
     await this.cacheManager.del(this.manualCountCacheKey(workspaceId));
+    // Cached reports hold the figures (or the dash) from before this rate: start them over.
+    await this.cacheManager.set(`reports:version:${workspaceId}`, Date.now().toString(), 0);
     return { from: normalizedFrom, to: normalizedTo, rate, rateDate };
   }
 

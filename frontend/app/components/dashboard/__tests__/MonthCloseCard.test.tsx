@@ -51,6 +51,7 @@ const data: DashboardData = {
     currency: 'KZT',
     missingRates: [],
     notCountedRates: [],
+    missing: [],
   },
   actions: [
     { type: 'payments_overdue', count: 2, label: 'Overdue payments', href: '/statements/pay' },

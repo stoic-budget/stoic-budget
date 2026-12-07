@@ -86,6 +86,7 @@ const baseData: DashboardData = {
     currency: 'KZT',
     missingRates: [],
     notCountedRates: [],
+    missing: [],
   },
   actions: [],
   cashFlow: [],

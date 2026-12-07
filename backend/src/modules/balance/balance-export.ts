@@ -117,7 +117,7 @@ export async function exportBalanceAsExcel(
     labels.difference,
     data.difference === null ? '—' : roundToScale(data.difference),
     labels.balanced,
-    data.isBalanced ? labels.yes : labels.no,
+    data.difference === null ? '—' : data.isBalanced ? labels.yes : labels.no,
   ]);
 
   const worksheet = xlsx.utils.aoa_to_sheet(rows);
@@ -177,9 +177,13 @@ export async function exportBalanceAsPdf(
       },
       {
         text: `${labels.difference}: ${totalText(data.difference, data.currency)} (${
-          data.isBalanced ? labels.balanced : labels.notBalanced
+          data.difference === null
+            ? '—'
+            : data.isBalanced
+              ? labels.balanced
+              : labels.notBalanced
         })`,
-        color: data.isBalanced ? '#1f8033' : '#b33333',
+        color: data.difference === null ? '#555555' : data.isBalanced ? '#1f8033' : '#b33333',
         bold: true,
         margin: [0, 16, 0, 0],
       },
