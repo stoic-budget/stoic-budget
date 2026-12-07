@@ -146,6 +146,9 @@ describe('Money screens converge (e2e)', () => {
       expect(walletSummary.outsideAccounts).toBe(-0.4);
       expect(3286.992 + walletSummary.outsideAccounts).toBeCloseTo(walletSummary.assets, 2);
       expect(balanceSheet.assets.total).toBe(3286.59);
+      // The sheet balances: what stood in the accounts before their rows is the equity line.
+      expect(balanceSheet.isBalanced).toBe(true);
+      expect(balanceSheet.liabilities.total).toBe(3286.59);
       expect(netWorth.current).toBe(3286.59);
       expect(screens.dashboard.snapshot.totalBalance).toBe(3286.59);
       // The currency without a rate is named on each and counted on none; net worth names the

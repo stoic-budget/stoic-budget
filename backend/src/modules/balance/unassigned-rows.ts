@@ -16,8 +16,12 @@ import { toDateOnly } from '../wallets/wallet-ledger';
  * later: that balance has them, and is counted as such (see `banksWithoutAccount`).
  */
 export function unassignedRowsSql(alias: string): string {
-  return `${alias}.wallet_id IS NULL AND ${countedSql(alias)}
-        AND NOT EXISTS (
+  return `${alias}.wallet_id IS NULL AND ${countedSql(alias)} AND NOT ${coveredByClosingSql(alias)}`;
+}
+
+/** The row's statement is inside a later (or same-day) closing balance of its bank account. */
+export function coveredByClosingSql(alias: string): string {
+  return `EXISTS (
           SELECT 1 FROM statements s
             JOIN statements c ON c.workspace_id = s.workspace_id
              AND c.bank_name IS NOT DISTINCT FROM s.bank_name
@@ -30,6 +34,27 @@ export function unassignedRowsSql(alias: string): string {
            WHERE s.id = ${alias}.statement_id AND s.deleted_at IS NULL AND s.wallet_id IS NULL
              AND NOT EXISTS (SELECT 1 FROM transactions h WHERE h.statement_id = s.id AND h.wallet_id IS NOT NULL)
         )`;
+}
+
+/** What the counted rows a closing balance already contains add up to, per currency, up to `date`. */
+export async function coveredRowsBalances(
+  transactions: Repository<Transaction>,
+  workspaceId: string,
+  date: string,
+): Promise<CurrencyAmounts> {
+  const rows: Array<{ currency: string; net: string }> = await transactions.query(
+    `SELECT t.currency, SUM(COALESCE(t.credit, 0) - COALESCE(t.debit, 0)) AS net
+       FROM transactions t
+      WHERE t.workspace_id = $1 AND t.wallet_id IS NULL AND ${countedSql('t')}
+        AND t.transaction_date <= $2 AND ${coveredByClosingSql('t')}
+      GROUP BY t.currency`,
+    [workspaceId, date],
+  );
+  const amounts: CurrencyAmounts = new Map();
+  for (const row of rows) {
+    addAmount(amounts, normalizeCurrencyCode(row.currency), Number(row.net) || 0);
+  }
+  return amounts;
 }
 
 /** What the counted rows booked to no account add, per currency (see `unassignedRowsSql`). */
