@@ -686,6 +686,9 @@ $seneca-sidebar-fixed: 2 * $seneca-focus-ring-reach + 17px + 14px;
     flex-shrink: 0;
     width: 2em;
     height: 2em;
+    // Takes the height of a 1.3em mark: a taller lockup would push short sign-in
+    // windows into scrolling.
+    margin-block: -0.35em;
     background: url('/images/logo-tile.svg') no-repeat center / contain;
 
     @include dark { background-image: url('/images/logo-tile-dark.svg'); }
