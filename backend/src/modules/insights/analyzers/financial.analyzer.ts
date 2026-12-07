@@ -169,7 +169,8 @@ export class FinancialAnalyzer implements InsightAnalyzer {
       .addSelect("TO_CHAR(t.transaction_date, 'YYYY-MM-DD')", 'month')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
+      .addSelect(flowAmountSql('t'), 'total')
+      .addSelect('COUNT(*)', 'count')
       .where('t.workspace_id = :workspaceId', { workspaceId })
       .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
       .andWhere('t.transaction_date >= :start', { start })
@@ -186,7 +187,8 @@ export class FinancialAnalyzer implements InsightAnalyzer {
       .addGroupBy('t.transaction_date')
       .addGroupBy('t.currency')
       .addGroupBy(DAY_SQL)
-      .getRawMany<DayRow<'categoryId' | 'categoryName' | 'month' | 'total'>>();
+      .addGroupBy(flowAmountSql('t'))
+      .getRawMany<DayRow<'categoryId' | 'categoryName' | 'month' | 'total' | 'count'>>();
 
     const convert = await this.inWorkspaceCurrency(workspaceId, rows);
     const totals = new Map<string, CategoryMonthTotal>();

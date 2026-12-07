@@ -104,9 +104,13 @@ export function convertRows(
     amount: number | string | null;
     count?: number | string;
     currency: string | null;
-    day: string;
+    day?: string;
   },
   target: string,
 ): number {
-  return convertedBucket(convert(row.amount, row.currency, row.day), Number(row.count ?? 1), target);
+  return convertedBucket(
+    convert(row.amount, row.currency, row.day),
+    Number(row.count ?? 1),
+    target,
+  );
 }

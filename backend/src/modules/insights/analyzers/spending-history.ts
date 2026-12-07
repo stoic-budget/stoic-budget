@@ -136,7 +136,8 @@ function loadRows(repository: Repository<Transaction>, workspaceId: string, now:
     .addSelect(MONTH, 'month')
     .addSelect('t.currency', 'currency')
     .addSelect(DAY_SQL, 'day')
-    .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
+    .addSelect(flowAmountSql('t'), 'total')
+    .addSelect('COUNT(*)', 'count')
     .where('t.workspace_id = :workspaceId', { workspaceId })
     .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
     .andWhere('t.transaction_date >= :start', { start: monthBounds(now, HISTORY_MONTHS).start })
@@ -149,6 +150,7 @@ function loadRows(repository: Repository<Transaction>, workspaceId: string, now:
     .addGroupBy(MONTH)
     .addGroupBy('t.currency')
     .addGroupBy(DAY_SQL)
+    .addGroupBy(flowAmountSql('t'))
     .getRawMany<{
       categoryId: string | null;
       categoryName: string | null;
@@ -156,6 +158,7 @@ function loadRows(repository: Repository<Transaction>, workspaceId: string, now:
       currency: string | null;
       day: string;
       total: string;
+      count: string;
     }>();
 }
 

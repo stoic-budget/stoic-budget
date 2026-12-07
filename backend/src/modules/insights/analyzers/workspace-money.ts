@@ -1,6 +1,6 @@
 import type { Repository } from 'typeorm';
 import type { Workspace } from '../../../entities/workspace.entity';
-import { loadDayConverter } from '../../exchange-rates/day-converter';
+import { convertRows, loadDayConverter } from '../../exchange-rates/day-converter';
 import type { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { normalizeCurrency } from '../../goals/goal-money.util';
 
@@ -16,6 +16,7 @@ export async function workspaceMoney<T extends { currency: string | null; day?: 
   workspaceId: string,
   rows: T[],
 ): Promise<{ currency: string; convert: (row: T, amount: string | number) => number }> {
+  // A row may be a bucket: `count` rows that each moved `amount` (see convertRows).
   const workspace = await workspaceRepository.findOne({
     where: { id: workspaceId },
     select: {
@@ -24,10 +25,21 @@ export async function workspaceMoney<T extends { currency: string | null; day?: 
     },
   });
   const currency = normalizeCurrency(workspace?.currency);
+  type Rows = { count?: string | number };
   const days = rows.map(row => ({ currency: row.currency ?? currency, day: row.day }));
   const convert = await loadDayConverter(exchangeRatesService, currency, days, workspaceId);
   return {
     currency,
-    convert: (row, amount) => convert(amount, row.currency ?? currency, row.day),
+    convert: (row, amount) =>
+      convertRows(
+        convert,
+        {
+          amount,
+          count: (row as Rows).count,
+          currency: row.currency ?? currency,
+          day: row.day,
+        },
+        currency,
+      ),
   };
 }
