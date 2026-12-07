@@ -4,6 +4,7 @@ import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import { budgetTone } from '@/app/(main)/dashboard/components/BudgetSummaryWidget';
+import { MissingRatesNote } from '@/app/(main)/reports/components/cash-flow/MissingRatesNote';
 import { Pencil, Trash2 } from '@/app/components/icons';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -63,6 +64,7 @@ export function BudgetCard({
   onDelete,
 }: BudgetCardProps) {
   const t = useIntlayer('budgetsPage');
+  const rates = useIntlayer('reportsPage');
   const { locale } = useLocale();
   const formatAmount = (amount: number, currency: string) =>
     formatMoney(amount, currency, locale, { fractionDigits: 0 });
@@ -226,6 +228,16 @@ export function BudgetCard({
             amount: formatAmount(Math.abs(carriedAmount), budget.currency),
           })}
         </Typography>
+      )}
+      {/* Why the figures are dashes, and where the manual rate that brings them back goes. */}
+      {(budget.missing ?? []).length > 0 && (
+        <MissingRatesNote
+          missing={budget.missing ?? []}
+          message={
+            (rates.labels as Record<string, { value?: string } | undefined>).cfRatesNeeded?.value ??
+            ''
+          }
+        />
       )}
       {/* Spending in a currency with no rate is left out of the figure, not counted one to one. */}
       {(budget.unconvertedSpending ?? []).map(entry => (

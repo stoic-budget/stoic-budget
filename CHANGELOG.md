@@ -234,7 +234,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Budgets follow.** A budget with a row that has no rate shows a dash for spent, used and left (and the carry from
   a past period with such a row is unknown); `missing` names the currency and the day a manual rate must cover.
-  No alert fires and none is claimed for it, so a rate added later still fires it once. The dashboard's "left to
+  No alert fires and none is claimed for it, so once a rate is added the next budget check (a new or confirmed row) can still fire it. The dashboard's "left to
   spend", the impact notice on a new expense and the custom-table budgets source say unknown too.
 - **Spend flow follows.** Its total is `null` while a row has no rate, and the answer lists `missing`
   (currency and the day a rate must start).

@@ -3,14 +3,14 @@ import { localDay, parseDateOnly } from './budget-period.util';
 
 /**
  * The currencies a budget's rows could not be converted from, each with the earliest day a manual
- * rate must cover. Rows holding nothing (refunds netted to zero) are not a gap.
+ * rate must cover. Every unconverted row counts, as `pastPeriods` marks a period unrated on any of them.
  */
 export function missingFromRows(
   rows: Array<{ date: string | Date; currency: string; amount: number; value: number | null }>,
 ): MissingRate[] {
   const firstDays = new Map<string, string>();
   for (const row of rows) {
-    if (row.value !== null || row.amount === 0) continue;
+    if (row.value !== null) continue;
     const day = localDay(parseDateOnly(row.date));
     const known = firstDays.get(row.currency);
     if (known === undefined || day < known) firstDays.set(row.currency, day);
