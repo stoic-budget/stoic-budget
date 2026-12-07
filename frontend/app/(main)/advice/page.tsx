@@ -15,9 +15,12 @@ import { isWorkInsight } from '@/app/components/insights/work-insights';
 import { EmptyState } from '@/app/components/ui/EmptyState';
 import { BulbLineIcon } from '@/app/components/ui/empty-state-icons';
 import { PageTitle } from '@/app/components/ui/page-title';
+import { useAuth } from '@/app/hooks/useAuth';
+import { type DailyQuote, useDailyQuote } from '@/app/hooks/useDailyQuote';
 import { type Insight, useInsights, useRefreshInsights } from '@/app/hooks/useInsights';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { AdviceQuote } from './components/AdviceQuote';
 
 const ADVICE_SKELETON_KEYS = [
   'advice-0',
@@ -97,12 +100,15 @@ function AdviceRow({
   dismissLabel,
   locale,
   onDismiss,
+  quote,
 }: {
   item: Insight;
   openLabel: string;
   dismissLabel: string;
   locale: string;
   onDismiss: (id: string) => void;
+  /** The quote of the day, when it was picked for this advice. */
+  quote?: DailyQuote;
 }): React.JSX.Element {
   const href = insightHref(item);
   const month = judgedMonth(item, locale);
@@ -135,7 +141,11 @@ function AdviceRow({
   );
 
   return (
-    <Box component="li" className="seneca-advice__row">
+    <Box
+      component="li"
+      className="seneca-advice__row"
+      sx={quote ? { flexWrap: 'wrap' } : undefined}
+    >
       {href === null ? (
         <Box className="seneca-advice__main">{body}</Box>
       ) : (
@@ -157,6 +167,7 @@ function AdviceRow({
       >
         <X size={14} />
       </IconButton>
+      {quote && <AdviceQuote quote={quote} inRow />}
     </Box>
   );
 }
@@ -225,6 +236,13 @@ export default function AdvicePage() {
     severities: ['info', 'warn', 'critical'],
   });
   const items = everything.filter(item => !isWorkInsight(item)).sort(byImportance);
+  // The quote sits under the advice it was picked for, or above the list without it.
+  const { user } = useAuth();
+  // Waits for the profile: before it loads, a switched-off quote would be asked for.
+  const { quote } = useDailyQuote({ enabled: Boolean(user) && user?.showDailyQuote !== false });
+  const quotedId = items.some(item => item.id === quote?.reason?.insightId)
+    ? quote?.reason?.insightId
+    : null;
   const refreshInsights = useRefreshInsights();
   const triggerRefresh = refreshInsights.mutate;
   // Switching the interface language rewrites the advice in it.
@@ -245,6 +263,7 @@ export default function AdvicePage() {
       <Box sx={{ mb: 3 }}>
         <PageTitle path="/advice" />
       </Box>
+      {quote && !isPending && !quotedId && <AdviceQuote quote={quote} />}
       {isPending && (
         <Box aria-busy sx={{ maxWidth: LIST_MAX_WIDTH, display: 'grid', gap: 4 }}>
           <AdviceGroup title={t.needsAttention.value}>
@@ -291,6 +310,7 @@ export default function AdvicePage() {
                     dismissLabel={t.dismiss.value}
                     locale={locale}
                     onDismiss={dismiss}
+                    quote={item.id === quotedId && quote ? quote : undefined}
                   />
                 ))}
               </AdviceGroup>

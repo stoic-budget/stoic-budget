@@ -3,7 +3,7 @@
 // focus stops that are invisible, whose focus ring is clipped by an overflow ancestor or the
 // viewport, or whose ring is painted over by another positioned element.
 //
-//   FOCUS_AUDIT_EMAIL=demo@seneca.dev FOCUS_AUDIT_PASSWORD=... npm run audit:focus
+//   FOCUS_AUDIT_EMAIL=demo@stoic-budget.dev FOCUS_AUDIT_PASSWORD=... npm run audit:focus
 //
 // Env: FOCUS_AUDIT_BASE_URL (default http://localhost:3002), FOCUS_AUDIT_ROUTES (comma list),
 // FOCUS_AUDIT_VIEWPORTS (desktop,mobile), FOCUS_AUDIT_MAX_TABS (default 120),

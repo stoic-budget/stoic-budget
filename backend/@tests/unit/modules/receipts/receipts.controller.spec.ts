@@ -148,12 +148,17 @@ describe('ReceiptsController', () => {
   });
 
   it('delegates approval to service', async () => {
-    await approvals.approve({ id: 'receipt-1' }, 'workspace-1', { id: 'user-1' } as any, {
-      transactionId: null,
-    });
+    await approvals.approve(
+      { id: 'receipt-1' },
+      'workspace-1',
+      { id: 'user-1' } as any,
+      { transactionId: null },
+      'member-1',
+    );
 
     expect(service.approve).toHaveBeenCalledWith('receipt-1', 'workspace-1', 'user-1', {
       attachTo: null,
+      viewerMemberId: 'member-1',
     });
   });
 
@@ -162,13 +167,16 @@ describe('ReceiptsController', () => {
       { receiptIds: ['receipt-1', 'receipt-2'] } as any,
       'workspace-1',
       { id: 'user-1' } as any,
+      'member-1',
     );
 
+    // As the member who approves: another member's private row is no row to attach to.
     expect(service.bulkApprove).toHaveBeenCalledWith(
       ['receipt-1', 'receipt-2'],
       'workspace-1',
       'user-1',
       undefined,
+      'member-1',
     );
   });
 

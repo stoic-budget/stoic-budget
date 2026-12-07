@@ -9,6 +9,7 @@ import { MetalsCard } from '@/app/(main)/net-worth/components/MetalsCard';
 import { ONE_ROW } from '@/app/(main)/net-worth/components/NetWorthBreakdown';
 import { PropertyCard } from '@/app/(main)/net-worth/components/property/PropertyCard';
 import { useNetWorthPreset } from '@/app/(main)/net-worth/hooks/useNetWorth';
+import { LoadError } from '@/app/components/ui/load-error';
 import { PageTitle } from '@/app/components/ui/page-title';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -27,7 +28,7 @@ export function HoldingsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   // Property lines and the home currency come with net worth.
-  const { data } = useNetWorthPreset('30d');
+  const { data, error } = useNetWorthPreset('30d');
   const properties = data?.properties ?? [];
 
   const tabs: Array<{ value: Tab; label: string }> = [
@@ -63,7 +64,9 @@ export function HoldingsContent() {
         </Box>
       </Box>
 
-      {!data ? (
+      {error && !data ? (
+        <LoadError>{t.error}</LoadError>
+      ) : !data ? (
         <Skeleton variant="rounded" height={240} />
       ) : (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 3 }}>

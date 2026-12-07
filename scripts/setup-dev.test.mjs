@@ -25,9 +25,9 @@ test('buildRootEnv includes Docker dev defaults and generated secrets', () => {
     integrationsEncryptionKey: 'integration-secret',
   });
 
-  assert.equal(env.POSTGRES_USER, 'finflow');
-  assert.equal(env.POSTGRES_PASSWORD, 'finflow');
-  assert.equal(env.POSTGRES_DB, 'finflow');
+  assert.equal(env.POSTGRES_USER, 'stoic_budget');
+  assert.equal(env.POSTGRES_PASSWORD, 'stoic_budget');
+  assert.equal(env.POSTGRES_DB, 'stoic_budget');
   assert.equal(env.POSTGRES_PORT, '5434');
   assert.equal(env.REDIS_PORT, '6379');
   assert.equal(env.JWT_SECRET, 'jwt-secret');
@@ -43,32 +43,32 @@ test('buildBackendEnv points local development at generated infrastructure ports
   });
 
   assert.equal(env.NODE_ENV, 'development');
-  assert.equal(env.DATABASE_URL, 'postgresql://finflow:finflow@localhost:5434/finflow');
+  assert.equal(env.DATABASE_URL, 'postgresql://stoic_budget:stoic_budget@localhost:5434/stoic_budget');
   assert.equal(env.REDIS_URL, 'redis://localhost:6379');
   assert.equal(env.INTEGRATIONS_ENCRYPTION_KEY, 'integration-secret');
 });
 
 test('applyEnvDefaults preserves existing user values and writes missing values', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'seneca-setup-env-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'stoic-budget-setup-env-'));
   const envPath = path.join(dir, '.env');
   await writeFile(envPath, '# Keep my local notes\nPOSTGRES_PORT=15432\nJWT_SECRET=custom\n');
 
   const result = await applyEnvDefaults(envPath, {
     POSTGRES_PORT: '5434',
-    POSTGRES_USER: 'finflow',
+    POSTGRES_USER: 'stoic_budget',
     JWT_SECRET: 'generated',
   });
 
   assert.deepEqual(result.addedKeys, ['POSTGRES_USER']);
   assert.deepEqual(result.preservedKeys, ['POSTGRES_PORT', 'JWT_SECRET']);
   assert.equal(parseEnv(await readFile(envPath, 'utf8')).POSTGRES_PORT, '15432');
-  assert.equal(parseEnv(await readFile(envPath, 'utf8')).POSTGRES_USER, 'finflow');
+  assert.equal(parseEnv(await readFile(envPath, 'utf8')).POSTGRES_USER, 'stoic_budget');
   assert.equal(parseEnv(await readFile(envPath, 'utf8')).JWT_SECRET, 'custom');
   assert.match(await readFile(envPath, 'utf8'), /# Keep my local notes/);
 });
 
 test('prepareEnv reuses existing root secrets when completing backend env', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'seneca-prepare-env-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'stoic-budget-prepare-env-'));
   await writeFile(
     path.join(dir, '.env'),
     'JWT_SECRET=root-jwt\nJWT_REFRESH_SECRET=root-refresh\nINTEGRATIONS_ENCRYPTION_KEY=root-integration\n',
@@ -126,14 +126,14 @@ test('root package exposes one-command development entrypoints', async () => {
 });
 
 test('getPostgresConnection parses generated development DATABASE_URL', () => {
-  const connection = getPostgresConnection('postgresql://finflow:finflow@localhost:5434/finflow');
+  const connection = getPostgresConnection('postgresql://stoic_budget:stoic_budget@localhost:5434/stoic_budget');
 
-  assert.equal(connection.user, 'finflow');
-  assert.equal(connection.password, 'finflow');
+  assert.equal(connection.user, 'stoic_budget');
+  assert.equal(connection.password, 'stoic_budget');
   assert.equal(connection.host, 'localhost');
   assert.equal(connection.port, '5434');
-  assert.equal(connection.database, 'finflow');
-  assert.equal(connection.maintenanceUrl, 'postgresql://finflow:finflow@localhost:5434/postgres');
+  assert.equal(connection.database, 'stoic_budget');
+  assert.equal(connection.maintenanceUrl, 'postgresql://stoic_budget:stoic_budget@localhost:5434/postgres');
 });
 
 test('getMissingNativeCommands reports only absent native dependencies', () => {

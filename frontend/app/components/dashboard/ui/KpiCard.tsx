@@ -120,7 +120,9 @@ export function KpiCard({
           {details.map(detail => (
             <div key={detail.label}>
               <dt>{detail.label}</dt>
-              <dd className={detail.plain ? undefined : PRIVATE_CLASS}>{detail.value}</dd>
+              <dd className={detail.plain ? 'seneca-dashboard__stat-text' : PRIVATE_CLASS}>
+                {detail.value}
+              </dd>
             </div>
           ))}
         </dl>

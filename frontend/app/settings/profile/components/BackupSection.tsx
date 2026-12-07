@@ -165,7 +165,7 @@ export function BackupSection() {
       const url = URL.createObjectURL(blobOf(response));
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${APP_SLUG}-${run.id}.seneca-backup`;
+      link.download = `${APP_SLUG}-${run.id}.stoic-budget-backup`;
       link.click();
       URL.revokeObjectURL(url);
     })().catch(async () => {
@@ -479,7 +479,7 @@ export function BackupSection() {
             <input
               ref={importInput}
               type="file"
-              accept=".seneca-backup,.lumio-backup,application/octet-stream"
+              accept=".stoic-budget-backup,.seneca-backup,.lumio-backup,application/octet-stream"
               hidden
               onChange={event => {
                 setImportFile(event.target.files?.[0] ?? null);

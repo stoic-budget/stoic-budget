@@ -137,11 +137,16 @@ export interface ReplayResult {
  */
 const isSessionRefusal = (status: number | undefined) => status === 401;
 
+/** The server is down or busy, which says nothing about the entry itself. */
+const isPassingTrouble = (status: number | undefined) =>
+  status !== undefined && (status >= 500 || status === 429);
+
 /**
  * Sends every queued entry, oldest first. An entry the server rejects (4xx)
  * is dropped as unfixable from here; a network failure, a refused session or
  * a 409 saying the same request is still running (its idempotency key is
- * taken) keeps it for next time and stops the run.
+ * taken) keeps it for next time and stops the run. A 5xx or 429 keeps it
+ * too, but the run goes on, so one entry that always fails blocks nothing.
  */
 export async function replay(
   store: OfflineStore,
@@ -173,6 +178,11 @@ export async function replay(
       await store.put({ ...entry, attempts: entry.attempts + 1, lastError: result.error });
       kept = entries.length - sent - dropped;
       break;
+    }
+    if (isPassingTrouble(result.status)) {
+      await store.put({ ...entry, attempts: entry.attempts + 1, lastError: result.error });
+      kept += 1;
+      continue;
     }
     // The server answered and said no: keeping it would only fail again.
     await store.remove(entry.id);

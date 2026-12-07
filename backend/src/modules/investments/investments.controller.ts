@@ -1,10 +1,12 @@
 import { Controller, Delete, Get, HttpCode, Patch, Post } from '@nestjs/common';
-import { WorkspaceId } from '../../common/decorators/workspace.decorator';
+import { DataSource } from 'typeorm';
+import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaBody } from '../../common/effect/schema-body';
 import { SchemaParams, SchemaQuery } from '../../common/effect/schema-query';
 import { SchemaResponse } from '../../common/effect/schema-response';
 import { Permission } from '../../common/enums/permissions.enum';
+import { assertWritableRows } from '../../common/utils/private-row-writes.util';
 import {
   CreateInvestmentAccountBody,
   HoldingClassificationBody,
@@ -41,6 +43,7 @@ export class InvestmentsController {
     private readonly flowsService: InvestmentFlowsService,
     private readonly returnsService: InvestmentReturnsService,
     private readonly classificationService: HoldingClassificationService,
+    private readonly dataSource: DataSource,
   ) {}
 
   @Get()
@@ -167,7 +170,14 @@ export class InvestmentsController {
   async linkContribution(
     @WorkspaceId() workspaceId: string,
     @SchemaBody(LinkContributionBody) dto: LinkContributionBody,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
+    await assertWritableRows(
+      this.dataSource.manager,
+      workspaceId,
+      [dto.transactionId],
+      selfMemberId,
+    );
     return this.flowsService.linkContribution(
       workspaceId,
       dto.transactionId,
@@ -182,7 +192,9 @@ export class InvestmentsController {
   async unlinkContribution(
     @WorkspaceId() workspaceId: string,
     @SchemaParams(InvestmentContributionParams) { transactionId }: InvestmentContributionParams,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
+    await assertWritableRows(this.dataSource.manager, workspaceId, [transactionId], selfMemberId);
     return this.flowsService.unlinkContribution(workspaceId, transactionId);
   }
 }

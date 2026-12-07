@@ -39,7 +39,7 @@ See [Integrations](integrations).
 
 A Revolut account statement (stocks) or profit and loss statement is no bank
 statement: uploading one as a statement is refused. Import it as trades
-instead: on **Net worth**, under Holdings → Investments and retirement, **Import trades** and pick the PDF.
+instead: on **Holdings**, under Investments and retirement, **Import trades** and pick the PDF.
 
 - The account statement gives the buys, sells and splits (the ratio read from
   the holdings at the end) and a cash holding per currency ("USD cash"): the

@@ -8,6 +8,10 @@ import CreateExpenseDrawer from './CreateExpenseDrawer';
 const isMobileMock = vi.hoisted(() => vi.fn(() => false));
 
 vi.mock('./ExpenseAccountField', () => ({ ExpenseAccountField: () => null }));
+// The import links bring their own dialogs and React Query; the drawer only places them.
+vi.mock('./ScanImportLinks', () => ({
+  ScanImportLinks: () => <div data-testid="scan-import-links" />,
+}));
 vi.mock('@/app/hooks/useIsMobile', () => ({
   useIsMobile: () => isMobileMock(),
 }));
@@ -165,6 +169,85 @@ describe('CreateExpenseDrawer mobile uploads', () => {
     expect(onSubmitScan).toHaveBeenCalledWith(
       expect.objectContaining({ files: [receipt, statement] }),
     );
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  it('leaves a file dropped on a dialog over the drawer to that dialog', async () => {
+    const container = document.createElement('div');
+    document.body.innerHTML = '';
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const onSubmitScan = vi.fn().mockResolvedValue(undefined);
+
+    await act(async () => {
+      root.render(
+        <CreateExpenseDrawer
+          open
+          initialMode="scan"
+          categories={[]}
+          taxRates={[]}
+          onClose={() => undefined}
+          onSubmitScan={onSubmitScan}
+          onSubmitManual={async () => undefined}
+        />,
+      );
+    });
+
+    // An import dialog opened from the drawer's footer links (a MUI Dialog).
+    const dialog = document.createElement('div');
+    dialog.className = 'MuiDialog-root';
+    const dialogZone = document.createElement('div');
+    dialog.appendChild(dialogZone);
+    document.body.appendChild(dialog);
+    const exportFile = new File(['dummy'], 'register.csv', { type: 'text/csv' });
+
+    let dropAllowed = true;
+    await act(async () => {
+      fireEvent.dragOver(dialogZone, { dataTransfer: { types: ['Files'], files: [exportFile] } });
+      dropAllowed = fireEvent.drop(dialogZone, {
+        dataTransfer: { types: ['Files'], files: [exportFile] },
+      });
+    });
+
+    // Still kept from the browser, but not staged as a receipt.
+    expect(dropAllowed).toBe(false);
+    expect(screen.queryByText(exportFile.name)).toBeNull();
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
+  it('offers the spreadsheet and other-app imports on Scan only', async () => {
+    const container = document.createElement('div');
+    document.body.innerHTML = '';
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <CreateExpenseDrawer
+          open
+          initialMode="scan"
+          categories={[]}
+          taxRates={[]}
+          onClose={() => undefined}
+          onSubmitScan={async () => undefined}
+          onSubmitManual={async () => undefined}
+        />,
+      );
+    });
+
+    expect(screen.getByTestId('scan-import-links')).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /manual/i }));
+    });
+
+    expect(screen.queryByTestId('scan-import-links')).toBeNull();
 
     await act(async () => {
       root.unmount();
@@ -363,7 +446,7 @@ describe('CreateExpenseDrawer mobile uploads', () => {
         isEnabled: true,
       });
     });
-    expect(screen.getAllByText('VAT 12% (12%)').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('VAT 12%').length).toBeGreaterThan(0);
 
     await act(async () => {
       root.unmount();

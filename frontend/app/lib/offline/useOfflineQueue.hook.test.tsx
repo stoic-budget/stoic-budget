@@ -4,8 +4,10 @@ import { createMemoryStore, type OfflineEntry } from './offline-queue';
 import { useOfflineQueue } from './useOfflineQueue';
 
 const post = vi.hoisted(() => vi.fn());
+const refreshed = vi.hoisted(() => vi.fn());
 const auth = vi.hoisted(() => ({ user: null as { id: string } | null }));
 vi.mock('@/app/lib/api', () => ({ default: { post } }));
+vi.mock('@/app/lib/invalidate-document-lists', () => ({ invalidateFinancialData: refreshed }));
 vi.mock('@/app/hooks/useAuth', () => ({ useAuth: () => auth }));
 vi.mock('@/app/contexts/WorkspaceContext', () => ({
   useReadOnlyWorkspace: () => ({ isReadOnly: false }),
@@ -34,6 +36,7 @@ describe('useOfflineQueue', () => {
   });
   beforeEach(() => {
     post.mockReset();
+    refreshed.mockReset();
     // One entry that keeps failing for the session: nothing removes it.
     post.mockRejectedValue({ isAxiosError: true, response: { status: 401, data: {} } });
     auth.user = null;
@@ -54,6 +57,20 @@ describe('useOfflineQueue', () => {
     rerender();
     await settle();
     expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks the open figures stale once something went out, and not before', async () => {
+    auth.user = { id: 'member-one' };
+    const store = createMemoryStore([entry]);
+    const { result } = renderHook(() => useOfflineQueue(store));
+    await settle();
+    expect(refreshed).not.toHaveBeenCalled();
+
+    post.mockResolvedValue({ data: {} });
+    await act(async () => {
+      await result.current.flush();
+    });
+    expect(refreshed).toHaveBeenCalledOnce();
   });
 
   it('sends once when the app opens signed in', async () => {

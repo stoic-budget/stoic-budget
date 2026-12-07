@@ -41,7 +41,7 @@ both, ready to copy.
 Claude Code:
 
 ```bash
-claude mcp add --transport http seneca https://your-seneca/api/v1/mcp --header "X-Api-Key: lum_…"
+claude mcp add --transport http stoic-budget https://your-stoic-budget/api/v1/mcp --header "X-Api-Key: lum_…"
 ```
 
 A client that reads a JSON config (`.mcp.json` in a project, Cursor, …):
@@ -49,9 +49,9 @@ A client that reads a JSON config (`.mcp.json` in a project, Cursor, …):
 ```json
 {
   "mcpServers": {
-    "seneca": {
+    "stoic-budget": {
       "type": "http",
-      "url": "https://your-seneca/api/v1/mcp",
+      "url": "https://your-stoic-budget/api/v1/mcp",
       "headers": { "X-Api-Key": "lum_…" }
     }
   }
@@ -64,10 +64,10 @@ A client that only starts local (stdio) servers, such as Claude Desktop, reaches
 ```json
 {
   "mcpServers": {
-    "seneca": {
+    "stoic-budget": {
       "command": "npx",
-      "args": ["mcp-remote", "https://your-seneca/api/v1/mcp", "--header", "X-Api-Key:${SENECA_KEY}"],
-      "env": { "SENECA_KEY": "lum_…" }
+      "args": ["mcp-remote", "https://your-stoic-budget/api/v1/mcp", "--header", "X-Api-Key:${STOIC_BUDGET_KEY}"],
+      "env": { "STOIC_BUDGET_KEY": "lum_…" }
     }
   }
 }

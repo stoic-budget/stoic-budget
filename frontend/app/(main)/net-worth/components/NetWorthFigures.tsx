@@ -47,8 +47,8 @@ function Figure({
 
 /**
  * The two sides of the total, then what moved it over the window: money the
- * user moved, prices, exchange rates. The three add up to the change in the
- * headline, so each figure can be checked against it.
+ * user moved, prices, exchange rates. The three make up the change in the
+ * headline; in whole units their sum can differ from it by rounding.
  */
 export function NetWorthFigures({
   data,
@@ -60,8 +60,10 @@ export function NetWorthFigures({
   const t = useIntlayer('netWorthPage');
   const currency = data.currency;
   const money = (value: number) => formatMoney(value, currency, locale, { fractionDigits: 0 });
-  const signed = (value: number) =>
-    `${value > 0 ? '+' : value < 0 ? '−' : ''}${money(Math.abs(value))}`;
+  const signed = (value: number) => {
+    const whole = Math.round(value);
+    return `${whole > 0 ? '+' : whole < 0 ? '−' : ''}${money(Math.abs(whole))}`;
+  };
   const kinds: Record<NetWorthChangeKind, string> = {
     money: t.changeMoney.value,
     revaluation: t.changeRevaluation.value,
@@ -103,7 +105,7 @@ export function NetWorthFigures({
           label={kinds[row.kind]}
           value={<PrivateAmount>{signed(row.amount)}</PrivateAmount>}
           // Colour only for a real move; a zero stays ink.
-          tone={row.amount === 0 ? undefined : row.amount > 0 ? 'up' : 'down'}
+          tone={Math.round(row.amount) === 0 ? undefined : row.amount > 0 ? 'up' : 'down'}
           note={row.kind === 'money' ? savings : undefined}
         />
       ))}

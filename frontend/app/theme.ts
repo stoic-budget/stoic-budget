@@ -165,7 +165,6 @@ const getSharedOptions = (
           root: {
             borderRadius: tokens.radius.xs,
             padding: 0,
-            color: mode === 'dark' ? 'rgba(236, 231, 222, 0.18)' : '#f5f5f5',
             // The deep fill in both themes: dark mode's primary is the light sage accent.
             '&.Mui-checked, &.MuiCheckbox-indeterminate': {
               color: c.primaryFill,

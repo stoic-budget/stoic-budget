@@ -65,6 +65,8 @@ export function PayeeLines({
           axisLine={false}
           tickLine={false}
           tick={CHART_TICK}
+          interval="preserveStartEnd"
+          minTickGap={8}
           tickFormatter={month => monthName.format(dateOf(String(month)))}
         />
         <YAxis
@@ -94,7 +96,12 @@ export function PayeeLines({
           }}
         />
         {/* In the order given: the payee first, then the others by size. */}
-        <Legend verticalAlign="top" height={28} wrapperStyle={LEGEND_STYLE} itemSorter={null} />
+        {/* No fixed height: on a phone the names wrap to two lines and push the plot down. */}
+        <Legend
+          verticalAlign="top"
+          wrapperStyle={{ ...LEGEND_STYLE, paddingBottom: 8 }}
+          itemSorter={null}
+        />
         {lines.map((line, index) => (
           <Line
             key={line.payeeId}

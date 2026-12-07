@@ -45,7 +45,8 @@ export function useDailyQuote({ enabled = true }: { enabled?: boolean } = {}): {
     enabled: enabled && Boolean(workspaceId),
     staleTime: Number.POSITIVE_INFINITY,
   });
-  return { quote: query.data ?? null };
+  // Turned off, it shows nothing, even a quote fetched before it was turned off.
+  return { quote: enabled ? (query.data ?? null) : null };
 }
 
 /**

@@ -326,13 +326,13 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: finflow
-          POSTGRES_PASSWORD: finflow
-          POSTGRES_DB: finflow
+          POSTGRES_USER: stoic_budget
+          POSTGRES_PASSWORD: stoic_budget
+          POSTGRES_DB: stoic_budget
         ports:
           - 5432:5432
         options: >-
-          --health-cmd="pg_isready -U finflow -d finflow"
+          --health-cmd="pg_isready -U stoic_budget -d stoic_budget"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=5
@@ -347,7 +347,7 @@ jobs:
           --health-timeout=5s
           --health-retries=5
     env:
-      DATABASE_URL: postgresql://finflow:finflow@localhost:5432/finflow
+      DATABASE_URL: postgresql://stoic_budget:stoic_budget@localhost:5432/stoic_budget
       REDIS_URL: redis://localhost:6379
       JWT_SECRET: test-jwt-secret
       JWT_REFRESH_SECRET: test-jwt-refresh
@@ -480,13 +480,13 @@ jobs:
       postgres:
         image: postgres:16
         env:
-          POSTGRES_USER: finflow
-          POSTGRES_PASSWORD: finflow
-          POSTGRES_DB: finflow
+          POSTGRES_USER: stoic_budget
+          POSTGRES_PASSWORD: stoic_budget
+          POSTGRES_DB: stoic_budget
         ports:
           - 5432:5432
         options: >-
-          --health-cmd="pg_isready -U finflow -d finflow"
+          --health-cmd="pg_isready -U stoic_budget -d stoic_budget"
           --health-interval=10s
           --health-timeout=5s
           --health-retries=5
@@ -500,7 +500,7 @@ jobs:
           --health-timeout=5s
           --health-retries=5
     env:
-      DATABASE_URL: postgresql://finflow:finflow@localhost:5432/finflow
+      DATABASE_URL: postgresql://stoic_budget:stoic_budget@localhost:5432/stoic_budget
       REDIS_URL: redis://localhost:6379
       JWT_SECRET: test-jwt-secret
       JWT_REFRESH_SECRET: test-jwt-refresh

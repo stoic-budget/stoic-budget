@@ -19,7 +19,7 @@ and reports fill in. Running it again resets the demo password.
 
 ## Demo credentials
 
-- Email: `demo@seneca.dev`
+- Email: `demo@stoic-budget.dev`
 - Password: `demo123`
 
 ## What to try

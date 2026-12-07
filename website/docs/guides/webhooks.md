@@ -47,16 +47,18 @@ A large batch lists the first 500 ids and sets `truncated`; read the rest with
 
 | Header | Value |
 |---|---|
-| `X-Seneca-Event` | The event name |
-| `X-Seneca-Delivery` | The delivery id, the same on every retry: use it to ignore repeats |
-| `X-Seneca-Signature` | `sha256=` + hex HMAC-SHA256 of the raw body with the subscription's secret |
+| `X-Stoic-Budget-Event` | The event name |
+| `X-Stoic-Budget-Delivery` | The delivery id, the same on every retry: use it to ignore repeats |
+| `X-Stoic-Budget-Signature` | `sha256=` + hex HMAC-SHA256 of the raw body with the subscription's secret |
+
+The same three values are also sent as `X-Seneca-Event`, `X-Seneca-Delivery` and `X-Seneca-Signature`, the names used before the rename. Receivers built on those keep working; new ones should read the `X-Stoic-Budget-*` names.
 
 Check the signature over the raw body before parsing it:
 
 ```js
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-function isFromSeneca(rawBody, header, secret) {
+function isFromStoicBudget(rawBody, header, secret) {
   const expected = `sha256=${createHmac('sha256', secret).update(rawBody).digest('hex')}`;
   return header.length === expected.length && timingSafeEqual(Buffer.from(header), Buffer.from(expected));
 }

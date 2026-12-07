@@ -1,10 +1,10 @@
 #!/bin/bash
 
-# Script to start Seneca in Docker
+# Script to start Stoic Budget in Docker
 
 set -e
 
-echo "🐳 Seneca - Docker Startup Script"
+echo "🐳 Stoic Budget - Docker Startup Script"
 echo ""
 
 # Check if .env exists
@@ -46,14 +46,14 @@ echo ""
 echo "🔍 Checking service health..."
 
 # Check PostgreSQL
-if docker exec seneca-postgres pg_isready -U seneca > /dev/null 2>&1; then
+if docker compose exec -T postgres sh -c 'pg_isready -U "$POSTGRES_USER"' > /dev/null 2>&1; then
   echo "✅ PostgreSQL is ready"
 else
   echo "❌ PostgreSQL is not ready"
 fi
 
 # Check Redis
-if docker exec seneca-redis redis-cli ping > /dev/null 2>&1; then
+if docker compose exec -T redis redis-cli ping > /dev/null 2>&1; then
   echo "✅ Redis is ready"
 else
   echo "❌ Redis is not ready"

@@ -176,6 +176,10 @@ export class WebhookProcessorService {
       await assertPublicEgressUrl(sub.url);
       const res = await this.postWithPinnedDns(sub.url, payloadStr, {
         'Content-Type': 'application/json',
+        'X-Stoic-Budget-Signature': signature,
+        'X-Stoic-Budget-Event': delivery.event,
+        'X-Stoic-Budget-Delivery': delivery.id,
+        // The names receivers were built against before the rename; kept so they keep verifying.
         'X-Seneca-Signature': signature,
         'X-Seneca-Event': delivery.event,
         'X-Seneca-Delivery': delivery.id,

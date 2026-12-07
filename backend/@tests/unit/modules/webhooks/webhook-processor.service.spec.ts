@@ -77,9 +77,10 @@ describe('WebhookProcessorService', () => {
     expect(post).toHaveBeenCalledTimes(1);
     const [url, body, headers] = post.mock.calls[0];
     expect(url).toBe('https://a.example/hook');
-    expect(headers['X-Seneca-Signature']).toBe(
-      'sha256=' + createHmac('sha256', 'secret-a-0123456789').update(body).digest('hex'),
-    );
+    const expectedSignature =
+      'sha256=' + createHmac('sha256', 'secret-a-0123456789').update(body).digest('hex');
+    expect(headers['X-Stoic-Budget-Signature']).toBe(expectedSignature);
+    expect(headers['X-Seneca-Signature']).toBe(expectedSignature);
     expect(mockDeliveryRepo.save).toHaveBeenCalledWith(
       expect.objectContaining({
         id: 'd1',

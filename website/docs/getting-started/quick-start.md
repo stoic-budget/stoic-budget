@@ -60,7 +60,7 @@ drops those volumes for a from-scratch start.
 - Frontend: http://localhost:3000
 - Backend API: http://localhost:3001/api/v1
 - Swagger: http://localhost:3001/api/docs (not served when `NODE_ENV=production`)
-- Demo credentials: `demo@seneca.dev` / `demo123`
+- Demo credentials: `demo@stoic-budget.dev` / `demo123`
 
 PostgreSQL listens on `127.0.0.1:5434` and Redis on `127.0.0.1:6379`.
 

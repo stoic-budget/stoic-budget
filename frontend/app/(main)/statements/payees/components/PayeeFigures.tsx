@@ -20,7 +20,7 @@ export function PayeeFigures({
   const t = useIntlayer('payeesPage');
   const { locale } = useLocale();
   return (
-    <div className="seneca-payees__figures">
+    <div className="seneca-payees__figures seneca-payees__figures--pairs">
       {summary.spentLastYear > 0 && (
         <div>
           <span className="seneca-payees__figure-label">{t.spentYear}</span>

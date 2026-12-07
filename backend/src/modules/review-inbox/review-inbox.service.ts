@@ -312,14 +312,16 @@ export class ReviewInboxService {
   async approveTransactions(
     workspaceId: string,
     userId: string,
+    viewerMemberId: string | null,
     ids: string[],
     categoryId?: string,
   ): Promise<{ approved: number }> {
-    const updates = { isVerified: true, ...(categoryId ? { categoryId } : {}) };
+    // Another member's private row is theirs to confirm: the update skips it.
     const confirmed = await this.transactionsService.bulkUpdateRows(
       workspaceId,
       userId,
-      ids.map(id => ({ id, updates })),
+      ids.map(id => ({ id, updates: { isVerified: true, ...(categoryId ? { categoryId } : {}) } })),
+      viewerMemberId,
     );
     await afterApproval(this.receiptRepository, this.eventEmitter, workspaceId, confirmed);
     return { approved: confirmed.updated.length };
@@ -333,13 +335,12 @@ export class ReviewInboxService {
   async approveStatement(
     workspaceId: string,
     userId: string,
+    viewerMemberId: string | null,
     statementId: string,
   ): Promise<{ approved: number; uncategorized: number }> {
     const statement = await this.statementRepository.findOne({
       where: { id: statementId, workspaceId },
-      select: {
-        id: true,
-      },
+      select: { id: true },
     });
     if (!statement) {
       throw new NotFoundException(appError('STATEMENT_NOT_FOUND'));
@@ -354,7 +355,7 @@ export class ReviewInboxService {
       .map(row => row.id);
     const { approved } =
       ready.length > 0
-        ? await this.approveTransactions(workspaceId, userId, ready)
+        ? await this.approveTransactions(workspaceId, userId, viewerMemberId, ready)
         : { approved: 0 };
     return { approved, uncategorized: rows.length - ready.length };
   }

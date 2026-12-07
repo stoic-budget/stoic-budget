@@ -1,0 +1,25 @@
+// Controls drawn small for a mouse get a finger-sized target on touch screens
+// without looking any different: only the invisible hit area grows.
+@media (pointer: coarse) {
+  .seneca-text-tabs__tab,
+  .seneca-dashboard__year-btn,
+  .seneca-attention__snooze {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -8px;
+    }
+  }
+
+  // Tabs sit side by side and may wrap: each hit area stops half way to the
+  // next, and wrapped rows move apart to leave room for both.
+  .seneca-text-tabs {
+    row-gap: 16px;
+  }
+
+  .seneca-text-tabs__tab::after {
+    inset: -8px -7px;
+  }
+}
