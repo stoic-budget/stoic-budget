@@ -52,3 +52,6 @@ export class ForecastRates {
     return missing.length ? { missingRates: missing } : {};
   }
 }
+
+/** The money core's rounding, under the name this module's callers use. */
+export { roundToScale as round } from '../../common/utils/money.util';

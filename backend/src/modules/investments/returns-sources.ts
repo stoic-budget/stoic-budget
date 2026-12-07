@@ -187,3 +187,6 @@ export function dedupe(flags: ReturnsFlag[]): ReturnsFlag[] {
     return true;
   });
 }
+
+/** The money core's rounding, under the name this module's callers use. */
+export { roundToScale as round2 } from '../../common/utils/money.util';

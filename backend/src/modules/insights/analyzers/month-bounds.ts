@@ -42,3 +42,6 @@ export function monthKey(now: Date, payPeriod?: PayPeriodContext | null): string
 export function dayOfRow(value: string): Date {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) ? localMidnight(value) : new Date(value);
 }
+
+/** The money core's rounding, under the name this module's callers use. */
+export { roundToScale as round2 } from '../../../common/utils/money.util';

@@ -2,7 +2,6 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, type Repository } from 'typeorm';
 import { onlyFlows } from '../../common/utils/counted-transactions.util';
-import { roundToScale } from '../../common/utils/money.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
 import { readWorkspaceProfile } from '../../common/utils/workspace-profile.util';
 import type { ForecastQuery, ForecastResponse } from '../../contracts';
@@ -27,7 +26,7 @@ import {
 } from './forecast.engine';
 import { firstOfNextMonth, monthsUntil } from './forecast-calendar';
 import { forecastCaveats } from './forecast-caveats';
-import { ForecastRates, normalizeCurrency } from './forecast-currency';
+import { ForecastRates, normalizeCurrency, round } from './forecast-currency';
 import {
   everydayWithoutSubscriptions,
   HISTORY_MONTHS,
@@ -169,7 +168,7 @@ export class ForecastService {
       taxReserve > 0
         ? {
             ...result.safeToSpend,
-            amount: Math.max(0, roundToScale(result.safeToSpend.amount - taxReserve)),
+            amount: Math.max(0, round(result.safeToSpend.amount - taxReserve)),
           }
         : result.safeToSpend;
 
@@ -179,10 +178,10 @@ export class ForecastService {
       taxReserve,
       currency,
       profile,
-      everydayMonthly: roundToScale(everydayMonthly),
-      irregularIncomeMonthly: roundToScale(irregularIncomeMonthly),
-      monthlyIncome: roundToScale(history.monthlyIncome),
-      monthlyExpense: roundToScale(history.monthlyExpense),
+      everydayMonthly: round(everydayMonthly),
+      irregularIncomeMonthly: round(irregularIncomeMonthly),
+      monthlyIncome: round(history.monthlyIncome),
+      monthlyExpense: round(history.monthlyExpense),
       monthsObserved: history.monthsObserved,
       caveats: forecastCaveats(history.monthsObserved < HISTORY_MONTHS, everydayMonthly, hasWallet),
       recurringIncome: recurring,
@@ -310,7 +309,7 @@ export class ForecastService {
         events.push({
           date,
           label: goal.name,
-          amount: -roundToScale(monthly),
+          amount: -round(monthly),
           kind: 'goal',
           sourceId: goal.id,
         });
