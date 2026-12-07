@@ -10,7 +10,7 @@ const FIGURE_KEYS = ['a', 'b', 'c'];
 /** The payee's figures while the summary loads: a label and a value each. */
 export function PayeeFiguresSkeleton(): React.JSX.Element {
   return (
-    <div className="seneca-payees__figures" aria-busy="true">
+    <div className="seneca-payees__figures seneca-payees__figures--pairs" aria-busy="true">
       {FIGURE_KEYS.map(key => (
         <div key={key}>
           <Skeleton variant="text" width={110} height={20} />

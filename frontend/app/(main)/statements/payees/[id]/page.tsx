@@ -134,7 +134,17 @@ export default function PayeePage(): React.JSX.Element {
               size={44}
             />
             {renaming === null ? (
-              <h1 style={{ margin: 0, fontSize: 20, fontWeight: 500, flex: 1, minWidth: 0 }}>
+              // At least 160px, so on a phone the buttons wrap under the name instead of over it.
+              <h1
+                style={{
+                  margin: 0,
+                  fontSize: 20,
+                  fontWeight: 500,
+                  flex: '1 1 160px',
+                  minWidth: 0,
+                  overflowWrap: 'anywhere',
+                }}
+              >
                 {data.name}
               </h1>
             ) : (
