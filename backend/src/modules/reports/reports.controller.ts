@@ -287,10 +287,9 @@ export class ReportsController {
       );
     } else {
       // Daily report for today
-      const today = localDay(new Date());
       reportData = await this.reportsService.generateDailyReport(
         workspaceId,
-        today,
+        localDay(new Date()),
         selfMemberId ?? null,
       );
     }

@@ -29,9 +29,7 @@ import { buildCreditNotePdf } from './invoice-document';
 import { documentLines, priceEach, totalsOf } from './invoice-pricing';
 import { InvoiceXRechnungService } from './invoice-xrechnung.service';
 
-function round2(value: number): number {
-  return roundToScale(Number(value));
-}
+const round2 = (value: number): number => roundToScale(Number(value));
 
 /**
  * Credit notes: taking money back off invoices the client already has.
