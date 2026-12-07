@@ -80,28 +80,19 @@ describe('The balance does not depend on where a row is booked (e2e)', () => {
     expect(await total()).toBeCloseTo(before, 10);
   });
 
-  it('the total is what the accounts hold plus what no account holds', async () => {
+  it('the dashboard, the wallets and net worth give the one total', async () => {
     const summary = await fixture.get('/wallets/summary');
-    const unassigned = await dataSource.query(
-      `SELECT COALESCE(SUM(COALESCE(credit, 0) - COALESCE(debit, 0)), 0) AS net
-         FROM transactions
-        WHERE workspace_id = $1 AND wallet_id IS NULL AND currency = $2
-          AND is_verified AND NOT is_duplicate AND NOT is_pending`,
-      [fixture.owner.workspaceId, BASE],
-    );
-    // The fixture's one unassigned row in another currency is 0.40 of yen spent; the currency
-    // without a rate is left out and named, so the total is what the accounts hold, the rows
-    // booked to no account in euro, and that yen.
-    const yen = -0.4;
+    const netWorth = await fixture.get('/reports/net-worth?range=90d');
+    const dashboardTotal = await total();
+
     expect(summary.currency).toBe(BASE);
-    expect(await total()).toBeCloseTo(
-      summary.assets - summary.debts + Number(unassigned[0].net) + yen,
-      2,
-    );
+    expect(dashboardTotal).toBeCloseTo(summary.assets - summary.debts, 2);
+    expect(dashboardTotal).toBeCloseTo(netWorth.current, 2);
   });
 
   it('a bank statement that states its closing balance counts once, not row by row', async () => {
     const before = await total();
+    const netBefore = (await fixture.get('/reports/net-worth?range=90d')).current;
     const [statement] = await dataSource.query(
       `INSERT INTO statements
          (user_id, file_name, file_path, file_type, file_size, file_hash, bank_name, status,
@@ -122,5 +113,7 @@ describe('The balance does not depend on where a row is booked (e2e)', () => {
 
     // Its two rows (200 spent) are inside the 500 the statement ends on.
     expect(await total()).toBeCloseTo(before + 500, 10);
+    const netWorth = await fixture.get('/reports/net-worth?range=90d');
+    expect(netWorth.current).toBeCloseTo(netBefore + 500, 10);
   });
 });

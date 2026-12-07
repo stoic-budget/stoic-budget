@@ -133,13 +133,16 @@ describe('Money screens converge (e2e)', () => {
       }
     });
 
-    // 2712.90 and 200 EUR, and 93.523 KWD at today's 4: 3286.992.
+    // 2712.90 and 200 EUR, and 93.523 KWD at today's 4: 3286.992, less the 0.40 of yen booked
+    // to no account, which every figure counts too: 3286.592. The 500 of the currency without a
+    // rate, also booked to no account, is left out and named.
     it('on what the accounts hold: wallets, balance sheet and net worth', () => {
       const { wallets, walletSummary, balanceSheet, netWorth } = screens;
       expect(wallets.map((wallet: any) => wallet.balance).sort()).toEqual([200, 2712.9, 93.523]);
-      expect(walletSummary.assets).toBe(3286.99);
-      expect(balanceSheet.assets.total).toBe(3286.99);
-      expect(netWorth.current).toBe(3286.99);
+      expect(walletSummary.assets).toBe(3286.59);
+      expect(balanceSheet.assets.total).toBe(3286.59);
+      expect(netWorth.current).toBe(3286.59);
+      expect(screens.dashboard.snapshot.totalBalance).toBe(3286.59);
     });
 
     // The negative half: 1.125 KWD at 1 is the month's only flow.
@@ -198,22 +201,6 @@ describe('Money screens converge (e2e)', () => {
       expect(food.amount).toBeCloseTo(18.43, 10);
       expect(food.type).toBe('income');
       expect(lastMonthOf(screens.food)).toBe(17.42);
-    });
-
-    // B5: the dashboard now counts what the accounts hold, 1000 EUR + 100.123 KWD at 4 and the
-    // month's rows, plus the rows booked to no account that rate: 0.40 of yen spent. Net worth
-    // and the wallets still stop at the accounts, 3286.99; the gap is exactly that yen row, and
-    // its move into the net worth page's total is the next B5 commit. The 500 of the currency
-    // without a rate is left out and named on both, not counted at face value any more.
-    it('on the balance: the rows booked to no account', () => {
-      const unassignedYen = 0.4;
-      expect(screens.dashboard.snapshot.totalBalance).toBe(3286.59);
-      expect(screens.netWorth.current).toBe(3286.99);
-      expect(screens.netWorth.current - screens.dashboard.snapshot.totalBalance).toBeCloseTo(
-        unassignedYen,
-        10,
-      );
-      expect(screens.dashboard.snapshot.missingRates).toEqual([UNRATED]);
     });
   });
 });

@@ -71,6 +71,8 @@ describe('BalanceService', () => {
     workspaceRepository.findOne.mockResolvedValue({ currency: 'KZT' });
     // No credit card or loan unless a test says so.
     walletRepository.find.mockResolvedValue([]);
+    // No rows booked to no account unless a test says so.
+    (transactionRepository as any).query = vi.fn().mockResolvedValue([]);
 
     service = new BalanceService(
       balanceAccountRepository,

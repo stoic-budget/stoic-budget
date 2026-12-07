@@ -1,0 +1,70 @@
+import type { Repository } from 'typeorm';
+import { countedSql } from '../../common/utils/counted-transactions.util';
+import type { Transaction } from '../../entities/transaction.entity';
+import {
+  addAmount,
+  type CurrencyAmounts,
+  normalizeCurrencyCode,
+} from '../exchange-rates/currency-converter';
+import { toDateOnly } from '../wallets/wallet-ledger';
+
+/**
+ * The counted rows booked to no account, counted as an account counts its rows (`countedSql`,
+ * no transfer or budget filter): a row moved from no account into one, or one leg of a transfer
+ * between the two, leaves the total where it was. The rows of a bank statement that states its
+ * closing balance are left out: that balance has them, and is counted as such.
+ */
+export function unassignedRowsSql(alias: string): string {
+  return `${alias}.wallet_id IS NULL AND ${countedSql(alias)}
+        AND NOT EXISTS (
+          SELECT 1 FROM statements s
+           WHERE s.id = ${alias}.statement_id AND s.deleted_at IS NULL AND s.balance_end IS NOT NULL
+             AND s.status IN ('parsed', 'validated', 'completed') AND s.wallet_id IS NULL
+             AND NOT EXISTS (
+               SELECT 1 FROM transactions held
+                WHERE held.statement_id = s.id AND held.wallet_id IS NOT NULL
+             )
+        )`;
+}
+
+/** What the counted rows booked to no account add, per currency (see `unassignedRowsSql`). */
+export async function unassignedBalances(
+  transactions: Repository<Transaction>,
+  workspaceId: string,
+): Promise<Array<{ currency: string; balance: string }>> {
+  return transactions.query(
+    `SELECT t.currency, SUM(COALESCE(t.credit, 0) - COALESCE(t.debit, 0)) AS balance
+       FROM transactions t
+      WHERE t.workspace_id = $1 AND ${unassignedRowsSql('t')}
+      GROUP BY t.currency`,
+    [workspaceId],
+  );
+}
+
+/** What those rows add up to, per currency, to the end of each of `dates` (ascending). */
+export async function unassignedRowsSeries(
+  transactions: Repository<Transaction>,
+  workspaceId: string,
+  dates: string[],
+): Promise<Map<string, CurrencyAmounts>> {
+  const rows: Array<{ currency: string; date: string; net: string }> = await transactions.query(
+    `SELECT t.currency, to_char(t.transaction_date, 'YYYY-MM-DD') AS date,
+            SUM(COALESCE(t.credit, 0) - COALESCE(t.debit, 0)) AS net
+       FROM transactions t
+      WHERE t.workspace_id = $1 AND ${unassignedRowsSql('t')}
+      GROUP BY t.currency, t.transaction_date
+      ORDER BY t.transaction_date`,
+    [workspaceId],
+  );
+  const series = new Map<string, CurrencyAmounts>();
+  const running: CurrencyAmounts = new Map();
+  let index = 0;
+  for (const date of dates) {
+    while (index < rows.length && (toDateOnly(rows[index].date) as string) <= date) {
+      addAmount(running, normalizeCurrencyCode(rows[index].currency), Number(rows[index].net) || 0);
+      index += 1;
+    }
+    series.set(date, new Map(running));
+  }
+  return series;
+}

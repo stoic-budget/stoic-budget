@@ -29,7 +29,8 @@ const serviceFor = (currency: string, initialBalance: number, net: number) => {
   const service = new WalletsService(
     {} as never,
     {} as never,
-    {} as never,
+    // No rows booked to no account, no bank without one.
+    { query: vi.fn(async () => []) } as never,
     {} as never,
     { resolve: vi.fn(async () => currency) } as never,
     {} as never,

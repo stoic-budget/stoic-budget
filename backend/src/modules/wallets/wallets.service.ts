@@ -19,6 +19,8 @@ import { Statement, StatementStatus } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { DEBT_WALLET_TYPES, SPENDABLE_WALLET_TYPES, Wallet } from '../../entities/wallet.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
+import { unassignedBalances } from '../balance/unassigned-rows';
+import { banksWithoutAccount } from '../dashboard/opening-balance';
 import {
   addAmount,
   type CurrencyAmounts,
@@ -120,6 +122,16 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
       } else {
         addAmount(assets, currency, wallet.balance);
       }
+    }
+
+    // Money the accounts do not hold: the closing balance of each bank no account holds yet and
+    // the rows booked to no account, which net worth and the dashboard count as assets too.
+    const [banks, unassigned] = await Promise.all([
+      banksWithoutAccount(this.transactionRepository, workspaceId),
+      unassignedBalances(this.transactionRepository, workspaceId),
+    ]);
+    for (const row of [...banks, ...unassigned]) {
+      addAmount(assets, normalizeCurrencyCode(row.currency), Number(row.balance) || 0);
     }
 
     const today = localDay(new Date());

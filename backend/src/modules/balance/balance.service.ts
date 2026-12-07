@@ -57,6 +57,7 @@ import { exportBalanceAsExcel, exportBalanceAsPdf } from './balance-export';
 import { ACCOUNTING_ONLY_SECTIONS } from './balance-personal-accounts';
 import { type CashSources, debtSeries, walletCashSeries } from './balance-wallet-series';
 import { BalanceExportFormat } from './dto/export-balance.dto';
+import { unassignedRowsSeries } from './unassigned-rows';
 
 /** The one line whose risk is fixed rather than chosen. */
 export const CASH_ACCOUNT_CODE = 'ASSET_CASH';
@@ -214,9 +215,10 @@ export class BalanceService {
    * - every active account that is not a debt, whoever created it: its
    *   opening balance plus the movements booked to it;
    * - plus, for bank statements no account holds, the closing balance of the
-   *   latest statement of each bank account.
+   *   latest statement of each bank account;
+   * - plus the counted rows booked to no account that no such statement covers.
    *
-   * Both together, so creating the first account moves money between the two
+   * All together, so creating the first account moves money between the two
    * parts instead of dropping every other bank from the total. Debts (cards,
    * loans) are liabilities, not negative cash. Statements in the trash, and
    * their rows, are left out. Net worth asks with `NET_WORTH_SCOPE`, which
@@ -231,11 +233,12 @@ export class BalanceService {
   ): Promise<Map<string, CurrencyAmounts>> {
     const wallets = await cashWallets(this.walletRepository, workspaceId, scope);
 
-    const [walletSeries, statementSeries] = await Promise.all([
+    const [walletSeries, statementSeries, unassignedSeries] = await Promise.all([
       walletCashSeries(this.cashSources, workspaceId, wallets, dates, missing),
       statementCashSeries(this.statementRepository, workspaceId, dates),
+      unassignedRowsSeries(this.transactionRepository, workspaceId, dates),
     ]);
-    return sumSeries(dates, walletSeries, statementSeries);
+    return sumSeries(dates, sumSeries(dates, walletSeries, statementSeries), unassignedSeries);
   }
 
   /** Ids of the accounts net worth would read but that are set not to count in it. */
