@@ -8,7 +8,6 @@ import {
   type Repository,
   type SelectQueryBuilder,
 } from 'typeorm';
-import { localDay } from '../../common/recurrence/date-only';
 import { flowsSql, onlyFlows } from '../../common/utils/counted-transactions.util';
 import {
   beginMissingRates,
@@ -17,7 +16,7 @@ import {
   withLeftOutRates,
   withMissingRates,
 } from '../../common/utils/currency.util';
-import { roundToScale } from '../../common/utils/money.util';
+import { roundToScale as round2 } from '../../common/utils/money.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
 import type {
   DashboardActionItem,
@@ -39,7 +38,7 @@ import { BankName, Statement, StatementStatus } from '../../entities/statement.e
 import { Subscription, SubscriptionStatus } from '../../entities/subscription.entity';
 import { SubscriptionCharge } from '../../entities/subscription-charge.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
-import { SPENDABLE_WALLET_TYPES } from '../../entities/wallet.entity';
+import { SPENDABLE_WALLET_TYPES, type WalletType } from '../../entities/wallet.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { BudgetWithinLimitService } from '../budgets/budget-within-limit.service';
@@ -77,6 +76,7 @@ import {
   getWindowBounds,
   parseMonthWindow,
 } from './dashboard-window.util';
+import { convertHeld } from './held-total';
 import { totalHeld } from './opening-balance';
 import { OPEN_BILL_PARAMS, OPEN_BILL_SQL, OWED_COLUMNS } from './owed-bills';
 import { foldTopCategories, OTHER_CATEGORY_COLOR } from './top-categories';
@@ -326,33 +326,23 @@ export class DashboardService {
     };
   }
 
-  /**
-   * Every active account and every row booked to no account, at today's rate. A currency without
-   * one is left out and named, as the net worth page does, not counted at face value.
-   */
-  private async heldTotal(workspaceId: string, targetCurrency: string): Promise<number> {
-    return this.convertHeld(
-      await totalHeld(this.transactionRepo, this.exchangeRatesService, workspaceId),
-      targetCurrency,
-      workspaceId,
-    );
-  }
-
-  /** What is held per currency, at today's rate in `targetCurrency`; a currency without one is left out and named. */
-  private async convertHeld(
-    held: Array<{ currency: string; balance: string }>,
-    targetCurrency: string,
+  /** Every account, bank and row no account holds, or only the `walletTypes` accounts, in `target`. */
+  private async heldTotal(
     workspaceId: string,
+    target: string,
+    walletTypes?: readonly WalletType[],
   ): Promise<number> {
-    const today = localDay(new Date());
-    const convert = await this.dayConverter(
-      targetCurrency,
-      held.map(row => ({ currency: row.currency, day: today })),
+    const held = await totalHeld(
+      this.transactionRepo,
+      this.exchangeRatesService,
       workspaceId,
+      walletTypes,
     );
-    return roundToScale(
-      held.reduce((total, row) => total + convert(row.balance, row.currency, today), 0),
-      targetCurrency,
+    return convertHeld(
+      (to, rows, id) => this.dayConverter(to, rows, id),
+      held,
+      target,
+      workspaceId,
     );
   }
 
@@ -586,19 +576,19 @@ export class DashboardService {
       sums.size === 0
         ? []
         : this.buildMonthlyBuckets(window.since, window.endDate).map(month => {
-            const income = roundToScale(sums.get(month)?.income ?? 0);
-            const expense = roundToScale(sums.get(month)?.expense ?? 0);
-            return { month, income, expense, net: roundToScale(income - expense) };
+            const income = round2(sums.get(month)?.income ?? 0);
+            const expense = round2(sums.get(month)?.expense ?? 0);
+            return { month, income, expense, net: round2(income - expense) };
           });
-    const income = roundToScale(points.reduce((sum, point) => sum + point.income, 0));
-    const expense = roundToScale(points.reduce((sum, point) => sum + point.expense, 0));
+    const income = round2(points.reduce((sum, point) => sum + point.income, 0));
+    const expense = round2(points.reduce((sum, point) => sum + point.expense, 0));
 
     return {
       range,
       currency,
       since: dateKey(window.since),
       endDate: dateKey(window.endDate),
-      totals: { income, expense, net: roundToScale(income - expense) },
+      totals: { income, expense, net: round2(income - expense) },
       points,
       notCountedRates: withLeftOutRates(),
     };
@@ -1109,8 +1099,8 @@ export class DashboardService {
           point.date,
           {
             date: point.date,
-            income: roundToScale(point.income),
-            expense: roundToScale(point.expense),
+            income: round2(point.income),
+            expense: round2(point.expense),
           },
         ]),
       ),
@@ -1129,15 +1119,15 @@ export class DashboardService {
     return {
       dailyTrend,
       forecast,
-      categories: trendData.categories.map(row => ({ ...row, amount: roundToScale(row.amount) })),
+      categories: trendData.categories.map(row => ({ ...row, amount: round2(row.amount) })),
       counterparties: trendData.counterparties.map(row => ({
         ...row,
-        amount: roundToScale(row.amount),
+        amount: round2(row.amount),
       })),
       sources: {
         statements: {
-          income: roundToScale(trendData.totals.income),
-          expense: roundToScale(trendData.totals.expense),
+          income: round2(trendData.totals.income),
+          expense: round2(trendData.totals.expense),
           rows: trendData.totals.rows,
         },
       },
@@ -1166,12 +1156,7 @@ export class DashboardService {
     horizonEnd.setDate(horizonEnd.getDate() + horizonDays - 1);
 
     const [openingBalance, payables, subscriptions, newest] = await Promise.all([
-      totalHeld(
-        this.transactionRepo,
-        this.exchangeRatesService,
-        workspaceId,
-        SPENDABLE_WALLET_TYPES,
-      ).then(held => this.convertHeld(held, currency, workspaceId)),
+      this.heldTotal(workspaceId, currency, SPENDABLE_WALLET_TYPES),
       this.payableRepo.find({
         where: {
           workspaceId,
@@ -1587,8 +1572,8 @@ export class DashboardService {
       const factor = dowFactors[dow];
       forecast.push({
         date: dateKey(d),
-        income: Math.max(0, roundToScale(wmaIncome * factor)),
-        expense: Math.max(0, roundToScale(wmaExpense * factor)),
+        income: Math.max(0, round2(wmaIncome * factor)),
+        expense: Math.max(0, round2(wmaExpense * factor)),
       });
     }
     return forecast;
@@ -1639,8 +1624,8 @@ export class DashboardService {
       }
       forecast.push({
         date: `${year}-${String(week).padStart(2, '0')}`,
-        income: Math.max(0, roundToScale(wmaIncome)),
-        expense: Math.max(0, roundToScale(wmaExpense)),
+        income: Math.max(0, round2(wmaIncome)),
+        expense: Math.max(0, round2(wmaExpense)),
       });
     }
     return forecast;
