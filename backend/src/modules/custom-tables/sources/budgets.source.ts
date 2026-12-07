@@ -46,7 +46,8 @@ export class BudgetsSource implements SourceAdapter {
     const budgets = wanted ? all.filter(budget => wanted.has(budget.id)) : all;
     return budgets.map(budget => {
       const limit = toNumber(budget.limitAmount) ?? 0;
-      const spent = toNumber(budget.spentAmount) ?? 0;
+      // A row with no rate makes it unknown: a blank cell, not a zero.
+      const spent = toNumber(budget.spentAmount);
       return {
         sourceKey: budget.id,
         values: {
@@ -54,8 +55,8 @@ export class BudgetsSource implements SourceAdapter {
           category: budget.category?.name ?? '',
           limit,
           spent,
-          remaining: roundToScale(limit - spent),
-          percentUsed: limit > 0 ? Math.round((spent / limit) * 100) : 0,
+          remaining: spent === null ? null : roundToScale(limit - spent),
+          percentUsed: spent === null ? null : limit > 0 ? Math.round((spent / limit) * 100) : 0,
           periodType: budget.periodType,
           periodStart: toDateOnly(budget.currentPeriodStart),
           currency: budget.currency || '',

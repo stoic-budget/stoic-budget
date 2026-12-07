@@ -59,6 +59,7 @@ export function pastPeriods(
     .filter(row => row.value !== null)
     .map(row => ({ at: parseDateOnly(row.date).getTime(), value: row.value as number }))
     .sort((a, b) => a.at - b.at);
+  const gaps = rows.filter(row => row.value === null).map(row => parseDateOnly(row.date).getTime());
   let next = 0;
   return periods.map(period => {
     while (next < days.length && days[next].at < period.start.getTime()) next++;
@@ -68,6 +69,12 @@ export function pastPeriods(
       next++;
     }
     // At least zero, as the period's own figure is: refunds never carry over as spending.
-    return { limit: limitAt(budget, period.end), spent: Math.max(0, spent), end: period.end };
+    const unrated = gaps.some(at => at >= period.start.getTime() && at <= period.end.getTime());
+    return {
+      limit: limitAt(budget, period.end),
+      spent: Math.max(0, spent),
+      end: period.end,
+      unrated,
+    };
   });
 }

@@ -52,7 +52,11 @@ export function SpentTile({
   if (!left?.budgeted) {
     return <KpiCard {...spent} />;
   }
-  const used = percentUsed(left);
+  // A currency with no rate leaves the figures unknown: a dash, no bar, nothing to colour.
+  const unknown = left.left === null || left.spent === null || left.allowed === null;
+  const used = unknown
+    ? 0
+    : percentUsed({ spent: left.spent as number, allowed: left.allowed as number });
   const noRate = left.unconverted.length
     ? [{ label: noRateLabel, value: left.unconverted.join(', ') }]
     : [];
@@ -60,10 +64,10 @@ export function SpentTile({
     <KpiCard
       {...spent}
       label={leftLabel}
-      value={formatMoney(left.left, left.currency, locale)}
+      value={left.left === null ? '—' : formatMoney(left.left, left.currency, locale)}
       // The same thresholds as the budgets card: ochre in the last tenth, terracotta past the limit.
-      tone={BUDGET_TONE[budgetTone(used)]}
-      meter={{ percent: used }}
+      tone={unknown ? undefined : BUDGET_TONE[budgetTone(used)]}
+      meter={unknown ? undefined : { percent: used }}
       details={[{ label: spent.label, value: spentValue }, ...noRate, ...(spent.details ?? [])]}
     />
   );

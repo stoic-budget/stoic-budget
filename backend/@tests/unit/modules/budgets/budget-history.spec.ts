@@ -59,6 +59,8 @@ describe('measurePeriods', () => {
     );
 
     expect(exchangeRates.getRateCurve).toHaveBeenCalledTimes(1);
-    expect(figures.get('plain')?.[0].spent).toBe(0);
+    // A row with no rate makes the period unknown, not zero.
+    expect(figures.get('plain')?.[0].spent).toBeNull();
+    expect(figures.get('plain')?.[0].percentUsed).toBeNull();
   });
 });

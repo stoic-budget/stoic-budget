@@ -11,8 +11,9 @@ export interface BudgetImpact {
     id: string;
     name: string;
     currency: string;
-    remainingAfter: number;
-    exceeds: boolean;
+    /** Null while a row has no rate: nothing is claimed about the budget then. */
+    remainingAfter: number | null;
+    exceeds: boolean | null;
   }>;
   account: {
     walletId: string;
@@ -79,15 +80,18 @@ export function BudgetImpactNotice({ categoryId, amount, currency, date, walletI
   }, [categoryId, parsedAmount, currency, date, walletId]);
 
   if (!impact) return null;
-  const lines: Array<{ key: string; text: React.ReactNode; warn: boolean }> = impact.budgets.map(
-    budget => ({
-      key: budget.id,
-      warn: budget.exceeds,
-      text: fill((budget.exceeds ? t.budgetOver : t.budgetLeft).value, ['budget', budget.name], {
-        amount: formatAmount(Math.abs(budget.remainingAfter), budget.currency),
-      }),
-    }),
+  const known = impact.budgets.flatMap(budget =>
+    budget.remainingAfter === null || budget.exceeds === null
+      ? []
+      : [{ ...budget, remainingAfter: budget.remainingAfter, exceeds: budget.exceeds }],
   );
+  const lines: Array<{ key: string; text: React.ReactNode; warn: boolean }> = known.map(budget => ({
+    key: budget.id,
+    warn: budget.exceeds,
+    text: fill((budget.exceeds ? t.budgetOver : t.budgetLeft).value, ['budget', budget.name], {
+      amount: formatAmount(Math.abs(budget.remainingAfter), budget.currency),
+    }),
+  }));
   if (impact.account?.overdraws) {
     lines.push({
       key: impact.account.walletId,

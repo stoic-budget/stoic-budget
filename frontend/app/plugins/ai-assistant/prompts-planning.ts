@@ -39,16 +39,26 @@ const MAX_GOALS_WITH_PACE = 10;
 
 function budgetLine(budget: BudgetList[number]): string {
   const { currency } = budget;
-  const left = budget.availableAmount - budget.spentAmount;
+  // With a row that has no rate the figures are unknown: say so, never a smaller sum.
+  if (budget.spentAmount === null || budget.percentUsed === null) {
+    return `limit ${money(budget.limitAmount, currency)}; spending unknown (no exchange rate for ${budget.missing.map(item => item.currency).join(', ')})`;
+  }
+  const carried = budget.carriedAmount ?? 0;
+  const left = budget.availableAmount === null ? null : budget.availableAmount - budget.spentAmount;
   const parts = [
     `limit ${money(budget.limitAmount, currency)}`,
-    ...(budget.carriedAmount !== 0
+    ...(budget.carriedAmount === null
+      ? ['carry unknown (a past period has no exchange rate)']
+      : []),
+    ...(carried !== 0
       ? [
-          `${budget.carriedAmount > 0 ? 'carried in' : 'overspend carried in'} ${money(Math.abs(budget.carriedAmount), currency)}`,
+          `${carried > 0 ? 'carried in' : 'overspend carried in'} ${money(Math.abs(carried), currency)}`,
         ]
       : []),
     `spent ${money(budget.spentAmount, currency)} (${Math.round(budget.percentUsed)}%)`,
-    left >= 0 ? `left ${money(left, currency)}` : `over by ${money(-left, currency)}`,
+    ...(left === null
+      ? []
+      : [left >= 0 ? `left ${money(left, currency)}` : `over by ${money(-left, currency)}`]),
     ...(budget.subscriptionReserve.amount > 0
       ? [
           `subscriptions still to charge this period ${money(budget.subscriptionReserve.amount, currency)}`,

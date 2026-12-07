@@ -36,7 +36,12 @@ export function ReceiptBudgetLine({
   if (!budget) {
     return null;
   }
-  const available = budget.availableAmount ?? budget.limitAmount;
+  const available =
+    budget.availableAmount === undefined ? budget.limitAmount : budget.availableAmount;
+  // With a row that has no rate the budget's room is unknown: say nothing rather than a wrong sum.
+  if (available === null || budget.spentAmount === null) {
+    return null;
+  }
   const left = available - budget.spentAmount;
   const money = (value: number) => formatMoney(value, budget.currency, locale);
   const [before, after] = (left < 0 ? t.over.value : t.left.value).split('{amount}');

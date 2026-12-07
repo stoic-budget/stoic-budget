@@ -78,6 +78,7 @@ describe('Money screens converge (e2e)', () => {
     oddMonthly: () => monthly(ODD_MONTH),
     oddDashboard: () => `/dashboard?range=month&date=${ODD_MONTH_END}`,
     unratedMap: () => mapOf(UNRATED_MONTH, UNRATED_MONTH_END),
+    unratedBudgets: () => `/budgets?date=${UNRATED_MONTH_END}`,
     unratedMonthly: () => monthly(UNRATED_MONTH),
     unratedSpendFlow: () =>
       `/reports/spend-flow?dateFrom=${UNRATED_MONTH}-01&dateTo=${UNRATED_MONTH_END}`,
@@ -131,6 +132,14 @@ describe('Money screens converge (e2e)', () => {
       limitAmount: 100,
       periodType: 'monthly',
       currency: BASE,
+    });
+    await fixture.post('/budgets', {
+      name: 'Travel limit',
+      categoryId: fixture.categories.travel,
+      limitAmount: 400,
+      periodType: 'monthly',
+      currency: BASE,
+      startsOn: `${UNRATED_MONTH}-01`,
     });
     tagId = (await fixture.post('/tags', { name: 'Food trip' })).id;
     await dataSource.query(
@@ -242,6 +251,13 @@ describe('Money screens converge (e2e)', () => {
       expect(screens.unratedMonthly.summary.totalExpense).toBeNull();
       expect(screens.unratedMonthly.summary.totalIncome).toBeNull();
       expect(screens.unratedTopCategories.totals.expense).toBeNull();
+      const travel = (screens.unratedBudgets.data ?? screens.unratedBudgets).find(
+        (entry: { name: string }) => entry.name === 'Travel limit',
+      );
+      // The budget's spending and share are unknown, not a smaller sum that reads as room.
+      expect(travel.spentAmount).toBeNull();
+      expect(travel.percentUsed).toBeNull();
+      expect(travel.missing).toEqual([{ currency: UNRATED, firstDay: `${UNRATED_MONTH}-16` }]);
       expect(screens.unratedSpendFlow.total).toBeNull();
       expect(screens.unratedSpendFlow.missing).toEqual([
         { currency: UNRATED, firstDay: `${UNRATED_MONTH}-16` },
@@ -422,6 +438,13 @@ describe('Money screens converge (e2e)', () => {
     expect(monthlyAfter.summary.totalExpense).toBe(250);
     const dashboardAfter = await fixture.get(urls.unratedDashboard());
     expect(dashboardAfter.snapshot.expense30d).toBe(250);
+    const budgetsAfter = await fixture.get(urls.unratedBudgets());
+    const travelAfter = (budgetsAfter.data ?? budgetsAfter).find(
+      (entry: { name: string }) => entry.name === 'Travel limit',
+    );
+    expect(travelAfter.missing).toEqual([]);
+    expect(travelAfter.spentAmount).toBe(250);
+    expect(travelAfter.percentUsed).toBe(62.5);
     const flowAfter = await fixture.get(urls.unratedSpendFlow());
     expect(flowAfter.missing).toEqual([]);
     expect(flowAfter.total).toBe(250);

@@ -2,7 +2,8 @@ import { roundToScale } from '../../common/utils/money.util';
 import { BudgetRolloverMode } from '../../entities/budget.entity';
 
 /** A settled period: what was spent, and the limit it had. */
-export type PastPeriod = { spent: number; limit: number };
+/** `unrated`: a row in it has no rate, so `spent` is a smaller sum and everything carried from it is unknown. */
+export type PastPeriod = { spent: number; limit: number; unrated?: boolean };
 
 /**
  * How much a period has to spend once the previous periods are settled.
@@ -17,10 +18,13 @@ export function resolveAvailable(
   mode: BudgetRolloverMode | undefined,
   previous: PastPeriod[],
   carriedIn = 0,
-): { carriedAmount: number; availableAmount: number } {
+): { carriedAmount: number | null; availableAmount: number | null } {
   if (!mode || mode === BudgetRolloverMode.NONE) {
     return { carriedAmount: 0, availableAmount: limit };
   }
+  // One settled period with a row that has no rate leaves what it handed on unknown.
+  if (previous.some(period => period.unrated))
+    return { carriedAmount: null, availableAmount: null };
   let carried = carriedIn;
   for (const period of previous) {
     carried = carryAfter(mode, carried, period);
@@ -45,8 +49,9 @@ function availableWith(limit: number, mode: BudgetRolloverMode, carried: number)
   return mode === BudgetRolloverMode.REFILL ? Math.min(limit, raw) : raw;
 }
 
-/** Used it all and more: a percentage that can pass 100, or 0 when nothing is available. */
-export function percentOf(spent: number, available: number): number {
+/** Used it all and more: a percentage that can pass 100, or 0 when nothing is available. Null when either side is unknown. */
+export function percentOf(spent: number | null, available: number | null): number | null {
+  if (spent === null || available === null) return null;
   if (available > 0) return roundToScale((spent / available) * 100);
   return spent > 0 ? 100 : 0;
 }

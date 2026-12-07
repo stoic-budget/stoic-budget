@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { convertedBucket, roundToScale } from '../../common/utils/money.util';
 import type { LeftToSpend } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import { Budget, BudgetRolloverMode } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
 import { Transaction } from '../../entities/transaction.entity';
@@ -107,7 +108,14 @@ export class LeftToSpendService {
       if (rate === null || rate === undefined) unconverted.add(from.toUpperCase());
       return rate == null ? 0 : amount * rate;
     };
-    const carried = await this.rolloverMoney(workspaceId, counted, categories, parentOf, monthDays);
+    const carried = await this.rolloverMoney(
+      workspaceId,
+      counted,
+      categories,
+      parentOf,
+      monthDays,
+      unconverted,
+    );
     const plans: DailyPlan[] = [];
     for (const entry of counted) {
       plans.push(await this.dailyPlan(entry, monthDays, carried, convert));
@@ -125,11 +133,16 @@ export class LeftToSpendService {
         unconverted,
       ),
     );
+    // A currency left out of the limits or the spending makes all three unknown: a smaller
+    // `spent` would read as room, a smaller `allowed` as a deficit.
+    const { known } = rated(
+      [...unconverted].map(currency => ({ currency, firstDay: monthDays.from })),
+    );
     return {
       ...answer,
-      allowed: roundToScale(allowed),
-      spent: roundToScale(spent),
-      left: roundToScale(allowed - spent),
+      allowed: known(roundToScale(allowed)),
+      spent: known(roundToScale(spent)),
+      left: known(roundToScale(allowed - spent)),
       unconverted: [...unconverted].sort(),
     };
   }
@@ -185,6 +198,7 @@ export class LeftToSpendService {
     categories: Array<Pick<Category, 'id'>>,
     parentOf: ReadonlyMap<string, string | null>,
     month: DaySpan,
+    unconverted: Set<string>,
   ): Promise<Map<string, number>> {
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
     const requests: HistoryRequest[] = counted
@@ -215,6 +229,11 @@ export class LeftToSpendService {
     for (const { budget } of requests) {
       for (const figure of figures.get(budget.id) ?? []) {
         const start = computePeriodRange(budget.periodType, figure.start, payPeriod).start;
+        // What the carry brings in is unknown past a period with an unrated row: say which currencies.
+        if (figure.available === null) {
+          for (const currency of figure.missing) unconverted.add(currency);
+          continue;
+        }
         money.set(`${budget.id}:${localDay(start)}`, figure.available);
       }
     }

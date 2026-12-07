@@ -263,7 +263,14 @@ describe('LeftToSpendService', () => {
     const result = await service().forMonth('ws-1', '2026-11', now);
 
     // Two currencies: the workspace's. EUR has no rate to it here.
-    expect(result).toMatchObject({ currency: 'USD', allowed: 800, unconverted: ['EUR'] });
+    // With a currency left out, the three figures are unknown, not smaller.
+    expect(result).toMatchObject({
+      currency: 'USD',
+      allowed: null,
+      spent: null,
+      left: null,
+      unconverted: ['EUR'],
+    });
   });
 
   it('says when no budget governs the month', async () => {

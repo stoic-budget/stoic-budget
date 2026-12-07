@@ -12,7 +12,7 @@ import { Category } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { limitAt } from './budget-limit-history';
 import { clampToWindow, localDay, overlapsWindow, parseDateOnly } from './budget-period.util';
-import { carryAfter, resolveAvailable } from './budget-rollover.util';
+import { carryAfter, type PastPeriod, resolveAvailable } from './budget-rollover.util';
 import {
   allocateWithinLimit,
   type WithinLimitAmount,
@@ -78,15 +78,21 @@ export class BudgetWithinLimitService {
                 ranges[ranges.length - 1].start,
               )
             : [];
-        let carried = 0;
+        // Null once a settled period had a row with no rate: nothing after it can be told.
+        let carried: number | null = 0;
         let settled = 0;
         const periods: WithinLimitBudget['periods'] = [];
         for (const current of ranges) {
           while (settled < history.length && history[settled].end < current.start) {
-            carried = carryAfter(budget.rolloverMode, carried, history[settled++]);
+            const past: PastPeriod & { end: Date } = history[settled++];
+            carried =
+              carried === null || past.unrated
+                ? null
+                : carryAfter(budget.rolloverMode, carried, past);
           }
           const period = clampToWindow(current, budget);
-          if (period) {
+          // A period whose room is unknown has none to give: rows in it count as outside any limit.
+          if (period && carried !== null) {
             // Each period at the limit it had: a raise today leaves last month's overspend over.
             const { availableAmount } = resolveAvailable(
               limitAt(budget, current.end),
@@ -99,6 +105,7 @@ export class BudgetWithinLimitService {
                 ? (await this.budgets.computeSpending(budget, categoryIds, period.start, dayBefore))
                     .spent
                 : 0;
+            if (spentBefore === null || availableAmount === null) continue;
             periods.push({
               start: localDay(period.start),
               end: localDay(period.end),

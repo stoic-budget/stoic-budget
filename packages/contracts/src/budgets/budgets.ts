@@ -28,12 +28,15 @@ export const BudgetItem = Schema.Struct({
   createdById: Schema.NullOr(Schema.String),
   createdAt: Timestamp,
   updatedAt: Timestamp,
-  spentAmount: Schema.Number,
-  percentUsed: Schema.Number,
+  /** Null while a row in the period has no rate (see `missing`): never the smaller sum. */
+  spentAmount: Schema.NullOr(Schema.Number),
+  percentUsed: Schema.NullOr(Schema.Number),
   /** What the period has to spend once rollover is settled; equals the limit without rollover. */
-  availableAmount: Schema.Number,
+  availableAmount: Schema.NullOr(Schema.Number),
   /** availableAmount minus the limit: positive = leftover carried in, negative = overspend. */
-  carriedAmount: Schema.Number,
+  carriedAmount: Schema.NullOr(Schema.Number),
+  /** Currencies with no rate to the budget's, each with the earliest day a manual rate must cover. */
+  missing: Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
   /** Whether today falls inside the budget's window. */
   isActive: Schema.Boolean,
   /**
@@ -86,10 +89,11 @@ export const BudgetImpact = Schema.Struct({
       name: Schema.String,
       categoryName: Schema.NullOr(Schema.String),
       currency: Schema.String,
-      availableAmount: Schema.Number,
-      spentAmount: Schema.Number,
-      remainingAfter: Schema.Number,
-      exceeds: Schema.Boolean,
+      /** The figures are null while a row has no rate: whether it exceeds is then unknown (null). */
+      availableAmount: Schema.NullOr(Schema.Number),
+      spentAmount: Schema.NullOr(Schema.Number),
+      remainingAfter: Schema.NullOr(Schema.Number),
+      exceeds: Schema.NullOr(Schema.Boolean),
     }),
   ),
   account: Schema.NullOr(
@@ -116,9 +120,10 @@ export const LeftToSpend = Schema.Struct({
   month: Schema.String,
   currency: Schema.String,
   budgeted: Schema.Boolean,
-  allowed: Schema.Number,
-  spent: Schema.Number,
-  left: Schema.Number,
+  /** The three are null while a currency has no rate (see `unconverted`): never a smaller sum. */
+  allowed: Schema.NullOr(Schema.Number),
+  spent: Schema.NullOr(Schema.Number),
+  left: Schema.NullOr(Schema.Number),
   unconverted: Schema.Array(Schema.String),
 });
 export type LeftToSpend = Wire<typeof LeftToSpend>;

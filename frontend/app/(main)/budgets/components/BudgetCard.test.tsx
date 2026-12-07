@@ -38,6 +38,22 @@ describe('BudgetCard', () => {
     expect(note.textContent).toContain('USD');
   });
 
+  it('shows a dash, not a smaller sum, when a row in the period has no rate', () => {
+    const { container } = card({
+      id: 'b-1',
+      name: 'Charity',
+      limitAmount: '20.00',
+      availableAmount: 20,
+      spentAmount: null,
+      percentUsed: null,
+      missing: [{ currency: 'XYZ', firstDay: '2026-01-10' }],
+    });
+
+    expect(container.textContent).toContain('—');
+    expect(container.textContent).not.toContain('0%');
+    expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
+  });
+
   it('says what subscriptions paid from it still take this period', () => {
     const { container } = card({
       id: 'b-1',
