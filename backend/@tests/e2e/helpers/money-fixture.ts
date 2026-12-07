@@ -42,6 +42,9 @@ export const NEGATIVE_MONTH_END = endOf(NEGATIVE_MONTH);
 /** Nothing but money in the currency with no rate. */
 export const UNRATED_MONTH = monthBack(3);
 export const UNRATED_MONTH_END = endOf(UNRATED_MONTH);
+/** Rows the screens may count differently: no amount, amount unlike debit, unconfirmed, pending, duplicate. */
+export const ODD_MONTH = monthBack(4);
+export const ODD_MONTH_END = endOf(ODD_MONTH);
 export const TODAY = now.toISOString().slice(0, 10);
 export const DAY_A = `${LAST_MONTH}-04`;
 export const DAY_B = `${LAST_MONTH}-16`;
@@ -169,6 +172,21 @@ export async function seedMoneyFixture(
       WHERE workspace_id = $1 AND (transactions.id = $2 OR wallet_id = $3)`,
     [owner.workspaceId, out, wallets.savings],
   );
+  // Rows the filters and the amount columns can tell apart (EUR, rate 1, one food spend each).
+  const odd = (debit: string, amount: string | null, flags: string) =>
+    dataSource.query(
+      `INSERT INTO transactions
+         (transaction_date, counterparty_name, payment_purpose, transaction_type, workspace_id,
+          amount, debit, currency, category_id, wallet_id, is_verified, is_pending, is_duplicate)
+       VALUES ($1, 'ACME Store', 'Odd', 'expense', $2, $3, $4, 'EUR', $5, $6, ${flags})`,
+      [`${ODD_MONTH}-10`, owner.workspaceId, amount, debit, categories.food, wallets.euro],
+    );
+  await odd('10', '10', 'true, false, false'); // the plain one
+  await odd('20', null, 'true, false, false'); // no amount column
+  await odd('25', '30', 'true, false, false'); // amount unlike debit
+  await odd('5', '5', 'false, false, false'); // not confirmed
+  await odd('7', '7', 'true, true, false'); // pending
+  await odd('9', '9', 'true, false, true'); // a duplicate
   const excluded = await spend('77', BASE, DAY_B, categories.travel, wallets.euro);
   await dataSource.query('UPDATE transactions SET excluded_from_budgets = true WHERE id = $1', [
     excluded,

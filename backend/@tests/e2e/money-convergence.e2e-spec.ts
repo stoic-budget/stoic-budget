@@ -20,6 +20,8 @@ import {
   UNRATED,
   UNRATED_MONTH,
   UNRATED_MONTH_END,
+  ODD_MONTH,
+  ODD_MONTH_END,
 } from './helpers/money-fixture';
 
 /**
@@ -59,6 +61,12 @@ describe('Money screens converge (e2e)', () => {
     negativeMap: () => mapOf(NEGATIVE_MONTH, NEGATIVE_MONTH_END),
     negativeMonthly: () => monthly(NEGATIVE_MONTH),
     negativeDashboard: () => `/dashboard?range=month&date=${NEGATIVE_MONTH_END}`,
+    oddMap: () => mapOf(ODD_MONTH, ODD_MONTH_END),
+    oddSpendFlow: () => `/reports/spend-flow?dateFrom=${ODD_MONTH}-01&dateTo=${ODD_MONTH_END}`,
+    oddTopCategories: () =>
+      `/reports/top-categories?dateFrom=${ODD_MONTH}-01&dateTo=${ODD_MONTH_END}`,
+    oddMonthly: () => monthly(ODD_MONTH),
+    oddDashboard: () => `/dashboard?range=month&date=${ODD_MONTH_END}`,
     unratedMap: () => mapOf(UNRATED_MONTH, UNRATED_MONTH_END),
     unratedMonthly: () => monthly(UNRATED_MONTH),
     unratedDashboard: () => `/dashboard?range=month&date=${UNRATED_MONTH_END}`,
@@ -134,23 +142,23 @@ describe('Money screens converge (e2e)', () => {
       }
     });
 
-    // 2712.90 and 200 EUR, and 93.523 KWD at today's 4: 3286.992, less the 0.40 of yen booked
-    // to no account, which every figure counts too: 3286.592. The 500 of the currency without a
+    // 2657.90 and 200 EUR, and 93.523 KWD at today's 4: 3231.992, less the 0.40 of yen booked
+    // to no account, which every figure counts too: 3231.592. The 500 of the currency without a
     // rate, also booked to no account, is left out and named.
     it('on what the accounts hold: wallets, balance sheet and net worth', () => {
       const { wallets, walletSummary, balanceSheet, netWorth } = screens;
-      expect(wallets.map((wallet: any) => wallet.balance).sort()).toEqual([200, 2712.9, 93.523]);
-      expect(walletSummary.assets).toBe(3286.59);
+      expect(wallets.map((wallet: any) => wallet.balance).sort()).toEqual([200, 2657.9, 93.523]);
+      expect(walletSummary.assets).toBe(3231.59);
       // The total is the account rows plus the one line that names what no account holds:
-      // 200 + 2712.90 EUR, 93.523 KWD at 4, less the 0.40 of yen.
+      // 200 + 2657.90 EUR, 93.523 KWD at 4, less the 0.40 of yen.
       expect(walletSummary.outsideAccounts).toBe(-0.4);
-      expect(3286.992 + walletSummary.outsideAccounts).toBeCloseTo(walletSummary.assets, 2);
-      expect(balanceSheet.assets.total).toBe(3286.59);
+      expect(3231.992 + walletSummary.outsideAccounts).toBeCloseTo(walletSummary.assets, 2);
+      expect(balanceSheet.assets.total).toBe(3231.59);
       // The sheet balances: what stood in the accounts before their rows is the equity line.
       expect(balanceSheet.isBalanced).toBe(true);
-      expect(balanceSheet.liabilities.total).toBe(3286.59);
-      expect(netWorth.current).toBe(3286.59);
-      expect(screens.dashboard.snapshot.totalBalance).toBe(3286.59);
+      expect(balanceSheet.liabilities.total).toBe(3231.59);
+      expect(netWorth.current).toBe(3231.59);
+      expect(screens.dashboard.snapshot.totalBalance).toBe(3231.59);
       // The currency without a rate is named on each and counted on none; net worth names the
       // two it only carries back to a first quote as well.
       expect(screens.dashboard.snapshot.missingRates).toEqual([UNRATED]);
@@ -158,7 +166,7 @@ describe('Money screens converge (e2e)', () => {
       expect(netWorth.missingRates).toContain(UNRATED);
       expect(walletSummary.unconverted.map((row: any) => row.currency)).toEqual([UNRATED]);
       // What can be spent is the same held money less the savings account's 200.
-      expect(screens.commitments.openingBalance).toBe(3086.59);
+      expect(screens.commitments.openingBalance).toBe(3031.59);
       // The chart ends where its headline figure is.
       expect(netWorth.series[netWorth.series.length - 1].value).toBe(netWorth.current);
     });
@@ -231,6 +239,17 @@ describe('Money screens converge (e2e)', () => {
       }
       const payee = screens.topCategories.counterparties.find((item: any) => item.type === 'expense');
       expect(lists.topMerchants[0].amount).toBe(payee.amount);
+    });
+
+    // A month of rows that only some columns and filters tell apart: 10 plain, 20 with no amount
+    // column, 25 whose amount says 30, and left out by every screen: 5 unconfirmed, 7 pending, 9 a
+    // duplicate. What a row moved is its debit (an income's credit), so 10 + 20 + 25 = 55.
+    it('on rows with no amount, an amount unlike the debit, or not counted', () => {
+      expect(screens.oddMap.expense.total).toBe(55);
+      expect(screens.oddSpendFlow.total).toBe(55);
+      expect(screens.oddTopCategories.totals.expense).toBe(55);
+      expect(screens.oddMonthly.summary.totalExpense).toBe(55);
+      expect(screens.oddDashboard.snapshot.expense30d).toBe(55);
     });
 
     // The parts add up to the total they are shown under (the point of rounding row by row).

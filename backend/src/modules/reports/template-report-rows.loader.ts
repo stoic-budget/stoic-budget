@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { flowAmountOf } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundConvertedRow } from '../../common/utils/money.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
@@ -60,7 +61,7 @@ export class TemplateReportRowsLoader {
     );
     for (const row of rows) {
       row.amount = roundConvertedRow(
-        convert(row.amount, row.currency, toDateKey(row.transactionDate)),
+        convert(flowAmountOf(row), row.currency, toDateKey(row.transactionDate)),
         currency,
       );
     }

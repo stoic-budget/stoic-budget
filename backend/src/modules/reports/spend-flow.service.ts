@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository, SelectQueryBuilder } from 'typeorm';
+import { flowAmountSql } from '../../common/utils/counted-transactions.util';
 import { applyOwnerFilter, parseOwnerFilter } from '../../common/utils/transaction-owner.util';
 import { redactedSql } from '../../common/utils/transaction-privacy.util';
 import type { SpendFlowQuery } from '../../contracts';
@@ -145,7 +146,7 @@ export class SpendFlowService {
       )
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect('ABS(COALESCE(t.amount, 0))', 'total')
+      .addSelect(flowAmountSql('t'), 'total')
       .addSelect('COUNT(*)', 'count');
 
     const [rows, categories] = await Promise.all([
@@ -154,7 +155,7 @@ export class SpendFlowService {
         .addGroupBy(merchant)
         .addGroupBy('t.currency')
         .addGroupBy(DAY_SQL)
-        .addGroupBy('ABS(COALESCE(t.amount, 0))')
+        .addGroupBy(flowAmountSql('t'))
         .getRawMany<MerchantTotalRow>(),
       this.categoryRepository.find({
         where: { workspaceId },
@@ -209,12 +210,12 @@ export class SpendFlowService {
       .addSelect('MAX(tag.name)', 'name')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect('ABS(COALESCE(t.amount, 0))', 'total')
+      .addSelect(flowAmountSql('t'), 'total')
       .addSelect('COUNT(*)', 'count')
       .groupBy('tp.tag_id')
       .addGroupBy('t.currency')
       .addGroupBy(DAY_SQL)
-      .addGroupBy('ABS(COALESCE(t.amount, 0))')
+      .addGroupBy(flowAmountSql('t'))
       .getRawMany<TagTotalRow>();
 
     const convert = await this.dayConverter(rows, currency, workspaceId);
