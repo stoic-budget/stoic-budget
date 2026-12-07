@@ -13,7 +13,7 @@ export const BACKUP_FILE_EXTENSION = '.stoic-budget-backup';
 const LEGACY_BACKUP_FILE_EXTENSIONS = ['.seneca-backup', '.lumio-backup'];
 export const isBackupFileName = (name: string): boolean =>
   name.endsWith(BACKUP_FILE_EXTENSION) ||
-  LEGACY_BACKUP_FILE_EXTENSIONS.some((extension) => name.endsWith(extension));
+  LEGACY_BACKUP_FILE_EXTENSIONS.some(extension => name.endsWith(extension));
 const DATA_KEY_LENGTH = 32;
 
 /**
