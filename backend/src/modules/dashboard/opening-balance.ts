@@ -1,7 +1,12 @@
 import type { Repository } from 'typeorm';
 import { roundToScale } from '../../common/utils/money.util';
 import type { Transaction } from '../../entities/transaction.entity';
-import { SPENDABLE_WALLET_TYPES, type WalletType } from '../../entities/wallet.entity';
+import {
+  SPENDABLE_WALLET_TYPES,
+  WALLET_TYPES,
+  type WalletType,
+} from '../../entities/wallet.entity';
+import { unassignedBalances } from '../balance/unassigned-rows';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { walletLedgers } from '../wallets/wallet-ledger';
 
@@ -83,10 +88,37 @@ export function banksWithoutAccount(
 }
 
 /**
- * The money there is today. With accounts, what the everyday ones hold minus
- * what the cards owe (savings and deposits are not for spending), plus the
- * latest closing balance of each bank no account holds yet. Without any
- * account, the all-time net of every approved row, as before accounts.
+ * Everything held by the accounts of `walletTypes`, per currency and not yet converted: each
+ * active account (opening balance and its counted rows, as the Accounts page reads it), the
+ * latest closing balance of each bank no account holds yet, and the counted rows booked to no
+ * account that no such statement covers. The banks and the rows belong to no account type, so
+ * they are in every figure, whichever types it counts.
+ */
+export async function totalHeld(
+  transactionRepo: Repository<Transaction>,
+  exchangeRates: ExchangeRatesService,
+  workspaceId: string,
+  walletTypes: readonly WalletType[] = WALLET_TYPES,
+): Promise<CurrencyBalance[]> {
+  const [accounts, unassigned, banks] = await Promise.all([
+    accountBalances(transactionRepo, exchangeRates, workspaceId, walletTypes),
+    unassignedBalances(transactionRepo, workspaceId),
+    banksWithoutAccount(transactionRepo, workspaceId),
+  ]);
+  const held = new Map<string, number>();
+  for (const account of accounts) {
+    held.set(account.currency, (held.get(account.currency) ?? 0) + account.balance);
+  }
+  for (const row of [...unassigned, ...banks]) {
+    held.set(row.currency, (held.get(row.currency) ?? 0) + Number(row.balance));
+  }
+  return [...held].map(([currency, balance]) => ({ currency, balance: String(balance) }));
+}
+
+/**
+ * The money there is today: what the everyday accounts hold minus what the cards owe (savings
+ * and deposits are not for spending), the closing balance of each bank no account holds yet,
+ * and the rows booked to no account. A reserve reads savings and deposits too.
  */
 export async function spendableBalance(
   transactionRepo: Repository<Transaction>,
@@ -94,31 +126,13 @@ export async function spendableBalance(
   workspaceId: string,
   {
     convert,
-    allTime,
     walletTypes = SPENDABLE_WALLET_TYPES,
   }: {
     convert: (amount: string, currency: string) => Promise<number>;
-    allTime: () => Promise<number>;
     /** Which accounts count; a reserve reads savings and deposits too. */
     walletTypes?: readonly WalletType[];
   },
 ): Promise<number> {
-  if (!(await hasActiveAccounts(transactionRepo, workspaceId))) {
-    return allTime();
-  }
-
-  const [accounts, banks] = await Promise.all([
-    accountBalances(transactionRepo, exchangeRates, workspaceId, walletTypes),
-    banksWithoutAccount(transactionRepo, workspaceId),
-  ]);
-  // Accounts summed per currency first, so each currency converts once.
-  const held = new Map<string, number>();
-  for (const account of accounts) {
-    held.set(account.currency, (held.get(account.currency) ?? 0) + account.balance);
-  }
-  const rows: CurrencyBalance[] = [
-    ...[...held].map(([currency, balance]) => ({ currency, balance: String(balance) })),
-    ...banks,
-  ];
-  return roundToScale(await sumConverted(rows, convert));
+  const held = await totalHeld(transactionRepo, exchangeRates, workspaceId, walletTypes);
+  return roundToScale(await sumConverted(held, convert));
 }

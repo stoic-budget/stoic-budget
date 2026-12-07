@@ -39,6 +39,7 @@ import { BankName, Statement, StatementStatus } from '../../entities/statement.e
 import { Subscription, SubscriptionStatus } from '../../entities/subscription.entity';
 import { SubscriptionCharge } from '../../entities/subscription-charge.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { SPENDABLE_WALLET_TYPES } from '../../entities/wallet.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { BudgetWithinLimitService } from '../budgets/budget-within-limit.service';
@@ -57,7 +58,6 @@ import {
   uncategorizedRowsQuery,
   unconfirmedRowsQuery,
 } from '../review-inbox/review-queue.queries';
-import { totalHeld } from './accounts-total';
 import { BANK_DISPLAY_NAMES, maskAccountNumber } from './bank-display-names';
 import { recentRowHrefs } from './bill-hrefs';
 import { loanBills, type SpendableShare } from './card-loan-bills';
@@ -77,7 +77,7 @@ import {
   getWindowBounds,
   parseMonthWindow,
 } from './dashboard-window.util';
-import { spendableBalance } from './opening-balance';
+import { totalHeld } from './opening-balance';
 import { OPEN_BILL_PARAMS, OPEN_BILL_SQL, OWED_COLUMNS } from './owed-bills';
 import { foldTopCategories, OTHER_CATEGORY_COLOR } from './top-categories';
 import { dateKey, withEmptyDays } from './trend-days';
@@ -284,7 +284,7 @@ export class DashboardService {
       unapprovedCash += convert(row.unapprovedCash, row.currency, row.day);
     }
 
-    const totalBalance = await this.getAllTimeBalance(workspaceId, targetCurrency);
+    const totalBalance = await this.heldTotal(workspaceId, targetCurrency);
 
     const payableRows = await this.payableRepo
       .createQueryBuilder('p')
@@ -326,17 +326,24 @@ export class DashboardService {
     };
   }
 
-  /** All-time net of every approved transaction, converted into `targetCurrency`. */
-  private getAllTimeBalance(workspaceId: string, targetCurrency: string): Promise<number> {
-    return this.heldTotal(workspaceId, targetCurrency);
-  }
-
   /**
    * Every active account and every row booked to no account, at today's rate. A currency without
    * one is left out and named, as the net worth page does, not counted at face value.
    */
   private async heldTotal(workspaceId: string, targetCurrency: string): Promise<number> {
-    const held = await totalHeld(this.transactionRepo, this.exchangeRatesService, workspaceId);
+    return this.convertHeld(
+      await totalHeld(this.transactionRepo, this.exchangeRatesService, workspaceId),
+      targetCurrency,
+      workspaceId,
+    );
+  }
+
+  /** What is held per currency, at today's rate in `targetCurrency`; a currency without one is left out and named. */
+  private async convertHeld(
+    held: Array<{ currency: string; balance: string }>,
+    targetCurrency: string,
+    workspaceId: string,
+  ): Promise<number> {
     const today = localDay(new Date());
     const convert = await this.dayConverter(
       targetCurrency,
@@ -1159,10 +1166,12 @@ export class DashboardService {
     horizonEnd.setDate(horizonEnd.getDate() + horizonDays - 1);
 
     const [openingBalance, payables, subscriptions, newest] = await Promise.all([
-      spendableBalance(this.transactionRepo, this.exchangeRatesService, workspaceId, {
-        convert: (amount, from) => this.convertDashboardAmount(amount, from, currency, workspaceId),
-        allTime: () => this.getAllTimeBalance(workspaceId, currency),
-      }),
+      totalHeld(
+        this.transactionRepo,
+        this.exchangeRatesService,
+        workspaceId,
+        SPENDABLE_WALLET_TYPES,
+      ).then(held => this.convertHeld(held, currency, workspaceId)),
       this.payableRepo.find({
         where: {
           workspaceId,

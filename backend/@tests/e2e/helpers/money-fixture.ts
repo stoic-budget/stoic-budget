@@ -97,11 +97,16 @@ export async function seedMoneyFixture(
     travel: await category('Travel', 'expense'),
     salary: await category('Salary', 'income'),
   };
-  const wallet = async (name: string, currency: string, initialBalance: number) =>
-    (await post('/wallets', { name, currency, initialBalance, type: 'checking' })).id as string;
+  const wallet = async (
+    name: string,
+    currency: string,
+    initialBalance: number,
+    type = 'checking',
+  ) => (await post('/wallets', { name, currency, initialBalance, type })).id as string;
   const wallets = {
     euro: await wallet('Example Euro', BASE, 1000),
-    savings: await wallet('Example Savings', BASE, 0),
+    // Savings are held but not for spending: the spendable figure leaves them out.
+    savings: await wallet('Example Savings', BASE, 0, 'savings'),
     dinar: await wallet('Example Dinar', 'KWD', 100.123),
   };
 

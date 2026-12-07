@@ -212,9 +212,10 @@ export class StoicBehaviorService {
 
   /**
    * The money to fall back on today, in `currency`: everyday accounts, savings and
-   * deposits, less what the cards owe. Without any account, `fallback`.
+   * deposits, less what the cards owe, with the banks no account holds and the rows booked to no
+   * account.
    */
-  async reserve(workspaceId: string, currency: string, fallback: number): Promise<number> {
+  async reserve(workspaceId: string, currency: string): Promise<number> {
     return spendableBalance(this.transactionRepository, this.exchangeRatesService, workspaceId, {
       walletTypes: RESERVE_WALLET_TYPES,
       convert: async (amount, from) =>
@@ -223,7 +224,6 @@ export class StoicBehaviorService {
           amount,
           from,
         ),
-      allTime: async () => fallback,
     });
   }
 

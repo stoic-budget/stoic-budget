@@ -45,7 +45,6 @@ describe('account balances', () => {
   it('the opening balance starts from the same converted balance, not the row 1:1', async () => {
     const balance = await spendableBalance(createRepository(), exchangeRates, 'workspace-1', {
       convert: async amount => Number(amount),
-      allTime: async () => Number.NaN,
     });
 
     expect(balance).toBeCloseTo(EXPECTED_USD, 2);

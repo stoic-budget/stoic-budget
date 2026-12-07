@@ -110,7 +110,6 @@ export class WealthAnalyzer implements InsightAnalyzer {
             amount,
             from,
           ),
-        allTime: async () => 0,
       },
     );
     const months = idleCashMonths({

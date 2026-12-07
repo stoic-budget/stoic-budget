@@ -191,11 +191,7 @@ export class StoicAnalyzer implements InsightAnalyzer {
     return {
       shortfallDate: forecast.shortfallDate,
       lowestBalance: forecast.lowestBalance,
-      reserve: await this.stoicBehaviorService.reserve(
-        workspaceId,
-        currency,
-        forecast.openingBalance,
-      ),
+      reserve: await this.stoicBehaviorService.reserve(workspaceId, currency),
     };
   }
 

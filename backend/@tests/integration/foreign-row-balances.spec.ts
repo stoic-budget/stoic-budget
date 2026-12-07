@@ -157,7 +157,6 @@ describe('a foreign-currency row on an account (real Postgres)', () => {
       workspaceId,
       {
         convert: async amount => Number(amount),
-        allTime: async () => Number.NaN,
       },
     );
 

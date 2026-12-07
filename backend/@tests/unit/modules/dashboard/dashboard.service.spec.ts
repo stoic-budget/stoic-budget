@@ -1465,7 +1465,9 @@ describe('DashboardService', () => {
                 { id: 'wallet-1', name: 'Checking', currency: 'KZT', initial_balance: '700' },
                 { id: 'wallet-2', name: 'Card', currency: 'KZT', initial_balance: '-250' },
               ]
-            : [{ currency: 'KZT', balance: '150' }],
+            : /t\.wallet_id IS NULL/.test(sql)
+              ? []
+              : [{ currency: 'KZT', balance: '150' }],
       );
       // The card's rows, read as the Accounts page reads them.
       transactionRepo.createQueryBuilder.mockReturnValue(

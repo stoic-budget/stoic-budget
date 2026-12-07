@@ -67,6 +67,7 @@ describe('Money screens converge (e2e)', () => {
     food: () => `/categories/${fixture.categories.food}/summary`,
     travel: () => `/categories/${fixture.categories.travel}/summary`,
     wallets: () => '/wallets',
+    commitments: () => '/dashboard/commitments?days=30',
     walletSummary: () => '/wallets/summary',
     balanceSheet: () => '/reports/balance/sheet',
     netWorth: () => '/reports/net-worth?range=90d',
@@ -149,6 +150,8 @@ describe('Money screens converge (e2e)', () => {
       expect(balanceSheet.missingRates).toEqual([UNRATED]);
       expect(netWorth.missingRates).toContain(UNRATED);
       expect(walletSummary.unconverted.map((row: any) => row.currency)).toEqual([UNRATED]);
+      // What can be spent is the same held money less the savings account's 200.
+      expect(screens.commitments.openingBalance).toBe(3086.59);
       // The chart ends where its headline figure is.
       expect(netWorth.series[netWorth.series.length - 1].value).toBe(netWorth.current);
     });
