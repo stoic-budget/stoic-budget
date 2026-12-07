@@ -107,6 +107,7 @@ export class GoalPlanService {
       this.loadIncome(workspaceId, history),
     ]);
     const saved = progress.get(goal.id)?.amount ?? 0;
+    const followed = progress.get(goal.id)?.account ?? null;
 
     const rates = await buildRateMap(
       this.exchangeRatesService,
@@ -186,6 +187,10 @@ export class GoalPlanService {
           code => ({ currency: code, firstDay: today }),
         ),
         ...received.missingFrom,
+        // A followed account in a currency with no rate to the goal's saves nothing we can tell.
+        ...(followed?.status === 'no_rate'
+          ? [{ currency: followed.currency.toUpperCase(), firstDay: today }]
+          : []),
       ]),
     );
 
