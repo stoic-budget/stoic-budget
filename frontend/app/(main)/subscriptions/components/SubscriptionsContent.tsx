@@ -51,6 +51,7 @@ import type {
   SubscriptionSummary,
   SubscriptionWorkspaceMember,
 } from '../hooks/useSubscriptionsPage';
+import { monthTotalsOf } from './charge-calendar.utils';
 import { attentionGroups, RISK_LABELS, STATUS_LABELS, SubscriptionCard } from './SubscriptionCard';
 import { SubscriptionDetailsDrawer } from './SubscriptionDetailsDrawer';
 import { SubscriptionFormDrawer } from './SubscriptionFormDrawer';
@@ -188,9 +189,7 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
     return {
       ...props.chargeCalendar,
       rows,
-      monthTotals: props.chargeCalendar.months.map((_, index) =>
-        rows.reduce((sum, row) => sum + (row.amounts[index] ?? 0), 0),
-      ),
+      monthTotals: monthTotalsOf(rows, props.chargeCalendar.months.length),
     };
   }, [props.chargeCalendar, visibleSubscriptions]);
 

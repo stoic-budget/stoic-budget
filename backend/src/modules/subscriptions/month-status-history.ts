@@ -26,18 +26,20 @@ export interface WorkspaceMoney {
   convert: ConvertAt;
   /** The currencies `convert` found no rate for, to name on the page (#787); nothing when none. */
   missing: () => { missingRates?: string[] };
+  /** This currency had no rate for a day `convert` was asked about. */
+  isMissing: (currency: string) => boolean;
+  /** A figure that added a currency without a rate is null, never a left-out or face-value sum. */
+  known: <T>(value: T) => T | null;
 }
 
 export function workspaceMoney(
   rates: Pick<ExchangeRatesService, 'getRateOrNull'>,
   workspaceId: string,
   workspaceCurrency: string | null | undefined,
-  /** Count a charge with no rate as it is (the month under way, like the summary) rather than leave it out. */
-  { faceValue = false } = {},
 ): WorkspaceMoney {
   const currency = workspaceCurrency?.toUpperCase() ?? null;
   const unrated = new Set<string>();
-  // Each charge at its own day's rate; a currency with no rate that day is left out, as in Reports.
+  // Each charge at its own day's rate; a currency with no rate that day is named, and what adds it is null.
   const convert: ConvertAt = async (amount, from, day) => {
     if (!currency) {
       return amount;
@@ -45,10 +47,12 @@ export function workspaceMoney(
     const rate = await rates.getRateOrNull(from, currency, day, workspaceId);
     if (rate !== null) return amount * rate;
     unrated.add(from.toUpperCase());
-    return faceValue ? amount : 0;
+    return 0;
   };
   const missing = () => (unrated.size > 0 ? { missingRates: [...unrated].sort() } : {});
-  return { currency, convert, missing };
+  const isMissing = (code: string): boolean => unrated.has(code.toUpperCase());
+  const known = <T>(value: T): T | null => (unrated.size > 0 ? null : value);
+  return { currency, convert, missing, isMissing, known };
 }
 
 const localDay = dayKey;
@@ -108,7 +112,7 @@ export async function chargesInMonth(
  */
 export async function pastMonthStatus(
   charges: Repository<SubscriptionCharge>,
-  { currency, convert, missing }: WorkspaceMoney,
+  { currency, convert, missing, isMissing, known }: WorkspaceMoney,
   workspaceId: string,
   month: string,
   payPeriod?: PayPeriodContext | null,
@@ -141,7 +145,7 @@ export async function pastMonthStatus(
       subscriptionId: charge.subscriptionId,
       vendorName: charge.subscription.vendorName,
       vendorDomain: charge.subscription.vendorDomain ?? null,
-      amount: roundToScale((item?.amount ?? 0) + converted),
+      amount: isMissing(charge.currency) ? null : roundToScale((item?.amount ?? 0) + converted),
       paid: true,
       nextChargeDate: dayText,
     });
@@ -150,9 +154,9 @@ export async function pastMonthStatus(
   return {
     currency,
     month,
-    paidAmount: roundToScale(paidAmount),
+    paidAmount: known(roundToScale(paidAmount)),
     paidCount: rows.length,
-    unpaidAmount: 0,
+    unpaidAmount: known(0),
     unpaidCount: 0,
     paidByCurrency: paidByCurrency.list(),
     unpaidByCurrency: [],

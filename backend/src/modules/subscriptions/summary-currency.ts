@@ -24,5 +24,7 @@ export function summaryConverter(
   /** The currencies without a rate, or nothing when every one had one. */
   const missingRates = (): { missingRates?: string[] } =>
     missing.size > 0 ? { missingRates: [...missing].sort() } : {};
-  return { convert, missingRates, known };
+  /** This currency had no rate (valid after `convert` ran for it). */
+  const isMissing = (currency: string): boolean => missing.has(currency.toUpperCase());
+  return { convert, missingRates, known, isMissing };
 }

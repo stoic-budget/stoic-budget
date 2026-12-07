@@ -104,7 +104,7 @@ describe('SubscriptionsService', () => {
   });
 
   describe('getBusinessReport', () => {
-    it('converts at today\'s rate, and counts a currency without one at face value and names it (#787)', async () => {
+    it('converts at today\'s rate, and gives a currency without one no monthly cost and names it (#787)', async () => {
       workspaceRepository.findOne.mockResolvedValue({ currency: 'EUR' });
       const sub = (vendorName: string, currency: string) => ({
         id: vendorName,
@@ -123,8 +123,9 @@ describe('SubscriptionsService', () => {
 
       const report = await service.getBusinessReport('workspace-1');
 
-      expect(report.rows.map(row => row.monthlyCost)).toEqual([5, 10]);
-      expect(report.totalMonthlyCost).toBe(15);
+      expect(report.rows.map(row => row.monthlyCost)).toEqual([5, null]);
+      expect(report.totalMonthlyCost).toBeNull();
+      expect(report.byOwner[0].monthlyCost).toBeNull();
       expect(report.missingRates).toEqual(['XTS']);
       expect(exchangeRatesService.convert).not.toHaveBeenCalled();
     });
@@ -445,7 +446,7 @@ describe('SubscriptionsService', () => {
       expect(result.missingRates).toBeUndefined();
     });
 
-    it('counts a currency with no rate at face value this month, as the summary does, and names it (#787)', async () => {
+    it('shows no amount for a currency with no rate this month, and names it (#787)', async () => {
       subscriptionRepository.find.mockResolvedValue([
         sub({ amount: 4 }),
         sub({ id: 'sub-2', currency: 'xts', amount: 10 }),
@@ -456,11 +457,12 @@ describe('SubscriptionsService', () => {
       const result = await service.getMonthStatus('workspace-1');
 
       // Counted as it is, as the summary under the card does, and named.
-      expect(result.paidAmount + result.unpaidAmount).toBe(14);
+      expect(result.paidAmount).toBeNull();
+      expect(result.unpaidAmount).toBeNull();
       expect(result.missingRates).toEqual(['XTS']);
     });
 
-    it('leaves a charge with no rate out of a past month, as Reports do, and names it (#787)', async () => {
+    it('shows no amount for a charge with no rate in a past month, and names it (#787)', async () => {
       const now = new Date();
       const past = new Date(now.getFullYear(), now.getMonth() - 2, 1);
       const month = `${past.getFullYear()}-${String(past.getMonth() + 1).padStart(2, '0')}`;
@@ -474,7 +476,7 @@ describe('SubscriptionsService', () => {
 
       const result = await service.getMonthStatus('workspace-1', month);
 
-      expect(result.paidAmount).toBe(7.5);
+      expect(result.paidAmount).toBeNull();
       expect(result.missingRates).toEqual(['XTS']);
     });
 
@@ -1043,14 +1045,15 @@ describe('SubscriptionsService', () => {
       expect(result.missingRates).toBeUndefined();
     });
 
-    it('counts a plan without a rate as it is and names its currency (#787)', async () => {
+    it('leaves a plan without a rate null and names its currency (#787)', async () => {
       subscriptionRepository.find.mockResolvedValue([sub({ currency: 'xts', amount: 10 })]);
       workspaceRepository.findOne.mockResolvedValue({ currency: 'USD' });
       exchangeRatesService.getRateOrNull.mockResolvedValue(null);
 
       const result = await service.getChargeCalendar('workspace-1', 2);
 
-      expect(result.rows[0].amounts).toEqual([10, 10]);
+      expect(result.rows[0].amounts).toEqual([null, null]);
+      expect(result.monthTotals).toEqual([null, null]);
       expect(result.missingRates).toEqual(['XTS']);
     });
 

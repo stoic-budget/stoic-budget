@@ -100,16 +100,17 @@ export const SubscriptionMonthStatus = Schema.Struct({
   currency: Schema.NullOr(Schema.String),
   /** YYYY-MM */
   month: Schema.String,
-  paidAmount: Schema.Number,
+  /** The converted amounts are null while a currency has no rate (see `missingRates`). */
+  paidAmount: Schema.NullOr(Schema.Number),
   paidCount: Schema.Number,
-  unpaidAmount: Schema.Number,
+  unpaidAmount: Schema.NullOr(Schema.Number),
   unpaidCount: Schema.Number,
   /** The paid and the still-to-pay parts in the currencies the subscriptions are in, unconverted. */
   paidByCurrency: Schema.Array(Schema.Struct({ currency: Schema.String, amount: Schema.Number })),
   unpaidByCurrency: Schema.Array(Schema.Struct({ currency: Schema.String, amount: Schema.Number })),
   /**
-   * Currencies with no rate to the workspace's, only when there are any: this
-   * month counts them at face value, a past month leaves them out.
+   * Currencies with no rate to the workspace's, only when there are any: the
+   * amounts that add one are null, never a face-value or left-out sum.
    */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
   /** Each subscription charged this month, still to pay first, then by next charge date. */
@@ -118,8 +119,8 @@ export const SubscriptionMonthStatus = Schema.Struct({
       subscriptionId: Schema.String,
       vendorName: Schema.String,
       vendorDomain: Schema.NullOr(Schema.String),
-      /** This month's charges together, in the workspace currency. */
-      amount: Schema.Number,
+      /** This month's charges together, in the workspace currency; null with no rate. */
+      amount: Schema.NullOr(Schema.Number),
       /** Every charge this month has fallen on or before today. */
       paid: Schema.Boolean,
       nextChargeDate: Schema.NullOr(DateOnly),
@@ -133,18 +134,20 @@ export const SubscriptionChargeCalendar = Schema.Struct({
   currency: Schema.NullOr(Schema.String),
   /** YYYY-MM, oldest first; `monthTotals` and each row's `amounts` follow this order. */
   months: Schema.Array(Schema.String),
-  monthTotals: Schema.Array(Schema.Number),
+  /** Null for a month with a charge in a currency that has no rate. */
+  monthTotals: Schema.Array(Schema.NullOr(Schema.Number)),
   rows: Schema.Array(
     Schema.Struct({
       subscriptionId: Schema.String,
       vendorName: Schema.String,
       vendorDomain: Schema.NullOr(Schema.String),
-      amounts: Schema.Array(Schema.Number),
+      /** Null for a charge in a currency with no rate. */
+      amounts: Schema.Array(Schema.NullOr(Schema.Number)),
       /** Subscriptions are the default; bills to pay and invoices to be paid share the grid. */
       kind: Schema.optional(Schema.Literals(['subscription', 'payable', 'invoice'])),
     }),
   ),
-  /** Currencies with no rate to the workspace's: counted at face value. Only when there are any (#787). */
+  /** Currencies with no rate to the workspace's: their charges are null. Only when there are any (#787). */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type SubscriptionChargeCalendar = Wire<typeof SubscriptionChargeCalendar>;

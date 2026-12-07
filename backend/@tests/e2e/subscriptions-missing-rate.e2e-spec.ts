@@ -87,8 +87,19 @@ describe('Subscriptions summary with a missing rate (e2e)', () => {
 
     expect(calendar.body.missingRates).toEqual(['XBB', 'XTS']);
     const bill = calendar.body.rows.find((row: { vendorName: string }) => row.vendorName === 'ACME Vault');
-    // Due in five days: this month or the next, whichever the date falls in.
-    expect(bill.amounts.reduce((sum: number, amount: number) => sum + amount, 0)).toBe(25);
+    // Due in five days: this month or the next. The cell is null, never 25 at face value.
+    expect(bill.amounts.filter((amount: number | null) => amount === null)).toHaveLength(1);
+    expect(bill.amounts.some((amount: number | null) => amount === 25)).toBe(false);
+    // The month holding it has no total.
+    expect(calendar.body.monthTotals).toContain(null);
+
+    const status = await as(request(server()).get('/subscriptions/month-status')).expect(200);
+    expect(status.body.missingRates).toContain('XTS');
+    expect(status.body.paidAmount).toBeNull();
+    expect(status.body.unpaidAmount).toBeNull();
+    expect(
+      status.body.items.find((item: { vendorName: string }) => item.vendorName === 'ACME Test Plan').amount,
+    ).toBeNull();
   });
 
   it('shows the total again once a manual rate covers today', async () => {

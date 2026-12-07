@@ -80,10 +80,8 @@ export function SubscriptionsMonthWidget({
 }: SubscriptionsMonthWidgetProps): React.JSX.Element | null {
   const t = useIntlayer('subscriptionsMonthWidget');
   const links = useIntlayer('overviewWidgets');
-  // A past month leaves a currency without a rate out ("Not counted…", as on a
-  // category's page); the month under way counts it as it is, as the dashboard says.
+  // A currency without a rate has no amount: the figures that add it are dashes ("Not counted…", as on a category's page).
   const notCountedText = useIntlayer('categoryPage').missingRates;
-  const faceValueText = useIntlayer('dashboardHeader').missingRates;
   const shown = useOverviewMonth();
   const present = usePresentPeriod().current;
   const month = shown?.month ?? present;
@@ -148,14 +146,15 @@ export function SubscriptionsMonthWidget({
         {
           key: 'paid',
           name: text(t.paid),
-          value: data.paidAmount,
+          // Without a rate the parts are told by how many charges, not by money.
+          value: data.paidAmount ?? data.paidCount,
           color: PAID_TONE,
           details: inOwnCurrencies(data.paidByCurrency),
         },
         {
           key: 'unpaid',
           name: text(t.unpaid),
-          value: data.unpaidAmount,
+          value: data.unpaidAmount ?? data.unpaidCount,
           color: UNPAID_TONE,
           details: inOwnCurrencies(data.unpaidByCurrency),
         },
@@ -199,9 +198,8 @@ export function SubscriptionsMonthWidget({
     : [];
   // Charges in a currency with no rate: say which, and how they were counted (#787).
   if (data?.missingRates?.length) {
-    const rateText = month === present ? faceValueText : notCountedText;
     flags.push({
-      label: fill(rateText.value, { currencies: data.missingRates.join(', ') }),
+      label: fill(notCountedText.value, { currencies: data.missingRates.join(', ') }),
       href: '/settings/profile?tab=data&section=exchange-rates',
     });
   }
@@ -245,19 +243,25 @@ export function SubscriptionsMonthWidget({
                     {item.paid ? text(t.paid) : chargeLine(item.nextChargeDate)}
                   </>
                 }
-                trailing={<PrivateAmount>{formatAmount(item.amount)}</PrivateAmount>}
+                trailing={
+                  <PrivateAmount>
+                    {item.amount === null ? '—' : formatAmount(item.amount)}
+                  </PrivateAmount>
+                }
               />
             ))}
           </div>
         </div>
       )}
-      {summary.data && summary.data.totalMonthlyCost !== null && summary.data.totalMonthlyCost > 0 && (
-        <p className="seneca-dashboard__card-note seneca-dashboard__card-note--footer">
-          {fillTemplateNodes(links.subscriptionsMonthly.value, {
-            amount: formatAmount(summary.data.totalMonthlyCost),
-          })}
-        </p>
-      )}
+      {summary.data &&
+        summary.data.totalMonthlyCost !== null &&
+        summary.data.totalMonthlyCost > 0 && (
+          <p className="seneca-dashboard__card-note seneca-dashboard__card-note--footer">
+            {fillTemplateNodes(links.subscriptionsMonthly.value, {
+              amount: formatAmount(summary.data.totalMonthlyCost),
+            })}
+          </p>
+        )}
       {flags.length > 0 && (
         <ChipGroup wrap>
           {flags.map(flag => (

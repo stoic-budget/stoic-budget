@@ -57,7 +57,9 @@ export function SubscriptionChargeCalendar({
                 </span>
               </th>
               {monthLabels.map((label, index) => {
-                const amount = row.amounts[index] ?? 0;
+                const cell = row.amounts[index] ?? 0;
+                // No rate for this charge's currency: a dash, never a face-value sum.
+                const amount = cell ?? 0;
                 const isPeak = isPeakAmount(amount, peaks[index]);
                 return (
                   <td
@@ -70,7 +72,9 @@ export function SubscriptionChargeCalendar({
                         : 'seneca-charge-calendar__empty'
                     }
                   >
-                    {amount > 0 ? (
+                    {cell === null ? (
+                      <span>—</span>
+                    ) : amount > 0 ? (
                       <PrivateAmount>{formatAmount(amount)}</PrivateAmount>
                     ) : (
                       <>
@@ -93,7 +97,11 @@ export function SubscriptionChargeCalendar({
             </th>
             {monthLabels.map((label, index) => (
               <td key={label}>
-                <PrivateAmount>{formatAmount(calendar.monthTotals[index] ?? 0)}</PrivateAmount>
+                {calendar.monthTotals[index] === null ? (
+                  '—'
+                ) : (
+                  <PrivateAmount>{formatAmount(calendar.monthTotals[index] ?? 0)}</PrivateAmount>
+                )}
               </td>
             ))}
           </tr>

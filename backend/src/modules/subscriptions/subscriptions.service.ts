@@ -109,7 +109,7 @@ export interface ChargeCalendarRow {
   subscriptionId: string;
   vendorName: string;
   vendorDomain: string | null;
-  amounts: number[];
+  amounts: (number | null)[];
   kind: 'subscription' | 'payable' | 'invoice';
 }
 
@@ -651,7 +651,9 @@ export class SubscriptionsService {
           subscriptionId: sub.id,
           vendorName: sub.vendorName,
           vendorDomain: sub.vendorDomain ?? null,
-          amounts: occurrences.map(count => roundToScale(amount * count)),
+          amounts: occurrences.map(count =>
+            count > 0 && toWorkspace.isMissing(sub.currency) ? null : roundToScale(amount * count),
+          ),
           kind: 'subscription',
         };
       }),
@@ -663,25 +665,28 @@ export class SubscriptionsService {
         from,
         horizon,
         toWorkspace.convert,
+        toWorkspace.isMissing,
       )),
     );
 
     const visibleRows = rows
-      .filter(row => row.amounts.some(value => value > 0))
+      .filter(row => row.amounts.some(value => value === null || value > 0))
       .sort(
         (a, b) =>
-          b.amounts.reduce((sum, value) => sum + value, 0) -
-          a.amounts.reduce((sum, value) => sum + value, 0),
+          b.amounts.reduce<number>((sum, value) => sum + (value ?? 0), 0) -
+          a.amounts.reduce<number>((sum, value) => sum + (value ?? 0), 0),
       );
 
     // Money going out; invoices are money coming in and stay out of the totals.
-    const monthTotals = monthLabels.map((_, index) =>
-      roundToScale(
-        visibleRows
-          .filter(row => row.kind !== 'invoice')
-          .reduce((sum, row) => sum + row.amounts[index], 0),
-      ),
-    );
+    const monthTotals = monthLabels.map((_, index) => {
+      const cells = visibleRows
+        .filter(row => row.kind !== 'invoice')
+        .map(row => row.amounts[index]);
+      // A month that holds a charge nobody can price has no total.
+      return cells.includes(null)
+        ? null
+        : roundToScale(cells.reduce<number>((sum, value) => sum + (value ?? 0), 0));
+    });
 
     return {
       currency: workspaceCurrency,
@@ -710,9 +715,7 @@ export class SubscriptionsService {
       this.workspaceRepository.findOne({ where: { id: workspaceId } }),
     ]);
 
-    const money = workspaceMoney(this.exchangeRatesService, workspaceId, workspace?.currency, {
-      faceValue: true,
-    });
+    const money = workspaceMoney(this.exchangeRatesService, workspaceId, workspace?.currency);
     const workspaceCurrency = money.currency;
     const { key, period, today } = monthInView(month, new Date(), payPeriod);
     const recordedThisMonth = await chargesInMonth(this.chargeRepository, workspaceId, period);
@@ -736,7 +739,7 @@ export class SubscriptionsService {
       paidByCurrency.add(sub.currency, Number(sub.amount) * paid);
       unpaidByCurrency.add(sub.currency, Number(sub.amount) * unpaid);
 
-      // At today's rate; a currency with none counts at face value, as in the summary, and is named (#787).
+      // At today's rate; a currency with none is named (#787) and what adds it is null.
       const amount =
         workspaceCurrency && sub.currency.toUpperCase() !== workspaceCurrency
           ? await money.convert(Number(sub.amount), sub.currency, today)
@@ -750,7 +753,7 @@ export class SubscriptionsService {
         subscriptionId: sub.id,
         vendorName: sub.vendorName,
         vendorDomain: sub.vendorDomain ?? null,
-        amount: roundToScale(amount * (paid + unpaid)),
+        amount: money.isMissing(sub.currency) ? null : roundToScale(amount * (paid + unpaid)),
         paid: unpaid === 0,
         nextChargeDate: toDay(sub.nextChargeDate),
       });
@@ -765,8 +768,8 @@ export class SubscriptionsService {
       currency: workspaceCurrency,
       month: key,
       ...status,
-      paidAmount: roundToScale(status.paidAmount),
-      unpaidAmount: roundToScale(status.unpaidAmount),
+      paidAmount: money.known(roundToScale(status.paidAmount)),
+      unpaidAmount: money.known(roundToScale(status.unpaidAmount)),
       paidByCurrency: paidByCurrency.list(),
       unpaidByCurrency: unpaidByCurrency.list(),
       items,
@@ -791,7 +794,7 @@ export class SubscriptionsService {
       order: { vendorName: 'ASC' },
     });
     const rows: BusinessSubscriptionsReport['rows'] = [];
-    // Today's rate; a currency without one counts at face value and is named (#787).
+    // Today's rate; a currency without one has no monthly cost and is named (#787).
     const toWorkspace = summaryConverter(this.exchangeRatesService, currency, workspaceId);
     for (const sub of subs) {
       const monthly = await toWorkspace.convert(
@@ -803,7 +806,7 @@ export class SubscriptionsService {
         vendorName: sub.vendorName,
         owner: sub.owner?.name || sub.owner?.email || null,
         ownerId: sub.ownerId ?? null,
-        monthlyCost: roundToScale(monthly),
+        monthlyCost: toWorkspace.isMissing(sub.currency) ? null : roundToScale(monthly),
         frequency: sub.frequency,
         amount: Number(sub.amount),
         subscriptionCurrency: sub.currency,
@@ -818,18 +821,23 @@ export class SubscriptionsService {
       const current = byOwnerMap.get(key) ?? {
         owner: row.owner,
         ownerId: row.ownerId,
-        monthlyCost: 0,
+        monthlyCost: 0 as number | null,
         count: 0,
       };
-      current.monthlyCost = roundToScale(current.monthlyCost + row.monthlyCost);
+      current.monthlyCost =
+        current.monthlyCost === null || row.monthlyCost === null
+          ? null
+          : roundToScale(current.monthlyCost + row.monthlyCost);
       current.count += 1;
       byOwnerMap.set(key, current);
     }
     return {
       currency,
       rows,
-      byOwner: [...byOwnerMap.values()].sort((a, b) => b.monthlyCost - a.monthlyCost),
-      totalMonthlyCost: roundToScale(rows.reduce((sum, row) => sum + row.monthlyCost, 0)),
+      byOwner: [...byOwnerMap.values()].sort((a, b) => (b.monthlyCost ?? 0) - (a.monthlyCost ?? 0)),
+      totalMonthlyCost: toWorkspace.known(
+        roundToScale(rows.reduce((sum, row) => sum + (row.monthlyCost ?? 0), 0)),
+      ),
       ...toWorkspace.missingRates(),
     };
   }
