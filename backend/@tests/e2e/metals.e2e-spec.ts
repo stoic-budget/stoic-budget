@@ -67,6 +67,11 @@ describe('Precious metals (e2e)', () => {
       .send({ from: 'XAU', to: 'USD', rate: 4000 })
       .expect(201);
 
+    // Money to buy with: the purchase below is booked to no account, and net worth counts it.
+    await as(owner, request(server()).post('/wallets'))
+      .send({ name: 'Example Account', currency: 'USD', initialBalance: 100000, type: 'checking' })
+      .expect(201);
+
     // An expense to mark as the purchase later on.
     const categories = await as(owner, request(server()).get('/categories?type=expense')).expect(
       200,

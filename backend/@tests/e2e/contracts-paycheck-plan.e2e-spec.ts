@@ -186,14 +186,17 @@ describe('API contracts: paycheck plan (e2e)', () => {
     const due = Object.fromEntries(current.items.map(item => [item.label, item.amount]));
     expect(due).toEqual({ [RENT]: -500, [ABROAD]: -200, [PARTLY_PAID]: -200, [STREAMING]: -20 });
     expect(plan.rates).toEqual([{ currency: EXOTIC, rate: 0.5, rateDate: today }]);
+    // The two accounts hold 6000; the salaries above are booked to no account, and what no
+    // account holds counts in the cash too: 4 x 3000 and 4 x 9000 on top.
+    const held = 6000 + 4 * 3000 + 4 * 9000;
     expect(current).toMatchObject({
-      startingCash: 6000,
+      startingCash: held,
       startingCashProjected: false,
       income: 0,
       commitments: 920,
-      safeToSpend: 6000 - 920 - 100,
+      safeToSpend: held - 920 - 100,
     });
-    expect(current.safeToSpendPerDay).toBeCloseTo((6000 - 920 - 100) / current.daysLeft, 2);
+    expect(current.safeToSpendPerDay).toBeCloseTo((held - 920 - 100) / current.daysLeft, 2);
     // Spending what was safe leaves the buffer for the next period.
     expect(next).toMatchObject({ startingCash: 100, startingCashProjected: true });
   });

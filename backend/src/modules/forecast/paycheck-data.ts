@@ -66,7 +66,7 @@ export async function readSpendingAccounts(
  * Currencies the plan converts besides the accounts and the income: open
  * bills and receivables, active subscriptions, goals still ahead and, with
  * `withBalances`, what the default starting cash sums (as `spendableBalance`
- * does: banks no account holds yet, or every counted row without accounts).
+ * does: banks no account holds yet and the counted rows booked to no account).
  */
 export async function readCommitmentCurrencies(
   repo: Repository<Transaction>,
@@ -79,15 +79,13 @@ export async function readCommitmentCurrencies(
      SELECT DISTINCT s.currency FROM statements s
       WHERE s.workspace_id = $1 AND s.deleted_at IS NULL AND s.balance_end IS NOT NULL
         AND s.status IN ('parsed', 'validated', 'completed') AND s.wallet_id IS NULL
-        AND EXISTS (SELECT 1 FROM wallets w WHERE w.workspace_id = $1 AND w.is_active)
         AND NOT EXISTS (
           SELECT 1 FROM transactions held
            WHERE held.statement_id = s.id AND held.wallet_id IS NOT NULL
         )
      UNION
      SELECT DISTINCT t.currency FROM transactions t
-      WHERE t.workspace_id = $1 AND ${countedSql('t')}
-        AND NOT EXISTS (SELECT 1 FROM wallets w WHERE w.workspace_id = $1 AND w.is_active)`
+      WHERE t.workspace_id = $1 AND t.wallet_id IS NULL AND ${countedSql('t')}`
     : '';
   const rows: Array<{ currency: string | null }> = await repo.query(
     `SELECT DISTINCT currency FROM payables
