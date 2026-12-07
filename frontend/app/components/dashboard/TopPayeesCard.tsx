@@ -22,6 +22,7 @@ interface TopPayeesCardProps {
 
 /** A payee's share of the month's spending, in whole percent; a sliver reads "<1%". */
 function shareOf(amount: number, total: number, percent: Intl.NumberFormat): string {
+  // The share is a figure too: with either side unknown it is a dash.
   const share = total > 0 ? amount / total : 0;
   return share > 0 && share < 0.005 ? `<${percent.format(0.01)}` : percent.format(share);
 }
@@ -70,9 +71,13 @@ export function TopPayeesCard({ month, formatAmount }: TopPayeesCardProps): Reac
             trailing={
               <>
                 <span className={clsx('seneca-dashboard__muted', PRIVATE_CLASS)}>
-                  {shareOf(payee.amount, data.totalAmount, percent)}
+                  {payee.amount === null || data.totalAmount === null
+                    ? '—'
+                    : shareOf(payee.amount, data.totalAmount, percent)}
                 </span>
-                <span className={PRIVATE_CLASS}>{formatAmount(payee.amount)}</span>
+                <span className={PRIVATE_CLASS}>
+                  {payee.amount === null ? '—' : formatAmount(payee.amount)}
+                </span>
               </>
             }
           />

@@ -21,15 +21,19 @@ export function PayeeFigures({
   const { locale } = useLocale();
   return (
     <div className="seneca-payees__figures">
-      {summary.spentLastYear > 0 && (
+      {(summary.spentLastYear === null || summary.spentLastYear > 0) && (
         <div>
           <span className="seneca-payees__figure-label">{t.spentYear}</span>
           <span className="seneca-payees__figure-value">
-            <PrivateAmount>{money(summary.spentLastYear)}</PrivateAmount>
+            {summary.spentLastYear === null ? (
+              '—'
+            ) : (
+              <PrivateAmount>{money(summary.spentLastYear)}</PrivateAmount>
+            )}
           </span>
         </div>
       )}
-      {summary.receivedLastYear > 0 && (
+      {summary.receivedLastYear !== null && summary.receivedLastYear > 0 && (
         <div>
           <span className="seneca-payees__figure-label">{t.receivedYear}</span>
           <span className="seneca-payees__figure-value">

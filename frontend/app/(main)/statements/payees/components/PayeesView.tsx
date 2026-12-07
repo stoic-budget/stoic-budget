@@ -141,7 +141,10 @@ export function PayeesView(): React.JSX.Element {
             {data && (
               <span className="seneca-all-tx__muted">
                 {fillTemplateNodes(t.total.value, {
-                  amount: formatMoney(data.totalAmount, data.currency, locale),
+                  amount:
+                    data.totalAmount === null
+                      ? '—'
+                      : formatMoney(data.totalAmount, data.currency, locale),
                 })}
                 {' · '}
                 {t.payeeCount.value.replace('{{count}}', String(data.totalPayees))}

@@ -74,8 +74,8 @@ export const PayeeOverviewRow = Schema.Struct({
   /** Its website, for its brand mark: its subscription's, or its name when that is a domain. */
   vendorDomain: Schema.NullOr(Schema.String),
   count: Schema.Number,
-  /** In the workspace currency; rows in a currency with no rate are left out. */
-  amount: Schema.Number,
+  /** In the workspace currency; null when a row of this payee has no rate for its day. */
+  amount: Schema.NullOr(Schema.Number),
   lastSeen: Schema.NullOr(DateOnly),
 });
 export type PayeeOverviewRow = Wire<typeof PayeeOverviewRow>;
@@ -86,8 +86,8 @@ export const PayeesOverview = Schema.Struct({
   rows: Schema.Array(PayeeOverviewRow),
   /** Payees with a row in the period, for the pager. */
   totalPayees: Schema.Number,
-  /** The sum over every payee of the period, not only this page. */
-  totalAmount: Schema.Number,
+  /** The sum over every payee of the period, not only this page; null while any row has no rate. */
+  totalAmount: Schema.NullOr(Schema.Number),
   /** Rows per month for the twelve months to the period's end, like All transactions. */
   months: Schema.Array(Schema.Struct({ month: Schema.String, count: Schema.Number })),
   missingRates: Schema.Array(Schema.String),
@@ -99,10 +99,15 @@ export const PayeeSummary = Schema.Struct({
   currency: Schema.String,
   /** The last twelve months, oldest first, both directions. */
   months: Schema.Array(
-    Schema.Struct({ month: Schema.String, spent: Schema.Number, received: Schema.Number }),
+    Schema.Struct({
+      month: Schema.String,
+      spent: Schema.NullOr(Schema.Number),
+      received: Schema.NullOr(Schema.Number),
+    }),
   ),
-  spentLastYear: Schema.Number,
-  receivedLastYear: Schema.Number,
+  /** Null when a row it adds up has no rate (see `missingRates`). */
+  spentLastYear: Schema.NullOr(Schema.Number),
+  receivedLastYear: Schema.NullOr(Schema.Number),
   count: Schema.Number,
   averageSpent: Schema.NullOr(Schema.Number),
   firstSeen: Schema.NullOr(DateOnly),

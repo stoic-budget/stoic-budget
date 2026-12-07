@@ -232,6 +232,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### One counting rule for money on every screen (2026-12-07)
 
+- **Payees follow.** A payee with a row that has no rate shows a dash for its amount on the Payees page; the page
+  total, the payee card's year and average, and the dashboard's top payees show a dash too, and a month with such a
+  row is a gap in its bars.
 - **Category and tag pages follow.** A category page shows a gap for a month that holds a row with no rate, and
   a dash for this month, the average and the year when those figures need it; a tag page shows a dash for spent,
   received and net. A manual rate for the row's day brings them back.

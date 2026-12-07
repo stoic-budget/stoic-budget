@@ -12,6 +12,7 @@ import type {
   PayeesOverview,
   PayeesOverviewQuery,
 } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import { Category } from '../../entities/category.entity';
 import { Payee } from '../../entities/payee.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -119,11 +120,22 @@ export class PayeesOverviewService {
     // Each day at its own rate, as Reports and the dashboard count a payee.
     const convert = await loadDayConverter(this.exchangeRates, target, rows, workspaceId);
 
-    const byPayee = new Map<string, { count: number; amount: number; lastSeen: string | null }>();
+    const byPayee = new Map<
+      string,
+      { count: number; amount: number; lastSeen: string | null; unrated: boolean }
+    >();
     for (const row of rows) {
-      const entry = byPayee.get(row.payeeId) ?? { count: 0, amount: 0, lastSeen: null };
+      const entry = byPayee.get(row.payeeId) ?? {
+        count: 0,
+        amount: 0,
+        lastSeen: null,
+        unrated: false,
+      };
       entry.count += Number(row.purchases);
-      entry.amount += convertRows(convert, row, target);
+      const converted = convertRows(convert, row, target);
+      entry.amount += converted;
+      // A row that came out as 0 for want of a rate makes the payee's figure a dash.
+      if (converted === 0 && Number(row.amount) !== 0) entry.unrated = true;
       const seen = toDateOnly(row.lastSeen);
       if (seen && (!entry.lastSeen || seen > entry.lastSeen)) {
         entry.lastSeen = seen;
@@ -168,13 +180,15 @@ export class PayeesOverviewService {
                 : null,
             vendorDomain: domains.get(id) ?? null,
             count: totals.count,
-            amount: roundToScale(totals.amount),
+            amount: totals.unrated ? null : roundToScale(totals.amount),
             lastSeen: totals.lastSeen,
           },
         ];
       }),
       totalPayees: byPayee.size,
-      totalAmount: roundToScale(ranked.reduce((sum, [, totals]) => sum + totals.amount, 0)),
+      totalAmount: rated(convert.missingFrom).known(
+        roundToScale(ranked.reduce((sum, [, totals]) => sum + totals.amount, 0)),
+      ),
       months: monthsTo(new Date(end)).map(month => ({ month, count: counts.get(month) ?? 0 })),
       missingRates: convert.missing,
     };
@@ -254,9 +268,11 @@ export class PayeesOverviewService {
     const convert = await loadDayConverter(this.exchangeRates, target, byMonth, workspaceId);
     const spent: CurrencyAmounts = new Map();
     const received: CurrencyAmounts = new Map();
+    const unratedMonths = new Set<string>();
     let spentCount = 0;
     for (const row of byMonth) {
       const value = convertRows(convert, row, target);
+      if (value === 0 && Number(row.amount) !== 0) unratedMonths.add(row.month);
       if (row.type === TransactionType.EXPENSE) {
         addAmount(spent, row.month, value);
         spentCount += Number(row.purchases);
@@ -264,19 +280,22 @@ export class PayeesOverviewService {
         addAmount(received, row.month, value);
       }
     }
+    const { known } = rated(convert.missingFrom);
     const spentLastYear = [...spent.values()].reduce((sum, value) => sum + value, 0);
 
     return {
       currency: target,
       months: months.map(month => ({
         month,
-        spent: roundToScale(spent.get(month) ?? 0),
-        received: roundToScale(received.get(month) ?? 0),
+        spent: unratedMonths.has(month) ? null : roundToScale(spent.get(month) ?? 0),
+        received: unratedMonths.has(month) ? null : roundToScale(received.get(month) ?? 0),
       })),
-      spentLastYear: roundToScale(spentLastYear),
-      receivedLastYear: roundToScale([...received.values()].reduce((sum, value) => sum + value, 0)),
+      spentLastYear: known(roundToScale(spentLastYear)),
+      receivedLastYear: known(
+        roundToScale([...received.values()].reduce((sum, value) => sum + value, 0)),
+      ),
       count: Number(span?.count ?? 0),
-      averageSpent: spentCount > 0 ? roundToScale(spentLastYear / spentCount) : null,
+      averageSpent: spentCount > 0 ? known(roundToScale(spentLastYear / spentCount)) : null,
       firstSeen: toDateOnly(span?.firstSeen ?? null),
       lastSeen: toDateOnly(span?.lastSeen ?? null),
       aliases,

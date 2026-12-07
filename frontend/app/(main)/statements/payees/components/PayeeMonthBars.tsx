@@ -9,7 +9,8 @@ export function PayeeMonthBars({
   summary: PayeeSummary;
   tone: string;
 }): React.JSX.Element {
-  const spends = summary.spentLastYear > 0;
+  // With a dash for the year, the bars follow what the payee mostly was.
+  const spends = summary.spentLastYear === null || summary.spentLastYear > 0;
   return (
     <MonthBars
       months={summary.months.map(month => ({
