@@ -28,6 +28,7 @@ import { countChargesBetween, paidAheadDays } from '../subscriptions/charge-cale
 import { walletLedgers } from '../wallets/wallet-ledger';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { alertCurrentPeriod, alertPastPeriods, type MeasuredPeriod } from './budget-alerts';
+import { inBudgetCurrency } from './budget-currency';
 import { limitAt, limitHistoryAfter, pastPeriods } from './budget-limit-history';
 import { mergeMissing, missingFromRows } from './budget-missing';
 import type { BudgetWithSpending, SubscriptionReserve, UnconvertedSpending } from './budget-types';
@@ -606,7 +607,7 @@ export class BudgetsService {
       periods[0].start,
       periods[periods.length - 1].end,
     );
-    const converted = await this.inBudgetCurrency(budget, rows);
+    const converted = await inBudgetCurrency(this.exchangeRatesService, budget, rows);
     return pastPeriods(budget, periods, converted).map((period, index) => ({
       ...period,
       missing: missingFromRows(
@@ -778,7 +779,7 @@ export class BudgetsService {
       start,
       end,
     );
-    const converted = await this.inBudgetCurrency(budget, rows);
+    const converted = await inBudgetCurrency(this.exchangeRatesService, budget, rows);
     let spent = 0;
     const missing = new Map<string, number>();
     for (const row of converted) {
@@ -795,53 +796,6 @@ export class BudgetsService {
     // Refunds may outweigh a period's spending; nothing is spent below zero. A row with no rate
     // makes it unknown: the smaller sum would read as room that may not be there.
     return { spent: gaps.length > 0 ? null : Math.max(0, spent), unconverted, missing: gaps };
-  }
-
-  /**
-   * Each row's amount in the budget's currency (`value`), or null when no rate
-   * exists for its day. A row with no currency is taken to be in the budget's.
-   */
-  private async inBudgetCurrency(
-    budget: Budget,
-    rows: SpendingRow[],
-  ): Promise<
-    Array<{ date: string | Date; currency: string; amount: number; value: number | null }>
-  > {
-    const target = budget.currency.toUpperCase();
-    // One lookup per currency and day, however many rows share them.
-    const lookups = new Map<string, Promise<number | null>>();
-    const rateOn = (currency: string, date: string | Date) => {
-      const key = `${currency}@${date instanceof Date ? date.toISOString() : date}`;
-      if (!lookups.has(key)) {
-        lookups.set(
-          key,
-          this.exchangeRatesService
-            ? this.exchangeRatesService
-                .getRateOrNull(currency, target, date, budget.workspaceId)
-                .catch(() => null)
-            : Promise.resolve(null),
-        );
-      }
-      return lookups.get(key) as Promise<number | null>;
-    };
-    return Promise.all(
-      rows.map(async row => {
-        const amount = Number.parseFloat(row.amount);
-        const currency = (row.currency || target).toUpperCase();
-        const each = Number.parseFloat(row.each);
-        const count = Number.parseFloat(row.count);
-        if (currency === target) {
-          return { date: row.date, currency, amount, value: convertedBucket(each, count, target) };
-        }
-        const rate = await rateOn(currency, row.date);
-        return {
-          date: row.date,
-          currency,
-          amount,
-          value: rate === null ? null : convertedBucket(each * rate, count, target),
-        };
-      }),
-    );
   }
 }
 
