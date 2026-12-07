@@ -61,12 +61,7 @@ export async function generateWorkspacePdf(
     },
   };
 
-  await new Promise<void>(resolve => {
-    pdfMake.createPdf(docDefinition).getBuffer((buffer: Uint8Array) => {
-      fs.writeFileSync(filePath, Buffer.from(buffer));
-      resolve();
-    });
-  });
+  fs.writeFileSync(filePath, Buffer.from(await pdfMake.createPdf(docDefinition).getBuffer()));
 }
 
 export async function generateWorkspaceDocx(
