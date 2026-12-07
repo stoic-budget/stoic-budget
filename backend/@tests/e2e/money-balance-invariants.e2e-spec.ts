@@ -10,6 +10,7 @@ import { deleteUserByEmail, e2eTestingModule } from './helpers/e2e-app';
 import {
   BASE,
   DAY_A,
+  DAY_B,
   type MoneyFixture,
   seedMoneyFixture,
   stubRateProviders,
@@ -125,5 +126,31 @@ describe('The balance does not depend on where a row is booked (e2e)', () => {
       [euro, statement.id],
     );
     expect(await total()).toBeCloseTo(before - 200, 10);
+  });
+
+  it('an earlier statement of the same bank without a closing balance is inside the later one', async () => {
+    const before = await total();
+    const add = async (balanceEnd: number | null, day: string, amount: number) => {
+      const [statement] = await dataSource.query(
+        `INSERT INTO statements
+           (user_id, file_name, file_path, file_type, file_size, file_hash, bank_name, status,
+            currency, workspace_id, balance_end, statement_date_to, account_number)
+         VALUES ($1, 'example.pdf', '/tmp/example.pdf', 'pdf', 1, md5(random()::text), 'other',
+                 'completed', $2, $3, $4, $5, 'EX-0002') RETURNING id`,
+        [fixture.owner.userId, BASE, fixture.owner.workspaceId, balanceEnd, day],
+      );
+      await dataSource.query(
+        `INSERT INTO transactions
+           (transaction_date, counterparty_name, payment_purpose, transaction_type, workspace_id,
+            amount, debit, currency, statement_id, is_verified)
+         VALUES ($1, 'Example Payee', 'Invariant', 'expense', $2, $3, $3, $4, $5, true)`,
+        [day, fixture.owner.workspaceId, amount, BASE, statement.id],
+      );
+    };
+    await add(null, DAY_A, 300);
+    // One statement of the same bank account ends on 500 a day later: the 300 is inside it.
+    await add(500, DAY_B, 100);
+
+    expect(await total()).toBeCloseTo(before + 500, 10);
   });
 });

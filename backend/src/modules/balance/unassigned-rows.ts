@@ -11,19 +11,24 @@ import { toDateOnly } from '../wallets/wallet-ledger';
 /**
  * The counted rows booked to no account, counted as an account counts its rows (`countedSql`,
  * no transfer or budget filter): a row moved from no account into one, or one leg of a transfer
- * between the two, leaves the total where it was. The rows of a bank statement that states its
- * closing balance are left out: that balance has them, and is counted as such.
+ * between the two, leaves the total where it was. The rows of a bank statement are left out when
+ * a statement of the same bank account that states its closing balance ends on the same day or
+ * later: that balance has them, and is counted as such (see `banksWithoutAccount`).
  */
 export function unassignedRowsSql(alias: string): string {
   return `${alias}.wallet_id IS NULL AND ${countedSql(alias)}
         AND NOT EXISTS (
           SELECT 1 FROM statements s
-           WHERE s.id = ${alias}.statement_id AND s.deleted_at IS NULL AND s.balance_end IS NOT NULL
-             AND s.status IN ('parsed', 'validated', 'completed') AND s.wallet_id IS NULL
-             AND NOT EXISTS (
-               SELECT 1 FROM transactions held
-                WHERE held.statement_id = s.id AND held.wallet_id IS NOT NULL
-             )
+            JOIN statements c ON c.workspace_id = s.workspace_id
+             AND c.bank_name IS NOT DISTINCT FROM s.bank_name
+             AND c.account_number IS NOT DISTINCT FROM s.account_number
+             AND c.currency IS NOT DISTINCT FROM s.currency
+             AND c.deleted_at IS NULL AND c.balance_end IS NOT NULL
+             AND c.status IN ('parsed', 'validated', 'completed') AND c.wallet_id IS NULL
+             AND COALESCE(c.statement_date_to, c.created_at::date) >= COALESCE(s.statement_date_to, s.created_at::date)
+             AND NOT EXISTS (SELECT 1 FROM transactions h WHERE h.statement_id = c.id AND h.wallet_id IS NOT NULL)
+           WHERE s.id = ${alias}.statement_id AND s.deleted_at IS NULL AND s.wallet_id IS NULL
+             AND NOT EXISTS (SELECT 1 FROM transactions h WHERE h.statement_id = s.id AND h.wallet_id IS NOT NULL)
         )`;
 }
 
