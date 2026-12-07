@@ -70,6 +70,10 @@ function flattenForExport(
   return rows;
 }
 
+/** A total the sheet withheld for want of an exchange rate is a dash, never a partial sum. */
+const totalText = (total: number | null, currency: string): string =>
+  total === null ? '—' : formatAmount(total, currency);
+
 export async function exportBalanceAsExcel(
   data: BalanceSheetResponse,
   locale?: string,
@@ -83,9 +87,9 @@ export async function exportBalanceAsExcel(
     [`${labels.balanceAsOf} ${data.date}`, '', '', ''],
     ['', '', '', ''],
     [
-      `${labels.assets} (${formatAmount(data.assets.total, data.currency)})`,
+      `${labels.assets} (${totalText(data.assets.total, data.currency)})`,
       '',
-      `${labels.liabilities} (${formatAmount(data.liabilities.total, data.currency)})`,
+      `${labels.liabilities} (${totalText(data.liabilities.total, data.currency)})`,
       '',
     ],
     ['', '', '', ''],
@@ -105,13 +109,13 @@ export async function exportBalanceAsExcel(
   rows.push(['', '', '', '']);
   rows.push([
     labels.total,
-    roundToScale(data.assets.total),
+    data.assets.total === null ? '—' : roundToScale(data.assets.total),
     labels.total,
-    roundToScale(data.liabilities.total),
+    data.liabilities.total === null ? '—' : roundToScale(data.liabilities.total),
   ]);
   rows.push([
     labels.difference,
-    roundToScale(data.difference),
+    data.difference === null ? '—' : roundToScale(data.difference),
     labels.balanced,
     data.isBalanced ? labels.yes : labels.no,
   ]);
@@ -143,9 +147,9 @@ export async function exportBalanceAsPdf(
   const body: unknown[][] = [
     [
       { text: labels.assets, style: 'th' },
-      { text: formatAmount(data.assets.total, data.currency), style: 'thAmount' },
+      { text: totalText(data.assets.total, data.currency), style: 'thAmount' },
       { text: labels.liabilities, style: 'th' },
-      { text: formatAmount(data.liabilities.total, data.currency), style: 'thAmount' },
+      { text: totalText(data.liabilities.total, data.currency), style: 'thAmount' },
     ],
   ];
 
@@ -172,7 +176,7 @@ export async function exportBalanceAsPdf(
         layout: 'lightHorizontalLines',
       },
       {
-        text: `${labels.difference}: ${formatAmount(data.difference, data.currency)} (${
+        text: `${labels.difference}: ${totalText(data.difference, data.currency)} (${
           data.isBalanced ? labels.balanced : labels.notBalanced
         })`,
         color: data.isBalanced ? '#1f8033' : '#b33333',

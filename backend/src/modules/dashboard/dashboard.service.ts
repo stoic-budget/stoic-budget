@@ -309,7 +309,9 @@ export class DashboardService {
     expense = round2(expense, targetCurrency);
     unapprovedCash = round2(unapprovedCash, targetCurrency);
 
-    const totalBalance = await this.heldTotal(workspaceId, targetCurrency);
+    const held = await this.heldTotal(workspaceId, targetCurrency);
+    // A held currency with no rate at all makes the balance a dash (the flows' lists stay apart).
+    const totalBalance = held.leftOut.length > 0 ? null : held.total;
 
     const payableRows = await this.payableRepo
       .createQueryBuilder('p')
@@ -343,7 +345,6 @@ export class DashboardService {
     const notCountedRates = withLeftOutRates();
     const unratedFlows = convert.missing.length > 0;
     return {
-      // Balances move to "no rate, no total" together with the balance sheet and net worth.
       totalBalance,
       income30d: unratedFlows ? null : income,
       expense30d: unratedFlows ? null : expense,
@@ -362,7 +363,7 @@ export class DashboardService {
     workspaceId: string,
     target: string,
     walletTypes?: readonly WalletType[],
-  ): Promise<number> {
+  ): Promise<{ total: number; leftOut: string[] }> {
     const held = await totalHeld(
       this.transactionRepo,
       this.exchangeRatesService,
@@ -1121,7 +1122,7 @@ export class DashboardService {
     horizonEnd.setDate(horizonEnd.getDate() + horizonDays - 1);
 
     const [openingBalance, payables, subscriptions, newest] = await Promise.all([
-      this.heldTotal(workspaceId, currency, SPENDABLE_WALLET_TYPES),
+      this.heldTotal(workspaceId, currency, SPENDABLE_WALLET_TYPES).then(held => held.total),
       this.payableRepo.find({
         where: {
           workspaceId,

@@ -105,7 +105,7 @@ export function BalancesCard({ month, monthLabel }: BalancesCardProps): React.JS
               <section key={side} className="seneca-dashboard__balances-side">
                 <div className="seneca-dashboard__balances-head">
                   <span>{label}</span>
-                  <span>{whole(total)}</span>
+                  <span>{total === null ? '—' : whole(total)}</span>
                 </div>
                 <ul className="seneca-dashboard__balances-list">
                   {groups.map(group => (

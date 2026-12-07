@@ -148,17 +148,19 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
     const assetsTotal = converter.convertAll(assets, today);
     const outsideTotal = converter.convertAll(outside, today);
     const debtsTotal = converter.convertAll(debts, today);
-    const unconverted = converter.missing.map(currency => ({
+    const unconverted = converter.leftOut.map(currency => ({
       currency,
       assets: roundToScale(assets.get(currency) ?? 0, currency),
       debts: roundToScale(debts.get(currency) ?? 0, currency),
     }));
 
+    // No rate, no total: the currencies without one are listed, and the totals wait for a rate.
+    const unrated = unconverted.length > 0;
     return {
       currency: target,
-      assets: roundToScale(assetsTotal, target),
-      debts: roundToScale(debtsTotal, target),
-      outsideAccounts: roundToScale(outsideTotal, target),
+      assets: unrated ? null : roundToScale(assetsTotal, target),
+      debts: unrated ? null : roundToScale(debtsTotal, target),
+      outsideAccounts: unrated ? null : roundToScale(outsideTotal, target),
       unconverted,
     };
   }

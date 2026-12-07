@@ -33,10 +33,12 @@ export function WholeMoney({
   currency,
   locale,
 }: {
-  value: number;
+  /** Null while a currency has no rate: a dash, never a partial sum. */
+  value: number | null;
   currency: string;
   locale: string;
 }): React.JSX.Element {
+  if (value === null) return <span>—</span>;
   return (
     <PrivateAmount title={formatMoney(value, currency, locale)}>
       {formatMoney(value, currency, locale, { fractionDigits: 0 })}

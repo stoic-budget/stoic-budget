@@ -372,7 +372,7 @@ describe('BalanceService', () => {
 
       const result = await service.getBalanceSheet('ws-1', '2026-02-15');
 
-      expect(result.assets.total).toBe(1000);
+      expect(result.assets.total).toBeNull();
       expect(result.missingRates).toEqual(['CHF']);
     });
 
@@ -392,7 +392,7 @@ describe('BalanceService', () => {
 
       const result = await service.getBalanceSheet('ws-1', '2026-02-15');
 
-      expect(result.assets.total).toBe(1000);
+      expect(result.assets.total).toBeNull();
       expect(result.missingRates).toEqual(['GBP', 'JPY']);
     });
   });

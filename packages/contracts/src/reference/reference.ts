@@ -141,10 +141,11 @@ export type WalletList = Wire<typeof WalletList>;
  */
 export const WalletSummary = Schema.Struct({
   currency: Schema.String,
-  assets: Schema.Number,
-  debts: Schema.Number,
+  /** The three totals are null while an account's currency has no rate: see `unconverted`. */
+  assets: Schema.NullOr(Schema.Number),
+  debts: Schema.NullOr(Schema.Number),
   /** Part of `assets` that no account holds: banks without one, rows booked to none. */
-  outsideAccounts: Schema.Number,
+  outsideAccounts: Schema.NullOr(Schema.Number),
   unconverted: Schema.Array(
     Schema.Struct({ currency: Schema.String, assets: Schema.Number, debts: Schema.Number }),
   ),

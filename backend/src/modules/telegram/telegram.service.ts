@@ -1054,12 +1054,14 @@ export class TelegramService {
 
     const lines = [
       renderTelegramMessage(locale, 'networth_header', {
-        value: formatMoney(netWorth.current, locale),
+        value: netWorth.current === null ? '—' : formatMoney(netWorth.current, locale),
         currency: netWorth.currency,
       }),
     ];
 
-    if (netWorth.changePercent !== null) {
+    if (netWorth.change === null) {
+      // No rate for one of the accounts: no change to report either.
+    } else if (netWorth.changePercent !== null) {
       const key = netWorth.change >= 0 ? 'networth_change_up' : 'networth_change_down';
       lines.push(
         renderTelegramMessage(locale, key, {

@@ -364,7 +364,7 @@ describe('NetWorthService', () => {
 
     const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
 
-    expect(result.current).toBe(100);
+    expect(result.current).toBeNull();
     expect(result.missingRates).toEqual(['CHF']);
   });
 

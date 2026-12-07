@@ -68,10 +68,10 @@ function Summary({
         <span style={{ color: 'var(--text-muted)' }}>
           {t.summaryAssets}{' '}
           <PrivateAmount>
-            <span style={figure}>{money(summary.assets)}</span>
+            <span style={figure}>{summary.assets === null ? '—' : money(summary.assets)}</span>
           </PrivateAmount>
         </span>
-        {summary.outsideAccounts !== 0 && (
+        {summary.outsideAccounts !== 0 && summary.outsideAccounts !== null && (
           <span style={{ color: 'var(--text-muted)' }}>
             {t.summaryOutside}{' '}
             <PrivateAmount>
@@ -79,7 +79,7 @@ function Summary({
             </PrivateAmount>
           </span>
         )}
-        {summary.debts > 0 && (
+        {summary.debts !== null && summary.debts > 0 && (
           <span style={{ color: 'var(--text-muted)' }}>
             {t.summaryDebts}{' '}
             <PrivateAmount>

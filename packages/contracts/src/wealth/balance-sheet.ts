@@ -37,7 +37,8 @@ export const BalanceAccountNode: Schema.Codec<BalanceAccountNodeShape> = Schema.
 export type BalanceAccountNode = Wire<typeof BalanceAccountNode>;
 
 const BalanceSide = Schema.Struct({
-  total: Schema.Number,
+  /** Null while a currency has no rate at all (see `missingRates`). */
+  total: Schema.NullOr(Schema.Number),
   sections: Schema.Array(BalanceAccountNode),
 });
 
@@ -47,7 +48,7 @@ export const BalanceSheetResponse = Schema.Struct({
   currency: Schema.String,
   assets: BalanceSide,
   liabilities: BalanceSide,
-  difference: Schema.Number,
+  difference: Schema.NullOr(Schema.Number),
   isBalanced: Schema.Boolean,
   /** Currencies left out of the totals because no rate to `currency` was found. */
   missingRates: Schema.Array(Schema.String),

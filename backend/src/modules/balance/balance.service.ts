@@ -636,20 +636,23 @@ export class BalanceService {
       liabilities.reduce((acc, section) => acc + section.amount, 0),
     );
     const difference = this.round(assetsTotal - liabilitiesTotal);
+    // No rate, no total: a currency left out makes every total of the sheet a dash.
+    const unrated = converter.leftOut.length > 0 || leftOutRates.size > 0;
 
     return {
       date: snapshotDate,
       currency,
       assets: {
-        total: assetsTotal,
+        total: unrated ? null : assetsTotal,
         sections: assets,
       },
       liabilities: {
-        total: liabilitiesTotal,
+        total: unrated ? null : liabilitiesTotal,
         sections: liabilities,
       },
-      difference,
-      isBalanced: Math.abs(difference) < 0.01,
+      difference: unrated ? null : difference,
+      // A sheet with no total cannot be told out of balance.
+      isBalanced: unrated || Math.abs(difference) < 0.01,
       missingRates: [...new Set([...converter.missing, ...leftOutRates])].sort(),
       // A household still filed under the accounting chart can be moved onto
       // the one written in its own words; the page offers it, nothing forces it.

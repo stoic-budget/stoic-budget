@@ -232,6 +232,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### One counting rule for money on every screen (2026-12-07)
 
+- **Balances follow: no rate, no total.** Net worth (current, change, assets, liabilities), the balance sheet's
+  totals and difference, the accounts summary and the dashboard's balance show a dash while an account's currency
+  has no rate, instead of a total that left it out; the accounts still list each currency to fix. Exports and the
+  Telegram net-worth line say the same. In the API those fields are `null`. A balance still counts at a first
+  quote carried back to earlier days.
 - **Dashboard flows follow the same rule.** The month's income, spending, net and the bills still to pay show a dash
   while a currency in them has no rate, instead of a total that left it out. In the API, `income30d`, `expense30d`,
   `netFlow30d`, `totalPayable` and `totalOverdue` can be `null`; `totalBalance` follows with the balance sheet.

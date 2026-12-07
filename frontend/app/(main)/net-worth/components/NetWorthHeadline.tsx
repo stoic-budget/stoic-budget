@@ -58,13 +58,16 @@ export function NetWorthHeadline({
   const tick = (value: number) =>
     inMetal ? formatOunces(value) : formatMoney(value, currency, locale, { notation: 'compact' });
   const headline = inMetal ?? data;
-  const isPositive = headline.change >= 0;
-  const unchanged = headline.change === 0;
+  // Null while a currency has no rate: the figures show a dash, the chart stays as it is.
+  const change = headline.change;
+  const isPositive = (change ?? 0) >= 0;
+  const unchanged = change === 0 || change === null;
   const hasData = data.assetsTotal !== 0 || data.liabilitiesTotal !== 0;
   // The next round number, and when this window's pace would reach it.
-  const milestone = inMetal
-    ? null
-    : nextMilestone(data.current, data.change, daysBetween(data.from, data.to));
+  const milestone =
+    inMetal || data.current === null || data.change === null
+      ? null
+      : nextMilestone(data.current, data.change, daysBetween(data.from, data.to));
 
   return (
     <Box sx={cardSx}>
@@ -80,7 +83,7 @@ export function NetWorthHeadline({
         }}
       >
         {inMetal ? (
-          <PrivateAmount>{formatOunces(headline.current)}</PrivateAmount>
+          <PrivateAmount>{formatOunces(headline.current ?? 0)}</PrivateAmount>
         ) : (
           <WholeMoney value={headline.current} currency={currency} locale={locale} />
         )}
@@ -108,7 +111,7 @@ export function NetWorthHeadline({
         >
           <PrivateAmount>
             {unchanged ? '' : isPositive ? '+' : '−'}
-            {show(Math.abs(headline.change))}
+            {change === null ? '—' : show(Math.abs(change))}
           </PrivateAmount>
           {!unchanged &&
             headline.changePercent != null &&

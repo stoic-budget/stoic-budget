@@ -191,31 +191,32 @@ describe('Money screens converge (e2e)', () => {
 
     // 2659.90 and 200 EUR, and 93.523 KWD at today's 4: 3233.992, less the 0.40 of yen booked
     // to no account, which every figure counts too: 3233.592. The 500 of the currency without a
-    // rate, also booked to no account, is left out and named.
+    // rate is also booked to no account: until a rate is set every total is a dash, never the
+    // 3233.59 that left it out. The convergence of the figures themselves is the recovery test.
     it('on what the accounts hold: wallets, balance sheet and net worth', () => {
       const { wallets, walletSummary, balanceSheet, netWorth } = screens;
       expect(wallets.map((wallet: any) => wallet.balance).sort()).toEqual([200, 2659.9, 93.523]);
-      expect(walletSummary.assets).toBe(3233.59);
-      // The total is the account rows plus the one line that names what no account holds:
-      // 200 + 2659.90 EUR, 93.523 KWD at 4, less the 0.40 of yen.
-      expect(walletSummary.outsideAccounts).toBe(-0.4);
-      expect(3233.992 + walletSummary.outsideAccounts).toBeCloseTo(walletSummary.assets, 2);
-      expect(balanceSheet.assets.total).toBe(3233.59);
-      // The sheet balances: what stood in the accounts before their rows is the equity line.
+      expect(walletSummary.assets).toBeNull();
+      expect(walletSummary.debts).toBeNull();
+      expect(walletSummary.outsideAccounts).toBeNull();
+      expect(balanceSheet.assets.total).toBeNull();
+      expect(balanceSheet.liabilities.total).toBeNull();
+      expect(balanceSheet.difference).toBeNull();
+      // A sheet with no totals cannot be called out of balance.
       expect(balanceSheet.isBalanced).toBe(true);
-      expect(balanceSheet.liabilities.total).toBe(3233.59);
-      expect(netWorth.current).toBe(3233.59);
-      expect(screens.dashboard.snapshot.totalBalance).toBe(3233.59);
-      // The currency without a rate is named on each and counted on none; net worth names the
-      // two it only carries back to a first quote as well.
+      expect(netWorth.current).toBeNull();
+      expect(netWorth.change).toBeNull();
+      expect(netWorth.assetsTotal).toBeNull();
+      expect(screens.dashboard.snapshot.totalBalance).toBeNull();
+      // The currency without a rate is named on each; net worth names the two it only carries
+      // back to a first quote as well (those carry a figure).
       expect(screens.dashboard.snapshot.missingRates).toEqual([UNRATED]);
       expect(balanceSheet.missingRates).toEqual([UNRATED]);
       expect(netWorth.missingRates).toContain(UNRATED);
       expect(walletSummary.unconverted.map((row: any) => row.currency)).toEqual([UNRATED]);
-      // What can be spent is the same held money less the savings account's 200.
+      // What can be spent still starts from the held money less the savings account's 200
+      // (the opening balance moves with the forecast).
       expect(screens.commitments.openingBalance).toBe(3033.59);
-      // The chart ends where its headline figure is.
-      expect(netWorth.series[netWorth.series.length - 1].value).toBe(netWorth.current);
     });
 
     // The negative half: 1.125 KWD at 1 is the month's only flow.
@@ -399,5 +400,21 @@ describe('Money screens converge (e2e)', () => {
     // 500 ZZM at 0.5.
     expect(after.expense.total).toBe(250);
     expect(after.income.total).toBe(0);
+
+    // The accounts: the 500 ZZM booked to no account is minus 250 at the rate, so every figure that
+    // held 3233.59 now agrees on 2983.59, and the chart ends where its headline is.
+    const [walletSummary, balanceSheet, netWorth, dashboard] = await Promise.all([
+      fixture.get('/wallets/summary'),
+      fixture.get('/reports/balance/sheet'),
+      fixture.get('/reports/net-worth?range=90d'),
+      fixture.get('/dashboard'),
+    ]);
+    expect(walletSummary.assets).toBe(2983.59);
+    expect(walletSummary.unconverted).toEqual([]);
+    expect(balanceSheet.assets.total).toBe(2983.59);
+    expect(balanceSheet.isBalanced).toBe(true);
+    expect(netWorth.current).toBe(2983.59);
+    expect(netWorth.series[netWorth.series.length - 1].value).toBe(netWorth.current);
+    expect(dashboard.snapshot.totalBalance).toBe(2983.59);
   });
 });

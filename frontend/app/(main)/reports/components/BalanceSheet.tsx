@@ -438,7 +438,9 @@ function BalanceSheet(): React.JSX.Element {
   const balanceWarning = useMemo(() => {
     // A household keeps no equity side, so assets minus debts is its net
     // worth, not a book that fails to balance.
-    if (!sheet || sheet.isBalanced || sheet.profile === 'home') return null;
+    if (!sheet || sheet.isBalanced || sheet.profile === 'home' || sheet.difference === null) {
+      return null;
+    }
     return (
       <>
         {text('balanceDifference', 'Balance difference')}:{' '}
@@ -634,7 +636,7 @@ function BalanceSheet(): React.JSX.Element {
                 >
                   <PrivateAmount>
                     <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {formatCurrency(side.total, 0)}
+                      {side.total === null ? '—' : formatCurrency(side.total, 0)}
                     </span>
                   </PrivateAmount>
                 </Box>

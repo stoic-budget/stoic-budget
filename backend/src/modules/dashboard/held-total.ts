@@ -1,7 +1,9 @@
 import { localDay } from '../../common/recurrence/date-only';
 import { roundToScale } from '../../common/utils/money.util';
 
-type DayConverter = (amount: string, currency: string, day: string) => number;
+type DayConverter = ((amount: string, currency: string, day: string) => number) & {
+  missing: string[];
+};
 
 /**
  * What is held, per currency, at today's rate in `target`, rounded once. A currency without a rate
@@ -16,15 +18,16 @@ export async function convertHeld(
   held: Array<{ currency: string; balance: string }>,
   target: string,
   workspaceId: string,
-): Promise<number> {
+): Promise<{ total: number; leftOut: string[] }> {
   const today = localDay(new Date());
   const convert = await dayConverter(
     target,
     held.map(row => ({ currency: row.currency, day: today })),
     workspaceId,
   );
-  return roundToScale(
-    held.reduce((total, row) => total + convert(row.balance, row.currency, today), 0),
+  const total = roundToScale(
+    held.reduce((sum, row) => sum + convert(row.balance, row.currency, today), 0),
     target,
   );
+  return { total, leftOut: [...convert.missing] };
 }
