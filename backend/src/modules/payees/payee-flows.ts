@@ -1,5 +1,5 @@
 import { In, type Repository } from 'typeorm';
-import { onlyFlows } from '../../common/utils/counted-transactions.util';
+import { flowAmountSql, onlyFlows } from '../../common/utils/counted-transactions.util';
 import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
@@ -12,8 +12,7 @@ import { toDateOnly } from '../wallets/wallet-ledger';
 const MONTHS_LISTED = 12;
 
 /** The money of a row, whichever side it is on. */
-export const AMOUNT_SQL =
-  'ABS(COALESCE(transaction.amount, COALESCE(transaction.credit, 0) - COALESCE(transaction.debit, 0)))';
+export const AMOUNT_SQL = flowAmountSql('transaction');
 
 /** A row's day, the date its amount converts at (each day at its own rate, as Reports). */
 export const TX_DAY = daySql('transaction');

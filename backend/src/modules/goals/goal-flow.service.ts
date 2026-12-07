@@ -2,7 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertFound } from '../../common/utils/assert-found.util';
-import { flowsSql } from '../../common/utils/counted-transactions.util';
+import { flowAmountSql, flowsSql } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
 import type {
@@ -432,7 +432,7 @@ export class GoalFlowService {
       .select('t.category_id', 'categoryId')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+      .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
       .groupBy('t.category_id')
       .addGroupBy('t.currency')
       .addGroupBy(DAY_SQL)
@@ -462,7 +462,7 @@ export class GoalFlowService {
       .addSelect(merchant, 'merchant')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+      .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
       .groupBy('t.category_id')
       .addGroupBy(merchant)
       .addGroupBy('t.currency')

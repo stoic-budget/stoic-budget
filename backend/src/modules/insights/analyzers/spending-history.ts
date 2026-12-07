@@ -1,5 +1,5 @@
 import type { Repository } from 'typeorm';
-import { flowsSql } from '../../../common/utils/counted-transactions.util';
+import { flowAmountSql, flowsSql } from '../../../common/utils/counted-transactions.util';
 import { type Transaction, TransactionType } from '../../../entities/transaction.entity';
 import type { Workspace } from '../../../entities/workspace.entity';
 import { isPrivateCategoryName } from '../../categories/private-category';
@@ -136,7 +136,7 @@ function loadRows(repository: Repository<Transaction>, workspaceId: string, now:
     .addSelect(MONTH, 'month')
     .addSelect('t.currency', 'currency')
     .addSelect(DAY_SQL, 'day')
-    .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+    .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
     .where('t.workspace_id = :workspaceId', { workspaceId })
     .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
     .andWhere('t.transaction_date >= :start', { start: monthBounds(now, HISTORY_MONTHS).start })

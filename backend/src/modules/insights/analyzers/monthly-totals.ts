@@ -1,5 +1,5 @@
 import type { Repository } from 'typeorm';
-import { flowsSql } from '../../../common/utils/counted-transactions.util';
+import { flowAmountSql, flowsSql } from '../../../common/utils/counted-transactions.util';
 import { type Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { DAY_SQL, type DayRow } from '../../exchange-rates/day-converter';
 
@@ -14,11 +14,11 @@ export function monthlyTotalsByCurrency(
     .select('t.currency', 'currency')
     .addSelect(DAY_SQL, 'day')
     .addSelect(
-      'COALESCE(SUM(CASE WHEN t.transaction_type = :income THEN ABS(t.amount) ELSE 0 END), 0)',
+      `COALESCE(SUM(CASE WHEN t.transaction_type = :income THEN ${flowAmountSql('t')} ELSE 0 END), 0)`,
       'income',
     )
     .addSelect(
-      'COALESCE(SUM(CASE WHEN t.transaction_type = :expense THEN ABS(t.amount) ELSE 0 END), 0)',
+      `COALESCE(SUM(CASE WHEN t.transaction_type = :expense THEN ${flowAmountSql('t')} ELSE 0 END), 0)`,
       'spent',
     )
     .where('t.workspace_id = :workspaceId', { workspaceId })
