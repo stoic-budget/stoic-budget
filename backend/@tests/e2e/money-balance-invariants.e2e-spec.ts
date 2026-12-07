@@ -14,6 +14,8 @@ import {
   DAY_B,
   type MoneyFixture,
   seedMoneyFixture,
+  UNRATED,
+  UNRATED_MONTH,
   stubRateProviders,
 } from './helpers/money-fixture';
 
@@ -49,6 +51,13 @@ describe('The balance does not depend on where a row is booked (e2e)', () => {
     await app.init();
     dataSource = moduleFixture.get<DataSource>(DataSource);
     fixture = await seedMoneyFixture(app, dataSource, email);
+    // The fixture holds a currency with no rate, which makes the total a dash; the invariants need a figure.
+    await fixture.post('/exchange-rates/manual', {
+      from: UNRATED,
+      to: BASE,
+      rate: 0.5,
+      date: `${UNRATED_MONTH}-01`,
+    });
   });
 
   afterAll(async () => {
