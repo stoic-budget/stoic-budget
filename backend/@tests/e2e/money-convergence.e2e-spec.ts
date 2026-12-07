@@ -82,11 +82,15 @@ describe('Money screens converge (e2e)', () => {
     netWorth: () => '/reports/net-worth?range=90d',
     payees: () => '/payees',
     budgets: () => `/budgets?date=${LAST_MONTH_END}`,
+    goalFlow: () => `/goals/${goalId}/flow?month=${LAST_MONTH}`,
+    goalPlan: () => `/goals/${goalId}/plan`,
+    habits: () => `/habits?month=${LAST_MONTH}`,
     tagSummary: () => `/tags/${tagId}/summary`,
     tagFlow: () =>
       `/reports/spend-flow?dateFrom=${LAST_MONTH}-01&dateTo=${LAST_MONTH_END}&type=expense&groupBy=tag`,
   };
   let tagId = '';
+  let goalId = '';
   let screens: Record<keyof typeof urls, any>;
 
   const named = <T extends { name?: string; categoryName?: string }>(rows: T[], name: string) =>
@@ -104,7 +108,11 @@ describe('Money screens converge (e2e)', () => {
     dataSource = moduleFixture.get<DataSource>(DataSource);
     fixture = await seedMoneyFixture(app, dataSource, email);
 
+    goalId = (
+      await fixture.post('/goals', { name: 'Eat well', targetAmount: 1000, currency: BASE })
+    ).id;
     await fixture.post('/budgets', {
+      goalId,
       name: 'Food limit',
       categoryId: fixture.categories.food,
       limitAmount: 100,
@@ -116,6 +124,12 @@ describe('Money screens converge (e2e)', () => {
       `INSERT INTO transaction_tags (transaction_id, tag_id)
          SELECT id, $2 FROM transactions WHERE workspace_id = $1 AND category_id = $3`,
       [fixture.owner.workspaceId, tagId, fixture.categories.food],
+    );
+    const habitId = (await fixture.post('/habits', { name: 'Food habit' })).id;
+    await dataSource.query(
+      `INSERT INTO transaction_tags (transaction_id, tag_id)
+         SELECT id, $2 FROM transactions WHERE workspace_id = $1 AND category_id = $3`,
+      [fixture.owner.workspaceId, habitId, fixture.categories.food],
     );
     const entries: [string, any][] = [];
     for (const [key, url] of Object.entries(urls)) {
@@ -294,6 +308,24 @@ describe('Money screens converge (e2e)', () => {
       expect(month.amount).toBe(17.44);
       expect(node.amount).toBe(17.44);
       expect(month.amount).toBe(lastMonthOf(screens.food));
+    });
+
+    it('on a goal', () => {
+      const { goalFlow: flow, goalPlan: plan, cashFlowMap } = screens;
+      // The flow adds the Food rows as the category page does, down to the merchant.
+      expect(flow.actualTotal).toBe(lastMonthOf(screens.food));
+      expect(flow.budgets[0].actualMonthly).toBe(lastMonthOf(screens.food));
+      expect(flow.nodes.every((node: any) => node.kind === 'budget' || node.actual === flow.actualTotal)).toBe(true);
+      // The plan's income is the report's, averaged over its history window.
+      expect(plan.capacity.income).toBeCloseTo(cashFlowMap.income.total / 3, 0);
+    });
+
+    it('on a habit', () => {
+      const [habit] = screens.habits;
+      expect(habit.thisMonth).toBe(lastMonthOf(screens.food));
+      expect(habit.months.find((entry: { month: string }) => entry.month === ODD_MONTH).amount).toBe(
+        monthOf(screens.food, ODD_MONTH),
+      );
     });
 
     // A payee's page and the payees overview add the same rows the reports do.
