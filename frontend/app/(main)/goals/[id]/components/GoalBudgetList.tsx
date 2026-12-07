@@ -67,16 +67,21 @@ export function GoalBudgetList({
                 {budget.name}
               </Typography>
               <Typography variant="body2">
-                <PrivateAmount>{formatAmount(budget.actualMonthly)}</PrivateAmount>{' '}
+                <PrivateAmount>
+                  {budget.actualMonthly === null ? '—' : formatAmount(budget.actualMonthly)}
+                </PrivateAmount>{' '}
                 <Typography component="span" variant="body2" sx={{ color: 'text.secondary' }}>
-                  / <PrivateAmount>{formatAmount(budget.plannedMonthly)}</PrivateAmount>
+                  /{' '}
+                  <PrivateAmount>
+                    {budget.plannedMonthly === null ? '—' : formatAmount(budget.plannedMonthly)}
+                  </PrivateAmount>
                 </Typography>
               </Typography>
             </Box>
             <LinearProgress
               variant="determinate"
-              value={Math.min(budget.percentUsed, 100)}
-              color={progressColor(budget.percentUsed)}
+              value={Math.min(budget.percentUsed ?? 0, 100)}
+              color={progressColor(budget.percentUsed ?? 0)}
               sx={{ height: 6, borderRadius: tokens.radius.full, my: 1 }}
             />
             {/* The chart puts every budget on a monthly axis; this line is the
@@ -85,7 +90,12 @@ export function GoalBudgetList({
                 figure looking like a discrepancy. */}
             <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               {nativePeriodLabel}:{' '}
-              <PrivateAmount>{formatAmount(budget.nativePeriod.actual)}</PrivateAmount> /{' '}
+              <PrivateAmount>
+                {budget.nativePeriod.actual === null
+                  ? '—'
+                  : formatAmount(budget.nativePeriod.actual)}
+              </PrivateAmount>{' '}
+              /{' '}
               <PrivateAmount>
                 {formatMoney(budget.limitAmount, budget.limitCurrency, locale)}
               </PrivateAmount>{' '}

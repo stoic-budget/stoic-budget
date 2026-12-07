@@ -28,6 +28,7 @@ function response(nodes: GoalFlowNode[]): GoalFlowResponse {
     plannedTotal: 500,
     actualTotal: 620,
     variance: 120,
+    missing: [],
     nodes,
     links: [{ source: 'goal:g1', target: 'budget:b1', value: 620 }],
     budgets: [],

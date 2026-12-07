@@ -119,8 +119,14 @@ export default function GoalDetailPage(): React.JSX.Element {
             subtitle={
               hasBudgets ? (
                 <>
-                  {t.planned.value} <PrivateAmount>{money(data.plannedTotal)}</PrivateAmount> ·{' '}
-                  {t.actual.value} <PrivateAmount>{money(data.actualTotal)}</PrivateAmount>
+                  {t.planned.value}{' '}
+                  <PrivateAmount>
+                    {data.plannedTotal === null ? '—' : money(data.plannedTotal)}
+                  </PrivateAmount>{' '}
+                  · {t.actual.value}{' '}
+                  <PrivateAmount>
+                    {data.actualTotal === null ? '—' : money(data.actualTotal)}
+                  </PrivateAmount>
                 </>
               ) : undefined
             }

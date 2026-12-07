@@ -232,6 +232,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### One counting rule for money on every screen (2026-12-07)
 
+- **Goal flow follows.** A goal's flow answers `null` for a budget's actual, planned and share, and for the three totals,
+  while spending or a limit is in a currency with no rate; `missing` names it. The goal page shows dashes, the same as
+  the budget card.
 - **Subscriptions follow.** The summary's monthly cost, 30-day amount and yearly price effect are `null` while a currency
   has no rate (they used to count it at face value); `missingRates` still names it.
 - **Goal plans follow.** With a currency that has no rate (the goal's, a budget's, an income day) the plan's status is

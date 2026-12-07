@@ -45,6 +45,7 @@ function response(overrides: Partial<GoalFlowResponse> = {}): GoalFlowResponse {
     plannedTotal: 500,
     actualTotal: 620,
     variance: 120,
+    missing: [],
     nodes: [
       {
         id: 'goal:g1',

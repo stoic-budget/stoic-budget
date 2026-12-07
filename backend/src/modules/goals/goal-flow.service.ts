@@ -9,7 +9,6 @@ import {
   spendingSideSql,
 } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
-import { netRefunds } from '../../common/utils/net-refunds.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
 import type {
   GoalFlowBudget,
@@ -18,12 +17,14 @@ import type {
   GoalFlowNodeKind,
   GoalFlowResponse,
 } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import { Goal } from '../../entities';
 import { Budget } from '../../entities/budget.entity';
 import type { Category } from '../../entities/category.entity';
 import { DataEntry, DataEntryType } from '../../entities/data-entry.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
+import { mergeMissing } from '../budgets/budget-missing';
 import {
   clampToWindow,
   computePeriodRange,
@@ -41,20 +42,16 @@ import {
 } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { PayPeriodService, type ResolvedPayPeriod } from '../pay-period/pay-period.service';
+import { buildCategoryNodes, spendLeftOut } from './goal-flow-nodes';
 import {
   buildRateMap,
   convertWith,
   normalizeCurrency,
+  ratesMissing,
   toDateOnly,
   toNumber,
 } from './goal-money.util';
 import { GoalProgressService } from './goal-progress.service';
-
-/**
- * How many merchants a category shows before the tail is rolled up. A sankey
- * stops being readable well before the long tail ends.
- */
-const MERCHANTS_PER_CATEGORY = 5;
 
 export type { GoalFlowBudget, GoalFlowLink, GoalFlowNode, GoalFlowNodeKind, GoalFlowResponse };
 
@@ -172,6 +169,10 @@ export class GoalFlowService {
     const goalNodeId = `goal:${goal.id}`;
     let plannedTotal = 0;
     let actualTotal = 0;
+    const unratedLimits = ratesMissing(
+      rates,
+      budgets.map(budget => budget.currency),
+    );
 
     for (const budget of budgets) {
       const categoryIds = descendants.get(budget.categoryId) ?? [budget.categoryId];
@@ -180,7 +181,7 @@ export class GoalFlowService {
         budget.periodType,
       );
 
-      const categoryNodes = this.buildCategoryNodes(
+      const categoryNodes = buildCategoryNodes(
         budget,
         categoryIds,
         categoryNames,
@@ -190,6 +191,9 @@ export class GoalFlowService {
         currency,
       );
       const budgetActual = categoryNodes.reduce((sum, entry) => sum + entry.node.actual, 0);
+      // Spending in a currency with no rate was left out above: this budget's figure is unknown.
+      const leftOut = spendLeftOut(spent, categoryIds, [...categoryRows, ...merchantRows]);
+      const limitUnrated = unratedLimits.includes(normalizeCurrency(budget.currency));
 
       plannedTotal += plannedMonthly;
       actualTotal += budgetActual;
@@ -228,14 +232,19 @@ export class GoalFlowService {
         periodType: budget.periodType,
         limitAmount,
         limitCurrency: budget.currency,
-        plannedMonthly: roundToScale(plannedMonthly),
-        actualMonthly: roundToScale(budgetActual),
+        plannedMonthly: limitUnrated ? null : roundToScale(plannedMonthly),
+        actualMonthly: leftOut ? null : roundToScale(budgetActual),
         nativePeriod: {
           start: toDateOnly(native?.start ?? window.start),
           end: toDateOnly(native?.end ?? window.end),
-          actual: roundToScale(native?.actual ?? 0),
+          actual: native?.leftOut ? null : roundToScale(native?.actual ?? 0),
         },
-        percentUsed: plannedMonthly > 0 ? roundToScale((budgetActual / plannedMonthly) * 100) : 0,
+        percentUsed:
+          leftOut || limitUnrated
+            ? null
+            : plannedMonthly > 0
+              ? roundToScale((budgetActual / plannedMonthly) * 100)
+              : 0,
         category: budget.category
           ? {
               id: budget.category.id,
@@ -256,6 +265,12 @@ export class GoalFlowService {
       color: null,
     });
 
+    const { known, missing } = rated(
+      mergeMissing([
+        ...unratedLimits.map(code => ({ currency: code, firstDay: toDateOnly(window.start) })),
+        ...spent.missingFrom,
+      ]),
+    );
     return {
       goal: {
         id: goal.id,
@@ -267,9 +282,10 @@ export class GoalFlowService {
       },
       month: key,
       currency,
-      plannedTotal: roundToScale(plannedTotal),
-      actualTotal: roundToScale(actualTotal),
-      variance: roundToScale(actualTotal - plannedTotal),
+      plannedTotal: known(roundToScale(plannedTotal)),
+      actualTotal: known(roundToScale(actualTotal)),
+      variance: known(roundToScale(actualTotal - plannedTotal)),
+      missing,
       nodes,
       links,
       budgets: flowBudgets,
@@ -280,105 +296,6 @@ export class GoalFlowService {
         cashEntryCount: cash.count,
       },
     };
-  }
-
-  /**
-   * Splits one budget's spending into category nodes and their merchant leaves.
-   * The tail past MERCHANTS_PER_CATEGORY collapses into a single "other" node so
-   * the total still adds up.
-   */
-  private buildCategoryNodes(
-    budget: Budget,
-    categoryIds: string[],
-    categoryNames: Map<string, string>,
-    categoryRows: CategoryTotalRow[],
-    merchantRows: MerchantTotalRow[],
-    convert: DayConvert,
-    currency: string,
-  ): Array<{ node: GoalFlowNode; merchants: GoalFlowNode[] }> {
-    const wanted = new Set(categoryIds);
-    const totals = new Map<string, number>();
-    for (const row of categoryRows) {
-      if (!wanted.has(row.categoryId)) {
-        continue;
-      }
-      totals.set(
-        row.categoryId,
-        (totals.get(row.categoryId) ?? 0) +
-          convertRows(convert, { ...row, amount: row.total }, currency),
-      );
-    }
-
-    const merchantsByCategory = new Map<string, Map<string, number>>();
-    for (const row of merchantRows) {
-      if (!(wanted.has(row.categoryId) && row.merchant)) {
-        continue;
-      }
-      const bucket = merchantsByCategory.get(row.categoryId) ?? new Map<string, number>();
-      const amount = convertRows(convert, { ...row, amount: row.total }, currency);
-      bucket.set(row.merchant, (bucket.get(row.merchant) ?? 0) + amount);
-      merchantsByCategory.set(row.categoryId, bucket);
-    }
-
-    return [...totals.entries()]
-      .filter(([, amount]) => amount > 0)
-      .sort(([, a], [, b]) => b - a)
-      .map(([categoryId, amount]) => {
-        const nodeId = `category:${categoryId}`;
-        const isBudgetCategory = categoryId === budget.categoryId;
-        return {
-          node: {
-            id: nodeId,
-            kind: 'category' as const,
-            name: categoryNames.get(categoryId) ?? budget.category?.name ?? budget.name,
-            planned: null,
-            actual: roundToScale(amount),
-            color: isBudgetCategory ? (budget.category?.color ?? null) : null,
-          },
-          merchants: this.buildMerchantNodes(
-            categoryId,
-            merchantsByCategory.get(categoryId) ?? new Map(),
-          ),
-        };
-      });
-  }
-
-  private buildMerchantNodes(categoryId: string, totals: Map<string, number>): GoalFlowNode[] {
-    // A refund at one merchant lowers the biggest ones, so the nodes add up to the category.
-    const sorted = netRefunds(
-      [...totals.entries()].map(([merchant, amount]) => ({ merchant, amount })),
-    )
-      .sort((a, b) => b.amount - a.amount)
-      .map(({ merchant, amount }) => [merchant, amount] as const);
-
-    const head = sorted.slice(0, MERCHANTS_PER_CATEGORY).map(([merchant, amount]) => ({
-      id: `merchant:${categoryId}:${merchant}`,
-      kind: 'merchant' as const,
-      name: merchant,
-      planned: null,
-      actual: roundToScale(amount),
-      color: null,
-    }));
-
-    const tail = sorted.slice(MERCHANTS_PER_CATEGORY);
-    if (tail.length === 0) {
-      return head;
-    }
-
-    return [
-      ...head,
-      {
-        id: `other:${categoryId}`,
-        kind: 'other' as const,
-        // Deliberately unnamed: the client labels the rollup in its own locale,
-        // the way the dashboard's `isOther` category does.
-        name: '',
-        planned: null,
-        actual: roundToScale(tail.reduce((sum, [, amount]) => sum + amount, 0)),
-        color: null,
-        mergedCount: tail.length,
-      },
-    ];
   }
 
   /**
@@ -505,8 +422,8 @@ export class GoalFlowService {
     descendants: Map<string, string[]>,
     { anchor, payPeriod: pay }: { anchor: Date; payPeriod?: ResolvedPayPeriod },
     currency: string,
-  ): Promise<Map<string, { start: Date; end: Date; actual: number }>> {
-    const result = new Map<string, { start: Date; end: Date; actual: number }>();
+  ): Promise<Map<string, { start: Date; end: Date; actual: number; leftOut: boolean }>> {
+    const result = new Map<string, { start: Date; end: Date; actual: number; leftOut: boolean }>();
 
     // Grouped by period *and* window, not period alone: two budgets of the same
     // period type but different lifetimes cover different ranges, and one shared
@@ -546,7 +463,11 @@ export class GoalFlowService {
               (sum, row) => sum + convertRows(convert, { ...row, amount: row.total }, currency),
               0,
             );
-          result.set(budget.id, { ...period, actual });
+          result.set(budget.id, {
+            ...period,
+            actual,
+            leftOut: spendLeftOut(convert, [...wanted], rows),
+          });
         }
       }),
     );

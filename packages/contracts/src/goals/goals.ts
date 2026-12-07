@@ -157,11 +157,17 @@ export const GoalFlowBudget = Schema.Struct({
   limitAmount: Schema.Number,
   limitCurrency: Schema.String,
   /** That limit converted and scaled to one month, which is what the tree sums. */
-  plannedMonthly: Schema.Number,
-  actualMonthly: Schema.Number,
+  /** Null when the limit's currency has no rate. */
+  plannedMonthly: Schema.NullOr(Schema.Number),
+  /** Null when spending in a currency with no rate was left out, as on the budgets page. */
+  actualMonthly: Schema.NullOr(Schema.Number),
   /** The budget's native window, so these figures reconcile with the budgets page. */
-  nativePeriod: Schema.Struct({ start: Schema.String, end: Schema.String, actual: Schema.Number }),
-  percentUsed: Schema.Number,
+  nativePeriod: Schema.Struct({
+    start: Schema.String,
+    end: Schema.String,
+    actual: Schema.NullOr(Schema.Number),
+  }),
+  percentUsed: Schema.NullOr(Schema.Number),
   category: Schema.NullOr(
     Schema.Struct({
       id: Schema.String,
@@ -186,10 +192,13 @@ export const GoalFlowResponse = Schema.Struct({
   month: Schema.String,
   /** Workspace currency. Every amount below is already converted into it. */
   currency: Schema.String,
-  plannedTotal: Schema.Number,
-  actualTotal: Schema.Number,
+  /** The three totals are null while any budget's figure is unknown (see `missing`). */
+  plannedTotal: Schema.NullOr(Schema.Number),
+  actualTotal: Schema.NullOr(Schema.Number),
   /** Positive means overspending against the declared plan. */
-  variance: Schema.Number,
+  variance: Schema.NullOr(Schema.Number),
+  /** Currencies with no rate, each with the first day a manual rate must cover. */
+  missing: Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
   nodes: Schema.Array(GoalFlowNode),
   links: Schema.Array(GoalFlowLink),
   budgets: Schema.Array(GoalFlowBudget),

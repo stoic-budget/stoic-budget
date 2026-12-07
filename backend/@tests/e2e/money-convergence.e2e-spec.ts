@@ -79,6 +79,7 @@ describe('Money screens converge (e2e)', () => {
     oddDashboard: () => `/dashboard?range=month&date=${ODD_MONTH_END}`,
     unratedMap: () => mapOf(UNRATED_MONTH, UNRATED_MONTH_END),
     unratedBudgets: () => `/budgets?date=${UNRATED_MONTH_END}`,
+    unratedGoalFlow: () => `/goals/${tripGoalId}/flow?month=${UNRATED_MONTH}`,
     unratedMonthly: () => monthly(UNRATED_MONTH),
     unratedSpendFlow: () =>
       `/reports/spend-flow?dateFrom=${UNRATED_MONTH}-01&dateTo=${UNRATED_MONTH_END}`,
@@ -105,6 +106,7 @@ describe('Money screens converge (e2e)', () => {
   };
   let tagId = '';
   let goalId = '';
+  let tripGoalId = '';
   let screens: Record<keyof typeof urls, any>;
 
   const named = <T extends { name?: string; categoryName?: string }>(rows: T[], name: string) =>
@@ -125,6 +127,9 @@ describe('Money screens converge (e2e)', () => {
     goalId = (
       await fixture.post('/goals', { name: 'Eat well', targetAmount: 1000, currency: BASE })
     ).id;
+    tripGoalId = (
+      await fixture.post('/goals', { name: 'Trip fund', targetAmount: 1000, currency: BASE })
+    ).id;
     await fixture.post('/budgets', {
       goalId,
       name: 'Food limit',
@@ -134,6 +139,7 @@ describe('Money screens converge (e2e)', () => {
       currency: BASE,
     });
     await fixture.post('/budgets', {
+      goalId: tripGoalId,
       name: 'Travel limit',
       categoryId: fixture.categories.travel,
       limitAmount: 400,
@@ -258,6 +264,15 @@ describe('Money screens converge (e2e)', () => {
       expect(travel.spentAmount).toBeNull();
       expect(travel.percentUsed).toBeNull();
       expect(travel.missing).toEqual([{ currency: UNRATED, firstDay: `${UNRATED_MONTH}-16` }]);
+      // The goal's flow tells the same story as the budget card: unknown, never a smaller sum.
+      const goalTravel = screens.unratedGoalFlow.budgets.find(
+        (entry: { name: string }) => entry.name === 'Travel limit',
+      );
+      expect(goalTravel.actualMonthly).toBeNull();
+      expect(goalTravel.percentUsed).toBeNull();
+      expect(screens.unratedGoalFlow.actualTotal).toBeNull();
+      expect(screens.unratedGoalFlow.variance).toBeNull();
+      expect(screens.unratedGoalFlow.missing).toEqual(travel.missing);
       expect(screens.unratedSpendFlow.total).toBeNull();
       expect(screens.unratedSpendFlow.missing).toEqual([
         { currency: UNRATED, firstDay: `${UNRATED_MONTH}-16` },
@@ -445,6 +460,12 @@ describe('Money screens converge (e2e)', () => {
     expect(travelAfter.missing).toEqual([]);
     expect(travelAfter.spentAmount).toBe(250);
     expect(travelAfter.percentUsed).toBe(62.5);
+    const goalFlowAfter = await fixture.get(urls.unratedGoalFlow());
+    expect(goalFlowAfter.missing).toEqual([]);
+    expect(
+      goalFlowAfter.budgets.find((entry: { name: string }) => entry.name === 'Travel limit')
+        .actualMonthly,
+    ).toBe(travelAfter.spentAmount);
     const flowAfter = await fixture.get(urls.unratedSpendFlow());
     expect(flowAfter.missing).toEqual([]);
     expect(flowAfter.total).toBe(250);
