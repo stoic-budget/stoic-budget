@@ -57,9 +57,8 @@ import { exportBalanceAsExcel, exportBalanceAsPdf } from './balance-export';
 import { ACCOUNTING_ONLY_SECTIONS } from './balance-personal-accounts';
 import { type CashSources, debtSeries, walletCashSeries } from './balance-wallet-series';
 import { BalanceExportFormat } from './dto/export-balance.dto';
-import { coveredRowsBalances, unassignedRowsSeries } from './unassigned-rows';
-
-const OPENING_BALANCES_CODE = 'EQUITY_OPENING_BALANCES';
+import { addOpeningBalancesLine, OPENING_BALANCES_CODE, openingBalances } from './opening-balances';
+import { unassignedRowsSeries } from './unassigned-rows';
 
 /** The one line whose risk is fixed rather than chosen. */
 export const CASH_ACCOUNT_CODE = 'ASSET_CASH';
@@ -174,37 +173,6 @@ export class BalanceService {
     }
 
     return latestByAccount;
-  }
-
-  /**
-   * What stood in the accounts before their first row, and in the banks no account holds, that
-   * the rows do not explain: each active account's opening balance (a debt's is negative), plus
-   * the closing balance of each bank no account holds, less the rows that balance contains.
-   */
-  private async getOpeningBalances(workspaceId: string, date: string): Promise<CurrencyAmounts> {
-    const [wallets, banks, covered] = await Promise.all([
-      this.walletRepository.find({
-        where: { workspaceId, isActive: true },
-        select: { id: true, initialBalance: true, currency: true },
-      }),
-      statementCashSeries(this.statementRepository, workspaceId, [date]),
-      coveredRowsBalances(this.transactionRepository, workspaceId, date),
-    ]);
-    const openings: CurrencyAmounts = new Map();
-    for (const wallet of wallets) {
-      addAmount(
-        openings,
-        normalizeCurrencyCode(wallet.currency),
-        this.toNumber(wallet.initialBalance),
-      );
-    }
-    for (const [currency, amount] of banks.get(date) ?? []) {
-      addAmount(openings, currency, amount);
-    }
-    for (const [currency, amount] of covered) {
-      addAmount(openings, currency, -amount);
-    }
-    return openings;
   }
 
   private async getRetainedEarnings(workspaceId: string, date: string): Promise<CurrencyAmounts> {
@@ -550,7 +518,15 @@ export class BalanceService {
           ({ total }) => total.get(snapshotDate) ?? new Map<string, number>(),
         ),
         this.getRetainedEarnings(workspaceId, snapshotDate),
-        this.getOpeningBalances(workspaceId, snapshotDate),
+        openingBalances(
+          {
+            wallets: this.walletRepository,
+            statements: this.statementRepository,
+            transactions: this.transactionRepository,
+          },
+          workspaceId,
+          snapshotDate,
+        ),
         this.getWorkspaceCurrency(workspaceId),
         this.getWorkspaceProfile(workspaceId),
       ]);
@@ -595,26 +571,7 @@ export class BalanceService {
       });
     }
 
-    // Money that was there before the books start is equity too: without this line the accounts'
-    // opening balances and the banks' closing balances would sit in assets and in no equity line.
-    const equitySection = accounts.find(account => account.code === 'EQUITY_SECTION');
-    const equityNode = equitySection ? nodesById.get(equitySection.id) : undefined;
-    if (equityNode) {
-      equityNode.children.push({
-        id: OPENING_BALANCES_CODE,
-        code: OPENING_BALANCES_CODE,
-        name: 'Начальные остатки',
-        nameEn: 'Opening balances',
-        nameKk: 'Бастапқы қалдықтар',
-        accountType: BalanceAccountType.EQUITY,
-        isEditable: false,
-        isAutoComputed: true,
-        isExpandable: false,
-        amount: 0,
-        children: [],
-        position: 3,
-      });
-    }
+    addOpeningBalancesLine(accounts, nodesById);
 
     const roots: BalanceAccountNode[] = [];
     for (const account of accounts) {
