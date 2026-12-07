@@ -43,6 +43,7 @@ import { Workspace } from '../../entities/workspace.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
 import { BudgetWithinLimitService } from '../budgets/budget-within-limit.service';
 import {
+  convertRows,
   DAY_SQL,
   type DayRow,
   loadDayConverter,
@@ -239,7 +240,8 @@ export class DashboardService {
     beginMissingRates();
     const targetCurrency = this.normalizeCurrency(workspace?.currency);
 
-    // Grouped by currency and day, so each sum converts at its own day's rate.
+    // Grouped by currency, day and amount, so each row converts at its own day's rate and is
+    // rounded on its own (`convertRows`), however many rows share an amount.
     const txRows = await this.transactionRepo
       .createQueryBuilder('t')
       // Rows without a statement (a cash payment, an approved receipt) count too.
@@ -249,9 +251,10 @@ export class DashboardService {
         `${DAY_SQL} AS day`,
         // Income and expense count confirmed rows only; unapproved cash below is
         // what still waits, so it keeps the unconfirmed ones on purpose.
-        `COALESCE(SUM(CASE WHEN t.transactionType = :income AND ${flowsSql('t')} THEN t.credit ELSE 0 END), 0) AS income`,
-        `COALESCE(SUM(CASE WHEN t.transactionType = :expense AND ${flowsSql('t')} THEN t.debit ELSE 0 END), 0) AS expense`,
-        'COALESCE(SUM(CASE WHEN s.status IN (:...unapprovedStatuses) THEN (CASE WHEN t.transactionType = :income THEN t.credit ELSE -t.debit END) ELSE 0 END), 0) AS "unapprovedCash"',
+        `COALESCE(CASE WHEN t.transactionType = :income AND ${flowsSql('t')} THEN t.credit ELSE 0 END, 0) AS income`,
+        `COALESCE(CASE WHEN t.transactionType = :expense AND ${flowsSql('t')} THEN t.debit ELSE 0 END, 0) AS expense`,
+        'COALESCE(CASE WHEN s.status IN (:...unapprovedStatuses) THEN (CASE WHEN t.transactionType = :income THEN t.credit ELSE -t.debit END) ELSE 0 END, 0) AS "unapprovedCash"',
+        'COUNT(*) AS count',
       ])
       .where('t.workspaceId = :workspaceId', { workspaceId })
       .andWhere('t.transactionDate BETWEEN :since AND :endDate', { since, endDate })
@@ -270,19 +273,33 @@ export class DashboardService {
         StatementStatus.PARSED,
         StatementStatus.VALIDATED,
       ])
-      .groupBy('t.currency')
-      .addGroupBy(DAY_SQL)
-      .getRawMany<DayRow<'income' | 'expense' | 'unapprovedCash'>>();
+      // By position: currency, day, income, expense, unapprovedCash.
+      .groupBy('1')
+      .addGroupBy('2')
+      .addGroupBy('3')
+      .addGroupBy('4')
+      .addGroupBy('5')
+      .getRawMany<DayRow<'income' | 'expense' | 'unapprovedCash' | 'count'>>();
 
     const convert = await this.dayConverter(targetCurrency, txRows, workspaceId);
     let income = 0;
     let expense = 0;
     let unapprovedCash = 0;
     for (const row of txRows) {
-      income += convert(row.income, row.currency, row.day);
-      expense += convert(row.expense, row.currency, row.day);
-      unapprovedCash += convert(row.unapprovedCash, row.currency, row.day);
+      const rows = { count: row.count, currency: row.currency, day: row.day };
+      income += convertRows(convert, { ...rows, amount: row.income }, targetCurrency);
+      expense += convertRows(convert, { ...rows, amount: row.expense }, targetCurrency);
+      unapprovedCash += convertRows(
+        convert,
+        { ...rows, amount: row.unapprovedCash },
+        targetCurrency,
+      );
     }
+
+    // Rows rounded one by one add up with a float tail: round the sum once.
+    income = round2(income, targetCurrency);
+    expense = round2(expense, targetCurrency);
+    unapprovedCash = round2(unapprovedCash, targetCurrency);
 
     const totalBalance = await this.heldTotal(workspaceId, targetCurrency);
 

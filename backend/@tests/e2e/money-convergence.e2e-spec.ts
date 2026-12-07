@@ -178,6 +178,18 @@ describe('Money screens converge (e2e)', () => {
       expect(screens.unratedDashboard.snapshot.expense30d).toBe(0);
       expect(screens.unratedDashboard.snapshot.notCountedRates).toEqual([UNRATED]);
     });
+
+    // Each row converted at its own day's rate and rounded on its own, then added: the cash flow
+    // map did it per row, spend flow and the dashboard now do it per distinct amount and count.
+    it('on the month’s spending, income and the net below zero', () => {
+      expect(screens.cashFlowMap.expense.total).toBe(18.55);
+      expect(screens.spendFlow.total).toBe(18.55);
+      expect(screens.dashboardMonth.snapshot.expense30d).toBe(18.55);
+      expect(screens.cashFlowMap.income.total).toBe(2001.01);
+      expect(screens.dashboardMonth.snapshot.income30d).toBe(2001.01);
+      expect(screens.negativeMap.net).toBe(-1.13);
+      expect(screens.negativeDashboard.snapshot.netFlow30d).toBe(-1.13);
+    });
   });
 
   /**
@@ -185,25 +197,6 @@ describe('Money screens converge (e2e)', () => {
    * zero in the target currency, then summed) makes of it.
    */
   describe('differ today', () => {
-    // B4, B7 → 18.57 everywhere: one exact total, 18.545, shown three ways.
-    it('on the month’s spending', () => {
-      expect(screens.cashFlowMap.expense.total).toBe(18.55);
-      expect(screens.spendFlow.total).toBe(18.54);
-      expect(screens.dashboardMonth.snapshot.expense30d).toBeCloseTo(18.545, 10);
-    });
-
-    // B4, B7 → 2001.01: the dashboard sends the unrounded sum.
-    it('on the month’s income', () => {
-      expect(screens.cashFlowMap.income.total).toBe(2001.01);
-      expect(screens.dashboardMonth.snapshot.income30d).toBeCloseTo(2001.005, 10);
-    });
-
-    // B7 → −1.13.
-    it('on the net below zero', () => {
-      expect(screens.negativeDashboard.snapshot.netFlow30d).toBeCloseTo(-1.125, 10);
-      expect(screens.negativeMap.net).toBe(-1.13);
-    });
-
     // B7 → 5.45: summed from rounded rows by one, from exact rows by the other.
     it('on one day’s spending', () => {
       const day = (rows: any[]) => rows.find(row => row.date === `${LAST_MONTH}-04`).expense;

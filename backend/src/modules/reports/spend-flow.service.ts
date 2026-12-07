@@ -8,7 +8,7 @@ import { Category } from '../../entities/category.entity';
 import { FileType } from '../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
-import { DAY_SQL, loadDayConverter } from '../exchange-rates/day-converter';
+import { convertRows, DAY_SQL, loadDayConverter } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { normalizeCurrency } from '../goals/goal-money.util';
 import { buildSpendFlow, buildTagFlow, type SpendFlow } from './spend-flow.util';
@@ -26,6 +26,7 @@ interface MerchantTotalRow {
   currency: string | null;
   day: string;
   total: string;
+  count: string;
 }
 
 interface TagTotalRow {
@@ -34,6 +35,7 @@ interface TagTotalRow {
   currency: string | null;
   day: string;
   total: string;
+  count: string;
 }
 
 export interface SpendFlowResponse extends SpendFlow {
@@ -143,7 +145,8 @@ export class SpendFlowService {
       )
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total');
+      .addSelect('ABS(COALESCE(t.amount, 0))', 'total')
+      .addSelect('COUNT(*)', 'count');
 
     const [rows, categories] = await Promise.all([
       qb
@@ -151,6 +154,7 @@ export class SpendFlowService {
         .addGroupBy(merchant)
         .addGroupBy('t.currency')
         .addGroupBy(DAY_SQL)
+        .addGroupBy('ABS(COALESCE(t.amount, 0))')
         .getRawMany<MerchantTotalRow>(),
       this.categoryRepository.find({
         where: { workspaceId },
@@ -170,7 +174,7 @@ export class SpendFlowService {
         categoryId: row.categoryId,
         merchantKey: row.merchantKey,
         merchantName: row.merchantName,
-        amount: convert(row.total, row.currency ?? currency, row.day),
+        amount: convertRows(convert, { ...row, amount: row.total }, currency),
       })),
       categories.map(category => ({
         id: category.id,
@@ -205,10 +209,12 @@ export class SpendFlowService {
       .addSelect('MAX(tag.name)', 'name')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+      .addSelect('ABS(COALESCE(t.amount, 0))', 'total')
+      .addSelect('COUNT(*)', 'count')
       .groupBy('tp.tag_id')
       .addGroupBy('t.currency')
       .addGroupBy(DAY_SQL)
+      .addGroupBy('ABS(COALESCE(t.amount, 0))')
       .getRawMany<TagTotalRow>();
 
     const convert = await this.dayConverter(rows, currency, workspaceId);
@@ -216,7 +222,7 @@ export class SpendFlowService {
       rows.map(row => ({
         tagId: row.tagId,
         name: row.name,
-        amount: convert(row.total, row.currency ?? currency, row.day),
+        amount: convertRows(convert, { ...row, amount: row.total }, currency),
       })),
       {
         groupBy: 'tag',

@@ -1,4 +1,5 @@
 import { currencyCodeOrDefault, noteLeftOutRate } from '../../common/utils/currency.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { CurrencyConverter } from './currency-converter';
 import type { ExchangeRatesService } from './exchange-rates.service';
 
@@ -90,4 +91,23 @@ export function notingMisses(convert: DayConvert): DayConvert {
     return value;
   };
   return Object.defineProperty(noting, 'missing', { get: () => convert.missing }) as DayConvert;
+}
+
+/**
+ * A bucket of `count` rows that share a currency, a day and an amount, in `target`: each row is
+ * converted and rounded on its own, then the rows are added, so the figure is the same however the
+ * rows were grouped. Group the query by `amount` too and read `COUNT(*)` beside it.
+ */
+export function convertRows(
+  convert: DayConvert,
+  row: {
+    amount: number | string | null;
+    count?: number | string;
+    currency: string | null;
+    day: string;
+  },
+  target: string,
+): number {
+  const one = roundToScale(convert(row.amount, row.currency, row.day), target);
+  return roundToScale(one * Number(row.count ?? 1), target);
 }
