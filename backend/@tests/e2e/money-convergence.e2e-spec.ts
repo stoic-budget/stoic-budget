@@ -85,8 +85,9 @@ describe('Money screens converge (e2e)', () => {
 
   const named = <T extends { name?: string; categoryName?: string }>(rows: T[], name: string) =>
     rows.find(row => (row.name ?? row.categoryName ?? '').startsWith(`${name} `)) as T;
-  const lastMonthOf = (summary: any): number =>
-    summary.months.find((entry: { month: string }) => entry.month === LAST_MONTH).amount;
+  const monthOf = (summary: any, month: string): number =>
+    summary.months.find((entry: { month: string }) => entry.month === month).amount;
+  const lastMonthOf = (summary: any): number => monthOf(summary, LAST_MONTH);
 
   beforeAll(async () => {
     stubRateProviders();
@@ -250,6 +251,7 @@ describe('Money screens converge (e2e)', () => {
       expect(screens.oddTopCategories.totals.expense).toBe(55);
       expect(screens.oddMonthly.summary.totalExpense).toBe(55);
       expect(screens.oddDashboard.snapshot.expense30d).toBe(55);
+      expect(monthOf(screens.food, ODD_MONTH)).toBe(55);
     });
 
     // The parts add up to the total they are shown under (the point of rounding row by row).

@@ -3,8 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { localDay } from '../../common/recurrence/date-only';
-import { onlyFlows } from '../../common/utils/counted-transactions.util';
-import { roundToScale } from '../../common/utils/money.util';
+import { flowAmountSql, onlyFlows } from '../../common/utils/counted-transactions.util';
+import { convertedBucket, roundToScale } from '../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
@@ -78,11 +78,9 @@ export class CategorySummaryService {
         'payeeId',
       )
       .addSelect('COUNT(*)', 'count')
-      // The debit of an expense, the credit of an income, as the reports read them.
-      .addSelect(
-        `SUM(ABS(COALESCE(CASE WHEN transaction.transactionType = :income THEN transaction.credit ELSE transaction.debit END, 0)))`,
-        'amount',
-      )
+      // What each row moved, as the reports read it; rows sharing an amount are one bucket with
+      // a count, so each converts and rounds on its own (convertedBucket).
+      .addSelect(flowAmountSql('transaction'), 'amount')
       .where('transaction.workspaceId = :workspaceId', { workspaceId })
       .andWhere('transaction.categoryId IN (:...ids)', {
         ids: [...branchesOf(root.id, nodes).keys()],
@@ -98,6 +96,7 @@ export class CategorySummaryService {
       .addGroupBy('3')
       .addGroupBy('4')
       .addGroupBy('5')
+      .addGroupBy('7')
       .getRawMany<{
         day: string;
         type: TransactionType;
@@ -119,10 +118,10 @@ export class CategorySummaryService {
     const rows: SummaryRow[] = [];
     let otherDirection = 0;
     for (const row of raw) {
-      const amount = converter.convert(
-        Number(row.amount),
-        normalizeCurrencyCode(row.currency),
-        row.day,
+      const amount = convertedBucket(
+        converter.convert(Number(row.amount), normalizeCurrencyCode(row.currency), row.day),
+        Number(row.count),
+        target,
       );
       const refund = isNettedRefund(
         {
