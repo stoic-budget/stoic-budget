@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { NetWorthData } from '../hooks/useNetWorth';
 import { NetWorthBreakdown } from './NetWorthBreakdown';
 import { NetWorthFigures } from './NetWorthFigures';
+import { NetWorthRangeTabs } from './NetWorthRangeTabs';
 
 vi.mock('@/app/i18n', async () => {
   const { autoDictionary, value } = await import(
@@ -90,6 +91,19 @@ describe('NetWorthBreakdown', () => {
     expect(screen.queryByText('−$300.00')).not.toBeInTheDocument();
   });
 
+  it('turns to risk when the link arrives on the page already open', () => {
+    const data = netWorth({ assetLines: [{ ...CASH, amount: 1200 } as never] });
+    const view = render(
+      <NetWorthBreakdown data={data} locale="en" classify={vi.fn()} focus={null} />,
+    );
+
+    view.rerender(
+      <NetWorthBreakdown data={data} locale="en" classify={vi.fn()} focus="card:risk" />,
+    );
+
+    expect(screen.getByRole('tab', { name: 'Risk' }).getAttribute('aria-selected')).toBe('true');
+  });
+
   it('opens on risk when a link asks for the risk card', () => {
     const line = {
       id: 'line-1',
@@ -126,5 +140,26 @@ describe('NetWorthFigures', () => {
     expect(screen.getByText('$0')).toBeInTheDocument();
     // The savings rate sits under the money the user moved.
     expect(screen.getByText(/15% of/)).toBeInTheDocument();
+  });
+
+  it('prints no signed zero for a move below half a unit', () => {
+    const data = netWorth({
+      attribution: { byAccount: [CASH], byKind: [{ kind: 'fx', amount: -0.2 }] },
+    });
+
+    const { container } = render(<NetWorthFigures data={data} locale="en" />);
+
+    expect(container.textContent).not.toContain('−$0');
+    expect(screen.getByText('$0')).toBeInTheDocument();
+  });
+});
+
+describe('NetWorthRangeTabs', () => {
+  it('offers six windows, and names a seventh that a link opened', () => {
+    const view = render(<NetWorthRangeTabs range="90d" isCustom={false} onChange={vi.fn()} />);
+    expect(screen.getAllByRole('tab')).toHaveLength(6);
+
+    view.rerender(<NetWorthRangeTabs range="3y" isCustom={false} onChange={vi.fn()} />);
+    expect(screen.getByRole('tab', { name: '3Y' }).getAttribute('aria-selected')).toBe('true');
   });
 });

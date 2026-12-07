@@ -230,6 +230,7 @@ export function useNetWorthPreset(
 ): {
   data: NetWorthData | undefined;
   isFetching: boolean;
+  error: boolean;
   range: NetWorthRange;
   setRange: (range: NetWorthRange) => void;
 } {
@@ -250,5 +251,5 @@ export function useNetWorthPreset(
     enabled: Boolean(workspaceId),
   });
 
-  return { data: query.data, isFetching: query.isFetching, range, setRange };
+  return { data: query.data, isFetching: query.isFetching, error: query.isError, range, setRange };
 }
