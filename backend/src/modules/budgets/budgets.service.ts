@@ -7,7 +7,7 @@ import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
 import { addMonthsClamped } from '../../common/recurrence/date-only';
 import { assertFound } from '../../common/utils/assert-found.util';
-import { roundToScale } from '../../common/utils/money.util';
+import { convertedBucket, roundToScale } from '../../common/utils/money.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type { BudgetImpactQuery, CreateBudgetBody, UpdateBudgetBody } from '../../contracts';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
@@ -819,15 +819,22 @@ export class BudgetsService {
       rows.map(async row => {
         const amount = Number.parseFloat(row.amount);
         const currency = (row.currency || target).toUpperCase();
+        const each = Number.parseFloat(row.each);
+        const count = Number.parseFloat(row.count);
         if (currency === target) {
-          return { date: row.date, currency, amount, value: amount };
+          return { date: row.date, currency, amount, value: convertedBucket(each, count, target) };
         }
         const rate = this.exchangeRatesService
           ? await this.exchangeRatesService
               .getRateOrNull(currency, target, row.date, budget.workspaceId)
               .catch(() => null)
           : null;
-        return { date: row.date, currency, amount, value: rate === null ? null : amount * rate };
+        return {
+          date: row.date,
+          currency,
+          amount,
+          value: rate === null ? null : convertedBucket(each * rate, count, target),
+        };
       }),
     );
   }

@@ -15,6 +15,7 @@ import {
   maskedSnapshot,
   NEGATIVE_MONTH,
   NEGATIVE_MONTH_END,
+  BASE,
   seedMoneyFixture,
   stubRateProviders,
   UNRATED,
@@ -80,6 +81,7 @@ describe('Money screens converge (e2e)', () => {
     balanceSheet: () => '/reports/balance/sheet',
     netWorth: () => '/reports/net-worth?range=90d',
     payees: () => '/payees',
+    budgets: () => `/budgets?date=${LAST_MONTH_END}`,
   };
   let screens: Record<keyof typeof urls, any>;
 
@@ -98,6 +100,13 @@ describe('Money screens converge (e2e)', () => {
     dataSource = moduleFixture.get<DataSource>(DataSource);
     fixture = await seedMoneyFixture(app, dataSource, email);
 
+    await fixture.post('/budgets', {
+      name: 'Food limit',
+      categoryId: fixture.categories.food,
+      limitAmount: 100,
+      periodType: 'monthly',
+      currency: BASE,
+    });
     const entries: [string, any][] = [];
     for (const [key, url] of Object.entries(urls)) {
       entries.push([key, await fixture.get(url())]);
@@ -254,6 +263,16 @@ describe('Money screens converge (e2e)', () => {
       expect(screens.oddMonthly.summary.totalExpense).toBe(55);
       expect(screens.oddDashboard.snapshot.expense30d).toBe(55);
       expect(monthOf(screens.food, ODD_MONTH)).toBe(55);
+    });
+
+    // A budget adds the category's rows one by one at their day's rate, as the category page does.
+    it('on a budget against the category it watches', () => {
+      const list = screens.budgets.data ?? screens.budgets;
+      const budget = (Array.isArray(list) ? list : list.budgets).find(
+        (entry: { name: string }) => entry.name === 'Food limit',
+      );
+      // The category's 17.44, less the refund booked to it (0.335 KWD at 3, row by row: 1.01).
+      expect(budget.spentAmount).toBe(16.43);
     });
 
     // A payee's page and the payees overview add the same rows the reports do.

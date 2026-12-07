@@ -26,7 +26,7 @@ const createQueryBuilderMock = (total: string) => ({
   andWhere: vi.fn().mockReturnThis(),
   groupBy: vi.fn().mockReturnThis(),
   addGroupBy: vi.fn().mockReturnThis(),
-  getRawMany: vi.fn().mockResolvedValue([{ date: '2026-05-01', currency: null, amount: total }]),
+  getRawMany: vi.fn().mockResolvedValue([{ date: '2026-05-01', currency: null, each: total, count: '1' }]),
 });
 
 describe('BudgetsService', () => {
@@ -742,8 +742,8 @@ describe('BudgetsService', () => {
         addGroupBy: vi.fn().mockReturnThis(),
         // February (budget created on the 10th), March, April: 100 − 30, 100 − 0, 100 − 120.
         getRawMany: vi.fn().mockResolvedValue([
-          { date: '2026-02-20', amount: '30' },
-          { date: '2026-04-15', amount: '120' },
+          { date: '2026-02-20', each: '30', count: '1' },
+          { date: '2026-04-15', each: '120', count: '1' },
         ]),
       };
       transactionRepository.createQueryBuilder
@@ -789,7 +789,8 @@ describe('BudgetsService', () => {
         getRawMany: vi.fn().mockResolvedValue(
           weeks.map((monday, index) => ({
             date: new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 1),
-            amount: index === 0 ? first : rest,
+            each: index === 0 ? first : rest,
+            count: '1',
           })),
         ),
       };

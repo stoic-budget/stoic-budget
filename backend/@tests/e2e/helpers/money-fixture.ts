@@ -192,7 +192,7 @@ export async function seedMoneyFixture(
     excluded,
   ]);
 
-  return { owner, categories, wallets, as, get };
+  return { owner, categories, wallets, as, get, post };
 }
 
 /**

@@ -1,7 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { roundToScale } from '../../common/utils/money.util';
+import { convertedBucket, roundToScale } from '../../common/utils/money.util';
 import type { LeftToSpend } from '../../contracts';
 import { Budget, BudgetRolloverMode } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
@@ -257,7 +257,9 @@ export class LeftToSpendService {
         const day = localDay(parseDateOnly(row.date));
         const cover = coveredBy(row.categoryId ?? '', day);
         const from = normalizeCurrencyCode(row.currency || cover?.budget.currency);
-        return cover ? { day, from, amount: Number.parseFloat(row.amount) } : null;
+        return cover
+          ? { day, from, each: Number.parseFloat(row.each), count: Number.parseFloat(row.count) }
+          : null;
       })
       .filter(row => row !== null);
     const foreign = [...new Set(covered.map(row => row.from))].filter(from => from !== currency);
@@ -274,9 +276,13 @@ export class LeftToSpendService {
     let spent = 0;
     for (const row of covered) {
       if (row.from === currency) {
-        spent += row.amount;
+        spent += convertedBucket(row.each, row.count, currency);
       } else if (converter) {
-        spent += converter.convert(row.amount, row.from, row.day);
+        spent += convertedBucket(
+          converter.convert(row.each, row.from, row.day),
+          row.count,
+          currency,
+        );
       }
     }
     for (const from of converter?.missing ?? (this.exchangeRates ? [] : foreign)) {

@@ -1,5 +1,5 @@
 import type { Repository } from 'typeorm';
-import { roundToScale } from '../../common/utils/money.util';
+import { convertedBucket, roundToScale } from '../../common/utils/money.util';
 import { type Budget, BudgetRolloverMode } from '../../entities/budget.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
@@ -83,11 +83,17 @@ export async function measurePeriods(
     const values = rows
       .filter(row => covered.has(row.categoryId ?? ''))
       .map(row => {
-        const amount = Number.parseFloat(row.amount);
+        const each = Number.parseFloat(row.each);
+        const count = Number.parseFloat(row.count);
         const currency = normalizeCurrencyCode(row.currency) || target;
         const day = localDay(parseDateOnly(row.date));
-        if (currency === target) return { date: day, value: amount };
-        return { date: day, value: converter ? converter.convert(amount, currency, day) : null };
+        if (currency === target) return { date: day, value: convertedBucket(each, count, target) };
+        return {
+          date: day,
+          value: converter
+            ? convertedBucket(converter.convert(each, currency, day), count, target)
+            : null,
+        };
       });
     const mode = budget.rolloverMode ?? BudgetRolloverMode.NONE;
     let carried = 0;
