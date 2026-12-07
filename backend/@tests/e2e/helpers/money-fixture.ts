@@ -42,6 +42,9 @@ export const NEGATIVE_MONTH_END = endOf(NEGATIVE_MONTH);
 /** Nothing but money in the currency with no rate. */
 export const UNRATED_MONTH = monthBack(3);
 export const UNRATED_MONTH_END = endOf(UNRATED_MONTH);
+/** Nothing but a refund into Food (2 EUR): the month's spending is negative. */
+export const REFUND_MONTH = monthBack(5);
+export const REFUND_MONTH_END = endOf(REFUND_MONTH);
 /** Rows the screens may count differently: no amount, amount unlike debit, unconfirmed, pending, duplicate. */
 export const ODD_MONTH = monthBack(4);
 export const ODD_MONTH_END = endOf(ODD_MONTH);
@@ -163,6 +166,15 @@ export async function seedMoneyFixture(
   // A refund into a spending category, and income.
   await receive('0.335', 'KWD', DAY_B, categories.food, wallets.dinar);
   await receive('2000', BASE, DAY_B, categories.salary, wallets.euro);
+  // The refunds come from the same shop as the purchases, so a payee's page nets them too.
+  await receive('2', BASE, `${REFUND_MONTH}-12`, categories.food, wallets.euro);
+  await dataSource.query(
+    `UPDATE transactions SET payee_id = (
+        SELECT payee_id FROM transactions
+         WHERE workspace_id = $1 AND counterparty_name = 'ACME Store' AND payee_id IS NOT NULL LIMIT 1)
+      WHERE workspace_id = $1 AND transaction_type = 'income' AND category_id = $2`,
+    [owner.workspaceId, categories.food],
+  );
   // A move between own accounts, both legs: neither income nor spending.
   const out = await spend('200', BASE, DAY_B, categories.travel, wallets.euro);
   await receive('200', BASE, DAY_B, categories.salary, wallets.savings);

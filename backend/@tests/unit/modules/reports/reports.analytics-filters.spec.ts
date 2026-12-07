@@ -1,3 +1,4 @@
+import { incomeSideSql, spendingSideSql } from '@/common/utils/counted-transactions.util';
 import { redactedSql } from '@/common/utils/transaction-privacy.util';
 import { TransactionType } from '@/entities/transaction.entity';
 import { buildReportsService } from './helpers/build-reports-service';
@@ -63,7 +64,7 @@ const everyFilter = {
 };
 
 const sharedConditions: Array<[string, unknown]> = [
-  ['transaction.transactionType = :transactionType', { transactionType: TransactionType.EXPENSE }],
+  [spendingSideSql('transaction'), undefined],
   ['statement.bankName = :bankName', { bankName: 'Example Bank' }],
   ['transaction.ownerMemberId = :ownerMemberId', { ownerMemberId: SELF }],
   [
@@ -97,7 +98,7 @@ const oppositeFilter = {
 };
 
 const oppositeShared: Array<[string, unknown]> = [
-  ['transaction.transactionType = :transactionType', { transactionType: TransactionType.INCOME }],
+  [incomeSideSql('transaction'), undefined],
   ['transaction.ownerMemberId IS NULL', undefined],
   ['ABS(COALESCE(transaction.amount, 0)) <= 0', undefined],
   [

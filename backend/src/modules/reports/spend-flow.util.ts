@@ -140,6 +140,20 @@ function groupByRoot(
   );
 }
 
+/** Refunds that left a whole root below zero lower the biggest roots, so the flow adds up to the net. */
+function netAcrossRoots(roots: RootBucket[], net: number): RootBucket[] {
+  const sum = roots.reduce((total, root) => total + root.amount, 0);
+  let owed = sum - net;
+  if (owed <= 1e-9) return roots;
+  return roots
+    .map(root => {
+      const taken = Math.min(root.amount, Math.max(owed, 0));
+      owed -= taken;
+      return { ...root, amount: root.amount - taken };
+    })
+    .filter(root => root.amount > 0);
+}
+
 /** The largest items above the share floor; a tail of one is kept by name. */
 function splitTop<T extends { amount: number }>(
   items: T[],
@@ -176,11 +190,19 @@ export function buildSpendFlow(
           key: row.merchantKey?.trim() || NONE,
           name: row.merchantName?.trim() || null,
         });
-  return buildCategoryFlow(groupByRoot(rows, tree.pathOf, childOf), tree.byId, options);
+  const net = netOf(rows);
+  const roots = netAcrossRoots(groupByRoot(rows, tree.pathOf, childOf), net);
+  return buildCategoryFlow(roots, tree.byId, options, net);
 }
 
-function emptyFlow(): SpendFlow {
-  return { total: 0, nodes: [], links: [] };
+/** What the rows add up to, refunds taken off: the flow's total even when it has nothing to draw. */
+function netOf(rows: Array<{ amount: number }>): number {
+  return roundToScale(rows.reduce((sum, row) => sum + row.amount, 0));
+}
+
+/** Nothing to draw: spending is zero, or refunds outweigh it (the total then stays negative). */
+function emptyFlow(net = 0): SpendFlow {
+  return { total: Math.min(net, 0), nodes: [], links: [] };
 }
 
 function shareOf(total: number) {
@@ -198,7 +220,12 @@ function buildMerchantFlow(rows: SpendFlowRow[], options: SpendFlowOptions): Spe
     entry.amount += row.amount;
     byKey.set(key, entry);
   }
-  return buildFlatFlow(netRefunds([...byKey.values()]), { kind: 'merchant', prefix: 'm' }, options);
+  return buildFlatFlow(
+    netRefunds([...byKey.values()]),
+    { kind: 'merchant', prefix: 'm' },
+    options,
+    netOf(rows),
+  );
 }
 
 export interface SpendFlowTagRow {
@@ -222,7 +249,12 @@ export function buildTagFlow(rows: SpendFlowTagRow[], options: SpendFlowOptions)
     entry.amount += row.amount;
     byTag.set(row.tagId, entry);
   }
-  return buildFlatFlow(netRefunds([...byTag.values()]), { kind: 'tag', prefix: 'tag' }, options);
+  return buildFlatFlow(
+    netRefunds([...byTag.values()]),
+    { kind: 'tag', prefix: 'tag' },
+    options,
+    netOf(rows),
+  );
 }
 
 /** Total → one column of nodes, the largest kept and the tail rolled into "other". */
@@ -230,11 +262,12 @@ function buildFlatFlow(
   items: Child[],
   shape: { kind: 'merchant' | 'tag'; prefix: string },
   options: SpendFlowOptions,
+  net: number,
 ): SpendFlow {
   const sorted = sortByAmount(items);
   const total = roundToScale(sorted.reduce((sum, item) => sum + item.amount, 0));
   if (total <= 0) {
-    return emptyFlow();
+    return emptyFlow(net);
   }
   const share = shareOf(total);
   const nodes: SpendFlowNode[] = [
@@ -276,10 +309,11 @@ function buildCategoryFlow(
   roots: RootBucket[],
   byId: Map<string, SpendFlowCategory>,
   options: SpendFlowOptions,
+  net: number,
 ): SpendFlow {
   const total = roundToScale(roots.reduce((sum, root) => sum + root.amount, 0));
   if (total <= 0) {
-    return emptyFlow();
+    return emptyFlow(net);
   }
 
   const share = shareOf(total);

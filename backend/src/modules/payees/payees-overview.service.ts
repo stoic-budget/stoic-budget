@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { localDay } from '../../common/recurrence/date-only';
+import { refundSql } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { readablePrivateSql } from '../../common/utils/transaction-privacy.util';
 import type {
@@ -78,9 +79,9 @@ export class PayeesOverviewService {
       .select('transaction.payeeId', 'payeeId')
       .addSelect('transaction.currency', 'currency')
       .addSelect(TX_DAY, 'day')
-      .addSelect('COUNT(*)', 'count')
-      // One bucket per distinct amount: each row converts and rounds on its own.
+      .addSelect('COUNT(*)', 'count') // One bucket per distinct amount: each row converts and rounds on its own.
       .addSelect(NET_AMOUNT_SQL, 'amount')
+      .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('transaction')})`, 'purchases')
       .addSelect('MAX(transaction.transactionDate)', 'lastSeen')
       .andWhere(onSide(direction));
     if (query.month) {
@@ -109,7 +110,9 @@ export class PayeesOverviewService {
         .addGroupBy('transaction.currency')
         .addGroupBy(TX_DAY)
         .addGroupBy(NET_AMOUNT_SQL)
-        .getRawMany<DayRow<'payeeId' | 'count' | 'amount'> & { lastSeen: string | Date }>(),
+        .getRawMany<
+          DayRow<'payeeId' | 'count' | 'purchases' | 'amount'> & { lastSeen: string | Date }
+        >(),
       monthQuery.groupBy('1').getRawMany<{ month: string; count: string }>(),
     ]);
 
@@ -119,7 +122,7 @@ export class PayeesOverviewService {
     const byPayee = new Map<string, { count: number; amount: number; lastSeen: string | null }>();
     for (const row of rows) {
       const entry = byPayee.get(row.payeeId) ?? { count: 0, amount: 0, lastSeen: null };
-      entry.count += Number(row.count);
+      entry.count += Number(row.purchases);
       entry.amount += convertRows(convert, row, target);
       const seen = toDateOnly(row.lastSeen);
       if (seen && (!entry.lastSeen || seen > entry.lastSeen)) {
@@ -198,6 +201,7 @@ export class PayeesOverviewService {
         .addSelect(TX_DAY, 'day')
         .addSelect('COUNT(*)', 'count')
         .addSelect(NET_AMOUNT_SQL, 'amount')
+        .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('transaction')})`, 'purchases')
         .andWhere('transaction.payeeId = :payeeId', { payeeId })
         .andWhere('transaction.transactionDate >= :first', { first: `${months[0]}-01` })
         .groupBy('1')
@@ -205,7 +209,9 @@ export class PayeesOverviewService {
         .addGroupBy('3')
         .addGroupBy('4')
         .addGroupBy('6')
-        .getRawMany<DayRow<'month' | 'count' | 'amount'> & { type: TransactionType }>(),
+        .getRawMany<
+          DayRow<'month' | 'count' | 'purchases' | 'amount'> & { type: TransactionType }
+        >(),
       payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
         .select('COUNT(*)', 'count')
         .addSelect('MIN(transaction.transactionDate)', 'firstSeen')
@@ -253,7 +259,7 @@ export class PayeesOverviewService {
       const value = convertRows(convert, row, target);
       if (row.type === TransactionType.EXPENSE) {
         addAmount(spent, row.month, value);
-        spentCount += Number(row.count);
+        spentCount += Number(row.purchases);
       } else {
         addAmount(received, row.month, value);
       }

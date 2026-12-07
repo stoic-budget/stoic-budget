@@ -267,7 +267,7 @@ describe('Category summary (e2e)', () => {
       'ACME Store',
       'Example Bakery',
     ]);
-    expect(mine.topPayees[0]).toMatchObject({ amount: 69, count: 4 });
+    expect(mine.topPayees[0]).toMatchObject({ amount: 69, count: 3 });
 
     const theirs = await summary(ids.food, partner);
     expect(theirs.lastYearTotal).toBe(mine.lastYearTotal);

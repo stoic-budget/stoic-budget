@@ -258,7 +258,7 @@ describe('Tag summary (e2e)', () => {
       'Example Cafe',
       'Example Hostel',
     ]);
-    expect(body.topPayees[1]).toMatchObject({ amount: 95, count: 4 });
+    expect(body.topPayees[1]).toMatchObject({ amount: 95, count: 3 });
   });
 
   it('counts a row with two tags fully on each tag’s page, as Reports does', async () => {

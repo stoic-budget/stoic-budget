@@ -1,6 +1,7 @@
 import { forwardRef, Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { refundSql } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { canReadPrivate, PRIVATE_PLACEHOLDER } from '../../common/utils/transaction-privacy.util';
 import type { DashboardCashFlowEntriesResponse, DashboardCashFlowEntry } from '../../contracts';
@@ -60,6 +61,8 @@ export class CashFlowEntriesService {
         .addSelect('t.counterpartyName', 'counterpartyName')
         .addSelect('s.fileName', 'fileName')
         .addSelect('t.transactionType', 'transactionType')
+        // A refund is a negative expense: it lowers the bar these entries add up to.
+        .addSelect(refundSql('t'), 'isRefund')
         .addSelect('t.debit', 'debit')
         .addSelect('t.credit', 'credit')
         .addSelect('t.currency', 'currency')
@@ -81,6 +84,7 @@ export class CashFlowEntriesService {
           counterpartyName: string | null;
           fileName: string | null;
           transactionType: TransactionType;
+          isRefund: boolean;
           debit: string | null;
           credit: string | null;
           currency: string;
@@ -100,11 +104,17 @@ export class CashFlowEntriesService {
 
     const entries: DashboardCashFlowEntry[] = [];
     for (const [index, row] of rows.entries()) {
-      const kind = row.transactionType === TransactionType.INCOME ? 'income' : 'expense';
-      const amount = roundToScale(
-        convert(kind === 'income' ? row.credit : row.debit, row.currency, row.date),
+      const kind =
+        row.transactionType === TransactionType.INCOME && !row.isRefund ? 'income' : 'expense';
+      const moved = roundToScale(
+        convert(
+          row.transactionType === TransactionType.INCOME ? row.credit : row.debit,
+          row.currency,
+          row.date,
+        ),
       );
-      if (amount <= 0) {
+      const amount = row.isRefund ? -moved : moved;
+      if (amount === 0 || (!row.isRefund && amount < 0)) {
         continue;
       }
       const name = this.cashFlowEntryName(row, viewerMemberId);

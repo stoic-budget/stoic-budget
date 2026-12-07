@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { localDay } from '../../common/recurrence/date-only';
-import { flowAmountSql, onlyFlows } from '../../common/utils/counted-transactions.util';
+import { flowAmountSql, onlyFlows, refundSql } from '../../common/utils/counted-transactions.util';
 import { convertedBucket, roundToScale } from '../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
@@ -44,7 +44,6 @@ export class CategorySummaryService {
     workspaceId: string,
     categoryId: string,
     viewerMemberId: string | null,
-    netRefunds = false,
     today = localDay(new Date()),
   ): Promise<CategorySummary> {
     const categories = await this.categoryRepository.find({
@@ -78,9 +77,10 @@ export class CategorySummaryService {
         'payeeId',
       )
       .addSelect('COUNT(*)', 'count')
-      // What each row moved, as the reports read it; rows sharing an amount are one bucket with
+      // "Times" counts what was bought, not the refunds that came back.      // What each row moved, as the reports read it; rows sharing an amount are one bucket with
       // a count, so each converts and rounds on its own (convertedBucket).
       .addSelect(flowAmountSql('transaction'), 'amount')
+      .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('transaction')})`, 'purchases')
       .where('transaction.workspaceId = :workspaceId', { workspaceId })
       .andWhere('transaction.categoryId IN (:...ids)', {
         ids: [...branchesOf(root.id, nodes).keys()],
@@ -104,6 +104,7 @@ export class CategorySummaryService {
         categoryId: string;
         payeeId: string | null;
         count: string;
+        purchases: string;
         amount: string;
       }>();
 
@@ -129,7 +130,7 @@ export class CategorySummaryService {
           isTransfer: false,
           categoryId: row.categoryId,
         },
-        netRefunds,
+        true,
         id => expenseCategories.has(id),
       );
       if (row.type === direction || refund) {
@@ -137,7 +138,7 @@ export class CategorySummaryService {
           day: row.day,
           categoryId: row.categoryId,
           payeeId: row.payeeId,
-          count: Number(row.count),
+          count: Number(row.purchases),
           amount: refund ? -amount : amount,
         });
       } else {

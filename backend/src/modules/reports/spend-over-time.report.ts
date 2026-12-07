@@ -1,6 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import {
+  flowAmountSql,
+  incomeSideSql,
+  netFlowAmountSql,
+  spendingSideSql,
+} from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import type { SpendOverTimeQuery } from '../../contracts';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -91,11 +97,11 @@ export class SpendOverTimeReport {
     const rows = await qb
       .select(`${periodExpr}`, 'period')
       .addSelect(
-        `SUM(CASE WHEN transaction.transactionType = '${TransactionType.INCOME}' THEN ABS(COALESCE(transaction.amount, 0)) ELSE 0 END)`,
+        `SUM(CASE WHEN ${incomeSideSql('transaction')} THEN ${flowAmountSql('transaction')} ELSE 0 END)`,
         'income',
       )
       .addSelect(
-        `SUM(CASE WHEN transaction.transactionType = '${TransactionType.EXPENSE}' THEN ABS(COALESCE(transaction.amount, 0)) ELSE 0 END)`,
+        `SUM(CASE WHEN ${spendingSideSql('transaction')} THEN ${netFlowAmountSql('transaction')} ELSE 0 END)`,
         'expense',
       )
       .addSelect('COUNT(transaction.id)', 'count')

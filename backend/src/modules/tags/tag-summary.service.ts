@@ -24,6 +24,7 @@ interface RawRow {
   categoryId: string | null;
   payeeId: string | null;
   count: string;
+  purchases: string;
   amount: string;
 }
 
@@ -70,9 +71,9 @@ export class TagSummaryService {
       .addSelect('t.currency', 'currency')
       .addSelect('t.category_id', 'categoryId')
       .addSelect('t.payee_id', 'payeeId')
-      .addSelect('COUNT(*)', 'count')
-      // The amount Reports' By tag sums; rows sharing one are a bucket, each converted on its own.
+      .addSelect('COUNT(*)', 'count') // The amount Reports' By tag sums; rows sharing one are a bucket, each converted on its own.
       .addSelect(netFlowAmountSql('t'), 'amount')
+      .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('t')})`, 'purchases')
       .groupBy('1')
       .addGroupBy('2')
       .addGroupBy('3')
@@ -96,7 +97,7 @@ export class TagSummaryService {
         type: row.type === TransactionType.INCOME ? ('income' as const) : ('expense' as const),
         categoryId: row.categoryId,
         payeeId: row.payeeId,
-        count: Number(row.count),
+        count: Number(row.purchases),
         amount: convertRows(
           convert,
           { amount: row.amount, count: row.count, currency, day: row.day },

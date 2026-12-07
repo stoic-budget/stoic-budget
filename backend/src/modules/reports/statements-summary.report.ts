@@ -36,7 +36,9 @@ export class StatementsSummaryReport {
       // Every row of the period: a cap on the most recently changed ones understated the totals (#598).
       .getMany();
     redactPrivateRows(transactions, viewerMemberId);
-    const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, transactions);
+    const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, transactions, {
+      netRefunds: true,
+    });
 
     const totals = { income: 0, expense: 0, net: 0, rows: transactions.length };
     const timeseriesMap = new Map<string, { income: number; expense: number }>();

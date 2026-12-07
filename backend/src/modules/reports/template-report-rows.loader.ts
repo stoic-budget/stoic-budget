@@ -136,6 +136,9 @@ export class TemplateReportRowsLoader {
     // 1,000 KZT in a document someone sends to their accountant.
     const rows: TemplateReportRow[] = transactions.map(transaction => {
       const categoryName = transaction.category?.name || UNCATEGORIZED_CATEGORY_NAME;
+      const refund =
+        transaction.transactionType === TransactionType.INCOME &&
+        transaction.category?.type === CategoryType.EXPENSE;
       return {
         id: transaction.id,
         date: toDateKey(transaction.transactionDate),
@@ -149,9 +152,12 @@ export class TemplateReportRowsLoader {
         tags: canReadPrivate(transaction, null)
           ? (transaction.tags ?? []).map(tag => tag.name)
           : [],
-        isIncome: transaction.transactionType === TransactionType.INCOME,
+        // Money back into an expense category lowers it: a negative expense, not income.
+        isIncome: transaction.transactionType === TransactionType.INCOME && !refund,
         amount: 0,
-        originalAmount: Math.abs(Number(transaction.amount || 0)),
+        originalAmount: refund
+          ? -Math.abs(Number(transaction.amount || 0))
+          : Math.abs(Number(transaction.amount || 0)),
         originalCurrency: normalizeCurrencyCode(transaction.currency),
       };
     });

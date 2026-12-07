@@ -57,6 +57,7 @@ export async function topMerchants(
   for (const entry of rows.values()) entry.amount = roundToScale(entry.amount, targetCurrency);
 
   return Array.from(rows.values())
+    .filter(entry => entry.amount > 0)
     .sort((a, b) => b.amount - a.amount)
     .slice(0, 5);
 }
@@ -108,5 +109,6 @@ export async function topCategories(
   }
   for (const entry of rows.values()) entry.amount = roundToScale(entry.amount, targetCurrency);
 
-  return foldTopCategories([...rows.values()]);
+  // A category refunds outweigh has nothing to rank: it is not a share of the spending.
+  return foldTopCategories([...rows.values()].filter(entry => entry.amount > 0));
 }
