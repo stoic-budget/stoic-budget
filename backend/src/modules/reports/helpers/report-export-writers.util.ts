@@ -29,9 +29,9 @@ export async function exportToExcel(
     const dailyData = reportData as DailyReport;
     const ws = xlsx.utils.aoa_to_sheet([
       [L.type, L.amount, L.count],
-      [L.income, dailyData.income.totalAmount, dailyData.income.transactionCount],
-      [L.expense, dailyData.expense.totalAmount, dailyData.expense.transactionCount],
-      [L.difference, dailyData.summary.difference],
+      [L.income, dailyData.income.totalAmount ?? '—', dailyData.income.transactionCount],
+      [L.expense, dailyData.expense.totalAmount ?? '—', dailyData.expense.transactionCount],
+      [L.difference, dailyData.summary.difference ?? '—'],
     ]);
     xlsx.utils.book_append_sheet(workbook, ws, L.sheetReport);
   } else if ('month' in reportData) {
@@ -81,9 +81,9 @@ export async function exportToCSV(
     // Daily report
     const dailyData = reportData as DailyReport;
     csvContent = `${L.type},${L.amount},${L.count}\n`;
-    csvContent += `${L.income},${dailyData.income.totalAmount},${dailyData.income.transactionCount}\n`;
-    csvContent += `${L.expense},${dailyData.expense.totalAmount},${dailyData.expense.transactionCount}\n`;
-    csvContent += `${L.difference},${dailyData.summary.difference},\n`;
+    csvContent += `${L.income},${dailyData.income.totalAmount ?? '—'},${dailyData.income.transactionCount}\n`;
+    csvContent += `${L.expense},${dailyData.expense.totalAmount ?? '—'},${dailyData.expense.transactionCount}\n`;
+    csvContent += `${L.difference},${dailyData.summary.difference ?? '—'},\n`;
   } else if ('month' in reportData) {
     // Monthly report
     const monthlyData = reportData as MonthlyReport;

@@ -24,9 +24,9 @@ export interface CustomReport {
   missingRates: string[];
   groups: CustomReportGroup[];
   summary: {
-    totalIncome: number;
-    totalExpense: number;
-    difference: number;
+    totalIncome: number | null;
+    totalExpense: number | null;
+    difference: number | null;
     transactionCount: number;
   };
 }

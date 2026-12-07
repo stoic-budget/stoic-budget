@@ -199,6 +199,7 @@ export class SpendOverTimeReport {
     }
 
     const avgPerPeriod = points.length ? totals.net / points.length : 0;
+    const unrated = convert.missing.length > 0;
 
     return {
       groupBy,
@@ -208,12 +209,13 @@ export class SpendOverTimeReport {
       dateTo: to.toISOString().split('T')[0],
       points,
       // Converted amounts add up with float tails: every figure is to the cent.
+      // No rate, no total: the money totals wait for the rate, the count stays.
       totals: {
-        income: roundToScale(totals.income),
-        expense: roundToScale(totals.expense),
-        net: roundToScale(totals.net),
+        income: unrated ? null : roundToScale(totals.income),
+        expense: unrated ? null : roundToScale(totals.expense),
+        net: unrated ? null : roundToScale(totals.net),
         count: totals.count,
-        avgPerPeriod: roundToScale(avgPerPeriod),
+        avgPerPeriod: unrated ? null : roundToScale(avgPerPeriod),
       },
     };
   }

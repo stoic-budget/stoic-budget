@@ -115,23 +115,26 @@ export class DailyReportGenerator {
       .sort((a, b) => b.amount - a.amount)
       .slice(0, 10);
 
+    // No rate, no total: the money totals wait for the rate, the counts stay.
+    const unrated = money.missingRates.length > 0;
+    const known = (value: number): number | null => (unrated ? null : value);
     const report: DailyReport = {
       date: date,
       ...money,
       income: {
-        totalAmount: incomeTotal,
+        totalAmount: known(incomeTotal),
         transactionCount: incomeTransactions.length,
         topCounterparties,
       },
       expense: {
-        totalAmount: expenseTotal,
+        totalAmount: known(expenseTotal),
         transactionCount: expenseTransactions.length,
         topCategories,
       },
       summary: {
-        incomeTotal,
-        expenseTotal,
-        difference: incomeTotal - expenseTotal,
+        incomeTotal: known(incomeTotal),
+        expenseTotal: known(expenseTotal),
+        difference: known(incomeTotal - expenseTotal),
       },
     };
 

@@ -143,12 +143,13 @@ export const SpendOverTimeReport = Schema.Struct({
       count: Schema.Number,
     }),
   ),
+  /** The money totals are null while a currency has no rate (see `missingRates`). */
   totals: Schema.Struct({
-    income: Schema.Number,
-    expense: Schema.Number,
-    net: Schema.Number,
+    income: Schema.NullOr(Schema.Number),
+    expense: Schema.NullOr(Schema.Number),
+    net: Schema.NullOr(Schema.Number),
     count: Schema.Number,
-    avgPerPeriod: Schema.Number,
+    avgPerPeriod: Schema.NullOr(Schema.Number),
   }),
 });
 export type SpendOverTimeReport = Wire<typeof SpendOverTimeReport>;
@@ -160,14 +161,15 @@ export const DailyReport = Schema.Struct({
   currency: Schema.String,
   missingRates: Schema.Array(Schema.String),
   income: Schema.Struct({
-    totalAmount: Schema.Number,
+    /** Null while a currency has no rate (see `missingRates`), as every money total here. */
+    totalAmount: Schema.NullOr(Schema.Number),
     transactionCount: Schema.Number,
     topCounterparties: Schema.Array(
       Schema.Struct({ name: Schema.String, amount: Schema.Number, count: Schema.Number }),
     ),
   }),
   expense: Schema.Struct({
-    totalAmount: Schema.Number,
+    totalAmount: Schema.NullOr(Schema.Number),
     transactionCount: Schema.Number,
     topCategories: Schema.Array(
       Schema.Struct({
@@ -179,9 +181,9 @@ export const DailyReport = Schema.Struct({
     ),
   }),
   summary: Schema.Struct({
-    incomeTotal: Schema.Number,
-    expenseTotal: Schema.Number,
-    difference: Schema.Number,
+    incomeTotal: Schema.NullOr(Schema.Number),
+    expenseTotal: Schema.NullOr(Schema.Number),
+    difference: Schema.NullOr(Schema.Number),
     balance: Schema.optionalKey(Schema.Number),
   }),
 });

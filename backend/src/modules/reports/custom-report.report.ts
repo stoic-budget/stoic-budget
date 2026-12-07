@@ -137,10 +137,11 @@ export class CustomReportGenerator {
       groupBy,
       ...money,
       groups,
+      // No rate, no total: the money totals wait for the rate, the count stays.
       summary: {
-        totalIncome,
-        totalExpense,
-        difference: totalIncome - totalExpense,
+        totalIncome: money.missingRates.length > 0 ? null : totalIncome,
+        totalExpense: money.missingRates.length > 0 ? null : totalExpense,
+        difference: money.missingRates.length > 0 ? null : totalIncome - totalExpense,
         transactionCount: transactions.length,
       },
     };
