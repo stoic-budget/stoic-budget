@@ -232,9 +232,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### One counting rule for money on every screen (2026-12-07)
 
-- **Past figures can move by a cent or two.** The reports, the dashboard, the category page and the payee pages now
+- **Past figures can move by a cent or two.** The reports, the dashboard, the category page, the payee pages, goals and the insights now
   convert each transaction at its own day's rate, round it half away from zero in its currency's own
-  units, and only then add the rows up. Goals, budgets, habits, tags and insights read the same
+  units, and only then add the rows up. Budgets, habits and tags read the same
   amount per row but still convert a day's sum at once; they follow. A month that read 18.55 on one screen and 18.54
   on another now reads 18.57 on both; a refund mirrors its charge. Issued invoices and filed tax returns
   do not change.
