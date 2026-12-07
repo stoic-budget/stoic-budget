@@ -10,6 +10,7 @@ import { appError } from '../../common/errors/app-error';
 import { calculateFileHash } from '../../common/utils/file-hash.util';
 import { resolveFileType, validateFile } from '../../common/utils/file-validator.util';
 import { normalizeFilename } from '../../common/utils/filename.util';
+import { storedDecimal } from '../../common/utils/money.util';
 import { readUploadedFile, resolveUploadsDir } from '../../common/utils/uploads.util';
 import type { CreateManualExpenseBody } from '../../contracts';
 import { Category, Wallet, WorkspaceMember } from '../../entities';
@@ -124,7 +125,7 @@ export class ManualExpenseService {
           payload.date,
           escapeCsvValue(merchant),
           escapeCsvValue(description),
-          amountValue.toFixed(2),
+          storedDecimal(amountValue, currency),
           currency,
         ].join(','),
       ].join('\n');

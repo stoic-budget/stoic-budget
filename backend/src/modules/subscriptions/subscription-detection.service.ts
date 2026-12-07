@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { billingDayOfCharges } from '../../common/utils/billing-day.util';
 import { countedSql } from '../../common/utils/counted-transactions.util';
-import { roundToScale } from '../../common/utils/money.util';
+import { formatDecimal, roundToScale } from '../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
@@ -186,11 +186,11 @@ export class SubscriptionDetectionService {
         messageKey: 'subscription.price_changed',
         messageParams: {
           vendor: subscription.vendorName,
-          previous: change.previous.toFixed(2),
-          current: change.current.toFixed(2),
+          previous: formatDecimal(change.previous, subscription.currency),
+          current: formatDecimal(change.current, subscription.currency),
           currency: subscription.currency,
-          delta: `${sign}${change.delta.toFixed(2)}`,
-          yearly: `${sign}${change.yearlyDelta.toFixed(2)}`,
+          delta: `${sign}${formatDecimal(change.delta, subscription.currency)}`,
+          yearly: `${sign}${formatDecimal(change.yearlyDelta, subscription.currency)}`,
         },
         entityType: 'subscription',
         entityId: subscription.id,

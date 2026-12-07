@@ -1,6 +1,7 @@
 import * as xlsx from 'xlsx';
 import { APP_NAME } from '../../common/brand';
 import { toCsv } from '../../common/utils/csv.util';
+import { formatDecimal } from '../../common/utils/money.util';
 import { neutralizeSpreadsheetFormulaCell } from '../../common/utils/spreadsheet-formula.util';
 import type { TaxReturnSnapshotLine } from '../../entities/tax-return.entity';
 
@@ -55,7 +56,7 @@ const DIRECTION_LABEL: Record<string, string> = {
 };
 
 function money(value: number, currency: string): string {
-  return `${Number(value).toFixed(2)} ${currency}`;
+  return `${formatDecimal(Number(value), currency)} ${currency}`;
 }
 
 export function buildFileName(input: TaxReturnDocumentInput, extension: string): string {

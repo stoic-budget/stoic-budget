@@ -3,10 +3,12 @@ export {
   addMoney,
   comparedDecimals,
   convertMinor,
+  formatDecimal,
   fromMinor,
   minorPerMajor,
   roundHalfAwayFromZero,
   roundToCurrency,
   roundToScale,
+  storedDecimal,
   toMinor,
 } from '../../contracts/money/minor';

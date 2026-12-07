@@ -4,7 +4,7 @@
  * tree, and a per-category comparison with the previous period.
  */
 
-import { roundToScale } from '../../common/utils/money.util';
+import { formatDecimal, roundToScale } from '../../common/utils/money.util';
 import { isNettedRefund } from './refund.util';
 
 export interface CashFlowRow {
@@ -326,9 +326,9 @@ export function cashFlowMapToCsv(map: CashFlowMap, currency: string): string {
     [
       cell(category),
       cell(sub),
-      amount.toFixed(2),
-      previous === null ? '' : previous.toFixed(2),
-      previous === null ? '' : (amount - previous).toFixed(2),
+      formatDecimal(amount, currency),
+      previous === null ? '' : formatDecimal(previous, currency),
+      previous === null ? '' : formatDecimal(amount - previous, currency),
     ].join(',');
   for (const category of map.expense.categories) {
     lines.push(row(category.name, '', category.amount, category.previousAmount));

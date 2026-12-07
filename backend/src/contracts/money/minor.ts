@@ -121,3 +121,18 @@ export const addMoney = (
   right: number | string,
   currency?: string | null,
 ): number => fromMinor(toMinor(left, currency) + toMinor(right, currency), currency);
+
+/**
+ * An amount as text in the digits its currency prints: "12.35" for EUR, "12.346" for KWD, "1235"
+ * for JPY, rounded half away from zero (`toFixed(2)` printed 1.125 KWD as "1.13" and 1235 yen
+ * with two decimals).
+ */
+export const formatDecimal = (value: number, currency: string | null | undefined): string =>
+  roundToCurrency(value, currency).toFixed(minorUnitsOf(currency));
+
+/**
+ * An amount as text at the scale it is stored with (`amountScaleOf`: two decimals, three for KWD),
+ * for a file the app reads back, such as the one-row statement a manual expense becomes.
+ */
+export const storedDecimal = (value: number, currency: string | null | undefined): string =>
+  roundToScale(value, currency).toFixed(amountScaleOf(currency));
