@@ -3,7 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
-import { roundToScale } from '../../common/utils/money.util';
 import type {
   NetWorthAssetLine,
   NetWorthAttribution,
@@ -44,7 +43,7 @@ import { computedCurrencyCodes, loadComputedLines } from './computed-lines';
 import type { NetWorthRange } from './dto/net-worth-query.dto';
 import { buildAttribution, buildSavings } from './net-worth-attribution';
 import { buildBreakdown, buildGroups, findLeaves } from './net-worth-groups';
-import { round4 } from './net-worth-math';
+import { round2, round4 } from './net-worth-math';
 import { buildProperties, linkedWalletIds } from './net-worth-properties';
 import { groupBy, highestPoint } from './net-worth-summary';
 import { valueReaders } from './net-worth-values';
@@ -191,21 +190,21 @@ export class NetWorthService {
       }
       return {
         date,
-        value: roundToScale(assets - liabilities),
-        assets: roundToScale(assets),
-        liabilities: roundToScale(liabilities),
+        value: round2(assets - liabilities),
+        assets: round2(assets),
+        liabilities: round2(liabilities),
       };
     });
 
     const window = daily.filter(point => point.date >= windowFrom);
     const series = decimate(window, MAX_SERIES_POINTS);
 
-    const assetsTotal = roundToScale(
+    const assetsTotal = round2(
       leaves
         .filter(leaf => leaf.accountType === BalanceAccountType.ASSET)
         .reduce((sum, leaf) => sum + valueAt(leaf.id, leaf.code, to), 0),
     );
-    const liabilitiesTotal = roundToScale(
+    const liabilitiesTotal = round2(
       leaves
         .filter(leaf => leaf.accountType === BalanceAccountType.LIABILITY)
         .reduce((sum, leaf) => sum + valueAt(leaf.id, leaf.code, to), 0),
@@ -213,7 +212,7 @@ export class NetWorthService {
 
     const current = window[window.length - 1]?.value ?? 0;
     const previous = window[0]?.value ?? 0;
-    const change = roundToScale(current - previous);
+    const change = round2(current - previous);
 
     const attribution = buildAttribution({
       contributions: this.investmentFlowsService
@@ -253,7 +252,7 @@ export class NetWorthService {
         id: leaf.id,
         code: leaf.code,
         name: balanceAccountName(leaf, locale),
-        amount: roundToScale(valueAt(leaf.id, leaf.code, to)),
+        amount: round2(valueAt(leaf.id, leaf.code, to)),
         // Cash answers for itself: always low risk, never the user's call.
         capitalRole: leaf.capitalRole,
         riskLevel: leaf.code === CASH_ACCOUNT_CODE ? RiskLevel.LOW : leaf.riskLevel,
@@ -274,7 +273,7 @@ export class NetWorthService {
       change,
       // A percentage of zero says nothing, and a percentage of a negative
       // starting point says something misleading — omit it in both cases.
-      changePercent: previous > 0 ? roundToScale((change / previous) * 100) : null,
+      changePercent: previous > 0 ? round2((change / previous) * 100) : null,
       assetsTotal,
       liabilitiesTotal,
       series,
@@ -285,7 +284,7 @@ export class NetWorthService {
       // counting unlabelled capital as risky would raise alarms about data
       // nobody has looked at yet. The figure can only understate the risk,
       // which is the safe direction for it to be wrong in.
-      riskyPercent: roundToScale(
+      riskyPercent: round2(
         byRisk
           .filter(item => item.key === RiskLevel.MEDIUM || item.key === RiskLevel.HIGH)
           .reduce((sum, item) => sum + item.percent, 0),
@@ -361,7 +360,7 @@ export class NetWorthService {
       current,
       previous,
       change,
-      changePercent: previous > 0 ? roundToScale((change / previous) * 100) : null,
+      changePercent: previous > 0 ? round2((change / previous) * 100) : null,
       series: points,
     };
   }
@@ -404,8 +403,8 @@ export class NetWorthService {
     return [...totals.entries()]
       .map(([key, amount]) => ({
         key,
-        amount: roundToScale(amount),
-        percent: assetsTotal > 0 ? roundToScale((amount / assetsTotal) * 100) : 0,
+        amount: round2(amount),
+        percent: assetsTotal > 0 ? round2((amount / assetsTotal) * 100) : 0,
       }))
       .filter(item => item.amount !== 0)
       .sort((a, b) => b.amount - a.amount);

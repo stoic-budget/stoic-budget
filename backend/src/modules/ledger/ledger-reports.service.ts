@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { localDay } from '../../common/recurrence/date-only';
+import { localDay as today } from '../../common/recurrence/date-only';
 import { fromMinor, toMinor } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
@@ -25,7 +25,6 @@ const decimalIn =
   (currency: string) =>
   (minor: number): string =>
     fromMinor(minor, currency).toFixed(amountScaleOf(currency));
-const today = (): string => localDay(new Date());
 const startOfYear = (date: string): string => `${date.slice(0, 4)}-01-01`;
 
 export type {
@@ -149,7 +148,7 @@ export class LedgerReportsService {
   ): Promise<TrialBalance> {
     const { baseCurrency, freshness } = await this.prepare(workspaceId, options);
     const decimal = decimalIn(baseCurrency);
-    const dateTo = range.dateTo ?? today();
+    const dateTo = range.dateTo ?? today(new Date());
     const dateFrom = range.dateFrom ?? startOfYear(dateTo);
 
     const rows: Array<{ account_id: string; opening: string; debit: string; credit: string }> =
@@ -312,7 +311,7 @@ export class LedgerReportsService {
     options: ReportOptions = {},
   ): Promise<ProfitAndLoss> {
     const { baseCurrency, freshness } = await this.prepare(workspaceId, options);
-    const dateTo = range.dateTo ?? today();
+    const dateTo = range.dateTo ?? today(new Date());
     const dateFrom = range.dateFrom ?? startOfYear(dateTo);
     const [accounts, signed] = await Promise.all([
       this.accounts(workspaceId),
@@ -342,7 +341,7 @@ export class LedgerReportsService {
     options: ReportOptions = {},
   ): Promise<BalanceSheet> {
     const { baseCurrency, freshness } = await this.prepare(workspaceId, options);
-    const date = at.date ?? today();
+    const date = at.date ?? today(new Date());
     const [accounts, signed] = await Promise.all([
       this.accounts(workspaceId),
       this.signedBalances(workspaceId, null, date, baseCurrency),
@@ -405,7 +404,7 @@ export class LedgerReportsService {
       throw new NotFoundException(appError('LEDGER_ACCOUNT_NOT_FOUND'));
     }
     const decimal = decimalIn(baseCurrency);
-    const dateTo = query.dateTo ?? today();
+    const dateTo = query.dateTo ?? today(new Date());
     const dateFrom = query.dateFrom ?? startOfYear(dateTo);
     const { page, limit, skip } = normalizePagination(query, { defaultLimit: 100, maxLimit: 500 });
     // Shown in the account's normal direction: a bank account and an income account both read positive.

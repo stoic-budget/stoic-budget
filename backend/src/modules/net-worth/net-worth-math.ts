@@ -7,3 +7,6 @@ export function toNumber(value: unknown): number {
 export function round4(value: number): number {
   return Math.round(value * 10000) / 10000;
 }
+
+/** The money core's rounding, under the name this module's callers use. */
+export { roundToScale as round2 } from '../../common/utils/money.util';
