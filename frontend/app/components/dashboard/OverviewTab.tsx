@@ -18,6 +18,7 @@ import { CryptoPortfolioCard } from './CryptoPortfolioCard';
 import { computeNet, computeSavingsRate, signTone } from './dashboard-stats.util';
 import { GettingStartedCard } from './GettingStartedCard';
 import { GoalsProgressCard } from './GoalsProgressCard';
+import { biggestDay, elapsedDays, sparkSeries } from './kpi-series';
 import { MoneyOwedCard } from './MoneyOwedCard';
 import { MonthCloseCard } from './MonthCloseCard';
 import { OverviewLayout } from './OverviewLayout';
@@ -29,6 +30,7 @@ import { SafeToSpendTile } from './SafeToSpendTile';
 import { SpentTile } from './SpentTile';
 import { TopPayeesCard } from './TopPayeesCard';
 import { CardLink, DashboardCard, KpiCard } from './ui';
+import { unratedKpiTiles } from './unrated-kpi-tiles';
 import { useShownMonth } from './use-period-label';
 import { WorkspaceActivityCard } from './WorkspaceActivityCard';
 import { wealthSections } from './wealth-sections';
@@ -38,47 +40,6 @@ interface OverviewTabProps {
   formatAmount: (value: number) => string;
   isLoading?: boolean;
   displayMonth: Date;
-}
-
-const SPARK_POINTS = 10;
-
-function sparkSeries(data: DashboardData): {
-  income?: number[];
-  expense?: number[];
-  net?: number[];
-} {
-  // The month's last days are still ahead in the month we are in; their zeros are not a fall.
-  const points = elapsedDays(data).slice(-SPARK_POINTS);
-  if (points.length < 2) {
-    return {};
-  }
-  return {
-    income: points.map(p => p.income),
-    expense: points.map(p => p.expense),
-    net: points.map(p => p.income - p.expense),
-  };
-}
-
-/** The month so far: days after today carry nothing yet and would thin every average. */
-function elapsedDays(data: DashboardData): DashboardData['cashFlow'] {
-  // The reader's calendar day: in UTC it is still yesterday for a while after midnight east of it.
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  return data.cashFlow.filter(point => point.date <= today);
-}
-
-function biggestDay(
-  days: DashboardData['cashFlow'],
-  pick: (point: DashboardData['cashFlow'][number]) => number,
-): { date: string; amount: number } | null {
-  let best: { date: string; amount: number } | null = null;
-  for (const point of days) {
-    const amount = pick(point);
-    if (amount > 0 && (!best || amount > best.amount)) {
-      best = { date: point.date, amount };
-    }
-  }
-  return best;
 }
 
 function monthKey(displayMonth: Date): string {
@@ -148,7 +109,10 @@ function kpiTiles({
   formatDay,
   labels,
 }: KpiTilesProps): Record<KpiSectionId, React.ReactNode> {
-  const { income30d: income, expense30d: expense } = data.snapshot;
+  const { income30d, expense30d } = data.snapshot;
+  // No rate for one of the period's currencies: no figure, a dash (the banner names the currency).
+  if (income30d === null || expense30d === null) return unratedKpiTiles(labels, monthLabel);
+  const [income, expense] = [income30d, expense30d];
   const net = computeNet(income, expense);
   const savingsRate = computeSavingsRate(income, expense);
   const spark = sparkSeries(data);

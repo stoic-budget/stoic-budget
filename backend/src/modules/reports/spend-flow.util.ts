@@ -1,5 +1,7 @@
 import { roundToScale } from '../../common/utils/money.util';
 import { netRefunds } from '../../common/utils/net-refunds.util';
+import { netAcrossRoots, netOf } from './spend-flow-net';
+
 /**
  * The analytics sankey as a pure function over already-converted rows, in
  * one of four shapes:
@@ -13,63 +15,24 @@ import { netRefunds } from '../../common/utils/net-refunds.util';
  * tail becomes one "other" node.
  */
 
-export type SpendFlowGroupBy = 'category-merchant' | 'category-subcategory' | 'merchant' | 'tag';
+export type {
+  SpendFlow,
+  SpendFlowCategory,
+  SpendFlowGroupBy,
+  SpendFlowNode,
+  SpendFlowNodeKind,
+  SpendFlowOptions,
+  SpendFlowRow,
+} from './spend-flow.types';
 
-export interface SpendFlowRow {
-  categoryId: string | null;
-  /** Lower-cased merchant key; null when the row has no counterparty. */
-  merchantKey: string | null;
-  merchantName: string | null;
-  /** Positive, already in the workspace currency. */
-  amount: number;
-}
-
-export interface SpendFlowCategory {
-  id: string;
-  name: string;
-  parentId: string | null;
-  color: string | null;
-}
-
-export type SpendFlowNodeKind = 'total' | 'category' | 'subcategory' | 'merchant' | 'tag' | 'other';
-
-export interface SpendFlowNode {
-  /** Unique: sankey links address nodes by name. */
-  id: string;
-  kind: SpendFlowNodeKind;
-  /**
-   * Null where the client supplies a localized label: the total, the
-   * uncategorised bucket, a merchant without a name, spending booked on a
-   * category itself rather than a subcategory, and rolled-up nodes.
-   */
-  name: string | null;
-  amount: number;
-  /** Fraction of the total, 0..1. */
-  share: number;
-  color: string | null;
-  /** Set on rolled-up nodes only: how many merchants or categories they stand for. */
-  mergedCount?: number;
-}
-
-export interface SpendFlow {
-  total: number;
-  nodes: SpendFlowNode[];
-  links: Array<{ source: string; target: string; value: number }>;
-}
-
-export interface SpendFlowOptions {
-  groupBy: SpendFlowGroupBy;
-  /** Second-column nodes per category (merchants or subcategories). */
-  merchantsPerCategory: number;
-  maxCategories: number;
-  /** Merchant nodes in the `merchant` shape. */
-  maxMerchants: number;
-  /**
-   * Merchants below this fraction of the total join the category's "other"
-   * node: a sliver of a node still needs a full two-line label's height.
-   */
-  minMerchantShare: number;
-}
+import type {
+  SpendFlow,
+  SpendFlowCategory,
+  SpendFlowNode,
+  SpendFlowNodeKind,
+  SpendFlowOptions,
+  SpendFlowRow,
+} from './spend-flow.types';
 
 const NONE = '__none__';
 
@@ -140,20 +103,6 @@ function groupByRoot(
   );
 }
 
-/** Refunds that left a whole root below zero lower the biggest roots, so the flow adds up to the net. */
-function netAcrossRoots(roots: RootBucket[], net: number): RootBucket[] {
-  const sum = roots.reduce((total, root) => total + root.amount, 0);
-  let owed = sum - net;
-  if (owed <= 1e-9) return roots;
-  return roots
-    .map(root => {
-      const taken = Math.min(root.amount, Math.max(owed, 0));
-      owed -= taken;
-      return { ...root, amount: root.amount - taken };
-    })
-    .filter(root => root.amount > 0);
-}
-
 /** The largest items above the share floor; a tail of one is kept by name. */
 function splitTop<T extends { amount: number }>(
   items: T[],
@@ -193,11 +142,6 @@ export function buildSpendFlow(
   const net = netOf(rows);
   const roots = netAcrossRoots(groupByRoot(rows, tree.pathOf, childOf), net);
   return buildCategoryFlow(roots, tree.byId, options, net);
-}
-
-/** What the rows add up to, refunds taken off: the flow's total even when it has nothing to draw. */
-function netOf(rows: Array<{ amount: number }>): number {
-  return roundToScale(rows.reduce((sum, row) => sum + row.amount, 0));
 }
 
 /** Nothing to draw: spending is zero, or refunds outweigh it (the total then stays negative). */

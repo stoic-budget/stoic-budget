@@ -16,8 +16,9 @@ interface MoneyOwedCardProps {
    * Bills to pay or scheduled, and, apart from them, bills past due: the
    * dashboard summary counts the two separately, in the workspace currency.
    */
-  payable: number;
-  overduePayable: number;
+  /** Null while a bill's currency has no rate: the line shows a dash, not a partial sum. */
+  payable: number | null;
+  overduePayable: number | null;
   formatAmount: (value: number) => string;
 }
 
@@ -42,8 +43,10 @@ export function MoneyOwedCard({
   });
 
   const receivables = (ageing?.totals ?? []).filter(total => total.total > 0);
-  const owed = payable + overduePayable;
-  if (receivables.length === 0 && owed <= 0) {
+  const unknown = payable === null || overduePayable === null;
+  const overdueOwed = overduePayable ?? 0;
+  const owed = unknown ? 0 : (payable ?? 0) + overdueOwed;
+  if (receivables.length === 0 && owed <= 0 && !unknown) {
     return null;
   }
 
@@ -73,11 +76,19 @@ export function MoneyOwedCard({
             />
           );
         })}
+        {unknown && (
+          <ListRow
+            href="/statements/pay"
+            primary={t.youOwe.value}
+            secondary={null}
+            trailing={<span>—</span>}
+          />
+        )}
         {owed > 0 && (
           <ListRow
-            href={overduePayable > 0 ? '/statements/pay?status=overdue' : '/statements/pay'}
+            href={overdueOwed > 0 ? '/statements/pay?status=overdue' : '/statements/pay'}
             primary={t.youOwe.value}
-            secondary={overdueLine(overduePayable > 0 ? formatAmount(overduePayable) : null)}
+            secondary={overdueLine(overdueOwed > 0 ? formatAmount(overdueOwed) : null)}
             trailing={<PrivateAmount>{formatAmount(owed)}</PrivateAmount>}
           />
         )}

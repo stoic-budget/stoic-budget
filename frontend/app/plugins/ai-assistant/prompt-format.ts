@@ -13,8 +13,9 @@ const numberFormat = new Intl.NumberFormat('en-US', {
 
 export const number = (amount: number | string): string => numberFormat.format(Number(amount));
 
-export const money = (amount: number | string, currency: string): string =>
-  `${number(amount)} ${currency}`;
+/** A null amount is a total the server withheld for want of an exchange rate: never guess it. */
+export const money = (amount: number | string | null, currency: string): string =>
+  amount === null ? 'unknown (no exchange rate)' : `${number(amount)} ${currency}`;
 
 export const isoDay = (date: Date): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;

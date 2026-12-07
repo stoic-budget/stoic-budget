@@ -668,7 +668,7 @@ describe('DashboardService', () => {
     );
 
     // No transaction in XTS, so only the bill can tell the banner.
-    expect(result.totalPayable).toBe(40);
+    expect(result.totalPayable).toBeNull();
     expect(result.missingRates).toEqual(['XTS']);
   });
 
@@ -2233,7 +2233,7 @@ describe('DashboardService', () => {
         new Date('2023-05-31'),
       );
 
-      expect(result.income30d).toBe(0);
+      expect(result.income30d).toBeNull();
       // Left out, not counted at face value: the two lists stay apart.
       expect(result.notCountedRates).toEqual([salary.currency]);
       expect(result.missingRates).toEqual([]);

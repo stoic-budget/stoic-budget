@@ -12,17 +12,18 @@ export const DashboardRange = Schema.Literals(['7d', '30d', '90d', 'month']);
 export type DashboardRange = Wire<typeof DashboardRange>;
 
 export const DashboardFinancialSnapshot = Schema.Struct({
+  /** The money figures are null while a currency they need has no rate (see the two lists below). */
   totalBalance: Schema.Number,
-  income30d: Schema.Number,
-  expense30d: Schema.Number,
-  netFlow30d: Schema.Number,
-  totalPayable: Schema.Number,
-  totalOverdue: Schema.Number,
+  income30d: Schema.NullOr(Schema.Number),
+  expense30d: Schema.NullOr(Schema.Number),
+  netFlow30d: Schema.NullOr(Schema.Number),
+  totalPayable: Schema.NullOr(Schema.Number),
+  totalOverdue: Schema.NullOr(Schema.Number),
   unapprovedCash: Schema.Number,
   currency: Schema.String,
-  /** Currencies in the period's rows with no rate to `currency`: their amounts count at face value. */
+  /** Currencies in the period's rows with no rate to `currency`: balances and bills are null. */
   missingRates: Schema.Array(Schema.String),
-  /** Currencies whose rows were left out of income and spending: their day had no rate. */
+  /** Currencies whose rows were left out of income and spending: those are null too. */
   notCountedRates: Schema.Array(Schema.String),
 });
 export type DashboardFinancialSnapshot = Wire<typeof DashboardFinancialSnapshot>;

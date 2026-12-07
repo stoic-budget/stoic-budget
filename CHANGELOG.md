@@ -232,6 +232,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### One counting rule for money on every screen (2026-12-07)
 
+- **Dashboard flows follow the same rule.** The month's income, spending, net and the bills still to pay show a dash
+  while a currency in them has no rate, instead of a total that left it out. In the API, `income30d`, `expense30d`,
+  `netFlow30d`, `totalPayable` and `totalOverdue` can be `null`; `totalBalance` follows with the balance sheet.
 - **No rate, no total (cash-flow map first).** When a currency has no exchange rate for one of its days,
   the cash-flow map used to add up what it could and name the currency below. It now shows a dash for
   income, spending and net instead of a partial sum, names the currencies, and links to where a rate is

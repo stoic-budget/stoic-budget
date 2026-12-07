@@ -234,7 +234,9 @@ describe('Money screens converge (e2e)', () => {
       expect(screens.unratedMap.missingRates).toEqual([UNRATED]);
       expect(screens.unratedMonthly.summary.totalExpense).toBeCloseTo(0, 10);
       expect(screens.unratedMonthly.missingRates).toEqual([UNRATED]);
-      expect(screens.unratedDashboard.snapshot.expense30d).toBe(0);
+      expect(screens.unratedDashboard.snapshot.expense30d).toBeNull();
+      expect(screens.unratedDashboard.snapshot.income30d).toBeNull();
+      expect(screens.unratedDashboard.snapshot.netFlow30d).toBeNull();
       expect(screens.unratedDashboard.snapshot.notCountedRates).toEqual([UNRATED]);
     });
 

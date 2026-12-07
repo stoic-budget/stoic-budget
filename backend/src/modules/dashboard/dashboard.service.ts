@@ -329,6 +329,8 @@ export class DashboardService {
       totalPayable += await toTarget(row.totalPayable, row.currency);
       totalOverdue += await toTarget(row.totalOverdue, row.currency);
     }
+    // A bill at face value (`noteMissingRate`) is no figure: only bills' own currencies count here.
+    const unratedBills = withMissingRates([]).length > 0;
 
     // Balances and bills without today's rate count at face value; rows without their day's are left out.
     const coverage =
@@ -337,17 +339,21 @@ export class DashboardService {
       coverage.filter(item => item.rate === null).map(item => item.currency),
     );
 
+    // No rate, no figure: a balance or bill at face value, or a flow with rows left out, is a dash.
+    const notCountedRates = withLeftOutRates();
+    const unratedFlows = convert.missing.length > 0;
     return {
+      // Balances move to "no rate, no total" together with the balance sheet and net worth.
       totalBalance,
-      income30d: income,
-      expense30d: expense,
-      netFlow30d: income - expense,
-      totalPayable,
-      totalOverdue,
+      income30d: unratedFlows ? null : income,
+      expense30d: unratedFlows ? null : expense,
+      netFlow30d: unratedFlows ? null : income - expense,
+      totalPayable: unratedBills ? null : totalPayable,
+      totalOverdue: unratedBills ? null : totalOverdue,
       unapprovedCash,
       currency: targetCurrency,
       missingRates,
-      notCountedRates: withLeftOutRates(),
+      notCountedRates,
     };
   }
 

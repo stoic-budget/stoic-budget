@@ -56,7 +56,7 @@ describe('cash-flow map exchange rates', () => {
 
     const map = await service.getMap(WORKSPACE, PERIOD);
 
-    expect(map.expense.total).toBe(20);
+    expect(map.expense.total).toBeNull();
     expect(map.missingRates).toEqual(['CHF']);
   });
 
