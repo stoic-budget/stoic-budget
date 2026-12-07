@@ -251,7 +251,7 @@ export function SubscriptionsMonthWidget({
           </div>
         </div>
       )}
-      {summary.data && summary.data.totalMonthlyCost > 0 && (
+      {summary.data && summary.data.totalMonthlyCost !== null && summary.data.totalMonthlyCost > 0 && (
         <p className="seneca-dashboard__card-note seneca-dashboard__card-note--footer">
           {fillTemplateNodes(links.subscriptionsMonthly.value, {
             amount: formatAmount(summary.data.totalMonthlyCost),

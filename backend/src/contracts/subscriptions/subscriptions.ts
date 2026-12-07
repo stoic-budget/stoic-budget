@@ -75,20 +75,21 @@ export type SubscriptionList = Wire<typeof SubscriptionList>;
 
 /** `GET /subscriptions/summary`, in the workspace currency. */
 export const SubscriptionSummary = Schema.Struct({
-  totalMonthlyCost: Schema.Number,
+  /** The three money figures are null while a currency has no rate (see `missingRates`): never a face-value sum. */
+  totalMonthlyCost: Schema.NullOr(Schema.Number),
   activeCount: Schema.Number,
   upcomingCount: Schema.Number,
   /** Charges due in the next 30 days, today included; a weekly plan counts each one. */
   upcoming30DaysCount: Schema.Number,
   /** What those charges come to, in the workspace currency. */
-  upcoming30DaysAmount: Schema.Number,
+  upcoming30DaysAmount: Schema.NullOr(Schema.Number),
   priceChangeCount: Schema.Number,
   /** What this year costs more (or less) because of the flagged price changes. */
-  priceChangeYearlyEffect: Schema.Number,
+  priceChangeYearlyEffect: Schema.NullOr(Schema.Number),
   duplicateCount: Schema.Number,
   overdueReviewCount: Schema.Number,
   realizedAnnualSavings: Schema.Number,
-  /** Currencies with no rate to the workspace's: their amounts count at face value. Only when there are any. */
+  /** Currencies with no rate to the workspace's. Only when there are any. */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type SubscriptionSummary = Wire<typeof SubscriptionSummary>;

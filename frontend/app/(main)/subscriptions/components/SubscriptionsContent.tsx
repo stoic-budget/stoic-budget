@@ -307,7 +307,9 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
             icon: Repeat,
             value: (
               <PrivateAmount>
-                {formatAmount(props.summary.totalMonthlyCost, props.workspaceCurrency)}
+                {props.summary.totalMonthlyCost === null
+                  ? '—'
+                  : formatAmount(props.summary.totalMonthlyCost, props.workspaceCurrency)}
               </PrivateAmount>
             ),
           },
@@ -317,7 +319,9 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
             // The money that leaves first; how many charges that is, under it.
             value: (
               <PrivateAmount>
-                {formatAmount(props.summary.upcoming30DaysAmount, props.workspaceCurrency)}
+                {props.summary.upcoming30DaysAmount === null
+                  ? '—'
+                  : formatAmount(props.summary.upcoming30DaysAmount, props.workspaceCurrency)}
               </PrivateAmount>
             ),
             detail: props.isPending ? (

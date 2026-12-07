@@ -590,13 +590,13 @@ export class SubscriptionsService {
     );
 
     return {
-      totalMonthlyCost: roundToScale(totalMonthlyCost),
+      totalMonthlyCost: toWorkspace.known(roundToScale(totalMonthlyCost)),
       activeCount: active.length,
       upcomingCount,
       upcoming30DaysCount,
-      upcoming30DaysAmount,
+      upcoming30DaysAmount: toWorkspace.known(upcoming30DaysAmount),
       priceChangeCount,
-      priceChangeYearlyEffect,
+      priceChangeYearlyEffect: toWorkspace.known(priceChangeYearlyEffect),
       duplicateCount,
       overdueReviewCount,
       realizedAnnualSavings: roundToScale(realizedAnnualSavings),

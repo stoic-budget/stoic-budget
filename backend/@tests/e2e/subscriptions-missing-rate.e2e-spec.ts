@@ -15,9 +15,9 @@ import {
 } from './helpers/e2e-app';
 
 /**
- * A subscription in a currency with no rate to the workspace's still counts
- * at face value, as on the dashboard, but the summary now names the currency
- * so the page can say the total is not exact (#787).
+ * A subscription in a currency with no rate to the workspace's makes the summary's money
+ * figures null (never a face-value sum) and the summary names the currency, so a rate can be
+ * added; the charge calendar still names its currencies (#787).
  */
 describe('Subscriptions summary with a missing rate (e2e)', () => {
   let app: INestApplication;
@@ -64,14 +64,17 @@ describe('Subscriptions summary with a missing rate (e2e)', () => {
     expect(summary.body.totalMonthlyCost).toBe(10);
   });
 
-  it('names a currency with no rate, and still counts it at face value', async () => {
+  it('names a currency with no rate, and shows no total', async () => {
     // XTS is the code ISO keeps for testing: no source has a rate for it.
     await subscribe('ACME Test Plan', 'XTS');
 
     const summary = await as(request(server()).get('/subscriptions/summary')).expect(200);
 
     expect(summary.body.missingRates).toEqual(['XTS']);
-    expect(summary.body.totalMonthlyCost).toBe(20);
+    expect(summary.body.totalMonthlyCost).toBeNull();
+    expect(summary.body.upcoming30DaysAmount).toBeNull();
+    // Counts stay counts.
+    expect(summary.body.activeCount).toBe(2);
   });
 
   it('names a bill currency without a rate in the charge calendar (#787)', async () => {
@@ -86,5 +89,18 @@ describe('Subscriptions summary with a missing rate (e2e)', () => {
     const bill = calendar.body.rows.find((row: { vendorName: string }) => row.vendorName === 'ACME Vault');
     // Due in five days: this month or the next, whichever the date falls in.
     expect(bill.amounts.reduce((sum: number, amount: number) => sum + amount, 0)).toBe(25);
+  });
+
+  it('shows the total again once a manual rate covers today', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    await as(request(server()).post('/exchange-rates/manual'))
+      .send({ from: 'XTS', to: 'EUR', rate: 0.5, date: today })
+      .expect(201);
+
+    const summary = await as(request(server()).get('/subscriptions/summary')).expect(200);
+
+    // 10 EUR plus 10 XTS at 0.5.
+    expect(summary.body.totalMonthlyCost).toBe(15);
+    expect(summary.body.missingRates).toBeUndefined();
   });
 });

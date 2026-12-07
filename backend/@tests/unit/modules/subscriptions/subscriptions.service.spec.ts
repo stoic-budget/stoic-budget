@@ -228,7 +228,7 @@ describe('SubscriptionsService', () => {
       expect(result.missingRates).toBeUndefined();
     });
 
-    it('counts a currency without a rate at face value everywhere, and names it (#787)', async () => {
+    it('shows no money total for a currency without a rate, and names it (#787)', async () => {
       workspaceRepository.findOne.mockResolvedValue({ currency: 'EUR' });
       const inTenDays = new Date(Date.now() + 10 * 86_400_000);
       subscriptionRepository.find.mockImplementation(async ({ where }: { where: { status: string } }) =>
@@ -251,9 +251,10 @@ describe('SubscriptionsService', () => {
 
       const result = await service.getSummary('workspace-1');
 
-      expect(result.totalMonthlyCost).toBe(100);
-      expect(result.upcoming30DaysAmount).toBe(100);
-      expect(result.priceChangeYearlyEffect).toBe(120);
+      expect(result.totalMonthlyCost).toBeNull();
+      expect(result.upcoming30DaysAmount).toBeNull();
+      expect(result.priceChangeYearlyEffect).toBeNull();
+      expect(result.activeCount).toBe(1);
       expect(result.missingRates).toEqual(['XTS']);
     });
 

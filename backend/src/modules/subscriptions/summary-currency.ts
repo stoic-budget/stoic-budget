@@ -2,9 +2,8 @@ import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.serv
 
 /**
  * Converts the summary's amounts to the workspace currency at today's rate
- * and notes each currency that had none (#787): those still count at face
- * value, as the dashboard does, and the page names them so the total is not
- * trusted blindly.
+ * and notes each currency that had none: a total that added one is null
+ * (`known`), and the page names the currencies so a rate can be added.
  */
 export function summaryConverter(
   rates: ExchangeRatesService,
@@ -20,8 +19,10 @@ export function summaryConverter(
     missing.add(currency.toUpperCase());
     return amount;
   };
+  /** A figure that added a currency without a rate is not a figure: null, never a face-value sum. */
+  const known = <T>(value: T): T | null => (missing.size > 0 ? null : value);
   /** The currencies without a rate, or nothing when every one had one. */
   const missingRates = (): { missingRates?: string[] } =>
     missing.size > 0 ? { missingRates: [...missing].sort() } : {};
-  return { convert, missingRates };
+  return { convert, missingRates, known };
 }
