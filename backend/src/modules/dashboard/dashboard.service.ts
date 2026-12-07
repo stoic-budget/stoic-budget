@@ -80,11 +80,11 @@ import {
 import { convertHeld } from './held-total';
 import { totalHeld } from './opening-balance';
 import { OPEN_BILL_PARAMS, OPEN_BILL_SQL, OWED_COLUMNS } from './owed-bills';
-import { foldTopCategories, OTHER_CATEGORY_COLOR } from './top-categories';
+import { OTHER_CATEGORY_COLOR } from './top-categories';
+import { topCategories, topMerchants } from './top-lists';
 import { dateKey, withEmptyDays } from './trend-days';
 
 /** Internal grouping key for transactions with no category — never sent to the client. */
-const UNCATEGORIZED_KEY = '__uncategorized__';
 /**
  * Which history counter a statement in each status feeds. What waits for review
  * is counted from the Review queue itself (its rows), not from statement statuses.
@@ -673,41 +673,10 @@ export class DashboardService {
   ): Promise<DashboardTopMerchant[]> {
     const targetCurrency = await this.getWorkspaceCurrency(workspaceId);
     const query = this.transactionRepo.createQueryBuilder('t').leftJoin('t.statement', 's');
-
     this.applyActiveStatementTransactionFilters(query, workspaceId, since, endDate);
-
-    // Another member's private rows count under the placeholder, not their merchant.
-    const name = redactedSql('t', 't.counterparty_name');
-    const result = await query
-      .select(name, 'name')
-      .addSelect('t.currency', 'currency')
-      .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(t.debit, 0)', 'amount')
-      .addSelect('COUNT(t.id)', 'count')
-      .andWhere('t.transactionType = :expense', { expense: TransactionType.EXPENSE })
-      .andWhere('t.counterpartyName IS NOT NULL')
-      .andWhere("t.counterpartyName != ''")
-      .groupBy(name)
-      .addGroupBy('t.currency')
-      .addGroupBy(DAY_SQL)
-      .addGroupBy('COALESCE(t.debit, 0)')
-      .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
-      .getRawMany<DayRow<'name' | 'amount' | 'count'>>();
-
-    const convert = await this.dayConverter(targetCurrency, result, workspaceId);
-    const rows = new Map<string, DashboardTopMerchant>();
-    for (const row of result) {
-      const key = row.name;
-      const existing = rows.get(key) ?? { name: key, amount: 0, count: 0 };
-      existing.amount += convertRows(convert, row, targetCurrency);
-      existing.count += Number.parseInt(row.count, 10) || 0;
-      rows.set(key, existing);
-    }
-    for (const entry of rows.values()) entry.amount = round2(entry.amount, targetCurrency);
-
-    return Array.from(rows.values())
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, 5);
+    return topMerchants(query, viewerMemberId, targetCurrency, rows =>
+      this.dayConverter(targetCurrency, rows, workspaceId),
+    );
   }
 
   private async getTopCategories(
@@ -720,51 +689,10 @@ export class DashboardService {
       .createQueryBuilder('t')
       .leftJoin('t.statement', 's')
       .leftJoin('t.category', 'c');
-
     this.applyActiveStatementTransactionFilters(query, workspaceId, since, endDate);
-
-    const result = await query
-      .select('c.id', 'id')
-      .addSelect('c.name', 'name')
-      .addSelect('c.color', 'color')
-      .addSelect('c.icon', 'icon')
-      .addSelect('t.currency', 'currency')
-      .addSelect(DAY_SQL, 'day')
-      // One bucket per distinct amount, so each row converts and rounds on its own.
-      .addSelect('COALESCE(t.debit, 0)', 'amount')
-      .addSelect('COUNT(t.id)', 'count')
-      .andWhere('t.transactionType = :expense', { expense: TransactionType.EXPENSE })
-      .groupBy('c.id')
-      .addGroupBy('c.name')
-      .addGroupBy('c.color')
-      .addGroupBy('c.icon')
-      .addGroupBy('t.currency')
-      .addGroupBy(DAY_SQL)
-      .addGroupBy('COALESCE(t.debit, 0)')
-      .getRawMany<
-        DayRow<'amount' | 'count'> & Record<'id' | 'name' | 'color' | 'icon', string | null>
-      >();
-
-    const convert = await this.dayConverter(targetCurrency, result, workspaceId);
-    type Aggregate = Omit<DashboardTopCategory, 'percent'>;
-    const rows = new Map<string, Aggregate>();
-    for (const row of result) {
-      const key = row.id || UNCATEGORIZED_KEY;
-      const existing = rows.get(key) ?? {
-        id: row.id || null,
-        name: row.name,
-        color: row.color || OTHER_CATEGORY_COLOR,
-        icon: row.icon || null,
-        amount: 0,
-        count: 0,
-      };
-      existing.amount += convertRows(convert, row, targetCurrency);
-      existing.count += Number.parseInt(row.count, 10) || 0;
-      rows.set(key, existing);
-    }
-    for (const entry of rows.values()) entry.amount = round2(entry.amount, targetCurrency);
-
-    return foldTopCategories([...rows.values()]);
+    return topCategories(query, targetCurrency, rows =>
+      this.dayConverter(targetCurrency, rows, workspaceId),
+    );
   }
 
   private async getRecentTransactions(

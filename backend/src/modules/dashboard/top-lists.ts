@@ -1,0 +1,108 @@
+import type { SelectQueryBuilder } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
+import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
+import type { DashboardTopCategory, DashboardTopMerchant } from '../../contracts';
+import { TransactionType } from '../../entities/transaction.entity';
+import {
+  convertRows,
+  DAY_SQL,
+  type DayConvert,
+  type DayRow,
+} from '../exchange-rates/day-converter';
+import { foldTopCategories, OTHER_CATEGORY_COLOR } from './top-categories';
+
+const UNCATEGORIZED_KEY = '__uncategorized__';
+
+/** Loads the rates for the (currency, day) pairs the rows name. */
+type Converter = (rows: Array<{ currency: string; day: string }>) => Promise<DayConvert>;
+
+/**
+ * The dashboard's top lists: rows are grouped by currency, day and amount with a count, so each
+ * converts at its own day's rate and rounds on its own (`convertRows`), whatever grouped them.
+ */
+export async function topMerchants(
+  query: SelectQueryBuilder<any>,
+  viewerMemberId: string | null,
+  targetCurrency: string,
+  converter: Converter,
+): Promise<DashboardTopMerchant[]> {
+  // Another member's private rows count under the placeholder, not their merchant.
+  const name = redactedSql('t', 't.counterparty_name');
+  const result = await query
+    .select(name, 'name')
+    .addSelect('t.currency', 'currency')
+    .addSelect(DAY_SQL, 'day')
+    .addSelect('COALESCE(t.debit, 0)', 'amount')
+    .addSelect('COUNT(t.id)', 'count')
+    .andWhere('t.transactionType = :expense', { expense: TransactionType.EXPENSE })
+    .andWhere('t.counterpartyName IS NOT NULL')
+    .andWhere("t.counterpartyName != ''")
+    .groupBy(name)
+    .addGroupBy('t.currency')
+    .addGroupBy(DAY_SQL)
+    .addGroupBy('COALESCE(t.debit, 0)')
+    .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
+    .getRawMany<DayRow<'name' | 'amount' | 'count'>>();
+
+  const convert = await converter(result);
+  const rows = new Map<string, DashboardTopMerchant>();
+  for (const row of result) {
+    const existing = rows.get(row.name) ?? { name: row.name, amount: 0, count: 0 };
+    existing.amount += convertRows(convert, row, targetCurrency);
+    existing.count += Number.parseInt(row.count, 10) || 0;
+    rows.set(row.name, existing);
+  }
+  for (const entry of rows.values()) entry.amount = roundToScale(entry.amount, targetCurrency);
+
+  return Array.from(rows.values())
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 5);
+}
+
+export async function topCategories(
+  query: SelectQueryBuilder<any>,
+  targetCurrency: string,
+  converter: Converter,
+): Promise<DashboardTopCategory[]> {
+  const result = await query
+    .select('c.id', 'id')
+    .addSelect('c.name', 'name')
+    .addSelect('c.color', 'color')
+    .addSelect('c.icon', 'icon')
+    .addSelect('t.currency', 'currency')
+    .addSelect(DAY_SQL, 'day')
+    .addSelect('COALESCE(t.debit, 0)', 'amount')
+    .addSelect('COUNT(t.id)', 'count')
+    .andWhere('t.transactionType = :expense', { expense: TransactionType.EXPENSE })
+    .groupBy('c.id')
+    .addGroupBy('c.name')
+    .addGroupBy('c.color')
+    .addGroupBy('c.icon')
+    .addGroupBy('t.currency')
+    .addGroupBy(DAY_SQL)
+    .addGroupBy('COALESCE(t.debit, 0)')
+    .getRawMany<
+      DayRow<'amount' | 'count'> & Record<'id' | 'name' | 'color' | 'icon', string | null>
+    >();
+
+  const convert = await converter(result);
+  type Aggregate = Omit<DashboardTopCategory, 'percent'>;
+  const rows = new Map<string, Aggregate>();
+  for (const row of result) {
+    const key = row.id || UNCATEGORIZED_KEY;
+    const existing = rows.get(key) ?? {
+      id: row.id || null,
+      name: row.name,
+      color: row.color || OTHER_CATEGORY_COLOR,
+      icon: row.icon || null,
+      amount: 0,
+      count: 0,
+    };
+    existing.amount += convertRows(convert, row, targetCurrency);
+    existing.count += Number.parseInt(row.count, 10) || 0;
+    rows.set(key, existing);
+  }
+  for (const entry of rows.values()) entry.amount = roundToScale(entry.amount, targetCurrency);
+
+  return foldTopCategories([...rows.values()]);
+}
