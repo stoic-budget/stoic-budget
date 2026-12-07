@@ -1097,11 +1097,7 @@ export class DashboardService {
       new Map(
         [...trendData.daily.values()].map(point => [
           point.date,
-          {
-            date: point.date,
-            income: round2(point.income),
-            expense: round2(point.expense),
-          },
+          { date: point.date, income: round2(point.income), expense: round2(point.expense) },
         ]),
       ),
       window.since,
