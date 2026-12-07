@@ -4,7 +4,8 @@ import { appError } from '../../common/errors/app-error';
 import { roundToScale } from '../../common/utils/money.util';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import type { Payable } from '../../entities/payable.entity';
-import { halfUnit } from './payable-money';
+import { PayablePayment } from '../../entities/payable-payment.entity';
+import { halfUnit, roundFor } from './payable-money';
 
 /**
  * A payment recorded on a bill: more than zero, with a fee below it (some
@@ -73,5 +74,32 @@ export async function assertRowHasRoomFor(
     roundToScale(amount, row.currency)
   ) {
     throw new BadRequestException(appError('PAYABLE_PAYMENT_SHORT'));
+  }
+}
+
+/**
+ * A payment that points at a bank row must fit what the row has left. A retried request meets its
+ * own payment, which `recordPayment` answers once, so a row the bill already has a payment on is
+ * not checked again.
+ */
+export async function assertLinkedPaymentFits(
+  manager: EntityManager,
+  payable: Payable,
+  dto: { linkedTransactionId?: string | null; feeAmount?: number | string | null },
+  amount: number,
+): Promise<void> {
+  const transactionId = dto.linkedTransactionId;
+  if (!transactionId) {
+    return;
+  }
+  const alreadyOnBill = await manager.getRepository(PayablePayment).existsBy({
+    payableId: payable.id,
+    transactionId,
+    workspaceId: payable.workspaceId,
+  });
+  if (!alreadyOnBill) {
+    // What reached the row: the payment less the processor's fee, as bookPayment checks it.
+    const net = roundFor(payable, amount - Number(dto.feeAmount ?? 0));
+    await assertRowHasRoomFor(manager, payable, transactionId, net, true);
   }
 }
