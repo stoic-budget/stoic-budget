@@ -44,7 +44,7 @@ function AuthorizeContent() {
         alignItems: 'center',
         justifyContent: 'center',
         px: 2,
-        py: 4,
+        py: 2,
       }}
     >
       <Paper

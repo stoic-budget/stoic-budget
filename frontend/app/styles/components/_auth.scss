@@ -305,7 +305,7 @@ body:has(.seneca-auth-page) {
   }
 
   // A short window (a laptop at 150%): the form's air goes before it scrolls.
-  @media (max-height: 640px) {
+  @media (max-height: 700px) {
     .seneca-auth-form-panel {
       padding-block: 24px;
     }
