@@ -239,7 +239,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   do not change.
 - **Invoices and credit notes remember how they were priced** (`pricing_version`). Everything issued so
   far stays version 1 and prints exactly as before; documents made from now on round a half cent of
-  tax away from zero, which differs only for a rate group that nets below zero.
+  tax away from zero. Today an invoice cannot net below zero (prices and quantities are not
+  negative), so the two versions agree on every document that can be made; the version is there so a
+  later change cannot reprice an issued one.
 - **Tag pages and habits** counted a foreign-currency day at today's rate; they now use each
   transaction's own day rate, as Reports' By tag does, so past figures in a non-base currency can move by
   more than a cent.
