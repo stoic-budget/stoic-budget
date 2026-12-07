@@ -1,7 +1,6 @@
 import * as xlsx from 'xlsx';
 import { APP_NAME } from '../../common/brand';
 import { toCsv } from '../../common/utils/csv.util';
-import { formatDecimal } from '../../common/utils/money.util';
 import { neutralizeSpreadsheetFormulaCell } from '../../common/utils/spreadsheet-formula.util';
 import type { TaxReturnSnapshotLine } from '../../entities/tax-return.entity';
 
@@ -56,7 +55,7 @@ const DIRECTION_LABEL: Record<string, string> = {
 };
 
 function money(value: number, currency: string): string {
-  return `${formatDecimal(Number(value), currency)} ${currency}`;
+  return `${Number(value).toFixed(2)} ${currency}`;
 }
 
 export function buildFileName(input: TaxReturnDocumentInput, extension: string): string {
@@ -184,15 +183,6 @@ export async function buildTaxReturnPdf(input: TaxReturnDocumentInput): Promise<
                 ...rows.map(row =>
                   header.map(key => {
                     const value = row[key];
-                    // A rate is no sum of money: 0.00192 must not print as 0.00.
-                    if (key === 'Exchange rate') {
-                      return value === null || value === undefined || value === ''
-                        ? ''
-                        : Number(value).toLocaleString('en-US', {
-                            maximumSignificantDigits: 8,
-                            useGrouping: false,
-                          });
-                    }
                     return typeof value === 'number' ? value.toFixed(2) : String(value ?? '');
                   }),
                 ),
