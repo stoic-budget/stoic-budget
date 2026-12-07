@@ -220,8 +220,7 @@ describe('CashFlowView', () => {
     // The period before is the comparison already: ticking it again turns comparing off.
     pick(/period before/);
     expect(hookMock.update).toHaveBeenCalledWith({ compare: false });
-    pick(/Refunds reduce their category/);
-    expect(hookMock.update).toHaveBeenCalledWith({ netRefunds: true });
+    expect(screen.queryByRole('menuitem', { name: /Refunds reduce their category/ })).toBeNull();
   });
 
   it('keeps the leaderboards away when nothing moved in the period', () => {

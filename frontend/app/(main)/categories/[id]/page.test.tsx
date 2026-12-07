@@ -194,24 +194,7 @@ describe('CategoryPage', () => {
     expect(screen.getByText('Not counted: no exchange rate for ZZM')).toBeTruthy();
   });
 
-  it('nets refunds as Reports does when this person turned that on there', async () => {
-    reportsView = { netRefunds: true, includeTransfers: true };
-    renderWithQuery(<CategoryPage />);
-
-    await screen.findByRole('heading', { level: 1, name: food });
-    await waitFor(() =>
-      expect(api.get).toHaveBeenCalledWith(
-        '/categories/c-food/summary',
-        expect.objectContaining({ params: { netRefunds: true } }),
-      ),
-    );
-    // Asked once, after the switch was known: never first without it.
-    const asked = api.get.mock.calls.filter(([url]) => url === '/categories/c-food/summary');
-    expect(asked).toHaveLength(1);
-  });
-
-  it('asks without netting when the Reports switch is off', async () => {
-    reportsView = { netRefunds: false };
+  it('asks for the summary once, without a refund switch', async () => {
     renderWithQuery(<CategoryPage />);
 
     await waitFor(() =>
@@ -220,6 +203,8 @@ describe('CategoryPage', () => {
         expect.objectContaining({ params: {} }),
       ),
     );
+    const asked = api.get.mock.calls.filter(([url]) => url === '/categories/c-food/summary');
+    expect(asked).toHaveLength(1);
   });
 
   it('names the rows of the other direction filed here, apart from the figures', async () => {

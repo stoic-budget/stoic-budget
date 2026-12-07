@@ -421,10 +421,6 @@ export function CashFlowView({
                   </MenuItem>
                 );
               })}
-              <MenuItem onClick={() => update({ netRefunds: !filters.netRefunds })}>
-                <Checkbox size="small" checked={filters.netRefunds} sx={{ p: 0.5, mr: 1 }} />
-                {text('cfNetRefunds', 'Refunds reduce their category')}
-              </MenuItem>
               <MenuItem onClick={() => update({ includeTransfers: !filters.includeTransfers })}>
                 <Checkbox size="small" checked={filters.includeTransfers} sx={{ p: 0.5, mr: 1 }} />
                 {text('cfIncludeTransfers', 'Include transfers and investments')}

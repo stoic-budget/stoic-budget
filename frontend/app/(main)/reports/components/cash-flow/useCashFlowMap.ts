@@ -59,23 +59,20 @@ export interface CashFlowFilters {
   /** The earlier window: the one just before, or the same dates last year. */
   compareTo: 'previous' | 'year';
   includeTransfers: boolean;
-  netRefunds: boolean;
   /** Empty = every category. */
   categories: string[];
   /** `me`, `shared`, a membership id, or null for the whole household. */
   owner: string | null;
 }
 
-type SavedSwitches = Pick<CashFlowFilters, 'includeTransfers' | 'netRefunds'>;
+type SavedSwitches = Pick<CashFlowFilters, 'includeTransfers'>;
 
 /**
- * The switches the page remembers: transfers on unless this person turned them
- * off, refunds netted only when they asked, so the figures match the dashboard.
+ * The switch the page remembers: transfers on unless this person turned them off.
  */
 export function readReportsView(saved: Readonly<Record<string, unknown>>): SavedSwitches {
   return {
     includeTransfers: typeof saved.includeTransfers === 'boolean' ? saved.includeTransfers : true,
-    netRefunds: saved.netRefunds === true,
   };
 }
 
@@ -86,7 +83,6 @@ export function useCashFlowMap() {
   const searchParams = useSearchParams();
   const view = useViewPreference('reports', readReportsView);
   const includeTransfers = view.state?.includeTransfers ?? true;
-  const netRefunds = view.state?.netRefunds ?? false;
   const [local, setLocal] = useState<Omit<CashFlowFilters, keyof SavedSwitches>>(() => {
     // A link may name the period (`?from=&to=`, or a whole `?month=` as a category
     // link from the dashboard does); else the first preset.
@@ -102,8 +98,8 @@ export function useCashFlowMap() {
     return { from, to, compare: true, compareTo: 'previous', categories: [], owner: null };
   });
   const filters = useMemo<CashFlowFilters>(
-    () => ({ ...local, includeTransfers, netRefunds }),
-    [local, includeTransfers, netRefunds],
+    () => ({ ...local, includeTransfers }),
+    [local, includeTransfers],
   );
 
   const params = useMemo(() => {
@@ -113,7 +109,6 @@ export function useCashFlowMap() {
       ...(filters.compare ? { compare: true } : {}),
       ...(filters.compare && filters.compareTo === 'year' ? { compareTo: 'year' as const } : {}),
       ...(filters.includeTransfers ? { includeTransfers: true } : {}),
-      ...(filters.netRefunds ? { netRefunds: true } : {}),
       ...(filters.categories.length > 0 ? { categories: filters.categories.join(',') } : {}),
       ...(filters.owner ? { owner: filters.owner } : {}),
     } satisfies ContractInput<'CashFlowMapQuery'>;
@@ -133,17 +128,12 @@ export function useCashFlowMap() {
     (patch: Partial<CashFlowFilters>) => {
       // Another period than the dashboard month a link opened the report on.
       if (patch.from !== undefined || patch.to !== undefined) clearAsOf();
-      const { includeTransfers: nextIncludeTransfers, netRefunds: nextNetRefunds, ...rest } = patch;
+      const { includeTransfers: nextIncludeTransfers, ...rest } = patch;
       // Saved per person and workspace, so leaving the page does not reset them.
-      if (nextIncludeTransfers !== undefined || nextNetRefunds !== undefined) {
-        save({
-          includeTransfers: nextIncludeTransfers ?? includeTransfers,
-          netRefunds: nextNetRefunds ?? netRefunds,
-        });
-      }
+      if (nextIncludeTransfers !== undefined) save({ includeTransfers: nextIncludeTransfers });
       setLocal(current => ({ ...current, ...rest }));
     },
-    [save, includeTransfers, netRefunds, clearAsOf],
+    [save, clearAsOf],
   );
 
   const exportUrl = useMemo(() => {

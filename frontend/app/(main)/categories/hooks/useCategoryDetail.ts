@@ -1,8 +1,6 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { readReportsView } from '@/app/(main)/reports/components/cash-flow/useCashFlowMap';
-import { useViewPreference } from '@/app/components/transactions/hooks/useViewPreference';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
@@ -19,17 +17,10 @@ export function useCategory(id: string) {
   });
 }
 
-/**
- * The category's twelve months, counted as the reports count them: with
- * refunds netted when this person turned that on in Reports, so the page and
- * the report never show two totals. Waits for that switch before asking.
- */
+/** The category's twelve months, counted as the reports count them (refunds lower the category). */
 export function useCategorySummary(id: string) {
   const workspaceId = useWorkspaceId();
-  const view = useViewPreference('reports', readReportsView);
-  const params = (
-    view.state?.netRefunds ? { netRefunds: true } : {}
-  ) satisfies ContractInput<'CategorySummaryQuery'>;
+  const params = {} satisfies ContractInput<'CategorySummaryQuery'>;
   return useQuery({
     queryKey: [...queryKeys.categorySummary(workspaceId, id), params],
     queryFn: ({ signal }) =>
@@ -39,7 +30,7 @@ export function useCategorySummary(id: string) {
         signal,
         contract: 'CategorySummary',
       }),
-    enabled: Boolean(workspaceId && id) && view.state !== undefined,
+    enabled: Boolean(workspaceId && id),
     retry: false,
   });
 }

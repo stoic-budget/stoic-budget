@@ -4,8 +4,8 @@ import type { Wire } from '../common/wire';
 /**
  * `GET /categories/:id/summary`: the category page. Counted like the reports
  * count a category (confirmed rows, no transfers, each amount converted at its
- * own day's rate), subcategories included. With `netRefunds`, money back into a
- * spending category lowers it, as the Reports switch of that name does.
+ * own day's rate), subcategories included. Money back into a spending category
+ * lowers it, as on every report.
  */
 export const CategorySummary = Schema.Struct({
   currency: Schema.String,
