@@ -271,6 +271,47 @@
   }
 }
 
+// A sign-in page is exactly one window tall, strips above it included. A flex
+// column from the body down instead of a height: below 1024px the strips scroll
+// with the page and are not measured, so there is nothing to subtract.
+body:has(.seneca-auth-page) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+
+  .seneca-shell,
+  .seneca-shell__content > main,
+  .seneca-auth-page,
+  .seneca-auth-page > div,
+  .seneca-auth-page > div > * {
+    flex: 1 0 auto;
+  }
+
+  .seneca-shell,
+  .seneca-auth-page {
+    min-height: 0;
+  }
+
+  .seneca-shell__content > main,
+  .seneca-auth-page,
+  .seneca-auth-page > div {
+    display: flex;
+    flex-direction: column;
+  }
+
+  // The desktop gutter of app pages would show as a seam above the backdrop.
+  .seneca-shell__content > main {
+    padding-top: 0;
+  }
+
+  // A short window (a laptop at 150%): the form's air goes before it scrolls.
+  @media (max-height: 640px) {
+    .seneca-auth-form-panel {
+      padding-block: 24px;
+    }
+  }
+}
+
 /* The form panel: a hairline seam by day, a soft shadow by night. */
 .seneca-auth-form-panel {
   border-right: 1px solid $color-border;
