@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { flowsSql } from '../../../common/utils/counted-transactions.util';
+import { flowAmountSql, flowsSql } from '../../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../../common/utils/money.util';
 import { Budget } from '../../../entities/budget.entity';
 import { Category, CategoryType, StoicClass } from '../../../entities/category.entity';
@@ -271,7 +271,7 @@ export class StoicLedgerService {
       .addSelect("to_char(t.transaction_date, 'YYYY-MM')", 'month')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+      .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
       .where('t.workspace_id = :workspaceId', { workspaceId })
       .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
       .andWhere('t.category_id IS NOT NULL')

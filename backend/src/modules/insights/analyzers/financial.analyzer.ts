@@ -1,7 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { flowsSql } from '../../../common/utils/counted-transactions.util';
+import { flowAmountSql, flowsSql } from '../../../common/utils/counted-transactions.util';
 import { Budget } from '../../../entities/budget.entity';
 import { InsightCategory, InsightSeverity, InsightType } from '../../../entities/insight.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
@@ -169,7 +169,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
       .addSelect("TO_CHAR(t.transaction_date, 'YYYY-MM-DD')", 'month')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+      .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
       .where('t.workspace_id = :workspaceId', { workspaceId })
       .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
       .andWhere('t.transaction_date >= :start', { start })

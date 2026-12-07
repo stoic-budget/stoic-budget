@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { flowsSql } from '../../../common/utils/counted-transactions.util';
+import { flowAmountSql, flowsSql } from '../../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
@@ -125,7 +125,7 @@ export class StoicBehaviorService {
         .addSelect('t.category_id', 'categoryId')
         .addSelect('t.currency', 'currency')
         .addSelect(DAY_SQL, 'day')
-        .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+        .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
         .groupBy(MERCHANT_NAME_SQL)
         .addGroupBy('t.counterparty_name')
         .addGroupBy('t.category_id')
@@ -139,7 +139,7 @@ export class StoicBehaviorService {
         .addSelect('t.currency', 'currency')
         .addSelect(DAY_SQL, 'day')
         .addSelect('EXTRACT(ISODOW FROM t.transaction_date) IN (6, 7)', 'weekend')
-        .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+        .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
         .groupBy('t.category_id')
         .addGroupBy('t.currency')
         .addGroupBy(DAY_SQL)
@@ -151,7 +151,7 @@ export class StoicBehaviorService {
         .addSelect('t.transaction_type', 'type')
         .addSelect('t.currency', 'currency')
         .addSelect(DAY_SQL, 'day')
-        .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+        .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
         .where('t.workspace_id = :workspaceId', { workspaceId })
         .andWhere('t.is_duplicate = false')
         .andWhere('t.transfer_pair_id IS NULL')

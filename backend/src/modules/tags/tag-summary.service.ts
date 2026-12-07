@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { flowAmountSql } from '../../common/utils/counted-transactions.util';
 import { canSeeTag } from '../../common/utils/tag-privacy.util';
 import type { TagSummary } from '../../contracts';
 import { Category } from '../../entities/category.entity';
@@ -67,7 +68,7 @@ export class TagSummaryService {
       .addSelect('t.payee_id', 'payeeId')
       .addSelect('COUNT(*)', 'count')
       // The amount Reports' By tag sums.
-      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'amount')
+      .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'amount')
       .groupBy('1')
       .addGroupBy('2')
       .addGroupBy('3')

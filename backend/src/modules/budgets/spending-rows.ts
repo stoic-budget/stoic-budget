@@ -1,5 +1,5 @@
 import type { Repository } from 'typeorm';
-import { flowsSql } from '../../common/utils/counted-transactions.util';
+import { flowAmountSql, flowsSql } from '../../common/utils/counted-transactions.util';
 import { CategoryType } from '../../entities/category.entity';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
 
@@ -31,7 +31,7 @@ export function spendingRows(
     .select('t.transaction_date', 'date')
     .addSelect('t.currency', 'currency')
     .addSelect(
-      'SUM(CASE WHEN t.transaction_type = :expense THEN ABS(t.amount) ELSE -ABS(t.amount) END)',
+      `SUM(CASE WHEN t.transaction_type = :expense THEN ${flowAmountSql('t')} ELSE -${flowAmountSql('t')} END)`,
       'amount',
     )
     .where('t.workspace_id = :workspaceId', { workspaceId })

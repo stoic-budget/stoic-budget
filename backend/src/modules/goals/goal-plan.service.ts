@@ -2,7 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertFound } from '../../common/utils/assert-found.util';
-import { flowsSql } from '../../common/utils/counted-transactions.util';
+import { flowAmountSql, flowsSql } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import {
   type GoalPlanResponse,
@@ -203,7 +203,7 @@ export class GoalPlanService {
       .createQueryBuilder('t')
       .select('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+      .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'total')
       .where('t.workspace_id = :workspaceId', { workspaceId })
       .andWhere('t.transaction_type = :type', { type: TransactionType.INCOME })
       .andWhere('t.transaction_date >= :start', { start: window.start })

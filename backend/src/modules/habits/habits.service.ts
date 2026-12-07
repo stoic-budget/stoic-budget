@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { flowAmountSql } from '../../common/utils/counted-transactions.util';
 import type {
   CreateHabitBody,
   Habit,
@@ -63,7 +64,7 @@ export class HabitsService {
         .select('tp.tag_id', 'tagId')
         .addSelect(`to_char(t.transaction_date, 'YYYY-MM-DD')`, 'day')
         .addSelect('t.currency', 'currency')
-        .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'amount')
+        .addSelect(`COALESCE(SUM(${flowAmountSql('t')}), 0)`, 'amount')
         .groupBy('1')
         .addGroupBy('2')
         .addGroupBy('3')

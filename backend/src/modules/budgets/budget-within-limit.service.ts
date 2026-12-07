@@ -1,7 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { flowsSql } from '../../common/utils/counted-transactions.util';
+import { flowAmountSql, flowsSql } from '../../common/utils/counted-transactions.util';
 import { Budget, BudgetRolloverMode } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -116,7 +116,7 @@ export class BudgetWithinLimitService {
         .addSelect("TO_CHAR(t.transaction_date, 'YYYY-MM-DD')", 'date')
         .addSelect('t.category_id', 'categoryId')
         .addSelect('t.currency', 'currency')
-        .addSelect('ABS(t.amount)', 'amount')
+        .addSelect(`${flowAmountSql('t')}`, 'amount')
         .where('t.workspace_id = :workspaceId', { workspaceId })
         .andWhere('t.category_id IN (:...categoryIds)', { categoryIds })
         .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
