@@ -24,7 +24,8 @@ import { ClassificationService } from './services/classification.service';
 
 /** A category a person picked, or one on a filed tax return, is not the rules' to change. */
 const keepsCategory = (row: Transaction) =>
-  row.categorySource === TransactionCategorySource.MANUAL || row.taxLocked;
+  // A private row stays in Private (category-decision.ts).
+  row.categorySource === TransactionCategorySource.MANUAL || row.taxLocked || row.isPrivate;
 
 /** Re-running the rules rewrites a row's category, so it takes the right to edit transactions. */
 @Controller('classification')

@@ -7,7 +7,8 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { Schema } from 'effect';
-import { WorkspaceId } from '../../common/decorators/workspace.decorator';
+import { DataSource } from 'typeorm';
+import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaParams, SchemaQuery } from '../../common/effect/schema-query';
 import { SchemaResponse } from '../../common/effect/schema-response';
@@ -16,6 +17,7 @@ import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
 import { HideInternalColumnsInterceptor } from '../../common/interceptors/hide-internal-columns.interceptor';
 import { StripKeysInterceptor } from '../../common/interceptors/strip-keys.interceptor';
+import { assertWritableRows } from '../../common/utils/private-row-writes.util';
 import { ACCOUNT_KEYS } from '../../common/utils/sensitive-keys.util';
 import {
   AuditEvent,
@@ -45,6 +47,7 @@ import { AuditService } from './audit.service';
 export class AuditController {
   constructor(
     private readonly auditService: AuditService,
+    private readonly dataSource: DataSource,
     @Optional() private readonly payPeriods?: PayPeriodService,
   ) {}
 
@@ -129,10 +132,18 @@ export class AuditController {
     @SchemaParams(AuditEventParams) { id }: AuditEventParams,
     @CurrentUser() user: User,
     @WorkspaceId() workspaceId: string,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
     if (user.role !== UserRole.ADMIN) {
       throw new ForbiddenException(appError('AUDIT_ROLLBACK_ADMIN_ONLY'));
     }
+    // Undoing a change to another member's private row is a write to it: not found.
+    const rows: Array<{ entity_id: string }> = await this.dataSource.query(
+      `SELECT entity_id FROM audit_events WHERE id = $1 AND entity_type = 'transaction'`,
+      [id],
+    );
+    const rowIds = rows.map(row => row.entity_id);
+    await assertWritableRows(this.dataSource.manager, workspaceId, rowIds, selfMemberId);
     return this.auditService.rollback(id, user.id, workspaceId);
   }
 }

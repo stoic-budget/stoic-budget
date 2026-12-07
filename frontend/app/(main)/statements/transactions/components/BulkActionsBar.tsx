@@ -49,8 +49,14 @@ export function BulkActionsBar({
 
   const addTags = async (): Promise<void> => {
     try {
-      await annotate.mutateAsync({ txIds: [...selected], tagIds: tags.map(tag => tag.id) });
+      const result = await annotate.mutateAsync({
+        txIds: [...selected],
+        tagIds: tags.map(tag => tag.id),
+      });
       toast.success(tBulk.tagsAdded.value);
+      if (result.skippedPrivate > 0) {
+        toast(tBulk.skippedPrivate.value.replace('{count}', String(result.skippedPrivate)));
+      }
       setTags([]);
       close();
       onDone();
