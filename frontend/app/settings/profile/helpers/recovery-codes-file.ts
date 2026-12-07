@@ -24,16 +24,12 @@ function unwrapDefault<T>(module: unknown): T {
 }
 
 type PdfMakeLike = {
-  createPdf(
-    definition: unknown,
-    tableLayouts?: unknown,
-    fonts?: unknown,
-    vfs?: unknown,
-  ): { getBlob(callback: (blob: Blob) => void): void };
+  addVirtualFileSystem(vfs: unknown): void;
+  createPdf(definition: unknown): { getBlob(): Promise<Blob> };
 };
 
 /**
- * What the Roboto bundled with pdfmake 0.2 draws, checked glyph by glyph against the
+ * What the Roboto bundled with pdfmake 0.3 draws, checked glyph by glyph against the
  * font: Latin with Vietnamese and Romanian letters, Cyrillic with Kazakh, dashes,
  * quotes, the euro sign. It has no CJK, Hangul or Devanagari.
  */
@@ -121,9 +117,8 @@ async function buildPdf(content: RecoveryCodesFileContent): Promise<Blob> {
       })),
     ],
   };
-  return new Promise(resolve => {
-    pdfMake.createPdf(definition, undefined, undefined, unwrapDefault(vfsModule)).getBlob(resolve);
-  });
+  pdfMake.addVirtualFileSystem(unwrapDefault(vfsModule));
+  return pdfMake.createPdf(definition).getBlob();
 }
 
 async function buildDocx(content: RecoveryCodesFileContent): Promise<Blob> {
