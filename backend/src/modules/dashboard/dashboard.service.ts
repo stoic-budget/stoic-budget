@@ -39,6 +39,7 @@ import type {
   DashboardTopMerchant,
   DashboardTrendsResponse,
 } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import { Payable, PayableDirection, PayableStatus } from '../../entities/payable.entity';
 import { Receipt, ReceiptStatus } from '../../entities/receipt.entity';
 import { BankName, Statement, StatementStatus } from '../../entities/statement.entity';
@@ -343,19 +344,19 @@ export class DashboardService {
 
     // No rate, no figure: a balance or bill at face value, or a flow with rows left out, is a dash.
     const notCountedRates = withLeftOutRates();
-    const unratedFlows = convert.missing.length > 0;
+    const flows = rated(convert.missingFrom);
     return {
       totalBalance,
-      income30d: unratedFlows ? null : income,
-      expense30d: unratedFlows ? null : expense,
-      netFlow30d: unratedFlows ? null : income - expense,
+      income30d: flows.known(income),
+      expense30d: flows.known(expense),
+      netFlow30d: flows.known(income - expense),
       totalPayable: unratedBills ? null : totalPayable,
       totalOverdue: unratedBills ? null : totalOverdue,
       unapprovedCash,
       currency: targetCurrency,
       missingRates,
       notCountedRates,
-      missing: convert.missingFrom,
+      missing: flows.missing,
     };
   }
 

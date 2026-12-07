@@ -544,6 +544,7 @@ describe('DashboardService', () => {
       currency: 'USD',
       missingRates: [],
       notCountedRates: [],
+      missing: [],
     });
     // walletRepo should NOT be used for balance computation
     expect(walletRepo.createQueryBuilder).not.toHaveBeenCalled();

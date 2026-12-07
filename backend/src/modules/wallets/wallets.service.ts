@@ -15,6 +15,7 @@ import type {
   WalletSeries,
   WalletSummary,
 } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import { Statement, StatementStatus } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { DEBT_WALLET_TYPES, SPENDABLE_WALLET_TYPES, Wallet } from '../../entities/wallet.entity';
@@ -155,12 +156,12 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
     }));
 
     // No rate, no total: the currencies without one are listed, and the totals wait for a rate.
-    const unrated = unconverted.length > 0;
+    const { known } = rated(converter.missingFrom);
     return {
       currency: target,
-      assets: unrated ? null : roundToScale(assetsTotal, target),
-      debts: unrated ? null : roundToScale(debtsTotal, target),
-      outsideAccounts: unrated ? null : roundToScale(outsideTotal, target),
+      assets: known(roundToScale(assetsTotal, target)),
+      debts: known(roundToScale(debtsTotal, target)),
+      outsideAccounts: known(roundToScale(outsideTotal, target)),
       unconverted,
     };
   }

@@ -12,6 +12,7 @@ import type {
   NetWorthPoint,
   NetWorthResponse,
 } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import {
   BalanceAccount,
   BalanceAccountKind,
@@ -210,7 +211,7 @@ export class NetWorthService {
         .reduce((sum, leaf) => sum + valueAt(leaf.id, leaf.code, to), 0),
     );
 
-    const unrated = converter.leftOut.length > 0 || computed.missing.length > 0;
+    const { known, unrated } = rated(converter.missingFrom, computed.missing);
     const current = window[window.length - 1]?.value ?? 0;
     const previous = window[0]?.value ?? 0;
     const change = round2(current - previous);
@@ -269,14 +270,14 @@ export class NetWorthService {
       from: windowFrom,
       to,
       currency,
-      current: unrated ? null : current,
-      previous: unrated ? null : previous,
-      change: unrated ? null : change,
+      current: known(current),
+      previous: known(previous),
+      change: known(change),
       // A percentage of zero says nothing, and a percentage of a negative
       // starting point says something misleading — omit it in both cases.
       changePercent: !unrated && previous > 0 ? round2((change / previous) * 100) : null,
-      assetsTotal: unrated ? null : assetsTotal,
-      liabilitiesTotal: unrated ? null : liabilitiesTotal,
+      assetsTotal: known(assetsTotal),
+      liabilitiesTotal: known(liabilitiesTotal),
       series,
       breakdown: buildBreakdown(accounts, leaves, valueAt, to, assetsTotal, locale),
       byRisk,

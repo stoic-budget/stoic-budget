@@ -20,6 +20,7 @@ import type {
   UpdateAccountClassificationBody,
   UpdateBalanceSnapshotBody,
 } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import {
   ActorType,
   AuditAction,
@@ -637,20 +638,20 @@ export class BalanceService {
     );
     const difference = this.round(assetsTotal - liabilitiesTotal);
     // No rate, no total: a currency left out makes every total of the sheet a dash.
-    const unrated = converter.leftOut.length > 0 || leftOutRates.size > 0;
+    const { known, unrated } = rated(converter.missingFrom, [...leftOutRates]);
 
     return {
       date: snapshotDate,
       currency,
       assets: {
-        total: unrated ? null : assetsTotal,
+        total: known(assetsTotal),
         sections: assets,
       },
       liabilities: {
-        total: unrated ? null : liabilitiesTotal,
+        total: known(liabilitiesTotal),
         sections: liabilities,
       },
-      difference: unrated ? null : difference,
+      difference: known(difference),
       // A sheet with no total cannot be told out of balance.
       isBalanced: unrated || Math.abs(difference) < 0.01,
       missingRates: [...new Set([...converter.missing, ...leftOutRates])].sort(),

@@ -11,6 +11,7 @@ import {
 } from '../../common/utils/transaction-owner.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
 import type { CashFlowMapQuery } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import { Category, CategoryType } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
@@ -177,12 +178,12 @@ export class CashFlowMapService {
         currency,
       },
     );
-    const unrated = converter.missing.length > 0;
+    const { unrated, known } = rated(converter.missingFrom);
     return {
       ...map,
-      income: { ...map.income, total: unrated ? null : map.income.total },
-      expense: { ...map.expense, total: unrated ? null : map.expense.total },
-      net: unrated ? null : map.net,
+      income: { ...map.income, total: known(map.income.total) },
+      expense: { ...map.expense, total: known(map.expense.total) },
+      net: known(map.net),
       previous: map.previous && unrated ? { income: null, expense: null, net: null } : map.previous,
       currency,
       period: { from, to },
