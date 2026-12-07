@@ -10,7 +10,9 @@ export function formatDailyReportMessage(
   report: DailyReport,
 ): string {
   const lines: string[] = [];
-  const amount = (value: number) => formatAmount(value, locale, report.currency);
+  // A total the report withheld for want of an exchange rate is a dash.
+  const amount = (value: number | null) =>
+    value === null ? '—' : formatAmount(value, locale, report.currency);
   lines.push(renderTelegramMessage(locale, 'daily_header', { date }));
   lines.push(
     renderTelegramMessage(locale, 'income_line', {
@@ -76,7 +78,9 @@ export function formatMonthlyReportMessage(
   report: MonthlyReport,
 ): string {
   const lines: string[] = [];
-  const amount = (value: number) => formatAmount(value, locale, report.currency);
+  // A total the report withheld for want of an exchange rate is a dash.
+  const amount = (value: number | null) =>
+    value === null ? '—' : formatAmount(value, locale, report.currency);
   const period = `${String(month).padStart(2, '0')}.${year}`;
   lines.push(renderTelegramMessage(locale, 'monthly_header', { period }));
   lines.push(

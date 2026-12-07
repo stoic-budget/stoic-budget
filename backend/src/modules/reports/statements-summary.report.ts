@@ -111,6 +111,14 @@ export class StatementsSummaryReport {
       .sort((a, b) => b.amount - a.amount)
       .slice(0, 10);
 
-    return { ...money, totals, timeseries, categories, counterparties, recent };
+    // No rate, no total: a dash for the three money totals, the row count stays.
+    const unrated = money.missingRates.length > 0;
+    const shown = {
+      ...totals,
+      income: unrated ? null : totals.income,
+      expense: unrated ? null : totals.expense,
+      net: unrated ? null : totals.net,
+    };
+    return { ...money, totals: shown, timeseries, categories, counterparties, recent };
   }
 }

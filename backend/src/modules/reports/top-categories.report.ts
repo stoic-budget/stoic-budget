@@ -198,7 +198,11 @@ export class TopCategoriesReport {
         from: from.toISOString().split('T')[0],
         to: to.toISOString().split('T')[0],
       },
-      totals,
+      // No rate, no total: a dash for the three money totals, the count stays.
+      totals:
+        money.missingRates.length > 0
+          ? { ...totals, income: null, expense: null, net: null }
+          : totals,
       categories,
       banks,
       counterparties,

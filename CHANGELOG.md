@@ -232,6 +232,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### One counting rule for money on every screen (2026-12-07)
 
+- **Reports follow too.** The monthly report (its month, the month before and the change between them), the
+  statements summary and the top-categories report return `null` money totals while a currency in their rows has
+  no rate, and the Telegram monthly message shows a dash. Row counts stay.
 - **Balances follow: no rate, no total.** Net worth (current, change, assets, liabilities), the balance sheet's
   totals and difference, the accounts summary and the dashboard's balance show a dash while an account's currency
   has no rate, instead of a total that left it out; the accounts still list each currency to fix. Exports and the

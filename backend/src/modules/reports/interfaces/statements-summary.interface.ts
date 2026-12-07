@@ -4,9 +4,9 @@ export interface StatementsSummaryResponse {
   /** Currencies with no rate to it: their rows are left out, not counted one to one. */
   missingRates: string[];
   totals: {
-    income: number;
-    expense: number;
-    net: number;
+    income: number | null;
+    expense: number | null;
+    net: number | null;
     rows: number;
   };
   timeseries: Array<{ date: string; income: number; expense: number }>;

@@ -79,6 +79,8 @@ describe('Money screens converge (e2e)', () => {
     oddDashboard: () => `/dashboard?range=month&date=${ODD_MONTH_END}`,
     unratedMap: () => mapOf(UNRATED_MONTH, UNRATED_MONTH_END),
     unratedMonthly: () => monthly(UNRATED_MONTH),
+    unratedTopCategories: () =>
+      `/reports/top-categories?dateFrom=${UNRATED_MONTH}-01&dateTo=${UNRATED_MONTH_END}`,
     unratedDashboard: () => `/dashboard?range=month&date=${UNRATED_MONTH_END}`,
     dashboardMonth: () => `/dashboard?range=month&date=${LAST_MONTH_END}`,
     dashboard: () => '/dashboard',
@@ -233,7 +235,11 @@ describe('Money screens converge (e2e)', () => {
       expect(screens.unratedMap.net).toBeNull();
       expect(screens.unratedMap.missing).toEqual([{ currency: UNRATED, firstDay: `${UNRATED_MONTH}-16` }]);
       expect(screens.unratedMap.missingRates).toEqual([UNRATED]);
-      expect(screens.unratedMonthly.summary.totalExpense).toBeCloseTo(0, 10);
+      expect(screens.unratedMonthly.summary.totalExpense).toBeNull();
+      expect(screens.unratedMonthly.summary.totalIncome).toBeNull();
+      expect(screens.unratedTopCategories.totals.expense).toBeNull();
+      expect(screens.unratedTopCategories.totals.net).toBeNull();
+      expect(screens.unratedMonthly.comparison.currentPeriod.expense).toBeNull();
       expect(screens.unratedMonthly.missingRates).toEqual([UNRATED]);
       expect(screens.unratedDashboard.snapshot.expense30d).toBeNull();
       expect(screens.unratedDashboard.snapshot.income30d).toBeNull();
@@ -399,6 +405,9 @@ describe('Money screens converge (e2e)', () => {
     expect(after.missing).toEqual([]);
     // 500 ZZM at 0.5.
     expect(after.expense.total).toBe(250);
+    const topAfter = await fixture.get(urls.unratedTopCategories());
+    expect(topAfter.missingRates).toEqual([]);
+    expect(topAfter.totals.expense).toBe(250);
     expect(after.income.total).toBe(0);
 
     // The accounts: the 500 ZZM booked to no account is minus 250 at the rate, so every figure that

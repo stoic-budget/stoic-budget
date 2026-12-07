@@ -11,6 +11,13 @@ const SummaryTotals = Schema.Struct({
   net: Schema.Number,
   rows: Schema.Number,
 });
+/** Money totals are null while a currency in the rows has no rate: see `missingRates`. */
+const RatedSummaryTotals = Schema.Struct({
+  income: Schema.NullOr(Schema.Number),
+  expense: Schema.NullOr(Schema.Number),
+  net: Schema.NullOr(Schema.Number),
+  rows: Schema.Number,
+});
 const SummaryDay = Schema.Struct({
   date: Schema.String,
   income: Schema.Number,
@@ -27,7 +34,7 @@ export const StatementsSummary = Schema.Struct({
   /** The workspace's currency every amount is in; currencies with no rate are left out and named. */
   currency: Schema.String,
   missingRates: Schema.Array(Schema.String),
-  totals: SummaryTotals,
+  totals: RatedSummaryTotals,
   timeseries: Schema.Array(SummaryDay),
   categories: Schema.Array(SummaryShare),
   counterparties: Schema.Array(SummaryShare),
@@ -81,9 +88,9 @@ export const TopCategoriesReport = Schema.Struct({
   missingRates: Schema.Array(Schema.String),
   period: Schema.Struct({ from: Schema.String, to: Schema.String }),
   totals: Schema.Struct({
-    income: Schema.Number,
-    expense: Schema.Number,
-    net: Schema.Number,
+    income: Schema.NullOr(Schema.Number),
+    expense: Schema.NullOr(Schema.Number),
+    net: Schema.NullOr(Schema.Number),
     transactions: Schema.Number,
   }),
   categories: Schema.Array(
@@ -181,15 +188,15 @@ export const DailyReport = Schema.Struct({
 export type DailyReport = Wire<typeof DailyReport>;
 
 const PeriodFigures = Schema.Struct({
-  income: Schema.Number,
-  expense: Schema.Number,
-  difference: Schema.Number,
+  income: Schema.NullOr(Schema.Number),
+  expense: Schema.NullOr(Schema.Number),
+  difference: Schema.NullOr(Schema.Number),
 });
 
 const ReportSummary = Schema.Struct({
-  totalIncome: Schema.Number,
-  totalExpense: Schema.Number,
-  difference: Schema.Number,
+  totalIncome: Schema.NullOr(Schema.Number),
+  totalExpense: Schema.NullOr(Schema.Number),
+  difference: Schema.NullOr(Schema.Number),
   transactionCount: Schema.Number,
 });
 
@@ -224,12 +231,12 @@ export const MonthlyReport = Schema.Struct({
     currentPeriod: PeriodFigures,
     previousPeriod: PeriodFigures,
     change: Schema.Struct({
-      incomeChange: Schema.Number,
-      expenseChange: Schema.Number,
-      differenceChange: Schema.Number,
-      incomeChangePercent: Schema.Number,
-      expenseChangePercent: Schema.Number,
-      differenceChangePercent: Schema.Number,
+      incomeChange: Schema.NullOr(Schema.Number),
+      expenseChange: Schema.NullOr(Schema.Number),
+      differenceChange: Schema.NullOr(Schema.Number),
+      incomeChangePercent: Schema.NullOr(Schema.Number),
+      expenseChangePercent: Schema.NullOr(Schema.Number),
+      differenceChangePercent: Schema.NullOr(Schema.Number),
     }),
   }),
   summary: ReportSummary,

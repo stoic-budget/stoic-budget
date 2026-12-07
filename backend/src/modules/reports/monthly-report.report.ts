@@ -141,6 +141,8 @@ export class MonthlyReportGenerator {
     const previous = await this.rowsLoader.toWorkspaceCurrency(workspaceId, previousTransactions, {
       netRefunds: true,
     });
+    const monthUnrated = money.missingRates.length > 0;
+    const previousUnrated = previous.missingRates.length > 0;
     money.missingRates = [...new Set([...money.missingRates, ...previous.missingRates])].sort();
 
     const currentIncome = transactions
@@ -163,6 +165,11 @@ export class MonthlyReportGenerator {
     const expenseChange = currentExpense - previousExpense;
     const differenceChange = currentDifference - previousDifference;
 
+    // No rate, no total: every money figure of the comparison waits for the rate.
+    // The month's own figures wait for the month's rates; the month before and the change need both.
+    const known = (value: number): number | null => (monthUnrated ? null : value);
+    const knownBefore = (value: number): number | null =>
+      monthUnrated || previousUnrated ? null : value;
     const report: MonthlyReport = {
       month: month.toString(),
       year,
@@ -172,29 +179,34 @@ export class MonthlyReportGenerator {
       counterpartyDistribution,
       comparison: {
         currentPeriod: {
-          income: currentIncome,
-          expense: currentExpense,
-          difference: currentDifference,
+          income: known(currentIncome),
+          expense: known(currentExpense),
+          difference: known(currentDifference),
         },
         previousPeriod: {
-          income: previousIncome,
-          expense: previousExpense,
-          difference: previousDifference,
+          income: previousUnrated ? null : previousIncome,
+          expense: previousUnrated ? null : previousExpense,
+          difference: previousUnrated ? null : previousDifference,
         },
         change: {
-          incomeChange,
-          expenseChange,
-          differenceChange,
-          incomeChangePercent: previousIncome > 0 ? (incomeChange / previousIncome) * 100 : 0,
-          expenseChangePercent: previousExpense > 0 ? (expenseChange / previousExpense) * 100 : 0,
-          differenceChangePercent:
+          incomeChange: knownBefore(incomeChange),
+          expenseChange: knownBefore(expenseChange),
+          differenceChange: knownBefore(differenceChange),
+          incomeChangePercent: knownBefore(
+            previousIncome > 0 ? (incomeChange / previousIncome) * 100 : 0,
+          ),
+          expenseChangePercent: knownBefore(
+            previousExpense > 0 ? (expenseChange / previousExpense) * 100 : 0,
+          ),
+          differenceChangePercent: knownBefore(
             previousDifference !== 0 ? (differenceChange / Math.abs(previousDifference)) * 100 : 0,
+          ),
         },
       },
       summary: {
-        totalIncome: currentIncome,
-        totalExpense: currentExpense,
-        difference: currentDifference,
+        totalIncome: known(currentIncome),
+        totalExpense: known(currentExpense),
+        difference: known(currentDifference),
         transactionCount: transactions.length,
       },
     };
