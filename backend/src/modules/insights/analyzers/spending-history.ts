@@ -1,5 +1,10 @@
 import type { Repository } from 'typeorm';
-import { flowAmountSql, flowsSql } from '../../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  flowsSql,
+  netFlowAmountSql,
+  spendingSideSql,
+} from '../../../common/utils/counted-transactions.util';
 import { type Transaction, TransactionType } from '../../../entities/transaction.entity';
 import type { Workspace } from '../../../entities/workspace.entity';
 import { isPrivateCategoryName } from '../../categories/private-category';
@@ -136,10 +141,10 @@ function loadRows(repository: Repository<Transaction>, workspaceId: string, now:
     .addSelect(MONTH, 'month')
     .addSelect('t.currency', 'currency')
     .addSelect(DAY_SQL, 'day')
-    .addSelect(flowAmountSql('t'), 'total')
+    .addSelect(netFlowAmountSql('t'), 'total')
     .addSelect('COUNT(*)', 'count')
     .where('t.workspace_id = :workspaceId', { workspaceId })
-    .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
+    .andWhere(spendingSideSql('t'))
     .andWhere('t.transaction_date >= :start', { start: monthBounds(now, HISTORY_MONTHS).start })
     .andWhere('t.transaction_date <= :end', { end: monthBounds(now, 0).end })
     .andWhere('t.is_duplicate = false')
@@ -150,7 +155,7 @@ function loadRows(repository: Repository<Transaction>, workspaceId: string, now:
     .addGroupBy(MONTH)
     .addGroupBy('t.currency')
     .addGroupBy(DAY_SQL)
-    .addGroupBy(flowAmountSql('t'))
+    .addGroupBy(netFlowAmountSql('t'))
     .getRawMany<{
       categoryId: string | null;
       categoryName: string | null;

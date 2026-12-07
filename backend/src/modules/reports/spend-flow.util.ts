@@ -1,4 +1,5 @@
 import { roundToScale } from '../../common/utils/money.util';
+import { netRefunds } from '../../common/utils/net-refunds.util';
 /**
  * The analytics sankey as a pure function over already-converted rows, in
  * one of four shapes:
@@ -112,7 +113,7 @@ function groupByRoot(
 ): RootBucket[] {
   const byRoot = new Map<string, Map<string, Child>>();
   for (const row of rows) {
-    if (!(row.amount > 0)) {
+    if (!row.amount) {
       continue;
     }
     const path = pathOf(row.categoryId);
@@ -126,11 +127,16 @@ function groupByRoot(
   }
 
   return sortByAmount(
-    [...byRoot.entries()].map(([rootId, children]) => ({
-      rootId,
-      children: sortByAmount([...children.values()]),
-      amount: [...children.values()].reduce((sum, child) => sum + child.amount, 0),
-    })),
+    [...byRoot.entries()]
+      .map(([rootId, children]) => {
+        const kept = netRefunds([...children.values()]);
+        return {
+          rootId,
+          children: kept,
+          amount: kept.reduce((sum, child) => sum + child.amount, 0),
+        };
+      })
+      .filter(root => root.amount > 0),
   );
 }
 
@@ -184,7 +190,7 @@ function shareOf(total: number) {
 function buildMerchantFlow(rows: SpendFlowRow[], options: SpendFlowOptions): SpendFlow {
   const byKey = new Map<string, Child>();
   for (const row of rows) {
-    if (!(row.amount > 0)) {
+    if (!row.amount) {
       continue;
     }
     const key = row.merchantKey?.trim() || NONE;
@@ -192,7 +198,7 @@ function buildMerchantFlow(rows: SpendFlowRow[], options: SpendFlowOptions): Spe
     entry.amount += row.amount;
     byKey.set(key, entry);
   }
-  return buildFlatFlow([...byKey.values()], { kind: 'merchant', prefix: 'm' }, options);
+  return buildFlatFlow(netRefunds([...byKey.values()]), { kind: 'merchant', prefix: 'm' }, options);
 }
 
 export interface SpendFlowTagRow {
@@ -209,14 +215,14 @@ export interface SpendFlowTagRow {
 export function buildTagFlow(rows: SpendFlowTagRow[], options: SpendFlowOptions): SpendFlow {
   const byTag = new Map<string, Child>();
   for (const row of rows) {
-    if (!(row.amount > 0)) {
+    if (!row.amount) {
       continue;
     }
     const entry = byTag.get(row.tagId) ?? { key: row.tagId, name: row.name, amount: 0 };
     entry.amount += row.amount;
     byTag.set(row.tagId, entry);
   }
-  return buildFlatFlow([...byTag.values()], { kind: 'tag', prefix: 'tag' }, options);
+  return buildFlatFlow(netRefunds([...byTag.values()]), { kind: 'tag', prefix: 'tag' }, options);
 }
 
 /** Total → one column of nodes, the largest kept and the tail rolled into "other". */

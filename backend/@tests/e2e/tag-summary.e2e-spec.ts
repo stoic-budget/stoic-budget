@@ -226,8 +226,8 @@ describe('Tag summary (e2e)', () => {
     expect(body.tag).toMatchObject({ id: ids.trip, name: 'Example Trip' });
     expect(body).toMatchObject({
       currency: 'USD',
-      spent: 235,
-      received: 15,
+      spent: 220,
+      received: 0,
       net: -220,
       direction: 'expense',
       firstDate: `${monthOf(5)}-10`,
@@ -243,22 +243,22 @@ describe('Tag summary (e2e)', () => {
       { month: monthOf(4), amount: 0 },
       { month: monthOf(3), amount: 50 },
       { month: monthOf(2), amount: 0 },
-      { month: monthOf(1), amount: 85 },
+      { month: monthOf(1), amount: 70 },
     ]);
   });
 
   it('breaks the spending down by category and payee', async () => {
     const body = await summary(ids.trip);
     expect(body.categories).toEqual([
-      { id: ids.food, name: `Food ${stamp}`, amount: 110 },
+      { id: ids.food, name: `Food ${stamp}`, amount: 95 },
       { id: ids.lodging, name: `Lodging ${stamp}`, amount: 125 },
     ].sort((a, b) => b.amount - a.amount));
     expect(body.topPayees.map((payee: { name: string }) => payee.name)).toEqual([
-      'Example Cafe',
       'Example Hotel',
+      'Example Cafe',
       'Example Hostel',
     ]);
-    expect(body.topPayees[0]).toMatchObject({ amount: 110, count: 3 });
+    expect(body.topPayees[1]).toMatchObject({ amount: 95, count: 4 });
   });
 
   it('counts a row with two tags fully on each tag’s page, as Reports does', async () => {
@@ -295,12 +295,11 @@ describe('Tag summary (e2e)', () => {
     );
   });
 
-  it('keeps money back on a trip received, as Reports’ By tag does: it has no refund switch', async () => {
-    // By tag has no refund switch: money back is income there, so it is received here.
+  it('takes money back on a trip off what it cost, as Reports’ By tag does', async () => {
     const body = await summary(ids.trip);
-    expect(body.received).toBe(15);
-    expect(body.categories.find((entry: { id: string }) => entry.id === ids.food).amount).toBe(110);
-    expect(await reportOf(ids.trip, 'income')).toBe(15);
+    expect(body.received).toBe(0);
+    expect(body.categories.find((entry: { id: string }) => entry.id === ids.food).amount).toBe(95);
+    expect(await reportOf(ids.trip, 'income')).toBe(0);
   });
 
   it('gives an unused tag zeros, no span and no bars', async () => {

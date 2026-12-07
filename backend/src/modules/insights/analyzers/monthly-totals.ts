@@ -1,5 +1,11 @@
 import type { Repository } from 'typeorm';
-import { flowAmountSql, flowsSql } from '../../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  flowsSql,
+  incomeSideSql,
+  netFlowAmountSql,
+  spendingSideSql,
+} from '../../../common/utils/counted-transactions.util';
 import { type Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { DAY_SQL, type DayRow } from '../../exchange-rates/day-converter';
 
@@ -15,12 +21,9 @@ export function monthlyTotalsByCurrency(
       .select('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
       // Rows sharing an amount are one bucket with a count, each converted and rounded on its own.
+      .addSelect(`CASE WHEN ${incomeSideSql('t')} THEN ${flowAmountSql('t')} ELSE 0 END`, 'income')
       .addSelect(
-        `CASE WHEN t.transaction_type = :income THEN ${flowAmountSql('t')} ELSE 0 END`,
-        'income',
-      )
-      .addSelect(
-        `CASE WHEN t.transaction_type = :expense THEN ${flowAmountSql('t')} ELSE 0 END`,
+        `CASE WHEN ${spendingSideSql('t')} THEN ${netFlowAmountSql('t')} ELSE 0 END`,
         'spent',
       )
       .addSelect('COUNT(*)', 'count')
@@ -30,7 +33,6 @@ export function monthlyTotalsByCurrency(
       .andWhere('t.is_duplicate = false')
       .andWhere('t.transfer_pair_id IS NULL')
       .andWhere(flowsSql('t'))
-      .setParameters({ income: TransactionType.INCOME, expense: TransactionType.EXPENSE })
       .groupBy('1')
       .addGroupBy('2')
       .addGroupBy('3')

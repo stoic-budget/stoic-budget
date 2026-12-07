@@ -26,11 +26,13 @@ import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.servi
 import { payeeDomains } from './payee-domains';
 import { likelyDuplicateGroups } from './payee-duplicate-groups';
 import {
-  AMOUNT_SQL,
   categoryNamesOf,
   lastDayOf,
   monthsTo,
+  NET_AMOUNT_SQL,
+  onSide,
   payeeFlows,
+  SIDE_SQL,
   TX_DAY,
   toDateOnly,
 } from './payee-flows';
@@ -78,9 +80,9 @@ export class PayeesOverviewService {
       .addSelect(TX_DAY, 'day')
       .addSelect('COUNT(*)', 'count')
       // One bucket per distinct amount: each row converts and rounds on its own.
-      .addSelect(AMOUNT_SQL, 'amount')
+      .addSelect(NET_AMOUNT_SQL, 'amount')
       .addSelect('MAX(transaction.transactionDate)', 'lastSeen')
-      .andWhere('transaction.transactionType = :direction', { direction });
+      .andWhere(onSide(direction));
     if (query.month) {
       grouped
         .andWhere('transaction.transactionDate >= :from', { from: `${query.month}-01` })
@@ -95,7 +97,7 @@ export class PayeesOverviewService {
     const monthQuery = payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
       .select(`to_char(transaction.transactionDate, 'YYYY-MM')`, 'month')
       .addSelect('COUNT(*)', 'count')
-      .andWhere('transaction.transactionType = :direction', { direction })
+      .andWhere(onSide(direction))
       .andWhere('transaction.transactionDate >= :first', {
         first: `${monthsTo(new Date(end)).at(-1)}-01`,
       })
@@ -106,7 +108,7 @@ export class PayeesOverviewService {
         .groupBy('transaction.payeeId')
         .addGroupBy('transaction.currency')
         .addGroupBy(TX_DAY)
-        .addGroupBy(AMOUNT_SQL)
+        .addGroupBy(NET_AMOUNT_SQL)
         .getRawMany<DayRow<'payeeId' | 'count' | 'amount'> & { lastSeen: string | Date }>(),
       monthQuery.groupBy('1').getRawMany<{ month: string; count: string }>(),
     ]);
@@ -191,11 +193,11 @@ export class PayeesOverviewService {
     const [byMonth, span, aliases, subscriptions, undecided, domains] = await Promise.all([
       payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
         .select(`to_char(transaction.transactionDate, 'YYYY-MM')`, 'month')
-        .addSelect('transaction.transactionType', 'type')
+        .addSelect(SIDE_SQL, 'type')
         .addSelect('transaction.currency', 'currency')
         .addSelect(TX_DAY, 'day')
         .addSelect('COUNT(*)', 'count')
-        .addSelect(AMOUNT_SQL, 'amount')
+        .addSelect(NET_AMOUNT_SQL, 'amount')
         .andWhere('transaction.payeeId = :payeeId', { payeeId })
         .andWhere('transaction.transactionDate >= :first', { first: `${months[0]}-01` })
         .groupBy('1')

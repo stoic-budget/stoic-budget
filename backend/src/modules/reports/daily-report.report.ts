@@ -51,6 +51,7 @@ export class DailyReportGenerator {
     const incomeTransactions = await countedTransactions(this.transactionRepository, workspaceId)
       .leftJoinAndSelect('transaction.category', 'category')
       .andWhere('transaction.transactionType = :type', { type: TransactionType.INCOME })
+      .andWhere("(category.id IS NULL OR category.type <> 'expense')")
       .andWhere('transaction.transactionDate >= :start', { start: startOfDay })
       .andWhere('transaction.transactionDate <= :end', { end: endOfDay })
       .getMany();
@@ -58,16 +59,21 @@ export class DailyReportGenerator {
     // Get expense transactions
     const expenseTransactions = await countedTransactions(this.transactionRepository, workspaceId)
       .leftJoinAndSelect('transaction.category', 'category')
-      .andWhere('transaction.transactionType = :type', { type: TransactionType.EXPENSE })
+      // A refund (income booked to an expense category) lowers spending: it is listed here.
+      .andWhere(
+        "(transaction.transactionType = :type OR (transaction.transactionType = 'income' AND category.type = 'expense'))",
+        { type: TransactionType.EXPENSE },
+      )
       .andWhere('transaction.transactionDate >= :start', { start: startOfDay })
       .andWhere('transaction.transactionDate <= :end', { end: endOfDay })
       .getMany();
     redactPrivateRows(incomeTransactions, viewerMemberId);
     redactPrivateRows(expenseTransactions, viewerMemberId);
-    const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, [
-      ...incomeTransactions,
-      ...expenseTransactions,
-    ]);
+    const money = await this.rowsLoader.toWorkspaceCurrency(
+      workspaceId,
+      [...incomeTransactions, ...expenseTransactions],
+      { netRefunds: true },
+    );
 
     // Calculate income block
     const incomeTotal = incomeTransactions.reduce((sum, t) => sum + Number(t.amount ?? 0), 0);

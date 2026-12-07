@@ -2,7 +2,11 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertFound } from '../../common/utils/assert-found.util';
-import { flowAmountSql, flowsSql } from '../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  flowsSql,
+  incomeSideSql,
+} from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import {
   type GoalPlanResponse,
@@ -215,7 +219,7 @@ export class GoalPlanService {
         .addSelect(flowAmountSql('t'), 'total')
         .addSelect('COUNT(*)', 'count')
         .where('t.workspace_id = :workspaceId', { workspaceId })
-        .andWhere('t.transaction_type = :type', { type: TransactionType.INCOME })
+        .andWhere(incomeSideSql('t'))
         .andWhere('t.transaction_date >= :start', { start: window.start })
         .andWhere('t.transaction_date <= :end', { end: window.end })
         .andWhere('t.is_duplicate = false')

@@ -57,7 +57,9 @@ export class MonthlyReportGenerator {
       .andWhere('transaction.transactionDate <= :end', { end: endDate })
       .getMany();
     redactPrivateRows(transactions, viewerMemberId);
-    const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, transactions);
+    const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, transactions, {
+      netRefunds: true,
+    });
 
     // Calculate daily trends
     const dailyMap = new Map<string, { income: number; expense: number }>();
@@ -136,7 +138,9 @@ export class MonthlyReportGenerator {
       .andWhere('transaction.transactionDate <= :end', { end: previousEndDate })
       .getMany();
     // The comparison's own unrated currencies are named too, not only this month's.
-    const previous = await this.rowsLoader.toWorkspaceCurrency(workspaceId, previousTransactions);
+    const previous = await this.rowsLoader.toWorkspaceCurrency(workspaceId, previousTransactions, {
+      netRefunds: true,
+    });
     money.missingRates = [...new Set([...money.missingRates, ...previous.missingRates])].sort();
 
     const currentIncome = transactions

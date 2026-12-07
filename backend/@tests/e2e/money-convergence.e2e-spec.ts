@@ -155,27 +155,28 @@ describe('Money screens converge (e2e)', () => {
   });
 
   describe('agree', () => {
-    // Food: 1.005 + 2.675 + 1.005×3 KWD + 100 JPY×0.00625 + 10.10 EUR = 17.44 (row by row: 1.01 + 2.68 + 3.02 + 0.63 + 10.10).
+    // Food: 1.005 + 2.675 + 1.005×3 KWD + 100 JPY×0.00625 + 10.10 EUR, less the refund of 0.335 KWD at 3
+    // (row by row: 1.01 + 2.68 + 3.02 + 0.63 + 10.10 − 1.01 = 16.43): a refund lowers its category everywhere.
     // B4 moves the agreeing figures below, all together: see the Food pair.
     it('on what a category spent last month', () => {
       const { food, cashFlowMap, spendFlow, monthly } = screens;
-      expect(lastMonthOf(food)).toBe(17.44);
-      expect(named<any>(cashFlowMap.expense.categories, 'Food').amount).toBe(17.44);
+      expect(lastMonthOf(food)).toBe(16.43);
+      expect(named<any>(cashFlowMap.expense.categories, 'Food').amount).toBe(16.43);
       expect(named<any>(spendFlow.nodes.filter((n: any) => n.kind === 'category'), 'Food').amount)
-        .toBe(17.44);
-      expect(named<any>(monthly.categoryDistribution, 'Food').amount).toBeCloseTo(17.44, 10);
+        .toBe(16.43);
+      expect(named<any>(monthly.categoryDistribution, 'Food').amount).toBeCloseTo(16.43, 10);
     });
 
     it('on the month’s totals between the three reports', () => {
       const { cashFlowMap, monthly, topCategories } = screens;
-      expect([cashFlowMap.income.total, cashFlowMap.expense.total]).toEqual([2001.01, 18.57]);
+      expect([cashFlowMap.income.total, cashFlowMap.expense.total]).toEqual([2000, 17.56]);
       // The other two send float sums, whose last digit follows the order of the rows.
       for (const [income, expense] of [
         [monthly.summary.totalIncome, monthly.summary.totalExpense],
         [topCategories.totals.income, topCategories.totals.expense],
       ]) {
-        expect(income).toBeCloseTo(2001.01, 10);
-        expect(expense).toBeCloseTo(18.57, 10);
+        expect(income).toBeCloseTo(2000, 10);
+        expect(expense).toBeCloseTo(17.56, 10);
       }
     });
 
@@ -228,13 +229,13 @@ describe('Money screens converge (e2e)', () => {
     // map did it per row, spend flow and the dashboard now do it per distinct amount and count.
     // By hand, the six spending rows at their day's rate: 1.005, 2.675, 3.015 (1.005 KWD at 3),
     // 0.625, 10.10, 1.125, each rounded half away from zero: 1.01 + 2.68 + 3.02 + 0.63 + 10.10 +
-    // 1.13 = 18.57. (Math.round, before B7, read them as 1.00 and 3.01 and gave 18.55.)
+    // 1.13 = 17.56. (Math.round, before B7, read them as 1.00 and 3.01 and gave 18.55.)
     it('on the month’s spending, income and the net below zero', () => {
-      expect(screens.cashFlowMap.expense.total).toBe(18.57);
-      expect(screens.spendFlow.total).toBe(18.57);
-      expect(screens.dashboardMonth.snapshot.expense30d).toBe(18.57);
-      expect(screens.cashFlowMap.income.total).toBe(2001.01);
-      expect(screens.dashboardMonth.snapshot.income30d).toBe(2001.01);
+      expect(screens.cashFlowMap.expense.total).toBe(17.56);
+      expect(screens.spendFlow.total).toBe(17.56);
+      expect(screens.dashboardMonth.snapshot.expense30d).toBe(17.56);
+      expect(screens.cashFlowMap.income.total).toBe(2000);
+      expect(screens.dashboardMonth.snapshot.income30d).toBe(2000);
       expect(screens.negativeMap.net).toBe(-1.13);
       expect(screens.negativeDashboard.snapshot.netFlow30d).toBe(-1.13);
     });
@@ -253,8 +254,8 @@ describe('Money screens converge (e2e)', () => {
     it('on a category with a refund', () => {
       const entries: any[] = screens.topCategories.categories;
       const food = entries.find(item => item.name.startsWith('Food') && item.type === 'expense');
-      expect(food.amount).toBe(17.44);
-      expect(lastMonthOf(screens.food)).toBe(17.44);
+      expect(food.amount).toBe(16.43);
+      expect(lastMonthOf(screens.food)).toBe(16.43);
       const total = (type: string) =>
         Math.round(
           entries.filter(item => item.type === type).reduce((sum, item) => sum + item.amount, 0) *
@@ -295,7 +296,7 @@ describe('Money screens converge (e2e)', () => {
       const budget = (Array.isArray(list) ? list : list.budgets).find(
         (entry: { name: string }) => entry.name === 'Food limit',
       );
-      // The category's 17.44, less the refund booked to it (0.335 KWD at 3, row by row: 1.01).
+      // The same figure as the category page: refunds are netted on every screen.
       expect(budget.spentAmount).toBe(16.43);
     });
 
@@ -305,8 +306,8 @@ describe('Money screens converge (e2e)', () => {
         (entry: { month: string }) => entry.month === LAST_MONTH,
       );
       const node = screens.tagFlow.nodes.find((entry: any) => entry.kind === 'tag');
-      expect(month.amount).toBe(17.44);
-      expect(node.amount).toBe(17.44);
+      expect(month.amount).toBe(16.43);
+      expect(node.amount).toBe(16.43);
       expect(month.amount).toBe(lastMonthOf(screens.food));
     });
 
@@ -332,7 +333,11 @@ describe('Money screens converge (e2e)', () => {
     it('on a payee’s months and the payees overview', () => {
       const month = (summary: any, key: string) =>
         summary.months.find((entry: { month: string }) => entry.month === key).spent;
-      expect(month(screens.payeeSummary, LAST_MONTH)).toBe(screens.cashFlowMap.expense.total);
+      // The report's spending nets the refund; the refund row has no payee, so the payee's
+      // page is the report's total before it (17.56 + 1.01).
+      expect(month(screens.payeeSummary, LAST_MONTH)).toBe(
+        Math.round((screens.cashFlowMap.expense.total + 1.01) * 100) / 100,
+      );
       expect(month(screens.payeeSummary, NEGATIVE_MONTH)).toBe(
         Math.abs(screens.negativeMap.net),
       );

@@ -1,7 +1,12 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { flowAmountSql, flowsSql } from '../../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  flowsSql,
+  netFlowAmountSql,
+  spendingSideSql,
+} from '../../../common/utils/counted-transactions.util';
 import { Budget } from '../../../entities/budget.entity';
 import { InsightCategory, InsightSeverity, InsightType } from '../../../entities/insight.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
@@ -169,10 +174,10 @@ export class FinancialAnalyzer implements InsightAnalyzer {
       .addSelect("TO_CHAR(t.transaction_date, 'YYYY-MM-DD')", 'month')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect(flowAmountSql('t'), 'total')
+      .addSelect(netFlowAmountSql('t'), 'total')
       .addSelect('COUNT(*)', 'count')
       .where('t.workspace_id = :workspaceId', { workspaceId })
-      .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
+      .andWhere(spendingSideSql('t'))
       .andWhere('t.transaction_date >= :start', { start })
       .andWhere('t.transaction_date <= :end', { end })
       .andWhere('t.is_duplicate = false')
@@ -187,7 +192,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
       .addGroupBy('t.transaction_date')
       .addGroupBy('t.currency')
       .addGroupBy(DAY_SQL)
-      .addGroupBy(flowAmountSql('t'))
+      .addGroupBy(netFlowAmountSql('t'))
       .getRawMany<DayRow<'categoryId' | 'categoryName' | 'month' | 'total' | 'count'>>();
 
     const convert = await this.inWorkspaceCurrency(workspaceId, rows);

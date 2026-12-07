@@ -2,8 +2,14 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertFound } from '../../common/utils/assert-found.util';
-import { flowAmountSql, flowsSql } from '../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  flowsSql,
+  netFlowAmountSql,
+  spendingSideSql,
+} from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
+import { netRefunds } from '../../common/utils/net-refunds.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
 import type {
   GoalFlowBudget,
@@ -338,9 +344,12 @@ export class GoalFlowService {
   }
 
   private buildMerchantNodes(categoryId: string, totals: Map<string, number>): GoalFlowNode[] {
-    const sorted = [...totals.entries()]
-      .filter(([, amount]) => amount > 0)
-      .sort(([, a], [, b]) => b - a);
+    // A refund at one merchant lowers the biggest ones, so the nodes add up to the category.
+    const sorted = netRefunds(
+      [...totals.entries()].map(([merchant, amount]) => ({ merchant, amount })),
+    )
+      .sort((a, b) => b.amount - a.amount)
+      .map(({ merchant, amount }) => [merchant, amount] as const);
 
     const head = sorted.slice(0, MERCHANTS_PER_CATEGORY).map(([merchant, amount]) => ({
       id: `merchant:${categoryId}:${merchant}`,
@@ -438,12 +447,12 @@ export class GoalFlowService {
         .addSelect('t.currency', 'currency')
         .addSelect(DAY_SQL, 'day')
         // Rows sharing an amount are one bucket with a count: each converts and rounds on its own.
-        .addSelect(flowAmountSql('t'), 'total')
+        .addSelect(netFlowAmountSql('t'), 'total')
         .addSelect('COUNT(*)', 'count')
         .groupBy('t.category_id')
         .addGroupBy('t.currency')
         .addGroupBy(DAY_SQL)
-        .addGroupBy(flowAmountSql('t'))
+        .addGroupBy(netFlowAmountSql('t'))
         .getRawMany<CategoryTotalRow>()
     );
   }
@@ -471,13 +480,13 @@ export class GoalFlowService {
       .addSelect(merchant, 'merchant')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect(flowAmountSql('t'), 'total')
+      .addSelect(netFlowAmountSql('t'), 'total')
       .addSelect('COUNT(*)', 'count')
       .groupBy('t.category_id')
       .addGroupBy(merchant)
       .addGroupBy('t.currency')
       .addGroupBy(DAY_SQL)
-      .addGroupBy(flowAmountSql('t'))
+      .addGroupBy(netFlowAmountSql('t'))
       .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
       .getRawMany<MerchantTotalRow>();
   }
@@ -578,7 +587,7 @@ export class GoalFlowService {
       .createQueryBuilder('t')
       .where('t.workspace_id = :workspaceId', { workspaceId })
       .andWhere('t.category_id IN (:...categoryIds)', { categoryIds })
-      .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
+      .andWhere(spendingSideSql('t'))
       .andWhere('t.transaction_date >= :start', { start: window.start })
       .andWhere('t.transaction_date <= :end', { end: window.end })
       .andWhere('t.is_duplicate = false')

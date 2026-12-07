@@ -1,7 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { flowAmountSql, flowsSql } from '../../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  flowsSql,
+  netFlowAmountSql,
+  spendingSideSql,
+} from '../../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../../common/utils/money.util';
 import { Budget } from '../../../entities/budget.entity';
 import { Category, CategoryType, StoicClass } from '../../../entities/category.entity';
@@ -277,10 +282,10 @@ export class StoicLedgerService {
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
       // Rows sharing an amount are a bucket: each converts and rounds on its own, then they add.
-      .addSelect(flowAmountSql('t'), 'total')
+      .addSelect(netFlowAmountSql('t'), 'total')
       .addSelect('COUNT(*)', 'count')
       .where('t.workspace_id = :workspaceId', { workspaceId })
-      .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
+      .andWhere(spendingSideSql('t'))
       .andWhere('t.category_id IS NOT NULL')
       .andWhere('t.transaction_date >= :start', { start })
       .andWhere('t.transaction_date <= :end', { end })
@@ -291,7 +296,7 @@ export class StoicLedgerService {
       .addGroupBy("to_char(t.transaction_date, 'YYYY-MM')")
       .addGroupBy('t.currency')
       .addGroupBy(DAY_SQL)
-      .addGroupBy(flowAmountSql('t'))
+      .addGroupBy(netFlowAmountSql('t'))
       .getRawMany<DayRow<'categoryId' | 'month' | 'total' | 'count'>>();
     // Each day at its own rate, as the budget cards on the same page.
     const convert = await loadDayConverter(this.exchangeRatesService, currency, rows, workspaceId);

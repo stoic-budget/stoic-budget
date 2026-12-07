@@ -70,7 +70,9 @@ export class TopCategoriesReport {
       await qb.orderBy('transaction.updatedAt', 'DESC').getMany(),
       selfMemberId,
     );
-    const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, transactions);
+    const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, transactions, {
+      netRefunds: true,
+    });
 
     const totals = {
       income: 0,
@@ -103,7 +105,8 @@ export class TopCategoriesReport {
     >();
 
     transactions.forEach(transaction => {
-      const amount = Math.abs(Number(transaction.amount || 0));
+      // A refund is a negative expense, so the amount keeps its sign.
+      const amount = Number(transaction.amount || 0);
       if (!amount) {
         return;
       }

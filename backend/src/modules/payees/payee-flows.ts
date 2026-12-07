@@ -1,5 +1,11 @@
 import { In, type Repository } from 'typeorm';
-import { flowAmountSql, onlyFlows } from '../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  incomeSideSql,
+  netFlowAmountSql,
+  onlyFlows,
+  spendingSideSql,
+} from '../../common/utils/counted-transactions.util';
 import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
@@ -13,6 +19,16 @@ const MONTHS_LISTED = 12;
 
 /** The money of a row, whichever side it is on. */
 export const AMOUNT_SQL = flowAmountSql('transaction');
+
+/** The same, a refund counting negative on the spending side. */
+export const NET_AMOUNT_SQL = netFlowAmountSql('transaction');
+
+/** The row's side as `income` / `expense`: money back into an expense category is spending. */
+export const SIDE_SQL = `(CASE WHEN ${spendingSideSql('transaction')} THEN 'expense' ELSE 'income' END)`;
+
+/** The rows of one side (`direction`): a refund is on the spending side, not income. */
+export const onSide = (direction: 'income' | 'expense'): string =>
+  direction === 'income' ? incomeSideSql('transaction') : spendingSideSql('transaction');
 
 /** A row's day, the date its amount converts at (each day at its own rate, as Reports). */
 export const TX_DAY = daySql('transaction');

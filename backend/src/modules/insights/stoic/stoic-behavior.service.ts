@@ -1,7 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { flowAmountSql, flowsSql } from '../../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  flowsSql,
+  netFlowAmountSql,
+  refundSql,
+  spendingSideSql,
+} from '../../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
@@ -78,6 +84,9 @@ const CASH_FLOW_MONTHS = 8;
 
 const MERCHANT_NAME_SQL = 'COALESCE(payee.name, t.counterparty_name)';
 
+/** The row's side: a refund (income into an expense category) is spending. */
+const SIDE_SQL = `(CASE WHEN ${refundSql('t')} THEN 'expense' ELSE t.transaction_type::text END)`;
+
 type MerchantRow = DayRow<'name' | 'bankName' | 'total' | 'count'> & { categoryId: string | null };
 type WeekdayRow = DayRow<'total' | 'count'> & { categoryId: string | null; weekend: boolean };
 type FlowRow = DayRow<'month' | 'total' | 'count'> & { type: TransactionType };
@@ -127,14 +136,14 @@ export class StoicBehaviorService {
         .addSelect('t.category_id', 'categoryId')
         .addSelect('t.currency', 'currency')
         .addSelect(DAY_SQL, 'day')
-        .addSelect(flowAmountSql('t'), 'total')
+        .addSelect(netFlowAmountSql('t'), 'total')
         .addSelect('COUNT(*)', 'count')
         .groupBy(MERCHANT_NAME_SQL)
         .addGroupBy('t.counterparty_name')
         .addGroupBy('t.category_id')
         .addGroupBy('t.currency')
         .addGroupBy(DAY_SQL)
-        .addGroupBy(flowAmountSql('t'))
+        .addGroupBy(netFlowAmountSql('t'))
         .getRawMany<MerchantRow>(),
       this.purchaseCounts(workspaceId, month),
       this.purchaseCounts(workspaceId, previous),
@@ -143,21 +152,21 @@ export class StoicBehaviorService {
         .addSelect('t.currency', 'currency')
         .addSelect(DAY_SQL, 'day')
         .addSelect('EXTRACT(ISODOW FROM t.transaction_date) IN (6, 7)', 'weekend')
-        .addSelect(flowAmountSql('t'), 'total')
+        .addSelect(netFlowAmountSql('t'), 'total')
         .addSelect('COUNT(*)', 'count')
         .groupBy('t.category_id')
         .addGroupBy('t.currency')
         .addGroupBy(DAY_SQL)
         .addGroupBy('EXTRACT(ISODOW FROM t.transaction_date) IN (6, 7)')
-        .addGroupBy(flowAmountSql('t'))
+        .addGroupBy(netFlowAmountSql('t'))
         .getRawMany<WeekdayRow>(),
       this.transactionRepository
         .createQueryBuilder('t')
         .select("to_char(t.transaction_date, 'YYYY-MM')", 'month')
-        .addSelect('t.transaction_type', 'type')
+        .addSelect(SIDE_SQL, 'type')
         .addSelect('t.currency', 'currency')
         .addSelect(DAY_SQL, 'day')
-        .addSelect(flowAmountSql('t'), 'total')
+        .addSelect(netFlowAmountSql('t'), 'total')
         .addSelect('COUNT(*)', 'count')
         .where('t.workspace_id = :workspaceId', { workspaceId })
         .andWhere('t.is_duplicate = false')
@@ -166,10 +175,10 @@ export class StoicBehaviorService {
         .andWhere('t.transaction_date >= :start', { start: flowStart })
         .andWhere('t.transaction_date <= :end', { end: month.end })
         .groupBy("to_char(t.transaction_date, 'YYYY-MM')")
-        .addGroupBy('t.transaction_type')
+        .addGroupBy(SIDE_SQL)
         .addGroupBy('t.currency')
         .addGroupBy(DAY_SQL)
-        .addGroupBy(flowAmountSql('t'))
+        .addGroupBy(netFlowAmountSql('t'))
         .getRawMany<FlowRow>(),
       this.subscriptionRepository.find({
         // A detected one is only a guess until the person confirms it in Review.
@@ -257,7 +266,7 @@ export class StoicBehaviorService {
     return this.transactionRepository
       .createQueryBuilder('t')
       .where('t.workspace_id = :workspaceId', { workspaceId })
-      .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
+      .andWhere(spendingSideSql('t'))
       .andWhere('t.is_duplicate = false')
       .andWhere('t.transfer_pair_id IS NULL')
       .andWhere(flowsSql('t'))

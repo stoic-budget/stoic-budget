@@ -8,7 +8,14 @@ import {
   type Repository,
   type SelectQueryBuilder,
 } from 'typeorm';
-import { flowsSql, onlyFlows } from '../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  flowsSql,
+  incomeSideSql,
+  netFlowAmountSql,
+  onlyFlows,
+  spendingSideSql,
+} from '../../common/utils/counted-transactions.util';
 import {
   beginMissingRates,
   currencyCodeOrDefault,
@@ -251,8 +258,9 @@ export class DashboardService {
         `${DAY_SQL} AS day`,
         // Income and expense count confirmed rows only; unapproved cash below is
         // what still waits, so it keeps the unconfirmed ones on purpose.
-        `COALESCE(CASE WHEN t.transactionType = :income AND ${flowsSql('t')} THEN t.credit ELSE 0 END, 0) AS income`,
-        `COALESCE(CASE WHEN t.transactionType = :expense AND ${flowsSql('t')} THEN t.debit ELSE 0 END, 0) AS expense`,
+        // Refunds take spending off instead of counting as income (`netFlowAmountSql`).
+        `CASE WHEN ${incomeSideSql('t')} AND ${flowsSql('t')} THEN ${flowAmountSql('t')} ELSE 0 END AS income`,
+        `CASE WHEN ${spendingSideSql('t')} AND ${flowsSql('t')} THEN ${netFlowAmountSql('t')} ELSE 0 END AS expense`,
         'COALESCE(CASE WHEN s.status IN (:...unapprovedStatuses) THEN (CASE WHEN t.transactionType = :income THEN t.credit ELSE -t.debit END) ELSE 0 END, 0) AS "unapprovedCash"',
         'COUNT(*) AS count',
       ])
@@ -627,12 +635,9 @@ export class DashboardService {
       .select(`TO_CHAR(t.transactionDate, ${groupFormat})`, 'date')
       .addSelect(DAY_SQL, 'day')
       .addSelect('t.currency', 'currency')
+      .addSelect(`CASE WHEN ${incomeSideSql('t')} THEN ${flowAmountSql('t')} ELSE 0 END`, 'income')
       .addSelect(
-        'COALESCE(CASE WHEN t.transactionType = :income THEN t.credit ELSE 0 END, 0)',
-        'income',
-      )
-      .addSelect(
-        'COALESCE(CASE WHEN t.transactionType = :expense THEN t.debit ELSE 0 END, 0)',
+        `CASE WHEN ${spendingSideSql('t')} THEN ${netFlowAmountSql('t')} ELSE 0 END`,
         'expense',
       )
       .addSelect('COUNT(*)', 'count')
@@ -644,8 +649,6 @@ export class DashboardService {
       .addGroupBy('4')
       .addGroupBy('5')
       .orderBy(`TO_CHAR(t.transactionDate, ${groupFormat})`, 'ASC')
-      .setParameter('income', TransactionType.INCOME)
-      .setParameter('expense', TransactionType.EXPENSE)
       .getRawMany<DayRow<'date' | 'income' | 'expense' | 'count'>>();
 
     const convert = await this.dayConverter(targetCurrency, result, workspaceId);
@@ -1290,13 +1293,13 @@ export class DashboardService {
         .addSelect('MAX(c.icon)', 'icon')
         .addSelect('t.currency', 'currency')
         .addSelect(DAY_SQL, 'day')
-        .addSelect('COALESCE(t.debit, 0)', 'amount')
+        .addSelect(netFlowAmountSql('t'), 'amount')
         .addSelect('COUNT(t.id)', 'count')
-        .andWhere('t.transactionType = :expense', { expense: TransactionType.EXPENSE })
+        .andWhere(spendingSideSql('t'))
         .groupBy('c.name')
         .addGroupBy('t.currency')
         .addGroupBy(DAY_SQL)
-        .addGroupBy('COALESCE(t.debit, 0)')
+        .addGroupBy(netFlowAmountSql('t'))
         .getRawMany<
           DayRow<'name' | 'amount' | 'count'> & Record<'color' | 'icon', string | null>
         >(),
@@ -1304,15 +1307,15 @@ export class DashboardService {
         .select(incomeSource, 'name')
         .addSelect('t.currency', 'currency')
         .addSelect(DAY_SQL, 'day')
-        .addSelect('COALESCE(t.credit, 0)', 'amount')
+        .addSelect(flowAmountSql('t'), 'amount')
         .addSelect('COUNT(t.id)', 'count')
-        .andWhere('t.transactionType = :income', { income: TransactionType.INCOME })
+        .andWhere(incomeSideSql('t'))
         .andWhere('t.counterpartyName IS NOT NULL')
         .andWhere("t.counterpartyName != ''")
         .groupBy(incomeSource)
         .addGroupBy('t.currency')
         .addGroupBy(DAY_SQL)
-        .addGroupBy('COALESCE(t.credit, 0)')
+        .addGroupBy(flowAmountSql('t'))
         .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
         .getRawMany<DayRow<'name' | 'amount' | 'count'>>(),
       this.createTrendBaseQuery(workspaceId, since, endDate)

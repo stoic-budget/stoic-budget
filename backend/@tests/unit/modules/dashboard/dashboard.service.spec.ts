@@ -705,8 +705,8 @@ describe('DashboardService', () => {
     const merchant = { name: 'ACME Store', currency: 'USD' };
     transactionRepo.createQueryBuilder.mockReturnValueOnce(
       createQueryBuilderMock([
-        { ...merchant, day: '2026-02-03', amount: '10', count: '1' },
-        { ...merchant, day: '2026-02-20', amount: '20', count: '1' },
+        { ...merchant, day: '2026-02-03', amount: '10', count: '1', purchases: '1' },
+        { ...merchant, day: '2026-02-20', amount: '20', count: '1', purchases: '1' },
       ]),
     );
     const [top] = await (service as any).getTopMerchants(
@@ -749,8 +749,8 @@ describe('DashboardService', () => {
     const row = { id: 'cat-1', name: 'Groceries', color: null, icon: null, currency: 'USD' };
     transactionRepo.createQueryBuilder.mockReturnValueOnce(
       createQueryBuilderMock([
-        { ...row, day: '2026-02-03', amount: '10', count: '1' },
-        { ...row, day: '2026-02-20', amount: '10', count: '2' },
+        { ...row, day: '2026-02-03', amount: '10', count: '1', purchases: '1' },
+        { ...row, day: '2026-02-20', amount: '10', count: '2', purchases: '2' },
       ]),
     );
     exchangeRatesService.getRateOrNull.mockImplementation(
@@ -1052,8 +1052,8 @@ describe('DashboardService', () => {
 
   it('getTopMerchants returns top 5 expense merchants sorted by amount', async () => {
     const rows = [
-      { name: 'Kaspi', currency: 'KZT', amount: '5000', count: '10' },
-      { name: 'Halyk', currency: 'KZT', amount: '6000', count: '5' },
+      { name: 'Kaspi', currency: 'KZT', amount: '5000', count: '10', purchases: '10' },
+      { name: 'Halyk', currency: 'KZT', amount: '6000', count: '5', purchases: '5' },
     ];
     const qb = createQueryBuilderMock(rows);
     transactionRepo.createQueryBuilder.mockReturnValue(qb);
@@ -1083,8 +1083,9 @@ describe('DashboardService', () => {
         currency: 'KZT',
         amount: '5000',
         count: '8',
+        purchases: '8',
       },
-      { id: null, name: null, color: null, icon: null, currency: 'KZT', amount: '5000', count: '3' },
+      { id: null, name: null, color: null, icon: null, currency: 'KZT', amount: '5000', count: '3', purchases: '3' },
     ];
     const qb = createQueryBuilderMock(rows);
     transactionRepo.createQueryBuilder.mockReturnValue(qb);
@@ -1144,6 +1145,7 @@ describe('DashboardService', () => {
       currency: 'KZT',
       amount: String(900 - i * 100),
       count: '1',
+        purchases: '1',
     }));
     const qb = createQueryBuilderMock(rows);
     transactionRepo.createQueryBuilder.mockReturnValue(qb);

@@ -236,7 +236,7 @@ describe('Spend flow (e2e)', () => {
 
   it('switches to the income side', async () => {
     await dataSource.query(
-      `UPDATE transactions SET transaction_type = 'income' WHERE statement_id = $1`,
+      `UPDATE transactions SET transaction_type = 'income', category_id = NULL WHERE statement_id = $1`,
       [statementIds[2]],
     );
     const income = await flow(owner, '?type=income').expect(200);

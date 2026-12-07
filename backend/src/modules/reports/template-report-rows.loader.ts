@@ -6,6 +6,7 @@ import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundConvertedRow } from '../../common/utils/money.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type { GenerateReportBody } from '../../contracts';
+import { CategoryType } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
@@ -54,6 +55,7 @@ export class TemplateReportRowsLoader {
   async toWorkspaceCurrency(
     workspaceId: string,
     rows: Transaction[],
+    options: { netRefunds?: boolean } = {},
   ): Promise<{ currency: string; missingRates: string[] }> {
     const { currency, convert } = await this.dayConverter(
       workspaceId,
@@ -64,6 +66,16 @@ export class TemplateReportRowsLoader {
         convert(flowAmountOf(row), row.currency, toDateKey(row.transactionDate)),
         currency,
       );
+      // Money back into a category that spending goes to lowers that category: it is a negative
+      // expense, not income (the copy only; nothing is saved).
+      if (
+        options.netRefunds &&
+        row.transactionType === TransactionType.INCOME &&
+        row.category?.type === CategoryType.EXPENSE
+      ) {
+        row.transactionType = TransactionType.EXPENSE;
+        row.amount = -row.amount;
+      }
     }
     return { currency, missingRates: convert.missing };
   }

@@ -12,7 +12,15 @@ import { normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import { convertRows, type DayRow, loadDayConverter } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
-import { AMOUNT_SQL, categoryNamesOf, monthsTo, payeeFlows, TX_DAY } from './payee-flows';
+import {
+  categoryNamesOf,
+  monthsTo,
+  NET_AMOUNT_SQL,
+  onSide,
+  payeeFlows,
+  SIDE_SQL,
+  TX_DAY,
+} from './payee-flows';
 
 /** Other payees drawn against this one: enough to compare, few enough to read. */
 const PEERS_SHOWN = 5;
@@ -51,7 +59,7 @@ export class PayeePeersService {
     const target = normalizeCurrencyCode(await this.workspaceCurrency.resolve(workspaceId));
 
     const ownRows = await payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
-      .select('transaction.transactionType', 'type')
+      .select(SIDE_SQL, 'type')
       .addSelect('transaction.categoryId', 'categoryId')
       .addSelect('COUNT(*)', 'count')
       .andWhere('transaction.payeeId = :payeeId', { payeeId })
@@ -80,9 +88,9 @@ export class PayeePeersService {
         .addSelect(`to_char(transaction.transactionDate, 'YYYY-MM')`, 'month')
         .addSelect('transaction.currency', 'currency')
         .addSelect(TX_DAY, 'day')
-        .addSelect(AMOUNT_SQL, 'amount')
+        .addSelect(NET_AMOUNT_SQL, 'amount')
         .addSelect('COUNT(*)', 'count')
-        .andWhere('transaction.transactionType = :direction', { direction })
+        .andWhere(onSide(direction === TransactionType.INCOME ? 'income' : 'expense'))
         .andWhere('transaction.transactionDate >= :first', { first });
       if (scope === 'self') {
         query.andWhere('transaction.payeeId = :payeeId', { payeeId });

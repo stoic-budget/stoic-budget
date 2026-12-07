@@ -1,8 +1,8 @@
 import type { SelectQueryBuilder } from 'typeorm';
+import { netFlowAmountSql, spendingSideSql } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
 import type { DashboardTopCategory, DashboardTopMerchant } from '../../contracts';
-import { TransactionType } from '../../entities/transaction.entity';
 import {
   convertRows,
   DAY_SQL,
@@ -32,24 +32,26 @@ export async function topMerchants(
     .select(name, 'name')
     .addSelect('t.currency', 'currency')
     .addSelect(DAY_SQL, 'day')
-    .addSelect('COALESCE(t.debit, 0)', 'amount')
+    // A refund takes its merchant's spending off; `purchases` counts only the purchases.
+    .addSelect(netFlowAmountSql('t'), 'amount')
     .addSelect('COUNT(t.id)', 'count')
-    .andWhere('t.transactionType = :expense', { expense: TransactionType.EXPENSE })
+    .addSelect("COUNT(t.id) FILTER (WHERE t.transaction_type = 'expense')", 'purchases')
+    .andWhere(spendingSideSql('t'))
     .andWhere('t.counterpartyName IS NOT NULL')
     .andWhere("t.counterpartyName != ''")
     .groupBy(name)
     .addGroupBy('t.currency')
     .addGroupBy(DAY_SQL)
-    .addGroupBy('COALESCE(t.debit, 0)')
+    .addGroupBy(netFlowAmountSql('t'))
     .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
-    .getRawMany<DayRow<'name' | 'amount' | 'count'>>();
+    .getRawMany<DayRow<'name' | 'amount' | 'count' | 'purchases'>>();
 
   const convert = await converter(result);
   const rows = new Map<string, DashboardTopMerchant>();
   for (const row of result) {
     const existing = rows.get(row.name) ?? { name: row.name, amount: 0, count: 0 };
     existing.amount += convertRows(convert, row, targetCurrency);
-    existing.count += Number.parseInt(row.count, 10) || 0;
+    existing.count += Number.parseInt(row.purchases, 10) || 0;
     rows.set(row.name, existing);
   }
   for (const entry of rows.values()) entry.amount = roundToScale(entry.amount, targetCurrency);
@@ -71,18 +73,20 @@ export async function topCategories(
     .addSelect('c.icon', 'icon')
     .addSelect('t.currency', 'currency')
     .addSelect(DAY_SQL, 'day')
-    .addSelect('COALESCE(t.debit, 0)', 'amount')
+    .addSelect(netFlowAmountSql('t'), 'amount')
     .addSelect('COUNT(t.id)', 'count')
-    .andWhere('t.transactionType = :expense', { expense: TransactionType.EXPENSE })
+    .addSelect("COUNT(t.id) FILTER (WHERE t.transaction_type = 'expense')", 'purchases')
+    .andWhere(spendingSideSql('t'))
     .groupBy('c.id')
     .addGroupBy('c.name')
     .addGroupBy('c.color')
     .addGroupBy('c.icon')
     .addGroupBy('t.currency')
     .addGroupBy(DAY_SQL)
-    .addGroupBy('COALESCE(t.debit, 0)')
+    .addGroupBy(netFlowAmountSql('t'))
     .getRawMany<
-      DayRow<'amount' | 'count'> & Record<'id' | 'name' | 'color' | 'icon', string | null>
+      DayRow<'amount' | 'count' | 'purchases'> &
+        Record<'id' | 'name' | 'color' | 'icon', string | null>
     >();
 
   const convert = await converter(result);
@@ -99,7 +103,7 @@ export async function topCategories(
       count: 0,
     };
     existing.amount += convertRows(convert, row, targetCurrency);
-    existing.count += Number.parseInt(row.count, 10) || 0;
+    existing.count += Number.parseInt(row.purchases, 10) || 0;
     rows.set(key, existing);
   }
   for (const entry of rows.values()) entry.amount = roundToScale(entry.amount, targetCurrency);

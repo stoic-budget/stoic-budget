@@ -53,7 +53,9 @@ export class CustomReportGenerator {
     }
 
     const transactions = redactPrivateRows(await queryBuilder.getMany(), viewerMemberId);
-    const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, transactions);
+    const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, transactions, {
+      netRefunds: true,
+    });
 
     // Group transactions
     const groupMap = new Map<string, CustomReportGroup>();

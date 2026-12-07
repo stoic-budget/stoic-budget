@@ -231,25 +231,25 @@ describe('Category summary (e2e)', () => {
     expect(body.direction).toBe('expense');
     expect(body.months).toHaveLength(12);
     expect(body.months.at(-1)).toEqual({ month: thisMonth, amount: 5 });
-    // 40 + 6 + 10 + 20 ZZQ at 0.5 + 50 private.
-    expect(body.months.at(-2)).toEqual({ month: lastMonth, amount: 116 });
+    // 40 + 6 + 10 + 20 ZZQ at 0.5 + 50 private, less the 7 refunded.
+    expect(body.months.at(-2)).toEqual({ month: lastMonth, amount: 109 });
     expect(body.thisMonth).toBe(5);
-    expect(body.lastYearTotal).toBe(151);
+    expect(body.lastYearTotal).toBe(144);
     expect(body.missingRates).toEqual([UNRATED]);
-    // The refund is income, not spending: named apart, kept out of the figures.
-    expect(body.otherDirection).toEqual({ amount: 7 });
+    // The refund lowers the category: it is not named apart.
+    expect(body.otherDirection).toBeNull();
   });
 
   it('averages the full months that had rows, not the empty ones', async () => {
     const body = await summary(ids.food);
     // Last month and three months ago; the months between them are a gap, not zero.
-    expect(body.averagePerMonth).toBe((116 + 30) / 2);
+    expect(body.averagePerMonth).toBe((109 + 30) / 2);
   });
 
   it('breaks a parent down by subcategory, a deeper one inside its branch', async () => {
     const body = await summary(ids.food);
     expect(body.subcategories).toEqual([
-      { id: ids.food, name: `Food ${stamp}`, amount: 75 },
+      { id: ids.food, name: `Food ${stamp}`, amount: 68 },
       { id: ids.groceries, name: `Groceries ${stamp}`, amount: 76 },
     ].sort((a, b) => b.amount - a.amount));
 
@@ -267,7 +267,7 @@ describe('Category summary (e2e)', () => {
       'ACME Store',
       'Example Bakery',
     ]);
-    expect(mine.topPayees[0]).toMatchObject({ amount: 76, count: 3 });
+    expect(mine.topPayees[0]).toMatchObject({ amount: 69, count: 4 });
 
     const theirs = await summary(ids.food, partner);
     expect(theirs.lastYearTotal).toBe(mine.lastYearTotal);
@@ -296,22 +296,15 @@ describe('Category summary (e2e)', () => {
     }
   });
 
-  it('nets a refund only when the Reports switch asks, and names it apart otherwise', async () => {
-    const plain = await summary(ids.clothes);
-    expect(plain.lastYearTotal).toBe(100);
-    expect(plain.otherDirection).toEqual({ amount: 30 });
-    expect(plain.topPayees).toEqual([
-      expect.objectContaining({ name: 'Example Outfitters', amount: 100, count: 1 }),
-    ]);
-
-    const netted = await summary(ids.clothes, owner, '?netRefunds=true');
+  it('nets a refund on every read, with no switch', async () => {
+    const netted = await summary(ids.clothes);
     expect(netted.lastYearTotal).toBe(70);
     expect(netted.otherDirection).toBeNull();
     expect(netted.topPayees).toEqual([
-      expect.objectContaining({ name: 'Example Outfitters', amount: 70, count: 2 }),
+      expect.objectContaining({ name: 'Example Outfitters', amount: 70 }),
     ]);
 
-    const food = await summary(ids.food, owner, '?netRefunds=true');
+    const food = await summary(ids.food);
     expect(food.lastYearTotal).toBe(151 - 7);
   });
 

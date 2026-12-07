@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { flowAmountSql } from '../../common/utils/counted-transactions.util';
+import { netFlowAmountSql, refundSql } from '../../common/utils/counted-transactions.util';
 import { canSeeTag } from '../../common/utils/tag-privacy.util';
 import type { TagSummary } from '../../contracts';
 import { Category } from '../../entities/category.entity';
@@ -63,13 +63,16 @@ export class TagSummaryService {
         types: [TransactionType.INCOME, TransactionType.EXPENSE],
       })
       .select(`to_char(t.transaction_date, 'YYYY-MM-DD')`, 'day')
-      .addSelect('t.transaction_type', 'type')
+      .addSelect(
+        `(CASE WHEN ${refundSql('t')} THEN 'expense' ELSE t.transaction_type::text END)`,
+        'type',
+      )
       .addSelect('t.currency', 'currency')
       .addSelect('t.category_id', 'categoryId')
       .addSelect('t.payee_id', 'payeeId')
       .addSelect('COUNT(*)', 'count')
       // The amount Reports' By tag sums; rows sharing one are a bucket, each converted on its own.
-      .addSelect(flowAmountSql('t'), 'amount')
+      .addSelect(netFlowAmountSql('t'), 'amount')
       .groupBy('1')
       .addGroupBy('2')
       .addGroupBy('3')

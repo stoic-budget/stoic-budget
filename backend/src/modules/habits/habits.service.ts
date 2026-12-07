@@ -2,7 +2,11 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { flowAmountSql } from '../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  netFlowAmountSql,
+  spendingSideSql,
+} from '../../common/utils/counted-transactions.util';
 import type {
   CreateHabitBody,
   Habit,
@@ -56,7 +60,7 @@ export class HabitsService {
     const spending = () =>
       perTag(countedFlowsQuery(this.transactionRepository, workspaceId, viewer))
         .andWhere('tp.tag_id IN (:...ids)', { ids })
-        .andWhere('t.transaction_type = :expense', { expense: TransactionType.EXPENSE })
+        .andWhere(spendingSideSql('t'))
         .andWhere('t.transaction_date <= :to', { to });
 
     const [raw, last, remembered, target] = await Promise.all([
@@ -66,7 +70,7 @@ export class HabitsService {
         .addSelect(`to_char(t.transaction_date, 'YYYY-MM-DD')`, 'day')
         .addSelect('t.currency', 'currency')
         // Rows sharing an amount are a bucket: each converts at its day's rate, then they add.
-        .addSelect(flowAmountSql('t'), 'amount')
+        .addSelect(netFlowAmountSql('t'), 'amount')
         .addSelect('COUNT(*)', 'count')
         .groupBy('1')
         .addGroupBy('2')

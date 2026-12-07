@@ -92,7 +92,8 @@ export class CashFlowMapService {
     const from = query.dateFrom ?? shiftDays(to, -29);
     const previous = query.compare ? comparisonPeriod(from, to, query.compareTo) : null;
     const includeTransfers = query.includeTransfers === true;
-    const netRefunds = query.netRefunds === true;
+    // Refunds lower their category on every screen; the old switch is ignored.
+    const netRefunds = true;
 
     const [workspace, categories] = await Promise.all([
       this.workspaceRepository.findOne({
