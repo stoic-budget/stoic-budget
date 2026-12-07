@@ -9,11 +9,11 @@ const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 /** The currencies one request met without a rate, kept per call (#787). */
 describe('missing-rate record', () => {
-  it('answers the face-value rate and adds the currency to the list already found', async () => {
+  it('answers 0 (left out) and adds the currency to the list already found', async () => {
     const result = await (async () => {
       await pause(1);
       beginMissingRates();
-      expect(noteMissingRate('xts')).toBe(1);
+      expect(noteMissingRate('xts')).toBe(0);
       noteMissingRate('ABC');
       noteMissingRate('DEF');
       return withMissingRates(['ZZZ', 'ABC']);

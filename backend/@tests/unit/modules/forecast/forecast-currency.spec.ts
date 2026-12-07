@@ -17,7 +17,7 @@ describe('ForecastRates', () => {
     expect(result).toEqual({ amount: 5 });
   });
 
-  it('counts a currency without a rate as it is, and names it once', async () => {
+  it('leaves a currency without a rate out, and names it once', async () => {
     const forecast = new ForecastRates(rates(null));
     const result = await (async () => {
       forecast.begin();
@@ -26,7 +26,7 @@ describe('ForecastRates', () => {
       return { amount, ...forecast.finish() };
     })();
 
-    expect(result).toEqual({ amount: 10, missingRates: ['XTS'] });
+    expect(result).toEqual({ amount: 0, missingRates: ['XTS'] });
   });
 
   it('names the currencies the dashboard commitments counted at face value too', async () => {

@@ -651,7 +651,7 @@ describe('DashboardService', () => {
     expect((await pending).missingRates).toEqual([]);
   });
 
-  it('getSnapshot names a bill currency without a rate, counted at face value (#787)', async () => {
+  it('getSnapshot names a bill currency without a rate and leaves it out', async () => {
     transactionRepo.createQueryBuilder
       .mockReturnValueOnce(createQueryBuilderMock([]))
       .mockReturnValueOnce(createQueryBuilderMock([]));
@@ -668,7 +668,7 @@ describe('DashboardService', () => {
     );
 
     // No transaction in XTS, so only the bill can tell the banner.
-    expect(result.totalPayable).toBe(40);
+    expect(result.totalPayable).toBe(0);
     expect(result.missingRates).toEqual(['XTS']);
   });
 

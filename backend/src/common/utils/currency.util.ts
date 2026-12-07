@@ -45,8 +45,8 @@ function normalize(value: string | null | undefined): string | null {
 /**
  * The currencies one request met without a rate (#787), kept per call (async
  * context) so two requests at once never mix them. `beginMissingRates` starts
- * the record; `noteMissingRate` adds a currency and answers the face-value
- * rate (1) the caller used to get silently; `withMissingRates` adds the
+ * the record; `noteMissingRate` adds a currency and answers 0 (the amount is
+ * left out, no longer counted one to one as it was before B2); `withMissingRates` adds the
  * record to a list already found. `noteLeftOutRate` and `withLeftOutRates` do
  * the same for amounts left out (counted 0) instead (#1116). Outside a started
  * record, nothing is kept.
@@ -62,7 +62,8 @@ export function beginMissingRates(): void {
 
 export function noteMissingRate(currency: string): number {
   missingRatesStore.getStore()?.faceValue.add(currency.toUpperCase());
-  return 1;
+  // Left out, never one to one: the caller multiplies by 0 and the currency is named.
+  return 0;
 }
 
 export function noteLeftOutRate(currency: string): void {

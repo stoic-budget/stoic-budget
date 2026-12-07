@@ -42,8 +42,9 @@ export class ForecastRates {
     if (source === to) return amount;
     const rate = await this.rates.getRateOrNull(source, to, undefined, workspaceId);
     if (rate !== null) return amount * rate;
+    // Left out and named, never counted one to one in another currency.
     this.unrated.getStore()?.add(source);
-    return amount;
+    return 0;
   }
 
   /** The currencies this call found without a rate since `begin`, or nothing. */
