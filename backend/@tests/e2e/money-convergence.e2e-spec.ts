@@ -102,6 +102,9 @@ describe('Money screens converge (e2e)', () => {
     for (const [key, url] of Object.entries(urls)) {
       entries.push([key, await fixture.get(url())]);
     }
+    const payeeId = (entries.find(([key]) => key === 'payees')?.[1] as any).data[0].id;
+    entries.push(['payeeSummary', await fixture.get(`/payees/${payeeId}/summary`)]);
+    entries.push(['payeesOverview', await fixture.get('/payees/overview')]);
     screens = Object.fromEntries(entries) as typeof screens;
     if (process.env.MONEY_SNAPSHOT) {
       writeFileSync(process.env.MONEY_SNAPSHOT, maskedSnapshot(screens, email));
@@ -251,6 +254,20 @@ describe('Money screens converge (e2e)', () => {
       expect(screens.oddMonthly.summary.totalExpense).toBe(55);
       expect(screens.oddDashboard.snapshot.expense30d).toBe(55);
       expect(monthOf(screens.food, ODD_MONTH)).toBe(55);
+    });
+
+    // A payee's page and the payees overview add the same rows the reports do.
+    it('on a payee’s months and the payees overview', () => {
+      const month = (summary: any, key: string) =>
+        summary.months.find((entry: { month: string }) => entry.month === key).spent;
+      expect(month(screens.payeeSummary, LAST_MONTH)).toBe(screens.cashFlowMap.expense.total);
+      expect(month(screens.payeeSummary, NEGATIVE_MONTH)).toBe(
+        Math.abs(screens.negativeMap.net),
+      );
+      expect(screens.payeesOverview.totalAmount).toBeCloseTo(
+        screens.payeeSummary.spentLastYear,
+        10,
+      );
     });
 
     // The parts add up to the total they are shown under (the point of rounding row by row).

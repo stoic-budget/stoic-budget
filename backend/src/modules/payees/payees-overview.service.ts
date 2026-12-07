@@ -20,7 +20,7 @@ import {
   type CurrencyAmounts,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
-import { type DayRow, loadDayConverter } from '../exchange-rates/day-converter';
+import { convertRows, type DayRow, loadDayConverter } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { payeeDomains } from './payee-domains';
@@ -77,7 +77,8 @@ export class PayeesOverviewService {
       .addSelect('transaction.currency', 'currency')
       .addSelect(TX_DAY, 'day')
       .addSelect('COUNT(*)', 'count')
-      .addSelect(`SUM(${AMOUNT_SQL})`, 'amount')
+      // One bucket per distinct amount: each row converts and rounds on its own.
+      .addSelect(AMOUNT_SQL, 'amount')
       .addSelect('MAX(transaction.transactionDate)', 'lastSeen')
       .andWhere('transaction.transactionType = :direction', { direction });
     if (query.month) {
@@ -105,6 +106,7 @@ export class PayeesOverviewService {
         .groupBy('transaction.payeeId')
         .addGroupBy('transaction.currency')
         .addGroupBy(TX_DAY)
+        .addGroupBy(AMOUNT_SQL)
         .getRawMany<DayRow<'payeeId' | 'count' | 'amount'> & { lastSeen: string | Date }>(),
       monthQuery.groupBy('1').getRawMany<{ month: string; count: string }>(),
     ]);
@@ -116,7 +118,7 @@ export class PayeesOverviewService {
     for (const row of rows) {
       const entry = byPayee.get(row.payeeId) ?? { count: 0, amount: 0, lastSeen: null };
       entry.count += Number(row.count);
-      entry.amount += convert(row.amount, row.currency, row.day);
+      entry.amount += convertRows(convert, row, target);
       const seen = toDateOnly(row.lastSeen);
       if (seen && (!entry.lastSeen || seen > entry.lastSeen)) {
         entry.lastSeen = seen;
@@ -193,13 +195,14 @@ export class PayeesOverviewService {
         .addSelect('transaction.currency', 'currency')
         .addSelect(TX_DAY, 'day')
         .addSelect('COUNT(*)', 'count')
-        .addSelect(`SUM(${AMOUNT_SQL})`, 'amount')
+        .addSelect(AMOUNT_SQL, 'amount')
         .andWhere('transaction.payeeId = :payeeId', { payeeId })
         .andWhere('transaction.transactionDate >= :first', { first: `${months[0]}-01` })
         .groupBy('1')
         .addGroupBy('2')
         .addGroupBy('3')
         .addGroupBy('4')
+        .addGroupBy('6')
         .getRawMany<DayRow<'month' | 'count' | 'amount'> & { type: TransactionType }>(),
       payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
         .select('COUNT(*)', 'count')
@@ -245,7 +248,7 @@ export class PayeesOverviewService {
     const received: CurrencyAmounts = new Map();
     let spentCount = 0;
     for (const row of byMonth) {
-      const value = convert(row.amount, row.currency, row.day);
+      const value = convertRows(convert, row, target);
       if (row.type === TransactionType.EXPENSE) {
         addAmount(spent, row.month, value);
         spentCount += Number(row.count);

@@ -9,7 +9,7 @@ import { Payee } from '../../entities/payee.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { ClassificationService } from '../classification/services/classification.service';
 import { normalizeCurrencyCode } from '../exchange-rates/currency-converter';
-import { type DayRow, loadDayConverter } from '../exchange-rates/day-converter';
+import { convertRows, type DayRow, loadDayConverter } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { AMOUNT_SQL, categoryNamesOf, monthsTo, payeeFlows, TX_DAY } from './payee-flows';
@@ -80,7 +80,8 @@ export class PayeePeersService {
         .addSelect(`to_char(transaction.transactionDate, 'YYYY-MM')`, 'month')
         .addSelect('transaction.currency', 'currency')
         .addSelect(TX_DAY, 'day')
-        .addSelect(`SUM(${AMOUNT_SQL})`, 'amount')
+        .addSelect(AMOUNT_SQL, 'amount')
+        .addSelect('COUNT(*)', 'count')
         .andWhere('transaction.transactionType = :direction', { direction })
         .andWhere('transaction.transactionDate >= :first', { first });
       if (scope === 'self') {
@@ -95,7 +96,8 @@ export class PayeePeersService {
         .addGroupBy('2')
         .addGroupBy('3')
         .addGroupBy(TX_DAY)
-        .getRawMany<DayRow<'payeeId' | 'month' | 'amount'>>();
+        .addGroupBy('5')
+        .getRawMany<DayRow<'payeeId' | 'month' | 'amount' | 'count'>>();
     };
     const [own, others] = await Promise.all([
       monthly('self'),
@@ -112,7 +114,7 @@ export class PayeePeersService {
         continue;
       }
       const values = valuesOf.get(row.payeeId) ?? months.map(() => 0);
-      values[index] += convert(row.amount, row.currency, row.day);
+      values[index] += convertRows(convert, row, target);
       valuesOf.set(row.payeeId, values);
     }
     const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
