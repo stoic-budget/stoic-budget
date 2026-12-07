@@ -71,6 +71,14 @@ function Summary({
             <span style={figure}>{money(summary.assets)}</span>
           </PrivateAmount>
         </span>
+        {summary.outsideAccounts !== 0 && (
+          <span style={{ color: 'var(--text-muted)' }}>
+            {t.summaryOutside}{' '}
+            <PrivateAmount>
+              <span style={figure}>{money(summary.outsideAccounts)}</span>
+            </PrivateAmount>
+          </span>
+        )}
         {summary.debts > 0 && (
           <span style={{ color: 'var(--text-muted)' }}>
             {t.summaryDebts}{' '}

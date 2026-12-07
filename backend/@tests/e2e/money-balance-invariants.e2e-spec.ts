@@ -4,6 +4,7 @@ vi.mock('franc', () => ({
 
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
+import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { deleteUserByEmail, e2eTestingModule } from './helpers/e2e-app';
@@ -179,5 +180,21 @@ describe('The balance does not depend on where a row is booked (e2e)', () => {
     await insert(500, DAY_B, 100);
 
     expect(await total()).toBeCloseTo(before - 40 + 500, 10);
+  });
+
+  it('the sheet still balances with a card and a loan that opened in debt', async () => {
+    for (const [name, initialBalance, type] of [
+      ['Example Card', -300, 'credit_card'],
+      ['Example Loan', -2000, 'loan'],
+    ] as const) {
+      await fixture
+        .as(request(app.getHttpServer()).post('/wallets'))
+        .send({ name, currency: BASE, initialBalance, type })
+        .expect(201);
+    }
+    const sheet = await fixture.get('/reports/balance/sheet');
+
+    expect(sheet.isBalanced).toBe(true);
+    expect(sheet.assets.total).toBeCloseTo(sheet.liabilities.total, 2);
   });
 });

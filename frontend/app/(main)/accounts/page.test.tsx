@@ -50,6 +50,8 @@ vi.mock('@/app/i18n', async () => {
         emptyTitle: value('Add your first account'),
         groupEveryday: value('Everyday'),
         groupDebts: value('Debts'),
+        summaryAssets: value('On accounts'),
+        summaryOutside: value('Outside accounts'),
         owed: value('{{amount}} owed'),
         mismatch: value('Differs from the statement by {{amount}}'),
         asOf: value('as of {{date}}'),
@@ -170,6 +172,19 @@ describe('AccountsPage', () => {
       '€40.00 owed',
     );
     expect(within(debts).getByText(/Differs from the statement by/)).toHaveTextContent('€10.00');
+  });
+
+  it('names what no account holds beside the total, only when there is any', async () => {
+    serve(
+      [walletItem({ id: 'w-everyday', name: 'Everyday', currency: 'EUR', balance: 150 })],
+      [],
+      { currency: 'EUR', assets: 110, debts: 0, outsideAccounts: -40, unconverted: [] },
+    );
+
+    renderWithQuery(<AccountsPage />);
+
+    expect(await screen.findByText(/Outside accounts/)).toHaveTextContent('€40');
+    expect(screen.getByText(/On accounts/)).toHaveTextContent('€110');
   });
 
   it('opens a new account filled in from statements found with an unknown number', async () => {
