@@ -181,6 +181,10 @@ describe('Money screens converge (e2e)', () => {
 
     // Each row converted at its own day's rate and rounded on its own, then added: the cash flow
     // map did it per row, spend flow and the dashboard now do it per distinct amount and count.
+    // By hand, the six spending rows at their day's rate: 1.005, 2.675, 3.015 (1.005 KWD at 3, a
+    // float 3.0149...), 0.625, 10.10, 1.125. Today's Math.round rounds them to 1.00 + 2.68 + 3.01 +
+    // 0.63 + 10.10 + 1.13 = 18.55 on all three screens; the approved half-away rule gives
+    // 1.01 + 2.68 + 3.02 + 0.63 + 10.10 + 1.13 = 18.57 (B7).
     it('on the month’s spending, income and the net below zero', () => {
       expect(screens.cashFlowMap.expense.total).toBe(18.55);
       expect(screens.spendFlow.total).toBe(18.55);
@@ -191,8 +195,8 @@ describe('Money screens converge (e2e)', () => {
       expect(screens.negativeDashboard.snapshot.netFlow30d).toBe(-1.13);
     });
 
-    // One day's spending: each row rounded on its own (1.00 + 2.67 + 1.13 + 0.63 with today's
-    // Math.round tails), then added and rounded once. B7 → 5.45.
+    // One day's spending: 1.00 + 2.68 + 1.13 + 0.63 with today's rounding, each row on its own,
+    // then added and rounded once. B7: 1.01 + 2.68 + 1.13 + 0.63 = 5.45.
     it('on one day’s spending', () => {
       const day = (rows: any[]) => rows.find(row => row.date === `${LAST_MONTH}-04`).expense;
       expect(day(screens.monthly.dailyTrends)).toBe(5.44);
