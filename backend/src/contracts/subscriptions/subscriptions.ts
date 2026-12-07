@@ -88,7 +88,8 @@ export const SubscriptionSummary = Schema.Struct({
   priceChangeYearlyEffect: Schema.NullOr(Schema.Number),
   duplicateCount: Schema.Number,
   overdueReviewCount: Schema.Number,
-  realizedAnnualSavings: Schema.Number,
+  /** In the workspace currency; null while a currency has no rate. */
+  realizedAnnualSavings: Schema.NullOr(Schema.Number),
   /** Currencies with no rate to the workspace's. Only when there are any. */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });

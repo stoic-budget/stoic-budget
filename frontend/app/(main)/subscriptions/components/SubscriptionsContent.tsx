@@ -362,7 +362,9 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
             icon: PiggyBank,
             value: (
               <PrivateAmount>
-                {formatAmount(props.summary.realizedAnnualSavings, props.workspaceCurrency)}
+                {props.summary.realizedAnnualSavings === null
+                  ? '—'
+                  : formatAmount(props.summary.realizedAnnualSavings, props.workspaceCurrency)}
               </PrivateAmount>
             ),
           },

@@ -584,10 +584,14 @@ export class SubscriptionsService {
     const overdueReviewCount = active.filter(
       sub => sub.reviewAt && new Date(sub.reviewAt) < now,
     ).length;
-    const realizedAnnualSavings = active.reduce(
-      (sum, sub) => sum + Number(sub.realizedAnnualSavings ?? 0),
-      0,
-    );
+    // Each saving is in its own subscription's currency.
+    const realizedAnnualSavings = (
+      await Promise.all(
+        active.map(sub =>
+          toWorkspace.convert(Number(sub.realizedAnnualSavings ?? 0), sub.currency),
+        ),
+      )
+    ).reduce((sum, value) => sum + value, 0);
 
     return {
       totalMonthlyCost: toWorkspace.known(roundToScale(totalMonthlyCost)),
@@ -599,7 +603,7 @@ export class SubscriptionsService {
       priceChangeYearlyEffect: toWorkspace.known(priceChangeYearlyEffect),
       duplicateCount,
       overdueReviewCount,
-      realizedAnnualSavings: roundToScale(realizedAnnualSavings),
+      realizedAnnualSavings: toWorkspace.known(roundToScale(realizedAnnualSavings)),
       ...toWorkspace.missingRates(),
     };
   }
