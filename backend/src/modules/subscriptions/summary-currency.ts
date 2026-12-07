@@ -17,9 +17,8 @@ export function summaryConverter(
       return amount;
     const rate = await rates.getRateOrNull(currency, workspaceCurrency, new Date(), workspaceId);
     if (rate !== null) return amount * rate;
-    // Left out and named, never counted one to one in another currency.
     missing.add(currency.toUpperCase());
-    return 0;
+    return amount;
   };
   /** The currencies without a rate, or nothing when every one had one. */
   const missingRates = (): { missingRates?: string[] } =>

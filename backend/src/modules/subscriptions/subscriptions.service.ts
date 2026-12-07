@@ -710,7 +710,9 @@ export class SubscriptionsService {
       this.workspaceRepository.findOne({ where: { id: workspaceId } }),
     ]);
 
-    const money = workspaceMoney(this.exchangeRatesService, workspaceId, workspace?.currency);
+    const money = workspaceMoney(this.exchangeRatesService, workspaceId, workspace?.currency, {
+      faceValue: true,
+    });
     const workspaceCurrency = money.currency;
     const { key, period, today } = monthInView(month, new Date(), payPeriod);
     const recordedThisMonth = await chargesInMonth(this.chargeRepository, workspaceId, period);
