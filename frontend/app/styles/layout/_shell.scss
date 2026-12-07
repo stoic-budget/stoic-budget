@@ -285,10 +285,10 @@ $seneca-sidebar-brand-height: 44px;
     display: block;
     width: var(--seneca-brand-emblem);
     height: var(--seneca-brand-emblem);
-    background: url('/images/logo-mark.svg') no-repeat center / contain;
+    background: url('/images/logo-tile.svg') no-repeat center / contain;
 
     @include dark {
-      background-image: url('/images/logo-mark-dark.svg');
+      background-image: url('/images/logo-tile-dark.svg');
     }
   }
 
@@ -684,11 +684,11 @@ $seneca-sidebar-fixed: 2 * $seneca-focus-ring-reach + 17px + 14px;
 
   &__mark {
     flex-shrink: 0;
-    width: 1.3em;
-    height: 1.3em;
-    background: url('/images/logo-mark.svg') no-repeat center / contain;
+    width: 2em;
+    height: 2em;
+    background: url('/images/logo-tile.svg') no-repeat center / contain;
 
-    @include dark { background-image: url('/images/logo-mark-dark.svg'); }
+    @include dark { background-image: url('/images/logo-tile-dark.svg'); }
   }
 }
 
