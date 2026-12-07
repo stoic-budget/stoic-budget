@@ -99,8 +99,11 @@ describe('ReportHistory', () => {
       expect(screen.getAllByText('Profit & Loss (P&L)')).toHaveLength(2);
     });
 
-    const buttons = screen.getAllByRole('button', { name: 'Re-download Profit & Loss (P&L)' });
+    const name = 'Re-download Profit & Loss (P&L)';
+    // Both layouts hold the button; the media query shows one of them.
+    const buttons = screen.getAllByRole('button', { name, hidden: true });
     expect(buttons).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name })).toHaveLength(1);
     fireEvent.click(buttons[0]);
 
     await waitFor(() => {

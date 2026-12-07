@@ -23,7 +23,9 @@ function place<T extends Element>(el: T, box: Box): T {
 
 function element(tag: string, box: Box, style: Partial<CSSStyleDeclaration> = {}): HTMLElement {
   const el = place(document.createElement(tag), box);
-  Object.assign(el.style, style);
+  // jsdom's own defaults would box things a browser does not: it computes no
+  // shadow as "currentcolor none" and gives buttons a grey fill.
+  Object.assign(el.style, { boxShadow: 'none', backgroundColor: 'transparent', ...style });
   return el;
 }
 

@@ -130,7 +130,8 @@ describe('WorkspacesListContent', () => {
 
     const outer = container.firstElementChild as HTMLElement;
     expect(getComputedStyle(outer).overflow).not.toBe('hidden');
-    expect(getComputedStyle(outer).height).not.toContain('100vh');
+    // 'auto', not "no 100vh": jsdom computes viewport units to pixels.
+    expect(getComputedStyle(outer).height).toBe('auto');
     act(() => root.unmount());
     container.remove();
   });
@@ -148,7 +149,9 @@ describe('WorkspacesListContent', () => {
     expect(searchInput).toBeTruthy();
     // Compact and outlined: sized to what it holds, no filled background.
     expect(searchInput?.getAttribute('style')).toContain('padding: 8px 12px 8px 36px');
-    expect(searchInput?.getAttribute('style')).toContain('background: transparent');
+    const { style } = searchInput as HTMLInputElement;
+    expect(style.backgroundColor).toBe('transparent');
+    expect(style.backgroundImage).toBe('none');
     expect(searchInput?.getAttribute('style')).toContain('border-radius: 8px');
   });
 

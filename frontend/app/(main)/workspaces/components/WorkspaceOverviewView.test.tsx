@@ -96,6 +96,7 @@ vi.mock('react-hot-toast', () => ({
   },
 }));
 
+import { tokenColor } from '@/app/test/theme-tokens';
 import WorkspaceOverviewView from './WorkspaceOverviewView';
 
 describe('WorkspaceOverviewView', () => {
@@ -198,8 +199,10 @@ describe('WorkspaceOverviewView', () => {
     const help = screen.getByText('Choose the image shown on your workspace card.');
 
     // Theme variables, which flip with the theme, rather than light-only colours.
-    expect(getComputedStyle(title).color).toBe('var(--foreground)');
-    expect(getComputedStyle(help).color).toBe('var(--text-muted)');
+    const foreground = tokenColor('--foreground');
+    const muted = tokenColor('--text-muted');
+    expect(getComputedStyle(title).color).toBe(foreground);
+    expect(getComputedStyle(help).color).toBe(muted);
   });
 
   it('uses dark-safe styles in the workspace currency drawer', async () => {
@@ -222,7 +225,8 @@ describe('WorkspaceOverviewView', () => {
     expect(searchInput.style.background).toBe('var(--card-bg)');
     expect(searchInput.style.border).toContain('var(--border-color)');
 
-    expect(getComputedStyle(selectedButton).backgroundColor).toBe('var(--muted)');
+    const selectedFill = tokenColor('--muted');
+    expect(getComputedStyle(selectedButton).backgroundColor).toBe(selectedFill);
     expect(selectedButton.textContent).toContain('EUR - €');
   });
 

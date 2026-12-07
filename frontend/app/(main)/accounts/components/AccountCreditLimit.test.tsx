@@ -2,6 +2,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
+import { tokenColor } from '@/app/test/theme-tokens';
 import { AccountCreditLimit } from './AccountCreditLimit';
 
 vi.mock('@/app/i18n', async () => {
@@ -34,7 +35,7 @@ describe('AccountCreditLimit', () => {
 
     const line = screen.getByText(/Available/);
     expect(line).toHaveTextContent('Available €3,800.00 of €5,000.00');
-    expect(line).toHaveStyle({ color: 'var(--text-muted)' });
+    expect(line).toHaveStyle({ color: tokenColor('--text-muted') });
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '24');
   });
 
@@ -50,7 +51,7 @@ describe('AccountCreditLimit', () => {
 
     const line = screen.getByText(/Over the limit/);
     expect(line).toHaveTextContent('Over the limit by €200.00');
-    expect(line).toHaveStyle({ color: 'var(--money-down)' });
+    expect(line).toHaveStyle({ color: tokenColor('--money-down') });
     expect(screen.queryByText(/Available/)).not.toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
   });
