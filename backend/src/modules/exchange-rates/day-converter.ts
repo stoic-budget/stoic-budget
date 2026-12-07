@@ -1,5 +1,5 @@
 import { currencyCodeOrDefault, noteLeftOutRate } from '../../common/utils/currency.util';
-import { roundToScale } from '../../common/utils/money.util';
+import { convertedBucket } from '../../common/utils/money.util';
 import { CurrencyConverter } from './currency-converter';
 import type { ExchangeRatesService } from './exchange-rates.service';
 
@@ -108,6 +108,5 @@ export function convertRows(
   },
   target: string,
 ): number {
-  const one = roundToScale(convert(row.amount, row.currency, row.day), target);
-  return roundToScale(one * Number(row.count ?? 1), target);
+  return convertedBucket(convert(row.amount, row.currency, row.day), Number(row.count ?? 1), target);
 }

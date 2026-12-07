@@ -190,6 +190,17 @@ describe('Money screens converge (e2e)', () => {
       expect(screens.negativeMap.net).toBe(-1.13);
       expect(screens.negativeDashboard.snapshot.netFlow30d).toBe(-1.13);
     });
+
+    // The parts add up to the total they are shown under (the point of rounding row by row).
+    it('on parts equal to the whole in spend flow', () => {
+      const flow = screens.spendFlow;
+      const sum = (items: Array<{ amount: number }>) =>
+        Math.round(items.reduce((total, item) => total + item.amount, 0) * 100) / 100;
+      const categories = flow.nodes.filter((node: any) => node.kind === 'category');
+      expect(sum(categories)).toBe(flow.total);
+      const merchants = flow.nodes.filter((node: any) => node.kind === 'merchant');
+      expect(sum(merchants)).toBe(flow.total);
+    });
   });
 
   /**

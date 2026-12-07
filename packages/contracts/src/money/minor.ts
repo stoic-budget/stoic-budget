@@ -134,3 +134,18 @@ export const formatDecimal = (value: number, currency: string | null | undefined
  */
 export const storedDecimal = (value: number, currency: string | null | undefined): string =>
   roundToScale(value, currency).toFixed(amountScaleOf(currency));
+
+/**
+ * How one converted row is rounded before rows are added. One name for it, so the rule changes in
+ * one place: today the stored scale (`roundToScale`); the approved rule is `roundToCurrency`, half
+ * away from zero in the currency's own units, which turns 1.005 EUR into 1.01 (B7).
+ */
+export const roundConvertedRow = (value: number, currency: string | null | undefined): number =>
+  roundToScale(value, currency);
+
+/** `count` rows that each convert to `one` (before rounding): each rounded, then added, once. */
+export const convertedBucket = (
+  one: number,
+  count: number,
+  currency: string | null | undefined,
+): number => roundToScale(roundConvertedRow(one, currency) * count, currency);

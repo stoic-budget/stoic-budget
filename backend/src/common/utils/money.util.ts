@@ -2,10 +2,12 @@
 export {
   addMoney,
   comparedDecimals,
+  convertedBucket,
   convertMinor,
   formatDecimal,
   fromMinor,
   minorPerMajor,
+  roundConvertedRow,
   roundHalfAwayFromZero,
   roundToCurrency,
   roundToScale,
