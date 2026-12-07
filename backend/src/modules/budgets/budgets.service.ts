@@ -30,6 +30,10 @@ import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.servi
 import { alertCurrentPeriod, alertPastPeriods, type MeasuredPeriod } from './budget-alerts';
 import { limitAt, limitHistoryAfter, pastPeriods } from './budget-limit-history';
 import { mergeMissing, missingFromRows } from './budget-missing';
+import type { BudgetWithSpending, SubscriptionReserve, UnconvertedSpending } from './budget-types';
+
+export type { BudgetWithSpending, SubscriptionReserve, UnconvertedSpending } from './budget-types';
+
 import {
   assertWindowOrdered,
   clampToWindow,
@@ -45,42 +49,10 @@ import { type PastPeriod, percentOf, resolveAvailable } from './budget-rollover.
 import { alertForPostedRows } from './posted-rows-alerts';
 import { type SpendingRow, spendingRows } from './spending-rows';
 
-export interface BudgetWithSpending extends Budget, PeriodPosition {
-  /** Null while a row in the period has no rate: see `missing`. Never the smaller sum. */
-  spentAmount: number | null;
-  percentUsed: number | null;
-  /** What the period has to spend once rollover is settled; equals the limit without rollover. Null when a settled period had an unrated row. */
-  availableAmount: number | null;
-  /** availableAmount minus the limit: positive = leftover carried in, negative = overspend carried in. */
-  carriedAmount: number | null;
-  /** Currencies with no rate, each with the earliest day a manual rate must cover. */
-  missing: MissingRate[];
-  /** Spending in currencies with no rate to the budget's, left out of spentAmount. */
-  unconvertedSpending: UnconvertedSpending[];
-  /**
-   * The category's spending earlier in the current period than the budget's
-   * start date, per currency as booked: not counted, and said so on the card.
-   */
-  beforeStartSpending: UnconvertedSpending[];
-  /** Charges of active subscriptions paid from it still to come this period, in its currency. */
-  subscriptionReserve: SubscriptionReserve;
-}
-
-export interface SubscriptionReserve {
-  amount: number;
-  items: Array<{ subscriptionId: string; vendorName: string; amount: number }>;
-}
-
 /** Subscriptions paid from a set of budgets, with the charge days already paid ahead. */
 interface LinkedSubscriptions {
   subscriptions: Subscription[];
   paidAhead: Map<string, Set<string>>;
-}
-
-/** Spending left out of a budget's figure: no rate from its currency to the budget's. */
-export interface UnconvertedSpending {
-  currency: string;
-  amount: number;
 }
 
 @Injectable()
