@@ -82,7 +82,11 @@ describe('Money screens converge (e2e)', () => {
     netWorth: () => '/reports/net-worth?range=90d',
     payees: () => '/payees',
     budgets: () => `/budgets?date=${LAST_MONTH_END}`,
+    tagSummary: () => `/tags/${tagId}/summary`,
+    tagFlow: () =>
+      `/reports/spend-flow?dateFrom=${LAST_MONTH}-01&dateTo=${LAST_MONTH_END}&type=expense&groupBy=tag`,
   };
+  let tagId = '';
   let screens: Record<keyof typeof urls, any>;
 
   const named = <T extends { name?: string; categoryName?: string }>(rows: T[], name: string) =>
@@ -107,6 +111,12 @@ describe('Money screens converge (e2e)', () => {
       periodType: 'monthly',
       currency: BASE,
     });
+    tagId = (await fixture.post('/tags', { name: 'Food trip' })).id;
+    await dataSource.query(
+      `INSERT INTO transaction_tags (transaction_id, tag_id)
+         SELECT id, $2 FROM transactions WHERE workspace_id = $1 AND category_id = $3`,
+      [fixture.owner.workspaceId, tagId, fixture.categories.food],
+    );
     const entries: [string, any][] = [];
     for (const [key, url] of Object.entries(urls)) {
       entries.push([key, await fixture.get(url())]);
@@ -273,6 +283,17 @@ describe('Money screens converge (e2e)', () => {
       );
       // The category's 17.44, less the refund booked to it (0.335 KWD at 3, row by row: 1.01).
       expect(budget.spentAmount).toBe(16.43);
+    });
+
+    // The tag page, the By tag report and the habit view read the same rows at their day's rate.
+    it('on a tag between its page and the By tag report', () => {
+      const month = screens.tagSummary.months?.find(
+        (entry: { month: string }) => entry.month === LAST_MONTH,
+      );
+      const node = screens.tagFlow.nodes.find((entry: any) => entry.kind === 'tag');
+      expect(month.amount).toBe(17.44);
+      expect(node.amount).toBe(17.44);
+      expect(month.amount).toBe(lastMonthOf(screens.food));
     });
 
     // A payee's page and the payees overview add the same rows the reports do.

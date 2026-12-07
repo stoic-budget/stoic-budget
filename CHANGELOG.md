@@ -234,10 +234,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Past figures can move by a cent or two.** The reports, the dashboard, the category page, the payee pages, goals, the insights, budgets, habits and tags now
   convert each transaction at its own day's rate, round it half away from zero in its currency's own
-  units, and only then add the rows up. A tag page and a habit used today's rate
-  on a day's sum; they now use each day's rate, as Reports do. A month that read 18.55 on one screen and 18.54
+  units, and only then add the rows up. A month that read 18.55 on one screen and 18.54
   on another now reads 18.57 on both; a refund mirrors its charge. Issued invoices and filed tax returns
   do not change.
+- **Tag pages and habits** counted a foreign-currency day at today's rate; they now use each
+  transaction's own day rate, as Reports' By tag does, so past figures in a non-base currency can move by
+  more than a cent.
 - Income and spending figures read one amount for a row: its credit (income) or debit (anything else),
   the `amount` column only when the row has no such side. A row with no `amount` is no longer left out,
   and one whose `amount` differs from its debit counts its debit.

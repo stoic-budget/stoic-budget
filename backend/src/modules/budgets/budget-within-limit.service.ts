@@ -163,7 +163,9 @@ export class BudgetWithinLimitService {
           const factor = await rate(currency, budget.currency.toUpperCase(), row.date);
           inBudgetCurrency.set(
             budget.id,
-            factor === null ? null : roundConvertedRow(amount * factor, budget.currency),
+            factor === null
+              ? null
+              : roundConvertedRow(amount * factor, budget.currency.toUpperCase()),
           );
         }
         return {

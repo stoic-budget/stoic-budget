@@ -815,6 +815,22 @@ export class BudgetsService {
     Array<{ date: string | Date; currency: string; amount: number; value: number | null }>
   > {
     const target = budget.currency.toUpperCase();
+    // One lookup per currency and day, however many rows share them.
+    const lookups = new Map<string, Promise<number | null>>();
+    const rateOn = (currency: string, date: string | Date) => {
+      const key = `${currency}@${date instanceof Date ? date.toISOString() : date}`;
+      if (!lookups.has(key)) {
+        lookups.set(
+          key,
+          this.exchangeRatesService
+            ? this.exchangeRatesService
+                .getRateOrNull(currency, target, date, budget.workspaceId)
+                .catch(() => null)
+            : Promise.resolve(null),
+        );
+      }
+      return lookups.get(key) as Promise<number | null>;
+    };
     return Promise.all(
       rows.map(async row => {
         const amount = Number.parseFloat(row.amount);
@@ -824,11 +840,7 @@ export class BudgetsService {
         if (currency === target) {
           return { date: row.date, currency, amount, value: convertedBucket(each, count, target) };
         }
-        const rate = this.exchangeRatesService
-          ? await this.exchangeRatesService
-              .getRateOrNull(currency, target, row.date, budget.workspaceId)
-              .catch(() => null)
-          : null;
+        const rate = await rateOn(currency, row.date);
         return {
           date: row.date,
           currency,

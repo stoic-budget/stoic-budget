@@ -108,18 +108,17 @@ export class HabitsService {
     return habitOverview({
       habits: habits.map(habit => ({ id: habit.id, name: habit.name, icon: habit.icon })),
       // A currency without a rate is left out, as on the tag page.
-      rows: raw
-        .map(row => ({
-          tagId: row.tagId,
-          day: row.day,
-          amount: convertRows(
-            convert,
-            { ...row, currency: normalizeCurrency(row.currency ?? currency) },
-            currency,
-          ),
-          code: normalizeCurrency(row.currency ?? currency),
-        }))
-        .filter(row => !convert.missing.includes(row.code)),
+      rows: raw.flatMap(row => {
+        const amount = convertRows(
+          convert,
+          { ...row, currency: normalizeCurrency(row.currency ?? currency) },
+          currency,
+        );
+        // A row whose own day had no rate is left out; later days of that currency still count.
+        return amount === 0 && Number(row.amount) !== 0
+          ? []
+          : [{ tagId: row.tagId, day: row.day, amount }];
+      }),
       lastDates: new Map(last.map(row => [row.tagId, row.day])),
       payees,
       month: shown,
