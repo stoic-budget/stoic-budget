@@ -1,3 +1,4 @@
+import fc from 'fast-check';
 import { vatBreakdownOf } from '@/modules/e-invoices/einvoice-totals';
 import { roundByRateGroup } from '@/modules/invoices/invoice-tax-groups';
 import { computeTax } from '@/modules/tax/tax-calculation';
@@ -9,10 +10,11 @@ const line = (amountMinor: number, rate: number, isInclusive: boolean) => ({
   breakdown: computeTax({ amountMinor, rate, isInclusive }),
 });
 
-function price(lines: ReturnType<typeof line>[]) {
+function price(lines: ReturnType<typeof line>[], version = 1) {
   const priced = roundByRateGroup(
     lines.map(l => l.breakdown),
     lines.map(({ rate, isInclusive, isReverseCharge }) => ({ rate, isInclusive, isReverseCharge })),
+    version,
   );
   const sum = (field: 'netMinor' | 'taxMinor' | 'grossMinor') =>
     priced.reduce((total, l) => total + l[field], 0);
@@ -101,5 +103,28 @@ describe('roundByRateGroup by pricing version', () => {
         version,
       ).map(l => l.taxMinor);
     expect(run(2)).toEqual(run(1));
+  });
+});
+
+describe('pricing versions on every document that can be made', () => {
+  const lines = fc.array(
+    fc.record({
+      cents: fc.integer({ min: 0, max: 5_000_000 }),
+      rate: fc.constantFrom(5, 7, 10, 19, 20, 21),
+      inclusive: fc.boolean(),
+    }),
+    { minLength: 1, maxLength: 6 },
+  );
+
+  it('version 2 prices exactly as version 1 when no amount is negative', () => {
+    fc.assert(
+      fc.property(lines, rows => {
+        const built = rows.map(r => line(r.cents, r.rate, r.inclusive));
+        const one = price(built, 1);
+        const two = price(built, 2);
+        expect(two.priced.map(l => l.taxMinor)).toEqual(one.priced.map(l => l.taxMinor));
+        expect(two.priced.map(l => l.netMinor)).toEqual(one.priced.map(l => l.netMinor));
+      }),
+    );
   });
 });
