@@ -669,7 +669,31 @@ describe('DashboardService', () => {
 
     // No transaction in XTS, so only the bill can tell the banner.
     expect(result.totalPayable).toBeNull();
+    expect(result.totalOverdue).toBeNull();
     expect(result.missingRates).toEqual(['XTS']);
+    // The bill does not touch the flows: they are numbers.
+    expect(result.income30d).toBe(0);
+    expect(result.expense30d).toBe(0);
+  });
+
+  it('getSnapshot keeps the bills a number when only a held currency has no rate', async () => {
+    transactionRepo.createQueryBuilder
+      .mockReturnValueOnce(createQueryBuilderMock([]))
+      .mockReturnValueOnce(createQueryBuilderMock([]));
+    payableRepo.createQueryBuilder.mockReturnValue(
+      createQueryBuilderMock([{ currency: 'KZT', totalPayable: '40', totalOverdue: '0' }]),
+    );
+    workspaceRepo.findOne.mockResolvedValue({ currency: 'KZT' });
+    exchangeRatesService.getRateOrNull.mockResolvedValue(null);
+
+    const result = await (service as any).getSnapshot(
+      'ws-1',
+      new Date('2026-02-01'),
+      new Date('2026-03-01'),
+    );
+
+    expect(result.totalPayable).toBe(40);
+    expect(result.income30d).toBe(0);
   });
 
   it("getSnapshot converts each day's income and spending at that day's rate", async () => {

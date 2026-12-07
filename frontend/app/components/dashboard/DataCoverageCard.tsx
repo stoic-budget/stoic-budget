@@ -61,7 +61,7 @@ export function DataCoverageCard(): React.JSX.Element | null {
   const today = useTodayNote();
   const { data, isPending } = useWalletCoverage();
 
-  if (!(isPending || data?.rows.length)) {
+  if (!isPending && !data?.rows.length) {
     return null;
   }
 
