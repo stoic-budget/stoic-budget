@@ -152,14 +152,9 @@ describe('Advice on real rows (e2e)', () => {
       .get(StoicBehaviorService)
       .reserve(ctx.owner.workspaceId, 'USD');
 
-    // The rows an earlier test booked to no account count in the reserve too.
-    const [{ unassigned }] = await ctx.dataSource.query(
-      `SELECT COALESCE(SUM(COALESCE(credit, 0) - COALESCE(debit, 0)), 0)::float AS unassigned
-         FROM transactions t WHERE t.workspace_id = $1 AND t.wallet_id IS NULL
-          AND is_verified AND NOT is_duplicate AND NOT is_pending`,
-      [ctx.owner.workspaceId],
-    );
-    expect(reserve).toBeCloseTo(6100 + unassigned, 2);
+    // 100 + 5000 + 1000 in the accounts, less the 35 an earlier test spent from no account
+    // (two rows at the merchant, 35 in all): rows no account holds count in the reserve too.
+    expect(reserve).toBe(6100 - 35);
   });
 
   it('finds a broken rule and a disputed one in the database', async () => {

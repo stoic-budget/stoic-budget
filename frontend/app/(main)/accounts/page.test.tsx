@@ -90,7 +90,7 @@ const statement = (overrides: Partial<AccountStatement> & Pick<AccountStatement,
 function serve(
   accounts: WalletItem[],
   unlinked: AccountStatement[] = [],
-  summary: WalletSummary = { currency: 'EUR', assets: 0, debts: 0, unconverted: [] },
+  summary: WalletSummary = { currency: 'EUR', assets: 0, debts: 0, outsideAccounts: 0, unconverted: [] },
 ) {
   api.get.mockImplementation((url: string) =>
     Promise.resolve({
@@ -154,7 +154,7 @@ describe('AccountsPage', () => {
         }),
       ],
       [],
-      { currency: 'EUR', assets: 150, debts: 40, unconverted: [] },
+      { currency: 'EUR', assets: 150, debts: 40, outsideAccounts: 0, unconverted: [] },
     );
 
     renderWithQuery(<AccountsPage />);
