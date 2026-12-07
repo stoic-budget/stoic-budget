@@ -130,8 +130,11 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
       banksWithoutAccount(this.transactionRepository, workspaceId),
       unassignedBalances(this.transactionRepository, workspaceId),
     ]);
+    const outside: CurrencyAmounts = new Map();
     for (const row of [...banks, ...unassigned]) {
-      addAmount(assets, normalizeCurrencyCode(row.currency), Number(row.balance) || 0);
+      const currency = normalizeCurrencyCode(row.currency);
+      addAmount(assets, currency, Number(row.balance) || 0);
+      addAmount(outside, currency, Number(row.balance) || 0);
     }
 
     const today = localDay(new Date());
@@ -143,6 +146,7 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
       workspaceId,
     );
     const assetsTotal = converter.convertAll(assets, today);
+    const outsideTotal = converter.convertAll(outside, today);
     const debtsTotal = converter.convertAll(debts, today);
     const unconverted = converter.missing.map(currency => ({
       currency,
@@ -154,6 +158,7 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
       currency: target,
       assets: roundToScale(assetsTotal, target),
       debts: roundToScale(debtsTotal, target),
+      outsideAccounts: roundToScale(outsideTotal, target),
       unconverted,
     };
   }

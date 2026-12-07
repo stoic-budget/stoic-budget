@@ -145,6 +145,8 @@ export const WalletSummary = Schema.Struct({
   currency: Schema.String,
   assets: Schema.Number,
   debts: Schema.Number,
+  /** Part of `assets` that no account holds: banks without one, rows booked to none. */
+  outsideAccounts: Schema.Number,
   unconverted: Schema.Array(
     Schema.Struct({ currency: Schema.String, assets: Schema.Number, debts: Schema.Number }),
   ),

@@ -141,6 +141,10 @@ describe('Money screens converge (e2e)', () => {
       const { wallets, walletSummary, balanceSheet, netWorth } = screens;
       expect(wallets.map((wallet: any) => wallet.balance).sort()).toEqual([200, 2712.9, 93.523]);
       expect(walletSummary.assets).toBe(3286.59);
+      // The total is the account rows plus the one line that names what no account holds:
+      // 200 + 2712.90 EUR, 93.523 KWD at 4, less the 0.40 of yen.
+      expect(walletSummary.outsideAccounts).toBe(-0.4);
+      expect(3286.992 + walletSummary.outsideAccounts).toBeCloseTo(walletSummary.assets, 2);
       expect(balanceSheet.assets.total).toBe(3286.59);
       expect(netWorth.current).toBe(3286.59);
       expect(screens.dashboard.snapshot.totalBalance).toBe(3286.59);
