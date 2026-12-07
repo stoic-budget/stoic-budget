@@ -20,7 +20,8 @@ export function TagFigures({
   money: (value: number) => string;
 }): React.JSX.Element {
   const t = useIntlayer('tagPage');
-  const amount = (value: number) => <PrivateAmount>{money(value)}</PrivateAmount>;
+  const amount = (value: number | null) =>
+    value === null ? '—' : <PrivateAmount>{money(value)}</PrivateAmount>;
   const days = (count: number) => t.daysValue.value.replace('{count}', String(count));
   return (
     <Figures

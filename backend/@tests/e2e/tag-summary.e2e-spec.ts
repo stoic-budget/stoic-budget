@@ -141,6 +141,7 @@ describe('Tag summary (e2e)', () => {
     ids.food = await category('Food', 'expense');
     ids.trip = await tag('Example Trip');
     ids.work = await tag('Example Project');
+    ids.gap = await tag('Example Gap');
     ids.quiet = await tag('Quiet');
 
     // Counted on the trip: 100 + 40 + 20 ZZQ at 0.5 + 60 (also on the project) + 25.
@@ -182,7 +183,10 @@ describe('Tag summary (e2e)', () => {
       untagged: await book(ids.food, 12800, `${monthOf(1)}-09`, 'Example Cafe'),
     };
     for (const [key, row] of Object.entries(excluded)) {
-      if (key !== 'untagged') {
+      if (key === 'unrated') {
+        // On a tag of its own: a figure with no rate is a dash, and the trip's stay numbers.
+        await tagRow(row.id, [ids.gap]);
+      } else if (key !== 'untagged') {
         await tagRow(row.id, [ids.trip]);
       }
     }
@@ -233,7 +237,20 @@ describe('Tag summary (e2e)', () => {
       firstDate: `${monthOf(5)}-10`,
       lastDate: `${monthOf(1)}-08`,
     });
-    expect(body.missingRates).toEqual([UNRATED]);
+    expect(body.missingRates).toEqual([]);
+  });
+
+  it('shows no total for a tag with a row that has no rate, until a rate covers its day', async () => {
+    const before = await summary(ids.gap);
+    expect(before).toMatchObject({ spent: null, received: null, net: null });
+    expect(before.missingRates).toEqual([UNRATED]);
+
+    await as(owner, request(server()).post('/exchange-rates/manual'))
+      .send({ from: UNRATED, to: 'USD', rate: 0.5, date: `${monthOf(1)}-08` })
+      .expect(201);
+    const after = await summary(ids.gap);
+    expect(after).toMatchObject({ spent: 1500, received: 0, net: -1500 });
+    expect(after.missingRates).toEqual([]);
   });
 
   it('draws one bar a month over the tag’s own span, a quiet month as zero', async () => {

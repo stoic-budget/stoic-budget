@@ -124,18 +124,24 @@ export class TagSummaryService {
         : [],
     ]);
 
+    const figures = summarizeTag(
+      rows,
+      {
+        categories: new Map(categories.map(category => [category.id, category.name])),
+        payees: new Map(payees.map(payee => [payee.id, payee.name])),
+      },
+      undefined,
+      target,
+    );
+    // No rate, no total: the three headline sums wait for the rate.
+    const unrated = missingRates.size > 0;
     return {
       tag: tagView(tag),
       currency: target,
-      ...summarizeTag(
-        rows,
-        {
-          categories: new Map(categories.map(category => [category.id, category.name])),
-          payees: new Map(payees.map(payee => [payee.id, payee.name])),
-        },
-        undefined,
-        target,
-      ),
+      ...figures,
+      spent: unrated ? null : figures.spent,
+      received: unrated ? null : figures.received,
+      net: unrated ? null : figures.net,
       missingRates: [...missingRates].sort(),
     };
   }

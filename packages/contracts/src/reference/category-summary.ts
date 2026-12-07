@@ -12,11 +12,14 @@ export const CategorySummary = Schema.Struct({
   /** What the figures add up: income for an income category, spending for any other. */
   direction: Schema.Literals(['expense', 'income']),
   /** The last twelve months, oldest first, this one last. */
-  months: Schema.Array(Schema.Struct({ month: Schema.String, amount: Schema.Number })),
-  thisMonth: Schema.Number,
+  months: Schema.Array(
+    Schema.Struct({ month: Schema.String, amount: Schema.NullOr(Schema.Number) }),
+  ),
+  /** A figure is null when a row it adds up has no rate for its day (see `missingRates`). */
+  thisMonth: Schema.NullOr(Schema.Number),
   /** Over the full months before this one that had any; null when none did. */
   averagePerMonth: Schema.NullOr(Schema.Number),
-  lastYearTotal: Schema.Number,
+  lastYearTotal: Schema.NullOr(Schema.Number),
   /**
    * The twelve months by direct subcategory (a deeper one counts in its branch),
    * plus the rows filed on the category itself under its own id; empty when it has

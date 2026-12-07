@@ -232,6 +232,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### One counting rule for money on every screen (2026-12-07)
 
+- **Category and tag pages follow.** A category page shows a gap for a month that holds a row with no rate, and
+  a dash for this month, the average and the year when those figures need it; a tag page shows a dash for spent,
+  received and net. A manual rate for the row's day brings them back.
 - **Reports follow too.** The monthly report (its month, the month before and the change between them), the
   statements summary and the top-categories report return `null` money totals while a currency in their rows has
   no rate, and the Telegram monthly message shows a dash. Row counts stay.

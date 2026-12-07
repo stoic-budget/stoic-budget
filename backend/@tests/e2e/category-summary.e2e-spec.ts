@@ -232,9 +232,11 @@ describe('Category summary (e2e)', () => {
     expect(body.months).toHaveLength(12);
     expect(body.months.at(-1)).toEqual({ month: thisMonth, amount: 5 });
     // 40 + 6 + 10 + 20 ZZQ at 0.5 + 50 private, less the 7 refunded.
-    expect(body.months.at(-2)).toEqual({ month: lastMonth, amount: 109 });
+    // No rate for the 3000 ZZM of last month: that month is a gap and the twelve-month figures
+    // are dashes, not the 109 and 144 that left the row out. The recovery test brings them back.
+    expect(body.months.at(-2)).toEqual({ month: lastMonth, amount: null });
     expect(body.thisMonth).toBe(5);
-    expect(body.lastYearTotal).toBe(144);
+    expect(body.lastYearTotal).toBeNull();
     expect(body.missingRates).toEqual([UNRATED]);
     // The refund lowers the category: it is not named apart.
     expect(body.otherDirection).toBeNull();
@@ -243,7 +245,7 @@ describe('Category summary (e2e)', () => {
   it('averages the full months that had rows, not the empty ones', async () => {
     const body = await summary(ids.food);
     // Last month and three months ago; the months between them are a gap, not zero.
-    expect(body.averagePerMonth).toBe((109 + 30) / 2);
+    expect(body.averagePerMonth).toBeNull();
   });
 
   it('breaks a parent down by subcategory, a deeper one inside its branch', async () => {
@@ -288,9 +290,10 @@ describe('Category summary (e2e)', () => {
         for (const id of [ids.food, ids.clothes]) {
           const row = report.body.expense.categories.find((item: { id: string }) => item.id === id);
           const body = await summary(id, owner, net ? '?netRefunds=true' : '');
+          // Food has the row without a rate in last month: that month is a gap there.
           expect(
             body.months.find((entry: { month: string }) => entry.month === month).amount,
-          ).toBe(row?.amount ?? 0);
+          ).toBe(id === ids.food && month === lastMonth ? null : (row?.amount ?? 0));
         }
       }
     }
@@ -305,7 +308,7 @@ describe('Category summary (e2e)', () => {
     ]);
 
     const food = await summary(ids.food);
-    expect(food.lastYearTotal).toBe(151 - 7);
+    expect(food.lastYearTotal).toBeNull();
   });
 
   it('shows an income category its income', async () => {
@@ -373,5 +376,18 @@ describe('Category summary (e2e)', () => {
       request(server()).get(`/transactions?categoryId=${theirs.body[0].id}&subcategories=1`),
     ).expect(200);
     expect(res.body.total).toBe(0);
+  });
+
+  it('brings the figures back once a rate covers the day of the row without one', async () => {
+    await as(owner, request(server()).post('/exchange-rates/manual'))
+      .send({ from: UNRATED, to: 'USD', rate: 0.5, date: `${lastMonth}-16` })
+      .expect(201);
+    const body = await summary(ids.food);
+
+    expect(body.missingRates).toEqual([]);
+    // 3000 ZZM at 0.5 is 1500 more in last month and in the year.
+    expect(body.months.at(-2)).toEqual({ month: lastMonth, amount: 109 + 1500 });
+    expect(body.lastYearTotal).toBe(144 + 1500);
+    expect(body.averagePerMonth).toBe((109 + 1500 + 30) / 2);
   });
 });

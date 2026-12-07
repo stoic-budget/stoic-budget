@@ -18,10 +18,11 @@ const Amount = Schema.Struct({
 export const TagSummary = Schema.Struct({
   tag: StorageTag,
   currency: Schema.String,
-  spent: Schema.Number,
-  received: Schema.Number,
+  /** The three are null while a row has no rate for its currency (see `missingRates`). */
+  spent: Schema.NullOr(Schema.Number),
+  received: Schema.NullOr(Schema.Number),
   /** Received less spent. */
-  net: Schema.Number,
+  net: Schema.NullOr(Schema.Number),
   /** The first and the last day a counted row carries the tag; null when none does. */
   firstDate: Schema.NullOr(DateOnly),
   lastDate: Schema.NullOr(DateOnly),

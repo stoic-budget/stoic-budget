@@ -118,12 +118,16 @@ export class CategorySummaryService {
     const direction = income ? TransactionType.INCOME : TransactionType.EXPENSE;
     const rows: SummaryRow[] = [];
     let otherDirection = 0;
+    // The months holding a row that had no rate: their figures are a dash, not a smaller sum.
+    const unratedMonths = new Set<string>();
     for (const row of raw) {
-      const amount = convertedBucket(
-        converter.convert(Number(row.amount), normalizeCurrencyCode(row.currency), row.day),
-        Number(row.count),
-        target,
+      const converted = converter.convert(
+        Number(row.amount),
+        normalizeCurrencyCode(row.currency),
+        row.day,
       );
+      if (converted === 0 && Number(row.amount) !== 0) unratedMonths.add(row.day.slice(0, 7));
+      const amount = convertedBucket(converted, Number(row.count), target);
       const refund = isNettedRefund(
         {
           type: row.type === TransactionType.INCOME ? 'income' : 'expense',
@@ -154,16 +158,25 @@ export class CategorySummaryService {
         })
       : [];
 
+    const figures = summarize(
+      nodes.find(node => node.id === root.id) as (typeof nodes)[number],
+      nodes,
+      rows,
+      months,
+      new Map(payees.map(payee => [payee.id, payee.name])),
+    );
+    const unrated = unratedMonths.size > 0;
     return {
       currency: target,
       direction: income ? 'income' : 'expense',
-      ...summarize(
-        nodes.find(node => node.id === root.id) as (typeof nodes)[number],
-        nodes,
-        rows,
-        months,
-        new Map(payees.map(payee => [payee.id, payee.name])),
-      ),
+      ...figures,
+      months: figures.months.map(entry => ({
+        ...entry,
+        amount: unratedMonths.has(entry.month) ? null : entry.amount,
+      })),
+      thisMonth: unratedMonths.has(months[months.length - 1]) ? null : figures.thisMonth,
+      averagePerMonth: unrated ? null : figures.averagePerMonth,
+      lastYearTotal: unrated ? null : figures.lastYearTotal,
       otherDirection: otherDirection > 0 ? { amount: roundToScale(otherDirection) } : null,
       missingRates: converter.missing,
     };
