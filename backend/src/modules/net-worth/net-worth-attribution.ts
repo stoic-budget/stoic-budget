@@ -192,12 +192,9 @@ export async function buildSavings(input: {
   let incomplete = false;
   for (const row of rows) {
     const credit = toNumber(row.credit);
-    const converted = converter.convert(
-      credit,
-      normalizeCurrencyCode(row.currency || converter.target),
-      isoDate(new Date(row.date)),
-    );
-    incomplete ||= wasLeftOut(converter, { amount: credit, currency: row.currency }, converted);
+    const own = normalizeCurrencyCode(row.currency || converter.target);
+    const converted = converter.convert(credit, own, isoDate(new Date(row.date)));
+    incomplete ||= wasLeftOut(converter, { amount: credit, currency: own }, converted);
     income += converted;
   }
 

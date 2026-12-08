@@ -1,6 +1,8 @@
 'use client';
 
 import type React from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
+import { habitCurrenciesWithoutRate } from '@/app/(main)/subscriptions/habits/habit-missing';
 import { useHabits } from '@/app/(main)/subscriptions/habits/hooks/useHabits';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -32,6 +34,7 @@ export function HabitsCard(): React.JSX.Element | null {
       subtitle={shown?.label}
       action={<CardLink href="/subscriptions/habits">{t.allHabits}</CardLink>}
     >
+      <MissingRatesBanner currencies={[]} notCounted={habitCurrenciesWithoutRate(list)} />
       {list.map(habit => {
         const Icon = iconComponentFor(iconName(habit.icon) ?? 'tag');
         const money = (amount: number) => formatMoney(amount, habit.currency, locale);

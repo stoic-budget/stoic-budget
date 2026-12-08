@@ -277,7 +277,11 @@ export class CryptoHoldingsService {
   /** The portfolio's current value in the workspace currency. */
   async portfolioValue(workspaceId: string): Promise<{ currency: string; value: number | null }> {
     const currency = await this.getWorkspaceCurrency(workspaceId);
-    const { holdings } = await this.getHoldings(workspaceId, currency);
-    return { currency, value: portfolioTotal(holdings) };
+    const { holdings, missingRates } = await this.getHoldings(workspaceId, currency);
+    if (!missingRates) return { currency, value: portfolioTotal(holdings) };
+    // No USD rate: the snapshot is written in USD, its own currency, so the day is kept and the
+    // balance sheet names the missing rate instead of reading it as the workspace currency (#787).
+    const usd = await this.getHoldings(workspaceId, 'USD');
+    return { currency: 'USD', value: portfolioTotal(usd.holdings) };
   }
 }

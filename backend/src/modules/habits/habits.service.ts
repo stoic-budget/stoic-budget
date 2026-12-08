@@ -111,11 +111,16 @@ export class HabitsService {
     }
     // A row whose own day had no rate is left out of its month, which is then unknown.
     const leftOut = new Set<string>();
+    const gaps = new Map<string, Map<string, string>>();
     const rows = raw.flatMap(row => {
       const own = normalizeCurrency(row.currency ?? currency);
       const amount = convertRows(convert, { ...row, currency: own }, currency);
       if (wasLeftOut(convert, { amount: row.amount, currency: own }, amount)) {
         leftOut.add(leftOutKey(row.tagId, row.day));
+        const byCurrency = gaps.get(row.tagId) ?? new Map<string, string>();
+        const seen = byCurrency.get(own);
+        if (seen === undefined || row.day < seen) byCurrency.set(own, row.day);
+        gaps.set(row.tagId, byCurrency);
         return [];
       }
       return [{ tagId: row.tagId, day: row.day, amount }];
@@ -124,6 +129,7 @@ export class HabitsService {
       habits: habits.map(habit => ({ id: habit.id, name: habit.name, icon: habit.icon })),
       rows,
       leftOut,
+      gaps,
       lastDates: new Map(last.map(row => [row.tagId, row.day])),
       payees,
       month: shown,

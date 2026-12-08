@@ -560,7 +560,10 @@ function totalGain(holdings: CryptoHolding[]): {
   }
   return {
     cost: roundToScale(withBasis.reduce((sum, holding) => sum + (holding.cost ?? 0), 0)),
-    unrealized: roundToScale(withBasis.reduce((sum, h) => sum + (h.unrealized ?? 0), 0)),
+    // A holding with a cost but no value (no rate) leaves the total unknown, not a smaller sum.
+    unrealized: withBasis.some(h => h.unrealized === null)
+      ? null
+      : roundToScale(withBasis.reduce((sum, h) => sum + (h.unrealized ?? 0), 0)),
     realized,
   };
 }

@@ -196,14 +196,14 @@ describe('CryptoService.getSummary', () => {
     expect(summary).toMatchObject({ portfolioValue: null, missingRates: ['USD'] });
   });
 
-  it('has no portfolio value, so no snapshot, without a USD rate (#787)', async () => {
+  it('writes the snapshot in USD, its own currency, without a USD rate (#787)', async () => {
     const { holdingsService } = build({
       balances: [{ asset: 'ETH', amount: '2' }],
       current: { ETH: 3000 },
       usdRate: null,
     });
 
-    await expect(holdingsService.portfolioValue(WORKSPACE)).resolves.toEqual({ currency: 'EUR', value: null });
+    await expect(holdingsService.portfolioValue(WORKSPACE)).resolves.toEqual({ currency: 'USD', value: 6000 });
   });
 
   it('writes the snapshot in the workspace currency while the USD rate is known', async () => {
@@ -251,6 +251,32 @@ describe('CryptoService.getSummary', () => {
     // Value 1.55 against a cost of 1.248159: +24.18%, not the +24.0% that
     // dividing the cent-rounded gain (0.30) by the cent-rounded cost (1.25) gives.
     expect(eth?.unrealizedPercent).toBe(24.18);
+  });
+
+  it('leaves the unrealized gain null, not 0, when a holding with a cost has no rate (#787)', async () => {
+    const { service } = build({
+      balances: [{ asset: 'ETH', amount: '0.001308' }],
+      current: { ETH: 2366.4 },
+      usdRate: null,
+      transactions: [
+        {
+          id: 'buy-eth',
+          transactionDate: new Date('2026-01-01T00:00:00Z'),
+          cryptoWalletId: 'w-1',
+          transactionType: TransactionType.INCOME,
+          cryptoAsset: 'ETH',
+          cryptoAmount: '0.001308',
+          amount: '1.248159',
+          currency: 'EUR',
+        },
+      ],
+    });
+
+    const summary = await service.getSummary(WORKSPACE);
+
+    expect(summary.holdings[0]).toMatchObject({ value: null, unrealized: null });
+    expect(summary.cost).not.toBeNull();
+    expect(summary.unrealized).toBeNull();
   });
 
   it('keeps the gain of a coin sold to the last unit, which no holding carries (#655)', async () => {

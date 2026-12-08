@@ -718,12 +718,12 @@ describe('AI assistant prompts', () => {
       }),
     );
     expect(await build('expense-summary')).toMatch(
-      /amounts in USD, GBP have no exchange rate and are counted at face value/,
+      /amounts in USD, GBP have no exchange rate: a total that includes them is unknown, never a guess/,
     );
   });
 
   it('notes currencies counted at face value in the forecast, subscriptions and receivables only when there are some', async () => {
-    const note = /amounts in XTS have no exchange rate and are counted at face value/;
+    const note = /amounts in XTS have no exchange rate: a total that includes them is unknown, never a guess/;
 
     expect(await build('cash-flow')).not.toMatch(note);
     // A forecast that met a currency without a rate is unknown: no figures, no face-value guess.

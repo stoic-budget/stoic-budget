@@ -64,7 +64,7 @@ export function periodOf(
 /** The figures leave out or count at face value amounts in currencies with no rate. */
 export function missingRatesNote(currencies: readonly string[]): string {
   return currencies.length > 0
-    ? `\nNote: amounts in ${currencies.join(', ')} have no exchange rate and are counted at face value.\n`
+    ? `\nNote: amounts in ${currencies.join(', ')} have no exchange rate: a total that includes them is unknown, never a guess.\n`
     : '';
 }
 

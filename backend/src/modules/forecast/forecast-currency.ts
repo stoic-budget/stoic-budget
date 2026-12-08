@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { beginMissingRates, withMissingRates } from '../../common/utils/currency.util';
+import { beginMissingRates, withLeftOutRates, withMissingRates } from '../../common/utils/currency.util';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 /** A three-letter code in upper case; the old default when there is none. */
 export function normalizeCurrency(currency: string | null | undefined): string {
@@ -48,7 +48,8 @@ export class ForecastRates {
 
   /** The currencies this call found without a rate since `begin`, or nothing. */
   finish(): { missingRates?: string[] } {
-    const missing = withMissingRates([...(this.unrated.getStore() ?? [])]).sort();
+    // Face-value notes and amounts left out for want of a rate both make the forecast unknown.
+    const missing = withLeftOutRates(withMissingRates([...(this.unrated.getStore() ?? [])]));
     return missing.length ? { missingRates: missing } : {};
   }
 }

@@ -25,6 +25,10 @@ export const Habit = Schema.Struct({
   months: Schema.Array(
     Schema.Struct({ month: Schema.String, amount: Schema.NullOr(Schema.Number) }),
   ),
+  /** The currencies with no rate behind a null figure, each with the day a manual rate must start. */
+  missing: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
+  ),
   /** The payees whose rows get the habit on their own. */
   payees: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
 });

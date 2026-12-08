@@ -60,7 +60,6 @@ export class CryptoBalanceService {
   async writePortfolioSnapshot(workspaceId: string, userId?: string | null): Promise<void> {
     try {
       const { currency, value } = await this.holdingsService.portfolioValue(workspaceId);
-      // No USD rate to the workspace currency: no snapshot rather than a USD figure in its place.
       if (value === null) return;
       const actorId = userId ?? (await this.anyMemberId(workspaceId));
       if (!actorId) {

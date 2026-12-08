@@ -12,6 +12,16 @@ export interface HabitDayRow {
 /** The tag and month (`<tagId> YYYY-MM`) holding a row left out for want of a rate. */
 export const leftOutKey = (tagId: string, day: string): string => `${tagId} ${day.slice(0, 7)}`;
 
+/** `missing` for a habit's card, when a currency had no rate. */
+function missingOf(gaps: ReadonlyMap<string, string> | undefined): Pick<Habit, 'missing'> {
+  if (!gaps?.size) return {};
+  return {
+    missing: [...gaps]
+      .map(([currency, firstDay]) => ({ currency, firstDay }))
+      .sort((a, b) => a.currency.localeCompare(b.currency)),
+  };
+}
+
 /** `YYYY-MM` shifted by `by` months. */
 export function shiftMonth(month: string, by: number): string {
   const [year, index] = month.split('-').map(Number);
@@ -48,6 +58,8 @@ export function habitOverview(input: {
   today: string;
   currency: string;
   leftOut?: ReadonlySet<string>;
+  /** Per habit, the earliest day each currency without a rate was asked for. */
+  gaps?: ReadonlyMap<string, ReadonlyMap<string, string>>;
 }): Habit[] {
   const { month, today } = input;
   const reference = lastDayOf(month) < today ? lastDayOf(month) : today;
@@ -78,6 +90,7 @@ export function habitOverview(input: {
         month: at,
         amount: unknown(habit.id, at) ? null : roundToScale(spent(habit.id, at)),
       })),
+      ...missingOf(input.gaps?.get(habit.id)),
       payees: input.payees.get(habit.id) ?? [],
     };
   });

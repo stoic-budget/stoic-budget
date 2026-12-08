@@ -236,9 +236,11 @@ export function HoldingsTable({
                   <GainCell holding={holding} money={money} />
                 </TableCell>
                 <TableCell align="right" sx={{ ...numberCell, color: 'text.secondary' }}>
-                  <ShareCell
-                    share={total > 0 && holding.value !== null ? (holding.value / total) * 100 : 0}
-                  />
+                  {holding.value === null ? (
+                    '—'
+                  ) : (
+                    <ShareCell share={total > 0 ? (holding.value / total) * 100 : 0} />
+                  )}
                 </TableCell>
                 <TableCell
                   align="right"
