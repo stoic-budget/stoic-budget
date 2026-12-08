@@ -6,6 +6,7 @@ import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import NextLink from 'next/link';
 import { useState } from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { LoadError } from '@/app/components/ui/load-error';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
@@ -41,6 +42,7 @@ export function PaycheckPlanner() {
       locale,
       Number.isInteger(value) ? { fractionDigits: 0 } : {},
     );
+  const unrated = (data?.rates ?? []).filter(rate => rate.rate === null).map(rate => rate.currency);
   const opened = openStart === undefined ? data?.periods[0]?.start : openStart;
 
   return (
@@ -74,6 +76,8 @@ export function PaycheckPlanner() {
             onBuffer={plan.setBuffer}
           />
           <BasisNote data={data} />
+          {/* A currency with no rate makes the plan unknown: named, no periods, never 1:1. */}
+          <MissingRatesBanner currencies={[]} notCounted={unrated} />
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
             {data.periods.map((period, index) => (
               <PaycheckPeriodRow

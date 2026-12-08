@@ -1,5 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { beginMissingRates, withLeftOutRates, withMissingRates } from '../../common/utils/currency.util';
+import {
+  beginMissingRates,
+  withLeftOutRates,
+  withMissingRates,
+} from '../../common/utils/currency.util';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 /** A three-letter code in upper case; the old default when there is none. */
 export function normalizeCurrency(currency: string | null | undefined): string {

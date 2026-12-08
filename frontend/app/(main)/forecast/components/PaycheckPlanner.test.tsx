@@ -184,4 +184,12 @@ describe('parseBuffer', () => {
     expect(parseBuffer('-1')).toBeNull();
     expect(parseBuffer('abc')).toBeNull();
   });
+
+  it('names a currency with no rate and draws no periods, never a 1:1 guess', () => {
+    setPlan({ rates: [{ currency: 'XTS', rate: null, rateDate: null }], periods: [] });
+    render(<PaycheckPlanner />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('XTS');
+    expect(screen.queryByText(RENT)).toBeNull();
+  });
 });

@@ -113,6 +113,16 @@ describe('Forecast with an input that has no rate (e2e)', () => {
     expect(res.body.items).toEqual([]);
   });
 
+  it('draws no paycheck periods when a commitment has no rate, and names the currency', async () => {
+    const res = await as(
+      accounts.get('subscription') as E2eAccount,
+      request(server()).get('/forecast/paychecks'),
+    ).expect(200);
+
+    expect(res.body.periods).toEqual([]);
+    expect(res.body.rates).toContainEqual({ currency: 'XTS', rate: null, rateDate: null });
+  });
+
   it('is a number when nothing lacks a rate', async () => {
     const res = await as(
       accounts.get('none') as E2eAccount,

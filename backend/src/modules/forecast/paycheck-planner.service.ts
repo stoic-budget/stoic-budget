@@ -33,6 +33,7 @@ import {
   planPeriods,
 } from './paycheck-planner';
 import { assembleStreams, chooseStreams } from './paycheck-streams';
+import { hasUnratedCurrency } from './paycheck-unrated';
 
 /** The current period and the next three. */
 const PERIOD_COUNT = 4;
@@ -90,7 +91,7 @@ export class PaycheckPlannerService {
       quotes.set(from, quote);
       return quote;
     };
-    // As the dashboard converts: no known rate counts 1:1 (and the answer says so).
+    // No known rate: the plan is unknown (`hasUnratedCurrency`); 1 only keeps the sums finite.
     const convert = async (amount: number, code: string | null | undefined) =>
       amount * ((await rateOf(code)).rate ?? 1);
 
@@ -194,6 +195,8 @@ export class PaycheckPlannerService {
       ...(picked.length > 0 ? picked : accounts).map(account => account.currency),
       ...incomeRows.map(row => row.currency),
       ...otherCurrencies,
+      // Commitments left out for want of a rate are named here too.
+      ...(commitments.missingRates ?? []),
     ]);
     const rates = (
       await Promise.all(
@@ -219,14 +222,16 @@ export class PaycheckPlannerService {
         selected: picked.length > 0 ? picked.includes(account) : true,
       })),
       rates,
-      periods: planPeriods({
-        today,
-        cash,
-        buffer,
-        periods,
-        paydays: [...streams.flatMap(item => item.paydays), ...extras],
-        commitments: owed,
-      }),
+      periods: hasUnratedCurrency(rates)
+        ? []
+        : planPeriods({
+            today,
+            cash,
+            buffer,
+            periods,
+            paydays: [...streams.flatMap(item => item.paydays), ...extras],
+            commitments: owed,
+          }),
     };
   }
 
