@@ -20,6 +20,7 @@ import { localizeBalanceAccountName } from '@/app/lib/balance-account-names';
 import type { BalanceAccountNode } from '@/app/lib/contracts';
 import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
+import { moneyOrDash } from '@/app/lib/money-or-dash';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { tokens } from '@/lib/theme-tokens';
@@ -438,13 +439,13 @@ function BalanceSheet(): React.JSX.Element {
   const balanceWarning = useMemo(() => {
     // A household keeps no equity side, so assets minus debts is its net
     // worth, not a book that fails to balance.
-    if (!sheet || sheet.isBalanced || sheet.profile === 'home' || sheet.difference === null) {
-      return null;
-    }
+    if (!sheet || sheet.isBalanced || sheet.profile === 'home') return null;
     return (
       <>
         {text('balanceDifference', 'Balance difference')}:{' '}
-        <PrivateAmount>{formatCurrency(sheet.difference, 0)}</PrivateAmount>
+        <PrivateAmount>
+          {moneyOrDash(sheet.difference, value => formatCurrency(value, 0))}
+        </PrivateAmount>
       </>
     );
   }, [formatCurrency, sheet, text]);
@@ -636,7 +637,7 @@ function BalanceSheet(): React.JSX.Element {
                 >
                   <PrivateAmount>
                     <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {side.total === null ? '—' : formatCurrency(side.total, 0)}
+                      {moneyOrDash(side.total, value => formatCurrency(value, 0))}
                     </span>
                   </PrivateAmount>
                 </Box>
