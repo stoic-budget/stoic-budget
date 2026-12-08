@@ -9,6 +9,7 @@ import { RuleFromRowAction } from '@/app/components/rules/RuleFromRowAction';
 import { RuleReasonLink } from '@/app/components/rules/RuleReasonLink';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { Select } from '@/app/components/ui/select';
+import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { isPrivateCategory, pickableCategories } from '@/app/lib/private-category';
@@ -48,6 +49,7 @@ export function TransactionDetailsTab({
   onMarkIgnored,
   onSplitDone,
 }: TransactionDetailsTabProps) {
+  const { workspaceCurrency } = useCurrencyDisplay();
   const { locale } = useLocale();
   const t = useIntlayer('transactionsDrawer');
   const tOwner = useIntlayer('transactionOwner');
@@ -373,7 +375,7 @@ export function TransactionDetailsTab({
                 <PrivateAmount>
                   {formatAmount(
                     Math.abs(candidate.amount),
-                    candidate.currency ?? transaction.currency ?? FALLBACK_CURRENCY,
+                    candidate.currency ?? transaction.currency ?? workspaceCurrency,
                     locale,
                   )}
                 </PrivateAmount>
