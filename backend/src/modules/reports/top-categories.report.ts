@@ -193,7 +193,7 @@ export class TopCategoriesReport {
           unrated || money.missingRates.length > 0
             ? null
             : totalFlow > 0
-              ? Number(((item.amount / totalFlow) * 100).toFixed(2))
+              ? Number(((item.amount / totalFlow) * 100).toFixed(2)) // not money
               : 0,
       }));
 
@@ -207,7 +207,7 @@ export class TopCategoriesReport {
           unrated || money.missingRates.length > 0
             ? null
             : totalFlow > 0
-              ? Number(((item.amount / totalFlow) * 100).toFixed(2))
+              ? Number(((item.amount / totalFlow) * 100).toFixed(2)) // not money
               : 0,
       }));
 
@@ -221,7 +221,7 @@ export class TopCategoriesReport {
           unrated || money.missingRates.length > 0
             ? null
             : totalFlow > 0
-              ? Number(((item.amount / totalFlow) * 100).toFixed(2))
+              ? Number(((item.amount / totalFlow) * 100).toFixed(2)) // not money
               : 0,
       }));
 

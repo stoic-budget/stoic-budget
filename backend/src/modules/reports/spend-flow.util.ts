@@ -150,7 +150,7 @@ function emptyFlow(net = 0): SpendFlow {
 }
 
 function shareOf(total: number) {
-  return (amount: number) => Math.round((amount / total) * 10000) / 10000;
+  return (amount: number) => Math.round((amount / total) * 10000) / 10000; // not money
 }
 
 function buildMerchantFlow(rows: SpendFlowRow[], options: SpendFlowOptions): SpendFlow {

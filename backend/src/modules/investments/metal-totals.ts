@@ -6,7 +6,7 @@ import type {
   MetalTotals as MetalTotalsView,
 } from '../../contracts';
 
-const round8 = (value: number) => Math.round(value * 1e8) / 1e8;
+const round8 = (value: number) => Math.round(value * 1e8) / 1e8; // not money
 
 /**
  * What the lots add up to, per metal and in all. A lot without a purchase

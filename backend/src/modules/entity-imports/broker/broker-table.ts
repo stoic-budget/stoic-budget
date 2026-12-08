@@ -36,7 +36,7 @@ export type BrokerCheck =
       actual: number;
     };
 
-const round = (value: number) => Math.round(value * 1e8) / 1e8;
+const round = (value: number) => Math.round(value * 1e8) / 1e8; // not money
 const money = (value: number) => roundToScale(value);
 
 /** An ETF by its name or a fund's ISIN country (Ireland, Luxembourg). */
