@@ -11,20 +11,12 @@ import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-am
 import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
-import { moneyOrDash } from '@/app/lib/money-or-dash';
 import { usePayeeName } from '@/app/lib/use-payee-name';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import { type AgeingBucket, useReconciliation } from '../useReconciliation';
+import { AgeingTable, BUCKETS } from './AgeingTable';
 import { ReconcileSkeleton } from './ReconcileSkeleton';
-
-const BUCKETS: Array<{ key: AgeingBucket; label: string }> = [
-  { key: 'current', label: 'bucketCurrent' },
-  { key: 'd1_30', label: 'bucket1' },
-  { key: 'd31_60', label: 'bucket2' },
-  { key: 'd61_90', label: 'bucket3' },
-  { key: 'd90_plus', label: 'bucket4' },
-];
 
 const card = {
   border: '1px solid',
@@ -206,47 +198,7 @@ export function ReconcileView(): React.JSX.Element {
               >
                 {t.ageing}
               </Typography>
-              <Box sx={{ overflowX: 'auto' }}>
-                <Box
-                  component="table"
-                  sx={{
-                    width: '100%',
-                    borderCollapse: 'collapse',
-                    '& th, & td': { pr: 1.5, whiteSpace: 'nowrap' },
-                    '& th': { textAlign: 'left', py: 0.5, color: 'text.secondary', fontSize: 12 },
-                    '& td': { py: 0.75, borderTop: 1, borderColor: 'divider', fontSize: 14 },
-                  }}
-                >
-                  <thead>
-                    <tr>
-                      <th />
-                      {BUCKETS.map(bucket => (
-                        <th key={bucket.key}>{t[bucket.label as 'bucketCurrent']}</th>
-                      ))}
-                      <th>{t.total}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.ageing.map(row => (
-                      <tr key={row.direction}>
-                        <td>{row.direction === 'receivable' ? t.receivables : t.payables}</td>
-                        {BUCKETS.map(bucket => (
-                          <td key={bucket.key}>
-                            <PrivateAmount>
-                              {moneyOrDash(row.buckets[bucket.key], money)}
-                            </PrivateAmount>
-                          </td>
-                        ))}
-                        <td>
-                          <strong>
-                            <PrivateAmount>{moneyOrDash(row.total, money)}</PrivateAmount>
-                          </strong>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </Box>
-              </Box>
+              <AgeingTable ageing={data.ageing} money={money} />
             </Box>
 
             <Box sx={card}>
