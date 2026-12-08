@@ -11,6 +11,7 @@ import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-am
 import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
+import { moneyOrDash } from '@/app/lib/money-or-dash';
 import { usePayeeName } from '@/app/lib/use-payee-name';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
@@ -232,17 +233,13 @@ export function ReconcileView(): React.JSX.Element {
                         {BUCKETS.map(bucket => (
                           <td key={bucket.key}>
                             <PrivateAmount>
-                              {row.buckets[bucket.key] === null
-                                ? '—'
-                                : money(row.buckets[bucket.key] ?? 0)}
+                              {moneyOrDash(row.buckets[bucket.key], money)}
                             </PrivateAmount>
                           </td>
                         ))}
                         <td>
                           <strong>
-                            <PrivateAmount>
-                              {row.total === null ? '—' : money(row.total)}
-                            </PrivateAmount>
+                            <PrivateAmount>{moneyOrDash(row.total, money)}</PrivateAmount>
                           </strong>
                         </td>
                       </tr>
