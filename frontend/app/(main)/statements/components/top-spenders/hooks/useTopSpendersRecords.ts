@@ -148,9 +148,9 @@ export const asCounted = (
 ): { statementId: string; part: Statement }[] => {
   const byId = new Map<string, Statement>(statements.map(statement => [statement.id, statement]));
   return transactions.flatMap(row => {
-    const statementId = row.statementId ?? MANUAL_ID;
-    const statement = byId.get(statementId) ?? (row.statementId ? undefined : MANUAL_STATEMENT);
-    if (!statement) return [];
+    // A row of no statement, or of one not in the list, keeps its place under a heading of its own, per workspace.
+    const statementId = row.statementId ?? `${MANUAL_ID}:${row.workspaceId ?? ''}`;
+    const statement = byId.get(statementId) ?? MANUAL_STATEMENT;
     const day = rowDay(row);
     const sides = sidesOf(row);
     return (['spend', 'income'] as const)
@@ -163,6 +163,8 @@ export const asCounted = (
           totalDebit: flow === 'spend' ? sides.spend : 0,
           totalCredit: flow === 'income' ? sides.income : 0,
           currency: row.currency ?? statement.currency,
+          workspaceId: row.workspaceId ?? statement.workspaceId,
+          workspaceName: row.workspaceName ?? statement.workspaceName,
           statementDateFrom: day || statement.statementDateFrom,
           statementDateTo: day || statement.statementDateTo,
         } as Statement,

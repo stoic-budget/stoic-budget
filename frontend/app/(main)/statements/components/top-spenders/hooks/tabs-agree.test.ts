@@ -101,3 +101,19 @@ describe('spenders converts and rounds each row, in the row’s own currency', (
     expect(sum(spenders)).toBe(9.24 + 9.25 + 5);
   });
 });
+
+describe('rows of a statement that is not in the list, and manual rows of two workspaces', () => {
+  it('a row of a missing statement still counts, and keeps its receipt out', () => {
+    const orphan = tx({ id: 'x', statementId: 'gone', debit: 40, amount: -40 });
+    const parts = asCounted([statement as never], [orphan] as never, []);
+    expect(parts.map(({ part }) => Number(part.totalDebit))).toEqual([40]);
+  });
+
+  it('manual rows keep their workspace and count as one document per workspace', () => {
+    const a = tx({ id: 'a', statementId: null, debit: 5, workspaceId: 'w1', workspaceName: 'One' });
+    const b = tx({ id: 'b', statementId: null, debit: 5, workspaceId: 'w2', workspaceName: 'Two' });
+    const parts = asCounted([], [a, b] as never, []);
+    expect(new Set(parts.map(({ statementId }) => statementId)).size).toBe(2);
+    expect(parts.map(({ part }) => part.workspaceName)).toEqual(['One', 'Two']);
+  });
+});
