@@ -35,7 +35,11 @@ import { telegramConnectionOf } from './telegram-connection.util';
 import { deleteFromButton } from './telegram-delete-button';
 import { parseExpenseText } from './telegram-inbound.util';
 import { TelegramLinkCodes } from './telegram-link-codes';
-import { formatDailyReportMessage, formatMonthlyReportMessage } from './telegram-report-messages';
+import {
+  formatDailyReportMessage,
+  formatMonthlyReportMessage,
+  formatNetWorthMessage,
+} from './telegram-report-messages';
 import {
   renderTelegramMessage,
   resolveTelegramLocale,
@@ -1052,44 +1056,9 @@ export class TelegramService {
     const locale = user.locale || 'en';
     const netWorth = await this.netWorthService.getNetWorth(workspaceId, { range: '30d' }, locale);
 
-    const lines = [
-      renderTelegramMessage(locale, 'networth_header', {
-        value: moneyOrDash(netWorth.current, locale),
-        currency: netWorth.currency,
-      }),
-    ];
+    const text = formatNetWorthMessage(locale, netWorth);
 
-    if (netWorth.change === null) {
-      // No rate for one of the accounts: no change to report either.
-    } else if (netWorth.changePercent !== null) {
-      const key = netWorth.change >= 0 ? 'networth_change_up' : 'networth_change_down';
-      lines.push(
-        renderTelegramMessage(locale, key, {
-          amount: formatMoney(Math.abs(netWorth.change), locale),
-          percent: Math.abs(netWorth.changePercent),
-          currency: netWorth.currency,
-        }),
-      );
-    } else if (netWorth.change !== 0) {
-      lines.push(
-        renderTelegramMessage(locale, 'networth_change_no_percent', {
-          amount: formatMoney(netWorth.change, locale),
-          currency: netWorth.currency,
-        }),
-      );
-    }
-
-    if (netWorth.riskyPercent > 20) {
-      lines.push(
-        '',
-        renderTelegramMessage(locale, 'networth_risky_warning', {
-          percent: Math.round(netWorth.riskyPercent),
-          threshold: 20,
-        }),
-      );
-    }
-
-    await this.sendMessage(chatId, lines.join('\n'), user);
+    await this.sendMessage(chatId, text, user);
   }
 
   private async handleDocumentUpload(

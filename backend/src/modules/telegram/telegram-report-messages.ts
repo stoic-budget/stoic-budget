@@ -1,4 +1,5 @@
-import { formatMoney } from '../../common/utils/format-money.util';
+import { formatMoney, moneyOrDash } from '../../common/utils/format-money.util';
+import type { NetWorthResponse } from '../../contracts';
 import type { DailyReport } from '../reports/interfaces/daily-report.interface';
 import type { MonthlyReport } from '../reports/interfaces/monthly-report.interface';
 import { renderTelegramMessage } from './telegram-translations';
@@ -142,4 +143,42 @@ export function formatMonthlyReportMessage(
 /** With the currency, as a report's amounts are all in one (#598). */
 function formatAmount(value: number | null | undefined, locale: string, currency: string): string {
   return `${formatMoney(value || 0, locale)} ${currency}`;
+}
+
+/** The /networth reply: the figure, how it moved over 30 days and a warning when much of it is risky. */
+export function formatNetWorthMessage(locale: string, netWorth: NetWorthResponse): string {
+  const lines = [
+    renderTelegramMessage(locale, 'networth_header', {
+      value: moneyOrDash(netWorth.current, locale),
+      currency: netWorth.currency,
+    }),
+  ];
+  const { change, changePercent } = netWorth;
+  // No rate for one of the accounts: no change to report either.
+  if (change !== null && changePercent !== null) {
+    lines.push(
+      renderTelegramMessage(locale, change >= 0 ? 'networth_change_up' : 'networth_change_down', {
+        amount: formatMoney(Math.abs(change), locale),
+        percent: Math.abs(changePercent),
+        currency: netWorth.currency,
+      }),
+    );
+  } else if (change !== null && change !== 0) {
+    lines.push(
+      renderTelegramMessage(locale, 'networth_change_no_percent', {
+        amount: formatMoney(change, locale),
+        currency: netWorth.currency,
+      }),
+    );
+  }
+  if (netWorth.riskyPercent > 20) {
+    lines.push(
+      '',
+      renderTelegramMessage(locale, 'networth_risky_warning', {
+        percent: Math.round(netWorth.riskyPercent),
+        threshold: 20,
+      }),
+    );
+  }
+  return lines.join('\n');
 }
