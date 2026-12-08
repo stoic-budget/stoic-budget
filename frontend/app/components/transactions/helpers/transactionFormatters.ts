@@ -1,4 +1,4 @@
-import { FALLBACK_CURRENCY, minorUnitsOf } from '@/app/lib/currency';
+import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { resolveLocaleTag } from '@/app/lib/user-format';

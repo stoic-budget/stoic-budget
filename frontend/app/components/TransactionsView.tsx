@@ -19,7 +19,7 @@ import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { Select } from '@/app/components/ui/select';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import type { StatementTransaction } from '@/app/lib/contracts';
-import { FALLBACK_CURRENCY, minorUnitsOf } from '@/app/lib/currency';
+import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { formatMoney, formatStoredRate } from '@/app/lib/format-money';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import { resolveLocaleTag } from '@/app/lib/user-format';

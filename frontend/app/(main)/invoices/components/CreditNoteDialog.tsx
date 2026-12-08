@@ -10,9 +10,8 @@ import { ModalShell } from '@/app/components/ui/modal-shell';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatDecimal } from '@/app/lib/contracts/money/minor';
-import { parseTypedAmount } from '@/app/lib/contracts/money/typed';
 import type { CreateCreditNoteInput } from '@/app/lib/credit-notes-api';
-import { minorUnitsOf, roundToScale } from '@/app/lib/currency';
+import { roundToScale } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
 import type { Invoice } from '@/app/lib/invoices-api';
 
@@ -50,10 +49,7 @@ export function CreditNoteDialog({
   }
 
   const typed = amount ?? formatDecimal(creditable, invoice.currency);
-  const value = roundToScale(
-    parseTypedAmount(typed, minorUnitsOf(invoice.currency)) ?? Number.NaN,
-    invoice.currency,
-  );
+  const value = roundToScale(Number(typed), invoice.currency);
   const tooMuch = Number.isFinite(value) && value > creditable + 0.005;
   const valid = Number.isFinite(value) && value > 0 && !tooMuch;
   const partial = valid && value < creditable - 0.005;
