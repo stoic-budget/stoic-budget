@@ -349,18 +349,13 @@ export class CreditNotesService {
     const repo = manager.getRepository(CreditNoteLineItem);
     const groups: Array<{ application: ResolvedApplication; lines: CreditNoteLineItem[] }> = [];
     let sortOrder = 0;
+    const { pricesIncludeTax: gross, pricingVersion: version } = note;
     for (const application of resolved) {
       const rows = creditedLines(application, this.linePrefix(application)).map(line =>
         repo.create({ ...line, creditNoteId: note.id, sortOrder: sortOrder++ }),
       );
       if (application.factor !== 1)
-        await fitToTarget(
-          manager,
-          rows,
-          note.pricesIncludeTax,
-          application.target,
-          note.pricingVersion,
-        );
+        await fitToTarget(manager, rows, gross, application.target, version);
       groups.push({ application, lines: await repo.save(rows) });
     }
     return groups;
