@@ -26,6 +26,14 @@ describe('nextMilestone', () => {
     expect(milestone?.reachedOn).toBe('2026-10-12');
   });
 
+  it('counts from the reader\'s own day at any hour, late evening and just after midnight', () => {
+    for (const [hour, minute] of [[23, 30], [0, 30]]) {
+      const today = new Date(2026, 9, 2, hour, minute);
+
+      expect(nextMilestone(970_000, 90_000, 30, today)?.reachedOn).toBe('2026-10-12');
+    }
+  });
+
   it('gives no date when the number is going the other way', () => {
     expect(nextMilestone(970_000, -5_000, 30)?.reachedOn).toBeNull();
   });
