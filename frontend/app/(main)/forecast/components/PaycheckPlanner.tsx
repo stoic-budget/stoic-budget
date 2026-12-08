@@ -93,8 +93,8 @@ export function PaycheckPlanner() {
           </Box>
           <Typography sx={{ fontSize: 13, color: 'text.secondary', mt: 1 }}>
             {t.projectionNote}
-            {data.rates.length > 0 &&
-              ` ${fill(t.ratesNote.value, { rates: ratesText(data, locale, t.noRate.value) })}`}
+            {data.rates.some(rate => rate.rate !== null) &&
+              ` ${fill(t.ratesNote.value, { rates: ratesText(data, locale) })}`}
           </Typography>
         </>
       )}
@@ -122,13 +122,13 @@ function BasisNote({ data }: { data: PaycheckPlanResponse }) {
   );
 }
 
-/** "1 EUR = 1.08 USD (9 Nov)" for each rate used; a missing one says it was counted 1:1. */
-function ratesText(data: PaycheckPlanResponse, locale: string, noRate: string): string {
+/** "1 EUR = 1.08 USD (9 Nov)" for each rate used; one with no rate is named by the banner instead. */
+function ratesText(data: PaycheckPlanResponse, locale: string): string {
   const number = new Intl.NumberFormat(resolveLocaleTag(locale), { maximumFractionDigits: 6 });
   return data.rates
-    .map(rate =>
+    .flatMap(rate =>
       rate.rate === null
-        ? fill(noRate, { currency: rate.currency })
+        ? []
         : `1 ${rate.currency} = ${number.format(rate.rate)} ${data.currency}${
             rate.rateDate && rate.rateDate !== data.today ? ` (${rate.rateDate})` : ''
           }`,
