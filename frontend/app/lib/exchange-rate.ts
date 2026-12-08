@@ -12,8 +12,8 @@ export const fetchExchangeRate = async (from: string, to: string): Promise<numbe
       params: { from, to },
       contract: 'ExchangeRateQuote',
     });
-    // The server answers a missing rate as `rate: 1, missing: true`.
-    return quote.missing || !Number.isFinite(quote.rate) ? null : quote.rate;
+    // The server answers a missing rate as `rate: null, missing: true`.
+    return quote.missing || quote.rate === null || !Number.isFinite(quote.rate) ? null : quote.rate;
   } catch {
     return null;
   }

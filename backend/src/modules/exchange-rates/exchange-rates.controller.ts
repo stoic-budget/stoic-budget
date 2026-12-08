@@ -30,7 +30,7 @@ export class ExchangeRatesController {
   ) {}
 
   /**
-   * The rate, or `missing: true` with rate 1 when none exists — never a silent 1.
+   * The rate, or `missing: true` with a null rate when none exists — never a silent 1.
    * The workspace's hand-entered rates count.
    */
   @Get()
@@ -45,7 +45,7 @@ export class ExchangeRatesController {
     return {
       from: from.toUpperCase(),
       to: to.toUpperCase(),
-      rate: quote?.rate ?? 1,
+      rate: quote?.rate ?? null,
       date: date ?? null,
       rateDate: quote?.rateDate ?? null,
       stale: quote?.stale ?? false,
@@ -99,7 +99,7 @@ export class ExchangeRatesController {
     @WorkspaceId() workspaceId: string,
     @SchemaBody(BulkConvertBody) dto: BulkConvertBody,
   ) {
-    // Each item at its own day's rate; a missing rate is said (`missing`), not hidden behind 1:1.
+    // Each item at its own day's rate; a missing rate is null and said (`missing`), never 1:1.
     const results = await Promise.all(
       dto.items.map(async ({ amount, currency, date }) => {
         const rate = await this.exchangeRatesService.getRateOrNull(
@@ -110,8 +110,8 @@ export class ExchangeRatesController {
         );
         const missing = rate === null;
         return {
-          converted: amount * (rate ?? 1),
-          rate: rate ?? 1,
+          converted: rate === null ? null : amount * rate,
+          rate,
           source: 'exchange-rates-service',
           missing,
         };

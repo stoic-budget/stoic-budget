@@ -76,7 +76,7 @@ describe('Exchange rates: coverage and manual rates (e2e)', () => {
     const rate = await as(owner, request(server()).get(`/exchange-rates?from=${EXOTIC}&to=USD`)).expect(
       200,
     );
-    expect(rate.body).toMatchObject({ rate: 1, missing: true });
+    expect(rate.body).toMatchObject({ rate: null, missing: true });
 
     const coverage = await as(owner, request(server()).get('/exchange-rates/coverage')).expect(200);
     expect(coverage.body.currency).toBe('USD');
@@ -108,12 +108,12 @@ describe('Exchange rates: coverage and manual rates (e2e)', () => {
     const rate = await as(other, request(server()).get(`/exchange-rates?from=${EXOTIC}&to=USD`)).expect(
       200,
     );
-    expect(rate.body).toMatchObject({ rate: 1, missing: true });
+    expect(rate.body).toMatchObject({ rate: null, missing: true });
 
     const converted = await as(other, request(server()).post('/exchange-rates/convert'))
       .send({ items: [{ amount: 100, currency: EXOTIC }], targetCurrency: 'USD' })
       .expect(201);
-    expect(converted.body.results[0].converted).toBe(100);
+    expect(converted.body.results[0].converted).toBeNull();
 
     const own = await as(owner, request(server()).post('/exchange-rates/convert'))
       .send({ items: [{ amount: 100, currency: EXOTIC }], targetCurrency: 'USD' })

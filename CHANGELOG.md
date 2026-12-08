@@ -259,6 +259,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `null` where a bill's currency has no rate (they counted it as 0).
 - **Insights.** An advice card that would add a figure in a currency with no rate is left out (a category with such a
   row gives no trend) instead of counting it as 0.
+- **Exchange-rate endpoints.** `GET /exchange-rates` and `POST /exchange-rates/convert` answer `rate: null` (and
+  `converted: null`) with `missing: true` when a pair has no rate, instead of `1`. API-key and MCP clients that read `rate`
+  without checking `missing` must handle null.
 - **Goal plans follow a followed account.** A goal that follows an account in a currency with no rate to the goal's gets
   status `unknown`.
 - **Spend flow nodes follow.** A category or merchant node holding spending in a currency with no rate carries

@@ -159,13 +159,13 @@ export const ManualExchangeRate = Schema.Struct({
 });
 export type ManualExchangeRate = Wire<typeof ManualExchangeRate>;
 
-/** `POST /exchange-rates/convert`: one result per item, in order; `missing` when no rate exists (then 1:1). */
+/** `POST /exchange-rates/convert`: one result per item, in order; `missing` when no rate exists (then `rate` and `converted` are null, never 1:1). */
 export const BulkConversion = Schema.Struct({
   targetCurrency: Schema.String,
   results: Schema.Array(
     Schema.Struct({
-      converted: Schema.Number,
-      rate: Schema.Number,
+      converted: Schema.NullOr(Schema.Number),
+      rate: Schema.NullOr(Schema.Number),
       source: Schema.String,
       missing: Schema.optional(Schema.Boolean),
     }),
@@ -177,7 +177,8 @@ export type BulkConversion = Wire<typeof BulkConversion>;
 export const ExchangeRateQuote = Schema.Struct({
   from: Schema.String,
   to: Schema.String,
-  rate: Schema.Number,
+  /** Null when the pair has no rate (`missing`): never a 1. */
+  rate: Schema.NullOr(Schema.Number),
   date: Schema.NullOr(Schema.String),
   rateDate: Schema.NullOr(Schema.String),
   stale: Schema.Boolean,
