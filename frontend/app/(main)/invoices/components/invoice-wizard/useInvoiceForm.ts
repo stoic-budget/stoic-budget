@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
-import { FALLBACK_CURRENCY, roundToScale } from '@/app/lib/currency';
+import { fromMinor, toMinor } from '@/app/lib/contracts/money/minor';
+import { lineAmount as coreLineAmount, priceLineAmounts } from '@/app/lib/contracts/money/pricing';
+import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import {
   type Client,
   type CreateInvoiceInput,
@@ -40,68 +42,36 @@ const addDays = (iso: string, days: number): string => {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 };
-/** The server's `roundHalfAwayFromZero`, on minor units. */
-const halfAway = (value: number) => (value < 0 ? -Math.round(-value) : Math.round(value));
-
 /** Quantity × unit price after the line's discount or surcharge, as the backend prices it. */
 export function lineAmount(item: InvoiceLineItemInput): number {
-  const base = roundToScale(Number(item.quantity || 0) * Number(item.unitPrice || 0));
-  const percent = Number(item.adjustmentPercent || 0);
-  return roundToScale(base + (percent ? roundToScale((base * percent) / 100) : 0));
-}
-
-/** The net whose tax, rounded once, adds back up to `gross`; null when none does. */
-function inclusiveNet(gross: number, pct: number): number | null {
-  const guess = Math.round((gross * 100) / (100 + pct));
-  for (const step of [0, -1, 1, -2, 2]) {
-    const net = guess + step;
-    if (net + Math.round((net * pct) / 100) === gross) return net;
-  }
-  return null;
+  return coreLineAmount(item);
 }
 
 /**
- * The same split the backend does, so the form and the saved invoice agree:
- * a tax-inclusive price has its tax extracted, an exclusive one has it added.
+ * The same split the backend does — it is the same function (the money core's
+ * `priceLineAmounts`), so the form and the saved invoice agree: a tax-inclusive
+ * price has its tax extracted, an exclusive one has it added.
  */
 export function computeTotals(
   lineItems: InvoiceLineItemInput[],
   taxRates: TaxRateOption[],
   pricesIncludeTax: boolean,
 ) {
-  // As the server's computeTax (#684): a reverse-charge rate charges nothing,
-  // and each line's tax is worked out in whole cents, rounded half away from
-  // zero, with the net or gross derived from it by subtraction. Then, as its
-  // roundByRateGroup, the tax of each rate is rounded once on the summed lines;
-  // a tax-inclusive total stays, and where no net reaches it the lines' own
-  // rounding does.
-  const rateById = new Map(taxRates.map(rate => [rate.id, rate.isReverseCharge ? 0 : rate.rate]));
-  const groups = new Map<number, { amount: number; net: number; tax: number }>();
-  for (const item of lineItems) {
-    const amountMinor = halfAway(lineAmount(item) * 100);
-    const pct = item.taxRateId ? (rateById.get(item.taxRateId) ?? 0) : 0;
-    const inclusive = pricesIncludeTax && pct > 0;
-    const tax = halfAway(inclusive ? (amountMinor * pct) / (100 + pct) : (amountMinor * pct) / 100);
-    const group = groups.get(pct) ?? { amount: 0, net: 0, tax: 0 };
-    group.amount += amountMinor;
-    group.net += inclusive ? amountMinor - tax : amountMinor;
-    group.tax += tax;
-    groups.set(pct, group);
-  }
-  let subtotalMinor = 0;
-  let taxMinor = 0;
-  for (const [pct, group] of groups) {
-    const net =
-      pct === 0 ? group.net : pricesIncludeTax ? inclusiveNet(group.amount, pct) : group.amount;
-    const tax = net === null ? group.tax : Math.round((net * pct) / 100);
-    subtotalMinor += net ?? group.net;
-    taxMinor += tax;
-  }
-  return {
-    subtotal: subtotalMinor / 100,
-    taxTotal: taxMinor / 100,
-    total: (subtotalMinor + taxMinor) / 100,
-  };
+  const rateById = new Map(taxRates.map(rate => [rate.id, rate]));
+  const priced = priceLineAmounts(
+    lineItems.map(item => {
+      const rate = item.taxRateId ? rateById.get(item.taxRateId) : undefined;
+      return {
+        amountMinor: toMinor(coreLineAmount(item)),
+        rate: rate?.rate ?? 0,
+        isInclusive: Boolean(rate) && pricesIncludeTax,
+        isReverseCharge: rate?.isReverseCharge ?? false,
+      };
+    }),
+  );
+  const net = priced.reduce((sum, line) => sum + line.netMinor, 0);
+  const tax = priced.reduce((sum, line) => sum + line.taxMinor, 0);
+  return { subtotal: fromMinor(net), taxTotal: fromMinor(tax), total: fromMinor(net + tax) };
 }
 
 /** A line is ready once it says what it is for and has a price that is not negative. */

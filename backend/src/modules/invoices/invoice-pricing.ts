@@ -1,10 +1,15 @@
 import type { EntityManager } from 'typeorm';
 import { In } from 'typeorm';
-import { fromMinor, roundToScale, toMinor } from '../../common/utils/money.util';
+import { fromMinor, toMinor } from '../../common/utils/money.util';
+import {
+  lineAdjustmentAmount,
+  lineAmount,
+  lineBaseAmount,
+  priceLineAmounts,
+} from '../../contracts/money/pricing';
 import { TaxRate } from '../../entities/tax-rate.entity';
-import { computeTax, type TaxBreakdown } from '../tax/tax-calculation';
+import type { TaxBreakdown } from '../tax/tax-calculation';
 import type { InvoiceDocumentLine } from './invoice-document';
-import { roundByRateGroup } from './invoice-tax-groups';
 
 export interface LineTaxRate {
   rate: number;
@@ -26,30 +31,7 @@ export interface PricableLine {
   adjustmentPercent?: number | string | null;
 }
 
-/** Quantity × unit price, before any line discount or surcharge, rounded to cents. */
-export function lineBaseAmount(item: PricableLine): number {
-  return round2(Number(item.quantity) * Number(item.unitPrice));
-}
-
-/**
- * The line amount after its discount or surcharge, rounded to cents. EN 16931
- * has the line net = quantity × price − allowances + charges (BR-LIN-04), each
- * allowance or charge rounded on its own, so the adjustment is rounded and
- * then applied — the same figure the e-invoice states.
- */
-export function lineAmount(item: PricableLine): number {
-  return round2(lineBaseAmount(item) + lineAdjustmentAmount(item));
-}
-
-/** The signed adjustment in money: negative for a discount, rounded to cents. */
-export function lineAdjustmentAmount(item: PricableLine): number {
-  const percent = Number(item.adjustmentPercent ?? 0);
-  return percent ? round2((lineBaseAmount(item) * percent) / 100) : 0;
-}
-
-function round2(value: number): number {
-  return roundToScale(Number(value));
-}
+export { lineAdjustmentAmount, lineAmount, lineBaseAmount };
 
 export async function taxRatesByLineItems(
   manager: EntityManager,
@@ -103,13 +85,13 @@ export async function priceLines(
       isReverseCharge: rate?.isReverseCharge ?? false,
     };
   });
-  const priced = lineItems.map((item, index) => ({
-    ...computeTax({ amountMinor: toMinor(lineAmount(item)), ...taxing[index] }),
-    categoryId: item.categoryId,
-  }));
   // Tax is rounded once per rate, as the e-invoice does: the books, the PDF and
   // the XML then show the same total.
-  return roundByRateGroup(priced, taxing, version);
+  const priced = priceLineAmounts(
+    lineItems.map((item, index) => ({ amountMinor: toMinor(lineAmount(item)), ...taxing[index] })),
+    version,
+  );
+  return priced.map((line, index) => ({ ...line, categoryId: lineItems[index].categoryId }));
 }
 
 /** Every figure the document prints for a line, including its tax rate. */

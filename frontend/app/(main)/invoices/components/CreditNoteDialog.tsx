@@ -9,6 +9,7 @@ import { Button } from '@/app/components/ui/button';
 import { ModalShell } from '@/app/components/ui/modal-shell';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { formatDecimal } from '@/app/lib/contracts/money/minor';
 import type { CreateCreditNoteInput } from '@/app/lib/credit-notes-api';
 import { roundToScale } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
@@ -47,8 +48,8 @@ export function CreditNoteDialog({
     return null;
   }
 
-  const typed = amount ?? creditable.toFixed(2);
-  const value = roundToScale(Number(typed));
+  const typed = amount ?? formatDecimal(creditable, invoice.currency);
+  const value = roundToScale(Number(typed), invoice.currency);
   const tooMuch = Number.isFinite(value) && value > creditable + 0.005;
   const valid = Number.isFinite(value) && value > 0 && !tooMuch;
   const partial = valid && value < creditable - 0.005;

@@ -3,6 +3,7 @@ import TextField from '@mui/material/TextField';
 import { useState } from 'react';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { TextTabs } from '@/app/components/ui/text-tabs';
+import { parseTypedAmount } from '@/app/lib/contracts/money/typed';
 import type { Transaction } from '../editHelpers';
 import type { RowValues } from '../hooks/useRowFixes';
 import { signedRowAmount } from './row-amount';
@@ -67,7 +68,7 @@ export function RowEditDialog({
     row ? String(Number(row.credit) > 0 ? Number(row.credit) : Number(row.debit) || '') : '',
   );
   const [saving, setSaving] = useState(false);
-  const value = Number(figure.replace(',', '.'));
+  const value = parseTypedAmount(figure) ?? Number.NaN;
   const ready = /^\d{4}-\d{2}-\d{2}$/.test(date) && counterparty.trim() !== '' && value > 0;
 
   const save = async () => {

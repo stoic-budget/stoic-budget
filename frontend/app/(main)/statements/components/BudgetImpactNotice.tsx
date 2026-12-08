@@ -4,6 +4,8 @@ import type React from 'react';
 import { useEffect, useState } from 'react';
 import { fillTemplateNodes } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
+import { parseTypedAmount } from '@/app/lib/contracts/money/typed';
+import { minorUnitsOf } from '@/app/lib/currency';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 
 export interface BudgetImpact {
@@ -48,7 +50,7 @@ const fill = (template: string, name: [string, string], money: Record<string, st
 export function BudgetImpactNotice({ categoryId, amount, currency, date, walletId }: Props) {
   const t = useIntlayer('statementsCreateExpenseDrawer');
   const [impact, setImpact] = useState<BudgetImpact | null>(null);
-  const parsedAmount = Number(amount.replace(',', '.'));
+  const parsedAmount = parseTypedAmount(amount, minorUnitsOf(currency)) ?? Number.NaN;
 
   useEffect(() => {
     if (!(categoryId && Number.isFinite(parsedAmount)) || parsedAmount <= 0) {
