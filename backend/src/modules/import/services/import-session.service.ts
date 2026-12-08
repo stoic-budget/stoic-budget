@@ -845,8 +845,6 @@ export class ImportSessionService {
     );
 
     // Determine transaction type
-    const isIncome = (parsed.credit || 0) > 0;
-    const currency = await rowCurrency(this.workspaceRepository, session, parsed);
 
     return queryRunner.manager.create(Transaction, {
       workspaceId: session.workspaceId,
@@ -861,12 +859,12 @@ export class ImportSessionService {
       debit: parsed.debit || null,
       credit: parsed.credit || null,
       amount: parsed.debit || parsed.credit || null,
-      currency,
+      currency: await rowCurrency(this.workspaceRepository, session, parsed),
       exchangeRate: parsed.exchangeRate || null,
       amountForeign: parsed.amountForeign || null,
       paymentPurpose: parsed.paymentPurpose,
       paymentType: parsed.paymentType,
-      transactionType: isIncome ? TransactionType.INCOME : TransactionType.EXPENSE,
+      transactionType: (parsed.credit || 0) > 0 ? TransactionType.INCOME : TransactionType.EXPENSE,
       fingerprint,
       isDuplicate: false,
       isVerified: false,
