@@ -20,6 +20,7 @@ import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analy
 import { type CategoryMonthTotal, foldCategoryMonths } from './category-month-totals';
 import { endOfMonth, monthBounds, monthKey, round2 } from './month-bounds';
 import { monthlyTotalsByCurrency } from './monthly-totals';
+import { convertOrNull, nullWhenUnrated } from './unrated-rows';
 import { workspaceMoney } from './workspace-money';
 
 /** How many fully-elapsed months a category is compared against. */
@@ -96,7 +97,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
     const payPeriod = await this.payPeriods?.contextFor(context.workspaceId);
     const [categoryTotals, savingsRate, riskyAllocation] = await Promise.all([
       this.loadCategoryTotals(context.workspaceId, now, payPeriod),
-      this.savingsRateAdvice(context.workspaceId, now, payPeriod),
+      nullWhenUnrated(this.savingsRateAdvice(context.workspaceId, now, payPeriod)),
       this.riskyAllocationAdvice(context.workspaceId),
     ]);
 
@@ -273,7 +274,8 @@ export class FinancialAnalyzer implements InsightAnalyzer {
     const floor = { currency: RISING_CATEGORY_MIN_INCREASE.currency };
     const convert = await this.inWorkspaceCurrency(workspaceId, [floor]);
     return (
-      convert(floor, RISING_CATEGORY_MIN_INCREASE.amount) || RISING_CATEGORY_MIN_INCREASE.amount
+      convertOrNull(convert, floor, RISING_CATEGORY_MIN_INCREASE.amount) ??
+      RISING_CATEGORY_MIN_INCREASE.amount
     );
   }
 

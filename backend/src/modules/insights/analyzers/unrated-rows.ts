@@ -25,3 +25,10 @@ export function convertOrNull<T>(
     throw error;
   }
 }
+
+/** The one insight of a signal that met such a figure: none. */
+export const nullWhenUnrated = <T>(run: Promise<T | null>): Promise<T | null> =>
+  run.catch(error => {
+    if (error instanceof UnratedRowsError) return null;
+    throw error;
+  });

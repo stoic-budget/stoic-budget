@@ -27,7 +27,7 @@ function categoryRow(
  */
 function createTransactionRepository(options: {
   categoryRows?: ReturnType<typeof categoryRow>[];
-  monthlyTotals?: Array<{ income: string; spent: string }>;
+  monthlyTotals?: Array<{ income: string; spent: string; currency?: string }>;
 }) {
   const monthlyTotals = [...(options.monthlyTotals ?? [])];
 
@@ -372,6 +372,39 @@ describe('FinancialAnalyzer', () => {
       messageParams: { rate: 10, diff: 30 },
       severity: InsightSeverity.WARN,
     });
+  });
+
+  it('keeps the other advice when one currency has no rate in the same months', async () => {
+    const analyzer = new FinancialAnalyzer(
+      createTransactionRepository({
+        categoryRows: [
+          categoryRow('cat-2', 'Travel', 0, 400),
+          categoryRow('cat-2', 'Travel', 1, 100),
+          categoryRow('cat-2', 'Travel', 2, 100),
+          categoryRow('cat-2', 'Travel', 3, 100),
+          categoryRow('cat-3', 'Gifts', 0, 900, 'XYZ'),
+          categoryRow('cat-3', 'Gifts', 1, 100),
+          categoryRow('cat-3', 'Gifts', 2, 100),
+          categoryRow('cat-3', 'Gifts', 3, 100),
+        ],
+        // The same unrated currency is in the savings-rate months: that signal is unknown.
+        monthlyTotals: [
+          { income: '1000', spent: '900', currency: 'XYZ' },
+          { income: '1000', spent: '600', currency: 'XYZ' },
+        ],
+      }),
+      createBudgetRepository(['cat-2', 'cat-3']),
+      createNetWorthService(),
+      createRates(),
+      createWorkspaceRepository(),
+    );
+
+    const results = await analyzer.analyze(CONTEXT);
+
+    expect(results.some(item => item.type === InsightType.SAVINGS_RATE_TREND)).toBe(false);
+    expect(
+      results.find(item => item.type === InsightType.SPENDING_TREND_UP)?.messageParams,
+    ).toMatchObject({ category: 'Travel' });
   });
 
   it('derives every figure from confirmed transactions only', async () => {

@@ -13,6 +13,7 @@ import { DAY_SQL } from '../../exchange-rates/day-converter';
 import type { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { toDateOnly } from '../../goals/goal-money.util';
 import { monthBounds, monthsBetween } from './month-bounds';
+import { convertOrNull } from './unrated-rows';
 import type { CategoryHistory } from './wealth-signals';
 import { workspaceMoney } from './workspace-money';
 
@@ -69,12 +70,20 @@ export async function loadSpendingHistory(
   const observed = observedMonths(coverage, now);
   const household = new Array<number>(observed).fill(0);
   const categories = new Map<string, CategoryHistory & { baseline: number[] }>();
+  const unrated = new Set<string>();
+  let householdKnown = true;
   for (const row of rows) {
     const monthIndex = monthsBetween(new Date(row.month), now);
     if (monthIndex < 0 || monthIndex > observed) {
       continue;
     }
-    const amount = convert(row, row.total);
+    const amount = convertOrNull(convert, row, row.total);
+    if (amount === null) {
+      // Unknown: the household total is unknown, and so is every month of this category.
+      householdKnown = false;
+      if (row.categoryId) unrated.add(row.categoryId);
+      continue;
+    }
     if (monthIndex > 0) {
       household[monthIndex - 1] += amount;
     }
@@ -95,7 +104,12 @@ export async function loadSpendingHistory(
     categories.set(row.categoryId, entry);
   }
 
-  return { currency, household, categories: [...categories.values()] };
+  return {
+    currency,
+    // No household total, so no spending to compare idle cash or a milestone with.
+    household: householdKnown ? household : [],
+    categories: [...categories.values()].filter(entry => !unrated.has(entry.categoryId)),
+  };
 }
 
 /**
