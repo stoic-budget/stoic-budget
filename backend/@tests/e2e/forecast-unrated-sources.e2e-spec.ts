@@ -102,6 +102,17 @@ describe('Forecast with an input that has no rate (e2e)', () => {
     },
   );
 
+  it('leaves a commitment in a currency with no rate out of the figures and names it', async () => {
+    const res = await as(
+      accounts.get('subscription') as E2eAccount,
+      request(server()).get('/dashboard/commitments?days=30'),
+    ).expect(200);
+
+    expect(res.body.missingRates).toEqual(['XTS']);
+    expect(res.body.totalCommitted).toBe(0);
+    expect(res.body.items).toEqual([]);
+  });
+
   it('is a number when nothing lacks a rate', async () => {
     const res = await as(
       accounts.get('none') as E2eAccount,

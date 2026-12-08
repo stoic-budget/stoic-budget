@@ -250,6 +250,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and its percent), and `missing` names USD. The daily portfolio snapshot is skipped, history days from a USD snapshot with
   no rate are `null`, and the returns page leaves the crypto line out with a `missing_fx` flag (`crypto_face_value` is no
   longer sent).
+- **Commitments.** `GET /dashboard/commitments` leaves a bill or subscription in a currency with no rate out of its figures
+  (it counted them at face value) and answers `missingRates`.
 - **Goal plans follow a followed account.** A goal that follows an account in a currency with no rate to the goal's gets
   status `unknown`.
 - **Spend flow nodes follow.** A category or merchant node holding spending in a currency with no rate carries

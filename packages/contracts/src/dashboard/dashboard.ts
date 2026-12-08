@@ -256,6 +256,8 @@ export const DashboardCommitmentsResponse = Schema.Struct({
   unscheduledCommitted: Schema.Number,
   days: Schema.Array(DashboardCommitmentDay),
   items: Schema.Array(DashboardCommitmentItem),
+  /** Currencies with no rate: those commitments are left out of the figures above. Only when there are any. */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
   lowestBalance: Schema.Number,
   lowestBalanceDate: Day,
   /** First day the projected balance goes negative, or null if it never does. */

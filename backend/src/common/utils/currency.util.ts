@@ -60,6 +60,11 @@ export function beginMissingRates(): void {
   missingRatesStore.enterWith({ faceValue: new Set(), leftOut: new Set() });
 }
 
+/** Starts a record unless the caller already has one (a forecast asking for commitments). */
+export function ensureMissingRates(): void {
+  if (!missingRatesStore.getStore()) beginMissingRates();
+}
+
 export function noteMissingRate(currency: string): number {
   missingRatesStore.getStore()?.faceValue.add(currency.toUpperCase());
   return 1;

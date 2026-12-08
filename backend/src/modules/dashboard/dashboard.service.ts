@@ -19,6 +19,7 @@ import {
 import {
   beginMissingRates,
   currencyCodeOrDefault,
+  ensureMissingRates,
   noteMissingRate,
   withLeftOutRates,
   withMissingRates,
@@ -69,6 +70,7 @@ import {
 import { BANK_DISPLAY_NAMES, maskAccountNumber } from './bank-display-names';
 import { recentRowHrefs } from './bill-hrefs';
 import { loanBills, type SpendableShare } from './card-loan-bills';
+import { commitmentAmount } from './commitment-amount';
 import {
   newestRecurringPayables,
   projectedOccurrences,
@@ -1117,6 +1119,7 @@ export class DashboardService {
   ): Promise<DashboardCommitmentsResponse> {
     const horizonDays = Math.min(Math.max(Math.trunc(days) || 0, 1), MAX_COMMITMENT_HORIZON_DAYS);
     const currency = await this.getWorkspaceCurrency(workspaceId);
+    ensureMissingRates();
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
@@ -1158,7 +1161,7 @@ export class DashboardService {
         window: { today, horizonEnd, maxSteps: MAX_COMMITMENT_HORIZON_DAYS },
         nextChargeOf: subscription => parseDateOnly(subscription.nextChargeDate),
         amountOf: ({ amount, currency: from }) =>
-          this.convertDashboardAmount(amount, from, currency, workspaceId),
+          commitmentAmount(this.exchangeRatesService, amount, from, currency, workspaceId),
       }),
     ]);
 
@@ -1174,6 +1177,7 @@ export class DashboardService {
       unscheduledCommitted: payableItems.unscheduledCommitted,
       items,
       ...runway,
+      ...(withLeftOutRates().length ? { missingRates: withLeftOutRates() } : {}),
     };
   }
 
@@ -1193,7 +1197,8 @@ export class DashboardService {
 
     for (const payable of payables) {
       // A partly paid bill is still owed, but only what is left of it.
-      const amount = await this.convertDashboardAmount(
+      const amount = await commitmentAmount(
+        this.exchangeRatesService,
         shareOf(
           payable,
           payable.occurrenceDate,
@@ -1228,7 +1233,8 @@ export class DashboardService {
     }
     for (const { newest, schedule } of series) {
       for (const next of projectedOccurrences(newest, today, horizonEnd, schedule)) {
-        const amount = await this.convertDashboardAmount(
+        const amount = await commitmentAmount(
+          this.exchangeRatesService,
           shareOf(newest, next.occurrenceDate, next.amount),
           newest.currency,
           currency,
