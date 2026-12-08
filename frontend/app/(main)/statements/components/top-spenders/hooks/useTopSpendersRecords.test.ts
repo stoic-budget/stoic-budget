@@ -93,7 +93,7 @@ const total = (
 describe('useTopSpendersRecords', () => {
   it('sums a statement from its confirmed spending rows, not the file total', () => {
     // 1,200 on the file: a 200 purchase and a 1,000 transfer, which keepConfirmed left out.
-    expect(spend([row('purchase', 200)])).toEqual([['st-bank:2026-03-12:spend', 200]]);
+    expect(spend([row('purchase', 200)])).toEqual([['st-bank:purchase:spend', 200]]);
   });
 
   it('leaves out a statement none of whose rows count yet', () => {
@@ -111,7 +111,7 @@ describe('useTopSpendersRecords', () => {
       parsedData: { amount: 200, currency: 'EUR', vendor: 'ACME Store', date: '2026-03-12' },
     } as ReceiptDocument;
 
-    expect(spend([row('purchase', 200)], [receipt])).toEqual([['st-bank:2026-03-12:spend', 200]]);
+    expect(spend([row('purchase', 200)], [receipt])).toEqual([['st-bank:purchase:spend', 200]]);
   });
 
   it('puts each month of a statement into that month, not the month it ends', () => {

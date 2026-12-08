@@ -178,3 +178,18 @@ export const formatDateISO = (date: Date): string => {
   const day = `${date.getDate()}`.padStart(2, '0');
   return `${year}-${month}-${day}`;
 };
+
+/**
+ * The rows of a Top bar chart: the converted records put under the workspace
+ * currency so one bar is one payee or category whatever its currencies were,
+ * and none while a currency has no rate (no rate, no figure).
+ */
+export const chartRowsOf = <TRecord extends { currencyValue: string }, TRow>(
+  converted: TRecord[],
+  unrated: string[],
+  workspaceCurrency: string,
+  aggregate: (records: TRecord[]) => TRow[],
+): TRow[] =>
+  unrated.length > 0
+    ? []
+    : aggregate(converted.map(record => ({ ...record, currencyValue: workspaceCurrency })));

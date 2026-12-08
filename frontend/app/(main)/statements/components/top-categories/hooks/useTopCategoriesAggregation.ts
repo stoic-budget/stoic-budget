@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import {
   buildPreviousPeriodRange,
+  chartRowsOf,
   getComparisonDelta,
 } from '@/app/(main)/statements/components/shared-analytics.utils';
 import {
@@ -148,17 +149,15 @@ export const useTopCategoriesAggregation = ({
   // The bars compare rows in one currency: a row in yen never outweighs a row in euros by its face value.
   const chartRows = useMemo(
     () =>
-      unratedIn(flowFilteredRecords).length > 0
-        ? []
-        : sortCategoryRows(
-            computeAggregatedRows(
-              convertedFlowRecords.map(r => ({ ...r, currencyValue: workspaceCurrency })),
-              workspaceCurrency,
-            ),
-            sortKey,
-          ),
+      chartRowsOf(
+        convertedFlowRecords,
+        unratedIn(flowFilteredRecords),
+        workspaceCurrency,
+        records => sortCategoryRows(computeAggregatedRows(records, workspaceCurrency), sortKey),
+      ),
     [convertedFlowRecords, flowFilteredRecords, unratedIn, workspaceCurrency, sortKey],
   );
+
   const currentPeriodRange = useMemo(
     () => computePeriodRange(convertedFlowRecords),
     [convertedFlowRecords],

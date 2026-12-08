@@ -18,11 +18,16 @@ const row = (over: Record<string, unknown>) => ({
   category: { name: 'Shopping', type: 'expense' },
   ...over,
 });
-const parts = (rows: Array<Record<string, unknown>>) =>
-  asCounted([statement as never], rows as never, []).map(({ part }) => [
-    part.totalDebit,
-    part.totalCredit,
-  ]);
+// One part per row; the day's figures are their sum.
+const parts = (rows: Array<Record<string, unknown>>) => {
+  const all = asCounted([statement as never], rows as never, []).map(({ part }) => part);
+  return [
+    [
+      all.reduce((sum, part) => sum + Number(part.totalDebit), 0),
+      all.reduce((sum, part) => sum + Number(part.totalCredit), 0),
+    ],
+  ];
+};
 
 describe('Top spenders counts the rows, not the statement header', () => {
   it('sums the counted rows of a day and ignores the statement totals', () => {

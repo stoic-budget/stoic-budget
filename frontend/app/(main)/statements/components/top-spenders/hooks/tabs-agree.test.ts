@@ -80,3 +80,24 @@ describe('rows the tabs once read differently now agree', () => {
     expect(mapStatementToRecord(part.part as never, 'EUR').amount).toBe(30);
   });
 });
+
+describe('spenders converts and rounds each row, in the row’s own currency', () => {
+  // A fake convert as the endpoint answers: each record rounded on its own.
+  const convertEach = (records: Array<{ amount: number; currencyValue: string }>) =>
+    records.reduce((sum, r) => sum + Math.round(r.amount * (r.currencyValue === 'USD' ? 0.9234 : 1) * 100) / 100, 0);
+  const usd = (id: string, debit: number) => tx({ id, debit, amount: -debit, currency: 'USD', statementId: null });
+  const eur = tx({ id: 'e', debit: 5, amount: -5, statementId: null });
+  const input = [usd('u1', 10.01), usd('u2', 10.02), eur];
+
+  it('keeps each row’s currency and is as wide as the other tabs', () => {
+    const spenders = asCounted([statement as never], input as never, []).map(({ part }) =>
+      mapStatementToRecord(part as never, 'EUR'),
+    );
+    expect(spenders.map(r => r.currencyValue)).toEqual(['USD', 'USD', 'EUR']);
+    const categories = input.map(r => mapTransactionToCategoryRecord(r as never, undefined, 'EUR'));
+    const sum = (rs: Array<{ amount: number; currencyValue: string } | null>) =>
+      convertEach(rs.filter((r): r is { amount: number; currencyValue: string } => r !== null));
+    expect(sum(spenders)).toBe(sum(categories));
+    expect(sum(spenders)).toBe(9.24 + 9.25 + 5);
+  });
+});

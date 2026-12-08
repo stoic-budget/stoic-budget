@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { chartRowsOf } from '@/app/(main)/statements/components/shared-analytics.utils';
 import type {
   AggregateSortKey,
   TopMerchantAggregateRow,
@@ -179,17 +180,15 @@ export const useTopMerchantsAggregation = ({
   // The bars compare rows in one currency: a row in yen never outweighs a row in euros by its face value.
   const chartRows = useMemo(
     () =>
-      unratedIn(flowFilteredRecords).length > 0
-        ? []
-        : sortAggregateRows(
-            computeAggregatedRows(
-              convertedFlowRecords.map(r => ({ ...r, currencyValue: workspaceCurrency })),
-              workspaceCurrency,
-            ),
-            sortKey,
-          ),
+      chartRowsOf(
+        convertedFlowRecords,
+        unratedIn(flowFilteredRecords),
+        workspaceCurrency,
+        records => sortAggregateRows(computeAggregatedRows(records, workspaceCurrency), sortKey),
+      ),
     [convertedFlowRecords, flowFilteredRecords, unratedIn, workspaceCurrency, sortKey],
   );
+
   const currentPeriodRange = useMemo(
     () => computePeriodRange(convertedFlowRecords),
     [convertedFlowRecords],

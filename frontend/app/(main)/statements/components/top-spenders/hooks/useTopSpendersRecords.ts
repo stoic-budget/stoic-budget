@@ -106,12 +106,11 @@ const buildFromOptions = (allRecords: TopSpenderRecord[], userFallback: string):
   return Array.from(seen.values());
 };
 
+type Statement = Params['statements'][number];
+
 /** Rows with no statement are one heading of their own. */
 const MANUAL_ID = 'manual';
-const MANUAL_STATEMENT = { id: MANUAL_ID, status: 'completed' };
-
-type CountedPart = { debit: number; credit: number };
-type Statement = Params['statements'][number];
+const MANUAL_STATEMENT = { id: MANUAL_ID, status: 'completed' } as Statement;
 
 /** The day a row is counted on, read as the period filter and Top categories read it. */
 const rowDay = (row: Transaction): string => {
@@ -119,69 +118,56 @@ const rowDay = (row: Transaction): string => {
   return day ? formatDateISO(day) : '';
 };
 
-/** A statement's part: its spending or its income on one day, dated by that day. */
-const toPart = (
-  statement: Statement,
-  day: string,
-  part: CountedPart,
-  flow: TopSpenderFlowType,
-): Statement => ({
-  ...statement,
-  id: `${statement.id}:${day}:${flow}`,
-  totalDebit: flow === 'spend' ? part.debit : 0,
-  totalCredit: flow === 'income' ? part.credit : 0,
-  statementDateFrom: day || statement.statementDateFrom,
-  statementDateTo: day || statement.statementDateTo,
-});
+/** What a row adds to spending and to income; a refund on a spending category takes spending off. */
+const sidesOf = (row: Transaction): { spend: number; income: number } => {
+  let debit = Number(row.debit) || 0;
+  let credit = Number(row.credit) || 0;
+  if (debit === 0 && credit === 0) {
+    // A row that carries only its signed amount.
+    const amount = Math.abs(Number(row.amount) || 0);
+    if (row.transactionType === 'income') credit = amount;
+    else debit = amount;
+  }
+  const refund = row.transactionType === 'income' && row.category?.type === 'expense';
+  return refund ? { spend: -credit, income: 0 } : { spend: debit, income: credit };
+};
 
 /**
  * A statement as the rows of it that count: what was confirmed and is income
  * or spending, not the file's own totals (which hold rows still in Review,
- * transfers and duplicates). A row an approved receipt stands for is left to
- * the receipt, so a scan or an attached receipt is counted once. A statement
- * with no such row is not shown. The rows are summed per day of their own date
- * (the period filter then counts each by that date, as Top categories does),
- * income apart from spending, so a statement over several months or a pay
- * period is not all filed under the day it ends.
+ * transfers and duplicates). One part per row and side, in the row's own
+ * currency and on the row's own day, so each converts and rounds on its own
+ * as in Top categories and the reports. A row of no statement (typed in by
+ * hand) is counted under a heading of its own. Every part of a statement
+ * counts as that statement in the Operations column (`countId`).
  */
 export const asCounted = (
   statements: Statement[],
   transactions: Transaction[],
   _receipts: ReceiptDocument[],
 ): { statementId: string; part: Statement }[] => {
-  const parts = new Map<string, Map<string, CountedPart>>();
-  for (const row of transactions) {
-    // A row of no statement (typed in by hand) is counted under its own heading, as the reports count it.
+  const byId = new Map<string, Statement>(statements.map(statement => [statement.id, statement]));
+  return transactions.flatMap(row => {
     const statementId = row.statementId ?? MANUAL_ID;
+    const statement = byId.get(statementId) ?? (row.statementId ? undefined : MANUAL_STATEMENT);
+    if (!statement) return [];
     const day = rowDay(row);
-    const days = parts.get(statementId) ?? new Map<string, CountedPart>();
-    const part = days.get(day) ?? { debit: 0, credit: 0 };
-    // Money back on a spending category takes spending off, as the reports count it.
-    let debit = Number(row.debit) || 0;
-    let credit = Number(row.credit) || 0;
-    if (debit === 0 && credit === 0) {
-      // A row that carries only its signed amount.
-      const amount = Math.abs(Number(row.amount) || 0);
-      if (row.transactionType === 'income') credit = amount;
-      else debit = amount;
-    }
-    const refund = row.transactionType === 'income' && row.category?.type === 'expense';
-    if (refund) {
-      part.debit -= credit;
-    } else {
-      part.debit += debit;
-      part.credit += credit;
-    }
-    days.set(day, part);
-    parts.set(statementId, days);
-  }
-  return [...statements, MANUAL_STATEMENT as Statement].flatMap(statement =>
-    Array.from(parts.get(statement.id) ?? [], ([day, part]) =>
-      (['spend', 'income'] as const)
-        .filter(flow => (flow === 'spend' ? part.debit : part.credit) !== 0)
-        .map(flow => ({ statementId: statement.id, part: toPart(statement, day, part, flow) })),
-    ).flat(),
-  );
+    const sides = sidesOf(row);
+    return (['spend', 'income'] as const)
+      .filter(flow => sides[flow] !== 0)
+      .map(flow => ({
+        statementId,
+        part: {
+          ...statement,
+          id: `${statementId}:${row.id}:${flow}`,
+          totalDebit: flow === 'spend' ? sides.spend : 0,
+          totalCredit: flow === 'income' ? sides.income : 0,
+          currency: row.currency ?? statement.currency,
+          statementDateFrom: day || statement.statementDateFrom,
+          statementDateTo: day || statement.statementDateTo,
+        } as Statement,
+      }));
+  });
 };
 
 export const useTopSpendersRecords = ({
