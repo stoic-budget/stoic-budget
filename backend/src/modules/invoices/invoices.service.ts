@@ -37,12 +37,7 @@ import { BusinessProfileService } from '../business-profile/business-profile.ser
 import { LedgerPostingError, LedgerPostingService } from '../ledger/ledger-posting.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { buildInvoicePdf } from './invoice-document';
-import {
-  documentLinesOf,
-  PRICING_VERSION,
-  priceDocument,
-  totalsOfDocument,
-} from './invoice-pricing';
+import { docLines, docPriced, docTotals, PRICING_VERSION } from './invoice-pricing';
 import { advanceIssueDate, shiftDueDate } from './invoice-recurrence.util';
 import { InvoiceSettingsService } from './invoice-settings.service';
 import { invoiceSettled } from './invoice-settled';
@@ -312,7 +307,7 @@ export class InvoicesService {
 
       const { lineItems, client, profile } = await this.sendableOrThrow(manager, invoice);
       // Priced as it is sent: a draft saved before a pricing change carries old totals.
-      Object.assign(invoice, await totalsOfDocument(manager, lineItems, invoice));
+      Object.assign(invoice, await docTotals(manager, lineItems, invoice));
 
       invoice.invoiceNumber = await this.nextInvoiceNumber(manager, workspaceId);
       // The link's secret. 24 random bytes, so the url cannot be guessed from
@@ -367,7 +362,7 @@ export class InvoicesService {
           invoice,
           client,
           profile,
-          lines: await documentLinesOf(manager, lineItems, invoice),
+          lines: await docLines(manager, lineItems, invoice),
           logo: await this.businessProfile.logoDataUri(profile),
         }),
       );
@@ -570,7 +565,7 @@ export class InvoicesService {
       where: { id: invoiceId },
     });
 
-    Object.assign(invoice, await totalsOfDocument(manager, lineItems, invoice));
+    Object.assign(invoice, await docTotals(manager, lineItems, invoice));
     const saved = await manager.getRepository(Invoice).save(invoice);
     saved.lineItems = lineItems;
     return saved;
@@ -582,7 +577,7 @@ export class InvoicesService {
     invoice: Invoice,
     lineItems: InvoiceLineItem[],
   ): Promise<Array<{ amount: number; taxAmount: number; categoryId: string | null }>> {
-    const priced = await priceDocument(manager, lineItems, invoice);
+    const priced = await docPriced(manager, lineItems, invoice);
     return priced.map(line => ({
       amount: fromMinor(line.netMinor),
       taxAmount: fromMinor(line.taxMinor),
@@ -606,7 +601,7 @@ export class InvoicesService {
       invoice,
       client: invoice.client,
       profile,
-      lines: await documentLinesOf(manager, lineItems, invoice),
+      lines: await docLines(manager, lineItems, invoice),
       logo: await this.businessProfile.logoDataUri(profile),
       draft: invoice.status === InvoiceStatus.DRAFT,
     });

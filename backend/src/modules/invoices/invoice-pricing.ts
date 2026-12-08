@@ -193,20 +193,11 @@ interface PricedDocument {
   pricingVersion: number;
 }
 
-export const priceDocument = (
-  manager: EntityManager,
-  lineItems: PricableLine[],
-  doc: PricedDocument,
-) => priceLines(manager, lineItems, doc.pricesIncludeTax, doc.pricingVersion);
+export const docPriced = (manager: EntityManager, lineItems: PricableLine[], doc: PricedDocument) =>
+  priceLines(manager, lineItems, doc.pricesIncludeTax, doc.pricingVersion);
 
-export const documentLinesOf = (
-  manager: EntityManager,
-  lineItems: PricableLine[],
-  doc: PricedDocument,
-) => documentLines(manager, lineItems, doc.pricesIncludeTax, doc.pricingVersion);
+export const docLines = (manager: EntityManager, lineItems: PricableLine[], doc: PricedDocument) =>
+  documentLines(manager, lineItems, doc.pricesIncludeTax, doc.pricingVersion);
 
-export const totalsOfDocument = (
-  manager: EntityManager,
-  lineItems: PricableLine[],
-  doc: PricedDocument,
-) => totalsFor(manager, lineItems, doc.pricesIncludeTax, doc.pricingVersion);
+export const docTotals = (manager: EntityManager, lineItems: PricableLine[], doc: PricedDocument) =>
+  totalsFor(manager, lineItems, doc.pricesIncludeTax, doc.pricingVersion);
