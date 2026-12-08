@@ -106,6 +106,10 @@ const buildFromOptions = (allRecords: TopSpenderRecord[], userFallback: string):
   return Array.from(seen.values());
 };
 
+/** Rows with no statement are one heading of their own. */
+const MANUAL_ID = 'manual';
+const MANUAL_STATEMENT = { id: MANUAL_ID, status: 'completed' };
+
 type CountedPart = { debit: number; credit: number };
 type Statement = Params['statements'][number];
 
@@ -143,27 +147,35 @@ const toPart = (
 export const asCounted = (
   statements: Statement[],
   transactions: Transaction[],
-  receipts: ReceiptDocument[],
+  _receipts: ReceiptDocument[],
 ): { statementId: string; part: Statement }[] => {
-  const byReceipt = new Set(receipts.map(receipt => receipt.transactionId).filter(Boolean));
   const parts = new Map<string, Map<string, CountedPart>>();
   for (const row of transactions) {
-    if (!row.statementId || byReceipt.has(row.id)) continue;
+    // A row of no statement (typed in by hand) is counted under its own heading, as the reports count it.
+    const statementId = row.statementId ?? MANUAL_ID;
     const day = rowDay(row);
-    const days = parts.get(row.statementId) ?? new Map<string, CountedPart>();
+    const days = parts.get(statementId) ?? new Map<string, CountedPart>();
     const part = days.get(day) ?? { debit: 0, credit: 0 };
     // Money back on a spending category takes spending off, as the reports count it.
+    let debit = Number(row.debit) || 0;
+    let credit = Number(row.credit) || 0;
+    if (debit === 0 && credit === 0) {
+      // A row that carries only its signed amount.
+      const amount = Math.abs(Number(row.amount) || 0);
+      if (row.transactionType === 'income') credit = amount;
+      else debit = amount;
+    }
     const refund = row.transactionType === 'income' && row.category?.type === 'expense';
     if (refund) {
-      part.debit -= Number(row.credit) || 0;
+      part.debit -= credit;
     } else {
-      part.debit += Number(row.debit) || 0;
-      part.credit += Number(row.credit) || 0;
+      part.debit += debit;
+      part.credit += credit;
     }
     days.set(day, part);
-    parts.set(row.statementId, days);
+    parts.set(statementId, days);
   }
-  return statements.flatMap(statement =>
+  return [...statements, MANUAL_STATEMENT as Statement].flatMap(statement =>
     Array.from(parts.get(statement.id) ?? [], ([day, part]) =>
       (['spend', 'income'] as const)
         .filter(flow => (flow === 'spend' ? part.debit : part.credit) !== 0)
@@ -189,7 +201,11 @@ export const useTopSpendersRecords = ({
         countId: statementId,
       }),
     );
-    const mappedReceipts = receipts.map(r => mapReceiptToRecord(r, workspaceCurrency));
+    // A receipt of a counted row is that row, as in Top categories: counted once, from the bank row.
+    const counted = new Set(transactions.map(row => row.id));
+    const mappedReceipts = receipts
+      .filter(r => !(r.transactionId && counted.has(r.transactionId)))
+      .map(r => mapReceiptToRecord(r, workspaceCurrency));
     return [...mappedStatements, ...mappedReceipts];
   }, [statements, transactions, receipts, workspaceCurrency]);
 

@@ -279,6 +279,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   raw product). A client that sends an amount of 1 to read a rate should read `rate`, not `converted`.
 - **Top spenders also subtract refunds**, and a day with only refunds shows as negative spending. The Top bar charts compare rows
   in the workspace currency (they sorted by face value across currencies) and show no bars while a currency has no rate.
+- **Top spenders counts the same rows as Top categories.** Rows typed in by hand (no statement) now count, under a heading of
+  their own, and a row with an approved receipt counts from the bank row, not from the receipt.
 - **Typed amounts have one reading.** `1,5` and `1.234,56` are read the same on every form that adopted the parser (the row
   editor, the budget notice). `5,000` and `1,234` are refused as ambiguous and the field is marked, instead of being read as 5 or 1.234.
 - **The invoice form's totals come from the server's pricing function** (the money core). A half cent of tax on a negative line

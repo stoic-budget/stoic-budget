@@ -100,7 +100,7 @@ describe('useTopSpendersRecords', () => {
     expect(spend([])).toEqual([]);
   });
 
-  it('counts a row with an approved receipt once, as the receipt', () => {
+  it('counts a row with an approved receipt once, from the row as Top categories does', () => {
     const receipt = {
       id: 'rc-1',
       subject: 'ACME Store',
@@ -111,7 +111,7 @@ describe('useTopSpendersRecords', () => {
       parsedData: { amount: 200, currency: 'EUR', vendor: 'ACME Store', date: '2026-03-12' },
     } as ReceiptDocument;
 
-    expect(spend([row('purchase', 200)], [receipt])).toEqual([['rc-1', 200]]);
+    expect(spend([row('purchase', 200)], [receipt])).toEqual([['st-bank:2026-03-12:spend', 200]]);
   });
 
   it('puts each month of a statement into that month, not the month it ends', () => {

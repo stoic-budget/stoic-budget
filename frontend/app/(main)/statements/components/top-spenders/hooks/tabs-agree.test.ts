@@ -58,3 +58,25 @@ describe('the three Top tabs add up the same confirmed rows to the same figures'
     expect(totals(records)).toEqual(expected);
   });
 });
+
+describe('rows the tabs once read differently now agree', () => {
+  const manual = tx({ id: 'm', statementId: null, debit: 40, amount: -40 });
+  const withReceipt = tx({ id: 'w', debit: 40, amount: -40 });
+  const receipt = { id: 'rc', status: 'approved', transactionId: 'w', parsedData: { amount: 35, currency: 'EUR' } };
+
+  it('a manual row counts in spenders as in categories', () => {
+    const [part] = asCounted([statement as never], [manual] as never, []);
+    expect(mapStatementToRecord(part.part as never, 'EUR').amount).toBe(40);
+  });
+
+  it('a row with an approved receipt is counted from the row in spenders too', () => {
+    const [part] = asCounted([statement as never], [withReceipt] as never, [receipt as never]);
+    expect(mapStatementToRecord(part.part as never, 'EUR').amount).toBe(40);
+  });
+
+  it('a row that carries only its signed amount counts', () => {
+    const only = tx({ id: 'o', amount: -30 });
+    const [part] = asCounted([statement as never], [only] as never, []);
+    expect(mapStatementToRecord(part.part as never, 'EUR').amount).toBe(30);
+  });
+});
