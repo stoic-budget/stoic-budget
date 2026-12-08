@@ -114,17 +114,13 @@ export function useCurrencyConversion(
     [rates, targetCurrency],
   );
 
-  const unrated = useMemo(
-    () =>
-      [
-        ...new Set(
-          Object.entries(rates).flatMap(([key, rate]) =>
-            rate === null ? [key.split(':')[0]] : [],
-          ),
-        ),
-      ].sort(),
-    [rates],
-  );
+  // Only what the records now on screen need: a rate loaded for an earlier filter is not theirs.
+  const unrated = useMemo(() => {
+    const wanted = pairsKey ? pairsKey.split(',') : [];
+    return [
+      ...new Set(wanted.filter(pair => rates[pair] === null).map(pair => pair.split(':')[0])),
+    ].sort();
+  }, [rates, pairsKey]);
 
   return { convert, unrated };
 }
