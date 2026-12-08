@@ -1,12 +1,13 @@
 import * as xlsx from 'xlsx';
-import { roundToScale } from '../../common/utils/money.util';
+import { formatDecimal, roundToScale } from '../../common/utils/money.util';
 import type { BalanceAccountNode, BalanceSheetResponse } from '../../contracts';
 import { loadPdfMake } from '../reports/report-document.util';
 
 /** The balance sheet as a spreadsheet or a PDF, two columns side by side. */
 
-function formatAmount(value: number, currency: string): string {
-  return `${roundToScale(value).toFixed(2)} ${currency}`;
+/** In the currency's own digits: fils for a dinar, whole yen. */
+export function formatAmount(value: number, currency: string): string {
+  return `${formatDecimal(value, currency)} ${currency}`;
 }
 
 function getExportLabels(locale?: string): Record<string, string> {
