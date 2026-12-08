@@ -1,4 +1,5 @@
 import type { Repository } from 'typeorm';
+import { appDefaultCurrency } from '../../common/utils/currency.util';
 import type { InvestmentHolding } from '../../entities/investment-holding.entity';
 import type { Workspace } from '../../entities/workspace.entity';
 import type { SecurityPricesService } from './security-prices.service';
@@ -18,7 +19,7 @@ export async function workspaceCurrencyOf(
   const normalized = String(workspace?.currency || '')
     .trim()
     .toUpperCase();
-  return /^[A-Z]{3}$/.test(normalized) ? normalized : 'KZT';
+  return /^[A-Z]{3}$/.test(normalized) ? normalized : appDefaultCurrency();
 }
 
 /** How the daily closes of these holdings' symbols are doing, for this workspace. */

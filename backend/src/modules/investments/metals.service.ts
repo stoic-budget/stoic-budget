@@ -5,6 +5,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, IsNull, Not, type Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
+import { appDefaultCurrency } from '../../common/utils/currency.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { fileStillNamed, resolveUploadsDir } from '../../common/utils/uploads.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
@@ -739,7 +740,7 @@ export class MetalsService {
     const normalized = String(workspace?.currency || '')
       .trim()
       .toUpperCase();
-    return /^[A-Z]{3}$/.test(normalized) ? normalized : 'KZT';
+    return /^[A-Z]{3}$/.test(normalized) ? normalized : appDefaultCurrency();
   }
 
   /**

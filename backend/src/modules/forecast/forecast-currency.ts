@@ -1,16 +1,20 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
+  appDefaultCurrency,
   beginMissingRates,
   withLeftOutRates,
   withMissingRates,
 } from '../../common/utils/currency.util';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-/** A three-letter code in upper case; the old default when there is none. */
-export function normalizeCurrency(currency: string | null | undefined): string {
+/** A three-letter code in upper case; the fallback (the installation default) when there is none. */
+export function normalizeCurrency(
+  currency: string | null | undefined,
+  fallback: string = appDefaultCurrency(),
+): string {
   const normalized = String(currency || '')
     .trim()
     .toUpperCase();
-  return /^[A-Z]{3}$/.test(normalized) ? normalized : 'KZT';
+  return /^[A-Z]{3}$/.test(normalized) ? normalized : fallback;
 }
 
 /**
@@ -42,7 +46,7 @@ export class ForecastRates {
     workspaceId: string,
   ): Promise<number> {
     if (!Number.isFinite(amount) || amount === 0) return 0;
-    const source = normalizeCurrency(from);
+    const source = normalizeCurrency(from, to);
     if (source === to) return amount;
     const rate = await this.rates.getRateOrNull(source, to, undefined, workspaceId);
     if (rate !== null) return amount * rate;
