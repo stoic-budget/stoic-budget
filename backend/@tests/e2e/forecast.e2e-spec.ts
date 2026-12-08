@@ -175,7 +175,7 @@ describe('Forecast (e2e)', () => {
     expect(res.body.events).toEqual([]);
   });
 
-  it('names a currency without a rate, counted at face value (#787)', async () => {
+  it('is unknown, not a face-value guess, when a currency has no rate (#787)', async () => {
     const before = await as(owner, request(server()).get('/forecast?days=30')).expect(200);
     expect(before.body.missingRates).toBeUndefined();
 
@@ -186,7 +186,10 @@ describe('Forecast (e2e)', () => {
 
     const after = await as(owner, request(server()).get('/forecast?days=30')).expect(200);
     expect(after.body.missingRates).toEqual(['XTS']);
-    expect(after.body.totalInflow - before.body.totalInflow).toBe(40);
+    expect(after.body.totalInflow).toBeNull();
+    expect(after.body.closingBalance).toBeNull();
+    expect(after.body.safeToSpend.amount).toBeNull();
+    expect(after.body.days).toEqual([]);
   });
 
   it('names it in every one of several forecasts asked at once', async () => {

@@ -726,9 +726,11 @@ describe('AI assistant prompts', () => {
     const note = /amounts in XTS have no exchange rate and are counted at face value/;
 
     expect(await build('cash-flow')).not.toMatch(note);
+    // A forecast that met a currency without a rate is unknown: no figures, no face-value guess.
     responses.set('/forecast', forecast({ missingRates: ['XTS'] }));
-    expect(await build('cash-flow')).toMatch(note);
-    expect(await build('goals-runway')).toMatch(note);
+    expect(await build('cash-flow')).toMatch(/Forecast: unknown, no exchange rate for XTS/);
+    expect(await build('goals-runway')).toMatch(/Forecast: unknown, no exchange rate for XTS/);
+    responses.set('/forecast', forecast());
 
     const summary = {
       totalMonthlyCost: 10,

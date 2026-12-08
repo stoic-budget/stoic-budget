@@ -33,6 +33,7 @@ import {
   historyWindow,
 } from './forecast-subscriptions';
 import { inCurrency, incomeHistory, pendingEvents, withAmount } from './forecast-transactions';
+import { unknownWhenUnrated } from './forecast-unknown';
 import { withoutInvoicedIncome } from './invoiced-income';
 
 export type { ForecastResponse };
@@ -172,7 +173,7 @@ export class ForecastService {
           }
         : result.safeToSpend;
 
-    return {
+    return unknownWhenUnrated({
       ...result,
       safeToSpend,
       taxReserve,
@@ -187,7 +188,7 @@ export class ForecastService {
       recurringIncome: recurring,
       unscheduledCommitted: commitments.unscheduledCommitted,
       ...this.forecastRates.finish(),
-    };
+    });
   }
 
   /**

@@ -143,13 +143,17 @@ export function forecastSection(forecast: ForecastResponse): string {
   const taxHeld = forecast.taxReserve
     ? ` (after holding ${money(forecast.taxReserve, currency)} for tax)`
     : '';
+  // A currency without a rate makes every figure unknown: say so, never a guess.
+  if (forecast.missingRates?.length) {
+    return `Forecast: unknown, no exchange rate for ${forecast.missingRates.join(', ')}.`;
+  }
   return [
     `Safe to spend until ${forecast.safeToSpend.untilDate}: ${money(forecast.safeToSpend.amount, currency)}${taxHeld}`,
     `Typical month: income ${money(forecast.monthlyIncome, currency)}, expenses ${money(forecast.monthlyExpense, currency)}`,
     `Runway: ${forecast.runwayMonths === null ? 'n/a (not burning savings)' : `${forecast.runwayMonths.toFixed(1)} months`}`,
     `Projected balance: ${money(forecast.openingBalance, currency)} today, ${money(forecast.closingBalance, currency)} at the end of the forecast, lowest ${money(forecast.lowestBalance, currency)} on ${forecast.lowestBalanceDate}`,
     ...(forecast.shortfallDate ? [`The balance runs short on ${forecast.shortfallDate}`] : []),
-    ...(forecast.unscheduledCommitted > 0
+    ...((forecast.unscheduledCommitted ?? 0) > 0
       ? [
           `Bills with no due date, not in the projection: ${money(forecast.unscheduledCommitted, currency)}`,
         ]

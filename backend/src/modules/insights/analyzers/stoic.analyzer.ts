@@ -193,7 +193,7 @@ export class StoicAnalyzer implements InsightAnalyzer {
       .getForecast(workspaceId, { days: OUTLOOK_HORIZON_DAYS });
     return {
       shortfallDate: forecast.shortfallDate,
-      lowestBalance: forecast.lowestBalance,
+      lowestBalance: forecast.lowestBalance ?? 0,
       reserve: await this.stoicBehaviorService.reserve(workspaceId, currency),
     };
   }

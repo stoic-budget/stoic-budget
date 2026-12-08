@@ -89,11 +89,12 @@ describe('ForecastContent', () => {
     expect(hookMock.toggleExcluded).toHaveBeenCalledWith('p1');
   });
 
-  it('names the currencies counted at face value for want of a rate (#787)', () => {
-    setState({ missingRates: ['XTS'] });
+  it('names the currencies without a rate and shows no figures (#787)', () => {
+    setState({ missingRates: ['XTS'], closingBalance: null, lowestBalance: null, days: [] });
     render(<ForecastContent />);
 
     expect(screen.getByRole('status')).toHaveTextContent('XTS');
+    expect(screen.queryByText('Lowest balance')).toBeNull();
   });
 
   it('says nothing about rates when every currency has one', () => {

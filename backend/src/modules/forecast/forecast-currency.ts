@@ -55,3 +55,5 @@ export class ForecastRates {
 
 /** The money core's rounding, under the name this module's callers use. */
 export { roundToScale as round } from '../../common/utils/money.util';
+
+export { unknownWhenUnrated } from './forecast-unknown';
