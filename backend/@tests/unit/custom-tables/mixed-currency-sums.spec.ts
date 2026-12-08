@@ -80,13 +80,14 @@ describe('custom table sums over several currencies (#648)', () => {
     }
   });
 
-  it('never adds a currency without a rate 1:1: it is left out and named', () => {
+  it('never adds a currency without a rate 1:1: the total is unknown and the currency named', () => {
     const rows: Row[] = [...MIXED, { amount: 1000, code: 'XTS' }];
     const { money, summary } = evaluate(rows);
 
-    // The evaluator still adds the rated rows; the labeler turns that into "unknown" for summaries.
-    expect(summary.aggregate('sum', 'amount')).toBeCloseTo(inDisplay(MIXED), 10);
-    expect(summary.runningSum('amount')).toBeCloseTo(inDisplay(MIXED), 10);
+    // One row without a rate: every total over the column is unknown, never the rest added up.
+    expect(summary.aggregate('sum', 'amount')).toBeNull();
+    expect(summary.aggregate('max', 'amount')).toBeNull();
+    expect(summary.runningSum('amount')).toBeNull();
     expect(money?.missing).toEqual(['XTS']);
   });
 
@@ -115,18 +116,30 @@ describe('custom table sums over several currencies (#648)', () => {
 
     const answer = labelConvertedSummaries(money, {
       items: [
-        { expression: 'SUM([amount])', resultType: 'number', value: 10 },
+        { expression: 'SUM([amount])', resultType: 'number', value: null },
         { expression: 'COUNTA([code])', resultType: 'number', value: 5 },
+        { expression: '1/0', resultType: 'number', value: null },
       ],
     });
 
+    // Only the total over money is marked: another null (an error) is not blamed on a rate.
     expect(answer).toEqual({
       items: [
-        { expression: 'SUM([amount])', resultType: 'number', value: null },
+        { expression: 'SUM([amount])', resultType: 'number', value: null, missingRates: ['XTS'] },
         { expression: 'COUNTA([code])', resultType: 'number', value: 5 },
+        { expression: '1/0', resultType: 'number', value: null },
       ],
       missingRates: ['XTS'],
     });
+  });
+
+  it('keeps a converted figure and its label when every currency has a rate', () => {
+    const { money } = evaluate(MIXED);
+    const answer = labelConvertedSummaries(money, {
+      items: [{ expression: 'SUM([amount])', resultType: 'number', value: 10 }],
+    });
+    expect(answer.items[0]).toMatchObject({ currency: 'EUR', convertedAtTodayRate: true });
+    expect(answer.missingRates).toBeUndefined();
   });
 });
 

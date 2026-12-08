@@ -49,7 +49,7 @@ export interface TableContext {
   /** Данные предыдущей по порядку строки; null для первой. */
   prev: Record<string, unknown> | null;
   /** Сумма колонки от первой строки до текущей включительно. */
-  runningSum(key: string): number;
+  runningSum(key: string): number | null;
   /** Номер текущей строки по порядку, с единицы. */
   rowIndex: number;
 }

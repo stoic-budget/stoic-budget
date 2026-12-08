@@ -208,6 +208,20 @@ describe('money totals over several currencies (#648)', () => {
 describe('a total with one currency unrated is a dash, with the currency named', () => {
   it('in a summary, a group and the footer', () => {
     render(
+      <AggregateFooter
+        column={amount}
+        fallbackCurrency="USD"
+        aggregates={{ amount: 'sum' }}
+        aggregateValues={aggregateValuesOf([
+          { col: 'amount', value: null, mixedCurrencies: true, missingRates: ['XTS'] },
+        ])}
+        onAggregateChange={vi.fn()}
+        labels={footerLabels}
+      />,
+    );
+    expect(screen.getByText(/no rate for XTS/)).toBeTruthy();
+
+    render(
       <SummariesBar
         tableId="table-1"
         columns={[amount]}
@@ -231,7 +245,7 @@ describe('a total with one currency unrated is a dash, with the currency named',
       />,
     );
     expect(screen.getByText('—')).toBeTruthy();
-    expect(screen.getByText('no rate for XTS')).toBeTruthy();
+    expect(screen.getAllByText(/no rate for XTS/).length).toBeGreaterThan(1);
 
     render(
       <GroupSummary

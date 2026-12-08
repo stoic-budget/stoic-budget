@@ -323,7 +323,7 @@ export function labelConvertedSummaries<
   money: TableMoney | null,
   answer: { items: T[] },
 ): {
-  items: Array<T & { currency?: string; convertedAtTodayRate?: boolean }>;
+  items: Array<T & { currency?: string; convertedAtTodayRate?: boolean; missingRates?: string[] }>;
   missingRates?: string[];
 } {
   if (!money) return answer;
@@ -337,15 +337,16 @@ export function labelConvertedSummaries<
       return false;
     }
   };
-  // One currency without a rate and a total over money is unknown, never the sum of the rest.
-  const unknown = money.missing.length > 0;
-  const items = answer.items.map(item =>
-    item.resultType === 'number' && typeof item.value === 'number' && overMoney(item.expression)
-      ? unknown
-        ? { ...item, value: null }
-        : { ...item, currency: money.currency, convertedAtTodayRate: true }
-      : item,
-  );
+  // The evaluator gives no figure while a currency has no rate; the item over money says which.
+  const items = answer.items.map(item => {
+    if (item.resultType !== 'number' || !overMoney(item.expression)) return item;
+    if (typeof item.value === 'number') {
+      return { ...item, currency: money.currency, convertedAtTodayRate: true };
+    }
+    return item.value === null && money.missing.length
+      ? { ...item, missingRates: money.missing }
+      : item;
+  });
   return { items, ...(money.missing.length ? { missingRates: money.missing } : {}) };
 }
 

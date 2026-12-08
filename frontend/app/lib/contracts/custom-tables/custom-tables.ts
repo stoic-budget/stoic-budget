@@ -160,6 +160,8 @@ export const CustomTableSummaries = Schema.Struct({
       /** A number over money in several currencies: in this currency, converted at today's rate (#648). */
       currency: Schema.optionalKey(Schema.String),
       convertedAtTodayRate: Schema.optionalKey(Schema.Boolean),
+      /** A total over money that is unknown: the currencies with no rate today. */
+      missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
     }),
   ),
   /** Currencies with no rate today, left out of the converted figures (#648). */

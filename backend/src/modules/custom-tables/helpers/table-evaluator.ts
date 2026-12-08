@@ -103,7 +103,7 @@ export function orderFormulaColumns<T extends FormulaColumnLike>(columns: T[]): 
  */
 export class TableEvaluator {
   private aggregates = new Map<string, FormulaValue>();
-  private prefixSums = new Map<string, number[]>();
+  private prefixSums = new Map<string, Array<number | null>>();
 
   /**
    * `money`: for a table whose rows are in several currencies, how its money
@@ -125,12 +125,15 @@ export class TableEvaluator {
     return num !== null && this.money?.keys.has(key) ? this.money.convert(row, key, num) : num;
   }
 
-  private numbers(key: string, rows = this.rows): number[] {
+  /** The numbers to add; null once one money cell has no rate, so no figure is a smaller sum. */
+  private numbers(key: string, rows = this.rows): number[] | null {
     const values: number[] = [];
     for (const row of rows) {
       const num = this.addend(row, key);
       if (num !== null) {
         values.push(num);
+      } else if (numericOf(row[key]) !== null) {
+        return null;
       }
     }
     return values;
@@ -150,7 +153,7 @@ export class TableEvaluator {
       value = this.rows.filter(row => numericOf(row[key]) !== null).length;
     } else {
       const values = this.numbers(key);
-      if (values.length) {
+      if (values?.length) {
         const sum = values.reduce((a, b) => a + b, 0);
         value =
           fn === 'sum'
@@ -183,25 +186,30 @@ export class TableEvaluator {
       value = matched.length;
     } else if (key) {
       const values = this.numbers(key, matched);
-      const sum = values.reduce((a, b) => a + b, 0);
-      value = fn === 'sumif' ? sum : values.length ? sum / values.length : null;
+      const sum = values?.reduce((a, b) => a + b, 0) ?? 0;
+      value = !values ? null : fn === 'sumif' ? sum : values.length ? sum / values.length : null;
     }
     this.aggregates.set(cacheKey, value);
     return value;
   }
 
-  private runningSum(key: string, index: number): number {
+  private runningSum(key: string, index: number): number | null {
     let prefix = this.prefixSums.get(key);
     if (!prefix) {
       prefix = [];
-      let total = 0;
+      let total: number | null = 0;
       for (const row of this.rows) {
-        total += this.addend(row, key) ?? 0;
+        const addend = this.addend(row, key);
+        // From the first money cell without a rate on, the running figure is unknown.
+        total =
+          total === null || (addend === null && numericOf(row[key]) !== null)
+            ? null
+            : total + (addend ?? 0);
         prefix.push(total);
       }
       this.prefixSums.set(key, prefix);
     }
-    return prefix[index] ?? 0;
+    return prefix[index] ?? null;
   }
 
   /** Контекст строки с индексом `index` (с нуля). */

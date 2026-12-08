@@ -48,8 +48,8 @@ describe('metal totals with a sale that has no rate', () => {
   it('leave the realized result unknown instead of adding what is known', async () => {
     const { metalTotals } = await import('../../../../src/modules/investments/metal-totals');
     const discounts = { gold: 0, silver: 0, platinum: 0, palladium: 0 } as never;
-    const known = { metal: 'gold', realized: 200 };
-    const unknown = { metal: 'gold', realized: null };
+    const known = { metal: 'gold', realized: 200, proceeds: 1000 };
+    const unknown = { metal: 'gold', realized: null, proceeds: null };
     expect(metalTotals([], [known] as never, discounts).byMetal[0].realized).toBe(200);
     expect(metalTotals([], [known, unknown] as never, discounts).byMetal[0].realized).toBeNull();
   });
@@ -87,7 +87,9 @@ describe('investment returns over a metal sale with no rate', () => {
 describe('the metals summary with a sale with no rate', () => {
   it('has an unknown realized total, not the sum of the other sales', async () => {
     const { realizedOf } = await import('../../../../src/modules/investments/metal-totals');
-    expect(realizedOf([{ realized: 200 }, { realized: 50 }])).toBe(250);
-    expect(realizedOf([{ realized: 200 }, { realized: null }])).toBeNull();
+    expect(realizedOf([{ realized: 200, proceeds: 1 }, { realized: 50, proceeds: 1 }])).toBe(250);
+    expect(realizedOf([{ realized: 200, proceeds: 1 }, { realized: null, proceeds: null }])).toBeNull();
+    // No cost basis only: left out of the result, as before; the proceeds are known.
+    expect(realizedOf([{ realized: 200, proceeds: 1 }, { realized: null, proceeds: 5 }])).toBe(200);
   });
 });

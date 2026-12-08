@@ -14,9 +14,14 @@ const round8 = (value: number) => Math.round(value * 1e8) / 1e8;
  * counted at a zero cost, its whole value would show as profit. How many were
  * left out is said, so the page can say so.
  */
-/** What the sales realized in all; unknown while one has no rate or no cost, never the rest added up. */
-export function realizedOf(sales: Array<{ realized: number | null }>): number | null {
-  return sales.some(sale => sale.realized === null)
+/**
+ * What the sales realized in all; unknown while a sale's proceeds have no rate, never the rest added
+ * up. A sale with no cost basis is left out, as before: its result was never known, its proceeds are.
+ */
+export function realizedOf(
+  sales: Array<{ realized: number | null; proceeds: number | null }>,
+): number | null {
+  return sales.some(sale => sale.proceeds === null)
     ? null
     : roundToScale(sales.reduce((sum, sale) => sum + (sale.realized ?? 0), 0));
 }
@@ -86,9 +91,9 @@ export function metalTotals(
     const totals = totalsFor(sale.metal);
     // A sale with no rate (or no cost) leaves the result unknown, never a smaller sum.
     totals.realized =
-      totals.realized === null || sale.realized === null
+      totals.realized === null || sale.proceeds === null
         ? null
-        : roundToScale(totals.realized + sale.realized);
+        : roundToScale(totals.realized + (sale.realized ?? 0));
   }
 
   // A lot with no rate has no value to set against its cost, as one with no cost has no cost.

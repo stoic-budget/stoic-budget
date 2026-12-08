@@ -444,6 +444,7 @@ describe('MetalsCard', () => {
     hookMock.summary = {
       ...summary,
       realized: null,
+      byMetal: summary.byMetal.map(totals => ({ ...totals, realized: null })),
       sales: [
         {
           id: 'sale-2',
@@ -465,9 +466,12 @@ describe('MetalsCard', () => {
     renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
 
     const sales = within(screen.getByTestId('metal-sales'));
-    expect(sales.getAllByText('—').length).toBeGreaterThan(0);
-    expect(sales.queryByText(/NaN|null/)).toBeNull();
-    expect(sales.queryByText(/12,000/)).toBeTruthy();
+    expect(screen.getByTestId('metal-realized-total')).toHaveTextContent('Realized: —');
+    // The metal's own line is a dash too, not a result left over from the sales that did have a rate.
+    expect(screen.getByTestId('metal-realized-XAU')).toHaveTextContent('Realized: —');
+    const cells = within(sales.getByText('Krugerrand').closest('tr') as HTMLElement).getAllByRole('cell');
+    expect(cells.map(cell => cell.textContent)).toContain('—');
+    expect(sales.queryByText(/NaN|null|€0\.00/)).toBeNull();
   });
 
   it('refuses a fineness entered as 999 instead of 0.999', () => {
