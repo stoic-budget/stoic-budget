@@ -1008,6 +1008,7 @@ describe('exportWorkspaceTransactions', () => {
     };
     const transactionRepository = {
       createQueryBuilder: vi.fn(() => qb),
+      manager: { getRepository: () => ({ findOne: async () => ({ currency: "EUR" }) }) },
     };
     const service = buildReportsService({ transactionRepository });
     // The file itself is pinned in reports.exports.spec.ts; here it only has to land.

@@ -55,7 +55,7 @@ export class WorkspaceExportReport {
     // A row with no currency is in the workspace's: the file says so instead of naming the installation default.
     const own =
       (await loadCurrency(
-        this.transactionRepository.manager?.getRepository(Workspace),
+        this.transactionRepository.manager.getRepository(Workspace),
         workspaceId,
       )) ?? appDefaultCurrency();
     for (const transaction of transactions) {

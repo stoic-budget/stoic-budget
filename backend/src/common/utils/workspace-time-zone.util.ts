@@ -217,7 +217,8 @@ export async function loadCurrency(
     currencyCache.set(workspaces, entries);
   }
   const hit = entries.codes.get(workspaceId);
-  if (hit && hit.until > Date.now()) return hit.code;
+  // A write never trusts the cache: what it stores must be the currency as of now.
+  if (!strict && hit && hit.until > Date.now()) return hit.code;
   // A failed read is never cached: it throws for a write and reads as unknown for the rest.
   const read = workspaces.findOne({ where: { id: workspaceId }, select: { currency: true } });
   const workspace = await (strict ? read : read.catch(() => undefined));

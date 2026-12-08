@@ -89,8 +89,12 @@ describe('loadCurrency', () => {
     expect(await loadCurrency(repository, 'ws-1')).toBe('KZT');
     expect(calls).toBe(3);
 
+    // A write reads the database every time.
+    expect(await loadCurrency(repository, 'ws-1', true)).toBe('KZT');
+    expect(calls).toBe(4);
+
     resetWorkspaceZoneCache();
     expect(await loadCurrency(repository, 'ws-1')).toBe('KZT');
-    expect(calls).toBe(4);
+    expect(calls).toBe(5);
   });
 });

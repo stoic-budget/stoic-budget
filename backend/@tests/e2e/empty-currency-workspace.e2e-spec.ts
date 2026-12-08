@@ -4,6 +4,7 @@ vi.mock('franc', () => ({
 
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
+import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { deleteUserByEmail, e2eTestingModule } from './helpers/e2e-app';
@@ -84,6 +85,32 @@ describe('A row with no currency (e2e)', () => {
     expect(valueOf(unasked)).toBe(valueOf(named));
     expect(unasked.missing.map((gap: { currency: string }) => gap.currency)).not.toContain('USD');
     // Shown in dinars, the empty row is still euros converted: read as dinars it would stay 40.
+    expect(valueOf(inDinar)).toBeGreaterThan(0);
     expect(valueOf(inDinar)).not.toBe(40);
+  });
+
+  it('follows a change of the workspace currency at once, for reads and for a new subscription', async () => {
+    const setCurrency = (currency: string) =>
+      fixture
+        .as(request(app.getHttpServer()).patch(`/workspaces/${fixture.owner.workspaceId}`))
+        .send({ currency })
+        .expect(200);
+    const period = `dateFrom=${LAST_MONTH}-01&dateTo=${LAST_MONTH_END}`;
+    const valueOf = (overview: { destinations: Array<{ name: string; value: number }> }) =>
+      overview.destinations.find(slice => slice.name === emptyShop)?.value;
+
+    await fixture.get(`/transactions/overview?${period}`);
+    await setCurrency('KWD');
+    try {
+      // The empty row is now dinars: shown in dinars it is its own 40, not euros converted.
+      expect(valueOf(await fixture.get(`/transactions/overview?${period}`))).toBe(40);
+      const created = await fixture
+        .as(request(app.getHttpServer()).post('/subscriptions'))
+        .send({ vendorName: 'Example Plan', amount: 3, frequency: 'monthly', nextChargeDate: `${LAST_MONTH_END}` })
+        .expect(201);
+      expect(created.body.currency).toBe('KWD');
+    } finally {
+      await setCurrency(BASE);
+    }
   });
 });
