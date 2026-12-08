@@ -190,7 +190,11 @@ export const mapReceiptToMerchantRecord = (
     subject: receipt.subject,
     fallback: mapped.fileName,
   });
-  const flow = resolveMerchantFlow({ sourceType: 'receipt', amount: parsedAmount ?? 0 });
+  const flow = resolveMerchantFlow({
+    sourceType: 'receipt',
+    amount: parsedAmount ?? 0,
+    transactionType: receipt.parsedData?.transactionType === 'income' ? 'income' : 'expense',
+  });
   const amount = flow.amount;
   const dateValue = parsedDate ?? receipt.receivedAt ?? '';
   const currency = resolveCurrencyCode(parsedCurrency, workspaceCurrency);

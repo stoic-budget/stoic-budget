@@ -3,6 +3,7 @@ import {
   buildPreviousPeriodRange,
   chartRowsOf,
   getComparisonDelta,
+  sortRowsByConverted,
 } from '@/app/(main)/statements/components/shared-analytics.utils';
 import {
   buildTopCategoriesBarChart,
@@ -120,10 +121,6 @@ export const useTopCategoriesAggregation = ({
     () => computeAggregatedRows(flowFilteredRecords, workspaceCurrency),
     [flowFilteredRecords, workspaceCurrency],
   );
-  const sortedAggregatedRows = useMemo(
-    () => sortCategoryRows(aggregatedRows, sortKey),
-    [aggregatedRows, sortKey],
-  );
   const {
     convert,
     unrated: unratedAll,
@@ -136,6 +133,16 @@ export const useTopCategoriesAggregation = ({
         amount: convert(r.amount, r.currencyValue, r.dateValue),
       })),
     [flowFilteredRecords, convert],
+  );
+  const sortedAggregatedRows = useMemo(
+    () =>
+      sortRowsByConverted(
+        aggregatedRows,
+        computeAggregatedRows(convertedFlowRecords, workspaceCurrency),
+        sortCategoryRows,
+        sortKey,
+      ),
+    [aggregatedRows, convertedFlowRecords, workspaceCurrency, sortKey],
   );
   const convertedRecordsWithoutDateFilter = useMemo(
     () =>

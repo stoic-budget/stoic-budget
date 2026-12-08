@@ -129,3 +129,26 @@ describe('rows of a statement that is not in the list, and manual rows of two wo
     }
   });
 });
+
+describe('an unlinked receipt that is money in', () => {
+  const receipt = {
+    id: 'rin',
+    status: 'approved',
+    subject: 'ACME Store',
+    sender: 'ACME Store',
+    receivedAt: '2026-02-10',
+    parsedData: { amount: 50, currency: 'EUR', date: '2026-02-10', transactionType: 'income' },
+  };
+
+  it('is income in all three tabs', async () => {
+    const { mapReceiptToCategoryRecord } = await import('../../top-categories/helpers/top-categories-mappers');
+    const { mapReceiptToMerchantRecord } = await import('../../top-merchants/helpers/top-merchants-mappers');
+    const { mapReceiptToRecord: mapReceiptToSpender } = await import('../helpers/top-spenders-mappers');
+    const flows = [
+      mapReceiptToCategoryRecord(receipt as never, 'EUR')?.flowType,
+      mapReceiptToMerchantRecord(receipt as never, 'EUR')?.flowType,
+      mapReceiptToSpender(receipt as never, 'EUR')?.flowType,
+    ];
+    expect(flows).toEqual(['income', 'income', 'income']);
+  });
+});

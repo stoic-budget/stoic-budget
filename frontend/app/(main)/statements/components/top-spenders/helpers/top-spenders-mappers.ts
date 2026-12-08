@@ -238,7 +238,11 @@ export const mapReceiptToRecord = (
     fallback: 'Receipt',
   });
   const currency = resolveCurrencyCode(parsedCurrency, workspaceCurrency);
-  const flow = resolveSpenderFlow({ sourceType: 'receipt', totalDebit: parsedAmount });
+  const flow = resolveSpenderFlow({
+    sourceType: 'receipt',
+    totalDebit: parsedAmount,
+    transactionType: receipt.parsedData?.transactionType === 'income' ? 'income' : 'expense',
+  });
   const receivedAt = opt(receipt.receivedAt);
   const dateValue = parsedDate ?? receivedAt ?? '';
   return buildReceiptRecord({

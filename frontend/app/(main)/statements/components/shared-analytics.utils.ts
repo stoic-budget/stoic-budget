@@ -193,3 +193,27 @@ export const chartRowsOf = <TRecord extends { currencyValue: string }, TRow>(
   unrated.length > 0
     ? []
     : aggregate(converted.map(record => ({ ...record, currencyValue: workspaceCurrency })));
+
+/**
+ * Table rows stay in their own currency, but their order follows what each is
+ * worth in the workspace currency: a row in yen never outranks one in euros by
+ * its face value. `converted` holds the same rows (same ids) with converted totals.
+ */
+export const sortRowsByConverted = <
+  TRow extends { id: string; total: number; average: number },
+  TKey,
+>(
+  rows: TRow[],
+  converted: TRow[],
+  sort: (rows: TRow[], key: TKey) => TRow[],
+  key: TKey,
+): TRow[] => {
+  const worth = new Map(converted.map(row => [row.id, row]));
+  const own = new Map(rows.map(row => [row.id, row]));
+  const swapped = rows.map(row => ({
+    ...row,
+    total: worth.get(row.id)?.total ?? row.total,
+    average: worth.get(row.id)?.average ?? row.average,
+  }));
+  return sort(swapped, key).map(row => own.get(row.id) as TRow);
+};

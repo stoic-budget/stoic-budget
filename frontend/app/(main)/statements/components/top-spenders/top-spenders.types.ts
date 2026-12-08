@@ -45,6 +45,8 @@ type ResolveSpenderFlowInput = {
   sourceType: TopSpenderSourceType;
   totalDebit?: number | string | null;
   totalCredit?: number | string | null;
+  /** A receipt's own direction: money in is income, as in Top categories. */
+  transactionType?: 'income' | 'expense' | null;
 };
 
 type ResolveSourceChannelInput = {
@@ -65,8 +67,9 @@ export const resolveSpenderFlow = (
     debit: input.totalDebit,
     credit: input.totalCredit,
     amount: input.totalDebit,
+    transactionType: input.transactionType,
     expenseFlowType: 'spend',
-    receiptUsesTransactionType: false,
+    receiptUsesTransactionType: input.transactionType !== undefined,
   });
 };
 

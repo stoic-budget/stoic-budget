@@ -1,5 +1,8 @@
 import { useMemo } from 'react';
-import { chartRowsOf } from '@/app/(main)/statements/components/shared-analytics.utils';
+import {
+  chartRowsOf,
+  sortRowsByConverted,
+} from '@/app/(main)/statements/components/shared-analytics.utils';
 import type {
   AggregateSortKey,
   TopSpenderAggregateRow,
@@ -159,10 +162,6 @@ export const useTopSpendersAggregation = ({
     () => computeAggregatedRows(flowFilteredRecords, workspaceCurrency),
     [flowFilteredRecords, workspaceCurrency],
   );
-  const sortedAggregatedRows = useMemo(
-    () => sortAggregateRows(aggregatedRows, sortKey),
-    [aggregatedRows, sortKey],
-  );
   const {
     convert,
     unrated: unratedAll,
@@ -175,6 +174,16 @@ export const useTopSpendersAggregation = ({
         amount: convert(r.amount, r.currencyValue, r.dateValue),
       })),
     [flowFilteredRecords, convert],
+  );
+  const sortedAggregatedRows = useMemo(
+    () =>
+      sortRowsByConverted(
+        aggregatedRows,
+        computeAggregatedRows(convertedFlowRecords, workspaceCurrency),
+        sortAggregateRows,
+        sortKey,
+      ),
+    [aggregatedRows, convertedFlowRecords, workspaceCurrency, sortKey],
   );
   const convertedRecordsWithoutDateFilter = useMemo(
     () =>
