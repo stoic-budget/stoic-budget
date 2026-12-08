@@ -4,6 +4,11 @@ import { fileURLToPath } from 'node:url';
 import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
 
+// The server runs with TZ=UTC (backend Dockerfile) and counts a workspace's day in the workspace's
+// own zone, never the machine's. Tests build "today" from the clock, so they run in the server's
+// zone whatever machine runs them; the zone specs name their zones themselves. TEST_TZ overrides it.
+process.env.TZ = process.env.TEST_TZ || 'UTC';
+
 // Nest DI, TypeORM and class-validator read decorator metadata, which Vite's own
 // transform does not emit: SWC compiles the TypeScript the way tsc builds it
 // (legacy decorators with design:type metadata, class fields assigned rather than
