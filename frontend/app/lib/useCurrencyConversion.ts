@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import apiClient from '@/app/lib/api';
+import { roundConvertedRow } from '@/app/lib/currency';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 
 type RecordWithCurrency = {
@@ -125,8 +126,9 @@ export function useCurrencyConversion(
       date: string | null | undefined,
     ): number => {
       const source = (currency || '').toUpperCase();
+      // A row already in the target still rounds once, as the reports round each row.
       if (!source || source === targetCurrency) {
-        return amount;
+        return roundConvertedRow(amount, targetCurrency);
       }
       return answers[slot(keyOf(source, dayOf(date), amount))] ?? 0;
     },

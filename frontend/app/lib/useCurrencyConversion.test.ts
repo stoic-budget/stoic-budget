@@ -42,6 +42,8 @@ describe('useCurrencyConversion', () => {
     // The page can name what it left out, so a smaller sum is never read as the whole.
     expect(result.current.unrated).toEqual(['XTS']);
     expect(result.current.convert(100, 'USD', late.dateValue)).toBe(100);
+    // A row already in the target rounds once too: 1.005 is 1.01, as in the report.
+    expect(result.current.convert(1.005, 'USD', late.dateValue)).toBe(1.01);
     const sent = api.post.mock.calls.at(-1)?.[1] as { items: Item[]; targetCurrency: string };
     expect(sent.targetCurrency).toBe('USD');
     expect(sent.items).toEqual(
