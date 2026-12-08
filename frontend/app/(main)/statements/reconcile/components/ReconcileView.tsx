@@ -14,7 +14,7 @@ import { formatMoney } from '@/app/lib/format-money';
 import { usePayeeName } from '@/app/lib/use-payee-name';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
-import { type AgeingBucket, useReconciliation } from '../useReconciliation';
+import { useReconciliation } from '../useReconciliation';
 import { AgeingTable, BUCKETS } from './AgeingTable';
 import { ReconcileSkeleton } from './ReconcileSkeleton';
 
