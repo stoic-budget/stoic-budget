@@ -117,7 +117,8 @@ export const getComparisonDelta = (
 
   return {
     delta,
-    percentage: Number(((delta / previous) * 100).toFixed(1)),
+    // Against the size of the earlier period: a negative base (only refunds) does not flip the sign.
+    percentage: Number(((delta / Math.abs(previous)) * 100).toFixed(1)),
     trend,
   };
 };
@@ -166,7 +167,7 @@ export const resolveAmountFlow = <TExpenseFlowType extends string>(
 ): { flowType: 'income' | TExpenseFlowType; amount: number } => {
   const flow = flowOfSides(input);
   // A refund is spending taken off, not income: negative, in the spending tab.
-  return input.refund && flow.flowType === 'income'
+  return input.refund && input.transactionType === 'income' && flow.flowType === 'income'
     ? { flowType: input.expenseFlowType, amount: -flow.amount }
     : flow;
 };

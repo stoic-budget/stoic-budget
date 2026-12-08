@@ -48,7 +48,10 @@ export function buildTopCategoriesSourceChart(
         type: 'pie',
         radius: ['35%', '72%'],
         data: [
-          { name: labels.sourceStatement, value: Number(totals.statementTotal.toFixed(2)) },
+          {
+            name: labels.sourceStatement,
+            value: Number(Math.max(0, totals.statementTotal).toFixed(2)),
+          },
           { name: labels.sourceReceipt, value: Number(totals.receiptTotal.toFixed(2)) },
         ],
       },

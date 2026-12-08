@@ -40,3 +40,22 @@ describe('a refund takes spending off, as the reports count it', () => {
     expect([record?.flowType, record?.amount]).toEqual(['spend', 200]);
   });
 });
+
+describe('a refund needs a money-in row, and a negative base keeps the comparison honest', () => {
+  it('an expense row with only a credit is not a refund', () => {
+    const odd = money({ credit: 30, amount: 30, transactionType: 'expense' });
+    const record = mapTransactionToCategoryRecord(odd as never, meta as never, 'EUR');
+    expect(record?.flowType).toBe('income');
+  });
+
+  it('no category type is not a refund: the row stays income', () => {
+    const untyped = money({ ...refund, category: { name: 'Shopping' } });
+    const record = mapTransactionToCategoryRecord(untyped as never, meta as never, 'EUR');
+    expect([record?.flowType, record?.amount]).toEqual(['income', 30]);
+  });
+
+  it('a rise from a negative base reads as a rise', async () => {
+    const { getComparisonDelta } = await import('../../shared-analytics.utils');
+    expect(getComparisonDelta(50, -100)).toEqual({ delta: 150, percentage: 150, trend: 'up' });
+  });
+});
