@@ -58,17 +58,23 @@ export function computeTotals(
   pricesIncludeTax: boolean,
 ) {
   const rateById = new Map(taxRates.map(rate => [rate.id, rate]));
-  const priced = priceLineAmounts(
-    lineItems.map(item => {
-      const rate = item.taxRateId ? rateById.get(item.taxRateId) : undefined;
-      return {
-        amountMinor: toMinor(coreLineAmount(item)),
-        rate: rate?.rate ?? 0,
-        isInclusive: Boolean(rate) && pricesIncludeTax,
-        isReverseCharge: rate?.isReverseCharge ?? false,
-      };
-    }),
-  );
+  let priced: ReturnType<typeof priceLineAmounts>;
+  try {
+    priced = priceLineAmounts(
+      lineItems.map(item => {
+        const rate = item.taxRateId ? rateById.get(item.taxRateId) : undefined;
+        return {
+          amountMinor: toMinor(coreLineAmount(item)),
+          rate: rate?.rate ?? 0,
+          isInclusive: Boolean(rate) && pricesIncludeTax,
+          isReverseCharge: rate?.isReverseCharge ?? false,
+        };
+      }),
+    );
+  } catch {
+    // A figure the core refuses (not a number, out of range) is no total yet, not a crashed form.
+    return { subtotal: Number.NaN, taxTotal: Number.NaN, total: Number.NaN };
+  }
   const net = priced.reduce((sum, line) => sum + line.netMinor, 0);
   const tax = priced.reduce((sum, line) => sum + line.taxMinor, 0);
   return { subtotal: fromMinor(net), taxTotal: fromMinor(tax), total: fromMinor(net + tax) };

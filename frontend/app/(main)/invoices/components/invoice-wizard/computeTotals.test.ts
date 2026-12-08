@@ -55,4 +55,12 @@ describe('invoice totals in the wizard (#684)', () => {
       total: 0.57,
     });
   });
+
+  it('is no total, not a crash, for a figure the core refuses', () => {
+    expect(computeTotals([line(1e20, 'standard')], [STANDARD], false).total).toBeNaN();
+  });
+
+  it('refunds: a half cent of tax on a negative line rounds away from zero, as the server saves it', () => {
+    expect(computeTotals([line(-0.5, 'standard')], [STANDARD], false).taxTotal).toBe(-0.1);
+  });
 });

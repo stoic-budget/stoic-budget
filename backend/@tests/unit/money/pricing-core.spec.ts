@@ -19,4 +19,10 @@ describe('pricing in the money core', () => {
   it('applies a line discount rounded on its own', () => {
     expect(lineAmount({ quantity: 3, unitPrice: 9.99, adjustmentPercent: -10 })).toBe(26.97);
   });
+
+  it('rounds a half cent away from zero in new documents (version 2), up in old ones (version 1)', () => {
+    const half = { amountMinor: -250, rate: 19, isInclusive: false, isReverseCharge: false };
+    expect(priceLineAmounts([half], 2)[0].taxMinor).toBe(-48);
+    expect(priceLineAmounts([half], 1)[0].taxMinor).toBe(-47);
+  });
 });
