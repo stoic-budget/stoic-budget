@@ -71,4 +71,19 @@ describe('A row with no currency (e2e)', () => {
     expect(missing).toContain('USDT');
     expect(missing).not.toContain('USD');
   });
+
+  it('finds the workspace currency itself when no currency is asked for, and does not read an empty row as the display currency', async () => {
+    const period = `dateFrom=${LAST_MONTH}-01&dateTo=${LAST_MONTH_END}`;
+    const named = await fixture.get(`/transactions/overview?${period}&convertTo=${BASE}`);
+    const unasked = await fixture.get(`/transactions/overview?${period}`);
+    const inDinar = await fixture.get(`/transactions/overview?${period}&convertTo=KWD`);
+    const valueOf = (overview: { destinations: Array<{ name: string; value: number }> }) =>
+      overview.destinations.find(slice => slice.name === emptyShop)?.value;
+
+    // A lookup that returned nothing would make the unasked currency USD: every row missing.
+    expect(valueOf(unasked)).toBe(valueOf(named));
+    expect(unasked.missing.map((gap: { currency: string }) => gap.currency)).not.toContain('USD');
+    // Shown in dinars, the empty row is still euros converted: read as dinars it would stay 40.
+    expect(valueOf(inDinar)).not.toBe(40);
+  });
 });
