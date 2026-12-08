@@ -235,9 +235,10 @@ describe('Money screens converge (e2e)', () => {
       expect(balanceSheet.missingRates).toEqual([UNRATED]);
       expect(netWorth.missingRates).toContain(UNRATED);
       expect(walletSummary.unconverted.map((row: any) => row.currency)).toEqual([UNRATED]);
-      // What can be spent still starts from the held money less the savings account's 200
-      // (the opening balance moves with the forecast).
-      expect(screens.commitments.openingBalance).toBe(3033.59);
+      // What can be spent starts from the held money, which is unknown while one held currency has
+      // no rate: no opening balance, and the currency named, not a sum that left it out.
+      expect(screens.commitments.openingBalance).toBeNull();
+      expect(screens.commitments.missingRates).toEqual([UNRATED]);
     });
 
     // The negative half: 1.125 KWD at 1 is the month's only flow.
