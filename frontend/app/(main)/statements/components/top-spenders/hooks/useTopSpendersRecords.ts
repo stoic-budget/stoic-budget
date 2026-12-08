@@ -161,6 +161,8 @@ export const asCounted = (
           id: `${statementId}:${row.id}:${flow}`,
           totalDebit: flow === 'spend' ? sides.spend : 0,
           totalCredit: flow === 'income' ? sides.income : 0,
+          // A part is a counted row, whatever kind of document it came from: never read as a receipt.
+          source: undefined,
           currency: row.currency || statement.currency,
           workspaceId: row.workspaceId ?? statement.workspaceId,
           workspaceName: row.workspaceName ?? statement.workspaceName,

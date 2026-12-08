@@ -152,3 +152,25 @@ describe('an unlinked receipt that is money in', () => {
     expect(flows).toEqual(['income', 'income', 'income']);
   });
 });
+
+describe('a scanned document in the statements list still yields counted rows', () => {
+  it('reads refund and income rows by their own side, not as a receipt', () => {
+    const scan = { ...statement, id: 'sc', source: 'scan' };
+    const rowsOfScan = [
+      tx({ id: 'p', statementId: 'sc', debit: 40, amount: -40 }),
+      tx({ id: 'r', statementId: 'sc', credit: 15, amount: 15, transactionType: 'income' }),
+      tx({
+        id: 'i',
+        statementId: 'sc',
+        credit: 900,
+        amount: 900,
+        transactionType: 'income',
+        category: { name: 'Salary', type: 'income' },
+      }),
+    ];
+    const records = asCounted([scan as never], rowsOfScan as never).map(({ part }) =>
+      mapStatementToRecord(part as never, 'EUR'),
+    );
+    expect(totals(records)).toEqual({ spend: 25, income: 900 });
+  });
+});
