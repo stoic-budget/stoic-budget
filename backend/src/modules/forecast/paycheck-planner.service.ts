@@ -160,6 +160,12 @@ export class PaycheckPlannerService {
       }
     }
 
+    // Starting cash is unknown when the default sum (null) or a picked account lacks a rate.
+    const unknownCash =
+      picked.length > 0
+        ? picked.some(account => account.unconverted.length > 0)
+        : commitments.openingBalance === null;
+
     const subscriptionIds = [
       ...new Set(
         commitments.items.filter(item => item.source === 'subscription').map(item => item.sourceId),
@@ -228,7 +234,7 @@ export class PaycheckPlannerService {
       })),
       rates,
       periods:
-        hasUnratedCurrency(rates) || picked.some(account => account.unconverted.length > 0)
+        hasUnratedCurrency(rates) || unknownCash
           ? []
           : planPeriods({
               today,

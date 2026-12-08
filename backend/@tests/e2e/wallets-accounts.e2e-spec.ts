@@ -385,6 +385,60 @@ describe('Accounts (e2e)', () => {
     expect(after.unconvertedCurrencies).toEqual([]);
   });
 
+  it('an everyday account with a past row that had no rate that day makes every total unknown, though the rate exists today', async () => {
+    const pastDay = '2026-10-10';
+    const code = 'ZZY';
+    const account = await as(
+      owner,
+      request(server())
+        .post('/wallets')
+        .send({ name: 'Daily', type: 'checking', currency: 'USD', initialBalance: 300 }),
+    ).expect(201);
+    // Only today has a rate: the row's own day has none.
+    await as(
+      owner,
+      request(server())
+        .post('/exchange-rates/manual')
+        .send({ from: code, to: 'USD', rate: 2, date: new Date().toISOString().slice(0, 10) }),
+    ).expect(201);
+    await dataSource.getRepository(Transaction).save(
+      dataSource.getRepository(Transaction).create({
+        workspaceId: owner.workspaceId,
+        walletId: account.body.id,
+        transactionDate: new Date(pastDay),
+        counterpartyName: 'ACME Pay',
+        paymentPurpose: 'Purchase',
+        currency: code,
+        transactionType: TransactionType.EXPENSE,
+        amount: 40,
+        debit: 40,
+        credit: null,
+        isVerified: true,
+      }),
+    );
+    const get = async (path: string) =>
+      (await as(owner, request(server()).get(path)).expect(200)).body;
+
+    expect((await get(`/wallets/${account.body.id}`)).balance).toBeNull();
+    expect((await get('/wallets/summary')).assets).toBeNull();
+    expect((await get('/dashboard')).snapshot.totalBalance).toBeNull();
+    const commitments = await get('/dashboard/commitments?days=30');
+    expect(commitments.openingBalance).toBeNull();
+    expect(commitments.missingRates).toContain(code);
+    expect((await get('/forecast?days=30')).missingRates).toContain(code);
+    expect((await get('/forecast/paychecks')).periods).toEqual([]);
+
+    // Recovery: a rate on the row's own day brings every figure back.
+    await as(
+      owner,
+      request(server())
+        .post('/exchange-rates/manual')
+        .send({ from: code, to: 'USD', rate: 2, date: pastDay }),
+    ).expect(201);
+    expect((await get(`/wallets/${account.body.id}`)).balance).toBe(300 - 80);
+    expect((await get('/dashboard/commitments?days=30')).openingBalance).not.toBeNull();
+  });
+
   it('counts a card as a debt in net worth and starts the forecast from the accounts', async () => {
     const othersCurrency: string = (
       await as(other, request(server()).get('/wallets/summary')).expect(200)
