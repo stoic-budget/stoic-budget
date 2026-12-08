@@ -6,6 +6,7 @@ import { type EntityManager, In, IsNull, Not, type Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
 import { fileStillNamed, resolveUploadsDir } from '../../common/utils/uploads.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { dayInZone, loadWorkspaceTimeZone } from '../../common/utils/workspace-time-zone.util';
 import type {
   MetalLot as MetalLotView,
@@ -265,7 +266,12 @@ export class MetalsService {
     const { sale, left, accountId, photo } = await this.holdingRepository.manager.transaction(
       async manager => {
         const lot = await this.requireLot(workspaceId, lotId, manager);
-        const split = splitLotForSale(lot, dto, currency);
+        const split = splitLotForSale(
+          lot,
+          dto,
+          currency,
+          await clockToday(this.holdingRepository, workspaceId),
+        );
         const saved = await manager.save(MetalSale, manager.create(MetalSale, split.sale));
         if (split.remaining <= 0) {
           await manager.remove(lot);

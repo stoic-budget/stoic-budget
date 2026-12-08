@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { addDays, formatDay } from '../../../common/recurrence/date-only';
+import { clockZone } from '../../../common/utils/workspace-clock.util';
 import type { LateReason } from '../../../contracts';
 import { InsightCategory, InsightSeverity, InsightType } from '../../../entities/insight.entity';
 import { Payable } from '../../../entities/payable.entity';
@@ -67,10 +68,15 @@ export class LatePaymentsAnalyzer implements InsightAnalyzer {
       `SELECT p."late_reason" AS "reason", count(*)::text AS "count"
          FROM "payables" p
         WHERE p."workspace_id" = $1 AND p."deleted_at" IS NULL AND p."direction" = 'payable'
-          AND p."late_reason" IS NOT NULL AND ${lateSql('$3::date')}
+          AND p."late_reason" IS NOT NULL AND ${lateSql('$3::date', '$4::text')}
           AND p."due_date" >= $2::date AND p."due_date" <= $3::date
         GROUP BY p."late_reason"`,
-      [workspaceId, addDays(today, -LATE_WINDOW_DAYS), today],
+      [
+        workspaceId,
+        addDays(today, -LATE_WINDOW_DAYS),
+        today,
+        await clockZone(this.payables, workspaceId),
+      ],
     );
     const counts = Object.fromEntries(rows.map(row => [row.reason, Number(row.count)]));
     return lateAdviceFor(counts).map(({ advice, count }) => ({

@@ -14,6 +14,8 @@ export function splitLotForSale(
   lot: InvestmentHolding,
   dto: SellMetalLotBody,
   currency: string,
+  /** The workspace's day, for a sale with no date of its own. */
+  today: string,
 ): { sale: Partial<MetalSale>; remaining: number; remainingCost: number | null } {
   const held = Number(lot.quantity);
   const pieces = dto.quantity ?? held;
@@ -34,7 +36,7 @@ export function splitLotForSale(
       proceedsCurrency: (dto.proceedsCurrency ?? currency).toUpperCase(),
       costBasis,
       costCurrency: lot.costCurrency,
-      soldOn: (dto.soldOn ?? new Date().toISOString()).slice(0, 10),
+      soldOn: dto.soldOn ? dto.soldOn.slice(0, 10) : today,
       // Copied, not referenced: selling the last piece deletes the lot.
       acquiredOn: lot.acquiredOn ? String(lot.acquiredOn).slice(0, 10) : null,
       counterparty: dto.counterparty ?? null,
