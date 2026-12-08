@@ -55,3 +55,15 @@ export const parseContentDispositionFileName = (contentDisposition?: string): st
 
   return null;
 };
+
+/** The input values of both sides of a sheet, each in the digits its amount is stored in. */
+export const editableValuesOf = (sheet: {
+  assets: { sections: BalanceAccountNode[] };
+  liabilities: { sections: BalanceAccountNode[] };
+  currency: string;
+}): Record<string, string> => {
+  const values: Record<string, string> = {};
+  collectEditableValues(sheet.assets.sections, values, sheet.currency);
+  collectEditableValues(sheet.liabilities.sections, values, sheet.currency);
+  return values;
+};

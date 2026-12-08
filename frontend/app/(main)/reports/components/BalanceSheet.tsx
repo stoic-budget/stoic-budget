@@ -27,8 +27,8 @@ import apiClient from '../../../lib/api';
 import { blobOf } from '../../../lib/blob-of';
 import { BalanceHistoryDialog } from './BalanceHistoryDialog';
 import {
-  collectEditableValues,
   collectExpandableDefaults,
+  editableValuesOf,
   parseContentDispositionFileName,
   toDateInputValue,
 } from './balance-sheet-tree';
@@ -146,11 +146,7 @@ function BalanceSheet(): React.JSX.Element {
     if (!sheetQuery.data) return;
     const payload = sheetQuery.data;
 
-    const nextEditableValues: Record<string, string> = {};
-    collectEditableValues(payload.assets.sections, nextEditableValues, payload.currency);
-    collectEditableValues(payload.liabilities.sections, nextEditableValues, payload.currency);
-    loadedValues.current = nextEditableValues;
-    setEditableValues(nextEditableValues);
+    setEditableValues((loadedValues.current = editableValuesOf(payload)));
 
     setExpanded(prevExpanded => {
       const defaults: Record<string, boolean> = {};
