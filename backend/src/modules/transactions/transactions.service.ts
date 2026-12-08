@@ -139,7 +139,6 @@ export class TransactionsService {
       rawData,
       filters.convertTo,
       workspaceId,
-      await this.exchangeRatesService.workspaceCurrency(workspaceId),
     );
     return { data, total, page, limit };
   }

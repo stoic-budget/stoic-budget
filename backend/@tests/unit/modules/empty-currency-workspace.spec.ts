@@ -11,11 +11,10 @@ describe('a row with no currency is read as the workspace currency', () => {
       items.map(() => ({ converted: 1, rate: 1 })),
     );
     await withConversions(
-      { bulkConvert } as never,
+      { bulkConvert, workspaceCurrency: async () => 'KZT' } as never,
       [{ amount: 10, currency: '', transactionDate: new Date('2026-03-01') } as never],
       'USD',
       'ws-1',
-      'KZT',
     );
 
     // Shown in USD, but a row with no currency is in the workspace's own: KZT.

@@ -7,7 +7,6 @@ import { Effect, type Schema } from 'effect';
 import { Repository } from 'typeorm';
 import { EffectRuntime } from '../../common/effect/effect-runtime';
 import { describeHttpFailure, getJson } from '../../common/effect/http-json';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import { loadWorkspaceTimeZone } from '../../common/utils/workspace-time-zone.util';
 import { ExchangeRate } from '../../entities/exchange-rate.entity';
@@ -19,6 +18,7 @@ import { collectRateQuotes, foldRateCurve, type RatePoint } from './exchange-rat
 import { closestQuote, nearestStoredQuote } from './exchange-rate-nearest';
 import { LatestRatesResponse, PublicRatesResponse } from './exchange-rates.http';
 import { baseCurrencyOfPublicUrl, publicCurrencyApiUrls } from './public-rate-urls';
+import { loadWorkspaceCurrency } from './workspace-currency';
 
 /**
  * A rate and the day it was quoted for. `stale` marks a rate borrowed from an
@@ -78,13 +78,8 @@ export class ExchangeRatesService {
     return loadWorkspaceTimeZone(this.workspaceRepository, workspaceId).catch(() => 'UTC');
   }
 
-  /** What a row with no currency is in: the workspace's own, the installation default when unread. */
-  async workspaceCurrency(workspaceId: string): Promise<string> {
-    const workspace = await this.workspaceRepository
-      ?.findOne({ where: { id: workspaceId }, select: { currency: true } })
-      .catch(() => null);
-    return currencyCodeOrDefault(workspace?.currency);
-  }
+  workspaceCurrency = (workspaceId: string) =>
+    loadWorkspaceCurrency(this.workspaceRepository, workspaceId);
 
   /**
    * The rate, or NULL when the pair has none on any day. There is no 1:1
