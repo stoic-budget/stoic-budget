@@ -34,6 +34,8 @@ export interface WalletLedger {
   lastDate: string | null;
   /** Currencies of rows left out for want of a rate on their day, sorted. */
   unconverted: string[];
+  /** The earliest day a row had no rate: from it on, the account's balance is unknown. */
+  firstUnrated: string | null;
 }
 
 /**
@@ -114,6 +116,7 @@ export async function walletLedgers(
       count,
       lastDate: list.length > 0 ? list[list.length - 1].date : null,
       unconverted: converter.missing,
+      firstUnrated: converter.missingFrom.map(item => item.firstDay).sort()[0] ?? null,
     });
   }
   return ledgers;
@@ -123,7 +126,7 @@ export async function walletLedgers(
  * Each listed row's account balance right after it, over every counted row of
  * the account in the order the list shows them (date, then creation), from its
  * opening balance. Rows in another currency are converted as in
- * `walletLedgers`; one without a rate is left out.
+ * `walletLedgers`; a row listed after one without a rate has no balance (it is left out of the map).
  */
 export async function runningBalances(
   transactions: Repository<Transaction>,
@@ -175,10 +178,18 @@ export async function runningBalances(
       await CurrencyConverter.load(exchangeRates, target, needed, workspaceId),
     );
   }
+  // A row listed after one without a rate has no balance: the figure would leave that row out.
+  const unknown = new Set<string>();
   for (const row of foreign) {
     const converter = converters.get(targets.get(row.id) ?? '');
     if (!converter) {
       continue;
+    }
+    if (
+      Number(row.net) !== 0 &&
+      !converter.hasRate(normalizeCurrencyCode(row.currency), row.date)
+    ) {
+      unknown.add(row.id);
     }
     const converted = converter.convert(
       Number(row.net) || 0,
@@ -188,6 +199,8 @@ export async function runningBalances(
     running.set(row.id, (running.get(row.id) ?? 0) + converted);
   }
   return new Map(
-    [...running].map(([id, balance]) => [id, balance.toFixed(amountScaleOf(targets.get(id)))]),
+    [...running]
+      .filter(([id]) => !unknown.has(id))
+      .map(([id, balance]) => [id, balance.toFixed(amountScaleOf(targets.get(id)))]),
   );
 }

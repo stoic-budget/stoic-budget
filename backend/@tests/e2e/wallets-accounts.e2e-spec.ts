@@ -336,10 +336,8 @@ describe('Accounts (e2e)', () => {
     const series = (
       await as(owner, request(server()).get(`/wallets/${travel.body.id}/series`)).expect(200)
     ).body;
-    expect(series).toEqual([
-      { date: day, balance: expected },
-      { date: '2026-10-17', balance: expected },
-    ]);
+    // The series stops before the day of the row without a rate.
+    expect(series).toEqual([{ date: day, balance: expected }]);
 
     const page = (
       await as(
@@ -354,7 +352,7 @@ describe('Accounts (e2e)', () => {
       ]),
     );
     expect(running[abroad.id]).toBe(expected.toFixed(2));
-    expect(running[unpriced.id]).toBe(expected.toFixed(2));
+    expect(running[unpriced.id]).toBeNull();
 
     // Recovery: a rate on the day of the row brings the balance back.
     await as(

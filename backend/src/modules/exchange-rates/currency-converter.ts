@@ -145,6 +145,16 @@ export class CurrencyConverter {
     return amount * rate;
   }
 
+  /** Whether `convert` finds a rate for `currency` on `date` (a zero amount or the target needs none). */
+  hasRate(currency: string, date: string): boolean {
+    if (currency === this.target) return true;
+    const key = rateKey(currency, date);
+    return (
+      (this.carryBack && this.beforeFirstQuote.get(key) !== undefined) ||
+      (this.rates.get(key) ?? null) !== null
+    );
+  }
+
   convertAll(amounts: CurrencyAmounts, date: string): number {
     let total = 0;
     for (const [currency, amount] of amounts) {

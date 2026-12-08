@@ -181,10 +181,14 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
     );
 
     let balance = Number(wallet.initialBalance) || 0;
-    return (ledgers.get(wallet.id)?.days ?? []).map(day => {
-      balance += day.net;
-      return { date: day.date, balance: roundToScale(balance, wallet.currency) };
-    });
+    // The days before a row without a rate: from it on the balance is unknown, not a smaller sum.
+    const until = ledgers.get(wallet.id)?.firstUnrated ?? '9999-12-31';
+    return (ledgers.get(wallet.id)?.days ?? [])
+      .filter(day => day.date < until)
+      .map(day => {
+        balance += day.net;
+        return { date: day.date, balance: roundToScale(balance, wallet.currency) };
+      });
   }
 
   /**
