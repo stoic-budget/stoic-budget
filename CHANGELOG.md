@@ -277,6 +277,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rate while the period on screen has a row without a rate.
 - **`POST /exchange-rates/convert` rounds.** `converted` is now rounded once per row in the target currency's digits (it was the
   raw product). A client that sends an amount of 1 to read a rate should read `rate`, not `converted`.
+- **Top spenders also subtract refunds**, and a day with only refunds shows as negative spending. The Top bar charts compare rows
+  in the workspace currency (they sorted by face value across currencies) and show no bars while a currency has no rate.
+- **Typed amounts have one reading.** `1,5` and `1.234,56` are read the same on every form that adopted the parser (the row
+  editor, the budget notice). `5,000` and `1,234` are refused as ambiguous and the field is marked, instead of being read as 5 or 1.234.
+- **The invoice form's totals come from the server's pricing function** (the money core). A half cent of tax on a negative line
+  now rounds away from zero in the preview, as the saved invoice does.
 - **Top categories and payees subtract refunds.** Money back on a spending category lowers it (a negative spending row) instead
   of showing as income, as the reports count it. `GET /transactions` names the `type` of a row's category.
 - **Top tabs.** Top categories, merchants and spenders no longer multiply amounts by rates in the browser: the server converts

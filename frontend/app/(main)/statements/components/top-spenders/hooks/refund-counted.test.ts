@@ -48,3 +48,16 @@ describe('Top spenders counts the rows, not the statement header', () => {
     expect(parts([row({ id: 'e', credit: 20, transactionType: 'income' })])).toEqual([[-20, 0]]);
   });
 });
+
+describe('a refund-only day stays negative spending through the record mapper', () => {
+  it('maps the part to spending of −20, not +20', async () => {
+    const { mapStatementToRecord } = await import('../helpers/top-spenders-mappers');
+    const [only] = asCounted(
+      [statement as never],
+      [row({ id: 'e', credit: 20, transactionType: 'income' })] as never,
+      [],
+    );
+    const record = mapStatementToRecord(only.part as never, 'EUR');
+    expect([record.flowType, record.amount]).toEqual(['spend', -20]);
+  });
+});

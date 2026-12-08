@@ -1,4 +1,4 @@
-import { currencyOr } from '@/app/lib/currency';
+import { currencyOr, minorUnitsOf } from '@/app/lib/currency';
 import { isPrivateCategory } from '@/app/lib/private-category';
 import type { ManualExpenseDraft } from '@/app/lib/statement-expense-drawer';
 import type { Transaction } from '../types';
@@ -8,8 +8,7 @@ function amountText(value: number, currency: string): string {
   if (!(value > 0)) {
     return '';
   }
-  const digits = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
-    .maximumFractionDigits;
+  const digits = minorUnitsOf(currency);
   const text = String(value);
   const decimals = text.split('.')[1]?.length ?? 0;
   // A row more precise than the currency keeps every digit rather than be rounded.

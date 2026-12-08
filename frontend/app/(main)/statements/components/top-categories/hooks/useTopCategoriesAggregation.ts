@@ -148,14 +148,16 @@ export const useTopCategoriesAggregation = ({
   // The bars compare rows in one currency: a row in yen never outweighs a row in euros by its face value.
   const chartRows = useMemo(
     () =>
-      sortCategoryRows(
-        computeAggregatedRows(
-          convertedFlowRecords.map(r => ({ ...r, currencyValue: workspaceCurrency })),
-          workspaceCurrency,
-        ),
-        sortKey,
-      ),
-    [convertedFlowRecords, workspaceCurrency, sortKey],
+      unratedIn(flowFilteredRecords).length > 0
+        ? []
+        : sortCategoryRows(
+            computeAggregatedRows(
+              convertedFlowRecords.map(r => ({ ...r, currencyValue: workspaceCurrency })),
+              workspaceCurrency,
+            ),
+            sortKey,
+          ),
+    [convertedFlowRecords, flowFilteredRecords, unratedIn, workspaceCurrency, sortKey],
   );
   const currentPeriodRange = useMemo(
     () => computePeriodRange(convertedFlowRecords),

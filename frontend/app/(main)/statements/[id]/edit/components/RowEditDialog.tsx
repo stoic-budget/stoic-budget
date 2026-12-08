@@ -144,6 +144,7 @@ export function RowEditDialog({
             size="small"
             inputMode="decimal"
             value={figure}
+            error={figure.trim() !== '' && Number.isNaN(value)}
             onChange={event => setFigure(event.target.value)}
             slotProps={{ htmlInput: { style: { fontVariantNumeric: 'tabular-nums' } } }}
           />

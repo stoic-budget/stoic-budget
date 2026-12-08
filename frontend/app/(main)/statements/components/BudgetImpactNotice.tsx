@@ -6,6 +6,7 @@ import { fillTemplateNodes } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import { parseTypedAmount } from '@/app/lib/contracts/money/typed';
 import { minorUnitsOf } from '@/app/lib/currency';
+import { formatMoney } from '@/app/lib/format-money';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 
 export interface BudgetImpact {
@@ -35,8 +36,7 @@ interface Props {
   walletId?: string;
 }
 
-const formatAmount = (value: number, currency: string): string =>
-  `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value)} ${currency}`;
+const formatAmount = (value: number, currency: string): string => formatMoney(value, currency);
 
 /** Names go in as words; the money (`amount`/`balance`) stays redactable. */
 const fill = (template: string, name: [string, string], money: Record<string, string>) =>

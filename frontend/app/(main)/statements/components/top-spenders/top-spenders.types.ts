@@ -55,6 +55,11 @@ type ResolveSourceChannelInput = {
 export const resolveSpenderFlow = (
   input: ResolveSpenderFlowInput,
 ): ReturnType<typeof resolveAmountFlow> => {
+  // A day with only refunds carries a negative debit: it stays negative spending.
+  const debit = Number(input.totalDebit);
+  if (input.sourceType !== 'receipt' && debit < 0) {
+    return { flowType: 'spend', amount: debit };
+  }
   return resolveAmountFlow({
     sourceType: input.sourceType,
     debit: input.totalDebit,
