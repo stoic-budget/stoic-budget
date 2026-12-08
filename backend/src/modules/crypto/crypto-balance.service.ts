@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, MoreThanOrEqual, type Repository } from 'typeorm';
 import { roundToScale } from '../../common/utils/money.util';
+import { todayInZone } from '../../common/utils/workspace-time-zone.util';
+import { addDays } from '../../contracts/money/day';
 import { BalanceAccount, BalanceAccountKind } from '../../entities/balance-account.entity';
 import { BalanceSnapshot } from '../../entities/balance-snapshot.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
@@ -98,13 +100,13 @@ export class CryptoBalanceService {
       return { currency, series: [] };
     }
 
-    const since = new Date();
-    since.setDate(since.getDate() - days);
+    const timeZone = await this.holdingsService.getWorkspaceTimeZone(workspaceId);
+    const since = addDays(todayInZone(timeZone), -days);
     const snapshots = await this.snapshotRepo.find({
       where: {
         workspaceId,
         accountId: account.id,
-        snapshotDate: MoreThanOrEqual(since.toISOString().slice(0, 10)),
+        snapshotDate: MoreThanOrEqual(since),
       },
       order: { snapshotDate: 'ASC' },
     });

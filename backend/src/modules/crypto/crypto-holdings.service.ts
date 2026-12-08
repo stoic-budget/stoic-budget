@@ -4,6 +4,7 @@ import type { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundToScale } from '../../common/utils/money.util';
+import { loadWorkspaceTimeZone } from '../../common/utils/workspace-time-zone.util';
 import { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
@@ -67,6 +68,11 @@ export class CryptoHoldingsService {
       },
     });
     return currencyCodeOrDefault(workspace?.currency);
+  }
+
+  /** The zone the workspace's days are cut in. */
+  getWorkspaceTimeZone(workspaceId: string): Promise<string> {
+    return loadWorkspaceTimeZone(this.workspaceRepo, workspaceId);
   }
 
   /**

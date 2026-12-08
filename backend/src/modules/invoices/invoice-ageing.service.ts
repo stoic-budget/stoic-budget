@@ -2,9 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { roundToScale } from '../../common/utils/money.util';
+import { dayInZone, loadWorkspaceTimeZone } from '../../common/utils/workspace-time-zone.util';
 import type { AgeingReport, AgeingRow } from '../../contracts';
 import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
 import { PayableStatus } from '../../entities/payable.entity';
+import { Workspace } from '../../entities/workspace.entity';
 
 export interface AgeingBuckets {
   /** Issued but not due yet. */
@@ -42,10 +44,16 @@ export class InvoiceAgeingService {
   constructor(
     @InjectRepository(Invoice)
     private readonly invoiceRepository: Repository<Invoice>,
+    @InjectRepository(Workspace)
+    private readonly workspaceRepository: Repository<Workspace>,
   ) {}
 
   async report(workspaceId: string, asOf: Date = new Date()): Promise<AgeingReport> {
-    const today = asOf.toISOString().slice(0, 10);
+    // The day the workspace is on, not the UTC one: 23:30 UTC is already tomorrow in Berlin.
+    const today = dayInZone(
+      asOf,
+      await loadWorkspaceTimeZone(this.workspaceRepository, workspaceId),
+    );
     const rows: Array<{
       client_id: string;
       client_name: string;

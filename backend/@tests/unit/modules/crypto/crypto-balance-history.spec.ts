@@ -21,7 +21,10 @@ function build(
     find: vi.fn(async () => rows),
     findOne: vi.fn(async () => rows[rows.length - 1] ?? null),
   };
-  const holdingsService = { getWorkspaceCurrency: vi.fn(async () => 'EUR') };
+  const holdingsService = {
+    getWorkspaceCurrency: vi.fn(async () => 'EUR'),
+    getWorkspaceTimeZone: vi.fn(async () => 'UTC'),
+  };
   const exchangeRatesService = {
     getRateCurve: vi.fn(async () => curve),
     getRateOrNull: vi.fn(async () => null),

@@ -6,6 +6,7 @@ import { type EntityManager, In, IsNull, Not, type Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
 import { fileStillNamed, resolveUploadsDir } from '../../common/utils/uploads.util';
+import { dayInZone, loadWorkspaceTimeZone } from '../../common/utils/workspace-time-zone.util';
 import type {
   MetalLot as MetalLotView,
   MetalReceipt as MetalReceiptView,
@@ -607,7 +608,8 @@ export class MetalsService {
       order: { receivedAt: 'DESC' },
       take: Math.min(Math.max(limit, 1), 200),
     });
-    return receipts.map(receipt => receiptView(receipt));
+    const timeZone = await loadWorkspaceTimeZone(this.workspaceRepository, workspaceId);
+    return receipts.map(receipt => receiptView(receipt, timeZone));
   }
 
   private async loadReceipts(workspaceId: string): Promise<Map<string, MetalReceiptView>> {
@@ -620,7 +622,8 @@ export class MetalsService {
     const ids = [...new Set(lots.map(lot => lot.receiptId as string))];
     if (ids.length === 0) return new Map();
     const receipts = await this.receiptRepository.find({ where: { workspaceId, id: In(ids) } });
-    return new Map(receipts.map(receipt => [receipt.id, receiptView(receipt)]));
+    const timeZone = await loadWorkspaceTimeZone(this.workspaceRepository, workspaceId);
+    return new Map(receipts.map(receipt => [receipt.id, receiptView(receipt, timeZone)]));
   }
 
   /** A receipt id is only accepted when it belongs to this workspace. */
@@ -744,13 +747,13 @@ export class MetalsService {
   }
 }
 
-function receiptView(receipt: Receipt): MetalReceiptView {
+function receiptView(receipt: Receipt, timeZone: string): MetalReceiptView {
   const parsed = receipt.parsedData ?? {};
   return {
     id: receipt.id,
     vendor: parsed.vendor ?? receipt.subject ?? null,
-    date:
-      parsed.date ?? (receipt.receivedAt ? receipt.receivedAt.toISOString().slice(0, 10) : null),
+    // Received at an instant: the day it was on the workspace's clock.
+    date: parsed.date ?? (receipt.receivedAt ? dayInZone(receipt.receivedAt, timeZone) : null),
     amount: parsed.amount ?? null,
     currency: parsed.currency ?? null,
   };

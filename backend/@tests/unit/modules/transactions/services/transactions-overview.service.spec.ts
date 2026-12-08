@@ -16,7 +16,12 @@ const group = (currency: string, total: string) => ({
 /** The service with its three reads answered from memory; EUR is the workspace, XTS has no rate. */
 function serviceWith(groups: ReturnType<typeof group>[]) {
   const rates = { getRateOrNull: vi.fn(async (from: string) => (from === 'XTS' ? null : 1)) };
-  const service = new TransactionsOverviewService({} as any, {} as any, rates as any);
+  const service = new TransactionsOverviewService(
+    {} as any,
+    {} as any,
+    rates as any,
+    { findOne: vi.fn(async () => null) } as any,
+  );
   vi.spyOn(service as any, 'flowGroups').mockResolvedValue(groups);
   vi.spyOn(service as any, 'monthCounts').mockResolvedValue([]);
   vi.spyOn(service as any, 'walletNames').mockResolvedValue(new Map());

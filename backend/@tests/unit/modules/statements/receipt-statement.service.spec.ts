@@ -87,7 +87,10 @@ describe('ReceiptStatementService', () => {
         {
           provide: WorkspaceCurrencyService,
           // The workspace keeps its books in EUR; a receipt's own currency wins.
-          useValue: { resolveFor: vi.fn(async (_workspace: string, own?: string | null) => own || 'EUR') },
+          useValue: {
+            resolveFor: vi.fn(async (_workspace: string, own?: string | null) => own || 'EUR'),
+            timeZone: vi.fn(async () => 'UTC'),
+          },
         },
         {
           provide: AuditService,

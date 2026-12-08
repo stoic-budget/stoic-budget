@@ -6,9 +6,12 @@ import { currencyCodeOrDefault } from '../../../common/utils/currency.util';
 import { roundToScale } from '../../../common/utils/money.util';
 import { applyOwnerFilter, type OwnerFilter } from '../../../common/utils/transaction-owner.util';
 import { PRIVATE_PLACEHOLDER } from '../../../common/utils/transaction-privacy.util';
+import { loadWorkspaceTimeZone, todayInZone } from '../../../common/utils/workspace-time-zone.util';
 import type { TransactionsOverview } from '../../../contracts';
+import { parseDay } from '../../../contracts/money/day';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Wallet } from '../../../entities/wallet.entity';
+import { Workspace } from '../../../entities/workspace.entity';
 import { daySql, loadDayConverter } from '../../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { runningBalances } from '../../wallets/wallet-ledger';
@@ -62,6 +65,8 @@ export class TransactionsOverviewService {
     @InjectRepository(Wallet)
     private readonly walletRepository: Repository<Wallet>,
     private readonly exchangeRatesService: ExchangeRatesService,
+    @InjectRepository(Workspace)
+    private readonly workspaceRepository: Repository<Workspace>,
   ) {}
 
   async getOverview(
@@ -70,9 +75,10 @@ export class TransactionsOverviewService {
     viewerMemberId: string | null,
   ): Promise<TransactionsOverview> {
     const currency = currencyCodeOrDefault(filters.convertTo);
+    const timeZone = await loadWorkspaceTimeZone(this.workspaceRepository, workspaceId);
     const [groups, months] = await Promise.all([
       this.flowGroups(workspaceId, filters, viewerMemberId),
-      this.monthCounts(workspaceId, filters),
+      this.monthCounts(workspaceId, filters, timeZone),
     ]);
     const walletNames = await this.walletNames(
       workspaceId,
@@ -84,6 +90,7 @@ export class TransactionsOverviewService {
       currency,
       groups,
       workspaceId,
+      timeZone,
     );
 
     const categories = new Slices();
@@ -211,8 +218,10 @@ export class TransactionsOverviewService {
   private async monthCounts(
     workspaceId: string,
     filters: Filters,
+    timeZone: string,
   ): Promise<Array<{ month: string; count: number }>> {
-    const end = filters.dateTo ?? new Date();
+    // Without a period end it is today, on the workspace's clock.
+    const end = filters.dateTo ?? parseDay(todayInZone(timeZone));
     const months: string[] = [];
     for (let back = 0; back < MONTHS_LISTED; back += 1) {
       const day = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - back, 1));

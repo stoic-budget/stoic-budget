@@ -11,6 +11,7 @@ import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { countedSql } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
+import { todayInZone } from '../../common/utils/workspace-time-zone.util';
 import type {
   ConnectCryptoWalletBody,
   CryptoGains,
@@ -341,7 +342,8 @@ export class CryptoService {
     const currency = await this.getWorkspaceCurrency(workspaceId);
     const window = month ? monthWindow(month) : { since: daysAgo(days), until: null };
     // A month already over: its flows, and the portfolio as the last sync before its end found it.
-    if (window.until && window.until <= `${new Date().toISOString().slice(0, 7)}-01`) {
+    const timeZone = await this.holdingsService.getWorkspaceTimeZone(workspaceId);
+    if (window.until && window.until <= `${todayInZone(timeZone).slice(0, 7)}-01`) {
       return this.getPastMonthSummary(workspaceId, currency, window);
     }
 

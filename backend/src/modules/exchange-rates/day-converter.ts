@@ -1,5 +1,6 @@
 import { currencyCodeOrDefault, noteLeftOutRate } from '../../common/utils/currency.util';
 import { convertedBucket } from '../../common/utils/money.util';
+import { todayInZone } from '../../common/utils/workspace-time-zone.util';
 import { CurrencyConverter } from './currency-converter';
 import type { ExchangeRatesService } from './exchange-rates.service';
 
@@ -33,8 +34,9 @@ export async function loadDayConverter(
   target: string,
   rows: Array<{ currency: string | null | undefined; day?: string }>,
   workspaceId: string,
+  timeZone = 'UTC',
 ): Promise<DayConvert> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayInZone(timeZone);
   // A failed lookup counts as no rate, not as a failed page.
   const rates = {
     getRateOrNull: (...args: Parameters<ExchangeRatesService['getRateOrNull']>) =>
@@ -59,6 +61,7 @@ export async function loadDayRangeConverter(
   target: string,
   rows: Array<{ currency: string | null | undefined; day: string }>,
   workspaceId: string,
+  timeZone = 'UTC',
 ): Promise<DayConvert> {
   const days = [...new Set(rows.map(row => row.day))].sort();
   const converter = await CurrencyConverter.loadRange(
@@ -68,7 +71,7 @@ export async function loadDayRangeConverter(
     days,
     workspaceId,
   );
-  return asDayConvert(converter, days[days.length - 1] ?? new Date().toISOString().slice(0, 10));
+  return asDayConvert(converter, days[days.length - 1] ?? todayInZone(timeZone));
 }
 
 function asDayConvert(converter: CurrencyConverter, fallbackDay: string): DayConvert {

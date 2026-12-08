@@ -1,0 +1,142 @@
+import type { Day } from '../../contracts/money/day';
+
+/**
+ * Which calendar day it is, and which wall clock it shows, for a workspace.
+ *
+ * The server runs in UTC, so `toISOString().slice(0, 10)` of an instant is the
+ * UTC day, which is wrong for a workspace whose members live ahead of or behind
+ * it (23:30 UTC on 29 March is already the 30th in Berlin). A workspace keeps
+ * its zone in `settings.timeZone`; without one the owner's profile zone is used,
+ * and without that UTC.
+ */
+
+const TIME_ZONE_KEY = 'timeZone';
+
+/** Whether the name is an IANA zone this runtime knows. */
+export function isTimeZone(name: unknown): name is string {
+  if (typeof name !== 'string' || name.trim() === '') {
+    return false;
+  }
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A zone falls back to UTC only when nobody set one, or the name is not a real zone. */
+export function resolveTimeZone(timeZone: string | null | undefined): string {
+  return isTimeZone(timeZone) ? timeZone : 'UTC';
+}
+
+/** How far ahead of UTC `timeZone` is at that instant, in milliseconds. */
+export function zoneOffset(at: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(at);
+  const value = (type: Intl.DateTimeFormatPartTypes): number =>
+    Number(parts.find(part => part.type === type)?.value ?? '0');
+  const asUtc = Date.UTC(
+    value('year'),
+    value('month') - 1,
+    value('day'),
+    value('hour'),
+    value('minute'),
+    value('second'),
+  );
+  return asUtc - at.getTime();
+}
+
+/**
+ * The instant at which a wall clock in `timeZone` reads the given date and hour.
+ *
+ * The offset depends on the instant we are looking for, so the first guess is
+ * corrected once and then checked again — enough to land on the right side of a
+ * daylight-saving change.
+ */
+export function zonedTime(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  timeZone: string,
+): Date {
+  const wallClock = Date.UTC(year, month, day, hour);
+  // Each pass measures the offset again at the instant found so far, but always
+  // corrects the same wall-clock target — subtracting twice would walk away.
+  let utc = wallClock - zoneOffset(new Date(wallClock), timeZone);
+  utc = wallClock - zoneOffset(new Date(utc), timeZone);
+  return new Date(utc);
+}
+
+/** The calendar parts a wall clock in `timeZone` shows at that instant. */
+export function zonedParts(
+  at: Date,
+  timeZone: string,
+): { year: number; month: number; day: number } {
+  const local = new Date(at.getTime() + zoneOffset(at, timeZone));
+  return { year: local.getUTCFullYear(), month: local.getUTCMonth(), day: local.getUTCDate() };
+}
+
+/** The calendar day an instant falls on in `timeZone`. */
+export function dayInZone(instant: Date, timeZone: string): Day {
+  const { year, month, day } = zonedParts(instant, resolveTimeZone(timeZone));
+  return `${String(year).padStart(4, '0')}-${String(month + 1).padStart(2, '0')}-${String(
+    day,
+  ).padStart(2, '0')}` as Day;
+}
+
+export function todayInZone(timeZone: string, now: Date = new Date()): Day {
+  return dayInZone(now, timeZone);
+}
+
+/** The zone a workspace keeps its days in: its own setting, else its owner's, else UTC. */
+export function workspaceTimeZone(
+  workspace?: { settings?: Record<string, unknown> | null } | null,
+  ownerTimeZone?: string | null,
+): string {
+  const own = workspace?.settings?.[TIME_ZONE_KEY];
+  if (isTimeZone(own)) {
+    return own;
+  }
+  return resolveTimeZone(ownerTimeZone);
+}
+
+/** Sets the zone on the settings blob without touching other keys. */
+export const mergeWorkspaceTimeZone = (
+  current: Record<string, unknown> | null | undefined,
+  timeZone: string,
+): Record<string, unknown> => ({ ...(current ?? {}), [TIME_ZONE_KEY]: timeZone });
+
+/** What the loader needs of a workspace repository, so tests can hand in a stub. */
+interface WorkspaceZoneSource {
+  findOne(options: {
+    where: { id: string };
+    select: Record<string, unknown>;
+    relations: Record<string, boolean>;
+  }): Promise<{
+    settings?: Record<string, unknown> | null;
+    owner?: { timeZone?: string | null } | null;
+  } | null>;
+}
+
+/** The zone of a workspace by id: its setting, else its owner's profile zone, else UTC. */
+export async function loadWorkspaceTimeZone(
+  workspaces: WorkspaceZoneSource,
+  workspaceId: string,
+): Promise<string> {
+  const workspace = await workspaces.findOne({
+    where: { id: workspaceId },
+    select: { id: true, settings: true, owner: { id: true, timeZone: true } },
+    relations: { owner: true },
+  });
+  return workspaceTimeZone(workspace, workspace?.owner?.timeZone);
+}

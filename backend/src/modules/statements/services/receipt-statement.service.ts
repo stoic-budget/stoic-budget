@@ -15,6 +15,7 @@ import type { CaptureLocation } from '../../../common/utils/capture-location.uti
 import { calculateFileHash } from '../../../common/utils/file-hash.util';
 import { getFileTypeFromMime } from '../../../common/utils/file-validator.util';
 import { normalizeFilename } from '../../../common/utils/filename.util';
+import { todayInZone } from '../../../common/utils/workspace-time-zone.util';
 import { Category, WorkspaceMember } from '../../../entities';
 import { ActorType, AuditAction, EntityType, Severity } from '../../../entities/audit-event.entity';
 import { ReceiptStatus } from '../../../entities/receipt.entity';
@@ -255,8 +256,11 @@ export class ReceiptStatementService {
     const detectedBankName = ReceiptStatementService.detectBankFromVendor(merchant);
     // No currency on the receipt: the workspace's, not the installation's (#685).
     const currency = await this.workspaceCurrency.resolveFor(workspaceId, parsed.currency);
-    const parsedDate = parsed.date ? new Date(parsed.date) : new Date();
-    const transactionDate = new Date(parsedDate.toISOString().slice(0, 10));
+    // A scan without a date is today on the workspace's clock, not the server's.
+    const day = parsed.date
+      ? new Date(parsed.date).toISOString().slice(0, 10)
+      : todayInZone(await this.workspaceCurrency.timeZone(workspaceId));
+    const transactionDate = new Date(day);
 
     const category = parsed.categoryId
       ? await this.categoryRepository.findOne({
