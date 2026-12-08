@@ -31,3 +31,20 @@ describe('splitting a receipt into parts in the money core', () => {
     expect(parts).toEqual([{ categoryId: 'misc', amount: 5, items: ['A'] }]);
   });
 });
+
+describe('checking and spreading a split in the money core', () => {
+  it('accepts parts within one minor unit of the total and names the remainder', async () => {
+    const { checkSplit } = await import('../../../src/contracts/money/split');
+    expect(checkSplit(100, [99.99], 'EUR')).toMatchObject({ balanced: true, remaining: 0.01 });
+    expect(checkSplit(100, [99.98], 'EUR')).toMatchObject({ balanced: false });
+    expect(checkSplit(1500, [1000, 499], 'JPY')).toMatchObject({ balanced: true, remaining: 1 });
+    expect(checkSplit(1500, [1000, 498], 'JPY').balanced).toBe(false);
+    expect(checkSplit(1, [0.333, 0.667], 'KWD').balanced).toBe(true);
+  });
+
+  it('spreads an even split with the remainder on the last row', async () => {
+    const { distributeEvenAmounts } = await import('../../../src/contracts/money/split');
+    expect(distributeEvenAmounts(10, 3, 2)).toEqual(['3.33', '3.33', '3.34']);
+    expect(distributeEvenAmounts(1000, 3, 0)).toEqual(['333', '333', '334']);
+  });
+});

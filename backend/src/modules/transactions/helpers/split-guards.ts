@@ -5,6 +5,7 @@ import { roundToCurrency } from '../../../common/utils/money.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import type { SplitTransactionBody } from '../../../contracts';
 import { minorUnitsOf } from '../../../contracts/common/currency-minor-units';
+import { checkSplit } from '../../../contracts/money/split';
 import type { Transaction } from '../../../entities/transaction.entity';
 import type { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { assertSplitAllowed } from './pair-guards';
@@ -94,15 +95,12 @@ export function assertSplittable(
       issues: [`parts.amount: ${currency} takes at most ${minorUnitsOf(currency)} decimal places`],
     });
   }
-  const partsTotal = roundToCurrency(
-    dto.parts.reduce((sum, part) => sum + Number(part.amount), 0),
+  const { partsTotal, balanced } = checkSplit(
+    total,
+    dto.parts.map(part => Number(part.amount)),
     currency,
   );
-  // Within one minor unit, the drift rounded too: |99.99 - 100| is
-  // 0.010000000000005 in binary floating point, which would reject the very
-  // boundary the tolerance exists to accept.
-  const unit = 10 ** -minorUnitsOf(currency);
-  if (roundToCurrency(Math.abs(partsTotal - total), currency) > unit) {
+  if (!balanced) {
     throw new BadRequestException(
       appError('TRANSACTION_SPLIT_SUM_MISMATCH', { total, received: partsTotal }),
     );
