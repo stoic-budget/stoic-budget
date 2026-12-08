@@ -27,6 +27,7 @@ import {
 import { firstOfNextMonth, monthsUntil } from './forecast-calendar';
 import { forecastCaveats } from './forecast-caveats';
 import { ForecastRates, normalizeCurrency, round, unknownWhenUnrated } from './forecast-currency';
+import { reserveToHold } from './forecast-reserve';
 import {
   everydayWithoutSubscriptions,
   HISTORY_MONTHS,
@@ -159,17 +160,8 @@ export class ForecastService {
       },
     });
 
-    // What the tax office is owed is in the balance but not spendable. Only
-    // the reserve in the workspace currency is subtracted; the reserve is
-    // computed in that currency.
-    const reserve = this.taxReserveService
-      ? await this.taxReserveService.getReserve(workspaceId, today)
-      : null;
-    // A reserve that is unknown (a row with no rate) leaves safe-to-spend unknown: not too generous.
-    if (reserve && reserve.currency === currency && reserve.total === null) {
-      for (const code of reserve.missingRateCurrencies) this.forecastRates.note(code);
-    }
-    const taxReserve = reserve && reserve.currency === currency ? (reserve.total ?? 0) : 0;
+    const held = { workspaceId, today, currency };
+    const taxReserve = await reserveToHold(this.taxReserveService, this.forecastRates, held);
     const safeToSpend =
       taxReserve > 0
         ? {
