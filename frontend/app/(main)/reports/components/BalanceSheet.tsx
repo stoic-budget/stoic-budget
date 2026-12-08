@@ -188,10 +188,7 @@ function BalanceSheet(): React.JSX.Element {
       const normalized = rawValue.replace(',', '.').trim();
       // An emptied field is the dash for zero.
       const parsed = normalized === '' ? 0 : Number.parseFloat(normalized);
-      if (!Number.isFinite(parsed)) {
-        setSaveHint(t.errors.loadReport.value);
-        return;
-      }
+      if (!Number.isFinite(parsed)) return setSaveHint(t.errors.loadReport.value);
 
       setSavingAccountId(accountId);
       setSaveHint(text('savingBalance', 'Saving...'));
@@ -206,6 +203,7 @@ function BalanceSheet(): React.JSX.Element {
         } satisfies ContractInput<'UpdateBalanceSnapshotBody'>);
 
         setSaveHint(text('balanceSaved', 'Balance saved'));
+        loadedValues.current = { ...loadedValues.current, [accountId]: rawValue };
         loadSheet();
       })()
         .catch(async (err: unknown) => {
@@ -378,7 +376,10 @@ function BalanceSheet(): React.JSX.Element {
                     color: 'var(--foreground)',
                   }}
                   value={
-                    Number(editableValues[account.id] ?? 0) === 0 ? '' : editableValues[account.id]
+                    (editableValues[account.id] ?? '') === loadedValues.current[account.id] &&
+                    Number(editableValues[account.id] ?? 0) === 0
+                      ? ''
+                      : editableValues[account.id]
                   }
                   onChange={event =>
                     setEditableValues(prev => ({

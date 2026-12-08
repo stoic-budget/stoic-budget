@@ -38,6 +38,7 @@ export async function loadDayConverter(
   timeZone?: string,
 ): Promise<DayConvert> {
   const today = todayInZone(timeZone ?? (await zoneOf(exchangeRates, workspaceId)));
+  const own = await ownCurrency(exchangeRates, workspaceId, target);
   // A failed lookup counts as no rate, not as a failed page.
   const rates = {
     getRateOrNull: (...args: Parameters<ExchangeRatesService['getRateOrNull']>) =>
@@ -47,12 +48,12 @@ export async function loadDayConverter(
     rates,
     target,
     rows.map(row => ({
-      currency: currencyCodeOrDefault(row.currency, target),
+      currency: currencyCodeOrDefault(row.currency, own),
       date: row.day ?? today,
     })),
     workspaceId,
   );
-  return asDayConvert(converter, today, target);
+  return asDayConvert(converter, today, own);
 }
 
 /**
@@ -68,17 +69,28 @@ export async function loadDayRangeConverter(
   timeZone?: string,
 ): Promise<DayConvert> {
   const days = [...new Set(rows.map(row => row.day))].sort();
+  const own = await ownCurrency(exchangeRates, workspaceId, target);
   const converter = await CurrencyConverter.loadRange(
     exchangeRates,
     target,
-    rows.map(row => currencyCodeOrDefault(row.currency, target)),
+    rows.map(row => currencyCodeOrDefault(row.currency, own)),
     days,
     workspaceId,
   );
   const fallback =
     days[days.length - 1] ?? todayInZone(timeZone ?? (await zoneOf(exchangeRates, workspaceId)));
-  return asDayConvert(converter, fallback, target);
+  return asDayConvert(converter, fallback, own);
 }
+
+/**
+ * What a row with no currency is in: the workspace's own, never the display currency the screen
+ * converts to; a service without the lookup (a test double) reads it as the target.
+ */
+const ownCurrency = async (
+  exchangeRates: ExchangeRatesService,
+  workspaceId: string,
+  target: string,
+): Promise<string> => (await exchangeRates.workspaceCurrency?.(workspaceId)) ?? target;
 
 /** The workspace's zone; a service without the lookup (a test double) reads as UTC. */
 export const zoneOf = async (
@@ -94,11 +106,7 @@ export const todayFor = async (exchangeRates: ExchangeRatesService, workspaceId:
 export const todayDateFor = async (exchangeRates: ExchangeRatesService, workspaceId: string) =>
   parseDay(await todayFor(exchangeRates, workspaceId));
 
-function asDayConvert(
-  converter: CurrencyConverter,
-  fallbackDay: string,
-  target: string,
-): DayConvert {
+function asDayConvert(converter: CurrencyConverter, fallbackDay: string, own: string): DayConvert {
   const convert = (
     amount: number | string | null | undefined,
     currency: string | null | undefined,
@@ -106,7 +114,7 @@ function asDayConvert(
   ) => {
     const value = typeof amount === 'number' ? amount : Number.parseFloat(amount ?? '');
     return Number.isFinite(value)
-      ? converter.convert(value, currencyCodeOrDefault(currency, target), day ?? fallbackDay)
+      ? converter.convert(value, currencyCodeOrDefault(currency, own), day ?? fallbackDay)
       : 0;
   };
   Object.defineProperty(convert, 'missingFrom', { get: () => converter.missingFrom });

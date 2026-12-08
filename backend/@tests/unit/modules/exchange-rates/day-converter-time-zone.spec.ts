@@ -47,16 +47,18 @@ describe('loadDayConverter today', () => {
 
   it('reads a row with no currency as the workspace currency, as the pay-period plan does', async () => {
     const getRateOrNull = vi.fn(async () => 2);
+    // Shown in USD: a row with no currency is still in the workspace's own, KZT.
     const convert = await loadDayConverter(
-      { getRateOrNull } as any,
-      'KZT',
+      { getRateOrNull, workspaceCurrency: async () => 'KZT' } as any,
+      'USD',
       [{ currency: '' }],
       'ws-1',
       'UTC',
     );
 
-    expect(convert(100, '', '2026-03-01')).toBe(100);
-    expect(convert(100, null, undefined)).toBe(100);
+    // KZT -> USD at the stub's rate of 2; read as USD it would stay 100.
+    expect(convert(100, '', undefined)).toBe(200);
+    expect(convert(100, null, undefined)).toBe(200);
     expect(convert.missing).toEqual([]);
   });
 });
