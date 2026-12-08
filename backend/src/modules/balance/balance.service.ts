@@ -20,7 +20,6 @@ import type {
   UpdateAccountClassificationBody,
   UpdateBalanceSnapshotBody,
 } from '../../contracts';
-import { rated } from '../../contracts/money/rated';
 import {
   ActorType,
   AuditAction,
@@ -56,6 +55,7 @@ import {
 import { defaultAccountsFor } from './balance-default-accounts';
 import { exportBalanceAsExcel, exportBalanceAsPdf } from './balance-export';
 import { ACCOUNTING_ONLY_SECTIONS } from './balance-personal-accounts';
+import { sheetTotals } from './balance-sheet-totals';
 import { type CashSources, debtSeries, walletCashSeries } from './balance-wallet-series';
 import { BalanceExportFormat } from './dto/export-balance.dto';
 import { addOpeningBalancesLine, OPENING_BALANCES_CODE, openingBalances } from './opening-balances';
@@ -632,29 +632,12 @@ export class BalanceService {
     this.localizeTree(assets, locale);
     this.localizeTree(liabilities, locale);
 
-    const assetsTotal = this.round(assets.reduce((acc, section) => acc + section.amount, 0));
-    const liabilitiesTotal = this.round(
-      liabilities.reduce((acc, section) => acc + section.amount, 0),
-    );
-    const difference = this.round(assetsTotal - liabilitiesTotal);
-    // No rate, no total: a currency left out makes every total of the sheet a dash.
-    const { known, unrated } = rated(converter.missingFrom, [...leftOutRates]);
+    const totals = sheetTotals(assets, liabilities, converter, leftOutRates);
 
     return {
       date: snapshotDate,
       currency,
-      assets: {
-        total: known(assetsTotal),
-        sections: assets,
-      },
-      liabilities: {
-        total: known(liabilitiesTotal),
-        sections: liabilities,
-      },
-      difference: known(difference),
-      // A sheet with no total cannot be told out of balance.
-      isBalanced: unrated || Math.abs(difference) < 0.01,
-      missingRates: [...new Set([...converter.missing, ...leftOutRates])].sort(),
+      ...totals,
       // A household still filed under the accounting chart can be moved onto
       // the one written in its own words; the page offers it, nothing forces it.
       personalLayoutAvailable:
