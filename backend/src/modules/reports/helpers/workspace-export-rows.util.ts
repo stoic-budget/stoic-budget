@@ -1,4 +1,4 @@
-import { currencyCodeOrDefault } from '../../../common/utils/currency.util';
+import { appDefaultCurrency, currencyOrOwn } from '../../../common/utils/currency.util';
 import { formatMoney } from '../../../common/utils/format-money.util';
 import { neutralizeSpreadsheetFormulaCell } from '../../../common/utils/spreadsheet-formula.util';
 import { type Transaction, TransactionType } from '../../../entities/transaction.entity';
@@ -46,7 +46,7 @@ export function mapWorkspaceTransactionRows(
     debit: transaction.debit != null ? Number(transaction.debit) : null,
     credit: transaction.credit != null ? Number(transaction.credit) : null,
     amount: transaction.amount != null ? Number(transaction.amount) : null,
-    currency: currencyCodeOrDefault(transaction.currency),
+    currency: currencyOrOwn(transaction.currency, appDefaultCurrency()),
     category: neutralize(transaction.category?.name) || UNCATEGORIZED_CATEGORY_NAME,
     branch: neutralize(transaction.branch?.name),
     wallet: neutralize(transaction.wallet?.name),

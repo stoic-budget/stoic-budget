@@ -195,6 +195,11 @@ export interface WorkspaceCurrencySource {
   }): Promise<{ currency?: string | null } | null>;
 }
 
+const currencyCache = new WeakMap<
+  object,
+  { generation: number; codes: Map<string, { code: string | null; until: number }> }
+>();
+
 /**
  * What a row with no currency is in: the workspace's own, or null when it cannot be read (the
  * caller then decides, usually the currency the screen converts to). A write passes `strict`: a
@@ -205,11 +210,20 @@ export async function loadCurrency(
   workspaceId: string,
   strict = false,
 ): Promise<string | null> {
-  const workspace = await workspaces
-    ?.findOne({ where: { id: workspaceId }, select: { currency: true } })
-    .catch(error => {
-      if (strict) throw error;
-      return null;
-    });
-  return currencyCodeOrDefault(workspace?.currency, '') || null;
+  if (!workspaces) return null;
+  let entries = currencyCache.get(workspaces);
+  if (!entries || entries.generation !== generation) {
+    entries = { generation, codes: new Map() };
+    currencyCache.set(workspaces, entries);
+  }
+  const hit = entries.codes.get(workspaceId);
+  if (hit && hit.until > Date.now()) return hit.code;
+  // A failed read is never cached: it throws for a write and reads as unknown for the rest.
+  const read = workspaces.findOne({ where: { id: workspaceId }, select: { currency: true } });
+  const workspace = await (strict ? read : read.catch(() => undefined));
+  if (workspace === undefined) return null;
+  const code = currencyCodeOrDefault(workspace?.currency, '') || null;
+  if (entries.codes.size >= ZONE_CACHE_MAX) entries.codes.clear();
+  entries.codes.set(workspaceId, { code, until: Date.now() + ZONE_CACHE_MS });
+  return code;
 }

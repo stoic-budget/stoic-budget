@@ -1,5 +1,7 @@
 import {
   dayInZone,
+  loadCurrency,
+  resetWorkspaceZoneCache,
   loadWorkspaceTimeZone,
   mergeWorkspaceTimeZone,
   resolveTimeZone,
@@ -65,5 +67,30 @@ describe('workspace time zone', () => {
     const owned = { findOne: vi.fn(async () => ({ settings: null, owner: { timeZone: 'Europe/Berlin' } })) };
     expect(await loadWorkspaceTimeZone(owned, 'ws-1')).toBe('Europe/Berlin');
     expect(await loadWorkspaceTimeZone({ findOne: vi.fn(async () => null) }, 'ws-1')).toBe('UTC');
+  });
+});
+
+describe('loadCurrency', () => {
+  it('asks once per workspace, forgets on reset, never caches a failed read', async () => {
+    let calls = 0;
+    let fail = true;
+    const repository = {
+      findOne: async () => {
+        calls += 1;
+        if (fail) throw new Error('database unavailable');
+        return { currency: 'kzt' };
+      },
+    };
+
+    expect(await loadCurrency(repository, 'ws-1')).toBeNull();
+    await expect(loadCurrency(repository, 'ws-1', true)).rejects.toThrow('database unavailable');
+    fail = false;
+    expect(await loadCurrency(repository, 'ws-1')).toBe('KZT');
+    expect(await loadCurrency(repository, 'ws-1')).toBe('KZT');
+    expect(calls).toBe(3);
+
+    resetWorkspaceZoneCache();
+    expect(await loadCurrency(repository, 'ws-1')).toBe('KZT');
+    expect(calls).toBe(4);
   });
 });
