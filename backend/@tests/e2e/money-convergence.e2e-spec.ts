@@ -220,6 +220,28 @@ describe('Money screens converge (e2e)', () => {
       expect(answer.results.every((result: any) => result.missing === false)).toBe(true);
     });
 
+    it('on a refund sent as a negative amount: the answer mirrors the charge, rounded the same way', async () => {
+      const rows: Array<{ amount: string; currency: string; day: string }> = await dataSource.query(
+        `SELECT COALESCE(NULLIF(debit, 0), NULLIF(credit, 0), amount)::text AS amount, currency,
+                to_char(transaction_date, 'YYYY-MM-DD') AS day
+           FROM transactions
+          WHERE workspace_id = $1 AND category_id = $2 AND currency <> $3
+            AND transaction_date >= $4::date AND transaction_date <= $5::date`,
+        [fixture.owner.workspaceId, fixture.categories.food, BASE, `${LAST_MONTH}-01`, LAST_MONTH_END],
+      );
+      expect(rows.length).toBeGreaterThan(0);
+      const items = rows.flatMap(row => [
+        { amount: Number(row.amount), currency: row.currency, date: row.day },
+        { amount: -Number(row.amount), currency: row.currency, date: row.day },
+      ]);
+      const answer = await fixture.post('/exchange-rates/convert', { targetCurrency: BASE, items });
+      for (let index = 0; index < items.length; index += 2) {
+        const [charge, refund] = [answer.results[index], answer.results[index + 1]];
+        expect(refund.missing).toBe(false);
+        expect(refund.converted).toBe(-charge.converted);
+      }
+    });
+
     it('on what makes a refund: the list names the type of a row’s category, as the report reads it', async () => {
       const list = await fixture.get(
         `/transactions?categoryId=${fixture.categories.food}&limit=100`,
