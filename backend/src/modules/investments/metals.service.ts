@@ -34,6 +34,7 @@ import {
 } from '../../entities/workspace-service-settings.entity';
 import { BalanceService } from '../balance/balance.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { convertOrNull } from '../exchange-rates/rate-lookup';
 import { InvestmentsService, type PriceRefreshCount } from './investments.service';
 import { applyLotEdit, assignQuotedSpot, assignSpot, spotTarget } from './metal-lot-edit';
 import { round8, splitLotForSale } from './metal-sale';
@@ -736,16 +737,7 @@ export class MetalsService {
     workspaceId: string,
     on?: string | null,
   ): Promise<number | null> {
-    if (!Number.isFinite(amount) || amount === 0) return 0;
-    const source = (from || to).toUpperCase();
-    if (source === to) return amount;
-    const rate = await this.exchangeRatesService.getRateOrNull(
-      source,
-      to,
-      on ?? undefined,
-      workspaceId,
-    );
-    return rate === null ? null : amount * rate;
+    return convertOrNull(this.exchangeRatesService, amount, from, to, workspaceId, on);
   }
 }
 

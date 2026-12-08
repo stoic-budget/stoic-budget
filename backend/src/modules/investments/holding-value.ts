@@ -2,6 +2,7 @@ import { roundToScale } from '../../common/utils/money.util';
 import type { InvestmentHolding as HoldingView, PriceHealth } from '../../contracts';
 import type { InvestmentHolding } from '../../entities';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { convertOrNull } from '../exchange-rates/rate-lookup';
 import { readClassification } from './holding-classification';
 import { pricedUnits } from './metal-weight.util';
 
@@ -13,11 +14,7 @@ export async function holdingValueIn(
 ): Promise<number | null> {
   // A metal lot is priced per fine troy ounce, not per piece.
   const amount = pricedUnits(holding) * Number(holding.price);
-  if (!Number.isFinite(amount) || amount === 0) return 0;
-  const source = (holding.priceCurrency || to).toUpperCase();
-  if (source === to) return amount;
-  const rate = await rates.getRateOrNull(source, to, undefined, holding.workspaceId);
-  return rate === null ? null : amount * rate;
+  return convertOrNull(rates, amount, holding.priceCurrency, to, holding.workspaceId);
 }
 
 /** A holding as the investments page reads it, valued in `currency`. */

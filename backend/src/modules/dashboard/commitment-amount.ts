@@ -1,6 +1,6 @@
 import { noteLeftOutRate } from '../../common/utils/currency.util';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { rateOrNull } from '../exchange-rates/rate-lookup';
+import { convertOrNull } from '../exchange-rates/rate-lookup';
 
 /**
  * A commitment at today's rate. One in a currency with no rate is left out (0) and its currency
@@ -15,10 +15,8 @@ export async function commitmentAmount(
 ): Promise<number> {
   const value = typeof amount === 'number' ? amount : Number.parseFloat(amount ?? '');
   if (!Number.isFinite(value) || value === 0) return 0;
-  const from = (source || target).toUpperCase();
-  if (from === target) return value;
-  const rate = await rateOrNull(rates, from, target, workspaceId);
-  if (rate !== null) return value * rate;
-  noteLeftOutRate(from);
+  const converted = await convertOrNull(rates, value, source, target, workspaceId);
+  if (converted !== null) return converted;
+  noteLeftOutRate((source || target).toUpperCase());
   return 0;
 }

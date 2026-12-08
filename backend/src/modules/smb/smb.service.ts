@@ -20,6 +20,7 @@ import type { User } from '../../entities/user.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { convertOrNull } from '../exchange-rates/rate-lookup';
 import { MailerService } from '../mailer/mailer.service';
 import { PayablesService } from '../payables/payables.service';
 import { OPEN_STATUSES, settleWithRow } from './open-bills';
@@ -318,11 +319,7 @@ export class SmbService {
     to: string,
     workspaceId: string,
   ): Promise<number | null> {
-    if (!Number.isFinite(amount) || amount === 0) return 0;
-    const source = (from || to).toUpperCase();
-    if (source === to) return amount;
-    const rate = await this.exchangeRatesService.getRateOrNull(source, to, undefined, workspaceId);
-    return rate === null ? null : amount * rate;
+    return convertOrNull(this.exchangeRatesService, amount, from, to, workspaceId);
   }
 }
 
