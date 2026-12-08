@@ -297,9 +297,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the totals, the spreadsheet, the PDF and the input, and a yen balance none (the input keeps a yen's stored hundredths).
   A saved snapshot still keeps two decimals until the column is widened.
 - **A row with no currency is in the workspace's currency everywhere**: the transaction list, the overview, goals,
-  the forecast, subscriptions, investments, imports, data-entry tables, the VAT return and the tax pack no longer
+  the forecast, subscriptions, investments, imports, data-entry tables, the VAT return, the DATEV export and the tax pack no longer
   read it as a fixed USD, EUR or KZT, or as the installation default. A subscription created through the API
   without a currency now gets the workspace currency, not USD.
+  Only an empty currency is read that way: a code that is not a currency (such as "USDT") stays itself, has no rate, and
+  shows as a dash, and the DATEV export refuses it.
 - **Amounts print in their own currency's digits** in the Top charts, the payables list and the table preview: a dinar
   keeps its third digit and a yen has none. The converted CSV and the pay-period balances keep the stored digits
   (a dinar's third digit, a yen's hundredths) so a file read back adds up. A bank-sync balance drift in a dinar

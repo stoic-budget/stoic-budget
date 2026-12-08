@@ -1,6 +1,6 @@
 import type { DataSource } from 'typeorm';
 import { localDay } from '../../../common/recurrence/date-only';
-import { appDefaultCurrency, currencyCodeOrDefault } from '../../../common/utils/currency.util';
+import { appDefaultCurrency, currencyOrOwn } from '../../../common/utils/currency.util';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import { Workspace } from '../../../entities/workspace.entity';
 import { loadWorkspaceCurrency } from '../../exchange-rates/workspace-currency';
@@ -180,8 +180,12 @@ export async function importCurrency(
   workspaceId: string,
   given: string | null | undefined,
 ): Promise<string> {
-  const own = currencyCodeOrDefault(given, '');
+  const own = currencyOrOwn(given, '');
   if (own) return own;
-  const workspace = await loadWorkspaceCurrency(dataSource.getRepository(Workspace), workspaceId);
+  const workspace = await loadWorkspaceCurrency(
+    dataSource.getRepository(Workspace),
+    workspaceId,
+    true,
+  );
   return workspace ?? appDefaultCurrency();
 }

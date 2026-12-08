@@ -35,6 +35,19 @@ export function currencyCodeOrDefault(
   return normalize(value) ?? fallback;
 }
 
+/**
+ * The code a row carries, as it is (trimmed, upper case), or `own` when it carries none. A code that
+ * is not a real currency stays itself: it has no rate, so a total shows a dash instead of silently
+ * counting the row in another currency.
+ */
+export function currencyOrOwn(value: string | null | undefined, own: string): string {
+  return (
+    String(value ?? '')
+      .trim()
+      .toUpperCase() || own
+  );
+}
+
 function normalize(value: string | null | undefined): string | null {
   const normalized = String(value ?? '')
     .trim()

@@ -91,4 +91,12 @@ describe('DATEV export of a row with no exchange rate', () => {
       else process.env.DEFAULT_CURRENCY = before;
     }
   });
+
+  it('names a row whose code is not a currency, and refuses the file', async () => {
+    const service = serviceFor([row('USDT', 'a')], {}, 'KZT');
+
+    const preview = await service.preview('ws-1', '2026-01-01', '2026-12-31', null);
+
+    expect(preview.skipped).toMatchObject({ foreignCurrency: 1, foreignCurrencies: ['USDT'] });
+  });
 });

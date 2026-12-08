@@ -4,7 +4,7 @@ import { In, Repository } from 'typeorm';
 import { APP_NAME } from '../../common/brand';
 import { appError } from '../../common/errors/app-error';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { currencyCodeOrDefault, currencyOrOwn } from '../../common/utils/currency.util';
 import { toMinor } from '../../common/utils/money.util';
 import {
   canReadPrivate,
@@ -21,20 +21,8 @@ import {
 } from '../../entities/workspace-service-settings.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { toDateOnly } from '../tax/jurisdictions.service';
-import type {
-  Built,
-  DatevMapping,
-  DatevMappingRow,
-  DatevPreview,
-  DatevSettings,
-} from './datev.types';
-import {
-  accountFor,
-  DATEV_CONCEPTS,
-  type DatevChart,
-  type DatevConceptKey,
-  suggestedConcept,
-} from './datev-accounts';
+import type { Built, DatevMapping, DatevPreview, DatevSettings } from './datev.types';
+import { accountFor, DATEV_CONCEPTS, type DatevChart, suggestedConcept } from './datev-accounts';
 import { assertBankAccounts, bankForChart } from './datev-bank';
 import { inEuros } from './datev-euros';
 import { type DatevBooking, datevFileContent, encodeWindows1252 } from './datev-format';
@@ -338,7 +326,7 @@ export class DatevService {
       }
       // The batch is in euros: a row in another currency is booked at the
       // euro value of its own day, and says what it was in the text.
-      const currency = currencyCodeOrDefault(row.currency, ownCurrency);
+      const currency = currencyOrOwn(row.currency, ownCurrency);
       const date = toDateOnly(row.transactionDate);
       const euros = await inEuros(
         this.exchangeRatesService,

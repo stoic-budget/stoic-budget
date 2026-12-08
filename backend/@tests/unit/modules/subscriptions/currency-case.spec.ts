@@ -47,4 +47,33 @@ describe('a subscription currency typed in lower case', () => {
       else process.env.DEFAULT_CURRENCY = before;
     }
   });
+
+  it('keeps a code that is not a currency as it is, never swapped for the workspace currency', async () => {
+    const saved = await serviceWith('KZT').create('ws-1', 'user-1', {
+      vendorName: 'ACME Cloud',
+      amount: 10,
+      currency: 'usdt',
+      frequency: SubscriptionFrequency.MONTHLY,
+    } as never);
+
+    expect(saved).toMatchObject({ currency: 'USDT' });
+  });
+
+  it('fails the create when the workspace currency cannot be read, instead of storing a guess', async () => {
+    const service = Object.assign(serviceWith(), {
+      exchangeRatesService: {
+        workspaceCurrency: async () => {
+          throw new Error('database unavailable');
+        },
+      },
+    });
+
+    await expect(
+      service.create('ws-1', 'user-1', {
+        vendorName: 'ACME Cloud',
+        amount: 10,
+        frequency: SubscriptionFrequency.MONTHLY,
+      } as never),
+    ).rejects.toThrow('database unavailable');
+  });
 });

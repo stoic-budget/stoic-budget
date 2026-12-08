@@ -13,7 +13,7 @@ import { toEnum } from '../../common/effect/to-enum';
 import { withoutNulls } from '../../common/effect/without-nulls';
 import { appError } from '../../common/errors/app-error';
 import { countedSql } from '../../common/utils/counted-transactions.util';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { currencyCodeOrDefault, currencyOrOwn } from '../../common/utils/currency.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { readablePrivateSql, redactedSql } from '../../common/utils/transaction-privacy.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
@@ -1052,7 +1052,7 @@ export class PayablesService {
     const convertedCurrencies = new Set<string>();
 
     for (const row of rows) {
-      const currency = currencyCodeOrDefault(row.currency, targetCurrency);
+      const currency = currencyOrOwn(row.currency, targetCurrency);
       if (currency !== targetCurrency) {
         convertedCurrencies.add(currency);
       }

@@ -9,10 +9,15 @@ import type { Workspace } from '../../entities/workspace.entity';
 export async function loadWorkspaceCurrency(
   workspaces: Repository<Workspace> | undefined,
   workspaceId: string,
+  /** A write must not guess: a failed read throws instead of reading as "no currency". */
+  strict = false,
 ): Promise<string | null> {
   const workspace = await workspaces
     ?.findOne({ where: { id: workspaceId }, select: { currency: true } })
-    .catch(() => null);
+    .catch(error => {
+      if (strict) throw error;
+      return null;
+    });
   const code = currencyCodeOrDefault(workspace?.currency, '');
   return code || null;
 }

@@ -1,4 +1,4 @@
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { currencyOrOwn } from '../../common/utils/currency.util';
 import { rateGaps } from '../../common/utils/rate-gaps';
 import { todayInZone } from '../../common/utils/workspace-time-zone.util';
 import { parseDay } from '../../contracts/money/day';
@@ -23,7 +23,7 @@ export function summaryRates(
     day?: Date,
   ): Promise<number | null> => {
     if (!Number.isFinite(amount) || amount === 0) return 0;
-    const source = currencyCodeOrDefault(sourceCurrency, targetCurrency);
+    const source = currencyOrOwn(sourceCurrency, targetCurrency);
     if (source === targetCurrency) return amount;
     const key = `${source}:${day?.toISOString().slice(0, 10) ?? ''}`;
     if (!cache.has(key))

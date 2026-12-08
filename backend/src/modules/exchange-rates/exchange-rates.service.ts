@@ -78,7 +78,8 @@ export class ExchangeRatesService {
     return loadWorkspaceTimeZone(this.workspaceRepository, workspaceId).catch(() => 'UTC');
   }
 
-  workspaceCurrency = (id: string) => loadWorkspaceCurrency(this.workspaceRepository, id);
+  workspaceCurrency = (id: string, strict = false) =>
+    loadWorkspaceCurrency(this.workspaceRepository, id, strict);
 
   /**
    * The rate, or NULL when the pair has none on any day. There is no 1:1

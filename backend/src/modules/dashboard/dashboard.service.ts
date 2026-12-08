@@ -19,6 +19,7 @@ import {
 import {
   beginMissingRates,
   currencyCodeOrDefault,
+  currencyOrOwn,
   ensureMissingRates,
   noteMissingRate,
   withLeftOutRates,
@@ -408,7 +409,7 @@ export class DashboardService {
     if (!Number.isFinite(value) || value === 0) {
       return 0;
     }
-    const source = currencyCodeOrDefault(sourceCurrency, targetCurrency);
+    const source = currencyOrOwn(sourceCurrency, targetCurrency);
     if (source === targetCurrency) {
       return value;
     }

@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { appDefaultCurrency, currencyOrOwn } from '../../common/utils/currency.util';
 import type { CreateCustomTableFromDataEntryCustomTabBody } from '../../contracts';
 import { AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { CustomTable, CustomTableSource } from '../../entities/custom-table.entity';
@@ -207,12 +207,13 @@ export class CustomTableFromDataEntryTabService {
     }
 
     // An entry with no currency is in the workspace's.
-    const ownCurrency = await this.workspaceCurrency?.resolve(workspaceId);
+    const ownCurrency =
+      (await this.workspaceCurrency?.resolve(workspaceId)) ?? appDefaultCurrency();
     const rowsToInsert = entries.map((entry, idx) => {
       const data: RowInsertData = {};
       data[dateKey] = entry.date;
       data[amountKey] = entry.amount;
-      data[currencyKey] = currencyCodeOrDefault(entry.currency, ownCurrency);
+      data[currencyKey] = currencyOrOwn(entry.currency, ownCurrency);
       data[noteKey] = entry.note || null;
       return this.customTableRowRepository.create({
         tableId: table.id,

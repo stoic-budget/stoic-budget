@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException, Optional } from '@n
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { appDefaultCurrency, currencyOrOwn } from '../../common/utils/currency.util';
 import { CustomTable } from '../../entities/custom-table.entity';
 import { CustomTableRow } from '../../entities/custom-table-row.entity';
 import { DataEntry, DataEntryType } from '../../entities/data-entry.entity';
@@ -104,7 +104,8 @@ export class CustomTableDataEntrySyncService {
     };
 
     // An entry with no currency is in the workspace's.
-    const ownCurrency = await this.workspaceCurrency?.resolve(workspaceId);
+    const ownCurrency =
+      (await this.workspaceCurrency?.resolve(workspaceId)) ?? appDefaultCurrency();
     const rowsToInsert = entries.map((entry, idx) => {
       const data: RowInsertData = {};
       const dateKey = fieldKeyByName.date;
@@ -120,7 +121,7 @@ export class CustomTableDataEntrySyncService {
         data[amountKey] = entry.amount;
       }
       if (currencyKey) {
-        data[currencyKey] = currencyCodeOrDefault(entry.currency, ownCurrency);
+        data[currencyKey] = currencyOrOwn(entry.currency, ownCurrency);
       }
       if (noteKey) {
         data[noteKey] = entry.note || null;

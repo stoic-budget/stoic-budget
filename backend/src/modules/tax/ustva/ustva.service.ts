@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Between, IsNull, Not, Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { countedWhere } from '../../../common/utils/counted-transactions.util';
-import { currencyCodeOrDefault } from '../../../common/utils/currency.util';
+import { currencyCodeOrDefault, currencyOrOwn } from '../../../common/utils/currency.util';
 import { roundToScale } from '../../../common/utils/money.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import { TaxFilingPeriod } from '../../../entities/tax-jurisdiction.entity';
@@ -148,7 +148,7 @@ export class UstvaService {
       // Lines an invoice charged no VAT on are not on the form. A row with tax
       // and no rate (its split no longer adds up) goes on as an open item.
       if (figures.ratePercent === null && figures.tax === 0) continue;
-      const currency = currencyCodeOrDefault(transaction.currency, ownCurrency);
+      const currency = currencyOrOwn(transaction.currency, ownCurrency);
       const rate = await this.rateToEuro(currency, transaction, workspaceId);
       if (rate === null) {
         missingRates.set(transaction.id, {

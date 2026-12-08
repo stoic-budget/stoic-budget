@@ -46,7 +46,11 @@ export class ForecastRates {
     workspaceId: string,
   ): Promise<number> {
     if (!Number.isFinite(amount) || amount === 0) return 0;
-    const source = normalizeCurrency(from, to);
+    // No code: the workspace's. A code that is not a currency stays itself and has no rate.
+    const source =
+      String(from ?? '')
+        .trim()
+        .toUpperCase() || to;
     if (source === to) return amount;
     const rate = await this.rates.getRateOrNull(source, to, undefined, workspaceId);
     if (rate !== null) return amount * rate;

@@ -61,4 +61,18 @@ describe('loadDayConverter today', () => {
     expect(convert(100, null, undefined)).toBe(200);
     expect(convert.missing).toEqual([]);
   });
+
+  it('keeps a code that is not a currency, which has no rate, instead of reading it as the workspace currency', async () => {
+    const getRateOrNull = vi.fn(async (from: string) => (from === 'USDT' ? null : 2));
+    const convert = await loadDayConverter(
+      { getRateOrNull, workspaceCurrency: async () => 'KZT' } as any,
+      'KZT',
+      [{ currency: 'USDT' }],
+      'ws-1',
+      'UTC',
+    );
+
+    expect(convert(100, 'USDT', undefined)).toBe(0);
+    expect(convert.missing).toEqual(['USDT']);
+  });
 });

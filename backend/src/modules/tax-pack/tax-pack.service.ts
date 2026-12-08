@@ -18,7 +18,6 @@ import { Receipt } from '../../entities/receipt.entity';
 import { FileType, Statement } from '../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { TransactionAttachment } from '../../entities/transaction-attachment.entity';
-import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { toDateOnly } from '../tax/jurisdictions.service';
 
@@ -94,8 +93,6 @@ export class TaxPackService {
     private readonly receiptRepository: Repository<Receipt>,
     @InjectRepository(Statement)
     private readonly statementRepository: Repository<Statement>,
-    @InjectRepository(Workspace)
-    private readonly workspaceRepository: Repository<Workspace>,
     private readonly fileStorageService: FileStorageService,
     private readonly exchangeRatesService: ExchangeRatesService,
   ) {}

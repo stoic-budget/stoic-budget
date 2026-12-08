@@ -1,4 +1,4 @@
-import { currencyCodeOrDefault, noteLeftOutRate } from '../../common/utils/currency.util';
+import { currencyOrOwn, noteLeftOutRate } from '../../common/utils/currency.util';
 import { convertedBucket } from '../../common/utils/money.util';
 import { todayInZone } from '../../common/utils/workspace-time-zone.util';
 import { parseDay } from '../../contracts/money/day';
@@ -38,7 +38,7 @@ export async function loadDayConverter(
   timeZone?: string,
 ): Promise<DayConvert> {
   const today = todayInZone(timeZone ?? (await zoneOf(exchangeRates, workspaceId)));
-  const own = await ownCurrency(exchangeRates, workspaceId, target);
+  const own = await rowCurrency(exchangeRates, workspaceId, target);
   // A failed lookup counts as no rate, not as a failed page.
   const rates = {
     getRateOrNull: (...args: Parameters<ExchangeRatesService['getRateOrNull']>) =>
@@ -48,7 +48,7 @@ export async function loadDayConverter(
     rates,
     target,
     rows.map(row => ({
-      currency: currencyCodeOrDefault(row.currency, own),
+      currency: currencyOrOwn(row.currency, own),
       date: row.day ?? today,
     })),
     workspaceId,
@@ -69,11 +69,11 @@ export async function loadDayRangeConverter(
   timeZone?: string,
 ): Promise<DayConvert> {
   const days = [...new Set(rows.map(row => row.day))].sort();
-  const own = await ownCurrency(exchangeRates, workspaceId, target);
+  const own = await rowCurrency(exchangeRates, workspaceId, target);
   const converter = await CurrencyConverter.loadRange(
     exchangeRates,
     target,
-    rows.map(row => currencyCodeOrDefault(row.currency, own)),
+    rows.map(row => currencyOrOwn(row.currency, own)),
     days,
     workspaceId,
   );
@@ -86,7 +86,7 @@ export async function loadDayRangeConverter(
  * What a row with no currency is in: the workspace's own, never the display currency the screen
  * converts to; a service without the lookup (a test double) reads it as the target.
  */
-const ownCurrency = async (
+const rowCurrency = async (
   exchangeRates: ExchangeRatesService,
   workspaceId: string,
   target: string,
@@ -114,7 +114,7 @@ function asDayConvert(converter: CurrencyConverter, fallbackDay: string, own: st
   ) => {
     const value = typeof amount === 'number' ? amount : Number.parseFloat(amount ?? '');
     return Number.isFinite(value)
-      ? converter.convert(value, currencyCodeOrDefault(currency, own), day ?? fallbackDay)
+      ? converter.convert(value, currencyOrOwn(currency, own), day ?? fallbackDay)
       : 0;
   };
   Object.defineProperty(convert, 'missingFrom', { get: () => converter.missingFrom });

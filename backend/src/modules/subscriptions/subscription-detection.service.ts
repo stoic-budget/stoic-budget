@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { billingDayOfCharges } from '../../common/utils/billing-day.util';
 import { countedSql } from '../../common/utils/counted-transactions.util';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { currencyCodeOrDefault, currencyOrOwn } from '../../common/utils/currency.util';
 import { formatDecimal, roundToScale } from '../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
@@ -243,7 +243,7 @@ export class SubscriptionDetectionService {
       vendorRaw: txs[0].counterpartyName,
       amount: roundToScale(avgAmount, txs[0].currency),
       // A charge with no currency is in the workspace's.
-      currency: currencyCodeOrDefault(txs[0].currency, currencyCodeOrDefault(workspaceCurrency)),
+      currency: currencyOrOwn(txs[0].currency, currencyCodeOrDefault(workspaceCurrency)),
       frequency,
       confidence,
       lastChargeDate: lastDate,

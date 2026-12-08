@@ -1,4 +1,4 @@
-import { appDefaultCurrency, currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { appDefaultCurrency, currencyOrOwn } from '../../common/utils/currency.util';
 import type { ExchangeRatesService } from './exchange-rates.service';
 
 /**
@@ -11,7 +11,7 @@ export async function ownCurrency(
   given?: string | null,
 ): Promise<string> {
   return (
-    currencyCodeOrDefault(given, '') ||
-    ((await rates.workspaceCurrency(workspaceId)) ?? appDefaultCurrency())
+    currencyOrOwn(given, '') ||
+    ((await rates.workspaceCurrency(workspaceId, true)) ?? appDefaultCurrency())
   );
 }
