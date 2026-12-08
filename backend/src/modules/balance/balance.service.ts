@@ -682,7 +682,9 @@ export class BalanceService {
     }
 
     const currency = dto.currency || (await this.getWorkspaceCurrency(workspaceId));
-    const amount = roundToScale(dto.amount, currency);
+    // The snapshot column keeps two decimals (numeric(15,2)): a third digit would be rounded by the
+    // database after we answered with it. Widening it is a migration of its own.
+    const amount = roundToScale(dto.amount);
 
     const existingSnapshot = await this.balanceSnapshotRepository.findOne({
       where: {

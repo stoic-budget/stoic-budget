@@ -130,7 +130,7 @@ export class BalanceHistoryService {
           where: { workspaceId, accountId: account.id, snapshotDate },
         });
         const values = {
-          amount: roundToScale(row.amount, row.currency || fallbackCurrency),
+          amount: roundToScale(row.amount), // the snapshot column keeps two decimals
           currency: row.currency || fallbackCurrency,
           createdBy: userId,
         };
