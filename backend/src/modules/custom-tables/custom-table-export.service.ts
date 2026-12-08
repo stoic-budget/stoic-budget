@@ -28,6 +28,9 @@ import {
 } from './helpers/row-data';
 import { exportCellValue, exportHeader } from './helpers/row-query';
 
+/** What an exported total says while a currency has no rate: which, not a blank. */
+export const unratedNote = (codes: readonly string[]): string => `no rate for ${codes.join(', ')}`;
+
 @Injectable()
 export class CustomTableExportService {
   /** Потолок выгрузки: воркбук собирается в памяти, безлимит означал бы OOM. */
@@ -176,7 +179,15 @@ export class CustomTableExportService {
         // Over rows in several currencies the figure is converted (#648); a formula
         // would add them raw again once the sheet recalculates.
         const converted = aggregate !== 'count' && evaluator?.money?.keys.has(col.key);
-        if (converted && typeof value !== 'number') return;
+        if (converted && typeof value !== 'number') {
+          // Unknown while a currency has no rate: say which, never a blank or a smaller sum.
+          const unrated = evaluator?.money?.missing ?? [];
+          if (unrated.length) {
+            worksheet[`${letter}${rowCount + 2}`] = { t: 's', v: unratedNote(unrated) };
+            wroteTotals = true;
+          }
+          return;
+        }
         worksheet[`${letter}${rowCount + 2}`] = {
           t: 'n',
           ...(converted ? {} : { f: `${fn}(${letter}2:${letter}${rowCount + 1})` }),
@@ -199,7 +210,13 @@ export class CustomTableExportService {
             ? { t: 'n', v: item.value }
             : {
                 t: 's',
-                v: neutralizeSpreadsheetFormulaCell(item.value === null ? '' : String(item.value)),
+                v: neutralizeSpreadsheetFormulaCell(
+                  item.value === null
+                    ? item.missingRates?.length
+                      ? unratedNote(item.missingRates)
+                      : ''
+                    : String(item.value),
+                ),
               };
       }
     }

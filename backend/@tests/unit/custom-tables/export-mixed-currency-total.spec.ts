@@ -11,10 +11,10 @@ const rows = [
   { amount: 300, code: 'EUR' },
 ];
 
-async function totalCell(mixed: boolean, aggregate: string) {
+async function totalCell(mixed: boolean, aggregate: string, data = rows) {
   const money = mixed ? buildTableMoney('code', keys, rates, () => 'EUR') : null;
   const evaluator = new TableEvaluator(
-    rows.map(row => ({ ...row })),
+    data.map(row => ({ ...row })),
     money,
   );
   const service = Object.assign(Object.create(CustomTableExportService.prototype), {
@@ -44,5 +44,12 @@ describe('the total under an exported money column', () => {
 
   it('keeps counting with a formula whatever the currencies', async () => {
     await expect(totalCell(true, 'count')).resolves.toMatchObject({ f: 'COUNTA(A2:A3)', v: 2 });
+  });
+
+  it('names the currency instead of leaving a blank or a smaller sum when one has no rate', async () => {
+    const cell = await totalCell(true, 'sum', [...rows, { amount: 5, code: 'XTS' }]);
+
+    expect(cell).toMatchObject({ t: 's', v: 'no rate for XTS' });
+    expect(cell.f).toBeUndefined();
   });
 });

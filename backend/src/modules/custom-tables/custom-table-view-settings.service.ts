@@ -108,6 +108,7 @@ export class CustomTableViewSettingsService {
       error: string | null;
       currency?: string;
       convertedAtTodayRate?: boolean;
+      missingRates?: string[];
     }>;
     missingRates?: string[];
   }> {
