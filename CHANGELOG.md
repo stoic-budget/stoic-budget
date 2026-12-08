@@ -271,6 +271,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such a goal; the bot and assistant say the progress is unknown.
 - **Commitments.** `GET /dashboard/commitments` answers `openingBalance`, `totalCommitted`, `unscheduledCommitted`, `lowestBalance`,
   `lowestBalanceDate` `null` and an empty `days` while `missingRates` names a currency; `items` lists what could be converted.
+- **Accounts, top lists and the payee comparison.** An account with a row in a currency that has no rate has no balance (a dash,
+  naming the currency) instead of a smaller figure; the accounts summary, the dashboard balance, the balance chart and the
+  running balance follow. The Top categories, merchants and spenders tabs and the payee comparison show only the currencies to
+  rate while the period on screen has a row without a rate.
 - **Stoic habits.** Income-drop, savings and generosity reflections are skipped while the month's income or spending left a
   currency with no rate out.
 - **Stoic balance and reflections.** `GET /budgets/stoic-balance` answers `missing` (currencies with no rate); the page shows the
