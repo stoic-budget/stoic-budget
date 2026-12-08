@@ -33,6 +33,7 @@ function fill(template: string, params: Record<string, string | number>): string
  */
 export function DatevExportCard({ year }: { year: number }): React.ReactElement | null {
   const t = useIntlayer('datevExport');
+  const taxYear = useIntlayer('taxYearView');
   const categoryName = useCategoryName();
   const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
@@ -347,7 +348,12 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
         <Button
           variant="contained"
           startIcon={<Download size={16} />}
-          disabled={downloading || numbersMissing || !preview.data?.bookings}
+          disabled={
+            downloading ||
+            numbersMissing ||
+            !preview.data?.bookings ||
+            (preview.data?.skipped.foreignCurrencies.length ?? 0) > 0
+          }
           onClick={() => void download()}
           sx={{ textTransform: 'none', fontWeight: 600 }}
         >
@@ -376,6 +382,13 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
                 categories: preview.data.skipped.unmapped
                   .map(item => `${categoryName(item.name)} (${item.count})`)
                   .join(', '),
+              })}
+            </Alert>
+          ) : null}
+          {preview.data.skipped.foreignCurrencies.length > 0 ? (
+            <Alert severity="error" sx={{ mt: 1 }}>
+              {fill(taxYear.missingRates.value, {
+                currencies: preview.data.skipped.foreignCurrencies.join(', '),
               })}
             </Alert>
           ) : null}

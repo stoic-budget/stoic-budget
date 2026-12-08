@@ -70,7 +70,7 @@ const MAPPING = {
 
 const PREVIEW = {
   bookings: 2,
-  skipped: { uncategorized: 0, unmapped: [{ categoryId: 'cat-office', name: 'Office supplies', count: 4 }], foreignCurrency: 0 },
+  skipped: { uncategorized: 0, unmapped: [{ categoryId: 'cat-office', name: 'Office supplies', count: 4 }], foreignCurrency: 0, foreignCurrencies: [] },
   converted: 1,
   issues: [],
   missingSettings: [],
@@ -202,6 +202,18 @@ describe('DatevExportCard', () => {
         expect.objectContaining({ accounts: { 'cat-rent': '4210', 'cat-ads': '4600' } }),
       ),
     );
+  });
+
+  it('names the currencies with no rate and will not download', async () => {
+    templates.current = { missingRates: 'No rate for {{currencies}}' };
+    mockApi(SETTINGS, {
+      ...PREVIEW,
+      skipped: { ...PREVIEW.skipped, foreignCurrency: 2, foreignCurrencies: ['GBP', 'USD'] },
+    });
+    renderWithQuery(<DatevExportCard year={2026} />);
+
+    expect(await screen.findByText('No rate for GBP, USD')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'download' })).toBeDisabled();
   });
 
   it('will not download before the adviser and client numbers are in', async () => {

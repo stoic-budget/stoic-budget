@@ -18,9 +18,11 @@ import { salesCategorySql } from './sales-categories';
 export interface ThresholdStatus {
   /** Null when the jurisdiction publishes no threshold we track. */
   threshold: number | null;
-  turnover: number;
+  /** Null while a counted sale has no exchange rate: a partial sum is not turnover. */
+  turnover: number | null;
   currency: string;
-  percentUsed: number;
+  /** Null together with `turnover`. */
+  percentUsed: number | null;
   periodStart: string;
   periodEnd: string;
   /** Identifies the measuring window, so an alert can be tied to it. */
@@ -174,13 +176,18 @@ export class TaxThresholdService {
       turnoverMinor += convertMinor(toMinor(net, from), from, jurisdiction.currency, rate);
     }
 
-    const turnover = fromMinor(turnoverMinor, jurisdiction.currency);
+    // Unknown, not partial: the sale with no rate may be the one that crosses
+    // the threshold, and a negative net row can pull the known part down, so
+    // the sum of what is priced is no lower bound either.
+    const known = missing.size === 0;
+    const turnover = known ? fromMinor(turnoverMinor, jurisdiction.currency) : null;
 
     return {
       threshold,
       turnover,
       currency: jurisdiction.currency,
-      percentUsed: threshold && threshold > 0 ? (turnover / threshold) * 100 : 0,
+      percentUsed:
+        turnover === null ? null : threshold && threshold > 0 ? (turnover / threshold) * 100 : 0,
       periodStart,
       periodEnd,
       window,
@@ -203,6 +210,13 @@ export class TaxThresholdService {
     if (!(status?.threshold && status.threshold > 0)) {
       return status;
     }
+    // Unknown turnover neither raises an alert nor clears one: the stored level
+    // stays as it was until every sale in the window has a rate.
+    const percentUsed = status.percentUsed;
+    const turnover = status.turnover;
+    if (percentUsed === null || turnover === null) {
+      return status;
+    }
 
     const workspace = await this.workspaceRepository.findOne({ where: { id: workspaceId } });
     if (!workspace) {
@@ -214,17 +228,14 @@ export class TaxThresholdService {
     const sentLevel =
       workspace.taxThresholdAlertWindow === status.window ? workspace.taxThresholdAlertLevel : 0;
 
-    const reachedLevel = status.percentUsed >= 100 ? 100 : status.percentUsed >= 80 ? 80 : 0;
+    const reachedLevel = percentUsed >= 100 ? 100 : percentUsed >= 80 ? 80 : 0;
     // A rolling window moves: turnover that fell clearly back (five points below
     // the level, every sale priced) re-arms it, so a later rise alerts again. A
     // calendar year re-arms only with the next year.
     const fellBack =
-      status.window.startsWith('rolling') &&
-      status.missingRateCurrencies.length === 0 &&
-      sentLevel > 0 &&
-      status.percentUsed < sentLevel - 5;
+      status.window.startsWith('rolling') && sentLevel > 0 && percentUsed < sentLevel - 5;
     if (fellBack) {
-      const level = status.percentUsed >= 80 ? 80 : 0;
+      const level = percentUsed >= 80 ? 80 : 0;
       await this.workspaceRepository.update(
         { id: workspaceId },
         { taxThresholdAlertLevel: level, taxThresholdAlertWindow: status.window },
@@ -242,16 +253,16 @@ export class TaxThresholdService {
     this.eventEmitter.emit('tax.threshold.reached', {
       workspaceId,
       level: reachedLevel,
-      turnover: status.turnover,
+      turnover,
       threshold: status.threshold,
       currency: status.currency,
-      percentUsed: Math.round(status.percentUsed),
+      percentUsed: Math.round(percentUsed),
       periodStart: status.periodStart,
       periodEnd: status.periodEnd,
     } satisfies TaxThresholdReachedEvent);
 
     this.logger.log(
-      `Workspace ${workspaceId} reached ${Math.round(status.percentUsed)}% of its ` +
+      `Workspace ${workspaceId} reached ${Math.round(percentUsed)}% of its ` +
         `${status.currency} ${status.threshold} registration threshold`,
     );
 

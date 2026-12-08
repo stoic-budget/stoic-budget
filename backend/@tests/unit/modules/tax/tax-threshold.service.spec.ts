@@ -107,7 +107,11 @@ describe('TaxThresholdService', () => {
 
       const status = await real.getStatus('ws-1', new Date('2026-12-01T00:00:00.000Z'));
 
-      expect(status).toMatchObject({ turnover: 0, missingRateCurrencies: ['USD'] });
+      expect(status).toMatchObject({
+        turnover: null,
+        percentUsed: null,
+        missingRateCurrencies: ['USD'],
+      });
     });
   });
 
@@ -188,8 +192,10 @@ describe('TaxThresholdService', () => {
 
       const status = await service.getStatus('ws-1', NOW);
 
-      // Taking 1 for the missing rate would count $500 as £500.
-      expect(status?.turnover).toBe(1000);
+      // Taking 1 for the missing rate would count $500 as £500; the partial
+      // sum is no figure either.
+      expect(status?.turnover).toBeNull();
+      expect(status?.percentUsed).toBeNull();
       expect(status?.missingRateCurrencies).toEqual(['USD']);
     });
 
@@ -240,6 +246,47 @@ describe('TaxThresholdService', () => {
 
   describe('checkWorkspace', () => {
     const turnoverOf = (net: string) => transactionRepo.find.mockResolvedValue([sale(net)]);
+
+    describe('with a sale that has no exchange rate', () => {
+      const unpriced = () => {
+        transactionRepo.find.mockResolvedValue([
+          sale('1000.00'),
+          sale('95000.00', { currency: 'USD' }),
+        ]);
+        exchangeRates.getRateOrNull.mockImplementation(async (from: string) =>
+          from === 'USD' ? null : 1,
+        );
+      };
+
+      it('raises no alert from the priced part', async () => {
+        transactionRepo.find.mockResolvedValue([
+          sale('80000.00'),
+          sale('5000.00', { currency: 'USD' }),
+        ]);
+        exchangeRates.getRateOrNull.mockImplementation(async (from: string) =>
+          from === 'USD' ? null : 1,
+        );
+
+        const status = await service.checkWorkspace('ws-1', NOW);
+
+        expect(status?.turnover).toBeNull();
+        expect(events.emit).not.toHaveBeenCalled();
+        expect(workspaceRepo.save).not.toHaveBeenCalled();
+      });
+
+      it('keeps the last alert level instead of clearing or advancing it', async () => {
+        workspace.taxThresholdAlertLevel = 80;
+        workspace.taxThresholdAlertWindow = 'rolling:GB';
+        unpriced();
+
+        await service.checkWorkspace('ws-1', NOW);
+
+        expect(workspaceRepo.update).not.toHaveBeenCalled();
+        expect(workspaceRepo.save).not.toHaveBeenCalled();
+        expect(events.emit).not.toHaveBeenCalled();
+        expect(workspace.taxThresholdAlertLevel).toBe(80);
+      });
+    });
 
     it('says nothing below 80%', async () => {
       turnoverOf('50000.00');

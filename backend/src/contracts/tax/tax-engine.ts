@@ -245,6 +245,8 @@ export const DatevPreview = Schema.Struct({
       Schema.Struct({ categoryId: Schema.String, name: Schema.String, count: Schema.Number }),
     ),
     foreignCurrency: Schema.Number,
+    /** Currencies of the rows with no rate: the file is refused until they have one. */
+    foreignCurrencies: Schema.Array(Schema.String),
   }),
   converted: Schema.Number,
   issues: Schema.Array(

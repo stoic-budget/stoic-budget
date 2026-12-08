@@ -73,9 +73,10 @@ export type WorkspaceTaxSettings = Wire<typeof WorkspaceTaxSettings>;
 export const TaxThresholdStatus = Schema.NullOr(
   Schema.Struct({
     threshold: Schema.NullOr(Schema.Number),
-    turnover: Schema.Number,
+    /** Null while a counted sale has no exchange rate: the figure would be partial. */
+    turnover: Schema.NullOr(Schema.Number),
     currency: Schema.String,
-    percentUsed: Schema.Number,
+    percentUsed: Schema.NullOr(Schema.Number),
     periodStart: Schema.String,
     periodEnd: Schema.String,
     window: Schema.String,

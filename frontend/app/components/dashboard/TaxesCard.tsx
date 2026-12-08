@@ -101,18 +101,26 @@ export function TaxesCard(): React.JSX.Element | null {
             href="/reports?tab=tax"
             primary={taxText.registrationThreshold.value}
             // The share of a known threshold gives the turnover away: it is redacted too.
-            secondary={fillTemplateNodes(taxText.thresholdProgress.value, {
-              turnover: formatTaxMoney(status.turnover, status.currency),
-              threshold: formatTaxMoney(status.threshold ?? 0, status.currency),
-              percent: String(Math.round(status.percentUsed)),
-            })}
+            secondary={
+              status.turnover === null || status.percentUsed === null
+                ? // Unknown: a sale has no exchange rate, so no figure, and the currencies are named.
+                  taxText.thresholdMissingRates.value.replace(
+                    '{currencies}',
+                    status.missingRateCurrencies.join(', '),
+                  )
+                : fillTemplateNodes(taxText.thresholdProgress.value, {
+                    turnover: formatTaxMoney(status.turnover, status.currency),
+                    threshold: formatTaxMoney(status.threshold ?? 0, status.currency),
+                    percent: String(Math.round(status.percentUsed)),
+                  })
+            }
             trailing={
               <PrivateAmount
                 className={
-                  status.percentUsed >= 80 ? 'seneca-dashboard__amount--negative' : undefined
+                  (status.percentUsed ?? 0) >= 80 ? 'seneca-dashboard__amount--negative' : undefined
                 }
               >
-                {Math.round(status.percentUsed)}%
+                {status.percentUsed === null ? '—' : `${Math.round(status.percentUsed)}%`}
               </PrivateAmount>
             }
           />

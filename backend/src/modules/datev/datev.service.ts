@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { APP_NAME } from '../../common/brand';
@@ -72,6 +72,8 @@ export interface DatevPreview {
     unmapped: Array<{ categoryId: string; name: string; count: number }>;
     /** Rows in another currency with no exchange rate for their day. */
     foreignCurrency: number;
+    /** The currencies of those rows: the file is refused until their rates are in. */
+    foreignCurrencies: string[];
   };
   /** Rows in another currency, converted to euros at the rate of their day. */
   converted: number;
@@ -287,6 +289,16 @@ export class DatevService {
     if (preview.missingSettings.length > 0) {
       throw new BadRequestException(appError('DATEV_SETTINGS_MISSING'));
     }
+    // A row without a rate cannot be booked in euros, and a file that quietly
+    // omits it would not match the books: refuse and name the currencies.
+    if (preview.skipped.foreignCurrencies.length > 0) {
+      throw new UnprocessableEntityException(
+        appError('TAX_RETURN_MISSING_RATES', {
+          count: preview.skipped.foreignCurrency,
+          currencies: preview.skipped.foreignCurrencies.join(', '),
+        }),
+      );
+    }
     const content = datevFileContent(
       {
         createdAt: new Date(),
@@ -351,6 +363,7 @@ export class DatevService {
     const issues: DatevIssue[] = [];
     let uncategorized = 0;
     let foreignCurrency = 0;
+    const noRate = new Set<string>();
     let converted = 0;
 
     for (const row of rows) {
@@ -375,6 +388,7 @@ export class DatevService {
         );
         if (rate === null) {
           foreignCurrency++;
+          noRate.add(currency);
           continue;
         }
         amountMinor = Math.round(originalMinor * rate);
@@ -417,7 +431,12 @@ export class DatevService {
       bookings,
       preview: {
         bookings: bookings.length,
-        skipped: { uncategorized, unmapped: [...unmapped.values()], foreignCurrency },
+        skipped: {
+          uncategorized,
+          unmapped: [...unmapped.values()],
+          foreignCurrency,
+          foreignCurrencies: [...noRate].sort(),
+        },
         converted,
         issues,
         missingSettings: [
