@@ -67,9 +67,10 @@ export type BalanceCheckReason = Wire<typeof BalanceCheckReason>;
 export const BalanceCheckResult = Schema.Struct({
   date: DateOnly,
   bankBalance: Schema.Number,
-  ourBalance: Schema.Number,
-  /** Bank minus ours: what a balance adjustment would book. */
-  difference: Schema.Number,
+  /** Null while a row of the account has no rate: our balance is unknown, not a smaller sum. */
+  ourBalance: Schema.NullOr(Schema.Number),
+  /** Bank minus ours: what a balance adjustment would book; null with `ourBalance`. */
+  difference: Schema.NullOr(Schema.Number),
   matches: Schema.Boolean,
   reasons: Schema.Array(BalanceCheckReason),
 });

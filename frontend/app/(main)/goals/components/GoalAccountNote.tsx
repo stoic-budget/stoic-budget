@@ -30,8 +30,9 @@ export function GoalAccountNote({ account, goalCurrency }: GoalAccountNoteProps)
     >
       {fillSlots(template, {
         account: account.name,
+        // A row with no rate is the account's own: its currency into the account's, not the goal's.
         from: account.unconvertedCurrencies?.[0] ?? account.currency,
-        to: goalCurrency,
+        to: account.unconvertedCurrencies?.length ? account.currency : goalCurrency,
       })}
     </Typography>
   );

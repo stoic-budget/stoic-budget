@@ -209,23 +209,24 @@ export class WalletBalanceCheckService {
       workspaceId,
       body.date,
     );
-    const difference = round2(bankBalance - ourBalance, wallet.currency);
     // A row with no rate is not in ourBalance: it cannot match, and the reasons name the currency.
     const unrated = await unconvertedUpTo(this.transactionRepository, this.exchangeRates, {
       workspaceId,
       wallet,
       date: body.date,
     });
-    const matches = unrated.length === 0 && Math.abs(difference) < slackOf(wallet.currency);
+    const unknown = unrated.length > 0;
+    const difference = unknown ? null : round2(bankBalance - ourBalance, wallet.currency);
+    const matches = difference !== null && Math.abs(difference) < slackOf(wallet.currency);
     return {
       date: body.date,
       bankBalance,
-      ourBalance,
+      ourBalance: unknown ? null : ourBalance,
       difference,
       matches,
       reasons: matches
         ? []
-        : await this.reasons(wallet, workspaceId, body.date, difference, viewerMemberId),
+        : await this.reasons(wallet, workspaceId, body.date, difference ?? 0, viewerMemberId),
     };
   }
 

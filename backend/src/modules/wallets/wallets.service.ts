@@ -228,7 +228,10 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
         ledgers.get(wallet.id)?.days ?? [],
         dates,
       );
+      // From the first row with no rate on its day the account's balance is unknown.
+      const unknownFrom = ledgers.get(wallet.id)?.firstUnrated ?? null;
       return balances.map((balance, index) => {
+        if (unknownFrom !== null && dates[index] >= unknownFrom) return null;
         // A rate is never 0, so one unit converting to 0 means the day has none.
         const rate = converter.convert(
           1,

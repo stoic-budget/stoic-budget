@@ -88,8 +88,10 @@ export const PaycheckAccount = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   currency: Schema.String,
-  /** Today's counted balance in the account's own currency. */
-  balance: Schema.Number,
+  /** Today's counted balance in the account's own currency; null while a row has no rate. */
+  balance: Schema.NullOr(Schema.Number),
+  /** The currencies of the account's rows with no rate on their day. */
+  unconvertedCurrencies: Schema.optionalKey(Schema.Array(Schema.String)),
   selected: Schema.Boolean,
 });
 export type PaycheckAccount = Wire<typeof PaycheckAccount>;

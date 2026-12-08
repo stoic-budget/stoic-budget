@@ -427,6 +427,25 @@ describe('Accounts (e2e)', () => {
     expect(commitments.missingRates).toContain(code);
     expect((await get('/forecast?days=30')).missingRates).toContain(code);
     expect((await get('/forecast/paychecks')).periods).toEqual([]);
+    // The same plan from the account picked by hand, and the account named with no balance.
+    const picked = await get(`/forecast/paychecks?walletIds=${account.body.id}`);
+    expect(picked.periods).toEqual([]);
+    const pickedAccount = picked.accounts.find((item: { id: string }) => item.id === account.body.id);
+    expect(pickedAccount.balance).toBeNull();
+    expect(pickedAccount.unconvertedCurrencies).toEqual([code]);
+    // The month's daily balances stop at the first row with no rate.
+    const days = await get(`/wallets/balance-days?month=${pastDay.slice(0, 7)}`);
+    const dayOf = (date: string) => days.days.find((item: { date: string }) => item.date === date);
+    expect(dayOf(pastDay).balances[account.body.id]).toBeNull();
+    // A balance check cannot match or name a smaller figure.
+    const check = await as(
+      owner,
+      request(server())
+        .post(`/wallets/${account.body.id}/balance-check`)
+        .send({ balance: 220, date: new Date().toISOString().slice(0, 10) }),
+    ).expect(200);
+    expect(check.body.ourBalance).toBeNull();
+    expect(check.body.matches).toBe(false);
 
     // Recovery: a rate on the row's own day brings every figure back.
     await as(
