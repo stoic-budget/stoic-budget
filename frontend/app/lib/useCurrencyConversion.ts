@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import apiClient from '@/app/lib/api';
+import { roundConvertedRow } from '@/app/lib/currency';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 
 type RecordWithCurrency = { currencyValue?: string | null; dateValue?: string | null };
@@ -111,7 +112,10 @@ export function useCurrencyConversion(
         return amount;
       }
       const rate = rates[keyOf(source, dayOf(date))];
-      return rate === undefined || rate === null ? 0 : amount * rate;
+      // Each row rounds once in the workspace currency's digits, as the server's reports do.
+      return rate === undefined || rate === null
+        ? 0
+        : roundConvertedRow(amount * rate, targetCurrency);
     },
     [rates, targetCurrency],
   );
