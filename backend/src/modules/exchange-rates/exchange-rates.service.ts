@@ -7,8 +7,10 @@ import { Effect, type Schema } from 'effect';
 import { Repository } from 'typeorm';
 import { EffectRuntime } from '../../common/effect/effect-runtime';
 import { describeHttpFailure, getJson } from '../../common/effect/http-json';
+import { loadWorkspaceTimeZone } from '../../common/utils/workspace-time-zone.util';
 import { ExchangeRate } from '../../entities/exchange-rate.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import { Workspace } from '../../entities/workspace.entity';
 import { WorkspaceExchangeRate } from '../../entities/workspace-exchange-rate.entity';
 import { type CurrencyCoverage, currencyCoverage } from './exchange-rate-coverage';
 import { collectRateQuotes, foldRateCurve, type RatePoint } from './exchange-rate-curve';
@@ -60,8 +62,17 @@ export class ExchangeRatesService {
     @Optional()
     @InjectRepository(WorkspaceExchangeRate)
     private readonly workspaceRateRepository?: Repository<WorkspaceExchangeRate>,
+    @Optional()
+    @InjectRepository(Workspace)
+    private readonly workspaceRepository?: Repository<Workspace>,
   ) {
     this.apiKey = this.configService.get<string>('EXCHANGE_RATE_API_KEY');
+  }
+
+  /** The workspace's time zone, so "today" is the day its people see; UTC when it cannot be read. */
+  async workspaceTimeZone(workspaceId: string): Promise<string> {
+    if (!this.workspaceRepository) return 'UTC';
+    return loadWorkspaceTimeZone(this.workspaceRepository, workspaceId).catch(() => 'UTC');
   }
 
   /**

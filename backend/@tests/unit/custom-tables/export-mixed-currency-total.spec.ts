@@ -52,4 +52,26 @@ describe('the total under an exported money column', () => {
     expect(cell).toMatchObject({ t: 's', v: 'no rate for XTS' });
     expect(cell.f).toBeUndefined();
   });
+
+  it('writes a note, not a live SUM that Excel would show as 0, over a formula column with unknown cells', async () => {
+    const evaluator = {
+      money: { keys: new Map(), missing: ['XTS'] },
+      aggregate: () => null,
+      isUnknown: () => true,
+    };
+    const service = Object.assign(Object.create(CustomTableExportService.prototype), {
+      formulaRecalc: { buildEvaluator: async () => ({ evaluator }) },
+    });
+    const worksheet = xlsx.utils.aoa_to_sheet([['Share'], [null], [null]]);
+
+    await service.appendExportTotals(
+      worksheet,
+      { id: 'table-1', viewSettings: { columns: { share: { aggregate: 'sum' } } } },
+      [{ key: 'share' }],
+      2,
+    );
+
+    expect(worksheet.A4).toMatchObject({ t: 's', v: 'no rate for XTS' });
+    expect(worksheet.A4.f).toBeUndefined();
+  });
 });

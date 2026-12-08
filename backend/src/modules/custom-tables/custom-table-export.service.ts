@@ -20,6 +20,7 @@ import {
   type CustomTableRowSortDto,
 } from './dto/list-custom-table-rows.dto';
 import { FormulaRecalcService } from './formula-recalc.service';
+import type { ColumnAggregateFn } from './helpers/formula-evaluator';
 import {
   applyFormulaColumns,
   getViewSettingsColumns,
@@ -179,11 +180,18 @@ export class CustomTableExportService {
         // Over rows in several currencies the figure is converted (#648); a formula
         // would add them raw again once the sheet recalculates.
         const converted = aggregate !== 'count' && evaluator?.money?.keys.has(col.key);
-        if (converted && typeof value !== 'number') {
+        const unknownFormula =
+          !converted &&
+          aggregate !== 'count' &&
+          evaluator?.isUnknown(aggregate as ColumnAggregateFn, col.key);
+        if ((converted && typeof value !== 'number') || unknownFormula) {
           // Unknown while a currency has no rate: say which, never a blank or a smaller sum.
           const unrated = evaluator?.money?.missing ?? [];
-          if (unrated.length) {
-            worksheet[`${letter}${rowCount + 2}`] = { t: 's', v: unratedNote(unrated) };
+          if (unrated.length || unknownFormula) {
+            worksheet[`${letter}${rowCount + 2}`] = {
+              t: 's',
+              v: unrated.length ? unratedNote(unrated) : '—',
+            };
             wroteTotals = true;
           }
           return;

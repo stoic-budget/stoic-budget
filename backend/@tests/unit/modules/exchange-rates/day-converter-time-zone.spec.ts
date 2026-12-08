@@ -29,4 +29,19 @@ describe('loadDayConverter today', () => {
     expect(asked).toContain('2026-03-30');
     expect(asked).not.toContain('2026-03-29');
   });
+
+  it('is the workspace day the service reports when the caller passes no zone', async () => {
+    const getRateOrNull = vi.fn(async () => 1);
+    const workspaceTimeZone = vi.fn(async () => 'Europe/Berlin');
+    await loadDayConverter(
+      { getRateOrNull, workspaceTimeZone } as any,
+      'EUR',
+      [{ currency: 'USD' }],
+      'ws-1',
+    );
+    const asked = (getRateOrNull.mock.calls as unknown as unknown[][]).map(c => c.join('|')).join();
+
+    expect(workspaceTimeZone).toHaveBeenCalledWith('ws-1');
+    expect(asked).toContain('2026-03-30');
+  });
 });

@@ -144,6 +144,11 @@ export class TableEvaluator {
   }
 
   /** A column total; null when it is unknown too (a rate is missing), see `contextFor`. */
+  /** True when the total has no figure for want of a rate, as opposed to an empty column. */
+  isUnknown(fn: ColumnAggregateFn, key: string): boolean {
+    return this.aggregateOrUnknown(fn, key) === UNKNOWN;
+  }
+
   aggregate(fn: ColumnAggregateFn, key: string): FormulaValue {
     const value = this.aggregateOrUnknown(fn, key);
     return value === UNKNOWN ? null : value;

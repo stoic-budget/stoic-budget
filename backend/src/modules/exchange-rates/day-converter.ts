@@ -34,9 +34,9 @@ export async function loadDayConverter(
   target: string,
   rows: Array<{ currency: string | null | undefined; day?: string }>,
   workspaceId: string,
-  timeZone = 'UTC',
+  timeZone?: string,
 ): Promise<DayConvert> {
-  const today = todayInZone(timeZone);
+  const today = todayInZone(timeZone ?? (await zoneOf(exchangeRates, workspaceId)));
   // A failed lookup counts as no rate, not as a failed page.
   const rates = {
     getRateOrNull: (...args: Parameters<ExchangeRatesService['getRateOrNull']>) =>
@@ -61,7 +61,7 @@ export async function loadDayRangeConverter(
   target: string,
   rows: Array<{ currency: string | null | undefined; day: string }>,
   workspaceId: string,
-  timeZone = 'UTC',
+  timeZone?: string,
 ): Promise<DayConvert> {
   const days = [...new Set(rows.map(row => row.day))].sort();
   const converter = await CurrencyConverter.loadRange(
@@ -71,8 +71,14 @@ export async function loadDayRangeConverter(
     days,
     workspaceId,
   );
-  return asDayConvert(converter, days[days.length - 1] ?? todayInZone(timeZone));
+  const fallback =
+    days[days.length - 1] ?? todayInZone(timeZone ?? (await zoneOf(exchangeRates, workspaceId)));
+  return asDayConvert(converter, fallback);
 }
+
+/** The workspace's zone; a service without the lookup (a test double) reads as UTC. */
+const zoneOf = async (exchangeRates: ExchangeRatesService, workspaceId: string): Promise<string> =>
+  (await exchangeRates.workspaceTimeZone?.(workspaceId)) ?? 'UTC';
 
 function asDayConvert(converter: CurrencyConverter, fallbackDay: string): DayConvert {
   const convert = (
