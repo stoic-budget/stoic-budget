@@ -46,10 +46,13 @@ export async function loadDayConverter(
   const converter = await CurrencyConverter.load(
     rates,
     target,
-    rows.map(row => ({ currency: currencyCodeOrDefault(row.currency), date: row.day ?? today })),
+    rows.map(row => ({
+      currency: currencyCodeOrDefault(row.currency, target),
+      date: row.day ?? today,
+    })),
     workspaceId,
   );
-  return asDayConvert(converter, today);
+  return asDayConvert(converter, today, target);
 }
 
 /**
@@ -68,13 +71,13 @@ export async function loadDayRangeConverter(
   const converter = await CurrencyConverter.loadRange(
     exchangeRates,
     target,
-    rows.map(row => currencyCodeOrDefault(row.currency)),
+    rows.map(row => currencyCodeOrDefault(row.currency, target)),
     days,
     workspaceId,
   );
   const fallback =
     days[days.length - 1] ?? todayInZone(timeZone ?? (await zoneOf(exchangeRates, workspaceId)));
-  return asDayConvert(converter, fallback);
+  return asDayConvert(converter, fallback, target);
 }
 
 /** The workspace's zone; a service without the lookup (a test double) reads as UTC. */
@@ -91,7 +94,11 @@ export const todayFor = async (exchangeRates: ExchangeRatesService, workspaceId:
 export const todayDateFor = async (exchangeRates: ExchangeRatesService, workspaceId: string) =>
   parseDay(await todayFor(exchangeRates, workspaceId));
 
-function asDayConvert(converter: CurrencyConverter, fallbackDay: string): DayConvert {
+function asDayConvert(
+  converter: CurrencyConverter,
+  fallbackDay: string,
+  target: string,
+): DayConvert {
   const convert = (
     amount: number | string | null | undefined,
     currency: string | null | undefined,
@@ -99,7 +106,7 @@ function asDayConvert(converter: CurrencyConverter, fallbackDay: string): DayCon
   ) => {
     const value = typeof amount === 'number' ? amount : Number.parseFloat(amount ?? '');
     return Number.isFinite(value)
-      ? converter.convert(value, currencyCodeOrDefault(currency), day ?? fallbackDay)
+      ? converter.convert(value, currencyCodeOrDefault(currency, target), day ?? fallbackDay)
       : 0;
   };
   Object.defineProperty(convert, 'missingFrom', { get: () => converter.missingFrom });

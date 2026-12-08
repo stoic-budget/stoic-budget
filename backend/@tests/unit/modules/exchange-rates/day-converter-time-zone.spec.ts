@@ -44,4 +44,19 @@ describe('loadDayConverter today', () => {
     expect(workspaceTimeZone).toHaveBeenCalledWith('ws-1');
     expect(asked).toContain('2026-03-30');
   });
+
+  it('reads a row with no currency as the workspace currency, as the pay-period plan does', async () => {
+    const getRateOrNull = vi.fn(async () => 2);
+    const convert = await loadDayConverter(
+      { getRateOrNull } as any,
+      'KZT',
+      [{ currency: '' }],
+      'ws-1',
+      'UTC',
+    );
+
+    expect(convert(100, '', '2026-03-01')).toBe(100);
+    expect(convert(100, null, undefined)).toBe(100);
+    expect(convert.missing).toEqual([]);
+  });
 });

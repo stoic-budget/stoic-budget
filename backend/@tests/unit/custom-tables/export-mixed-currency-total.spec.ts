@@ -74,4 +74,35 @@ describe('the total under an exported money column', () => {
     expect(worksheet.A4).toMatchObject({ t: 's', v: 'no rate for XTS' });
     expect(worksheet.A4.f).toBeUndefined();
   });
+
+  it('with the real evaluator: a formula column over an unrated row exports a note, not a live SUM', async () => {
+    const data = [
+      { amount: 500, code: 'UAH' },
+      { amount: 5, code: 'XTS' },
+      { amount: 300, code: 'EUR' },
+    ];
+    const formulas = [{ key: 'share', expression: 'SUM([amount])' }];
+    const formulaKeys = moneyKeysOf({ codeKey: 'code', money: new Set(['amount']) }, formulas);
+    const money = buildTableMoney('code', formulaKeys, rates, () => 'EUR');
+    const evaluator = new TableEvaluator(
+      data.map(row => ({ ...row })),
+      money,
+    );
+    evaluator.computeAll(formulas);
+    const service = Object.assign(Object.create(CustomTableExportService.prototype), {
+      formulaRecalc: { buildEvaluator: async () => ({ evaluator }) },
+    });
+    const worksheet = xlsx.utils.aoa_to_sheet([['Share'], [null], [null], [null]]);
+
+    await service.appendExportTotals(
+      worksheet,
+      { id: 'table-1', viewSettings: { columns: { share: { aggregate: 'sum' } } } },
+      [{ key: 'share' }],
+      3,
+    );
+
+    expect(worksheet.A5).toMatchObject({ t: 's' });
+    expect(worksheet.A5.f).toBeUndefined();
+    expect(String(worksheet.A5.v)).toMatch(/XTS|—/);
+  });
 });
