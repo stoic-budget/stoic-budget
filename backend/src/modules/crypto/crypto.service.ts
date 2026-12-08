@@ -37,7 +37,7 @@ import { CryptoBalanceService } from './crypto-balance.service';
 import { createWallets, startFirstSync } from './crypto-connect';
 import { CryptoFirstSyncQueue } from './crypto-first-sync.queue';
 import type { CryptoHolding } from './crypto-holdings.service';
-import { CryptoHoldingsService, portfolioTotal } from './crypto-holdings.service';
+import { CryptoHoldingsService, portfolioTotal, rateNotes } from './crypto-holdings.service';
 import { CryptoPriceService } from './crypto-price.service';
 import type { WalletSyncResult } from './crypto-sync.service';
 import { CryptoSyncService } from './crypto-sync.service';
@@ -360,9 +360,7 @@ export class CryptoService {
       walletCount,
       holdings,
       unpriced: portfolio.unpriced,
-      ...(portfolio.missingRates
-        ? { missingRates: portfolio.missingRates, missing: portfolio.missing }
-        : {}),
+      ...rateNotes(portfolio),
       ...totalGain(holdings),
       portfolioChangeSinceYesterday: await this.getPortfolioChangeSinceYesterday(
         holdings,

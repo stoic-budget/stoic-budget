@@ -25,6 +25,13 @@ import { addDecimals } from './crypto-transfer.mapper';
 
 export type { CryptoHolding, CryptoHoldingsResult };
 
+/** The currencies without a rate, and the day a manual rate must start, when there are any. */
+export function rateNotes(
+  result: Pick<CryptoHoldingsResult, 'missingRates' | 'missing'>,
+): Pick<CryptoHoldingsResult, 'missingRates' | 'missing'> {
+  return result.missingRates ? { missingRates: result.missingRates, missing: result.missing } : {};
+}
+
 /** The holdings' value added up; null when a price has no rate to the workspace currency (#787). */
 export function portfolioTotal(holdings: readonly CryptoHolding[]): number | null {
   if (holdings.some(holding => holding.value === null)) return null;
