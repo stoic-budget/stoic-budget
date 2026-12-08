@@ -95,6 +95,8 @@ export class PaycheckPlannerService {
     const convert = async (amount: number, code: string | null | undefined) =>
       amount * ((await rateOf(code)).rate ?? 1);
 
+    // Receivables and goal instalments convert inside the forecast: what it left unrated is noted here.
+    this.forecastService.forecastRates.begin();
     const asked = query.walletIds ? new Set(query.walletIds) : null;
     const reading = readSpendingAccounts(
       this.transactionRepository,
@@ -178,7 +180,8 @@ export class PaycheckPlannerService {
         isOverdue: false,
       })),
     ];
-    const taxReserve = await this.taxReserve(workspaceId, now, currency);
+    const reserve = await this.taxReserve(workspaceId, now);
+    const taxReserve = await convert(reserve.total, reserve.currency);
     if (taxReserve > 0) {
       owed.push({
         date: today,
@@ -195,8 +198,10 @@ export class PaycheckPlannerService {
       ...(picked.length > 0 ? picked : accounts).map(account => account.currency),
       ...incomeRows.map(row => row.currency),
       ...otherCurrencies,
-      // Commitments left out for want of a rate are named here too.
+      // Commitments, receivables and goals left out for want of a rate are named here too.
       ...(commitments.missingRates ?? []),
+      ...(this.forecastService.forecastRates.finish().missingRates ?? []),
+      ...(reserve.total > 0 ? [reserve.currency] : []),
     ]);
     const rates = (
       await Promise.all(
@@ -235,11 +240,14 @@ export class PaycheckPlannerService {
     };
   }
 
-  /** What the forecast takes out of safe-to-spend for tax: the reserve in the workspace currency. */
-  private async taxReserve(workspaceId: string, now: Date, currency: string): Promise<number> {
-    if (!this.taxReserveService) return 0;
-    const reserve = await this.taxReserveService.getReserve(workspaceId, now);
-    return reserve.currency === currency ? reserve.total : 0;
+  /** What the forecast takes out of safe-to-spend for tax, in the reserve's own currency. */
+  private async taxReserve(
+    workspaceId: string,
+    now: Date,
+  ): Promise<{ total: number; currency: string }> {
+    if (!this.taxReserveService) return { total: 0, currency: '' };
+    const { total, currency } = await this.taxReserveService.getReserve(workspaceId, now);
+    return { total, currency };
   }
 }
 

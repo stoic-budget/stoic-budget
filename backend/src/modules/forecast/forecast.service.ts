@@ -70,7 +70,8 @@ export class ForecastService {
   ) {}
 
   private ratesHelper?: ForecastRates;
-  private get forecastRates(): ForecastRates {
+  /** The planner reads this call's face-value notes from the same helper. */
+  get forecastRates(): ForecastRates {
     this.ratesHelper ??= new ForecastRates(this.exchangeRatesService);
     return this.ratesHelper;
   }

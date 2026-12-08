@@ -205,7 +205,11 @@ export class FinancialAnalyzer implements InsightAnalyzer {
     month: string,
   ): Promise<InsightCandidate | null> {
     const trailingByCategory = new Map<string, number>();
-    for (const row of totals.filter(item => item.monthIndex !== 0)) {
+    // A category with an unknown month has no trend to compare with.
+    const unknownCategories = new Set(totals.filter(i => i.unknown).map(i => i.categoryId));
+    for (const row of totals.filter(
+      item => item.monthIndex !== 0 && !unknownCategories.has(item.categoryId),
+    )) {
       trailingByCategory.set(
         row.categoryId,
         (trailingByCategory.get(row.categoryId) ?? 0) + row.total,
@@ -214,7 +218,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
 
     const minIncrease = await this.risingCategoryMinIncrease(workspaceId);
     const rises = totals
-      .filter(row => row.monthIndex === 0)
+      .filter(row => row.monthIndex === 0 && !unknownCategories.has(row.categoryId))
       .map(row => ({
         row,
         average: (trailingByCategory.get(row.categoryId) ?? 0) / TRAILING_MONTHS,
@@ -287,7 +291,8 @@ export class FinancialAnalyzer implements InsightAnalyzer {
     const currentMonth = totals
       .filter(row => row.monthIndex === 0)
       .sort((a, b) => b.total - a.total);
-    if (currentMonth.length === 0) {
+    // An unknown category may be the largest: no ranking is better than a wrong one.
+    if (currentMonth.length === 0 || currentMonth.some(row => row.unknown)) {
       return null;
     }
 

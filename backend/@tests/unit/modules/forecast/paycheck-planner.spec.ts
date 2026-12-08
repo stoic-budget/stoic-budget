@@ -394,7 +394,11 @@ describe('paycheck planner starting cash', () => {
         createQueryBuilder: () => noRows(),
       } as never,
       { getWorkspaceCurrency: async () => 'USD', getCommitments } as never,
-      { receivableEvents: async () => [], goalEvents: async () => [] } as never,
+      {
+        receivableEvents: async () => [],
+        goalEvents: async () => [],
+        forecastRates: { begin: () => undefined, finish: () => ({}) },
+      } as never,
       { getRateQuote: async () => null } as never,
     );
     await service.plan('ws-1', walletIds ? ({ walletIds } as never) : ({} as never), null);
@@ -410,5 +414,65 @@ describe('paycheck planner starting cash', () => {
   it('asks against the opening balance when no account is picked, or none of the picked is known', async () => {
     expect((await plan())[2]).toBeNull();
     expect((await plan(['w-unknown']))[2]).toBeNull();
+  });
+});
+
+describe('paycheck plan with a currency that has no rate', () => {
+  const noRows = (): unknown =>
+    new Proxy({}, { get: (_t, key) => (key === 'getRawMany' ? async () => [] : () => noRows()) });
+  const build = (options: {
+    unratedByForecast?: string[];
+    reserve?: { total: number; currency: string };
+    rates?: Record<string, number>;
+  }) =>
+    new PaycheckPlannerService(
+      {
+        query: vi.fn(async (sql: string) =>
+          sql.includes('initial_balance')
+            ? [{ id: 'w-1', name: 'Checking', currency: 'USD', balance: '1000.00' }]
+            : [],
+        ),
+        createQueryBuilder: () => noRows(),
+      } as never,
+      {
+        getWorkspaceCurrency: async () => 'USD',
+        getCommitments: async () => ({ openingBalance: 1000, items: [], unscheduledCommitted: 0 }),
+      } as never,
+      {
+        receivableEvents: async () => [],
+        goalEvents: async () => [],
+        forecastRates: {
+          begin: () => undefined,
+          finish: () => ({ missingRates: options.unratedByForecast }),
+        },
+      } as never,
+      {
+        getRateQuote: async (from: string) =>
+          options.rates?.[from] ? { rate: options.rates[from], rateDate: '2026-11-01' } : null,
+      } as never,
+      undefined,
+      { getReserve: async () => options.reserve ?? { total: 0, currency: 'USD' } } as never,
+    );
+  const run = (service: PaycheckPlannerService) => service.plan('ws-1', {} as never, null);
+
+  it('gives no periods when a receivable or a goal was counted at face value', async () => {
+    const plan = await run(build({ unratedByForecast: ['EUR'] }));
+
+    expect(plan.periods).toEqual([]);
+    expect(plan.rates).toContainEqual(expect.objectContaining({ currency: 'EUR', rate: null }));
+  });
+
+  it('gives no periods when the tax reserve is in a currency with no rate', async () => {
+    const plan = await run(build({ reserve: { total: 500, currency: 'EUR' } }));
+
+    expect(plan.periods).toEqual([]);
+    expect(plan.rates).toContainEqual(expect.objectContaining({ currency: 'EUR', rate: null }));
+  });
+
+  it('converts a reserve in another currency at its rate, and still plans', async () => {
+    const plan = await run(build({ reserve: { total: 500, currency: 'EUR' }, rates: { EUR: 1.1 } }));
+
+    expect(plan.periods.length).toBeGreaterThan(0);
+    expect(plan.rates).toContainEqual(expect.objectContaining({ currency: 'EUR', rate: 1.1 }));
   });
 });

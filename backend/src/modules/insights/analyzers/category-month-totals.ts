@@ -8,13 +8,16 @@ export interface CategoryMonthTotal {
   categoryName: string;
   monthIndex: number;
   total: number;
+  /** A row of this category in this month has no rate: the total is unknown (and 0 here). */
+  unknown?: boolean;
 }
 
 type CategoryRow = DayRow<'categoryId' | 'categoryName' | 'month' | 'total' | 'count'>;
 
 /**
  * Rows per category and day, folded into one total per category and month in the workspace
- * currency. A category with a row in a currency with no rate is unknown: it gives no trend.
+ * currency. A category with a row in a currency with no rate is kept and marked `unknown`: it gives
+ * no trend, and a ranking that could hide it from the top must not be given.
  */
 export function foldCategoryMonths(
   rows: CategoryRow[],
@@ -34,9 +37,11 @@ export function foldCategoryMonths(
       total: 0,
     };
     const amount = convertOrNull(convert, row, row.total);
-    if (amount === null) unrated.add(row.categoryId);
+    if (amount === null) unrated.add(key);
     else entry.total += amount;
     totals.set(key, entry);
   }
-  return [...totals.values()].filter(entry => !unrated.has(entry.categoryId));
+  return [...totals.values()].map(entry =>
+    unrated.has(`${entry.categoryId}:${entry.monthIndex}`) ? { ...entry, unknown: true } : entry,
+  );
 }
