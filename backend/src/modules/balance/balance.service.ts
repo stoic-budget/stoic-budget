@@ -127,10 +127,6 @@ export class BalanceService {
     return 0;
   }
 
-  private round(value: number): number {
-    return roundToScale(value);
-  }
-
   private resolveAccountName(node: BalanceAccountNode, locale?: string): string {
     return balanceAccountName(node, locale);
   }
@@ -611,7 +607,7 @@ export class BalanceService {
         }
       }
 
-      node.amount = this.round(amount);
+      node.amount = roundToScale(amount);
       return node.amount;
     };
 
@@ -685,7 +681,7 @@ export class BalanceService {
       throw new BadRequestException(appError('BALANCE_LINE_AUTO_CALCULATED'));
     }
 
-    const amount = this.round(dto.amount);
+    const amount = roundToScale(dto.amount);
     const currency = dto.currency || (await this.getWorkspaceCurrency(workspaceId));
 
     const existingSnapshot = await this.balanceSnapshotRepository.findOne({
