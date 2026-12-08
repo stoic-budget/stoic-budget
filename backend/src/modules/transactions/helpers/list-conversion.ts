@@ -17,11 +17,13 @@ export async function withConversions(
   rows: Transaction[],
   convertTo: string,
   workspaceId: string,
+  /** What a row with no currency is in: the workspace's, not the display currency asked for. */
+  workspaceCurrency: string,
 ): Promise<TransactionWithConversion[]> {
   const targetCurrency = convertTo.toUpperCase();
   const items = rows.map(tx => ({
     amount: Number(tx.amount) || Number(tx.debit) || Number(tx.credit) || 0,
-    currency: currencyCodeOrDefault(tx.currency, targetCurrency),
+    currency: currencyCodeOrDefault(tx.currency, workspaceCurrency),
     date: tx.transactionDate,
   }));
   const conversions = await exchangeRates.bulkConvert(items, targetCurrency, workspaceId);

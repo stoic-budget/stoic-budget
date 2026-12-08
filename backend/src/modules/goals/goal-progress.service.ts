@@ -206,8 +206,8 @@ export class GoalProgressService {
     to: string,
     workspaceId: string,
   ): Promise<number | null> {
+    const source = normalizeCurrency(from);
     const target = normalizeCurrency(to);
-    const source = normalizeCurrency(from, target);
     if (source === target) {
       return 1;
     }

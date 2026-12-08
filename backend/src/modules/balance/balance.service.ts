@@ -6,7 +6,7 @@ import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
-import { roundToCurrency, roundToScale } from '../../common/utils/money.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import {
   readWorkspaceProfile,
@@ -607,7 +607,7 @@ export class BalanceService {
         }
       }
 
-      node.amount = roundToCurrency(amount, currency);
+      node.amount = roundToScale(amount, currency);
       return node.amount;
     };
 

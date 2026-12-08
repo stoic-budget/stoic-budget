@@ -7,6 +7,7 @@ import { Effect, type Schema } from 'effect';
 import { Repository } from 'typeorm';
 import { EffectRuntime } from '../../common/effect/effect-runtime';
 import { describeHttpFailure, getJson } from '../../common/effect/http-json';
+import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import { loadWorkspaceTimeZone } from '../../common/utils/workspace-time-zone.util';
 import { ExchangeRate } from '../../entities/exchange-rate.entity';
@@ -75,6 +76,14 @@ export class ExchangeRatesService {
   async workspaceTimeZone(workspaceId: string): Promise<string> {
     if (!this.workspaceRepository) return 'UTC';
     return loadWorkspaceTimeZone(this.workspaceRepository, workspaceId).catch(() => 'UTC');
+  }
+
+  /** What a row with no currency is in: the workspace's own, the installation default when unread. */
+  async workspaceCurrency(workspaceId: string): Promise<string> {
+    const workspace = await this.workspaceRepository
+      ?.findOne({ where: { id: workspaceId }, select: { currency: true } })
+      .catch(() => null);
+    return currencyCodeOrDefault(workspace?.currency);
   }
 
   /**

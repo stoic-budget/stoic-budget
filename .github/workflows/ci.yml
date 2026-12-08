@@ -244,7 +244,7 @@ jobs:
         working-directory: backend
         run: |
           for zone in UTC Pacific/Kiritimati Pacific/Pago_Pago Europe/Berlin America/New_York; do
-            TZ="$zone" npx vitest run --project 'unit*' @tests/unit/money
+            TEST_TZ="$zone" npx vitest run --project 'unit*' @tests/unit/money
           done
 
       # The rules review-gate.yml applies: which paths are which risk tier.

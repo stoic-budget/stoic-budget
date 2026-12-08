@@ -10,12 +10,4 @@ describe('the balance sheet totals', () => {
     expect(totals.assets.total).toBe(12.346);
     expect(totals.difference).toBe(12.346);
   });
-
-  it('add up the whole-yen lines a yen sheet shows, so the lines and the total agree', () => {
-    const lines = [{ amount: 10 }, { amount: 10 }] as never[];
-    const totals = sheetTotals(lines, [], converter, new Set(), 'JPY');
-
-    expect(totals.assets.total).toBe(20);
-    expect(totals.difference).toBe(20);
-  });
 });

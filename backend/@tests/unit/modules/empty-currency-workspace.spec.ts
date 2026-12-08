@@ -1,6 +1,5 @@
 import { withConversions } from '../../../src/modules/transactions/helpers/list-conversion';
 import { summaryRates } from '../../../src/modules/payables/summary-rates';
-import { normalizeCurrency } from '../../../src/modules/goals/goal-money.util';
 
 /**
  * A row with no currency is in the workspace currency on every screen, not the
@@ -14,10 +13,12 @@ describe('a row with no currency is read as the workspace currency', () => {
     await withConversions(
       { bulkConvert } as never,
       [{ amount: 10, currency: '', transactionDate: new Date('2026-03-01') } as never],
-      'KZT',
+      'USD',
       'ws-1',
+      'KZT',
     );
 
+    // Shown in USD, but a row with no currency is in the workspace's own: KZT.
     expect(bulkConvert.mock.calls[0][0][0].currency).toBe('KZT');
   });
 
@@ -31,11 +32,5 @@ describe('a row with no currency is read as the workspace currency', () => {
 
     expect(await convert(100, '', new Date('2026-03-01'))).toBe(100);
     expect(getRateOrNull).not.toHaveBeenCalled();
-  });
-
-  it('the goal helpers read it as the target', () => {
-    expect(normalizeCurrency('', 'KZT')).toBe('KZT');
-    expect(normalizeCurrency(null, 'KZT')).toBe('KZT');
-    expect(normalizeCurrency('eur', 'KZT')).toBe('EUR');
   });
 });

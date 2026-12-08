@@ -10,8 +10,8 @@ import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.serv
  */
 
 /** Falls back rather than throwing: a bad code must not lose the amount. */
-export function normalizeCurrency(currency: string | null | undefined, fallback?: string): string {
-  return currencyCodeOrDefault(currency, fallback);
+export function normalizeCurrency(currency: string | null | undefined): string {
+  return currencyCodeOrDefault(currency);
 }
 
 export function toNumber(value: unknown): number {
@@ -49,7 +49,7 @@ export async function addMissingRates(
   workspaceId: string,
 ): Promise<void> {
   const to = normalizeCurrency(target);
-  for (const source of new Set(currencies.map(code => normalizeCurrency(code)))) {
+  for (const source of new Set(currencies.map(normalizeCurrency))) {
     if (rates.has(source)) {
       continue;
     }
@@ -68,7 +68,7 @@ export async function addMissingRates(
 
 /** The currencies (normalized, sorted) `rates` has no rate for: what `convertWith` would drop. */
 export function ratesMissing(rates: Map<string, number>, currencies: string[]): string[] {
-  return [...new Set(currencies.map(code => normalizeCurrency(code)))].filter(code => !rates.has(code)).sort();
+  return [...new Set(currencies.map(normalizeCurrency))].filter(code => !rates.has(code)).sort();
 }
 
 /**

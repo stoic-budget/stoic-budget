@@ -378,9 +378,7 @@ function BalanceSheet(): React.JSX.Element {
                     color: 'var(--foreground)',
                   }}
                   value={
-                    (editableValues[account.id] ?? '0.00') === '0.00'
-                      ? ''
-                      : editableValues[account.id]
+                    Number(editableValues[account.id] ?? 0) === 0 ? '' : editableValues[account.id]
                   }
                   onChange={event =>
                     setEditableValues(prev => ({

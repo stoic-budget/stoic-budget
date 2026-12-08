@@ -235,8 +235,8 @@ export class GoalTransactionLinkService {
     const magnitude = Math.abs(
       toNumber(isIncome ? transaction.credit : transaction.debit) || toNumber(transaction.amount),
     );
+    const from = normalizeCurrency(transaction.currency);
     const to = normalizeCurrency(currency);
-    const from = normalizeCurrency(transaction.currency, to);
     const rate =
       from === to
         ? 1
