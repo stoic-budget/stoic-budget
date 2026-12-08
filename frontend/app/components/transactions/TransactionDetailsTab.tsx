@@ -11,7 +11,7 @@ import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { Select } from '@/app/components/ui/select';
 import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
+import { currencyOr } from '@/app/lib/currency';
 import { isPrivateCategory, pickableCategories } from '@/app/lib/private-category';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { usePayeeName } from '@/app/lib/use-payee-name';
@@ -375,7 +375,7 @@ export function TransactionDetailsTab({
                 <PrivateAmount>
                   {formatAmount(
                     Math.abs(candidate.amount),
-                    candidate.currency ?? transaction.currency ?? workspaceCurrency,
+                    currencyOr(candidate.currency || transaction.currency, workspaceCurrency),
                     locale,
                   )}
                 </PrivateAmount>
@@ -398,7 +398,7 @@ export function TransactionDetailsTab({
           open={splitOpen}
           transactionId={transaction.id}
           totalAmount={splitTotal}
-          currency={transaction.currency ?? FALLBACK_CURRENCY}
+          currency={currencyOr(transaction.currency, workspaceCurrency)}
           categories={splitCategories}
           saving={splitSaving}
           onClose={() => setSplitOpen(false)}
