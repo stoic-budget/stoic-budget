@@ -15,8 +15,8 @@ export function normalizeCurrency(currency: string | null | undefined): string {
 
 /**
  * The forecast's amounts in the workspace currency at today's rate. A
- * currency with no rate still counts at face value, as on the dashboard, and
- * is noted for the forecast being computed (#787) so the page can say so.
+ * currency with no rate is noted for the forecast being computed, which then
+ * answers unknown (null figures and `missingRates`), never a sum without it.
  * The notes follow the call, not the workspace: each forecast, even two of
  * one workspace at once, keeps its own (async context), and nothing is left
  * behind when one fails.

@@ -337,14 +337,14 @@ export class DashboardService {
     // A bill at face value (`noteMissingRate`) is no figure: only bills' own currencies count here.
     const unratedBills = withMissingRates([]).length > 0;
 
-    // Balances and bills without today's rate count at face value; rows without their day's are left out.
+    // Currencies without today's rate are named here; rows without their day's are left out and named below.
     const coverage =
       (await this.exchangeRatesService.coverageForWorkspace(workspaceId, targetCurrency)) ?? [];
     const missingRates = withMissingRates(
       coverage.filter(item => item.rate === null).map(item => item.currency),
     );
 
-    // No rate, no figure: a balance or bill at face value, or a flow with rows left out, is a dash.
+    // No rate, no figure: a balance or bill without a rate, or a flow with rows left out, is a dash.
     const notCountedRates = withLeftOutRates();
     const flows = rated(convert.missingFrom);
     return {
