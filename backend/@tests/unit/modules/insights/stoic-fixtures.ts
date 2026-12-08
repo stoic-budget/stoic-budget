@@ -69,6 +69,7 @@ export function behavior(overrides: Partial<StoicBehavior> = {}): StoicBehavior 
     cashFlow: [],
     subscriptions: { count: 0, monthlyTotal: 0 },
     unconfirmedRows: 0,
+    missing: [],
     ...overrides,
   };
 }

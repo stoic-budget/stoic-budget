@@ -66,6 +66,8 @@ export interface StoicBehavior {
   subscriptions: { count: number; monthlyTotal: number | null };
   /** Rows of the judged month still waiting in Review, which no figure counts yet. */
   unconfirmedRows: number;
+  /** Currencies with no rate on a day the figures above needed: they are left out, so no habit is judged from them. */
+  missing: Array<{ currency: string; firstDay: string }>;
 }
 
 /** The judged month and seven before it: enough for two finished quarters side by side. */
@@ -214,6 +216,7 @@ export class StoicBehaviorService {
         monthlyTotal: monthlyTotalOf(subscriptions, rates),
       },
       unconfirmedRows,
+      missing: dayConvert.missingFrom,
     };
   }
 

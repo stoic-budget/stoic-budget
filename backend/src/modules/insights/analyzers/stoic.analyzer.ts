@@ -91,7 +91,9 @@ export class StoicAnalyzer implements InsightAnalyzer {
       ),
     ]);
 
-    const stoicContext = { now, balance, behavior, goals: goals ?? [], outlook, rules };
+    // Income or spending left out for want of a rate would fake a drop or a savings rate: judge no habit.
+    const habits = behavior && behavior.missing.length === 0 ? behavior : null;
+    const stoicContext = { now, balance, behavior: habits, goals: goals ?? [], outlook, rules };
     const signals = collectSignals(stoicContext);
     // Praise for a month with rows still in Review would judge a month not yet read.
     const chosen = this.select(signals, rotation(workspaceId, referenceStart), {

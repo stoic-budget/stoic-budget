@@ -271,6 +271,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such a goal; the bot and assistant say the progress is unknown.
 - **Commitments.** `GET /dashboard/commitments` answers `openingBalance`, `totalCommitted`, `unscheduledCommitted`, `lowestBalance`,
   `lowestBalanceDate` `null` and an empty `days` while `missingRates` names a currency; `items` lists what could be converted.
+- **Stoic habits.** Income-drop, savings and generosity reflections are skipped while the month's income or spending left a
+  currency with no rate out.
 - **Stoic balance and reflections.** `GET /budgets/stoic-balance` answers `missing` (currencies with no rate); the page shows the
   currencies to rate instead of shares built from a part of the money, and the Stoic reflections, the reserve, the
   subscriptions share and the idle-cash advice stay silent until the rate is set.

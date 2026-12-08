@@ -41,7 +41,7 @@ export function convertStrict(
   amount: string | number | null | undefined,
   from: string,
 ): number {
-  if (!rates.has(normalizeCurrency(from)) && Number(amount ?? 0) !== 0) {
+  if (!rates.has(normalizeCurrency(from)) && Math.abs(Number(amount ?? 0)) > 1e-9) {
     throw new UnratedRowsError(from);
   }
   return convertWith(rates, amount, from);

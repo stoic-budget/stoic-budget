@@ -1512,6 +1512,26 @@ describe('DashboardService', () => {
       expect(wallets?.[1]).toEqual(['ws-1', ['checking', 'cash', 'credit_card']]);
     });
 
+    it('has no opening balance, and no totals, while money is in a currency with no rate', async () => {
+      mockHeld([
+        { currency: 'KZT', balance: '100' },
+        { currency: 'XTS', balance: '50' },
+      ]);
+      exchangeRatesService.getRateOrNull.mockImplementation(async (from: string) =>
+        from === 'XTS' ? null : 1,
+      );
+      payableRepo.find.mockResolvedValue([]);
+      subscriptionRepo.find.mockResolvedValue([]);
+
+      const result = await service.getCommitments('ws-1', 10);
+
+      expect(result.openingBalance).toBeNull();
+      expect(result.totalCommitted).toBeNull();
+      expect(result.lowestBalance).toBeNull();
+      expect(result.days).toEqual([]);
+      expect(result.missingRates).toEqual(['XTS']);
+    });
+
     it('pulls overdue payables to today and keeps undated ones off the curve', async () => {
       primeBalance('1000');
       payableRepo.find.mockResolvedValue([
