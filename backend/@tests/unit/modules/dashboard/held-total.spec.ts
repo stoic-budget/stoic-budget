@@ -38,9 +38,11 @@ describe('convertHeld', () => {
     expect(held).toEqual({ total: 100, leftOut: [] });
   });
 
-  it('asks for the rate of a currency an account has an unrated row in, and counts nothing for it', async () => {
+  it('leaves out a currency an account has an unrated row in, even when it has a rate today', async () => {
+    const withToday = async () =>
+      Object.assign((amount: string) => Number(amount), { missing: [] as string[] });
     const held = await convertHeld(
-      converter,
+      withToday,
       [
         { currency: 'EUR', balance: '100' },
         { currency: 'XTS', balance: '0', unrated: true },

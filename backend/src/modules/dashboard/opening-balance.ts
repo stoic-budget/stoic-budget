@@ -8,11 +8,12 @@ import {
 } from '../../entities/wallet.entity';
 import { unassignedBalances } from '../balance/unassigned-rows';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { UnratedRowsError } from '../insights/analyzers/unrated-rows';
 import { walletLedgers } from '../wallets/wallet-ledger';
 
 /**
  * `unrated` marks a currency some counted row of an account was in with no rate on its day: the
- * balance is '0' and only asks for the rate, so the sums ask for it and name it, never skip it.
+ * account's balance is unknown, so a sum over it is unknown and names the currency.
  */
 export type CurrencyBalance = { currency: string; balance: string; unrated?: boolean };
 
@@ -23,8 +24,9 @@ export async function sumConverted(
 ): Promise<number> {
   let total = 0;
   for (const row of rows) {
-    const converted = await convert(row.unrated ? '1' : row.balance, row.currency);
-    if (!row.unrated) total += converted;
+    // An account with a row that had no rate on its day has no balance: a total of the rest is a lie.
+    if (row.unrated) throw new UnratedRowsError(row.currency);
+    total += await convert(row.balance, row.currency);
   }
   return total;
 }

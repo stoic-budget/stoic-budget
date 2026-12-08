@@ -288,8 +288,13 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
         transactionCount: ledger?.count ?? 0,
         pendingReviewCount: pending.get(wallet.id) ?? 0,
         lastActivityAt: ledger?.lastDate ?? null,
-        reconciliation: reconciliations.get(wallet.id) ?? null,
-        balanceCheck: balanceCheckOf(wallet, ledger?.days ?? []),
+        // Both compare a balance that is unknown while a row has no rate: nothing to compare.
+        reconciliation: ledger?.unconverted.length
+          ? null
+          : (reconciliations.get(wallet.id) ?? null),
+        balanceCheck: ledger?.unconverted.length
+          ? null
+          : balanceCheckOf(wallet, ledger?.days ?? []),
       };
     });
   }

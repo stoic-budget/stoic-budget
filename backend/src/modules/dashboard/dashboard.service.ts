@@ -20,6 +20,7 @@ import {
   beginMissingRates,
   currencyCodeOrDefault,
   ensureMissingRates,
+  noteLeftOutRate,
   noteMissingRate,
   withLeftOutRates,
   withMissingRates,
@@ -374,12 +375,15 @@ export class DashboardService {
       workspaceId,
       walletTypes,
     );
-    return convertHeld(
+    const converted = await convertHeld(
       (to, rows, id) => this.dayConverter(to, rows, id),
       held,
       target,
       workspaceId,
     );
+    // An account's unrated row is left out too: the page names its currency like any other.
+    for (const row of held) if (row.unrated) noteLeftOutRate(row.currency);
+    return converted;
   }
 
   private normalizeCurrency(currency: string | null | undefined): string {

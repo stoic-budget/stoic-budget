@@ -723,6 +723,8 @@ export class BudgetsService {
       workspaceId,
       [wallet],
     );
+    // An account with a row that has no rate has no balance to overdraw.
+    if (ledgers.get(wallet.id)?.unconverted.length) return null;
     const balance = Number(wallet.initialBalance) + (ledgers.get(wallet.id)?.net ?? 0);
     const balanceAfter = roundToScale(balance - converted);
     return {

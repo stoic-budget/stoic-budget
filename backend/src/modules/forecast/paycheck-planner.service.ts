@@ -227,16 +227,17 @@ export class PaycheckPlannerService {
         selected: picked.length > 0 ? picked.includes(account) : true,
       })),
       rates,
-      periods: hasUnratedCurrency(rates)
-        ? []
-        : planPeriods({
-            today,
-            cash,
-            buffer,
-            periods,
-            paydays: [...streams.flatMap(item => item.paydays), ...extras],
-            commitments: owed,
-          }),
+      periods:
+        hasUnratedCurrency(rates) || picked.some(account => account.unconverted.length > 0)
+          ? []
+          : planPeriods({
+              today,
+              cash,
+              buffer,
+              periods,
+              paydays: [...streams.flatMap(item => item.paydays), ...extras],
+              commitments: owed,
+            }),
     };
   }
 

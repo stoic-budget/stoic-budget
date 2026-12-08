@@ -21,19 +21,17 @@ export async function convertHeld(
 ): Promise<{ total: number; leftOut: string[] }> {
   const today = localDay(new Date());
   // A balance that nets to float noise is nothing held: it needs no rate and is never "left out".
-  held = held.filter(row => row.unrated || Math.abs(Number(row.balance)) > 1e-9);
+  const counted = held.filter(row => !row.unrated && Math.abs(Number(row.balance)) > 1e-9);
+  // An account with a row that had no rate on its day has no balance: its currency is left out.
+  const unrated = held.filter(row => row.unrated).map(row => row.currency);
   const convert = await dayConverter(
     target,
-    held.map(row => ({ currency: row.currency, day: today })),
+    counted.map(row => ({ currency: row.currency, day: today })),
     workspaceId,
   );
   const total = roundToScale(
-    held.reduce(
-      (sum, row) =>
-        sum + convert(row.unrated ? '1' : row.balance, row.currency, today) * (row.unrated ? 0 : 1),
-      0,
-    ),
+    counted.reduce((sum, row) => sum + convert(row.balance, row.currency, today), 0),
     target,
   );
-  return { total, leftOut: [...convert.missing] };
+  return { total, leftOut: [...new Set([...convert.missing, ...unrated])].sort() };
 }

@@ -50,6 +50,8 @@ export interface AccountRow {
   name: string;
   currency: string;
   balance: string;
+  /** Currencies of rows with no rate on their day: the balance above leaves them out. */
+  unconverted: string[];
 }
 
 /** Active spending accounts with today's counted balance, as `spendableBalance` reads them. */
