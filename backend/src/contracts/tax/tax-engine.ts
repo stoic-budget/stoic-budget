@@ -32,21 +32,30 @@ export const TaxReserve = Schema.Struct({
   currency: Schema.String,
   year: Schema.Number,
   asOf: Schema.String,
+  // Every figure below is null while a row has no exchange rate on its day: never the rest added up.
   vat: Schema.NullOr(
-    Schema.Struct({ net: Schema.Number, outputTax: Schema.Number, inputTax: Schema.Number }),
+    Schema.Struct({
+      net: Schema.NullOr(Schema.Number),
+      outputTax: Schema.NullOr(Schema.Number),
+      inputTax: Schema.NullOr(Schema.Number),
+    }),
   ),
   incomeTax: Schema.NullOr(
-    Schema.Struct({ percent: Schema.Number, earnings: Schema.Number, amount: Schema.Number }),
+    Schema.Struct({
+      percent: Schema.Number,
+      earnings: Schema.NullOr(Schema.Number),
+      amount: Schema.NullOr(Schema.Number),
+    }),
   ),
   /** Last year's tax still unpaid at its end: owed this year too, so its payment settles it first. */
-  carriedOver: Schema.Number,
+  carriedOver: Schema.NullOr(Schema.Number),
   payments: Schema.Struct({
     categoryId: Schema.NullOr(Schema.String),
-    amount: Schema.Number,
+    amount: Schema.NullOr(Schema.Number),
     count: Schema.Number,
   }),
-  total: Schema.Number,
-  /** Currencies of rows left out for want of an exchange rate on their day. */
+  total: Schema.NullOr(Schema.Number),
+  /** Currencies of rows with no exchange rate on their day: the figures above are unknown while any. */
   missingRateCurrencies: Schema.Array(Schema.String),
 });
 export type TaxReserve = Wire<typeof TaxReserve>;

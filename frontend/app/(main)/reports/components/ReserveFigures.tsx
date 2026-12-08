@@ -43,32 +43,40 @@ export function ReserveFigures({
   money: (value: number, currency: string) => string;
 }): React.ReactElement {
   const t = useIntlayer('taxYearView');
+  const orDash = (value: number | null, currency: string) =>
+    value === null ? '—' : money(value, currency);
   return (
     <Stack direction="row" sx={{ flexWrap: 'wrap', columnGap: 3, rowGap: 2 }}>
-      <Figure label={t.reserveTotal.value} value={money(reserve.total, reserve.currency)} />
+      <Figure label={t.reserveTotal.value} value={orDash(reserve.total, reserve.currency)} />
       {reserve.vat ? (
         // Paid more VAT than collected: that is money back, said in words, not a bare minus.
         <Figure
-          label={reserve.vat.net < 0 ? t.reserveVatReclaim.value : t.reserveVat.value}
-          value={money(Math.abs(reserve.vat.net), reserve.currency)}
+          label={(reserve.vat.net ?? 0) < 0 ? t.reserveVatReclaim.value : t.reserveVat.value}
+          value={orDash(
+            reserve.vat.net === null ? null : Math.abs(reserve.vat.net),
+            reserve.currency,
+          )}
         />
       ) : null}
       {reserve.incomeTax ? (
         <Figure
           label={fill(t.reserveIncomeTax.value, { percent: reserve.incomeTax.percent })}
-          value={money(reserve.incomeTax.amount, reserve.currency)}
+          value={orDash(reserve.incomeTax.amount, reserve.currency)}
         />
       ) : null}
-      {reserve.carriedOver > 0 ? (
+      {reserve.carriedOver === null || reserve.carriedOver > 0 ? (
         <Figure
           label={t.reserveCarried.value}
-          value={money(reserve.carriedOver, reserve.currency)}
+          value={orDash(reserve.carriedOver, reserve.currency)}
         />
       ) : null}
       {/* Subtracted from the total, so a minus — but never on a zero. */}
       <Figure
         label={fill(t.reservePaid.value, { count: reserve.payments.count })}
-        value={money(-reserve.payments.amount, reserve.currency)}
+        value={orDash(
+          reserve.payments.amount === null ? null : -reserve.payments.amount,
+          reserve.currency,
+        )}
       />
     </Stack>
   );

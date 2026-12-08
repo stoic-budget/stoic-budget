@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { fromMinor, roundHalfAwayFromZero, toMinor } from '../../common/utils/money.util';
+import type { TaxReserve } from '../../contracts/tax/tax-engine';
 import { Category } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { VatStatus, Workspace } from '../../entities/workspace.entity';
@@ -15,7 +16,8 @@ import { WorkspaceTaxSettingsService } from './workspace-tax-settings.service';
 /** Income that is not earnings: moving money, borrowing, wages already taxed at source, tax refunds. */
 const NOT_EARNINGS: ReadonlySet<string> = new Set(['transfer', 'loan', 'salary', 'tax']);
 
-export interface TaxReserve {
+/** The reserve with every figure known: what is computed when each row had its rate. */
+interface HeldReserve {
   /** The workspace currency; every figure below is in it. */
   currency: string;
   year: number;
@@ -118,7 +120,7 @@ export class TaxReserveService {
 
     const { vat, incomeTax, payments } = thisYear;
     const owed = (vat?.net ?? 0) + (incomeTax?.amount ?? 0) + carriedOver;
-    return {
+    const answer: HeldReserve = {
       currency,
       year,
       asOf,
@@ -130,6 +132,7 @@ export class TaxReserveService {
       total: vat || incomeTax ? round(Math.max(0, owed - payments.amount), currency) : 0,
       missingRateCurrencies: [...missing],
     };
+    return missing.size > 0 ? unknownReserve(answer) : answer;
   }
 
   /** What a stretch of time owes in tax (VAT, the user's share of earnings) and paid. */
@@ -143,11 +146,11 @@ export class TaxReserveService {
     missing: Set<string>,
     currency: string,
   ): Promise<{
-    vat: TaxReserve['vat'];
-    incomeTax: TaxReserve['incomeTax'];
+    vat: HeldReserve['vat'];
+    incomeTax: HeldReserve['incomeTax'];
     payments: { amount: number; count: number };
   }> {
-    let vat: TaxReserve['vat'] = null;
+    let vat: HeldReserve['vat'] = null;
     if (registered) {
       const totals = await this.taxReturnsService.computeTotals(workspaceId, from, to);
       for (const row of totals.missingRates) {
@@ -161,7 +164,7 @@ export class TaxReserveService {
       };
     }
 
-    let incomeTax: TaxReserve['incomeTax'] = null;
+    let incomeTax: HeldReserve['incomeTax'] = null;
     if (settings.percent !== null) {
       const earnings = await this.earnings(workspaceId, from, to, convert, currency);
       incomeTax = {
@@ -296,6 +299,22 @@ export class TaxReserveService {
 }
 
 type Converter = (amount: number, from: string, date: string) => Promise<number | null>;
+
+/** A row with no rate leaves every converted figure unknown: the rest added up would be too small. */
+export function unknownReserve(reserve: HeldReserve): TaxReserve {
+  return {
+    ...reserve,
+    vat: reserve.vat && { net: null, outputTax: null, inputTax: null },
+    incomeTax: reserve.incomeTax && {
+      percent: reserve.incomeTax.percent,
+      earnings: null,
+      amount: null,
+    },
+    carriedOver: null,
+    payments: { ...reserve.payments, amount: null },
+    total: null,
+  };
+}
 
 function round(value: number, currency: string): number {
   return fromMinor(roundHalfAwayFromZero(toMinor(value, currency)), currency);

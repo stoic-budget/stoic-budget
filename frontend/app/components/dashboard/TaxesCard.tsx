@@ -90,7 +90,9 @@ export function TaxesCard(): React.JSX.Element | null {
             href="/reports?tab=tax-year"
             primary={fill(t.reserveCaption.value, { year: String(held.year) })}
             trailing={
-              <PrivateAmount>{formatMoney(held.total, held.currency, locale)}</PrivateAmount>
+              <PrivateAmount>
+                {held.total === null ? '—' : formatMoney(held.total, held.currency, locale)}
+              </PrivateAmount>
             }
           />
         )}

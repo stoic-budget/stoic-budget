@@ -285,6 +285,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   own decimals (yen without cents, dinar with three) where the analytics helpers showed two for every currency.
 - **Top tables sort by what a row is worth in the workspace currency**, not by its face value across currencies, and an
   unlinked receipt that is money in counts as income in payees and spenders too, as in categories.
+- **The tax reserve is a dash while a row has no rate.** VAT, the share of earnings, what was carried over, payments
+  and the total to hold back are all unknown (not the part that could be converted), the page names the currency,
+  and the forecast's safe-to-spend and the pay-period plan are unknown too instead of too generous.
+- **Custom-table totals, `RUNNING_SUM` and formula columns** are unknown from the first money cell without a rate.
 - **A custom-table summary over money is a dash while one currency has no rate**, and names it, instead of the sum of
   the rest (formula columns still add the rated rows).
 - **Metal sales with no rate leave the realized result unknown** on the card and the summary (a dash), and

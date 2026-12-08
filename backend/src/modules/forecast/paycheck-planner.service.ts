@@ -188,7 +188,9 @@ export class PaycheckPlannerService {
       })),
     ];
     const reserve = await this.taxReserve(workspaceId, now);
-    const taxReserve = await convert(reserve.total, reserve.currency);
+    const taxReserve = reserve.total === null ? 0 : await convert(reserve.total, reserve.currency);
+    // An unknown reserve (a row with no rate) leaves the plan unknown, not too generous.
+    const reserveUnknown = reserve.total === null;
     if (taxReserve > 0) {
       owed.push({
         date: today,
@@ -208,7 +210,7 @@ export class PaycheckPlannerService {
       // Commitments, receivables and goals left out for want of a rate are named here too.
       ...(commitments.missingRates ?? []),
       ...(this.forecastService.forecastRates.finish().missingRates ?? []),
-      ...(reserve.total > 0 ? [reserve.currency] : []),
+      ...(reserve.total && reserve.total > 0 ? [reserve.currency] : []),
     ]);
     const rates = (
       await Promise.all(
@@ -231,7 +233,7 @@ export class PaycheckPlannerService {
       ),
       rates,
       periods:
-        hasUnratedCurrency(rates) || unknownCash
+        hasUnratedCurrency(rates) || unknownCash || reserveUnknown
           ? []
           : planPeriods({
               today,
@@ -248,7 +250,7 @@ export class PaycheckPlannerService {
   private async taxReserve(
     workspaceId: string,
     now: Date,
-  ): Promise<{ total: number; currency: string }> {
+  ): Promise<{ total: number | null; currency: string }> {
     if (!this.taxReserveService) return { total: 0, currency: '' };
     const { total, currency } = await this.taxReserveService.getReserve(workspaceId, now);
     return { total, currency };

@@ -50,6 +50,11 @@ export class ForecastRates {
     return amount;
   }
 
+  /** Notes a currency that has no rate, as found by something that did not convert here. */
+  note(currency: string): void {
+    this.unrated.getStore()?.add(normalizeCurrency(currency));
+  }
+
   /** The currencies this call found without a rate since `begin`, or nothing. */
   finish(): { missingRates?: string[] } {
     // Face-value notes and amounts left out for want of a rate both make the forecast unknown.

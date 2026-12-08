@@ -165,7 +165,11 @@ export class ForecastService {
     const reserve = this.taxReserveService
       ? await this.taxReserveService.getReserve(workspaceId, today)
       : null;
-    const taxReserve = reserve && reserve.currency === currency ? reserve.total : 0;
+    // A reserve that is unknown (a row with no rate) leaves safe-to-spend unknown: not too generous.
+    if (reserve && reserve.currency === currency && reserve.total === null) {
+      for (const code of reserve.missingRateCurrencies) this.forecastRates.note(code);
+    }
+    const taxReserve = reserve && reserve.currency === currency ? (reserve.total ?? 0) : 0;
     const safeToSpend =
       taxReserve > 0
         ? {
