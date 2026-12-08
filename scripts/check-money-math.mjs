@@ -2,8 +2,7 @@
 // Keeps money arithmetic in one place, the core in packages/contracts/src/money: a file may
 // not gain a rounding helper or a rounding of its own, a toFixed, a day cut from an instant,
 // a currency format or a rate lookup. What is there already may stay and shrink. A line that
-// rounds something else (a percentage, a size) says so with a `// not money` comment; a line that
-// only hands the work to the core (a short name over `roundToScale`) says `// money core`.
+// rounds something else (a percentage, a size) says so with a `// not money` comment.
 //
 //   node scripts/check-money-math.mjs --staged       pre-commit
 //   node scripts/check-money-math.mjs --base <ref>   CI
@@ -70,7 +69,7 @@ export function isChecked(file) {
 export function countMoneyMath(source, file) {
   const lines = source
     .split('\n')
-    .filter(line => !(isCommentOnly(line) || /\/\/ (?:not money|money core)\b/.test(line)));
+    .filter(line => !(isCommentOnly(line) || /\/\/ not money\b/.test(line)));
   const counts = {};
   for (const { kind, pattern, except, only, skip } of KINDS) {
     if (except?.test(file) || (only && !only.test(file))) continue;

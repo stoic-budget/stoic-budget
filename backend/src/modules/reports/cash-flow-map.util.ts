@@ -89,7 +89,7 @@ export function buildCashFlowMap(
   options: CashFlowMapOptions,
 ): CashFlowMap {
   /** To the digits the report's currency is stored with (three for a dinar). */
-  const round = (value: number): number => roundToScale(value, options.currency); // money core
+  const round = (value: number): number => roundToScale(value, options.currency);
   const byId = new Map(categories.map(category => [category.id, category]));
   const rootOf = (id: string | null): string | null => {
     let current = id ? byId.get(id) : undefined;
