@@ -468,4 +468,45 @@ describe('WalletsService', () => {
       expect(walletRepository.remove).toHaveBeenCalled();
     });
   });
+
+  describe('summary with an account whose rows lack a rate', () => {
+    const item = (over: Record<string, unknown>) =>
+      ({
+        id: 'w',
+        type: 'checking',
+        currency: 'EUR',
+        isActive: true,
+        balance: 100,
+        unconvertedCurrencies: [],
+        ...over,
+      }) as never;
+
+    it('has no totals, and names the currency, while an account has no balance', async () => {
+      const transactions = testingModule.get<any>(getRepositoryToken(Transaction));
+      transactions.query = vi.fn(async () => []);
+      vi.spyOn(service, 'list').mockResolvedValue([
+        item({ balance: 100 }),
+        item({ id: 'w2', balance: null, unconvertedCurrencies: ['XTS'] }),
+      ]);
+      vi.spyOn(testingModule.get<any>(ExchangeRatesService), 'getRateOrNull').mockResolvedValue(1);
+
+      const summary = await service.summary('ws-1');
+
+      expect(summary.assets).toBeNull();
+      expect(summary.debts).toBeNull();
+      expect(summary.unconverted.map(row => row.currency)).toEqual(['XTS']);
+    });
+
+    it('sums the accounts when every one has a balance', async () => {
+      const transactions = testingModule.get<any>(getRepositoryToken(Transaction));
+      transactions.query = vi.fn(async () => []);
+      vi.spyOn(service, 'list').mockResolvedValue([item({ balance: 100 }), item({ id: 'w2', balance: 50 })]);
+      vi.spyOn(testingModule.get<any>(ExchangeRatesService), 'getRateOrNull').mockResolvedValue(1);
+
+      const summary = await service.summary('ws-1');
+
+      expect(summary.assets).toBe(150);
+      expect(summary.unconverted).toEqual([]);
+    });
+  });
 });

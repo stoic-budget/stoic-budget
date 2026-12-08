@@ -116,9 +116,13 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
 
     const assets: CurrencyAmounts = new Map();
     const debts: CurrencyAmounts = new Map();
+    // An account with a row in a currency that has no rate has no balance: the totals wait for it.
+    const noBalance = new Set<string>();
     for (const wallet of active) {
       const currency = normalizeCurrencyCode(wallet.currency);
-      if (DEBT_WALLET_TYPES.includes(wallet.type)) {
+      if (wallet.balance === null) {
+        for (const code of wallet.unconvertedCurrencies) noBalance.add(code);
+      } else if (DEBT_WALLET_TYPES.includes(wallet.type)) {
         addAmount(debts, currency, -wallet.balance);
       } else {
         addAmount(assets, currency, wallet.balance);
@@ -149,14 +153,14 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
     const assetsTotal = converter.convertAll(assets, today);
     const outsideTotal = converter.convertAll(outside, today);
     const debtsTotal = converter.convertAll(debts, today);
-    const unconverted = converter.leftOut.map(currency => ({
+    const unconverted = [...new Set([...converter.leftOut, ...noBalance])].map(currency => ({
       currency,
       assets: roundToScale(assets.get(currency) ?? 0, currency),
       debts: roundToScale(debts.get(currency) ?? 0, currency),
     }));
 
     // No rate, no total: the currencies without one are listed, and the totals wait for a rate.
-    const { known } = rated(converter.missingFrom);
+    const { known } = rated(converter.missingFrom, [...noBalance]);
     return {
       currency: target,
       assets: known(roundToScale(assetsTotal, target)),
@@ -270,10 +274,12 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
       const ledger = ledgers.get(wallet.id);
       return {
         ...walletStoredFields(wallet),
-        balance: roundToScale(
-          (Number(wallet.initialBalance) || 0) + (ledger?.net ?? 0),
-          wallet.currency,
-        ),
+        balance: ledger?.unconverted.length
+          ? null
+          : roundToScale(
+              (Number(wallet.initialBalance) || 0) + (ledger?.net ?? 0),
+              wallet.currency,
+            ),
         unconvertedCurrencies: ledger?.unconverted ?? [],
         transactionCount: ledger?.count ?? 0,
         pendingReviewCount: pending.get(wallet.id) ?? 0,

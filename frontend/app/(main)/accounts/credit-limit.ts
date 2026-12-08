@@ -57,7 +57,12 @@ export function creditLimitState(
   account: Pick<WalletItem, 'type' | 'balance' | 'creditLimit' | 'currency'>,
 ): CreditLimitState | null {
   const limit = Number(account.creditLimit);
-  if (account.type !== 'credit_card' || account.creditLimit === null || !(limit > 0)) {
+  if (
+    account.type !== 'credit_card' ||
+    account.creditLimit === null ||
+    !(limit > 0) ||
+    account.balance === null
+  ) {
     return null;
   }
   const available = roundTo(limit + account.balance, account.currency);

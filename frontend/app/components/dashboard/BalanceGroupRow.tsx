@@ -148,7 +148,9 @@ export function BalanceGroupRow({
                 <Link href={`/accounts/${account.id}`} className="seneca-dashboard__balance-line">
                   <span>{account.name}</span>
                   <PrivateAmount>
-                    {formatIn(Math.abs(account.balance), account.currency)}
+                    {account.balance === null
+                      ? '—'
+                      : formatIn(Math.abs(account.balance), account.currency)}
                   </PrivateAmount>
                 </Link>
               </li>
