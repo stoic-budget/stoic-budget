@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { billingDayOfCharges } from '../../common/utils/billing-day.util';
 import { countedSql } from '../../common/utils/counted-transactions.util';
+import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { formatDecimal, roundToScale } from '../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
@@ -89,7 +90,7 @@ export class SubscriptionDetectionService {
     for (const [key, txs] of groups) {
       if (txs.length < 2 || waiting.has(key)) continue;
 
-      const result = this.analyzeGroup(txs);
+      const result = this.analyzeGroup(txs, workspace?.currency);
       if (!result) continue;
 
       const existing = await this.subscriptionRepository.findOne({
@@ -201,7 +202,10 @@ export class SubscriptionDetectionService {
     return detected;
   }
 
-  private analyzeGroup(txs: Transaction[]): Partial<Subscription> | null {
+  private analyzeGroup(
+    txs: Transaction[],
+    workspaceCurrency?: string | null,
+  ): Partial<Subscription> | null {
     const amounts = txs.map(t => Math.abs(Number(t.amount)));
     const avgAmount = amounts.reduce((a, b) => a + b, 0) / amounts.length;
     if (avgAmount === 0) return null;
@@ -238,7 +242,8 @@ export class SubscriptionDetectionService {
       vendorName: txs[0].vendorNormalized ?? txs[0].counterpartyName,
       vendorRaw: txs[0].counterpartyName,
       amount: roundToScale(avgAmount, txs[0].currency),
-      currency: txs[0].currency ?? 'USD',
+      // A charge with no currency is in the workspace's.
+      currency: currencyCodeOrDefault(txs[0].currency, currencyCodeOrDefault(workspaceCurrency)),
       frequency,
       confidence,
       lastChargeDate: lastDate,

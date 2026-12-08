@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
+import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { fromMinor, roundHalfAwayFromZero, toMinor } from '../../common/utils/money.util';
 import { clockDate } from '../../common/utils/workspace-clock.util';
 import type { TaxReserve } from '../../contracts/tax/tax-engine';
@@ -73,7 +74,7 @@ export class TaxReserveService {
       where: { id: workspaceId },
       relations: { taxJurisdiction: true },
     });
-    const currency = (workspace?.currency ?? 'EUR').toUpperCase();
+    const currency = currencyCodeOrDefault(workspace?.currency);
     const year = today.getFullYear();
     const yearStart = `${year}-01-01`;
     const asOf = toDateOnly(today);

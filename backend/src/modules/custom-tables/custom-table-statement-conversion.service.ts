@@ -174,7 +174,7 @@ export class CustomTableStatementConversionService {
       Math.max(...converted.map(row => row.transactionDate.getTime())),
     );
     const totalDebit = converted.reduce((sum, row) => sum + row.amount, 0);
-    const currency = currencyCodeOrDefault(converted[0]?.currency);
+    const currency = currencyCodeOrDefault(converted[0]?.currency, defaultCurrency);
     const fileHash = createHash('sha256').update(csv).digest('hex');
 
     const statementPayload: Partial<Statement> = {

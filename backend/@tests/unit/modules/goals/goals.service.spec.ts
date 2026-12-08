@@ -120,7 +120,7 @@ function createService(options: {
     contributionRepository,
     walletRepository,
     { createQueryBuilder: vi.fn() } as never,
-    { getRateOrNull: vi.fn(async () => null) } as never,
+    { getRateOrNull: vi.fn(async () => null), workspaceCurrency: vi.fn(async () => 'EUR') } as never,
   );
 
   return {

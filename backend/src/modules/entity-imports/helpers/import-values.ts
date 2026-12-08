@@ -1,5 +1,9 @@
+import type { DataSource } from 'typeorm';
 import { localDay } from '../../../common/recurrence/date-only';
+import { appDefaultCurrency, currencyCodeOrDefault } from '../../../common/utils/currency.util';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
+import { Workspace } from '../../../entities/workspace.entity';
+import { loadWorkspaceCurrency } from '../../exchange-rates/workspace-currency';
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
   $: 'USD',
@@ -165,4 +169,19 @@ export function importPeriod(
     return null;
   }
   return from && to && from > to ? { from: to, to: from } : { from, to };
+}
+
+/**
+ * The currency an import's rows are in when the file does not say: the workspace's own, and the
+ * installation default only when the workspace's cannot be read.
+ */
+export async function importCurrency(
+  dataSource: DataSource,
+  workspaceId: string,
+  given: string | null | undefined,
+): Promise<string> {
+  const own = currencyCodeOrDefault(given, '');
+  if (own) return own;
+  const workspace = await loadWorkspaceCurrency(dataSource.getRepository(Workspace), workspaceId);
+  return workspace ?? appDefaultCurrency();
 }

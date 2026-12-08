@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
@@ -13,6 +13,7 @@ import {
 } from '../../entities/custom-table-column.entity';
 import { CustomTableRow } from '../../entities/custom-table-row.entity';
 import { DataEntry, DataEntryType } from '../../entities/data-entry.entity';
+import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { CustomTableSupportService } from './custom-table-support.service';
 import { DataEntryToCustomTableScope } from './dto/create-custom-table-from-data-entry.dto';
 import { type ColumnDefinitionConfig, type RowInsertData } from './helpers/row-data';
@@ -31,6 +32,7 @@ export class CustomTableFromDataEntryService {
     @InjectRepository(DataEntry)
     private readonly dataEntryRepository: Repository<DataEntry>,
     private readonly support: CustomTableSupportService,
+    @Optional() private readonly workspaceCurrency?: WorkspaceCurrencyService,
   ) {}
 
   async createFromDataEntry(
@@ -242,11 +244,13 @@ export class CustomTableFromDataEntryService {
       throw new BadRequestException(appError('TABLE_COLUMNS_BUILD_FAILED'));
     }
 
+    // An entry with no currency is in the workspace's.
+    const ownCurrency = await this.workspaceCurrency?.resolve(workspaceId);
     const rowsToInsert = entries.map((entry, idx) => {
       const data: RowInsertData = {};
       data[dateKey] = entry.date;
       data[amountKey] = entry.amount;
-      data[currencyKey] = currencyCodeOrDefault(entry.currency);
+      data[currencyKey] = currencyCodeOrDefault(entry.currency, ownCurrency);
       data[noteKey] = entry.note || null;
 
       if (dto.scope === DataEntryToCustomTableScope.ALL && typeKey) {

@@ -19,8 +19,8 @@ export async function withConversions(
   workspaceId: string,
 ): Promise<TransactionWithConversion[]> {
   // A row with no currency is in the workspace's, not the display currency asked for.
-  const workspaceCurrency = await exchangeRates.workspaceCurrency(workspaceId);
   const targetCurrency = convertTo.toUpperCase();
+  const workspaceCurrency = (await exchangeRates.workspaceCurrency(workspaceId)) ?? targetCurrency;
   const items = rows.map(tx => ({
     amount: Number(tx.amount) || Number(tx.debit) || Number(tx.credit) || 0,
     currency: currencyCodeOrDefault(tx.currency, workspaceCurrency),

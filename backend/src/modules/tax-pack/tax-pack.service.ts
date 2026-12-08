@@ -9,6 +9,7 @@ import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { toCsv } from '../../common/utils/csv.util';
+import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { sanitizeArchiveEntryName } from '../../common/utils/filename.util';
 import { addMoney, convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
 import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
@@ -451,11 +452,7 @@ export class TaxPackService {
   }
 
   private async workspaceCurrency(workspaceId: string): Promise<string> {
-    const workspace = await this.workspaceRepository.findOne({
-      where: { id: workspaceId },
-      select: { id: true, currency: true },
-    });
-    return (workspace?.currency ?? 'EUR').toUpperCase();
+    return currencyCodeOrDefault(await this.exchangeRatesService.workspaceCurrency(workspaceId));
   }
 
   private converter(workspaceId: string, to: string, missing: Set<string>) {

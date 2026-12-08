@@ -528,6 +528,59 @@ describe("CustomTablesService.convertToStatement", () => {
 		]);
 	});
 
+	it("labels the statement in the workspace currency when the first row's currency is not a code, not in the installation default", async () => {
+		const before = process.env.DEFAULT_CURRENCY;
+		process.env.DEFAULT_CURRENCY = "JPY";
+		try {
+			const {
+				service,
+				customTableRepository,
+				customTableColumnRepository,
+				customTableRowRepository,
+				statementRepository,
+				transactionRepository,
+				workspaceMemberRepository,
+			} = buildCustomTablesService();
+			mockRequireTable(customTableRepository);
+			workspaceMemberRepository.findOne.mockResolvedValue({ role: "owner", permissions: {} });
+			customTableColumnRepository.find.mockResolvedValue(buildConversionColumns());
+			customTableRowRepository.find.mockResolvedValue([
+				{
+					id: "row-1",
+					rowNumber: 1,
+					data: {
+						"date-key": "2026-03-29",
+						"merchant-key": "Magnum",
+						"amount-key": 500,
+						"currency-key": "tenge",
+					},
+				},
+			]);
+			statementRepository.createQueryBuilder.mockReturnValue({
+				where: vi.fn().mockReturnThis(),
+				andWhere: vi.fn().mockReturnThis(),
+				getOne: vi.fn().mockResolvedValue(null),
+			});
+			statementRepository.create.mockImplementation((value?: unknown) => value);
+			statementRepository.save.mockImplementation(async (value) => ({
+				id: "generated-statement-1",
+				...(value as Record<string, unknown>),
+			}));
+			transactionRepository.create.mockImplementation((value?: unknown) => value);
+			transactionRepository.find.mockResolvedValue([]);
+			transactionRepository.save.mockImplementation(async (values) => values);
+
+			await service.convertToStatement("user-1", "workspace-1", TABLE_ID);
+
+			expect(statementRepository.save).toHaveBeenCalledWith(
+				expect.objectContaining({ currency: "EUR" }),
+			);
+		} finally {
+			if (before === undefined) delete process.env.DEFAULT_CURRENCY;
+			else process.env.DEFAULT_CURRENCY = before;
+		}
+	});
+
 	it("fails when all rows have invalid dates or non-positive amounts", async () => {
 		const {
 			service,

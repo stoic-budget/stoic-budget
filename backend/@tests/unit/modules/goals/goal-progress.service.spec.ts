@@ -76,6 +76,7 @@ function createService(options: {
   );
   const exchangeRates = {
     getRateOrNull: vi.fn(async () => (options.rate === undefined ? 0.5 : options.rate)),
+    workspaceCurrency: vi.fn(async () => 'KZT'),
   };
   return {
     service: new GoalProgressService(
@@ -109,6 +110,25 @@ describe('GoalProgressService', () => {
       status: 'following',
     });
     expect(exchangeRates.getRateOrNull).toHaveBeenCalledWith('USD', 'EUR', undefined, WORKSPACE_ID);
+  });
+
+  it("reads an account with no currency as the workspace currency, not the installation default", async () => {
+    const before = process.env.DEFAULT_CURRENCY;
+    process.env.DEFAULT_CURRENCY = 'JPY';
+    try {
+      const { service, exchangeRates } = createService({
+        wallets: [wallet({ currency: '' })],
+        days: [{ date: '2026-02-01', net: 900 }],
+        rate: 0.5,
+      });
+
+      await service.progress(WORKSPACE_ID, [goal()]);
+
+      expect(exchangeRates.getRateOrNull).toHaveBeenCalledWith('KZT', 'EUR', undefined, WORKSPACE_ID);
+    } finally {
+      if (before === undefined) delete process.env.DEFAULT_CURRENCY;
+      else process.env.DEFAULT_CURRENCY = before;
+    }
   });
 
   it('leaves the contributions of a following goal out of the sum', async () => {

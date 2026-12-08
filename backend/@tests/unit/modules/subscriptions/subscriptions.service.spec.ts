@@ -71,6 +71,7 @@ describe('SubscriptionsService', () => {
   const exchangeRatesService = {
     convert: vi.fn(),
     getRateOrNull: vi.fn(),
+    workspaceCurrency: vi.fn().mockResolvedValue(null),
   };
   const auditService = {
     createEvent: vi.fn(),

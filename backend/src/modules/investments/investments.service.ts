@@ -182,7 +182,7 @@ export class InvestmentsService {
       assetClass: toEnum(InvestmentAssetClass, dto.assetClass) ?? InvestmentAssetClass.OTHER,
       quantity: dto.quantity ?? 0,
       price: dto.price ?? 0,
-      priceCurrency: (dto.priceCurrency ?? 'USD').toUpperCase(),
+      priceCurrency: await this.workspaceCurrency(workspaceId, dto.priceCurrency),
       priceSource: InvestmentPriceSource.MANUAL,
       pricedAt: dto.price !== undefined ? new Date() : null,
     });
@@ -361,7 +361,7 @@ export class InvestmentsService {
   }
 
   /** Public for the metals service, which prices lots in the same currency. */
-  workspaceCurrency(workspaceId: string): Promise<string> {
-    return workspaceCurrencyOf(this.workspaceRepository, workspaceId);
+  workspaceCurrency(workspaceId: string, given?: string | null): Promise<string> {
+    return workspaceCurrencyOf(this.workspaceRepository, workspaceId, given);
   }
 }

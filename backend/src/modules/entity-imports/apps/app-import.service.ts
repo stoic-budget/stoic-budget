@@ -32,6 +32,7 @@ import {
   invalidateCategoryCache,
 } from '../helpers/import-follow-up';
 import { APP_IMPORT_TARGET } from '../helpers/import-undo';
+import { importCurrency } from '../helpers/import-values';
 import {
   type AppWriteContext,
   createAccounts,
@@ -88,7 +89,7 @@ export class AppImportService {
     await ensureAppImportPermission(this.members, userId, workspaceId, apiKey, withBudgets);
     const dryRun = form.dryRun === true;
     const choices = {
-      currency: (form.currency ?? 'USD').toUpperCase(),
+      currency: await importCurrency(this.dataSource, workspaceId, form.currency),
       accounts: this.accountChoices(form.accounts),
     };
     const walk = (manager: EntityManager) =>

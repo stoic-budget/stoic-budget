@@ -15,6 +15,7 @@ import {
 } from '../../entities/transaction.entity';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { ownCurrency } from '../exchange-rates/own-currency';
 
 /**
  * How a transaction linked to an investment account moved money:
@@ -194,6 +195,7 @@ export class InvestmentFlowsService {
     if (accountIds.length === 0) {
       return [];
     }
+    const own = await ownCurrency(this.exchangeRatesService, workspaceId);
     const rows = await this.transactionRepository
       .createQueryBuilder('t')
       .select('t.investment_account_id', 'accountId')
@@ -233,7 +235,7 @@ export class InvestmentFlowsService {
         accountId: row.accountId,
         date: toDateOnly(row.date),
         amount,
-        currency: normalizeCurrencyCode(row.currency) || 'USD',
+        currency: normalizeCurrencyCode(row.currency) || own,
         kind,
       });
     }
@@ -251,6 +253,7 @@ export class InvestmentFlowsService {
     if (!this.tradeRepository || accountIds?.length === 0) {
       return [];
     }
+    const own = await ownCurrency(this.exchangeRatesService, workspaceId);
     const query = this.tradeRepository
       .createQueryBuilder('trade')
       .innerJoin('trade.holding', 'holding')
@@ -296,7 +299,7 @@ export class InvestmentFlowsService {
         accountId: row.accountId,
         date: toDateOnly(row.date),
         amount,
-        currency: normalizeCurrencyCode(row.currency) || 'USD',
+        currency: normalizeCurrencyCode(row.currency) || own,
         kind,
         fromTrades: true,
       });

@@ -19,7 +19,11 @@ describe('DATEV export of a row with no exchange rate', () => {
     taxRate: null,
   });
 
-  const serviceFor = (rows: unknown[], rates: Record<string, number | null>) => {
+  const serviceFor = (
+    rows: unknown[],
+    rates: Record<string, number | null>,
+    workspaceCurrency?: string,
+  ) => {
     const query: Record<string, unknown> = {};
     for (const method of ['leftJoinAndSelect', 'where', 'andWhere', 'orderBy', 'addOrderBy']) {
       query[method] = () => query;
@@ -28,7 +32,7 @@ describe('DATEV export of a row with no exchange rate', () => {
     return new DatevService(
       { createQueryBuilder: () => query, manager: {} } as never,
       {} as never,
-      { findOne: async () => ({ vatStatus: 'registered' }) } as never,
+      { findOne: async () => ({ vatStatus: 'registered', currency: workspaceCurrency }) } as never,
       {
         findOne: async () => ({
           config: {
@@ -71,5 +75,20 @@ describe('DATEV export of a row with no exchange rate', () => {
     const file = await service.exportFile('ws-1', '2026-01-01', '2026-12-31', null);
 
     expect(file.fileName).toBe('EXTF_Buchungsstapel_20260101_20261231.csv');
+  });
+
+  it('reads a row with no currency as the workspace currency, not the euro', async () => {
+    const before = process.env.DEFAULT_CURRENCY;
+    process.env.DEFAULT_CURRENCY = 'JPY';
+    try {
+      const service = serviceFor([row('', 'a')], {}, 'KZT');
+
+      const preview = await service.preview('ws-1', '2026-01-01', '2026-12-31', null);
+
+      expect(preview.skipped).toMatchObject({ foreignCurrency: 1, foreignCurrencies: ['KZT'] });
+    } finally {
+      if (before === undefined) delete process.env.DEFAULT_CURRENCY;
+      else process.env.DEFAULT_CURRENCY = before;
+    }
   });
 });

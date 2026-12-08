@@ -206,8 +206,10 @@ export class GoalProgressService {
     to: string,
     workspaceId: string,
   ): Promise<number | null> {
-    const source = normalizeCurrency(from);
-    const target = normalizeCurrency(to);
+    // A wallet or goal with no currency is in the workspace's.
+    const own = () => this.exchangeRates.workspaceCurrency(workspaceId);
+    const source = normalizeCurrency(from || (await own()));
+    const target = normalizeCurrency(to || (await own()));
     if (source === target) {
       return 1;
     }

@@ -7,7 +7,10 @@ import type { SecurityPricesService } from './security-prices.service';
 export async function workspaceCurrencyOf(
   workspaces: Repository<Workspace>,
   workspaceId: string,
+  given?: string | null,
 ): Promise<string> {
+  // A code the caller gave is its own; only a missing one is the workspace's.
+  if (given?.trim()) return given.trim().toUpperCase();
   const workspace = await workspaces.findOne({
     where: { id: workspaceId },
     select: { currency: true },

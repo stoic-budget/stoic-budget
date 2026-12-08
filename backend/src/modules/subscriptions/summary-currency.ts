@@ -1,4 +1,8 @@
 import { rateGaps } from '../../common/utils/rate-gaps';
+
+// What a subscription with no currency of its own is in.
+export { ownCurrency } from '../exchange-rates/own-currency';
+
 import { todayDateFor } from '../exchange-rates/day-converter';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 

@@ -3,13 +3,14 @@ import { SubscriptionsService } from '@/modules/subscriptions/subscriptions.serv
 
 const stored = () => ({ id: 'sub-1', vendorName: 'ACME Cloud', amount: 10, currency: 'USD' });
 
-const serviceWith = () =>
+const serviceWith = (workspaceCurrency: string | null = null) =>
   Object.assign(Object.create(SubscriptionsService.prototype), {
     findOne: async () => stored(),
     assertCategoryInWorkspace: async () => undefined,
     assertBudgetInWorkspace: async () => undefined,
     subscriptionRepository: { create: (row: object) => row, save: async (row: object) => row },
     audit: async () => undefined,
+    exchangeRatesService: { workspaceCurrency: async () => workspaceCurrency },
   }) as SubscriptionsService;
 
 describe('a subscription currency typed in lower case', () => {
@@ -28,5 +29,22 @@ describe('a subscription currency typed in lower case', () => {
     } as never);
 
     expect(saved).toMatchObject({ currency: 'EUR' });
+  });
+
+  it('is the workspace currency on create when none is given, not the installation default', async () => {
+    const before = process.env.DEFAULT_CURRENCY;
+    process.env.DEFAULT_CURRENCY = 'JPY';
+    try {
+      const saved = await serviceWith('KZT').create('ws-1', 'user-1', {
+        vendorName: 'ACME Cloud',
+        amount: 10,
+        frequency: SubscriptionFrequency.MONTHLY,
+      } as never);
+
+      expect(saved).toMatchObject({ currency: 'KZT' });
+    } finally {
+      if (before === undefined) delete process.env.DEFAULT_CURRENCY;
+      else process.env.DEFAULT_CURRENCY = before;
+    }
   });
 });

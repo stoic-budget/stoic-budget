@@ -8,7 +8,7 @@ const USER_ID = '22222222-2222-4222-8222-222222222222';
 const BATCH_ID = '33333333-3333-4333-8333-333333333333';
 
 const repoMock = () => ({
-  findOne: vi.fn(),
+  findOne: vi.fn().mockResolvedValue(null),
   find: vi.fn().mockResolvedValue([]),
   save: vi.fn(async (value: unknown) => ({ ...(value as object), id: BATCH_ID })),
   create: vi.fn((value: unknown) => value),
@@ -192,5 +192,31 @@ describe('EntityImportService categorising imported transactions', () => {
       ['t-1'],
       ['tag-food'],
     ]);
+  });
+
+  it('imports rows with no currency in the workspace currency, not the installation default', async () => {
+    const before = process.env.DEFAULT_CURRENCY;
+    process.env.DEFAULT_CURRENCY = 'JPY';
+    try {
+      const { service, repos } = build();
+      const workspaces = repoMock();
+      workspaces.findOne.mockResolvedValue({ currency: 'KZT' });
+      repos.set('Workspace', workspaces);
+      const run = vi.fn(async () => []);
+      (service as unknown as { targets: { payables: { run: typeof run } } }).targets.payables.run =
+        run;
+
+      await service.run(USER_ID, WORKSPACE_ID, {
+        target: 'payables',
+        mapping: { vendor: 0, amount: 1 },
+        rows: [['Electric', '100']],
+        dryRun: true,
+      });
+
+      expect(run.mock.calls[0]).toEqual([expect.anything(), expect.objectContaining({ currency: 'KZT' }), true]);
+    } finally {
+      if (before === undefined) delete process.env.DEFAULT_CURRENCY;
+      else process.env.DEFAULT_CURRENCY = before;
+    }
   });
 });

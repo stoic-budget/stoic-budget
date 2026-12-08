@@ -685,7 +685,7 @@ export class PayablesService {
     const empty: AllocationSuggestion = {
       transactionId,
       available,
-      currency: currencyCodeOrDefault(transaction.currency),
+      currency: await this.workspaceCurrency.resolveFor(workspaceId, transaction.currency),
       exact: false,
       unallocated: available,
       allocations: [],

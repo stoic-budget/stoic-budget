@@ -97,7 +97,7 @@ import {
 } from './subscription-insights.util';
 import { forgetPayeeRule, NOT_REJECTED_FOR_SUBSCRIPTION, rejectedRows } from './subscription-links';
 import { chargeDayReached, chargingSoon } from './subscription-sweep';
-import { summaryConverter } from './summary-currency';
+import { ownCurrency, summaryConverter } from './summary-currency';
 
 const DEFAULT_CALENDAR_MONTHS = 6;
 /** How far back a bank row can still be picked as a payment. */
@@ -172,7 +172,7 @@ export class SubscriptionsService {
       vendorName: dto.vendorName,
       amount: dto.amount,
       frequency: toEnum(SubscriptionFrequency, dto.frequency),
-      currency: (dto.currency ?? 'USD').toUpperCase(),
+      currency: await ownCurrency(this.exchangeRatesService, workspaceId, dto.currency),
       categoryId: dto.categoryId ?? null,
       budgetId: dto.budgetId ?? null,
       nextChargeDate: dto.nextChargeDate ? new Date(dto.nextChargeDate) : null,

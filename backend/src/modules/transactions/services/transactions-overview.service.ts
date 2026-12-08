@@ -74,7 +74,10 @@ export class TransactionsOverviewService {
     filters: Filters,
     viewerMemberId: string | null,
   ): Promise<TransactionsOverview> {
-    const currency = currencyCodeOrDefault(filters.convertTo);
+    // No display currency asked for: the workspace's own.
+    const currency = filters.convertTo
+      ? currencyCodeOrDefault(filters.convertTo)
+      : currencyCodeOrDefault(await this.exchangeRatesService.workspaceCurrency(workspaceId));
     const timeZone = await loadWorkspaceTimeZone(this.workspaceRepository, workspaceId);
     const [groups, months] = await Promise.all([
       this.flowGroups(workspaceId, filters, viewerMemberId),

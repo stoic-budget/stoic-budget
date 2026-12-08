@@ -15,7 +15,10 @@ const group = (currency: string, total: string) => ({
 
 /** The service with its three reads answered from memory; EUR is the workspace, XTS has no rate. */
 function serviceWith(groups: ReturnType<typeof group>[]) {
-  const rates = { getRateOrNull: vi.fn(async (from: string) => (from === 'XTS' ? null : 1)) };
+  const rates = {
+    getRateOrNull: vi.fn(async (from: string) => (from === 'XTS' ? null : 1)),
+    workspaceCurrency: vi.fn(async () => 'KZT'),
+  };
   const service = new TransactionsOverviewService(
     {} as any,
     {} as any,
@@ -46,5 +49,22 @@ describe('TransactionsOverviewService.getOverview', () => {
     const overview = await serviceWith([group('EUR', '40')]).getOverview('ws-1', filters, null);
 
     expect(overview.missing).toEqual([]);
+  });
+
+  it('shows figures in the workspace currency when none is asked for, not the installation default', async () => {
+    const before = process.env.DEFAULT_CURRENCY;
+    process.env.DEFAULT_CURRENCY = 'JPY';
+    try {
+      const overview = await serviceWith([group('KZT', '40')]).getOverview(
+        'ws-1',
+        { owner: { kind: 'all' } } as any,
+        null,
+      );
+
+      expect(overview.currency).toBe('KZT');
+    } finally {
+      if (before === undefined) delete process.env.DEFAULT_CURRENCY;
+      else process.env.DEFAULT_CURRENCY = before;
+    }
   });
 });

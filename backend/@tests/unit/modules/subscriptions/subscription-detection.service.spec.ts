@@ -284,4 +284,26 @@ describe('SubscriptionDetectionService price changes', () => {
     expect(notificationsService.createForWorkspaceMembers).not.toHaveBeenCalled();
     expect(existing.detectionMeta.priceChange).toMatchObject({ previous: 10, current: 11 });
   });
+
+  it('reads a charge with no currency as the workspace currency, not the installation default', async () => {
+    const saved = process.env.DEFAULT_CURRENCY;
+    process.env.DEFAULT_CURRENCY = 'JPY';
+    try {
+      const rows = ['2026-01-05', '2026-02-05', '2026-03-05'].map(d => ({
+        ...charge(d, 10),
+        currency: null,
+      }));
+      await build(rows);
+      subscriptionRepository.findOne.mockResolvedValue(null);
+      subscriptionRepository.create.mockImplementation((row: unknown) => row);
+      workspaceRepository.findOne.mockResolvedValue({ settings: null, currency: 'KZT' });
+
+      const [created] = await service.runDetection('ws-1');
+
+      expect(created.currency).toBe('KZT');
+    } finally {
+      if (saved === undefined) delete process.env.DEFAULT_CURRENCY;
+      else process.env.DEFAULT_CURRENCY = saved;
+    }
+  });
 });

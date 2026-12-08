@@ -4,6 +4,7 @@ import { In, Repository } from 'typeorm';
 import { APP_NAME } from '../../common/brand';
 import { appError } from '../../common/errors/app-error';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
+import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { toMinor } from '../../common/utils/money.util';
 import {
   canReadPrivate,
@@ -35,6 +36,7 @@ import {
   suggestedConcept,
 } from './datev-accounts';
 import { assertBankAccounts, bankForChart } from './datev-bank';
+import { inEuros } from './datev-euros';
 import { type DatevBooking, datevFileContent, encodeWindows1252 } from './datev-format';
 import { type DatevIssue, datevBookings } from './datev-split';
 
@@ -324,6 +326,8 @@ export class DatevService {
     let foreignCurrency = 0;
     const noRate = new Set<string>();
     let converted = 0;
+    // A row with no currency is in the workspace's.
+    const ownCurrency = currencyCodeOrDefault(workspace.currency);
 
     for (const row of rows) {
       const raw =
@@ -334,25 +338,21 @@ export class DatevService {
       }
       // The batch is in euros: a row in another currency is booked at the
       // euro value of its own day, and says what it was in the text.
-      const currency = (row.currency || 'EUR').toUpperCase();
+      const currency = currencyCodeOrDefault(row.currency, ownCurrency);
       const date = toDateOnly(row.transactionDate);
-      let amountMinor = originalMinor;
-      let suffix = '';
-      if (currency !== 'EUR') {
-        const rate = await this.exchangeRatesService.getRateOrNull(
-          currency,
-          'EUR',
-          date,
-          workspaceId,
-        );
-        if (rate === null) {
-          foreignCurrency++;
-          noRate.add(currency);
-          continue;
-        }
-        amountMinor = Math.round(originalMinor * rate);
-        suffix = ` (${currency} ${(originalMinor / 100).toFixed(2)})`;
+      const euros = await inEuros(
+        this.exchangeRatesService,
+        currency,
+        originalMinor,
+        date,
+        workspaceId,
+      );
+      if (!euros) {
+        foreignCurrency++;
+        noRate.add(currency);
+        continue;
       }
+      const { amountMinor, suffix } = euros;
       if (!row.categoryId) {
         uncategorized++;
         continue;
