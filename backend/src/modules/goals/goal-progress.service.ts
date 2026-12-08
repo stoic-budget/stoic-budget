@@ -177,10 +177,14 @@ export class GoalProgressService {
         archived.set(goal.id, { wallet, days, rate: null });
         continue;
       }
+      // An account with a row that has no rate has no saved amount: the goal is unknown, as with no rate.
+      const unknownBalance = (ledgers.get(wallet.id)?.unconverted.length ?? 0) > 0;
       followed.set(goal.id, {
         wallet,
         days,
-        rate: await this.rate(rates, wallet.currency, goal.currency, workspaceId),
+        rate: unknownBalance
+          ? null
+          : await this.rate(rates, wallet.currency, goal.currency, workspaceId),
       });
     }
     return { followed, archived };

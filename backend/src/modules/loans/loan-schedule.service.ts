@@ -35,7 +35,8 @@ export class LoanScheduleService {
     // A debt account keeps its balance below zero: what is owed is its opposite.
     const opening = Number(wallet.initialBalance) || 0;
     const days = ledger?.days ?? [];
-    const hasActual = opening !== 0 || days.length > 0;
+    // A row with no rate leaves the owed amount unknown: no actual line, not a smaller debt.
+    const hasActual = !ledger?.unconverted.length && (opening !== 0 || days.length > 0);
     const owedOn = (date: string) =>
       roundToScale(
         -(opening + days.filter(day => day.date <= date).reduce((s, day) => s + day.net, 0)),
