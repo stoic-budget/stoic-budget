@@ -329,7 +329,8 @@ describe('Accounts (e2e)', () => {
 
     const item = (await as(owner, request(server()).get(`/wallets/${travel.body.id}`)).expect(200))
       .body;
-    expect(item.balance).toBe(expected);
+    // A row without a rate leaves the balance unknown, never the smaller sum.
+    expect(item.balance).toBeNull();
     expect(item.unconvertedCurrencies).toEqual([exotic]);
 
     const series = (
@@ -354,6 +355,18 @@ describe('Accounts (e2e)', () => {
     );
     expect(running[abroad.id]).toBe(expected.toFixed(2));
     expect(running[unpriced.id]).toBe(expected.toFixed(2));
+
+    // Recovery: a rate on the day of the row brings the balance back.
+    await as(
+      owner,
+      request(server())
+        .post('/exchange-rates/manual')
+        .send({ from: exotic, to: 'USD', rate: 1, date: '2026-10-17' }),
+    ).expect(201);
+    const after = (await as(owner, request(server()).get(`/wallets/${travel.body.id}`)).expect(200))
+      .body;
+    expect(after.balance).toBe(expected - 40);
+    expect(after.unconvertedCurrencies).toEqual([]);
   });
 
   it('counts a card as a debt in net worth and starts the forecast from the accounts', async () => {
