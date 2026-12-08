@@ -1,7 +1,7 @@
 import { roundToCurrency } from '../../../common/utils/money.util';
 import type { SplitPartInput } from '../../../contracts';
 
-const round2 = (value: number): number => roundToCurrency(value, null);
+const round2 = (value: number): number => roundToCurrency(value, null); // money core
 
 /**
  * Divides a transaction's money across its parts.
