@@ -184,6 +184,18 @@ export const useTopSpendersAggregation = ({
     [flowRecordsWithoutDateFilter, convert],
   );
   const totals = useMemo(() => buildTotals(convertedFlowRecords), [convertedFlowRecords]);
+  // The bars compare rows in one currency: a row in yen never outweighs a row in euros by its face value.
+  const chartRows = useMemo(
+    () =>
+      sortAggregateRows(
+        computeAggregatedRows(
+          convertedFlowRecords.map(r => ({ ...r, currencyValue: workspaceCurrency })),
+          workspaceCurrency,
+        ),
+        sortKey,
+      ),
+    [convertedFlowRecords, workspaceCurrency, sortKey],
+  );
   const currentPeriodRange = useMemo(
     () => computePeriodRange(convertedFlowRecords),
     [convertedFlowRecords],
@@ -208,8 +220,8 @@ export const useTopSpendersAggregation = ({
     };
   }, [totals, previousPeriodTotals, unratedAll]);
   const topCompaniesChart = useMemo(
-    () => buildTopSpendersBarChart(sortedAggregatedRows, resolvedTheme, privacy),
-    [sortedAggregatedRows, resolvedTheme, privacy],
+    () => buildTopSpendersBarChart(chartRows, resolvedTheme, privacy),
+    [chartRows, resolvedTheme, privacy],
   );
   const sourceChart = useMemo(
     () =>
