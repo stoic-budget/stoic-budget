@@ -12,7 +12,7 @@ import type { SpendFlowQuery } from '../../contracts';
 import { type MissingRate, rated } from '../../contracts/money/rated';
 import { Category } from '../../entities/category.entity';
 import { FileType } from '../../entities/statement.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { convertRows, DAY_SQL, loadDayConverter } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';

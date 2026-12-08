@@ -9,7 +9,7 @@ import {
 } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import type { SpendOverTimeQuery } from '../../contracts';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { applyReportFilters } from './helpers/report-filters.util';
 import { countedTransactions } from './helpers/report-query.util';
 import {

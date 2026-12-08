@@ -187,14 +187,17 @@ export class StoicAnalyzer implements InsightAnalyzer {
   }
 
   /** The Forecast page's own numbers, income included, so the two never disagree. */
-  private async loadOutlook(workspaceId: string, currency: string): Promise<StoicOutlook> {
+  private async loadOutlook(workspaceId: string, currency: string): Promise<StoicOutlook | null> {
     const forecast = await this.moduleRef
       .get(ForecastService, { strict: false })
       .getForecast(workspaceId, { days: OUTLOOK_HORIZON_DAYS });
+    const reserve = await this.stoicBehaviorService.reserve(workspaceId, currency);
+    // A forecast or a reserve with a currency that has no rate is unknown, not zero.
+    if (forecast.lowestBalance === null || reserve === null) return null;
     return {
       shortfallDate: forecast.shortfallDate,
-      lowestBalance: forecast.lowestBalance ?? 0,
-      reserve: await this.stoicBehaviorService.reserve(workspaceId, currency),
+      lowestBalance: forecast.lowestBalance,
+      reserve,
     };
   }
 

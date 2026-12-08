@@ -3,7 +3,7 @@ import { incomeSideSql, spendingSideSql } from '../../../common/utils/counted-tr
 import { applyOwnerFilter, parseOwnerFilter } from '../../../common/utils/transaction-owner.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../../common/utils/transaction-privacy.util';
 import type { ReportFiltersQuery } from '../../../contracts';
-import { type Transaction, TransactionType } from '../../../entities/transaction.entity';
+import { type Transaction } from '../../../entities/transaction.entity';
 
 /**
  * The filters top categories and spend over time share, as conditions on a

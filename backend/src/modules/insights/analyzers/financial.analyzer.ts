@@ -2,14 +2,13 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import {
-  flowAmountSql,
   flowsSql,
   netFlowAmountSql,
   spendingSideSql,
 } from '../../../common/utils/counted-transactions.util';
 import { Budget } from '../../../entities/budget.entity';
 import { InsightCategory, InsightSeverity, InsightType } from '../../../entities/insight.entity';
-import { Transaction, TransactionType } from '../../../entities/transaction.entity';
+import { Transaction } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../../categories/uncategorized-category';
 import { DAY_SQL, type DayRow } from '../../exchange-rates/day-converter';

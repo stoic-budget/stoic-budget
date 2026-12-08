@@ -2,11 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import {
-  flowAmountSql,
-  netFlowAmountSql,
-  spendingSideSql,
-} from '../../common/utils/counted-transactions.util';
+import { netFlowAmountSql, spendingSideSql } from '../../common/utils/counted-transactions.util';
 import type {
   CreateHabitBody,
   Habit,
@@ -16,7 +12,7 @@ import type {
 } from '../../contracts';
 import { HabitPayee } from '../../entities/habit-payee.entity';
 import { Tag } from '../../entities/tag.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { convertRows, loadDayConverter, wasLeftOut } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { normalizeCurrency } from '../goals/goal-money.util';

@@ -73,8 +73,9 @@ export function ratesMissing(rates: Map<string, number>, currencies: string[]): 
 
 /**
  * Converts with a map built by `buildRateMap`. A currency the map has no rate
- * for counts as nothing: leaving an amount out is a smaller error than counting
- * it one to one in another currency.
+ * for gives 0, which is NOT a figure: a caller that sums or shows the result
+ * must name the gap first with `ratesMissing` (and answer unknown), or use
+ * `convertStrict` from `insights/analyzers/unrated-rows`, which throws instead.
  */
 export function convertWith(
   rates: Map<string, number>,

@@ -729,7 +729,7 @@ function subscriptionSignals(behavior: StoicBehavior | null): StoicSignal[] {
   const avgExpense =
     finished.reduce((sum, month) => sum + month.expense, 0) / Math.max(finished.length, 1);
   const monthly = behavior.subscriptions.monthlyTotal;
-  if (avgExpense <= 0 || monthly / avgExpense < SUBSCRIPTIONS_SHARE) {
+  if (monthly === null || avgExpense <= 0 || monthly / avgExpense < SUBSCRIPTIONS_SHARE) {
     return [];
   }
   return [

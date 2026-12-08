@@ -1,11 +1,10 @@
 import type { Repository } from 'typeorm';
 import {
-  flowAmountSql,
   flowsSql,
   netFlowAmountSql,
   spendingSideSql,
 } from '../../../common/utils/counted-transactions.util';
-import { type Transaction, TransactionType } from '../../../entities/transaction.entity';
+import { type Transaction } from '../../../entities/transaction.entity';
 import type { Workspace } from '../../../entities/workspace.entity';
 import { isPrivateCategoryName } from '../../categories/private-category';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../../categories/uncategorized-category';
@@ -81,7 +80,9 @@ export async function loadSpendingHistory(
     if (amount === null) {
       // Unknown: the household total is unknown, and so is every month of this category.
       householdKnown = false;
-      if (row.categoryId) unrated.add(row.categoryId);
+      if (row.categoryId) {
+        unrated.add(row.categoryId);
+      }
       continue;
     }
     if (monthIndex > 0) {

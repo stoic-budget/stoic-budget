@@ -6,7 +6,7 @@ import {
   netFlowAmountSql,
   spendingSideSql,
 } from '../../../common/utils/counted-transactions.util';
-import { type Transaction, TransactionType } from '../../../entities/transaction.entity';
+import { type Transaction } from '../../../entities/transaction.entity';
 import { DAY_SQL, type DayRow } from '../../exchange-rates/day-converter';
 
 /** Income and spending of a workspace between two days, per currency and day as booked. */

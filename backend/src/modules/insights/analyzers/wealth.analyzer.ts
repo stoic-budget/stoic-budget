@@ -8,12 +8,12 @@ import { Workspace } from '../../../entities/workspace.entity';
 import { isoDate, shiftDays } from '../../balance/snapshot-series';
 import { hasActiveAccounts, spendableBalance } from '../../dashboard/opening-balance';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
-import { buildRateMap, convertWith, normalizeCurrency } from '../../goals/goal-money.util';
+import { buildRateMap } from '../../goals/goal-money.util';
 import { NetWorthService } from '../../net-worth/net-worth.service';
 import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analyzer.interface';
 import { endOfMonth, monthKey } from './month-bounds';
 import { loadSpendingHistory, type SpendingHistory } from './spending-history';
-import { nullWhenUnrated, UnratedRowsError } from './unrated-rows';
+import { convertStrict, nullWhenUnrated } from './unrated-rows';
 import {
   type CategoryAnomaly,
   crossedMilestone,
@@ -109,8 +109,7 @@ export class WealthAnalyzer implements InsightAnalyzer {
             currency,
             workspaceId,
           );
-          if (!rates.has(normalizeCurrency(from))) throw new UnratedRowsError(from);
-          return convertWith(rates, amount, from);
+          return convertStrict(rates, amount, from);
         },
       }),
     );

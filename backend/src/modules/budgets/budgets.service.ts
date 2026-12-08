@@ -7,7 +7,7 @@ import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
 import { addMonthsClamped } from '../../common/recurrence/date-only';
 import { assertFound } from '../../common/utils/assert-found.util';
-import { convertedBucket, roundToScale } from '../../common/utils/money.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type { BudgetImpactQuery, CreateBudgetBody, UpdateBudgetBody } from '../../contracts';
 import type { MissingRate } from '../../contracts/money/rated';
@@ -45,10 +45,10 @@ import {
   previousPeriods,
   ROLLOVER_MAX_PERIODS,
 } from './budget-period.util';
-import { type PeriodPosition, periodPosition } from './budget-period-position.util';
+import { periodPosition } from './budget-period-position.util';
 import { type PastPeriod, percentOf, resolveAvailable } from './budget-rollover.util';
 import { alertForPostedRows } from './posted-rows-alerts';
-import { type SpendingRow, spendingRows } from './spending-rows';
+import { spendingRows } from './spending-rows';
 
 /** Subscriptions paid from a set of budgets, with the charge days already paid ahead. */
 interface LinkedSubscriptions {

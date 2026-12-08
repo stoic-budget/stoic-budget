@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import {
-  flowAmountSql,
   flowsSql,
   netFlowAmountSql,
   refundSql,
@@ -13,11 +12,7 @@ import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
 } from '../../../common/utils/transaction-privacy.util';
-import {
-  Subscription,
-  SubscriptionFrequency,
-  SubscriptionStatus,
-} from '../../../entities/subscription.entity';
+import { Subscription, SubscriptionStatus } from '../../../entities/subscription.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { RESERVE_WALLET_TYPES } from '../../../entities/wallet.entity';
 import { computeMonthRange, toMonthKey } from '../../budgets/budget-period.util';
@@ -29,8 +24,10 @@ import {
   loadDayConverter,
 } from '../../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
-import { buildRateMap, convertWith } from '../../goals/goal-money.util';
+import { buildRateMap } from '../../goals/goal-money.util';
 import { unconfirmedRowsQuery } from '../../review-inbox/review-queue.queries';
+import { convertStrict, nullWhenUnrated } from '../analyzers/unrated-rows';
+import { monthlyTotalOf } from './subscription-monthly';
 
 export interface MerchantMonth {
   /** The payee's name when the row has one, so one shop under two bank spellings is one. */
@@ -65,19 +62,11 @@ export interface StoicBehavior {
   totalByCategory: Record<string, number>;
   /** The judged month and the seven before it, newest first. */
   cashFlow: CashFlowMonth[];
-  subscriptions: { count: number; monthlyTotal: number };
+  /** `monthlyTotal` is null while a subscription is in a currency with no rate. */
+  subscriptions: { count: number; monthlyTotal: number | null };
   /** Rows of the judged month still waiting in Review, which no figure counts yet. */
   unconfirmedRows: number;
 }
-
-const MONTHLY_FACTOR: Record<SubscriptionFrequency, number> = {
-  [SubscriptionFrequency.WEEKLY]: 52 / 12,
-  [SubscriptionFrequency.BIWEEKLY]: 26 / 12,
-  [SubscriptionFrequency.MONTHLY]: 1,
-  [SubscriptionFrequency.QUARTERLY]: 1 / 3,
-  [SubscriptionFrequency.SEMIANNUAL]: 1 / 6,
-  [SubscriptionFrequency.ANNUAL]: 1 / 12,
-};
 
 /** The judged month and seven before it: enough for two finished quarters side by side. */
 const CASH_FLOW_MONTHS = 8;
@@ -222,13 +211,7 @@ export class StoicBehaviorService {
       cashFlow: this.cashFlow(flowRows, convert, monthStart),
       subscriptions: {
         count: subscriptions.length,
-        monthlyTotal: roundToScale(
-          subscriptions.reduce(
-            (sum, item) =>
-              sum + convertWith(rates, item.amount, item.currency) * MONTHLY_FACTOR[item.frequency],
-            0,
-          ),
-        ),
+        monthlyTotal: monthlyTotalOf(subscriptions, rates),
       },
       unconfirmedRows,
     };
@@ -239,16 +222,19 @@ export class StoicBehaviorService {
    * deposits, less what the cards owe, with the banks no account holds and the rows booked to no
    * account.
    */
-  async reserve(workspaceId: string, currency: string): Promise<number> {
-    return spendableBalance(this.transactionRepository, this.exchangeRatesService, workspaceId, {
-      walletTypes: RESERVE_WALLET_TYPES,
-      convert: async (amount, from) =>
-        convertWith(
-          await buildRateMap(this.exchangeRatesService, [from], currency, workspaceId),
-          amount,
-          from,
-        ),
-    });
+  async reserve(workspaceId: string, currency: string): Promise<number | null> {
+    // Money in a currency with no rate is not zero: the reserve is unknown, not smaller.
+    return nullWhenUnrated(
+      spendableBalance(this.transactionRepository, this.exchangeRatesService, workspaceId, {
+        walletTypes: RESERVE_WALLET_TYPES,
+        convert: async (amount, from) =>
+          convertStrict(
+            await buildRateMap(this.exchangeRatesService, [from], currency, workspaceId),
+            amount,
+            from,
+          ),
+      }),
+    );
   }
 
   /** Purchases per merchant in a month. The parts of a split are one purchase. */

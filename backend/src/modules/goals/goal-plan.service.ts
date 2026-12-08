@@ -19,7 +19,7 @@ import {
 import { rated } from '../../contracts/money/rated';
 import { Goal } from '../../entities';
 import { Budget } from '../../entities/budget.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { mergeMissing } from '../budgets/budget-missing';
 import {

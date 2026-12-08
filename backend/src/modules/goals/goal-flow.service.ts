@@ -3,7 +3,6 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertFound } from '../../common/utils/assert-found.util';
 import {
-  flowAmountSql,
   flowsSql,
   netFlowAmountSql,
   spendingSideSql,
@@ -22,7 +21,7 @@ import { Goal } from '../../entities';
 import { Budget } from '../../entities/budget.entity';
 import type { Category } from '../../entities/category.entity';
 import { DataEntry, DataEntryType } from '../../entities/data-entry.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { mergeMissing } from '../budgets/budget-missing';
 import {
@@ -36,7 +35,6 @@ import { CategoriesService } from '../categories/categories.service';
 import {
   convertRows,
   DAY_SQL,
-  type DayConvert,
   type DayRow,
   loadDayConverter,
 } from '../exchange-rates/day-converter';

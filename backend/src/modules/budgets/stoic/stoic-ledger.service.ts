@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import {
-  flowAmountSql,
   flowsSql,
   netFlowAmountSql,
   spendingSideSql,
@@ -10,7 +9,7 @@ import {
 import { roundToScale } from '../../../common/utils/money.util';
 import { Budget } from '../../../entities/budget.entity';
 import { Category, CategoryType, StoicClass } from '../../../entities/category.entity';
-import { Transaction, TransactionType } from '../../../entities/transaction.entity';
+import { Transaction } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
 import {
   convertRows,

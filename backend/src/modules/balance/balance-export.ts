@@ -177,11 +177,7 @@ export async function exportBalanceAsPdf(
       },
       {
         text: `${labels.difference}: ${totalText(data.difference, data.currency)} (${
-          data.difference === null
-            ? '—'
-            : data.isBalanced
-              ? labels.balanced
-              : labels.notBalanced
+          data.difference === null ? '—' : data.isBalanced ? labels.balanced : labels.notBalanced
         })`,
         color: data.difference === null ? '#555555' : data.isBalanced ? '#1f8033' : '#b33333',
         bold: true,

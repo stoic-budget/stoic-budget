@@ -9,7 +9,7 @@ import {
 import { roundConvertedRow } from '../../common/utils/money.util';
 import { Budget, BudgetRolloverMode } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { limitAt } from './budget-limit-history';
 import { clampToWindow, localDay, overlapsWindow, parseDateOnly } from './budget-period.util';
 import { carryAfter, type PastPeriod, resolveAvailable } from './budget-rollover.util';
