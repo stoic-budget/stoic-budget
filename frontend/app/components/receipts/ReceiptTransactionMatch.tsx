@@ -15,6 +15,7 @@ import apiClient, {
   type ReceiptSplitSuggestion,
   receiptsApi,
 } from '@/app/lib/api';
+import { formatMoney } from '@/app/lib/format-money';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { usePayeeName } from '@/app/lib/use-payee-name';
@@ -32,9 +33,6 @@ interface Props {
   /** Reloads the receipt after a split. */
   onChanged: () => Promise<void>;
 }
-
-const formatMoney = (amount: number, currency: string, locale: string): string =>
-  new Intl.NumberFormat(locale, { style: 'currency', currency }).format(amount);
 
 /**
  * The bank row a parsed receipt documents, with the two ways to approve it,
