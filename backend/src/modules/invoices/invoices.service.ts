@@ -561,9 +561,9 @@ export class InvoicesService {
       where: { invoiceId },
       order: { sortOrder: 'ASC' },
     });
-    const invoice = await manager.getRepository(Invoice).findOneOrFail({
-      where: { id: invoiceId },
-    });
+    const invoice = await manager
+      .getRepository(Invoice)
+      .findOneOrFail({ where: { id: invoiceId } });
 
     Object.assign(invoice, await docTotals(manager, lineItems, invoice));
     const saved = await manager.getRepository(Invoice).save(invoice);
