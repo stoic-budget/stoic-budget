@@ -17,9 +17,9 @@ import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.servic
 import { NetWorthService } from '../../net-worth/net-worth.service';
 import { PayPeriodService, type ResolvedPayPeriod } from '../../pay-period/pay-period.service';
 import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analyzer.interface';
-import { dayOfRow, endOfMonth, monthBounds, monthKey, monthsBetween, round2 } from './month-bounds';
+import { type CategoryMonthTotal, foldCategoryMonths } from './category-month-totals';
+import { endOfMonth, monthBounds, monthKey, round2 } from './month-bounds';
 import { monthlyTotalsByCurrency } from './monthly-totals';
-import { convertOrNull } from './unrated-rows';
 import { workspaceMoney } from './workspace-money';
 
 /** How many fully-elapsed months a category is compared against. */
@@ -41,13 +41,6 @@ const SAVINGS_RATE_THRESHOLD_POINTS = 5;
  * start needing their own numbers, all four should move together.
  */
 const RISKY_ALLOCATION_THRESHOLD_PERCENT = 20;
-
-interface CategoryMonthTotal {
-  categoryId: string;
-  categoryName: string;
-  monthIndex: number;
-  total: number;
-}
 
 /**
  * Financial early-warning signals, computed from data the workspace already
@@ -197,24 +190,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
       .getRawMany<DayRow<'categoryId' | 'categoryName' | 'month' | 'total' | 'count'>>();
 
     const convert = await this.inWorkspaceCurrency(workspaceId, rows);
-    const totals = new Map<string, CategoryMonthTotal>();
-    // A category with a row of no rate is unknown: no trend for it.
-    const unrated = new Set<string>();
-    for (const row of rows) {
-      const monthIndex = monthsBetween(dayOfRow(row.month), now, payPeriod);
-      const key = `${row.categoryId}:${monthIndex}`;
-      const entry = totals.get(key) ?? {
-        categoryId: row.categoryId,
-        categoryName: row.categoryName,
-        monthIndex,
-        total: 0,
-      };
-      const amount = convertOrNull(convert, row, row.total);
-      if (amount === null) unrated.add(row.categoryId);
-      else entry.total += amount;
-      totals.set(key, entry);
-    }
-    return [...totals.values()].filter(entry => !unrated.has(entry.categoryId));
+    return foldCategoryMonths(rows, convert, now, payPeriod);
   }
 
   /**

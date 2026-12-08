@@ -63,8 +63,10 @@ export class InsightsService {
       skipWhenUnrated(this.wealthAnalyzer.analyze(context)),
       this.latePaymentsAnalyzer.analyze(context),
     ]);
-    const advice = chooseAdviceCards([...financial, ...wealth, ...late], stoic);
-    const candidates = [...operational, ...advice];
+    const candidates = [
+      ...operational,
+      ...chooseAdviceCards([...financial, ...wealth, ...late], stoic),
+    ];
 
     // One refresh writes a handful of insights for the same recipient — read
     // the locale they are phrased in once, not once per insight.
