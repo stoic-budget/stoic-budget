@@ -65,6 +65,8 @@ export class StoicAnalyzer implements InsightAnalyzer {
     }
 
     const balance = await this.stoicLedgerService.monthlyBalance(workspaceId, 6, now);
+    // A budget or a spending day with no rate leaves money out of every share: no reflection at all.
+    if (balance.missing.length > 0) return [];
     const judgesPreviousMonth = now.getDate() < JUDGE_CURRENT_FROM_DAY;
     const referenceStart = new Date(
       now.getFullYear(),

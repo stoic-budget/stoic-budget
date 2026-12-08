@@ -185,6 +185,25 @@ describe('StoicLedgerService', () => {
     expect(balance.months[0].limitByCategory).toEqual({ fun: 200 });
   });
 
+  it('names the currencies with no rate instead of dropping them silently', async () => {
+    const noRate = vi.fn(async (from: string) => (from === 'XTS' ? null : 1));
+    const { ledger } = service(
+      [budget({ categoryId: 'fun', limitAmount: '400', currency: 'XTS' })],
+      [{ categoryId: 'fun', month: '2026-09', total: '30', currency: 'EUR' }],
+    );
+    (ledger as any).exchangeRatesService.getRateOrNull = noRate;
+
+    const balance = await ledger.monthlyBalance('ws-1', 1, NOW);
+
+    expect(balance.missing).toEqual([{ currency: 'XTS', firstDay: '2026-09-20' }]);
+  });
+
+  it('has nothing missing when every currency has a rate', async () => {
+    const { ledger } = service([budget({})], []);
+
+    expect((await ledger.monthlyBalance('ws-1', 1, NOW)).missing).toEqual([]);
+  });
+
   it('marks money given to others by the user, or guesses it from the name', async () => {
     const { ledger } = service([], []);
 

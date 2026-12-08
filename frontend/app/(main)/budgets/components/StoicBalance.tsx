@@ -7,6 +7,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { useMonthLabel } from '@/app/components/dashboard/use-month-label';
 import { ChevronLeft, ChevronRight } from '@/app/components/icons';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
@@ -299,6 +300,20 @@ export function StoicBalance(): React.JSX.Element | null {
   }
   if (!balance || balance.categories.length === 0) {
     return null;
+  }
+
+  if (balance.missing.length > 0) {
+    return (
+      <Box component="section" aria-labelledby="stoic-balance-title" sx={{ mb: 3 }}>
+        <Typography id="stoic-balance-title" variant="subtitle1" sx={{ fontWeight: 600 }}>
+          {t.stoicTitle.value}
+        </Typography>
+        <MissingRatesBanner
+          currencies={[]}
+          notCounted={balance.missing.map(item => item.currency)}
+        />
+      </Box>
+    );
   }
 
   const current = months[monthIndex];

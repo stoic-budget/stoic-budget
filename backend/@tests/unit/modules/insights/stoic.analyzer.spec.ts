@@ -199,6 +199,13 @@ describe('StoicAnalyzer', () => {
     );
   });
 
+  it('reflects on nothing while a budget or a spending day has no rate', async () => {
+    const unrated = { ...balance([month(0, leisureHeavy)]), missing: [{ currency: 'XTS', firstDay: '2026-09-01' }] };
+    const { analyzer } = analyzerWith(unrated);
+
+    expect(await analyzer.analyze(context, SEPT_20)).toEqual([]);
+  });
+
   it('judges the previous month early in the month and expires on the 10th', async () => {
     const { analyzer, behaviorService } = analyzerWith(
       balance([month(0, { leisure: 50 }), month(1, leisureHeavy)]),

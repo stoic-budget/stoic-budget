@@ -141,6 +141,8 @@ const StoicSplit = Schema.Struct({
 /** `GET /budgets/stoic-balance`: intended against actual spending, by Stoic class. */
 export const StoicBalance = Schema.Struct({
   currency: Schema.String,
+  /** Currencies with no rate: the figures below leave their money out, so the page shows none. */
+  missing: Schema.Array(MissingRate),
   months: Schema.Array(
     Schema.Struct({
       month: Schema.String,

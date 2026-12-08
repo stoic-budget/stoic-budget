@@ -43,6 +43,8 @@ export interface CategoryJudgment {
 }
 
 export interface StoicBalance {
+  /** Currencies with no rate: the page shows no figures while any is listed. */
+  missing: Array<{ currency: string; firstDay: string }>;
   months: StoicMonth[];
   categories: StoicCategory[];
 }

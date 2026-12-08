@@ -59,7 +59,7 @@ export function leftPerDay({
   periodEnd?: string | null;
   today: string;
 }): LeftPerDay | null {
-  if (!periodStart || !periodEnd || today < periodStart || today > periodEnd) {
+  if (!(periodStart && periodEnd) || today < periodStart || today > periodEnd) {
     return null;
   }
   const fractionDigits = minorUnitDigits(currency);

@@ -57,7 +57,7 @@ export function category(overrides: Partial<StoicCategory> = {}): StoicCategory 
 }
 
 export function balance(months: StoicMonth[], categories = [category()]): StoicBalance {
-  return { currency: 'EUR', months, categories };
+  return { currency: 'EUR', missing: [], months, categories };
 }
 
 export function behavior(overrides: Partial<StoicBehavior> = {}): StoicBehavior {

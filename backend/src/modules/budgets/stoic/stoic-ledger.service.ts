@@ -18,7 +18,14 @@ import {
   loadDayConverter,
 } from '../../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
-import { buildRateMap, convertWith, normalizeCurrency } from '../../goals/goal-money.util';
+import {
+  buildRateMap,
+  convertWith,
+  normalizeCurrency,
+  ratesMissing,
+  toDateOnly,
+} from '../../goals/goal-money.util';
+import { mergeMissing } from '../budget-missing';
 import {
   computeMonthRange,
   normalizeLimitToMonth,
@@ -75,6 +82,8 @@ export interface StoicCategory {
 export interface StoicBalance {
   /** Workspace currency every amount here is converted to. */
   currency: string;
+  /** Currencies with no rate; the figures leave their money out. */
+  missing: Array<{ currency: string; firstDay: string }>;
   /** Newest first; index 0 is the current month. */
   months: StoicMonth[];
   categories: StoicCategory[];
@@ -119,7 +128,7 @@ export class StoicLedgerService {
     });
 
     const currency = await this.workspaceCurrency(workspaceId);
-    const [categories, budgets, spending] = await Promise.all([
+    const [categories, budgets, spent] = await Promise.all([
       this.categoryRepository.find({
         where: { workspaceId, type: CategoryType.EXPENSE },
         select: {
@@ -138,6 +147,7 @@ export class StoicLedgerService {
         monthRanges[0].range.end,
       ),
     ]);
+    const spending = spent.byMonth;
     const budgetRates = await buildRateMap(
       this.exchangeRatesService,
       budgets.map(budget => budget.currency),
@@ -193,8 +203,16 @@ export class StoicLedgerService {
 
     const currentSpending = spending.get(currentKey) ?? new Map<string, number>();
     const byId = new Map(categories.map(category => [category.id, category]));
+    const today = toDateOnly(now);
     return {
       currency,
+      missing: mergeMissing([
+        ...ratesMissing(
+          budgetRates,
+          budgets.map(budget => budget.currency),
+        ).map(code => ({ currency: code, firstDay: today })),
+        ...spent.missingFrom,
+      ]),
       months: result,
       categories: categories.map(category => ({
         ...this.resolveHelpsOthers(category, byId),
@@ -273,7 +291,10 @@ export class StoicLedgerService {
     currency: string,
     start: Date,
     end: Date,
-  ): Promise<Map<string, Map<string, number>>> {
+  ): Promise<{
+    byMonth: Map<string, Map<string, number>>;
+    missingFrom: Array<{ currency: string; firstDay: string }>;
+  }> {
     const rows = await this.transactionRepository
       .createQueryBuilder('t')
       .select('t.category_id', 'categoryId')
@@ -310,7 +331,7 @@ export class StoicLedgerService {
       );
       byMonth.set(row.month, month);
     }
-    return byMonth;
+    return { byMonth, missingFrom: convert.missingFrom };
   }
 }
 

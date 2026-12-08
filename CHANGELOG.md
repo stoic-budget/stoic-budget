@@ -267,6 +267,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Goals that follow an account with no rate.** `GET /goals` answers `currentAmount`, `remaining` and `percent` `null`
   (and `isReached: false`) when the followed account's currency has no rate to the goal's, instead of 0. Forecast skips
   such a goal; the bot and assistant say the progress is unknown.
+- **Stoic balance and reflections.** `GET /budgets/stoic-balance` answers `missing` (currencies with no rate); the page shows the
+  currencies to rate instead of shares built from a part of the money, and the Stoic reflections, the reserve, the
+  subscriptions share and the idle-cash advice stay silent until the rate is set.
 - **Goal detail.** `GET /goals/:id/flow` answers `goal.currentAmount` and `goal.remaining` `null` for a goal following an
   account with no rate. The paycheck plan is unknown too when a receivable, a goal instalment or the tax reserve is in a
   currency with no rate.

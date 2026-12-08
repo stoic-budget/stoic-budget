@@ -20,6 +20,12 @@ vi.mock('@/app/i18n', () => ({
   useLocale: () => ({ locale: 'en' }),
 }));
 
+vi.mock('@/app/(main)/dashboard/components/MissingRatesBanner', () => ({
+  MissingRatesBanner: ({ notCounted }: { notCounted: string[] }) => (
+    <div role="status">{notCounted.join(',')}</div>
+  ),
+}));
+
 const totals = (partial: Partial<StoicBalanceData['months'][number]['actual']>) => ({
   necessity: 0,
   work: 0,
@@ -32,6 +38,7 @@ const totals = (partial: Partial<StoicBalanceData['months'][number]['actual']>) 
 // The wire format (packages/contracts StoicBalance).
 const balance: StoicBalanceData = {
   currency: 'EUR',
+  missing: [],
   months: [
     {
       month: '2026-09',
@@ -123,6 +130,16 @@ describe('StoicBalance', () => {
     expect(screen.getByText('suggested')).toBeTruthy();
     // Categories with no spending in the window stay hidden until asked for.
     expect(screen.queryByText('Old category')).toBeNull();
+  });
+
+  it('shows no shares, only the currencies to rate, while one has no rate', async () => {
+    apiMocks.get.mockResolvedValue({
+      data: { ...balance, missing: [{ currency: 'XTS', firstDay: '2026-09-01' }] },
+    });
+    renderWithQuery(<StoicBalance />);
+
+    expect((await screen.findByRole('status')).textContent).toBe('XTS');
+    expect(screen.queryByRole('img', { name: /planned/ })).toBeNull();
   });
 
   it('saves a judgment on the category and reloads the balance', async () => {
