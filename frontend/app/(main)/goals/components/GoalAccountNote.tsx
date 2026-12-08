@@ -28,7 +28,11 @@ export function GoalAccountNote({ account, goalCurrency }: GoalAccountNoteProps)
       data-testid="goal-account-note"
       sx={{ display: 'block', fontSize: 13, color: 'var(--text-muted)' }}
     >
-      {fillSlots(template, { account: account.name, from: account.currency, to: goalCurrency })}
+      {fillSlots(template, {
+        account: account.name,
+        from: account.unconvertedCurrencies?.[0] ?? account.currency,
+        to: goalCurrency,
+      })}
     </Typography>
   );
 }

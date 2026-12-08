@@ -31,6 +31,8 @@ interface Followed {
   wallet: Wallet;
   days: Array<{ date: string; net: number }>;
   rate: number | null;
+  /** Currencies of rows with no rate on their day: the account's balance is unknown. */
+  unconverted: string[];
 }
 
 /**
@@ -72,7 +74,12 @@ export class GoalProgressService {
         result.set(goal.id, {
           // An overdrawn account has saved nothing toward the goal, not less than nothing.
           amount: account.rate === null ? 0 : roundToScale(Math.max(balance * account.rate, 0)),
-          account: view(account.wallet, balance, account.rate === null ? 'no_rate' : 'following'),
+          account: view(
+            account.wallet,
+            account.unconverted.length > 0 ? null : balance,
+            account.rate === null ? 'no_rate' : 'following',
+            account.unconverted,
+          ),
           since: firstDay(account),
         });
         continue;
@@ -174,17 +181,19 @@ export class GoalProgressService {
       }
       const days = ledgers.get(wallet.id)?.days ?? [];
       if (!wallet.isActive) {
-        archived.set(goal.id, { wallet, days, rate: null });
+        archived.set(goal.id, { wallet, days, rate: null, unconverted: [] });
         continue;
       }
       // An account with a row that has no rate has no saved amount: the goal is unknown, as with no rate.
-      const unknownBalance = (ledgers.get(wallet.id)?.unconverted.length ?? 0) > 0;
+      const unconverted = ledgers.get(wallet.id)?.unconverted ?? [];
       followed.set(goal.id, {
         wallet,
         days,
-        rate: unknownBalance
-          ? null
-          : await this.rate(rates, wallet.currency, goal.currency, workspaceId),
+        unconverted,
+        rate:
+          unconverted.length > 0
+            ? null
+            : await this.rate(rates, wallet.currency, goal.currency, workspaceId),
       });
     }
     return { followed, archived };
@@ -258,12 +267,18 @@ function firstDay(account: Followed): Date {
   return first && first < created ? first : created;
 }
 
-function view(wallet: Wallet, balance: number, status: GoalAccount['status']): GoalAccount {
+function view(
+  wallet: Wallet,
+  balance: number | null,
+  status: GoalAccount['status'],
+  unconverted: string[] = [],
+): GoalAccount {
   return {
     id: wallet.id,
     name: wallet.name,
     currency: wallet.currency,
-    balance: roundToScale(balance),
+    balance: balance === null ? null : roundToScale(balance),
+    ...(unconverted.length > 0 ? { unconvertedCurrencies: unconverted } : {}),
     status,
   };
 }

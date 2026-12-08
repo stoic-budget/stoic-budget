@@ -31,6 +31,7 @@ function createService(options: {
   /** Net movement per day of the savings account, in its own currency. */
   days?: Array<{ date: string; net: number }>;
   rate?: number | null;
+  unconverted?: string[];
   /** What the contribution sum answers, per goal. */
   contributed?: Array<{ goalId: string; total: string }>;
 }) {
@@ -68,7 +69,7 @@ function createService(options: {
           net: days.reduce((sum, day) => sum + day.net, 0),
           count: days.length,
           lastDate: null,
-          unconverted: [],
+          unconverted: options.unconverted ?? [],
         },
       ]),
     ),
@@ -145,6 +146,19 @@ describe('GoalProgressService', () => {
 
     expect(progress?.amount).toBe(0);
     expect(progress?.account).toMatchObject({ status: 'no_rate', balance: 100, currency: 'KZT' });
+  });
+
+  it('has no balance while a row of the account has no rate, and names its currency', async () => {
+    const { service } = createService({ unconverted: ['XTS'] });
+
+    const progress = (await service.progress(WORKSPACE_ID, [goal()])).get('goal-1');
+
+    expect(progress?.amount).toBe(0);
+    expect(progress?.account).toMatchObject({
+      status: 'no_rate',
+      balance: null,
+      unconvertedCurrencies: ['XTS'],
+    });
   });
 
   it('falls back to the contributions while the account is archived, and says so', async () => {

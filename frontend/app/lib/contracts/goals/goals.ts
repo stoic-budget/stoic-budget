@@ -33,8 +33,10 @@ export const GoalAccount = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   currency: Schema.String,
-  /** The account's balance in its own currency, on the date the progress is read for. */
-  balance: Schema.Number,
+  /** The account's balance in its own currency, on the date the progress is read for; null while a row has no rate. */
+  balance: Schema.NullOr(Schema.Number),
+  /** The currencies of the account's rows with no rate on their day, when that is why the balance is unknown. */
+  unconvertedCurrencies: Schema.optionalKey(Schema.Array(Schema.String)),
   status: GoalAccountStatus,
 });
 export type GoalAccount = Wire<typeof GoalAccount>;
