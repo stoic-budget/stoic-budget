@@ -38,7 +38,7 @@ import { convertOrNull } from '../exchange-rates/rate-lookup';
 import { InvestmentsService, type PriceRefreshCount } from './investments.service';
 import { applyLotEdit, assignQuotedSpot, assignSpot, spotTarget } from './metal-lot-edit';
 import { round8, splitLotForSale } from './metal-sale';
-import { metalTotals } from './metal-totals';
+import { metalTotals, realizedOf } from './metal-totals';
 import { fineTroyOunces } from './metal-weight.util';
 
 const INVESTMENTS_SECTION_CODE = 'ASSET_INVESTMENTS';
@@ -132,9 +132,7 @@ export class MetalsService {
       gain,
       unpricedLots,
       dealerValue: round2(lots.reduce((sum, lot) => sum + lot.dealerValue, 0)),
-      realized: sales.some(sale => sale.realized === null)
-        ? null
-        : round2(sales.reduce((sum, sale) => sum + (sale.realized ?? 0), 0)),
+      realized: realizedOf(sales),
       insured: round2(lots.reduce((sum, lot) => sum + (lot.insured ?? 0), 0)),
       byMetal,
       lots,

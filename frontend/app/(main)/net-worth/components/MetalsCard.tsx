@@ -456,7 +456,14 @@ export function MetalsCard({ currency, locale, embedded = false }: MetalsCardPro
             <CardTitle>{t.salesTitle}</CardTitle>
             <Typography
               variant="body2"
-              sx={{ color: (summary?.realized ?? 0) >= 0 ? 'success.main' : 'error.main' }}
+              sx={{
+                color:
+                  summary?.realized == null
+                    ? 'text.secondary'
+                    : summary.realized >= 0
+                      ? 'success.main'
+                      : 'error.main',
+              }}
             >
               {t.realized}:{' '}
               <PrivateAmount>

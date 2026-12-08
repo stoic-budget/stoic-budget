@@ -440,6 +440,36 @@ describe('MetalsCard', () => {
     expect(screen.getAllByText('+€3,000.00').length).toBeGreaterThan(0);
   });
 
+  it('shows a dash, not a result, for a sale in a currency with no rate', () => {
+    hookMock.summary = {
+      ...summary,
+      realized: null,
+      sales: [
+        {
+          id: 'sale-2',
+          metal: 'XAU',
+          lotName: 'Krugerrand',
+          quantity: 1,
+          fineOunces: 1,
+          proceeds: null,
+          proceedsCurrency: 'XTS',
+          costBasis: 12000,
+          realized: null,
+          soldOn: '2026-10-01',
+          acquiredOn: '2026-03-14',
+          counterparty: null,
+          ownerUserId: null,
+        },
+      ],
+    };
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+
+    const sales = within(screen.getByTestId('metal-sales'));
+    expect(sales.getAllByText('—').length).toBeGreaterThan(0);
+    expect(sales.queryByText(/NaN|null/)).toBeNull();
+    expect(sales.queryByText(/12,000/)).toBeTruthy();
+  });
+
   it('refuses a fineness entered as 999 instead of 0.999', () => {
     renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
     fireEvent.click(screen.getByRole('button', { name: 'Add metal' }));

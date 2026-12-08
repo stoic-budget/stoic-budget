@@ -54,3 +54,40 @@ describe('metal totals with a sale that has no rate', () => {
     expect(metalTotals([], [known, unknown] as never, discounts).byMetal[0].realized).toBeNull();
   });
 });
+
+describe('investment returns over a metal sale with no rate', () => {
+  it('blocks with a missing-rate flag, not a missing-cost one, and adds no withdrawal', async () => {
+    const { metalsSource } = await import('../../../../src/modules/investments/returns-sources');
+    const flags: Array<{ code: string }> = [];
+    const source = metalsSource(
+      {
+        accountId: 'acc-1',
+        value: 0,
+        lots: [],
+        sales: [
+          {
+            lotName: 'ACME Bar',
+            proceeds: null,
+            costBasis: 800,
+            acquiredOn: '2026-01-01',
+            soldOn: '2026-03-01',
+          },
+        ],
+      } as never,
+      '2026-12-08',
+      flags as never,
+    );
+    expect(source?.blockers).toContain('missing_fx');
+    expect(source?.blockers).not.toContain('metal_cost_missing');
+    expect(source?.flows.some(flow => flow.kind === 'withdrawal')).toBe(false);
+    expect(flags.map(flag => flag.code)).toEqual(['missing_fx']);
+  });
+});
+
+describe('the metals summary with a sale with no rate', () => {
+  it('has an unknown realized total, not the sum of the other sales', async () => {
+    const { realizedOf } = await import('../../../../src/modules/investments/metal-totals');
+    expect(realizedOf([{ realized: 200 }, { realized: 50 }])).toBe(250);
+    expect(realizedOf([{ realized: 200 }, { realized: null }])).toBeNull();
+  });
+});

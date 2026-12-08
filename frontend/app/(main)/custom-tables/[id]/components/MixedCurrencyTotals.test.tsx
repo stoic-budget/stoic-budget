@@ -219,7 +219,6 @@ describe('a total with one currency unrated is a dash, with the currency named',
             resultType: 'number',
             value: null,
             error: null,
-            mixedCurrencies: true,
             missingRates: ['XTS'],
           },
         ]}

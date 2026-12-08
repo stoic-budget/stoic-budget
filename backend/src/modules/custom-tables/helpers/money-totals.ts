@@ -337,9 +337,13 @@ export function labelConvertedSummaries<
       return false;
     }
   };
+  // One currency without a rate and a total over money is unknown, never the sum of the rest.
+  const unknown = money.missing.length > 0;
   const items = answer.items.map(item =>
     item.resultType === 'number' && typeof item.value === 'number' && overMoney(item.expression)
-      ? { ...item, currency: money.currency, convertedAtTodayRate: true }
+      ? unknown
+        ? { ...item, value: null }
+        : { ...item, currency: money.currency, convertedAtTodayRate: true }
       : item,
   );
   return { items, ...(money.missing.length ? { missingRates: money.missing } : {}) };

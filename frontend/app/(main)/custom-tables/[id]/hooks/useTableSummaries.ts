@@ -55,7 +55,13 @@ export function useTableSummaries({
         url: `/custom-tables/${tableId}/summaries`,
         contract: 'CustomTableSummaries',
       });
-      setItems(items.map(item => (item.convertedAtTodayRate ? { ...item, missingRates } : item)));
+      setItems(
+        items.map(item =>
+          item.convertedAtTodayRate || (item.value === null && missingRates?.length)
+            ? { ...item, missingRates }
+            : item,
+        ),
+      );
     })()
       .catch(async error => {
         console.error('Failed to load summaries:', error);

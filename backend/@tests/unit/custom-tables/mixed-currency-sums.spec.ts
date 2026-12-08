@@ -84,6 +84,7 @@ describe('custom table sums over several currencies (#648)', () => {
     const rows: Row[] = [...MIXED, { amount: 1000, code: 'XTS' }];
     const { money, summary } = evaluate(rows);
 
+    // The evaluator still adds the rated rows; the labeler turns that into "unknown" for summaries.
     expect(summary.aggregate('sum', 'amount')).toBeCloseTo(inDisplay(MIXED), 10);
     expect(summary.runningSum('amount')).toBeCloseTo(inDisplay(MIXED), 10);
     expect(money?.missing).toEqual(['XTS']);
@@ -121,7 +122,7 @@ describe('custom table sums over several currencies (#648)', () => {
 
     expect(answer).toEqual({
       items: [
-        { expression: 'SUM([amount])', resultType: 'number', value: 10, currency: 'EUR', convertedAtTodayRate: true },
+        { expression: 'SUM([amount])', resultType: 'number', value: null },
         { expression: 'COUNTA([code])', resultType: 'number', value: 5 },
       ],
       missingRates: ['XTS'],

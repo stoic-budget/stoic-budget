@@ -14,6 +14,13 @@ const round8 = (value: number) => Math.round(value * 1e8) / 1e8;
  * counted at a zero cost, its whole value would show as profit. How many were
  * left out is said, so the page can say so.
  */
+/** What the sales realized in all; unknown while one has no rate or no cost, never the rest added up. */
+export function realizedOf(sales: Array<{ realized: number | null }>): number | null {
+  return sales.some(sale => sale.realized === null)
+    ? null
+    : roundToScale(sales.reduce((sum, sale) => sum + (sale.realized ?? 0), 0));
+}
+
 export function metalTotals(
   lots: MetalLotView[],
   sales: MetalSaleView[],
