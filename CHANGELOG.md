@@ -250,6 +250,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and its percent), and `missing` names USD. The daily portfolio snapshot is skipped, history days from a USD snapshot with
   no rate are `null`, and the returns page leaves the crypto line out with a `missing_fx` flag (`crypto_face_value` is no
   longer sent).
+- **All transactions overview.** `GET /transactions/overview` answers `missing`: currencies with no rate on a row's day,
+  whose rows are left out of the pies; the page names them above the pies.
 - **Commitments.** `GET /dashboard/commitments` leaves a bill or subscription in a currency with no rate out of its figures
   (it counted them at face value) and answers `missingRates`.
 - **Paycheck plan.** `GET /forecast/paychecks` answers no `periods` when a currency it converted has no rate (it counted

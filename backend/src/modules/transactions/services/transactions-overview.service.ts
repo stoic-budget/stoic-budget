@@ -110,6 +110,7 @@ export class TransactionsOverviewService {
 
     return {
       currency,
+      missing: convert.missingFrom,
       categories: categories.list(),
       sources: sources.list(),
       destinations: destinations.list(),

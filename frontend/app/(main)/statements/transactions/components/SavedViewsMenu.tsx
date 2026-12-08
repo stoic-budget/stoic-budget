@@ -157,7 +157,7 @@ export function SavedViewsMenu({
             inputProps={{ 'aria-label': t.viewName.value, maxLength: MAX_VIEW_NAME }}
             sx={nameInputSx}
           />
-          <Button type="submit" size="sm" disabled={!ready || !name.trim() || current === ''}>
+          <Button type="submit" size="sm" disabled={!(ready && name.trim()) || current === ''}>
             {t.saveView}
           </Button>
         </form>

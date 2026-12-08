@@ -2,6 +2,7 @@
 
 import Skeleton from '@mui/material/Skeleton';
 import { useMemo } from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import type { DonutSlice } from '@/app/components/charts/CategoryDonut';
 import { categoryTones } from '@/app/components/charts/chart-theme';
 import { LazyCategoryDonut } from '@/app/components/charts/lazy-charts';
@@ -114,28 +115,34 @@ export function OverviewPies({
   }, [overview, categoryName, labels.uncategorized, labels.noAccount, labels.other]);
 
   return (
-    <div className="seneca-all-tx__pies">
-      <PieCard
-        loading={loading}
-        title={t.categories.value}
-        slices={pies.categories}
-        formatAmount={formatAmount}
-        emptyLabel={t.noData.value}
+    <>
+      <MissingRatesBanner
+        currencies={[]}
+        notCounted={overview?.missing.map(item => item.currency) ?? []}
       />
-      <PieCard
-        loading={loading}
-        title={t.sourceAccounts.value}
-        slices={pies.sources}
-        formatAmount={formatAmount}
-        emptyLabel={t.noData.value}
-      />
-      <PieCard
-        loading={loading}
-        title={t.destinationAccounts.value}
-        slices={pies.destinations}
-        formatAmount={formatAmount}
-        emptyLabel={t.noData.value}
-      />
-    </div>
+      <div className="seneca-all-tx__pies">
+        <PieCard
+          loading={loading}
+          title={t.categories.value}
+          slices={pies.categories}
+          formatAmount={formatAmount}
+          emptyLabel={t.noData.value}
+        />
+        <PieCard
+          loading={loading}
+          title={t.sourceAccounts.value}
+          slices={pies.sources}
+          formatAmount={formatAmount}
+          emptyLabel={t.noData.value}
+        />
+        <PieCard
+          loading={loading}
+          title={t.destinationAccounts.value}
+          slices={pies.destinations}
+          formatAmount={formatAmount}
+          emptyLabel={t.noData.value}
+        />
+      </div>
+    </>
   );
 }
