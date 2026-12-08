@@ -1,12 +1,13 @@
 import * as xlsx from 'xlsx';
-import { roundToScale } from '../../common/utils/money.util';
+import { formatDecimal, roundToCurrency } from '../../common/utils/money.util';
 import type { BalanceAccountNode, BalanceSheetResponse } from '../../contracts';
 import { loadPdfMake } from '../reports/report-document.util';
 
 /** The balance sheet as a spreadsheet or a PDF, two columns side by side. */
 
-function formatAmount(value: number, currency: string): string {
-  return `${roundToScale(value).toFixed(2)} ${currency}`;
+/** In the currency's own digits: fils for a dinar, whole yen. */
+export function formatAmount(value: number, currency: string): string {
+  return `${formatDecimal(value, currency)} ${currency}`;
 }
 
 function getExportLabels(locale?: string): Record<string, string> {
@@ -52,6 +53,7 @@ function getExportLabels(locale?: string): Record<string, string> {
 
 function flattenForExport(
   accounts: BalanceAccountNode[],
+  currency: string,
   level = 0,
 ): Array<{ label: string; amount: number }> {
   const rows: Array<{ label: string; amount: number }> = [];
@@ -59,11 +61,11 @@ function flattenForExport(
   for (const account of accounts) {
     rows.push({
       label: `${'  '.repeat(level)}${account.name}`,
-      amount: roundToScale(account.amount),
+      amount: roundToCurrency(account.amount, currency),
     });
 
     if (account.children.length > 0) {
-      rows.push(...flattenForExport(account.children, level + 1));
+      rows.push(...flattenForExport(account.children, currency, level + 1));
     }
   }
 
@@ -79,8 +81,8 @@ export async function exportBalanceAsExcel(
   locale?: string,
 ): Promise<Buffer> {
   const labels = getExportLabels(locale);
-  const leftRows = flattenForExport(data.assets.sections);
-  const rightRows = flattenForExport(data.liabilities.sections);
+  const leftRows = flattenForExport(data.assets.sections, data.currency);
+  const rightRows = flattenForExport(data.liabilities.sections, data.currency);
   const maxRows = Math.max(leftRows.length, rightRows.length);
 
   const rows: Array<Array<string | number>> = [
@@ -100,22 +102,22 @@ export async function exportBalanceAsExcel(
     const right = rightRows[i];
     rows.push([
       left?.label || '',
-      left ? roundToScale(left.amount) : '',
+      left ? roundToCurrency(left.amount, data.currency) : '',
       right?.label || '',
-      right ? roundToScale(right.amount) : '',
+      right ? roundToCurrency(right.amount, data.currency) : '',
     ]);
   }
 
   rows.push(['', '', '', '']);
   rows.push([
     labels.total,
-    data.assets.total === null ? '—' : roundToScale(data.assets.total),
+    data.assets.total === null ? '—' : roundToCurrency(data.assets.total, data.currency),
     labels.total,
-    data.liabilities.total === null ? '—' : roundToScale(data.liabilities.total),
+    data.liabilities.total === null ? '—' : roundToCurrency(data.liabilities.total, data.currency),
   ]);
   rows.push([
     labels.difference,
-    data.difference === null ? '—' : roundToScale(data.difference),
+    data.difference === null ? '—' : roundToCurrency(data.difference, data.currency),
     labels.balanced,
     data.difference === null ? '—' : data.isBalanced ? labels.yes : labels.no,
   ]);
@@ -140,8 +142,8 @@ export async function exportBalanceAsPdf(
   locale?: string,
 ): Promise<Buffer> {
   const labels = getExportLabels(locale);
-  const leftRows = flattenForExport(data.assets.sections);
-  const rightRows = flattenForExport(data.liabilities.sections);
+  const leftRows = flattenForExport(data.assets.sections, data.currency);
+  const rightRows = flattenForExport(data.liabilities.sections, data.currency);
   const maxRows = Math.max(leftRows.length, rightRows.length);
 
   const body: unknown[][] = [

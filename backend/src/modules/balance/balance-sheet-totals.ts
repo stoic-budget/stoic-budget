@@ -14,11 +14,16 @@ export function sheetTotals<S extends Section>(
   liabilities: S[],
   converter: Pick<CurrencyConverter, 'missing' | 'missingFrom'>,
   leftOutRates: ReadonlySet<string>,
+  currency: string,
 ) {
-  const sum = (sections: S[]) => roundToScale(sections.reduce((acc, item) => acc + item.amount, 0));
+  const sum = (sections: S[]) =>
+    roundToScale(
+      sections.reduce((acc, item) => acc + item.amount, 0),
+      currency,
+    );
   const assetsTotal = sum(assets);
   const liabilitiesTotal = sum(liabilities);
-  const difference = roundToScale(assetsTotal - liabilitiesTotal);
+  const difference = roundToScale(assetsTotal - liabilitiesTotal, currency);
   const { known, unrated } = rated(converter.missingFrom, [...leftOutRates]);
   return {
     assets: { total: known(assetsTotal), sections: assets },

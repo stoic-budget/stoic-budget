@@ -18,7 +18,7 @@ import { useIntlayer, useLocale } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import { localizeBalanceAccountName } from '@/app/lib/balance-account-names';
 import type { BalanceAccountNode } from '@/app/lib/contracts';
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
+import { FALLBACK_CURRENCY, minorUnitsOf } from '@/app/lib/currency';
 import { formatMoney, moneyOrDash } from '@/app/lib/format-money';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
@@ -144,8 +144,8 @@ function BalanceSheet(): React.JSX.Element {
     const payload = sheetQuery.data;
 
     const nextEditableValues: Record<string, string> = {};
-    collectEditableValues(payload.assets.sections, nextEditableValues);
-    collectEditableValues(payload.liabilities.sections, nextEditableValues);
+    collectEditableValues(payload.assets.sections, nextEditableValues, payload.currency);
+    collectEditableValues(payload.liabilities.sections, nextEditableValues, payload.currency);
     setEditableValues(nextEditableValues);
 
     setExpanded(prevExpanded => {
@@ -167,13 +167,13 @@ function BalanceSheet(): React.JSX.Element {
 
   // Whole units on group and total lines, cents on the lines under them.
   const formatCurrency = useCallback(
-    (value: number, fractionDigits = 2) =>
+    (value: number, fractionDigits = minorUnitsOf(currencyCode)) =>
       formatMoney(value, currencyCode, locale, { fractionDigits }),
     [locale, currencyCode],
   );
   // A zero is a dash: most lines of a fresh workspace are empty.
   const formatAmount = useCallback(
-    (value: number, fractionDigits = 2) =>
+    (value: number, fractionDigits?: number) =>
       value === 0 ? '—' : formatCurrency(value, fractionDigits),
     [formatCurrency],
   );
@@ -418,7 +418,7 @@ function BalanceSheet(): React.JSX.Element {
                   color: isSection ? 'var(--foreground)' : 'var(--text-muted)',
                 }}
               >
-                {formatAmount(account.amount, isSection ? 0 : 2)}
+                {formatAmount(account.amount, isSection ? 0 : undefined)}
               </span>
             )}
           </Box>

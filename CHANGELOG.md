@@ -293,6 +293,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Custom-table totals, `SUM`/`SUMIF`/`AVERAGEIF` and `RUNNING_SUM` over money are a dash while one currency has no
   rate**, and name it, instead of the sum of the rest; the export writes "no rate for X" in the cell. Known gap: a
   formula that adds such an unknown total to another term still reads it as 0.
+- **The balance sheet keeps the currency's own digits end to end**: a dinar balance keeps its third digit (12.346) in
+  the sheet, the totals, the saved snapshot, the spreadsheet, the PDF and the input, and a yen balance has none.
 - **The net-worth milestone date is counted on the reader's own calendar day**, not Greenwich's.
 - **Metal sales with no rate leave the realized result unknown** on the card and the summary (a dash), and
   investment returns say a rate is missing instead of blaming the cost; a custom-table total with one unrated

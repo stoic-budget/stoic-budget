@@ -607,7 +607,7 @@ export class BalanceService {
         }
       }
 
-      node.amount = roundToScale(amount);
+      node.amount = roundToScale(amount, currency);
       return node.amount;
     };
 
@@ -626,7 +626,7 @@ export class BalanceService {
     this.localizeTree(assets, locale);
     this.localizeTree(liabilities, locale);
 
-    const totals = sheetTotals(assets, liabilities, converter, leftOutRates);
+    const totals = sheetTotals(assets, liabilities, converter, leftOutRates, currency);
 
     return {
       date: snapshotDate,
@@ -681,8 +681,8 @@ export class BalanceService {
       throw new BadRequestException(appError('BALANCE_LINE_AUTO_CALCULATED'));
     }
 
-    const amount = roundToScale(dto.amount);
     const currency = dto.currency || (await this.getWorkspaceCurrency(workspaceId));
+    const amount = roundToScale(dto.amount, currency);
 
     const existingSnapshot = await this.balanceSnapshotRepository.findOne({
       where: {
