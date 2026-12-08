@@ -3,13 +3,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, type Repository } from 'typeorm';
 import { Insight } from '../../entities/insight.entity';
 import { User } from '../../entities/user.entity';
-import { chooseAdviceCards } from './advice-cards';
+import { chooseAdviceCards, skipWhenUnrated } from './advice-cards';
 import type { InsightCandidate } from './analyzers/analyzer.interface';
 import { FinancialAnalyzer } from './analyzers/financial.analyzer';
 import { LatePaymentsAnalyzer } from './analyzers/late-payments.analyzer';
 import { OperationalAnalyzer } from './analyzers/operational.analyzer';
 import { StoicAnalyzer } from './analyzers/stoic.analyzer';
-import { skipWhenUnrated } from './analyzers/unrated-rows';
 import { WealthAnalyzer } from './analyzers/wealth.analyzer';
 import {
   INSIGHT_TRANSLATIONS,
@@ -63,10 +62,8 @@ export class InsightsService {
       skipWhenUnrated(this.wealthAnalyzer.analyze(context)),
       this.latePaymentsAnalyzer.analyze(context),
     ]);
-    const candidates = [
-      ...operational,
-      ...chooseAdviceCards([...financial, ...wealth, ...late], stoic),
-    ];
+    const advice = chooseAdviceCards([...financial, ...wealth, ...late], stoic);
+    const candidates = [...operational, ...advice];
 
     // One refresh writes a handful of insights for the same recipient — read
     // the locale they are phrased in once, not once per insight.

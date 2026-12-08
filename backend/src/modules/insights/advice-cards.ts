@@ -1,5 +1,7 @@
 import type { InsightCandidate } from './analyzers/analyzer.interface';
 
+export { skipWhenUnrated } from './analyzers/unrated-rows';
+
 /** The page is advice, not a report: this many cards, however much the data supports. */
 export const MAX_ADVICE_CARDS = 7;
 
