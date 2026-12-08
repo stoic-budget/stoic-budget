@@ -10,6 +10,7 @@ import {
   type CurrencyConverter,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
+import { wasLeftOut } from '../exchange-rates/day-converter';
 import { toNumber } from './net-worth-math';
 
 /**
@@ -196,7 +197,7 @@ export async function buildSavings(input: {
       normalizeCurrencyCode(row.currency || converter.target),
       isoDate(new Date(row.date)),
     );
-    incomplete ||= converted === 0 && credit !== 0;
+    incomplete ||= wasLeftOut(converter, { amount: credit, currency: row.currency }, converted);
     income += converted;
   }
 

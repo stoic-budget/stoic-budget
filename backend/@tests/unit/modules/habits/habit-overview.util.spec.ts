@@ -1,6 +1,7 @@
 import {
   habitOverview,
   lastDayOf,
+  leftOutKey,
   overviewRange,
   shiftMonth,
 } from '@/modules/habits/habit-overview.util';
@@ -38,6 +39,23 @@ describe('habit overview', () => {
     expect(card.months[0]).toEqual({ month: '2025-04', amount: 0 });
     expect(card.months.at(-1)).toEqual({ month: '2026-03', amount: 42.5 });
     expect(card.payees).toEqual([{ id: 'payee-1', name: 'Example Kiosk' }]);
+  });
+
+  it('leaves a month unknown, and the average with it, when a row in it had no rate', () => {
+    const [card] = habitOverview({
+      habits: [habit],
+      rows: [{ tagId: 'habit-1', day: '2026-03-02', amount: 30 }],
+      leftOut: new Set([leftOutKey('habit-1', '2026-02-10')]),
+      lastDates: new Map(),
+      payees: new Map(),
+      month: '2026-03',
+      today: '2026-03-15',
+      currency: 'USD',
+    });
+
+    expect(card.thisMonth).toBe(30);
+    expect(card.months.find(entry => entry.month === '2026-02')?.amount).toBeNull();
+    expect(card.averageMonth).toBeNull();
   });
 
   it('counts the days since to the end of a month that is over', () => {

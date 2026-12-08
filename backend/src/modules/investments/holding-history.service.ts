@@ -7,6 +7,7 @@ import { InvestmentHolding, InvestmentPriceSource } from '../../entities/investm
 import { InvestmentTrade } from '../../entities/investment-trade.entity';
 import { decimate, everyDay, isoDate } from '../balance/snapshot-series';
 import { CurrencyConverter } from '../exchange-rates/currency-converter';
+import { wasLeftOut } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { InvestmentSettingsService } from './investment-settings.service';
 import {
@@ -158,7 +159,7 @@ export class HoldingHistoryService {
     return (amount, currency, date) => {
       if (currency === target) return amount;
       const converted = converter.convert(amount, currency, date);
-      return converted === 0 && amount !== 0 ? null : converted;
+      return wasLeftOut(converter, { amount, currency }, converted) ? null : converted;
     };
   }
 }

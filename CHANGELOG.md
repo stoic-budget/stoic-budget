@@ -243,6 +243,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Forecast.** When a currency has no rate, `GET /forecast` is unknown instead of counted at face value: the opening and
   closing balance, totals, lowest balance, safe to spend and monthly figures are `null`, `days` and `events` are empty, and
   `missingRates` names the currencies. The dashboard tile shows a dash.
+- **Habits.** A habit's `thisMonth`, `averageMonth` and each entry of `months` are `null` when a row in that month (or in the
+  twelve behind the average) is in a currency with no rate; they left it out and summed the rest. Cards show a dash.
 - **Goal plans follow a followed account.** A goal that follows an account in a currency with no rate to the goal's gets
   status `unknown`.
 - **Spend flow nodes follow.** A category or merchant node holding spending in a currency with no rate carries

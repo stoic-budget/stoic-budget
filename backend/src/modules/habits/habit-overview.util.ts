@@ -9,6 +9,9 @@ export interface HabitDayRow {
   amount: number;
 }
 
+/** The tag and month (`<tagId> YYYY-MM`) holding a row left out for want of a rate. */
+export const leftOutKey = (tagId: string, day: string): string => `${tagId} ${day.slice(0, 7)}`;
+
 /** `YYYY-MM` shifted by `by` months. */
 export function shiftMonth(month: string, by: number): string {
   const [year, index] = month.split('-').map(Number);
@@ -44,6 +47,7 @@ export function habitOverview(input: {
   month: string;
   today: string;
   currency: string;
+  leftOut?: ReadonlySet<string>;
 }): Habit[] {
   const { month, today } = input;
   const reference = lastDayOf(month) < today ? lastDayOf(month) : today;
@@ -53,6 +57,7 @@ export function habitOverview(input: {
     byMonth.set(key, (byMonth.get(key) ?? 0) + row.amount);
   }
   const spent = (tagId: string, at: string) => byMonth.get(`${tagId} ${at}`) ?? 0;
+  const unknown = (tagId: string, at: string) => input.leftOut?.has(`${tagId} ${at}`) === true;
   const shown = Array.from({ length: 12 }, (_, index) => shiftMonth(month, index - 11));
   const before = Array.from({ length: 12 }, (_, index) => shiftMonth(month, index - 12));
 
@@ -63,11 +68,16 @@ export function habitOverview(input: {
       name: habit.name,
       icon: habit.icon,
       currency: input.currency,
-      thisMonth: roundToScale(spent(habit.id, month)),
-      averageMonth: roundToScale(before.reduce((sum, at) => sum + spent(habit.id, at), 0) / 12),
+      thisMonth: unknown(habit.id, month) ? null : roundToScale(spent(habit.id, month)),
+      averageMonth: before.some(at => unknown(habit.id, at))
+        ? null
+        : roundToScale(before.reduce((sum, at) => sum + spent(habit.id, at), 0) / 12),
       lastDate,
       daysSince: lastDate ? Math.max(daysBetween(lastDate, reference), 0) : null,
-      months: shown.map(at => ({ month: at, amount: roundToScale(spent(habit.id, at)) })),
+      months: shown.map(at => ({
+        month: at,
+        amount: unknown(habit.id, at) ? null : roundToScale(spent(habit.id, at)),
+      })),
       payees: input.payees.get(habit.id) ?? [],
     };
   });

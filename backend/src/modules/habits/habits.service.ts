@@ -17,7 +17,7 @@ import type {
 import { HabitPayee } from '../../entities/habit-payee.entity';
 import { Tag } from '../../entities/tag.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
-import { convertRows, loadDayConverter } from '../exchange-rates/day-converter';
+import { convertRows, loadDayConverter, wasLeftOut } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { normalizeCurrency } from '../goals/goal-money.util';
 import { countedFlowsQuery, perTag } from '../reports/tag-flows.util';
@@ -25,7 +25,7 @@ import { forgetHabitPayee, restoreHabitPayee } from '../tags/habit-memory';
 import { todayUtc } from '../tags/tag-rhythm.util';
 import { type TagView, tagView } from '../tags/tag-view';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
-import { habitOverview, overviewRange } from './habit-overview.util';
+import { habitOverview, leftOutKey, overviewRange } from './habit-overview.util';
 
 /**
  * A member's habits: private tags of kind `habit` with an icon, counted on the
@@ -109,20 +109,21 @@ export class HabitsService {
       list.push({ id: link.payeeId, name: link.payee?.name ?? '' });
       payees.set(link.tagId, list);
     }
+    // A row whose own day had no rate is left out of its month, which is then unknown.
+    const leftOut = new Set<string>();
+    const rows = raw.flatMap(row => {
+      const own = normalizeCurrency(row.currency ?? currency);
+      const amount = convertRows(convert, { ...row, currency: own }, currency);
+      if (wasLeftOut(convert, { amount: row.amount, currency: own }, amount)) {
+        leftOut.add(leftOutKey(row.tagId, row.day));
+        return [];
+      }
+      return [{ tagId: row.tagId, day: row.day, amount }];
+    });
     return habitOverview({
       habits: habits.map(habit => ({ id: habit.id, name: habit.name, icon: habit.icon })),
-      // A currency without a rate is left out, as on the tag page.
-      rows: raw.flatMap(row => {
-        const amount = convertRows(
-          convert,
-          { ...row, currency: normalizeCurrency(row.currency ?? currency) },
-          currency,
-        );
-        // A row whose own day had no rate is left out; later days of that currency still count.
-        return amount === 0 && Number(row.amount) !== 0
-          ? []
-          : [{ tagId: row.tagId, day: row.day, amount }];
-      }),
+      rows,
+      leftOut,
       lastDates: new Map(last.map(row => [row.tagId, row.day])),
       payees,
       month: shown,

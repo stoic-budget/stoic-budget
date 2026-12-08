@@ -11,7 +11,7 @@ export function HabitMonths({
   label,
   format,
 }: {
-  months: ReadonlyArray<{ month: string; amount: number }>;
+  months: ReadonlyArray<{ month: string; amount: number | null }>;
   label: string;
   format: (amount: number) => string;
 }) {
@@ -19,7 +19,7 @@ export function HabitMonths({
   const height = 40;
   const gap = 4;
   const width = 12 * 14 + 11 * gap;
-  const top = Math.max(...months.map(month => month.amount), 0);
+  const top = Math.max(...months.map(month => month.amount ?? 0), 0);
   const barWidth = (width - gap * (months.length - 1)) / Math.max(months.length, 1);
   return (
     <svg
@@ -30,7 +30,9 @@ export function HabitMonths({
       aria-label={label}
     >
       {months.map((month, index) => {
-        const barHeight = top > 0 ? Math.max((month.amount / top) * height, 2) : 2;
+        // A month with a row in a currency without a rate is unknown: a thin line, a dash.
+        const barHeight =
+          top > 0 && month.amount !== null ? Math.max((month.amount / top) * height, 2) : 2;
         const last = index === months.length - 1;
         return (
           <rect
@@ -41,7 +43,7 @@ export function HabitMonths({
             height={barHeight}
             rx={2}
             className={
-              month.amount === 0
+              month.amount === 0 || month.amount === null
                 ? 'seneca-habit__bar seneca-habit__bar--empty'
                 : last
                   ? 'seneca-habit__bar seneca-habit__bar--now'
@@ -49,7 +51,11 @@ export function HabitMonths({
             }
           >
             {/* In privacy mode the bar keeps its month and hides the figure. */}
-            <title>{privacy ? month.month : `${month.month}: ${format(month.amount)}`}</title>
+            <title>
+              {privacy
+                ? month.month
+                : `${month.month}: ${month.amount === null ? '—' : format(month.amount)}`}
+            </title>
           </rect>
         );
       })}

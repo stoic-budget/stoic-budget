@@ -57,10 +57,12 @@ export function HabitCard({
       <div className="seneca-habit__figures">
         <span className="seneca-habit__label">{t.thisMonth}</span>
         <strong className="seneca-habit__amount">
-          <PrivateAmount>{money(habit.thisMonth)}</PrivateAmount>
+          <PrivateAmount>{habit.thisMonth === null ? '—' : money(habit.thisMonth)}</PrivateAmount>
         </strong>
         <span className="seneca-habit__muted">
-          {fillTemplateNodes(t.average.value, { amount: money(habit.averageMonth) })}
+          {fillTemplateNodes(t.average.value, {
+            amount: habit.averageMonth === null ? '—' : money(habit.averageMonth),
+          })}
         </span>
       </div>
       <p className="seneca-habit__since">{since}</p>

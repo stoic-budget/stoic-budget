@@ -51,11 +51,17 @@ export function HabitsCard(): React.JSX.Element | null {
             primary={habit.name}
             secondary={
               <>
-                {fillTemplateNodes(habitsText.average.value, { amount: money(habit.averageMonth) })}
+                {fillTemplateNodes(habitsText.average.value, {
+                  amount: habit.averageMonth === null ? '—' : money(habit.averageMonth),
+                })}
                 {` · ${since}`}
               </>
             }
-            trailing={<PrivateAmount>{money(habit.thisMonth)}</PrivateAmount>}
+            trailing={
+              <PrivateAmount>
+                {habit.thisMonth === null ? '—' : money(habit.thisMonth)}
+              </PrivateAmount>
+            }
           />
         );
       })}
