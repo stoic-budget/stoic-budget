@@ -37,6 +37,22 @@ describe('a metal sale whose currency has no rate on the day sold', () => {
     expect(view.costBasis).toBe(800);
   });
 
+  it('flags a cost entered in a currency with no rate, which is not the same as no cost', async () => {
+    const view = await viewOf((amount, from) => (from === 'EUR' ? amount : null));
+    expect(view.proceeds).toBeNull();
+    const service = Object.create(MetalsService.prototype) as MetalsService;
+    (service as never as { convertOrNull: unknown }).convertOrNull = vi.fn(
+      async (amount: number, from: string) => (from === 'XTS' ? null : amount),
+    );
+    const saleView = (
+      service as never as { saleView: (s: unknown, c: unknown) => Promise<Record<string, unknown>> }
+    ).saleView.bind(service);
+    const costUnrated = await saleView(sale({ proceedsCurrency: 'EUR', costCurrency: 'XTS' }), { currency: 'EUR' });
+    expect(costUnrated).toMatchObject({ proceeds: 1000, costBasis: null, realized: null, costNoRate: true });
+    const neverEntered = await saleView(sale({ proceedsCurrency: 'EUR', costBasis: null }), { currency: 'EUR' });
+    expect(neverEntered.costNoRate).toBeUndefined();
+  });
+
   it('keeps the figures when there is a rate', async () => {
     const view = await viewOf(amount => amount);
     expect(view.proceeds).toBe(1000);
@@ -91,5 +107,9 @@ describe('the metals summary with a sale with no rate', () => {
     expect(realizedOf([{ realized: 200, proceeds: 1 }, { realized: null, proceeds: null }])).toBeNull();
     // No cost basis only: left out of the result, as before; the proceeds are known.
     expect(realizedOf([{ realized: 200, proceeds: 1 }, { realized: null, proceeds: 5 }])).toBe(200);
+    // A cost that was entered but has no rate is unknown, not left out.
+    expect(
+      realizedOf([{ realized: 200, proceeds: 1 }, { realized: null, proceeds: 5, costNoRate: true }]),
+    ).toBeNull();
   });
 });

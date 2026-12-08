@@ -30,3 +30,52 @@ describe('a tax reserve with a row that has no rate', () => {
     expect(answer.incomeTax).toBeNull();
   });
 });
+
+describe('TaxReserveService.getReserve with a row that has no rate', () => {
+  it('answers unknown figures and names the currency, so it is not just a pure helper', async () => {
+    const { TaxReserveService } = await import('../../../../src/modules/tax/tax-reserve.service');
+    const rows = (): unknown =>
+      new Proxy(
+        {},
+        {
+          get: (_t, key) =>
+            key === 'getMany'
+              ? async () => []
+              : key === 'getRawOne'
+                ? async () => ({ first: null })
+                : () => rows(),
+        },
+      );
+    const service = new TaxReserveService(
+      { createQueryBuilder: () => rows() } as never,
+      {
+        findOne: async () => ({
+          currency: 'EUR',
+          vatStatus: 'registered',
+          taxJurisdiction: { id: 'j' },
+        }),
+      } as never,
+      { find: async () => [] } as never,
+      {
+        computeTotals: async () => ({
+          currency: 'XTS',
+          outputTax: 100,
+          inputTax: 20,
+          netPayable: 80,
+          missingRates: [],
+        }),
+      } as never,
+      {
+        getReserveSettings: async () => ({ percent: null, paymentsCategoryId: null }),
+        reserveSetUpOn: async () => null,
+      } as never,
+      { getRateOrNull: async () => null } as never,
+    );
+
+    const reserve = await service.getReserve('ws-1', new Date('2026-12-08T10:00:00Z'));
+
+    expect(reserve.total).toBeNull();
+    expect(reserve.vat).toEqual({ net: null, outputTax: null, inputTax: null });
+    expect(reserve.missingRateCurrencies).toEqual(['XTS']);
+  });
+});

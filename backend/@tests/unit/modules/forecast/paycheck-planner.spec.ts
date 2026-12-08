@@ -422,7 +422,7 @@ describe('paycheck plan with a currency that has no rate', () => {
     new Proxy({}, { get: (_t, key) => (key === 'getRawMany' ? async () => [] : () => noRows()) });
   const build = (options: {
     unratedByForecast?: string[];
-    reserve?: { total: number; currency: string };
+    reserve?: { total: number | null; currency: string; missingRateCurrencies?: string[] };
     rates?: Record<string, number>;
   }) =>
     new PaycheckPlannerService(
@@ -467,6 +467,15 @@ describe('paycheck plan with a currency that has no rate', () => {
 
     expect(plan.periods).toEqual([]);
     expect(plan.rates).toContainEqual(expect.objectContaining({ currency: 'EUR', rate: null }));
+  });
+
+  it('gives no periods, and names the currency, when the tax reserve itself is unknown', async () => {
+    const plan = await run(
+      build({ reserve: { total: null, currency: 'USD', missingRateCurrencies: ['XTS'] } }),
+    );
+
+    expect(plan.periods).toEqual([]);
+    expect(plan.rates).toContainEqual(expect.objectContaining({ currency: 'XTS', rate: null }));
   });
 
   it('converts a reserve in another currency at its rate, and still plans', async () => {

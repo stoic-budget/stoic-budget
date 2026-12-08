@@ -136,6 +136,28 @@ describe('TaxYearView', () => {
     expect(screen.queryByText('reserveCarried')).toBeNull();
   });
 
+  it('shows dashes, not the part that could be converted, when a row has no rate', async () => {
+    mockApi({
+      reserve: {
+        currency: 'EUR',
+        year: YEAR,
+        asOf: `${YEAR}-06-30`,
+        vat: { net: null, outputTax: null, inputTax: null },
+        incomeTax: { percent: 30, earnings: null, amount: null },
+        payments: { categoryId: 'cat-tax', amount: null, count: 2 },
+        total: null,
+        carriedOver: null,
+        missingRateCurrencies: ['XTS'],
+      },
+    });
+    renderWithQuery(<TaxYearView />);
+
+    expect(await screen.findByText('reserveTotal')).toBeInTheDocument();
+    // Total, VAT, share, carried over and paid: five unknown figures, none of them a number.
+    expect(screen.getAllByText('—')).toHaveLength(5);
+    expect(screen.queryByText(/NaN|null/)).toBeNull();
+  });
+
   it("shows what last year left unpaid, only when it did", async () => {
     mockApi({
       reserve: {

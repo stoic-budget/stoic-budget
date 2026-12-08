@@ -543,7 +543,7 @@ export class MetalsService {
       soldOn,
     );
     const proceeds = converted === null ? null : round2(converted);
-    const costBasis =
+    const costConverted =
       sale.costBasis === null
         ? null
         : await this.convertOrNull(
@@ -552,7 +552,10 @@ export class MetalsService {
             currency,
             sale.workspaceId,
             acquiredOn ?? soldOn,
-          ).then(converted => (converted === null ? null : round2(converted)));
+          );
+    const costBasis = costConverted === null ? null : round2(costConverted);
+    // A cost that was entered but cannot be converted is unknown; one never entered is just left out.
+    const costNoRate = sale.costBasis !== null && costConverted === null;
     return {
       id: sale.id,
       metal: sale.metal,
@@ -562,6 +565,7 @@ export class MetalsService {
       proceeds,
       proceedsCurrency: sale.proceedsCurrency,
       costBasis,
+      ...(costNoRate ? { costNoRate } : {}),
       realized: costBasis === null || proceeds === null ? null : round2(proceeds - costBasis),
       soldOn,
       acquiredOn,

@@ -15,13 +15,13 @@ const round8 = (value: number) => Math.round(value * 1e8) / 1e8;
  * left out is said, so the page can say so.
  */
 /**
- * What the sales realized in all; unknown while a sale's proceeds have no rate, never the rest added
- * up. A sale with no cost basis is left out, as before: its result was never known, its proceeds are.
+ * What the sales realized in all; unknown while a sale's proceeds or its entered cost have no rate,
+ * never the rest added up. A sale whose cost was never entered is left out, as before.
  */
 export function realizedOf(
-  sales: Array<{ realized: number | null; proceeds: number | null }>,
+  sales: Array<{ realized: number | null; proceeds: number | null; costNoRate?: boolean }>,
 ): number | null {
-  return sales.some(sale => sale.proceeds === null)
+  return sales.some(sale => sale.proceeds === null || sale.costNoRate)
     ? null
     : roundToScale(sales.reduce((sum, sale) => sum + (sale.realized ?? 0), 0));
 }
@@ -91,7 +91,7 @@ export function metalTotals(
     const totals = totalsFor(sale.metal);
     // A sale with no rate (or no cost) leaves the result unknown, never a smaller sum.
     totals.realized =
-      totals.realized === null || sale.proceeds === null
+      totals.realized === null || sale.proceeds === null || sale.costNoRate
         ? null
         : roundToScale(totals.realized + (sale.realized ?? 0));
   }

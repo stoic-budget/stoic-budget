@@ -19,7 +19,7 @@ const RATES: Record<string, number> = { EUR: 1, UAH: 0.02, USD: 0.5 };
 const rates = { currency: DISPLAY, rateOf: (code: string) => RATES[code] ?? null };
 const rowCurrency = { codeKey: 'code', money: new Set(['amount']) };
 
-type Row = { amount: number; code: string };
+type Row = { amount: number; code: string; kind?: string };
 const inDisplay = (rows: Row[]) =>
   rows.reduce((sum, row) => sum + (RATES[row.code] === undefined ? 0 : row.amount * RATES[row.code]), 0);
 
@@ -89,6 +89,16 @@ describe('custom table sums over several currencies (#648)', () => {
     expect(summary.aggregate('max', 'amount')).toBeNull();
     expect(summary.runningSum('amount')).toBeNull();
     expect(money?.missing).toEqual(['XTS']);
+  });
+
+  it('gives no SUMIF or AVERAGEIF figure over rows when one of them has no rate', () => {
+    const rows: Row[] = [...MIXED.map(row => ({ ...row, kind: 'a' })), { amount: 5, code: 'XTS', kind: 'a' }];
+    const { summary } = evaluate(rows);
+
+    expect(summary.conditional('sumif', 'amount', 'kind', 'a')).toBeNull();
+    expect(summary.conditional('averageif', 'amount', 'kind', 'a')).toBeNull();
+    // The rated rows alone still sum, so the null above is the unrated one, not the criterion.
+    expect(summary.conditional('sumif', 'amount', 'code', 'EUR')).toBeCloseTo(300, 10);
   });
 
   it('ends RUNNING_SUM on the same figure as SUM, in any row order', () => {

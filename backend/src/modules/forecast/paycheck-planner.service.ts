@@ -211,6 +211,8 @@ export class PaycheckPlannerService {
       ...(commitments.missingRates ?? []),
       ...(this.forecastService.forecastRates.finish().missingRates ?? []),
       ...(reserve.total && reserve.total > 0 ? [reserve.currency] : []),
+      // A reserve that is unknown names the currencies it lacks a rate for.
+      ...(reserve.total === null ? reserve.missingRateCurrencies : []),
     ]);
     const rates = (
       await Promise.all(
@@ -250,10 +252,13 @@ export class PaycheckPlannerService {
   private async taxReserve(
     workspaceId: string,
     now: Date,
-  ): Promise<{ total: number | null; currency: string }> {
-    if (!this.taxReserveService) return { total: 0, currency: '' };
-    const { total, currency } = await this.taxReserveService.getReserve(workspaceId, now);
-    return { total, currency };
+  ): Promise<{ total: number | null; currency: string; missingRateCurrencies: string[] }> {
+    if (!this.taxReserveService) return { total: 0, currency: '', missingRateCurrencies: [] };
+    const { total, currency, missingRateCurrencies } = await this.taxReserveService.getReserve(
+      workspaceId,
+      now,
+    );
+    return { total, currency, missingRateCurrencies };
   }
 }
 
