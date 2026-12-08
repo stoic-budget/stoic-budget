@@ -32,6 +32,8 @@ export function useCurrencyConversion(
   ) => number;
   /** Currencies some record needed a rate for and none exists: their amounts are left out. */
   unrated: string[];
+  /** The same, for a subset of the records (the period on screen). */
+  unratedIn: (subset: RecordWithCurrency[]) => string[];
 } {
   const [rates, setRates] = useState<Record<string, number | null>>({});
 
@@ -122,5 +124,20 @@ export function useCurrencyConversion(
     ].sort();
   }, [rates, pairsKey]);
 
-  return { convert, unrated };
+  const unratedIn = useCallback(
+    (subset: RecordWithCurrency[]): string[] => {
+      const found = subset.flatMap(record => {
+        const currency = (record.currencyValue || '').toUpperCase();
+        return currency &&
+          currency !== targetCurrency &&
+          rates[keyOf(currency, dayOf(record.dateValue))] === null
+          ? [currency]
+          : [];
+      });
+      return [...new Set(found)].sort();
+    },
+    [rates, targetCurrency],
+  );
+
+  return { convert, unrated, unratedIn };
 }

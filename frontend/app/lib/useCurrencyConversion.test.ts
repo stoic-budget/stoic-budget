@@ -82,4 +82,24 @@ describe('useCurrencyConversion', () => {
       items: [{ amount: 1, currency: 'EUR', date: null }],
     });
   });
+
+  it('names the missing currencies of a subset only, so an old row does not blank the period shown', async () => {
+    const old = { currencyValue: 'XTS', dateValue: '2026-01-05' };
+    const shown = { currencyValue: 'ILS', dateValue: '2026-10-03' };
+    api.post.mockResolvedValue(
+      apiResponse({
+        targetCurrency: 'USD',
+        results: [
+          { converted: 0.26, rate: 0.26, source: 'test', missing: false },
+          { converted: 1, rate: 1, source: 'test', missing: true },
+        ],
+      }),
+    );
+
+    const { result } = renderHook(() => useCurrencyConversion([old, shown], 'USD'));
+
+    await waitFor(() => expect(result.current.unrated).toEqual(['XTS']));
+    expect(result.current.unratedIn([shown])).toEqual([]);
+    expect(result.current.unratedIn([old, shown])).toEqual(['XTS']);
+  });
 });

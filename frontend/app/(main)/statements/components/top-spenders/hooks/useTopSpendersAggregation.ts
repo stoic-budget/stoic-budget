@@ -162,10 +162,11 @@ export const useTopSpendersAggregation = ({
     () => sortAggregateRows(aggregatedRows, sortKey),
     [aggregatedRows, sortKey],
   );
-  const { convert, unrated } = useCurrencyConversion(
-    flowRecordsWithoutDateFilter,
-    workspaceCurrency,
-  );
+  const {
+    convert,
+    unrated: unratedAll,
+    unratedIn,
+  } = useCurrencyConversion(flowRecordsWithoutDateFilter, workspaceCurrency);
   const convertedFlowRecords = useMemo(
     () =>
       flowFilteredRecords.map(r => ({
@@ -191,8 +192,9 @@ export const useTopSpendersAggregation = ({
     () => computePreviousTotals(currentPeriodRange, convertedRecordsWithoutDateFilter),
     [currentPeriodRange, convertedRecordsWithoutDateFilter],
   );
+  // An earlier month with a row without a rate makes the change unknown, not a smaller base.
   const comparison = useMemo(() => {
-    if (!previousPeriodTotals) {
+    if (!previousPeriodTotals || unratedAll.length > 0) {
       return null;
     }
     return {
@@ -204,7 +206,7 @@ export const useTopSpendersAggregation = ({
       receiptTotal: getComparisonDelta(totals.receiptTotal, previousPeriodTotals.receiptTotal),
       operations: getComparisonDelta(totals.operations, previousPeriodTotals.operations),
     };
-  }, [totals, previousPeriodTotals]);
+  }, [totals, previousPeriodTotals, unratedAll]);
   const topCompaniesChart = useMemo(
     () => buildTopSpendersBarChart(sortedAggregatedRows, resolvedTheme, privacy),
     [sortedAggregatedRows, resolvedTheme, privacy],
@@ -235,6 +237,8 @@ export const useTopSpendersAggregation = ({
       privacy,
     ],
   );
+  // Only the period on screen blanks its figures: an old row without a rate does not.
+  const unrated = unratedIn(flowFilteredRecords);
   return {
     sortedAggregatedRows,
     totals,
