@@ -206,6 +206,25 @@ describe('Investment returns (e2e)', () => {
       .expect(403);
   });
 
+  it('shows no value and no gain for an account holding something with no rate', async () => {
+    const unrated = await as(owner, request(server()).post('/investments/accounts'))
+      .send({ name: 'Abroad' })
+      .expect(201);
+    await as(owner, request(server()).post(`/investments/accounts/${unrated.body.id}/holdings`))
+      .send({ name: 'Local fund', assetClass: 'etf', quantity: 5, price: 20, priceCurrency: 'XTS' })
+      .expect(201);
+
+    const list = await as(owner, request(server()).get('/investments')).expect(200);
+    const abroad = list.body.find((account: { id: string }) => account.id === unrated.body.id);
+    expect(abroad).toMatchObject({ value: null, gain: null });
+
+    const returns = await as(owner, request(server()).get('/investments/returns?range=all')).expect(
+      200,
+    );
+    const source = returns.body.sources.find((item: { id: string }) => item.id === unrated.body.id);
+    expect(source).toMatchObject({ endValue: null, gain: null, includedInReturn: false });
+  });
+
   it('unlinks a dividend without turning it into anything else', async () => {
     const res = await as(
       owner,

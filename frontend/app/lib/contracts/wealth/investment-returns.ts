@@ -36,11 +36,12 @@ export const ReturnsSource = Schema.Struct({
   /** Period rows cover the window; crypto's covers its whole history. */
   scope: Schema.Literals(['period', 'all_time']),
   startValue: Schema.Number,
-  endValue: Schema.Number,
+  /** Null with `gain` while a holding of the source has no rate: its value is unknown, not 0. */
+  endValue: Schema.NullOr(Schema.Number),
   contributions: Schema.Number,
   withdrawals: Schema.Number,
   income: Schema.Number,
-  gain: Schema.Number,
+  gain: Schema.NullOr(Schema.Number),
   returnPercent: Schema.NullOr(Schema.Number),
   includedInReturn: Schema.Boolean,
   flags: Schema.Array(ReturnsFlagCode),

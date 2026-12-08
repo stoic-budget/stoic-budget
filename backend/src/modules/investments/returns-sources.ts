@@ -12,7 +12,8 @@ export interface TrackedSource {
   id: string;
   name: string;
   accountId: string | null;
-  liveValue: number;
+  /** Null while a holding has no rate. */
+  liveValue: number | null;
   flows: Array<Pick<ValuedInvestmentFlow, 'date' | 'value' | 'kind'>>;
   /**
    * The money the holdings' trades moved, when `flows` are linked bank rows

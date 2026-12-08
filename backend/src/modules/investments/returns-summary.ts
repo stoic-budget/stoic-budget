@@ -105,7 +105,7 @@ export function periodRow(
     );
   const { gain, percent } = modifiedDietz({
     startValue,
-    endValue: source.liveValue,
+    endValue: source.liveValue ?? 0,
     from,
     to,
     flows: inWindow.map(portfolioFlow),
@@ -116,11 +116,11 @@ export function periodRow(
     name: source.name,
     scope: 'period',
     startValue: roundToScale(startValue),
-    endValue: roundToScale(source.liveValue),
+    endValue: source.liveValue === null ? null : roundToScale(source.liveValue),
     contributions: total('contribution'),
     withdrawals: total('withdrawal'),
     income: total('income'),
-    gain,
+    gain: source.liveValue === null ? null : gain,
     returnPercent: percent === null ? null : roundToScale(percent),
   };
 }
@@ -132,7 +132,7 @@ export function summarize(
   flags: ReturnsFlag[],
 ): ReturnsSummary {
   const startValue = included.reduce((sum, entry) => sum + entry.startValue, 0);
-  const endValue = included.reduce((sum, entry) => sum + entry.source.liveValue, 0);
+  const endValue = included.reduce((sum, entry) => sum + (entry.source.liveValue ?? 0), 0);
   const all = included.flatMap(entry => entry.source.flows);
   const inWindow = all.filter(flow => flow.date > from && flow.date <= to);
   const total = (kind: Flow['kind']) =>

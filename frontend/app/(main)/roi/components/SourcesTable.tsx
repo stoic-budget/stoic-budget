@@ -88,7 +88,9 @@ export function SourcesTable({ sources, formatMoney, sourceName }: SourcesTableP
                       </Typography>
                     )}
                   </TableCell>
-                  <TableCell align="right">{formatMoney(source.endValue)}</TableCell>
+                  <TableCell align="right">
+                    {source.endValue === null ? '—' : formatMoney(source.endValue)}
+                  </TableCell>
                   <TableCell align="right" sx={WIDE_ONLY}>
                     {formatMoney(source.contributions - source.withdrawals)}
                   </TableCell>
@@ -99,14 +101,14 @@ export function SourcesTable({ sources, formatMoney, sourceName }: SourcesTableP
                     align="right"
                     sx={{
                       color:
-                        source.gain === 0
+                        source.gain === null || source.gain === 0
                           ? 'text.primary'
                           : source.gain > 0
                             ? 'var(--money-up)'
                             : 'var(--money-down)',
                     }}
                   >
-                    {formatMoney(source.gain)}
+                    {source.gain === null ? '—' : formatMoney(source.gain)}
                   </TableCell>
                   <TableCell align="right">
                     {formatSignedPercent(source.returnPercent, locale)}

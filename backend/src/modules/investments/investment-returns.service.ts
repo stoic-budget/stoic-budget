@@ -105,7 +105,7 @@ export class InvestmentReturnsService {
       source.kind === 'account' && source.accountId ? priced(source.accountId, date) : null;
     const valueAt = (source: TrackedSource, date: string): number => {
       if (date === to) {
-        return source.liveValue;
+        return source.liveValue ?? 0;
       }
       const point = latestOnOrBefore(histories.get(source.id), date);
       if (point) return converter.convert(point.amount, point.currency, date);
@@ -215,8 +215,7 @@ export class InvestmentReturnsService {
         id: account.id,
         name: account.name,
         accountId: account.id,
-        // Null (a holding has no rate) is blocked from the return below; 0 only keeps the sums finite.
-        liveValue: account.value ?? 0,
+        liveValue: account.value,
         flows: own,
         tradeMoves,
         blockers,
