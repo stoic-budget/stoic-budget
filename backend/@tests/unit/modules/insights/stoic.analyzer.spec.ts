@@ -17,6 +17,9 @@ function analyzerWith(
     goalsFail?: boolean;
     goals?: unknown[];
     shortfallDate?: string | null;
+    /** `null`: the reserve is unknown (a currency with no rate). */
+    reserve?: number | null;
+    lowestBalance?: number | null;
     unconfirmedRows?: number;
     rulesFail?: boolean;
   } = {},
@@ -24,7 +27,7 @@ function analyzerWith(
   const ledger = { monthlyBalance: vi.fn(async () => ledgerBalance) };
   const behaviorService = {
     load: vi.fn(async () => behavior({ unconfirmedRows: options.unconfirmedRows ?? 0 })),
-    reserve: vi.fn(async () => 100000),
+    reserve: vi.fn(async () => (options.reserve === undefined ? 100000 : options.reserve)),
   };
   const goalsService = {
     findAll: vi.fn(async () => {
@@ -47,7 +50,7 @@ function analyzerWith(
     getForecast: vi.fn(async () => ({
       openingBalance: 100000,
       shortfallDate: options.shortfallDate ?? null,
-      lowestBalance: -250,
+      lowestBalance: options.lowestBalance === undefined ? -250 : options.lowestBalance,
     })),
   };
   const ruleHealthService = {
@@ -197,6 +200,22 @@ describe('StoicAnalyzer', () => {
     expect(insights.map(item => (item as { messageKey: string }).messageKey)).toContain(
       'stoic.leisure_over_plan',
     );
+  });
+
+  it.each([
+    ['the reserve', { reserve: null }],
+    ['the forecast', { lowestBalance: null }],
+  ])('says nothing of a shortfall while %s is unknown', async (_name, unknown) => {
+    const { analyzer } = analyzerWith(balance([month(0, leisureHeavy)]), {
+      shortfallDate: '2026-10-05',
+      ...unknown,
+    });
+
+    const keys = (await analyzer.analyze(context, SEPT_20)).map(
+      item => (item as { messageKey: string }).messageKey,
+    );
+
+    expect(keys).not.toContain('stoic.shortfall');
   });
 
   it('reflects on nothing while a budget or a spending day has no rate', async () => {

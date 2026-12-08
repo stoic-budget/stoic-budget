@@ -130,6 +130,18 @@ describe('Forecast with an input that has no rate (e2e)', () => {
     matches(DashboardCommitmentsResponse, res.body);
   });
 
+  it('has no opening balance when an account is in a currency with no rate', async () => {
+    const res = await as(
+      accounts.get('account') as E2eAccount,
+      request(server()).get('/dashboard/commitments?days=30'),
+    ).expect(200);
+
+    expect(res.body.openingBalance).toBeNull();
+    expect(res.body.lowestBalance).toBeNull();
+    expect(res.body.missingRates).toEqual(['XTS']);
+    matches(DashboardCommitmentsResponse, res.body);
+  });
+
   it('draws no paycheck periods when a commitment has no rate, and names the currency', async () => {
     const res = await as(
       accounts.get('subscription') as E2eAccount,

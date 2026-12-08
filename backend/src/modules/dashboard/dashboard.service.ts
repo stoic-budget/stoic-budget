@@ -1126,8 +1126,8 @@ export class DashboardService {
     const horizonEnd = new Date(today);
     horizonEnd.setDate(horizonEnd.getDate() + horizonDays - 1);
 
-    const [openingBalance, payables, subscriptions, newest] = await Promise.all([
-      this.heldTotal(workspaceId, currency, SPENDABLE_WALLET_TYPES).then(held => held.total),
+    const [opening, payables, subscriptions, newest] = await Promise.all([
+      this.heldTotal(workspaceId, currency, SPENDABLE_WALLET_TYPES),
       this.payableRepo.find({
         where: {
           workspaceId,
@@ -1168,15 +1168,15 @@ export class DashboardService {
     const items = [...payableItems.items, ...subscriptionItems].sort((a, b) =>
       a.date.localeCompare(b.date),
     );
-    const runway = buildRunway(items, openingBalance, today, horizonDays);
+    const runway = buildRunway(items, opening.total, today, horizonDays);
 
     const left = withLeftOutRates();
     // No rate, no total: a commitment left out would make every figure below a smaller one.
-    const known = left.length === 0;
+    const known = left.length === 0 && opening.leftOut.length === 0;
     return {
       currency,
       horizonDays,
-      openingBalance,
+      openingBalance: opening.leftOut.length === 0 ? opening.total : null,
       unscheduledCommitted: known ? payableItems.unscheduledCommitted : null,
       items,
       ...(known
@@ -1188,7 +1188,7 @@ export class DashboardService {
             lowestBalanceDate: null,
             shortfallDate: null,
           }),
-      ...(known ? {} : { missingRates: left }),
+      ...(known ? {} : { missingRates: [...new Set([...left, ...opening.leftOut])].sort() }),
     };
   }
 

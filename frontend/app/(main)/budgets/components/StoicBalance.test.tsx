@@ -140,6 +140,8 @@ describe('StoicBalance', () => {
 
     expect((await screen.findByRole('status')).textContent).toBe('XTS');
     expect(screen.queryByRole('img', { name: /planned/ })).toBeNull();
+    // The classify list stays: judging a category needs no rate.
+    expect(screen.getAllByRole('combobox').length).toBeGreaterThan(0);
   });
 
   it('saves a judgment on the category and reloads the balance', async () => {

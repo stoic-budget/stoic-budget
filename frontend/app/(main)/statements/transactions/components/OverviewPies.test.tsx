@@ -1,0 +1,44 @@
+// @vitest-environment jsdom
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import type { TransactionsOverview } from '@/app/lib/contracts';
+import { OverviewPies } from './OverviewPies';
+
+vi.mock('@/app/i18n', () => ({
+  useIntlayer: () =>
+    new Proxy({}, { get: (_, key: string) => ({ value: key, toString: () => key }) }),
+}));
+vi.mock('@/app/lib/use-category-name', () => ({ useCategoryName: () => (name: string) => name }));
+vi.mock('@/app/components/charts/lazy-charts', () => ({ LazyCategoryDonut: () => null }));
+vi.mock('@/app/(main)/dashboard/components/MissingRatesBanner', () => ({
+  MissingRatesBanner: ({ notCounted }: { notCounted: string[] }) =>
+    notCounted.length > 0 ? <div role="status">{notCounted.join(',')}</div> : null,
+}));
+
+const overview = (missing: TransactionsOverview['missing']): TransactionsOverview => ({
+  currency: 'EUR',
+  missing,
+  categories: [{ key: 'food', name: 'Food', value: 40 }],
+  sources: [],
+  destinations: [],
+  months: [],
+});
+
+describe('OverviewPies', () => {
+  it('names the currencies whose rows are left out of the pies', () => {
+    render(
+      <OverviewPies
+        overview={overview([{ currency: 'XTS', firstDay: '2026-10-03' }])}
+        formatAmount={String}
+      />,
+    );
+
+    expect(screen.getByRole('status').textContent).toBe('XTS');
+  });
+
+  it('says nothing when every row was counted', () => {
+    render(<OverviewPies overview={overview([])} formatAmount={String} />);
+
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+});

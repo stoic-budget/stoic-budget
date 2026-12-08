@@ -152,7 +152,7 @@ export class PaycheckPlannerService {
     const periods = fromPaydays.length > 0 ? fromPaydays : monthPeriods(context, today);
 
     const picked = asked ? accounts.filter(account => asked.has(account.id)) : [];
-    let cash = commitments.openingBalance;
+    let cash = commitments.openingBalance ?? 0;
     if (picked.length > 0) {
       cash = 0;
       for (const account of picked) {

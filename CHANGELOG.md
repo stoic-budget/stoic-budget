@@ -269,7 +269,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Goals that follow an account with no rate.** `GET /goals` answers `currentAmount`, `remaining` and `percent` `null`
   (and `isReached: false`) when the followed account's currency has no rate to the goal's, instead of 0. Forecast skips
   such a goal; the bot and assistant say the progress is unknown.
-- **Commitments.** `GET /dashboard/commitments` answers `totalCommitted`, `unscheduledCommitted`, `lowestBalance`,
+- **Commitments.** `GET /dashboard/commitments` answers `openingBalance`, `totalCommitted`, `unscheduledCommitted`, `lowestBalance`,
   `lowestBalanceDate` `null` and an empty `days` while `missingRates` names a currency; `items` lists what could be converted.
 - **Stoic balance and reflections.** `GET /budgets/stoic-balance` answers `missing` (currencies with no rate); the page shows the
   currencies to rate instead of shares built from a part of the money, and the Stoic reflections, the reserve, the

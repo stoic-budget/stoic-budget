@@ -251,8 +251,8 @@ export type DashboardCommitmentDay = Wire<typeof DashboardCommitmentDay>;
 export const DashboardCommitmentsResponse = Schema.Struct({
   currency: Schema.String,
   horizonDays: Schema.Number,
-  /** All-time transaction balance at the start of the projection. */
-  openingBalance: Schema.Number,
+  /** All-time transaction balance at the start of the projection; null while an account has no rate. */
+  openingBalance: Schema.NullOr(Schema.Number),
   /** Sum of every dated commitment inside the horizon; null while `missingRates` names a currency. */
   totalCommitted: Schema.NullOr(Schema.Number),
   /** Payables with no due date: real obligations, but not placeable on the curve. Null as above. */

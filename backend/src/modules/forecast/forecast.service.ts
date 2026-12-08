@@ -146,7 +146,8 @@ export class ForecastService {
     const result = computeForecast({
       today: todayKey,
       horizonDays,
-      openingBalance: commitments.openingBalance,
+      // Null only with a currency left out, which makes the whole forecast unknown below.
+      openingBalance: commitments.openingBalance ?? 0,
       events: [...pending, ...committed, ...receivables, ...invoices, ...goals, ...incomeEvents],
       everydayMonthly,
       irregularIncomeMonthly,

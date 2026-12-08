@@ -46,14 +46,14 @@ const exchangeRates = {
   getRateOrNull: vi.fn(async (from: string) => (from === 'USD' ? 0.5 : 1)),
 };
 
-function service(budgets: unknown[], rows: SpendingRow[]) {
+function service(budgets: unknown[], rows: SpendingRow[], rates: typeof exchangeRates = exchangeRates) {
   const transactions = transactionRepository(rows);
   const ledger = new StoicLedgerService(
     { find: vi.fn(async () => categories) } as any,
     { find: vi.fn(async () => budgets) } as any,
     transactions as any,
     { findOne: vi.fn(async () => ({ id: 'ws-1', currency: 'EUR' })) } as any,
-    exchangeRates as any,
+    rates as any,
   );
   return { ledger, transactions };
 }
@@ -186,12 +186,11 @@ describe('StoicLedgerService', () => {
   });
 
   it('names the currencies with no rate instead of dropping them silently', async () => {
-    const noRate = vi.fn(async (from: string) => (from === 'XTS' ? null : 1));
     const { ledger } = service(
       [budget({ categoryId: 'fun', limitAmount: '400', currency: 'XTS' })],
       [{ categoryId: 'fun', month: '2026-09', total: '30', currency: 'EUR' }],
+      { getRateOrNull: vi.fn(async (from: string) => (from === 'XTS' ? null : 1)) },
     );
-    (ledger as any).exchangeRatesService.getRateOrNull = noRate;
 
     const balance = await ledger.monthlyBalance('ws-1', 1, NOW);
 

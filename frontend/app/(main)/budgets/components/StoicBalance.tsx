@@ -302,21 +302,9 @@ export function StoicBalance(): React.JSX.Element | null {
     return null;
   }
 
-  if (balance.missing.length > 0) {
-    return (
-      <Box component="section" aria-labelledby="stoic-balance-title" sx={{ mb: 3 }}>
-        <Typography id="stoic-balance-title" variant="subtitle1" sx={{ fontWeight: 600 }}>
-          {t.stoicTitle.value}
-        </Typography>
-        <MissingRatesBanner
-          currencies={[]}
-          notCounted={balance.missing.map(item => item.currency)}
-        />
-      </Box>
-    );
-  }
-
-  const current = months[monthIndex];
+  // A currency with no rate leaves money out of every share: show none, only what to rate.
+  const unrated = balance.missing.length > 0;
+  const current = unrated ? undefined : months[monthIndex];
   const hasPlan = current ? Object.values(current.intended).some(value => value > 0) : false;
   const hasSpending = current ? Object.values(current.actual).some(value => value > 0) : false;
 
@@ -364,6 +352,12 @@ export function StoicBalance(): React.JSX.Element | null {
       <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
         {t.stoicSubtitle.value}
       </Typography>
+      {unrated && (
+        <MissingRatesBanner
+          currencies={[]}
+          notCounted={balance.missing.map(item => item.currency)}
+        />
+      )}
 
       {current && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mb: 2 }}>
