@@ -81,6 +81,23 @@ describe('useCurrencyConversion', () => {
     expect(result.current.unrated).toEqual([]);
   });
 
+  it('never shows an answer asked in another currency after the target changes', async () => {
+    const record = { amount: 10, currencyValue: 'ILS', dateValue: '2026-10-03' };
+    api.post.mockReset();
+    api.post.mockImplementation(serverAnswers({ 'ILS:2026-10-03': 2 }));
+    const { result, rerender } = renderHook(
+      ({ target }: { target: string }) => useCurrencyConversion([record], target),
+      { initialProps: { target: 'USD' } },
+    );
+    await waitFor(() => expect(result.current.convert(10, 'ILS', record.dateValue)).toBe(20));
+
+    api.post.mockReset();
+    api.post.mockReturnValue(new Promise(() => {}));
+    rerender({ target: 'EUR' });
+
+    expect(result.current.convert(10, 'ILS', record.dateValue)).toBe(0);
+  });
+
   it('never counts a foreign amount at face value, while loading or after a failed request (#646)', async () => {
     const record = { amount: 100, currencyValue: 'AED', dateValue: '2026-10-16' };
     let fail: (error: Error) => void = () => {};

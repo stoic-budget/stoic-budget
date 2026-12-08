@@ -44,6 +44,8 @@ export function useCurrencyConversion(
   unratedIn: (subset: RecordWithCurrency[]) => string[];
 } {
   const [answers, setAnswers] = useState<Record<string, number | null>>({});
+  // An answer belongs to the currency it was asked in: a change of target never reads an old one.
+  const slot = useCallback((key: string) => `${targetCurrency}#${key}`, [targetCurrency]);
 
   const itemsKey = useMemo(() => {
     const set = new Set(
@@ -92,7 +94,7 @@ export function useCurrencyConversion(
           const next = { ...prev };
           keys.forEach((key, index) => {
             const result = results[index];
-            next[key] = !result || result.missing ? null : result.converted;
+            next[slot(key)] = !result || result.missing ? null : result.converted;
           });
           return next;
         });
@@ -102,7 +104,7 @@ export function useCurrencyConversion(
           setAnswers(prev => {
             const next = { ...prev };
             for (const key of keys) {
-              next[key] ??= null;
+              next[slot(key)] ??= null;
             }
             return next;
           });
@@ -114,7 +116,7 @@ export function useCurrencyConversion(
     return () => {
       cancelled = true;
     };
-  }, [itemsKey, targetCurrency]);
+  }, [itemsKey, targetCurrency, slot]);
 
   const convert = useCallback(
     (
@@ -126,18 +128,18 @@ export function useCurrencyConversion(
       if (!source || source === targetCurrency) {
         return amount;
       }
-      return answers[keyOf(source, dayOf(date), amount)] ?? 0;
+      return answers[slot(keyOf(source, dayOf(date), amount))] ?? 0;
     },
-    [answers, targetCurrency],
+    [answers, targetCurrency, slot],
   );
 
   // Only what the records now on screen need: an answer loaded for an earlier filter is not theirs.
   const unrated = useMemo(() => {
     const wanted = itemsKey ? itemsKey.split('|') : [];
     return [
-      ...new Set(wanted.filter(key => answers[key] === null).map(key => key.split(':')[0])),
+      ...new Set(wanted.filter(key => answers[slot(key)] === null).map(key => key.split(':')[0])),
     ].sort();
-  }, [answers, itemsKey]);
+  }, [answers, itemsKey, slot]);
 
   const unratedIn = useCallback(
     (subset: RecordWithCurrency[]): string[] => {
@@ -146,13 +148,13 @@ export function useCurrencyConversion(
         return currency &&
           currency !== targetCurrency &&
           record.amount !== undefined &&
-          answers[keyOf(currency, dayOf(record.dateValue), record.amount)] === null
+          answers[slot(keyOf(currency, dayOf(record.dateValue), record.amount))] === null
           ? [currency]
           : [];
       });
       return [...new Set(found)].sort();
     },
-    [answers, targetCurrency],
+    [answers, targetCurrency, slot],
   );
 
   return { convert, unrated, unratedIn };
