@@ -91,6 +91,23 @@ describe('ageing', () => {
   });
 });
 
+describe('ageing with a bill that has no rate', () => {
+  it('leaves its bucket, the total and its vendor unknown, and the other buckets alone', () => {
+    const [payable] = ageing(
+      [
+        item({ id: 'a', dueDate: '2026-09-25', amountInWorkspace: 100 }),
+        item({ id: 'b', dueDate: '2026-08-15', amountInWorkspace: null, vendor: 'Abroad' }),
+      ],
+      '2026-10-01',
+    );
+
+    expect(payable.buckets.d1_30).toBe(100);
+    expect(payable.buckets.d31_60).toBeNull();
+    expect(payable.total).toBeNull();
+    expect(payable.top.find(entry => entry.vendor === 'Abroad')?.amount).toBeNull();
+  });
+});
+
 describe('findDuplicateOpenItems', () => {
   it('groups the same vendor, amount and currency due within a week, nothing else', () => {
     const groups = findDuplicateOpenItems([

@@ -317,12 +317,12 @@ export class SmbService {
     from: string,
     to: string,
     workspaceId: string,
-  ): Promise<number> {
+  ): Promise<number | null> {
     if (!Number.isFinite(amount) || amount === 0) return 0;
     const source = (from || to).toUpperCase();
     if (source === to) return amount;
     const rate = await this.exchangeRatesService.getRateOrNull(source, to, undefined, workspaceId);
-    return rate === null ? 0 : amount * rate;
+    return rate === null ? null : amount * rate;
   }
 }
 

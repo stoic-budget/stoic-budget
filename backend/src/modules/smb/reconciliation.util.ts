@@ -16,7 +16,8 @@ export interface OpenItem {
   createdAt: string;
   status: string;
   /** Converted to the workspace currency. */
-  amountInWorkspace: number;
+  /** Null when its currency has no rate: the figures that add it are unknown. */
+  amountInWorkspace: number | null;
 }
 
 export interface BankRow {
@@ -102,10 +103,10 @@ export const AGEING_BUCKETS: AgeingBucket[] = ['current', 'd1_30', 'd31_60', 'd6
 
 export interface AgeingRow {
   direction: 'payable' | 'receivable';
-  buckets: Record<AgeingBucket, number>;
-  total: number;
+  buckets: Record<AgeingBucket, number | null>;
+  total: number | null;
   /** Largest counterparties by open amount, with their worst bucket. */
-  top: Array<{ vendor: string; amount: number; bucket: AgeingBucket }>;
+  top: Array<{ vendor: string; amount: number | null; bucket: AgeingBucket }>;
 }
 
 export function bucketFor(dueDate: string | null, today: string): AgeingBucket {
@@ -118,34 +119,44 @@ export function bucketFor(dueDate: string | null, today: string): AgeingBucket {
   return 'd90_plus';
 }
 
+/** A running sum that stays unknown once a part is. */
+function addKnown(sum: number | null, part: number | null): number | null {
+  return sum === null || part === null ? null : roundToScale(sum + part);
+}
+
 /** Open amounts by how long past due, for each direction. */
 export function ageing(items: OpenItem[], today: string, topN = 5): AgeingRow[] {
   return (['payable', 'receivable'] as const).map(direction => {
-    const buckets: Record<AgeingBucket, number> = {
+    const buckets: Record<AgeingBucket, number | null> = {
       current: 0,
       d1_30: 0,
       d31_60: 0,
       d61_90: 0,
       d90_plus: 0,
     };
-    const byVendor = new Map<string, { amount: number; bucket: AgeingBucket }>();
+    const byVendor = new Map<string, { amount: number | null; bucket: AgeingBucket }>();
     for (const item of items) {
       if (item.direction !== direction) continue;
       const bucket = bucketFor(item.dueDate, today);
-      buckets[bucket] = roundToScale(buckets[bucket] + item.amountInWorkspace);
+      buckets[bucket] = addKnown(buckets[bucket], item.amountInWorkspace);
       const current = byVendor.get(item.vendor) ?? { amount: 0, bucket: 'current' as AgeingBucket };
       byVendor.set(item.vendor, {
-        amount: roundToScale(current.amount + item.amountInWorkspace),
+        amount: addKnown(current.amount, item.amountInWorkspace),
         bucket:
           AGEING_BUCKETS.indexOf(bucket) > AGEING_BUCKETS.indexOf(current.bucket)
             ? bucket
             : current.bucket,
       });
     }
-    const total = roundToScale(Object.values(buckets).reduce((sum, value) => sum + value, 0));
+    const parts = Object.values(buckets);
+    const total = parts.some(value => value === null)
+      ? null
+      : roundToScale(parts.reduce<number>((sum, value) => sum + (value ?? 0), 0));
     const top = [...byVendor.entries()]
       .map(([vendor, value]) => ({ vendor, ...value }))
-      .sort((a, b) => b.amount - a.amount)
+      .sort(
+        (a, b) => (b.amount ?? Number.POSITIVE_INFINITY) - (a.amount ?? Number.POSITIVE_INFINITY),
+      )
       .slice(0, topN);
     return { direction, buckets, total, top };
   });

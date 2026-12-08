@@ -19,7 +19,7 @@ export interface OpenItem {
   dueDate: string | null;
   createdAt: string;
   status: string;
-  amountInWorkspace: number;
+  amountInWorkspace: number | null;
 }
 
 export interface BankRow {
@@ -47,9 +47,9 @@ export interface ReconciliationData {
   duplicates: Array<{ vendor: string; amount: number; currency: string; itemIds: string[] }>;
   ageing: Array<{
     direction: 'payable' | 'receivable';
-    buckets: Record<AgeingBucket, number>;
-    total: number;
-    top: Array<{ vendor: string; amount: number; bucket: AgeingBucket }>;
+    buckets: Record<AgeingBucket, number | null>;
+    total: number | null;
+    top: Array<{ vendor: string; amount: number | null; bucket: AgeingBucket }>;
   }>;
 }
 

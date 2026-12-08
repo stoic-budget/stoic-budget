@@ -254,6 +254,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (it counted them at face value) and answers `missingRates`.
 - **Paycheck plan.** `GET /forecast/paychecks` answers no `periods` when a currency it converted has no rate (it counted
   it 1:1); `rates` names it with `rate: null`.
+- **Investment accounts and reconciliation.** An investment account's `value` is `null` while a holding has no rate (the gain
+  already was). `GET /reconciliation` ageing buckets, totals and top vendors, and each open item's `amountInWorkspace`, are
+  `null` where a bill's currency has no rate (they counted it as 0).
 - **Goal plans follow a followed account.** A goal that follows an account in a currency with no rate to the goal's gets
   status `unknown`.
 - **Spend flow nodes follow.** A category or merchant node holding spending in a currency with no rate carries

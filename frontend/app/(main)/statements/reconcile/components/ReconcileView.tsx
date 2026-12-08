@@ -231,12 +231,18 @@ export function ReconcileView(): React.JSX.Element {
                         <td>{row.direction === 'receivable' ? t.receivables : t.payables}</td>
                         {BUCKETS.map(bucket => (
                           <td key={bucket.key}>
-                            <PrivateAmount>{money(row.buckets[bucket.key])}</PrivateAmount>
+                            <PrivateAmount>
+                              {row.buckets[bucket.key] === null
+                                ? '—'
+                                : money(row.buckets[bucket.key] ?? 0)}
+                            </PrivateAmount>
                           </td>
                         ))}
                         <td>
                           <strong>
-                            <PrivateAmount>{money(row.total)}</PrivateAmount>
+                            <PrivateAmount>
+                              {row.total === null ? '—' : money(row.total)}
+                            </PrivateAmount>
                           </strong>
                         </td>
                       </tr>
