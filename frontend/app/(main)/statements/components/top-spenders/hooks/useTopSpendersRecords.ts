@@ -140,7 +140,7 @@ const toPart = (
  * income apart from spending, so a statement over several months or a pay
  * period is not all filed under the day it ends.
  */
-const asCounted = (
+export const asCounted = (
   statements: Statement[],
   transactions: Transaction[],
   receipts: ReceiptDocument[],
@@ -152,15 +152,21 @@ const asCounted = (
     const day = rowDay(row);
     const days = parts.get(row.statementId) ?? new Map<string, CountedPart>();
     const part = days.get(day) ?? { debit: 0, credit: 0 };
-    part.debit += Number(row.debit) || 0;
-    part.credit += Number(row.credit) || 0;
+    // Money back on a spending category takes spending off, as the reports count it.
+    const refund = row.transactionType === 'income' && row.category?.type === 'expense';
+    if (refund) {
+      part.debit -= Number(row.credit) || 0;
+    } else {
+      part.debit += Number(row.debit) || 0;
+      part.credit += Number(row.credit) || 0;
+    }
     days.set(day, part);
     parts.set(row.statementId, days);
   }
   return statements.flatMap(statement =>
     Array.from(parts.get(statement.id) ?? [], ([day, part]) =>
       (['spend', 'income'] as const)
-        .filter(flow => (flow === 'spend' ? part.debit : part.credit) > 0)
+        .filter(flow => (flow === 'spend' ? part.debit : part.credit) !== 0)
         .map(flow => ({ statementId: statement.id, part: toPart(statement, day, part, flow) })),
     ).flat(),
   );
