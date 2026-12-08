@@ -9,7 +9,7 @@ import { Box } from '@mui/material';
  */
 export default function AuthRootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="seneca-auth-backdrop">
+    <div className="seneca-auth-backdrop seneca-auth-page">
       <Box sx={{ position: 'relative', zIndex: 10 }}>{children}</Box>
     </div>
   );

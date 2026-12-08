@@ -12,7 +12,7 @@ interface AuthLayoutProps {
 
 export default function AuthLayout({ children, sideContent, topRightAction }: AuthLayoutProps) {
   return (
-    <Grid container sx={{ minHeight: '100vh', overflow: 'hidden' }}>
+    <Grid container sx={{ overflow: 'hidden' }}>
       {/* Left Side - Form */}
       <Grid
         size={{ xs: 12, md: 6 }}
