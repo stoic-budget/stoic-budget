@@ -77,6 +77,30 @@ describe('StoicBehaviorService', () => {
     expect(behavior.unconfirmedRows).toBe(2);
   });
 
+  it('names a currency with no rate whose income or spending it had to leave out', async () => {
+    const noRate = { getRateOrNull: vi.fn(async (from: string) => (from === 'XTS' ? null : 1)) };
+    const service = new StoicBehaviorService(
+      transactionRepository([
+        [],
+        [],
+        [],
+        [],
+        [
+          { month: '2026-09', type: 'income', currency: 'EUR', total: '1000' },
+          { month: '2026-09', type: 'income', currency: 'XTS', total: '5000' },
+        ],
+        [],
+      ]) as any,
+      { find: vi.fn(async () => []) } as any,
+      noRate as any,
+    );
+
+    const behavior = await service.load('ws-1', 'EUR', new Date(2026, 8, 1));
+
+    expect(behavior.missing.map(item => item.currency)).toEqual(['XTS']);
+    expect(behavior.cashFlow[0].income).toBe(1000);
+  });
+
   it('counts only subscriptions the person confirmed', async () => {
     const subscriptions = { find: vi.fn(async () => []) };
     const service = new StoicBehaviorService(
