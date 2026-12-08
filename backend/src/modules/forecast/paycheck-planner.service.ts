@@ -221,7 +221,15 @@ export class PaycheckPlannerService {
           .filter((code, index, all) => code !== currency && all.indexOf(code) === index)
           .map(rateOf),
       )
-    ).sort((a, b) => a.currency.localeCompare(b.currency));
+    )
+      // The reserve converts at each row's own day: a currency it lacks a rate for stays unrated
+      // here even when today has a quote, so the plan is unknown and names it.
+      .map(rate =>
+        reserve.total === null && reserve.missingRateCurrencies.includes(rate.currency)
+          ? { ...rate, rate: null, rateDate: null }
+          : rate,
+      )
+      .sort((a, b) => a.currency.localeCompare(b.currency));
 
     return {
       currency,

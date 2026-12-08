@@ -143,6 +143,17 @@ describe('custom table sums over several currencies (#648)', () => {
     });
   });
 
+  it('does not blame a missing rate for a summary over money that failed for its own reason', () => {
+    const { money } = evaluate([...MIXED, { amount: 1, code: 'XTS' }]);
+    new TableEvaluator([...MIXED, { amount: 1, code: 'XTS' }], money).summaryContext().aggregate('sum', 'amount');
+
+    const answer = labelConvertedSummaries(money, {
+      items: [{ expression: 'SUM([amount])', resultType: 'number', value: null, error: 'bad formula' }],
+    });
+
+    expect(answer.items[0]).not.toHaveProperty('missingRates');
+  });
+
   it('keeps a converted figure and its label when every currency has a rate', () => {
     const { money } = evaluate(MIXED);
     const answer = labelConvertedSummaries(money, {

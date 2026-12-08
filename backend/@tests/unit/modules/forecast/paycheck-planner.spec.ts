@@ -478,6 +478,18 @@ describe('paycheck plan with a currency that has no rate', () => {
     expect(plan.rates).toContainEqual(expect.objectContaining({ currency: 'XTS', rate: null }));
   });
 
+  it('stays unknown for a reserve currency that has a rate today but lacked one on the row day', async () => {
+    const plan = await run(
+      build({
+        reserve: { total: null, currency: 'USD', missingRateCurrencies: ['XTS'] },
+        rates: { XTS: 1.1 },
+      }),
+    );
+
+    expect(plan.periods).toEqual([]);
+    expect(plan.rates).toContainEqual(expect.objectContaining({ currency: 'XTS', rate: null }));
+  });
+
   it('converts a reserve in another currency at its rate, and still plans', async () => {
     const plan = await run(build({ reserve: { total: 500, currency: 'EUR' }, rates: { EUR: 1.1 } }));
 

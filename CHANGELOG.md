@@ -290,9 +290,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The tax reserve is a dash while a row has no rate.** VAT, the share of earnings, what was carried over, payments
   and the total to hold back are all unknown (not the part that could be converted), the page names the currency,
   and the forecast's safe-to-spend and the pay-period plan are unknown too instead of too generous.
-- **Custom-table totals, `RUNNING_SUM` and formula columns** are unknown from the first money cell without a rate.
-- **A custom-table summary over money is a dash while one currency has no rate**, and names it, instead of the sum of
-  the rest (formula columns still add the rated rows).
+- **Custom-table totals, `SUM`/`SUMIF`/`AVERAGEIF` and `RUNNING_SUM` over money are a dash while one currency has no
+  rate**, and name it, instead of the sum of the rest; the export writes "no rate for X" in the cell. Known gap: a
+  formula that adds such an unknown total to another term still reads it as 0.
 - **Metal sales with no rate leave the realized result unknown** on the card and the summary (a dash), and
   investment returns say a rate is missing instead of blaming the cost; a custom-table total with one unrated
   currency is a dash that names it, in summaries too.

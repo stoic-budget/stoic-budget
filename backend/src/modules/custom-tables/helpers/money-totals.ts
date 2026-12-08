@@ -318,7 +318,7 @@ export function partialOf(raw: Record<string, unknown>, index: number): MoneyPar
  * out for want of a rate are named once for all of them.
  */
 export function labelConvertedSummaries<
-  T extends { expression: string; resultType: string; value: unknown },
+  T extends { expression: string; resultType: string; value: unknown; error?: string | null },
 >(
   money: TableMoney | null,
   answer: { items: T[] },
@@ -343,7 +343,8 @@ export function labelConvertedSummaries<
     if (typeof item.value === 'number') {
       return { ...item, currency: money.currency, convertedAtTodayRate: true };
     }
-    return item.value === null && money.missing.length
+    // An errored formula is blamed on its error, not on a rate that is missing elsewhere.
+    return item.value === null && !item.error && money.missing.length
       ? { ...item, missingRates: money.missing }
       : item;
   });
