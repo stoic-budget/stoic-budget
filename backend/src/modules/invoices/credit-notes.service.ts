@@ -129,9 +129,7 @@ export class CreditNotesService {
       if (totals.total <= 0) {
         throw new BadRequestException(appError('CREDIT_NOTE_ZERO_TOTAL'));
       }
-      note.subtotal = totals.subtotal;
-      note.taxTotal = totals.taxTotal;
-      note.total = totals.total;
+      Object.assign(note, totals);
 
       // Each invoice is credited with what its own lines add up to: what was
       // asked, or a cent below it when a tax step leaves no exact sum (#617).
