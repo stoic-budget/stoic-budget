@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { localDay } from '../../common/recurrence/date-only';
 import { flowsSql } from '../../common/utils/counted-transactions.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
@@ -291,10 +292,7 @@ export class SmbService {
           ? Number.parseFloat(row.credit ?? '0')
           : Number.parseFloat(row.debit ?? '0'),
       currency: row.currency,
-      date:
-        row.date instanceof Date
-          ? row.date.toISOString().slice(0, 10)
-          : String(row.date).slice(0, 10),
+      date: row.date instanceof Date ? localDay(row.date) : String(row.date).slice(0, 10),
       counterpartyName: row.counterpartyName,
       paymentPurpose: row.paymentPurpose,
     }));
