@@ -29,6 +29,7 @@ import {
 import { TransactionFingerprintService } from '../../transactions/services/transaction-fingerprint.service';
 import { ImportConfigService } from '../config/import.config';
 import { classifyError, ImportConflictError, ImportValidationError } from '../errors/import-errors';
+import { rowCurrency } from '../helpers/row-currency';
 
 /**
  * Result returned from processImport operation
@@ -845,6 +846,7 @@ export class ImportSessionService {
 
     // Determine transaction type
     const isIncome = (parsed.credit || 0) > 0;
+    const currency = await rowCurrency(this.workspaceRepository, session, parsed);
 
     return queryRunner.manager.create(Transaction, {
       workspaceId: session.workspaceId,
@@ -859,7 +861,7 @@ export class ImportSessionService {
       debit: parsed.debit || null,
       credit: parsed.credit || null,
       amount: parsed.debit || parsed.credit || null,
-      currency: currencyCodeOrDefault(parsed.currency || session.statement?.currency),
+      currency,
       exchangeRate: parsed.exchangeRate || null,
       amountForeign: parsed.amountForeign || null,
       paymentPurpose: parsed.paymentPurpose,
