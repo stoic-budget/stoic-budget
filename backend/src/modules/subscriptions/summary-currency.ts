@@ -1,5 +1,5 @@
+import { rateGaps } from '../../common/utils/rate-gaps';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { rateGaps } from './rate-gaps';
 
 /**
  * Converts the summary's amounts to the workspace currency at today's rate

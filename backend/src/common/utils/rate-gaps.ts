@@ -1,5 +1,5 @@
 import type { MissingRate } from '../../contracts/money/rated';
-import { localDay } from '../budgets/budget-period.util';
+import { localDay } from '../../modules/budgets/budget-period.util';
 
 /**
  * The currencies a subscription page could not convert, each with the earliest day it was asked

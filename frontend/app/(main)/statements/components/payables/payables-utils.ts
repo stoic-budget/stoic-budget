@@ -174,7 +174,8 @@ export const sortPayables = (payables: Payable[], sort: PayablesSortOption): Pay
   return copy;
 };
 
-type SummaryCardItem = { key: string; value: number; count: number };
+/** `value` is null while a currency without a rate is part of the figure. */
+type SummaryCardItem = { key: string; value: number | null; count: number };
 
 /**
  * The four cards. The first is everything still open, overdue included: an
@@ -185,7 +186,8 @@ export const getSummaryCardItems = (summary: PayablesSummary): readonly SummaryC
   [
     {
       key: 'toPay',
-      value: summary.toPay + summary.overdue,
+      value:
+        summary.toPay === null || summary.overdue === null ? null : summary.toPay + summary.overdue,
       count: summary.toPayCount + summary.overdueCount,
     },
     { key: 'overdue', value: summary.overdue, count: summary.overdueCount },

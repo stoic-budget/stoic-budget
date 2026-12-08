@@ -237,6 +237,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   currency has no rate (they counted it at face value, or a past month left it out). The summary, month status and
   calendar also answer `missing: [{ currency, firstDay }]`. The summary's `realizedAnnualSavings` is now converted from
   the subscription's currency. The business-report CSV still prints the face value with its own code.
+- **Bills and invoices summary.** `GET /payables/summary` figures (`toPay`, `overdue`, `dueThisWeek`, `paidThisMonth`,
+  `paidTotal`, `unbookedTotal`) are `null` when a bill is in a currency with no rate (they counted it at face value) and the
+  answer adds `missing: [{ currency, firstDay }]`. The cards show a dash.
 - **Goal plans follow a followed account.** A goal that follows an account in a currency with no rate to the goal's gets
   status `unknown`.
 - **Spend flow nodes follow.** A category or merchant node holding spending in a currency with no rate carries

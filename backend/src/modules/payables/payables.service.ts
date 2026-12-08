@@ -1034,16 +1034,16 @@ export class PayablesService {
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0, 23, 59, 59, 999),
     );
 
-    let toPay = 0;
-    let overdue = 0;
-    let dueThisWeek = 0;
-    let paidThisMonth = 0;
-    let paidTotal = 0;
+    const toPay = rates.sum();
+    const overdue = rates.sum();
+    const dueThisWeek = rates.sum();
+    const paidThisMonth = rates.sum();
+    const paidTotal = rates.sum();
     let toPayCount = 0;
     let overdueCount = 0;
     let paidTotalCount = 0;
     let dueThisWeekCount = 0;
-    let unbookedTotal = 0;
+    const unbookedTotal = rates.sum();
     let unbookedCount = 0;
     const unbooked =
       (await this.unbookedPayments?.unbookedByPayable(workspaceId)) ?? new Map<string, number>();
@@ -1066,45 +1066,45 @@ export class PayablesService {
       if (isOpen) {
         const outstanding = await convert(Math.max(fullAmount - received, 0), row.currency);
         if (dueDate !== null && dueDate < startOfToday) {
-          overdue += outstanding;
+          overdue.add(outstanding);
           overdueCount += 1;
         } else {
-          toPay += outstanding;
+          toPay.add(outstanding);
           toPayCount += 1;
           if (dueDate && dueDate <= endOfWeek) {
-            dueThisWeek += outstanding;
+            dueThisWeek.add(outstanding);
             dueThisWeekCount += 1;
           }
         }
       }
 
       if (received > 0 && row.status !== PayableStatus.ARCHIVED) {
-        paidTotal += await convert(received, row.currency, paidAt ?? undefined);
+        paidTotal.add(await convert(received, row.currency, paidAt ?? undefined));
         paidTotalCount += 1;
         // Marked received (or paid) with no money in an account yet.
         const notBooked = unbooked.get(row.id) ?? 0;
         if (notBooked > 0) {
-          unbookedTotal += await convert(notBooked, row.currency);
+          unbookedTotal.add(await convert(notBooked, row.currency));
           unbookedCount += 1;
         }
       }
 
       if (isPaid && paidAt && paidAt >= startOfMonth && paidAt <= endOfMonth) {
-        paidThisMonth += await convert(fullAmount, row.currency, paidAt ?? undefined);
+        paidThisMonth.add(await convert(fullAmount, row.currency, paidAt ?? undefined));
       }
     }
 
     return {
-      toPay,
-      overdue,
-      dueThisWeek,
-      paidThisMonth,
-      paidTotal,
+      toPay: toPay.value(),
+      overdue: overdue.value(),
+      dueThisWeek: dueThisWeek.value(),
+      paidThisMonth: paidThisMonth.value(),
+      paidTotal: paidTotal.value(),
       toPayCount,
       overdueCount,
       paidTotalCount,
       dueThisWeekCount,
-      unbookedTotal,
+      unbookedTotal: unbookedTotal.value(),
       unbookedCount,
       convertedCurrencies: rates.rated(convertedCurrencies),
       ...rates.missingRates(),

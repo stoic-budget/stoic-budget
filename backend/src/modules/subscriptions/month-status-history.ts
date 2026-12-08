@@ -1,5 +1,6 @@
 import { Between, type FindOperator, type Repository } from 'typeorm';
 import { roundToScale } from '../../common/utils/money.util';
+import { rateGaps } from '../../common/utils/rate-gaps';
 import type { PayPeriodContext, SubscriptionMonthStatus } from '../../contracts';
 import type { MissingRate } from '../../contracts/money/rated';
 import type { SubscriptionCharge } from '../../entities/subscription-charge.entity';
@@ -12,7 +13,6 @@ import {
   periodRangeOfKey,
 } from '../pay-period/pay-period-dates';
 import { CurrencyTotals } from './currency-totals';
-import { rateGaps } from './rate-gaps';
 
 /**
  * A month here is the workspace's own (`settings.monthStart`): the calendar

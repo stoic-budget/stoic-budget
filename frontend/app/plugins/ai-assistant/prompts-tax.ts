@@ -35,8 +35,13 @@ function taxResidenceLine(settings: WorkspaceTaxSettings | null): string {
 
 /** `toPay` and `overdue` are separate piles: together they are what clients still owe. */
 function receivablesLine(receivables: PayablesSummary | null, currency: string): string {
-  const owed = (receivables?.toPay ?? 0) + (receivables?.overdue ?? 0);
-  if (!receivables || owed <= 0) {
+  if (!receivables) return '';
+  // A currency without a rate makes the figure unknown, not zero.
+  if (receivables.toPay === null || receivables.overdue === null) {
+    return `\nInvoices still owed to me: unknown (no exchange rate).\n${missingRatesNote(receivables.missingRates ?? [])}`;
+  }
+  const owed = receivables.toPay + receivables.overdue;
+  if (owed <= 0) {
     return '';
   }
   return `\nInvoices still owed to me: ${money(owed, currency)}, of which overdue ${money(receivables.overdue, currency)}.\n${missingRatesNote(receivables.missingRates ?? [])}`;

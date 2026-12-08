@@ -862,7 +862,7 @@ describe('PayablesService', () => {
       vi.useRealTimers();
     });
 
-    it('counts a bill in a currency with no rate at face value and names it (#787)', async () => {
+    it('leaves a figure null when a bill has no rate, and names the currency and the day (#787)', async () => {
       vi.spyOn(workspaceRepository, 'findOne').mockResolvedValue({ currency: 'USD' } as Workspace);
       vi.spyOn(payableRepository, 'find').mockResolvedValue([
         {
@@ -880,8 +880,11 @@ describe('PayablesService', () => {
 
       const result = await service.getSummary('workspace-1');
 
-      expect(result.toPay).toBe(10);
+      expect(result.toPay).toBeNull();
+      // The other figures held nothing from XTS.
+      expect(result.paidTotal).toBe(0);
       expect(result.missingRates).toEqual(['XTS']);
+      expect(result.missing).toEqual([{ currency: 'XTS', firstDay: expect.any(String) }]);
       // Not "converted from XTS" beside "no rate for XTS".
       expect(result.convertedCurrencies).toEqual([]);
       vi.useRealTimers();

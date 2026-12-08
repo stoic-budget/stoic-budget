@@ -85,22 +85,24 @@ export type PayableListPage = Wire<typeof PayableListPage>;
 
 /** `GET /payables/summary`, for one direction. */
 export const PayablesSummary = Schema.Struct({
-  toPay: Schema.Number,
-  overdue: Schema.Number,
-  dueThisWeek: Schema.Number,
-  paidThisMonth: Schema.Number,
-  paidTotal: Schema.Number,
+  toPay: Schema.NullOr(Schema.Number),
+  overdue: Schema.NullOr(Schema.Number),
+  dueThisWeek: Schema.NullOr(Schema.Number),
+  paidThisMonth: Schema.NullOr(Schema.Number),
+  paidTotal: Schema.NullOr(Schema.Number),
   toPayCount: Schema.Number,
   overdueCount: Schema.Number,
   paidTotalCount: Schema.Number,
   dueThisWeekCount: Schema.Number,
   /** Marked paid or received with no money in an account yet, and how many bills. */
-  unbookedTotal: Schema.Number,
+  unbookedTotal: Schema.NullOr(Schema.Number),
   unbookedCount: Schema.Number,
   /** Currencies whose bills were converted into the workspace currency for these totals (not those without a rate). */
   convertedCurrencies: Schema.Array(Schema.String),
-  /** Currencies with no rate to the workspace's: counted at face value. Only when there are any. */
+  /** Currencies with no rate to the workspace's: a figure that adds one is null. Only when there are any. */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
+  /** The same, each with the earliest day a manual rate must cover. */
+  missing: Schema.optionalKey(Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String }))),
 });
 export type PayablesSummary = Wire<typeof PayablesSummary>;
 

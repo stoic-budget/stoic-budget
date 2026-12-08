@@ -1,11 +1,11 @@
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { rateGaps } from '../../common/utils/rate-gaps';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 
 /**
- * Converts the bills summary into the workspace currency, one lookup per
- * currency and day, and notes each currency with no rate (#787): it still
- * counts at face value, as on the dashboard, and the page names it instead
- * of passing 500 UAH off as 500 EUR without a word.
+ * Converts the bills summary into the workspace currency, one lookup per currency and day. A
+ * currency with no rate is named, and every figure that added one is `null`: never a face-value
+ * sum (#787).
  */
 export function summaryRates(
   rates: Pick<ExchangeRatesService, 'getRateOrNull'>,
@@ -13,12 +13,13 @@ export function summaryRates(
   workspaceId: string,
 ) {
   const cache = new Map<string, Promise<number | null>>();
-  const unrated = new Set<string>();
+  const gaps = rateGaps();
+  /** The amount in the workspace currency, or null when there is no rate for that day. */
   const convert = async (
     amount: number,
     sourceCurrency: string | null | undefined,
     day?: Date,
-  ): Promise<number> => {
+  ): Promise<number | null> => {
     if (!Number.isFinite(amount) || amount === 0) return 0;
     const source = currencyCodeOrDefault(sourceCurrency);
     if (source === targetCurrency) return amount;
@@ -27,14 +28,21 @@ export function summaryRates(
       cache.set(key, rates.getRateOrNull(source, targetCurrency, day, workspaceId));
     const rate = await cache.get(key);
     if (rate !== null && rate !== undefined) return amount * rate;
-    unrated.add(source);
-    return amount;
+    gaps.note(source, day ?? new Date());
+    return null;
   };
-  /** The currencies without a rate, or nothing when every one had one. */
-  const missingRates = (): { missingRates?: string[] } =>
-    unrated.size > 0 ? { missingRates: [...unrated].sort() } : {};
+  /** A running total that becomes null once one part has no rate. */
+  const sum = () => {
+    let total: number | null = 0;
+    return {
+      add(part: number | null): void {
+        total = total === null || part === null ? null : total + part;
+      },
+      value: (): number | null => total,
+    };
+  };
   /** Of these currencies, the ones that really were converted: not those without a rate. */
   const rated = (currencies: Iterable<string>): string[] =>
-    [...currencies].filter(currency => !unrated.has(currency)).sort();
-  return { convert, missingRates, rated };
+    [...currencies].filter(currency => !gaps.isMissing(currency)).sort();
+  return { convert, sum, missingRates: gaps.report, rated };
 }
