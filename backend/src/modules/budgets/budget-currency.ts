@@ -1,6 +1,7 @@
 import { convertedBucket } from '../../common/utils/money.util';
 import type { Budget } from '../../entities/budget.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import type { SpendingRow } from './spending-rows';
 
 /**
@@ -23,9 +24,9 @@ export async function inBudgetCurrency(
       lookups.set(
         key,
         exchangeRatesService
-          ? exchangeRatesService
-              .getRateOrNull(currency, target, date, budget.workspaceId)
-              .catch(() => null)
+          ? rateOrNull(exchangeRatesService, currency, target, budget.workspaceId, date).catch(
+              () => null,
+            )
           : Promise.resolve(null),
       );
     }
