@@ -275,6 +275,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   naming the currency) instead of a smaller figure; the accounts summary, the dashboard balance, the balance chart and the
   running balance follow. The Top categories, merchants and spenders tabs and the payee comparison show only the currencies to
   rate while the period on screen has a row without a rate.
+- **Planner, pre-spend check, balance check, loans and goals.** The paycheck plan has no periods, the pre-spend check shows no
+  balance, the balance check cannot match, a loan has no actual line and a goal account is unknown while an account has a row
+  in a currency with no rate on its day.
 - **Stoic habits.** Income-drop, savings and generosity reflections are skipped while the month's income or spending left a
   currency with no rate out.
 - **Stoic balance and reflections.** `GET /budgets/stoic-balance` answers `missing` (currencies with no rate); the page shows the
