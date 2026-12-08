@@ -63,6 +63,8 @@ function createService(options: {
   categories?: Array<{ id: string; name: string; parentId: string | null }>;
   rows?: Rows;
   contributed?: string;
+  /** The followed account's status, when the goal follows one. */
+  accountStatus?: 'following' | 'no_rate';
   workspaceCurrency?: string | null;
   rate?: number;
 }) {
@@ -82,7 +84,16 @@ function createService(options: {
   const progressService = {
     progress: vi.fn(
       async () =>
-        new Map([[GOAL_ID, { amount: Number(options.contributed ?? 0), account: null, since: null }]]),
+        new Map([
+          [
+            GOAL_ID,
+            {
+              amount: Number(options.contributed ?? 0),
+              account: options.accountStatus ? { status: options.accountStatus } : null,
+              since: null,
+            },
+          ],
+        ]),
     ),
   } as never;
 
@@ -164,6 +175,22 @@ describe('GoalFlowService', () => {
     await expect(service.getFlow(GOAL_ID, WORKSPACE_ID, undefined, anchor)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('has no progress, not 0, for a goal following an account with no rate', async () => {
+    const { service } = createService({ goal, accountStatus: 'no_rate' });
+
+    const result = await service.getFlow(GOAL_ID, WORKSPACE_ID, undefined, anchor);
+
+    expect(result.goal).toMatchObject({ currentAmount: null, remaining: null });
+  });
+
+  it('reads the progress of a followed account that has a rate', async () => {
+    const { service } = createService({ goal, accountStatus: 'following', contributed: '400' });
+
+    const result = await service.getFlow(GOAL_ID, WORKSPACE_ID, undefined, anchor);
+
+    expect(result.goal).toMatchObject({ currentAmount: 400, remaining: 600 });
   });
 
   it('counts spending filed under a subcategory against the parent budget', async () => {

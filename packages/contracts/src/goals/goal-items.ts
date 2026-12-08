@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import type { Wire } from '../common/wire';
+import { MissingRate, type Wire } from '../common/wire';
 
 export const GoalItemStatus = Schema.Literals(['planned', 'paid']);
 export type GoalItemStatus = Wire<typeof GoalItemStatus>;
@@ -45,7 +45,7 @@ export const GoalItemsResponse = Schema.Struct({
     /** Target minus estimate. Negative means the estimate has outgrown the goal. */
     unallocated: Schema.NullOr(Schema.Number),
     /** Currencies of the lines with no rate to the goal's, each with the day a manual rate must cover (today: goals convert at today's rate). */
-    missing: Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
+    missing: Schema.Array(MissingRate),
   }),
 });
 export type GoalItemsResponse = Wire<typeof GoalItemsResponse>;

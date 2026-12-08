@@ -2,7 +2,7 @@
 
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, DecimalString, MissingRate, Timestamp, type Wire } from '../common/wire';
 import { CategoryRef } from '../reference/reference';
 
 export const SubscriptionFrequency = Schema.Literals([
@@ -74,7 +74,6 @@ export type UpcomingSubscriptionList = Wire<typeof UpcomingSubscriptionList>;
 export type SubscriptionList = Wire<typeof SubscriptionList>;
 
 /** A currency with no rate, and the earliest day a manual rate must cover to make it known. */
-const MissingRate = Schema.Struct({ currency: Schema.String, firstDay: Schema.String });
 
 /** `GET /subscriptions/summary`, in the workspace currency. */
 export const SubscriptionSummary = Schema.Struct({

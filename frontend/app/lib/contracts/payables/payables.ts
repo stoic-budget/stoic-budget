@@ -2,7 +2,7 @@
 
 import * as Schema from 'effect/Schema';
 import { RecurrenceRule } from '../common/recurrence';
-import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, DecimalString, MissingRate, Timestamp, type Wire } from '../common/wire';
 import { StorageTag } from '../storage/storage';
 import { LateReason } from './late-reasons';
 
@@ -102,7 +102,7 @@ export const PayablesSummary = Schema.Struct({
   /** Currencies with no rate to the workspace's: a figure that adds one is null. Only when there are any. */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
   /** The same, each with the earliest day a manual rate must cover. */
-  missing: Schema.optionalKey(Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String }))),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
 });
 export type PayablesSummary = Wire<typeof PayablesSummary>;
 

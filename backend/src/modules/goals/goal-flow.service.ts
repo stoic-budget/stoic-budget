@@ -119,6 +119,8 @@ export class GoalFlowService {
       this.progressService.progress(workspaceId, [goal]),
     ]);
     const contributed = progress.get(goal.id)?.amount ?? 0;
+    // A followed account with no rate to the goal's currency: its progress is unknown, not 0.
+    const unknownProgress = progress.get(goal.id)?.account?.status === 'no_rate';
 
     // A budget that had ended before this month, or has not started yet, is not
     // part of the month's plan — drawing its limit would inflate `plannedTotal`
@@ -282,8 +284,8 @@ export class GoalFlowService {
         id: goal.id,
         name: goal.name,
         targetAmount,
-        currentAmount: roundToScale(contributed),
-        remaining: roundToScale(Math.max(targetAmount - contributed, 0)),
+        currentAmount: unknownProgress ? null : roundToScale(contributed),
+        remaining: unknownProgress ? null : roundToScale(Math.max(targetAmount - contributed, 0)),
         targetDate: goal.targetDate,
       },
       month: key,

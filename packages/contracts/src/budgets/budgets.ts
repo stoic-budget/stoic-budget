@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, DecimalString, MissingRate, Timestamp, type Wire } from '../common/wire';
 import { CategoryRef } from '../reference/reference';
 
 export const BudgetPeriodType = Schema.Literals(['weekly', 'monthly', 'quarterly', 'annual']);
@@ -36,7 +36,7 @@ export const BudgetItem = Schema.Struct({
   /** availableAmount minus the limit: positive = leftover carried in, negative = overspend. */
   carriedAmount: Schema.NullOr(Schema.Number),
   /** Currencies with no rate to the budget's, each with the earliest day a manual rate must cover. */
-  missing: Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
+  missing: Schema.Array(MissingRate),
   /** Whether today falls inside the budget's window. */
   isActive: Schema.Boolean,
   /**

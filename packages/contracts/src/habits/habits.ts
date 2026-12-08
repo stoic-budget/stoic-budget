@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, type Wire } from '../common/wire';
 
 /**
  * A figure is null when a row in it is in a currency with no rate that day (never a sum without it).
@@ -26,9 +26,7 @@ export const Habit = Schema.Struct({
     Schema.Struct({ month: Schema.String, amount: Schema.NullOr(Schema.Number) }),
   ),
   /** The currencies with no rate behind a null figure, each with the day a manual rate must start. */
-  missing: Schema.optionalKey(
-    Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
-  ),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** The payees whose rows get the habit on their own. */
   payees: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
 });

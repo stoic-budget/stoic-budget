@@ -4,9 +4,17 @@ vi.mock('franc', () => ({
 
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
+import * as Schema from 'effect/Schema';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import {
+  BulkConversion,
+  DashboardCommitmentsResponse,
+  ExchangeRateQuote,
+  ForecastResponse,
+  PaycheckPlanResponse,
+} from '../../src/contracts';
 import {
   deleteUserByEmail,
   type E2eAccount,
@@ -25,6 +33,12 @@ describe('Forecast with an input that has no rate (e2e)', () => {
   const stamp = Date.now();
   const kinds = ['account', 'subscription', 'history', 'none'] as const;
   const accounts = new Map<(typeof kinds)[number], E2eAccount>();
+
+  /** The contract the page reads, checked against the answer with its nulls in. */
+  const matches = (schema: Schema.Top, body: unknown) =>
+    Schema.decodeUnknownSync(schema as Schema.Codec<unknown, unknown>, {
+      onExcessProperty: 'ignore',
+    })(body);
 
   const as = (account: E2eAccount, req: request.Test) =>
     req.set('Authorization', `Bearer ${account.token}`).set('x-workspace-id', account.workspaceId);
@@ -99,6 +113,7 @@ describe('Forecast with an input that has no rate (e2e)', () => {
       expect(res.body.closingBalance).toBeNull();
       expect(res.body.safeToSpend.amount).toBeNull();
       expect(res.body.days).toEqual([]);
+      matches(ForecastResponse, res.body);
     },
   );
 
@@ -111,6 +126,7 @@ describe('Forecast with an input that has no rate (e2e)', () => {
     expect(res.body.missingRates).toEqual(['XTS']);
     expect(res.body.totalCommitted).toBe(0);
     expect(res.body.items).toEqual([]);
+    matches(DashboardCommitmentsResponse, res.body);
   });
 
   it('draws no paycheck periods when a commitment has no rate, and names the currency', async () => {
@@ -121,6 +137,20 @@ describe('Forecast with an input that has no rate (e2e)', () => {
 
     expect(res.body.periods).toEqual([]);
     expect(res.body.rates).toContainEqual({ currency: 'XTS', rate: null, rateDate: null });
+    matches(PaycheckPlanResponse, res.body);
+  });
+
+  it('answers a null rate, in the shape of its contract, for a pair with none', async () => {
+    const account = accounts.get('none') as E2eAccount;
+    const quote = await as(account, request(server()).get('/exchange-rates?from=XTS&to=USD')).expect(200);
+    const bulk = await as(account, request(server()).post('/exchange-rates/convert'))
+      .send({ items: [{ amount: 5, currency: 'XTS' }], targetCurrency: 'USD' })
+      .expect(201);
+
+    expect(quote.body).toMatchObject({ rate: null, missing: true });
+    expect(bulk.body.results[0]).toMatchObject({ converted: null, rate: null, missing: true });
+    matches(ExchangeRateQuote, quote.body);
+    matches(BulkConversion, bulk.body);
   });
 
   it('is a number when nothing lacks a rate', async () => {

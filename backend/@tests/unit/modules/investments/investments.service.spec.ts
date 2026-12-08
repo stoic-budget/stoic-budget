@@ -182,6 +182,8 @@ describe('InvestmentsService account gain with a holding that has no rate (#1218
     const [account] = await service.listAccounts('ws-1');
 
     expect(account.holdings[0].noRate).toBe(true);
+    // The others would be a part of the account, not its value.
+    expect(account.value).toBeNull();
     expect(account.gain).toBeNull();
     expect(account.contributed).toBe(1000);
   });

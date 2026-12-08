@@ -24,10 +24,7 @@ export interface Rated {
  * `missing` from the converter of the figure (`missingFrom`); `alsoLeftOut` are currencies another
  * part of the same figure left out (the cash and debt lines of a balance), which have no day to name.
  */
-export function rated(
-  missing: MissingRate[],
-  alsoLeftOut: readonly string[] = [],
-): Rated {
+export function rated(missing: MissingRate[], alsoLeftOut: readonly string[] = []): Rated {
   const unrated = missing.length > 0 || alsoLeftOut.length > 0;
   return { unrated, missing, known: value => (unrated ? null : value) };
 }

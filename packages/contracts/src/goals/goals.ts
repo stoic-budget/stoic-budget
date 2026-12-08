@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 import { BudgetPeriodType } from '../budgets/budgets';
-import { Timestamp, type Wire } from '../common/wire';
+import { MissingRate, Timestamp, type Wire } from '../common/wire';
 
 /**
  * How the client draws the goal's picture. `preset` is a bundled tile; `photo`
@@ -188,8 +188,9 @@ export const GoalFlowResponse = Schema.Struct({
     id: Schema.String,
     name: Schema.String,
     targetAmount: Schema.Number,
-    currentAmount: Schema.Number,
-    remaining: Schema.Number,
+    /** Null with `remaining` while the followed account has no rate to the goal's currency. */
+    currentAmount: Schema.NullOr(Schema.Number),
+    remaining: Schema.NullOr(Schema.Number),
     targetDate: Schema.NullOr(Schema.String),
   }),
   month: Schema.String,
@@ -201,7 +202,7 @@ export const GoalFlowResponse = Schema.Struct({
   /** Positive means overspending against the declared plan. */
   variance: Schema.NullOr(Schema.Number),
   /** Currencies with no rate, each with the first day a manual rate must cover. */
-  missing: Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
+  missing: Schema.Array(MissingRate),
   nodes: Schema.Array(GoalFlowNode),
   links: Schema.Array(GoalFlowLink),
   budgets: Schema.Array(GoalFlowBudget),
@@ -238,7 +239,7 @@ export const GoalPlanResponse = Schema.Struct({
   saved: Schema.NullOr(Schema.Number),
   remaining: Schema.NullOr(Schema.Number),
   /** Currencies with no rate, each with the day a manual rate must cover. While any is listed the money figures are null. */
-  missing: Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
+  missing: Schema.Array(MissingRate),
   targetDate: Schema.NullOr(Schema.String),
   /** Months left including the current one. Zero when the date has passed. */
   monthsLeft: Schema.NullOr(Schema.Number),

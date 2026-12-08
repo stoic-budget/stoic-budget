@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { Timestamp, type Wire } from '../common/wire';
+import { MissingRate, Timestamp, type Wire } from '../common/wire';
 
 /** `GET /reports/history`: generated report files. Never their server path. */
 export const ReportHistoryList = Schema.Array(
@@ -58,7 +58,7 @@ export const CashFlowMap = Schema.Struct({
   /** Currencies left out of every figure for want of an exchange rate on their day. */
   missingRates: Schema.Array(Schema.String),
   /** The same, each with the earliest day a manual rate must cover. The totals are null while any. */
-  missing: Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
+  missing: Schema.Array(MissingRate),
   availableCategories: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -151,7 +151,7 @@ export const SpendFlow = Schema.Struct({
   /** Null while a row has no rate for its day (see `missing`): never the smaller sum. */
   total: Schema.NullOr(Schema.Number),
   /** What to fix for the total: each currency with the earliest day a manual rate must cover. */
-  missing: Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
+  missing: Schema.Array(MissingRate),
   nodes: Schema.Array(
     Schema.Struct({
       id: Schema.String,

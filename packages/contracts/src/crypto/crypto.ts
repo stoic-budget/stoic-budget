@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, Timestamp, type Wire } from '../common/wire';
 import { SupportedChainId } from '../requests/crypto';
 
 /** Coin amounts stay decimal strings: 18-decimal tokens overflow a JS number. */
@@ -78,7 +78,7 @@ export const CryptoSummary = Schema.Struct({
   unpriced: Schema.Array(Schema.Struct({ asset: Schema.String, amount: CoinAmount })),
   /** ['USD'] when no USD rate to the workspace currency is known: prices, values and gains are null (#787). */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
-  missing: Schema.optionalKey(Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String }))),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   cost: Schema.NullOr(Schema.Number),
   unrealized: Schema.NullOr(Schema.Number),
   realized: Schema.Number,

@@ -23,6 +23,7 @@ export function GoalProgressHeader({
   formatAmount,
 }: GoalProgressHeaderProps): React.JSX.Element {
   const isReached = goal.remaining === 0;
+  const unknown = goal.currentAmount === null || goal.remaining === null;
 
   return (
     <Box sx={{ mb: 3 }}>
@@ -49,7 +50,9 @@ export function GoalProgressHeader({
             fontVariantNumeric: 'tabular-nums',
           }}
         >
-          <PrivateAmount>{formatAmount(goal.currentAmount)}</PrivateAmount>{' '}
+          <PrivateAmount>
+            {goal.currentAmount === null ? '—' : formatAmount(goal.currentAmount)}
+          </PrivateAmount>{' '}
           <Typography component="span" variant="body2" sx={{ color: 'text.secondary' }}>
             / <PrivateAmount>{formatAmount(goal.targetAmount)}</PrivateAmount>
           </Typography>
@@ -60,7 +63,7 @@ export function GoalProgressHeader({
         variant="determinate"
         // The bar stops at full even when the goal is overshot; the numbers
         // above it still show the real amount.
-        value={progressPercent(goal.currentAmount, goal.targetAmount)}
+        value={progressPercent(goal.currentAmount ?? 0, goal.targetAmount)}
         sx={{
           height: 6,
           borderRadius: tokens.radius.full,
@@ -74,11 +77,13 @@ export function GoalProgressHeader({
       />
 
       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-        {isReached ? (
+        {unknown ? (
+          '—'
+        ) : isReached ? (
           labels.reached
         ) : (
           <>
-            <PrivateAmount>{formatAmount(goal.remaining)}</PrivateAmount> {labels.remaining}
+            <PrivateAmount>{formatAmount(goal.remaining ?? 0)}</PrivateAmount> {labels.remaining}
           </>
         )}
         {goal.targetDate ? ` · ${formatGoalDate(goal.targetDate, locale)}` : ''}

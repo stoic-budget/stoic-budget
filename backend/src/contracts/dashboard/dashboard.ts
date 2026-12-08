@@ -2,6 +2,7 @@
 
 import * as Schema from 'effect/Schema';
 import type { Wire } from '../common/wire';
+import { MissingRate } from '../common/wire';
 
 /** YYYY-MM. */
 const Month = Schema.String;
@@ -26,7 +27,7 @@ export const DashboardFinancialSnapshot = Schema.Struct({
   /** Currencies whose rows were left out of income and spending: those are null too. */
   notCountedRates: Schema.Array(Schema.String),
   /** What the flows lack, with the earliest day a manual rate must cover (as the cash-flow map). */
-  missing: Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
+  missing: Schema.Array(MissingRate),
 });
 export type DashboardFinancialSnapshot = Wire<typeof DashboardFinancialSnapshot>;
 
