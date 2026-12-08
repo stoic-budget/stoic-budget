@@ -20,6 +20,13 @@ import {
 } from '../../entities/workspace-service-settings.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { toDateOnly } from '../tax/jurisdictions.service';
+import type {
+  Built,
+  DatevMapping,
+  DatevMappingRow,
+  DatevPreview,
+  DatevSettings,
+} from './datev.types';
 import {
   accountFor,
   DATEV_CONCEPTS,
@@ -31,61 +38,13 @@ import { assertBankAccounts, bankForChart } from './datev-bank';
 import { type DatevBooking, datevFileContent, encodeWindows1252 } from './datev-format';
 import { type DatevIssue, datevBookings } from './datev-split';
 
+export type { DatevMapping, DatevMappingRow, DatevPreview, DatevSettings } from './datev.types';
 export type { DatevIssue };
 
 /** DATEV is a German (and Austrian) adviser system; elsewhere the export is not offered. */
 const DATEV_COUNTRIES: ReadonlySet<string> = new Set(['DE', 'AT']);
 const ACCOUNT_PATTERN = /^[0-9]{1,9}$/;
 const MAX_BOOKINGS = 99_999;
-
-export interface DatevSettings {
-  /** The export makes sense here: a business in Germany or Austria. */
-  available: boolean;
-  chart: DatevChart;
-  consultantNumber: number | null;
-  clientNumber: number | null;
-  bankAccount: string;
-  accounts: Record<string, string>;
-  /** Statement account number (IBAN) → DATEV account, for a business with several bank accounts. */
-  bankAccounts: Record<string, string>;
-}
-
-export interface DatevMapping {
-  categories: DatevMappingRow[];
-  /** The bank accounts the year's statements came from, and the DATEV account each books to. */
-  bankAccounts: Array<{ accountNumber: string; transactionCount: number; account: string | null }>;
-}
-
-export interface DatevMappingRow {
-  categoryId: string;
-  name: string;
-  type: 'income' | 'expense';
-  transactionCount: number;
-  account: string | null;
-  suggestion: { concept: DatevConceptKey; account: string; name: string } | null;
-}
-
-export interface DatevPreview {
-  bookings: number;
-  skipped: {
-    uncategorized: number;
-    unmapped: Array<{ categoryId: string; name: string; count: number }>;
-    /** Rows in another currency with no exchange rate for their day. */
-    foreignCurrency: number;
-    /** The currencies of those rows: the file is refused until their rates are in. */
-    foreignCurrencies: string[];
-  };
-  /** Rows in another currency, converted to euros at the rate of their day. */
-  converted: number;
-  issues: DatevIssue[];
-  /** What is missing before a file can be made: the numbers DATEV matches a file to a client by. */
-  missingSettings: Array<'consultantNumber' | 'clientNumber'>;
-}
-
-interface Built {
-  bookings: DatevBooking[];
-  preview: DatevPreview;
-}
 
 /**
  * Books the period's transactions as a DATEV Buchungsstapel for the user's

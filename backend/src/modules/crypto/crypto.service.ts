@@ -42,6 +42,7 @@ import { CryptoHoldingsService, portfolioTotal, rateNotes } from './crypto-holdi
 import { CryptoPriceService } from './crypto-price.service';
 import type { WalletSyncResult } from './crypto-sync.service';
 import { CryptoSyncService } from './crypto-sync.service';
+import { totalGain } from './crypto-total-gain';
 
 export type { CryptoSummary, CryptoTransactionView, CryptoWalletView };
 
@@ -543,29 +544,4 @@ function shortenAddress(address: string | null): string {
     return '';
   }
   return address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address;
-}
-
-/**
- * The portfolio's cost and profit are the sum of the holdings that have a basis.
- * An asset whose purchases are unknown is left out of the cost rather than counted
- * at zero, which would read as pure profit.
- */
-function totalGain(holdings: CryptoHolding[]): {
-  cost: number | null;
-  unrealized: number | null;
-  realized: number;
-} {
-  const withBasis = holdings.filter(holding => holding.cost !== null);
-  const realized = roundToScale(holdings.reduce((sum, holding) => sum + holding.realized, 0));
-  if (withBasis.length === 0) {
-    return { cost: null, unrealized: null, realized };
-  }
-  return {
-    cost: roundToScale(withBasis.reduce((sum, holding) => sum + (holding.cost ?? 0), 0)),
-    // A holding with a cost but no value (no rate) leaves the total unknown, not a smaller sum.
-    unrealized: withBasis.some(h => h.unrealized === null)
-      ? null
-      : roundToScale(withBasis.reduce((sum, h) => sum + (h.unrealized ?? 0), 0)),
-    realized,
-  };
 }

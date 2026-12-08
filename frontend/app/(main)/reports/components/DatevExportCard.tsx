@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
+import { Box, Button, Stack, TextField, Typography } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
@@ -17,14 +17,11 @@ import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import { tokens } from '@/lib/theme-tokens';
-import { periodOf, switchChart } from './datev-chart';
+import { DatevPreviewSummary } from './DatevPreviewSummary';
+import { fill, periodOf, switchChart } from './datev-chart';
 import { saveBlob } from './tax-return.helpers';
 
 const ACCOUNT = /^[0-9]{1,9}$/;
-
-function fill(template: string, params: Record<string, string | number>): string {
-  return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(params[key] ?? ''));
-}
 
 /**
  * The DATEV booking batch for the user's tax adviser: the adviser and client
@@ -33,7 +30,6 @@ function fill(template: string, params: Record<string, string | number>): string
  */
 export function DatevExportCard({ year }: { year: number }): React.ReactElement | null {
   const t = useIntlayer('datevExport');
-  const taxYear = useIntlayer('taxYearView');
   const categoryName = useCategoryName();
   const workspaceId = useWorkspaceId();
   const queryClient = useQueryClient();
@@ -362,50 +358,7 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
       </Stack>
 
       {preview.data ? (
-        <Box sx={{ mt: 1.5 }} data-testid="datev-preview">
-          <Typography sx={{ fontSize: 13 }}>
-            {fill(t.bookings.value, { count: preview.data.bookings })}
-          </Typography>
-          {preview.data.converted > 0 ? (
-            <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
-              {fill(t.converted.value, { count: preview.data.converted })}
-            </Typography>
-          ) : null}
-          {numbersMissing ? (
-            <Alert severity="info" sx={{ mt: 1 }}>
-              {t.numbersMissing.value}
-            </Alert>
-          ) : null}
-          {preview.data.skipped.unmapped.length > 0 ? (
-            <Alert severity="warning" sx={{ mt: 1 }}>
-              {fill(t.unmapped.value, {
-                categories: preview.data.skipped.unmapped
-                  .map(item => `${categoryName(item.name)} (${item.count})`)
-                  .join(', '),
-              })}
-            </Alert>
-          ) : null}
-          {preview.data.skipped.foreignCurrencies.length > 0 ? (
-            <Alert severity="error" sx={{ mt: 1 }}>
-              {fill(taxYear.missingRates.value, {
-                currencies: preview.data.skipped.foreignCurrencies.join(', '),
-              })}
-            </Alert>
-          ) : null}
-          {preview.data.skipped.foreignCurrency + preview.data.skipped.uncategorized > 0 ? (
-            <Alert severity="warning" sx={{ mt: 1 }}>
-              {fill(t.leftOut.value, {
-                foreign: preview.data.skipped.foreignCurrency,
-                uncategorized: preview.data.skipped.uncategorized,
-              })}
-            </Alert>
-          ) : null}
-          {preview.data.issues.length > 0 ? (
-            <Alert severity="warning" sx={{ mt: 1 }}>
-              {fill(t.issues.value, { count: preview.data.issues.length })}
-            </Alert>
-          ) : null}
-        </Box>
+        <DatevPreviewSummary preview={preview.data} numbersMissing={numbersMissing} />
       ) : null}
       <Typography sx={{ mt: 1.5, fontSize: 12, color: 'text.secondary', maxWidth: 640 }}>
         {t.footnote.value}

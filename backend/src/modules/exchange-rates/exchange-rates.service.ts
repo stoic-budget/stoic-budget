@@ -16,6 +16,7 @@ import { type CurrencyCoverage, currencyCoverage } from './exchange-rate-coverag
 import { collectRateQuotes, foldRateCurve, type RatePoint } from './exchange-rate-curve';
 import { closestQuote, nearestStoredQuote } from './exchange-rate-nearest';
 import { LatestRatesResponse, PublicRatesResponse } from './exchange-rates.http';
+import { baseCurrencyOfPublicUrl, publicCurrencyApiUrls } from './public-rate-urls';
 
 /**
  * A rate and the day it was quoted for. `stale` marks a rate borrowed from an
@@ -541,23 +542,13 @@ export class ExchangeRatesService {
     to: string,
     rateDate: string,
   ): Promise<number | null> {
-    for (const url of this.buildPublicCurrencyApiUrls(from, rateDate)) {
+    for (const url of publicCurrencyApiUrls(from, rateDate, this.isToday(rateDate))) {
       const rate = await this.fetchPublicCurrencyRate(url, to);
       if (rate) {
         return rate;
       }
     }
     return null;
-  }
-
-  private buildPublicCurrencyApiUrls(from: string, rateDate: string): string[] {
-    const datePath = this.isToday(rateDate) ? 'latest' : rateDate;
-    const fromCode = from.toLowerCase();
-    const endpoint = `v1/currencies/${fromCode}.json`;
-    return [
-      `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${datePath}/${endpoint}`,
-      `https://${datePath}.currency-api.pages.dev/${endpoint}`,
-    ];
   }
 
   private async fetchPublicCurrencyRate(url: string, to: string): Promise<number | null> {
@@ -567,7 +558,7 @@ export class ExchangeRatesService {
         return null;
       }
       const targetKey = to.toLowerCase();
-      const baseKey = this.extractBaseCurrencyFromPublicCurrencyUrl(url);
+      const baseKey = baseCurrencyOfPublicUrl(url);
       const rates = baseKey ? data[baseKey] : undefined;
       const rate =
         rates && typeof rates === 'object' && !Array.isArray(rates)
@@ -601,11 +592,6 @@ export class ExchangeRatesService {
         ),
       ),
     );
-  }
-
-  private extractBaseCurrencyFromPublicCurrencyUrl(url: string): string | null {
-    const match = url.match(/\/currencies\/([a-z]{3})\.json$/i);
-    return match ? match[1].toLowerCase() : null;
   }
 
   private async saveRate(

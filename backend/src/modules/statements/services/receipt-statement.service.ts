@@ -30,6 +30,7 @@ import { ReceiptsService } from '../../receipts/receipts.service';
 import { partyOf } from '../../tax/assignment-party';
 import { assignmentAmount, TaxAssignmentService } from '../../tax/tax-assignment.service';
 import { WorkspaceCurrencyService } from '../../workspaces/workspace-currency.service';
+import { normalizePositiveAmount } from './receipt-amount.util';
 
 @Injectable()
 export class ReceiptStatementService {
@@ -131,15 +132,6 @@ export class ReceiptStatementService {
       const filed = await this.findFiledStatement(statements, workspaceId, fileHash);
       return filed ? { filed } : { created: (await statements.save(statement)) as Statement };
     });
-  }
-
-  private normalizePositiveAmount(value: number | string | null | undefined): number | null {
-    if (value === null || value === undefined || value === '') {
-      return null;
-    }
-
-    const parsed = Number(value);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   }
 
   private static readonly VENDOR_TO_BANK: { pattern: RegExp; bank: BankName }[] = [
@@ -249,7 +241,7 @@ export class ReceiptStatementService {
     }
 
     const parsed = receipt.parsedData ?? {};
-    const amountValue = this.normalizePositiveAmount(bookedAmountOf(parsed));
+    const amountValue = normalizePositiveAmount(bookedAmountOf(parsed));
 
     const merchant =
       String(parsed.vendor || receipt.subject || fileName).trim() || 'Unknown merchant';
