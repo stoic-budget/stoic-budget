@@ -20,7 +20,7 @@ const row = (over: Record<string, unknown>) => ({
 });
 // One part per row; the day's figures are their sum.
 const parts = (rows: Array<Record<string, unknown>>) => {
-  const all = asCounted([statement as never], rows as never, []).map(({ part }) => part);
+  const all = asCounted([statement as never], rows as never).map(({ part }) => part);
   return [
     [
       all.reduce((sum, part) => sum + Number(part.totalDebit), 0),
@@ -60,7 +60,6 @@ describe('a refund-only day stays negative spending through the record mapper', 
     const [only] = asCounted(
       [statement as never],
       [row({ id: 'e', credit: 20, transactionType: 'income' })] as never,
-      [],
     );
     const record = mapStatementToRecord(only.part as never, 'EUR');
     expect([record.flowType, record.amount]).toEqual(['spend', -20]);

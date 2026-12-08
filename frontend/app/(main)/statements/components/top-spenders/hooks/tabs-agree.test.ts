@@ -52,7 +52,7 @@ describe('the three Top tabs add up the same confirmed rows to the same figures'
   });
 
   it('spenders', () => {
-    const records = asCounted([statement as never], rows as never, []).map(({ part }) =>
+    const records = asCounted([statement as never], rows as never).map(({ part }) =>
       mapStatementToRecord(part as never, 'EUR'),
     );
     expect(totals(records)).toEqual(expected);
@@ -65,18 +65,18 @@ describe('rows the tabs once read differently now agree', () => {
   const receipt = { id: 'rc', status: 'approved', transactionId: 'w', parsedData: { amount: 35, currency: 'EUR' } };
 
   it('a manual row counts in spenders as in categories', () => {
-    const [part] = asCounted([statement as never], [manual] as never, []);
+    const [part] = asCounted([statement as never], [manual] as never);
     expect(mapStatementToRecord(part.part as never, 'EUR').amount).toBe(40);
   });
 
   it('a row with an approved receipt is counted from the row in spenders too', () => {
-    const [part] = asCounted([statement as never], [withReceipt] as never, [receipt as never]);
+    const [part] = asCounted([statement as never], [withReceipt] as never);
     expect(mapStatementToRecord(part.part as never, 'EUR').amount).toBe(40);
   });
 
   it('a row that carries only its signed amount counts', () => {
     const only = tx({ id: 'o', amount: -30 });
-    const [part] = asCounted([statement as never], [only] as never, []);
+    const [part] = asCounted([statement as never], [only] as never);
     expect(mapStatementToRecord(part.part as never, 'EUR').amount).toBe(30);
   });
 });
@@ -90,7 +90,7 @@ describe('spenders converts and rounds each row, in the row’s own currency', (
   const input = [usd('u1', 10.01), usd('u2', 10.02), eur];
 
   it('keeps each row’s currency and is as wide as the other tabs', () => {
-    const spenders = asCounted([statement as never], input as never, []).map(({ part }) =>
+    const spenders = asCounted([statement as never], input as never).map(({ part }) =>
       mapStatementToRecord(part as never, 'EUR'),
     );
     expect(spenders.map(r => r.currencyValue)).toEqual(['USD', 'USD', 'EUR']);
@@ -105,15 +105,27 @@ describe('spenders converts and rounds each row, in the row’s own currency', (
 describe('rows of a statement that is not in the list, and manual rows of two workspaces', () => {
   it('a row of a missing statement still counts, and keeps its receipt out', () => {
     const orphan = tx({ id: 'x', statementId: 'gone', debit: 40, amount: -40 });
-    const parts = asCounted([statement as never], [orphan] as never, []);
+    const parts = asCounted([statement as never], [orphan] as never);
     expect(parts.map(({ part }) => Number(part.totalDebit))).toEqual([40]);
   });
 
   it('manual rows keep their workspace and count as one document per workspace', () => {
     const a = tx({ id: 'a', statementId: null, debit: 5, workspaceId: 'w1', workspaceName: 'One' });
     const b = tx({ id: 'b', statementId: null, debit: 5, workspaceId: 'w2', workspaceName: 'Two' });
-    const parts = asCounted([], [a, b] as never, []);
+    const parts = asCounted([], [a, b] as never);
     expect(new Set(parts.map(({ statementId }) => statementId)).size).toBe(2);
     expect(parts.map(({ part }) => part.workspaceName)).toEqual(['One', 'Two']);
+  });
+
+  it('a row with no currency gets its statement’s currency in all three tabs', () => {
+    const usdStatement = { ...statement, currency: 'USD' };
+    for (const currency of [null, '', undefined]) {
+      const bare = tx({ id: 'n', debit: 7, amount: -7, currency });
+      const spenders = asCounted([usdStatement as never], [bare] as never).map(({ part }) =>
+        mapStatementToRecord(part as never, 'EUR'),
+      );
+      const categories = mapTransactionToCategoryRecord(bare as never, usdStatement as never, 'EUR');
+      expect(spenders.map(r => r.currencyValue)).toEqual([categories?.currencyValue]);
+    }
   });
 });

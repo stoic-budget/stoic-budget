@@ -144,7 +144,6 @@ const sidesOf = (row: Transaction): { spend: number; income: number } => {
 export const asCounted = (
   statements: Statement[],
   transactions: Transaction[],
-  _receipts: ReceiptDocument[],
 ): { statementId: string; part: Statement }[] => {
   const byId = new Map<string, Statement>(statements.map(statement => [statement.id, statement]));
   return transactions.flatMap(row => {
@@ -162,7 +161,7 @@ export const asCounted = (
           id: `${statementId}:${row.id}:${flow}`,
           totalDebit: flow === 'spend' ? sides.spend : 0,
           totalCredit: flow === 'income' ? sides.income : 0,
-          currency: row.currency ?? statement.currency,
+          currency: row.currency || statement.currency,
           workspaceId: row.workspaceId ?? statement.workspaceId,
           workspaceName: row.workspaceName ?? statement.workspaceName,
           statementDateFrom: day || statement.statementDateFrom,
@@ -183,12 +182,10 @@ export const useTopSpendersRecords = ({
 }: Params): RecordsReturn => {
   const allRecords = useMemo<TopSpenderRecord[]>(() => {
     // Every part of one statement counts as that statement in the Operations column.
-    const mappedStatements = asCounted(statements, transactions, receipts).map(
-      ({ statementId, part }) => ({
-        ...mapStatementToRecord(part, workspaceCurrency),
-        countId: statementId,
-      }),
-    );
+    const mappedStatements = asCounted(statements, transactions).map(({ statementId, part }) => ({
+      ...mapStatementToRecord(part, workspaceCurrency),
+      countId: statementId,
+    }));
     // A receipt of a counted row is that row, as in Top categories: counted once, from the bank row.
     const counted = new Set(transactions.map(row => row.id));
     const mappedReceipts = receipts

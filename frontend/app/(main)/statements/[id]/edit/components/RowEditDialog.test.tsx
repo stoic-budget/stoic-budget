@@ -63,4 +63,30 @@ describe('RowEditDialog', () => {
       }),
     );
   });
+
+  it('saves a row with a stored figure of three decimals without retyping it', async () => {
+    const row = {
+      id: 'row-2',
+      transactionDate: '2026-09-20T00:00:00.000Z',
+      counterpartyName: 'ACME Cafe',
+      paymentPurpose: '',
+      debit: 1.005,
+      transactionType: 'expense',
+    } as Transaction;
+    const onSave = vi.fn(async () => true);
+    render(<RowEditDialog row={row} currency="EUR" labels={labels} onClose={vi.fn()} onSave={onSave} />);
+    const save = screen.getByRole('button', { name: 'Save' });
+    expect(save).toHaveProperty('disabled', false);
+    fireEvent.click(save);
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalled());
+  });
+
+  it('refuses a typed figure that could mean two things, and marks the field', () => {
+    render(<RowEditDialog row={null} currency="EUR" labels={labels} onClose={vi.fn()} onSave={vi.fn()} />);
+    type('Date', '2026-09-08');
+    type('Counterparty', 'ACME Cafe');
+    type('Amount', '5,000');
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    expect(screen.getByLabelText('Amount', { selector: 'input' }).getAttribute('aria-invalid')).toBe('true');
+  });
 });

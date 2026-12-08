@@ -65,11 +65,16 @@ export function RowEditDialog({
   const [counterparty, setCounterparty] = useState(row?.counterpartyName ?? '');
   const [purpose, setPurpose] = useState(row?.paymentPurpose ?? '');
   const [side, setSide] = useState<Side>(Number(row?.credit) > 0 ? 'in' : 'out');
-  const [figure, setFigure] = useState(
-    row ? String(Number(row.credit) > 0 ? Number(row.credit) : Number(row.debit) || '') : '',
-  );
+  const stored = row
+    ? String(Number(row.credit) > 0 ? Number(row.credit) : Number(row.debit) || '')
+    : '';
+  const [figure, setFigure] = useState(stored);
   const [saving, setSaving] = useState(false);
-  const value = parseTypedAmount(figure, currency ? minorUnitsOf(currency) : 3) ?? Number.NaN;
+  // A figure the person did not touch is the stored number, whatever its decimals; typed text is read by the parser.
+  const value =
+    figure === stored && stored !== ''
+      ? Number(stored)
+      : (parseTypedAmount(figure, currency ? minorUnitsOf(currency) : 3) ?? Number.NaN);
   const ready = /^\d{4}-\d{2}-\d{2}$/.test(date) && counterparty.trim() !== '' && value > 0;
 
   const save = async () => {
