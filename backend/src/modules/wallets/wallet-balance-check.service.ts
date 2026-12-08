@@ -210,7 +210,13 @@ export class WalletBalanceCheckService {
       body.date,
     );
     const difference = round2(bankBalance - ourBalance, wallet.currency);
-    const matches = Math.abs(difference) < slackOf(wallet.currency);
+    // A row with no rate is not in ourBalance: it cannot match, and the reasons name the currency.
+    const unrated = await unconvertedUpTo(this.transactionRepository, this.exchangeRates, {
+      workspaceId,
+      wallet,
+      date: body.date,
+    });
+    const matches = unrated.length === 0 && Math.abs(difference) < slackOf(wallet.currency);
     return {
       date: body.date,
       bankBalance,
