@@ -1,0 +1,74 @@
+vi.mock('franc', () => ({
+  franc: () => 'und',
+}));
+
+import { type INestApplication, ValidationPipe } from '@nestjs/common';
+import type { TestingModule } from '@nestjs/testing';
+import { DataSource } from 'typeorm';
+import { AppModule } from '../../src/app.module';
+import { deleteUserByEmail, e2eTestingModule } from './helpers/e2e-app';
+import {
+  BASE,
+  LAST_MONTH,
+  LAST_MONTH_END,
+  type MoneyFixture,
+  seedMoneyFixture,
+  stubRateProviders,
+} from './helpers/money-fixture';
+
+/**
+ * A row with no currency is in the workspace's currency (EUR here, the installation default is
+ * USD): counted as it is, not read as USD, which has no rate. A code that is not a currency stays
+ * itself: it has no rate, so it is named and left out, never counted as the workspace currency.
+ */
+describe('A row with no currency (e2e)', () => {
+  let app: INestApplication;
+  let dataSource: DataSource;
+  let fixture: MoneyFixture;
+  const email = `empty-currency-${Date.now()}@example.com`;
+  const emptyShop = 'Example Empty Shop';
+  const oddShop = 'Example Odd Code Shop';
+
+  beforeAll(async () => {
+    stubRateProviders();
+    const moduleFixture: TestingModule = await e2eTestingModule({ imports: [AppModule] }).compile();
+    app = moduleFixture.createNestApplication();
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+    await app.init();
+    dataSource = moduleFixture.get<DataSource>(DataSource);
+    fixture = await seedMoneyFixture(app, dataSource, email);
+    for (const [shop, amount, currency] of [
+      [emptyShop, 40, ''],
+      [oddShop, 7, 'USDT'],
+    ] as const) {
+      await dataSource.query(
+        `INSERT INTO transactions
+           (transaction_date, counterparty_name, payment_purpose, transaction_type, workspace_id,
+            amount, debit, currency, category_id, is_verified)
+         VALUES ($1, $2, 'Purchase', 'expense', $3, $4, $4, $5, $6, true)`,
+        [`${LAST_MONTH}-20`, shop, fixture.owner.workspaceId, amount, currency, fixture.categories.food],
+      );
+    }
+  });
+
+  afterAll(async () => {
+    if (dataSource) await deleteUserByEmail(dataSource, email);
+    await app.close();
+  });
+
+  it('is counted in the workspace currency by the overview; a malformed code is named, not counted', async () => {
+    expect(process.env.DEFAULT_CURRENCY ?? 'USD').not.toBe(BASE);
+    const overview = await fixture.get(
+      `/transactions/overview?dateFrom=${LAST_MONTH}-01&dateTo=${LAST_MONTH_END}&convertTo=${BASE}`,
+    );
+    const destinations = Object.fromEntries(
+      overview.destinations.map((slice: { name: string; value: number }) => [slice.name, slice.value]),
+    );
+    const missing = overview.missing.map((gap: { currency: string }) => gap.currency);
+
+    expect(destinations[emptyShop]).toBe(40);
+    expect(destinations[oddShop]).toBeUndefined();
+    expect(missing).toContain('USDT');
+    expect(missing).not.toContain('USD');
+  });
+});
