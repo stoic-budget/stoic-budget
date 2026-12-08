@@ -1,4 +1,3 @@
-import { formatDecimal } from '../../common/utils/money.util';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import type {
   SubscriptionFrequency,
@@ -48,13 +47,13 @@ export function monthlyCostCell(
   row: BusinessSubscriptionsReport['rows'][number],
   missingRates: readonly string[] | undefined,
   quote: (value: string) => string,
-  reportCurrency: string,
 ): string {
   const code = row.subscriptionCurrency.toUpperCase();
   if (row.monthlyCost === null) {
     const face = monthlyCost(row.amount, row.frequency).toFixed(amountScaleOf(code));
     return quote(`${face} ${code}`);
   }
-  const amount = formatDecimal(row.monthlyCost, reportCurrency);
+  // The service rounds it to two decimals; the cell prints exactly that, no invented digits.
+  const amount = row.monthlyCost.toFixed(2);
   return missingRates?.includes(code) ? quote(`${amount} ${code}`) : amount;
 }

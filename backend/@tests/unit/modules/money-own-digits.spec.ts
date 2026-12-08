@@ -15,22 +15,22 @@ describe('amounts printed in the currency own digits', () => {
     const row = { rowNumber: 1, transactionDate: new Date('2026-03-05'), merchant: 'ACME Store' };
     const csv = buildConvertedCsv([
       { ...row, purpose: '', article: null, amount: 12.346, currency: 'KWD' },
-      { ...row, purpose: '', article: null, amount: 1235, currency: 'JPY' },
+      { ...row, purpose: '', article: null, amount: 1234.56, currency: 'JPY' },
       { ...row, purpose: '', article: null, amount: 12.345, currency: 'EUR' },
     ])
       .toString('utf8')
       .split('\n');
     expect(csv[1]).toContain(',12.346,KWD');
-    expect(csv[2]).toContain(',1235,JPY');
+    // yen are still stored in hundredths: the file the app reads back keeps them
+    expect(csv[2]).toContain(',1234.56,JPY');
     expect(csv[3]).toContain(',12.35,EUR');
   });
 
-  it('prints the monthly cost cell in the report currency digits', () => {
+  it('prints the monthly cost cell as the service rounded it, two decimals', () => {
     const row = (monthlyCost: number) =>
       ({ monthlyCost, amount: 1, frequency: 'monthly', subscriptionCurrency: 'EUR' }) as never;
-    expect(monthlyCostCell(row(12.346), undefined, quote, 'KWD')).toBe('12.346');
-    expect(monthlyCostCell(row(1235), undefined, quote, 'JPY')).toBe('1235');
-    expect(monthlyCostCell(row(12.345), undefined, quote, 'EUR')).toBe('12.35');
+    expect(monthlyCostCell(row(12.35), undefined, quote)).toBe('12.35');
+    expect(monthlyCostCell(row(0.4), undefined, quote)).toBe('0.40');
   });
 
   it('prints the planner account balance in its currency digits', async () => {
@@ -40,11 +40,11 @@ describe('amounts printed in the currency own digits', () => {
       { id: 'c', name: 'Home', currency: 'EUR', balance: 12.35, unconverted: [] },
     ]);
     const rows = await readSpendingAccounts({} as never, {} as never, 'ws');
-    expect(rows.map(row => row.balance)).toEqual(['12.346', '1235', '12.35']);
+    expect(rows.map(row => row.balance)).toEqual(['12.346', '1235.00', '12.35']);
   });
 
   it('prints the amount of an unknown currency code with two digits', () => {
-    expect(formatMoney(12.345, 'ABCD', 'en')).toBe('12.35 ABCD');
+    expect(formatMoney(1.005, 'ABCD', 'en')).toBe('1.01 ABCD');
   });
 
   it('keeps a bank balance drift at the currency own digits', () => {

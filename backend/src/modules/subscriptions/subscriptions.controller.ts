@@ -145,7 +145,7 @@ export class SubscriptionsController {
       [
         cell(row.vendorName),
         cell(row.owner),
-        monthlyCostCell(row, report.missingRates, cell, report.currency),
+        monthlyCostCell(row, report.missingRates, cell),
         inOwnDigits(row.amount, row.subscriptionCurrency),
         cell(row.subscriptionCurrency),
         cell(row.frequency),

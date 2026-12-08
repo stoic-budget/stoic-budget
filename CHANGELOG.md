@@ -295,9 +295,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   formula that adds such an unknown total to another term still reads it as 0.
 - **The balance sheet keeps the currency's own digits end to end**: a dinar balance keeps its third digit (12.346) in
   the sheet, the totals, the saved snapshot, the spreadsheet, the PDF and the input, and a yen balance has none.
-- **Amounts print in their own currency's digits** in the converted CSV of a table, the subscriptions report, the
-  pay-period balances, the Top charts, the payables list and the table preview: a dinar keeps its third digit and a
-  yen has none. A bank-sync balance drift in a dinar account is kept to three digits.
+- **Amounts print in their own currency's digits** in the Top charts, the payables list and the table preview: a dinar
+  keeps its third digit and a yen has none. The converted CSV and the pay-period balances keep the stored digits
+  (a dinar's third digit, a yen's hundredths) so a file read back adds up. A bank-sync balance drift in a dinar
+  account is kept to three digits.
 - **The net-worth milestone date is counted on the reader's own calendar day**, not Greenwich's.
 - **Metal sales with no rate leave the realized result unknown** on the card and the summary (a dash), and
   investment returns say a rate is missing instead of blaming the cost; a custom-table total with one unrated
