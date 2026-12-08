@@ -3,7 +3,7 @@
 import Box from '@mui/material/Box';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
-import { moneyOrDash } from '@/app/lib/money-or-dash';
+import { moneyOrDash } from '@/app/lib/format-money';
 import type { AgeingBucket, ReconciliationData } from '../useReconciliation';
 
 export const BUCKETS: Array<{ key: AgeingBucket; label: string }> = [

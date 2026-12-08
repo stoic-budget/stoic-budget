@@ -29,12 +29,6 @@ import { formatDate } from '@/app/components/transactions/helpers/transactionFor
 import { Alert } from '@/app/components/ui/alert';
 import { Checkbox } from '@/app/components/ui/checkbox';
 import { EmptyState } from '@/app/components/ui/EmptyState';
-import {
-  CalendarLineIcon,
-  DuplicateLineIcon,
-  InboxLineIcon,
-  ReceiptLineIcon,
-} from '@/app/components/ui/empty-state-icons';
 import { sharedMuiTabsSx } from '@/app/components/ui/mui-tabs';
 import { PageTitle } from '@/app/components/ui/page-title';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
@@ -70,15 +64,8 @@ import {
 import { ReviewDocumentGroup } from './ReviewDocumentGroup';
 import { ReviewRowsSkeleton } from './ReviewRowsSkeleton';
 import { ReviewRowThumb } from './ReviewRowThumb';
+import { EMPTY_ICONS } from './review-empty-icons';
 import { SwipeableRow } from './SwipeableRow';
-
-/** One line icon per tab, from the set every empty state uses. */
-const EMPTY_ICONS: Record<ReviewInboxKind, React.ReactNode> = {
-  transaction: <InboxLineIcon />,
-  receipt: <ReceiptLineIcon />,
-  duplicate: <DuplicateLineIcon />,
-  subscription: <CalendarLineIcon />,
-};
 
 /** The checkbox slot of a Documents row and of its header. */
 const SELECT_CELL_SX = {

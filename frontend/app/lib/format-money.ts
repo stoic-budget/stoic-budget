@@ -76,3 +76,10 @@ export const formatStoredRate = (rate: number | string, locale?: string): string
     minimumFractionDigits: 2,
     maximumFractionDigits: 4,
   });
+
+/** An amount in the page's format, or a dash for one that is unknown (a currency with no rate). */
+export const moneyOrDash = <A extends unknown[]>(
+  value: number | null,
+  format: (amount: number, ...rest: A) => string,
+  ...rest: A
+): string => (value === null ? '—' : format(value, ...rest));
