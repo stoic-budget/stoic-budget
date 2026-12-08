@@ -7,6 +7,7 @@ import {
   type TableContext,
 } from './formula-evaluator';
 import type { TableMoney } from './money-totals';
+import { guardUnknownCells, UNKNOWN, UnknownValueError } from './unknown-value';
 
 /** Ровно то, что нужно вычислителю от колонки. */
 export interface FormulaColumnLike {
@@ -102,8 +103,11 @@ export function orderFormulaColumns<T extends FormulaColumnLike>(columns: T[]): 
  * потому что её значения могли войти в чужие итоги.
  */
 export class TableEvaluator {
-  private aggregates = new Map<string, FormulaValue>();
+  private aggregates = new Map<string, FormulaValue | typeof UNKNOWN>();
   private prefixSums = new Map<string, Array<number | null>>();
+  /** Per formula column, the rows whose figure is unknown (it read an unknown total). */
+  private unknownCells = new Map<string, Set<Record<string, unknown>>>();
+  private sawUnknown = false;
 
   /**
    * `money`: for a table whose rows are in several currencies, how its money
@@ -139,21 +143,36 @@ export class TableEvaluator {
     return values;
   }
 
+  /** A column total; null when it is unknown too (a rate is missing), see `contextFor`. */
   aggregate(fn: ColumnAggregateFn, key: string): FormulaValue {
+    const value = this.aggregateOrUnknown(fn, key);
+    return value === UNKNOWN ? null : value;
+  }
+
+  private hasUnknown(key: string, rows: Array<Record<string, unknown>>): boolean {
+    const cells = this.unknownCells.get(key);
+    return !!cells && rows.some(row => cells.has(row));
+  }
+
+  private aggregateOrUnknown(fn: ColumnAggregateFn, key: string): FormulaValue | typeof UNKNOWN {
     const cacheKey = `${fn}|${key}`;
     const cached = this.aggregates.get(cacheKey);
     if (cached !== undefined) {
       return cached;
     }
-    let value: FormulaValue = null;
-    if (fn === 'counta') {
+    let value: FormulaValue | typeof UNKNOWN = null;
+    if (this.hasUnknown(key, this.rows)) {
+      value = UNKNOWN;
+    } else if (fn === 'counta') {
       value = this.rows.filter(row => !isBlank(row[key])).length;
     } else if (fn === 'count') {
       // How many amounts there are does not depend on their rates.
       value = this.rows.filter(row => numericOf(row[key]) !== null).length;
     } else {
       const values = this.numbers(key);
-      if (values?.length) {
+      if (!values) {
+        value = UNKNOWN;
+      } else if (values.length) {
         const sum = values.reduce((a, b) => a + b, 0);
         value =
           fn === 'sum'
@@ -169,31 +188,35 @@ export class TableEvaluator {
     return value;
   }
 
-  conditional(
+  private conditionalOrUnknown(
     fn: 'sumif' | 'countif' | 'averageif',
     key: string | null,
     criteriaKey: string,
     criterion: FormulaValue,
-  ): FormulaValue {
+  ): FormulaValue | typeof UNKNOWN {
     const cacheKey = `${fn}|${key ?? ''}|${criteriaKey}|${JSON.stringify(criterion)}`;
     const cached = this.aggregates.get(cacheKey);
     if (cached !== undefined) {
       return cached;
     }
     const matched = this.rows.filter(row => matchesCriterion(row[criteriaKey], criterion));
-    let value: FormulaValue = null;
-    if (fn === 'countif') {
+    let value: FormulaValue | typeof UNKNOWN = null;
+    if (this.hasUnknown(criteriaKey, this.rows) || (key && this.hasUnknown(key, matched))) {
+      // Which rows match, or what they hold, is not known.
+      value = UNKNOWN;
+    } else if (fn === 'countif') {
       value = matched.length;
     } else if (key) {
       const values = this.numbers(key, matched);
       const sum = values?.reduce((a, b) => a + b, 0) ?? 0;
-      value = !values ? null : fn === 'sumif' ? sum : values.length ? sum / values.length : null;
+      value = !values ? UNKNOWN : fn === 'sumif' ? sum : values.length ? sum / values.length : null;
     }
     this.aggregates.set(cacheKey, value);
     return value;
   }
 
-  private runningSum(key: string, index: number): number | null {
+  /** A running figure; `UNKNOWN` from the first cell that has no rate or is itself unknown. */
+  private runningSum(key: string, index: number): number | typeof UNKNOWN | null {
     let prefix = this.prefixSums.get(key);
     if (!prefix) {
       prefix = [];
@@ -202,38 +225,51 @@ export class TableEvaluator {
         const addend = this.addend(row, key);
         // From the first money cell without a rate on, the running figure is unknown.
         total =
-          total === null || (addend === null && numericOf(row[key]) !== null)
+          total === null ||
+          this.hasUnknown(key, [row]) ||
+          (addend === null && numericOf(row[key]) !== null)
             ? null
             : total + (addend ?? 0);
         prefix.push(total);
       }
       this.prefixSums.set(key, prefix);
     }
-    return prefix[index] ?? null;
+    return prefix[index] === null ? UNKNOWN : (prefix[index] ?? null);
+  }
+
+  /** Unknown figures are not values: reading one stops the formula (see `unknown-value.ts`). */
+  private readUnknown = (): never => {
+    this.sawUnknown = true;
+    throw new UnknownValueError();
+  };
+
+  private known<T>(value: T | typeof UNKNOWN): T {
+    return value === UNKNOWN ? this.readUnknown() : value;
+  }
+
+  private contextAt(
+    prev: Record<string, unknown> | null,
+    index: number,
+    rowIndex: number,
+  ): TableContext {
+    return {
+      aggregate: (fn, key) => this.known(this.aggregateOrUnknown(fn, key)),
+      conditional: (fn, key, criteriaKey, criterion) =>
+        this.known(this.conditionalOrUnknown(fn, key, criteriaKey, criterion)),
+      prev,
+      runningSum: key => this.known(this.runningSum(key, index)),
+      rowIndex,
+    };
   }
 
   /** Контекст строки с индексом `index` (с нуля). */
   contextFor(index: number): TableContext {
-    return {
-      aggregate: (fn, key) => this.aggregate(fn, key),
-      conditional: (fn, key, criteriaKey, criterion) =>
-        this.conditional(fn, key, criteriaKey, criterion),
-      prev: index > 0 ? this.rows[index - 1] : null,
-      runningSum: key => this.runningSum(key, index),
-      rowIndex: index + 1,
-    };
+    return this.contextAt(index > 0 ? this.rows[index - 1] : null, index, index + 1);
   }
 
   /** Контекст сводки под таблицей: строки нет, нарастающий итог равен полному. */
   summaryContext(): TableContext {
-    return {
-      aggregate: (fn, key) => this.aggregate(fn, key),
-      conditional: (fn, key, criteriaKey, criterion) =>
-        this.conditional(fn, key, criteriaKey, criterion),
-      prev: null,
-      runningSum: key => this.runningSum(key, this.rows.length - 1),
-      rowIndex: 0,
-    };
+    return this.contextAt(null, this.rows.length - 1, 0);
   }
 
   /** Заполняет одну формульную колонку во всех строках, сверху вниз. */
@@ -241,27 +277,43 @@ export class TableEvaluator {
     // Over the table in several currencies, the row's own money joins the
     // table's in the display currency: [amount] / SUM([amount]) adds up to 1 (#648).
     const inDisplay = this.money && needsTableContextSafe(column.expression);
+    const unknown = new Set<Record<string, unknown>>();
+    this.unknownCells.delete(column.key);
     for (let index = 0; index < this.rows.length; index += 1) {
       // Нарастающие суммы по этой же колонке пересчитываются от строки к строке.
       this.prefixSums.delete(column.key);
       const context = this.contextFor(index);
+      this.sawUnknown = false;
       this.rows[index][column.key] = evaluateFormula(
         column.expression,
-        inDisplay ? this.displayRow(this.rows[index]) : this.rows[index],
+        this.viewOf(this.rows[index], !!inDisplay),
         // PREV([amount]) too: the previous row's money in the display currency.
-        inDisplay && context.prev ? { ...context, prev: this.displayRow(context.prev) } : context,
+        context.prev ? { ...context, prev: this.viewOf(context.prev, !!inDisplay) } : context,
       );
+      if (this.sawUnknown) unknown.add(this.rows[index]);
     }
+    if (unknown.size) this.unknownCells.set(column.key, unknown);
     this.clearCaches();
   }
 
-  /** A row with its money cells in the display currency (null when left out). */
-  private displayRow(row: Record<string, unknown>): Record<string, unknown> {
-    const shown = { ...row };
-    for (const key of this.money?.keys.keys() ?? []) {
-      if (numericOf(row[key]) !== null) shown[key] = this.addend(row, key);
+  /**
+   * A row as a formula reads it: money in the display currency when asked, and a
+   * cell with no rate, or a formula cell that was unknown, throws when read.
+   */
+  private viewOf(row: Record<string, unknown>, inDisplay: boolean): Record<string, unknown> {
+    const shown = inDisplay ? { ...row } : row;
+    const lost = new Set<string>();
+    for (const key of inDisplay ? (this.money?.keys.keys() ?? []) : []) {
+      if (numericOf(row[key]) === null) continue;
+      shown[key] = this.addend(row, key);
+      if (shown[key] === null) lost.add(key);
     }
-    return shown;
+    if (!lost.size && !this.unknownCells.size) return shown;
+    return guardUnknownCells(
+      shown,
+      key => lost.has(key) || !!this.unknownCells.get(key)?.has(row),
+      this.readUnknown,
+    );
   }
 
   computeAll(columns: FormulaColumnLike[]): void {

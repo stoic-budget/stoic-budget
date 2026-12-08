@@ -8,6 +8,7 @@ import {
   moneyKeysOf,
 } from '../../../src/modules/custom-tables/helpers/money-totals';
 import { TableEvaluator } from '../../../src/modules/custom-tables/helpers/table-evaluator';
+import { UnknownValueError } from '../../../src/modules/custom-tables/helpers/unknown-value';
 
 /**
  * Sums over money in several currencies convert each value at today's rate
@@ -82,12 +83,14 @@ describe('custom table sums over several currencies (#648)', () => {
 
   it('never adds a currency without a rate 1:1: the total is unknown and the currency named', () => {
     const rows: Row[] = [...MIXED, { amount: 1000, code: 'XTS' }];
-    const { money, summary } = evaluate(rows);
+    const { evaluator, money, summary } = evaluate(rows);
 
     // One row without a rate: every total over the column is unknown, never the rest added up.
-    expect(summary.aggregate('sum', 'amount')).toBeNull();
-    expect(summary.aggregate('max', 'amount')).toBeNull();
-    expect(summary.runningSum('amount')).toBeNull();
+    expect(evaluator.aggregate('sum', 'amount')).toBeNull();
+    expect(evaluator.aggregate('max', 'amount')).toBeNull();
+    // Read inside a formula it is unknown, not null: the formula stops (see unknown-values.spec.ts).
+    expect(() => summary.aggregate('sum', 'amount')).toThrow(UnknownValueError);
+    expect(() => summary.runningSum('amount')).toThrow(UnknownValueError);
     expect(money?.missing).toEqual(['XTS']);
   });
 
@@ -95,22 +98,22 @@ describe('custom table sums over several currencies (#648)', () => {
     const rows: Row[] = [...MIXED.map(row => ({ ...row, kind: 'a' })), { amount: 5, code: 'XTS', kind: 'a' }];
     const { summary } = evaluate(rows);
 
-    expect(summary.conditional('sumif', 'amount', 'kind', 'a')).toBeNull();
-    expect(summary.conditional('averageif', 'amount', 'kind', 'a')).toBeNull();
+    expect(() => summary.conditional('sumif', 'amount', 'kind', 'a')).toThrow(UnknownValueError);
+    expect(() => summary.conditional('averageif', 'amount', 'kind', 'a')).toThrow(UnknownValueError);
     // The rated rows alone still sum, so the null above is the unrated one, not the criterion.
     expect(summary.conditional('sumif', 'amount', 'code', 'EUR')).toBeCloseTo(300, 10);
   });
 
   it('ends RUNNING_SUM on the same figure as SUM, in any row order', () => {
     for (const rows of [MIXED, [...MIXED].reverse(), [...MIXED, { amount: 9, code: 'XTS' }]]) {
-      const { evaluator, summary } = evaluate(rows, [
+      const { evaluator } = evaluate(rows, [
         { key: 'running', expression: 'RUNNING_SUM([amount])' },
         { key: 'total', expression: 'SUM([amount])' },
       ]);
       const last = evaluator.rows[evaluator.rows.length - 1];
 
       expect(last.running).toBeCloseTo(last.total as number, 10);
-      expect(last.running).toBeCloseTo(summary.aggregate('sum', 'amount') as number, 10);
+      expect(last.running ?? null).toEqual(evaluator.aggregate('sum', 'amount'));
     }
   });
 
@@ -121,8 +124,8 @@ describe('custom table sums over several currencies (#648)', () => {
   });
 
   it('says which summaries over money are converted, and what was left out', () => {
-    const { money } = evaluate([...MIXED, { amount: 1, code: 'XTS' }]);
-    new TableEvaluator([...MIXED, { amount: 1, code: 'XTS' }], money).summaryContext().aggregate('sum', 'amount');
+    const { evaluator, money } = evaluate([...MIXED, { amount: 1, code: 'XTS' }]);
+    evaluator.aggregate('sum', 'amount');
 
     const answer = labelConvertedSummaries(money, {
       items: [
@@ -144,8 +147,8 @@ describe('custom table sums over several currencies (#648)', () => {
   });
 
   it('does not blame a missing rate for a summary over money that failed for its own reason', () => {
-    const { money } = evaluate([...MIXED, { amount: 1, code: 'XTS' }]);
-    new TableEvaluator([...MIXED, { amount: 1, code: 'XTS' }], money).summaryContext().aggregate('sum', 'amount');
+    const { evaluator, money } = evaluate([...MIXED, { amount: 1, code: 'XTS' }]);
+    evaluator.aggregate('sum', 'amount');
 
     const answer = labelConvertedSummaries(money, {
       items: [{ expression: 'SUM([amount])', resultType: 'number', value: null, error: 'bad formula' }],

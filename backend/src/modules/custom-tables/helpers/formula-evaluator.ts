@@ -11,6 +11,7 @@
  */
 
 import { appError, type ErrorCode } from '../../../common/errors/app-error';
+import { errorText, orElse } from './unknown-value';
 
 export class FormulaError extends Error {
   constructor(
@@ -553,13 +554,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
     max: 2,
     result: 'branch',
     lazy: true,
-    fn: (_args, thunks) => {
-      try {
-        return thunks[0]();
-      } catch {
-        return thunks[1]();
-      }
-    },
+    fn: (_args, thunks) => orElse(thunks[0], thunks[1]),
   },
   ISBLANK: { min: 1, max: 1, result: 'boolean', fn: args => isBlank(args[0]) },
   CONCAT: { min: 1, max: 50, result: 'text', fn: args => args.map(toText).join('') },
@@ -890,7 +885,7 @@ export function evaluateFormulaDetailed(
       error: null,
     };
   } catch (error) {
-    return { value: null, error: error instanceof Error ? error.message : 'Invalid formula' };
+    return { value: null, error: errorText(error) };
   }
 }
 
