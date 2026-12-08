@@ -52,6 +52,7 @@ type ResolveCategoryFlowInput = {
   credit?: number | string | null;
   amount?: number | string | null;
   transactionType?: 'income' | 'expense' | 'transfer' | 'unknown' | null;
+  refund?: boolean;
 };
 
 export const resolveCategoryFlow = (
@@ -64,6 +65,7 @@ export const resolveCategoryFlow = (
     amount: input.amount,
     transactionType: input.transactionType,
     expenseFlowType: 'spend',
+    refund: input.refund,
   });
 };
 

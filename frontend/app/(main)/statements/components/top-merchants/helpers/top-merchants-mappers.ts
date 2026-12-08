@@ -147,6 +147,7 @@ export const mapTransactionToRecord = (
     credit: item.credit,
     amount: item.amount,
     transactionType: item.transactionType,
+    refund: item.category?.type === 'expense',
   });
   const amount = flow.amount;
   const dateValue = getTransactionDate(item, meta);

@@ -38,6 +38,7 @@ type ResolveMerchantFlowInput = {
   credit?: number | string | null;
   amount?: number | string | null;
   transactionType?: 'income' | 'expense' | null;
+  refund?: boolean;
 };
 
 type ResolveSourceChannelInput = {
@@ -56,6 +57,7 @@ export const resolveMerchantFlow = (
     amount: input.amount,
     transactionType: input.transactionType,
     expenseFlowType: 'spend',
+    refund: input.refund,
   });
 };
 

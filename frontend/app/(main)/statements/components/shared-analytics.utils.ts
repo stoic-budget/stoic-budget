@@ -30,6 +30,8 @@ type ResolveAmountFlowInput<TExpenseFlowType extends string> = {
   transactionType?: 'income' | 'expense' | 'transfer' | 'unknown' | null;
   expenseFlowType: TExpenseFlowType;
   receiptUsesTransactionType?: boolean;
+  /** Money back on an expense category: it takes spending off, as the reports count it. */
+  refund?: boolean;
 };
 
 const RECEIPT_FILE_TYPES = new Set(['pdf', 'image', 'jpg', 'jpeg', 'png', 'csv', 'xlsx']);
@@ -120,7 +122,7 @@ export const getComparisonDelta = (
   };
 };
 
-export const resolveAmountFlow = <TExpenseFlowType extends string>(
+const flowOfSides = <TExpenseFlowType extends string>(
   input: ResolveAmountFlowInput<TExpenseFlowType>,
 ): { flowType: 'income' | TExpenseFlowType; amount: number } => {
   if (input.sourceType === 'receipt') {
@@ -157,6 +159,16 @@ export const resolveAmountFlow = <TExpenseFlowType extends string>(
     flowType: input.transactionType === 'income' ? 'income' : input.expenseFlowType,
     amount: parseAmount(input.amount),
   };
+};
+
+export const resolveAmountFlow = <TExpenseFlowType extends string>(
+  input: ResolveAmountFlowInput<TExpenseFlowType>,
+): { flowType: 'income' | TExpenseFlowType; amount: number } => {
+  const flow = flowOfSides(input);
+  // A refund is spending taken off, not income: negative, in the spending tab.
+  return input.refund && flow.flowType === 'income'
+    ? { flowType: input.expenseFlowType, amount: -flow.amount }
+    : flow;
 };
 
 export const formatDateISO = (date: Date): string => {

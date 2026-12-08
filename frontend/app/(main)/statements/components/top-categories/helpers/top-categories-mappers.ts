@@ -165,8 +165,9 @@ export const mapTransactionToCategoryRecord = (
     credit: item.credit,
     amount: item.amount,
     transactionType: item.transactionType,
+    refund: item.category?.type === 'expense',
   });
-  if (flow.amount <= 0) {
+  if (flow.amount === 0) {
     return null;
   }
   const amount = flow.amount;

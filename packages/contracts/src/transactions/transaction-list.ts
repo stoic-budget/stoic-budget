@@ -65,6 +65,8 @@ export const TransactionListItem = Schema.Struct({
       isEnabled: Schema.Boolean,
       isSystem: Schema.Boolean,
       source: Schema.Literals(['system', 'user', 'parsing']),
+      /** `expense` for a spending category: money in on it is a refund. */
+      type: Schema.optionalKey(Schema.Literals(['income', 'expense'])),
     }),
   ),
   branch: Schema.NullOr(Named),

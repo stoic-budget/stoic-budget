@@ -220,6 +220,15 @@ describe('Money screens converge (e2e)', () => {
       expect(answer.results.every((result: any) => result.missing === false)).toBe(true);
     });
 
+    it('on what makes a refund: the list names the type of a row’s category, as the report reads it', async () => {
+      const list = await fixture.get(
+        `/transactions?categoryId=${fixture.categories.food}&limit=100`,
+      );
+      const rows = (list.data ?? list.items) as Array<{ category: { type?: string } | null }>;
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every(row => row.category?.type === 'expense')).toBe(true);
+    });
+
     it('on the month’s totals between the three reports', () => {
       const { cashFlowMap, monthly, topCategories } = screens;
       expect([cashFlowMap.income.total, cashFlowMap.expense.total]).toEqual([2000, 17.56]);

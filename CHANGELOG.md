@@ -277,6 +277,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rate while the period on screen has a row without a rate.
 - **`POST /exchange-rates/convert` rounds.** `converted` is now rounded once per row in the target currency's digits (it was the
   raw product). A client that sends an amount of 1 to read a rate should read `rate`, not `converted`.
+- **Top categories and payees subtract refunds.** Money back on a spending category lowers it (a negative spending row) instead
+  of showing as income, as the reports count it. `GET /transactions` names the `type` of a row's category.
 - **Top tabs.** Top categories, merchants and spenders no longer multiply amounts by rates in the browser: the server converts
   and rounds each row once, as the reports do, and the tabs add the answers up.
 - **Planner, pre-spend check, balance check, loans and goals.** The paycheck plan has no periods, the pre-spend check shows no
