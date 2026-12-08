@@ -110,7 +110,7 @@ export function toNonNegativeNumber(value: string | number | null | undefined): 
   if (!Number.isFinite(parsed)) {
     return 0;
   }
-  return parsed < 0 ? 0 : parsed;
+  return Math.max(parsed, 0);
 }
 
 /** A budget as `GET /budgets` sends it: `limitAmount` is a decimal string. */
