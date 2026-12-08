@@ -204,3 +204,54 @@ describe('money totals over several currencies (#648)', () => {
   });
 
 });
+
+describe('a total with one currency unrated is a dash, with the currency named', () => {
+  it('in a summary, a group and the footer', () => {
+    render(
+      <SummariesBar
+        tableId="table-1"
+        columns={[amount]}
+        items={[
+          {
+            id: 's1',
+            title: 'Total',
+            expression: 'SUM([amount])',
+            resultType: 'number',
+            value: null,
+            error: null,
+            mixedCurrencies: true,
+            missingRates: ['XTS'],
+          },
+        ]}
+        saving={false}
+        onUpsert={vi.fn()}
+        onRemove={vi.fn()}
+        draft={null}
+        onDraftChange={vi.fn()}
+        labels={{ title: 'Summaries', edit: 'Edit', remove: 'Remove', ...converted } as never}
+      />,
+    );
+    expect(screen.getByText('—')).toBeTruthy();
+    expect(screen.getByText('no rate for XTS')).toBeTruthy();
+
+    render(
+      <GroupSummary
+        groupColumn={{ ...amount, key: 'shop', title: 'Shop', type: 'text' } as CustomTableColumn}
+        columns={[amount]}
+        groups={[
+          {
+            key: 'ACME Store',
+            count: 2,
+            aggregates: [{ col: 'amount', fn: 'sum', value: null, mixedCurrencies: true, missingRates: ['XTS'] }],
+          },
+        ]}
+        loading={false}
+        fallbackCurrency="USD"
+        onPick={vi.fn()}
+        labels={groupLabels}
+      />,
+    );
+    expect(screen.getAllByText(/no rate for XTS/).length).toBeGreaterThan(1);
+  });
+});
+

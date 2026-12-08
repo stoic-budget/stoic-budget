@@ -91,8 +91,8 @@ export const MetalTotals = Schema.Struct({
   dealerValue: Schema.Number,
   /** Percent below spot a dealer pays for this metal. */
   dealerDiscount: Schema.Number,
-  /** Result of the sales already made, in the workspace currency. */
-  realized: Schema.Number,
+  /** Result of the sales already made, in the workspace currency; null while a sale has no rate. */
+  realized: Schema.NullOr(Schema.Number),
 });
 export type MetalTotals = Wire<typeof MetalTotals>;
 
@@ -126,7 +126,7 @@ export const MetalsSummary = Schema.Struct({
   /** Lots without a purchase price, left out of `gain`. */
   unpricedLots: Schema.Number,
   dealerValue: Schema.Number,
-  realized: Schema.Number,
+  realized: Schema.NullOr(Schema.Number),
   /** What the lots are insured for in total; zero when nobody filled it in. */
   insured: Schema.Number,
   byMetal: Schema.Array(MetalTotals),

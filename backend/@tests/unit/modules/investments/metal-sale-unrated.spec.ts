@@ -43,3 +43,14 @@ describe('a metal sale whose currency has no rate on the day sold', () => {
     expect(view.realized).toBe(200);
   });
 });
+
+describe('metal totals with a sale that has no rate', () => {
+  it('leave the realized result unknown instead of adding what is known', async () => {
+    const { metalTotals } = await import('../../../../src/modules/investments/metal-totals');
+    const discounts = { gold: 0, silver: 0, platinum: 0, palladium: 0 } as never;
+    const known = { metal: 'gold', realized: 200 };
+    const unknown = { metal: 'gold', realized: null };
+    expect(metalTotals([], [known] as never, discounts).byMetal[0].realized).toBe(200);
+    expect(metalTotals([], [known, unknown] as never, discounts).byMetal[0].realized).toBeNull();
+  });
+});

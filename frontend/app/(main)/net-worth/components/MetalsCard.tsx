@@ -121,7 +121,7 @@ function MetalTotalsRow({
             {t.costPerOunce}: <PrivateAmount>{money(totals.costPerOunce)}</PrivateAmount>
           </Typography>
         )}
-        {totals.realized !== 0 && (
+        {totals.realized !== 0 && totals.realized !== null && (
           <Typography
             variant="body2"
             sx={{ color: totals.realized >= 0 ? 'success.main' : 'error.main' }}
@@ -460,8 +460,9 @@ export function MetalsCard({ currency, locale, embedded = false }: MetalsCardPro
             >
               {t.realized}:{' '}
               <PrivateAmount>
-                {(summary?.realized ?? 0) >= 0 ? '+' : '−'}
-                {money(Math.abs(summary?.realized ?? 0))}
+                {summary?.realized == null
+                  ? '—'
+                  : `${summary.realized >= 0 ? '+' : '−'}${money(Math.abs(summary.realized))}`}
               </PrivateAmount>
             </Typography>
           </Box>

@@ -285,6 +285,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   own decimals (yen without cents, dinar with three) where the analytics helpers showed two for every currency.
 - **Top tables sort by what a row is worth in the workspace currency**, not by its face value across currencies, and an
   unlinked receipt that is money in counts as income in payees and spenders too, as in categories.
+- **Metal sales with no rate leave the realized result unknown** on the card and the summary (a dash), and
+  investment returns say a rate is missing instead of blaming the cost; a custom-table total with one unrated
+  currency is a dash that names it, in summaries too.
 - **No rate, no total, in three more places.** A metal sale in a currency with no rate on the day sold shows its
   proceeds as unknown (not 0, which read as a loss of the whole cost); a custom-table column that mixes currencies
   gives no converted total while one of them has no rate, and names it; sending an invoice or a credit note into a

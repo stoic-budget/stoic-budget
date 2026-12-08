@@ -132,7 +132,9 @@ export class MetalsService {
       gain,
       unpricedLots,
       dealerValue: round2(lots.reduce((sum, lot) => sum + lot.dealerValue, 0)),
-      realized: round2(sales.reduce((sum, sale) => sum + (sale.realized ?? 0), 0)),
+      realized: sales.some(sale => sale.realized === null)
+        ? null
+        : round2(sales.reduce((sum, sale) => sum + (sale.realized ?? 0), 0)),
       insured: round2(lots.reduce((sum, lot) => sum + (lot.insured ?? 0), 0)),
       byMetal,
       lots,

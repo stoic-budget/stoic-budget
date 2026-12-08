@@ -41,7 +41,7 @@ export function metalTotals(
       unpricedLots: 0,
       dealerValue: 0,
       dealerDiscount: discounts[metal],
-      realized: 0,
+      realized: 0 as number | null,
       pricedOunces: 0,
       pricedValue: 0,
     };
@@ -77,7 +77,11 @@ export function metalTotals(
   }
   for (const sale of sales) {
     const totals = totalsFor(sale.metal);
-    totals.realized = roundToScale(totals.realized + (sale.realized ?? 0));
+    // A sale with no rate (or no cost) leaves the result unknown, never a smaller sum.
+    totals.realized =
+      totals.realized === null || sale.realized === null
+        ? null
+        : roundToScale(totals.realized + sale.realized);
   }
 
   // A lot with no rate has no value to set against its cost, as one with no cost has no cost.

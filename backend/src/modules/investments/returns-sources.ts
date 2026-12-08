@@ -49,6 +49,7 @@ export function metalsSource(
   const id = metals.accountId ?? 'metals';
   const metalFlows: TrackedSource['flows'] = [];
   const missingCost: string[] = [];
+  let missingRate = false;
   for (const lot of metals.lots) {
     // Its value is left out of liveValue: its cost must not count as money put in.
     if (lot.noRate) continue;
@@ -66,12 +67,17 @@ export function metalsSource(
       metalFlows.push({ date: sale.acquiredOn, value: sale.costBasis, kind: 'contribution' });
     }
     if (sale.proceeds === null) {
-      missingCost.push(sale.lotName);
+      missingRate = true;
       continue;
     }
     metalFlows.push({ date: sale.soldOn, value: sale.proceeds, kind: 'withdrawal' });
   }
   const blockers: ReturnsFlagCode[] = [];
+  if (missingRate) {
+    // A sale's proceeds with no rate: the return cannot be measured, and the fix is a rate.
+    blockers.push('missing_fx');
+    flags.push({ code: 'missing_fx', sourceId: id, detail: 'metals' });
+  }
   if (missingCost.length > 0) {
     blockers.push('metal_cost_missing');
     flags.push({
