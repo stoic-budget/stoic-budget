@@ -20,6 +20,8 @@ export async function convertHeld(
   workspaceId: string,
 ): Promise<{ total: number; leftOut: string[] }> {
   const today = localDay(new Date());
+  // A balance that nets to float noise is nothing held: it needs no rate and is never "left out".
+  held = held.filter(row => Math.abs(Number(row.balance)) > 1e-9);
   const convert = await dayConverter(
     target,
     held.map(row => ({ currency: row.currency, day: today })),
