@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { nextMilestone } from './milestone';
 
-const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
+/** Noon on the reader's own calendar: the day the milestone date is counted from. */
+const day = (iso: string) => {
+  const [year, month, date] = iso.split('-').map(Number);
+  return new Date(year, month - 1, date, 12);
+};
 
 describe('nextMilestone', () => {
   it.each([

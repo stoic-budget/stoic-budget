@@ -8,6 +8,8 @@
  * The ladder is 1, 2, 5 × 10ⁿ, which lands on the numbers people name
  * (100k, 200k, 500k, 1M) in any currency without knowing anything about it.
  */
+import { localToday } from '@/app/lib/local-today';
+
 export interface Milestone {
   target: number;
   remaining: number;
@@ -56,5 +58,5 @@ function addDays(from: Date, days: number): string | null {
   }
   const date = new Date(from);
   date.setDate(date.getDate() + days);
-  return date.toISOString().slice(0, 10);
+  return localToday(date);
 }
