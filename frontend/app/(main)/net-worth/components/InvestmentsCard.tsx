@@ -14,11 +14,12 @@ import { useInvestments } from '../hooks/useInvestments';
 import { AccountGain } from './AccountGain';
 import { AddAccountDialog } from './AddAccountDialog';
 import { AddHoldingRow } from './AddHoldingRow';
+import { ASSET_CLASS_KEYS } from './asset-class-keys';
 import { HoldingPriceCells } from './HoldingPriceCells';
 import { HoldingTradesDrawer } from './HoldingTradesDrawer';
 import { CardTitle, cardSx } from './net-worth-ui';
 
-export { ASSET_CLASS_KEYS } from './asset-class-keys';
+export { ASSET_CLASS_KEYS };
 
 interface InvestmentsCardProps {
   currency: string;
