@@ -30,8 +30,6 @@ import { buildCreditNotePdf } from './invoice-document';
 import { documentLines, priceEach, totalsOf } from './invoice-pricing';
 import { InvoiceXRechnungService } from './invoice-xrechnung.service';
 
-const round2 = (value: number): number => roundToScale(Number(value));
-
 /**
  * Credit notes: taking money back off invoices the client already has.
  *
@@ -284,10 +282,10 @@ export class CreditNotesService {
         throw new BadRequestException(appError('CREDIT_NOTE_INVOICE_NOT_CREDITABLE'));
       }
 
-      const creditable = round2(
+      const creditable = roundToScale(
         Number(invoice.total) - (await this.creditedSoFar(manager, invoice.id)),
       );
-      const requested = round2(wanted.amount ?? creditable);
+      const requested = roundToScale(Number(wanted.amount ?? creditable));
       if (requested <= 0 || requested > creditable + 0.005) {
         throw new BadRequestException(
           appError('CREDIT_NOTE_EXCEEDS_INVOICE', {
@@ -332,7 +330,7 @@ export class CreditNotesService {
       .where('application.invoiceId = :invoiceId', { invoiceId })
       .andWhere('note.status = :status', { status: CreditNoteStatus.ISSUED })
       .getRawOne<{ sum: string }>();
-    return round2(Number(row?.sum ?? 0));
+    return roundToScale(Number(row?.sum ?? 0));
   }
 
   /** The invoice number a credited line carries, so the client can match it. */
@@ -383,7 +381,7 @@ export class CreditNotesService {
     if (!payable) {
       return;
     }
-    payable.amount = round2(Number(payable.amount) - amount);
+    payable.amount = roundToScale(Number(payable.amount) - amount);
     await payables.save(payable);
     await this.payables.recomputeFromPayments(manager, payable.id, workspaceId);
   }

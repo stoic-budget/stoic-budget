@@ -10,12 +10,11 @@ export const halfUnit = (currency?: string | null): number => 0.5 / minorPerMajo
  * Rounds money to the currency's own minor unit (two decimals when none is
  * given): fils for a KWD bill, whole yen for a JPY one (#1216).
  */
-export const round2 = (value: number, currency?: string | null): number =>
-  roundToScale(Number(value), currency);
+export { roundToScale as round2 };
 
 /** A value rounded to the bill's own currency. */
 export const roundFor = (payable: { currency?: string | null }, value: number): number =>
-  round2(value, payable.currency);
+  roundToScale(value, payable.currency);
 
 /** What a bill's payments add up to, in its currency. */
 export const paidOf = (
@@ -30,7 +29,8 @@ export const paidOf = (
 /** What is still owed on a bill: its amount less what its payments brought in. */
 export const outstandingOf = (
   payable: Pick<Payable, 'amount' | 'paidAmount'> & { currency?: string | null },
-): number => round2(Number(payable.amount) - Number(payable.paidAmount ?? 0), payable.currency);
+): number =>
+  roundToScale(Number(payable.amount) - Number(payable.paidAmount ?? 0), payable.currency);
 
 /** Midnight UTC of the day. */
 export const startOfDay = (date: Date): Date => {

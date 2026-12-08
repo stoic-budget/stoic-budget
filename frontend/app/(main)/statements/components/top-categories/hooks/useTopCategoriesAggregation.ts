@@ -194,11 +194,15 @@ export const useTopCategoriesAggregation = ({
   );
   const sourceChart = useMemo(
     () =>
-      buildTopCategoriesSourceChart(totals, {
-        sourceStatement: sourceStatementLabel,
-        sourceReceipt: sourceReceiptLabel,
-      }),
-    [totals, sourceStatementLabel, sourceReceiptLabel],
+      buildTopCategoriesSourceChart(
+        totals,
+        {
+          sourceStatement: sourceStatementLabel,
+          sourceReceipt: sourceReceiptLabel,
+        },
+        workspaceCurrency,
+      ),
+    [totals, sourceStatementLabel, sourceReceiptLabel, workspaceCurrency],
   );
   const trendChart = useMemo(
     () =>
@@ -207,6 +211,7 @@ export const useTopCategoriesAggregation = ({
         activeFlowType,
         { totalIncome: totalIncomeLabel, totalSpend: totalSpendLabel },
         resolvedTheme,
+        workspaceCurrency,
         privacy,
       ),
     [
@@ -215,6 +220,7 @@ export const useTopCategoriesAggregation = ({
       totalIncomeLabel,
       totalSpendLabel,
       resolvedTheme,
+      workspaceCurrency,
       privacy,
     ],
   );

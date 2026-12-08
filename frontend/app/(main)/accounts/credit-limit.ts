@@ -1,13 +1,9 @@
 import type { WalletItem } from '@/app/lib/contracts';
+import { roundToScale } from '@/app/lib/contracts/money/minor';
 import { amountScaleOf } from '@/app/lib/currency';
 
 /** The contract's ceiling (`CreditLimit`): what a `numeric(17,4)` column holds. */
 const MAX_CREDIT_LIMIT = 10_000_000_000_000;
-
-const roundTo = (value: number, currency?: string) => {
-  const unit = 10 ** amountScaleOf(currency);
-  return Math.round(value * unit) / unit;
-};
 
 /**
  * Digits with up to the currency's decimals after a point or a comma: nothing
@@ -65,7 +61,7 @@ export function creditLimitState(
   ) {
     return null;
   }
-  const available = roundTo(limit + account.balance, account.currency);
+  const available = roundToScale(limit + account.balance, account.currency);
   const owed = Math.max(0, -account.balance);
   return {
     limit,

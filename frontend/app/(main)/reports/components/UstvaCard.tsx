@@ -15,6 +15,7 @@ import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import type { UstvaResult } from '@/app/lib/contracts';
+import { formatDecimal } from '@/app/lib/contracts/money/minor';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import type { TaxReturnLine } from './tax-return.helpers';
@@ -27,7 +28,9 @@ type UstvaOpenItem = UstvaForm['open'][number];
 
 /** As ELSTER takes it: whole euros for a base, euros with a decimal comma for tax. */
 export function elsterAmount(amount: number, kind: 'base' | 'tax'): string {
-  return kind === 'base' ? String(Math.trunc(amount)) : amount.toFixed(2).replace('.', ',');
+  return kind === 'base'
+    ? String(Math.trunc(amount))
+    : formatDecimal(amount, 'EUR').replace('.', ',');
 }
 
 function fill(template: string, params: Record<string, string | number>): string {
@@ -243,7 +246,7 @@ function FieldRow({
                 {line ? (
                   <>
                     {`${line.date} · ${line.counterparty} · `}
-                    <PrivateAmount>{line.taxAmountConverted.toFixed(2)}</PrivateAmount>
+                    <PrivateAmount>{formatDecimal(line.taxAmountConverted, 'EUR')}</PrivateAmount>
                   </>
                 ) : (
                   id

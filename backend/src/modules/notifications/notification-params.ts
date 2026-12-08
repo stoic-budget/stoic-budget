@@ -1,4 +1,5 @@
 import { toDay } from '../../common/recurrence/date-only';
+import { formatDecimal } from '../../common/utils/money.util';
 /**
  * Values a notification message is built from. Plain strings and numbers go in
  * as they are; the structured ones are formatted in the recipient's locale when
@@ -96,7 +97,7 @@ export function formatMoney(amount: number | string, currency: string, locale: s
     return new Intl.NumberFormat(safeLocale(locale), { style: 'currency', currency }).format(value);
   } catch {
     // An unknown currency code: still say how much and of what.
-    return `${value.toFixed(2)} ${currency}`;
+    return `${formatDecimal(value, currency)} ${currency}`;
   }
 }
 

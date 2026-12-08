@@ -33,6 +33,7 @@ describe('a bill in a currency with three decimals', () => {
   it('shows and owes all three decimals', () => {
     expect(formatMoney(12.345, 'KWD', 'en')).toContain('12.345');
     expect(formatMoney(12.345, 'EUR', 'en')).toBe('€12.35');
+    expect(formatMoney(1500, 'JPY', 'en')).toBe('¥1,500');
     expect(outstandingOf({ amount: '100.125', paidAmount: '50', currency: 'KWD' })).toBe(50.125);
   });
 });

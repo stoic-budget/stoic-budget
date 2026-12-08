@@ -227,11 +227,15 @@ export const useTopMerchantsAggregation = ({
   );
   const sourceChart = useMemo(
     () =>
-      buildTopMerchantsSourceChart(totals, {
-        sourceStatement: sourceStatementLabel,
-        sourceReceipt: sourceReceiptLabel,
-      }),
-    [totals, sourceStatementLabel, sourceReceiptLabel],
+      buildTopMerchantsSourceChart(
+        totals,
+        {
+          sourceStatement: sourceStatementLabel,
+          sourceReceipt: sourceReceiptLabel,
+        },
+        workspaceCurrency,
+      ),
+    [totals, sourceStatementLabel, sourceReceiptLabel, workspaceCurrency],
   );
   const trendChart = useMemo(
     () =>
@@ -240,6 +244,7 @@ export const useTopMerchantsAggregation = ({
         activeFlowType,
         { totalIncome: totalIncomeLabel, totalSpend: totalSpendLabel },
         resolvedTheme,
+        workspaceCurrency,
         privacy,
       ),
     [
@@ -248,6 +253,7 @@ export const useTopMerchantsAggregation = ({
       totalIncomeLabel,
       totalSpendLabel,
       resolvedTheme,
+      workspaceCurrency,
       privacy,
     ],
   );

@@ -1,8 +1,6 @@
 import { roundToCurrency } from '../../../common/utils/money.util';
 import type { SplitPartInput } from '../../../contracts';
 
-const round2 = (value: number): number => roundToCurrency(value, null);
-
 /**
  * Divides a transaction's money across its parts.
  *
@@ -26,12 +24,13 @@ export function allocateParts(
   );
 
   const foreignAmounts: (number | null)[] = amounts.map(amount =>
-    foreignTotal === null ? null : round2((foreignTotal * amount) / total),
+    foreignTotal === null ? null : roundToCurrency((foreignTotal * amount) / total, null),
   );
   if (foreignTotal !== null) {
-    foreignAmounts[lastIndex] = round2(
+    foreignAmounts[lastIndex] = roundToCurrency(
       foreignTotal -
         foreignAmounts.slice(0, lastIndex).reduce<number>((sum, value) => sum + (value ?? 0), 0),
+      null,
     );
   }
 

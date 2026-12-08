@@ -8,7 +8,7 @@ export function toNumber(value: unknown): number {
 
 /** Ounces are small numbers: two decimals would round a silver stack to noise. */
 export function round4(value: number): number {
-  return Math.round(value * 10000) / 10000;
+  return Math.round(value * 10000) / 10000; // not money
 }
 
 /** The money core's rounding, under the name this module's callers use. */

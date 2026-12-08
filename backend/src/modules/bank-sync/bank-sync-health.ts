@@ -1,3 +1,4 @@
+import { roundToCurrency } from '../../common/utils/money.util';
 import type { BankSyncAccountSetting, BankSyncHealth } from './bank-sync.config';
 import type { BankSyncAccount, BankSyncTransaction } from './bank-sync-provider.interface';
 
@@ -64,7 +65,7 @@ export function recordDrift(
   const explained = candidates
     .filter(row => row.posted.getTime() > previousBalanceDate.getTime())
     .reduce((sum, row) => sum + row.amount, 0);
-  const drift = Number((remote.balance - previousBalance - explained).toFixed(2));
+  const drift = roundToCurrency(remote.balance - previousBalance - explained, remote.currency);
   if (Math.abs(drift) <= DRIFT_EPSILON) {
     account.balanceDrift = null;
     account.driftSince = null;

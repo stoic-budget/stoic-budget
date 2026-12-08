@@ -1,5 +1,6 @@
 import type { Repository } from 'typeorm';
 import { countedSql, onlyFlows } from '../../common/utils/counted-transactions.util';
+import { formatDecimal } from '../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
@@ -61,7 +62,10 @@ export async function readSpendingAccounts(
   workspaceId: string,
 ): Promise<AccountRow[]> {
   const accounts = await accountBalances(repo, exchangeRates, workspaceId, SPENDABLE_WALLET_TYPES);
-  return accounts.map(account => ({ ...account, balance: account.balance.toFixed(2) }));
+  return accounts.map(account => ({
+    ...account,
+    balance: formatDecimal(account.balance, account.currency),
+  }));
 }
 
 /**

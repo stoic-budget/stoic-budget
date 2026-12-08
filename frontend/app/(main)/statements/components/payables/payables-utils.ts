@@ -1,4 +1,5 @@
 import { amountScaleOf, FALLBACK_CURRENCY } from '@/app/lib/currency';
+import { formatMoney as formatCurrency } from '@/app/lib/format-money';
 import type {
   Payable,
   PayableDirection,
@@ -65,13 +66,7 @@ export const formatMoney = (
   value: number | string | null | undefined,
   currency = FALLBACK_CURRENCY,
   locale = 'en',
-): string =>
-  new Intl.NumberFormat(resolveLocale(locale), {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: amountScaleOf(currency),
-    maximumFractionDigits: amountScaleOf(currency),
-  }).format(toNumber(value));
+): string => formatCurrency(toNumber(value), currency, locale);
 
 export const formatPayableDate = (value?: string | null, locale = 'en'): string => {
   const date = parsePayableDate(value);

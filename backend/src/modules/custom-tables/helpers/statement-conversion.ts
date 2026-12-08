@@ -1,3 +1,4 @@
+import { formatDecimal } from '../../../common/utils/money.util';
 import { neutralizeSpreadsheetFormulaCell } from '../../../common/utils/spreadsheet-formula.util';
 import { CustomTableColumn } from '../../../entities/custom-table-column.entity';
 import { getRowDataValue, type RowDataRecord } from './row-data';
@@ -140,7 +141,7 @@ export function buildConvertedCsv(rows: ConvertedTransactionInput[]): Buffer {
         escapeCsvValue(row.merchant),
         escapeCsvValue(row.purpose),
         escapeCsvValue(row.article || ''),
-        row.amount.toFixed(2),
+        formatDecimal(row.amount, row.currency),
         row.currency,
       ].join(','),
     ),

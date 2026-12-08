@@ -1,3 +1,4 @@
+import { roundToCurrency } from '@/app/lib/contracts/money/minor';
 import type { TopCategoryAggregateRow, TopCategoryFlowType } from './top-categories.utils';
 
 type TrendPoint = { dateValue: string; createdAt?: string | null; amount: number };
@@ -24,7 +25,7 @@ export function buildTopCategoriesBarChart(
       {
         type: 'bar',
         data: top.map(item => ({
-          value: Number(item.total.toFixed(2)),
+          value: roundToCurrency(item.total, item.currency),
           itemStyle: {
             color: item.color || (resolvedTheme === 'dark' ? '#38BDF8' : '#0EA5E9'),
             borderRadius: [0, 0, 0, 0],
@@ -38,6 +39,7 @@ export function buildTopCategoriesBarChart(
 export function buildTopCategoriesSourceChart(
   totals: SourceTotals,
   labels: { sourceStatement: string; sourceReceipt: string },
+  currency: string,
 ): unknown {
   return {
     backgroundColor: 'transparent',
@@ -50,9 +52,9 @@ export function buildTopCategoriesSourceChart(
         data: [
           {
             name: labels.sourceStatement,
-            value: Number(Math.max(0, totals.statementTotal).toFixed(2)),
+            value: roundToCurrency(Math.max(0, totals.statementTotal), currency),
           },
-          { name: labels.sourceReceipt, value: Number(totals.receiptTotal.toFixed(2)) },
+          { name: labels.sourceReceipt, value: roundToCurrency(totals.receiptTotal, currency) },
         ],
       },
     ],
@@ -64,6 +66,7 @@ export function buildTopCategoriesTrendChart(
   activeFlowType: TopCategoryFlowType,
   labels: { totalIncome: string; totalSpend: string },
   resolvedTheme: string | undefined,
+  currency: string,
   privacy = false,
 ): unknown {
   const points = new Map<string, number>();
@@ -95,7 +98,7 @@ export function buildTopCategoriesTrendChart(
         name: activeFlowType === 'income' ? labels.totalIncome : labels.totalSpend,
         type: 'line',
         smooth: true,
-        data: sorted.map(point => Number(point.amount.toFixed(2))),
+        data: sorted.map(point => roundToCurrency(point.amount, currency)),
         areaStyle: {
           color: resolvedTheme === 'dark' ? 'rgba(56,189,248,0.16)' : 'rgba(14,165,233,0.14)',
         },
