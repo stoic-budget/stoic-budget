@@ -50,6 +50,8 @@ export type TopCategoriesAggregationReturn = {
   topCategoriesChart: unknown;
   sourceChart: unknown;
   trendChart: unknown;
+  /** Currencies with no rate: their records are left out of every figure. */
+  unrated: string[];
 };
 
 const buildTotals = (records: TopCategoryRecord[]): Totals => ({
@@ -121,7 +123,10 @@ export const useTopCategoriesAggregation = ({
     () => sortCategoryRows(aggregatedRows, sortKey),
     [aggregatedRows, sortKey],
   );
-  const { convert } = useCurrencyConversion(flowRecordsWithoutDateFilter, workspaceCurrency);
+  const { convert, unrated } = useCurrencyConversion(
+    flowRecordsWithoutDateFilter,
+    workspaceCurrency,
+  );
   const convertedFlowRecords = useMemo(
     () =>
       flowFilteredRecords.map(r => ({
@@ -191,5 +196,13 @@ export const useTopCategoriesAggregation = ({
       privacy,
     ],
   );
-  return { sortedAggregatedRows, totals, comparison, topCategoriesChart, sourceChart, trendChart };
+  return {
+    sortedAggregatedRows,
+    totals,
+    comparison,
+    topCategoriesChart,
+    sourceChart,
+    trendChart,
+    unrated,
+  };
 };

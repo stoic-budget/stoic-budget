@@ -1,5 +1,6 @@
 'use client';
 
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { AnalyticsFlowSection } from '@/app/(main)/statements/components/analytics/flow/AnalyticsFlowSection';
 import type { AnalyticsViewMode } from '@/app/(main)/statements/components/analytics/flow/analytics-flow.types';
 import type { SpendFlowGroupBy } from '@/app/(main)/statements/components/analytics/flow/useSpendFlow';
@@ -71,6 +72,7 @@ function TopCategoriesNumbers({
   const { labels, workspaceCurrency } = vm;
   return (
     <>
+      <MissingRatesBanner currencies={[]} notCounted={vm.unrated} />
       <TopCategoriesStatCards
         totals={vm.totals}
         comparison={vm.comparison}

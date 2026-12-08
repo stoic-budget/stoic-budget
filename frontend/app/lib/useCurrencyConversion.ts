@@ -30,6 +30,8 @@ export function useCurrencyConversion(
     currency: string | null | undefined,
     date: string | null | undefined,
   ) => number;
+  /** Currencies some record needed a rate for and none exists: their amounts are left out. */
+  unrated: string[];
 } {
   const [rates, setRates] = useState<Record<string, number | null>>({});
 
@@ -112,5 +114,17 @@ export function useCurrencyConversion(
     [rates, targetCurrency],
   );
 
-  return { convert };
+  const unrated = useMemo(
+    () =>
+      [
+        ...new Set(
+          Object.entries(rates).flatMap(([key, rate]) =>
+            rate === null ? [key.split(':')[0]] : [],
+          ),
+        ),
+      ].sort(),
+    [rates],
+  );
+
+  return { convert, unrated };
 }

@@ -9,7 +9,9 @@ vi.mock('@/app/i18n', () => ({
     new Proxy({}, { get: (_, key: string) => ({ value: key, toString: () => key }) }),
 }));
 vi.mock('@/app/lib/use-category-name', () => ({ useCategoryName: () => (name: string) => name }));
-vi.mock('@/app/components/charts/lazy-charts', () => ({ LazyCategoryDonut: () => null }));
+vi.mock('@/app/components/charts/lazy-charts', () => ({
+  LazyCategoryDonut: () => <div data-testid="donut" />,
+}));
 vi.mock('@/app/(main)/dashboard/components/MissingRatesBanner', () => ({
   MissingRatesBanner: ({ notCounted }: { notCounted: string[] }) =>
     notCounted.length > 0 ? <div role="status">{notCounted.join(',')}</div> : null,
@@ -25,7 +27,7 @@ const overview = (missing: TransactionsOverview['missing']): TransactionsOvervie
 });
 
 describe('OverviewPies', () => {
-  it('names the currencies whose rows are left out of the pies', () => {
+  it('shows no pie, only the currencies to rate, while rows are left out', () => {
     render(
       <OverviewPies
         overview={overview([{ currency: 'XTS', firstDay: '2026-10-03' }])}
@@ -34,11 +36,13 @@ describe('OverviewPies', () => {
     );
 
     expect(screen.getByRole('status').textContent).toBe('XTS');
+    expect(screen.queryByTestId('donut')).toBeNull();
   });
 
   it('says nothing when every row was counted', () => {
     render(<OverviewPies overview={overview([])} formatAmount={String} />);
 
     expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getAllByTestId('donut')).toHaveLength(1);
   });
 });

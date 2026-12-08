@@ -89,19 +89,26 @@ export const useTopMerchantsData = ({
       searchInput: state.searchInput,
       activeFlowType: state.activeFlowType,
     });
-  const { sortedAggregatedRows, totals, comparison, topMerchantsChart, sourceChart, trendChart } =
-    useTopMerchantsAggregation({
-      flowFilteredRecords,
-      flowRecordsWithoutDateFilter,
-      activeFlowType: state.activeFlowType,
-      sortKey: state.sortKey,
-      workspaceCurrency,
-      resolvedTheme,
-      sourceStatementLabel: labels.sourceStatement,
-      sourceReceiptLabel: labels.sourceReceipt,
-      totalIncomeLabel: labels.totalIncome,
-      totalSpendLabel: labels.totalSpend,
-    });
+  const {
+    sortedAggregatedRows,
+    totals,
+    comparison,
+    topMerchantsChart,
+    sourceChart,
+    trendChart,
+    unrated,
+  } = useTopMerchantsAggregation({
+    flowFilteredRecords,
+    flowRecordsWithoutDateFilter,
+    activeFlowType: state.activeFlowType,
+    sortKey: state.sortKey,
+    workspaceCurrency,
+    resolvedTheme,
+    sourceStatementLabel: labels.sourceStatement,
+    sourceReceiptLabel: labels.sourceReceipt,
+    totalIncomeLabel: labels.totalIncome,
+    totalSpendLabel: labels.totalSpend,
+  });
   const selectedRow = useMemo(
     () => sortedAggregatedRows.find(r => r.id === state.selectedRowId) ?? null,
     [sortedAggregatedRows, state.selectedRowId],
@@ -121,6 +128,7 @@ export const useTopMerchantsData = ({
     topMerchantsChart,
     sourceChart,
     trendChart,
+    unrated,
     selectedRow,
     drillDownRecords,
   };

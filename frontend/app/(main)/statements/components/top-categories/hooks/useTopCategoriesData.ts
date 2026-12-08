@@ -90,19 +90,26 @@ export const useTopCategoriesData = ({
       searchInput: state.searchInput,
       activeFlowType: state.activeFlowType,
     });
-  const { sortedAggregatedRows, totals, comparison, topCategoriesChart, sourceChart, trendChart } =
-    useTopCategoriesAggregation({
-      flowFilteredRecords,
-      flowRecordsWithoutDateFilter,
-      activeFlowType: state.activeFlowType,
-      sortKey: state.sortKey,
-      workspaceCurrency,
-      resolvedTheme,
-      sourceStatementLabel: labels.sourceStatement,
-      sourceReceiptLabel: labels.sourceReceipt,
-      totalIncomeLabel: labels.totalIncome,
-      totalSpendLabel: labels.totalSpend,
-    });
+  const {
+    sortedAggregatedRows,
+    totals,
+    comparison,
+    topCategoriesChart,
+    sourceChart,
+    trendChart,
+    unrated,
+  } = useTopCategoriesAggregation({
+    flowFilteredRecords,
+    flowRecordsWithoutDateFilter,
+    activeFlowType: state.activeFlowType,
+    sortKey: state.sortKey,
+    workspaceCurrency,
+    resolvedTheme,
+    sourceStatementLabel: labels.sourceStatement,
+    sourceReceiptLabel: labels.sourceReceipt,
+    totalIncomeLabel: labels.totalIncome,
+    totalSpendLabel: labels.totalSpend,
+  });
   const selectedRow = useMemo(
     () => sortedAggregatedRows.find(r => r.id === state.selectedRowId) ?? null,
     [sortedAggregatedRows, state.selectedRowId],
@@ -122,6 +129,7 @@ export const useTopCategoriesData = ({
     topCategoriesChart,
     sourceChart,
     trendChart,
+    unrated,
     selectedRow,
     drillDownRecords,
   };

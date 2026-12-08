@@ -1,5 +1,6 @@
 'use client';
 
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { AnalyticsFlowSection } from '@/app/(main)/statements/components/analytics/flow/AnalyticsFlowSection';
 import type { AnalyticsViewMode } from '@/app/(main)/statements/components/analytics/flow/analytics-flow.types';
 import { TopSpendersLeaderboard } from '@/app/(main)/statements/components/top-spenders/components/TopSpendersLeaderboard';
@@ -50,6 +51,7 @@ function TopSpendersNumbers({ vm }: Props): React.JSX.Element {
   const { labels, workspaceCurrency } = vm;
   return (
     <>
+      <MissingRatesBanner currencies={[]} notCounted={vm.unrated} />
       <TopSpendersStatCards
         totals={vm.totals}
         comparison={vm.comparison}

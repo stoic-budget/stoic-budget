@@ -32,6 +32,8 @@ describe('useCurrencyConversion', () => {
     await waitFor(() => expect(result.current.convert(100, 'ILS', early.dateValue)).toBe(100 * rateOn['2026-10-03']));
     expect(result.current.convert(100, 'ILS', late.dateValue)).toBe(100 * rateOn['2026-10-16']);
     expect(result.current.convert(100, 'XTS', unknown.dateValue)).toBe(0);
+    // The page can name what it left out, so a smaller sum is never read as the whole.
+    expect(result.current.unrated).toEqual(['XTS']);
     expect(result.current.convert(100, 'USD', late.dateValue)).toBe(100);
     expect(api.post).toHaveBeenCalledWith('/exchange-rates/convert', {
       targetCurrency: 'USD',

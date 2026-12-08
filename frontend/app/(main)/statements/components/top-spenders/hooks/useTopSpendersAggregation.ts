@@ -47,6 +47,8 @@ export type TopSpendersAggregationReturn = {
   topCompaniesChart: unknown;
   sourceChart: unknown;
   trendChart: unknown;
+  /** Currencies with no rate: their records are left out of every figure. */
+  unrated: string[];
 };
 
 /** How many documents the records come from: a statement counts once however many days it has. */
@@ -160,7 +162,10 @@ export const useTopSpendersAggregation = ({
     () => sortAggregateRows(aggregatedRows, sortKey),
     [aggregatedRows, sortKey],
   );
-  const { convert } = useCurrencyConversion(flowRecordsWithoutDateFilter, workspaceCurrency);
+  const { convert, unrated } = useCurrencyConversion(
+    flowRecordsWithoutDateFilter,
+    workspaceCurrency,
+  );
   const convertedFlowRecords = useMemo(
     () =>
       flowFilteredRecords.map(r => ({
@@ -230,5 +235,13 @@ export const useTopSpendersAggregation = ({
       privacy,
     ],
   );
-  return { sortedAggregatedRows, totals, comparison, topCompaniesChart, sourceChart, trendChart };
+  return {
+    sortedAggregatedRows,
+    totals,
+    comparison,
+    topCompaniesChart,
+    sourceChart,
+    trendChart,
+    unrated,
+  };
 };
