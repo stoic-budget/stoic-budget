@@ -6,11 +6,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import {
-  appDefaultCurrency,
-  currencyCodeOrDefault,
-  currencyOrOwn,
-} from '../../common/utils/currency.util';
+import { appDefaultCurrency, currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { normalizeFilename } from '../../common/utils/filename.util';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
 import { AuditAction, EntityType } from '../../entities/audit-event.entity';

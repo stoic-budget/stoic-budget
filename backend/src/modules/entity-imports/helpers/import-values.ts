@@ -2,8 +2,8 @@ import type { DataSource } from 'typeorm';
 import { localDay } from '../../../common/recurrence/date-only';
 import { appDefaultCurrency, currencyOrOwn } from '../../../common/utils/currency.util';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
+import { loadWorkspaceCurrency } from '../../../common/utils/workspace-time-zone.util';
 import { Workspace } from '../../../entities/workspace.entity';
-import { loadWorkspaceCurrency } from '../../exchange-rates/workspace-currency';
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
   $: 'USD',

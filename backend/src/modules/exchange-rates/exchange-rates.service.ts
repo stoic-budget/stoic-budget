@@ -8,7 +8,10 @@ import { Repository } from 'typeorm';
 import { EffectRuntime } from '../../common/effect/effect-runtime';
 import { describeHttpFailure, getJson } from '../../common/effect/http-json';
 import { clockToday } from '../../common/utils/workspace-clock.util';
-import { loadWorkspaceTimeZone } from '../../common/utils/workspace-time-zone.util';
+import {
+  loadWorkspaceCurrency,
+  loadWorkspaceTimeZone,
+} from '../../common/utils/workspace-time-zone.util';
 import { ExchangeRate } from '../../entities/exchange-rate.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
@@ -18,7 +21,6 @@ import { collectRateQuotes, foldRateCurve, type RatePoint } from './exchange-rat
 import { closestQuote, nearestStoredQuote } from './exchange-rate-nearest';
 import { LatestRatesResponse, PublicRatesResponse } from './exchange-rates.http';
 import { baseCurrencyOfPublicUrl, publicCurrencyApiUrls } from './public-rate-urls';
-import { loadWorkspaceCurrency } from './workspace-currency';
 
 /**
  * A rate and the day it was quoted for. `stale` marks a rate borrowed from an

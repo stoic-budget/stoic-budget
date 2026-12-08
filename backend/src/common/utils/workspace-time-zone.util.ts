@@ -1,4 +1,5 @@
 import type { Day } from '../../contracts/money/day';
+import { currencyCodeOrDefault } from './currency.util';
 
 /**
  * Which calendar day it is, and which wall clock it shows, for a workspace.
@@ -184,4 +185,31 @@ export async function workspaceToday(
   now: Date = new Date(),
 ): Promise<Day> {
   return todayInZone(await zoneOrUtc(workspaces, workspaceId), now);
+}
+
+/** What the currency lookup needs of a workspace repository. */
+export interface WorkspaceCurrencySource {
+  findOne(options: {
+    where: { id: string };
+    select: { currency: true };
+  }): Promise<{ currency?: string | null } | null>;
+}
+
+/**
+ * What a row with no currency is in: the workspace's own, or null when it cannot be read (the
+ * caller then decides, usually the currency the screen converts to). A write passes `strict`: a
+ * failed read throws instead of reading as "no currency", so nothing is saved on a guess.
+ */
+export async function loadWorkspaceCurrency(
+  workspaces: WorkspaceCurrencySource | undefined,
+  workspaceId: string,
+  strict = false,
+): Promise<string | null> {
+  const workspace = await workspaces
+    ?.findOne({ where: { id: workspaceId }, select: { currency: true } })
+    .catch(error => {
+      if (strict) throw error;
+      return null;
+    });
+  return currencyCodeOrDefault(workspace?.currency, '') || null;
 }
