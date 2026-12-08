@@ -172,7 +172,7 @@ export class SubscriptionsService {
       vendorName: dto.vendorName,
       amount: dto.amount,
       frequency: toEnum(SubscriptionFrequency, dto.frequency),
-      currency: await ownCurrency(this.exchangeRatesService, workspaceId, dto.currency),
+      currency: await ownCurrency(this.exchangeRatesService, workspaceId, dto.currency, true),
       categoryId: dto.categoryId ?? null,
       budgetId: dto.budgetId ?? null,
       nextChargeDate: dto.nextChargeDate ? new Date(dto.nextChargeDate) : null,

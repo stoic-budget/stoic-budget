@@ -1,7 +1,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { currencyOrOwn } from '../../common/utils/currency.util';
 import { clockDate } from '../../common/utils/workspace-clock.util';
 import {
   type PaycheckPlanQuery,
@@ -79,7 +79,7 @@ export class PaycheckPlannerService {
     const currency = await this.dashboardService.getWorkspaceCurrency(workspaceId);
     const quotes = new Map<string, Promise<PaycheckRate>>();
     const rateOf = (code: string | null | undefined): Promise<PaycheckRate> => {
-      const from = currencyCodeOrDefault(code, currency);
+      const from = currencyOrOwn(code, currency);
       const cached = quotes.get(from);
       if (cached) return cached;
       const quote = this.exchangeRatesService
@@ -217,7 +217,7 @@ export class PaycheckPlannerService {
     const rates = (
       await Promise.all(
         [...usedCurrencies]
-          .map(code => currencyCodeOrDefault(code, currency))
+          .map(code => currencyOrOwn(code, currency))
           .filter((code, index, all) => code !== currency && all.indexOf(code) === index)
           .map(rateOf),
       )

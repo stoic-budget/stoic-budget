@@ -72,6 +72,8 @@ describe('loadDayConverter today', () => {
       'UTC',
     );
 
+    // Not priced as the workspace currency: no lookup is made as KZT, and the code is named.
+    expect(getRateOrNull.mock.calls.map(call => call[0])).not.toContain('KZT');
     expect(convert(100, 'USDT', undefined)).toBe(0);
     expect(convert.missing).toEqual(['USDT']);
   });

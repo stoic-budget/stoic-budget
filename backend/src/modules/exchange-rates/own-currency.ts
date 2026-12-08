@@ -9,9 +9,11 @@ export async function ownCurrency(
   rates: Pick<ExchangeRatesService, 'workspaceCurrency'>,
   workspaceId: string,
   given?: string | null,
+  /** A write passes true: a failed read fails it instead of saving a guess. */
+  strict = false,
 ): Promise<string> {
   return (
     currencyOrOwn(given, '') ||
-    ((await rates.workspaceCurrency(workspaceId, true)) ?? appDefaultCurrency())
+    ((await rates.workspaceCurrency(workspaceId, strict)) ?? appDefaultCurrency())
   );
 }

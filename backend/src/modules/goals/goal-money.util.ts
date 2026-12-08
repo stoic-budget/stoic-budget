@@ -1,4 +1,4 @@
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { appDefaultCurrency, currencyOrOwn } from '../../common/utils/currency.util';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 /**
  * Money helpers shared by the goal read models.
@@ -11,7 +11,7 @@ import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.serv
 
 /** Falls back rather than throwing: a bad code must not lose the amount. */
 export function normalizeCurrency(currency: string | null | undefined): string {
-  return currencyCodeOrDefault(currency);
+  return currencyOrOwn(currency, appDefaultCurrency());
 }
 
 export function toNumber(value: unknown): number {

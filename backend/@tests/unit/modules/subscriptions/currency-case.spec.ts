@@ -62,8 +62,9 @@ describe('a subscription currency typed in lower case', () => {
   it('fails the create when the workspace currency cannot be read, instead of storing a guess', async () => {
     const service = Object.assign(serviceWith(), {
       exchangeRatesService: {
-        workspaceCurrency: async () => {
-          throw new Error('database unavailable');
+        workspaceCurrency: async (_id: string, strict?: boolean) => {
+          if (strict) throw new Error('database unavailable');
+          return null;
         },
       },
     });
