@@ -202,9 +202,7 @@ export class ExchangeRatesService {
 
     // 1. Redis cache
     const cached = await this.cacheManager.get<number>(cacheKey);
-    if (Number(cached) > 0) {
-      return cached as number;
-    }
+    if (Number(cached) > 0) return cached as number;
 
     // 2. Database
     const dbRate = await this.exchangeRateRepository.findOne({
