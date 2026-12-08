@@ -37,4 +37,18 @@ describe('convertHeld', () => {
 
     expect(held).toEqual({ total: 100, leftOut: [] });
   });
+
+  it('asks for the rate of a currency an account has an unrated row in, and counts nothing for it', async () => {
+    const held = await convertHeld(
+      converter,
+      [
+        { currency: 'EUR', balance: '100' },
+        { currency: 'XTS', balance: '0', unrated: true },
+      ],
+      'EUR',
+      'ws-1',
+    );
+
+    expect(held).toEqual({ total: 100, leftOut: ['XTS'] });
+  });
 });

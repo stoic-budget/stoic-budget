@@ -354,6 +354,27 @@ describe('Accounts (e2e)', () => {
     expect(running[abroad.id]).toBe(expected.toFixed(2));
     expect(running[unpriced.id]).toBeNull();
 
+    // Every screen agrees: the account's unknown balance makes each total a dash naming the code.
+    const get = async (path: string) => (await as(owner, request(server()).get(path)).expect(200)).body;
+    const summary = await get('/wallets/summary');
+    expect(summary.assets).toBeNull();
+    expect(summary.unconverted.map((row: { currency: string }) => row.currency)).toContain(exotic);
+    const worth = await get('/reports/net-worth');
+    expect(worth.current).toBeNull();
+    expect(worth.missingRates).toContain(exotic);
+    const sheet = await get('/reports/balance/sheet');
+    expect(sheet.assets.total).toBeNull();
+    expect(sheet.missingRates).toContain(exotic);
+    const home = await get('/dashboard');
+    expect(home.snapshot.totalBalance).toBeNull();
+    expect([...(home.snapshot.missingRates ?? []), ...(home.snapshot.notCountedRates ?? [])]).toContain(
+      exotic,
+    );
+
+    const commitments = await get('/dashboard/commitments?days=30');
+    expect(commitments.openingBalance).toBeNull();
+    expect(commitments.missingRates).toContain(exotic);
+
     // Recovery: a rate on the day of the row brings the balance back.
     await as(
       owner,

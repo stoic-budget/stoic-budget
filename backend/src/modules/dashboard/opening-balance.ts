@@ -10,7 +10,11 @@ import { unassignedBalances } from '../balance/unassigned-rows';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { walletLedgers } from '../wallets/wallet-ledger';
 
-export type CurrencyBalance = { currency: string; balance: string };
+/**
+ * `unrated` marks a currency some counted row of an account was in with no rate on its day: the
+ * balance is '0' and only asks for the rate, so the sums ask for it and name it, never skip it.
+ */
+export type CurrencyBalance = { currency: string; balance: string; unrated?: boolean };
 
 /** Each row's amount converted (one after another) and added up. */
 export async function sumConverted(
@@ -19,7 +23,8 @@ export async function sumConverted(
 ): Promise<number> {
   let total = 0;
   for (const row of rows) {
-    total += await convert(row.balance, row.currency);
+    const converted = await convert(row.unrated ? '1' : row.balance, row.currency);
+    if (!row.unrated) total += converted;
   }
   return total;
 }
@@ -46,7 +51,9 @@ export async function accountBalances(
   exchangeRates: ExchangeRatesService,
   workspaceId: string,
   walletTypes: readonly WalletType[],
-): Promise<Array<{ id: string; name: string; currency: string; balance: number }>> {
+): Promise<
+  Array<{ id: string; name: string; currency: string; balance: number; unconverted: string[] }>
+> {
   const wallets: Array<{ id: string; name: string; currency: string; initial_balance: string }> =
     await transactionRepo.query(
       `SELECT w.id, w.name, w.currency, w.initial_balance FROM wallets w
@@ -58,6 +65,7 @@ export async function accountBalances(
   return wallets.map(({ initial_balance, ...wallet }) => ({
     ...wallet,
     balance: (Number(initial_balance) || 0) + (ledgers.get(wallet.id)?.net ?? 0),
+    unconverted: ledgers.get(wallet.id)?.unconverted ?? [],
   }));
 }
 
@@ -112,7 +120,11 @@ export async function totalHeld(
   for (const row of [...unassigned, ...banks]) {
     held.set(row.currency, (held.get(row.currency) ?? 0) + Number(row.balance));
   }
-  return [...held].map(([currency, balance]) => ({ currency, balance: String(balance) }));
+  const unrated = new Set(accounts.flatMap(account => account.unconverted));
+  return [
+    ...[...held].map(([currency, balance]) => ({ currency, balance: String(balance) })),
+    ...[...unrated].map(currency => ({ currency, balance: '0', unrated: true })),
+  ];
 }
 
 /**
