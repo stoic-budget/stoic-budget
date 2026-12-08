@@ -257,6 +257,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Investment accounts and reconciliation.** An investment account's `value` is `null` while a holding has no rate (the gain
   already was). `GET /reconciliation` ageing buckets, totals and top vendors, and each open item's `amountInWorkspace`, are
   `null` where a bill's currency has no rate (they counted it as 0).
+- **Insights.** An advice card that would add a figure in a currency with no rate is left out (a category with such a
+  row gives no trend) instead of counting it as 0.
 - **Goal plans follow a followed account.** A goal that follows an account in a currency with no rate to the goal's gets
   status `unknown`.
 - **Spend flow nodes follow.** A category or merchant node holding spending in a currency with no rate carries
