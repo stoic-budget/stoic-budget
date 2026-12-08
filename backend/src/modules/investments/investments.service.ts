@@ -24,7 +24,7 @@ import { BalanceService } from '../balance/balance.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { saveHolding, setAssetClass } from './holding-classification';
 import { movedAccounts, priceHealthOf, workspaceCurrencyOf } from './holding-queries';
-import { holdingValueIn, holdingView } from './holding-value';
+import { accountValue, holdingValueIn, holdingView } from './holding-value';
 import { InvestmentFlowsService } from './investment-flows.service';
 import { round2 } from './returns-sources';
 import { SecurityPricesService } from './security-prices.service';
@@ -98,9 +98,7 @@ export class InvestmentsService {
       for (const holding of holdings.filter(item => item.accountId === account.id)) {
         rows.push(await this.view(holding, currency, traded.has(holding.id), health));
       }
-      const value = rows.some(row => row.noRate)
-        ? null
-        : round2(rows.reduce((sum, row) => sum + row.value, 0));
+      const value = accountValue(rows);
       const totals = { contribution: 0, withdrawal: 0, income: 0 };
       for (const flow of flows) {
         if (flow.accountId === account.id) {

@@ -45,3 +45,7 @@ export async function holdingView(
     ...readClassification(holding),
   };
 }
+
+/** What an account's holdings are worth together, or null while one of them has no rate. */
+export const accountValue = (rows: Array<Pick<HoldingView, 'value' | 'noRate'>>): number | null =>
+  rows.some(row => row.noRate) ? null : roundToScale(rows.reduce((sum, row) => sum + row.value, 0));
