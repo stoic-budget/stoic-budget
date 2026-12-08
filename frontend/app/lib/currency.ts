@@ -8,7 +8,7 @@
  * build and never sees someone else's currency in the gaps.
  */
 export { amountScaleOf, minorUnitsOf } from './contracts/common/currency-minor-units';
-export { roundConvertedRow, roundToScale } from './contracts/money/minor';
+export { roundToScale } from './contracts/money/minor';
 
 const CURRENCY_CODE = /^[A-Z]{3}$/;
 

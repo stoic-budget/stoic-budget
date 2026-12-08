@@ -46,6 +46,17 @@ describe('ExchangeRatesController', () => {
       );
     });
 
+    it("rounds each converted row once, in the target's own digits", async () => {
+      exchangeRatesService.getRateOrNull.mockResolvedValue(0.3333);
+
+      const result = await controller.bulkConvert('ws-1', {
+        items: [{ amount: 10.1, currency: 'ILS', date: '2025-06-15' }],
+        targetCurrency: 'USD',
+      });
+
+      expect(result.results[0].converted).toBe(3.37);
+    });
+
     it('says so when no rate exists instead of a silent 1', async () => {
       exchangeRatesService.getRateQuote.mockResolvedValue(null);
       const result = await controller.getRate('ws-1', { from: 'ZZX', to: 'USD' });
@@ -66,7 +77,7 @@ describe('ExchangeRatesController', () => {
 
       expect(result).toEqual({
         targetCurrency: 'ILS',
-        results: [{ converted: 100 * rate, rate, source: 'exchange-rates-service', missing: false }],
+        results: [{ converted: 367, rate, source: 'exchange-rates-service', missing: false }],
       });
       expect(exchangeRatesService.getRateOrNull).toHaveBeenCalledWith(
         'USD',

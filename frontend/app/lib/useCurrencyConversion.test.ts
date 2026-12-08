@@ -9,47 +9,65 @@ vi.mock('@/app/lib/api', () => ({ default: api }));
 
 import { useCurrencyConversion } from './useCurrencyConversion';
 
-describe('useCurrencyConversion', () => {
-  it("converts each record at its own day's rate and leaves out a currency with no rate", async () => {
-    const early = { currencyValue: 'ILS', dateValue: '2026-10-03' };
-    const late = { currencyValue: 'ILS', dateValue: '2026-10-16T00:00:00.000Z' };
-    const unknown = { currencyValue: 'XTS', dateValue: '2026-10-16' };
-    const rateOn = { '2026-10-03': 0.26, '2026-10-16': 0.32 };
-    // One answer per pair, in the order the hook sends them (sorted by currency, then day).
-    api.post.mockResolvedValue(
-      apiResponse({
-        targetCurrency: 'USD',
-        results: [
-          { converted: rateOn['2026-10-03'], rate: rateOn['2026-10-03'], source: 'test', missing: false },
-          { converted: rateOn['2026-10-16'], rate: rateOn['2026-10-16'], source: 'test', missing: false },
-          { converted: 1, rate: 1, source: 'test', missing: true },
-        ],
+type Item = { amount: number; currency: string; date: string | null };
+
+/** The server's answer: each item converted by `rates[currency:day]`, `missing` where none. */
+const serverAnswers = (rates: Record<string, number>) =>
+  vi.fn(async (_url: string, body: { items: Item[] }) =>
+    apiResponse({
+      targetCurrency: 'USD',
+      results: body.items.map(item => {
+        const rate = rates[`${item.currency}:${item.date ?? ''}`];
+        return rate === undefined
+          ? { converted: null, rate: null, source: 'test', missing: true }
+          : { converted: Math.round(item.amount * rate * 100) / 100, rate, source: 'test', missing: false };
       }),
+    }),
+  );
+
+describe('useCurrencyConversion', () => {
+  it("uses the server's converted amount of each record at its own day, and leaves out a currency with no rate", async () => {
+    const early = { amount: 100, currencyValue: 'ILS', dateValue: '2026-10-03' };
+    const late = { amount: 100, currencyValue: 'ILS', dateValue: '2026-10-16T00:00:00.000Z' };
+    const unknown = { amount: 100, currencyValue: 'XTS', dateValue: '2026-10-16' };
+    api.post.mockImplementation(
+      serverAnswers({ 'ILS:2026-10-03': 0.26, 'ILS:2026-10-16': 0.32 }),
     );
 
     const { result } = renderHook(() => useCurrencyConversion([early, late, unknown], 'USD'));
 
-    await waitFor(() => expect(result.current.convert(100, 'ILS', early.dateValue)).toBe(100 * rateOn['2026-10-03']));
-    expect(result.current.convert(100, 'ILS', late.dateValue)).toBe(100 * rateOn['2026-10-16']);
+    await waitFor(() => expect(result.current.convert(100, 'ILS', early.dateValue)).toBe(26));
+    expect(result.current.convert(100, 'ILS', late.dateValue)).toBe(32);
     expect(result.current.convert(100, 'XTS', unknown.dateValue)).toBe(0);
-    // Each converted row rounds once in the target's digits, as the server's reports do.
-    expect(result.current.convert(0.1234, 'ILS', early.dateValue)).toBe(0.03);
     // The page can name what it left out, so a smaller sum is never read as the whole.
     expect(result.current.unrated).toEqual(['XTS']);
     expect(result.current.convert(100, 'USD', late.dateValue)).toBe(100);
-    expect(api.post).toHaveBeenCalledWith('/exchange-rates/convert', {
-      targetCurrency: 'USD',
-      items: [
-        { amount: 1, currency: 'ILS', date: '2026-10-03' },
-        { amount: 1, currency: 'ILS', date: '2026-10-16' },
-        { amount: 1, currency: 'XTS', date: '2026-10-16' },
-      ],
-    });
+    const sent = api.post.mock.calls.at(-1)?.[1] as { items: Item[]; targetCurrency: string };
+    expect(sent.targetCurrency).toBe('USD');
+    expect(sent.items).toEqual(
+      expect.arrayContaining([
+        { amount: 100, currency: 'ILS', date: '2026-10-03' },
+        { amount: 100, currency: 'ILS', date: '2026-10-16' },
+        { amount: 100, currency: 'XTS', date: '2026-10-16' },
+      ]),
+    );
+  });
+
+  it('does no arithmetic of its own: the answer of the server is the amount', async () => {
+    const record = { amount: 0.1234, currencyValue: 'ILS', dateValue: '2026-10-03' };
+    api.post.mockImplementation(serverAnswers({ 'ILS:2026-10-03': 0.26 }));
+
+    const { result } = renderHook(() => useCurrencyConversion([record], 'USD'));
+
+    await waitFor(() => expect(result.current.convert(0.1234, 'ILS', record.dateValue)).toBe(0.03));
+    // An amount the server was not asked about is not guessed.
+    expect(result.current.convert(7, 'ILS', record.dateValue)).toBe(0);
   });
 
   it('never counts a foreign amount at face value, while loading or after a failed request (#646)', async () => {
-    const record = { currencyValue: 'AED', dateValue: '2026-10-16' };
+    const record = { amount: 100, currencyValue: 'AED', dateValue: '2026-10-16' };
     let fail: (error: Error) => void = () => {};
+    api.post.mockReset();
     api.post.mockReturnValue(
       new Promise((_, reject) => {
         fail = reject;
@@ -67,36 +85,24 @@ describe('useCurrencyConversion', () => {
   });
 
   it('asks for the latest rate for a date typed in another shape, so one bad date breaks nothing', async () => {
-    const typed = { currencyValue: 'EUR', dateValue: '13/10/2026' };
-    const rate = 1.1;
-    api.post.mockResolvedValue(
-      apiResponse({
-        targetCurrency: 'USD',
-        results: [{ converted: rate, rate, source: 'test', missing: false }],
-      }),
-    );
+    const typed = { amount: 10, currencyValue: 'EUR', dateValue: '13/10/2026' };
+    api.post.mockReset();
+    api.post.mockImplementation(serverAnswers({ 'EUR:': 1.1 }));
 
     const { result } = renderHook(() => useCurrencyConversion([typed], 'USD'));
 
-    await waitFor(() => expect(result.current.convert(10, 'EUR', typed.dateValue)).toBe(10 * rate));
+    await waitFor(() => expect(result.current.convert(10, 'EUR', typed.dateValue)).toBe(11));
     expect(api.post).toHaveBeenLastCalledWith('/exchange-rates/convert', {
       targetCurrency: 'USD',
-      items: [{ amount: 1, currency: 'EUR', date: null }],
+      items: [{ amount: 10, currency: 'EUR', date: null }],
     });
   });
 
   it('names the missing currencies of a subset only, so an old row does not blank the period shown', async () => {
-    const old = { currencyValue: 'XTS', dateValue: '2026-01-05' };
-    const shown = { currencyValue: 'ILS', dateValue: '2026-10-03' };
-    api.post.mockResolvedValue(
-      apiResponse({
-        targetCurrency: 'USD',
-        results: [
-          { converted: 0.26, rate: 0.26, source: 'test', missing: false },
-          { converted: 1, rate: 1, source: 'test', missing: true },
-        ],
-      }),
-    );
+    const old = { amount: 5, currencyValue: 'XTS', dateValue: '2026-01-05' };
+    const shown = { amount: 5, currencyValue: 'ILS', dateValue: '2026-10-03' };
+    api.post.mockReset();
+    api.post.mockImplementation(serverAnswers({ 'ILS:2026-10-03': 0.26 }));
 
     const { result } = renderHook(() => useCurrencyConversion([old, shown], 'USD'));
 

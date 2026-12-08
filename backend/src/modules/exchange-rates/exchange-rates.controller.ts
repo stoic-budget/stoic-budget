@@ -9,6 +9,7 @@ import { SchemaQuery } from '../../common/effect/schema-query';
 import { SchemaResponse } from '../../common/effect/schema-response';
 import { Permission } from '../../common/enums/permissions.enum';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { roundConvertedRow } from '../../common/utils/money.util';
 import {
   BulkConversion,
   BulkConvertBody,
@@ -110,7 +111,8 @@ export class ExchangeRatesController {
         );
         const missing = rate === null;
         return {
-          converted: rate === null ? null : amount * rate,
+          // One rounding, once per row, in the target's digits: what the reports add up.
+          converted: rate === null ? null : roundConvertedRow(amount * rate, dto.targetCurrency),
           rate,
           source: 'exchange-rates-service',
           missing,
