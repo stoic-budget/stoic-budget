@@ -101,14 +101,24 @@ export class ExchangeRatesController {
     @SchemaBody(BulkConvertBody) dto: BulkConvertBody,
   ) {
     // Each item at its own day's rate; a missing rate is null and said (`missing`), never 1:1.
-    const results = await Promise.all(
-      dto.items.map(async ({ amount, currency, date }) => {
-        const rate = await this.exchangeRatesService.getRateOrNull(
+    // One lookup per distinct currency and day, however many amounts ask for it.
+    const lookups = new Map<string, Promise<number | null>>();
+    const rateOf = (currency: string, date: string | null | undefined) => {
+      const key = `${currency}:${date ?? ''}`;
+      const found =
+        lookups.get(key) ??
+        this.exchangeRatesService.getRateOrNull(
           currency,
           dto.targetCurrency,
           date ? new Date(date) : undefined,
           workspaceId,
         );
+      lookups.set(key, found);
+      return found;
+    };
+    const results = await Promise.all(
+      dto.items.map(async ({ amount, currency, date }) => {
+        const rate = await rateOf(currency, date);
         const missing = rate === null;
         return {
           // One rounding, once per row, in the target's digits: what the reports add up.

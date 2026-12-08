@@ -31,7 +31,7 @@ import {
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { reconciliationsFrom } from './wallet-balance-check';
-import { balanceDays, monthDates } from './wallet-balance-days';
+import { balanceDays, monthDates, unknownFromDay } from './wallet-balance-days';
 import { saveWalletChange } from './wallet-change';
 import { creditLimitPatch } from './wallet-credit-limit';
 import { walletItem } from './wallet-item';
@@ -230,8 +230,9 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
       );
       // From the first row with no rate on its day the account's balance is unknown.
       const unknownFrom = ledgers.get(wallet.id)?.firstUnrated ?? null;
-      return balances.map((balance, index) => {
-        if (unknownFrom !== null && dates[index] >= unknownFrom) return null;
+      const known = unknownFromDay(balances, dates, unknownFrom);
+      return known.map((balance, index) => {
+        if (balance === null) return null;
         // A rate is never 0, so one unit converting to 0 means the day has none.
         const rate = converter.convert(
           1,

@@ -25,3 +25,14 @@ export function balanceDays(
     return balance;
   });
 }
+
+/** The days from the first row with no rate on its day on are unknown (null): never a smaller figure. */
+export function unknownFromDay<T>(
+  values: ReadonlyArray<T>,
+  dates: readonly string[],
+  firstUnrated: string | null,
+): Array<T | null> {
+  return values.map((value, index) =>
+    firstUnrated !== null && dates[index] >= firstUnrated ? null : value,
+  );
+}

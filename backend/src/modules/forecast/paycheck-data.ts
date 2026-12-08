@@ -126,3 +126,26 @@ export async function readSubscriptionPayments(
     rows.map(row => [row.id, { paymentDates: row.dates ?? [], frequency: row.frequency }]),
   );
 }
+
+/** A spending account as the plan lists it: no balance while a row of it has no rate. */
+export function planAccount(
+  account: AccountRow,
+  selected: boolean,
+): {
+  id: string;
+  name: string;
+  currency: string;
+  balance: number | null;
+  unconvertedCurrencies?: string[];
+  selected: boolean;
+} {
+  const unknown = account.unconverted.length > 0;
+  return {
+    id: account.id,
+    name: account.name,
+    currency: account.currency,
+    balance: unknown ? null : Number.parseFloat(account.balance) || 0,
+    ...(unknown ? { unconvertedCurrencies: account.unconverted } : {}),
+    selected,
+  };
+}

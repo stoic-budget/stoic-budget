@@ -195,6 +195,31 @@ describe('Money screens converge (e2e)', () => {
       expect(named<any>(monthly.categoryDistribution, 'Food').amount).toBeCloseTo(16.43, 10);
     });
 
+    it('on what the Top tabs add up: each row converted by /exchange-rates/convert adds up to the report', async () => {
+      const rows: Array<{ amount: string; currency: string; day: string; side: string }> =
+        await dataSource.query(
+          `SELECT COALESCE(NULLIF(debit, 0), NULLIF(credit, 0), amount)::text AS amount, currency,
+                  to_char(transaction_date, 'YYYY-MM-DD') AS day,
+                  CASE WHEN transaction_type::text = 'expense' THEN 'out' ELSE 'in' END AS side
+             FROM transactions
+            WHERE workspace_id = $1 AND category_id = $2
+              AND transaction_date >= $3::date AND transaction_date <= $4::date`,
+          [fixture.owner.workspaceId, fixture.categories.food, `${LAST_MONTH}-01`, LAST_MONTH_END],
+        );
+      const answer = await fixture.post('/exchange-rates/convert', {
+        targetCurrency: BASE,
+        items: rows.map(row => ({ amount: Number(row.amount), currency: row.currency, date: row.day })),
+      });
+      // A refund (money in on an expense category) lowers it, as the report does.
+      const total = answer.results.reduce(
+        (sum: number, result: any, index: number) =>
+          sum + (rows[index].side === 'out' ? result.converted : -result.converted),
+        0,
+      );
+      expect(Math.round(total * 100) / 100).toBe(lastMonthOf(screens.food));
+      expect(answer.results.every((result: any) => result.missing === false)).toBe(true);
+    });
+
     it('on the month’s totals between the three reports', () => {
       const { cashFlowMap, monthly, topCategories } = screens;
       expect([cashFlowMap.income.total, cashFlowMap.expense.total]).toEqual([2000, 17.56]);

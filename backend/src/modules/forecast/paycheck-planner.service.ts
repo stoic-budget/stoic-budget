@@ -21,6 +21,7 @@ import { addDays, detectRecurringIncome, formatDateOnly } from './forecast.engin
 import { ForecastService } from './forecast.service';
 import { toPlanCommitments } from './paycheck-commitments';
 import {
+  planAccount,
   readCommitmentCurrencies,
   readIncomeRows,
   readSpendingAccounts,
@@ -225,14 +226,9 @@ export class PaycheckPlannerService {
       incomeStatus: detected.length > 0 ? 'regular' : incomeRows.length > 0 ? 'irregular' : 'none',
       buffer,
       streams: streams.map(item => ({ ...item.stream, selected: selected.has(item.stream.id) })),
-      accounts: accounts.map(account => ({
-        id: account.id,
-        name: account.name,
-        currency: account.currency,
-        balance: account.unconverted.length > 0 ? null : Number.parseFloat(account.balance) || 0,
-        ...(account.unconverted.length > 0 ? { unconvertedCurrencies: account.unconverted } : {}),
-        selected: picked.length > 0 ? picked.includes(account) : true,
-      })),
+      accounts: accounts.map(account =>
+        planAccount(account, picked.length > 0 ? picked.includes(account) : true),
+      ),
       rates,
       periods:
         hasUnratedCurrency(rates) || unknownCash

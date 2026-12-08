@@ -275,6 +275,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   naming the currency) instead of a smaller figure; the accounts summary, the dashboard balance, the balance chart and the
   running balance follow. The Top categories, merchants and spenders tabs and the payee comparison show only the currencies to
   rate while the period on screen has a row without a rate.
+- **`POST /exchange-rates/convert` rounds.** `converted` is now rounded once per row in the target currency's digits (it was the
+  raw product). A client that sends an amount of 1 to read a rate should read `rate`, not `converted`.
 - **Top tabs.** Top categories, merchants and spenders no longer multiply amounts by rates in the browser: the server converts
   and rounds each row once, as the reports do, and the tabs add the answers up.
 - **Planner, pre-spend check, balance check, loans and goals.** The paycheck plan has no periods, the pre-spend check shows no

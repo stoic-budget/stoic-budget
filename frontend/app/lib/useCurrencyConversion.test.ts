@@ -64,6 +64,23 @@ describe('useCurrencyConversion', () => {
     expect(result.current.convert(7, 'ILS', record.dateValue)).toBe(0);
   });
 
+  it('sends thousands of amounts in chunks the server can read, and every one is answered', async () => {
+    const records = Array.from({ length: 4500 }, (_, index) => ({
+      amount: index + 1,
+      currencyValue: 'ILS',
+      dateValue: '2026-10-03',
+    }));
+    api.post.mockReset();
+    api.post.mockImplementation(serverAnswers({ 'ILS:2026-10-03': 0.5 }));
+
+    const { result } = renderHook(() => useCurrencyConversion(records, 'USD'));
+
+    await waitFor(() => expect(result.current.convert(4500, 'ILS', '2026-10-03')).toBe(2250));
+    expect(api.post).toHaveBeenCalledTimes(3);
+    expect(result.current.convert(1, 'ILS', '2026-10-03')).toBe(0.5);
+    expect(result.current.unrated).toEqual([]);
+  });
+
   it('never counts a foreign amount at face value, while loading or after a failed request (#646)', async () => {
     const record = { amount: 100, currencyValue: 'AED', dateValue: '2026-10-16' };
     let fail: (error: Error) => void = () => {};

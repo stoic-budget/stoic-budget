@@ -44,6 +44,7 @@ import {
   slackOf,
   statementGaps,
 } from './balance-check-reasons';
+import { balanceVerdict } from './wallet-balance-check';
 import { walletLedgers } from './wallet-ledger';
 
 /**
@@ -215,13 +216,16 @@ export class WalletBalanceCheckService {
       wallet,
       date: body.date,
     });
-    const unknown = unrated.length > 0;
-    const difference = unknown ? null : round2(bankBalance - ourBalance, wallet.currency);
-    const matches = difference !== null && Math.abs(difference) < slackOf(wallet.currency);
+    const { difference, matches, ...ours } = balanceVerdict({
+      bankBalance,
+      ourBalance,
+      unknown: unrated.length > 0,
+      currency: wallet.currency,
+    });
     return {
       date: body.date,
       bankBalance,
-      ourBalance: unknown ? null : ourBalance,
+      ...ours,
       difference,
       matches,
       reasons: matches

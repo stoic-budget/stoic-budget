@@ -54,3 +54,22 @@ export function reconciliationsFrom(
   }
   return result;
 }
+
+/**
+ * Our balance against the bank's. While a row has no rate our balance is unknown: no figure, no
+ * difference and no match, never the smaller sum that leaves the row out.
+ */
+export function balanceVerdict(input: {
+  bankBalance: number;
+  ourBalance: number;
+  unknown: boolean;
+  currency: string;
+}): { ourBalance: number | null; difference: number | null; matches: boolean } {
+  if (input.unknown) return { ourBalance: null, difference: null, matches: false };
+  const difference = round2(input.bankBalance - input.ourBalance, input.currency);
+  return {
+    ourBalance: input.ourBalance,
+    difference,
+    matches: Math.abs(difference) < slackOf(input.currency),
+  };
+}

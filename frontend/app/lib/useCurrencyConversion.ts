@@ -15,6 +15,8 @@ const dayOf = (date: string | null | undefined): string => {
   const day = (date ?? '').slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : '';
 };
+/** Amounts per request: about 70 bytes each, well under the server's 1 MB body limit. */
+const CHUNK = 2000;
 const keyOf = (currency: string, day: string, amount: number): string =>
   `${currency}:${day}:${amount}`;
 
@@ -68,13 +70,21 @@ export function useCurrencyConversion(
         return { amount: Number(amount), currency, date: day || null };
       });
       try {
-        const body = { items, targetCurrency } satisfies ContractInput<'BulkConvertBody'>;
-        const response = await apiClient.post('/exchange-rates/convert', body);
-        const { results } = await checkContract(
-          'BulkConversion',
-          response.data,
-          '/exchange-rates/convert',
-        );
+        // The server reads at most 1 MB a request: send the amounts in chunks.
+        const results: Array<{ converted: number | null; missing?: boolean }> = [];
+        for (let start = 0; start < items.length; start += CHUNK) {
+          const body = {
+            items: items.slice(start, start + CHUNK),
+            targetCurrency,
+          } satisfies ContractInput<'BulkConvertBody'>;
+          const response = await apiClient.post('/exchange-rates/convert', body);
+          const answer = await checkContract(
+            'BulkConversion',
+            response.data,
+            '/exchange-rates/convert',
+          );
+          results.push(...answer.results);
+        }
         if (cancelled) {
           return;
         }
