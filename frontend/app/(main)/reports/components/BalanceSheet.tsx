@@ -144,8 +144,8 @@ function BalanceSheet(): React.JSX.Element {
     const payload = sheetQuery.data;
 
     const nextEditableValues: Record<string, string> = {};
-    collectEditableValues(payload.assets.sections, nextEditableValues, payload.currency);
-    collectEditableValues(payload.liabilities.sections, nextEditableValues, payload.currency);
+    collectEditableValues(payload.assets.sections, nextEditableValues);
+    collectEditableValues(payload.liabilities.sections, nextEditableValues);
     setEditableValues(nextEditableValues);
 
     setExpanded(prevExpanded => {

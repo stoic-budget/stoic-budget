@@ -1,5 +1,4 @@
 import type { BalanceAccountNode } from '@/app/lib/contracts';
-import { formatDecimal } from '@/app/lib/contracts/money/minor';
 
 /** The balance sheet's pure helpers: dates for the picker, the tree's defaults, the export's file name. */
 
@@ -13,14 +12,13 @@ export const toDateInputValue = (date: Date): string => {
 export const collectEditableValues = (
   accounts: BalanceAccountNode[],
   result: Record<string, string>,
-  currency: string,
 ): void => {
   for (const account of accounts) {
     if (account.isEditable) {
-      result[account.id] = formatDecimal(account.amount, currency);
+      result[account.id] = account.amount.toFixed(2);
     }
     if (account.children.length > 0) {
-      collectEditableValues(account.children, result, currency);
+      collectEditableValues(account.children, result);
     }
   }
 };
