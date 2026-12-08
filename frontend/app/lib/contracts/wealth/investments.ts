@@ -54,7 +54,8 @@ export const InvestmentAccount = Schema.Struct({
   name: Schema.String,
   kind: Schema.Literals(['investment', 'retirement']),
   currency: Schema.String,
-  value: Schema.Number,
+  /** Null while a holding has no rate: the others would be a part, not the account. */
+  value: Schema.NullOr(Schema.Number),
   /** Sum of the expenses linked to this account as contributions. */
   contributed: Schema.Number,
   /** Money taken back out of the account to the user's own cash. */

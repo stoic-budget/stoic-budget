@@ -197,7 +197,7 @@ export class InvestmentReturnsService {
         ? traded.flows.filter(flow => flow.accountId === account.id)
         : undefined;
       const blockers: ReturnsFlagCode[] = [];
-      if (account.value > 0 && !own.some(flow => flow.kind === 'contribution')) {
+      if ((account.value ?? 0) > 0 && !own.some(flow => flow.kind === 'contribution')) {
         blockers.push('no_contributions');
         flags.push({ code: 'no_contributions', sourceId: account.id });
       }
@@ -215,7 +215,8 @@ export class InvestmentReturnsService {
         id: account.id,
         name: account.name,
         accountId: account.id,
-        liveValue: account.value,
+        // Null (a holding has no rate) is blocked from the return below; 0 only keeps the sums finite.
+        liveValue: account.value ?? 0,
         flows: own,
         tradeMoves,
         blockers,

@@ -263,7 +263,10 @@ export function InvestmentsCard({ currency, locale, embedded = false }: Investme
               </Typography>
             </Typography>
             <Typography variant="body2">
-              {t.value}: <strong className={PRIVATE_CLASS}>{money(account.value)}</strong>
+              {t.value}:{' '}
+              <strong className={PRIVATE_CLASS}>
+                {account.value === null ? '—' : money(account.value)}
+              </strong>
             </Typography>
             <Typography
               variant="body2"
