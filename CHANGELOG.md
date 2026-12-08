@@ -296,6 +296,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The balance sheet prints the currency's own digits**: a dinar balance shows its third digit (12.346) in the sheet,
   the totals, the spreadsheet, the PDF and the input, and a yen balance none (the input keeps a yen's stored hundredths).
   A saved snapshot still keeps two decimals until the column is widened.
+  Each line is rounded to its currency first and the totals add the rounded lines, so a yen sheet's lines and total agree.
 - **Amounts print in their own currency's digits** in the Top charts, the payables list and the table preview: a dinar
   keeps its third digit and a yen has none. The converted CSV and the pay-period balances keep the stored digits
   (a dinar's third digit, a yen's hundredths) so a file read back adds up. A bank-sync balance drift in a dinar

@@ -21,7 +21,7 @@ export async function withConversions(
   const targetCurrency = convertTo.toUpperCase();
   const items = rows.map(tx => ({
     amount: Number(tx.amount) || Number(tx.debit) || Number(tx.credit) || 0,
-    currency: currencyCodeOrDefault(tx.currency),
+    currency: currencyCodeOrDefault(tx.currency, targetCurrency),
     date: tx.transactionDate,
   }));
   const conversions = await exchangeRates.bulkConvert(items, targetCurrency, workspaceId);

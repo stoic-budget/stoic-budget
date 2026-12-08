@@ -1,4 +1,4 @@
-import { roundToScale } from '../../common/utils/money.util';
+import { roundToCurrency } from '../../common/utils/money.util';
 import { rated } from '../../contracts/money/rated';
 import type { CurrencyConverter } from '../exchange-rates/currency-converter';
 
@@ -17,13 +17,13 @@ export function sheetTotals<S extends Section>(
   currency: string,
 ) {
   const sum = (sections: S[]) =>
-    roundToScale(
+    roundToCurrency(
       sections.reduce((acc, item) => acc + item.amount, 0),
       currency,
     );
   const assetsTotal = sum(assets);
   const liabilitiesTotal = sum(liabilities);
-  const difference = roundToScale(assetsTotal - liabilitiesTotal, currency);
+  const difference = roundToCurrency(assetsTotal - liabilitiesTotal, currency);
   const { known, unrated } = rated(converter.missingFrom, [...leftOutRates]);
   return {
     assets: { total: known(assetsTotal), sections: assets },

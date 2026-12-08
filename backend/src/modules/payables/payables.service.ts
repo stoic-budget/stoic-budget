@@ -1052,7 +1052,7 @@ export class PayablesService {
     const convertedCurrencies = new Set<string>();
 
     for (const row of rows) {
-      const currency = currencyCodeOrDefault(row.currency);
+      const currency = currencyCodeOrDefault(row.currency, targetCurrency);
       if (currency !== targetCurrency) {
         convertedCurrencies.add(currency);
       }

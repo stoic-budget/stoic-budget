@@ -23,7 +23,7 @@ export function summaryRates(
     day?: Date,
   ): Promise<number | null> => {
     if (!Number.isFinite(amount) || amount === 0) return 0;
-    const source = currencyCodeOrDefault(sourceCurrency);
+    const source = currencyCodeOrDefault(sourceCurrency, targetCurrency);
     if (source === targetCurrency) return amount;
     const key = `${source}:${day?.toISOString().slice(0, 10) ?? ''}`;
     if (!cache.has(key))

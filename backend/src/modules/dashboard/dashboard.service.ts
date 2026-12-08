@@ -408,7 +408,7 @@ export class DashboardService {
     if (!Number.isFinite(value) || value === 0) {
       return 0;
     }
-    const source = this.normalizeCurrency(sourceCurrency);
+    const source = currencyCodeOrDefault(sourceCurrency, targetCurrency);
     if (source === targetCurrency) {
       return value;
     }
