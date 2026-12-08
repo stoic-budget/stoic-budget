@@ -7,7 +7,7 @@ import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { ChevronDown, ChevronRight, Clock3 } from '@/app/components/icons';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
@@ -102,6 +102,9 @@ function BalanceSheet(): React.JSX.Element {
   const [filterMode, setFilterMode] = useState<'now' | 'date'>('now');
   const [selectedDate, setSelectedDate] = useState<string>(toDateInputValue(new Date()));
   const [editableValues, setEditableValues] = useState<Record<string, string>>({});
+  // What each field showed when the sheet loaded: a blur without an edit saves nothing, so a
+  // converted or computed line is not rewritten at the column's two decimals.
+  const loadedValues = useRef<Record<string, string>>({});
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [savingAccountId, setSavingAccountId] = useState<string | null>(null);
   const [saveHint, setSaveHint] = useState<string>('');
@@ -146,6 +149,7 @@ function BalanceSheet(): React.JSX.Element {
     const nextEditableValues: Record<string, string> = {};
     collectEditableValues(payload.assets.sections, nextEditableValues, payload.currency);
     collectEditableValues(payload.liabilities.sections, nextEditableValues, payload.currency);
+    loadedValues.current = nextEditableValues;
     setEditableValues(nextEditableValues);
 
     setExpanded(prevExpanded => {
@@ -183,7 +187,7 @@ function BalanceSheet(): React.JSX.Element {
   const saveSnapshot = useCallback(
     async (accountId: string): Promise<void> => {
       const rawValue = editableValues[accountId];
-      if (rawValue === undefined) return;
+      if (rawValue === undefined || rawValue === loadedValues.current[accountId]) return;
 
       const normalized = rawValue.replace(',', '.').trim();
       // An emptied field is the dash for zero.
