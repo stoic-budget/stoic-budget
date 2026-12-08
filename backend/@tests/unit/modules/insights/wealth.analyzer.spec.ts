@@ -160,6 +160,21 @@ describe('WealthAnalyzer', () => {
       });
     });
 
+    it('stays quiet when some of the cash is in a currency with no rate, not counting it as nothing', async () => {
+      const repository = createTransactionRepository({
+        rows: steadyMonths(),
+        accounts: 1,
+        balances: [
+          { currency: 'EUR', balance: '15000' },
+          { currency: 'XTS', balance: '5000' },
+        ],
+      });
+
+      expect(keys(await createAnalyzer(repository).analyze(CONTEXT, NOW))).not.toContain(
+        'pattern.idle_cash',
+      );
+    });
+
     it('stays quiet without a real account, whatever the rows add up to', async () => {
       const repository = createTransactionRepository({
         rows: steadyMonths(),
