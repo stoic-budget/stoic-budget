@@ -20,21 +20,19 @@ export const OPENING_BALANCES_CODE = 'EQUITY_OPENING_BALANCES';
  * closing balance of each bank no account holds, less the rows that balance contains.
  */
 export async function openingBalances(
-  repositories: {
-    wallets: Repository<Wallet>;
-    statements: Repository<Statement>;
-    transactions: Repository<Transaction>;
-  },
+  walletRepo: Repository<Wallet>,
+  statements: Repository<Statement>,
+  transactions: Repository<Transaction>,
   workspaceId: string,
   date: string,
 ): Promise<CurrencyAmounts> {
   const [wallets, banks, covered] = await Promise.all([
-    repositories.wallets.find({
+    walletRepo.find({
       where: { workspaceId, isActive: true },
       select: { id: true, initialBalance: true, currency: true },
     }),
-    statementCashSeries(repositories.statements, workspaceId, [date]),
-    coveredRowsBalances(repositories.transactions, workspaceId, date),
+    statementCashSeries(statements, workspaceId, [date]),
+    coveredRowsBalances(transactions, workspaceId, date),
   ]);
   const openings: CurrencyAmounts = new Map();
   for (const wallet of wallets) {

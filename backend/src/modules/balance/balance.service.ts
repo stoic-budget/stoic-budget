@@ -520,11 +520,9 @@ export class BalanceService {
         ),
         this.getRetainedEarnings(workspaceId, snapshotDate),
         openingBalances(
-          {
-            wallets: this.walletRepository,
-            statements: this.statementRepository,
-            transactions: this.transactionRepository,
-          },
+          this.walletRepository,
+          this.statementRepository,
+          this.transactionRepository,
           workspaceId,
           snapshotDate,
         ),
