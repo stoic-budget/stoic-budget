@@ -250,7 +250,8 @@ export function combinePartials(
     else rated.push({ ...partial, rate });
   }
   const left = [...missing].sort();
-  if (!rated.length) return { value: null, missing: left };
+  // One currency without a rate and the total is unknown: never the sum of the rest.
+  if (!rated.length || left.length) return { value: null, missing: left };
   const sum = rated.reduce((total, part) => total + part.sum * part.rate, 0);
   const count = rated.reduce((total, part) => total + part.count, 0);
   const ends = (pick: 'min' | 'max') =>

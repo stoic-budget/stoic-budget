@@ -22,6 +22,7 @@ import { JournalEntry, JournalEntryStatus } from '../../entities/journal-entry.e
 import { JournalLine } from '../../entities/journal-line.entity';
 import { Payable } from '../../entities/payable.entity';
 import { BusinessProfileService } from '../business-profile/business-profile.service';
+import { asHttpError } from '../ledger/ledger-entries.service';
 import { LedgerPostingError, LedgerPostingService } from '../ledger/ledger-posting.service';
 import { PayablesService } from '../payables/payables.service';
 import { creditedLines, fitToTarget, type ResolvedApplication } from './credit-note-lines';
@@ -170,7 +171,8 @@ export class CreditNotesService {
         // Same rule as the invoice send: a workspace that never opted into the
         // ledger still gets its credit note, anything else is a real failure.
         if (!(error instanceof LedgerPostingError && error.code === 'LEDGER_DISABLED')) {
-          throw error;
+          // A missing rate is a 422 with the currency named, not a 500.
+          throw asHttpError(error);
         }
       }
 

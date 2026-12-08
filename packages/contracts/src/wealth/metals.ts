@@ -102,10 +102,11 @@ export const MetalSale = Schema.Struct({
   lotName: Schema.String,
   quantity: Schema.Number,
   fineOunces: Schema.Number,
-  proceeds: Schema.Number,
+  /** In the workspace currency; null when the sale's currency has no rate on the day sold. */
+  proceeds: Schema.NullOr(Schema.Number),
   proceedsCurrency: Schema.String,
   costBasis: Schema.NullOr(Schema.Number),
-  /** proceeds − cost basis, in the workspace currency. */
+  /** proceeds − cost basis, in the workspace currency; null when either is unknown. */
   realized: Schema.NullOr(Schema.Number),
   soldOn: DateOnly,
   /** The day the sold pieces were bought; null when the lot never said. */

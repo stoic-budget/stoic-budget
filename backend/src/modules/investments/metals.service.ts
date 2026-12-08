@@ -534,16 +534,15 @@ export class MetalsService {
     const { currency } = context;
     const soldOn = String(sale.soldOn).slice(0, 10);
     const acquiredOn = sale.acquiredOn ? String(sale.acquiredOn).slice(0, 10) : null;
-    // A sale's proceeds with no rate stay 0: a known gap, the sale's own figure has no flag yet.
-    const proceeds = round2(
-      (await this.convertOrNull(
-        Number(sale.proceeds),
-        sale.proceedsCurrency,
-        currency,
-        sale.workspaceId,
-        soldOn,
-      )) ?? 0,
+    // No rate on the day sold: the proceeds are unknown, never 0 (which would read as a total loss).
+    const converted = await this.convertOrNull(
+      Number(sale.proceeds),
+      sale.proceedsCurrency,
+      currency,
+      sale.workspaceId,
+      soldOn,
     );
+    const proceeds = converted === null ? null : round2(converted);
     const costBasis =
       sale.costBasis === null
         ? null
@@ -563,7 +562,7 @@ export class MetalsService {
       proceeds,
       proceedsCurrency: sale.proceedsCurrency,
       costBasis,
-      realized: costBasis === null ? null : round2(proceeds - costBasis),
+      realized: costBasis === null || proceeds === null ? null : round2(proceeds - costBasis),
       soldOn,
       acquiredOn,
       counterparty: sale.counterparty,

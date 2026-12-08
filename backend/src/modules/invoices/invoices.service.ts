@@ -34,6 +34,7 @@ import {
 import { TaxRate } from '../../entities/tax-rate.entity';
 import type { WorkspaceBusinessProfile } from '../../entities/workspace-business-profile.entity';
 import { BusinessProfileService } from '../business-profile/business-profile.service';
+import { asHttpError } from '../ledger/ledger-entries.service';
 import { LedgerPostingError, LedgerPostingService } from '../ledger/ledger-posting.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { buildInvoicePdf } from './invoice-document';
@@ -329,7 +330,8 @@ export class InvoicesService {
         // experimental double-entry ledger; a missing rate or other posting
         // failure, by contrast, is a real problem and must stop the send.
         if (!(error instanceof LedgerPostingError && error.code === 'LEDGER_DISABLED')) {
-          throw error;
+          // A missing rate is a 422 with the currency named, not a 500.
+          throw asHttpError(error);
         }
       }
 

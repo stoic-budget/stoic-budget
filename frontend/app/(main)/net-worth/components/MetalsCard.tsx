@@ -496,7 +496,9 @@ export function MetalsCard({ currency, locale, embedded = false }: MetalsCardPro
                     </td>
                     <td>{sale.soldOn}</td>
                     <td>{formatOunces(sale.fineOunces, locale)}</td>
-                    <td className={PRIVATE_CLASS}>{money(sale.proceeds)}</td>
+                    <td className={PRIVATE_CLASS}>
+                      {sale.proceeds === null ? '—' : money(sale.proceeds)}
+                    </td>
                     <td className={PRIVATE_CLASS}>
                       {sale.costBasis === null ? '—' : money(sale.costBasis)}
                     </td>

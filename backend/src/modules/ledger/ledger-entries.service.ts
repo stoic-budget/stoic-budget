@@ -50,7 +50,7 @@ const today = (): string => localDay(new Date());
 const dateOnly = (value: Date | string): string => toDay(value);
 
 /** Turns engine errors into the API's coded errors; anything else passes through. */
-function asHttpError(error: unknown): unknown {
+export function asHttpError(error: unknown): unknown {
   if (!(error instanceof LedgerPostingError)) {
     return error;
   }

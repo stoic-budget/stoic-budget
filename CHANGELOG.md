@@ -285,6 +285,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   own decimals (yen without cents, dinar with three) where the analytics helpers showed two for every currency.
 - **Top tables sort by what a row is worth in the workspace currency**, not by its face value across currencies, and an
   unlinked receipt that is money in counts as income in payees and spenders too, as in categories.
+- **No rate, no total, in three more places.** A metal sale in a currency with no rate on the day sold shows its
+  proceeds as unknown (not 0, which read as a loss of the whole cost); a custom-table column that mixes currencies
+  gives no converted total while one of them has no rate, and names it; sending an invoice or a credit note into a
+  currency with no ledger rate answers a clear 422 instead of a server error.
 - **Typed amounts have one reading.** `1,5` and `1.234,56` are read the same on every form that adopted the parser (the row
   editor, the budget notice). `5,000` and `1,234` are refused as ambiguous and the field is marked, instead of being read as 5 or 1.234.
 - **The invoice form's totals come from the server's pricing function** (the money core). A half cent of tax on a negative line

@@ -136,11 +136,18 @@ describe('database totals per currency (#648)', () => {
     { code: 'XTS', sum: 1000, count: 1, min: 1000, max: 1000 },
   ];
 
-  it('converts each currency\'s share, leaves out and names the one without a rate', () => {
-    expect(combinePartials('sum', partials, rates.rateOf)).toEqual({ value: 440 * 0.02 + 300, missing: ['XTS'] });
-    expect(combinePartials('avg', partials, rates.rateOf).value).toBeCloseTo((440 * 0.02 + 300) / 3, 10);
-    expect(combinePartials('min', partials, rates.rateOf).value).toBeCloseTo(-60 * 0.02, 10);
-    expect(combinePartials('max', partials, rates.rateOf).value).toBe(300);
+  it('converts each currency\'s share when every one has a rate', () => {
+    const rated = partials.slice(0, 2);
+    expect(combinePartials('sum', rated, rates.rateOf)).toEqual({ value: 440 * 0.02 + 300, missing: [] });
+    expect(combinePartials('avg', rated, rates.rateOf).value).toBeCloseTo((440 * 0.02 + 300) / 3, 10);
+    expect(combinePartials('min', rated, rates.rateOf).value).toBeCloseTo(-60 * 0.02, 10);
+    expect(combinePartials('max', rated, rates.rateOf).value).toBe(300);
+  });
+
+  it('gives no total, and names the currency, when one share has no rate', () => {
+    for (const fn of ['sum', 'avg', 'min', 'max'] as const) {
+      expect(combinePartials(fn, partials, rates.rateOf)).toEqual({ value: null, missing: ['XTS'] });
+    }
   });
 
   it('gives no figure when no currency has a rate', () => {
@@ -183,9 +190,8 @@ describe('database totals per currency (#648)', () => {
       {
         col: 'amount',
         fn: 'sum',
-        value: 440 * 0.02 + 7,
-        currency: 'EUR',
-        convertedAtTodayRate: true,
+        value: null,
+        mixedCurrencies: true,
         missingRates: ['XTS'],
       },
       { col: 'amount', fn: 'count', value: 4 },

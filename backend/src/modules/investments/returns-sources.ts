@@ -65,6 +65,10 @@ export function metalsSource(
     } else {
       metalFlows.push({ date: sale.acquiredOn, value: sale.costBasis, kind: 'contribution' });
     }
+    if (sale.proceeds === null) {
+      missingCost.push(sale.lotName);
+      continue;
+    }
     metalFlows.push({ date: sale.soldOn, value: sale.proceeds, kind: 'withdrawal' });
   }
   const blockers: ReturnsFlagCode[] = [];
