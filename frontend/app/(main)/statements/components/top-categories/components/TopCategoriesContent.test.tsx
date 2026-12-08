@@ -1,0 +1,51 @@
+// @vitest-environment jsdom
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { TopCategoriesContent } from './TopCategoriesContent';
+
+vi.mock('@/app/(main)/dashboard/components/MissingRatesBanner', () => ({
+  MissingRatesBanner: ({ notCounted }: { notCounted: string[] }) => (
+    <div role="status">{notCounted.join(',')}</div>
+  ),
+}));
+vi.mock('./TopCategoriesStatCards', () => ({
+  TopCategoriesStatCards: () => <div data-testid="cards" />,
+}));
+vi.mock('./TopCategoriesLeaderboard', () => ({
+  TopCategoriesLeaderboard: () => <div data-testid="rows" />,
+}));
+vi.mock('./TopCategoriesDrillDown', () => ({ TopCategoriesDrillDown: () => null }));
+vi.mock('@/app/(main)/statements/components/analytics/flow/AnalyticsFlowSection', () => ({
+  AnalyticsFlowSection: () => null,
+}));
+
+const vm = (unrated: string[]) =>
+  ({
+    unrated,
+    labels: {},
+    activeFlowType: 'expense',
+    totals: {},
+    comparison: null,
+    sortedAggregatedRows: [],
+    workspaceCurrency: 'EUR',
+  }) as never;
+
+const renderWith = (unrated: string[]) =>
+  render(<TopCategoriesContent vm={vm(unrated)} viewMode="table" month={new Date(2026, 9, 1)} />);
+
+describe('TopCategoriesContent', () => {
+  it('shows no totals or rows, only the currencies to rate, while some have no rate', () => {
+    renderWith(['XTS']);
+
+    expect(screen.getByRole('status').textContent).toBe('XTS');
+    expect(screen.queryByTestId('cards')).toBeNull();
+    expect(screen.queryByTestId('rows')).toBeNull();
+  });
+
+  it('shows the totals and rows when every record converted', () => {
+    renderWith([]);
+
+    expect(screen.getByTestId('cards')).toBeInTheDocument();
+    expect(screen.getByTestId('rows')).toBeInTheDocument();
+  });
+});

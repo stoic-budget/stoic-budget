@@ -70,9 +70,12 @@ function TopCategoriesNumbers({
 }: Props): React.JSX.Element {
   const isIncomeView = vm.activeFlowType === 'income';
   const { labels, workspaceCurrency } = vm;
+  // No rate, no figure: cards and rows summing only the rows that converted would read as the whole.
+  if (vm.unrated.length > 0) {
+    return <MissingRatesBanner currencies={[]} notCounted={vm.unrated} />;
+  }
   return (
     <>
-      <MissingRatesBanner currencies={[]} notCounted={vm.unrated} />
       <TopCategoriesStatCards
         totals={vm.totals}
         comparison={vm.comparison}
