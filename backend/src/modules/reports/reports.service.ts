@@ -112,6 +112,10 @@ export class ReportsService {
     return this.dailyReportGenerator.getLatestTransactionPeriod(workspaceId);
   }
 
+  today(workspaceId: string): Promise<string> {
+    return this.dailyReportGenerator.today(workspaceId);
+  }
+
   getLatestTransactionDate(workspaceId: string): Promise<string | null> {
     return this.dailyReportGenerator.getLatestTransactionDate(workspaceId);
   }

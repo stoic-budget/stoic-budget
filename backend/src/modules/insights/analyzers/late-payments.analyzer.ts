@@ -5,7 +5,7 @@ import { addDays, formatDay } from '../../../common/recurrence/date-only';
 import type { LateReason } from '../../../contracts';
 import { InsightCategory, InsightSeverity, InsightType } from '../../../entities/insight.entity';
 import { Payable } from '../../../entities/payable.entity';
-import { LATE_SQL } from '../../payables/late-sql';
+import { lateSql } from '../../payables/late-sql';
 import { STOIC_VARIANT_COUNT } from '../stoic-texts/types';
 import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analyzer.interface';
 import { hash, rotation } from './stoic-rotation';
@@ -62,12 +62,12 @@ export class LatePaymentsAnalyzer implements InsightAnalyzer {
   async analyze(context: AnalysisContext, now = new Date()): Promise<InsightCandidate[]> {
     const workspaceId = context.workspaceId;
     if (!workspaceId) return [];
-    const today = formatDay(now);
+    const today = context.today ?? formatDay(now);
     const rows: Array<{ reason: LateReason; count: string }> = await this.payables.query(
       `SELECT p."late_reason" AS "reason", count(*)::text AS "count"
          FROM "payables" p
         WHERE p."workspace_id" = $1 AND p."deleted_at" IS NULL AND p."direction" = 'payable'
-          AND p."late_reason" IS NOT NULL AND ${LATE_SQL}
+          AND p."late_reason" IS NOT NULL AND ${lateSql('$3::date')}
           AND p."due_date" >= $2::date AND p."due_date" <= $3::date
         GROUP BY p."late_reason"`,
       [workspaceId, addDays(today, -LATE_WINDOW_DAYS), today],

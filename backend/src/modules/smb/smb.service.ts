@@ -11,6 +11,7 @@ import { appError } from '../../common/errors/app-error';
 import { localDay } from '../../common/recurrence/date-only';
 import { flowsSql } from '../../common/utils/counted-transactions.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
+import { clockDate, clockToday } from '../../common/utils/workspace-clock.util';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Client } from '../../entities/client.entity';
 import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
@@ -108,7 +109,7 @@ export class SmbService {
       unmatchedItems: items.filter(item => !matchedItems.has(item.id)),
       unmatchedRowCount: rows.filter(row => !matchedRows.has(row.id)).length,
       duplicates: findDuplicateOpenItems(items),
-      ageing: ageing(items, today()),
+      ageing: ageing(items, await clockToday(this.payableRepository, workspaceId)),
     };
   }
 
@@ -126,7 +127,10 @@ export class SmbService {
   async getAgeing(workspaceId: string): Promise<{ currency: string; ageing: AgeingRow[] }> {
     const currency = await this.workspaceCurrency(workspaceId);
     const items = await this.openItems(workspaceId, currency);
-    return { currency, ageing: ageing(items, today()) };
+    return {
+      currency,
+      ageing: ageing(items, await clockToday(this.payableRepository, workspaceId)),
+    };
   }
 
   async getDuplicates(workspaceId: string): Promise<DuplicateGroup[]> {
@@ -160,7 +164,7 @@ export class SmbService {
 
     const locale = (user.locale ?? 'en').slice(0, 2);
     const text = REMINDER_TEXT[locale] ?? REMINDER_TEXT.en;
-    const overdue = invoice.dueDate < today();
+    const overdue = invoice.dueDate < (await clockToday(this.invoiceRepository, workspaceId));
     const state =
       locale === 'ru'
         ? overdue
@@ -237,7 +241,7 @@ export class SmbService {
 
   /** Recent statement rows not yet linked to any bill. */
   private async bankRows(workspaceId: string, viewerMemberId: string | null): Promise<BankRow[]> {
-    const since = new Date();
+    const since = await clockDate(this.transactionRepository, workspaceId);
     since.setDate(since.getDate() - LOOKBACK_DAYS);
     const rows = await this.transactionRepository
       .createQueryBuilder('t')
@@ -319,9 +323,4 @@ export class SmbService {
   ): Promise<number | null> {
     return convertOrNull(this.exchangeRatesService, amount, from, to, workspaceId);
   }
-}
-
-function today(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }

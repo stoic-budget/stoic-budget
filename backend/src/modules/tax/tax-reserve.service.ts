@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { fromMinor, roundHalfAwayFromZero, toMinor } from '../../common/utils/money.util';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import type { TaxReserve } from '../../contracts/tax/tax-engine';
 import { Category } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -66,7 +67,8 @@ export class TaxReserveService {
     private readonly exchangeRatesService: ExchangeRatesService,
   ) {}
 
-  async getReserve(workspaceId: string, today: Date = new Date()): Promise<TaxReserve> {
+  async getReserve(workspaceId: string, at?: Date): Promise<TaxReserve> {
+    const today = at ?? (await clockDate(this.workspaceRepository, workspaceId));
     const workspace = await this.workspaceRepository.findOne({
       where: { id: workspaceId },
       relations: { taxJurisdiction: true },

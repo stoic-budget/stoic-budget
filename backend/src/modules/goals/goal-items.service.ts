@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertFound } from '../../common/utils/assert-found.util';
 import { roundToScale } from '../../common/utils/money.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type {
   CreateGoalItemBody,
   GoalItemStatus as GoalItemStatusName,
@@ -21,7 +22,6 @@ import {
   convertWith,
   normalizeCurrency,
   ratesMissing,
-  toDateOnly,
   toNumber,
 } from './goal-money.util';
 
@@ -249,10 +249,11 @@ export class GoalItemsService {
       goal.workspaceId,
     );
 
+    const today = await clockToday(this.itemRepository, goal.workspaceId);
     const missing = ratesMissing(
       rates,
       items.map(item => item.currency),
-    ).map(code => ({ currency: code, firstDay: toDateOnly(new Date()) }));
+    ).map(code => ({ currency: code, firstDay: today }));
     const { known } = rated(missing);
     let estimatedTotal = 0;
     let committedTotal = 0;

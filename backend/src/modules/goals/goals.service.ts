@@ -2,6 +2,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Raw, type Repository } from 'typeorm';
 import { assertFound } from '../../common/utils/assert-found.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { CreateContributionBody, CreateGoalBody, UpdateGoalBody } from '../../contracts';
 import { Goal, GoalContribution } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
@@ -19,7 +20,6 @@ import {
   type GoalDetail,
   type GoalWithProgress,
   goalSnapshot,
-  today,
   toProgress,
 } from './goal-view.util';
 
@@ -224,7 +224,8 @@ export class GoalsService {
       workspaceId,
       createdById: userId,
       amount: dto.amount,
-      contributionDate: dto.contributionDate ?? today(),
+      contributionDate:
+        dto.contributionDate ?? (await clockToday(this.goalRepository, workspaceId)),
       note: dto.note ?? null,
     });
     const saved = await this.contributionRepository.save(contribution);

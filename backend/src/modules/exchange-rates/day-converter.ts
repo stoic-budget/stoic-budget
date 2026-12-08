@@ -1,6 +1,7 @@
 import { currencyCodeOrDefault, noteLeftOutRate } from '../../common/utils/currency.util';
 import { convertedBucket } from '../../common/utils/money.util';
 import { todayInZone } from '../../common/utils/workspace-time-zone.util';
+import { parseDay } from '../../contracts/money/day';
 import { CurrencyConverter } from './currency-converter';
 import type { ExchangeRatesService } from './exchange-rates.service';
 
@@ -77,8 +78,18 @@ export async function loadDayRangeConverter(
 }
 
 /** The workspace's zone; a service without the lookup (a test double) reads as UTC. */
-const zoneOf = async (exchangeRates: ExchangeRatesService, workspaceId: string): Promise<string> =>
-  (await exchangeRates.workspaceTimeZone?.(workspaceId)) ?? 'UTC';
+export const zoneOf = async (
+  exchangeRates: ExchangeRatesService,
+  workspaceId: string,
+): Promise<string> => (await exchangeRates.workspaceTimeZone?.(workspaceId)) ?? 'UTC';
+
+/** Today on the workspace's calendar: the day a rate "as of today" is stamped with. */
+export const todayFor = async (exchangeRates: ExchangeRatesService, workspaceId: string) =>
+  todayInZone(await zoneOf(exchangeRates, workspaceId));
+
+/** The same as a `Date` at UTC midnight, for rate lookups that take one. */
+export const todayDateFor = async (exchangeRates: ExchangeRatesService, workspaceId: string) =>
+  parseDay(await todayFor(exchangeRates, workspaceId));
 
 function asDayConvert(converter: CurrencyConverter, fallbackDay: string): DayConvert {
   const convert = (

@@ -1,4 +1,3 @@
-import { localDay } from '../../common/recurrence/date-only';
 import { roundToScale } from '../../common/utils/money.util';
 import type { GoalAccount } from '../../contracts';
 import type { Goal, GoalContribution } from '../../entities';
@@ -109,8 +108,4 @@ export function contributionSnapshot(contribution: GoalContribution) {
 export function firstDayOfNextMonth(month: string): string {
   const [year, index] = month.split('-').map(Number);
   return index === 12 ? `${year + 1}-01-01` : `${year}-${String(index + 1).padStart(2, '0')}-01`;
-}
-
-export function today(): string {
-  return localDay(new Date());
 }

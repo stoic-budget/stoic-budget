@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { BadRequestException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { MarkPayablePaidBody } from '../../contracts';
+import { parseDay } from '../../contracts/money/day';
 import { Category } from '../../entities/category.entity';
 import { type Payable, PayableDirection } from '../../entities/payable.entity';
 import { PayablePayment } from '../../entities/payable-payment.entity';
@@ -65,6 +67,10 @@ export async function recordCashPayment(
     }
   }
 
+  // Not said: the workspace's own day, as the paid-on a person would have typed.
+  const paidOn = payload.paidOn
+    ? new Date(payload.paidOn)
+    : parseDay(await clockToday({ manager }, workspaceId));
   const isIncome = payable.direction === PayableDirection.RECEIVABLE;
   // All still owed when not said: part may be paid already.
   const amount = round2(paidAmount ?? outstandingOf(payable), payable.currency);
@@ -73,7 +79,7 @@ export async function recordCashPayment(
     // Cash paid in at the bank: money from no account of the person's reaches the loan.
     const leg = await intoLoanAccount(manager, loan, {
       workspaceId,
-      date: payload.paidOn ? new Date(payload.paidOn) : new Date(),
+      date: paidOn,
       counterpartyName: payable.vendor,
       paymentPurpose: payable.comment || payable.vendor,
       amount,
@@ -88,7 +94,7 @@ export async function recordCashPayment(
       workspaceId,
       statementId: null,
       walletId: wallet?.id ?? null,
-      transactionDate: payload.paidOn ? new Date(payload.paidOn) : new Date(),
+      transactionDate: paidOn,
       counterpartyName: payable.vendor,
       paymentPurpose: payable.comment || payable.vendor,
       amount,

@@ -4,10 +4,10 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
-import { localDay } from '../../common/recurrence/date-only';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundToScale } from '../../common/utils/money.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import {
   readWorkspaceProfile,
   type WorkspaceProfile,
@@ -103,9 +103,9 @@ export class BalanceService {
     return this.normalizeCurrency(workspace?.currency);
   }
 
-  private resolveDate(date?: string): string {
+  private async resolveDate(workspaceId: string, date?: string): Promise<string> {
     if (!date) {
-      return localDay(new Date());
+      return clockToday(this.balanceAccountRepository, workspaceId);
     }
 
     const asDate = new Date(date);
@@ -497,7 +497,7 @@ export class BalanceService {
   ): Promise<BalanceSheetResponse> {
     await this.ensureSeeded(workspaceId);
 
-    const snapshotDate = this.resolveDate(date);
+    const snapshotDate = await this.resolveDate(workspaceId, date);
     // Account rows left out of cash or debts for want of a rate on their day.
     const leftOutRates = new Set<string>();
     const [accounts, snapshotsMap, cash, debts, retainedEarnings, openings, currency, profile] =
@@ -665,7 +665,7 @@ export class BalanceService {
    * was not there.
    */
   async updateSnapshot(userId: string | null, workspaceId: string, dto: UpdateBalanceSnapshotBody) {
-    const snapshotDate = this.resolveDate(dto.date ?? undefined);
+    const snapshotDate = await this.resolveDate(workspaceId, dto.date ?? undefined);
     const account = await this.balanceAccountRepository.findOne({
       where: {
         id: dto.accountId,

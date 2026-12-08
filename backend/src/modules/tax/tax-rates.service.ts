@@ -76,7 +76,7 @@ export class TaxRatesService extends WorkspaceCrudBaseService<TaxRate> {
    */
   async findEnabledForDate(
     workspaceId: string,
-    date: Date | string,
+    date: Date | string | undefined,
     manager?: EntityManager,
   ): Promise<TaxRate[]> {
     return ratesInForce(manager?.getRepository(TaxRate) ?? this.repository, workspaceId, date);

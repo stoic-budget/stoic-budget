@@ -7,6 +7,7 @@ import {
   spendingSideSql,
 } from '../../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../../common/utils/money.util';
+import { clockDate } from '../../../common/utils/workspace-clock.util';
 import { Budget } from '../../../entities/budget.entity';
 import { Category, CategoryType, StoicClass } from '../../../entities/category.entity';
 import { Transaction } from '../../../entities/transaction.entity';
@@ -121,7 +122,8 @@ export class StoicLedgerService {
     private readonly exchangeRatesService: ExchangeRatesService,
   ) {}
 
-  async monthlyBalance(workspaceId: string, months = 6, now = new Date()): Promise<StoicBalance> {
+  async monthlyBalance(workspaceId: string, months = 6, at?: Date): Promise<StoicBalance> {
+    const now = at ?? (await clockDate(this.categoryRepository, workspaceId));
     const monthRanges = Array.from({ length: months }, (_, monthsAgo) => {
       const range = computeMonthRange(new Date(now.getFullYear(), now.getMonth() - monthsAgo, 1));
       return { monthsAgo, key: toMonthKey(range.start), range };

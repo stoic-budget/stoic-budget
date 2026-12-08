@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
 import type { Repository } from 'typeorm';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
+import { clockDate, clockToday } from '../../common/utils/workspace-clock.util';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
@@ -41,7 +42,9 @@ export class DailyReportGenerator {
     }
 
     const resolvedDate = date || (await this.getLatestTransactionDate(workspaceId));
-    const reportDate = resolvedDate ? new Date(resolvedDate) : new Date();
+    const reportDate = resolvedDate
+      ? new Date(resolvedDate)
+      : await clockDate(this.transactionRepository, workspaceId);
     const startOfDay = new Date(reportDate);
     startOfDay.setHours(0, 0, 0, 0);
     const endOfDay = new Date(reportDate);
@@ -165,6 +168,11 @@ export class DailyReportGenerator {
   /**
    * Latest transaction date in ISO (YYYY-MM-DD) or null
    */
+  /** Today on the workspace's calendar: the day a report asked for "now" is about. */
+  today(workspaceId: string): Promise<string> {
+    return clockToday(this.transactionRepository, workspaceId);
+  }
+
   async getLatestTransactionDate(workspaceId: string): Promise<string | null> {
     const latest = await countedTransactions(this.transactionRepository, workspaceId)
       .orderBy('transaction.transactionDate', 'DESC')

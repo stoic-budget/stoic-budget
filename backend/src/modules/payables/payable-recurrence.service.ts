@@ -3,7 +3,7 @@ import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/commo
 import { InjectRepository } from '@nestjs/typeorm';
 import type { EntityManager, Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { addDays, formatDay, toDay } from '../../common/recurrence/date-only';
+import { addDays, toDay } from '../../common/recurrence/date-only';
 import {
   firstOccurrence,
   nextToMake,
@@ -11,6 +11,7 @@ import {
   shiftOffNonWorkingDays,
   yearsBetween,
 } from '../../common/recurrence/recurrence';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { notInVersionWorkspace } from '../../common/workspaces/version-workspaces';
 import type { CreatePayableBody, UpdatePayableBody } from '../../contracts';
 import { Payable, PayableSource, PayableStatus } from '../../entities/payable.entity';
@@ -167,7 +168,7 @@ export class PayableRecurrenceService {
   }
 
   /** Daily: every live series across workspaces gets the occurrences now due to exist. */
-  async generateDue(today = formatDay(new Date())): Promise<number> {
+  async generateDue(today?: string): Promise<number> {
     // A series goes on while its newest occurrence, deleted or not, holds the rule.
     const series: Array<{ workspace_id: string; series_id: string }> =
       await this.payableRepository.query(
@@ -222,11 +223,9 @@ export class PayableRecurrenceService {
    * only when its rule is cleared ("stop repeating", or "does not repeat" in the
    * form), which clears it on every occurrence. Returns how many it made.
    */
-  async ensureSeries(
-    workspaceId: string,
-    seriesId: string,
-    today = formatDay(new Date()),
-  ): Promise<number> {
+  async ensureSeries(workspaceId: string, seriesId: string, asOf?: string): Promise<number> {
+    // Each workspace is on its own calendar day.
+    const today = asOf ?? (await clockToday(this.payableRepository, workspaceId));
     let created = 0;
     let conflictAt: string | null = null;
     for (let attempt = 0; attempt < MAX_CREATED_PER_RUN; attempt += 1) {

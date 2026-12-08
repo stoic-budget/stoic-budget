@@ -1,5 +1,7 @@
 import type { Repository } from 'typeorm';
+import { parseDay } from '../../contracts/money/day';
 import type { Transaction } from '../../entities/transaction.entity';
+import { localMidnight } from '../pay-period/pay-period-dates';
 import type { RateQuote, RateQuoteOptions } from './exchange-rates.service';
 
 export interface CurrencyCoverage {
@@ -29,11 +31,13 @@ export async function currencyCoverage(
     workspaceId: string;
     target: string;
     sinceDays: number;
+    /** The workspace's own day, `YYYY-MM-DD`. */
+    today: string;
     normalize: (code: string) => string;
   },
 ): Promise<CurrencyCoverage[]> {
-  const { workspaceId, target, sinceDays, normalize } = input;
-  const since = new Date();
+  const { workspaceId, target, sinceDays, normalize, today } = input;
+  const since = localMidnight(today);
   since.setDate(since.getDate() - sinceDays);
   const rows = await transactionRepository
     .createQueryBuilder('t')
@@ -50,7 +54,7 @@ export async function currencyCoverage(
     if (currency === target) {
       continue;
     }
-    const quote = await rates.getRateQuote(currency, target, new Date(), { workspaceId });
+    const quote = await rates.getRateQuote(currency, target, parseDay(today), { workspaceId });
     result.push({
       currency,
       rate: quote?.rate ?? null,

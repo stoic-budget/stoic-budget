@@ -5,6 +5,7 @@ import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
 import { visibleTagSql } from '../../common/utils/tag-privacy.util';
 import { PRIVACY_VIEWER_PARAM } from '../../common/utils/transaction-privacy.util';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import type { StatementsQuery } from '../../contracts';
 import { Category } from '../../entities';
 import { Statement } from '../../entities/statement.entity';
@@ -89,7 +90,7 @@ export class StatementListService {
       qb.take(limit);
     }
 
-    applyStatementFilters(qb, filters);
+    applyStatementFilters(qb, filters, await clockDate(this.statementRepository, workspaceId));
     const categoryIds =
       filters.categoryId && filters.categoryId !== 'uncategorized'
         ? await this.categoryWithDescendants(workspaceId, filters.categoryId)

@@ -4,7 +4,9 @@ import type { Repository } from 'typeorm';
 import { flowAmountOf } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { TopCategoriesQuery } from '../../contracts';
+import { parseDay } from '../../contracts/money/day';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
 import { wasLeftOut } from '../exchange-rates/day-converter';
@@ -30,7 +32,7 @@ export class TopCategoriesReport {
     const safeLimit = Number.isFinite(query.limit)
       ? Math.min(Math.max(query.limit || 20, 1), 100)
       : 20;
-    const now = new Date();
+    const now = parseDay(await clockToday(this.transactionRepository, workspaceId));
     const to = query.dateTo ? new Date(query.dateTo) : now;
     const from = query.dateFrom
       ? new Date(query.dateFrom)

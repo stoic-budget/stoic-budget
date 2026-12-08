@@ -26,6 +26,7 @@ import {
 } from '../../common/utils/currency.util';
 import { roundToScale as round2 } from '../../common/utils/money.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
+import { clockDate, clockToday } from '../../common/utils/workspace-clock.util';
 import type {
   DashboardActionItem,
   DashboardCashFlowPoint,
@@ -87,9 +88,8 @@ import {
   getWindowBounds,
   parseMonthWindow,
 } from './dashboard-window.util';
-import { convertHeld } from './held-total';
-import { totalHeld } from './opening-balance';
-import { OPEN_BILL_PARAMS, OPEN_BILL_SQL, OWED_COLUMNS } from './owed-bills';
+import { heldTotalIn } from './held-total';
+import { OPEN_BILL_SQL, OWED_COLUMNS, openBillParams } from './owed-bills';
 import { OTHER_CATEGORY_COLOR } from './top-categories';
 import { topCategories, topMerchants } from './top-lists';
 import { dateKey, withEmptyDays } from './trend-days';
@@ -156,7 +156,9 @@ export class DashboardService {
   ): Promise<DashboardResponse> {
     const isMonth = range === 'month';
     const days = range === '7d' ? 7 : range === '90d' ? 90 : 30;
-    const anchorDate = new Date(endDateParam ?? today ?? Date.now());
+    const anchorDate = new Date(
+      endDateParam ?? today ?? `${await clockToday(this.workspaceRepo, workspaceId)}T00:00:00`,
+    );
 
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
     // The cards' rows without a rate join the snapshot's list below.
@@ -322,7 +324,7 @@ export class DashboardService {
       .where('p.workspaceId = :workspaceId', { workspaceId })
       .andWhere('p.deletedAt IS NULL')
       .andWhere('p.direction = :direction', { direction: PayableDirection.PAYABLE })
-      .andWhere(OPEN_BILL_SQL, OPEN_BILL_PARAMS)
+      .andWhere(OPEN_BILL_SQL, await openBillParams(this.workspaceRepo, workspaceId))
       .groupBy('p.currency')
       .getRawMany<{ currency: string; totalPayable: string; totalOverdue: string }>();
 
@@ -368,17 +370,15 @@ export class DashboardService {
     target: string,
     walletTypes?: readonly WalletType[],
   ): Promise<{ total: number; leftOut: string[] }> {
-    const held = await totalHeld(
-      this.transactionRepo,
-      this.exchangeRatesService,
+    return heldTotalIn(
+      {
+        transactions: this.transactionRepo,
+        exchangeRates: this.exchangeRatesService,
+        dayConverter: (to, rows, id) => this.dayConverter(to, rows, id),
+      },
       workspaceId,
-      walletTypes,
-    );
-    return convertHeld(
-      (to, rows, id) => this.dayConverter(to, rows, id),
-      held,
       target,
-      workspaceId,
+      walletTypes,
     );
   }
 
@@ -587,7 +587,8 @@ export class DashboardService {
       range === 'all' ? this.getEarliestTransactionDate(workspaceId) : Promise.resolve(null),
     ]);
     beginMissingRates();
-    const anchor = parseMonthWindow(month)?.since ?? new Date();
+    const anchor =
+      parseMonthWindow(month)?.since ?? (await clockDate(this.workspaceRepo, workspaceId));
     const window = getCashFlowRangeBounds(range, anchor, earliest);
     if (!window) {
       return {
@@ -993,7 +994,7 @@ export class DashboardService {
       return this.getMonthTrends(workspaceId, monthWindow, viewerMemberId);
     }
 
-    const requestedWindow = getWindowBounds(days, new Date());
+    const requestedWindow = getWindowBounds(days, await clockDate(this.workspaceRepo, workspaceId));
     let effectiveWindow = requestedWindow;
     let trendData = await this.getTrendData(
       workspaceId,
@@ -1041,7 +1042,7 @@ export class DashboardService {
     month: DashboardWindow,
     viewerMemberId: string | null,
   ): Promise<DashboardTrendsResponse> {
-    const now = new Date();
+    const now = await clockDate(this.workspaceRepo, workspaceId);
     const isCurrentMonth = month.since <= now && now <= month.endDate;
     const endOfToday = new Date(now);
     endOfToday.setHours(23, 59, 59, 999);
@@ -1121,8 +1122,7 @@ export class DashboardService {
     const currency = await this.getWorkspaceCurrency(workspaceId);
     ensureMissingRates();
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = await clockDate(this.workspaceRepo, workspaceId);
     const horizonEnd = new Date(today);
     horizonEnd.setDate(horizonEnd.getDate() + horizonDays - 1);
 

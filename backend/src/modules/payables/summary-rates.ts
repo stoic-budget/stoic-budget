@@ -1,5 +1,7 @@
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { rateGaps } from '../../common/utils/rate-gaps';
+import { todayInZone } from '../../common/utils/workspace-time-zone.util';
+import { parseDay } from '../../contracts/money/day';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 
 /**
@@ -8,7 +10,7 @@ import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.serv
  * sum (#787).
  */
 export function summaryRates(
-  rates: Pick<ExchangeRatesService, 'getRateOrNull'>,
+  rates: Pick<ExchangeRatesService, 'getRateOrNull' | 'workspaceTimeZone'>,
   targetCurrency: string,
   workspaceId: string,
 ) {
@@ -28,7 +30,10 @@ export function summaryRates(
       cache.set(key, rates.getRateOrNull(source, targetCurrency, day, workspaceId));
     const rate = await cache.get(key);
     if (rate !== null && rate !== undefined) return amount * rate;
-    gaps.note(source, day ?? new Date());
+    gaps.note(
+      source,
+      day ?? parseDay(todayInZone((await rates.workspaceTimeZone?.(workspaceId)) ?? 'UTC')),
+    );
     return null;
   };
   /** A running total that becomes null once one part has no rate. */

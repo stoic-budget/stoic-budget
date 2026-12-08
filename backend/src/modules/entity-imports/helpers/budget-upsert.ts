@@ -1,4 +1,5 @@
 import { IsNull } from 'typeorm';
+import { clockDate } from '../../../common/utils/workspace-clock.util';
 import { Budget, type BudgetPeriodType } from '../../../entities/budget.entity';
 import { limitHistoryAfter } from '../../budgets/budget-limit-history';
 import { computePeriodRange } from '../../budgets/budget-period.util';
@@ -71,11 +72,15 @@ export async function upsertBudget(
     await repo.update(current.id, {
       limitAmount: input.limit,
       ...(recurrency ? { currency: recurrency } : {}),
-      ...limitHistoryAfter(current, { limitAmount: input.limit, currency: recurrency }),
+      ...limitHistoryAfter(
+        current,
+        { limitAmount: input.limit, currency: recurrency },
+        await clockDate(ctx, ctx.workspaceId),
+      ),
     });
     return { status: 'updated', id: current.id };
   }
-  const { start } = computePeriodRange(input.periodType, new Date());
+  const { start } = computePeriodRange(input.periodType, await clockDate(ctx, ctx.workspaceId));
   const saved = await repo.save(
     repo.create({
       workspaceId: ctx.workspaceId,

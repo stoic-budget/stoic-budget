@@ -964,22 +964,26 @@ describe('PayablesService', () => {
         where: vi.fn().mockReturnThis(),
         andWhere: vi.fn().mockReturnThis(),
         setParameter: vi.fn().mockReturnThis(),
-        getMany: vi.fn().mockResolvedValue([payableEntity]),
+        getMany: vi.fn(),
       };
       vi.spyOn(payableRepository, 'createQueryBuilder').mockReturnValue(queryBuilder as never);
       vi.useFakeTimers().setSystemTime(new Date('2026-03-17T12:00:00.000Z'));
+      // The query is the wide net; each row is then judged on its own workspace's day.
+      const late = { ...payableEntity, dueDate: new Date('2026-03-10T00:00:00.000Z') };
+      const soon = { ...payableEntity, dueDate: new Date('2026-03-18T00:00:00.000Z'), remindDaysBefore: 3 };
+      queryBuilder.getMany.mockResolvedValueOnce([late, soon]).mockResolvedValueOnce([late, soon]);
 
       const overdue = await service.findOverduePayables();
       const dueSoon = await service.findDueSoonPayables();
 
-      expect(overdue).toEqual([payableEntity]);
-      expect(dueSoon).toEqual([payableEntity]);
+      expect(overdue).toEqual([late]);
+      expect(dueSoon).toEqual([soon]);
       expect(queryBuilder.andWhere).toHaveBeenCalled();
       // Each bill's own lead, from today: not a fixed number of days for all.
       expect(queryBuilder.andWhere).toHaveBeenCalledWith(
         expect.stringContaining('payable.remindDaysBefore'),
       );
-      expect(queryBuilder.setParameter).toHaveBeenCalledWith('from', '2026-03-17');
+      expect(queryBuilder.setParameter).toHaveBeenCalledWith('from', '2026-03-16');
       vi.useRealTimers();
     });
 

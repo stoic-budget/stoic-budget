@@ -4,6 +4,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { TaxRateKind } from '../../entities/tax-jurisdiction-rate.entity';
 import { TaxRate } from '../../entities/tax-rate.entity';
 import { VatStatus, Workspace, WorkspaceKind } from '../../entities/workspace.entity';
@@ -18,7 +19,6 @@ import {
   TedbVatRatesService,
   type TedbVersion,
 } from '../reference-data/tedb-vat-rates.service';
-import { toDateOnly } from './jurisdictions.service';
 import { TaxAssignmentService } from './tax-assignment.service';
 import { TaxRatesService } from './tax-rates.service';
 
@@ -217,7 +217,7 @@ export class OfficialVatRatesService {
     const all = await this.differences(
       workspace,
       found.snapshot,
-      options.today ?? toDateOnly(new Date()),
+      options.today ?? (await clockToday(this.workspaceRepository, workspaceId)),
     );
     const state = await this.state(workspaceId);
     const dismissed = new Set(state.dismissed);

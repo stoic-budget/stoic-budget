@@ -9,6 +9,7 @@ import {
 } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import type {
   GoalFlowBudget,
   GoalFlowLink,
@@ -96,9 +97,10 @@ export class GoalFlowService {
     goalId: string,
     workspaceId: string,
     month: string | undefined,
-    now = new Date(),
+    at?: Date,
     viewerMemberId: string | null = null,
   ): Promise<GoalFlowResponse> {
+    const now = at ?? (await clockDate(this.workspaceRepository, workspaceId));
     const goal = await this.goalRepository.findOne({ where: { id: goalId, workspaceId } });
     assertFound(goal, 'Goal');
 

@@ -1,11 +1,12 @@
 import { InsightSeverity, InsightType } from '@/entities/insight.entity';
-import { isoDate, shiftDays } from '@/modules/balance/snapshot-series';
+import { shiftDays } from '@/modules/balance/snapshot-series';
+import { dayKey } from '@/modules/pay-period/pay-period-dates';
 import { HISTORY_MONTHS } from '@/modules/insights/analyzers/spending-history';
 import { MILESTONE_WINDOW_DAYS, WealthAnalyzer } from '@/modules/insights/analyzers/wealth.analyzer';
 
 const CONTEXT = { userId: 'user-1', workspaceId: 'workspace-1' };
 const NOW = new Date(2026, 10, 18, 12);
-const TODAY = isoDate(new Date());
+const TODAY = dayKey(NOW);
 
 /** `date_trunc('month', …)` as the driver hands it back, `monthsAgo` before NOW. */
 const monthOf = (monthsAgo: number) => new Date(2026, 10 - monthsAgo, 1);

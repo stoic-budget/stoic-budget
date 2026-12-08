@@ -5,11 +5,12 @@ import { roundToScale } from '../../../common/utils/money.util';
 import { InsightCategory, InsightSeverity, InsightType } from '../../../entities/insight.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
-import { isoDate, shiftDays } from '../../balance/snapshot-series';
+import { shiftDays } from '../../balance/snapshot-series';
 import { hasActiveAccounts, spendableBalance } from '../../dashboard/opening-balance';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { buildRateMap } from '../../goals/goal-money.util';
 import { NetWorthService } from '../../net-worth/net-worth.service';
+import { dayKey, localMidnight } from '../../pay-period/pay-period-dates';
 import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analyzer.interface';
 import { endOfMonth, monthKey } from './month-bounds';
 import { loadSpendingHistory, type SpendingHistory } from './spending-history';
@@ -51,7 +52,10 @@ export class WealthAnalyzer implements InsightAnalyzer {
     private readonly exchangeRatesService: ExchangeRatesService,
   ) {}
 
-  async analyze(context: AnalysisContext, now = new Date()): Promise<InsightCandidate[]> {
+  async analyze(
+    context: AnalysisContext,
+    now = context.today ? localMidnight(context.today) : new Date(),
+  ): Promise<InsightCandidate[]> {
     const workspaceId = context.workspaceId;
     if (!workspaceId) {
       return [];
@@ -73,7 +77,7 @@ export class WealthAnalyzer implements InsightAnalyzer {
 
     const [idleCash, milestone] = await Promise.all([
       this.idleCashAdvice(workspaceId, history, monthlySpending, now),
-      monthlySpending > 0 ? this.milestoneAdvice(workspaceId, monthlySpending) : null,
+      monthlySpending > 0 ? this.milestoneAdvice(workspaceId, monthlySpending, now) : null,
     ]);
     const anomalies = findCategoryAnomalies(history).map(anomaly =>
       this.anomalyAdvice(workspaceId, history.currency, anomaly, now),
@@ -157,9 +161,10 @@ export class WealthAnalyzer implements InsightAnalyzer {
   private async milestoneAdvice(
     workspaceId: string,
     monthlySpending: number,
+    now: Date,
   ): Promise<InsightCandidate | null> {
     const netWorth = await this.netWorthService.getNetWorth(workspaceId, { range: '30d' });
-    const windowStart = shiftDays(isoDate(new Date()), -(MILESTONE_WINDOW_DAYS - 1));
+    const windowStart = shiftDays(dayKey(now), -(MILESTONE_WINDOW_DAYS - 1));
     const high = netWorth.allTimeHigh;
     if (!high || high.date < windowStart) {
       return null;

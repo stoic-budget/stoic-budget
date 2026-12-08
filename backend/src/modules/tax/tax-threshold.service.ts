@@ -5,7 +5,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, IsNull, Not, Raw, Repository } from 'typeorm';
 import { countedWhere } from '../../common/utils/counted-transactions.util';
 import { convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { readWorkspaceProfile } from '../../common/utils/workspace-profile.util';
+import { parseDay } from '../../contracts/money/day';
 import { TaxThresholdPeriod } from '../../entities/tax-jurisdiction.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { VatStatus, Workspace, WorkspaceKind } from '../../entities/workspace.entity';
@@ -95,7 +97,9 @@ export class TaxThresholdService {
    * Turnover is the net of what was sold, not the tax on it, and only income
    * counts — purchases do not make you liable to register.
    */
-  async getStatus(workspaceId: string, now: Date = new Date()): Promise<ThresholdStatus | null> {
+  async getStatus(workspaceId: string, at?: Date): Promise<ThresholdStatus | null> {
+    // The turnover window ends on the workspace's own day (a UTC-midnight date, read by UTC parts).
+    const now = at ?? parseDay(await clockToday(this.workspaceRepository, workspaceId));
     // The threshold is what obliges a business to register for VAT. One that
     // is registered is past it, and a household never has to register.
     const workspace = await this.workspaceRepository.findOne({
@@ -202,10 +206,7 @@ export class TaxThresholdService {
    * re-arms both alerts without a job to reset them, and re-running this on
    * the same day sends nothing the second time.
    */
-  async checkWorkspace(
-    workspaceId: string,
-    now: Date = new Date(),
-  ): Promise<ThresholdStatus | null> {
+  async checkWorkspace(workspaceId: string, now?: Date): Promise<ThresholdStatus | null> {
     const status = await this.getStatus(workspaceId, now);
     if (!(status?.threshold && status.threshold > 0)) {
       return status;

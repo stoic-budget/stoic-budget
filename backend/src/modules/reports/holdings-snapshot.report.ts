@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { localDay } from '../../common/recurrence/date-only';
 import { roundToScale } from '../../common/utils/money.util';
+import { todayInZone } from '../../common/utils/workspace-time-zone.util';
 import { CryptoHoldingsService } from '../crypto/crypto-holdings.service';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
@@ -39,7 +39,11 @@ export class HoldingsSnapshotReport {
     currency: string,
     now = new Date(),
   ): Promise<{ document: ReportDocument; missingRates: string[] }> {
-    const today = localDay(now);
+    // The workspace's own day, while `now` stays the instant the price ages are measured from.
+    const today = todayInZone(
+      await this.cryptoHoldingsService.getWorkspaceTimeZone(workspaceId),
+      now,
+    );
     const [accounts, metals, crypto] = await Promise.all([
       this.investmentsService.listAccounts(workspaceId),
       this.metalsService.getSummary(workspaceId),

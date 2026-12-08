@@ -8,6 +8,7 @@ import { appError } from '../../common/errors/app-error';
 import { addMonthsClamped } from '../../common/recurrence/date-only';
 import { assertFound } from '../../common/utils/assert-found.util';
 import { roundToScale } from '../../common/utils/money.util';
+import { clockDate, clockToday } from '../../common/utils/workspace-clock.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type { BudgetImpactQuery, CreateBudgetBody, UpdateBudgetBody } from '../../contracts';
 import type { MissingRate } from '../../contracts/money/rated';
@@ -39,7 +40,6 @@ import {
   assertWindowOrdered,
   clampToWindow,
   computePeriodRange,
-  localDay,
   overlapsWindow,
   parseDateOnly,
   previousPeriods,
@@ -119,7 +119,10 @@ export class BudgetsService {
     await this.assertCategoryInWorkspace(dto.categoryId, workspaceId);
     await this.assertGoalInWorkspace(dto.goalId, workspaceId);
 
-    const { start } = await this.periodRange({ periodType, workspaceId }, new Date());
+    const { start } = await this.periodRange(
+      { periodType, workspaceId },
+      await clockDate(this.budgetRepository, workspaceId),
+    );
 
     const budget = this.budgetRepository.create({
       workspaceId,
@@ -151,7 +154,8 @@ export class BudgetsService {
   }
 
   /** Every budget with its spending in the period `at` falls in: today unless asked for another day. */
-  async findAll(workspaceId: string, at: Date = new Date()): Promise<BudgetWithSpending[]> {
+  async findAll(workspaceId: string, at?: Date): Promise<BudgetWithSpending[]> {
+    const day = at ?? (await clockDate(this.budgetRepository, workspaceId));
     const budgets = await this.budgetRepository.find({
       where: { workspaceId },
       relations: {
@@ -161,7 +165,7 @@ export class BudgetsService {
     });
 
     const linked = await this.linkedSubscriptions(workspaceId, budgets);
-    return Promise.all(budgets.map(budget => this.attachSpending(budget, at, linked)));
+    return Promise.all(budgets.map(budget => this.attachSpending(budget, day, linked)));
   }
 
   async findOne(id: string, workspaceId: string): Promise<BudgetWithSpending> {
@@ -173,7 +177,7 @@ export class BudgetsService {
     });
     assertFound(budget, 'Budget');
     const linked = await this.linkedSubscriptions(workspaceId, [budget]);
-    return this.attachSpending(budget, new Date(), linked);
+    return this.attachSpending(budget, await clockDate(this.budgetRepository, workspaceId), linked);
   }
 
   async update(
@@ -193,7 +197,8 @@ export class BudgetsService {
     await this.assertGoalInWorkspace(dto.goalId, workspaceId);
     const before = budgetSnapshot(budget);
     // The history is worked out from the limit before the update is assigned.
-    Object.assign(budget, dto, limitHistoryAfter(budget, dto));
+    const today = await clockDate(this.budgetRepository, workspaceId);
+    Object.assign(budget, dto, limitHistoryAfter(budget, dto, today));
     const saved = await this.budgetRepository.save(budget);
     await this.audit({
       workspaceId,
@@ -258,8 +263,8 @@ export class BudgetsService {
       notifications: this.notificationsService,
       events: this.eventEmitter,
     };
-    const now = new Date();
     for (const budget of budgets) {
+      const now = await clockDate(this.budgetRepository, budget.workspaceId);
       const current = await this.periodRange(budget, now);
       // A budget outside its window governs nothing then, so it must not warn:
       // a project budget that ended in August goes quiet, not fire every month.
@@ -301,6 +306,7 @@ export class BudgetsService {
       },
       workspaceId,
       transactionIds,
+      await clockDate(this.budgetRepository, workspaceId),
     );
   }
 
@@ -313,10 +319,10 @@ export class BudgetsService {
       ],
     });
 
-    const now = new Date();
     let resetCount = 0;
 
     for (const budget of budgets) {
+      const now = await clockDate(this.budgetRepository, budget.workspaceId);
       const { start } = await this.periodRange(budget, now);
       const currentStart = parseDateOnly(budget.currentPeriodStart);
 
@@ -416,15 +422,16 @@ export class BudgetsService {
       order: { vendorName: 'ASC' },
     });
     if (!this.subscriptionChargeRepository || linked.subscriptions.length === 0) return linked;
+    const today = await clockToday(this.budgetRepository, workspaceId);
     const charges = await this.subscriptionChargeRepository.find({
       where: {
         workspaceId,
         subscriptionId: In(linked.subscriptions.map(subscription => subscription.id)),
-        chargeDate: MoreThanOrEqual(addMonthsClamped(localDay(new Date()), -19) as unknown as Date),
+        chargeDate: MoreThanOrEqual(addMonthsClamped(today, -19) as unknown as Date),
       },
       select: { subscriptionId: true, expectedDate: true, chargeDate: true },
     });
-    linked.paidAhead = paidAheadDays(charges, linked.subscriptions, localDay(new Date()));
+    linked.paidAhead = paidAheadDays(charges, linked.subscriptions, today);
     return linked;
   }
 
@@ -446,9 +453,8 @@ export class BudgetsService {
     );
     const period = clampToWindow(await this.periodRange(budget, now), budget);
     if (!period || subscriptions.length === 0) return reserve;
-    const today = new Date();
-    const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    const from = period.start > startOfToday ? period.start : startOfToday;
+    const today = await clockDate(this.budgetRepository, budget.workspaceId);
+    const from = period.start > today ? period.start : today;
     if (from > period.end) return reserve;
 
     let total = 0;
@@ -659,7 +665,9 @@ export class BudgetsService {
    * Advice, not a gate: the entry is still allowed.
    */
   async getImpact(workspaceId: string, dto: BudgetImpactQuery): Promise<BudgetImpact> {
-    const now = dto.date ? parseDateOnly(dto.date) : new Date();
+    const now = dto.date
+      ? parseDateOnly(dto.date)
+      : await clockDate(this.budgetRepository, workspaceId);
     const currency = (dto.currency || '').toUpperCase();
     const chain = await this.categoryChainFor(workspaceId, dto.categoryId);
     const budgets = await this.budgetRepository.find({
@@ -712,7 +720,7 @@ export class BudgetsService {
       amount,
       currency,
       wallet.currency,
-      new Date(),
+      await clockDate(this.budgetRepository, workspaceId),
       workspaceId,
     );
     if (converted === null) return null;

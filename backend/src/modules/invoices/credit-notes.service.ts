@@ -8,9 +8,9 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { localDay } from '../../common/recurrence/date-only';
 import { fromMinor, roundToScale } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { CreateCreditNoteBody, InvoicesQuery } from '../../contracts';
 import { Client } from '../../entities/client.entity';
 import { CreditNote, CreditNoteStatus } from '../../entities/credit-note.entity';
@@ -101,7 +101,7 @@ export class CreditNotesService {
     userId: string,
     dto: CreateCreditNoteBody,
   ): Promise<CreditNote> {
-    const issueDate = dto.issueDate ?? localDay(new Date());
+    const issueDate = dto.issueDate ?? (await clockToday(this.creditNoteRepository, workspaceId));
 
     // Through the payables service: crediting an invoice down to what was paid
     // closes it, and that is announced once this transaction commits.

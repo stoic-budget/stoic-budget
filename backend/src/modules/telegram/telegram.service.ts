@@ -9,9 +9,9 @@ import { hasPermissions } from '../../common/authz/request-permissions';
 import { attemptWithRetry } from '../../common/effect/attempt-with-retry';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
-import { localDay } from '../../common/recurrence/date-only';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { formatMoney, moneyOrDash } from '../../common/utils/format-money.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type { SendTelegramReportBody, TelegramConnection } from '../../contracts';
 import { CategoryType } from '../../entities/category.entity';
@@ -810,7 +810,7 @@ export class TelegramService {
           currency,
           merchant: parsed.merchant || 'Telegram',
           categoryId,
-          date: localDay(new Date()),
+          date: await clockToday(this.workspaceMemberRepository, workspaceId),
           description: text.slice(0, 500),
         },
         files: [],

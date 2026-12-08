@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { localDay } from '../../common/recurrence/date-only';
 import { countedSql } from '../../common/utils/counted-transactions.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { StatementCoverage } from '../../contracts';
 import { Statement } from '../../entities/statement.entity';
 import { normalizeCurrencyCode } from '../exchange-rates/currency-converter';
@@ -95,7 +96,7 @@ export class StatementCoverageService {
     private readonly wallets: WalletsService,
   ) {}
 
-  async coverage(id: string, workspaceId: string, now = new Date()): Promise<StatementCoverage> {
+  async coverage(id: string, workspaceId: string, now?: Date): Promise<StatementCoverage> {
     const wallet = await this.wallets.findOne(id, workspaceId);
     const rows: StatementRow[] = await this.statements.query(STATEMENTS_SQL, [
       workspaceId,
@@ -134,7 +135,7 @@ export class StatementCoverageService {
       wallet.id,
       normalizeCurrencyCode(wallet.currency),
       inputs,
-      localDay(now),
+      now ? localDay(now) : await clockToday(this.statements, workspaceId),
     );
   }
 }

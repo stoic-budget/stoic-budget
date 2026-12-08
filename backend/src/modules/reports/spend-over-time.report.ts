@@ -8,7 +8,9 @@ import {
   spendingSideSql,
 } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { SpendOverTimeQuery } from '../../contracts';
+import { parseDay } from '../../contracts/money/day';
 import { Transaction } from '../../entities/transaction.entity';
 import { applyReportFilters } from './helpers/report-filters.util';
 import { countedTransactions } from './helpers/report-query.util';
@@ -40,7 +42,7 @@ export class SpendOverTimeReport {
     query: SpendOverTimeQuery,
     selfMemberId: string | null = null,
   ): Promise<SpendOverTimeResult> {
-    const now = new Date();
+    const now = parseDay(await clockToday(this.transactionRepository, workspaceId));
     const endDate = query.dateTo ? new Date(query.dateTo) : now;
     const startDate = query.dateFrom
       ? new Date(query.dateFrom)

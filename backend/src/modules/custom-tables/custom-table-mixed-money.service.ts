@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type SelectQueryBuilder } from 'typeorm';
-import { localDay } from '../../common/recurrence/date-only';
+import { todayInZone } from '../../common/utils/workspace-time-zone.util';
 import { CustomTable } from '../../entities/custom-table.entity';
 import { CustomTableColumn } from '../../entities/custom-table-column.entity';
 import type { CustomTableRow } from '../../entities/custom-table-row.entity';
+import { todayFor } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import type { CustomTableAggregateResult } from './dto/list-custom-table-rows.dto';
@@ -79,7 +80,9 @@ export class CustomTableMixedMoneyService {
    */
   stampFor(columns: CustomTableColumn[], money: TableMoney | null): ConversionStamp | null {
     if (!this.convertedFormulas(columns).length) return null;
-    return money ? { mixed: true, currency: money.currency, date: today() } : { mixed: false };
+    return money
+      ? { mixed: true, currency: money.currency, date: money.convertedOn ?? todayInZone('UTC') }
+      : { mixed: false };
   }
 
   /**
@@ -101,7 +104,9 @@ export class CustomTableMixedMoneyService {
     const stamp = readConversionStamp(table.viewSettings);
     if (stamp && !stamp.mixed) return { stale: false, workspaceId: table.workspaceId };
     const currency = await this.workspaceCurrency.resolve(table.workspaceId);
-    const fresh = stamp?.currency === currency && stamp.date === today();
+    const fresh =
+      stamp?.currency === currency &&
+      stamp.date === (await todayFor(this.exchangeRates, table.workspaceId));
     return { stale: !fresh, workspaceId: table.workspaceId };
   }
 
@@ -128,7 +133,10 @@ export class CustomTableMixedMoneyService {
       ...[...rowCurrency.money].map(currencyOf),
     ]);
     const rates = await this.todayRates(table.workspaceId, codes);
-    return buildTableMoney(rowCurrency.codeKey, keys, rates, currencyOf);
+    const money = buildTableMoney(rowCurrency.codeKey, keys, rates, currencyOf);
+    // Set, not spread: `missing` is a live getter.
+    money.convertedOn = await todayFor(this.exchangeRates, table.workspaceId);
+    return money;
   }
 
   /**
@@ -224,5 +232,3 @@ function withConversion(
   const { mixedCurrencies: _mixed, ...rest } = item;
   return { ...rest, value, currency, convertedAtTodayRate: true, ...named };
 }
-
-const today = (): string => localDay(new Date());

@@ -117,7 +117,7 @@ export const mergeWorkspaceTimeZone = (
 ): Record<string, unknown> => ({ ...(current ?? {}), [TIME_ZONE_KEY]: timeZone });
 
 /** What the loader needs of a workspace repository, so tests can hand in a stub. */
-interface WorkspaceZoneSource {
+export interface WorkspaceZoneSource {
   findOne(options: {
     where: { id: string };
     select: Record<string, unknown>;
@@ -128,15 +128,60 @@ interface WorkspaceZoneSource {
   } | null>;
 }
 
-/** The zone of a workspace by id: its setting, else its owner's profile zone, else UTC. */
+const ZONE_CACHE_MS = 60_000;
+const ZONE_CACHE_MAX = 500;
+type ZoneEntries = { generation: number; zones: Map<string, { zone: string; until: number }> };
+const zoneCache = new WeakMap<object, ZoneEntries>();
+let generation = 0;
+
+/** Forgets every cached zone: after a workspace or its owner changed theirs, and between specs. */
+export function resetWorkspaceZoneCache(): void {
+  generation += 1;
+}
+
+/**
+ * The zone of a workspace by id: its setting, else its owner's profile zone, else UTC.
+ * A short per-workspace cache keeps a request that cuts many days from asking each time;
+ * a failed read is thrown and never cached.
+ */
 export async function loadWorkspaceTimeZone(
   workspaces: WorkspaceZoneSource,
   workspaceId: string,
 ): Promise<string> {
+  let entries = zoneCache.get(workspaces);
+  if (!entries || entries.generation !== generation) {
+    entries = { generation, zones: new Map() };
+    zoneCache.set(workspaces, entries);
+  }
+  const hit = entries.zones.get(workspaceId);
+  if (hit && hit.until > Date.now()) {
+    return hit.zone;
+  }
   const workspace = await workspaces.findOne({
     where: { id: workspaceId },
     select: { id: true, settings: true, owner: { id: true, timeZone: true } },
     relations: { owner: true },
   });
-  return workspaceTimeZone(workspace, workspace?.owner?.timeZone);
+  const zone = workspaceTimeZone(workspace, workspace?.owner?.timeZone);
+  if (entries.zones.size >= ZONE_CACHE_MAX) entries.zones.clear();
+  entries.zones.set(workspaceId, { zone, until: Date.now() + ZONE_CACHE_MS });
+  return zone;
+}
+
+/** The workspace's zone, UTC only when it cannot be read at all (no repository, a failed query). */
+export async function zoneOrUtc(
+  workspaces: WorkspaceZoneSource | null | undefined,
+  workspaceId: string,
+): Promise<string> {
+  if (!workspaces) return 'UTC';
+  return loadWorkspaceTimeZone(workspaces, workspaceId).catch(() => 'UTC');
+}
+
+/** Today on the workspace's calendar; every call in a request asks the same cached zone. */
+export async function workspaceToday(
+  workspaces: WorkspaceZoneSource | null | undefined,
+  workspaceId: string,
+  now: Date = new Date(),
+): Promise<Day> {
+  return todayInZone(await zoneOrUtc(workspaces, workspaceId), now);
 }

@@ -156,7 +156,7 @@ export class GoalsController {
     @WorkspaceMemberId() selfMemberId: string | null,
     @SchemaQuery(GoalMonthQuery) query: GoalMonthQuery,
   ) {
-    return this.goalFlowService.getFlow(id, workspaceId, query.month, new Date(), selfMemberId);
+    return this.goalFlowService.getFlow(id, workspaceId, query.month, undefined, selfMemberId);
   }
 
   /**

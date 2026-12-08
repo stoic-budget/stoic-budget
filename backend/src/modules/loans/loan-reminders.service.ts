@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Not, type Repository } from 'typeorm';
-import { formatDay } from '../../common/recurrence/date-only';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { notInVersionWorkspace } from '../../common/workspaces/version-workspaces';
+import type { Day } from '../../contracts/money/day';
 import { LoanTerms } from '../../entities/loan-terms.entity';
 import {
   Payable,
@@ -49,7 +50,7 @@ export class LoanRemindersService {
   ) {}
 
   /** Every loan with reminders, and every loan series whose terms are gone or stopped reminding. */
-  async syncAll(today = formatDay(new Date())): Promise<void> {
+  async syncAll(today?: Day): Promise<void> {
     const loans: Array<{ workspace_id: string; wallet_id: string }> = await this.payables.query(
       `SELECT "workspace_id", "wallet_id" FROM "loan_terms" lt
         WHERE lt."remind_days_before" IS NOT NULL AND ${notInVersionWorkspace('lt."workspace_id"')}
@@ -124,7 +125,8 @@ export class LoanRemindersService {
    * terms are gone or ask for no reminders. Then settles the bills the
    * payments already in the account cover.
    */
-  async sync(workspaceId: string, walletId: string, today = formatDay(new Date())): Promise<void> {
+  async sync(workspaceId: string, walletId: string, asOf?: Day): Promise<void> {
+    const today = asOf ?? (await clockToday(this.terms, workspaceId));
     const terms = await this.terms.findOne({
       where: { workspaceId, walletId },
       relations: { wallet: true },

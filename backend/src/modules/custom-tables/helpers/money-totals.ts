@@ -179,6 +179,8 @@ export interface TableMoney {
   /** Money columns, each with the source money column it is in. */
   keys: ReadonlyMap<string, string>;
   currency: string;
+  /** The workspace day these rates were read on; a recalc stamps it, a later day finds it stale. */
+  convertedOn?: string;
   /** `value`, a cell of `key` in `row`, in the display currency; null (left out) without a rate. */
   convert(row: Record<string, unknown>, key: string, value: number): number | null;
   /** Currencies left out so far, sorted. */

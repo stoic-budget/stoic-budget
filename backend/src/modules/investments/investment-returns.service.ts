@@ -7,9 +7,10 @@ import type {
   ReturnsSource,
 } from '../../contracts';
 import { BalanceHistoryService } from '../balance/balance-history.service';
-import { everyDay, isoDate, latestOnOrBefore, presetWindowStart } from '../balance/snapshot-series';
+import { everyDay, latestOnOrBefore, presetWindowStart } from '../balance/snapshot-series';
 import { CryptoHoldingsService } from '../crypto/crypto-holdings.service';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
+import { todayFor } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { HoldingHistoryService } from './holding-history.service';
 import { InvestmentFlowsService } from './investment-flows.service';
@@ -55,7 +56,7 @@ export class InvestmentReturnsService {
 
   async getReturns(workspaceId: string, range: ReturnsRange): Promise<ReturnsResponse> {
     const currency = await this.investmentsService.workspaceCurrency(workspaceId);
-    const to = isoDate(new Date());
+    const to = await todayFor(this.exchangeRatesService, workspaceId);
     const flags: ReturnsFlag[] = [];
 
     const tracked = await this.loadTracked(workspaceId, currency, to, flags);

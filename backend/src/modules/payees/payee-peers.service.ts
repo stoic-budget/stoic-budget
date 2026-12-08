@@ -3,7 +3,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { roundToScale } from '../../common/utils/money.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { PayeePeers } from '../../contracts';
+import { parseDay } from '../../contracts/money/day';
 import { Category } from '../../entities/category.entity';
 import { Payee } from '../../entities/payee.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -54,7 +56,9 @@ export class PayeePeersService {
     if (!payee) {
       throw new NotFoundException(appError('PAYEE_NOT_FOUND'));
     }
-    const months = monthsTo(new Date()).reverse();
+    const months = monthsTo(
+      parseDay(await clockToday(this.transactionRepository, workspaceId)),
+    ).reverse();
     const first = `${months[0]}-01`;
     const target = normalizeCurrencyCode(await this.workspaceCurrency.resolve(workspaceId));
 

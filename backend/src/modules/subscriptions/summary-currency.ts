@@ -1,4 +1,5 @@
 import { rateGaps } from '../../common/utils/rate-gaps';
+import { todayDateFor } from '../exchange-rates/day-converter';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 
 /**
@@ -15,7 +16,7 @@ export function summaryConverter(
   const convert = async (amount: number, currency: string): Promise<number> => {
     if (!(amount && workspaceCurrency) || currency.toUpperCase() === workspaceCurrency)
       return amount;
-    const today = new Date();
+    const today = await todayDateFor(rates, workspaceId);
     const rate = await rates.getRateOrNull(currency, workspaceCurrency, today, workspaceId);
     if (rate !== null) return amount * rate;
     gaps.note(currency, today);

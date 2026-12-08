@@ -7,6 +7,7 @@ import { RuleHealthService } from '../../classification/services/rule-health.ser
 import { ForecastService } from '../../forecast/forecast.service';
 import { GoalPlanService } from '../../goals/goal-plan.service';
 import { GoalsService } from '../../goals/goals.service';
+import { localMidnight } from '../../pay-period/pay-period-dates';
 import { collectReflectionSignals } from '../stoic/reflection-signals';
 import { StoicBehaviorService } from '../stoic/stoic-behavior.service';
 import {
@@ -58,7 +59,10 @@ export class StoicAnalyzer implements InsightAnalyzer {
     private readonly ruleHealthService: RuleHealthService,
   ) {}
 
-  async analyze(context: AnalysisContext, now = new Date()): Promise<InsightCandidate[]> {
+  async analyze(
+    context: AnalysisContext,
+    now = context.today ? localMidnight(context.today) : new Date(),
+  ): Promise<InsightCandidate[]> {
     const workspaceId = context.workspaceId;
     if (!workspaceId) {
       return [];

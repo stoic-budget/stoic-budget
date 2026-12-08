@@ -4,6 +4,7 @@ import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { netFlowAmountSql, refundSql } from '../../common/utils/counted-transactions.util';
 import { canSeeTag } from '../../common/utils/tag-privacy.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { TagSummary } from '../../contracts';
 import { Category } from '../../entities/category.entity';
 import { Payee } from '../../entities/payee.entity';
@@ -130,7 +131,7 @@ export class TagSummaryService {
         categories: new Map(categories.map(category => [category.id, category.name])),
         payees: new Map(payees.map(payee => [payee.id, payee.name])),
       },
-      undefined,
+      await clockToday(this.tagRepository, workspaceId),
       target,
     );
     // No rate, no total: the three headline sums wait for the rate.

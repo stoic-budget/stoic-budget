@@ -1,3 +1,6 @@
+/** Nothing to chart yet: `all` on an empty workspace falls back to a year. */
+export const EMPTY_WORKSPACE_DAYS = 365;
+
 export function toNumber(value: unknown): number {
   const parsed = typeof value === 'number' ? value : Number.parseFloat(String(value ?? ''));
   return Number.isFinite(parsed) ? parsed : 0;

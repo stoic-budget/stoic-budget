@@ -2,10 +2,10 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { localDay } from '../../common/recurrence/date-only';
 import { refundSql } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { readablePrivateSql } from '../../common/utils/transaction-privacy.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type {
   PayeeDuplicateGroups,
   PayeeSummary,
@@ -77,7 +77,9 @@ export class PayeesOverviewService {
     const page = query.page ?? 1;
     const limit = query.limit ?? DEFAULT_LIMIT;
     const search = query.search?.trim() ?? '';
-    const end = query.month ? lastDayOf(query.month) : localDay(new Date());
+    const end = query.month
+      ? lastDayOf(query.month)
+      : await clockToday(this.transactionRepository, workspaceId);
     const target = normalizeCurrencyCode(await this.workspaceCurrency.resolve(workspaceId));
 
     const grouped = payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
@@ -208,7 +210,7 @@ export class PayeesOverviewService {
     if (!payee) {
       throw new NotFoundException(appError('PAYEE_NOT_FOUND'));
     }
-    const today = localDay(new Date());
+    const today = await clockToday(this.transactionRepository, workspaceId);
     const months = monthsTo(new Date(today)).reverse();
     const target = normalizeCurrencyCode(await this.workspaceCurrency.resolve(workspaceId));
 

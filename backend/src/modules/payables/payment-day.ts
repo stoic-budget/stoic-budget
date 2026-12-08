@@ -1,5 +1,5 @@
 import type { EntityManager } from 'typeorm';
-import { localDay } from '../../common/recurrence/date-only';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 
 /**
  * The day a payment was made: the one given, else the day of the bank row it
@@ -21,5 +21,5 @@ export async function paymentDayOf(
     );
     if (row?.day) return row.day;
   }
-  return localDay(new Date());
+  return clockToday({ manager }, workspaceId);
 }

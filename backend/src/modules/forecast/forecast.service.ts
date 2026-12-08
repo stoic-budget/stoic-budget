@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, type Repository } from 'typeorm';
 import { onlyFlows } from '../../common/utils/counted-transactions.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import { readWorkspaceProfile } from '../../common/utils/workspace-profile.util';
 import type { ForecastQuery, ForecastResponse } from '../../contracts';
 import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
@@ -83,8 +84,7 @@ export class ForecastService {
     viewerMemberId: string | null = null,
   ): Promise<ForecastResponse> {
     const horizonDays = query.days ?? 90;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = await clockDate(this.workspaceRepository, workspaceId);
     const todayKey = formatDateOnly(today);
     const projectionDays = Math.max(horizonDays, PROJECTION_DAYS);
     const projectionEnd = addDays(todayKey, projectionDays - 1);

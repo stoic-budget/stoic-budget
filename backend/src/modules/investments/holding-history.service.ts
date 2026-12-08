@@ -5,9 +5,9 @@ import { appError } from '../../common/errors/app-error';
 import type { HoldingPriceHistory } from '../../contracts';
 import { InvestmentHolding, InvestmentPriceSource } from '../../entities/investment-holding.entity';
 import { InvestmentTrade } from '../../entities/investment-trade.entity';
-import { decimate, everyDay, isoDate } from '../balance/snapshot-series';
+import { decimate, everyDay } from '../balance/snapshot-series';
 import { CurrencyConverter } from '../exchange-rates/currency-converter';
-import { wasLeftOut } from '../exchange-rates/day-converter';
+import { todayFor, wasLeftOut } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { InvestmentSettingsService } from './investment-settings.service';
 import {
@@ -60,7 +60,7 @@ export class HoldingHistoryService {
     const health = symbol
       ? ((await this.prices.healthFor(workspaceId, [symbol])).get(symbol) ?? null)
       : null;
-    const today = isoDate(new Date());
+    const today = await todayFor(this.exchangeRatesService, workspaceId);
     const closes = withToday(stored, holding, today);
 
     const traded = countsUnits(trades);

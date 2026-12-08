@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
 import { In, MoreThanOrEqual, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import type { CustomTablesSummaryBody } from '../../contracts';
 import { CustomTable } from '../../entities/custom-table.entity';
 import { CustomTableColumn } from '../../entities/custom-table-column.entity';
@@ -45,9 +46,8 @@ export class CustomTablesSummaryReport {
       Number.isFinite(dto.days) && (dto.days as number) > 0
         ? Math.min(dto.days as number, 3650)
         : 30;
-    const since = new Date();
+    const since = await clockDate(this.customTableRepository, workspaceId);
     since.setDate(since.getDate() - safeDays);
-    since.setHours(0, 0, 0, 0);
 
     const requestedIds = (dto.tableIds || []).filter(id => typeof id === 'string' && id.length);
 

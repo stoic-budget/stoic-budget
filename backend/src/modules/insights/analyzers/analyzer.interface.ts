@@ -23,6 +23,8 @@ export interface InsightAction {
 export interface AnalysisContext {
   userId: string;
   workspaceId: string | null;
+  /** The workspace's calendar day, read once per refresh so every analyzer judges the same one. */
+  today?: string;
 }
 
 interface InsightCandidateBase {

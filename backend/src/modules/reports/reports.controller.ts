@@ -10,7 +10,6 @@ import { SchemaResponse } from '../../common/effect/schema-response';
 import { toEnum } from '../../common/effect/to-enum';
 import { Permission } from '../../common/enums/permissions.enum';
 import { HideInternalColumnsInterceptor } from '../../common/interceptors/hide-internal-columns.interceptor';
-import { localDay } from '../../common/recurrence/date-only';
 import { buildContentDisposition } from '../../common/utils/http-file.util';
 import {
   AvailableCustomTables,
@@ -216,7 +215,7 @@ export class ReportsController {
         ? await this.reportsService.getLatestTransactionDate(workspaceId)
         : date ||
           (await this.reportsService.getLatestTransactionDate(workspaceId)) ||
-          localDay(new Date());
+          (await this.reportsService.today(workspaceId));
     return this.reportsService.generateDailyReport(
       workspaceId,
       reportDate ?? '',
@@ -234,9 +233,9 @@ export class ReportsController {
     @WorkspaceMemberId() selfMemberId?: string | null,
   ) {
     const latest = await this.reportsService.getLatestTransactionPeriod(workspaceId);
-    const currentDate = new Date();
-    const reportYear = year ?? (latest.year || currentDate.getFullYear());
-    const reportMonth = month ?? (latest.month || currentDate.getMonth() + 1);
+    const today = await this.reportsService.today(workspaceId);
+    const reportYear = year ?? (latest.year || Number(today.slice(0, 4)));
+    const reportMonth = month ?? (latest.month || Number(today.slice(5, 7)));
     return this.reportsService.generateMonthlyReport(
       workspaceId,
       reportYear,
@@ -289,7 +288,7 @@ export class ReportsController {
       // Daily report for today
       reportData = await this.reportsService.generateDailyReport(
         workspaceId,
-        localDay(new Date()),
+        await this.reportsService.today(workspaceId),
         selfMemberId ?? null,
       );
     }

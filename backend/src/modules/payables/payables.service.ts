@@ -16,7 +16,7 @@ import { countedSql } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { readablePrivateSql, redactedSql } from '../../common/utils/transaction-privacy.util';
-import { notInVersionWorkspace } from '../../common/workspaces/version-workspaces';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type {
   AddPayablePaymentBody,
   AllocateTransactionBody,
@@ -28,6 +28,7 @@ import type {
   PaymentCandidate,
   UpdatePayableBody,
 } from '../../contracts';
+import { parseDay } from '../../contracts/money/day';
 import {
   Payable,
   PayableDirection,
@@ -65,6 +66,7 @@ import { notifyMarkedPaid } from './payable-notifications';
 import { assertOneSource, exactSubset, isClosed, notRejectedSql } from './payable-payments.util';
 import { applyPayableFilters, parsePayableDate } from './payable-query.util';
 import { PayableRecurrenceService } from './payable-recurrence.service';
+import { findDueSoon, findOverdue } from './payable-sweep';
 import { PayablesExportService } from './payables-export.service';
 import { paymentDayOf } from './payment-day';
 import {
@@ -854,7 +856,9 @@ export class PayablesService {
     payable.paidAmount = paid;
     // A bill can close with no payment at all — credited down to nothing — and
     // then the day it closed is today, not the date of a payment there is none of.
-    const settledOn = lastPaidOn ? new Date(`${lastPaidOn}T00:00:00.000Z`) : new Date();
+    const settledOn = new Date(
+      `${lastPaidOn ?? (await clockToday({ manager }, workspaceId))}T00:00:00.000Z`,
+    );
     payable.paidAt = fullyPaid ? (payable.paidAt ?? settledOn) : null;
     // An archived bill stays archived: it was withdrawn, not paid.
     if (payable.status !== PayableStatus.ARCHIVED) {
@@ -862,7 +866,7 @@ export class PayablesService {
         ? PayableStatus.PAID
         : paid > 0
           ? PayableStatus.PARTIALLY_PAID
-          : unpaidStatusOf(payable);
+          : unpaidStatusOf(payable, await clockToday({ manager }, workspaceId));
     }
     const saved = asStored(await payables.save(payable));
     if (!wasPaid && saved.status === PayableStatus.PAID) {
@@ -1025,7 +1029,7 @@ export class PayablesService {
     const rates = summaryRates(this.exchangeRatesService, targetCurrency, workspaceId);
     const convert = rates.convert;
 
-    const now = new Date();
+    const now = parseDay(await clockToday(this.payableRepository, workspaceId));
     const startOfToday = startOfDay(now);
     const endOfWeek = new Date(startOfToday);
     endOfWeek.setUTCDate(endOfWeek.getUTCDate() + 6);
@@ -1152,43 +1156,14 @@ export class PayablesService {
     return startOfDay(payable.dueDate) < startOfDay(new Date());
   }
 
-  /** Across workspaces, for the daily sweep; a past version keeps the statuses it was copied with. */
-  async findOverduePayables(): Promise<Payable[]> {
-    return this.payableRepository
-      .createQueryBuilder('payable')
-      .where('payable.deletedAt IS NULL')
-      .andWhere(notInVersionWorkspace('payable.workspaceId'))
-      .andWhere('payable.status IN (:...statuses)', {
-        statuses: [PayableStatus.TO_PAY, PayableStatus.SCHEDULED],
-      })
-      .andWhere('payable.dueDate < :today', {
-        today: startOfDay(new Date()),
-      })
-      .getMany();
+  /** Across workspaces, for the daily sweep: each bill against its own workspace's day. */
+  findOverduePayables(): Promise<Payable[]> {
+    return findOverdue(this.payableRepository);
   }
 
-  /**
-   * Feeds due-soon reminders only.
-   * ponytail: payables only — receivable reminders need their own message key
-   * and wording ("chase the customer", not "pay the vendor"); add a direction
-   * argument here once those translations exist.
-   */
-  async findDueSoonPayables(): Promise<Payable[]> {
-    const today = startOfDay(new Date());
-    // Each bill's own reminder lead: due within its `remindDaysBefore` days from today.
-    const due = 'payable.dueDate BETWEEN :from AND CAST(:from AS date) + payable.remindDaysBefore';
-    return this.payableRepository
-      .createQueryBuilder('payable')
-      .where('payable.deletedAt IS NULL')
-      .andWhere(notInVersionWorkspace('payable.workspaceId'))
-      .andWhere('payable.direction = :direction', { direction: PayableDirection.PAYABLE })
-      .andWhere('payable.status IN (:...statuses)', {
-        statuses: [PayableStatus.TO_PAY, PayableStatus.SCHEDULED],
-      })
-      .andWhere('payable.dueSoonNotifiedAt IS NULL')
-      .andWhere(due)
-      .setParameter('from', toDateString(today))
-      .getMany();
+  /** Feeds due-soon reminders only (payables, not receivables). */
+  findDueSoonPayables(): Promise<Payable[]> {
+    return findDueSoon(this.payableRepository);
   }
 
   async markOverduePayables(): Promise<Payable[]> {

@@ -15,6 +15,7 @@ import { DAY_SQL, type DayRow } from '../../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { NetWorthService } from '../../net-worth/net-worth.service';
 import { PayPeriodService, type ResolvedPayPeriod } from '../../pay-period/pay-period.service';
+import { localMidnight } from '../../pay-period/pay-period-dates';
 import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analyzer.interface';
 import { type CategoryMonthTotal, foldCategoryMonths } from './category-month-totals';
 import { endOfMonth, monthBounds, monthKey, round2 } from './month-bounds';
@@ -91,18 +92,18 @@ export class FinancialAnalyzer implements InsightAnalyzer {
       return [];
     }
 
-    const now = new Date();
+    const now = context.today ? localMidnight(context.today) : new Date();
     // Months are the workspace's own when it starts them on another day than the 1st.
     const payPeriod = await this.payPeriods?.contextFor(context.workspaceId);
     const [categoryTotals, savingsRate, riskyAllocation] = await Promise.all([
       this.loadCategoryTotals(context.workspaceId, now, payPeriod),
       nullWhenUnrated(this.savingsRateAdvice(context.workspaceId, now, payPeriod)),
-      this.riskyAllocationAdvice(context.workspaceId),
+      this.riskyAllocationAdvice(context.workspaceId, now),
     ]);
 
     const candidates = await Promise.all([
-      this.risingCategoryAdvice(context.workspaceId, categoryTotals, monthKey(now, payPeriod)),
-      this.unbudgetedTopCategoryAdvice(context.workspaceId, categoryTotals),
+      this.risingCategoryAdvice(context.workspaceId, categoryTotals, monthKey(now, payPeriod), now),
+      this.unbudgetedTopCategoryAdvice(context.workspaceId, categoryTotals, now),
     ]);
 
     return [...candidates, savingsRate, riskyAllocation].filter(
@@ -118,7 +119,10 @@ export class FinancialAnalyzer implements InsightAnalyzer {
    * only counts risk the user has actually assigned, which means the warning
    * can arrive late but never out of nowhere.
    */
-  private async riskyAllocationAdvice(workspaceId: string): Promise<InsightCandidate | null> {
+  private async riskyAllocationAdvice(
+    workspaceId: string,
+    now: Date,
+  ): Promise<InsightCandidate | null> {
     const netWorth = await this.netWorthService.getNetWorth(workspaceId, { range: '30d' });
 
     if (netWorth.riskyPercent <= RISKY_ALLOCATION_THRESHOLD_PERCENT) {
@@ -142,7 +146,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
         assetsTotal: netWorth.assetsTotal,
       },
       actions: [{ type: 'VIEW_REPORT', payload: { workspaceId } }],
-      expiresAt: endOfMonth(new Date()),
+      expiresAt: endOfMonth(now),
     };
   }
 
@@ -202,6 +206,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
     workspaceId: string,
     totals: CategoryMonthTotal[],
     month: string,
+    now: Date,
   ): Promise<InsightCandidate | null> {
     const trailingByCategory = new Map<string, number>();
     // A category with an unknown month has no trend to compare with.
@@ -264,7 +269,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
           payload: { workspaceId, categoryId: best.row.categoryId },
         },
       ],
-      expiresAt: endOfMonth(new Date()),
+      expiresAt: endOfMonth(now),
     };
   }
 
@@ -286,6 +291,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
   private async unbudgetedTopCategoryAdvice(
     workspaceId: string,
     totals: CategoryMonthTotal[],
+    now: Date,
   ): Promise<InsightCandidate | null> {
     const currentMonth = totals
       .filter(row => row.monthIndex === 0)
@@ -321,7 +327,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
         categoryName: top.categoryName,
         amount: round2(top.total),
       },
-      expiresAt: endOfMonth(new Date()),
+      expiresAt: endOfMonth(now),
     };
   }
 

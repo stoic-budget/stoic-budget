@@ -7,6 +7,7 @@ import { Effect, type Schema } from 'effect';
 import { Repository } from 'typeorm';
 import { EffectRuntime } from '../../common/effect/effect-runtime';
 import { describeHttpFailure, getJson } from '../../common/effect/http-json';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { loadWorkspaceTimeZone } from '../../common/utils/workspace-time-zone.util';
 import { ExchangeRate } from '../../entities/exchange-rate.entity';
 import { Transaction } from '../../entities/transaction.entity';
@@ -448,6 +449,7 @@ export class ExchangeRatesService {
       workspaceId,
       target: this.normalizeCurrencyCode(workspaceCurrency),
       sinceDays,
+      today: await clockToday(this.transactionRepository, workspaceId),
       normalize: code => this.normalizeCurrencyCode(code),
     });
   }

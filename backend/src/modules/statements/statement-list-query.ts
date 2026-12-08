@@ -79,9 +79,9 @@ function applyReferenceFilter(
   qb.andWhere(`(${conditions.join(' OR ')})`, params);
 }
 
-function applyDateFilter(qb: StatementQuery, filters: StatementsQuery) {
+function applyDateFilter(qb: StatementQuery, filters: StatementsQuery, today: Date) {
   if (filters.datePreset) {
-    const { dateFrom, dateTo } = getDatePresetRange(filters.datePreset, new Date());
+    const { dateFrom, dateTo } = getDatePresetRange(filters.datePreset, today);
     qb.andWhere(`${STATEMENT_DATE_SQL} BETWEEN :dateFrom AND :dateTo`, {
       dateFrom,
       dateTo,
@@ -186,7 +186,12 @@ function applyHasFilter(qb: StatementQuery, has: string[] | undefined) {
 }
 
 /** The filters that read only the statement itself. */
-export function applyStatementFilters(qb: StatementQuery, filters: StatementsQuery): void {
+/** `today`: the workspace's day as local midnight (see `clockDate`), what the period presets count from. */
+export function applyStatementFilters(
+  qb: StatementQuery,
+  filters: StatementsQuery,
+  today: Date,
+): void {
   const search = filters.search ? buildStatementSearchClause(filters.search) : null;
   if (search) {
     qb.andWhere(search.clause, search.params);
@@ -207,7 +212,7 @@ export function applyStatementFilters(qb: StatementQuery, filters: StatementsQue
   }
 
   applyAmountFilter(qb, filters);
-  applyDateFilter(qb, filters);
+  applyDateFilter(qb, filters, today);
   applyReferenceFilter(qb, filters.from, 'from');
   applyReferenceFilter(qb, filters.to, 'to');
 

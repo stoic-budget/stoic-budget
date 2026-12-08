@@ -48,7 +48,10 @@ function build({
   const report = new HoldingsSnapshotReport(
     { listAccounts: vi.fn(async () => accounts) } as never,
     { getSummary: vi.fn(async () => ({ currency: 'EUR', lots })) } as never,
-    { getHoldings: vi.fn(async () => ({ currency: 'USD', ...crypto })) } as never,
+    {
+      getHoldings: vi.fn(async () => ({ currency: 'USD', ...crypto })),
+      getWorkspaceTimeZone: vi.fn(async () => 'UTC'),
+    } as never,
     { getRateOrNull: vi.fn(async (from: string) => rate(from)) } as never,
   );
   return report.build('ws1', text, 'EUR', NOW);

@@ -4,11 +4,10 @@ import type { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundToScale } from '../../common/utils/money.util';
-import { loadWorkspaceTimeZone } from '../../common/utils/workspace-time-zone.util';
+import { loadWorkspaceTimeZone, todayInZone } from '../../common/utils/workspace-time-zone.util';
 import { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
-import { localDay } from '../budgets/budget-period.util';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { closedGains } from './crypto-closed-gains';
 import type { CryptoHolding, CryptoHoldingsResult } from './crypto-holding.types';
@@ -151,7 +150,12 @@ export class CryptoHoldingsService {
       ...(unrated
         ? {
             missingRates: ['USD'],
-            missing: [{ currency: 'USD', firstDay: localDay(new Date()) }],
+            missing: [
+              {
+                currency: 'USD',
+                firstDay: todayInZone(await this.getWorkspaceTimeZone(workspaceId)),
+              },
+            ],
           }
         : {}),
     };

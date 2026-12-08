@@ -23,6 +23,7 @@ import type {
   ManualHoldingBody,
   SupportedChainId,
 } from '../../contracts';
+import { addDays } from '../../contracts/money/day';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import {
   CryptoWallet,
@@ -45,12 +46,6 @@ import { CryptoSyncService } from './crypto-sync.service';
 import { totalGain } from './crypto-total-gain';
 
 export type { CryptoSummary, CryptoTransactionView, CryptoWalletView };
-
-function daysAgo(days: number): Date {
-  const since = new Date();
-  since.setDate(since.getDate() - days);
-  return since;
-}
 
 /** `2026-08` → from `2026-08-01` up to, not including, `2026-09-01`. */
 function monthWindow(month: string): { since: string; until: string } {
@@ -341,9 +336,12 @@ export class CryptoService {
    */
   async getSummary(workspaceId: string, days = 30, month?: string): Promise<CryptoSummary> {
     const currency = await this.getWorkspaceCurrency(workspaceId);
-    const window = month ? monthWindow(month) : { since: daysAgo(days), until: null };
-    // A month already over: its flows, and the portfolio as the last sync before its end found it.
+    // The window counts back from the workspace's own day, as everything else on the page does.
     const timeZone = await this.holdingsService.getWorkspaceTimeZone(workspaceId);
+    const window = month
+      ? monthWindow(month)
+      : { since: addDays(todayInZone(timeZone), -days), until: null };
+    // A month already over: its flows, and the portfolio as the last sync before its end found it.
     if (window.until && window.until <= `${todayInZone(timeZone).slice(0, 7)}-01`) {
       return this.getPastMonthSummary(workspaceId, currency, window);
     }

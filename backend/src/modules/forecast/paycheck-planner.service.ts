@@ -2,6 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import {
   type PaycheckPlanQuery,
   type PaycheckPlanResponse,
@@ -69,8 +70,7 @@ export class PaycheckPlannerService {
     query: PaycheckPlanQuery,
     viewerMemberId: string | null,
   ): Promise<PaycheckPlanResponse> {
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
+    const now = await clockDate(this.transactionRepository, workspaceId);
     const today = formatDateOnly(now);
     const horizonEnd = addDays(today, PROJECTION_DAYS - 1);
     const since = formatDateOnly(

@@ -37,6 +37,7 @@ import {
   shiftDays,
 } from '../balance/snapshot-series';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
+import { todayFor } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { InvestmentFlowsService } from '../investments/investment-flows.service';
 import { InvestmentsService } from '../investments/investments.service';
@@ -44,7 +45,7 @@ import { computedCurrencyCodes, loadComputedLines } from './computed-lines';
 import type { NetWorthRange } from './dto/net-worth-query.dto';
 import { buildAttribution, buildSavings } from './net-worth-attribution';
 import { buildBreakdown, buildGroups, findLeaves } from './net-worth-groups';
-import { round2, round4 } from './net-worth-math';
+import { EMPTY_WORKSPACE_DAYS, round2, round4 } from './net-worth-math';
 import { buildProperties, linkedWalletIds } from './net-worth-properties';
 import { groupBy, highestPoint } from './net-worth-summary';
 import { valueReaders } from './net-worth-values';
@@ -81,9 +82,6 @@ const MAX_SERIES_POINTS = 200;
  * over the last 25 years rather than over everything.
  */
 const MAX_HISTORY_DAYS = 365 * 25;
-
-/** Nothing to chart yet: `all` on an empty workspace falls back to a year. */
-const EMPTY_WORKSPACE_DAYS = 365;
 
 /**
  * Net worth over time — what the workspace owns minus what it owes.
@@ -123,7 +121,7 @@ export class NetWorthService {
     await this.balanceService.seedDefaultAccounts(workspaceId);
 
     const range = query.range ?? '90d';
-    const today = isoDate(new Date());
+    const today = await todayFor(this.exchangeRatesService, workspaceId);
     // A window the user picked wins over the preset; it never runs past today,
     // because there is nothing to the right of today to chart. A `to` alone is
     // net worth as it stood at the end of that past day.

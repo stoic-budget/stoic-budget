@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { roundToScale } from '../../common/utils/money.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
 import { countedTransactions } from './helpers/report-query.util';
@@ -25,9 +26,8 @@ export class StatementsSummaryReport {
     viewerMemberId: string | null = null,
   ): Promise<StatementsSummaryResponse> {
     const safeDays = Number.isFinite(days) && days > 0 ? Math.min(days, 3650) : 30;
-    const since = new Date();
+    const since = await clockDate(this.transactionRepository, workspaceId);
     since.setDate(since.getDate() - safeDays);
-    since.setHours(0, 0, 0, 0);
 
     const transactions = await countedTransactions(this.transactionRepository, workspaceId)
       .leftJoinAndSelect('transaction.category', 'category')

@@ -8,6 +8,7 @@ import {
   incomeSideSql,
 } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import {
   type GoalPlanResponse,
   type GoalPlanStatus,
@@ -89,7 +90,8 @@ export class GoalPlanService {
     @Optional() private readonly payPeriods?: PayPeriodService,
   ) {}
 
-  async getPlan(goalId: string, workspaceId: string, now = new Date()): Promise<GoalPlanResponse> {
+  async getPlan(goalId: string, workspaceId: string, at?: Date): Promise<GoalPlanResponse> {
+    const now = at ?? (await clockDate(this.workspaceRepository, workspaceId));
     const goal = await this.goalRepository.findOne({ where: { id: goalId, workspaceId } });
     assertFound(goal, 'Goal');
 

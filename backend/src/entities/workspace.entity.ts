@@ -1,4 +1,5 @@
 import {
+  AfterUpdate,
   Column,
   CreateDateColumn,
   Entity,
@@ -10,6 +11,7 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { toDay } from '../common/recurrence/date-only';
+import { resetWorkspaceZoneCache } from '../common/utils/workspace-time-zone.util';
 import { TaxJurisdiction } from './tax-jurisdiction.entity';
 import { User } from './user.entity';
 import { WorkspaceMember } from './workspace-member.entity';
@@ -167,4 +169,9 @@ export class Workspace {
 
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
+  /** The cached time zone may be this one's: the next read looks it up again. */
+  @AfterUpdate()
+  forgetCachedTimeZone(): void {
+    resetWorkspaceZoneCache();
+  }
 }

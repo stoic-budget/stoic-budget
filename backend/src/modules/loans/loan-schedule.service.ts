@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { localDay } from '../../common/recurrence/date-only';
 import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
 import { roundToScale } from '../../common/utils/money.util';
 import {
@@ -11,6 +10,7 @@ import {
   type LoanWhatIfBody,
 } from '../../contracts';
 import { Transaction } from '../../entities/transaction.entity';
+import { todayFor } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { walletLedgers } from '../wallets/wallet-ledger';
 import { buildSchedule, projectSchedule, whatIf } from './engine/loan-plan';
@@ -25,7 +25,8 @@ export class LoanScheduleService {
     private readonly exchangeRates: ExchangeRatesService,
   ) {}
 
-  async schedule(walletId: string, workspaceId: string, today = todayIso()): Promise<LoanSchedule> {
+  async schedule(walletId: string, workspaceId: string, asOf?: string): Promise<LoanSchedule> {
+    const today = asOf ?? (await todayFor(this.exchangeRates, workspaceId));
     const { wallet, input } = await this.loanTerms.planOf(walletId, workspaceId);
     const plan = buildSchedule(input);
     const ledger = (
@@ -87,8 +88,4 @@ export class LoanScheduleService {
       extraMode: body.mode,
     });
   }
-}
-
-function todayIso(): string {
-  return localDay(new Date());
 }

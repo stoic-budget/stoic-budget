@@ -1,4 +1,5 @@
 import {
+  AfterUpdate,
   Column,
   CreateDateColumn,
   DeleteDateColumn,
@@ -10,6 +11,7 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
+import { resetWorkspaceZoneCache } from '../common/utils/workspace-time-zone.util';
 import { AuthSession } from './auth-session.entity';
 import { Branch } from './branch.entity';
 import { Category } from './category.entity';
@@ -341,4 +343,9 @@ export class User {
     authSession => authSession.user,
   )
   authSessions: Relation<AuthSession[]>;
+  /** The cached time zone may be this one's: the next read looks it up again. */
+  @AfterUpdate()
+  forgetCachedTimeZone(): void {
+    resetWorkspaceZoneCache();
+  }
 }

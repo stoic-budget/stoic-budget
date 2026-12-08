@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
-import { localDay } from '../../common/recurrence/date-only';
 import { onlyFlows } from '../../common/utils/counted-transactions.util';
 import { roundConvertedRow } from '../../common/utils/money.util';
 import {
@@ -10,6 +9,7 @@ import {
   parseOwnerFilter,
 } from '../../common/utils/transaction-owner.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { CashFlowMapQuery } from '../../contracts';
 import { rated } from '../../contracts/money/rated';
 import { Category, CategoryType } from '../../entities/category.entity';
@@ -98,7 +98,7 @@ export class CashFlowMapService {
     locale?: string,
     selfMemberId: string | null = null,
   ): Promise<CashFlowMapResponse> {
-    const to = query.dateTo ?? today();
+    const to = query.dateTo ?? (await clockToday(this.transactionRepository, workspaceId));
     const from = query.dateFrom ?? shiftDays(to, -29);
     const previous = query.compare ? comparisonPeriod(from, to, query.compareTo) : null;
     const includeTransfers = query.includeTransfers === true;
@@ -305,10 +305,6 @@ function normalizeCurrency(currency: string | null | undefined): string {
     .trim()
     .toUpperCase();
   return /^[A-Z]{3}$/.test(normalized) ? normalized : 'KZT';
-}
-
-function today(): string {
-  return shiftDays(localDay(new Date()), 0);
 }
 
 function shiftDays(date: string, days: number): string {

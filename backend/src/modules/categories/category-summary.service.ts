@@ -2,13 +2,13 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { localDay } from '../../common/recurrence/date-only';
 import { flowAmountSql, onlyFlows, refundSql } from '../../common/utils/counted-transactions.util';
 import { convertedBucket, roundToScale } from '../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
 } from '../../common/utils/transaction-privacy.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { CategorySummary } from '../../contracts';
 import { Category, CategoryType } from '../../entities/category.entity';
 import { Payee } from '../../entities/payee.entity';
@@ -45,8 +45,9 @@ export class CategorySummaryService {
     workspaceId: string,
     categoryId: string,
     viewerMemberId: string | null,
-    today = localDay(new Date()),
+    asOf?: string,
   ): Promise<CategorySummary> {
+    const today = asOf ?? (await clockToday(this.categoryRepository, workspaceId));
     const categories = await this.categoryRepository.find({
       where: { workspaceId },
       select: { id: true, name: true, parentId: true, type: true },

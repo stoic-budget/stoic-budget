@@ -15,7 +15,7 @@ import { appError } from '../../common/errors/app-error';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
-import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import type {
   CreateSubscriptionBody,
   LinkSubscriptionChargeBody,
@@ -96,6 +96,7 @@ import {
   monthlySetAside,
 } from './subscription-insights.util';
 import { forgetPayeeRule, NOT_REJECTED_FOR_SUBSCRIPTION, rejectedRows } from './subscription-links';
+import { chargeDayReached, chargingSoon } from './subscription-sweep';
 import { summaryConverter } from './summary-currency';
 
 const DEFAULT_CALENDAR_MONTHS = 6;
@@ -530,7 +531,7 @@ export class SubscriptionsService {
     );
     const totalMonthlyCost = normalizedMonthlyCosts.reduce((sum, amount) => sum + amount, 0);
 
-    const now = new Date();
+    const now = await clockDate(this.workspaceRepository, workspaceId);
     const weekAhead = new Date(now);
     weekAhead.setDate(weekAhead.getDate() + 7);
     const monthAhead = new Date(now);
@@ -634,7 +635,7 @@ export class SubscriptionsService {
       workspaceCurrency ?? undefined,
       workspaceId,
     );
-    const from = new Date();
+    const from = await clockDate(this.workspaceRepository, workspaceId);
     const monthLabels = Array.from({ length: horizon }, (_, index) => {
       const date = new Date(from.getFullYear(), from.getMonth() + index, 1);
       return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
@@ -707,7 +708,8 @@ export class SubscriptionsService {
    */
   async getMonthStatus(workspaceId: string, month?: string): Promise<SubscriptionMonthStatus> {
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
-    if (isPastMonth(month, new Date(), payPeriod)) {
+    const now = await clockDate(this.workspaceRepository, workspaceId);
+    if (isPastMonth(month, now, payPeriod)) {
       const workspace = await this.workspaceRepository.findOne({ where: { id: workspaceId } });
       const money = workspaceMoney(this.exchangeRatesService, workspaceId, workspace?.currency);
       return pastMonthStatus(this.chargeRepository, money, workspaceId, month, payPeriod);
@@ -721,7 +723,7 @@ export class SubscriptionsService {
 
     const money = workspaceMoney(this.exchangeRatesService, workspaceId, workspace?.currency);
     const workspaceCurrency = money.currency;
-    const { key, period, today } = monthInView(month, new Date(), payPeriod);
+    const { key, period, today } = monthInView(month, now, payPeriod);
     const recordedThisMonth = await chargesInMonth(this.chargeRepository, workspaceId, period);
     const status = { paidAmount: 0, paidCount: 0, unpaidAmount: 0, unpaidCount: 0 };
     const paidByCurrency = new CurrencyTotals();
@@ -956,7 +958,7 @@ export class SubscriptionsService {
   }
 
   async getUpcoming(workspaceId: string, days = 7): Promise<Subscription[]> {
-    const until = new Date();
+    const until = await clockDate(this.workspaceRepository, workspaceId);
     until.setDate(until.getDate() + days);
 
     return this.subscriptionRepository.find({
@@ -974,23 +976,10 @@ export class SubscriptionsService {
 
   @Cron(CronExpression.EVERY_DAY_AT_6AM)
   async checkUpcomingCharges(): Promise<void> {
-    const threeDaysAhead = new Date();
-    threeDaysAhead.setDate(threeDaysAhead.getDate() + 3);
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const upcoming = await this.subscriptionRepository.find({
-      where: {
-        status: SubscriptionStatus.ACTIVE,
-        nextChargeDate: LessThanOrEqual(threeDaysAhead),
-        workspace: STANDARD_WORKSPACE,
-      },
-    });
+    const upcoming = await chargingSoon(this.subscriptionRepository, 3);
 
     const byWorkspace = new Map<string, Subscription[]>();
     for (const sub of upcoming) {
-      if (!sub.nextChargeDate || calendar.columnDay(new Date(sub.nextChargeDate)) < today) continue;
       const list = byWorkspace.get(sub.workspaceId) ?? [];
       list.push(sub);
       byWorkspace.set(sub.workspaceId, list);
@@ -1039,17 +1028,8 @@ export class SubscriptionsService {
 
   @Cron(CronExpression.EVERY_DAY_AT_6AM)
   async updatePastDueNextDates(): Promise<void> {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
     // A past version keeps the charge dates it was copied with.
-    const pastDue = await this.subscriptionRepository.find({
-      where: {
-        status: SubscriptionStatus.ACTIVE,
-        nextChargeDate: LessThanOrEqual(today),
-        workspace: STANDARD_WORKSPACE,
-      },
-    });
+    const pastDue = await chargeDayReached(this.subscriptionRepository);
 
     for (const sub of pastDue) {
       // Flags a charge missing only once its due date has had a cycle to arrive.
@@ -1072,7 +1052,7 @@ export class SubscriptionsService {
     query: SubscriptionChargeCandidatesQuery,
     viewerMemberId: string | null,
   ): Promise<SubscriptionChargeCandidates> {
-    const since = new Date();
+    const since = await clockDate(this.workspaceRepository, workspaceId);
     since.setDate(since.getDate() - CANDIDATE_LOOKBACK_DAYS);
     const builder = this.transactionRepository
       .createQueryBuilder('tx')

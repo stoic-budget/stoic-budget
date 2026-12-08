@@ -8,9 +8,10 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { localDay, toDay } from '../../common/recurrence/date-only';
+import { toDay } from '../../common/recurrence/date-only';
 import { toMinor } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type {
   CreateJournalEntryBody,
   JournalEntriesQuery,
@@ -46,7 +47,6 @@ import {
 } from './ledger-posting.rules';
 import { LedgerPostingError, LedgerPostingService } from './ledger-posting.service';
 
-const today = (): string => localDay(new Date());
 const dateOnly = (value: Date | string): string => toDay(value);
 
 /** Turns engine errors into the API's coded errors; anything else passes through. */
@@ -323,7 +323,7 @@ export class LedgerEntriesService {
     try {
       const reversal = await this.postingService.reverseEntry(workspaceId, id, {
         userId,
-        date: dto.date ?? today(),
+        date: dto.date ?? (await clockToday(this.entryRepository, workspaceId)),
       });
       const result = await this.findOne(workspaceId, reversal.id);
       await this.audit(workspaceId, userId, id, 'reverse', { status: 'posted' }, result);

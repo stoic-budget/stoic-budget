@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import type { CustomTablesReportBody } from '../../contracts';
 import { CustomTable } from '../../entities/custom-table.entity';
 import { CustomTableColumn } from '../../entities/custom-table-column.entity';
@@ -62,9 +63,8 @@ export class CustomTablesReport {
         : 60;
     const search = normalizeText(dto.search)?.toLowerCase() || null;
 
-    const since = new Date();
+    const since = await clockDate(this.customTableRepository, workspaceId);
     since.setDate(since.getDate() - safeDays);
-    since.setHours(0, 0, 0, 0);
 
     const previousSince = new Date(since);
     previousSince.setDate(previousSince.getDate() - safeDays);

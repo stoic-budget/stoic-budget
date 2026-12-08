@@ -7,7 +7,7 @@ import { Exit, Schema } from 'effect';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
 import type { PermissionSubject } from '../../../common/authz/request-permissions';
 import { appError } from '../../../common/errors/app-error';
-import { localDay } from '../../../common/recurrence/date-only';
+import { clockToday } from '../../../common/utils/workspace-clock.util';
 import {
   AppImportAccountChoices,
   type AppImportForm,
@@ -198,7 +198,7 @@ export class AppImportService {
     const plan = planTransactions(txns, known, names, ref);
     const budgetPlan = planBudgets(
       files.flatMap(file => file.budgets),
-      localDay(new Date()),
+      await clockToday(ctx, workspaceId),
     );
     const budgetRows = files
       .flatMap(file => file.budgets)

@@ -2,6 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { convertedBucket, roundToScale } from '../../common/utils/money.util';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import type { LeftToSpend } from '../../contracts';
 import { rated } from '../../contracts/money/rated';
 import { Budget, BudgetRolloverMode } from '../../entities/budget.entity';
@@ -58,7 +59,8 @@ export class LeftToSpendService {
     @Optional() private readonly exchangeRates?: ExchangeRatesService,
   ) {}
 
-  async forMonth(workspaceId: string, month?: string, now = new Date()): Promise<LeftToSpend> {
+  async forMonth(workspaceId: string, month?: string, at?: Date): Promise<LeftToSpend> {
+    const now = at ?? (await clockDate(this.budgetRepository, workspaceId));
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
     const { key, window } = resolveMonth(month, now, payPeriod);
     const monthDays = { from: localDay(window.start), to: localDay(window.end) };

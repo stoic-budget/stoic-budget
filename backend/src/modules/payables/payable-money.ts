@@ -61,10 +61,10 @@ export function asStored(payable: Payable): Payable {
 }
 
 /** What an unpaid bill reads as: overdue if its day has passed, else to pay. */
-export function unpaidStatusOf(payable: Payable): PayableStatus {
+export function unpaidStatusOf(payable: Payable, today: string): PayableStatus {
   if (payable.status === PayableStatus.SCHEDULED) {
     return PayableStatus.SCHEDULED;
   }
   const due = payable.dueDate ? toDateString(payable.dueDate) : null;
-  return due && due < toDateString(new Date()) ? PayableStatus.OVERDUE : PayableStatus.TO_PAY;
+  return due && due < today ? PayableStatus.OVERDUE : PayableStatus.TO_PAY;
 }
