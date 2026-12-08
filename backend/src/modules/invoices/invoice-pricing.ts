@@ -186,3 +186,27 @@ export async function priceEach(
   );
   return priced.flat();
 }
+
+/** A document's own way of pricing: its tax mode and the version of the rules it was issued under. */
+interface PricedDocument {
+  pricesIncludeTax: boolean;
+  pricingVersion: number;
+}
+
+export const priceDocument = (
+  manager: EntityManager,
+  lineItems: PricableLine[],
+  doc: PricedDocument,
+) => priceLines(manager, lineItems, doc.pricesIncludeTax, doc.pricingVersion);
+
+export const documentLinesOf = (
+  manager: EntityManager,
+  lineItems: PricableLine[],
+  doc: PricedDocument,
+) => documentLines(manager, lineItems, doc.pricesIncludeTax, doc.pricingVersion);
+
+export const totalsOfDocument = (
+  manager: EntityManager,
+  lineItems: PricableLine[],
+  doc: PricedDocument,
+) => totalsFor(manager, lineItems, doc.pricesIncludeTax, doc.pricingVersion);
