@@ -2,7 +2,7 @@ import type { DataSource } from 'typeorm';
 import { localDay } from '../../../common/recurrence/date-only';
 import { appDefaultCurrency, currencyOrOwn } from '../../../common/utils/currency.util';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
-import { loadWorkspaceCurrency } from '../../../common/utils/workspace-time-zone.util';
+import { loadCurrency } from '../../../common/utils/workspace-time-zone.util';
 import { Workspace } from '../../../entities/workspace.entity';
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
@@ -182,10 +182,6 @@ export async function importCurrency(
 ): Promise<string> {
   const own = currencyOrOwn(given, '');
   if (own) return own;
-  const workspace = await loadWorkspaceCurrency(
-    dataSource.getRepository(Workspace),
-    workspaceId,
-    true,
-  );
+  const workspace = await loadCurrency(dataSource.getRepository(Workspace), workspaceId, true);
   return workspace ?? appDefaultCurrency();
 }

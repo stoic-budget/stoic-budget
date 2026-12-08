@@ -8,10 +8,7 @@ import { Repository } from 'typeorm';
 import { EffectRuntime } from '../../common/effect/effect-runtime';
 import { describeHttpFailure, getJson } from '../../common/effect/http-json';
 import { clockToday } from '../../common/utils/workspace-clock.util';
-import {
-  loadWorkspaceCurrency,
-  loadWorkspaceTimeZone,
-} from '../../common/utils/workspace-time-zone.util';
+import { loadCurrency, loadWorkspaceTimeZone } from '../../common/utils/workspace-time-zone.util';
 import { ExchangeRate } from '../../entities/exchange-rate.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
@@ -80,8 +77,8 @@ export class ExchangeRatesService {
     return loadWorkspaceTimeZone(this.workspaceRepository, workspaceId).catch(() => 'UTC');
   }
 
-  workspaceCurrency = (id: string, strict = false) =>
-    loadWorkspaceCurrency(this.workspaceRepository, id, strict);
+  workspaceCurrency = (id: string, hard = false) =>
+    loadCurrency(this.workspaceRepository, id, hard);
 
   /**
    * The rate, or NULL when the pair has none on any day. There is no 1:1

@@ -200,7 +200,7 @@ export interface WorkspaceCurrencySource {
  * caller then decides, usually the currency the screen converts to). A write passes `strict`: a
  * failed read throws instead of reading as "no currency", so nothing is saved on a guess.
  */
-export async function loadWorkspaceCurrency(
+export async function loadCurrency(
   workspaces: WorkspaceCurrencySource | undefined,
   workspaceId: string,
   strict = false,
