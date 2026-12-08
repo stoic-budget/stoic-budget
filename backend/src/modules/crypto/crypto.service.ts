@@ -471,8 +471,7 @@ export class CryptoService {
       if (pastUsd === null) {
         return null;
       }
-      if (holding.value === null) return null;
-      now += holding.value;
+      now += holding.value ?? 0;
       before += Number(holding.amount) * pastUsd * usdToCurrency;
     }
     if (before === 0) {
@@ -561,9 +560,7 @@ function totalGain(holdings: CryptoHolding[]): {
   }
   return {
     cost: roundToScale(withBasis.reduce((sum, holding) => sum + (holding.cost ?? 0), 0)),
-    unrealized: roundToScale(
-      withBasis.reduce((sum, holding) => sum + (holding.unrealized ?? 0), 0),
-    ),
+    unrealized: roundToScale(withBasis.reduce((sum, h) => sum + (h.unrealized ?? 0), 0)),
     realized,
   };
 }
