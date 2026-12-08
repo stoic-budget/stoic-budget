@@ -201,3 +201,17 @@ export const docLines = (manager: EntityManager, lineItems: PricableLine[], doc:
 
 export const docTotals = (manager: EntityManager, lineItems: PricableLine[], doc: PricedDocument) =>
   totalsFor(manager, lineItems, doc.pricesIncludeTax, doc.pricingVersion);
+
+/** Net amount and tax, per line item, for the ledger's accrual legs. */
+export async function postingLinesOf(
+  manager: EntityManager,
+  doc: PricedDocument,
+  lineItems: PricableLine[],
+): Promise<Array<{ amount: number; taxAmount: number; categoryId: string | null }>> {
+  const priced = await docPriced(manager, lineItems, doc);
+  return priced.map(line => ({
+    amount: fromMinor(line.netMinor),
+    taxAmount: fromMinor(line.taxMinor),
+    categoryId: line.categoryId,
+  }));
+}

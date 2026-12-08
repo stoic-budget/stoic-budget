@@ -9,7 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
-import { fromMinor, roundToScale } from '../../common/utils/money.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { assertWorkspaceOwned } from '../../common/utils/workspace-refs.util';
 import type {
@@ -37,7 +37,7 @@ import { BusinessProfileService } from '../business-profile/business-profile.ser
 import { LedgerPostingError, LedgerPostingService } from '../ledger/ledger-posting.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { buildInvoicePdf } from './invoice-document';
-import { docLines, docPriced, docTotals, PRICING_VERSION } from './invoice-pricing';
+import { docLines, docTotals, PRICING_VERSION, postingLinesOf } from './invoice-pricing';
 import { advanceIssueDate, shiftDueDate } from './invoice-recurrence.util';
 import { InvoiceSettingsService } from './invoice-settings.service';
 import { invoiceSettled } from './invoice-settled';
@@ -319,7 +319,7 @@ export class InvoicesService {
           workspaceId,
           entryDate: invoice.issueDate,
           currency: invoice.currency,
-          lines: await this.postingLinesOf(manager, invoice, lineItems),
+          lines: await postingLinesOf(manager, invoice, lineItems),
           memo: `Invoice ${invoice.invoiceNumber}`,
           userId,
         });
@@ -569,20 +569,6 @@ export class InvoicesService {
     const saved = await manager.getRepository(Invoice).save(invoice);
     saved.lineItems = lineItems;
     return saved;
-  }
-
-  /** Net amount and tax, per line item, for the ledger's accrual legs. */
-  private async postingLinesOf(
-    manager: EntityManager,
-    invoice: Invoice,
-    lineItems: InvoiceLineItem[],
-  ): Promise<Array<{ amount: number; taxAmount: number; categoryId: string | null }>> {
-    const priced = await docPriced(manager, lineItems, invoice);
-    return priced.map(line => ({
-      amount: fromMinor(line.netMinor),
-      taxAmount: fromMinor(line.taxMinor),
-      categoryId: line.categoryId,
-    }));
   }
 
   /**
