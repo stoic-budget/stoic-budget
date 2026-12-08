@@ -258,7 +258,7 @@ describe('Bulk tags and comment (e2e)', () => {
     await annotate(owner, { ids: rows, addTagIds: [] }).expect(400);
   });
 
-  it('tags another member’s private row but leaves its comment to its owner', async () => {
+  it('leaves another member’s private row, its tags and its comment, to its owner', async () => {
     const ownerMemberId = await membershipId(owner.userId);
     const secret = rows[2];
     await as(owner, request(server()).put(`/transactions/${secret}`))
@@ -275,8 +275,9 @@ describe('Bulk tags and comment (e2e)', () => {
       note: 'Anniversary gift',
     }).expect(200);
 
-    expect(res.body).toEqual({ updated: 2, skippedPrivate: 1, skippedTooLong: 0 });
-    expect(await tagsOf(secret)).toContain(label);
+    expect(res.body).toEqual({ updated: 1, skippedPrivate: 1, skippedTooLong: 0 });
+    expect(await tagsOf(secret)).not.toContain(label);
+    expect(await tagsOf(rows[1])).toContain(label);
     expect(await commentOf(secret)).toBe('Anniversary gift');
     expect(await commentOf(rows[1])).toContain('Anniversary gift');
 

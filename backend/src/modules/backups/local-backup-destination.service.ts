@@ -66,7 +66,7 @@ export class LocalBackupDestinationService {
   }
 
   private assertFileName(fileName: string): string {
-    if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*\.(seneca|lumio)-backup$/.test(fileName)) {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]*\.(stoic-budget|seneca|lumio)-backup$/.test(fileName)) {
       throw new Error('invalid backup file name');
     }
     return fileName;

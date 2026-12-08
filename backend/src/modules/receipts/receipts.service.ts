@@ -15,6 +15,7 @@ import { appError } from '../../common/errors/app-error';
 import type { CaptureLocation } from '../../common/utils/capture-location.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { taxLockedConflict } from '../../common/utils/tax-lock.util';
+import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { assertWorkspaceOwned } from '../../common/utils/workspace-refs.util';
 import type { ReceiptsQuery } from '../../contracts';
 import {
@@ -66,6 +67,8 @@ export interface ApproveReceiptOptions {
   attachTo?: string | null;
   /** Who approved; needed to record the copied file attachment. */
   userId?: string;
+  /** Who approves, as a member: another member's private row is no row to attach to. */
+  viewerMemberId?: string | null;
 }
 
 type UploadParams = {
@@ -387,10 +390,7 @@ export class ReceiptsService {
   ): Promise<ReceiptTaxView> {
     const workspace = await this.transactionRepository.manager.getRepository(Workspace).findOne({
       where: { id: workspaceId },
-      select: {
-        id: true,
-        vatStatus: true,
-      },
+      select: { id: true, vatStatus: true },
     });
     return {
       transactionId: transaction?.id ?? null,
@@ -494,7 +494,7 @@ export class ReceiptsService {
     id: string,
     workspaceId: string,
     userId: string,
-    options: { attachTo?: string | null } = {},
+    options: Omit<ApproveReceiptOptions, 'userId'> = {},
   ) {
     const workspaceCurrency = await this.workspaceCurrency.resolve(workspaceId);
     const result = await this.approveOnce(
@@ -570,14 +570,13 @@ export class ReceiptsService {
       const attachTo = attachTarget(options.attachTo, receipt, scanTransaction);
       if (attachTo) {
         const target = await transactions.findOne({ where: { id: attachTo, workspaceId } });
-        if (!target) {
+        // Another member's private row is not found here either: its category is its owner's.
+        if (!(target && canReadPrivate(target, options.viewerMemberId ?? null))) {
           throw new NotFoundException(appError('RECEIPT_ATTACH_TARGET_NOT_FOUND'));
         }
         const taken = await receipts.findOne({
           where: { transactionId: attachTo, workspaceId },
-          select: {
-            id: true,
-          },
+          select: { id: true },
         });
         if (taken && taken.id !== receipt.id) {
           throw new ConflictException(appError('RECEIPT_TRANSACTION_TAKEN'));
@@ -716,6 +715,7 @@ export class ReceiptsService {
     workspaceId: string,
     userId: string,
     categoryId?: string,
+    viewerMemberId: string | null = null,
   ) {
     await assertWorkspaceOwned(this.receiptRepository.manager, Category, [categoryId], workspaceId);
     // Resolved once for the batch: a receipt whose parse found no currency is
@@ -751,7 +751,7 @@ export class ReceiptsService {
           workspaceId,
           locked =>
             this.buildTransactionFromReceipt(locked, workspaceId, workspaceCurrency, categoryId),
-          { userId },
+          { userId, viewerMemberId },
         );
         if (!approved) {
           results.failed += 1;

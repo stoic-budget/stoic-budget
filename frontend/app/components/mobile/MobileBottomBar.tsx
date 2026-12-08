@@ -52,7 +52,7 @@ const FAB_ACTIONS = [
 export default function MobileBottomBar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { shell } = useIntlayer('navigation');
+  const { nav, shell } = useIntlayer('navigation');
   const { user } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [fabOpen, setFabOpen] = useState(false);
@@ -130,6 +130,8 @@ export default function MobileBottomBar() {
         {/* Tab 1: Dashboard */}
         <Link
           href="/dashboard"
+          aria-label={nav.dashboard.value}
+          aria-current={isNavItemActive(pathname ?? '', '/dashboard') ? 'page' : undefined}
           className={`seneca-bottom-bar__tab${isNavItemActive(pathname ?? '', '/dashboard') ? ' seneca-bottom-bar__tab--active' : ''}`}
         >
           <LayoutDashboard size={22} />
@@ -138,6 +140,8 @@ export default function MobileBottomBar() {
         {/* Tab 2: Statements */}
         <Link
           href="/statements"
+          aria-label={nav.statements.value}
+          aria-current={isNavItemActive(pathname ?? '', '/statements') ? 'page' : undefined}
           className={`seneca-bottom-bar__tab${isNavItemActive(pathname ?? '', '/statements') ? ' seneca-bottom-bar__tab--active' : ''}`}
         >
           <FileText size={22} />
@@ -162,6 +166,8 @@ export default function MobileBottomBar() {
         {/* Tab 4: Reports */}
         <Link
           href="/reports"
+          aria-label={nav.reports.value}
+          aria-current={isNavItemActive(pathname ?? '', '/reports') ? 'page' : undefined}
           className={`seneca-bottom-bar__tab${isNavItemActive(pathname ?? '', '/reports') ? ' seneca-bottom-bar__tab--active' : ''}`}
         >
           <BarChart2 size={22} />

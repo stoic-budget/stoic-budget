@@ -10,8 +10,8 @@ export type CryptoError = 'duplicate' | 'failed' | 'refused' | null;
 const REFUSALS = ['CRYPTO_ADDRESS_OVERLAPS_WALLET', 'CRYPTO_EXTENDED_KEY_LIMIT'];
 
 const isRefusal = (error: unknown): boolean => {
-  const code = (error as { response?: { data?: { error?: { code?: string } } } }).response?.data
-    ?.error?.code;
+  const code = (error as { response?: { data?: { error?: { code?: string } } } } | null)?.response
+    ?.data?.error?.code;
   return code !== undefined && REFUSALS.includes(code);
 };
 

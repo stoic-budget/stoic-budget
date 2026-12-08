@@ -208,6 +208,29 @@ describe('Passkeys (e2e)', () => {
       expect(passkey.lastUsedAt).not.toBeNull();
     });
 
+    it('sets only session cookies without "remember me"', async () => {
+      const account = await register('short');
+      const authenticator = new SoftAuthenticator(RP_ID, ORIGIN);
+      await addPasskey(account, authenticator);
+
+      const { browser, challenge } = await startSignIn();
+      const credential = authenticator.assert(
+        challenge,
+        {},
+        Buffer.from(account.userId).toString('base64url'),
+      );
+      const res = await browser
+        .post('/auth/passkey-login')
+        .send({ credential, rememberMe: false })
+        .expect(200);
+
+      const session = ([] as string[])
+        .concat(res.headers['set-cookie'] ?? [])
+        .filter(cookie => /^(access|refresh|csrf)_token=/.test(cookie));
+      expect(session).toHaveLength(3);
+      expect(session.filter(cookie => /max-age|expires/i.test(cookie))).toEqual([]);
+    });
+
     it('refuses a replayed answer', async () => {
       const account = await register('replay');
       // No counter, so only the spent challenge can stop the replay.

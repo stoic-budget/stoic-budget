@@ -404,6 +404,32 @@ describe('AuthService', () => {
       );
     });
 
+    it('keeps the long session for a client that sends no "remember me"', async () => {
+      vi.spyOn(userRepository, 'findOne').mockResolvedValue(mockUser as User);
+
+      await service.login({ email: 'test@example.com', password: 'password123' });
+
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'refresh', shortLived: false }),
+        expect.objectContaining({ expiresIn: '30d' }),
+      );
+    });
+
+    it('signs a one-day refresh token without "remember me"', async () => {
+      vi.spyOn(userRepository, 'findOne').mockResolvedValue(mockUser as User);
+
+      await service.login({
+        email: 'test@example.com',
+        password: 'password123',
+        rememberMe: false,
+      });
+
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'refresh', shortLived: true }),
+        expect.objectContaining({ expiresIn: '1d' }),
+      );
+    });
+
     it('uses a 30 minute access token by default', async () => {
       const previousExpiresIn = process.env.JWT_EXPIRES_IN;
       delete process.env.JWT_EXPIRES_IN;
@@ -540,6 +566,31 @@ describe('AuthService', () => {
       expect(authSessionRepository.update).toHaveBeenCalledWith(
         { id: 'session-1' },
         expect.objectContaining({ lastUsedAt: expect.any(Date) }),
+      );
+    });
+
+    it('keeps a sign-in without "remember me" short through rotation', async () => {
+      const refreshToken = 'refresh-token';
+      vi.spyOn(jwtService, 'verify').mockReturnValue({
+        sub: '1',
+        type: 'refresh',
+        tokenVersion: 0,
+        sessionId: 'session-1',
+        shortLived: true,
+      } as any);
+      vi.spyOn(userRepository, 'findOne').mockResolvedValue(mockUser as User);
+      vi.spyOn(authSessionRepository, 'findOne').mockResolvedValue({
+        id: 'session-1',
+        userId: '1',
+        refreshTokenHash: createHmac('sha256', 'session-salt').update(refreshToken).digest('hex'),
+      } as AuthSession);
+      const sign = vi.spyOn(jwtService, 'sign').mockReturnValue('token');
+
+      await service.refreshToken(refreshToken);
+
+      expect(sign).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'refresh', shortLived: true }),
+        expect.objectContaining({ expiresIn: '1d' }),
       );
     });
 

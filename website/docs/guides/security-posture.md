@@ -69,7 +69,7 @@ in clear, or a browser extension reading the page.
 | Destination | Sent | When | Off switch |
 |---|---|---|---|
 | Exchange-rate provider | Currency pairs and dates | Multi-currency totals | Single currency, or set rates by hand |
-| Yahoo Finance / CoinGecko | Tickers | "Refresh prices" on the net-worth page | Enter prices by hand |
+| Yahoo Finance / CoinGecko | Tickers | "Refresh prices" on the Holdings page | Enter prices by hand |
 | Your map tile server / Nominatim | Receipt coordinates | Receipt maps, if enabled | Do not enable receipt location |
 | Block explorers (mempool.space for Bitcoin, others per chain) | Wallet addresses; for a Bitcoin extended key, up to a few hundred addresses derived from it, from the server's IP address | When a crypto wallet is connected or synced | Do not connect crypto wallets; enter holdings by hand |
 | Telegram | Reports and replies to the bot | Only if the bot is connected | Disconnect Telegram |

@@ -43,10 +43,12 @@ export function AttributionCard({
   }
 
   // Colour only for a real move; a zero stays ink.
+  // A move too small to print is no move: no sign and no colour on a zero.
+  const shows = (amount: number) => formatMoney(Math.abs(amount)) !== formatMoney(0);
   const tone = (amount: number) =>
-    amount === 0 ? 'text.primary' : amount > 0 ? 'var(--money-up)' : 'var(--money-down)';
+    !shows(amount) ? 'text.primary' : amount > 0 ? 'var(--money-up)' : 'var(--money-down)';
   const signed = (amount: number) =>
-    `${amount > 0 ? '+' : amount < 0 ? '−' : ''}${formatMoney(Math.abs(amount))}`;
+    `${!shows(amount) ? '' : amount > 0 ? '+' : '−'}${formatMoney(Math.abs(amount))}`;
   const figureSx = { fontWeight: 500, fontVariantNumeric: 'tabular-nums' } as const;
 
   if (embedded) {

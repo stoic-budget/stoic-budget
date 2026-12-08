@@ -70,6 +70,7 @@ export function receiptTools(receipts: ReceiptsService): McpTool[] {
       run: async (ctx, args) => {
         const result = await receipts.approve(args.id, ctx.workspaceId, ctx.user.id, {
           attachTo: args.transactionId,
+          viewerMemberId: ctx.memberId,
         });
         if (!result) {
           throw new BadRequestException(appError('MCP_RECEIPT_NOT_FOUND'));

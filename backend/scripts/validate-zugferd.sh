@@ -7,11 +7,13 @@
 #   scripts/validate-zugferd.sh [file.pdf ...]
 #
 # Needs docker. Downloads the Mustang CLI once into
-# ${XDG_CACHE_HOME:-~/.cache}/seneca-kosit.
+# ${XDG_CACHE_HOME:-~/.cache}/stoic-budget-kosit.
 set -euo pipefail
+# The backend container, found by compose service: its name depends on the compose project.
+BACKEND="$(docker compose -f "$(dirname "$0")/../../docker-compose.yml" ps -q backend)"
 
 MUSTANG_VERSION=2.26.0
-CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/seneca-kosit"
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/stoic-budget-kosit"
 
 mkdir -p "$CACHE"
 if [ ! -f "$CACHE/mustang-${MUSTANG_VERSION}.jar" ]; then
@@ -26,8 +28,8 @@ mkdir -p "$WORK/in"
 if [ "$#" -gt 0 ]; then
   cp "$@" "$WORK/in/"
 else
-  docker exec seneca-backend sh -c 'cd /app && rm -rf /tmp/zugferd-out && XRECHNUNG_OUT=/tmp/zugferd-out npx jest --config jest.unit.config.ts @tests/unit/modules/e-invoices/zugferd >/dev/null'
-  docker cp seneca-backend:/tmp/zugferd-out/. "$WORK/in/"
+  docker exec "$BACKEND" sh -c 'cd /app && rm -rf /tmp/zugferd-out && XRECHNUNG_OUT=/tmp/zugferd-out npx jest --config jest.unit.config.ts @tests/unit/modules/e-invoices/zugferd >/dev/null'
+  docker cp "$BACKEND":/tmp/zugferd-out/. "$WORK/in/"
 fi
 
 cp "$CACHE/mustang-${MUSTANG_VERSION}.jar" "$WORK/mustang.jar"

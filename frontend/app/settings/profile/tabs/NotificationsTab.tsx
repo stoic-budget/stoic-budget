@@ -15,7 +15,7 @@ import { TelegramSettingsPanel } from '@/app/settings/telegram/TelegramSettingsP
 
 import type { SettingsTabProps } from './types';
 
-export function NotificationsTab({ user }: SettingsTabProps): React.JSX.Element {
+export function NotificationsTab({ section, user }: SettingsTabProps): React.JSX.Element {
   const { hasPermission } = usePermissions();
   const { tx } = useSettingsText();
   const telegramText = useIntlayer('settingsTelegramPage');
@@ -53,7 +53,7 @@ export function NotificationsTab({ user }: SettingsTabProps): React.JSX.Element 
         title={tx(['pushCard', 'title'])}
         description={tx(['pushCard', 'description'])}
         icon={Smartphone}
-        defaultExpanded
+        defaultExpanded={section === 'push'}
       >
         <PushNotificationsCard tx={tx} />
       </SettingsAccordion>
@@ -64,7 +64,7 @@ export function NotificationsTab({ user }: SettingsTabProps): React.JSX.Element 
           title={telegramText.title.value}
           description={telegramText.subtitle.value}
           icon={Bot}
-          defaultExpanded
+          defaultExpanded={section === 'telegram'}
         >
           <TelegramSettingsPanel isAdmin={user?.role === 'admin'} />
         </SettingsAccordion>
@@ -75,7 +75,7 @@ export function NotificationsTab({ user }: SettingsTabProps): React.JSX.Element 
         title={calendarText.title.value}
         description={calendarText.description.value}
         icon={Calendar}
-        defaultExpanded
+        defaultExpanded={section === 'calendar'}
       >
         <CalendarFeedSection />
       </SettingsAccordion>

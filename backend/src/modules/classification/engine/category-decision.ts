@@ -4,14 +4,20 @@ import { type Transaction, TransactionCategorySource } from '../../../entities/t
  * Whether a person stands behind the row's category: they picked it, or a rule
  * they wrote put it there. A category with no recorded source predates source
  * tracking and is treated as decided too, since nobody can tell otherwise.
+ * A private row's category is decided as well: it is the workspace's Private
+ * one, which its owner chose by hiding the row, and the one it hides is theirs.
  * Anything else (the importer's fallback, the model, a payee default) may be
  * replaced by better information.
  */
 export function hasDecidedCategory(
-  transaction: Pick<Transaction, 'categoryId' | 'categorySource'>,
+  transaction: Pick<Transaction, 'categoryId' | 'categorySource'> &
+    Partial<Pick<Transaction, 'isPrivate'>>,
 ): boolean {
   if (!transaction.categoryId) {
     return false;
+  }
+  if (transaction.isPrivate) {
+    return true;
   }
   return (
     transaction.categorySource === null ||
@@ -28,7 +34,8 @@ export function hasDecidedCategory(
  * Uncategorized, still gets one.
  */
 export function keepsCategoryOnRerun(
-  transaction: Pick<Transaction, 'categoryId' | 'categorySource' | 'isVerified' | 'taxLocked'>,
+  transaction: Pick<Transaction, 'categoryId' | 'categorySource' | 'isVerified' | 'taxLocked'> &
+    Partial<Pick<Transaction, 'isPrivate'>>,
 ): boolean {
   return (
     hasDecidedCategory(transaction) ||

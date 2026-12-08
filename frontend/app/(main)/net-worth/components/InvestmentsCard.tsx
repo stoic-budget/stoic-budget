@@ -24,12 +24,10 @@ export { ASSET_CLASS_KEYS };
 interface InvestmentsCardProps {
   currency: string;
   locale: string;
-  /** Drawn inside the Holdings section, which supplies the frame and the title. */
-  embedded?: boolean;
 }
 
 /** Investment and retirement accounts with their holdings, right under the net worth they feed. */
-export function InvestmentsCard({ currency, locale, embedded = false }: InvestmentsCardProps) {
+export function InvestmentsCard({ currency, locale }: InvestmentsCardProps) {
   const t = useIntlayer('netWorthPage');
   const trades = useIntlayer('investmentTrades');
   const {
@@ -49,7 +47,7 @@ export function InvestmentsCard({ currency, locale, embedded = false }: Investme
   const hasSymbols = accounts.some(account => account.holdings.some(holding => holding.symbol));
 
   return (
-    <Box sx={embedded ? undefined : cardSx}>
+    <Box sx={cardSx}>
       <Box
         sx={{
           display: 'flex',
@@ -60,13 +58,12 @@ export function InvestmentsCard({ currency, locale, embedded = false }: Investme
         }}
       >
         <Box>
-          {/* Inside Holdings the section header already names it. */}
-          {embedded ? null : <CardTitle>{t.investmentsTitle}</CardTitle>}
+          <CardTitle>{t.investmentsTitle}</CardTitle>
           <Typography
             variant="body2"
             sx={{
               color: 'text.secondary',
-              mt: embedded ? 0 : 0.5,
+              mt: 0.5,
             }}
           >
             {t.investmentsHint}

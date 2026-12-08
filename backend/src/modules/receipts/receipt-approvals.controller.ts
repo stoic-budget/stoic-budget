@@ -1,6 +1,6 @@
 import { BadRequestException, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
 import { ApiOperation } from '@nestjs/swagger';
-import { WorkspaceId } from '../../common/decorators/workspace.decorator';
+import { WorkspaceId, WorkspaceMemberId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
 import { SchemaBody } from '../../common/effect/schema-body';
 import { SchemaParams } from '../../common/effect/schema-query';
@@ -59,9 +59,11 @@ export class ReceiptApprovalsController {
     @WorkspaceId() workspaceId: string,
     @CurrentUser() user: User,
     @SchemaBody(ApproveReceiptBody) dto: ApproveReceiptBody,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
     const result = await this.receiptsService.approve(id, workspaceId, user.id, {
       attachTo: dto?.transactionId,
+      viewerMemberId: selfMemberId,
     });
     if (!result) {
       throw new BadRequestException(appError('RECEIPT_NOT_FOUND'));
@@ -76,12 +78,14 @@ export class ReceiptApprovalsController {
     @SchemaBody(BulkApproveBody) dto: BulkApproveBody,
     @WorkspaceId() workspaceId: string,
     @CurrentUser() user: User,
+    @WorkspaceMemberId() selfMemberId: string | null,
   ) {
     return this.receiptsService.bulkApprove(
       dto.receiptIds,
       workspaceId,
       user.id,
       dto.categoryId ?? undefined,
+      selfMemberId,
     );
   }
 }

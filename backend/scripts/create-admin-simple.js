@@ -4,7 +4,7 @@ const bcrypt = require('bcrypt');
 async function createAdmin() {
   const client = new Client({
     connectionString:
-      process.env.DATABASE_URL || 'postgresql://seneca:seneca@seneca-postgres:5432/seneca',
+      process.env.DATABASE_URL || 'postgresql://stoic_budget:stoic_budget@postgres:5432/stoic_budget',
   });
 
   try {

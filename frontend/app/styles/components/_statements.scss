@@ -4260,28 +4260,6 @@
   50% { background-color: color-mix(in srgb, var(--primary) 38%, transparent); }
 }
 
-// On the flat white list the app's filled grey checkbox read as one more
-// tile under every row; here an unchecked box is just an outline.
-.seneca-stmt-list-item,
-.seneca-stmt-list-view__desktop-header,
-.seneca-stmt-edit-table,
-.seneca-categories-list {
-  .MuiCheckbox-root:not(.Mui-checked):not(.MuiCheckbox-indeterminate) .MuiSvgIcon-root rect {
-    x: 1px;
-    y: 1px;
-    width: 22px;
-    height: 22px;
-    fill: transparent;
-    // ink-400 keeps the outline at 3:1 against white, the minimum for a control.
-    stroke: $seneca-color-ink-400;
-    stroke-width: 2;
-
-    @include dark {
-      stroke: $seneca-color-ink-600-dk;
-    }
-  }
-}
-
 // Statement edit table: the "…" menu stays out of sight until its row is
 // hovered or holds focus, so 15+ rows don't repeat an icon down the edge.
 // Touch screens have no hover, so there they stay visible.
@@ -5125,6 +5103,37 @@
     &--active {
       color: var(--foreground);
       border-bottom-color: var(--primary);
+    }
+  }
+
+  // Spreadsheet and other-app imports, in the drawer's footer under the upload zone.
+  &__import-links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 20px;
+  }
+
+  &__import-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 2px;
+    border: none;
+    background: none;
+    font: inherit;
+    font-size: 13px;
+    color: var(--text-muted);
+    cursor: pointer;
+
+    &:hover:not(:disabled),
+    &:focus-visible {
+      color: var(--primary);
+    }
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.6;
     }
   }
 

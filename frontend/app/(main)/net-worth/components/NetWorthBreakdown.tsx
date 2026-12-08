@@ -2,7 +2,7 @@
 
 import Box from '@mui/material/Box';
 import type React from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import { useIntlayer } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
@@ -41,6 +41,12 @@ export function NetWorthBreakdown({
   const t = useIntlayer('netWorthPage');
   // A link to the risk card (an insight about a risky allocation) opens on it.
   const [picked, setPicked] = useState<Cut>(focus === 'card:risk' ? 'risk' : 'change');
+  // The same link followed while the page is already open.
+  useEffect(() => {
+    if (focus === 'card:risk') {
+      setPicked('risk');
+    }
+  }, [focus]);
   const currency = data.currency;
 
   const classes = data.byAssetClass.map(item => {

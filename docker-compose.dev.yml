@@ -16,15 +16,15 @@ services:
       - redis_dev_data:/data
 
   backend:
-    image: seneca-backend:dev
+    image: stoic-budget-backend:dev
     build:
       context: ./backend
       dockerfile: Dockerfile
       target: dev
     environment:
       - NODE_ENV=development
-      - JWT_SECRET=finflow-dev-jwt-secret-do-not-use-in-production-abc123
-      - JWT_REFRESH_SECRET=finflow-dev-jwt-refresh-secret-do-not-use-in-production-xyz789
+      - JWT_SECRET=stoic-budget-dev-jwt-secret-do-not-use-in-production-abc123
+      - JWT_REFRESH_SECRET=stoic-budget-dev-jwt-refresh-secret-do-not-use-in-production-xyz789
     volumes:
       - ./backend:/app
       - backend_node_modules:/app/node_modules
@@ -38,7 +38,7 @@ services:
     command: sh scripts/dev-entrypoint.sh npm run start:dev
 
   frontend:
-    image: seneca-frontend:dev
+    image: stoic-budget-frontend:dev
     build:
       context: ./frontend
       dockerfile: Dockerfile

@@ -12,19 +12,15 @@ import { useLockBodyScroll } from '@/app/hooks/useLockBodyScroll';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
-import { getApiErrorStatus } from '@/app/lib/api-error';
 import type { DeviceLocation } from '@/app/lib/device-location';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
-import type {
-  CreateTaxRatePayload,
-  ManualExpenseDraft,
-  TaxRateOption,
-} from '@/app/lib/statement-expense-drawer';
+import type { CreateTaxRatePayload, TaxRateOption } from '@/app/lib/statement-expense-drawer';
 import { DocumentDialogs } from './DocumentDialogs';
 import { useDocumentSelectionCommands } from './hooks/useDocumentSelectionCommands';
 import { type PreviewableStatement, previewOf } from './hooks/useStatementPreview';
 import { useStatementsView } from './hooks/useStatementsView';
+import { type ManualExpensePayload, submitManualExpense } from './manual-expense-submit';
 import {
   addPendingUploads,
   removePendingUploads,
@@ -41,73 +37,6 @@ import { uploadScanDrawerFiles as runUploadScanDrawerFiles } from './statement-u
 // fallback covers a row the list never shows (hidden by search or a filter) or
 // a failed refetch, and outlasts two 6s receipt polls.
 const LISTED_UPLOAD_FALLBACK_MS = 20_000;
-
-// ---- Manual expense form builder ----
-
-interface ManualExpensePayload {
-  draft: ManualExpenseDraft;
-  date: string;
-  files: File[];
-  allowDuplicates: boolean;
-}
-
-function buildManualExpenseFormData(
-  payload: ManualExpensePayload,
-  resolvedTaxRateId: string,
-): FormData {
-  const formData = new FormData();
-  formData.append('amount', payload.draft.amount.trim());
-  formData.append('currency', payload.draft.currency.trim());
-  formData.append('merchant', payload.draft.merchant.trim());
-  formData.append('description', payload.draft.description.trim());
-  formData.append('categoryId', payload.draft.categoryId);
-  if (resolvedTaxRateId) formData.append('taxRateId', resolvedTaxRateId);
-  if (payload.draft.walletId) formData.append('walletId', payload.draft.walletId);
-  formData.append('date', payload.date);
-  formData.append('allowDuplicates', payload.allowDuplicates ? 'true' : 'false');
-  for (const file of payload.files) formData.append('files', file);
-  return formData;
-}
-
-async function trySingleEndpoint(
-  endpoint: string,
-  formData: FormData,
-): Promise<'ok' | 'skip' | 'fail'> {
-  try {
-    await apiClient.post(endpoint, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
-    return 'ok';
-  } catch (error: unknown) {
-    const status = getApiErrorStatus(error);
-    if (status === 404 || status === 405) return 'skip';
-    console.error('Failed to create manual expense:', error);
-    return 'fail';
-  }
-}
-
-async function submitManualExpense(
-  payload: ManualExpensePayload,
-  taxRateId: string,
-  onSuccess: () => Promise<void>,
-  messages: { created: string; failed: string; unavailable: string },
-): Promise<void> {
-  const formData = buildManualExpenseFormData(payload, taxRateId);
-  const endpoints = ['/statements/manual-expense', '/expenses/manual', '/expenses'];
-  const results = await Promise.allSettled(endpoints.map(ep => trySingleEndpoint(ep, formData)));
-
-  for (const result of results) {
-    if (result.status === 'fulfilled' && result.value === 'ok') {
-      toast.success(messages.created);
-      await onSuccess();
-      return;
-    }
-    if (result.status === 'fulfilled' && result.value === 'fail') {
-      throw new Error(messages.failed);
-    }
-  }
-  throw new Error(messages.unavailable);
-}
 
 // ---- Pull indicator sub-component ----
 
@@ -155,6 +84,7 @@ export default function StatementsListView(): React.JSX.Element {
   const queryClient = useQueryClient();
   const workspaceId = useWorkspaceId();
   const listText = useIntlayer('statementsListUi');
+  const offlineText = useIntlayer('offlineBanner');
 
   useLockBodyScroll(v.expenseDrawerOpen);
 
@@ -231,7 +161,7 @@ export default function StatementsListView(): React.JSX.Element {
     await submitManualExpense(payload, payload.draft.taxRateId ?? fallbackId, refreshAfterCreate, {
       created: listText.manualExpenseCreated.value,
       failed: listText.manualExpenseFailed.value,
-      unavailable: listText.manualExpenseUnavailable.value,
+      savedOffline: offlineText.savedOffline.value,
     });
   };
 

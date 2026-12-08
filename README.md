@@ -196,7 +196,7 @@ npm run setup:dev
 `npm run setup:dev` asks which development mode you want, then prepares env files, starts PostgreSQL and Redis, runs database migrations, seeds a demo user, and starts the app. Once it is up:
 
 - **App:** http://localhost:3000
-- **Demo login:** `demo@seneca.dev` / `demo123`
+- **Demo login:** `demo@stoic-budget.dev` / `demo123`
 
 No Docker? See [Local Development](https://stoic-budget.github.io/stoic-budget/docs/getting-started/local-development). Before exposing it beyond localhost, read [Configuration](https://stoic-budget.github.io/stoic-budget/docs/getting-started/configuration).
 

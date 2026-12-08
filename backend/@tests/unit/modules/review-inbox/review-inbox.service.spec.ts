@@ -64,20 +64,26 @@ describe('ReviewInboxService', () => {
   it('approves through the ordinary update so the pick is manual, learned and audited', async () => {
     transactionsService.bulkUpdateRows.mockResolvedValue(confirmed([{ id: 'a' }, { id: 'b' }]));
 
-    const result = await service.approveTransactions('ws-1', 'u1', ['a', 'b'], 'cat-1');
+    const result = await service.approveTransactions('ws-1', 'u1', 'member-1', ['a', 'b'], 'cat-1');
 
     expect(result).toEqual({ approved: 2 });
-    expect(transactionsService.bulkUpdateRows).toHaveBeenCalledWith('ws-1', 'u1', [
-      { id: 'a', updates: { isVerified: true, categoryId: 'cat-1' } },
-      { id: 'b', updates: { isVerified: true, categoryId: 'cat-1' } },
-    ]);
+    // As the member who confirms: another member's private row is not theirs to confirm.
+    expect(transactionsService.bulkUpdateRows).toHaveBeenCalledWith(
+      'ws-1',
+      'u1',
+      [
+        { id: 'a', updates: { isVerified: true, categoryId: 'cat-1' } },
+        { id: 'b', updates: { isVerified: true, categoryId: 'cat-1' } },
+      ],
+      'member-1',
+    );
   });
 
   it('settles the receipt of a confirmed scan row and announces it', async () => {
     transactionsService.bulkUpdateRows.mockResolvedValue(confirmed([{ id: 'row-1', statementId: 'scan-1' }]));
     receiptRepository.find.mockResolvedValueOnce([{ id: 'receipt-1', statementId: 'scan-1' }]);
 
-    await service.approveTransactions('ws-1', 'u1', ['row-1']);
+    await service.approveTransactions('ws-1', 'u1', 'member-1', ['row-1']);
 
     expect(receiptRepository.update).toHaveBeenCalledWith(
       { id: 'receipt-1', workspaceId: 'ws-1' },
@@ -100,7 +106,7 @@ describe('ReviewInboxService', () => {
       where.id === 'bank-1' ? { id: 'bank-1' } : { id: 'row-1', taxLocked: false },
     );
 
-    await service.approveTransactions('ws-1', 'u1', ['row-1']);
+    await service.approveTransactions('ws-1', 'u1', 'member-1', ['row-1']);
 
     expect(transactionRepository.update).toHaveBeenCalledWith(
       { id: 'row-1', workspaceId: 'ws-1' },
@@ -132,7 +138,7 @@ describe('ReviewInboxService', () => {
       where.id === 'bank-1' ? { id: 'bank-1', isVerified: true } : { id: 'row-1', taxLocked: false },
     );
 
-    await service.approveTransactions('ws-1', 'u1', ['row-1']);
+    await service.approveTransactions('ws-1', 'u1', 'member-1', ['row-1']);
 
     // The scan's row is the bank row's duplicate, and the bank row counted before.
     expect(eventEmitter.emit).not.toHaveBeenCalledWith('transactions.posted', expect.anything());
@@ -141,11 +147,14 @@ describe('ReviewInboxService', () => {
   it('approves as is without touching the category', async () => {
     transactionsService.bulkUpdateRows.mockResolvedValue(confirmed([{ id: 'a' }]));
 
-    await service.approveTransactions('ws-1', 'u1', ['a']);
+    await service.approveTransactions('ws-1', 'u1', 'member-1', ['a']);
 
-    expect(transactionsService.bulkUpdateRows).toHaveBeenCalledWith('ws-1', 'u1', [
-      { id: 'a', updates: { isVerified: true } },
-    ]);
+    expect(transactionsService.bulkUpdateRows).toHaveBeenCalledWith(
+      'ws-1',
+      'u1',
+      [{ id: 'a', updates: { isVerified: true } }],
+      'member-1',
+    );
   });
 
   it('keeps a row by restoring it and confirms one by marking it reviewed', async () => {
@@ -179,7 +188,7 @@ describe('ReviewInboxService', () => {
     Object.assign(transactionRepository, { find });
     (service as any).statementRepository.findOne = vi.fn(async () => ({ id: 'stmt-1' }));
 
-    await service.approveStatement('ws-1', 'user-1', 'stmt-1');
+    await service.approveStatement('ws-1', 'user-1', 'member-1', 'stmt-1');
 
     expect(find).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -1,7 +1,6 @@
 services:
   postgres:
     image: postgres:14-alpine
-    container_name: seneca-postgres
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
@@ -17,11 +16,10 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - finflow-network
+      - stoic-budget-network
 
   redis:
     image: redis:7-alpine
-    container_name: seneca-redis
     restart: unless-stopped
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
@@ -33,7 +31,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - finflow-network
+      - stoic-budget-network
 
   backend:
     # Prebuilt images are published by CD for every release (`latest` tracks
@@ -43,7 +41,6 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: seneca-backend
     ports:
       - "${BACKEND_PORT:-3001}:3001"
     env_file:
@@ -79,7 +76,7 @@ services:
       redis:
         condition: service_healthy
     networks:
-      - finflow-network
+      - stoic-budget-network
     restart: unless-stopped
 
   frontend:
@@ -92,7 +89,6 @@ services:
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
         NEXT_PUBLIC_APP_NAME: ${APP_NAME:-Stoic Budget}
         API_PROXY_TARGET: http://backend:3001
-    container_name: seneca-frontend
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
     environment:
@@ -105,7 +101,7 @@ services:
     depends_on:
       - backend
     networks:
-      - finflow-network
+      - stoic-budget-network
     restart: unless-stopped
 
   # --- In-app updates (optional, off by default) -------------------------------
@@ -114,7 +110,6 @@ services:
   # root on the host, so it is opt-in: add COMPOSE_PROFILES=updater to .env.
   updater:
     image: docker:28-cli
-    container_name: seneca-updater
     profiles: ["updater"]
     entrypoint: ["sh", "/updater.sh"]
     volumes:
@@ -123,7 +118,7 @@ services:
       - ./infra/updater/updater.sh:/updater.sh:ro
       - update_requests:/update
     networks:
-      - finflow-network
+      - stoic-budget-network
     restart: unless-stopped
 
   # --- Receipt maps (optional, off by default) ---------------------------------
@@ -161,7 +156,6 @@ services:
 
   tileserver:
     image: maptiler/tileserver-gl:v5.6.0
-    container_name: seneca-tileserver
     profiles: ["maps"]
     command: ["--config", "/data/config.json", "--port", "8080"]
     # No published port: the backend proxies tiles to signed-in users.
@@ -173,25 +167,24 @@ services:
       map-tiles-init:
         condition: service_completed_successfully
     networks:
-      finflow-network:
+      stoic-budget-network:
         aliases: [tileserver]
     restart: unless-stopped
 
   nominatim:
     image: mediagis/nominatim:5.3
-    container_name: seneca-nominatim
     profiles: ["geocoder"]
     environment:
       PBF_URL: ${MAP_PBF_URL:-https://download.geofabrik.de/asia/kazakhstan-latest.osm.pbf}
       NOMINATIM_PASSWORD: ${NOMINATIM_PASSWORD:-nominatim}
     shm_size: 1gb
     # Imports the special phrases that let the backend search by kind of place.
-    command: ["/seneca/start.sh"]
+    command: ["/stoic-budget/start.sh"]
     volumes:
       - nominatim_data:/var/lib/postgresql/16/main
-      - ./infra/nominatim:/seneca:ro
+      - ./infra/nominatim:/stoic-budget:ro
     networks:
-      finflow-network:
+      stoic-budget-network:
         aliases: [nominatim]
     restart: unless-stopped
 
@@ -204,5 +197,5 @@ volumes:
   nominatim_data:
 
 networks:
-  finflow-network:
+  stoic-budget-network:
     driver: bridge

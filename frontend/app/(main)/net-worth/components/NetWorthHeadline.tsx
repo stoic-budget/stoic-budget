@@ -61,7 +61,8 @@ export function NetWorthHeadline({
   // Null while a currency has no rate: the figures show a dash, the chart stays as it is.
   const change = headline.change;
   const isPositive = (change ?? 0) >= 0;
-  const unchanged = change === 0 || change === null;
+  // Money is printed in whole units, so a move below half of one is no move.
+  const unchanged = change === null || (inMetal ? change : Math.round(change)) === 0;
   const hasData = data.assetsTotal !== 0 || data.liabilitiesTotal !== 0;
   // The next round number, and when this window's pace would reach it.
   const milestone =
@@ -195,7 +196,11 @@ export function NetWorthHeadline({
           )}
         </Box>
       ) : (
-        <EmptyState illustration="net-worth" description={t.empty} compact />
+        <>
+          <EmptyState illustration="net-worth" description={t.empty} compact />
+          {/* The way back to a window that does hold something. */}
+          {footer && <Box sx={{ mt: 1.5, overflowX: 'auto' }}>{footer}</Box>}
+        </>
       )}
     </Box>
   );

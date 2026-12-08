@@ -30,7 +30,7 @@ const normalizeLogLevel = (value: string | undefined): Level => {
 };
 
 export class AppLogger implements LoggerService {
-  private readonly serviceName = process.env.SERVICE_NAME || 'seneca-backend';
+  private readonly serviceName = process.env.SERVICE_NAME || 'stoic-budget-backend';
   private readonly host = os.hostname();
   private readonly minLevel = normalizeLogLevel(process.env.LOG_LEVEL);
   private logLevels?: LogLevel[];

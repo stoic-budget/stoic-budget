@@ -194,7 +194,7 @@ export class TransactionsService {
   ): Promise<{ saved: Transaction; posted: boolean }> {
     await this.ensureCanEditStatements(userId, workspaceId);
     const transaction = await this.findOne(id, workspaceId);
-    assertEditAllowed(transaction, updateDto);
+    assertEditAllowed(transaction, updateDto, viewerMemberId);
     await this.assertWorkspaceOwnedRefs(updateDto, workspaceId);
     const movedForPrivacy = await applyPrivacy(
       this.categoryRepository,

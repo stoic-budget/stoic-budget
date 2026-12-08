@@ -33,6 +33,7 @@ import { TransferToAccountService } from './services/transfer-to-account.service
 import { TransactionAttachmentsController } from './transaction-attachments.controller';
 import { TransactionBulkController } from './transaction-bulk.controller';
 import { TransactionDeleteController } from './transaction-delete.controller';
+import { TransactionDuplicatesController } from './transaction-duplicates.controller';
 import { TransactionHistoryController } from './transaction-history.controller';
 import { TransactionPairingController } from './transaction-pairing.controller';
 import { TransactionTagsController } from './transaction-tags.controller';
@@ -68,6 +69,7 @@ import { TransactionsService } from './transactions.service';
     TransactionHistoryController,
     TransactionBulkController,
     TransactionTagsController,
+    TransactionDuplicatesController,
   ],
   providers: [
     TransactionsService,

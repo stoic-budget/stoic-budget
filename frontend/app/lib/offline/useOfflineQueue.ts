@@ -5,6 +5,7 @@ import { useReadOnlyWorkspace } from '@/app/contexts/WorkspaceContext';
 import { useAuth } from '@/app/hooks/useAuth';
 import apiClient from '@/app/lib/api';
 import { getApiErrorStatus, isReadOnlyError } from '@/app/lib/api-error';
+import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import {
   indexedDbStore,
   isOfflineStoreAvailable,
@@ -91,7 +92,10 @@ export function useOfflineQueue(store: OfflineStore = indexedDbStore) {
     replayingRef.current = true;
     setReplaying(true);
     try {
-      return await replay(store, sendOfflineEntry);
+      const result = await replay(store, sendOfflineEntry);
+      // What just went out counts on the open list and figures right away.
+      if (result.sent > 0) invalidateFinancialData();
+      return result;
     } finally {
       replayingRef.current = false;
       setReplaying(false);

@@ -148,9 +148,10 @@ export class PasskeysController {
     const session = await this.authService.generateTokens(user, {
       userAgent: req.headers['user-agent'] || null,
       ipAddress: req.ip || req.socket?.remoteAddress || null,
+      shortLived: dto.rememberMe === false,
     });
     setAuthCookies(res, { accessToken: session.access_token, refreshToken: session.refresh_token });
-    setCsrfCookie(res, randomBytes(32).toString('hex'));
+    setCsrfCookie(res, randomBytes(32).toString('hex'), session.refresh_token);
     return { user: session.user };
   }
 }

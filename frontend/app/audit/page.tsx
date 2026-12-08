@@ -90,7 +90,12 @@ export default function AuditPage() {
       {/* Timeline */}
       <div
         className="audit-timeline-card"
-        style={{ opacity: loader.isFetching ? 0.6 : 1, transition: 'opacity 150ms ease' }}
+        // Dim a refetch, not the first load: the skeleton already says that, and the
+        // server renders it undimmed.
+        style={{
+          opacity: loader.isFetching && !loader.isPending ? 0.6 : 1,
+          transition: 'opacity 150ms ease',
+        }}
       >
         {loader.isPending ? (
           <AuditTimelineSkeleton />

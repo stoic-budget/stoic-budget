@@ -27,6 +27,10 @@ export function ExpenseDatePicker({
           InputProps: { disableUnderline: true },
           inputProps: { 'aria-label': ariaLabel },
           sx: {
+            '& .MuiPickersInputBase-root': { bgcolor: 'transparent' },
+            '& .MuiPickersInputBase-root::before, & .MuiPickersInputBase-root::after': {
+              display: 'none',
+            },
             '& .MuiInputBase-input': {
               p: 0,
               fontSize: 16,

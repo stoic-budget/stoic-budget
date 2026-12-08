@@ -16,7 +16,7 @@ up to you — no monitoring stack ships with the repository.
 ```yaml
 # prometheus.yml
 scrape_configs:
-  - job_name: seneca
+  - job_name: stoic-budget
     metrics_path: /api/v1/metrics
     authorization:
       credentials: <METRICS_AUTH_TOKEN>
