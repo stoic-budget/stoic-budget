@@ -200,16 +200,14 @@ export class NetWorthService {
     const window = daily.filter(point => point.date >= windowFrom);
     const series = decimate(window, MAX_SERIES_POINTS);
 
-    const assetsTotal = round2(
-      leaves
-        .filter(leaf => leaf.accountType === BalanceAccountType.ASSET)
-        .reduce((sum, leaf) => sum + valueAt(leaf.id, leaf.code, to), 0),
-    );
-    const liabilitiesTotal = round2(
-      leaves
-        .filter(leaf => leaf.accountType === BalanceAccountType.LIABILITY)
-        .reduce((sum, leaf) => sum + valueAt(leaf.id, leaf.code, to), 0),
-    );
+    const totalOf = (accountType: BalanceAccountType) =>
+      round2(
+        leaves
+          .filter(leaf => leaf.accountType === accountType)
+          .reduce((sum, leaf) => sum + valueAt(leaf.id, leaf.code, to), 0),
+      );
+    const assetsTotal = totalOf(BalanceAccountType.ASSET);
+    const liabilitiesTotal = totalOf(BalanceAccountType.LIABILITY);
 
     const { known, unrated } = rated(converter.missingFrom, computed.missing);
     const current = window[window.length - 1]?.value ?? 0;
