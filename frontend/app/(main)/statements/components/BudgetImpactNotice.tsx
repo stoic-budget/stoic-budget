@@ -3,7 +3,7 @@
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { fillTemplateNodes } from '@/app/components/ui/private-amount';
-import { useIntlayer } from '@/app/i18n';
+import { useIntlayer, useLocale } from '@/app/i18n';
 import { parseTypedAmount } from '@/app/lib/contracts/money/typed';
 import { minorUnitsOf } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
@@ -36,7 +36,8 @@ interface Props {
   walletId?: string;
 }
 
-const formatAmount = (value: number, currency: string): string => formatMoney(value, currency);
+const formatAmount = (value: number, currency: string, locale: string): string =>
+  formatMoney(value, currency, locale);
 
 /** Names go in as words; the money (`amount`/`balance`) stays redactable. */
 const fill = (template: string, name: [string, string], money: Record<string, string>) =>
@@ -49,6 +50,7 @@ const fill = (template: string, name: [string, string], money: Record<string, st
  */
 export function BudgetImpactNotice({ categoryId, amount, currency, date, walletId }: Props) {
   const t = useIntlayer('statementsCreateExpenseDrawer');
+  const { locale } = useLocale();
   const [impact, setImpact] = useState<BudgetImpact | null>(null);
   const parsedAmount = parseTypedAmount(amount, minorUnitsOf(currency)) ?? Number.NaN;
 
@@ -91,7 +93,7 @@ export function BudgetImpactNotice({ categoryId, amount, currency, date, walletI
     key: budget.id,
     warn: budget.exceeds,
     text: fill((budget.exceeds ? t.budgetOver : t.budgetLeft).value, ['budget', budget.name], {
-      amount: formatAmount(Math.abs(budget.remainingAfter), budget.currency),
+      amount: formatAmount(Math.abs(budget.remainingAfter), budget.currency, locale),
     }),
   }));
   if (impact.account?.overdraws) {
@@ -99,7 +101,7 @@ export function BudgetImpactNotice({ categoryId, amount, currency, date, walletI
       key: impact.account.walletId,
       warn: true,
       text: fill(t.accountOverdraw.value, ['account', impact.account.name], {
-        balance: formatAmount(impact.account.balanceAfter, impact.account.currency),
+        balance: formatAmount(impact.account.balanceAfter, impact.account.currency, locale),
       }),
     });
   }
