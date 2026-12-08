@@ -26,14 +26,13 @@ import {
 } from './forecast.engine';
 import { firstOfNextMonth, monthsUntil } from './forecast-calendar';
 import { forecastCaveats } from './forecast-caveats';
-import { ForecastRates, normalizeCurrency, round } from './forecast-currency';
+import { ForecastRates, normalizeCurrency, round, unknownWhenUnrated } from './forecast-currency';
 import {
   everydayWithoutSubscriptions,
   HISTORY_MONTHS,
   historyWindow,
 } from './forecast-subscriptions';
 import { inCurrency, incomeHistory, pendingEvents, withAmount } from './forecast-transactions';
-import { unknownWhenUnrated } from './forecast-unknown';
 import { withoutInvoicedIncome } from './invoiced-income';
 
 export type { ForecastResponse };
