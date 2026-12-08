@@ -19,6 +19,7 @@ import { PayPeriodService, type ResolvedPayPeriod } from '../../pay-period/pay-p
 import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analyzer.interface';
 import { dayOfRow, endOfMonth, monthBounds, monthKey, monthsBetween, round2 } from './month-bounds';
 import { monthlyTotalsByCurrency } from './monthly-totals';
+import { convertOrNull } from './unrated-rows';
 import { workspaceMoney } from './workspace-money';
 
 /** How many fully-elapsed months a category is compared against. */
@@ -197,6 +198,8 @@ export class FinancialAnalyzer implements InsightAnalyzer {
 
     const convert = await this.inWorkspaceCurrency(workspaceId, rows);
     const totals = new Map<string, CategoryMonthTotal>();
+    // A category with a row of no rate is unknown: no trend for it.
+    const unrated = new Set<string>();
     for (const row of rows) {
       const monthIndex = monthsBetween(dayOfRow(row.month), now, payPeriod);
       const key = `${row.categoryId}:${monthIndex}`;
@@ -206,10 +209,12 @@ export class FinancialAnalyzer implements InsightAnalyzer {
         monthIndex,
         total: 0,
       };
-      entry.total += convert(row, row.total);
+      const amount = convertOrNull(convert, row, row.total);
+      if (amount === null) unrated.add(row.categoryId);
+      else entry.total += amount;
       totals.set(key, entry);
     }
-    return [...totals.values()];
+    return [...totals.values()].filter(entry => !unrated.has(entry.categoryId));
   }
 
   /**

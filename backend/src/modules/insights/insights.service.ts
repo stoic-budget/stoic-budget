@@ -9,6 +9,7 @@ import { FinancialAnalyzer } from './analyzers/financial.analyzer';
 import { LatePaymentsAnalyzer } from './analyzers/late-payments.analyzer';
 import { OperationalAnalyzer } from './analyzers/operational.analyzer';
 import { StoicAnalyzer } from './analyzers/stoic.analyzer';
+import { skipWhenUnrated } from './analyzers/unrated-rows';
 import { WealthAnalyzer } from './analyzers/wealth.analyzer';
 import {
   INSIGHT_TRANSLATIONS,
@@ -57,9 +58,9 @@ export class InsightsService {
     const context = { userId, workspaceId };
     const [operational, financial, stoic, wealth, late] = await Promise.all([
       this.operationalAnalyzer.analyze(context),
-      this.financialAnalyzer.analyze(context),
-      this.stoicAnalyzer.analyze(context),
-      this.wealthAnalyzer.analyze(context),
+      skipWhenUnrated(this.financialAnalyzer.analyze(context)),
+      skipWhenUnrated(this.stoicAnalyzer.analyze(context)),
+      skipWhenUnrated(this.wealthAnalyzer.analyze(context)),
       this.latePaymentsAnalyzer.analyze(context),
     ]);
     const advice = chooseAdviceCards([...financial, ...wealth, ...late], stoic);
