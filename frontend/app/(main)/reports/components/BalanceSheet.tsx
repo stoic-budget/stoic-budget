@@ -7,7 +7,7 @@ import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type React from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { ChevronDown, ChevronRight, Clock3 } from '@/app/components/icons';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
@@ -102,9 +102,6 @@ function BalanceSheet(): React.JSX.Element {
   const [filterMode, setFilterMode] = useState<'now' | 'date'>('now');
   const [selectedDate, setSelectedDate] = useState<string>(toDateInputValue(new Date()));
   const [editableValues, setEditableValues] = useState<Record<string, string>>({});
-  // What each field showed when the sheet loaded: a blur without an edit saves nothing, so a
-  // converted or computed line is not rewritten at the column's two decimals.
-  const loadedValues = useRef<Record<string, string>>({});
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [savingAccountId, setSavingAccountId] = useState<string | null>(null);
   const [saveHint, setSaveHint] = useState<string>('');
@@ -134,6 +131,12 @@ function BalanceSheet(): React.JSX.Element {
   });
 
   const sheet = sheetQuery.data ?? null;
+  // What each field showed when the sheet loaded: a blur without an edit saves nothing, so a
+  // converted or computed line is not rewritten at the column's two decimals.
+  const loadedValues = useMemo(
+    () => (sheetQuery.data ? editableValuesOf(sheetQuery.data) : {}),
+    [sheetQuery.data],
+  );
 
   const loadSheet = useCallback((): void => {
     void queryClient.invalidateQueries({ queryKey: ['balance-sheet', workspaceId] });
@@ -146,7 +149,7 @@ function BalanceSheet(): React.JSX.Element {
     if (!sheetQuery.data) return;
     const payload = sheetQuery.data;
 
-    setEditableValues((loadedValues.current = editableValuesOf(payload)));
+    setEditableValues(editableValuesOf(payload));
 
     setExpanded(prevExpanded => {
       const defaults: Record<string, boolean> = {};
@@ -183,7 +186,7 @@ function BalanceSheet(): React.JSX.Element {
   const saveSnapshot = useCallback(
     async (accountId: string): Promise<void> => {
       const rawValue = editableValues[accountId];
-      if (rawValue === undefined || rawValue === loadedValues.current[accountId]) return;
+      if (rawValue === undefined || rawValue === loadedValues[accountId]) return;
 
       const normalized = rawValue.replace(',', '.').trim();
       // An emptied field is the dash for zero.
@@ -203,7 +206,6 @@ function BalanceSheet(): React.JSX.Element {
         } satisfies ContractInput<'UpdateBalanceSnapshotBody'>);
 
         setSaveHint(text('balanceSaved', 'Balance saved'));
-        loadedValues.current = { ...loadedValues.current, [accountId]: rawValue };
         loadSheet();
       })()
         .catch(async (err: unknown) => {
@@ -214,7 +216,7 @@ function BalanceSheet(): React.JSX.Element {
           setSavingAccountId(null);
         });
     },
-    [editableValues, effectiveDate, loadSheet, sheet?.currency, t, text],
+    [editableValues, effectiveDate, loadSheet, loadedValues, sheet?.currency, t, text],
   );
 
   const downloadExport = useCallback(
@@ -376,7 +378,7 @@ function BalanceSheet(): React.JSX.Element {
                     color: 'var(--foreground)',
                   }}
                   value={
-                    (editableValues[account.id] ?? '') === loadedValues.current[account.id] &&
+                    (editableValues[account.id] ?? '') === loadedValues[account.id] &&
                     Number(editableValues[account.id] ?? 0) === 0
                       ? ''
                       : editableValues[account.id]
