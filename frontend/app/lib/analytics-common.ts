@@ -14,6 +14,7 @@ import type {
   Transaction,
 } from '@/app/(main)/statements/types/statement-types';
 import { FALLBACK_CURRENCY } from '@/app/lib/currency';
+import { formatMoney as formatMoneyOf } from '@/app/lib/format-money';
 import { resolveReceiptMerchantLabel } from '@/app/lib/receipt-merchant';
 import { resolveLocaleTag } from '@/app/lib/user-format';
 
@@ -36,12 +37,7 @@ export const resolveLocale = (locale?: string): string => {
 
 /** Formats a monetary value as a localized currency string. */
 export const formatMoney = (value: number, currency: string, locale = 'ru'): string =>
-  new Intl.NumberFormat(resolveLocale(locale), {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
+  formatMoneyOf(value, currency, locale);
 
 /** Strips the time component from a date string, returning midnight local time or null. */
 export const toDateOnly = (value?: string | null): Date | null => {

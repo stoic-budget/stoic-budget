@@ -6,6 +6,7 @@ import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { Input } from '@/app/components/ui/input';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { useIntlayer } from '@/app/i18n';
+import { parseTypedAmount } from '@/app/lib/contracts/money/typed';
 import type { Payable } from '@/app/lib/payables-api';
 
 interface OccurrenceDialogProps {
@@ -35,11 +36,12 @@ export function OccurrenceDialog({
     );
   }, [editing]);
   const isMove = editing?.action === 'move';
-  const usable = isMove ? Boolean(value) : Number(value) > 0;
+  const typedAmount = isMove ? null : parseTypedAmount(value);
+  const usable = isMove ? Boolean(value) : (typedAmount ?? 0) > 0;
   const confirm = () => {
     if (!usable) return;
     if (isMove) onMove(value);
-    else onAmount(Number(value));
+    else onAmount(typedAmount ?? 0);
   };
 
   return (
