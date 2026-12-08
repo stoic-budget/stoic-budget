@@ -293,7 +293,8 @@ export class ForecastService {
     const goals = await this.goalsService.findAll(workspaceId);
     const events: ForecastEvent[] = [];
     for (const goal of goals) {
-      if (!goal.targetDate || goal.isReached) continue;
+      // A goal whose progress is unknown (`remaining` null) has no instalment to plan.
+      if (!goal.targetDate || goal.isReached || goal.remaining === null) continue;
       const target = String(goal.targetDate).slice(0, 10);
       if (target <= today) continue;
       const months = Math.max(1, monthsUntil(today, target));

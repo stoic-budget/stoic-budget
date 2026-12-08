@@ -1016,10 +1016,10 @@ export class TelegramService {
       lines.push(
         renderTelegramMessage(locale, 'goal_item', {
           name: goal.name,
-          current: formatMoney(goal.currentAmount, locale),
+          current: goal.currentAmount === null ? '—' : formatMoney(goal.currentAmount, locale),
           target: formatMoney(goal.targetAmount, locale),
           currency: goal.currency,
-          percent: Math.round(goal.percent),
+          percent: goal.percent === null ? '—' : Math.round(goal.percent),
         }),
       );
     }

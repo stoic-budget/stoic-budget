@@ -264,6 +264,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without checking `missing` must handle null.
 - **Returns sources.** `GET /investments/returns` rows of an account with an unrated holding have `endValue` and `gain`
   `null` (they showed 0 and a loss).
+- **Goals that follow an account with no rate.** `GET /goals` answers `currentAmount`, `remaining` and `percent` `null`
+  (and `isReached: false`) when the followed account's currency has no rate to the goal's, instead of 0. Forecast skips
+  such a goal; the bot and assistant say the progress is unknown.
 - **Goal plans follow a followed account.** A goal that follows an account in a currency with no rate to the goal's gets
   status `unknown`.
 - **Spend flow nodes follow.** A category or merchant node holding spending in a currency with no rate carries

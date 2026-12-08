@@ -76,7 +76,9 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
             fontWeight: 600,
           }}
         >
-          <PrivateAmount>{money(goal.currentAmount)}</PrivateAmount>{' '}
+          <PrivateAmount>
+            {goal.currentAmount === null ? '—' : money(goal.currentAmount)}
+          </PrivateAmount>{' '}
           <Typography component="span" variant="body2" sx={{ color: 'text.secondary' }}>
             / <PrivateAmount>{money(goal.targetAmount)}</PrivateAmount>
           </Typography>
@@ -87,7 +89,7 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
         variant="determinate"
         // The bar stops at full even when the goal is overshot; the numbers
         // above it still show the real amount.
-        value={Math.min(goal.percent, 100)}
+        value={Math.min(goal.percent ?? 0, 100)}
         color={goal.isReached ? 'success' : 'primary'}
         sx={{ height: 8, borderRadius: tokens.radius.full, my: 1.5 }}
       />
@@ -110,8 +112,10 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
               labels.reached
             ) : (
               <>
-                <PrivateAmount>{money(goal.remaining)}</PrivateAmount> {labels.remaining} ·{' '}
-                {goal.percent}%
+                <PrivateAmount>
+                  {goal.remaining === null ? '—' : money(goal.remaining)}
+                </PrivateAmount>{' '}
+                {labels.remaining} · {goal.percent === null ? '—' : `${goal.percent}%`}
               </>
             )}
           </Typography>

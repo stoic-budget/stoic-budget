@@ -12,9 +12,9 @@ export interface GoalWithProgress {
   targetAmount: number;
   currency: string;
   targetDate: string | null;
-  currentAmount: number;
-  remaining: number;
-  percent: number;
+  currentAmount: number | null;
+  remaining: number | null;
+  percent: number | null;
   isReached: boolean;
   createdAt: Date;
   cover: GoalCover | null;
@@ -49,6 +49,8 @@ const NO_PROGRESS: GoalProgress = { amount: 0, account: null, since: null };
 export function toProgress(goal: Goal, progress: GoalProgress = NO_PROGRESS): GoalWithProgress {
   const targetAmount = toNumber(goal.targetAmount);
   const current = roundToScale(progress.amount, goal.currency);
+  // A followed account with no rate to the goal's currency: progress is unknown, not 0.
+  const unknown = progress.account?.status === 'no_rate';
 
   return {
     id: goal.id,
@@ -56,11 +58,11 @@ export function toProgress(goal: Goal, progress: GoalProgress = NO_PROGRESS): Go
     targetAmount,
     currency: goal.currency,
     targetDate: goal.targetDate,
-    currentAmount: current,
+    currentAmount: unknown ? null : current,
     // A goal can be overshot; what is left to save is never negative.
-    remaining: roundToScale(Math.max(targetAmount - current, 0), goal.currency),
-    percent: targetAmount > 0 ? roundToScale((current / targetAmount) * 100) : 0,
-    isReached: current >= targetAmount,
+    remaining: unknown ? null : roundToScale(Math.max(targetAmount - current, 0), goal.currency),
+    percent: unknown ? null : targetAmount > 0 ? roundToScale((current / targetAmount) * 100) : 0,
+    isReached: !unknown && current >= targetAmount,
     createdAt: goal.createdAt,
     cover: toCover(goal),
     account: progress.account,

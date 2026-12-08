@@ -24,7 +24,7 @@ export type GoalCover = Wire<typeof GoalCover>;
  * account's balance in the goal's currency (never below zero). `archived`: the
  * account was archived, so the goal counts its contributions again.
  * `no_rate`: no exchange rate from the account's currency to the goal's, so the
- * balance cannot count and the progress reads zero rather than 1:1.
+ * balance cannot count and the progress is unknown (null), never zero or 1:1.
  */
 export const GoalAccountStatus = Schema.Literals(['following', 'archived', 'no_rate']);
 export type GoalAccountStatus = Wire<typeof GoalAccountStatus>;
@@ -46,9 +46,10 @@ export const GoalWithProgress = Schema.Struct({
   targetAmount: Schema.Number,
   currency: Schema.String,
   targetDate: Schema.NullOr(Schema.String),
-  currentAmount: Schema.Number,
-  remaining: Schema.Number,
-  percent: Schema.Number,
+  /** Null with `remaining` and `percent` when the followed account has no rate to `currency` (`no_rate`). */
+  currentAmount: Schema.NullOr(Schema.Number),
+  remaining: Schema.NullOr(Schema.Number),
+  percent: Schema.NullOr(Schema.Number),
   isReached: Schema.Boolean,
   createdAt: Timestamp,
   cover: Schema.NullOr(GoalCover),
