@@ -215,10 +215,11 @@ export class ExchangeRatesService {
       },
     });
     // A rate too small for its column is stored as zero, and zero would turn money into nothing.
-    if (Number(dbRate?.rate) > 0) {
-      const ttl = this.isToday(rateDate) ? 4 * 3600 : 0; // 4h for today, permanent for historical
-      await this.cacheManager.set(cacheKey, Number(dbRate?.rate), ttl);
-      return Number(dbRate?.rate);
+    const stored = Number(dbRate?.rate);
+    if (stored > 0) {
+      // 4h for today, permanent for historical
+      await this.cacheManager.set(cacheKey, stored, this.isToday(rateDate) ? 4 * 3600 : 0);
+      return stored;
     }
 
     const reverseDbRate = await this.exchangeRateRepository.findOne({

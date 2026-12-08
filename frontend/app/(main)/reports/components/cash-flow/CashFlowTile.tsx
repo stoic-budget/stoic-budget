@@ -97,7 +97,7 @@ export function CashFlowTile({
         }}
       >
         {value === null ? (
-          <span aria-label="—">—</span>
+          <span>—</span>
         ) : (
           <PrivateAmount title={formatAmount(value)}>{formatWhole(value)}</PrivateAmount>
         )}

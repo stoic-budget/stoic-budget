@@ -98,8 +98,9 @@ export class InvestmentsService {
       for (const holding of holdings.filter(item => item.accountId === account.id)) {
         rows.push(await this.view(holding, currency, traded.has(holding.id), health));
       }
-      const unrated = rows.some(row => row.noRate);
-      const value = unrated ? null : round2(rows.reduce((sum, row) => sum + row.value, 0));
+      const value = rows.some(row => row.noRate)
+        ? null
+        : round2(rows.reduce((sum, row) => sum + row.value, 0));
       const totals = { contribution: 0, withdrawal: 0, income: 0 };
       for (const flow of flows) {
         if (flow.accountId === account.id) {
