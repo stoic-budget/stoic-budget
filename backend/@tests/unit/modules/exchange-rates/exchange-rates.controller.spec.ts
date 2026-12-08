@@ -49,7 +49,7 @@ describe('ExchangeRatesController', () => {
     it('says so when no rate exists instead of a silent 1', async () => {
       exchangeRatesService.getRateQuote.mockResolvedValue(null);
       const result = await controller.getRate('ws-1', { from: 'ZZX', to: 'USD' });
-      expect(result).toMatchObject({ rate: 1, missing: true, rateDate: null });
+      expect(result).toMatchObject({ rate: null, missing: true, rateDate: null });
     });
   });
 
@@ -86,7 +86,7 @@ describe('ExchangeRatesController', () => {
       const result = await controller.bulkConvert('ws-1', dto);
 
       expect(result.results).toEqual([
-        { converted: 50, rate: 1, source: 'exchange-rates-service', missing: true },
+        { converted: null, rate: null, source: 'exchange-rates-service', missing: true },
       ]);
       expect(exchangeRatesService.getRateOrNull).toHaveBeenCalledWith('EUR', 'USD', undefined, 'ws-1');
     });
