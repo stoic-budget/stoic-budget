@@ -1170,14 +1170,25 @@ export class DashboardService {
     );
     const runway = buildRunway(items, openingBalance, today, horizonDays);
 
+    const left = withLeftOutRates();
+    // No rate, no total: a commitment left out would make every figure below a smaller one.
+    const known = left.length === 0;
     return {
       currency,
       horizonDays,
       openingBalance,
-      unscheduledCommitted: payableItems.unscheduledCommitted,
+      unscheduledCommitted: known ? payableItems.unscheduledCommitted : null,
       items,
-      ...runway,
-      ...(withLeftOutRates().length ? { missingRates: withLeftOutRates() } : {}),
+      ...(known
+        ? runway
+        : {
+            days: [],
+            totalCommitted: null,
+            lowestBalance: null,
+            lowestBalanceDate: null,
+            shortfallDate: null,
+          }),
+      ...(known ? {} : { missingRates: left }),
     };
   }
 

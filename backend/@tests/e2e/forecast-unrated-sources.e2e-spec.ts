@@ -124,7 +124,8 @@ describe('Forecast with an input that has no rate (e2e)', () => {
     ).expect(200);
 
     expect(res.body.missingRates).toEqual(['XTS']);
-    expect(res.body.totalCommitted).toBe(0);
+    expect(res.body.totalCommitted).toBeNull();
+    expect(res.body.lowestBalance).toBeNull();
     expect(res.body.items).toEqual([]);
     matches(DashboardCommitmentsResponse, res.body);
   });

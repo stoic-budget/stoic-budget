@@ -253,16 +253,16 @@ export const DashboardCommitmentsResponse = Schema.Struct({
   horizonDays: Schema.Number,
   /** All-time transaction balance at the start of the projection. */
   openingBalance: Schema.Number,
-  /** Sum of every dated commitment inside the horizon. */
-  totalCommitted: Schema.Number,
-  /** Payables with no due date: real obligations, but not placeable on the curve. */
-  unscheduledCommitted: Schema.Number,
+  /** Sum of every dated commitment inside the horizon; null while `missingRates` names a currency. */
+  totalCommitted: Schema.NullOr(Schema.Number),
+  /** Payables with no due date: real obligations, but not placeable on the curve. Null as above. */
+  unscheduledCommitted: Schema.NullOr(Schema.Number),
   days: Schema.Array(DashboardCommitmentDay),
   items: Schema.Array(DashboardCommitmentItem),
-  /** Currencies with no rate: those commitments are left out of the figures above. Only when there are any. */
+  /** Currencies with no rate: the totals and the curve are unknown, `items` lists what could be converted. */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
-  lowestBalance: Schema.Number,
-  lowestBalanceDate: Day,
+  lowestBalance: Schema.NullOr(Schema.Number),
+  lowestBalanceDate: Schema.NullOr(Day),
   /** First day the projected balance goes negative, or null if it never does. */
   shortfallDate: Schema.NullOr(Day),
 });
