@@ -1,4 +1,5 @@
 import { localDay } from '../../common/recurrence/date-only';
+import { noteLeftOutRate } from '../../common/utils/currency.util';
 import { roundToScale } from '../../common/utils/money.util';
 
 type DayConverter = ((amount: string, currency: string, day: string) => number) & {
@@ -24,6 +25,8 @@ export async function convertHeld(
   const counted = held.filter(row => !row.unrated && Math.abs(Number(row.balance)) > 1e-9);
   // An account with a row that had no rate on its day has no balance: its currency is left out.
   const unrated = held.filter(row => row.unrated).map(row => row.currency);
+  // The page names it like any other currency left out.
+  for (const currency of unrated) noteLeftOutRate(currency);
   const convert = await dayConverter(
     target,
     counted.map(row => ({ currency: row.currency, day: today })),

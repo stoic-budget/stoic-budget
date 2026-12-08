@@ -30,12 +30,12 @@ import {
 } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
-import { balanceCheckOf, reconciliationsFrom } from './wallet-balance-check';
+import { reconciliationsFrom } from './wallet-balance-check';
 import { balanceDays, monthDates } from './wallet-balance-days';
 import { saveWalletChange } from './wallet-change';
 import { creditLimitPatch } from './wallet-credit-limit';
+import { walletItem } from './wallet-item';
 import { type WalletLedger, walletLedgers } from './wallet-ledger';
-import { walletStoredFields } from './wallet-stored-fields';
 
 /** Statements whose rows are read and real; the same set the balance sheet trusts. */
 const LIVE_STATEMENT_STATUSES = [
@@ -274,29 +274,9 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
     ]);
     const reconciliations = await this.reconciliations(workspaceId, wallets, ledgers);
 
-    return wallets.map(wallet => {
-      const ledger = ledgers.get(wallet.id);
-      return {
-        ...walletStoredFields(wallet),
-        balance: ledger?.unconverted.length
-          ? null
-          : roundToScale(
-              (Number(wallet.initialBalance) || 0) + (ledger?.net ?? 0),
-              wallet.currency,
-            ),
-        unconvertedCurrencies: ledger?.unconverted ?? [],
-        transactionCount: ledger?.count ?? 0,
-        pendingReviewCount: pending.get(wallet.id) ?? 0,
-        lastActivityAt: ledger?.lastDate ?? null,
-        // Both compare a balance that is unknown while a row has no rate: nothing to compare.
-        reconciliation: ledger?.unconverted.length
-          ? null
-          : (reconciliations.get(wallet.id) ?? null),
-        balanceCheck: ledger?.unconverted.length
-          ? null
-          : balanceCheckOf(wallet, ledger?.days ?? []),
-      };
-    });
+    return wallets.map(wallet =>
+      walletItem(wallet, ledgers.get(wallet.id), pending.get(wallet.id) ?? 0, reconciliations),
+    );
   }
 
   /** Rows of each account still in Review, so the page can say why a balance lags the bank. */
