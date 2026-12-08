@@ -68,16 +68,16 @@ describe('CryptoBalanceService history and a snapshot in another currency (#787)
     expect(exchangeRatesService.getRateOrNull).not.toHaveBeenCalled();
   });
 
-  it('keeps a snapshot without any rate at face value and names its currency', async () => {
+  it('leaves a snapshot without any rate null and names its currency', async () => {
     const { service } = build([{ date: '2026-03-02', amount: '200', currency: 'USD' }], []);
 
     await expect(service.getHistory(WORKSPACE, 90)).resolves.toEqual({
       currency: 'EUR',
-      series: [{ date: '2026-03-02', value: 200 }],
+      series: [{ date: '2026-03-02', value: null }],
       missingRates: ['USD'],
     });
     await expect(service.portfolioBefore(WORKSPACE, '2026-04-01')).resolves.toEqual({
-      portfolioValue: 200,
+      portfolioValue: null,
       missingRates: ['USD'],
     });
   });

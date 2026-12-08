@@ -99,12 +99,20 @@ export function cryptoSource({
   realizedClosed = 0,
   closedBasisIncomplete = false,
   missingRates = [],
-}: CryptoHoldings): { row: ReturnsSource; flags: ReturnsFlag[] } | null {
+}: CryptoHoldings): { row: ReturnsSource | null; flags: ReturnsFlag[] } | null {
   if (holdings.length === 0 && unpriced.length === 0 && !realizedClosed) {
     return null;
   }
+  // No USD rate to the workspace currency: the row has no value, so none is shown, and the
+  // page says which rate is missing (#787).
+  if (missingRates.length > 0) {
+    return {
+      row: null,
+      flags: missingRates.map(detail => ({ code: 'missing_fx' as const, detail })),
+    };
+  }
 
-  const value = roundToScale(holdings.reduce((sum, holding) => sum + holding.value, 0));
+  const value = roundToScale(holdings.reduce((sum, holding) => sum + (holding.value ?? 0), 0));
   const costHeld = holdings.reduce((sum, holding) => sum + (holding.cost ?? 0), 0);
   // A coin sold to the last unit is no holding, but its gain was made (#655).
   const realized = holdings.reduce((sum, holding) => sum + holding.realized, realizedClosed);
@@ -143,9 +151,6 @@ export function cryptoSource({
           ? { code, sourceId: 'crypto', detail: unpriced.map(entry => entry.asset).join(', ') }
           : { code, sourceId: 'crypto' },
       ),
-      // No rate to the workspace currency: the crypto figures are USD at face value (#787).
-      // Page-level only: missing_fx would say the amounts are left out, and they are not.
-      ...missingRates.map(detail => ({ code: 'crypto_face_value' as const, detail })),
     ],
   };
 }

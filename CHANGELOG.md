@@ -245,6 +245,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `missingRates` names the currencies. The dashboard tile shows a dash.
 - **Habits.** A habit's `thisMonth`, `averageMonth` and each entry of `months` are `null` when a row in that month (or in the
   twelve behind the average) is in a currency with no rate; they left it out and summed the rest. Cards show a dash.
+- **Crypto without a USD rate.** With no USD rate to the workspace currency, `GET /crypto/summary` no longer shows USD
+  prices as if they were in it: each holding's `price` and `value` and the `portfolioValue` are `null` (so are `unrealized`
+  and its percent), and `missing` names USD. The daily portfolio snapshot is skipped, history days from a USD snapshot with
+  no rate are `null`, and the returns page leaves the crypto line out with a `missing_fx` flag (`crypto_face_value` is no
+  longer sent).
 - **Goal plans follow a followed account.** A goal that follows an account in a currency with no rate to the goal's gets
   status `unknown`.
 - **Spend flow nodes follow.** A category or merchant node holding spending in a currency with no rate carries

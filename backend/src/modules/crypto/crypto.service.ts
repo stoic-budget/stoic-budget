@@ -37,7 +37,7 @@ import { CryptoBalanceService } from './crypto-balance.service';
 import { createWallets, startFirstSync } from './crypto-connect';
 import { CryptoFirstSyncQueue } from './crypto-first-sync.queue';
 import type { CryptoHolding } from './crypto-holdings.service';
-import { CryptoHoldingsService } from './crypto-holdings.service';
+import { CryptoHoldingsService, portfolioTotal } from './crypto-holdings.service';
 import { CryptoPriceService } from './crypto-price.service';
 import type { WalletSyncResult } from './crypto-sync.service';
 import { CryptoSyncService } from './crypto-sync.service';
@@ -354,13 +354,15 @@ export class CryptoService {
 
     return {
       currency,
-      portfolioValue: roundToScale(holdings.reduce((total, holding) => total + holding.value, 0)),
+      portfolioValue: portfolioTotal(holdings),
       income: flows.income,
       expense: flows.expense,
       walletCount,
       holdings,
       unpriced: portfolio.unpriced,
-      ...(portfolio.missingRates ? { missingRates: portfolio.missingRates } : {}),
+      ...(portfolio.missingRates
+        ? { missingRates: portfolio.missingRates, missing: portfolio.missing }
+        : {}),
       ...totalGain(holdings),
       portfolioChangeSinceYesterday: await this.getPortfolioChangeSinceYesterday(
         holdings,
@@ -471,6 +473,7 @@ export class CryptoService {
       if (pastUsd === null) {
         return null;
       }
+      if (holding.value === null) return null;
       now += holding.value;
       before += Number(holding.amount) * pastUsd * usdToCurrency;
     }

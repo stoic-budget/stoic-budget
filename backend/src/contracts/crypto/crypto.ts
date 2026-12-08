@@ -44,11 +44,11 @@ export type CryptoWalletList = Wire<typeof CryptoWalletList>;
 export const CryptoHolding = Schema.Struct({
   asset: Schema.String,
   amount: CoinAmount,
-  /** Current price of one unit, in the summary currency. */
-  price: Schema.Number,
+  /** Current price of one unit, in the summary currency; null without a USD rate to it. */
+  price: Schema.NullOr(Schema.Number),
   /** The day of the last stored price, when CoinGecko gave none today; absent for today's price (#696). */
   priceAsOf: Schema.optionalKey(DateOnly),
-  value: Schema.Number,
+  value: Schema.NullOr(Schema.Number),
   /** What one coin cost on average (FIFO); null when no purchase is on record. */
   avgCost: Schema.NullOr(Schema.Number),
   cost: Schema.NullOr(Schema.Number),
@@ -69,7 +69,7 @@ export const CryptoSummary = Schema.Struct({
    * `month` already over: the portfolio as the last sync before its end valued
    * it, with `holdings` empty, since which coins were held then is not kept.
    */
-  portfolioValue: Schema.Number,
+  portfolioValue: Schema.NullOr(Schema.Number),
   /** Booked value of incoming transfers over the window. */
   income: Schema.Number,
   /** Booked value of outgoing transfers, including gas, over the window. */
@@ -78,8 +78,9 @@ export const CryptoSummary = Schema.Struct({
   holdings: Schema.Array(CryptoHolding),
   /** Held but unpriceable, so deliberately outside `portfolioValue`. */
   unpriced: Schema.Array(Schema.Struct({ asset: Schema.String, amount: CoinAmount })),
-  /** ['USD'] when no USD rate to the workspace currency is known: values are USD at face value (#787). */
+  /** ['USD'] when no USD rate to the workspace currency is known: prices, values and gains are null (#787). */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
+  missing: Schema.optionalKey(Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String }))),
   cost: Schema.NullOr(Schema.Number),
   unrealized: Schema.NullOr(Schema.Number),
   realized: Schema.Number,
@@ -113,8 +114,9 @@ export type CryptoTransactionList = Wire<typeof CryptoTransactionList>;
 /** `GET /crypto/history`: the portfolio's value on the days a sync recorded it. */
 export const CryptoHistory = Schema.Struct({
   currency: Schema.String,
-  series: Schema.Array(Schema.Struct({ date: Schema.String, value: Schema.Number })),
-  /** Currencies of snapshots with no rate to `currency`, counted at face value (#787). */
+  /** A day's value is null when its snapshot is in a currency with no rate to `currency` (#787). */
+  series: Schema.Array(Schema.Struct({ date: Schema.String, value: Schema.NullOr(Schema.Number) })),
+  /** Currencies of snapshots with no rate to `currency`. */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type CryptoHistory = Wire<typeof CryptoHistory>;

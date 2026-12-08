@@ -7,6 +7,7 @@ import { roundToScale } from '../../common/utils/money.util';
 import { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
+import { localDay } from '../budgets/budget-period.util';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { closedGains } from './crypto-closed-gains';
 import type { CryptoHolding, CryptoHoldingsResult } from './crypto-holding.types';
@@ -23,6 +24,12 @@ import { CryptoPriceService } from './crypto-price.service';
 import { addDecimals } from './crypto-transfer.mapper';
 
 export type { CryptoHolding, CryptoHoldingsResult };
+
+/** The holdings' value added up; null when a price has no rate to the workspace currency (#787). */
+export function portfolioTotal(holdings: readonly CryptoHolding[]): number | null {
+  if (holdings.some(holding => holding.value === null)) return null;
+  return roundToScale(holdings.reduce((total, holding) => total + (holding.value ?? 0), 0));
+}
 
 /**
  * What the workspace's wallets are worth right now.
@@ -102,7 +109,8 @@ export class CryptoHoldingsService {
     const shown = new Set(
       held.map(([asset]) => asset).filter(asset => usdPrices[asset] !== undefined),
     );
-    // No rate: prices stay in USD, as they used to silently, and the answer says so.
+    // No rate: the prices are USD, so in the workspace currency they are unknown, not face value.
+    const unrated = usdRate === null && currency.toUpperCase() !== 'USD';
     const usdToCurrency = usdRate ?? 1;
 
     return {
@@ -111,23 +119,28 @@ export class CryptoHoldingsService {
         .filter(([asset]) => usdPrices[asset] !== undefined)
         .map(([asset, amount]) => {
           const { price, asOf } = usdPrices[asset];
-          const value = roundToScale(Number(amount) * price * usdToCurrency);
+          const value = unrated ? null : roundToScale(Number(amount) * price * usdToCurrency);
           return {
             asset,
             amount,
-            price: roundPrice(price * usdToCurrency),
+            price: unrated ? null : roundPrice(price * usdToCurrency),
             // CoinGecko failed and the last stored price stands in: say from when (#696).
             ...(asOf ? { priceAsOf: asOf } : {}),
             value,
             ...holdingGain(basis.get(asset), Number(amount), value),
           };
         })
-        .sort((a, b) => b.value - a.value),
+        .sort((a, b) => (b.value ?? 0) - (a.value ?? 0)),
       unpriced: held
         .filter(([asset]) => usdPrices[asset] === undefined)
         .map(([asset, amount]) => ({ asset, amount })),
       ...closedGains(basis, shown),
-      ...(usdRate === null && currency.toUpperCase() !== 'USD' ? { missingRates: ['USD'] } : {}),
+      ...(unrated
+        ? {
+            missingRates: ['USD'],
+            missing: [{ currency: 'USD', firstDay: localDay(new Date()) }],
+          }
+        : {}),
     };
   }
 
@@ -255,13 +268,9 @@ export class CryptoHoldingsService {
   }
 
   /** The portfolio's current value in the workspace currency. */
-  async portfolioValue(workspaceId: string): Promise<{ currency: string; value: number }> {
+  async portfolioValue(workspaceId: string): Promise<{ currency: string; value: number | null }> {
     const currency = await this.getWorkspaceCurrency(workspaceId);
-    const { holdings, missingRates } = await this.getHoldings(workspaceId, currency);
-    // Without a USD rate the values are USD: the snapshot says so, not the workspace currency (#787).
-    return {
-      currency: missingRates ? 'USD' : currency,
-      value: roundToScale(holdings.reduce((total, holding) => total + holding.value, 0)),
-    };
+    const { holdings } = await this.getHoldings(workspaceId, currency);
+    return { currency, value: portfolioTotal(holdings) };
   }
 }

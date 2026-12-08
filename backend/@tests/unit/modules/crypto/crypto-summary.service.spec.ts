@@ -171,7 +171,7 @@ describe('CryptoService.getSummary', () => {
     expect(holdings.find(holding => holding.asset === 'BTC')).not.toHaveProperty('priceAsOf');
   });
 
-  it('says when there is no USD rate, counting USD at face value, and shows no day change (#787)', async () => {
+  it('says when there is no USD rate, with no price or value, and shows no day change (#787)', async () => {
     const { service } = build({
       balances: [{ asset: 'ETH', amount: '2' }],
       current: { ETH: 3000 },
@@ -181,27 +181,29 @@ describe('CryptoService.getSummary', () => {
 
     const summary = await service.getSummary(WORKSPACE);
 
-    expect(summary.holdings[0]).toMatchObject({ price: 3000, value: 6000 });
+    expect(summary.holdings[0]).toMatchObject({ price: null, value: null, unrealized: null });
+    expect(summary.portfolioValue).toBeNull();
     expect(summary.missingRates).toEqual(['USD']);
+    expect(summary.missing).toEqual([{ currency: 'USD', firstDay: expect.any(String) }]);
     expect(summary.portfolioChangeSinceYesterday).toBeNull();
   });
 
   it('names a past month\'s snapshot that had no rate (#787)', async () => {
-    const { service } = build({ portfolioBefore: { portfolioValue: 100, missingRates: ['USD'] } });
+    const { service } = build({ portfolioBefore: { portfolioValue: null, missingRates: ['USD'] } });
 
     const summary = await service.getSummary(WORKSPACE, 30, '2024-02');
 
-    expect(summary).toMatchObject({ portfolioValue: 100, missingRates: ['USD'] });
+    expect(summary).toMatchObject({ portfolioValue: null, missingRates: ['USD'] });
   });
 
-  it('writes the snapshot value as USD, not as the workspace currency, without a USD rate (#787)', async () => {
+  it('has no portfolio value, so no snapshot, without a USD rate (#787)', async () => {
     const { holdingsService } = build({
       balances: [{ asset: 'ETH', amount: '2' }],
       current: { ETH: 3000 },
       usdRate: null,
     });
 
-    await expect(holdingsService.portfolioValue(WORKSPACE)).resolves.toEqual({ currency: 'USD', value: 6000 });
+    await expect(holdingsService.portfolioValue(WORKSPACE)).resolves.toEqual({ currency: 'EUR', value: null });
   });
 
   it('writes the snapshot in the workspace currency while the USD rate is known', async () => {

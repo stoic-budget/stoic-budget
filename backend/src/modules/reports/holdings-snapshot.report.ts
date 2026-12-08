@@ -122,13 +122,14 @@ export class HoldingsSnapshotReport {
 
     let cryptoTotal = 0;
     const cryptoRows: ReportCell[][] = crypto.holdings.map(holding => {
-      const value = toCurrency(holding.value, 'USD');
+      // Asked in USD, so every value and price is a number.
+      const value = toCurrency(holding.value ?? 0, 'USD');
       const cost = holding.cost === null ? null : toCurrency(holding.cost, 'USD');
       cryptoTotal += value;
       return [
         holding.asset,
         holding.amount,
-        roundToScale(toCurrency(holding.price, 'USD')),
+        roundToScale(toCurrency(holding.price ?? 0, 'USD')),
         roundToScale(value),
         holding.avgCost === null ? '' : roundToScale(toCurrency(holding.avgCost, 'USD')),
         cost === null ? '' : roundToScale(cost),

@@ -5,11 +5,11 @@ export interface CryptoHolding {
   /** Amount held, as a decimal string. */
   amount: string;
   /** Current price of one unit, in the workspace currency. */
-  price: number;
+  price: number | null;
   /** The day of that price when CoinGecko gave none today and the last stored one stands in. */
   priceAsOf?: string;
   /** Current value in the workspace currency. */
-  value: number;
+  value: number | null;
   /** What one coin cost on average (FIFO), or null when nothing is known. */
   avgCost: number | null;
   /** What the coins held cost, at that average. */
@@ -35,6 +35,7 @@ export interface CryptoHoldingsResult {
   /** Gains realised on coins no priced holding carries: sold out, or held unpriced (#655). */
   realizedClosed: number;
   closedBasisIncomplete: boolean;
-  /** ['USD'] when there is no USD rate to the workspace currency: values are then in USD at face value (#787). */
+  /** ['USD'] when there is no USD rate to the workspace currency: prices and values are then null (#787). */
   missingRates?: string[];
+  missing?: Array<{ currency: string; firstDay: string }>;
 }

@@ -31,7 +31,7 @@ const COVER_TOLERANCE = 0.001;
 export function holdingGain(
   basis: AssetBasis | undefined,
   amount: number,
-  value: number,
+  value: number | null,
 ): HoldingGain {
   const avgCost = basis?.avgCost ?? null;
   const realized = basis?.realized ?? 0;
@@ -51,10 +51,13 @@ export function holdingGain(
   return {
     avgCost: roundPrice(avgCost),
     cost,
-    unrealized: roundToScale(value - cost),
+    unrealized: value === null ? null : roundToScale(value - cost),
     // From the unrounded figures: on a few dollars, dividing two cent-rounded
     // numbers moved ETH's +24.0% to +23.6%.
-    unrealizedPercent: exactCost > 0 ? roundToScale(((value - exactCost) / exactCost) * 100) : null,
+    unrealizedPercent:
+      value !== null && exactCost > 0
+        ? roundToScale(((value - exactCost) / exactCost) * 100)
+        : null,
     realized,
     basisIncomplete: basis.incomplete,
   };

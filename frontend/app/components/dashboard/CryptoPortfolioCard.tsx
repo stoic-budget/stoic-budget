@@ -88,7 +88,7 @@ export function CryptoPortfolioCard({
     <div>
       <div className="seneca-dashboard__card-sub">{t.portfolio}</div>
       <div className={`seneca-dashboard__stat-value ${PRIVATE_CLASS}`} style={VALUE_STYLE}>
-        {formatAmount(summary.portfolioValue)}
+        {summary.portfolioValue === null ? '—' : formatAmount(summary.portfolioValue)}
       </div>
       {change !== null && (
         <div className="seneca-dashboard__card-sub">
@@ -117,7 +117,7 @@ export function CryptoPortfolioCard({
       {/* No USD rate: the figures above are USD at face value (#787). */}
       {summary.missingRates?.length ? (
         <div className="seneca-dashboard__card-sub">
-          <MissingRatesBanner currencies={[...summary.missingRates]} />
+          <MissingRatesBanner currencies={[]} notCounted={[...summary.missingRates]} />
         </div>
       ) : null}
     </div>
@@ -150,7 +150,9 @@ export function CryptoPortfolioCard({
               </span>
             </td>
             <td>{coins.format(Number(holding.amount))}</td>
-            <td className={PRIVATE_CLASS}>{formatAmount(holding.value)}</td>
+            <td className={PRIVATE_CLASS}>
+              {holding.value === null ? '—' : formatAmount(holding.value)}
+            </td>
             <td
               className={
                 holding.unrealizedPercent === null

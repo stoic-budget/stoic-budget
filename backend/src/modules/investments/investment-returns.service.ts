@@ -135,7 +135,7 @@ export class InvestmentReturnsService {
       }
     }
     if (crypto) {
-      sources.push(crypto.row);
+      if (crypto.row) sources.push(crypto.row);
       flags.push(...crypto.flags);
     }
     for (const code of converter.missing) {
