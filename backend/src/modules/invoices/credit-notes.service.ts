@@ -124,7 +124,7 @@ export class CreditNotesService {
 
       const groups = await this.copyLines(manager, note, resolved);
       const lineItems = groups.flatMap(group => group.lines);
-      const priced = await priceEach(manager, groups, gross, version);
+      const priced = await priceEach(manager, groups, note.pricesIncludeTax, note.pricingVersion);
       const totals = totalsOf(priced);
       if (totals.total <= 0) {
         throw new BadRequestException(appError('CREDIT_NOTE_ZERO_TOTAL'));
