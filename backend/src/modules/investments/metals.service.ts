@@ -39,7 +39,7 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { convertOrNull } from '../exchange-rates/rate-lookup';
 import { InvestmentsService, type PriceRefreshCount } from './investments.service';
 import { applyLotEdit, assignQuotedSpot, assignSpot, spotTarget } from './metal-lot-edit';
-import { round8, splitLotForSale } from './metal-sale';
+import { oneYearOn, round8, splitLotForSale } from './metal-sale';
 import { metalTotals, realizedOf } from './metal-totals';
 import { fineTroyOunces } from './metal-weight.util';
 
@@ -772,13 +772,6 @@ function defaultLotName(
   unit: MetalWeightUnit,
 ): string {
   return `${quantity} × ${unitWeight} ${unit} ${metal}`;
-}
-
-/** The same day a year on; 29 February lands on 1 March, as the calendar does. */
-function oneYearOn(date: string): string {
-  const parsed = new Date(`${date}T00:00:00.000Z`);
-  parsed.setUTCFullYear(parsed.getUTCFullYear() + 1);
-  return parsed.toISOString().slice(0, 10);
 }
 
 function round2(value: number): number {

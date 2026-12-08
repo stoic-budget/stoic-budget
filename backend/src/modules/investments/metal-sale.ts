@@ -54,3 +54,10 @@ function round6(value: number): number {
 export function round8(value: number): number {
   return Math.round(value * 1e8) / 1e8;
 }
+
+/** The same day a year on; 29 February lands on 1 March, as the calendar does. */
+export function oneYearOn(date: string): string {
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+  parsed.setUTCFullYear(parsed.getUTCFullYear() + 1);
+  return parsed.toISOString().slice(0, 10);
+}
