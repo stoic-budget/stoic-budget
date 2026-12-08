@@ -175,4 +175,24 @@ describe('Forecast with an input that has no rate (e2e)', () => {
     expect(res.body.missingRates).toBeUndefined();
     expect(typeof res.body.closingBalance).toBe('number');
   });
+  it('answers numbers again once the rate is set for the day it names', async () => {
+    const account = accounts.get('account') as E2eAccount;
+    const before = await as(account, request(server()).get('/forecast?days=30')).expect(200);
+    expect(before.body.missingRates).toEqual(['XTS']);
+
+    await as(account, request(server()).post('/exchange-rates/manual'))
+      .send({ from: 'XTS', to: 'USD', rate: 2, date: day(0) })
+      .expect(201);
+
+    const after = await as(account, request(server()).get('/forecast?days=30')).expect(200);
+    const commitments = await as(
+      account,
+      request(server()).get('/dashboard/commitments?days=30'),
+    ).expect(200);
+
+    expect(after.body.missingRates).toBeUndefined();
+    expect(typeof after.body.closingBalance).toBe('number');
+    expect(commitments.body.openingBalance).toBe(200);
+    matches(ForecastResponse, after.body);
+  });
 });
