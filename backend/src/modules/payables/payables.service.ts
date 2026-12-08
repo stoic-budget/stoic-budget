@@ -1034,11 +1034,9 @@ export class PayablesService {
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0, 23, 59, 59, 999),
     );
 
-    const toPay = rates.sum();
-    const overdue = rates.sum();
-    const dueThisWeek = rates.sum();
-    const paidThisMonth = rates.sum();
-    const paidTotal = rates.sum();
+    const [toPay, overdue, dueThisWeek, paidThisMonth, paidTotal] = Array.from({ length: 5 }, () =>
+      rates.sum(),
+    );
     let toPayCount = 0;
     let overdueCount = 0;
     let paidTotalCount = 0;
