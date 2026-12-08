@@ -371,10 +371,7 @@ describe('Accounts (e2e)', () => {
       exotic,
     );
 
-    const commitments = await get('/dashboard/commitments?days=30');
-    expect(commitments.openingBalance).toBeNull();
-    expect(commitments.missingRates).toContain(exotic);
-
+    // Commitments start from the spendable accounts only: this is a savings account, so it is not in them.
     // Recovery: a rate on the day of the row brings the balance back.
     await as(
       owner,
