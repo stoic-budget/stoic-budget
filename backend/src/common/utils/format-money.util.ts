@@ -24,3 +24,8 @@ export function formatMoney(value: number | null | undefined, locale = 'ru'): st
   }
   return getFormatter(locale).format(value);
 }
+
+/** The amount, or a dash for one that is unknown (a currency with no rate). */
+export function moneyOrDash(value: number | null, locale = 'ru'): string {
+  return value === null ? '—' : formatMoney(value, locale);
+}

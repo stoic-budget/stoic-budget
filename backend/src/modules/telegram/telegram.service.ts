@@ -11,7 +11,7 @@ import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
 import { localDay } from '../../common/recurrence/date-only';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
-import { formatMoney } from '../../common/utils/format-money.util';
+import { formatMoney, moneyOrDash } from '../../common/utils/format-money.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type { SendTelegramReportBody, TelegramConnection } from '../../contracts';
 import { CategoryType } from '../../entities/category.entity';
@@ -1016,7 +1016,7 @@ export class TelegramService {
       lines.push(
         renderTelegramMessage(locale, 'goal_item', {
           name: goal.name,
-          current: goal.currentAmount === null ? '—' : formatMoney(goal.currentAmount, locale),
+          current: moneyOrDash(goal.currentAmount, locale),
           target: formatMoney(goal.targetAmount, locale),
           currency: goal.currency,
           percent: goal.percent === null ? '—' : Math.round(goal.percent),
@@ -1054,7 +1054,7 @@ export class TelegramService {
 
     const lines = [
       renderTelegramMessage(locale, 'networth_header', {
-        value: netWorth.current === null ? '—' : formatMoney(netWorth.current, locale),
+        value: moneyOrDash(netWorth.current, locale),
         currency: netWorth.currency,
       }),
     ];
