@@ -14,10 +14,11 @@ vi.mock('@/app/(main)/statements/components/analytics/flow/AnalyticsFlowSection'
   AnalyticsFlowSection: () => null,
 }));
 
-const vm = (unrated: string[], totals: object | null = {}) =>
+const vm = (unrated: string[], totals: object | null = {}, failed = false) =>
   ({
     unrated,
-    labels: {},
+    labels: { loadError: 'Could not load' },
+    failed,
     activeFlowType: 'expense',
     totals,
     comparison: null,
@@ -25,8 +26,8 @@ const vm = (unrated: string[], totals: object | null = {}) =>
     workspaceCurrency: 'EUR',
   }) as never;
 
-const renderWith = (unrated: string[], totals: object | null = {}) =>
-  render(<TopMerchantsContent vm={vm(unrated, totals)} viewMode="table" month={new Date(2026, 9, 1)} />);
+const renderWith = (unrated: string[], totals: object | null = {}, failed = false) =>
+  render(<TopMerchantsContent vm={vm(unrated, totals, failed)} viewMode="table" month={new Date(2026, 9, 1)} />);
 
 describe('TopMerchantsContent', () => {
   it('shows no totals or rows, only the currencies to rate, while a code has no rate', () => {
@@ -48,6 +49,13 @@ describe('TopMerchantsContent', () => {
     renderWith([], null);
 
     expect(screen.queryByTestId('cards')).toBeNull();
+    expect(screen.queryByTestId('rows')).toBeNull();
+  });
+
+  it('says the load failed instead of showing an empty panel', () => {
+    renderWith([], {}, true);
+
+    expect(screen.getByRole('alert').textContent).toBe('Could not load');
     expect(screen.queryByTestId('rows')).toBeNull();
   });
 });

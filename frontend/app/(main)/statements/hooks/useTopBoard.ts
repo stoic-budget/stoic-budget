@@ -34,6 +34,8 @@ export type TopDrillRecord = {
 /** What the Top views read: the server's figures, `null` and `unrated` while a rate is missing. */
 export type TopBoardData<TRow> = {
   loading: boolean;
+  /** The request failed: say so, never an empty panel. */
+  failed: boolean;
   /** No counted rows in the period (an unrated period is not empty: its banner shows). */
   isEmpty: boolean;
   sortedAggregatedRows: TRow[];
@@ -99,6 +101,7 @@ export function useTopBoard<TRow extends TopBoardRow>(
   const missing = data?.missing;
   return {
     loading: table.isPending,
+    failed: table.isError,
     isEmpty: data?.count === 0,
     sortedAggregatedRows: rows,
     totals: data?.totals ?? null,

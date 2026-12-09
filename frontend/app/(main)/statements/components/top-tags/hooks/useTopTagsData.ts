@@ -119,6 +119,7 @@ export const useTopTagsData = ({
   return {
     ...aggregation,
     loading: loading || linksQuery.isPending || tagsQuery.isPending,
+    failed: false,
     isEmpty: flowFilteredRecords.length === 0,
     selectedRow,
     drillDownRecords,
