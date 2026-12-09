@@ -51,11 +51,14 @@ export function previousRange(from: string, to: string): { from: string; to: str
  * The table rows and totals of converted entries. Each entry is already rounded on its own, so a
  * sum is the same however the rows were grouped; only the float tail of the addition is rounded.
  * `byDocument` counts a statement once however many rows it has (the Top spenders table).
+ * `once` are the underlying rows when `entries` repeats one under several rows (the Top tags
+ * table): the totals count those once each, the table rows sum their own entries.
  */
 export function summarize(
   entries: LeaderboardEntry[],
   currency: string,
   byDocument: boolean,
+  once: LeaderboardEntry[] = entries,
 ): { rows: Row[]; totals: Totals } {
   const groups = new Map<string, { row: Row; sum: number; seen: Set<string>; entries: number }>();
   for (const entry of entries) {
@@ -92,12 +95,10 @@ export function summarize(
     })
     .sort((a, b) => b.total - a.total);
   const total = roundToScale(
-    entries.reduce((sum, entry) => sum + entry.amount, 0),
+    once.reduce((sum, entry) => sum + entry.amount, 0),
     currency,
   );
-  const operations = byDocument
-    ? new Set(entries.map(entry => entry.documentId)).size
-    : entries.length;
+  const operations = byDocument ? new Set(once.map(entry => entry.documentId)).size : once.length;
   return { rows, totals: { total, statementTotal: total, receiptTotal: 0, operations } };
 }
 
@@ -122,4 +123,40 @@ export function compareTotals(current: Totals, previous: Totals, currency: strin
     receiptTotal: delta(current.receiptTotal, previous.receiptTotal, currency, true),
     operations: delta(current.operations, previous.operations, currency, false),
   };
+}
+
+/** One tag as the viewer may read it. */
+export interface TagName {
+  id: string;
+  name: string;
+}
+
+/**
+ * The entries again, once per tag their row carries, labelled with the tag's name (a tag has no
+ * colour or icon here). An untagged row drops out, a row with two tags is in both, and `once` are
+ * the rows that were kept, each once. A link to a tag with no name is skipped.
+ */
+export function expandByTag(
+  entries: LeaderboardEntry[],
+  links: ReadonlyArray<{ transactionId: string; tagId: string }>,
+  tags: readonly TagName[],
+): { entries: LeaderboardEntry[]; once: LeaderboardEntry[] } {
+  const nameOf = new Map(tags.map(tag => [tag.id, tag.name]));
+  const tagIdsOf = new Map<string, Set<string>>();
+  for (const link of links) {
+    if (!nameOf.has(link.tagId)) continue;
+    const ids = tagIdsOf.get(link.transactionId) ?? new Set<string>();
+    ids.add(link.tagId);
+    tagIdsOf.set(link.transactionId, ids);
+  }
+  const once = entries.filter(entry => tagIdsOf.has(entry.id));
+  const expanded = once.flatMap(entry =>
+    [...(tagIdsOf.get(entry.id) ?? [])].map(tagId => ({
+      ...entry,
+      label: (nameOf.get(tagId) ?? '').trim() || 'Unknown',
+      color: null,
+      icon: null,
+    })),
+  );
+  return { entries: expanded, once };
 }

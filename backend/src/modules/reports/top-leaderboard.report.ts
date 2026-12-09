@@ -12,11 +12,13 @@ import type { MissingRate } from '../../contracts/money/rated';
 import { CategoryType } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
+import { TagsService } from '../tags/tags.service';
 import { countedTransactions } from './helpers/report-query.util';
 import { toDateKey } from './helpers/report-values.util';
 import { TemplateReportRowsLoader } from './template-report-rows.loader';
 import {
   compareTotals,
+  expandByTag,
   type LeaderboardEntry,
   previousRange,
   rowIdOf,
@@ -33,12 +35,16 @@ interface Period {
   currency: string;
   missing: MissingRate[];
   entries: LeaderboardEntry[];
+  /** The underlying rows, each once: they differ from `entries` only by tag. */
+  once: LeaderboardEntry[];
 }
 
 /**
  * The Top categories, payees and spenders tables. The rows are the ones the reports count
  * (`countedTransactions`: no transfers, no unconfirmed, duplicate or pending rows), each at its own
  * day's rate and rounded on its own, so a total here is the report's total for the same days.
+ * By tag a row is filed under each tag it carries (as `TagsService.transactionLinks` resolves
+ * them), but the overall total counts it once.
  */
 @Injectable()
 export class TopLeaderboardReport {
@@ -46,6 +52,7 @@ export class TopLeaderboardReport {
     @InjectRepository(Transaction)
     private readonly transactionRepository: Repository<Transaction>,
     private readonly rowsLoader: TemplateReportRowsLoader,
+    private readonly tagsService: TagsService,
   ) {}
 
   async getTopLeaderboard(
@@ -58,7 +65,7 @@ export class TopLeaderboardReport {
     // No rate, no total: a figure that left a row out is not shown as if it were whole.
     const summary =
       current.missing.length === 0
-        ? summarize(current.entries, current.currency, byDocument)
+        ? summarize(current.entries, current.currency, byDocument, current.once)
         : null;
     return {
       currency: current.currency,
@@ -66,7 +73,7 @@ export class TopLeaderboardReport {
       groupBy: query.groupBy,
       dateFrom: query.dateFrom,
       dateTo: query.dateTo,
-      count: current.entries.length,
+      count: current.once.length,
       missing: current.missing,
       totals: summary?.totals ?? null,
       comparison: summary ? await this.comparison(workspaceId, query, selfMemberId, current) : null,
@@ -82,14 +89,14 @@ export class TopLeaderboardReport {
     selfMemberId: string | null,
     current: Period,
   ): Promise<TopLeaderboard['comparison']> {
-    if (current.entries.length === 0) return null;
+    if (current.once.length === 0) return null;
     const range = previousRange(query.dateFrom, query.dateTo);
     const before = await this.load(workspaceId, query, range.from, range.to, selfMemberId);
     if (before.missing.length > 0) return null;
     const byDocument = query.groupBy === 'statement';
     return compareTotals(
-      summarize(current.entries, current.currency, byDocument).totals,
-      summarize(before.entries, before.currency, byDocument).totals,
+      summarize(current.entries, current.currency, byDocument, current.once).totals,
+      summarize(before.entries, before.currency, byDocument, before.once).totals,
       current.currency,
     );
   }
@@ -111,17 +118,47 @@ export class TopLeaderboardReport {
       .andWhere('transaction.transactionDate >= :from', { from })
       .andWhere('transaction.transactionDate <= :to', { to });
     // Another member's private rows count under the placeholder: grouped on what the viewer reads.
-    const rows = redactPrivateRows(await qb.getMany(), selfMemberId).filter(
+    const counted = redactPrivateRows(await qb.getMany(), selfMemberId).filter(
       row => flowAmountOf(row) > 0,
     );
+    const byTag = query.groupBy === 'tag';
+    // A row with no tag is in no figure, so a currency only it holds needs no rate.
+    const tagging = byTag ? await this.tagging(workspaceId, counted, selfMemberId) : null;
+    const rows = tagging ? counted.filter(row => tagging.taggedIds.has(row.id)) : counted;
     const face = new Map(rows.map(row => [row, signedFaceAmount(row)]));
     const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, rows, {
       netRefunds: true,
     });
+    const entries = rows.map(row => entryOf(row, query.groupBy, face.get(row) ?? 0));
+    const expanded = tagging ? expandByTag(entries, tagging.links, tagging.tags) : null;
     return {
       currency: money.currency,
       missing: money.missing,
-      entries: rows.map(row => entryOf(row, query.groupBy, face.get(row) ?? 0)),
+      entries: expanded?.entries ?? entries,
+      once: expanded?.once ?? entries,
+    };
+  }
+
+  /** The tags the viewer reads and the links of these rows (the tags' own query filters the workspace). */
+  private async tagging(workspaceId: string, rows: Transaction[], selfMemberId: string | null) {
+    const [links, tags] =
+      rows.length === 0
+        ? [[], []]
+        : await Promise.all([
+            this.tagsService.transactionLinks(
+              workspaceId,
+              selfMemberId,
+              rows.map(row => row.id),
+            ),
+            this.tagsService.list(workspaceId, selfMemberId),
+          ]);
+    const named = new Set(tags.map(tag => tag.id));
+    return {
+      links,
+      tags,
+      taggedIds: new Set(
+        links.filter(link => named.has(link.tagId)).map(link => link.transactionId),
+      ),
     };
   }
 }
@@ -139,7 +176,9 @@ function labelOf(row: Transaction, groupBy: GroupBy): string {
       ? (row.category?.name ?? UNCATEGORIZED_CATEGORY_NAME)
       : groupBy === 'payee'
         ? row.counterpartyName
-        : row.statement?.bankName;
+        : groupBy === 'statement'
+          ? row.statement?.bankName
+          : null;
   return (
     String(name ?? '').trim() || (groupBy === 'category' ? UNCATEGORIZED_CATEGORY_NAME : UNKNOWN)
   );

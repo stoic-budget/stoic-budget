@@ -5,13 +5,19 @@ import { DateOnlyInput } from '../common/requests';
 import { MissingRate, type Wire } from '../common/wire';
 
 /**
- * `GET /reports/top-leaderboard`: the Top categories, Top payees and Top spenders tables.
+ * `GET /reports/top-leaderboard`: the Top categories, Top payees, Top spenders and Top tags tables.
  * The rows are the ones the reports count (`countedTransactions`), each converted at its own
  * day's rate and rounded on its own before they are added, so a total here is the report's.
+ *
+ * By `tag` a row is filed under every tag it carries (its own, its statement's, its receipt's),
+ * so a row with two tags is in both tag rows and each tag row sums it. The overall `totals.total`
+ * and `operations` (and `count`) count each underlying row once, not once per tag, so the total is
+ * not the sum of the tag rows; a row with no tag is left out of every figure, and a currency
+ * with no rate blocks the figures only when a tagged row is in it.
  */
 export const TopLeaderboardQuery = Schema.Struct({
-  /** A table row is a category, a counterparty or the bank statements come from. */
-  groupBy: Schema.Literals(['category', 'payee', 'statement']),
+  /** A table row is a category, a counterparty, the bank statements come from, or a tag. */
+  groupBy: Schema.Literals(['category', 'payee', 'statement', 'tag']),
   /** Spending takes refunds off; income leaves them out. */
   type: Schema.Literals(['expense', 'income']),
   dateFrom: DateOnlyInput,
@@ -42,10 +48,10 @@ export const TopLeaderboard = Schema.Struct({
   /** The workspace currency every figure is in. */
   currency: Schema.String,
   type: Schema.Literals(['expense', 'income']),
-  groupBy: Schema.Literals(['category', 'payee', 'statement']),
+  groupBy: Schema.Literals(['category', 'payee', 'statement', 'tag']),
   dateFrom: Schema.String,
   dateTo: Schema.String,
-  /** Counted rows in the period: known even while the totals are not. */
+  /** Counted rows in the period (by tag: the tagged ones, once each): known even while the totals are not. */
   count: Schema.Number,
   /** What to fix for the figures: each currency with the earliest day a manual rate must cover. */
   missing: Schema.Array(MissingRate),

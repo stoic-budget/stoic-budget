@@ -16,19 +16,3 @@ export function useTags() {
     enabled: Boolean(user),
   });
 }
-
-/** Which tags each transaction carries, its own and its statement's and receipt's. */
-export function useTransactionTagLinks() {
-  const { user } = useAuth();
-  const workspaceId = useWorkspaceId();
-  return useQuery({
-    queryKey: queryKeys.transactionTagLinks(workspaceId),
-    queryFn: ({ signal }) =>
-      apiQueryDecoded({
-        url: '/tags/transaction-links',
-        signal,
-        contract: 'TransactionTagLinks',
-      }),
-    enabled: Boolean(user),
-  });
-}

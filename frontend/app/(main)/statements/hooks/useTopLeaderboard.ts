@@ -48,7 +48,11 @@ export function useTopLeaderboard(
     ...(rowId ? { rowId } : {}),
   } satisfies ContractInput<'TopLeaderboardQuery'>;
   return useQuery({
-    queryKey: ['reports', 'top-leaderboard', workspaceId, params] as const,
+    // By tag the key sits under the tags prefix: a tag saved or attached anywhere refreshes it.
+    queryKey:
+      groupBy === 'tag'
+        ? (['tags', workspaceId, 'top-leaderboard', params] as const)
+        : (['reports', 'top-leaderboard', workspaceId, params] as const),
     queryFn: ({ signal }) =>
       apiQueryDecoded({
         url: '/reports/top-leaderboard',
@@ -59,6 +63,6 @@ export function useTopLeaderboard(
     enabled: Boolean(workspaceId) && rowId !== null,
     // The same table of the same workspace stays on screen while the next one loads.
     placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[2] === workspaceId ? previous : undefined,
+      previousQuery?.queryKey.includes(workspaceId) ? previous : undefined,
   });
 }

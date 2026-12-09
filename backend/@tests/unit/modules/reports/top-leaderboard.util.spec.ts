@@ -1,5 +1,6 @@
 import {
   compareTotals,
+  expandByTag,
   type LeaderboardEntry,
   previousRange,
   rowIdOf,
@@ -129,5 +130,45 @@ describe('top leaderboard comparison', () => {
       percentage: 100,
       trend: 'up',
     });
+  });
+});
+
+describe('top leaderboard by tag', () => {
+  const trip = { id: 'tag-trip', name: 'Team Trip' };
+  const office = { id: 'tag-office', name: 'Office Move' };
+  const two = entry({ id: 'tx-1', amount: 40 });
+  const untagged = entry({ id: 'tx-2', amount: 7 });
+  const link = (transactionId: string, tagId: string) => ({ transactionId, tagId });
+
+  it('files a row under each tag it carries, drops an untagged one, and keeps the rows once', () => {
+    const { entries, once } = expandByTag(
+      [two, untagged],
+      [link('tx-1', trip.id), link('tx-1', office.id), link('tx-1', trip.id)],
+      [trip, office],
+    );
+    expect(entries.map(e => [e.label, e.amount])).toEqual([
+      [trip.name, 40],
+      [office.name, 40],
+    ]);
+    expect(once).toEqual([two]);
+  });
+
+  it('counts the total and operations once while each tag row carries its own sum', () => {
+    const { entries, once } = expandByTag(
+      [two, entry({ id: 'tx-3', amount: 5 })],
+      [link('tx-1', trip.id), link('tx-1', office.id), link('tx-3', trip.id)],
+      [trip, office],
+    );
+    const { rows, totals } = summarize(entries, 'EUR', false, once);
+    expect(rows.map(row => [row.label, row.total, row.count])).toEqual([
+      [trip.name, 45, 2],
+      [office.name, 40, 1],
+    ]);
+    expect(totals).toMatchObject({ total: 45, operations: 2 });
+    expect(rows.reduce((sum, row) => sum + row.total, 0)).toBe(85);
+  });
+
+  it('skips a link to a tag it has no name for', () => {
+    expect(expandByTag([two], [link('tx-1', 'gone')], [trip])).toEqual({ entries: [], once: [] });
   });
 });

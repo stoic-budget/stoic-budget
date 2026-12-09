@@ -69,4 +69,17 @@ describe('useTopLeaderboard', () => {
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(fetched).not.toHaveBeenCalled();
   });
+
+  it('keeps the tags table under the tags prefix, so a tag saved anywhere refreshes it', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const shared = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    );
+    renderHook(() => useTopLeaderboard('tag', 'expense', march), { wrapper: shared });
+    renderHook(() => useTopLeaderboard('category', 'expense', march), { wrapper: shared });
+    await waitFor(() => expect(fetched).toHaveBeenCalledTimes(2));
+    await client.invalidateQueries({ queryKey: ['tags', 'ws-1'] });
+    await waitFor(() => expect(fetched).toHaveBeenCalledTimes(3));
+    expect(asked().params).toMatchObject({ groupBy: 'tag' });
+  });
 });

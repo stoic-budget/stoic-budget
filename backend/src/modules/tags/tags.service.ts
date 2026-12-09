@@ -52,20 +52,28 @@ export class TagsService {
    * Which tags each transaction carries, however it got them (see
    * transactionTagPairsSql): tags the viewer may see, on rows the viewer may
    * read. Which tag another member's private row carries is what it hides.
+   * `transactionIds` narrows the answer to those transactions of the workspace.
    */
   async transactionLinks(
     workspaceId: string,
     viewerMemberId: string | null,
+    transactionIds?: readonly string[],
   ): Promise<Array<{ transactionId: string; tagId: string }>> {
-    return this.tagRepository.manager
+    const query = this.tagRepository.manager
       .createQueryBuilder()
       .select('p.transaction_id', 'transactionId')
       .addSelect('p.tag_id', 'tagId')
       .from(`(${transactionTagPairsSql()})`, 'p')
       .innerJoin('transactions', 't', 't.id = p.transaction_id')
       .where(readablePrivateSql('t'))
-      .setParameters({ workspaceId, [PRIVACY_VIEWER_PARAM]: viewerMemberId })
-      .getRawMany();
+      .andWhere('t.workspace_id = :workspaceId')
+      .setParameters({ workspaceId, [PRIVACY_VIEWER_PARAM]: viewerMemberId });
+    if (transactionIds) {
+      query.andWhere('p.transaction_id = ANY(:transactionIds)', {
+        transactionIds: [...transactionIds],
+      });
+    }
+    return query.getRawMany();
   }
 
   async create(

@@ -2648,6 +2648,11 @@ describe('API contracts (e2e)', () => {
         expect(table.body.rows.length).toBeGreaterThan(0);
         expect(table.body.totals.total).toBeGreaterThan(0);
       }
+      // By tag: the rows the spend-flow By tag test above finds tagged.
+      const byTag = await get(`/reports/top-leaderboard?groupBy=tag&type=expense&${range}`);
+      matches(TopLeaderboard, byTag.body);
+      expect(byTag.body.groupBy).toBe('tag');
+      expect(byTag.body.rows.length).toBeGreaterThan(0);
       const first = (
         await get(`/reports/top-leaderboard?groupBy=payee&type=expense&${range}`)
       ).body.rows[0];

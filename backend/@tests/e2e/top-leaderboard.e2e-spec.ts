@@ -162,7 +162,7 @@ describe('Top leaderboard (e2e)', () => {
     await as(
       owner,
       request(server()).get(
-        '/reports/top-leaderboard?groupBy=tag&type=expense&dateFrom=2026-03-01&dateTo=2026-03-31',
+        '/reports/top-leaderboard?groupBy=nope&type=expense&dateFrom=2026-03-01&dateTo=2026-03-31',
       ),
     ).expect(400);
     await as(
