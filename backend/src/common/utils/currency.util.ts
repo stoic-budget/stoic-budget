@@ -67,9 +67,7 @@ export function fillOwnCurrency<T extends { currency?: string | null }>(
   own: string,
 ): T[] {
   for (const row of rows) {
-    if (!String(row.currency ?? '').trim()) {
-      row.currency = own;
-    }
+    row.currency = currencyAsScanned(row.currency, own);
   }
   return rows;
 }

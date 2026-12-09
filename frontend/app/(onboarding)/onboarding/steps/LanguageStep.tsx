@@ -41,7 +41,7 @@ const resolveTimeZoneOptions = (): string[] => {
     try {
       const zones = supportedValuesOf('timeZone');
       if (Array.isArray(zones) && zones.length > 0) {
-        return zones;
+        return zones.includes('UTC') ? zones : ['UTC', ...zones];
       }
     } catch {
       // Fallback below

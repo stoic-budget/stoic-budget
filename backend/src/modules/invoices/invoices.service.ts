@@ -95,6 +95,7 @@ interface DraftInput {
   issueDate: string;
   dueDate: string;
   currency: string;
+  pricingVersion: number;
   notes: string | null;
   pricesIncludeTax: boolean;
   lineItems: InvoiceLineItemInput[];
@@ -134,6 +135,7 @@ export class InvoicesService {
       issueDate: dto.issueDate,
       dueDate: dto.dueDate ?? (await this.dueDateFor(workspaceId, client, dto.issueDate)),
       currency,
+      pricingVersion: PRICING_VERSION,
       notes: dto.notes ?? null,
       pricesIncludeTax: dto.pricesIncludeTax ?? false,
       lineItems: dto.lineItems,
@@ -155,6 +157,8 @@ export class InvoicesService {
       issueDate,
       dueDate: shiftDueDate(template.issueDate, template.dueDate, issueDate),
       currency: template.currency,
+      // Issued figures never change silently: a template made before whole-yen pricing keeps its version.
+      pricingVersion: template.pricingVersion,
       notes: template.notes,
       pricesIncludeTax: template.pricesIncludeTax,
       lineItems: lineItems.map(item => ({
@@ -520,7 +524,7 @@ export class InvoicesService {
           currency: input.currency,
           notes: input.notes,
           pricesIncludeTax: input.pricesIncludeTax,
-          pricingVersion: PRICING_VERSION,
+          pricingVersion: input.pricingVersion,
           isRecurring: !!input.recurrenceInterval,
           recurrenceInterval: input.recurrenceInterval,
           nextIssueDate: input.recurrenceInterval

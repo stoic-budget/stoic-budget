@@ -15,6 +15,7 @@ export function assertWholeUnitLines(
   pricingVersion: number,
   items: ReadonlyArray<{ quantity: number | string; unitPrice: number | string }>,
 ): void {
+  assertUnitPricesStorable(items);
   if (pricingDecimalsOf(currency, pricingVersion) !== 0) {
     return;
   }
@@ -50,4 +51,21 @@ export async function assertDraftWholeUnits(
     dto.lineItems ??
     (await manager.getRepository(InvoiceLineItem).findBy({ invoiceId: invoice.id }));
   assertWholeUnitLines(invoice.currency, invoice.pricingVersion, items);
+}
+
+/**
+ * An invoice line's unit price is stored in hundredths, whatever the currency (KWD or USD): a
+ * finer price (1.234, 1.2345) would be cut behind the typed figure, so it is refused, as the other
+ * surfaces refuse an amount finer than they can hold.
+ */
+function assertUnitPricesStorable(items: ReadonlyArray<{ unitPrice: number | string }>): void {
+  const index = items.findIndex(
+    item => Number(Number(item.unitPrice).toFixed(2)) !== Number(item.unitPrice),
+  );
+  if (index >= 0) {
+    throw new BadRequestException({
+      ...appError('REQUEST_INVALID'),
+      issues: [`lineItems.${index}.unitPrice: an invoice line takes at most 2 decimal places`],
+    });
+  }
 }

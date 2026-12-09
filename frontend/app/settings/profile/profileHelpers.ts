@@ -137,7 +137,10 @@ export const resolveTimeZoneOptions = (): string[] => {
   if (typeof Intl !== 'undefined' && typeof intl.supportedValuesOf === 'function') {
     try {
       const zones = intl.supportedValuesOf('timeZone');
-      if (Array.isArray(zones) && zones.length > 0) return zones;
+      // Node and some browsers do not list "UTC": it is always offered, first.
+      if (Array.isArray(zones) && zones.length > 0) {
+        return zones.includes('UTC') ? zones : ['UTC', ...zones];
+      }
     } catch {
       // Fallback below
     }

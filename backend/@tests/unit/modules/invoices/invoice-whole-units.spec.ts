@@ -32,3 +32,16 @@ describe('assertWholeUnitLines', () => {
     expect(() => assertWholeUnitLines('EUR', 3, [line(3, 333.33)])).not.toThrow();
   });
 });
+
+describe('a unit price finer than the stored hundredths', () => {
+  it('refuses KWD 1.234 and USD 1.2345 on the line, instead of cutting them', () => {
+    const answer = codeOf(() => assertWholeUnitLines('KWD', 3, [line(1, 5), line(1, 1.234)]));
+
+    expect(answer).toMatchObject({ code: 'REQUEST_INVALID', issues: [expect.stringContaining('lineItems.1.unitPrice')] });
+    expect(codeOf(() => assertWholeUnitLines('USD', 3, [line(1, 1.2345)]))).toBeDefined();
+  });
+
+  it('takes hundredths in every currency', () => {
+    expect(() => assertWholeUnitLines('KWD', 3, [line(1, 1.23), line(3, 0.1)])).not.toThrow();
+  });
+});
