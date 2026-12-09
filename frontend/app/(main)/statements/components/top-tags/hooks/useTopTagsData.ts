@@ -1,15 +1,17 @@
 import { useMemo } from 'react';
 import { useMonthFilters } from '@/app/(main)/statements/components/analytics/flow/useMonthFilters';
 import { useTopCategoriesAggregation } from '@/app/(main)/statements/components/top-categories/hooks/useTopCategoriesAggregation';
-import {
-  filterDrillDownRecords,
-  type TopCategoriesDataReturn,
-} from '@/app/(main)/statements/components/top-categories/hooks/useTopCategoriesData';
+import type { TopCategoriesDataReturn } from '@/app/(main)/statements/components/top-categories/hooks/useTopCategoriesData';
 import { useTopCategoriesRecords } from '@/app/(main)/statements/components/top-categories/hooks/useTopCategoriesRecords';
+import type {
+  TopCategoryAggregateRow,
+  TopCategoryRecord,
+} from '@/app/(main)/statements/components/top-categories.utils';
 import type { useTopCategoriesState } from '@/app/(main)/statements/components/top-categories/hooks/useTopCategoriesState';
 import { expandRecordsByTag } from '@/app/(main)/statements/components/top-tags/tag-records';
 import { useAnalyticsData } from '@/app/(main)/statements/hooks/useAnalyticsData';
 import { useTags, useTransactionTagLinks } from '@/app/hooks/useTags';
+import { getRecordDate } from '@/app/lib/analytics-common';
 
 type WorkspaceLike = { id: string; name?: string | null };
 
@@ -22,6 +24,21 @@ type Params = {
   labels: Record<string, string>;
   month: Date;
   state: ReturnType<typeof useTopCategoriesState>;
+};
+
+/** The records behind one leaderboard row, newest first. */
+const filterDrillDownRecords = (
+  selectedRow: TopCategoryAggregateRow,
+  records: TopCategoryRecord[],
+): TopCategoryRecord[] => {
+  const category = selectedRow.category.trim().toLowerCase();
+  const matches = (r: TopCategoryRecord): boolean =>
+    r.flowType === selectedRow.flowType &&
+    r.sourceChannel === selectedRow.sourceChannel &&
+    r.category.trim().toLowerCase() === category;
+  return records
+    .filter(matches)
+    .sort((a, b) => (getRecordDate(b)?.getTime() ?? 0) - (getRecordDate(a)?.getTime() ?? 0));
 };
 
 const NO_LINKS: Array<{ transactionId: string; tagId: string }> = [];
@@ -102,9 +119,7 @@ export const useTopTagsData = ({
   return {
     ...aggregation,
     loading: loading || linksQuery.isPending || tagsQuery.isPending,
-    flowFilteredRecords,
-    fromOptions: records.fromOptions,
-    currencyOptions: records.currencyOptions,
+    isEmpty: flowFilteredRecords.length === 0,
     selectedRow,
     drillDownRecords,
   };

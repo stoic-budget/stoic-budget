@@ -19,19 +19,19 @@ vi.mock('@/app/(main)/statements/components/analytics/flow/AnalyticsFlowSection'
   AnalyticsFlowSection: () => null,
 }));
 
-const vm = (unrated: string[]) =>
+const vm = (unrated: string[], totals: object | null = {}) =>
   ({
     unrated,
     labels: {},
     activeFlowType: 'expense',
-    totals: {},
+    totals,
     comparison: null,
     sortedAggregatedRows: [],
     workspaceCurrency: 'EUR',
   }) as never;
 
-const renderWith = (unrated: string[]) =>
-  render(<TopCategoriesContent vm={vm(unrated)} viewMode="table" month={new Date(2026, 9, 1)} />);
+const renderWith = (unrated: string[], totals: object | null = {}) =>
+  render(<TopCategoriesContent vm={vm(unrated, totals)} viewMode="table" month={new Date(2026, 9, 1)} />);
 
 describe('TopCategoriesContent', () => {
   it('shows no totals or rows, only the currencies to rate, while some have no rate', () => {
@@ -47,5 +47,12 @@ describe('TopCategoriesContent', () => {
 
     expect(screen.getByTestId('cards')).toBeInTheDocument();
     expect(screen.getByTestId('rows')).toBeInTheDocument();
+  });
+
+  it('shows no figures while the server answers no total, even with no currency named', () => {
+    renderWith([], null);
+
+    expect(screen.queryByTestId('cards')).toBeNull();
+    expect(screen.queryByTestId('rows')).toBeNull();
   });
 });

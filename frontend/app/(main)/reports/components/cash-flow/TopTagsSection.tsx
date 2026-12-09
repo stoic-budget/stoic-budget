@@ -48,7 +48,7 @@ export function TopTagsSection({ focusId }: Props): React.JSX.Element {
         viewMode={viewMode}
         attentionId={tagFocus}
         loading={vm.loading}
-        isEmpty={vm.flowFilteredRecords.length === 0}
+        isEmpty={vm.isEmpty}
         isIncome={vm.activeFlowType === 'income'}
         month={month}
         emptyLabels={{

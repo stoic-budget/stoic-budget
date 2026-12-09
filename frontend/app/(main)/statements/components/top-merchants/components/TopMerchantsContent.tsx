@@ -51,7 +51,7 @@ function TopMerchantsNumbers({ vm, focusId = null }: Props): React.JSX.Element {
   const isIncomeView = vm.activeFlowType === 'income';
   const { labels, workspaceCurrency } = vm;
   // No rate, no figure: cards and rows summing only the rows that converted would read as the whole.
-  if (vm.unrated.length > 0) {
+  if (vm.unrated.length > 0 || !vm.totals) {
     return <MissingRatesBanner currencies={[]} notCounted={vm.unrated} />;
   }
   return (

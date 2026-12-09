@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { mapTransactionToRecord } from '../../top-merchants/helpers/top-merchants-mappers';
 import { mapTransactionToCategoryRecord } from './top-categories-mappers';
 
 const meta = { statementDateFrom: '2026-02-01', statementDateTo: '2026-02-28', status: 'completed' };
@@ -20,11 +19,6 @@ const refund = money({ credit: 30, amount: 30, transactionType: 'income' });
 describe('a refund takes spending off, as the reports count it', () => {
   it('categories: money in on an expense category is negative spending', () => {
     const record = mapTransactionToCategoryRecord(refund as never, meta as never, 'EUR');
-    expect([record?.flowType, record?.amount]).toEqual(['spend', -30]);
-  });
-
-  it('payees: the same refund lowers what was spent at the payee', () => {
-    const record = mapTransactionToRecord(refund as never, meta as never, 'EUR');
     expect([record?.flowType, record?.amount]).toEqual(['spend', -30]);
   });
 

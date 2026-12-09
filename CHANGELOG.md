@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Top categories, payees and spenders are summed by the server** (`GET /reports/top-leaderboard`): the rows the reports count, each at its own day's rate, refunds subtracted, private rows left out. A currency with no rate gives no total and names the currency instead of a partial sum.
+
 #### Bank sync through your own SimpleFIN account (2026-10-01)
 
 - **Integrations → Bank sync via SimpleFIN**: paste the setup token from your own SimpleFIN Bridge

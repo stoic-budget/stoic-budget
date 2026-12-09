@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { buildTopCategoriesBarChart, buildTopCategoriesSourceChart, buildTopCategoriesTrendChart } from './top-categories.chart';
-import { buildTopMerchantsBarChart, buildTopMerchantsSourceChart, buildTopMerchantsTrendChart } from './top-merchants.chart';
-import { buildTopSpendersBarChart, buildTopSpendersSourceChart, buildTopSpendersTrendChart } from './top-spenders.chart';
 
 type Series = { series: Array<{ data: Array<number | { value: number }> }> };
 const values = (chart: unknown): number[] =>
@@ -15,8 +13,6 @@ const row = (currency: string, total: number) => ({ category: 'Food', total, cur
 
 describe.each([
   ['categories', buildTopCategoriesBarChart, buildTopCategoriesSourceChart, buildTopCategoriesTrendChart],
-  ['merchants', buildTopMerchantsBarChart, buildTopMerchantsSourceChart, buildTopMerchantsTrendChart],
-  ['spenders', buildTopSpendersBarChart, buildTopSpendersSourceChart, buildTopSpendersTrendChart],
 ] as const)('top %s charts round to the currency', (_name, bar, source, trend) => {
   it('keeps the fils of a dinar and the whole yen', () => {
     expect(values(bar([row('KWD', 12.3456)], 'dark'))).toEqual([12.346]);

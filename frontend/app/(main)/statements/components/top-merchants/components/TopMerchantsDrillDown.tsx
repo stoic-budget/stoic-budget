@@ -5,9 +5,9 @@ import { AnalyticsSourceBadge } from '@/app/(main)/statements/components/analyti
 import { useAnalyticsMoney } from '@/app/(main)/statements/components/analytics/useAnalyticsMoney';
 import type {
   TopMerchantAggregateRow,
-  TopMerchantRecord,
   TopMerchantSourceChannel,
 } from '@/app/(main)/statements/components/top-merchants/top-merchants.types';
+import type { TopDrillRecord } from '@/app/(main)/statements/hooks/useTopBoard';
 import { X } from '@/app/components/icons';
 import { closeOnBackdropClick } from '@/app/components/ui/backdrop-click';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
@@ -22,7 +22,7 @@ type SourceLabels = {
 
 type Props = {
   selectedRow: TopMerchantAggregateRow;
-  drillDownRecords: TopMerchantRecord[];
+  drillDownRecords: TopDrillRecord[];
   onClose: () => void;
   currency: string;
   sourceLabels: SourceLabels;
@@ -91,7 +91,7 @@ function DrillDownHeader({
 }
 
 type TableProps = {
-  records: TopMerchantRecord[];
+  records: TopDrillRecord[];
   currency: string;
   sourceLabels: SourceLabels;
   labels: Pick<Props['labels'], 'lastOperation' | 'source' | 'workspace' | 'amount'>;
