@@ -45,6 +45,10 @@ export interface GridColumnMeta {
   headerActions?: ReactNode;
   /** The placeholder in this column's cells while the first rows load. */
   skeleton?: GridSkeletonCell;
+  /** In a grid that fits a phone (`fitPhone`): leave this column out below 768px. */
+  hideOnPhone?: boolean;
+  /** In a grid that fits a phone: this column's fixed width in px; the rest share the room. */
+  phoneWidth?: number;
 }
 
 /**

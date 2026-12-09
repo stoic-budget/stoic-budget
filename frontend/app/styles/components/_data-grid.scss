@@ -241,6 +241,37 @@
   }
 }
 
+// `fitPhone` grids: no sideways scroll on a phone. The columns share the width, the
+// ones marked hideOnPhone go, and phoneWidth ones keep their size.
+@media (max-width: 767px) {
+  .seneca-grid--fit-phone {
+    .seneca-grid__table {
+      width: 100% !important;
+    }
+
+    .seneca-grid__th,
+    .seneca-grid__td,
+    .seneca-grid__tf {
+      width: auto !important;
+      min-width: 0 !important;
+      padding-inline: 8px;
+    }
+
+    .seneca-grid__cell--phone-fixed {
+      width: var(--seneca-grid-phone-width) !important;
+    }
+
+    .seneca-grid__cell--no-phone {
+      display: none;
+    }
+
+    .seneca-grid__empty > * {
+      position: static;
+      width: auto;
+    }
+  }
+}
+
 .seneca-grid__th-inner {
   display: flex;
   align-items: center;

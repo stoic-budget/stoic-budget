@@ -5,10 +5,23 @@ import type { GridColumnMeta, GridSkeletonCell } from './features';
 const alignClass = (meta: GridColumnMeta | undefined): string =>
   meta?.align ? ` seneca-grid__cell--${meta.align}` : '';
 
-export const cellClass = (base: string, meta: GridColumnMeta | undefined): string =>
-  `${base}${alignClass(meta)}${meta?.className ? ` ${meta.className}` : ''}`;
+const phoneClass = (meta: GridColumnMeta | undefined): string =>
+  meta?.hideOnPhone
+    ? ' seneca-grid__cell--no-phone'
+    : meta?.phoneWidth
+      ? ' seneca-grid__cell--phone-fixed'
+      : '';
 
-export const cellStyle = (size: number): CSSProperties => ({ width: size, minWidth: size });
+export const cellClass = (base: string, meta: GridColumnMeta | undefined): string =>
+  `${base}${alignClass(meta)}${phoneClass(meta)}${meta?.className ? ` ${meta.className}` : ''}`;
+
+export const cellStyle = (size: number, meta?: GridColumnMeta): CSSProperties => ({
+  width: size,
+  minWidth: size,
+  ...(meta?.phoneWidth
+    ? ({ '--seneca-grid-phone-width': `${meta.phoneWidth}px` } as CSSProperties)
+    : {}),
+});
 
 // Rows differ in length the way real names and amounts do.
 const ROW_SHARES = [1, 0.7, 0.85, 0.6, 0.95, 0.75, 0.9, 0.65];
@@ -100,7 +113,7 @@ export function GridSkeletonRows({
           // biome-ignore lint/suspicious/noArrayIndexKey: columns are fixed while loading
           key={cellIndex}
           className={cellClass('seneca-grid__td', column.meta)}
-          style={cellStyle(column.size)}
+          style={cellStyle(column.size, column.meta)}
         >
           <Placeholder cell={column.meta?.skeleton} size={column.size} row={rowIndex} />
         </td>

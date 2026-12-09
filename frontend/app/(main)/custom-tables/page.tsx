@@ -107,6 +107,7 @@ export default function CustomTablesPage() {
           caption={labels.actions.caption}
           loading={authLoading || list.loading}
           skeletonRows={6}
+          fitPhone
           onRowClick={row => router.push(`/custom-tables/${row.original.id}`)}
           emptyState={
             <EmptyState

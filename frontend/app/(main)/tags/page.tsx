@@ -123,6 +123,7 @@ function useTagColumns(options: {
         header: labels.description,
         size: 360,
         enableSorting: false,
+        meta: { hideOnPhone: true },
         cell: ({ row }) => <span className="seneca-tags__note">{row.original.description}</span>,
       },
       {
@@ -131,6 +132,7 @@ function useTagColumns(options: {
         header: labels.date,
         sortFn: 'text',
         size: 160,
+        meta: { hideOnPhone: true },
         cell: ({ row }) => (
           <span className="seneca-tags__activity">
             {row.original.tagDate ? formatStoredDate(parseISO(row.original.tagDate)) : '—'}
@@ -143,6 +145,7 @@ function useTagColumns(options: {
         header: labels.usage,
         sortFn: 'basic',
         size: 160,
+        meta: { phoneWidth: 96 },
         cell: ({ row }) =>
           row.original.usageCount > 0 ? (
             <span className="seneca-tags__activity">
@@ -158,7 +161,12 @@ function useTagColumns(options: {
         size: 64,
         enableSorting: false,
         enableHiding: false,
-        meta: { align: 'end', label: labels.menu, skeleton: { shape: 'text', width: 18 } },
+        meta: {
+          align: 'end',
+          label: labels.menu,
+          skeleton: { shape: 'text', width: 18 },
+          phoneWidth: 48,
+        },
         cell: ({ row }) => <TagActionsMenu tag={row.original} labels={labels} actions={actions} />,
       },
     ],
@@ -277,6 +285,7 @@ export default function TagsPage() {
             caption={t.title.value}
             loading={tagsQuery.isPending}
             skeletonRows={6}
+            fitPhone
             emptyState={<p className="seneca-tags__none">{t.noMatches}</p>}
           />
         )}
