@@ -2,7 +2,6 @@ import { NotFoundException } from '@nestjs/common';
 import type { Goal, GoalContribution } from '@/entities';
 import { AuditAction, EntityType } from '@/entities/audit-event.entity';
 import { GoalProgressService } from '@/modules/goals/goal-progress.service';
-import { localDay } from '@/common/recurrence/date-only';
 import { GoalsService } from '@/modules/goals/goals.service';
 import { workspaceCurrencyStub } from '../../../helpers/workspace-currency-stub';
 
@@ -290,7 +289,7 @@ describe('GoalsService', () => {
     expect(contributionRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({
         amount: 100,
-        contributionDate: localDay(new Date()),
+        contributionDate: new Date().toISOString().slice(0, 10),
         workspaceId: WORKSPACE_ID,
         createdById: USER_ID,
       }),

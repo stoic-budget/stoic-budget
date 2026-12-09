@@ -55,8 +55,10 @@ export abstract class BaseTabularParser extends BaseParser {
       return Number.isNaN(value.getTime()) ? null : value;
     }
     if (typeof value === 'number' && value >= 15000 && value <= 80000) {
-      // Excel serial date: days since 1899-12-30 (range ≈ 1941..2119)
-      const date = new Date(Date.UTC(1899, 11, 30) + value * 86400000);
+      // Excel serial date: days since 1899-12-30 (range ≈ 1941..2119), read as the local day
+      // every other parsed date is: a UTC midnight is the day before west of Greenwich.
+      const whole = Math.floor(value);
+      const date = new Date(1899, 11, 30 + whole, 0, 0, Math.round((value - whole) * 86400));
       return Number.isNaN(date.getTime()) ? null : date;
     }
     const date = compactDate(value) ?? this.normalizeDate(String(value ?? ''));

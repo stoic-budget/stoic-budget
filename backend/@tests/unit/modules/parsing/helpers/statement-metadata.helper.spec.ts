@@ -1,3 +1,4 @@
+import { localDay } from '@/common/recurrence/date-only';
 import {
   findStatementAmounts,
   isAmountPart,
@@ -157,7 +158,8 @@ describe('statement-metadata.helper', () => {
   });
 
   it('reads the period between dated balance rows, for a month without movements', () => {
-    const iso = (date?: Date) => date?.toISOString().slice(0, 10);
+    // A period date is local midnight: read its local day, not the UTC one.
+    const iso = (date?: Date) => date && localDay(date);
     const text = [
       'Previous Balance / O/S Balance 1,000.00',
       '2020/09/30 Balance Brought Forward 1,000.00',

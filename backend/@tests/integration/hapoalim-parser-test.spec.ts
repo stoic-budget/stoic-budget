@@ -6,6 +6,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { localDay } from '@/common/recurrence/date-only';
 import { HapoalimParser } from '@/modules/parsing/parsers/hapoalim.parser';
 import { BankName, FileType } from '@/entities/statement.entity';
 
@@ -50,7 +51,7 @@ function expectRows(fileName: string, rows: FixtureRow[], parsed: Awaited<Return
   expect(parsed.transactions).toHaveLength(rows.length);
   rows.forEach((row, i) => {
     const tx = parsed.transactions[i];
-    expect(tx.transactionDate.toISOString().slice(0, 10), `${fileName} row ${i + 1}`).toBe(isoDate(row.date));
+    expect(localDay(tx.transactionDate), `${fileName} row ${i + 1}`).toBe(isoDate(row.date));
     expect(tx.debit, `${fileName} row ${i + 1}`).toBe(amount(row.charge));
     expect(tx.credit).toBeUndefined();
     expect(tx.counterpartyName).toContain(row.merchant);
@@ -85,7 +86,7 @@ describe('HapoalimParser integration — example statement images', () => {
 
     expect(result.metadata.currency).toBe('ILS');
     expect(result.metadata.accountNumber).toBe(FIXTURE.accountNumber);
-    expect(result.metadata.dateTo.toISOString().slice(0, 10)).toBe(isoDate(FIXTURE.billingDate));
+    expect(localDay(result.metadata.dateTo)).toBe(isoDate(FIXTURE.billingDate));
     expectRows('hapoalim-2.jpg', page.foreign, result);
   }, 120000);
 });

@@ -81,6 +81,7 @@ import {
 } from './commitment-projections';
 import { buildRunway, parseDateOnly } from './commitment-runway';
 import {
+  anchorOf,
   type CashFlowRange,
   type DashboardWindow,
   dashboardWindow,
@@ -157,9 +158,8 @@ export class DashboardService {
   ): Promise<DashboardResponse> {
     const isMonth = range === 'month';
     const days = range === '7d' ? 7 : range === '90d' ? 90 : 30;
-    const anchorDate = new Date(
-      endDateParam ?? today ?? `${await clockToday(this.workspaceRepo, workspaceId)}T00:00:00`,
-    );
+    const asked = endDateParam ?? today ?? (await clockToday(this.workspaceRepo, workspaceId));
+    const anchorDate = anchorOf(asked);
 
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
     // The cards' rows without a rate join the snapshot's list below.
@@ -1455,16 +1455,17 @@ export class DashboardService {
 
     while (cursor <= last) {
       buckets.push(this.isoYearWeek(cursor));
-      cursor.setUTCDate(cursor.getUTCDate() + 7);
+      cursor.setDate(cursor.getDate() + 7);
     }
 
     return buckets;
   }
 
   private startOfIsoWeek(date: Date): Date {
-    const cursor = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
-    const day = cursor.getUTCDay() || 7;
-    cursor.setUTCDate(cursor.getUTCDate() - day + 1);
+    // Local midnight, as isoYearWeek reads it: a UTC midnight is the day before west of Greenwich.
+    const cursor = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const day = cursor.getDay() || 7;
+    cursor.setDate(cursor.getDate() - day + 1);
     return cursor;
   }
 
