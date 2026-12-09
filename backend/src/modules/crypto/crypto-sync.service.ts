@@ -13,6 +13,7 @@ import {
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import type { TransactionsImportedEvent } from '../notifications/events/notification-events';
 import { TransferPairingService } from '../transactions/services/transfer-pairing.service';
 import { BitcoinClient } from './bitcoin.client';
@@ -460,11 +461,12 @@ export class CryptoSyncService {
     }
     let price: TransferPrice | null = null;
     if (usdPrice !== null) {
-      const usdRate = await this.exchangeRatesService.getRateOrNull(
+      const usdRate = await rateOrNull(
+        this.exchangeRatesService,
         'USD',
         currency,
-        date,
         wallet.workspaceId,
+        date,
       );
       if (usdRate === null) {
         return null;

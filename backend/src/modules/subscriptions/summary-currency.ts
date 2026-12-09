@@ -5,6 +5,7 @@ export { ownCurrency } from '../exchange-rates/own-currency';
 
 import { todayDateFor } from '../exchange-rates/day-converter';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 
 /**
  * Converts the summary's amounts to the workspace currency at today's rate
@@ -21,7 +22,7 @@ export function summaryConverter(
     if (!(amount && workspaceCurrency) || currency.toUpperCase() === workspaceCurrency)
       return amount;
     const today = await todayDateFor(rates, workspaceId);
-    const rate = await rates.getRateOrNull(currency, workspaceCurrency, today, workspaceId);
+    const rate = await rateOrNull(rates, currency, workspaceCurrency, workspaceId, today);
     if (rate !== null) return amount * rate;
     gaps.note(currency, today);
     return amount;

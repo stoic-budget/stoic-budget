@@ -3,6 +3,7 @@ import { rateGaps } from '../../common/utils/rate-gaps';
 import { todayInZone } from '../../common/utils/workspace-time-zone.util';
 import { parseDay } from '../../contracts/money/day';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 
 /**
  * Converts the bills summary into the workspace currency, one lookup per currency and day. A
@@ -27,7 +28,7 @@ export function summaryRates(
     if (source === targetCurrency) return amount;
     const key = `${source}:${day?.toISOString().slice(0, 10) ?? ''}`;
     if (!cache.has(key))
-      cache.set(key, rates.getRateOrNull(source, targetCurrency, day, workspaceId));
+      cache.set(key, rateOrNull(rates, source, targetCurrency, workspaceId, day));
     const rate = await cache.get(key);
     if (rate !== null && rate !== undefined) return amount * rate;
     gaps.note(

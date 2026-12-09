@@ -10,6 +10,7 @@ import { TaxFilingPeriod } from '../../../entities/tax-jurisdiction.entity';
 import { TaxSource, Transaction } from '../../../entities/transaction.entity';
 import { VatStatus, vatStatusOn, Workspace } from '../../../entities/workspace.entity';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../../exchange-rates/rate-lookup';
 import { toDateOnly } from '../jurisdictions.service';
 import { vatFiguresOf } from '../vat-figures';
 import { type VatPart, vatRowsOf } from '../vat-parts';
@@ -172,11 +173,12 @@ export class UstvaService {
     if (currency === 'EUR') {
       return Promise.resolve(1);
     }
-    return this.exchangeRatesService.getRateOrNull(
+    return rateOrNull(
+      this.exchangeRatesService,
       currency,
       'EUR',
-      new Date(transaction.transactionDate),
       workspaceId,
+      new Date(transaction.transactionDate),
     );
   }
 }

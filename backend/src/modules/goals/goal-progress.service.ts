@@ -8,6 +8,7 @@ import { type Goal, GoalContribution } from '../../entities';
 import { Transaction } from '../../entities/transaction.entity';
 import { Wallet } from '../../entities/wallet.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { walletLedgers } from '../wallets/wallet-ledger';
 import { countedLinkSql } from './counted-contribution';
 import { normalizeCurrency, toNumber } from './goal-money.util';
@@ -215,9 +216,9 @@ export class GoalProgressService {
     }
     const key = `${source}:${target}`;
     if (!cache.has(key)) {
-      const rate = await this.exchangeRates
-        .getRateOrNull(source, target, undefined, workspaceId)
-        .catch(() => null);
+      const rate = await rateOrNull(this.exchangeRates, source, target, workspaceId).catch(
+        () => null,
+      );
       cache.set(key, rate);
     }
     return cache.get(key) ?? null;

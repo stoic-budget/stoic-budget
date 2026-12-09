@@ -17,6 +17,7 @@ import {
   TransferPairSource,
 } from '../../entities/transaction.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import type { TransactionsImportedEvent } from '../notifications/events/notification-events';
 import { CryptoBalanceService } from './crypto-balance.service';
 import { type ExchangeEntry, type ExchangeName, parseExchangeCsv } from './crypto-exchange-csv';
@@ -233,11 +234,12 @@ export class CryptoImportService {
     if (entry.value.currency === currency) {
       return roundToScale(entry.value.amount);
     }
-    const rate = await this.exchangeRatesService.getRateOrNull(
+    const rate = await rateOrNull(
+      this.exchangeRatesService,
       entry.value.currency,
       currency,
-      date,
       workspaceId,
+      date,
     );
     return rate === null ? null : roundToScale(entry.value.amount * rate);
   }
@@ -254,12 +256,7 @@ export class CryptoImportService {
     if (usdPrice === null) {
       return null;
     }
-    const usdRate = await this.exchangeRatesService.getRateOrNull(
-      'USD',
-      currency,
-      date,
-      workspaceId,
-    );
+    const usdRate = await rateOrNull(this.exchangeRatesService, 'USD', currency, workspaceId, date);
     return usdRate === null ? null : roundToScale(amount * usdPrice * usdRate);
   }
 

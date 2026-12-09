@@ -9,6 +9,7 @@ import { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { closedGains } from './crypto-closed-gains';
 import type { CryptoHolding, CryptoHoldingsResult } from './crypto-holding.types';
 import { holdingGain, roundPrice } from './crypto-holding-gain';
@@ -113,7 +114,7 @@ export class CryptoHoldingsService {
 
     const [usdPrices, usdRate, basis] = await Promise.all([
       this.priceService.getCurrentUsdQuotes([...amountByAsset.keys()]),
-      this.exchangeRatesService.getRateOrNull('USD', currency, undefined, workspaceId),
+      rateOrNull(this.exchangeRatesService, 'USD', currency, workspaceId),
       this.costBasis(workspaceId, wallets),
     ]);
 

@@ -5,6 +5,7 @@ import type { PayPeriodContext, SubscriptionMonthStatus } from '../../contracts'
 import type { MissingRate } from '../../contracts/money/rated';
 import type { SubscriptionCharge } from '../../entities/subscription-charge.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import {
   type DateRange,
   dayKey,
@@ -46,7 +47,7 @@ export function workspaceMoney(
     if (!currency) {
       return amount;
     }
-    const rate = await rates.getRateOrNull(from, currency, day, workspaceId);
+    const rate = await rateOrNull(rates, from, currency, workspaceId, day);
     if (rate !== null) return amount * rate;
     gaps.note(from, day);
     return 0;

@@ -1,4 +1,5 @@
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 
 /**
  * A row's amount in euros, for a batch that is in euros: booked at the euro value of its own day,
@@ -12,7 +13,7 @@ export async function inEuros(
   workspaceId: string,
 ): Promise<{ amountMinor: number; suffix: string } | null> {
   if (currency === 'EUR') return { amountMinor: originalMinor, suffix: '' };
-  const rate = await rates.getRateOrNull(currency, 'EUR', date, workspaceId);
+  const rate = await rateOrNull(rates, currency, 'EUR', workspaceId, date);
   if (rate === null) return null;
   return {
     amountMinor: Math.round(originalMinor * rate),

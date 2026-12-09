@@ -14,6 +14,7 @@ import {
 import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import type { TaxDeadlineResolvedEvent } from '../notifications/events/notification-events';
 import { type ReturnGaps, returnGaps } from './awaiting-review';
 import { assertFilable, filingTime, idsToUnlock, withNotInFiledReturn } from './filed-periods';
@@ -122,11 +123,12 @@ export class TaxReturnsService {
       const rate =
         from === currency
           ? 1
-          : await this.exchangeRatesService.getRateOrNull(
+          : await rateOrNull(
+              this.exchangeRatesService,
               from,
               currency,
-              new Date(transaction.transactionDate),
               workspaceId,
+              new Date(transaction.transactionDate),
             );
       if (rate === null) {
         missingRates.set(transaction.id, {

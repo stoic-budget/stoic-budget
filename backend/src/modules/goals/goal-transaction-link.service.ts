@@ -13,6 +13,7 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { AuditService } from '../audit/audit.service';
 import { parseDateOnly } from '../budgets/budget-period.util';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { normalizeCurrency, toDateOnly, toNumber } from './goal-money.util';
 import { GoalProgressService } from './goal-progress.service';
 
@@ -241,11 +242,12 @@ export class GoalTransactionLinkService {
     const rate =
       from === to
         ? 1
-        : await this.exchangeRates.getRateOrNull(
+        : await rateOrNull(
+            this.exchangeRates,
             from,
             to,
-            transaction.transactionDate,
             transaction.workspaceId,
+            transaction.transactionDate,
           );
     if (rate === null) {
       throw new UnprocessableEntityException(

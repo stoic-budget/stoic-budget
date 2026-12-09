@@ -7,6 +7,7 @@ import { CustomTableColumn } from '../../entities/custom-table-column.entity';
 import type { CustomTableRow } from '../../entities/custom-table-row.entity';
 import { todayFor } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import type { CustomTableAggregateResult } from './dto/list-custom-table-rows.dto';
 import {
@@ -58,9 +59,7 @@ export class CustomTableMixedMoneyService {
       const known = /^[A-Z]{3}$/.test(code);
       rates.set(
         code,
-        known
-          ? await this.exchangeRates.getRateOrNull(code, currency, undefined, workspaceId)
-          : null,
+        known ? await rateOrNull(this.exchangeRates, code, currency, workspaceId) : null,
       );
     }
     return { currency, rateOf: code => (code === currency ? 1 : (rates.get(code) ?? null)) };
