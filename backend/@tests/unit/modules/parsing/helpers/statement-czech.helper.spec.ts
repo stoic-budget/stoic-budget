@@ -156,6 +156,10 @@ describe('Czech and Slovak statements', () => {
 });
 
 describe('findForeignAmount', () => {
+  it.each(['$', '€', '£'])('names no original when only a %s sign is printed, never a guessed code', sign => {
+    expect(findForeignAmount(`Nákup: ACME, částka 50.00 ${sign}\n12,00 ${sign} kurz: 25,100`, 'CZK', -295.5)).toBeNull();
+  });
+
   it('reads the amount after "částka", wrapped or not', () => {
     expect(findForeignAmount('Nákup: ACME, dne 6.3.2026,\nčástka 50.00 PLN', 'CZK', -295.5)).toEqual(
       { amount: 50, currency: 'PLN', rate: 5.91 },
