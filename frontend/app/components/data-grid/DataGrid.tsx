@@ -2,7 +2,7 @@
 
 import type { Cell, Header, Row, RowData } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useRef, useSyncExternalStore } from 'react';
 import { ArrowDown, ArrowUp } from '@/app/components/icons';
 import { Spinner } from '@/app/components/ui/spinner';
 import type { GridFeatures } from './features';
@@ -160,6 +160,19 @@ const loadingIndicator = (
   return { skeletonRows: skeleton, spinner: loading && skeleton === 0 };
 };
 
+const PHONE_QUERY = '(max-width: 767px)';
+function phoneQuery() {
+  return typeof window.matchMedia === 'function' ? window.matchMedia(PHONE_QUERY) : null;
+}
+function subscribePhone(onChange: () => void) {
+  const query = phoneQuery();
+  query?.addEventListener('change', onChange);
+  return () => query?.removeEventListener('change', onChange);
+}
+function isPhone() {
+  return phoneQuery()?.matches ?? false;
+}
+
 function SpacerRow({ height, colSpan }: { height: number; colSpan: number }) {
   return height > 0 ? (
     <tr aria-hidden className="seneca-grid__spacer">
@@ -229,7 +242,14 @@ export function DataGrid<TData extends RowData>({
 }: DataGridProps<TData>) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const rows = table.getRowModel().rows;
-  const colSpan = Math.max(table.getVisibleLeafColumns().length, 1);
+  const onPhone = useSyncExternalStore(subscribePhone, isPhone, () => false);
+  // Phone-hidden columns are display:none, so a spanning row must not count them.
+  const colSpan = Math.max(
+    table
+      .getVisibleLeafColumns()
+      .filter(column => !(fitPhone && onPhone && column.columnDef.meta?.hideOnPhone)).length,
+    1,
+  );
   const virtualizer = useVirtualizer({
     count: virtualization ? rows.length : 0,
     getScrollElement: () => scrollRef.current,
