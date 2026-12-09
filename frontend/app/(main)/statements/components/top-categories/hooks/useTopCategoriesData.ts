@@ -1,5 +1,5 @@
-import type { TopCategoryAggregateRow } from '@/app/(main)/statements/components/top-categories.utils';
 import type { useTopCategoriesState } from '@/app/(main)/statements/components/top-categories/hooks/useTopCategoriesState';
+import type { TopCategoryAggregateRow } from '@/app/(main)/statements/components/top-categories.utils';
 import {
   type TopBoardData,
   type TopBoardRow,

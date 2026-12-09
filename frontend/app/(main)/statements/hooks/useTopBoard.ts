@@ -6,7 +6,10 @@ import type {
   SourceChannel,
 } from '@/app/(main)/statements/components/shared-analytics.utils';
 import { sortAggregateRows } from '@/app/(main)/statements/components/shared-analytics.utils';
-import { type TopGroupBy, useTopLeaderboard } from '@/app/(main)/statements/hooks/useTopLeaderboard';
+import {
+  type TopGroupBy,
+  useTopLeaderboard,
+} from '@/app/(main)/statements/hooks/useTopLeaderboard';
 import type { TopLeaderboard } from '@/app/lib/contracts';
 
 type FlowType = 'spend' | 'income';

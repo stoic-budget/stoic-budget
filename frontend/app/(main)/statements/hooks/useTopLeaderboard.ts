@@ -50,7 +50,12 @@ export function useTopLeaderboard(
   return useQuery({
     queryKey: ['reports', 'top-leaderboard', workspaceId, params] as const,
     queryFn: ({ signal }) =>
-      apiQueryDecoded({ url: '/reports/top-leaderboard', params, signal, contract: 'TopLeaderboard' }),
+      apiQueryDecoded({
+        url: '/reports/top-leaderboard',
+        params,
+        signal,
+        contract: 'TopLeaderboard',
+      }),
     enabled: Boolean(workspaceId) && rowId !== null,
     // The same table of the same workspace stays on screen while the next one loads.
     placeholderData: (previous, previousQuery) =>

@@ -3,11 +3,11 @@ import { useMonthFilters } from '@/app/(main)/statements/components/analytics/fl
 import { useTopCategoriesAggregation } from '@/app/(main)/statements/components/top-categories/hooks/useTopCategoriesAggregation';
 import type { TopCategoriesDataReturn } from '@/app/(main)/statements/components/top-categories/hooks/useTopCategoriesData';
 import { useTopCategoriesRecords } from '@/app/(main)/statements/components/top-categories/hooks/useTopCategoriesRecords';
+import type { useTopCategoriesState } from '@/app/(main)/statements/components/top-categories/hooks/useTopCategoriesState';
 import type {
   TopCategoryAggregateRow,
   TopCategoryRecord,
 } from '@/app/(main)/statements/components/top-categories.utils';
-import type { useTopCategoriesState } from '@/app/(main)/statements/components/top-categories/hooks/useTopCategoriesState';
 import { expandRecordsByTag } from '@/app/(main)/statements/components/top-tags/tag-records';
 import { useAnalyticsData } from '@/app/(main)/statements/hooks/useAnalyticsData';
 import { useTags, useTransactionTagLinks } from '@/app/hooks/useTags';
