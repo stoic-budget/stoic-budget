@@ -424,6 +424,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A row with no currency is answered in the workspace's currency by the receipt match picker and by the MCP `get_statement` tool (it was an empty code); a code that is not a currency stays as it is. The received e-invoice panel on a receipt prints its amounts with the shared money formatter in the document's currency, so a yen invoice shows no decimals.
 - The tax page prints each currency in its own digits: a Kuwaiti dinar amount shows its thousandths, a yen amount no decimals. Issued documents (the invoice PDF, the public invoice page, the e-invoice panel) keep two decimals for every currency, so they read the same as the file already sent.
 - A saved statement row with no currency is in the workspace's currency (it was the installation default); a code that is not a currency stays as it is. The workspace export file says the same.
 

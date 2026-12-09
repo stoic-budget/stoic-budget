@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/app/i18n', () => ({
   useIntlayer: () =>
     new Proxy({}, { get: (_target, key) => ({ value: String(key), toString: () => String(key) }) }),
+  useLocale: () => ({ locale: 'en' }),
 }));
 
 import type { EInvoiceSummary } from '@/app/lib/api';
@@ -31,6 +32,15 @@ describe('EInvoicePanel', () => {
     expect(einvoiceKind({ ...INVOICE, syntax: 'ubl', profile: null })).toBe('UBL');
   });
 
+  it("prints the amounts in the invoice's own currency digits", () => {
+    render(<EInvoicePanel einvoice={INVOICE} issues={[]} currency="JPY" />);
+    const vatLine = screen.getByText(
+      (_, element) =>
+        element?.tagName === 'P' && /vatStandard 19 % · base ¥100 · vat ¥19$/.test(element.textContent ?? ''),
+    );
+    expect(vatLine).toBeInTheDocument();
+  });
+
   it('shows what the XML says, with the VAT lines', () => {
     render(<EInvoicePanel einvoice={INVOICE} issues={[]} currency="EUR" />);
     expect(screen.getByText('123456XX')).toBeInTheDocument();
@@ -39,7 +49,7 @@ describe('EInvoicePanel', () => {
     const vatLine = screen.getByText(
       (_, element) =>
         element?.tagName === 'P' &&
-        /vatStandard 19 % · base 100.00 EUR · vat 19.00 EUR/.test(element.textContent ?? ''),
+        /vatStandard 19 % · base €100.00 · vat €19.00/.test(element.textContent ?? ''),
     );
     expect(vatLine.querySelectorAll('.seneca-private')).toHaveLength(2);
     expect(screen.queryByText('notEn16931')).not.toBeInTheDocument();
@@ -68,9 +78,9 @@ describe('EInvoicePanel', () => {
       />,
     );
     expect(screen.getByText('prepaid')).toBeInTheDocument();
-    expect(screen.getByText('50.00 EUR')).toHaveClass('seneca-private');
+    expect(screen.getByText('€50.00')).toHaveClass('seneca-private');
     expect(screen.getByText('amountDue')).toBeInTheDocument();
-    expect(screen.getByText('69.00 EUR')).toBeInTheDocument();
+    expect(screen.getByText('€69.00')).toBeInTheDocument();
     unmount();
 
     render(

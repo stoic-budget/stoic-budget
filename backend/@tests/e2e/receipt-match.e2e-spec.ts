@@ -212,6 +212,40 @@ describe('Receipt ↔ transaction (e2e)', () => {
     expect(scanRow).toMatchObject({ isDuplicate: true, duplicateOfId: bank.rowId });
   });
 
+  it('the picker names the workspace currency for a row with none', async () => {
+    const statement = await as(request(server()).post('/statements/manual-expense'))
+      .field('amount', '33')
+      .field('currency', 'KZT')
+      .field('merchant', 'BLANK CODE SHOP 55')
+      .field('categoryId', categoryIds[0])
+      .field('date', '2026-09-15')
+      .expect(201);
+    await dataSource.query(`UPDATE transactions SET currency = '' WHERE statement_id = $1`, [
+      statement.body.id,
+    ]);
+    const [{ currency: own }] = await dataSource.query(
+      'SELECT currency FROM workspaces WHERE id = $1',
+      [owner.workspaceId],
+    );
+    const receiptId = await insertReceipt({
+      amount: 33,
+      currency: '',
+      date: '2026-09-15',
+      vendor: 'Blank Code Shop',
+      transactionType: 'expense',
+    });
+
+    const matches = await as(
+      request(server()).get(`/receipts/${receiptId}/transaction-matches`),
+    ).expect(200);
+
+    expect(own).toMatch(/^[A-Z]{3}$/);
+    expect(matches.body.data.length).toBeGreaterThan(0);
+    expect(matches.body.data.map((row: { currency: string }) => row.currency)).toEqual(
+      matches.body.data.map(() => own),
+    );
+  });
+
   it('a second receipt for the same row is not offered that row', async () => {
     const receiptId = await insertReceipt({
       amount: 80,
