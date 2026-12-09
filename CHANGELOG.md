@@ -235,6 +235,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **With rounding off, the dashboard prints a dinar amount (KWD, BHD, OMR) with its three decimals**, as the other pages do.
 - **A holdings report prints each price's day on the workspace calendar**, not UTC's: a price taken late in the evening ahead of UTC now shows the day the workspace had.
 - **A tax return in a three-decimal currency (KWD, BHD, OMR) prints its figures with all three decimals**; they were cut to two.
 - **Turning a custom table into a statement rounds half a cent up** (0.015 becomes 0.02), as the rest of the app does.

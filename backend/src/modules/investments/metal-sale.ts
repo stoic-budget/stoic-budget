@@ -48,7 +48,7 @@ export function splitLotForSale(
   };
 }
 
-// not money: a cost share keeps six decimals so a part sale leaves no cent behind
+// not money: a cost share is kept to six decimals, finer than the currency
 function round6(value: number): number {
   return Math.round(value * 1e6) / 1e6;
 }

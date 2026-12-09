@@ -389,7 +389,7 @@ export class TaxReturnsService {
       periodStart,
       periodEnd,
       status: isFiled ? 'filed' : 'draft',
-      filedAt: record.filedAt ? new Date(record.filedAt).toISOString().slice(0, 10) : null, // not money: the filing day, UTC; the workspace zone waits for the service to be split
+      filedAt: record.filedAt ? new Date(record.filedAt).toISOString().slice(0, 10) : null,
       currency: record.currency,
       outputTax: Number(record.outputTax),
       inputTax: Number(record.inputTax),

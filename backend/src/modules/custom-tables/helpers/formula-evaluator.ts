@@ -581,7 +581,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   YEAR: { min: 1, max: 1, result: 'number', fn: args => toDate(args[0]).getUTCFullYear() },
   MONTH: { min: 1, max: 1, result: 'number', fn: args => toDate(args[0]).getUTCMonth() + 1 },
   DAY: { min: 1, max: 1, result: 'number', fn: args => toDate(args[0]).getUTCDate() },
-  TODAY: { min: 0, max: 0, result: 'date', fn: () => isoDate(new Date()) },
+  TODAY: { min: 0, max: 0, result: 'date', fn: () => new Date().toISOString().slice(0, 10) },
   DAYS: {
     min: 2,
     max: 2,

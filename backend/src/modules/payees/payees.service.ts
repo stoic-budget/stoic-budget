@@ -231,7 +231,7 @@ export class PayeesService {
         vatIdCheckedAt: row.vatIdCheckedAt ? new Date(row.vatIdCheckedAt).toISOString() : null,
         supplyType: row.supplyType,
         transactionCount: Number(row.transactionCount),
-        lastSeen: row.lastSeen ? new Date(row.lastSeen).toISOString().slice(0, 10) : null, // not money: a `date` column's day (file at its size limit, so no import)
+        lastSeen: row.lastSeen ? new Date(row.lastSeen).toISOString().slice(0, 10) : null,
       };
     });
 

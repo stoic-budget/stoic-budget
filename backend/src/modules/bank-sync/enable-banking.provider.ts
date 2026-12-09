@@ -224,7 +224,7 @@ export class EnableBankingProvider implements RedirectBankSyncProvider {
     context: BankSyncContext,
     since?: Date,
   ): Promise<BankSyncTransaction[]> {
-    const from = (since ?? new Date(Date.now() - 90 * DAY_MS)).toISOString().slice(0, 10); // not money: the bank provider's date_from parameter, a UTC day by its API
+    const from = (since ?? new Date(Date.now() - 90 * DAY_MS)).toISOString().slice(0, 10); // not money: the UTC day sent to the bank provider as date_from
     const to = localDay(new Date());
     const raw: unknown[] = [];
     let continuationKey: string | undefined;

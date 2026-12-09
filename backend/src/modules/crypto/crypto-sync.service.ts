@@ -460,7 +460,6 @@ export class CryptoSyncService {
     }
     let price: TransferPrice | null = null;
     if (usdPrice !== null) {
-      // not money: the service is at its size limit; moves to rateOrNull when it is split
       const usdRate = await this.exchangeRatesService.getRateOrNull(
         'USD',
         currency,

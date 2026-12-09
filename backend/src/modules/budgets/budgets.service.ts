@@ -755,7 +755,7 @@ export class BudgetsService {
     if (!from || from.toUpperCase() === to.toUpperCase()) return 1;
     if (!this.exchangeRatesService) return null;
     return this.exchangeRatesService
-      .getRateOrNull(from.toUpperCase(), to.toUpperCase(), day, workspaceId) // not money: file at its size limit
+      .getRateOrNull(from.toUpperCase(), to.toUpperCase(), day, workspaceId)
       .catch(() => null);
   }
 
