@@ -26,7 +26,13 @@ import { BusinessProfileService } from '../business-profile/business-profile.ser
 import { asHttpError } from '../ledger/ledger-entries.service';
 import { LedgerPostingError, LedgerPostingService } from '../ledger/ledger-posting.service';
 import { PayablesService } from '../payables/payables.service';
-import { copyNoteLines, noteEach, noteLines, type ResolvedApplication } from './credit-note-lines';
+import {
+  assertOneKind,
+  copyNoteLines,
+  noteEach,
+  noteLines,
+  type ResolvedApplication,
+} from './credit-note-lines';
 import { buildCreditNotePdf } from './invoice-document';
 import { docDecimals, totalsOf } from './invoice-pricing';
 import { InvoiceXRechnungService } from './invoice-xrechnung.service';
@@ -310,16 +316,7 @@ export class CreditNotesService {
       });
     }
 
-    if (new Set(resolved.map(row => row.invoice.clientId)).size > 1) {
-      throw new BadRequestException(appError('CREDIT_NOTE_MIXED_CLIENTS'));
-    }
-    if (new Set(resolved.map(row => row.invoice.currency.toUpperCase())).size > 1) {
-      throw new BadRequestException(appError('CREDIT_NOTE_MIXED_CURRENCIES'));
-    }
-    // The note prices every line one way: a gross invoice read as net is over-credited.
-    if (new Set(resolved.map(row => row.invoice.pricesIncludeTax)).size > 1) {
-      throw new BadRequestException(appError('CREDIT_NOTE_MIXED_TAX_MODES'));
-    }
+    assertOneKind(resolved);
     return resolved;
   }
 

@@ -1,6 +1,8 @@
+import { BadRequestException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import { appError } from '../../common/errors/app-error';
 import { fromMinor } from '../../common/utils/money.util';
-import { roundPriced } from '../../contracts/money/pricing';
+import { pricingDecimalsOf, roundPriced } from '../../contracts/money/pricing';
 import type { CreditNote } from '../../entities/credit-note.entity';
 import { CreditNoteLineItem } from '../../entities/credit-note-line-item.entity';
 import type { Invoice } from '../../entities/invoice.entity';
@@ -166,4 +168,27 @@ export async function copyNoteLines(
     groups.push({ application, lines: await repo.save(rows) });
   }
   return groups;
+}
+
+/**
+ * One note covers invoices of one client, one currency and one way of pricing (tax in the price or
+ * on top, whole or hundredth units): it prices every line one way, so a gross invoice read as net,
+ * or a hundredths invoice read in whole yen, would be over-credited.
+ */
+export function assertOneKind(resolved: ResolvedApplication[]): void {
+  const many = (pick: (invoice: Invoice) => unknown): boolean =>
+    new Set(resolved.map(row => pick(row.invoice))).size > 1;
+  if (many(invoice => invoice.clientId)) {
+    throw new BadRequestException(appError('CREDIT_NOTE_MIXED_CLIENTS'));
+  }
+  // Invoices of one currency whose units differ (whole yen against hundredths) take the same answer.
+  if (
+    many(invoice => invoice.currency.toUpperCase()) ||
+    many(invoice => pricingDecimalsOf(invoice.currency, invoice.pricingVersion))
+  ) {
+    throw new BadRequestException(appError('CREDIT_NOTE_MIXED_CURRENCIES'));
+  }
+  if (many(invoice => invoice.pricesIncludeTax)) {
+    throw new BadRequestException(appError('CREDIT_NOTE_MIXED_TAX_MODES'));
+  }
 }
