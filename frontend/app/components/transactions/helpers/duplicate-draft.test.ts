@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import type { Category, Transaction } from '../types';
 import { canDuplicate, duplicateDraft } from './duplicate-draft';
 
@@ -110,5 +111,12 @@ describe('duplicateDraft', () => {
 
   it('keeps no account that is gone', () => {
     expect(duplicateDraft(row(), [], []).walletId).toBeUndefined();
+  });
+});
+
+describe('duplicateDraft with a code that is not a currency', () => {
+  it('keeps the code instead of filling the form with another currency', () => {
+    expect(duplicateDraft(row({ debit: 5, currency: 'usdt' }), [], []).currency).toBe('USDT');
+    expect(duplicateDraft(row({ debit: 5, currency: '' }), [], []).currency).toBe(FALLBACK_CURRENCY);
   });
 });

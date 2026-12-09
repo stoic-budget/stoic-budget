@@ -56,7 +56,7 @@ export const formatMoney = (
     .toUpperCase();
   // Only an empty currency is the fallback's; a code that is not a currency stays itself.
   if (stated && !/^[A-Z]{3}$/.test(stated)) {
-    const compact = options.notation === 'compact';
+    const compact = options.notation === 'compact' && Math.abs(value) < COMPACT_NOTATION_CEILING;
     const tiny = value !== 0 && Math.abs(value) < 0.01;
     const digits = options.fractionDigits ?? (compact ? 1 : tiny ? 8 : 2);
     const figure = new Intl.NumberFormat(resolveLocale(locale), {
