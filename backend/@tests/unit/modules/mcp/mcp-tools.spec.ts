@@ -280,6 +280,20 @@ describe('planning and money tools', () => {
   });
 });
 
+describe('get_statement', () => {
+  it('answers a row with no currency in the workspace currency', async () => {
+    const answered = { id: 's1', transactions: [{ currency: 'GBP' }] };
+    // Only the answering read exists: the plain `findOne` leaves an empty code empty.
+    const statements = { findOneForAnswer: vi.fn().mockResolvedValue(answered) };
+    const tools = statementTools(statements as never, {} as never);
+
+    const result = (await tool(tools, 'get_statement').run(ctx, { id: 's1' })) as typeof answered;
+
+    expect(statements.findOneForAnswer).toHaveBeenCalledWith('s1', 'ws-1');
+    expect(result.transactions[0].currency).toBe('GBP');
+  });
+});
+
 describe('upload tools', () => {
   const statements = { create: vi.fn() };
   const tools = statementTools(statements as never, {} as never);

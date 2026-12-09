@@ -1,9 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
+import { appDefaultCurrency, currencyOrOwn } from '../../../common/utils/currency.util';
+import { loadCurrency } from '../../../common/utils/workspace-time-zone.util';
 import { redactPrivateRows } from '../../../common/utils/transaction-privacy.util';
 import { Receipt } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
+import { Workspace } from '../../../entities/workspace.entity';
 import { isFullyPrepaid, PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
 import {
   type MatchCandidate,
@@ -91,11 +94,17 @@ export class ReceiptMatchService {
     if (viewerMemberId !== undefined) {
       redactPrivateRows(rows, viewerMemberId);
     }
+    // A row with no currency is in the workspace's own, so the picker never shows an empty code.
+    const own =
+      (await loadCurrency(
+        this.transactionRepository.manager?.getRepository(Workspace),
+        receipt.workspaceId,
+      )) ?? appDefaultCurrency();
     return rows.map(row => ({
       id: row.id,
       transactionDate: row.transactionDate,
       amount: Math.abs(Number(row.amount) || Number(row.debit) || Number(row.credit) || 0),
-      currency: row.currency,
+      currency: currencyOrOwn(row.currency, own),
       counterpartyName: row.counterpartyName,
       vendorNormalized: row.vendorNormalized,
       transactionType: row.transactionType,
