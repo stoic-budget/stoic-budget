@@ -139,4 +139,23 @@ describe('A row with no currency (e2e)', () => {
 
     expect(row.currency).toBe(BASE);
   });
+
+  it('keeps the currency empty in the books, and unchanged in the audit entry, when an unrelated field is edited', async () => {
+    const list = await fixture.get(`/transactions?limit=100&date_from=${LAST_MONTH}-01&date_to=${LAST_MONTH_END}`);
+    const empty = list.data.find((row: { counterpartyName: string }) => row.counterpartyName === emptyShop);
+
+    // Only the field that changed travels, as the app sends it: the answered currency is not written back.
+    await fixture
+      .as(request(app.getHttpServer()).put(`/transactions/${empty.id}`))
+      .send({ comments: 'Checked by hand' })
+      .expect(200);
+
+    const [stored] = await dataSource.query('SELECT currency FROM transactions WHERE id = $1', [empty.id]);
+    expect(stored.currency).toBe('');
+    const audits = await dataSource.query('SELECT diff FROM audit_events WHERE entity_id = $1', [empty.id]);
+    expect(audits.length).toBeGreaterThan(0);
+    for (const { diff } of audits as Array<{ diff: { before?: { currency?: string }; after?: { currency?: string } } }>) {
+      expect(diff.after?.currency).toBe(diff.before?.currency);
+    }
+  });
 });
