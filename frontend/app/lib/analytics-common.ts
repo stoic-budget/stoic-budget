@@ -13,7 +13,7 @@ import type {
   StatementMeta,
   Transaction,
 } from '@/app/(main)/statements/types/statement-types';
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
+import { FALLBACK_CURRENCY, rowCurrency } from '@/app/lib/currency';
 import { formatMoney as formatMoneyOf } from '@/app/lib/format-money';
 import { resolveReceiptMerchantLabel } from '@/app/lib/receipt-merchant';
 import { resolveLocaleTag } from '@/app/lib/user-format';
@@ -113,7 +113,7 @@ export const mapReceiptToStatement = (
     statementDateTo: null,
     bankName: 'receipt',
     fileType: 'receipt',
-    currency: resolveCurrencyCode(receipt.parsedData?.currency, fallbackCurrency),
+    currency: rowCurrency(receipt.parsedData?.currency, fallbackCurrency),
     user: null,
     receivedAt: receipt.receivedAt,
     parsedData: {
