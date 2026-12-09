@@ -128,4 +128,15 @@ describe('A row with no currency (e2e)', () => {
     expect(odd?.currency).toBe('USDT');
     expect((await fixture.get(`/transactions/${empty?.id}`)).currency).toBe(BASE);
   });
+
+  it('answers the statement page with the workspace currency for a row of it that has none', async () => {
+    const list = await fixture.get(`/transactions?limit=100&date_from=${LAST_MONTH}-01&date_to=${LAST_MONTH_END}`);
+    const booked = list.data.find((row: { statementId: string | null }) => row.statementId);
+    await dataSource.query(`UPDATE transactions SET currency = '' WHERE id = $1`, [booked.id]);
+
+    const statement = await fixture.get(`/statements/${booked.statementId}`);
+    const row = statement.transactions.find((candidate: { id: string }) => candidate.id === booked.id);
+
+    expect(row.currency).toBe(BASE);
+  });
 });
