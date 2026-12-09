@@ -45,7 +45,7 @@ describe('the receipt picker answers a currency for every row', () => {
     const candidates = await service.candidates(receipt, null);
 
     expect(candidates.map(entry => entry.candidate.currency).sort()).toEqual(
-      [OWN, 'EUR', ' usdt'].sort(),
+      [OWN, 'eur', ' usdt'].sort(),
     );
   });
 });

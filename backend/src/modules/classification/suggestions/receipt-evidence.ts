@@ -1,5 +1,5 @@
 import type { Repository } from 'typeorm';
-import { currencyOrOwn } from '../../../common/utils/currency.util';
+import { currencyAsScanned } from '../../../common/utils/currency.util';
 import { loadCurrency } from '../../../common/utils/workspace-time-zone.util';
 import { type Receipt, ReceiptStatus } from '../../../entities/receipt.entity';
 import type { Transaction } from '../../../entities/transaction.entity';
@@ -58,7 +58,7 @@ export async function receiptEvidence(
     id: row.id,
     transactionDate: row.transactionDate,
     amount: Math.abs(Number(row.amount) || Number(row.debit) || Number(row.credit) || 0),
-    currency: currencyOrOwn(row.currency, own),
+    currency: currencyAsScanned(row.currency, own),
     counterpartyName: row.counterpartyName,
     vendorNormalized: row.vendorNormalized,
     transactionType: row.transactionType,

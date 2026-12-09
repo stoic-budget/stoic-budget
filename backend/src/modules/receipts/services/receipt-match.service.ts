@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
-import { appDefaultCurrency, currencyOrOwn } from '../../../common/utils/currency.util';
+import { appDefaultCurrency, currencyAsScanned } from '../../../common/utils/currency.util';
 import { redactPrivateRows } from '../../../common/utils/transaction-privacy.util';
 import { loadCurrency } from '../../../common/utils/workspace-time-zone.util';
 import { Receipt } from '../../../entities/receipt.entity';
@@ -106,7 +106,7 @@ export class ReceiptMatchService {
       id: row.id,
       transactionDate: row.transactionDate,
       amount: Math.abs(Number(row.amount) || Number(row.debit) || Number(row.credit) || 0),
-      currency: currencyOrOwn(row.currency, own),
+      currency: currencyAsScanned(row.currency, own),
       counterpartyName: row.counterpartyName,
       vendorNormalized: row.vendorNormalized,
       transactionType: row.transactionType,

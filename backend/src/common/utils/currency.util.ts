@@ -36,14 +36,26 @@ export function currencyCodeOrDefault(
 }
 
 /**
- * The code a row carries, or `own` when it carries none. A three-letter code is trimmed and upper
- * case; any other code is not a real currency and stays exactly as it was scanned (it has no rate,
- * so a total shows a dash instead of silently counting the row in another currency).
+ * The code a row carries, as it is (trimmed, upper case), or `own` when it carries none. A code that
+ * is not a real currency stays itself: it has no rate, so a total shows a dash instead of silently
+ * counting the row in another currency.
  */
 export function currencyOrOwn(value: string | null | undefined, own: string): string {
-  const code = String(value ?? '');
-  if (!code.trim()) return own;
-  return normalize(code) ?? code;
+  return (
+    String(value ?? '')
+      .trim()
+      .toUpperCase() || own
+  );
+}
+
+/**
+ * The code a row carries exactly as it was scanned (no trimming, no case change), or `own` when it
+ * carries none. What `fillOwnCurrency` leaves in an answer, for the callers that build candidates
+ * from rows (the receipt matcher): a code that is not a currency shows as scanned, and the matcher
+ * compares codes without case anyway.
+ */
+export function currencyAsScanned(value: string | null | undefined, own: string): string {
+  return String(value ?? '').trim() ? String(value) : own;
 }
 
 /**
