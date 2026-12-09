@@ -36,16 +36,14 @@ export function currencyCodeOrDefault(
 }
 
 /**
- * The code a row carries, as it is (trimmed, upper case), or `own` when it carries none. A code that
- * is not a real currency stays itself: it has no rate, so a total shows a dash instead of silently
- * counting the row in another currency.
+ * The code a row carries, or `own` when it carries none. A three-letter code is trimmed and upper
+ * case; any other code is not a real currency and stays exactly as it was scanned (it has no rate,
+ * so a total shows a dash instead of silently counting the row in another currency).
  */
 export function currencyOrOwn(value: string | null | undefined, own: string): string {
-  return (
-    String(value ?? '')
-      .trim()
-      .toUpperCase() || own
-  );
+  const code = String(value ?? '');
+  if (!code.trim()) return own;
+  return normalize(code) ?? code;
 }
 
 /**

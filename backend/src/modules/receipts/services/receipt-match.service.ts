@@ -65,6 +65,7 @@ export class ReceiptMatchService {
     input: ReceiptMatchInput,
     windowDays: number,
     viewerMemberId?: string | null,
+    strict = false,
   ): Promise<MatchCandidate[]> {
     const at = new Date(input.date as string).getTime();
     const query = this.transactionRepository
@@ -95,11 +96,12 @@ export class ReceiptMatchService {
       redactPrivateRows(rows, viewerMemberId);
     }
     // A row with no currency is in the workspace's own, so the picker never shows an empty code.
-    const own =
-      (await loadCurrency(
-        this.transactionRepository.manager?.getRepository(Workspace),
-        receipt.workspaceId,
-      )) ?? appDefaultCurrency();
+    // A suggestion is stored on the receipt, so it reads the currency strictly: when the workspace
+    // cannot be read the suggestion fails instead of guessing the installation default.
+    const workspaces = this.transactionRepository.manager?.getRepository(Workspace);
+    const own = strict
+      ? ((await loadCurrency(workspaces, receipt.workspaceId, true)) ?? '')
+      : ((await loadCurrency(workspaces, receipt.workspaceId)) ?? appDefaultCurrency());
     return rows.map(row => ({
       id: row.id,
       transactionDate: row.transactionDate,
@@ -122,6 +124,8 @@ export class ReceiptMatchService {
           receipt,
           input,
           prepaid ? PREPAID_LOOKBACK_DAYS : RECEIPT_MULTI_DATE_WINDOW_DAYS,
+          undefined,
+          true,
         );
         match = prepaid
           ? matchPrepaidReceipt(input, candidates)
