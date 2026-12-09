@@ -11,13 +11,13 @@ const row = (currency: string | null) =>
   }) as never;
 
 describe('the workspace export currency column', () => {
-  it('names a code that is not a currency as it is, and an empty one as the installation default', () => {
+  it('names a code that is not a currency exactly as scanned, and an empty one as the installation default', () => {
     const before = process.env.DEFAULT_CURRENCY;
     process.env.DEFAULT_CURRENCY = 'JPY';
     try {
       const rows = mapWorkspaceTransactionRows([row('usdt'), row(''), row('eur')]);
 
-      expect(rows.map(r => r.currency)).toEqual(['USDT', 'JPY', 'EUR']);
+      expect(rows.map(r => r.currency)).toEqual(['usdt', 'JPY', 'EUR']);
     } finally {
       if (before === undefined) delete process.env.DEFAULT_CURRENCY;
       else process.env.DEFAULT_CURRENCY = before;

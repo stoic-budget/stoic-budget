@@ -170,4 +170,34 @@ describe('Top leaderboard (e2e)', () => {
       request(server()).get('/reports/top-leaderboard?groupBy=payee&type=expense'),
     ).expect(400);
   });
+
+  it('counts the part of the total a receipt documents, and not a receipt in the trash', async () => {
+    const rowOf = async (merchant: string): Promise<string> =>
+      (
+        await dataSource.query(
+          'SELECT id FROM transactions WHERE workspace_id = $1 AND counterparty_name = $2',
+          [owner.workspaceId, merchant],
+        )
+      )[0].id;
+    const attach = (transactionId: string, trashed: boolean) =>
+      dataSource.query(
+        `INSERT INTO receipts (user_id, workspace_id, source, subject, sender, received_at, parsed_data, transaction_id, deleted_at)
+         VALUES ($1, $2, 'scan', 'probe.jpg', 'scan', now(), '{}'::jsonb, $3, ${trashed ? 'now()' : 'NULL'})`,
+        [owner.userId, owner.workspaceId, transactionId],
+      );
+    const receiptTotal = async (): Promise<number> =>
+      (await table(owner).expect(200)).body.totals.receiptTotal;
+
+    expect(await receiptTotal()).toBe(0);
+    await attach(await rowOf('Example Bakery'), true);
+    expect(await receiptTotal()).toBe(0);
+    await attach(await rowOf('ACME Store'), false);
+    await attach(await rowOf('ACME Store'), false);
+
+    // 10 once, however many receipts; the bakery's only receipt is in the trash.
+    expect(await receiptTotal()).toBe(10);
+    const body = (await table(owner).expect(200)).body;
+    expect(body.totals.total).toBe(80);
+    expect(body.comparison.receiptTotal).toMatchObject({ delta: 10, trend: 'up' });
+  });
 });
