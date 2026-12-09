@@ -10,6 +10,7 @@ import { ModalShell } from '@/app/components/ui/modal-shell';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatDecimal } from '@/app/lib/contracts/money/minor';
+import { pricingDecimalsOf, roundPriced } from '@/app/lib/contracts/money/pricing';
 import type { CreateCreditNoteInput } from '@/app/lib/credit-notes-api';
 import { roundToScale } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
@@ -48,8 +49,14 @@ export function CreditNoteDialog({
     return null;
   }
 
-  const typed = amount ?? formatDecimal(creditable, invoice.currency);
-  const value = roundToScale(Number(typed), invoice.currency);
+  // A new yen invoice is priced in whole yen: what is typed is rounded the way the note will be, and
+  // it is the rounded figure that must not exceed what can be credited.
+  const wholeUnits = pricingDecimalsOf(invoice.currency, invoice.pricingVersion) === 0;
+  const typed =
+    amount ?? (wholeUnits ? String(creditable) : formatDecimal(creditable, invoice.currency));
+  const value = wholeUnits
+    ? roundPriced(Number(typed), 0)
+    : roundToScale(Number(typed), invoice.currency);
   const tooMuch = Number.isFinite(value) && value > creditable + 0.005;
   const valid = Number.isFinite(value) && value > 0 && !tooMuch;
   const partial = valid && value < creditable - 0.005;
@@ -113,7 +120,7 @@ export function CreditNoteDialog({
           slotProps={{
             htmlInput: {
               min: 0,
-              step: 0.01,
+              step: wholeUnits ? 1 : 0.01,
               'aria-label': String(t.detail.creditNoteAmount.value),
             },
           }}
