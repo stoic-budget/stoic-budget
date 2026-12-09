@@ -15,6 +15,7 @@ import { BusinessProfileService } from '../business-profile/business-profile.ser
 import { embeddedInvoiceXml } from '../e-invoices/einvoice-reader';
 import { MailerService } from '../mailer/mailer.service';
 import { type InvoiceLabelMap, renderInvoiceLabels } from './invoice-document.translations';
+import { money, printingOf } from './invoice-money-print';
 import { InvoiceXRechnungService } from './invoice-xrechnung.service';
 import { InvoicesService } from './invoices.service';
 
@@ -61,7 +62,8 @@ export function composeInvoiceEmail(
       .replace('{issuer}', issuer)
       .replace('{due}', invoice.dueDate);
 
-  const total = `${Number(invoice.total).toFixed(2)} ${invoice.currency}`;
+  const printing = printingOf(invoice);
+  const total = money(invoice.total, printing);
   const opening = isReminder
     ? reminderOffset > 0
       ? labels.reminderAfter
@@ -71,7 +73,7 @@ export function composeInvoiceEmail(
   const due = invoice.amountDue;
   const owedLine =
     typeof due === 'number' && due > 0 && due < Number(invoice.total)
-      ? [`${labels.amountDue}: ${due.toFixed(2)} ${invoice.currency}`]
+      ? [`${labels.amountDue}: ${money(due, printing)}`]
       : [];
   const lines = [
     fill(opening),

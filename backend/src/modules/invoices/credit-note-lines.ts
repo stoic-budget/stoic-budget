@@ -1,5 +1,6 @@
 import type { EntityManager } from 'typeorm';
-import { fromMinor, roundToScale } from '../../common/utils/money.util';
+import { fromMinor } from '../../common/utils/money.util';
+import { roundPriced } from '../../contracts/money/pricing';
 import type { CreditNoteLineItem } from '../../entities/credit-note-line-item.entity';
 import type { Invoice } from '../../entities/invoice.entity';
 import type { InvoiceLineItem } from '../../entities/invoice-line-item.entity';
@@ -24,15 +25,18 @@ export interface ResolvedApplication {
 export function creditedLines(
   application: ResolvedApplication,
   prefix: string,
+  decimals: 0 | 2 = 2,
 ): Array<Partial<CreditNoteLineItem>> {
   const whole = application.factor === 1;
+  const unit = decimals === 0 ? 1 : 100;
   const scaled = scaledCents(
     application.lines.map(
       line => Number(line.quantity) * Number(line.unitPrice) * application.factor,
     ),
+    unit,
   );
   return application.lines.flatMap((line, index) => {
-    const unitPrice = whole ? Number(line.unitPrice) : scaled[index] / 100;
+    const unitPrice = whole ? Number(line.unitPrice) : scaled[index] / unit;
     if (unitPrice === 0) {
       return [];
     }
@@ -53,12 +57,12 @@ export function creditedLines(
 }
 
 /**
- * Amounts to whole cents that add up to their own rounded sum: each is cut to
+ * Amounts to whole cents (or whole units of a yen document) that add up to their own rounded sum: each is cut to
  * the cent and the cents left over go to the largest remainders, so rounding
  * every line on its own cannot add up to a half cent per line.
  */
-function scaledCents(amounts: number[]): number[] {
-  const exact = amounts.map(amount => amount * 100);
+function scaledCents(amounts: number[], unit = 100): number[] {
+  const exact = amounts.map(amount => amount * unit);
   const cents = exact.map(value => Math.floor(value + 1e-9));
   let left =
     Math.round(exact.reduce((sum, value) => sum + value, 0)) - cents.reduce((a, b) => a + b, 0);
@@ -84,9 +88,11 @@ export async function fitToTarget(
   pricesIncludeTax: boolean,
   target: number,
   version = 1,
+  decimals: 0 | 2 = 2,
 ): Promise<void> {
+  const smallest = decimals === 0 ? 1 : 0.01;
   // A line given away comes to nothing whatever its price: moving it would change no total.
-  const paying = lines.filter(line => lineAmount(line) !== 0);
+  const paying = lines.filter(line => lineAmount(line, decimals) !== 0);
   const last = paying.reduce<CreditNoteLineItem | undefined>(
     (largest, line) =>
       !largest || Number(line.unitPrice) > Number(largest.unitPrice) ? line : largest,
@@ -95,16 +101,16 @@ export async function fitToTarget(
   if (!last) return;
   let best: { unitPrice: number; gap: number } | null = null;
   for (let step = 0; step < 8; step++) {
-    const priced = await priceLines(manager, lines, pricesIncludeTax, version);
-    const gap = roundToScale(target - totalsOf(priced).total);
+    const priced = await priceLines(manager, lines, pricesIncludeTax, version, decimals);
+    const gap = roundPriced(target - totalsOf(priced).total, decimals);
     const unit = Number(last.unitPrice);
     if (gap >= 0 && (!best || gap < best.gap)) best = { unitPrice: unit, gap };
     if (gap === 0) break;
     // How much of the line's price reaches its total (tax, discount), to move by the right step.
     const reach = unit > 0 ? fromMinor(priced[lines.indexOf(last)].grossMinor) / unit : 1;
-    const move = roundToScale(gap / (reach || 1)) || (gap > 0 ? 0.01 : -0.01);
+    const move = roundPriced(gap / (reach || 1), decimals) || (gap > 0 ? smallest : -smallest);
     if (unit + move <= 0) break;
-    last.unitPrice = roundToScale(unit + move);
+    last.unitPrice = roundPriced(unit + move, decimals);
   }
   last.unitPrice = best?.unitPrice ?? last.unitPrice;
 }

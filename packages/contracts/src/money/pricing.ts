@@ -1,3 +1,4 @@
+import { minorUnitsOf } from '../common/currency-minor-units';
 import { roundHalfAwayFromZero, roundToScale } from './minor';
 
 /**
@@ -181,15 +182,35 @@ export interface PriceableLine {
   adjustmentPercent?: number | string | null;
 }
 
-/** Quantity × unit price, before any line discount or surcharge, rounded to cents. */
-export function lineBaseAmount(item: PriceableLine): number {
-  return roundToScale(Number(item.quantity) * Number(item.unitPrice));
+/**
+ * The first pricing version that prices a zero-decimal currency (yen, won, dong)
+ * in whole units (#1216). Versions 1 and 2 keep counting such a currency in
+ * hundredths, so a document issued under them never changes.
+ */
+export const WHOLE_UNIT_PRICING_VERSION = 3;
+
+/**
+ * The decimals a document's lines are rounded and priced to: none for a
+ * zero-decimal currency under version 3 or later, two for everything else, as
+ * every document before it was.
+ */
+export const pricingDecimalsOf = (currency: string | null | undefined, version: number): 0 | 2 =>
+  version >= WHOLE_UNIT_PRICING_VERSION && minorUnitsOf(currency) === 0 ? 0 : 2;
+
+/** Rounds to `decimals` (0 or 2): hundredths as always, or half away from zero to a whole unit. */
+export function roundPriced(value: number, decimals: 0 | 2 = 2): number {
+  return decimals === 0 ? roundHalfAwayFromZero(Number(value.toPrecision(15))) || 0 : roundToScale(value);
 }
 
-/** The signed adjustment in money: negative for a discount, rounded to cents. */
-export function lineAdjustmentAmount(item: PriceableLine): number {
+/** Quantity × unit price, before any line discount or surcharge, rounded to cents (or whole units). */
+export function lineBaseAmount(item: PriceableLine, decimals: 0 | 2 = 2): number {
+  return roundPriced(Number(item.quantity) * Number(item.unitPrice), decimals);
+}
+
+/** The signed adjustment in money: negative for a discount, rounded to cents (or whole units). */
+export function lineAdjustmentAmount(item: PriceableLine, decimals: 0 | 2 = 2): number {
   const percent = Number(item.adjustmentPercent ?? 0);
-  return percent ? roundToScale((lineBaseAmount(item) * percent) / 100) : 0;
+  return percent ? roundPriced((lineBaseAmount(item, decimals) * percent) / 100, decimals) : 0;
 }
 
 /**
@@ -198,19 +219,32 @@ export function lineAdjustmentAmount(item: PriceableLine): number {
  * allowance or charge rounded on its own, so the adjustment is rounded and
  * then applied — the same figure the e-invoice states.
  */
-export function lineAmount(item: PriceableLine): number {
-  return roundToScale(lineBaseAmount(item) + lineAdjustmentAmount(item));
+export function lineAmount(item: PriceableLine, decimals: 0 | 2 = 2): number {
+  const base = lineBaseAmount(item, decimals);
+  return roundPriced(base + lineAdjustmentAmount(item, decimals), decimals);
 }
 
 /**
  * Prices every line, then rounds the tax of each rate once. The one place both
  * the server (books, PDF, e-invoice) and the invoice form's preview do it, so
  * what the form shows is what is saved.
+ *
+ * Amounts go in and come out in hundredths whatever the document's decimals:
+ * with `decimals` 0 the work is done in whole units (each line a multiple of
+ * 100 on the way in) and scaled back, so everything downstream (books, totals,
+ * XML) keeps reading hundredths.
  */
 export function priceLineAmounts(
   lines: Array<{ amountMinor: number } & LineTaxing>,
   version = 2,
+  decimals: 0 | 2 = 2,
 ): TaxBreakdown[] {
-  const priced = lines.map(line => computeTax(line));
-  return roundByRateGroup(priced, lines, version);
+  const unit = decimals === 0 ? 100 : 1;
+  const priced = lines.map(line => computeTax({ ...line, amountMinor: line.amountMinor / unit }));
+  return roundByRateGroup(priced, lines, version).map(line => ({
+    netMinor: line.netMinor * unit,
+    taxMinor: line.taxMinor * unit,
+    grossMinor: line.grossMinor * unit,
+    notionalTaxMinor: line.notionalTaxMinor * unit,
+  }));
 }

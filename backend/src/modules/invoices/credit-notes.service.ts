@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { fromMinor, roundToScale } from '../../common/utils/money.util';
+import { roundPriced } from '../../contracts/money/pricing';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { CreateCreditNoteBody, InvoicesQuery } from '../../contracts';
@@ -27,7 +28,7 @@ import { LedgerPostingError, LedgerPostingService } from '../ledger/ledger-posti
 import { PayablesService } from '../payables/payables.service';
 import { creditedLines, fitToTarget, type ResolvedApplication } from './credit-note-lines';
 import { buildCreditNotePdf } from './invoice-document';
-import { documentLines, priceEach, totalsOf } from './invoice-pricing';
+import { docDecimals, documentLines, priceEach, totalsOf } from './invoice-pricing';
 import { InvoiceXRechnungService } from './invoice-xrechnung.service';
 
 /**
@@ -123,7 +124,13 @@ export class CreditNotesService {
 
       const groups = await this.copyLines(manager, note, resolved);
       const lineItems = groups.flatMap(group => group.lines);
-      const priced = await priceEach(manager, groups, note.pricesIncludeTax, note.pricingVersion);
+      const priced = await priceEach(
+        manager,
+        groups,
+        note.pricesIncludeTax,
+        note.pricingVersion,
+        docDecimals(note),
+      );
       const totals = totalsOf(priced);
       if (totals.total <= 0) {
         throw new BadRequestException(appError('CREDIT_NOTE_ZERO_TOTAL'));
@@ -285,12 +292,13 @@ export class CreditNotesService {
       const creditable = roundToScale(
         Number(invoice.total) - (await this.creditedSoFar(manager, invoice.id)),
       );
-      const requested = roundToScale(Number(wanted.amount ?? creditable));
+      const decimals = docDecimals(invoice);
+      const requested = roundPriced(Number(wanted.amount ?? creditable), decimals);
       if (requested <= 0 || requested > creditable + 0.005) {
         throw new BadRequestException(
           appError('CREDIT_NOTE_EXCEEDS_INVOICE', {
             number: invoice.invoiceNumber ?? invoice.id,
-            creditable: creditable.toFixed(2),
+            creditable: creditable.toFixed(decimals),
           }),
         );
       }
@@ -348,12 +356,13 @@ export class CreditNotesService {
     const groups: Array<{ application: ResolvedApplication; lines: CreditNoteLineItem[] }> = [];
     let sortOrder = 0;
     const { pricesIncludeTax: gross, pricingVersion: version } = note;
+    const decimals = docDecimals(note);
     for (const application of resolved) {
-      const rows = creditedLines(application, this.linePrefix(application)).map(line =>
+      const rows = creditedLines(application, this.linePrefix(application), decimals).map(line =>
         repo.create({ ...line, creditNoteId: note.id, sortOrder: sortOrder++ }),
       );
       if (application.factor !== 1)
-        await fitToTarget(manager, rows, gross, application.target, version);
+        await fitToTarget(manager, rows, gross, application.target, version, decimals);
       groups.push({ application, lines: await repo.save(rows) });
     }
     return groups;
@@ -400,7 +409,13 @@ export class CreditNotesService {
       creditNote: note,
       client,
       profile,
-      lines: await documentLines(manager, lineItems, note.pricesIncludeTax, note.pricingVersion),
+      lines: await documentLines(
+        manager,
+        lineItems,
+        note.pricesIncludeTax,
+        note.pricingVersion,
+        docDecimals(note),
+      ),
       creditedInvoices: resolved.map(
         row => row.invoice.invoiceNumber ?? row.invoice.id.slice(0, 8),
       ),
