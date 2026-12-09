@@ -234,8 +234,61 @@ describe('ledger posting rules', () => {
           rate,
         );
         expect(baseBalance(lines)).toBe(0);
-        expect(lines.every(line => line.fxRate === Number(rate.toFixed(8)))).toBe(true);
+        expect(lines.every(line => line.fxRate === rate)).toBe(true);
       }
+    });
+
+    it('converts a tiny rate as quoted and records it to twelve decimals', () => {
+      const legs = legsOf(facts({ amount: '1000000000.00', debit: '1000000000.00' }));
+      const rate = 0.000012345678;
+      const lines = toBaseLines(legs, 'JPY', 'EUR', rate);
+      // 1e11 minor units x 0.000012345678 = 1234567.8 cents, not the 1235000 an 8-decimal cut gives.
+      expect(lines.map(line => line.baseMinor)).toEqual([1234568, 1234568]);
+      expect(lines.every(line => line.fxRate === rate)).toBe(true);
+      const stored = toLineColumns(lines[0], 'EUR');
+      expect(stored.fxRate).toBe('0.000012345678');
+      expect(stored.baseDebit).toBe('12345.68');
+    });
+
+    it('converts at a derived rate unrounded, as the reports do', () => {
+      const legs = legsOf(facts({ amount: '30000000000.00', debit: '30000000000.00' }));
+      const lines = toBaseLines(legs, 'USD', 'EUR', 1 / 3);
+      // A twelve-decimal cut of 1/3 would give 999999999999.
+      expect(lines.map(line => line.baseMinor)).toEqual([1_000_000_000_000, 1_000_000_000_000]);
+      expect(toLineColumns(lines[0], 'EUR').fxRate).toBe('0.333333333333');
+    });
+
+    it('does not re-book a line stored with the rate cut to eight decimals', () => {
+      const lines = toBaseLines(legsOf(facts()), 'USD', 'EUR', 1 / 1.1);
+      const old = lines.map(line => ({ ...line, fxRate: Number(line.fxRate.toFixed(8)) }));
+      expect(sameLines(old, lines)).toBe(true);
+    });
+
+    it('books a rate under 5e-9 instead of cutting it to zero', () => {
+      const legs = legsOf(facts({ amount: '1000000000.00', debit: '1000000000.00' }));
+      const [line] = toBaseLines(legs, 'IDR', 'EUR', 2e-9);
+      expect(line.fxRate).toBe(2e-9);
+      expect(line.baseMinor).toBe(200);
+    });
+
+    it('uses the same rate for a manual entry and a revaluation', () => {
+      const rate = 0.000012345678;
+      const manual = manualBaseLines(
+        [
+          { accountId: 'a', side: 'debit', amountMinor: 100_000_000_000, currency: 'JPY' },
+          { accountId: 'b', side: 'credit', amountMinor: 100_000_000_000, currency: 'EUR' },
+        ],
+        'EUR',
+        c => (c === 'JPY' ? rate : 1),
+      );
+      expect(manual[0]).toMatchObject({ fxRate: rate, baseMinor: 1234568 });
+      const [reval] = revaluationLines(
+        [{ accountId: 'a', currency: 'JPY', docMinor: 100_000_000_000, baseMinor: 0 }],
+        () => rate,
+        'EUR',
+        { fxGain: 'g', fxLoss: 'l' },
+      );
+      expect(reval).toMatchObject({ fxRate: rate, baseMinor: 1234568 });
     });
 
     it('refuses unbalanced legs and nonsense rates', () => {
@@ -253,7 +306,7 @@ describe('ledger posting rules', () => {
 
     it('round-trips through the column format exactly', () => {
       const stored = lines.map(line => toLineColumns(line, 'EUR'));
-      expect(stored[0]).toMatchObject({ debit: '100.00', credit: '0.00', baseDebit: '90.00', fxRate: '0.90000000' });
+      expect(stored[0]).toMatchObject({ debit: '100.00', credit: '0.00', baseDebit: '90.00', fxRate: '0.900000000000' });
       expect(sameLines(stored.map(row => fromLineColumns(row, 'EUR')), lines)).toBe(true);
     });
 

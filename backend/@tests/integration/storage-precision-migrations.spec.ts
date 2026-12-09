@@ -12,6 +12,7 @@ import { DataSource, type QueryRunner } from 'typeorm';
 import * as entityIndex from '../../src/entities';
 import { AddAmountForeignCurrency1796250300000 } from '../../src/migrations/1796250300000-AddAmountForeignCurrency';
 import { WidenExchangeRateScale1796250100000 } from '../../src/migrations/1796250100000-WidenExchangeRateScale';
+import { WidenJournalLineFxRate1796250400000 } from '../../src/migrations/1796250400000-WidenJournalLineFxRate';
 import { WidenSnapshotAndEntryScale1796250200000 } from '../../src/migrations/1796250200000-WidenSnapshotAndEntryScale';
 import { WidenTaxRateScale1796250000000 } from '../../src/migrations/1796250000000-WidenTaxRateScale';
 
@@ -163,8 +164,21 @@ describe('storage precision migrations (real Postgres)', () => {
   });
 
   describe('D2 exchange rates', () => {
-    it('keeps stored rates and triggers, and stores 0.000012345 exactly', async () => {
+    it('keeps stored rates, fees and triggers in one transactions rewrite, and stores 0.000012345 exactly', async () => {
       const migration = new WidenExchangeRateScale1796250100000();
+      const fileOf = async () =>
+        (await runner.query(`SELECT relfilenode::text AS f FROM pg_class WHERE relname = 'transactions'`))[0].f;
+      const enabledOf = async () =>
+        (
+          await runner.query(
+            `SELECT tgname, tgenabled FROM pg_trigger WHERE tgrelid = 'transactions'::regclass AND NOT tgisinternal ORDER BY tgname`,
+          )
+        ).map((r: { tgname: string; tgenabled: string }) => `${r.tgname}:${r.tgenabled}`);
+      // A disabled trigger stays disabled through the retype (the migration never touches triggers).
+      await runner.query(`ALTER TABLE transactions DISABLE TRIGGER transactions_stamp_verified_at`);
+      const enabledBefore = await enabledOf();
+      expect(enabledBefore).toContain('transactions_stamp_verified_at:D');
+      const fileBefore = await fileOf();
       const transactionTriggers = (
         await runner.query(
           `SELECT pg_get_triggerdef(oid) AS d FROM pg_trigger WHERE tgrelid = 'transactions'::regclass AND NOT tgisinternal ORDER BY tgname`,
@@ -176,9 +190,10 @@ describe('storage precision migrations (real Postgres)', () => {
       expect(await typeOf('exchange_rates', 'rate')).toBe('18,8');
       expect(await typeOf('workspace_exchange_rates', 'rate')).toBe('18,8');
       expect(await typeOf('transactions', 'exchange_rate')).toBe('10,4');
+      expect(await typeOf('transactions', 'crypto_fee_fiat')).toBe('15,2');
       const provider = await insertRow('exchange_rates', { rate: 1.085 });
       const manual = await insertRow('workspace_exchange_rates', { rate: 0.0067 });
-      const row = await insertRow('transactions', { exchange_rate: 3.6725 });
+      const row = await insertRow('transactions', { exchange_rate: 3.6725, crypto_fee_fiat: 0.1 });
 
       await migration.up(runner);
       expect(await typeOf('exchange_rates', 'rate')).toBe('22,12');
@@ -187,12 +202,18 @@ describe('storage precision migrations (real Postgres)', () => {
       expect(await text('exchange_rates', 'rate', provider)).toBe('1.085000000000');
       expect(await text('workspace_exchange_rates', 'rate', manual)).toBe('0.006700000000');
       expect(await text('transactions', 'exchange_rate', row)).toBe('3.672500000000');
+      expect(await typeOf('transactions', 'crypto_fee_fiat')).toBe('17,4');
+      expect(await text('transactions', 'crypto_fee_fiat', row)).toBe('0.1000');
       const triggersAfter = (
         await runner.query(
           `SELECT pg_get_triggerdef(oid) AS d FROM pg_trigger WHERE tgrelid = 'transactions'::regclass AND NOT tgisinternal ORDER BY tgname`,
         )
       ).map((r: { d: string }) => r.d);
       expect(triggersAfter).toEqual(transactionTriggers);
+      expect(await enabledOf()).toEqual(enabledBefore);
+      // The up rewrote the table (a new file), once for both columns, not once per column.
+      expect(await fileOf()).not.toBe(fileBefore);
+      await runner.query(`ALTER TABLE transactions ENABLE TRIGGER transactions_stamp_verified_at`);
 
       const tiny = await insertRow('exchange_rates', { rate: 0.000012345, rate_date: '2026-01-02' });
       const tinyManual = await insertRow('workspace_exchange_rates', { rate: 0.000012345 });
@@ -209,37 +230,31 @@ describe('storage precision migrations (real Postgres)', () => {
       expect(await text('exchange_rates', 'rate', provider)).toBe('1.08500000');
       expect(await text('transactions', 'exchange_rate', row)).toBe('3.6725');
       expect(await text('transactions', 'exchange_rate', tinyRow)).toBe('0.0000');
+      expect(await text('transactions', 'crypto_fee_fiat', row)).toBe('0.10');
       await migration.up(runner);
     });
   });
 
   describe('D3 snapshots and data entries', () => {
-    it('keeps stored amounts and triggers, and stores a third decimal', async () => {
+    it('keeps stored amounts, and stores a third decimal', async () => {
       const migration = new WidenSnapshotAndEntryScale1796250200000();
-      const triggersOf = async () =>
-        (
-          await runner.query(
-            `SELECT pg_get_triggerdef(oid) AS d FROM pg_trigger WHERE tgrelid = 'transactions'::regclass AND NOT tgisinternal ORDER BY tgname`,
-          )
-        ).map((row: { d: string }) => row.d);
-      const triggers = await triggersOf();
+      const fileOf = async () =>
+        (await runner.query(`SELECT relfilenode::text AS f FROM pg_class WHERE relname = 'transactions'`))[0].f;
+      const transactionsFile = await fileOf();
 
       await migration.down(runner);
       expect(await typeOf('balance_snapshots', 'amount')).toBe('15,2');
       expect(await typeOf('data_entries', 'amount')).toBe('15,2');
-      expect(await typeOf('transactions', 'crypto_fee_fiat')).toBe('15,2');
       const snapshot = await insertRow('balance_snapshots', { amount: 1234.56 });
       const entry = await insertRow('data_entries', { amount: 9999999999999.99 });
-      const row = await insertRow('transactions', { crypto_fee_fiat: 0.1 });
 
       await migration.up(runner);
       expect(await typeOf('balance_snapshots', 'amount')).toBe('17,4');
       expect(await typeOf('data_entries', 'amount')).toBe('17,4');
-      expect(await typeOf('transactions', 'crypto_fee_fiat')).toBe('17,4');
       expect(await text('balance_snapshots', 'amount', snapshot)).toBe('1234.5600');
       expect(await text('data_entries', 'amount', entry)).toBe('9999999999999.9900');
-      expect(await text('transactions', 'crypto_fee_fiat', row)).toBe('0.1000');
-      expect(await triggersOf()).toEqual(triggers);
+      // This migration leaves the big table alone.
+      expect(await fileOf()).toBe(transactionsFile);
 
       const kwd = await insertRow('balance_snapshots', { amount: 12.345 });
       expect(await text('balance_snapshots', 'amount', kwd)).toBe('12.3450');
@@ -282,6 +297,44 @@ describe('storage precision migrations (real Postgres)', () => {
       await migration.down(runner);
       expect(await columnOf()).toEqual([]);
       expect(await text('transactions', 'amount_foreign', before)).toBe('90.0000');
+      await migration.up(runner);
+    });
+  });
+
+  describe('D5 journal line fx rate', () => {
+    it('keeps booked rates and stores twelve decimals', async () => {
+      const migration = new WidenJournalLineFxRate1796250400000();
+      const triggersOf = async () =>
+        (
+          await runner.query(
+            `SELECT tgname || ':' || tgenabled::text AS d FROM pg_trigger WHERE tgrelid = 'journal_lines'::regclass AND NOT tgisinternal ORDER BY tgname`,
+          )
+        ).map((row: { d: string }) => row.d);
+      const triggers = await triggersOf();
+      expect(triggers.length).toBeGreaterThan(0);
+
+      await migration.down(runner);
+      expect(await typeOf('journal_lines', 'fx_rate')).toBe('18,8');
+      const line = await insertRow('journal_lines', { fx_rate: 0.9137, debit: 10, base_debit: 9.1 });
+
+      await migration.up(runner);
+      expect(await typeOf('journal_lines', 'fx_rate')).toBe('22,12');
+      expect(await text('journal_lines', 'fx_rate', line)).toBe('0.913700000000');
+      expect(await text('journal_lines', 'base_debit', line)).toBe('9.1000');
+      expect(await triggersOf()).toEqual(triggers);
+
+      const tiny = await insertRow('journal_lines', { fx_rate: 0.000012345678, debit: 10, base_debit: 1 });
+      const under = await insertRow('journal_lines', { fx_rate: 0.000000002, debit: 10, base_debit: 1 });
+      expect(await text('journal_lines', 'fx_rate', tiny)).toBe('0.000012345678');
+      expect(await text('journal_lines', 'fx_rate', under)).toBe('0.000000002000');
+
+      // Down refuses a rate the old column would round to zero (the positive check), changing nothing.
+      await expect(migration.down(runner)).rejects.toThrow();
+      expect(await typeOf('journal_lines', 'fx_rate')).toBe('22,12');
+      await runner.query(`DELETE FROM journal_lines WHERE id = $1`, [under]);
+      await migration.down(runner);
+      expect(await text('journal_lines', 'fx_rate', tiny)).toBe('0.00001235');
+      expect(await text('journal_lines', 'fx_rate', line)).toBe('0.91370000');
       await migration.up(runner);
     });
   });

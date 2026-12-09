@@ -330,7 +330,7 @@ describe('ledger posting engine (real Postgres)', () => {
 
     // USD converted at the posting date's rate; the cash leg is the exact conversion.
     const dollars = await linesOf(id('dollars'));
-    expect(dollars.every(line => line.currency === 'USD' && line.fx_rate === '0.91370000')).toBe(true);
+    expect(dollars.every(line => line.currency === 'USD' && line.fx_rate === '0.913700000000')).toBe(true);
     const cashLeg = dollars[2];
     expect(cashLeg.base_credit).toBe((Math.round(123457 * USD_EUR) / 100).toFixed(2));
     const debits = dollars.reduce((sum, line) => sum + Math.round(Number(line.base_debit) * 100), 0);

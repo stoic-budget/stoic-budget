@@ -13,7 +13,7 @@ import { Cache } from 'cache-manager';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
-import { roundToCurrency, roundToScale } from '../../common/utils/money.util';
+import { roundToCurrency } from '../../common/utils/money.util';
 import {
   applyOwnerFilter,
   assertOwnerMemberInWorkspace,
@@ -47,7 +47,7 @@ import {
   repointSplitParts,
 } from './helpers/repoint-split-parts';
 import { rowForAnswer, rowsForAnswer } from './helpers/rows-for-answer';
-import { allocateParts } from './helpers/split-allocation';
+import { allocateParts, mergedForeignTotal } from './helpers/split-allocation';
 import { gatherSplitFingerprint } from './helpers/split-fingerprint';
 import { lockSplitGroup } from './helpers/split-group-lock';
 import { assertMayReshape, assertSplittable, memberIdOf } from './helpers/split-guards';
@@ -323,10 +323,6 @@ export class TransactionsService {
     return { updated, postedIds };
   }
 
-  private round2(value: number): number {
-    return roundToScale(value);
-  }
-
   /** Every workspace-scoped reference an update body can carry. */
   private assertWorkspaceOwnedRefs(
     updateDto: Pick<
@@ -397,6 +393,7 @@ export class TransactionsService {
         rawForeign === null ? null : Number(rawForeign),
         dto.parts,
         locked.currency,
+        locked.amountForeignCurrency,
       );
 
       const template = cloneForSplit(locked);
@@ -543,14 +540,7 @@ export class TransactionsService {
         parts.reduce((sum, part) => sum + Number(part.amount ?? part.debit ?? part.credit ?? 0), 0),
         survivor.currency,
       );
-      // Null only when no part carries a foreign amount at all. A group whose
-      // foreign amounts genuinely total 0 keeps the 0, mirroring split(), which
-      // passes a present-but-zero amountForeign through as a number rather than
-      // treating it as absent.
-      const hasForeign = parts.some(part => (part.amountForeign ?? null) !== null);
-      const foreignTotal = hasForeign
-        ? this.round2(parts.reduce((sum, part) => sum + Number(part.amountForeign ?? 0), 0))
-        : null;
+      const foreignTotal = mergedForeignTotal(parts, survivor.amountForeignCurrency);
       const isExpense = survivor.transactionType === TransactionType.EXPENSE;
 
       survivor.amount = total;
