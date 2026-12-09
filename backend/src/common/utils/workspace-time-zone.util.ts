@@ -117,6 +117,15 @@ export const mergeWorkspaceTimeZone = (
   timeZone: string,
 ): Record<string, unknown> => ({ ...(current ?? {}), [TIME_ZONE_KEY]: timeZone });
 
+/** The settings blob without the workspace's own zone, so the owner's applies again. */
+export const withoutWorkspaceTimeZone = (
+  current: Record<string, unknown> | null | undefined,
+): Record<string, unknown> | null => {
+  if (!(current && TIME_ZONE_KEY in current)) return current ?? null;
+  const { [TIME_ZONE_KEY]: _zone, ...rest } = current;
+  return rest;
+};
+
 /** What the loader needs of a workspace repository, so tests can hand in a stub. */
 export interface WorkspaceZoneSource {
   findOne(options: {

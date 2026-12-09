@@ -25,3 +25,17 @@ describe('update DTO compatibility', () => {
     expect(rejectedFields(UpdateWalletBody, { isActive: false })).toEqual([]);
   });
 });
+
+describe('the workspace time zone in an update', () => {
+  it.each(['Europe/Berlin', 'America/New_York', 'Pacific/Kiritimati', 'UTC'])('takes %s', zone => {
+    expect(rejectedFields(UpdateWorkspaceBody, { timeZone: zone })).toEqual([]);
+  });
+
+  it.each(['Mars/Olympus_Mons', '+01:00', 'EST', 'berlin', ''])('refuses %j', zone => {
+    expect(rejectedFields(UpdateWorkspaceBody, { timeZone: zone })).toContain('timeZone');
+  });
+
+  it('takes null, which clears the zone', () => {
+    expect(rejectedFields(UpdateWorkspaceBody, { timeZone: null })).toEqual([]);
+  });
+});

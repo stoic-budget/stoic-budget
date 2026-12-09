@@ -56,6 +56,9 @@ export type WorkspacePluginsInput = Wire<typeof WorkspacePluginsInput>;
 
 const isTimeZoneName = Schema.makeFilter<string>(value => {
   try {
+    // The runtime also takes offsets ("+01:00") and legacy abbreviations ("EST"): neither is an
+    // IANA region, and an offset would not follow daylight saving. Only "UTC" is bare.
+    if (value !== 'UTC' && !value.includes('/')) throw new Error('not an IANA region');
     new Intl.DateTimeFormat('en-CA', { timeZone: value });
     return true;
   } catch {
