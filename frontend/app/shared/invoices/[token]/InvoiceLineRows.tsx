@@ -1,9 +1,8 @@
 import { Box } from '@mui/material';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
-import { minorUnitsOf } from '@/app/lib/currency';
 
 export const money = (amount: string, currency: string) =>
-  `${Number(amount).toFixed(minorUnitsOf(currency))} ${currency}`;
+  `${Number(amount).toFixed(2)} ${currency}`;
 
 export interface PublicInvoiceLine {
   description: string;

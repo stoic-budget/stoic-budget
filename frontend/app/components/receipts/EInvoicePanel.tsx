@@ -5,7 +5,6 @@ import type React from 'react';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import type { EInvoiceSummary } from '@/app/lib/api';
-import { minorUnitsOf } from '@/app/lib/currency';
 
 /** The VAT categories of UNCL 5305 an invoice names, by code. */
 const CATEGORY_KEYS: Record<
@@ -76,7 +75,7 @@ export function EInvoicePanel({
   currency: string;
 }): React.ReactElement {
   const t = useIntlayer('einvoicePanel');
-  const money = (value: number) => `${value.toFixed(minorUnitsOf(currency))} ${currency}`;
+  const money = (value: number) => `${value.toFixed(2)} ${currency}`;
   return (
     <Box data-testid="einvoice-panel" sx={{ mt: 3 }}>
       <Stack

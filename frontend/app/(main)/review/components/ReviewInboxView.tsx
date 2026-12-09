@@ -37,7 +37,7 @@ import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useKeyboardShortcuts } from '@/app/hooks/use-keyboard-shortcuts';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import { currencyOr } from '@/app/lib/currency';
+import { currencyOr, minorUnitsOf } from '@/app/lib/currency';
 import { getNestedValue, resolveLabel } from '@/app/lib/side-panel-utils';
 import {
   getCategoryDisplayName,
@@ -444,14 +444,15 @@ export function ReviewInboxView({ state }: Props) {
     const isSelected = selected.has(item.id);
     // The figure, then the currency code apart and quieter ("289.00 ILS"): a
     // bold ₪ or $ glued to the digits outweighed the payee's name.
+    const itemCurrency = currencyOr('currency' in item ? item.currency : null, workspaceCurrency);
     const amount =
       'amount' in item && item.amount !== null
         ? {
             figure: new Intl.NumberFormat(locale, {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
+              minimumFractionDigits: minorUnitsOf(itemCurrency),
+              maximumFractionDigits: minorUnitsOf(itemCurrency),
             }).format(item.amount),
-            currency: currencyOr('currency' in item ? item.currency : null, workspaceCurrency),
+            currency: itemCurrency,
           }
         : null;
     const document = documentOf(item);
