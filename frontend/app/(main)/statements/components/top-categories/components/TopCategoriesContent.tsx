@@ -78,6 +78,10 @@ function TopCategoriesNumbers({
       </p>
     );
   }
+  // Nothing is counted yet: no banner about rates until the answer says one is missing.
+  if (vm.loading) {
+    return <div aria-busy="true" />;
+  }
   if (vm.unrated.length > 0 || !vm.totals) {
     return <MissingRatesBanner currencies={[]} notCounted={vm.unrated} />;
   }
