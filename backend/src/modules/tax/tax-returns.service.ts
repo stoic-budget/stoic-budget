@@ -12,7 +12,7 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { TaxDeadlineResolvedEvent } from '../notifications/events/notification-events';
 import { assertFilable, filingTime, idsToUnlock, withNotInFiledReturn } from './filed-periods';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
-import { JurisdictionsService, toDateOnly } from './jurisdictions.service';
+import { JurisdictionsService } from './jurisdictions.service';
 import { computeReturnTotals, type ReturnTotals } from './return-totals';
 import { recordStatusChange } from './tax-return-audit';
 import {
