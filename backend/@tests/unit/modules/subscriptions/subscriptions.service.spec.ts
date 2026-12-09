@@ -1,3 +1,4 @@
+import { todayInZone } from '@/common/utils/workspace-time-zone.util';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { AuditAction, EntityType } from '@/entities/audit-event.entity';
 import { Budget } from '@/entities/budget.entity';
@@ -1326,8 +1327,9 @@ describe('SubscriptionsService', () => {
       pinZone('America/New_York');
 
       it('reminds of a charge due today, not only of the ones after it', async () => {
-        const now = new Date();
-        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        // The workspace's calendar day (UTC when it has no zone), not the machine's, which a
+        // machine west of UTC reads a day behind for hours every night.
+        const today = todayInZone('UTC');
         subscriptionRepository.find.mockResolvedValue([
           {
             id: 'sub-dropbox',
