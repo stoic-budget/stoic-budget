@@ -1,4 +1,5 @@
 import { convertMinor, toMinor } from '../../common/utils/money.util';
+import { LEDGER_FX_SCALE } from './ledger-line-columns';
 
 /**
  * Posting rules as pure functions: what a transaction or an opening balance
@@ -190,7 +191,7 @@ export function toBaseLines(
   }
 
   const sameCurrency = currency === baseCurrency;
-  const fxRate = sameCurrency ? 1 : Number(rate.toFixed(8));
+  const fxRate = sameCurrency ? 1 : Number(rate.toFixed(LEDGER_FX_SCALE));
   if (!(Number.isFinite(fxRate) && fxRate > 0)) {
     throw new Error(`Invalid exchange rate ${rate} for ${currency}->${baseCurrency}`);
   }
@@ -240,7 +241,7 @@ export function sameLines(a: BaseLine[], b: BaseLine[]): boolean {
       line.amountMinor,
       line.currency,
       line.baseMinor,
-      line.fxRate.toFixed(8),
+      line.fxRate.toFixed(LEDGER_FX_SCALE),
       line.categoryId ?? '',
       line.branchId ?? '',
     ].join('|');
@@ -277,7 +278,7 @@ export function manualBaseLines(
   return legs.map(leg => {
     const sameCurrency = leg.currency === baseCurrency;
     const rate = sameCurrency ? 1 : rateOf(leg.currency);
-    const fxRate = typeof rate === 'number' ? Number(rate.toFixed(8)) : Number.NaN;
+    const fxRate = typeof rate === 'number' ? Number(rate.toFixed(LEDGER_FX_SCALE)) : Number.NaN;
     if (!(Number.isFinite(fxRate) && fxRate > 0)) {
       throw new Error(`Invalid exchange rate for ${leg.currency}->${baseCurrency}`);
     }
@@ -326,7 +327,7 @@ export function revaluationLines(
   let gainMinor = 0;
   let lossMinor = 0;
   for (const balance of balances) {
-    const fxRate = Number(rateOf(balance.currency).toFixed(8));
+    const fxRate = Number(rateOf(balance.currency).toFixed(LEDGER_FX_SCALE));
     if (!(Number.isFinite(fxRate) && fxRate > 0)) {
       throw new Error(`Invalid exchange rate for ${balance.currency}->${baseCurrency}`);
     }

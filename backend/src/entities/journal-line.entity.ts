@@ -59,7 +59,7 @@ export class JournalLine {
   @Column({ name: 'base_credit', type: 'decimal', ...MONEY_SCALE, default: 0 })
   baseCredit: string;
 
-  @Column({ name: 'fx_rate', type: 'decimal', precision: 18, scale: 8, default: 1 })
+  @Column({ name: 'fx_rate', type: 'decimal', precision: 22, scale: 12, default: 1 })
   fxRate: string;
 
   /** Analytics only; the account decides where the money is booked. */

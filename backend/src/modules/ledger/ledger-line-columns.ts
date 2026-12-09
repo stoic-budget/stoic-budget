@@ -2,6 +2,12 @@ import { fromMinor, toMinor } from '../../common/utils/money.util';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import type { BaseLine, Side } from './ledger-posting.rules';
 
+/**
+ * Decimals a booked rate keeps: the scale of `journal_lines.fx_rate` and of every stored exchange
+ * rate, so the base amount is converted at the rate the line records.
+ */
+export const LEDGER_FX_SCALE = 12;
+
 /** Column values for a `journal_lines` row. Decimals go out as strings, exact. */
 export function toLineColumns(line: BaseLine, baseCurrency: string) {
   const amountDecimals = amountScaleOf(line.currency);
@@ -17,7 +23,7 @@ export function toLineColumns(line: BaseLine, baseCurrency: string) {
     currency: line.currency,
     baseDebit: line.side === 'debit' ? base : baseZero,
     baseCredit: line.side === 'credit' ? base : baseZero,
-    fxRate: line.fxRate.toFixed(8),
+    fxRate: line.fxRate.toFixed(LEDGER_FX_SCALE),
     categoryId: line.categoryId ?? null,
     branchId: line.branchId ?? null,
   };

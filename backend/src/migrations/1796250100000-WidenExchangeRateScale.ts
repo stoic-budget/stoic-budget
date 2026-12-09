@@ -7,57 +7,47 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * rate a statement row carries (was numeric(10,4)). Every stored value is kept as it is; no
  * amount is recomputed.
  *
- * Locking: ALTER ... TYPE with a larger scale rewrites the table under ACCESS EXCLUSIVE.
- * `exchange_rates` and `workspace_exchange_rates` are small (one row per pair and day).
- * `transactions` is the large one: its rewrite is the only slow step, and it rebuilds every
- * index on the table. Announce the upgrade; the work is not batched. The table's own triggers
- * (Postgres refuses to retype a column a trigger names) are dropped and put back exactly as
- * the database defines them, in the same transaction.
+ * The same pass widens `transactions.crypto_fee_fiat` (numeric(15,2) to numeric(17,4), so a
+ * three-decimal currency keeps its fils; thirteen whole digits stay), so the big table is
+ * rewritten once, not once per column.
  *
- * Down rounds to the old scale (eight decimals; four on `transactions`) and fails with
- * "numeric field overflow" if a rate needs more whole digits than the old column held.
+ * Locking: ALTER ... TYPE with a larger scale rewrites the table under ACCESS EXCLUSIVE
+ * (reads and writes wait). `exchange_rates` and `workspace_exchange_rates` are small (one row per
+ * pair and day). `transactions` is the large one: one rewrite for both columns, which rebuilds
+ * every index on the table. The work is not batched; announce the upgrade. On a generated table of
+ * 2 million rows (1.1 GB with indexes) one rewrite took 30 to 70 seconds on a busy machine; time
+ * on real data is not measured.
+ *
+ * Triggers are left alone: Postgres refuses a retype only when a trigger names the column (in
+ * UPDATE OF or WHEN), and none of `transactions`' triggers names these two columns. A trigger
+ * added later that does would make this migration fail loudly, not silently.
+ *
+ * Down rounds to the old scale (eight decimals; four on `transactions`; cents for the fee) and
+ * fails with "numeric field overflow" if a rate needs more whole digits than the old column held
+ * (a transaction rate of 1,000,000 or more); nothing is changed then.
  */
-interface Target {
-  table: string;
-  column: string;
-  old: string;
-}
-
-const TARGETS: Target[] = [
-  { table: 'exchange_rates', column: 'rate', old: '18,8' },
-  { table: 'workspace_exchange_rates', column: 'rate', old: '18,8' },
-  { table: 'transactions', column: 'exchange_rate', old: '10,4' },
-];
-
-async function retype(queryRunner: QueryRunner, direction: 'up' | 'down'): Promise<void> {
-  for (const { table, column, old } of TARGETS) {
-    const triggers: { name: string; definition: string }[] = await queryRunner.query(
-      `SELECT tgname AS name, pg_get_triggerdef(oid) AS definition
-         FROM pg_trigger WHERE tgrelid = $1::regclass AND NOT tgisinternal`,
-      [`"${table}"`],
-    );
-    for (const { name } of triggers) {
-      await queryRunner.query(`DROP TRIGGER "${name}" ON "${table}"`);
-    }
-    await queryRunner.query(
-      `ALTER TABLE "${table}" ALTER COLUMN "${column}" TYPE numeric(${
-        direction === 'up' ? '22,12' : old
-      })`,
-    );
-    for (const { definition } of triggers) {
-      await queryRunner.query(definition);
-    }
-  }
-}
-
 export class WidenExchangeRateScale1796250100000 implements MigrationInterface {
   name = 'WidenExchangeRateScale1796250100000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    await retype(queryRunner, 'up');
+    for (const table of ['exchange_rates', 'workspace_exchange_rates']) {
+      await queryRunner.query(`ALTER TABLE "${table}" ALTER COLUMN "rate" TYPE numeric(22,12)`);
+    }
+    await queryRunner.query(
+      `ALTER TABLE "transactions"
+         ALTER COLUMN "exchange_rate" TYPE numeric(22,12),
+         ALTER COLUMN "crypto_fee_fiat" TYPE numeric(17,4)`,
+    );
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await retype(queryRunner, 'down');
+    for (const table of ['exchange_rates', 'workspace_exchange_rates']) {
+      await queryRunner.query(`ALTER TABLE "${table}" ALTER COLUMN "rate" TYPE numeric(18,8)`);
+    }
+    await queryRunner.query(
+      `ALTER TABLE "transactions"
+         ALTER COLUMN "exchange_rate" TYPE numeric(10,4),
+         ALTER COLUMN "crypto_fee_fiat" TYPE numeric(15,2)`,
+    );
   }
 }
