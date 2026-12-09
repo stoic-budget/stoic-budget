@@ -10,6 +10,7 @@ import { Client } from 'pg';
 import { DataSource, type QueryRunner } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
+import { WidenExchangeRateScale1796250100000 } from '../../src/migrations/1796250100000-WidenExchangeRateScale';
 import { WidenTaxRateScale1796250000000 } from '../../src/migrations/1796250000000-WidenTaxRateScale';
 
 const BASE_URL = process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
@@ -155,6 +156,57 @@ describe('storage precision migrations (real Postgres)', () => {
       expect(await text('tax_rates', 'rate', existing)).toBe('17.00');
       expect(await text('tax_rates', 'rate', precise)).toBe('7.55');
       expect(await text('tax_jurisdiction_rates', 'rate', finer)).toBe('8.26');
+      await migration.up(runner);
+    });
+  });
+
+  describe('D2 exchange rates', () => {
+    it('keeps stored rates and triggers, and stores 0.000012345 exactly', async () => {
+      const migration = new WidenExchangeRateScale1796250100000();
+      const transactionTriggers = (
+        await runner.query(
+          `SELECT pg_get_triggerdef(oid) AS d FROM pg_trigger WHERE tgrelid = 'transactions'::regclass AND NOT tgisinternal ORDER BY tgname`,
+        )
+      ).map((row: { d: string }) => row.d);
+      expect(transactionTriggers.length).toBeGreaterThan(0);
+
+      await migration.down(runner);
+      expect(await typeOf('exchange_rates', 'rate')).toBe('18,8');
+      expect(await typeOf('workspace_exchange_rates', 'rate')).toBe('18,8');
+      expect(await typeOf('transactions', 'exchange_rate')).toBe('10,4');
+      const provider = await insertRow('exchange_rates', { rate: 1.085 });
+      const manual = await insertRow('workspace_exchange_rates', { rate: 0.0067 });
+      const row = await insertRow('transactions', { exchange_rate: 3.6725 });
+
+      await migration.up(runner);
+      expect(await typeOf('exchange_rates', 'rate')).toBe('22,12');
+      expect(await typeOf('workspace_exchange_rates', 'rate')).toBe('22,12');
+      expect(await typeOf('transactions', 'exchange_rate')).toBe('22,12');
+      expect(await text('exchange_rates', 'rate', provider)).toBe('1.085000000000');
+      expect(await text('workspace_exchange_rates', 'rate', manual)).toBe('0.006700000000');
+      expect(await text('transactions', 'exchange_rate', row)).toBe('3.672500000000');
+      const triggersAfter = (
+        await runner.query(
+          `SELECT pg_get_triggerdef(oid) AS d FROM pg_trigger WHERE tgrelid = 'transactions'::regclass AND NOT tgisinternal ORDER BY tgname`,
+        )
+      ).map((r: { d: string }) => r.d);
+      expect(triggersAfter).toEqual(transactionTriggers);
+
+      const tiny = await insertRow('exchange_rates', { rate: 0.000012345, rate_date: '2026-01-02' });
+      const tinyManual = await insertRow('workspace_exchange_rates', { rate: 0.000012345 });
+      const tinyRow = await insertRow('transactions', { exchange_rate: 0.000012345 });
+      expect(await text('exchange_rates', 'rate', tiny)).toBe('0.000012345000');
+      expect(await text('workspace_exchange_rates', 'rate', tinyManual)).toBe('0.000012345000');
+      expect(await text('transactions', 'exchange_rate', tinyRow)).toBe('0.000012345000');
+
+      // Up again changes nothing; down rounds to the old scale, as documented.
+      await migration.up(runner);
+      expect(await text('exchange_rates', 'rate', tiny)).toBe('0.000012345000');
+      await migration.down(runner);
+      expect(await text('exchange_rates', 'rate', tiny)).toBe('0.00001235');
+      expect(await text('exchange_rates', 'rate', provider)).toBe('1.08500000');
+      expect(await text('transactions', 'exchange_rate', row)).toBe('3.6725');
+      expect(await text('transactions', 'exchange_rate', tinyRow)).toBe('0.0000');
       await migration.up(runner);
     });
   });

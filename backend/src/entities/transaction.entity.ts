@@ -13,7 +13,7 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
-import { MONEY_SCALE } from '../common/utils/money-scale.util';
+import { EXCHANGE_RATE_SCALE, MONEY_SCALE } from '../common/utils/money-scale.util';
 import { payeeKeyOf } from '../common/utils/payee-key.util';
 import type { PaymentType } from '../contracts/transactions/payment-type';
 import { Branch } from './branch.entity';
@@ -163,7 +163,7 @@ export class Transaction {
   @Column()
   currency: string;
 
-  @Column({ name: 'exchange_rate', type: 'decimal', precision: 10, scale: 4, nullable: true })
+  @Column({ name: 'exchange_rate', type: 'decimal', ...EXCHANGE_RATE_SCALE, nullable: true })
   exchangeRate: number | null;
 
   @Column({ name: 'amount_foreign', type: 'decimal', ...MONEY_SCALE, nullable: true })
