@@ -17,6 +17,6 @@ export async function inEuros(
   if (rate === null) return null;
   return {
     amountMinor: Math.round(originalMinor * rate),
-    suffix: ` (${currency} ${(originalMinor / 100).toFixed(2)})`,
+    suffix: ` (${currency} ${(originalMinor / 100).toFixed(2)})`, // not money: DATEV booking text: two decimals, as the format has them
   };
 }

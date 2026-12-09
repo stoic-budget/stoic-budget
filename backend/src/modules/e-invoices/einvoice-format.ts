@@ -15,7 +15,7 @@ export const cents = (value: number) => Math.round(value * 100);
  * amount that is not a whole number of units still prints both decimals rather than lose a cent.
  */
 export const money = (centsValue: number, digits: 0 | 2 = 2) =>
-  digits === 0 && centsValue % 100 === 0 ? String(centsValue / 100) : (centsValue / 100).toFixed(2);
+  digits === 0 && centsValue % 100 === 0 ? String(centsValue / 100) : (centsValue / 100).toFixed(2); // not money: EN 16931 allows at most two decimals in a document
 /** Quantities and unit prices keep up to four decimals, without trailing zeros. */
 export const decimal = (value: number) => String(Number(value.toFixed(4)));
 export const percent = (value: number) => String(Number(value.toFixed(2)));

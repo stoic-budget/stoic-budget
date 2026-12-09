@@ -486,6 +486,7 @@ function extensionOf(name: string): string {
   return /^\.[a-z0-9]{1,5}$/.test(ext) ? ext : '';
 }
 
+// not money: an exchange rate, six decimals
 function round6(value: number): number {
   return Math.round(value * 1e6) / 1e6;
 }

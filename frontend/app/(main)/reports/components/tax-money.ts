@@ -9,7 +9,7 @@ export function taxMoney(value: number, currency: string, locale: string): strin
   const whole = Math.round(value * 10 ** digits) % 10 ** digits === 0;
   try {
     return new Intl.NumberFormat(locale, {
-      style: 'currency',
+      style: 'currency', // not money: the tax page's whole-or-cents style
       currency: currency || 'USD',
       minimumFractionDigits: whole ? 0 : digits,
       maximumFractionDigits: whole ? 0 : digits,

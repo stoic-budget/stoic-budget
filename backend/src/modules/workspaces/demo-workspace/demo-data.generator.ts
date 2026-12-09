@@ -715,7 +715,7 @@ function statementCsv(
   transactions: DemoTransaction[],
   openingCents: number,
 ): string {
-  const amount = (cents: number) => (cents / 100).toFixed(2);
+  const amount = (cents: number) => (cents / 100).toFixed(2); // not money: demo seed text
   let balance = openingCents;
   const lines = transactions.map(row => {
     const signed = row.type === 'income' ? row.cents : -row.cents;

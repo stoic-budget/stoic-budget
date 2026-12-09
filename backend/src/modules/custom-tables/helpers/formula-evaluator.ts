@@ -470,6 +470,7 @@ interface FunctionDef {
 const numbers = (args: FormulaValue[]): number[] =>
   args.filter(arg => !isBlank(arg)).map(arg => toNumber(arg));
 
+// not money: the ROUND, ROUNDUP and ROUNDDOWN of a user's formula
 const roundWith = (mode: 'round' | 'up' | 'down') => (args: FormulaValue[]) => {
   const value = toNumber(args[0]);
   const digits = args.length > 1 ? Math.trunc(toNumber(args[1])) : 0;

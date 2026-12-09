@@ -84,7 +84,7 @@ export function nextHealth(
   const stuck =
     kept !== null &&
     newest <= kept &&
-    sessionsMissed(latest, now.toISOString().slice(0, 10)) > MISSED_SESSIONS_ALLOWED;
+    sessionsMissed(latest, now.toISOString().slice(0, 10)) > MISSED_SESSIONS_ALLOWED; // not money: market sessions are counted in UTC
   if (stuck) {
     return failed;
   }
@@ -95,6 +95,7 @@ export function nextHealth(
 function sessionsMissed(last: string, today: string): number {
   const day = new Date(`${last}T00:00:00.000Z`);
   let missed = 0;
+  // not money: market sessions are counted in UTC
   for (day.setUTCDate(day.getUTCDate() + 1); day.toISOString().slice(0, 10) < today; ) {
     const weekday = day.getUTCDay();
     if (weekday !== 0 && weekday !== 6) missed += 1;

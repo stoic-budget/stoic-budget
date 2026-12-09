@@ -401,7 +401,7 @@ export class MetalsService {
   }
 
   private spotQuote(metal: string, currency: string, workspaceId: string) {
-    return this.exchangeRatesService.getRateQuote(metal, currency, undefined, { workspaceId });
+    return this.exchangeRatesService.getRateQuote(metal, currency, undefined, { workspaceId }); // not money: needs the quote itself (its day and whether it is stale)
   }
 
   /**
@@ -536,6 +536,7 @@ export class MetalsService {
     const key = `${metal}:${currency}:${date}`;
     const cached = context.rates.get(key);
     if (cached !== undefined) return cached;
+    // not money: needs the quote itself (its day and whether it is stale)
     const quote = await this.exchangeRatesService.getRateQuote(metal, currency, date, {
       workspaceId,
     });

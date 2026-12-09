@@ -88,6 +88,6 @@ export class PayablesTarget implements ImportTarget {
 
   private key(vendor: string, amount: number, dueDate: Date | string | null): string {
     const day = dueDate ? formatDay(new Date(dueDate)) : '';
-    return `${nameKey(vendor)}|${amount.toFixed(2)}|${day}`;
+    return `${nameKey(vendor)}|${amount.toFixed(2)}|${day}`; // not money: a dedupe key, not shown
   }
 }

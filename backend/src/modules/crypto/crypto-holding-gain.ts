@@ -68,5 +68,6 @@ export function holdingGain(
  * ($0.9991, not $1.00) or a coin worth a fraction of a cent. Below a tenth of a
  * cent, where six decimals leave one or two digits, five digits are kept.
  */
+// not money: a coin's unit price keeps six decimals
 export const roundPrice = (value: number): number =>
   Math.abs(value) < 0.001 ? Number(value.toPrecision(5)) : Math.round(value * 1e6) / 1e6;

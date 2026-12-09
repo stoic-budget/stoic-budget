@@ -317,6 +317,7 @@ export function unknownReserve(reserve: HeldReserve): TaxReserve {
   };
 }
 
+// not money: wraps the core's toMinor and fromMinor
 function round(value: number, currency: string): number {
   return fromMinor(roundHalfAwayFromZero(toMinor(value, currency)), currency);
 }

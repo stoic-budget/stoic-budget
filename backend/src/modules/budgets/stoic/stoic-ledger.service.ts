@@ -337,12 +337,14 @@ export class StoicLedgerService {
   }
 }
 
+// not money: wraps roundToScale over a record
 function roundTotals(totals: StoicTotals): StoicTotals {
   return Object.fromEntries(
     Object.entries(totals).map(([key, value]) => [key, roundToScale(value)]),
   ) as StoicTotals;
 }
 
+// not money: wraps roundToScale over a record
 function roundRecord(values: Map<string, number>): Record<string, number> {
   return Object.fromEntries([...values].map(([key, value]) => [key, roundToScale(value)]));
 }

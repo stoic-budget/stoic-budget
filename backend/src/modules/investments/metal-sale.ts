@@ -48,10 +48,12 @@ export function splitLotForSale(
   };
 }
 
+// not money: a cost share keeps six decimals so a part sale leaves no cent behind
 function round6(value: number): number {
   return Math.round(value * 1e6) / 1e6;
 }
 
+// not money: fine ounces keep eight decimals
 export function round8(value: number): number {
   return Math.round(value * 1e8) / 1e8;
 }

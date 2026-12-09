@@ -495,7 +495,7 @@ export class ImportSessionService {
       const tolerance = Math.abs(amount) * (amountTolerancePercent / 100);
       const minAmount = amount - tolerance;
       const maxAmount = amount + tolerance;
-      const key = `${minAmount.toFixed(2)}:${maxAmount.toFixed(2)}`;
+      const key = `${minAmount.toFixed(2)}:${maxAmount.toFixed(2)}`; // not money: a dedupe key, not shown
       if (!amountRangesMap.has(key)) {
         amountRangesMap.set(key, { min: minAmount, max: maxAmount });
       }
