@@ -13,7 +13,7 @@
  */
 export function parseTypedAmount(text: string, decimals = 2): number | null {
   const compact = text.replace(/[\s  ]/g, '');
-  if (!/^[\d.,]+$/.test(compact) || !/\d/.test(compact)) {
+  if (!(/^[\d.,]+$/.test(compact) && /\d/.test(compact))) {
     return null;
   }
   const lastDot = compact.lastIndexOf('.');
