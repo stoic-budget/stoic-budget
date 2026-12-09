@@ -225,6 +225,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A transaction with no currency is now answered in the workspace's currency by the transactions
+  list, the single-row answer and the statement page (API keys and MCP see the code filled in; other
+  endpoints still return it empty, and the stored row is unchanged).
+- A scanned receipt keeps the currency code it was scanned with, even when it is not a currency
+  (such a row shows as unknown, with no total). Before, it was saved in the workspace's currency.
+
 - Cross-statement duplicate detection no longer matches rows from two different accounts: the same
   coffee on two cards is two coffees. Overlapping re-imports of one account are still caught.
 - The AI result is applied only where rules, keywords and your corrections found nothing; the

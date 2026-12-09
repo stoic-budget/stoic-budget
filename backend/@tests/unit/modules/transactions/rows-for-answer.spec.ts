@@ -25,11 +25,14 @@ describe('rowsForAnswer', () => {
     expect(only.currency).toMatch(/^[A-Z]{3}$/);
   });
 
-  it('leaves a private row of another member redacted but keeps the owner’s own', async () => {
-    const mine = row('', { isPrivate: true, ownerMemberId: 'me', counterpartyName: 'ACME Store' });
-    const [seen] = await rowForAnswer(rates('GBP'), Promise.resolve(mine), 'me').then(r => [r]);
+  it('shows the owner their own private row and another member a placeholder', async () => {
+    const mine = () => row('', { isPrivate: true, ownerMemberId: 'me', counterpartyName: 'ACME Store' });
 
-    expect(seen.currency).toBe('GBP');
-    expect((seen as unknown as { counterpartyName: string }).counterpartyName).toBe('ACME Store');
+    const own = await rowForAnswer(rates('GBP'), Promise.resolve(mine()), 'me');
+    const other = await rowForAnswer(rates('GBP'), Promise.resolve(mine()), 'someone-else');
+
+    expect(own.currency).toBe('GBP');
+    expect((own as unknown as { counterpartyName: string }).counterpartyName).toBe('ACME Store');
+    expect((other as unknown as { counterpartyName: string }).counterpartyName).not.toBe('ACME Store');
   });
 });
