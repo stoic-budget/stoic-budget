@@ -19,6 +19,7 @@ import { FileType, Statement } from '../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { TransactionAttachment } from '../../entities/transaction-attachment.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from '../tax/jurisdictions.service';
 
 export type TaxPackScope = 'relevant' | 'all';
@@ -461,10 +462,7 @@ export class TaxPackService {
       }
       const key = `${source}:${date}`;
       if (!cache.has(key)) {
-        cache.set(
-          key,
-          await this.exchangeRatesService.getRateOrNull(source, to, date, workspaceId),
-        );
+        cache.set(key, await rateOrNull(this.exchangeRatesService, source, to, workspaceId, date));
       }
       const rate = cache.get(key) ?? null;
       if (rate === null) {
@@ -488,6 +486,7 @@ function extensionOf(name: string): string {
   return /^\.[a-z0-9]{1,5}$/.test(ext) ? ext : '';
 }
 
+// not money: an exchange rate, six decimals
 function round6(value: number): number {
   return Math.round(value * 1e6) / 1e6;
 }

@@ -26,7 +26,7 @@ export async function withConversions(
     currency: currencyOrOwn(tx.currency, workspaceCurrency),
     date: tx.transactionDate,
   }));
-  const conversions = await exchangeRates.bulkConvert(items, targetCurrency, workspaceId);
+  const conversions = await exchangeRates.bulkConvert(items, targetCurrency, workspaceId); // not money: the shared batch converter of the exchange rates
   return rows.map((tx, i) => {
     const { converted, rate } = conversions[i];
     const conversion =

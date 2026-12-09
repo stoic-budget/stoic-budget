@@ -12,6 +12,7 @@ import { TaxThresholdPeriod } from '../../entities/tax-jurisdiction.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { VatStatus, Workspace, WorkspaceKind } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import type { TaxThresholdReachedEvent } from '../notifications/events/notification-events';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { toDateOnly } from './jurisdictions.service';
@@ -166,11 +167,12 @@ export class TaxThresholdService {
       const rate =
         from === jurisdiction.currency
           ? 1
-          : await this.exchangeRatesService.getRateOrNull(
+          : await rateOrNull(
+              this.exchangeRatesService,
               from,
               jurisdiction.currency,
-              new Date(sale.transactionDate),
               workspaceId,
+              new Date(sale.transactionDate),
             );
       if (rate === null) {
         missing.add(from);

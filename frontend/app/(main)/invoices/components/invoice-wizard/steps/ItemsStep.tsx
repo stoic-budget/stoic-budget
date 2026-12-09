@@ -166,7 +166,7 @@ function currencySymbol(currency: string, locale: string): string {
   try {
     return (
       new Intl.NumberFormat(locale, {
-        style: 'currency',
+        style: 'currency', // not money: only the currency symbol, no amount
         currency,
         currencyDisplay: 'narrowSymbol',
       })

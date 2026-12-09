@@ -60,6 +60,7 @@ import { sheetTotals } from './balance-sheet-totals';
 import { type CashSources, debtSeries, walletCashSeries } from './balance-wallet-series';
 import { BalanceExportFormat } from './dto/export-balance.dto';
 import { addOpeningBalancesLine, OPENING_BALANCES_CODE, openingBalances } from './opening-balances';
+import { resolveDate as asSnapshotDay } from './snapshot-series';
 import { unassignedRowsSeries } from './unassigned-rows';
 
 /** The one line whose risk is fixed rather than chosen. */
@@ -109,12 +110,7 @@ export class BalanceService {
       return clockToday(this.balanceAccountRepository, workspaceId);
     }
 
-    const asDate = new Date(date);
-    if (Number.isNaN(asDate.getTime())) {
-      throw new BadRequestException(appError('BALANCE_DATE_INVALID'));
-    }
-
-    return asDate.toISOString().split('T')[0];
+    return asSnapshotDay(date);
   }
 
   private toNumber(value: unknown): number {

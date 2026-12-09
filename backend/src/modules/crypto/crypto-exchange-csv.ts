@@ -1,3 +1,4 @@
+import { formatDay } from '../../contracts/money/day';
 /**
  * Reading a CSV an exchange exported.
  *
@@ -325,7 +326,7 @@ function isoDate(value: string): string {
     return `${match[1]}-${match[2]}-${match[3]}`;
   }
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0, 10);
+  return Number.isNaN(parsed.getTime()) ? '' : formatDay(parsed);
 }
 
 function toNumber(value: string): number {

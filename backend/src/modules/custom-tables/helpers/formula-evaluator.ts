@@ -11,6 +11,7 @@
  */
 
 import { appError, type ErrorCode } from '../../../common/errors/app-error';
+import { formatDay as isoDate } from '../../../contracts/money/day';
 import { errorText, orElse } from './unknown-value';
 
 export class FormulaError extends Error {
@@ -438,8 +439,6 @@ function toDate(raw: unknown): Date {
   return date;
 }
 
-const isoDate = (date: Date): string => date.toISOString().slice(0, 10);
-
 const isBlank = (value: unknown): boolean =>
   value === null || value === undefined || (typeof value === 'string' && value.trim() === '');
 
@@ -469,6 +468,7 @@ interface FunctionDef {
 const numbers = (args: FormulaValue[]): number[] =>
   args.filter(arg => !isBlank(arg)).map(arg => toNumber(arg));
 
+// not money: the ROUND, ROUNDUP and ROUNDDOWN of a user's formula
 const roundWith = (mode: 'round' | 'up' | 'down') => (args: FormulaValue[]) => {
   const value = toNumber(args[0]);
   const digits = args.length > 1 ? Math.trunc(toNumber(args[1])) : 0;
@@ -581,7 +581,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   YEAR: { min: 1, max: 1, result: 'number', fn: args => toDate(args[0]).getUTCFullYear() },
   MONTH: { min: 1, max: 1, result: 'number', fn: args => toDate(args[0]).getUTCMonth() + 1 },
   DAY: { min: 1, max: 1, result: 'number', fn: args => toDate(args[0]).getUTCDate() },
-  TODAY: { min: 0, max: 0, result: 'date', fn: () => isoDate(new Date()) },
+  TODAY: { min: 0, max: 0, result: 'date', fn: () => new Date().toISOString().slice(0, 10) },
   DAYS: {
     min: 2,
     max: 2,

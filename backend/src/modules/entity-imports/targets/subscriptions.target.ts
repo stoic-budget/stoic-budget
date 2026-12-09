@@ -1,4 +1,5 @@
 import { billingDayAfter } from '../../../common/utils/billing-day.util';
+import { formatDay } from '../../../contracts/money/day';
 import {
   Subscription,
   SubscriptionFrequency,
@@ -67,7 +68,7 @@ export class SubscriptionsTarget implements ImportTarget {
           (stated === null || stated === current.currency?.toUpperCase()) &&
           (nextChargeDate === null ||
             (current.nextChargeDate &&
-              new Date(current.nextChargeDate).toISOString().slice(0, 10) === nextChargeDate));
+              formatDay(new Date(current.nextChargeDate)) === nextChargeDate));
         if (unchanged) {
           results.push({ index, status: 'skipped', reason: 'unchanged', id: current.id });
           continue;

@@ -10,6 +10,7 @@ import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
 } from '../../common/utils/transaction-privacy.util';
+import { formatDay } from '../../contracts/money/day';
 import type { Category } from '../../entities/category.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import { daySql } from '../exchange-rates/day-converter';
@@ -38,13 +39,13 @@ export { toDateOnly };
 /** The twelve `YYYY-MM` months ending with `end`'s, newest first. */
 export function monthsTo(end: Date): string[] {
   return Array.from({ length: MONTHS_LISTED }, (_, back) =>
-    new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - back, 1)).toISOString().slice(0, 7),
+    formatDay(new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - back, 1))).slice(0, 7),
   );
 }
 
 export function lastDayOf(month: string): string {
   const [year, index] = month.split('-').map(Number);
-  return new Date(Date.UTC(year, index, 0)).toISOString().slice(0, 10);
+  return formatDay(new Date(Date.UTC(year, index, 0)));
 }
 
 /**

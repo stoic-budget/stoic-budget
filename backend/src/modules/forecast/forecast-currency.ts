@@ -6,6 +6,7 @@ import {
   withMissingRates,
 } from '../../common/utils/currency.util';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 /** A three-letter code in upper case; the fallback (the installation default) when there is none. */
 export function normalizeCurrency(
   currency: string | null | undefined,
@@ -52,7 +53,7 @@ export class ForecastRates {
         .trim()
         .toUpperCase() || to;
     if (source === to) return amount;
-    const rate = await this.rates.getRateOrNull(source, to, undefined, workspaceId);
+    const rate = await rateOrNull(this.rates, source, to, workspaceId);
     if (rate !== null) return amount * rate;
     this.unrated.getStore()?.add(source);
     return amount;

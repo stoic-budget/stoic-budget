@@ -133,7 +133,7 @@ export const ENTRY_ORDER = { createdAt: 'ASC', id: 'ASC' } as const;
 
 /** The day the holding's price was quoted for; null when it never was. */
 export function pricedOn(holding: Pick<InvestmentHolding, 'pricedAt'>): string | null {
-  return holding.pricedAt ? new Date(holding.pricedAt).toISOString().slice(0, 10) : null;
+  return holding.pricedAt ? new Date(holding.pricedAt).toISOString().slice(0, 10) : null; // not money: the UTC day the price was quoted, compared with trade days
 }
 
 /**

@@ -11,6 +11,7 @@ import type {
 } from 'typeorm';
 import { TaxSource, Transaction } from '../../entities/transaction.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { AFTER_COMMIT, setInvoiceDayRate } from '../payables/invoice-payment-parts';
 import { invoiceFiguresOf, syncInvoiceRows } from '../payables/invoice-payment-tax';
 import {
@@ -87,7 +88,7 @@ export class TransactionTaxSubscriber implements EntitySubscriberInterface<Trans
     // An invoice paid into an account in another currency (`invoicePartsOf`).
     if (exchangeRates) {
       setInvoiceDayRate((from, to, date, workspaceId) =>
-        exchangeRates.getRateOrNull(from, to, date, workspaceId),
+        rateOrNull(exchangeRates, from, to, workspaceId, date),
       );
     }
   }

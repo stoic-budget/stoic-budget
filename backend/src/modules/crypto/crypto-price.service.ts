@@ -380,7 +380,7 @@ export class CryptoPriceService {
 }
 
 function toDateOnly(date: Date): string {
-  return date.toISOString().split('T')[0];
+  return date.toISOString().split('T')[0]; // not money: market prices are kept per UTC day
 }
 
 /** A `date` column comes back as 'YYYY-MM-DD', whatever the entity's type says. */

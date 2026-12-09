@@ -19,7 +19,7 @@ export function SummaryItemComponent({ item }: { item: SummaryItem }) {
     switch (item.format) {
       case 'currency':
         formatted = new Intl.NumberFormat(resolveLocaleTag(readStoredFormatPreferences().locale), {
-          style: 'currency',
+          style: 'currency', // not money: documented side-panel API, no caller formats a currency here
           currency: FALLBACK_CURRENCY,
           minimumFractionDigits: 0,
         }).format(item.value);

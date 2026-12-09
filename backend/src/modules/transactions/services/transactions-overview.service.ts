@@ -8,7 +8,7 @@ import { applyOwnerFilter, type OwnerFilter } from '../../../common/utils/transa
 import { PRIVATE_PLACEHOLDER } from '../../../common/utils/transaction-privacy.util';
 import { loadWorkspaceTimeZone, todayInZone } from '../../../common/utils/workspace-time-zone.util';
 import type { TransactionsOverview } from '../../../contracts';
-import { parseDay } from '../../../contracts/money/day';
+import { formatDay, parseDay } from '../../../contracts/money/day';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Wallet } from '../../../entities/wallet.entity';
 import { Workspace } from '../../../entities/workspace.entity';
@@ -228,7 +228,7 @@ export class TransactionsOverviewService {
     const months: string[] = [];
     for (let back = 0; back < MONTHS_LISTED; back += 1) {
       const day = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - back, 1));
-      months.push(day.toISOString().slice(0, 7));
+      months.push(formatDay(day).slice(0, 7));
     }
     const first = `${months[months.length - 1]}-01`;
     const query = this.transactionRepository

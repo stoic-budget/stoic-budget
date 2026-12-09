@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { appError } from '../../common/errors/app-error';
 import type { SellMetalLotBody } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import type { InvestmentHolding, InvestmentMetal } from '../../entities/investment-holding.entity';
 import type { MetalSale } from '../../entities/metal-sale.entity';
 import { fineTroyOunces } from './metal-weight.util';
@@ -47,10 +48,12 @@ export function splitLotForSale(
   };
 }
 
+// not money: a cost share is kept to six decimals, finer than the currency
 function round6(value: number): number {
   return Math.round(value * 1e6) / 1e6;
 }
 
+// not money: fine ounces keep eight decimals
 export function round8(value: number): number {
   return Math.round(value * 1e8) / 1e8;
 }
@@ -59,5 +62,5 @@ export function round8(value: number): number {
 export function oneYearOn(date: string): string {
   const parsed = new Date(`${date}T00:00:00.000Z`);
   parsed.setUTCFullYear(parsed.getUTCFullYear() + 1);
-  return parsed.toISOString().slice(0, 10);
+  return formatDay(parsed);
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
+import { formatDay } from '@/app/lib/contracts/money/day';
 import { pricingDecimalsOf, WHOLE_UNIT_PRICING_VERSION } from '@/app/lib/contracts/money/pricing';
 import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import {
@@ -34,7 +35,7 @@ const todayIso = (): string => localToday();
 const addDays = (iso: string, days: number): string => {
   const date = new Date(`${iso}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
+  return formatDay(date);
 };
 /** A line is ready once it says what it is for and has a price that is not negative. */
 export const isLineComplete = (line: InvoiceLineItemInput): boolean =>

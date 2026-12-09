@@ -13,6 +13,7 @@ export const halfUnit = (currency?: string | null): number => 0.5 / minorPerMajo
 export { roundToScale as round2 };
 
 /** A value rounded to the bill's own currency. */
+// not money: wraps roundToScale with the bill's currency
 export const roundFor = (payable: { currency?: string | null }, value: number): number =>
   roundToScale(value, payable.currency);
 

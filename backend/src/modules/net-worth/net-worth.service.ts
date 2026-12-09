@@ -337,6 +337,7 @@ export class NetWorthService {
   ): Promise<NetWorthDenominated | null> {
     const points: NetWorthPoint[] = [];
     for (const point of series) {
+      // not money: needs the quote itself (its day and whether it is stale)
       const quote = await this.exchangeRatesService.getRateQuote(metal, currency, point.date, {
         workspaceId,
       });

@@ -1,5 +1,6 @@
 import { roundToScale } from '../../../common/utils/money.util';
 import type { GenerateReportBody } from '../../../contracts';
+import { formatDay } from '../../../contracts/money/day';
 import type { ReportDocument } from '../report-document.util';
 import type { TemplateLabels, TemplateReportRow } from '../report-template.types';
 import { buildCategoryByMonthDocument, monthKeys } from './template-category-by-month.util';
@@ -84,7 +85,7 @@ export function toPeriodKey(dateKey: string, groupBy: 'day' | 'week' | 'month'):
   const date = new Date(`${dateKey}T00:00:00.000Z`);
   const dayOfWeek = (date.getUTCDay() + 6) % 7; // Monday = 0
   date.setUTCDate(date.getUTCDate() - dayOfWeek);
-  return date.toISOString().slice(0, 10);
+  return formatDay(date);
 }
 
 export function buildCashFlowDocument(

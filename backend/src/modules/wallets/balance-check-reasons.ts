@@ -1,5 +1,6 @@
 import { roundToScale } from '../../common/utils/money.util';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
+import { formatDay } from '../../contracts/money/day';
 
 /**
  * The arithmetic behind "Check balance": our balance at the end of a day, and
@@ -19,7 +20,7 @@ export const round2 = roundToScale;
 export function addDays(date: string, days: number): string {
   const day = new Date(`${date}T00:00:00Z`);
   day.setUTCDate(day.getUTCDate() + days);
-  return day.toISOString().slice(0, 10);
+  return formatDay(day);
 }
 
 /** The opening balance plus every day's movement up to and including `date`. */

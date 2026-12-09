@@ -1,5 +1,6 @@
 import { appDefaultCurrency, currencyOrOwn } from '../../common/utils/currency.util';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 /**
  * Money helpers shared by the goal read models.
  *
@@ -57,9 +58,7 @@ export async function addMissingRates(
       rates.set(source, 1);
       continue;
     }
-    const rate = await exchangeRates
-      .getRateOrNull(source, to, undefined, workspaceId)
-      .catch(() => null);
+    const rate = await rateOrNull(exchangeRates, source, to, workspaceId).catch(() => null);
     if (rate !== null) {
       rates.set(source, rate);
     }

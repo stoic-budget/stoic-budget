@@ -1,6 +1,7 @@
 import * as xlsx from 'xlsx';
 import { APP_NAME } from '../../common/brand';
 import { toCsv } from '../../common/utils/csv.util';
+import { storedDecimal } from '../../common/utils/money.util';
 import { neutralizeSpreadsheetFormulaCell } from '../../common/utils/spreadsheet-formula.util';
 import type { TaxReturnSnapshotLine } from '../../entities/tax-return.entity';
 
@@ -55,7 +56,7 @@ const DIRECTION_LABEL: Record<string, string> = {
 };
 
 function money(value: number, currency: string): string {
-  return `${Number(value).toFixed(2)} ${currency}`;
+  return `${storedDecimal(Number(value), currency)} ${currency}`;
 }
 
 export function buildFileName(input: TaxReturnDocumentInput, extension: string): string {
@@ -192,7 +193,12 @@ export async function buildTaxReturnPdf(input: TaxReturnDocumentInput): Promise<
                             useGrouping: false,
                           });
                     }
-                    return typeof value === 'number' ? value.toFixed(2) : String(value ?? '');
+                    if (typeof value !== 'number') {
+                      return String(value ?? '');
+                    }
+                    // Own-currency columns print in the line's currency, the converted one in the return's.
+                    const own = key === 'Net amount' || key === 'Tax amount';
+                    return storedDecimal(value, own ? String(row.Currency) : input.currency);
                   }),
                 ),
               ],

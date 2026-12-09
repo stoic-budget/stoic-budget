@@ -54,9 +54,9 @@ function coinbaseCsv(anchor: string, usd: (asset: string) => number): string {
     'ID,Timestamp,Transaction Type,Asset,Quantity Transacted,Price Currency,Price at Transaction,Subtotal,Total (inclusive of fees and/or spread),Fees and/or Spread,Notes';
   const rows = ROWS.map((row, index) => {
     const price = Math.round(usd(row.asset) * row.share);
-    const subtotal = (price * row.quantity).toFixed(2);
-    const fee = row.kind === 'Buy' ? (Number(subtotal) * 0.01).toFixed(2) : '0.00';
-    const total = (Number(subtotal) + Number(fee)).toFixed(2);
+    const subtotal = (price * row.quantity).toFixed(2); // not money: demo seed text
+    const fee = row.kind === 'Buy' ? (Number(subtotal) * 0.01).toFixed(2) : '0.00'; // not money: demo seed text
+    const total = (Number(subtotal) + Number(fee)).toFixed(2); // not money: demo seed text
     const note = row.kind === 'Buy' ? `Bought ${row.quantity} ${row.asset} for €${total} EUR` : '';
     return [
       `demo-${index + 1}`,

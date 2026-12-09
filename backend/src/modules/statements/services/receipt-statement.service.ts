@@ -307,8 +307,8 @@ export class ReceiptStatementService {
         transactionsFound: hasAmount ? 1 : 0,
         transactionsCreated: hasAmount ? 1 : 0,
         metadataExtracted: {
-          dateFrom: transactionDate.toISOString().slice(0, 10),
-          dateTo: transactionDate.toISOString().slice(0, 10),
+          dateFrom: day,
+          dateTo: day,
           currency,
         },
         validation: {

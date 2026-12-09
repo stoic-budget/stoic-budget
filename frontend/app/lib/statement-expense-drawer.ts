@@ -124,7 +124,7 @@ const getWorldCurrencyCodes = (): string[] => {
 const getCurrencySymbol = (currencyCode: string): string => {
   try {
     const parts = new Intl.NumberFormat('en', {
-      style: 'currency',
+      style: 'currency', // not money: only the currency symbol, no amount
       currency: currencyCode,
       currencyDisplay: 'narrowSymbol',
     }).formatToParts(1);

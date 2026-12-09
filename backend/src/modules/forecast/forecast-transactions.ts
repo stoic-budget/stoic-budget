@@ -2,6 +2,7 @@ import type { Repository } from 'typeorm';
 import { onlyFlows } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
+import { formatDay } from '../../contracts/money/day';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
 import { PENDING_MAX_AGE_DAYS } from '../bank-sync/bank-sync-pending';
 import type { ForecastEvent } from './forecast.engine';
@@ -73,7 +74,7 @@ export async function pendingEvents(
     .where('t.workspaceId = :workspaceId', { workspaceId, [PRIVACY_VIEWER_PARAM]: viewerMemberId })
     .andWhere('t.isPending = true AND t.isDuplicate = false')
     .andWhere('t.transactionDate >= :pendingSince', {
-      pendingSince: since.toISOString().slice(0, 10),
+      pendingSince: formatDay(since),
     })
     .andWhere(
       'NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = t.statementId AND trashed.deleted_at IS NOT NULL)',

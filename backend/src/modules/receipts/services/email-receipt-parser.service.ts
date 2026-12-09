@@ -187,7 +187,7 @@ export class EmailReceiptParserService {
             return {
               amount: universal.totalAmount,
               currency: universal.currency,
-              date: universal.date ? universal.date.toISOString().split('T')[0] : undefined,
+              date: universal.date ? universal.date.toISOString().split('T')[0] : undefined, // not money: the sender's own day, on purpose
               vendor: universal.vendor,
               tax: universal.tax,
               taxRate: universal.taxRate,

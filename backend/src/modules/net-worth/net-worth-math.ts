@@ -7,6 +7,7 @@ export function toNumber(value: unknown): number {
 }
 
 /** Ounces are small numbers: two decimals would round a silver stack to noise. */
+// not money: ounces keep four decimals
 export function round4(value: number): number {
   return Math.round(value * 10000) / 10000; // not money
 }

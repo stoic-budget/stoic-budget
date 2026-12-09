@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { type SelectQueryBuilder } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { neutralizeSpreadsheetFormulaCell } from '../../../common/utils/spreadsheet-formula.util';
+import { formatDay } from '../../../contracts/money/day';
 import {
   CustomTableColumn,
   CustomTableColumnType,
@@ -177,7 +178,7 @@ export function normalizeAggregateValue(value: unknown): number | string | null 
     return null;
   }
   if (value instanceof Date) {
-    return value.toISOString().slice(0, 10);
+    return formatDay(value);
   }
   const num = Number(value);
   return Number.isFinite(num) ? num : String(value);

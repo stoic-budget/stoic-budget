@@ -61,6 +61,7 @@ import {
   notingMisses,
 } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import {
   pendingReceiptsQuery,
@@ -413,12 +414,7 @@ export class DashboardService {
     if (source === targetCurrency) {
       return value;
     }
-    const rate = await this.exchangeRatesService.getRateOrNull(
-      source,
-      targetCurrency,
-      undefined,
-      workspaceId,
-    );
+    const rate = await rateOrNull(this.exchangeRatesService, source, targetCurrency, workspaceId);
     return value * (rate ?? noteMissingRate(source));
   }
 

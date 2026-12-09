@@ -11,6 +11,7 @@ import { redactPrivate } from '../../common/utils/transaction-privacy.util';
 import { TaxReturn, TaxReturnStatus } from '../../entities/tax-return.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from './jurisdictions.service';
 import { returnRows } from './return-rows';
 import { vatFiguresOf } from './vat-figures';
@@ -188,11 +189,12 @@ async function reasonLeftOut(
   if (from === filed.currency.toUpperCase()) {
     return null;
   }
-  const rate = await rates.getRateOrNull(
+  const rate = await rateOrNull(
+    rates,
     from,
     filed.currency,
-    new Date(row.transactionDate),
     filed.workspaceId,
+    new Date(row.transactionDate),
   );
   return rate === null ? 'no_rate' : null;
 }

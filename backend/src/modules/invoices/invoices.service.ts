@@ -18,6 +18,7 @@ import type {
   InvoicesQuery,
   UpdateInvoiceBody,
 } from '../../contracts';
+import { addDays } from '../../contracts/money/day';
 import { Category } from '../../entities/category.entity';
 import { Client } from '../../entities/client.entity';
 import { CreditNoteStatus } from '../../entities/credit-note.entity';
@@ -670,9 +671,7 @@ export class InvoicesService {
   ): Promise<string> {
     const days =
       client.paymentTermsDays ?? (await this.settingsService.get(workspaceId)).paymentTermsDays;
-    const due = new Date(`${issueDate}T00:00:00.000Z`);
-    due.setUTCDate(due.getUTCDate() + days);
-    return due.toISOString().slice(0, 10);
+    return addDays(issueDate, days);
   }
 
   private async clientInWorkspace(workspaceId: string, clientId: string): Promise<Client> {

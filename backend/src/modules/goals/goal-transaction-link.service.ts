@@ -5,6 +5,7 @@ import { appError } from '../../common/errors/app-error';
 import { assertFound } from '../../common/utils/assert-found.util';
 import { roundToScale } from '../../common/utils/money.util';
 import type { TransactionGoalLink } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import { Goal, GoalContribution } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { GoalItem, GoalItemStatus } from '../../entities/goal-item.entity';
@@ -13,6 +14,7 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { AuditService } from '../audit/audit.service';
 import { parseDateOnly } from '../budgets/budget-period.util';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { normalizeCurrency, toDateOnly, toNumber } from './goal-money.util';
 import { GoalProgressService } from './goal-progress.service';
 
@@ -241,18 +243,19 @@ export class GoalTransactionLinkService {
     const rate =
       from === to
         ? 1
-        : await this.exchangeRates.getRateOrNull(
+        : await rateOrNull(
+            this.exchangeRates,
             from,
             to,
-            transaction.transactionDate,
             transaction.workspaceId,
+            transaction.transactionDate,
           );
     if (rate === null) {
       throw new UnprocessableEntityException(
         appError('LEDGER_FX_RATE_MISSING', {
           from,
           to,
-          date: new Date(transaction.transactionDate).toISOString().slice(0, 10),
+          date: formatDay(new Date(transaction.transactionDate)),
         }),
       );
     }

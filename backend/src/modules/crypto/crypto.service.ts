@@ -34,6 +34,7 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { CHAIN_NAMES, CHAINS, SUPPORTED_CHAIN_IDS } from './crypto.constants';
 import { CryptoBalanceService } from './crypto-balance.service';
 import { createWallets, startFirstSync } from './crypto-connect';
@@ -460,8 +461,7 @@ export class CryptoService {
       return null;
     }
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const rates = this.exchangeRatesService;
-    const usdToCurrency = await rates.getRateOrNull('USD', currency, undefined, workspaceId);
+    const usdToCurrency = await rateOrNull(this.exchangeRatesService, 'USD', currency, workspaceId);
     // No rate: no honest change to show, as when a price is missing (#787).
     if (usdToCurrency === null) return null;
 

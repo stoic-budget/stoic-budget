@@ -7,6 +7,7 @@ import {
   occurrencesOf,
   placeAmongRepeats,
 } from '../../common/utils/fingerprint.util';
+import { formatDay } from '../../contracts/money/day';
 import { Transaction, TransactionType } from '../../entities';
 import type { TransactionsPostedEvent } from '../notifications/events/notification-events';
 import { lockAccountFingerprints } from '../parsing/helpers/fingerprint-duplicates.helper';
@@ -35,7 +36,7 @@ function moneyOf(row: BankSyncTransaction) {
   const out = row.amount < 0;
   return {
     // A `date` column: the provider's day, never shifted by the server's zone.
-    transactionDate: row.posted.toISOString().slice(0, 10) as unknown as Date,
+    transactionDate: formatDay(row.posted) as unknown as Date,
     amount,
     debit: out ? amount : null,
     credit: out ? null : amount,

@@ -1,3 +1,4 @@
+import { formatCurrency } from '../../common/utils/format-money.util';
 import { isStoicKey, STOIC_TEXTS } from './stoic-texts';
 import { STOIC_VARIANT_COUNT, type StoicMessageKey } from './stoic-texts/types';
 
@@ -2051,14 +2052,7 @@ export function formatInsightParams(
     Object.entries(params).map(([name, value]) => {
       try {
         if (name.endsWith('Amount') && typeof value === 'number' && currency) {
-          return [
-            name,
-            new Intl.NumberFormat(locale, {
-              style: 'currency',
-              currency,
-              maximumFractionDigits: 0,
-            }).format(value),
-          ];
+          return [name, formatCurrency(value, currency, locale, { wholeUnits: true })];
         }
         if (name === 'date' && typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
           const [year, month, day] = value.split('-').map(Number);

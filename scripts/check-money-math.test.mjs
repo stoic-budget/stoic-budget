@@ -73,6 +73,16 @@ test('leaves alone calls of the core, comments and a line marked as not money', 
   }
 });
 
+test('reads a not-money comment on the line above, for a function a formatter keeps apart', () => {
+  const helper = 'function round(value: number, decimals: number): number {\n  return value;\n}\n';
+  assert.deepEqual(countMoneyMath(helper, OLD), { 'rounding helper': 1 });
+  assert.deepEqual(countMoneyMath(`// not money: quantities\n${helper}`, OLD), {});
+  // Only a comment of its own covers the next line, not a marker closing a line of code.
+  assert.deepEqual(countMoneyMath(`const a = 1; // not money\n${helper}`, OLD), {
+    'rounding helper': 1,
+  });
+});
+
 test('leaves a score, a percentage and a file size to their own toFixed', () => {
   for (const line of [
     'confidence: Number(best.score.toFixed(2)),',

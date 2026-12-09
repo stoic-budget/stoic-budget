@@ -12,6 +12,7 @@ const AMOUNT_KEYS = ['debit', 'credit', 'amount'] as const;
  * A foreign amount that is cleared takes its currency with it; one that is changed keeps the
  * currency it had (null stays unknown) unless the request names one.
  */
+// not money: applies the core rounding to the edited fields
 export function roundEditedAmounts(
   row: Pick<Transaction, 'currency' | 'amountForeignCurrency' | (typeof AMOUNT_KEYS)[number]>,
   edited: Partial<

@@ -10,6 +10,7 @@ import { Category } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { VatStatus, Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from './jurisdictions.service';
 import { salesCategorySql } from './sales-categories';
 import { TaxReturnsService } from './tax-returns.service';
@@ -286,10 +287,7 @@ export class TaxReserveService {
       }
       const key = `${source}:${date}`;
       if (!cache.has(key)) {
-        cache.set(
-          key,
-          await this.exchangeRatesService.getRateOrNull(source, to, date, workspaceId),
-        );
+        cache.set(key, await rateOrNull(this.exchangeRatesService, source, to, workspaceId, date));
       }
       const rate = cache.get(key) ?? null;
       if (rate === null) {
@@ -319,6 +317,7 @@ export function unknownReserve(reserve: HeldReserve): TaxReserve {
   };
 }
 
+// not money: wraps the core's toMinor and fromMinor
 function round(value: number, currency: string): number {
   return fromMinor(roundHalfAwayFromZero(toMinor(value, currency)), currency);
 }

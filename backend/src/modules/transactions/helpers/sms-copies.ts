@@ -1,4 +1,5 @@
 import type { EntityManager } from 'typeorm';
+import { formatDay } from '../../../contracts/money/day';
 import type { Transaction } from '../../../entities/transaction.entity';
 import { bankStatementSql } from '../../ledger/moved-rows';
 
@@ -29,7 +30,7 @@ function sideOf(row: Pick<Transaction, 'debit' | 'credit'>) {
   return null;
 }
 
-const dayOf = (value: Date | string) => new Date(value).toISOString().slice(0, 10);
+const dayOf = (value: Date | string) => formatDay(new Date(value));
 const daysApart = (a: Date | string, b: Date | string) =>
   Math.abs(Date.parse(dayOf(a)) - Date.parse(dayOf(b))) / DAY_MS;
 

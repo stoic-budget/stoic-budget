@@ -83,7 +83,7 @@ export class PaycheckPlannerService {
       const cached = quotes.get(from);
       if (cached) return cached;
       const quote = this.exchangeRatesService
-        .getRateQuote(from, currency, now, { workspaceId })
+        .getRateQuote(from, currency, now, { workspaceId }) // not money: needs the quote itself (its day and whether it is stale)
         .then(found => ({
           currency: from,
           rate: found?.rate ?? null,
