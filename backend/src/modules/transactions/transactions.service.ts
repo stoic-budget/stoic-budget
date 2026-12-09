@@ -47,7 +47,7 @@ import {
   repointSplitParts,
 } from './helpers/repoint-split-parts';
 import { rowForAnswer, rowsForAnswer } from './helpers/rows-for-answer';
-import { allocateParts, foreignScaleOf, roundForeign } from './helpers/split-allocation';
+import { allocateParts, mergedForeignTotal } from './helpers/split-allocation';
 import { gatherSplitFingerprint } from './helpers/split-fingerprint';
 import { lockSplitGroup } from './helpers/split-group-lock';
 import { assertMayReshape, assertSplittable, memberIdOf } from './helpers/split-guards';
@@ -540,20 +540,7 @@ export class TransactionsService {
         parts.reduce((sum, part) => sum + Number(part.amount ?? part.debit ?? part.credit ?? 0), 0),
         survivor.currency,
       );
-      // Null only when no part carries a foreign amount at all. A group whose
-      // foreign amounts genuinely total 0 keeps the 0, mirroring split(), which
-      // passes a present-but-zero amountForeign through as a number rather than
-      // treating it as absent.
-      const hasForeign = parts.some(part => (part.amountForeign ?? null) !== null);
-      const foreignTotal = hasForeign
-        ? roundForeign(
-            parts.reduce((sum, part) => sum + Number(part.amountForeign ?? 0), 0),
-            foreignScaleOf(
-              survivor.amountForeignCurrency,
-              ...parts.map(part => Number(part.amountForeign ?? 0)),
-            ),
-          )
-        : null;
+      const foreignTotal = mergedForeignTotal(parts, survivor.amountForeignCurrency);
       const isExpense = survivor.transactionType === TransactionType.EXPENSE;
 
       survivor.amount = total;

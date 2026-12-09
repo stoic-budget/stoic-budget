@@ -15,7 +15,7 @@ import { minorUnitsOf } from '../../../contracts/common/currency-minor-units';
  * Decimals a foreign amount keeps: its currency's own when the row names it, else what the stored
  * amounts already carry (two to four, the column's limit). A currency is never guessed.
  */
-export function foreignScaleOf(
+function foreignScaleOf(
   currency: string | null | undefined,
   ...stored: (number | null | undefined)[]
 ): number {
@@ -29,7 +29,7 @@ export function foreignScaleOf(
   return Math.min(4, Math.max(2, ...carried));
 }
 
-export function roundForeign(value: number, scale: number): number {
+function roundForeign(value: number, scale: number): number {
   const unit = 10 ** scale;
   return roundHalfAwayFromZero(Number((value * unit).toPrecision(15))) / unit;
 }
@@ -61,4 +61,21 @@ export function allocateParts(
   }
 
   return { amounts, foreignAmounts };
+}
+
+/**
+ * The foreign amount of a merged split: the parts' sum at the foreign currency's decimals. Null
+ * only when no part carries one; a group whose foreign amounts total 0 keeps the 0, as splitting
+ * does.
+ */
+export function mergedForeignTotal(
+  parts: { amountForeign?: number | string | null }[],
+  currency: string | null | undefined,
+): number | null {
+  if (!parts.some(part => (part.amountForeign ?? null) !== null)) {
+    return null;
+  }
+  const values = parts.map(part => Number(part.amountForeign ?? 0));
+  const total = values.reduce((sum, value) => sum + value, 0);
+  return roundForeign(total, foreignScaleOf(currency, ...values));
 }
