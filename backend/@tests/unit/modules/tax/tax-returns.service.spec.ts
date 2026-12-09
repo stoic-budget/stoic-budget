@@ -6,6 +6,7 @@ import { TaxReturnStatus } from '@/entities/tax-return.entity';
 import { TransactionType } from '@/entities/transaction.entity';
 import { TaxReturnsService } from '@/modules/tax/tax-returns.service';
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import { resetWorkspaceZoneCache } from '@/common/utils/workspace-time-zone.util';
 
 describe('TaxReturnsService', () => {
   let service: TaxReturnsService;
@@ -613,5 +614,45 @@ describe('TaxReturnsService', () => {
       expect(document).toMatchObject({ status: 'filed', outputTax: 0, inputTax: 10, netPayable: -10 });
       expect(document.lines).toEqual([line]);
     });
+  });
+});
+
+describe('TaxReturnsService filing day', () => {
+  it("dates the filing on the workspace's clock, not UTC's", async () => {
+    resetWorkspaceZoneCache();
+    const record = {
+      id: 'ret-1',
+      status: TaxReturnStatus.FILED,
+      jurisdictionId: 'j-kz',
+      currency: 'KZT',
+      outputTax: '0.00',
+      inputTax: '0.00',
+      netPayable: '0.00',
+      snapshot: [],
+      // 22:00 UTC on 1 April is already 2 April at UTC+14.
+      filedAt: new Date('2026-04-01T22:00:00Z'),
+    };
+    const workspaces = {
+      findOne: vi.fn(async () => ({ settings: { timeZone: 'Pacific/Kiritimati' } })),
+    };
+    const returnRepo = createRepoMock();
+    returnRepo.findOne.mockResolvedValue(record);
+    returnRepo.find.mockResolvedValue([]);
+    Object.assign(returnRepo, { manager: { getRepository: () => workspaces } });
+    const transactionRepo = createRepoMock();
+    transactionRepo.find.mockResolvedValue([]);
+    const service = new TaxReturnsService(
+      returnRepo,
+      transactionRepo,
+      {} as never,
+      {} as never,
+      { findById: vi.fn(async () => ({ name: 'KZ', taxName: 'VAT' })) } as never,
+      {} as never,
+      {} as never,
+    );
+
+    const document = await service.buildDocumentInput('ws-1', '2026-01-01', '2026-03-31');
+
+    expect(document.filedAt).toBe('2026-04-02');
   });
 });

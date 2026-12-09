@@ -3,23 +3,17 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
-import { redactPrivate } from '../../common/utils/transaction-privacy.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { Severity } from '../../entities/audit-event.entity';
-import {
-  TaxReturn,
-  type TaxReturnSnapshotLine,
-  TaxReturnStatus,
-} from '../../entities/tax-return.entity';
+import { TaxReturn, TaxReturnStatus } from '../../entities/tax-return.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { TaxDeadlineResolvedEvent } from '../notifications/events/notification-events';
-import { type ReturnGaps, returnGaps } from './awaiting-review';
 import { assertFilable, filingTime, idsToUnlock, withNotInFiledReturn } from './filed-periods';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { JurisdictionsService, toDateOnly } from './jurisdictions.service';
-import { returnRows } from './return-rows';
+import { computeReturnTotals, type ReturnTotals } from './return-totals';
 import { recordStatusChange } from './tax-return-audit';
 import {
   buildFileName,
@@ -28,20 +22,8 @@ import {
   buildTaxReturnXlsx,
   type TaxReturnDocumentInput,
 } from './tax-return-document';
-import { vatRowsOf } from './vat-parts';
 
-export interface ReturnTotals extends ReturnGaps {
-  outputTax: number;
-  inputTax: number;
-  netPayable: number;
-  currency: string;
-  lines: TaxReturnSnapshotLine[];
-  /**
-   * Rows left out because no exchange rate exists for their day. A return
-   * with any of these is incomplete and cannot be filed.
-   */
-  missingRates: Array<{ transactionId: string; date: string; currency: string }>;
-}
+export type { ReturnTotals };
 
 /**
  * Builds and files a period's tax return.
@@ -86,92 +68,12 @@ export class TaxReturnsService {
       throw new BadRequestException(appError('TAX_RETURN_NO_JURISDICTION'));
     }
 
-    const transactions = await returnRows(
+    return computeReturnTotals(
       this.transactionRepository,
-      workspaceId,
-      periodStart,
-      periodEnd,
+      this.exchangeRatesService,
+      jurisdiction.currency,
+      { workspaceId, periodStart, periodEnd },
     );
-
-    const currency = jurisdiction.currency;
-    let outputMinor = 0;
-    let inputMinor = 0;
-    const lines: TaxReturnSnapshotLine[] = [];
-    // By row: a row split by rate is one row missing its rate, not one per part.
-    const missingRates = new Map<string, ReturnTotals['missingRates'][number]>();
-
-    // Under reverse charge nothing was charged, so the figure the return
-    // reports is the notional one — on both sides, where the two entries
-    // cancel and leave the net unchanged. The category's type decides the
-    // side, and a refund takes from the side it undoes. A row paying invoices
-    // at several rates is one line per rate.
-    const manager = this.transactionRepository.manager;
-    for (const { transaction, figures } of await vatRowsOf(manager, transactions)) {
-      // A return is the workspace's document, frozen into a snapshot on filing:
-      // a private row's tax counts, its counterparty is nobody's to read there.
-      // Redacted once its side is known: redaction drops the category it had.
-      redactPrivate(transaction, null);
-
-      if (!Number.isFinite(figures.tax) || figures.tax === 0) {
-        continue;
-      }
-
-      const from = (transaction.currency || currency).toUpperCase();
-      // Never `getRate`: it answers 1 when it has no rate, which would put a
-      // dollar figure into a tenge return as if it were tenge.
-      const rate =
-        from === currency
-          ? 1
-          : await this.exchangeRatesService.getRateOrNull(
-              from,
-              currency,
-              new Date(transaction.transactionDate),
-              workspaceId,
-            );
-      if (rate === null) {
-        missingRates.set(transaction.id, {
-          transactionId: transaction.id,
-          date: toDateOnly(transaction.transactionDate),
-          currency: from,
-        });
-        continue;
-      }
-
-      // Rounded once, on the converted figure, so the line and the total agree.
-      const convertedMinor = convertMinor(toMinor(figures.tax, from), from, currency, rate);
-
-      if (figures.reverseCharge) {
-        outputMinor += convertedMinor;
-        inputMinor += convertedMinor;
-      } else if (figures.sale) {
-        outputMinor += convertedMinor;
-      } else {
-        inputMinor += convertedMinor;
-      }
-
-      lines.push({
-        transactionId: transaction.id,
-        date: toDateOnly(transaction.transactionDate),
-        counterparty: transaction.counterpartyName,
-        direction: figures.reverseCharge ? 'reverse_charge' : figures.sale ? 'output' : 'input',
-        currency: from,
-        taxAmount: figures.tax,
-        netAmount: figures.net,
-        ratePercent: figures.ratePercent,
-        exchangeRate: rate,
-        taxAmountConverted: fromMinor(convertedMinor, currency),
-      });
-    }
-
-    return {
-      outputTax: fromMinor(outputMinor, currency),
-      inputTax: fromMinor(inputMinor, currency),
-      netPayable: fromMinor(outputMinor - inputMinor, currency),
-      currency,
-      lines,
-      missingRates: [...missingRates.values()],
-      ...(await returnGaps(this.transactionRepository, workspaceId, periodStart, periodEnd)),
-    };
   }
 
   async findAll(workspaceId: string): Promise<TaxReturn[]> {
@@ -389,7 +291,9 @@ export class TaxReturnsService {
       periodStart,
       periodEnd,
       status: isFiled ? 'filed' : 'draft',
-      filedAt: record.filedAt ? new Date(record.filedAt).toISOString().slice(0, 10) : null,
+      filedAt: record.filedAt
+        ? await clockToday(this.returnRepository, workspaceId, new Date(record.filedAt))
+        : null,
       currency: record.currency,
       outputTax: Number(record.outputTax),
       inputTax: Number(record.inputTax),
