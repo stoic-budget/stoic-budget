@@ -1,4 +1,3 @@
-import type { StatementFilterItem } from '@/app/(main)/statements/components/filters/statement-filters';
 import type {
   AggregateSortKey,
   SourceChannel,
@@ -9,19 +8,6 @@ export type { AggregateSortKey };
 export type TopMerchantFlowType = 'spend' | 'income';
 export type TopMerchantSourceType = SourceType;
 export type TopMerchantSourceChannel = SourceChannel;
-
-export type TopMerchantRecord = StatementFilterItem & {
-  sourceType: 'statement' | 'receipt';
-  sourceChannel: TopMerchantSourceChannel;
-  flowType: TopMerchantFlowType;
-  merchant: string;
-  amount: number;
-  currencyValue: string;
-  dateValue: string;
-  paymentPurpose?: string | null;
-  workspaceId?: string;
-  workspaceName?: string;
-};
 
 export type TopMerchantAggregateRow = {
   id: string;

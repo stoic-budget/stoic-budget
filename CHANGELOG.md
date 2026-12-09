@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Top tags are summed by the server too** (`groupBy=tag`): a row with two tags is in both tag rows and counted once in the total; a row with no tag is left out. A currency with no rate blocks the table only when a tagged row is in it.
+- **Top categories, payees and spenders are summed by the server** (`GET /reports/top-leaderboard`): the rows the reports count, each at its own day's rate, refunds subtracted, private rows left out. A currency with no rate gives no total and names the currency instead of a partial sum.
+- **Top tables: the change against the previous period** now compares with the period of the same length right before it (as the reports do), and shows nothing when that period has no rate for one of its currencies. While a table loads it shows nothing, never the previous month's, tab's or type's figures.
+
 #### Bank sync through your own SimpleFIN account (2026-10-01)
 
 - **Integrations → Bank sync via SimpleFIN**: paste the setup token from your own SimpleFIN Bridge

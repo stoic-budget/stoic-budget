@@ -51,7 +51,18 @@ function TopMerchantsNumbers({ vm, focusId = null }: Props): React.JSX.Element {
   const isIncomeView = vm.activeFlowType === 'income';
   const { labels, workspaceCurrency } = vm;
   // No rate, no figure: cards and rows summing only the rows that converted would read as the whole.
-  if (vm.unrated.length > 0) {
+  if (vm.failed) {
+    return (
+      <p role="alert" style={{ color: 'var(--text-muted)', fontSize: 14 }}>
+        {labels.loadError}
+      </p>
+    );
+  }
+  // Nothing is counted yet: no banner about rates until the answer says one is missing.
+  if (vm.loading) {
+    return <div aria-busy="true" />;
+  }
+  if (vm.unrated.length > 0 || !vm.totals) {
     return <MissingRatesBanner currencies={[]} notCounted={vm.unrated} />;
   }
   return (

@@ -6,6 +6,7 @@ import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundConvertedRow } from '../../common/utils/money.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type { GenerateReportBody } from '../../contracts';
+import type { MissingRate } from '../../contracts/money/rated';
 import { CategoryType } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
@@ -56,7 +57,7 @@ export class TemplateReportRowsLoader {
     workspaceId: string,
     rows: Transaction[],
     options: { netRefunds?: boolean } = {},
-  ): Promise<{ currency: string; missingRates: string[] }> {
+  ): Promise<{ currency: string; missingRates: string[]; missing: MissingRate[] }> {
     const { currency, convert } = await this.dayConverter(
       workspaceId,
       rows.map(row => ({ currency: row.currency, day: toDateKey(row.transactionDate) })),
@@ -77,7 +78,7 @@ export class TemplateReportRowsLoader {
         row.amount = -row.amount;
       }
     }
-    return { currency, missingRates: convert.missing };
+    return { currency, missingRates: convert.missing, missing: convert.missingFrom };
   }
 
   /** Converts sums read per currency and day into the workspace's currency. */
