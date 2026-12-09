@@ -30,6 +30,7 @@ import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import { blobOf } from '@/app/lib/blob-of';
 import type { CategoryItem } from '@/app/lib/contracts';
+import { minorUnitsOf } from '@/app/lib/currency';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { useCategoryName } from '@/app/lib/use-category-name';
@@ -55,18 +56,19 @@ function fill(template: string, params: Record<string, string | number>): string
  * typographic minus, cents only when there are any.
  */
 export function taxMoney(value: number, currency: string, locale: string): string {
-  const whole = Math.round(value * 100) % 100 === 0;
+  const digits = minorUnitsOf(currency || 'USD');
+  const whole = Math.round(value * 10 ** digits) % 10 ** digits === 0;
   try {
     return new Intl.NumberFormat(locale, {
       style: 'currency',
       currency: currency || 'USD',
-      minimumFractionDigits: whole ? 0 : 2,
-      maximumFractionDigits: whole ? 0 : 2,
+      minimumFractionDigits: whole ? 0 : digits,
+      maximumFractionDigits: whole ? 0 : digits,
     })
       .format(value === 0 ? 0 : value)
       .replace('-', '−');
   } catch {
-    return `${value.toFixed(whole ? 0 : 2)} ${currency}`;
+    return `${value.toFixed(whole ? 0 : digits)} ${currency}`;
   }
 }
 
