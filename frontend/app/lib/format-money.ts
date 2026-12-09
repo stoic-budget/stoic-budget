@@ -56,7 +56,15 @@ export const formatMoney = (
     .toUpperCase();
   // Only an empty currency is the fallback's; a code that is not a currency stays itself.
   if (stated && !/^[A-Z]{3}$/.test(stated)) {
-    return `${new Intl.NumberFormat(resolveLocale(locale), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} ${stated}`;
+    const compact = options.notation === 'compact';
+    const tiny = value !== 0 && Math.abs(value) < 0.01;
+    const digits = options.fractionDigits ?? (compact ? 1 : tiny ? 8 : 2);
+    const figure = new Intl.NumberFormat(resolveLocale(locale), {
+      notation: compact ? 'compact' : 'standard',
+      minimumFractionDigits: compact ? 0 : Math.min(digits, 2),
+      maximumFractionDigits: digits,
+    }).format(value);
+    return `${figure} ${stated}`;
   }
   const code = resolveCurrencyCode(currency);
   // The currency's own minor units: 12.345 KWD, ¥1,500, €12.50 (#1139).

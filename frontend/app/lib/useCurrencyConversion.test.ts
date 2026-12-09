@@ -56,6 +56,18 @@ describe('useCurrencyConversion', () => {
     );
   });
 
+  it('reads a blank currency as the target and a padded code as the code itself', async () => {
+    const blank = { amount: 5, currencyValue: '  ', dateValue: '2026-10-03' };
+    const padded = { amount: 5, currencyValue: ' usdt ', dateValue: '2026-10-03' };
+    api.post.mockImplementation(serverAnswers({}));
+
+    const { result } = renderHook(() => useCurrencyConversion([blank, padded], 'USD'));
+
+    await waitFor(() => expect(result.current.unrated).toEqual(['USDT']));
+    expect(result.current.convert(5, '  ', blank.dateValue)).toBe(5);
+    expect(result.current.convert(5, ' usdt ', padded.dateValue)).toBe(0);
+  });
+
   it('does no arithmetic of its own: the answer of the server is the amount', async () => {
     const record = { amount: 0.1234, currencyValue: 'ILS', dateValue: '2026-10-03' };
     api.post.mockImplementation(serverAnswers({ 'ILS:2026-10-03': 0.26 }));

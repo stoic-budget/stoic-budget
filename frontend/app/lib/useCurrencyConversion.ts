@@ -51,7 +51,7 @@ export function useCurrencyConversion(
   const itemsKey = useMemo(() => {
     const set = new Set(
       records.flatMap(record => {
-        const currency = (record.currencyValue || '').toUpperCase();
+        const currency = (record.currencyValue || '').trim().toUpperCase();
         return currency && currency !== targetCurrency && record.amount !== undefined
           ? [keyOf(currency, dayOf(record.dateValue), record.amount)]
           : [];
@@ -125,7 +125,7 @@ export function useCurrencyConversion(
       currency: string | null | undefined,
       date: string | null | undefined,
     ): number => {
-      const source = (currency || '').toUpperCase();
+      const source = (currency || '').trim().toUpperCase();
       // A row already in the target still rounds once, as the reports round each row.
       if (!source || source === targetCurrency) {
         return roundConvertedRow(amount, targetCurrency);
@@ -146,7 +146,7 @@ export function useCurrencyConversion(
   const unratedIn = useCallback(
     (subset: RecordWithCurrency[]): string[] => {
       const found = subset.flatMap(record => {
-        const currency = (record.currencyValue || '').toUpperCase();
+        const currency = (record.currencyValue || '').trim().toUpperCase();
         return currency &&
           currency !== targetCurrency &&
           record.amount !== undefined &&
