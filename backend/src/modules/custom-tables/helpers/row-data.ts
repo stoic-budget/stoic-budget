@@ -7,6 +7,7 @@ import { CustomTableRow } from '../../../entities/custom-table-row.entity';
 import { type CustomTableAggregateFn } from '../dto/list-custom-table-rows.dto';
 import { formulaColumnsOf } from '../formula-recalc.service';
 import type { SourceValue } from '../sources/source.types';
+import { withFormulaToday } from './formula-context';
 import { collectFieldRefs, evaluateFormula, needsTableContext } from './formula-evaluator';
 import { orderFormulaColumns } from './table-evaluator';
 
@@ -231,7 +232,11 @@ export function readSummaries(
  * пересчёт ещё не видел, получает значение на лету, если формуле хватает
  * самой строки; итогам по таблице — пусто до пересчёта.
  */
-export function applyFormulaColumns(rows: CustomTableRow[], columns: CustomTableColumn[]): void {
+export function applyFormulaColumns(
+  rows: CustomTableRow[],
+  columns: CustomTableColumn[],
+  today: string,
+): void {
   const formulaColumns = orderFormulaColumns(formulaColumnsOf(columns));
   if (!formulaColumns.length) {
     return;
@@ -253,7 +258,7 @@ export function applyFormulaColumns(rows: CustomTableRow[], columns: CustomTable
         waiting.add(col.key);
         data[col.key] = null;
       } else {
-        data[col.key] = evaluateFormula(col.expression, data);
+        data[col.key] = withFormulaToday(today, () => evaluateFormula(col.expression, data));
       }
     }
     row.data = data;

@@ -116,6 +116,7 @@ export class TableEvaluator {
   constructor(
     readonly rows: Array<Record<string, unknown>>,
     readonly money: TableMoney | null = null,
+    private readonly today?: string,
   ) {}
 
   private clearCaches(): void {
@@ -264,6 +265,7 @@ export class TableEvaluator {
       prev,
       runningSum: key => this.known(this.runningSum(key, index)),
       rowIndex,
+      today: this.today,
     };
   }
 

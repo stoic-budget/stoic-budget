@@ -5,6 +5,7 @@ import * as xlsx from 'xlsx';
 import { appError } from '../../common/errors/app-error';
 import { normalizeFilename } from '../../common/utils/filename.util';
 import { neutralizeSpreadsheetFormulaCell } from '../../common/utils/spreadsheet-formula.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { CustomTable } from '../../entities/custom-table.entity';
 import {
   CustomTableColumn,
@@ -88,6 +89,7 @@ export class CustomTableExportService {
 
     // Тянем страницами, чтобы не поднимать всю таблицу в память одним запросом.
     const records: Record<string, unknown>[] = [];
+    const today = await clockToday(this.customTableColumnRepository, workspaceId);
     const batchSize = 500;
     for (let offset = 0; offset < total; offset += batchSize) {
       const batch = await query.clone().skip(offset).take(batchSize).getMany();
@@ -96,7 +98,7 @@ export class CustomTableExportService {
       }
       // Формулы и подписи связей считаем и для выгрузки: иначе колонки
       // уехали бы в файл пустыми или с идентификаторами вместо названий.
-      applyFormulaColumns(batch, allColumns);
+      applyFormulaColumns(batch, allColumns, today);
       await this.relations.applyRelationLabels(batch, allColumns);
       for (const row of batch) {
         const record: Record<string, unknown> = {};

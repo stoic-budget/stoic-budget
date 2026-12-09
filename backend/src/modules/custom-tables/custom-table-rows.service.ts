@@ -3,6 +3,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type {
   BatchCreateCustomTableRowsBody,
   CreateCustomTableRowBody,
@@ -74,6 +75,7 @@ export class CustomTableRowsService {
     applyFormulaColumns(
       [saved],
       await this.customTableColumnRepository.find({ where: { tableId } }),
+      await clockToday(this.customTableRowRepository, workspaceId),
     );
     return saved;
   }
@@ -196,6 +198,7 @@ export class CustomTableRowsService {
     applyFormulaColumns(
       [saved],
       await this.customTableColumnRepository.find({ where: { tableId } }),
+      await clockToday(this.customTableRowRepository, workspaceId),
     );
     return saved;
   }
@@ -287,6 +290,7 @@ export class CustomTableRowsService {
     applyFormulaColumns(
       savedRows,
       await this.customTableColumnRepository.find({ where: { tableId } }),
+      await clockToday(this.customTableRowRepository, workspaceId),
     );
     return { created: savedRows.length, rows: savedRows };
   }

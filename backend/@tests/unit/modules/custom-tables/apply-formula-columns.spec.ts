@@ -14,7 +14,7 @@ describe('applyFormulaColumns before the recalculation reached a row', () => {
   it('leaves table-wide formulas empty and works out the row-only ones', () => {
     const row = { data: { amount: 10 }, computed: {} } as unknown as CustomTableRow;
 
-    applyFormulaColumns([row], columns);
+    applyFormulaColumns([row], columns, '2026-04-01');
 
     expect(row.data).toMatchObject({ total: null, running: null, doubled: 20, plus: null });
   });
@@ -25,7 +25,7 @@ describe('applyFormulaColumns before the recalculation reached a row', () => {
       computed: { total: 610, running: 600, doubled: 20, plus: 611 },
     } as unknown as CustomTableRow;
 
-    applyFormulaColumns([row], columns);
+    applyFormulaColumns([row], columns, '2026-04-01');
 
     expect(row.data).toMatchObject({ total: 610, running: 600, doubled: 20, plus: 611 });
   });

@@ -12,7 +12,10 @@
 
 import { appError, type ErrorCode } from '../../../common/errors/app-error';
 import { formatDay as isoDate } from '../../../contracts/money/day';
+import { formulaToday, type TableContext, withFormulaToday } from './formula-context';
 import { errorText, orElse } from './unknown-value';
+
+export type { TableContext };
 
 export class FormulaError extends Error {
   constructor(
@@ -33,28 +36,6 @@ export type FormulaValue = number | string | boolean | null;
 export type FormulaResultType = 'number' | 'text' | 'boolean' | 'date';
 
 export type ColumnAggregateFn = 'sum' | 'avg' | 'min' | 'max' | 'count' | 'counta';
-
-/**
- * Что формула знает о таблице целиком. Без контекста (старые вызовы,
- * одиночный предпросмотр) табличные функции честно дают null.
- */
-export interface TableContext {
-  /** Итог по колонке над всеми строками таблицы. */
-  aggregate(fn: ColumnAggregateFn, key: string): FormulaValue;
-  /** SUMIF/COUNTIF/AVERAGEIF: итог по колонке `key` там, где `criteriaKey` равен критерию. */
-  conditional(
-    fn: 'sumif' | 'countif' | 'averageif',
-    key: string | null,
-    criteriaKey: string,
-    criterion: FormulaValue,
-  ): FormulaValue;
-  /** Данные предыдущей по порядку строки; null для первой. */
-  prev: Record<string, unknown> | null;
-  /** Сумма колонки от первой строки до текущей включительно. */
-  runningSum(key: string): number | null;
-  /** Номер текущей строки по порядку, с единицы. */
-  rowIndex: number;
-}
 
 type Token =
   | { kind: 'number'; value: number }
@@ -581,7 +562,7 @@ const FUNCTIONS: Record<string, FunctionDef> = {
   YEAR: { min: 1, max: 1, result: 'number', fn: args => toDate(args[0]).getUTCFullYear() },
   MONTH: { min: 1, max: 1, result: 'number', fn: args => toDate(args[0]).getUTCMonth() + 1 },
   DAY: { min: 1, max: 1, result: 'number', fn: args => toDate(args[0]).getUTCDate() },
-  TODAY: { min: 0, max: 0, result: 'date', fn: () => new Date().toISOString().slice(0, 10) },
+  TODAY: { min: 0, max: 0, result: 'date', fn: formulaToday },
   DAYS: {
     min: 2,
     max: 2,
@@ -867,7 +848,8 @@ export function evaluateFormula(
   context?: TableContext,
 ): FormulaValue {
   try {
-    return finite(evaluateNode(parseFormula(expression), rowData, context));
+    const run = () => finite(evaluateNode(parseFormula(expression), rowData, context));
+    return withFormulaToday(context?.today, run);
   } catch {
     return null;
   }
@@ -881,7 +863,9 @@ export function evaluateFormulaDetailed(
 ): { value: FormulaValue; error: string | null } {
   try {
     return {
-      value: finite(evaluateNode(parseFormula(expression), rowData, context)),
+      value: withFormulaToday(context?.today, () =>
+        finite(evaluateNode(parseFormula(expression), rowData, context)),
+      ),
       error: null,
     };
   } catch (error) {
