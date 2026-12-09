@@ -256,7 +256,7 @@ export class StatementsController {
     @WorkspaceId() workspaceId: string,
     @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    const statement = await this.statementsService.findOne(id, workspaceId);
+    const statement = await this.statementsService.findOneForAnswer(id, workspaceId);
     // A private row reads as a placeholder to all but its owner, here as in the list.
     redactPrivateRows(statement.transactions ?? [], selfMemberId);
     return statement;

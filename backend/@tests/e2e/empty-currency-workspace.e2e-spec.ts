@@ -117,4 +117,15 @@ describe('A row with no currency (e2e)', () => {
       await setCurrency(BASE);
     }
   });
+
+  it('answers a row with no currency in the workspace currency, in the list and as one row', async () => {
+    const list = await fixture.get(`/transactions?limit=100&date_from=${LAST_MONTH}-01&date_to=${LAST_MONTH_END}`);
+    const rows: Array<{ id: string; counterpartyName: string; currency: string }> = list.data;
+    const empty = rows.find(candidate => candidate.counterpartyName === emptyShop);
+    const odd = rows.find(candidate => candidate.counterpartyName === oddShop);
+
+    expect(empty?.currency).toBe(BASE);
+    expect(odd?.currency).toBe('USDT');
+    expect((await fixture.get(`/transactions/${empty?.id}`)).currency).toBe(BASE);
+  });
 });

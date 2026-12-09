@@ -48,6 +48,22 @@ export function currencyOrOwn(value: string | null | undefined, own: string): st
   );
 }
 
+/**
+ * Rows answered to a client: one with no currency is in the workspace's, so the page never reads an
+ * empty code and falls back to another currency. Only answers use this, never a row that is saved.
+ */
+export function fillOwnCurrency<T extends { currency?: string | null }>(
+  rows: T[],
+  own: string,
+): T[] {
+  for (const row of rows) {
+    if (!String(row.currency ?? '').trim()) {
+      row.currency = own;
+    }
+  }
+  return rows;
+}
+
 function normalize(value: string | null | undefined): string | null {
   const normalized = String(value ?? '')
     .trim()

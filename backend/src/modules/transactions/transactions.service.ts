@@ -18,7 +18,6 @@ import {
   applyOwnerFilter,
   assertOwnerMemberInWorkspace,
 } from '../../common/utils/transaction-owner.util';
-import { redactPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import { assertWorkspaceOwned, assertWorkspaceRefs } from '../../common/utils/workspace-refs.util';
 import type {
   BulkUpdateItemInput,
@@ -47,6 +46,7 @@ import {
   NOTHING_REPOINTED,
   repointSplitParts,
 } from './helpers/repoint-split-parts';
+import { rowForAnswer, rowsForAnswer } from './helpers/rows-for-answer';
 import { allocateParts } from './helpers/split-allocation';
 import { gatherSplitFingerprint } from './helpers/split-fingerprint';
 import { lockSplitGroup } from './helpers/split-group-lock';
@@ -128,7 +128,7 @@ export class TransactionsService {
       .take(limit);
 
     const [rows, total] = await query.getManyAndCount();
-    const rawData = redactPrivateRows(rows, viewerMemberId);
+    const rawData = await rowsForAnswer(this.exchangeRatesService, rows, viewerMemberId);
 
     if (!filters.convertTo) {
       return { data: rawData, total, page, limit };
@@ -167,7 +167,7 @@ export class TransactionsService {
     workspaceId: string,
     viewerMemberId: string | null,
   ): Promise<Transaction> {
-    return redactPrivate(await this.findOne(id, workspaceId), viewerMemberId);
+    return rowForAnswer(this.exchangeRatesService, this.findOne(id, workspaceId), viewerMemberId);
   }
 
   async update(

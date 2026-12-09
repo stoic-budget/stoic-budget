@@ -1,4 +1,4 @@
-import { currencyCodeOrDefault } from '../../../common/utils/currency.util';
+import { currencyOrOwn } from '../../../common/utils/currency.util';
 import { payeeKeyOf } from '../../../common/utils/payee-key.util';
 import type { Receipt } from '../../../entities/receipt.entity';
 import {
@@ -36,7 +36,7 @@ export function receiptTransactionFields(
     // the entity hook: the vendor may have been corrected since the upload.
     payeeKey: payeeKeyOf({ counterpartyName, paymentPurpose }),
     amount: bookedAmountOf(receipt.parsedData ?? {}) ?? null,
-    currency: currencyCodeOrDefault(receipt.parsedData?.currency, workspaceCurrency),
+    currency: currencyOrOwn(receipt.parsedData?.currency, workspaceCurrency),
     // A category passed in is the one the person picked while approving.
     ...(categoryId
       ? { categoryId, categorySource: TransactionCategorySource.MANUAL, categoryReason: null }
