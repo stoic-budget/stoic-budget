@@ -418,6 +418,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The tax page, the e-invoice panel and the public invoice page print each currency in its own digits: a Kuwaiti dinar amount shows its thousandths, a yen amount no decimals.
+- A saved statement row with no currency is in the workspace's currency (it was the installation default); a code that is not a currency stays as it is. The workspace export file says the same.
+
 - "Today" on the server follows the workspace time zone, not UTC, everywhere a money figure or a due date depends on it: dashboard, budgets, goals, forecast, subscriptions, payables (overdue and due-soon sweeps judge each workspace on its own day), invoices (ageing, reminders, recurring issue, credit-note date), loans, tax thresholds, reports, insights, crypto, net worth and the day converter fallback. The zone is `settings.timeZone` (an IANA name, set through `PATCH /workspaces/:id` as `timeZone`), falling back to the owner's profile zone, then UTC. An e-mail receipt takes the day from the `Date:` header as the sender wrote it.
 - Custom-table formulas treat a total with no figure (a money column where a row has no exchange rate) as unknown, not zero: arithmetic, comparisons, `IF` conditions, nested functions, `IFERROR` and sums over a formula column that holds such a cell all give no figure, with the missing currencies named, instead of reading it as 0 or taking a branch.
 - The VAT registration threshold is unknown, not partial, while a counted sale has no exchange rate: turnover and percent show a dash with the currencies named, no alert is raised or cleared from a partial figure, and the DATEV export refuses (422, `TAX_RETURN_MISSING_RATES`) instead of silently leaving those rows out.

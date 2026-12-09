@@ -490,6 +490,13 @@ describe('paycheck plan with a currency that has no rate', () => {
     expect(plan.rates).toContainEqual(expect.objectContaining({ currency: 'XTS', rate: null }));
   });
 
+  it('does not read a reserve in a code that is not a currency as the workspace currency', async () => {
+    const plan = await run(build({ reserve: { total: 500, currency: 'USDT' } }));
+
+    expect(plan.periods).toEqual([]);
+    expect(plan.rates).toContainEqual(expect.objectContaining({ currency: 'USDT', rate: null }));
+  });
+
   it('converts a reserve in another currency at its rate, and still plans', async () => {
     const plan = await run(build({ reserve: { total: 500, currency: 'EUR' }, rates: { EUR: 1.1 } }));
 

@@ -1,4 +1,4 @@
-import { todayInZone } from '@/common/utils/workspace-time-zone.util';
+import { resetWorkspaceZoneCache } from '@/common/utils/workspace-time-zone.util';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { AuditAction, EntityType } from '@/entities/audit-event.entity';
 import { Budget } from '@/entities/budget.entity';
@@ -10,7 +10,6 @@ import {
 import { SubscriptionCharge } from '@/entities/subscription-charge.entity';
 import { Transaction, TransactionCategorySource } from '@/entities/transaction.entity';
 import { SubscriptionsService } from '@/modules/subscriptions/subscriptions.service';
-import { pinZone } from '../../pin-zone';
 
 const createRepoMock = () => ({
   create: vi.fn(),
@@ -1324,12 +1323,17 @@ describe('SubscriptionsService', () => {
     });
 
     describe('west of UTC', () => {
-      pinZone('America/New_York');
+      afterEach(() => vi.useRealTimers());
 
-      it('reminds of a charge due today, not only of the ones after it', async () => {
-        // The workspace's calendar day (UTC when it has no zone), not the machine's, which a
-        // machine west of UTC reads a day behind for hours every night.
-        const today = todayInZone('UTC');
+      it('reminds of a charge due on the workspace\'s own day, which is still yesterday in UTC', async () => {
+        // 02:00 UTC on the 9th is 21:00 on the 8th in New York.
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-09T02:00:00Z') });
+        resetWorkspaceZoneCache();
+        subscriptionRepository.manager = {
+          getRepository: () => ({
+            findOne: async () => ({ id: 'ws-1', settings: { timeZone: 'America/New_York' } }),
+          }),
+        };
         subscriptionRepository.find.mockResolvedValue([
           {
             id: 'sub-dropbox',
@@ -1337,7 +1341,7 @@ describe('SubscriptionsService', () => {
             vendorName: 'Dropbox',
             amount: '11.99',
             currency: 'EUR',
-            nextChargeDate: today,
+            nextChargeDate: '2026-12-08',
           },
         ]);
 

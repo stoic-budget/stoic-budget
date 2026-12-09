@@ -38,4 +38,19 @@ describe('rowCurrency', () => {
       'database unavailable',
     );
   });
+
+  it('asks again after a failed read, for the same import', async () => {
+    let reads = 0;
+    const flaky = {
+      findOne: async () => {
+        reads += 1;
+        if (reads === 1) throw new Error('database unavailable');
+        return { currency: 'EUR' };
+      },
+    };
+    const session = { workspaceId: 'ws-3' };
+
+    await expect(rowCurrency(flaky, session, {})).rejects.toThrow('database unavailable');
+    expect(await rowCurrency(flaky, session, {})).toBe('EUR');
+  });
 });

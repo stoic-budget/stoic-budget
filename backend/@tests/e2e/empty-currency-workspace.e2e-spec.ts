@@ -104,6 +104,10 @@ describe('A row with no currency (e2e)', () => {
     try {
       // The empty row is now dinars: shown in dinars it is its own 40, not euros converted.
       expect(valueOf(await fixture.get(`/transactions/overview?${period}`))).toBe(40);
+      // Asked in euros, the same row is dinars converted: positive, and not its own 40.
+      const inEuros = valueOf(await fixture.get(`/transactions/overview?${period}&convertTo=${BASE}`));
+      expect(inEuros).toBeGreaterThan(0);
+      expect(inEuros).not.toBe(40);
       const created = await fixture
         .as(request(app.getHttpServer()).post('/subscriptions'))
         .send({ vendorName: 'Example Plan', amount: 3, frequency: 'monthly', nextChargeDate: `${LAST_MONTH_END}` })
