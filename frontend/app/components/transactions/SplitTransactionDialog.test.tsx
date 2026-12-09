@@ -33,6 +33,13 @@ const amountFields = (): HTMLElement[] => screen.getAllByLabelText(/amount/i);
 const saveButton = (): HTMLElement => screen.getByRole('button', { name: /^split$/i });
 
 describe('SplitTransactionDialog', () => {
+  it('opens for a code that is not a currency, and names it as it is', () => {
+    renderDialog({ currency: 'USDT' });
+
+    expect(screen.getByTestId('split-remaining')).toHaveTextContent('USDT');
+    expect(amountFields()).toHaveLength(2);
+  });
+
   it('starts with two empty part rows', () => {
     renderDialog();
     const amounts = amountFields();

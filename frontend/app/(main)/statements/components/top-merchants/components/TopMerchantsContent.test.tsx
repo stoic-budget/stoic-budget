@@ -1,0 +1,46 @@
+// @vitest-environment jsdom
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { TopMerchantsContent } from './TopMerchantsContent';
+
+vi.mock('@/app/(main)/dashboard/components/MissingRatesBanner', () => ({
+  MissingRatesBanner: ({ notCounted }: { notCounted: string[] }) => (
+    <div role="status">{notCounted.join(',')}</div>
+  ),
+}));
+vi.mock('./TopMerchantsStatCards', () => ({ TopMerchantsStatCards: () => <div data-testid="cards" /> }));
+vi.mock('./TopMerchantsLeaderboard', () => ({ TopMerchantsLeaderboard: () => <div data-testid="rows" /> }));
+vi.mock('@/app/(main)/statements/components/analytics/flow/AnalyticsFlowSection', () => ({
+  AnalyticsFlowSection: () => null,
+}));
+
+const vm = (unrated: string[]) =>
+  ({
+    unrated,
+    labels: {},
+    activeFlowType: 'expense',
+    totals: {},
+    comparison: null,
+    sortedAggregatedRows: [],
+    workspaceCurrency: 'EUR',
+  }) as never;
+
+const renderWith = (unrated: string[]) =>
+  render(<TopMerchantsContent vm={vm(unrated)} viewMode="table" month={new Date(2026, 9, 1)} />);
+
+describe('TopMerchantsContent', () => {
+  it('shows no totals or rows, only the currencies to rate, while a code has no rate', () => {
+    renderWith(['USDT']);
+
+    expect(screen.getByRole('status').textContent).toBe('USDT');
+    expect(screen.queryByTestId('cards')).toBeNull();
+    expect(screen.queryByTestId('rows')).toBeNull();
+  });
+
+  it('shows the totals and rows when every record converted', () => {
+    renderWith([]);
+
+    expect(screen.getByTestId('cards')).toBeInTheDocument();
+    expect(screen.getByTestId('rows')).toBeInTheDocument();
+  });
+});
