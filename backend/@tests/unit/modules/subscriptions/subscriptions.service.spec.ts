@@ -353,11 +353,10 @@ describe('SubscriptionsService', () => {
   });
 
   describe('getMonthStatus', () => {
+    // The workspace here is on UTC: its today is the UTC day, whatever zone the machine is in.
     const daysFromToday = (days: number) => {
-      const date = new Date();
-      date.setHours(0, 0, 0, 0);
-      date.setDate(date.getDate() + days);
-      return date;
+      const now = new Date();
+      return new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days);
     };
     const sub = (over: Record<string, unknown> = {}) => ({
       id: 'sub-1',

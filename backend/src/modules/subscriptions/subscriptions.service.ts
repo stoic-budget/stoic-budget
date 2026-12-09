@@ -1440,11 +1440,11 @@ export class SubscriptionsService {
     }
     const next = toDay(subscription.nextChargeDate);
     if (next && next > chargeDay) return;
-    let date = new Date(chargeDay);
+    let date = calendar.columnDay(new Date(chargeDay));
     do {
       date = this.addInterval(date, subscription);
-    } while ((toDay(date) ?? '') <= chargeDay);
-    subscription.nextChargeDate = toDay(date) as unknown as Date;
+    } while (localDay(date) <= chargeDay);
+    subscription.nextChargeDate = localDay(date) as unknown as Date;
   }
 
   private normalizeToMonthly(amount: number, frequency: SubscriptionFrequency): number {
