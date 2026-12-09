@@ -28,6 +28,7 @@ type Props = {
   sourceLabels: SourceLabels;
   labels: {
     drillDown: string;
+    manualRows: string;
     close: string;
     noOperations: string;
     lastOperation: string;
@@ -40,7 +41,7 @@ type Props = {
 type HeaderProps = {
   selectedRow: TopSpenderAggregateRow;
   sourceLabels: SourceLabels;
-  labels: Pick<Props['labels'], 'drillDown' | 'close'>;
+  labels: Pick<Props['labels'], 'drillDown' | 'manualRows' | 'close'>;
   onClose: () => void;
 };
 
@@ -62,7 +63,7 @@ function DrillDownHeader({
     >
       <div>
         <h4 style={{ fontSize: 14, fontWeight: 600, color: 'var(--foreground)' }}>
-          {selectedRow.company} - {labels.drillDown}
+          {selectedRow.company || labels.manualRows} - {labels.drillDown}
         </h4>
         <p style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
           <AnalyticsSourceBadge
@@ -120,7 +121,7 @@ export function TopSpendersDrillDown({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`${selectedRow.company} - ${labels.drillDown}`}
+          aria-label={`${selectedRow.company || labels.manualRows} - ${labels.drillDown}`}
           style={{
             maxHeight: '85vh',
             width: '100%',

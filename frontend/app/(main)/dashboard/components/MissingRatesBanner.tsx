@@ -1,8 +1,42 @@
 'use client';
 
+import Alert from '@mui/material/Alert';
 import Link from 'next/link';
 import type React from 'react';
 import { useIntlayer } from '@/app/i18n';
+import { formatStoredDate } from '@/app/lib/user-format-store';
+
+const RATES_HREF = '/settings/profile?tab=data&section=exchange-rates';
+
+/**
+ * The way out of an unknown total: the page where a manual rate is added. With `day` it names the
+ * day the rate must cover (the earliest one a row is missing).
+ */
+export function SetRateLink({ day }: { day?: string }): React.JSX.Element {
+  const t = useIntlayer('dashboardHeader');
+  return (
+    <Link href={RATES_HREF}>
+      {day
+        ? t.setRateForDay.value.replace('{{day}}', formatStoredDate(day))
+        : t.missingRatesAction.value}
+    </Link>
+  );
+}
+
+/** A warning that names the currencies with no rate (`{currencies}` in the text), with the way to set one. */
+export function RatesAlert({
+  template,
+  currencies,
+}: {
+  template: string;
+  currencies: readonly string[];
+}): React.JSX.Element {
+  return (
+    <Alert severity="warning" sx={{ mt: 1.5 }}>
+      {template.replace(/\{\{?currencies\}?\}/, currencies.join(', '))} <SetRateLink />
+    </Alert>
+  );
+}
 
 /**
  * Rows in a currency without a rate were counted at face value, or (`notCounted`) left out for
@@ -25,7 +59,7 @@ export function MissingRatesBanner({
       {currencies.length > 0 && (
         <div>{t.missingRates.value.replace('{{currencies}}', currencies.join(', '))}</div>
       )}
-      <Link href="/settings/profile?tab=data&section=exchange-rates">{t.missingRatesAction}</Link>
+      <SetRateLink />
     </div>
   );
 }

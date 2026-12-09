@@ -23,7 +23,7 @@ vi.mock('@/app/i18n', () => ({
     unrealized: 'Profit',
     // The dashboard's missing-rate notice (#787).
     notCountedRates: { value: 'Not counted: no exchange rate for {{currencies}}' },
-    missingRatesAction: 'Set a rate',
+    missingRatesAction: { value: 'Set a rate' },
   }),
   useLocale: () => ({ locale: 'en' }),
 }));

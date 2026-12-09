@@ -16,7 +16,8 @@ vi.mock('@/app/i18n', () => ({
   useLocale: () => ({ locale: appLocale.current }),
   useIntlayer: () => ({
     labels: { cfRatesNeeded: { value: 'No rate for {{currencies}}' } },
-    missingRatesAction: 'Add a rate',
+    missingRatesAction: { value: 'Add a rate' },
+    setRateForDay: { value: 'Add a rate for {{day}}' },
   }),
 }));
 vi.mock('next/link', () => ({

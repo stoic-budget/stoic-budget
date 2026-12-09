@@ -19,6 +19,7 @@ function TopSpendersLeaderboardSection({ vm }: Props): React.JSX.Element {
   };
   const columnLabels = {
     company: labels.company,
+    manualRows: labels.manualRows,
     source: labels.source,
     operations: labels.operations,
     average: labels.average,

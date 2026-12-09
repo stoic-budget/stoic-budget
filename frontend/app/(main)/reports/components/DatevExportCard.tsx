@@ -10,7 +10,7 @@ import { Select } from '@/app/components/ui/select';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
-import { getApiErrorMessage } from '@/app/lib/api-error';
+import { getApiErrorMessage, getBlobApiErrorMessage } from '@/app/lib/api-error';
 import { blobOf } from '@/app/lib/blob-of';
 import type { DatevSettings } from '@/app/lib/contracts';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
@@ -144,7 +144,7 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
           `EXTF_Buchungsstapel_${period.from.replace(/-/g, '')}_${period.to.replace(/-/g, '')}.csv`,
         ),
       )
-      .catch(error => toast.error(getApiErrorMessage(error, t.downloadError.value)))
+      .catch(async error => toast.error(await getBlobApiErrorMessage(error, t.downloadError.value)))
       .finally(() => setDownloading(false));
   };
 

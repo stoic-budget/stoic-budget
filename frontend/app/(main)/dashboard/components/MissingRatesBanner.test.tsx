@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { MissingRatesBanner } from './MissingRatesBanner';
+import { MissingRatesBanner, SetRateLink } from './MissingRatesBanner';
 
 vi.mock('@/app/i18n', () => ({
   useIntlayer: () => ({
     missingRates: { value: 'At face value: {{currencies}}' },
     notCountedRates: { value: 'Not counted: {{currencies}}' },
-    missingRatesAction: 'Set a rate',
+    missingRatesAction: { value: 'Set a rate' },
+    setRateForDay: { value: 'Set a rate for {{day}}' },
   }),
 }));
+vi.mock('@/app/lib/user-format-store', () => ({ formatStoredDate: (day: string) => `on ${day}` }));
 vi.mock('next/link', () => ({
   default: ({ children, href }: { children: React.ReactNode; href: string }) => (
     <a href={href}>{children}</a>
@@ -30,6 +32,15 @@ describe('MissingRatesBanner', () => {
 
     expect(screen.getByText('Not counted: EUR')).toBeTruthy();
     expect(screen.queryByText(/At face value/)).toBeNull();
+  });
+
+  it('names the day the rate must cover when it is known', () => {
+    render(<SetRateLink day="2026-03-04" />);
+
+    expect(screen.getByRole('link', { name: 'Set a rate for on 2026-03-04' })).toHaveAttribute(
+      'href',
+      '/settings/profile?tab=data&section=exchange-rates',
+    );
   });
 
   it('is absent with neither list', () => {

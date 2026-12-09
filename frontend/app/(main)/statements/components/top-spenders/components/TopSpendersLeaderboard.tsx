@@ -24,6 +24,7 @@ type SourceLabels = {
 type SortLabels = { sortByAmount: string; sortByAverage: string; sortByOperations: string };
 type ColumnLabels = {
   company: string;
+  manualRows: string;
   source: string;
   operations: string;
   average: string;
@@ -50,10 +51,17 @@ type RowProps = {
   row: TopSpenderAggregateRow;
   sortKey: AggregateSortKey;
   sourceLabels: SourceLabels;
+  manualLabel: string;
   onRowClick: (id: string) => void;
 };
 
-function LeaderboardRow({ row, sortKey, sourceLabels, onRowClick }: RowProps): React.JSX.Element {
+function LeaderboardRow({
+  row,
+  sortKey,
+  sourceLabels,
+  manualLabel,
+  onRowClick,
+}: RowProps): React.JSX.Element {
   const money = useAnalyticsMoney();
   const lastDate =
     row.lastDate && !Number.isNaN(new Date(row.lastDate).getTime())
@@ -75,7 +83,7 @@ function LeaderboardRow({ row, sortKey, sourceLabels, onRowClick }: RowProps): R
           }}
           onClick={() => onRowClick(row.id)}
         >
-          {row.company}
+          {row.company || manualLabel}
         </button>
       </td>
       <td style={{ padding: '8px 16px 8px 0' }}>
@@ -178,6 +186,7 @@ export function TopSpendersLeaderboard({
                 row={row}
                 sortKey={sortKey}
                 sourceLabels={sourceLabels}
+                manualLabel={columnLabels.manualRows}
                 onRowClick={onRowClick}
               />
             ))}
