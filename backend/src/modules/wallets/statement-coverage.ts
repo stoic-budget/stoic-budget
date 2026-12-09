@@ -10,6 +10,7 @@ import type {
   CoverageSource,
   StatementCoverage,
 } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import { slackOf } from './balance-check-reasons';
 
 /** One statement of an account with what its rows add up to, as the service reads it. */
@@ -44,7 +45,7 @@ export interface CoverageInput {
 const DAY_MS = 86_400_000;
 
 const dayOf = (date: string): number => Math.round(Date.parse(`${date}T00:00:00Z`) / DAY_MS);
-const dateOf = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10);
+const dateOf = (day: number): string => formatDay(new Date(day * DAY_MS));
 const range = (from: number, to: number): CoverageRange => ({
   from: dateOf(from),
   to: dateOf(to),

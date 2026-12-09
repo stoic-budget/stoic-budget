@@ -30,6 +30,7 @@ import type {
   SubscriptionSummary,
   UpdateSubscriptionBody,
 } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Budget } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
@@ -920,7 +921,7 @@ export class SubscriptionsService {
       targetAmount: Number(subscription.amount),
       currency: subscription.currency,
       targetDate: subscription.nextChargeDate
-        ? new Date(subscription.nextChargeDate).toISOString().slice(0, 10)
+        ? formatDay(new Date(subscription.nextChargeDate))
         : undefined,
     });
     subscription.sinkingGoalId = goal.id;
@@ -995,7 +996,7 @@ export class SubscriptionsService {
         chargeDate:
           typeof s.nextChargeDate === 'string'
             ? (s.nextChargeDate as string).slice(0, 10)
-            : (s.nextChargeDate as Date).toISOString().slice(0, 10),
+            : formatDay(s.nextChargeDate as Date),
       }));
       // One running notification per workspace, rewritten when the set of
       // charges changes rather than added again every morning.

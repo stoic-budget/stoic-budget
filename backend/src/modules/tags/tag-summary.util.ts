@@ -1,5 +1,6 @@
 import { roundToScale } from '../../common/utils/money.util';
 import type { TagSummary } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import { rankPayees } from '../categories/category-summary.util';
 import { byYear, tagRhythm, todayUtc } from './tag-rhythm.util';
 
@@ -25,7 +26,7 @@ export function monthsBetween(first: string, last: string): string[] {
   const span = (lastYear - firstYear) * 12 + (lastMonth - firstMonth) + 1;
   return Array.from({ length: Math.min(Math.max(span, 1), MAX_MONTHS) }, (_, index) => {
     const date = new Date(Date.UTC(lastYear, lastMonth - 1 - index, 1));
-    return date.toISOString().slice(0, 7);
+    return formatDay(date).slice(0, 7);
   }).reverse();
 }
 

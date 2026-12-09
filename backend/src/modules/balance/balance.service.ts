@@ -21,6 +21,7 @@ import type {
   UpdateAccountClassificationBody,
   UpdateBalanceSnapshotBody,
 } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import {
   ActorType,
   AuditAction,
@@ -114,7 +115,7 @@ export class BalanceService {
       throw new BadRequestException(appError('BALANCE_DATE_INVALID'));
     }
 
-    return asDate.toISOString().split('T')[0];
+    return formatDay(asDate);
   }
 
   private toNumber(value: unknown): number {

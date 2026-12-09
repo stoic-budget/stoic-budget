@@ -1,3 +1,4 @@
+import { formatDay } from '../../contracts/money/day';
 /**
  * Daily series over balance snapshots, shared by every page that charts a
  * line's value over time (net worth, investment returns). A snapshot is a
@@ -145,7 +146,7 @@ export function maxDate(left: string, right: string): string {
 }
 
 export function isoDate(date: Date): string {
-  return date.toISOString().split('T')[0];
+  return formatDay(date);
 }
 
 export function shiftDays(date: string, days: number): string {

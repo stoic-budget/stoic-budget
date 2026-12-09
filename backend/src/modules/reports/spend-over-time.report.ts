@@ -10,7 +10,7 @@ import {
 import { roundToScale } from '../../common/utils/money.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { SpendOverTimeQuery } from '../../contracts';
-import { parseDay } from '../../contracts/money/day';
+import { formatDay, parseDay } from '../../contracts/money/day';
 import { Transaction } from '../../entities/transaction.entity';
 import { applyReportFilters } from './helpers/report-filters.util';
 import { countedTransactions } from './helpers/report-query.util';
@@ -207,8 +207,8 @@ export class SpendOverTimeReport {
       groupBy,
       currency,
       missingRates: convert.missing,
-      dateFrom: from.toISOString().split('T')[0],
-      dateTo: to.toISOString().split('T')[0],
+      dateFrom: formatDay(from),
+      dateTo: formatDay(to),
       points,
       // Converted amounts add up with float tails: every figure is to the cent.
       // No rate, no total: the money totals wait for the rate, the count stays.

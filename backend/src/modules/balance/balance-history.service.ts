@@ -5,6 +5,7 @@ import { appError } from '../../common/errors/app-error';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundToScale } from '../../common/utils/money.util';
 import type { BalanceHistoryPoint } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import {
   ActorType,
   AuditAction,
@@ -186,7 +187,7 @@ export class BalanceHistoryService {
 }
 
 function toDateOnly(value: string | Date): string {
-  return new Date(value).toISOString().split('T')[0];
+  return formatDay(new Date(value));
 }
 
 function resolveDate(date: string): string {
@@ -194,7 +195,7 @@ function resolveDate(date: string): string {
   if (Number.isNaN(asDate.getTime())) {
     throw new BadRequestException(appError('BALANCE_DATE_INVALID'));
   }
-  return asDate.toISOString().split('T')[0];
+  return formatDay(asDate);
 }
 
 function toNumber(value: unknown): number {

@@ -16,6 +16,7 @@ import { calculateFileHash } from '../../../common/utils/file-hash.util';
 import { getFileTypeFromMime } from '../../../common/utils/file-validator.util';
 import { normalizeFilename } from '../../../common/utils/filename.util';
 import { todayInZone } from '../../../common/utils/workspace-time-zone.util';
+import { formatDay } from '../../../contracts/money/day';
 import { Category, WorkspaceMember } from '../../../entities';
 import { ActorType, AuditAction, EntityType, Severity } from '../../../entities/audit-event.entity';
 import { ReceiptStatus } from '../../../entities/receipt.entity';
@@ -250,7 +251,7 @@ export class ReceiptStatementService {
     const currency = await this.workspaceCurrency.resolveFor(workspaceId, parsed.currency);
     // A scan without a date is today on the workspace's clock, not the server's.
     const day = parsed.date
-      ? new Date(parsed.date).toISOString().slice(0, 10)
+      ? formatDay(new Date(parsed.date))
       : todayInZone(await this.workspaceCurrency.timeZone(workspaceId));
     const transactionDate = new Date(day);
 
@@ -307,8 +308,8 @@ export class ReceiptStatementService {
         transactionsFound: hasAmount ? 1 : 0,
         transactionsCreated: hasAmount ? 1 : 0,
         metadataExtracted: {
-          dateFrom: transactionDate.toISOString().slice(0, 10),
-          dateTo: transactionDate.toISOString().slice(0, 10),
+          dateFrom: formatDay(transactionDate),
+          dateTo: formatDay(transactionDate),
           currency,
         },
         validation: {

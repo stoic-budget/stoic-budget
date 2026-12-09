@@ -1,4 +1,5 @@
 import { localDay, toDay } from '../../../common/recurrence/date-only';
+import { formatDay } from '../../../contracts/money/day';
 
 // Cell values, dates and periods as the reports read them: custom-table cells
 // are free text, so numbers and dates are parsed leniently.
@@ -137,7 +138,7 @@ export function toDateKey(value: unknown): string {
     return value.split('T')[0];
   }
   if (value instanceof Date) {
-    return value.toISOString().split('T')[0];
+    return formatDay(value);
   }
   try {
     const dateInput = toParsableDateInput(value);
@@ -147,7 +148,7 @@ export function toDateKey(value: unknown): string {
 
     const asDate = new Date(dateInput);
     if (!Number.isNaN(asDate.getTime())) {
-      return asDate.toISOString().split('T')[0];
+      return formatDay(asDate);
     }
   } catch {
     // ignore

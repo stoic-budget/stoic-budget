@@ -14,6 +14,7 @@ import {
 } from '../../common/utils/workspace-time-zone.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type { CreateReportScheduleBody, GenerateReportBody } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import { ReportSchedule, ReportScheduleCadence } from '../../entities/report-schedule.entity';
 import { User } from '../../entities/user.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
@@ -31,7 +32,7 @@ export interface SchedulePeriod {
 }
 
 function toIsoDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
+  return formatDay(date);
 }
 
 /** Reports go out at 06:00 on the owner's clock, not on the server's. */

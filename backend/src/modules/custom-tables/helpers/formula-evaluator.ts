@@ -11,6 +11,7 @@
  */
 
 import { appError, type ErrorCode } from '../../../common/errors/app-error';
+import { formatDay } from '../../../contracts/money/day';
 import { errorText, orElse } from './unknown-value';
 
 export class FormulaError extends Error {
@@ -438,7 +439,7 @@ function toDate(raw: unknown): Date {
   return date;
 }
 
-const isoDate = (date: Date): string => date.toISOString().slice(0, 10);
+const isoDate = (date: Date): string => formatDay(date);
 
 const isBlank = (value: unknown): boolean =>
   value === null || value === undefined || (typeof value === 'string' && value.trim() === '');

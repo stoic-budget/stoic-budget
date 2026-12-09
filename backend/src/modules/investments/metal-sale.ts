@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { appError } from '../../common/errors/app-error';
 import type { SellMetalLotBody } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import type { InvestmentHolding, InvestmentMetal } from '../../entities/investment-holding.entity';
 import type { MetalSale } from '../../entities/metal-sale.entity';
 import { fineTroyOunces } from './metal-weight.util';
@@ -59,5 +60,5 @@ export function round8(value: number): number {
 export function oneYearOn(date: string): string {
   const parsed = new Date(`${date}T00:00:00.000Z`);
   parsed.setUTCFullYear(parsed.getUTCFullYear() + 1);
-  return parsed.toISOString().slice(0, 10);
+  return formatDay(parsed);
 }

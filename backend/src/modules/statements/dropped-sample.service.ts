@@ -6,6 +6,7 @@ import { appError } from '../../common/errors/app-error';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { assertWorkspaceRefs } from '../../common/utils/workspace-refs.util';
 import type { ConvertDroppedSampleBody } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import { Wallet, WorkspaceMember } from '../../entities';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { Statement } from '../../entities/statement.entity';
@@ -17,7 +18,6 @@ import {
 import { User } from '../../entities/user.entity';
 import { AuditService } from '../audit/audit.service';
 import { transactionCreatedEvent } from '../notifications/events/notification-events';
-
 import { ensureCanModifyStatement } from './statement-access';
 import { walletOwnerMemberId } from './statement-accounts';
 
@@ -107,7 +107,7 @@ export class DroppedSampleService {
     const transaction = this.transactionRepository.create({
       workspaceId,
       statementId: statement.id,
-      transactionDate: new Date(transactionDate.toISOString().slice(0, 10)),
+      transactionDate: new Date(formatDay(transactionDate)),
       documentNumber:
         payload.transaction.documentNumber ||
         (originalTransaction?.documentNumber as string) ||

@@ -5,6 +5,7 @@ import { format, isValid, parseISO } from 'date-fns';
 import { useEffect, useRef, useState } from 'react';
 import { Checkbox } from '@/app/components/ui/checkbox';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
+import { formatDay } from '@/app/lib/contracts/money/day';
 import { usePrivacyMode } from '@/app/lib/privacy-mode';
 import { resolvePickerFormat } from '@/app/lib/user-format';
 import { useUserFormat } from '@/app/lib/user-format-store';
@@ -64,7 +65,7 @@ const toDateInput = (value: CustomTableCellValue): string => {
     return value;
   }
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0, 10);
+  return Number.isNaN(parsed.getTime()) ? '' : formatDay(parsed);
 };
 
 const saveQuietly = (promise: Promise<void>) =>

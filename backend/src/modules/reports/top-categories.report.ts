@@ -6,7 +6,7 @@ import { roundToScale } from '../../common/utils/money.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { TopCategoriesQuery } from '../../contracts';
-import { parseDay } from '../../contracts/money/day';
+import { formatDay, parseDay } from '../../contracts/money/day';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
 import { wasLeftOut } from '../exchange-rates/day-converter';
@@ -230,8 +230,8 @@ export class TopCategoriesReport {
     return {
       ...money,
       period: {
-        from: from.toISOString().split('T')[0],
-        to: to.toISOString().split('T')[0],
+        from: formatDay(from),
+        to: formatDay(to),
       },
       // No rate, no total: a dash for the three money totals, the count stays.
       totals:

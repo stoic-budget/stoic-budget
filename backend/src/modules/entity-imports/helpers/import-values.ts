@@ -3,6 +3,7 @@ import { localDay } from '../../../common/recurrence/date-only';
 import { appDefaultCurrency, currencyOrOwn } from '../../../common/utils/currency.util';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import { loadCurrency } from '../../../common/utils/workspace-time-zone.util';
+import { formatDay } from '../../../contracts/money/day';
 import { Workspace } from '../../../entities/workspace.entity';
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
@@ -95,9 +96,7 @@ function numericDateIso(match: RegExpExecArray, order: DateOrder): string | null
       ? (Number(match[3]) < 70 ? 2000 : 1900) + Number(match[3])
       : Number(match[3]);
   const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-    ? date.toISOString().slice(0, 10)
-    : null;
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? formatDay(date) : null;
 }
 
 /**
@@ -119,7 +118,7 @@ export function parseImportDate(raw: string, order?: DateOrder | null): string |
   }
   const serial = Number(text);
   if (Number.isFinite(serial) && serial > 15_000 && serial < 80_000) {
-    return new Date(Date.UTC(1899, 11, 30) + serial * 86_400_000).toISOString().slice(0, 10);
+    return formatDay(new Date(Date.UTC(1899, 11, 30) + serial * 86_400_000));
   }
   const date = normalizeDate(text);
   // `normalizeDate` builds local midnight: its day is read with local parts, not as a UTC instant.

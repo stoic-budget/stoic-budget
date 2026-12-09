@@ -1,3 +1,4 @@
+import { formatDay } from '../../../contracts/money/day';
 import {
   Payable,
   PayableDirection,
@@ -86,7 +87,7 @@ export class PayablesTarget implements ImportTarget {
   }
 
   private key(vendor: string, amount: number, dueDate: Date | string | null): string {
-    const day = dueDate ? new Date(dueDate).toISOString().slice(0, 10) : '';
+    const day = dueDate ? formatDay(new Date(dueDate)) : '';
     return `${nameKey(vendor)}|${amount.toFixed(2)}|${day}`;
   }
 }

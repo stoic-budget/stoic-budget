@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { appError } from '../../../common/errors/app-error';
+import { formatDay } from '../../../contracts/money/day';
 
 /** A fill is a working table, not an archive: past this the grid is unusable anyway. */
 export const MAX_SOURCE_ROWS = 20_000;
@@ -33,7 +34,7 @@ export function toDateOnly(value: Date | string | null | undefined): string | nu
     return null;
   }
   if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
+    return Number.isNaN(value.getTime()) ? null : formatDay(value);
   }
   const text = String(value).slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : null;

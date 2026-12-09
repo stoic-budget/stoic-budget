@@ -4,6 +4,7 @@ import { type EntityManager, In, IsNull, type Repository } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { appError } from '../../common/errors/app-error';
 import type { AccountStatement } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import { Statement } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Wallet } from '../../entities/wallet.entity';
@@ -19,7 +20,7 @@ import {
 import { WalletsService } from './wallets.service';
 
 const toDateOnly = (value: string | Date | null): string | null =>
-  value ? new Date(value).toISOString().slice(0, 10) : null;
+  value ? formatDay(new Date(value)) : null;
 
 function toAccountStatement(statement: Statement, walletId: string | null): AccountStatement {
   return {

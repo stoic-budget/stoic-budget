@@ -23,6 +23,7 @@ import type {
   SetTransactionPayeeBody,
   UpdatePayeeBody,
 } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Category } from '../../entities/category.entity';
 import { Payee, PayeeMode } from '../../entities/payee.entity';
@@ -231,7 +232,7 @@ export class PayeesService {
         vatIdCheckedAt: row.vatIdCheckedAt ? new Date(row.vatIdCheckedAt).toISOString() : null,
         supplyType: row.supplyType,
         transactionCount: Number(row.transactionCount),
-        lastSeen: row.lastSeen ? new Date(row.lastSeen).toISOString().slice(0, 10) : null,
+        lastSeen: row.lastSeen ? formatDay(new Date(row.lastSeen)) : null,
       };
     });
 
