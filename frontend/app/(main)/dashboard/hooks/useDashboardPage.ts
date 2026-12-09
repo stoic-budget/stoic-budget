@@ -12,13 +12,9 @@ import { useIntlayer, useLocale } from '@/app/i18n';
 import { periodOf } from '@/app/lib/contracts/workspaces/pay-period';
 import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { resolveDashboardEffectivePeriod } from '@/app/lib/dashboard-effective-window';
+import { formatMoney } from '@/app/lib/format-money';
 import { wholeUnitDigits } from '@/app/lib/user-format-store';
-import {
-  fillTemplate,
-  formatDateOnly,
-  parseDateOnly,
-  resolveLocale,
-} from '../helpers/dashboard-helpers';
+import { fillTemplate, formatDateOnly, parseDateOnly } from '../helpers/dashboard-helpers';
 import {
   formatMonthParam,
   parseMonthParam,
@@ -91,23 +87,11 @@ export function useDashboardPage() {
       void refetch();
     },
   });
-  // One formatter per locale/currency: Intl.NumberFormat construction is
-  // expensive and this runs once per row in several dashboard cards.
   const currency = data?.snapshot?.currency ?? FALLBACK_CURRENCY;
   const { maximumFractionDigits: fractionDigits } = wholeUnitDigits();
-  const amountFormatter = useMemo(
-    () =>
-      new Intl.NumberFormat(resolveLocale(locale), {
-        style: 'currency',
-        currency,
-        minimumFractionDigits: fractionDigits,
-        maximumFractionDigits: fractionDigits,
-      }),
-    [locale, currency, fractionDigits],
-  );
   const formatAmount = useCallback(
-    (value: number): string => amountFormatter.format(value),
-    [amountFormatter],
+    (value: number): string => formatMoney(value, currency, locale, { fractionDigits }),
+    [currency, locale, fractionDigits],
   );
   const effectivePeriod = useMemo(
     () => resolveDashboardEffectivePeriod(data?.effectiveSince, data?.effectiveEndDate),

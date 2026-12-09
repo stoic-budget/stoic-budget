@@ -55,7 +55,7 @@ export const KINDS = [
   {
     kind: 'own currency format',
     pattern: /style:\s*['"]currency['"]/g,
-    except: /^frontend\/app\/lib\/format-money\.ts$/,
+    except: /^(frontend\/app\/lib|backend\/src\/common\/utils)\/format-money(\.util)?\.ts$/,
   },
   {
     kind: 'own rate lookup',

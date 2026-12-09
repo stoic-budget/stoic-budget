@@ -1,4 +1,5 @@
 import { toDay } from '../../common/recurrence/date-only';
+import { formatCurrency } from '../../common/utils/format-money.util';
 import { formatDecimal } from '../../common/utils/money.util';
 /**
  * Values a notification message is built from. Plain strings and numbers go in
@@ -94,7 +95,7 @@ function fill(template: string, values: Record<string, string | number>): string
 export function formatMoney(amount: number | string, currency: string, locale: string): string {
   const value = Number(amount);
   try {
-    return new Intl.NumberFormat(safeLocale(locale), { style: 'currency', currency }).format(value);
+    return formatCurrency(value, currency, safeLocale(locale));
   } catch {
     // An unknown currency code: still say how much and of what.
     return `${formatDecimal(value, currency)} ${currency}`;
