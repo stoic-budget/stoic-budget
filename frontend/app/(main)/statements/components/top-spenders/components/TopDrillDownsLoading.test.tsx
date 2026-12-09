@@ -16,6 +16,7 @@ const shared = {
   sourceLabels: { sourceBank: 'Bank', sourceCrypto: 'Crypto', sourceReceipt: 'Receipt' },
   labels: {
     drillDown: 'Drill-down',
+    manualRows: 'Entered by hand',
     close: 'Close',
     noOperations: 'No operations',
     lastOperation: 'Last operation',
