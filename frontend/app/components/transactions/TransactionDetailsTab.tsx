@@ -10,7 +10,7 @@ import { RuleReasonLink } from '@/app/components/rules/RuleReasonLink';
 import { Select } from '@/app/components/ui/select';
 import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import { currencyOr } from '@/app/lib/currency';
+import { rowCurrency } from '@/app/lib/currency';
 import { isPrivateCategory, pickableCategories } from '@/app/lib/private-category';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { usePayeeName } from '@/app/lib/use-payee-name';
@@ -361,7 +361,10 @@ export function TransactionDetailsTab({
               <TransferCandidateButton
                 key={candidate.id}
                 candidate={candidate}
-                currency={currencyOr(candidate.currency || transaction.currency, workspaceCurrency)}
+                currency={rowCurrency(
+                  candidate.currency || transaction.currency,
+                  workspaceCurrency,
+                )}
                 disabled={transferSaving}
                 onPick={() =>
                   linkMode === 'reimbursement'
@@ -387,7 +390,7 @@ export function TransactionDetailsTab({
           open={splitOpen}
           transactionId={transaction.id}
           totalAmount={splitTotal}
-          currency={currencyOr(transaction.currency, workspaceCurrency)}
+          currency={rowCurrency(transaction.currency, workspaceCurrency)}
           categories={splitCategories}
           saving={splitSaving}
           onClose={() => setSplitOpen(false)}

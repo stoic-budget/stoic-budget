@@ -14,11 +14,8 @@ import type {
   StatementMeta,
   Transaction,
 } from '@/app/(main)/statements/types/statement-types';
-import {
-  getTransactionCurrency,
-  getTransactionDate,
-  resolveCurrencyCode,
-} from '@/app/lib/analytics-common';
+import { getTransactionCurrency, getTransactionDate } from '@/app/lib/analytics-common';
+import { rowCurrency } from '@/app/lib/currency';
 import { resolveReceiptMerchantLabel } from '@/app/lib/receipt-merchant';
 
 export const getBankDisplayName = (bankName?: string | null): string => {
@@ -299,7 +296,7 @@ export const mapReceiptToCategoryRecord = (
     subject: receipt.subject,
     fallback: categoryName,
   });
-  const currency = resolveCurrencyCode(parsedCurrency, workspaceCurrency);
+  const currency = rowCurrency(parsedCurrency, workspaceCurrency);
   return buildReceiptCategoryRecord({
     receipt,
     categoryName,

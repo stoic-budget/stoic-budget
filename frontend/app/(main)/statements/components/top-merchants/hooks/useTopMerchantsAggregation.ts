@@ -19,7 +19,8 @@ import {
   getComparisonDelta,
   sortAggregateRows,
 } from '@/app/(main)/statements/components/top-merchants.utils';
-import { getRecordDate, resolveCurrencyCode } from '@/app/lib/analytics-common';
+import { getRecordDate } from '@/app/lib/analytics-common';
+import { rowCurrency } from '@/app/lib/currency';
 import { usePrivacyMode } from '@/app/lib/privacy-mode';
 import { useCurrencyConversion } from '@/app/lib/useCurrencyConversion';
 
@@ -87,7 +88,7 @@ const computeAggregatedRows = (
   const aggregate = new Map<string, TopMerchantAggregateRow>();
   records.forEach(record => {
     const normalizedMerchant = (record.merchant || '').trim() || 'Unknown';
-    const recordCurrency = resolveCurrencyCode(record.currencyValue, workspaceCurrency);
+    const recordCurrency = rowCurrency(record.currencyValue, workspaceCurrency);
     const key = `${record.flowType}:${record.sourceChannel}:${recordCurrency}:${normalizedMerchant.toLowerCase()}`;
     const existing = aggregate.get(key);
     const date = record.dateValue || record.createdAt || '';

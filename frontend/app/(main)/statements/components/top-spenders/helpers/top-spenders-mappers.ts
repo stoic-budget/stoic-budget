@@ -8,7 +8,7 @@ import {
   type TopSpenderSourceChannel,
 } from '@/app/(main)/statements/components/top-spenders/top-spenders.types';
 import type { ReceiptDocument } from '@/app/(main)/statements/types/statement-types';
-import { resolveCurrencyCode } from '@/app/lib/analytics-common';
+import { rowCurrency } from '@/app/lib/currency';
 import { resolveReceiptMerchantLabel } from '@/app/lib/receipt-merchant';
 
 /** Collapse an optional string to null rather than empty string. */
@@ -237,7 +237,7 @@ export const mapReceiptToRecord = (
     subject: receipt.subject,
     fallback: 'Receipt',
   });
-  const currency = resolveCurrencyCode(parsedCurrency, workspaceCurrency);
+  const currency = rowCurrency(parsedCurrency, workspaceCurrency);
   const flow = resolveSpenderFlow({
     sourceType: 'receipt',
     totalDebit: parsedAmount,

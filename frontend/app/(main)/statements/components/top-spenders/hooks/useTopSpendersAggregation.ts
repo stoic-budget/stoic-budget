@@ -19,7 +19,8 @@ import {
   getComparisonDelta,
   sortAggregateRows,
 } from '@/app/(main)/statements/components/top-spenders.utils';
-import { getRecordDate, resolveCurrencyCode } from '@/app/lib/analytics-common';
+import { getRecordDate } from '@/app/lib/analytics-common';
+import { rowCurrency } from '@/app/lib/currency';
 import { usePrivacyMode } from '@/app/lib/privacy-mode';
 import { useCurrencyConversion } from '@/app/lib/useCurrencyConversion';
 
@@ -94,7 +95,7 @@ export const computeAggregatedRows = (
   const documents = new Map<string, Set<string>>();
   records.forEach(record => {
     const normalizedCompany = (record.company || '').trim() || 'Unknown';
-    const recordCurrency = resolveCurrencyCode(record.currencyValue, workspaceCurrency);
+    const recordCurrency = rowCurrency(record.currencyValue, workspaceCurrency);
     const key = `${record.flowType}:${record.sourceChannel}:${recordCurrency}:${normalizedCompany.toLowerCase()}`;
     const existing = aggregate.get(key);
     const date = record.dateValue || record.createdAt || '';

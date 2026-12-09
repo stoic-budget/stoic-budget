@@ -29,6 +29,15 @@ export function currencyOr(
   return normalize(value) ?? fallback;
 }
 
+/** The currency a money row is in: its own code as stated, else `own` (only an empty code is the workspace's). */
+export function rowCurrency(value: string | null | undefined, own: string): string {
+  return (
+    String(value ?? '')
+      .trim()
+      .toUpperCase() || own
+  );
+}
+
 /**
  * Seeds the "recently used" row of a currency picker. The installation's own
  * currency comes first; the rest are the codes most pickers need next.

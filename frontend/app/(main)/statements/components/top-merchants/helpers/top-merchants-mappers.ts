@@ -14,8 +14,8 @@ import {
   getTransactionCurrency,
   getTransactionDate,
   mapReceiptToStatement,
-  resolveCurrencyCode,
 } from '@/app/lib/analytics-common';
+import { rowCurrency } from '@/app/lib/currency';
 import { resolveReceiptMerchantLabel } from '@/app/lib/receipt-merchant';
 
 const opt = (v: string | null | undefined): string | null => (v ? v : null);
@@ -197,7 +197,7 @@ export const mapReceiptToMerchantRecord = (
   });
   const amount = flow.amount;
   const dateValue = parsedDate ?? receipt.receivedAt ?? '';
-  const currency = resolveCurrencyCode(parsedCurrency, workspaceCurrency);
+  const currency = rowCurrency(parsedCurrency, workspaceCurrency);
   return {
     ...mapped,
     merchant,

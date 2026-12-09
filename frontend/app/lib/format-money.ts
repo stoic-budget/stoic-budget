@@ -51,6 +51,13 @@ export const formatMoney = (
     requested === 'compact' && Math.abs(value) >= COMPACT_NOTATION_CEILING
       ? 'scientific'
       : requested;
+  const stated = String(currency ?? '')
+    .trim()
+    .toUpperCase();
+  // Only an empty currency is the fallback's; a code that is not a currency stays itself.
+  if (stated && !/^[A-Z]{3}$/.test(stated)) {
+    return `${new Intl.NumberFormat(resolveLocale(locale), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} ${stated}`;
+  }
   const code = resolveCurrencyCode(currency);
   // The currency's own minor units: 12.345 KWD, ¥1,500, €12.50 (#1139).
   const minorUnits = minorUnitsOf(code);

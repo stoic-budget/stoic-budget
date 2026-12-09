@@ -20,7 +20,8 @@ import {
   createCategoryAggregateRows,
   sortCategoryRows,
 } from '@/app/(main)/statements/components/top-categories.utils';
-import { getRecordDate, resolveCurrencyCode } from '@/app/lib/analytics-common';
+import { getRecordDate } from '@/app/lib/analytics-common';
+import { rowCurrency } from '@/app/lib/currency';
 import { usePrivacyMode } from '@/app/lib/privacy-mode';
 import { useCurrencyConversion } from '@/app/lib/useCurrencyConversion';
 
@@ -74,7 +75,7 @@ const computeAggregatedRows = (
   const rows = createCategoryAggregateRows(records);
   return rows.map(row => ({
     ...row,
-    currency: resolveCurrencyCode(row.currency, workspaceCurrency),
+    currency: rowCurrency(row.currency, workspaceCurrency),
   }));
 };
 
