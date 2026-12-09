@@ -65,7 +65,8 @@ export function AccountRow({
               {t.balance.value}:{' '}
               <PrivateAmount>
                 {account.balance.toLocaleString(undefined, {
-                  maximumFractionDigits: Math.max(2, minorUnitsOf(account.currency)),
+                  minimumFractionDigits: minorUnitsOf(account.currency),
+                  maximumFractionDigits: minorUnitsOf(account.currency),
                 })}{' '}
                 {account.currency}
               </PrivateAmount>

@@ -219,6 +219,21 @@ describe('BankSyncPanel', () => {
     unmount();
   });
 
+  it('prints a balance in the currency’s own digits', async () => {
+    serveConnections([
+      connection({}, [
+        account({ currency: 'JPY', balance: 1500.5 }),
+        account({ id: 'ACT-B', name: 'Savings', currency: 'KWD', balance: 5 }),
+      ]),
+    ]);
+    const { container, unmount } = await mount();
+
+    expect(container.textContent).toContain('1,501 JPY');
+    expect(container.textContent).toContain('5.000 KWD');
+
+    unmount();
+  });
+
   it('names the feeds that stopped delivering and offers to move them', async () => {
     serveConnections([
       connection({}, [account({ walletId: 'w1', health: 'stale' })]),
