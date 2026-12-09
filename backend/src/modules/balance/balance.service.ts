@@ -6,7 +6,7 @@ import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
-import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
+import { fittedAmount } from '../../common/utils/currency-amount-fit.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import {
@@ -683,8 +683,7 @@ export class BalanceService {
     }
 
     const currency = dto.currency || (await this.getWorkspaceCurrency(workspaceId));
-    assertAmountsFitCurrency([dto.amount], currency, 'amount');
-    const amount = roundToScale(dto.amount, currency);
+    const amount = fittedAmount(dto.amount, currency, 'amount');
 
     const existingSnapshot = await this.balanceSnapshotRepository.findOne({
       where: {

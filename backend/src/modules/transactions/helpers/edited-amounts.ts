@@ -8,11 +8,22 @@ const AMOUNT_KEYS = ['debit', 'credit', 'amount'] as const;
  * stores 12.3456 now that its columns keep four decimals, a KWD row keeps its
  * fils (#1139). A new currency re-rounds every amount (KWD 12.345 → EUR
  * 12.35); otherwise fields the edit left alone stay exactly as stored.
+ *
+ * A foreign amount that is cleared takes its currency with it; one that is changed keeps the
+ * currency it had (null stays unknown) unless the request names one.
  */
 export function roundEditedAmounts(
-  row: Pick<Transaction, 'currency' | (typeof AMOUNT_KEYS)[number]>,
-  edited: Partial<Record<(typeof AMOUNT_KEYS)[number] | 'currency', unknown>>,
+  row: Pick<Transaction, 'currency' | 'amountForeignCurrency' | (typeof AMOUNT_KEYS)[number]>,
+  edited: Partial<
+    Record<
+      (typeof AMOUNT_KEYS)[number] | 'currency' | 'amountForeign' | 'amountForeignCurrency',
+      unknown
+    >
+  >,
 ): void {
+  if (edited.amountForeign === null && edited.amountForeignCurrency === undefined) {
+    row.amountForeignCurrency = null;
+  }
   for (const key of AMOUNT_KEYS) {
     const value = row[key];
     const touched = edited[key] !== undefined || edited.currency !== undefined;

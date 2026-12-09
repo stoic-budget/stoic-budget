@@ -169,7 +169,11 @@ export class RaiffeisenbankCzParser extends BankPdfParser {
         counterparty: payee ?? firstLineText(transaction.firstLine),
         description: [transaction.firstLine, ...purpose].join(' '),
         ...(account && { counterpartyAccount: account }),
-        ...(foreign && { amountForeign: foreign.amount, exchangeRate: foreign.rate }),
+        ...(foreign && {
+          amountForeign: foreign.amount,
+          amountForeignCurrency: foreign.currency,
+          exchangeRate: foreign.rate,
+        }),
       };
     });
   }

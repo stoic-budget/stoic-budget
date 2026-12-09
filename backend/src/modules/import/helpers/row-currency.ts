@@ -3,6 +3,7 @@ import {
   loadCurrency,
   type WorkspaceCurrencySource,
 } from '../../../common/utils/workspace-time-zone.util';
+import type { ParsedTransaction } from '../../parsing/interfaces/parsed-statement.interface';
 
 const ownByImport = new WeakMap<object, Promise<string>>();
 
@@ -26,4 +27,15 @@ export async function rowCurrency(
     own.catch(() => ownByImport.delete(session));
   }
   return currencyOrOwn(parsed.currency || session.statement?.currency, await own);
+}
+
+/**
+ * The foreign amount a parsed row carries and the currency the file names for it. A file that
+ * names none leaves the currency unknown (null), never the row's currency.
+ */
+export function foreignAmountOf(parsed: ParsedTransaction) {
+  return {
+    amountForeign: parsed.amountForeign || null,
+    amountForeignCurrency: parsed.amountForeign ? (parsed.amountForeignCurrency ?? null) : null,
+  };
 }

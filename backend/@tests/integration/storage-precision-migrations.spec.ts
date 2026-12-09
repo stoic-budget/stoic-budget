@@ -10,6 +10,7 @@ import { Client } from 'pg';
 import { DataSource, type QueryRunner } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
+import { AddAmountForeignCurrency1796250300000 } from '../../src/migrations/1796250300000-AddAmountForeignCurrency';
 import { WidenExchangeRateScale1796250100000 } from '../../src/migrations/1796250100000-WidenExchangeRateScale';
 import { WidenSnapshotAndEntryScale1796250200000 } from '../../src/migrations/1796250200000-WidenSnapshotAndEntryScale';
 import { WidenTaxRateScale1796250000000 } from '../../src/migrations/1796250000000-WidenTaxRateScale';
@@ -250,6 +251,37 @@ describe('storage precision migrations (real Postgres)', () => {
       expect(await text('balance_snapshots', 'amount', kwd)).toBe('12.35');
       expect(await text('balance_snapshots', 'amount', snapshot)).toBe('1234.56');
       expect(await text('data_entries', 'amount', entry)).toBe('9999999999999.99');
+      await migration.up(runner);
+    });
+  });
+
+  describe('D4 amount_foreign_currency', () => {
+    it('adds a nullable column, leaves existing rows unknown, and goes down and up again', async () => {
+      const migration = new AddAmountForeignCurrency1796250300000();
+      const columnOf = async () =>
+        runner.query(
+          `SELECT is_nullable AS nullable, column_default AS def FROM information_schema.columns
+            WHERE table_name = 'transactions' AND column_name = 'amount_foreign_currency'`,
+        );
+
+      await migration.down(runner);
+      expect(await columnOf()).toEqual([]);
+      const before = await insertRow('transactions', { amount_foreign: 90, currency: 'USD' });
+
+      await migration.up(runner);
+      expect(await columnOf()).toEqual([{ nullable: 'YES', def: null }]);
+      // Existing rows are unknown, not the row's currency and not a guess.
+      expect(await text('transactions', 'amount_foreign_currency', before)).toBeNull();
+      const after = await insertRow('transactions', { amount_foreign: 90, amount_foreign_currency: 'EUR' });
+      expect(await text('transactions', 'amount_foreign_currency', after)).toBe('EUR');
+
+      // Up again changes nothing (IF NOT EXISTS); the row keeps its value.
+      await migration.up(runner);
+      expect(await text('transactions', 'amount_foreign_currency', after)).toBe('EUR');
+      await migration.down(runner);
+      await migration.down(runner);
+      expect(await columnOf()).toEqual([]);
+      expect(await text('transactions', 'amount_foreign', before)).toBe('90.0000');
       await migration.up(runner);
     });
   });

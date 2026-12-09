@@ -390,6 +390,7 @@ export function transactionItem(
     currency: 'USD',
     exchangeRate: null,
     amountForeign: null,
+    amountForeignCurrency: null,
     categoryId: null,
     branchId: null,
     walletId: null,

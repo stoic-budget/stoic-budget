@@ -23,6 +23,7 @@ export const UpdateTransactionBody = Schema.Struct({
   debit: optionalNullable(Schema.Finite),
   credit: optionalNullable(Schema.Finite),
   amountForeign: optionalNullable(Schema.Finite),
+  amountForeignCurrency: optionalNullable(Schema.String.check(Schema.isBetweenLength(3, 10))),
   exchangeRate: optionalNullable(Schema.Finite),
   amount: optionalNullable(Schema.Finite),
   currency: optionalNullable(Schema.String),

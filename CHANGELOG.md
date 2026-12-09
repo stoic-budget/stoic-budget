@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Storage precision (plan D)**: tax rates keep four decimals (8.255 % is stored as typed); exchange rates, manual ones included, and the rate on a statement row keep twelve (0.000012345); balance-sheet values and data entries in a three-decimal currency (KWD, BHD, OMR) are kept to the fils instead of cents; a transaction now records the currency of its foreign amount when the statement names it (Fio, Czech Raiffeisenbank and UniCredit, Hapoalim) and reads as unknown (empty) otherwise. Four migrations, none rewrites a stored amount; invoices stay at two decimals.
 - **Top tags are summed by the server too** (`groupBy=tag`): a row with two tags is in both tag rows and counted once in the total; a row with no tag is left out. A currency with no rate blocks the table only when a tagged row is in it.
 - **Top categories, payees and spenders are summed by the server** (`GET /reports/top-leaderboard`): the rows the reports count, each at its own day's rate, refunds subtracted, private rows left out. A currency with no rate gives no total and names the currency instead of a partial sum.
 - **Top tables: the change against the previous period** now compares with the period of the same length right before it (as the reports do), and shows nothing when that period has no rate for one of its currencies. While a table loads it shows nothing, never the previous month's, tab's or type's figures.
