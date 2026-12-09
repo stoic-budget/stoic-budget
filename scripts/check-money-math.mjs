@@ -2,7 +2,8 @@
 // Keeps money arithmetic in one place, the core in packages/contracts/src/money: a file may
 // not gain a rounding helper or a rounding of its own, a toFixed, a day cut from an instant,
 // a currency format or a rate lookup. What is there already may stay and shrink. A line that
-// rounds something else (a percentage, a size) says so with a `// not money` comment.
+// rounds something else (a percentage, a size) says so with a `// not money: <why>` comment, at the
+// end of the line or alone on the line above.
 //
 //   node scripts/check-money-math.mjs --staged       pre-commit
 //   node scripts/check-money-math.mjs --base <ref>   CI
@@ -25,6 +26,8 @@ const MONEY_AREAS =
 const MONEY_CODE = new RegExp(
   `^(backend/src/modules/(${MONEY_AREAS})/|frontend/app/\\(main\\)/(${MONEY_AREAS}|statements)/)`,
 );
+
+const NOT_MONEY = /\/\/ not money\b/;
 
 export const KINDS = [
   {
@@ -67,9 +70,18 @@ export function isChecked(file) {
 
 /** How often the source does each kind of its own money arithmetic: `{ kind: count }`. */
 export function countMoneyMath(source, file) {
+  // The marker sits at the end of the line, or alone on the line above it (a formatter moves a
+  // trailing comment off a function's opening line).
   const lines = source
     .split('\n')
-    .filter(line => !(isCommentOnly(line) || /\/\/ not money\b/.test(line)));
+    .filter(
+      (line, index, all) =>
+        !(
+          isCommentOnly(line) ||
+          NOT_MONEY.test(line) ||
+          (index > 0 && isCommentOnly(all[index - 1]) && NOT_MONEY.test(all[index - 1]))
+        ),
+    );
   const counts = {};
   for (const { kind, pattern, except, only, skip } of KINDS) {
     if (except?.test(file) || (only && !only.test(file))) continue;

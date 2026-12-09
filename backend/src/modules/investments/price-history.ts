@@ -1,4 +1,5 @@
 import type { LotMethod } from '../../common/lots/lot-book';
+import { roundToScale } from '../../common/utils/money.util';
 import type { HoldingHistoryPoint, PriceHealth, SecurityCloseSource } from '../../contracts';
 import { replayTrades, type TradeEvent } from './trade-ledger';
 
@@ -178,9 +179,9 @@ export function holdingSeries(input: {
       date,
       close: close === null ? null : round(close, 6),
       quantity,
-      value: value === null ? null : round(value, 2),
-      costBasis: round(costBasis, 2),
-      unrealizedGain: value === null ? null : round(value - costBasis, 2),
+      value: value === null ? null : roundToScale(value),
+      costBasis: roundToScale(costBasis),
+      unrealizedGain: value === null ? null : roundToScale(value - costBasis),
     };
   });
 }
@@ -203,9 +204,10 @@ export function pricedValueOn(
     if (close === null) return null;
     total += quantity * close;
   }
-  return round(total, 2);
+  return roundToScale(total);
 }
 
+// not money: a close keeps 6 decimals
 function round(value: number, decimals: number): number {
   const factor = 10 ** decimals;
   return Math.round(value * factor) / factor;
