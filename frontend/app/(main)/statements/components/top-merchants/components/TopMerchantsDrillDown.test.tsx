@@ -82,4 +82,18 @@ describe('TopMerchantsDrillDown', () => {
     fireEvent.click(dialog.parentElement as HTMLElement);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('shows a busy placeholder, not "no operations", while the operations load', () => {
+    render(<TopMerchantsDrillDown {...baseProps} drillDownRecords={[]} loading />);
+
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(screen.queryByText('No operations')).toBeNull();
+  });
+
+  it('says there are no operations only once they have loaded empty', () => {
+    render(<TopMerchantsDrillDown {...baseProps} drillDownRecords={[]} />);
+
+    expect(screen.getByText('No operations')).toBeTruthy();
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+  });
 });

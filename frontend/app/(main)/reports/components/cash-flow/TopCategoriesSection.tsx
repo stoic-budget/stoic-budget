@@ -58,6 +58,7 @@ export function TopCategoriesSection({ focusId }: Props): React.JSX.Element {
         <TopCategoriesDrillDown
           selectedRow={vm.selectedRow}
           drillDownRecords={vm.drillDownRecords}
+          loading={vm.drillLoading}
           onClose={() => vm.setSelectedRowId(null)}
           currency={vm.workspaceCurrency}
           sourceLabels={vm.sourceLabels}

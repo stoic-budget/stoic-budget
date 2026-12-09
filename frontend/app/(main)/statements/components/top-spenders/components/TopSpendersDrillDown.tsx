@@ -2,6 +2,7 @@
 
 import Modal from '@mui/material/Modal';
 import { AnalyticsSourceBadge } from '@/app/(main)/statements/components/analytics/AnalyticsSourceBadge';
+import { DrillDownLoading } from '@/app/(main)/statements/components/analytics/DrillDownLoading';
 import { useAnalyticsMoney } from '@/app/(main)/statements/components/analytics/useAnalyticsMoney';
 import type {
   TopSpenderAggregateRow,
@@ -23,6 +24,8 @@ type SourceLabels = {
 type Props = {
   selectedRow: TopSpenderAggregateRow;
   drillDownRecords: TopDrillRecord[];
+  /** The operations are still on their way: a placeholder, not "no operations". */
+  loading?: boolean;
   onClose: () => void;
   currency: string;
   sourceLabels: SourceLabels;
@@ -93,6 +96,7 @@ function DrillDownHeader({
 export function TopSpendersDrillDown({
   selectedRow,
   drillDownRecords,
+  loading = false,
   onClose,
   currency,
   sourceLabels,
@@ -138,7 +142,9 @@ export function TopSpendersDrillDown({
             onClose={onClose}
           />
           <div style={{ maxHeight: '65vh', overflowY: 'auto', padding: '16px 20px' }}>
-            {drillDownRecords.length === 0 ? (
+            {loading ? (
+              <DrillDownLoading />
+            ) : drillDownRecords.length === 0 ? (
               <div
                 style={{
                   border: '1px dashed var(--border-color)',

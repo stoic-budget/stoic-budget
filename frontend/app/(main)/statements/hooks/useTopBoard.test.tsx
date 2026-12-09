@@ -147,4 +147,18 @@ describe('useTopBoard', () => {
     renderHook(() => useTopBoard(params, toRow));
     expect(leaderboard).toHaveBeenCalledWith('payee', 'expense', params.month, null);
   });
+
+  it('says the operations of a picked row are still loading, and not before a row is picked', () => {
+    leaderboard.mockImplementation((_g, _t, _m, rowId?: string | null) =>
+      rowId ? { data: undefined, isPending: true } : { data: answer(), isPending: false },
+    );
+    const picked = renderHook(() =>
+      useTopBoard({ ...params, selectedRowId: 'bank:acme store' }, toRow),
+    );
+    const none = renderHook(() => useTopBoard(params, toRow));
+
+    expect(picked.result.current.drillLoading).toBe(true);
+    expect(picked.result.current.drillDownRecords).toEqual([]);
+    expect(none.result.current.drillLoading).toBe(false);
+  });
 });
