@@ -29,22 +29,6 @@ export function useTopRange(month: Date): { dateFrom: string; dateTo: string } {
   return monthRange(month);
 }
 
-/** True when the previous answer is the same table (workspace, group and type) as the one loading. */
-export function keepsPlaceholder(
-  previousKey: readonly unknown[] | undefined,
-  workspaceId: string | null | undefined,
-  groupBy: TopGroupBy,
-  type: 'expense' | 'income',
-): boolean {
-  if (!previousKey?.includes(workspaceId)) {
-    return false;
-  }
-  const params = previousKey.find(part => typeof part === 'object' && part !== null) as
-    | { groupBy?: string; type?: string }
-    | undefined;
-  return params?.groupBy === groupBy && params?.type === type;
-}
-
 /**
  * The rows, totals and change of one Top table, summed by the server: the rows the reports count,
  * each at its own day's rate. With a `rowId` the answer also lists that row's operations.
@@ -77,8 +61,6 @@ export function useTopLeaderboard(
         contract: 'TopLeaderboard',
       }),
     enabled: Boolean(workspaceId) && rowId !== null,
-    // Only a table of the same kind: another tab or Spend/Income must not show the old rows.
-    placeholderData: (previous, previousQuery) =>
-      keepsPlaceholder(previousQuery?.queryKey, workspaceId, groupBy, type) ? previous : undefined,
+    // No placeholder: another month, tab, type or row must show its loading state, never old figures.
   });
 }
