@@ -1,3 +1,4 @@
+import { localDay } from '../../../common/recurrence/date-only';
 import type { ParseCheck, ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import type { LayoutTransaction } from './pdf-layout-table.helper';
 
@@ -227,7 +228,8 @@ export function checkDatesInPeriod(
     passed: false,
     detail: {
       row: index + 1,
-      date: transactions[index].transactionDate.toISOString().slice(0, 10),
+      // A parsed date is local midnight: its UTC day is the day before east of Greenwich.
+      date: localDay(transactions[index].transactionDate),
     },
   };
 }

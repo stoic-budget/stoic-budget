@@ -1,4 +1,3 @@
-import { localDay } from '../../../src/common/recurrence/date-only';
 import { CustomTableColumnType } from '../../../src/entities/custom-table-column.entity';
 import { CustomTableMixedMoneyService } from '../../../src/modules/custom-tables/custom-table-mixed-money.service';
 import { CustomTableRateRecalcScheduler } from '../../../src/modules/custom-tables/custom-table-rate-recalc.scheduler';
@@ -9,8 +8,9 @@ import { FormulaRecalcService } from '../../../src/modules/custom-tables/formula
  * the day's rate (#648). Reads never write: a daily job and a change of the
  * workspace currency bring them up to date, and the label names the day.
  */
-const TODAY = localDay(new Date());
-const YESTERDAY = localDay(new Date(Date.now() - 86_400_000));
+// The workspace has no zone here, so its day is the UTC one, not the machine's.
+const TODAY = new Date().toISOString().slice(0, 10);
+const YESTERDAY = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 const columns = [
   { key: 'amount', type: CustomTableColumnType.CURRENCY, config: { source: { field: 'amount' } } },
   { key: 'code', type: CustomTableColumnType.TEXT, config: { source: { field: 'currency' } } },
