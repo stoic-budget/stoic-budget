@@ -225,6 +225,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- New invoices and credit notes in a zero-decimal currency (JPY, KRW, VND and the like) are priced,
+  totalled and printed in whole units (pricing version 3, #1216): the PDF, the e-mail, the public
+  page and the invoice form show the figure that was counted. Invoices and credit notes issued
+  before this keep their numbers and print as they did; nothing stored is rewritten.
 - A transaction with no currency is now answered in the workspace's currency by the transactions
   list, the single-row answer and the statement page (API keys and MCP see the code filled in; other
   endpoints still return it empty, and the stored row is unchanged).
