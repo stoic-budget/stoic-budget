@@ -81,7 +81,7 @@ export function useInvoiceForm(isNew: boolean) {
     setIssueDate(data.issueDate.slice(0, 10));
     setDueDate(data.dueDate.slice(0, 10));
     setCurrency(data.currency);
-    setPricingVersion(data.pricingVersion ?? 1);
+    setPricingVersion(data.pricingVersion);
     setNotes(data.notes || '');
     setBuyerReference(data.buyerReference || '');
     setDeliveryDate(data.deliveryDate ? data.deliveryDate.slice(0, 10) : '');

@@ -197,7 +197,11 @@ describe('a credit note over a new yen invoice is priced in whole yen, as the in
   const lines = [
     { description: 'ACME line', quantity: 1, unitPrice: 12.5, taxRateId: 'r10', categoryId: null },
   ];
-  const totalOf = (priced: Array<{ net?: number; tax?: number; gross?: number }>) => priced;
+  const totals = (priced: Array<{ netMinor: number; taxMinor: number; grossMinor: number }>) => ({
+    net: priced.reduce((sum, l) => sum + l.netMinor, 0) / 100,
+    tax: priced.reduce((sum, l) => sum + l.taxMinor, 0) / 100,
+    gross: priced.reduce((sum, l) => sum + l.grossMinor, 0) / 100,
+  });
 
   it('prices each group with the document decimals, so the note total equals the invoice total', async () => {
     const invoice = await docTotals(manager, lines as never, yen(false));
@@ -205,9 +209,10 @@ describe('a credit note over a new yen invoice is priced in whole yen, as the in
     const eachCents = await priceEach(manager, [{ lines: lines as never }], false, PRICING_VERSION, 2);
     const viaNote = await noteEach(manager, [{ lines: lines as never }], { ...yen(false) } as never);
 
-    expect(totalOf(viaNote)).toEqual(totalOf(eachWhole));
-    expect(totalOf(eachWhole)).not.toEqual(totalOf(eachCents));
-    expect(JSON.stringify(eachWhole)).toContain('14');
+    expect(viaNote).toEqual(eachWhole);
+    expect(eachWhole).not.toEqual(eachCents);
+    expect(totals(eachWhole)).toEqual({ net: 13, tax: 1, gross: 14 });
+    expect(totals(eachCents)).toEqual({ net: 12.5, tax: 1.25, gross: 13.75 });
     expect(invoice.total).toBe(14);
   });
 });

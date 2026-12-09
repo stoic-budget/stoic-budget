@@ -88,6 +88,14 @@ describe('Sending and crediting a yen invoice (e2e)', () => {
     expect(note.body.pricingVersion).toBe(3);
   });
 
+  it('a full credit of a new invoice stores the invoice total, to the yen', async () => {
+    const { id, total } = await issued(3);
+
+    const note = await credit(id, total);
+
+    expect(Number(note.body.total)).toBe(total);
+  });
+
   it.each([1, 2])('an invoice issued under version %i keeps cents on the page and in its credit', async version => {
     const { id, token, total } = await issued(version);
 
