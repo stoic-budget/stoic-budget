@@ -28,7 +28,7 @@ import { LedgerPostingError, LedgerPostingService } from '../ledger/ledger-posti
 import { PayablesService } from '../payables/payables.service';
 import { creditedLines, fitToTarget, type ResolvedApplication } from './credit-note-lines';
 import { buildCreditNotePdf } from './invoice-document';
-import { docDecimals, documentLines, priceEach, totalsOf } from './invoice-pricing';
+import { docDecimals, docEach, docLines, totalsOf } from './invoice-pricing';
 import { InvoiceXRechnungService } from './invoice-xrechnung.service';
 
 /**
@@ -124,13 +124,7 @@ export class CreditNotesService {
 
       const groups = await this.copyLines(manager, note, resolved);
       const lineItems = groups.flatMap(group => group.lines);
-      const priced = await priceEach(
-        manager,
-        groups,
-        note.pricesIncludeTax,
-        note.pricingVersion,
-        docDecimals(note),
-      );
+      const priced = await docEach(manager, groups, note);
       const totals = totalsOf(priced);
       if (totals.total <= 0) {
         throw new BadRequestException(appError('CREDIT_NOTE_ZERO_TOTAL'));
@@ -409,13 +403,7 @@ export class CreditNotesService {
       creditNote: note,
       client,
       profile,
-      lines: await documentLines(
-        manager,
-        lineItems,
-        note.pricesIncludeTax,
-        note.pricingVersion,
-        docDecimals(note),
-      ),
+      lines: await docLines(manager, lineItems, note),
       creditedInvoices: resolved.map(
         row => row.invoice.invoiceNumber ?? row.invoice.id.slice(0, 8),
       ),
