@@ -196,12 +196,6 @@ export const docDecimals = (doc: Pick<PricedDocument, 'currency' | 'pricingVersi
 export const docPriced = (manager: EntityManager, lineItems: PricableLine[], doc: PricedDocument) =>
   priceLines(manager, lineItems, doc.pricesIncludeTax, doc.pricingVersion, docDecimals(doc));
 
-export const docEach = (
-  manager: EntityManager,
-  groups: Array<{ lines: PricableLine[] }>,
-  doc: PricedDocument,
-) => priceEach(manager, groups, doc.pricesIncludeTax, doc.pricingVersion, docDecimals(doc));
-
 export const docLines = (manager: EntityManager, lineItems: PricableLine[], doc: PricedDocument) =>
   documentLines(manager, lineItems, doc.pricesIncludeTax, doc.pricingVersion, docDecimals(doc));
 

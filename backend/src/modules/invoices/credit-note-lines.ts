@@ -1,10 +1,18 @@
 import type { EntityManager } from 'typeorm';
 import { fromMinor } from '../../common/utils/money.util';
 import { roundPriced } from '../../contracts/money/pricing';
-import type { CreditNoteLineItem } from '../../entities/credit-note-line-item.entity';
+import type { CreditNote } from '../../entities/credit-note.entity';
+import { CreditNoteLineItem } from '../../entities/credit-note-line-item.entity';
 import type { Invoice } from '../../entities/invoice.entity';
 import type { InvoiceLineItem } from '../../entities/invoice-line-item.entity';
-import { lineAmount, priceLines, totalsOf } from './invoice-pricing';
+import {
+  docDecimals,
+  documentLines,
+  lineAmount,
+  priceEach,
+  priceLines,
+  totalsOf,
+} from './invoice-pricing';
 
 /** One invoice's share of a credit note, resolved against what it can carry. */
 export interface ResolvedApplication {
@@ -113,4 +121,49 @@ export async function fitToTarget(
     last.unitPrice = roundPriced(unit + move, decimals);
   }
   last.unitPrice = best?.unitPrice ?? last.unitPrice;
+}
+
+/** A credit note's invoices priced each on its own, in the note's own pricing rules. */
+export const noteEach = (
+  manager: EntityManager,
+  groups: Array<{ lines: CreditNoteLineItem[] }>,
+  note: CreditNote,
+) => priceEach(manager, groups, note.pricesIncludeTax, note.pricingVersion, docDecimals(note));
+
+/** The note's lines as the document prints them. */
+export const noteLines = (manager: EntityManager, lines: CreditNoteLineItem[], note: CreditNote) =>
+  documentLines(manager, lines, note.pricesIncludeTax, note.pricingVersion, docDecimals(note));
+
+/** The invoice number a credited line carries, so the client can match it. */
+const linePrefix = (application: ResolvedApplication): string =>
+  `${application.invoice.invoiceNumber ?? application.invoice.id}: `;
+
+/** The note's lines, kept grouped by the invoice they came off. */
+export async function copyNoteLines(
+  manager: EntityManager,
+  note: CreditNote,
+  resolved: ResolvedApplication[],
+): Promise<Array<{ application: ResolvedApplication; lines: CreditNoteLineItem[] }>> {
+  const repo = manager.getRepository(CreditNoteLineItem);
+  const groups: Array<{ application: ResolvedApplication; lines: CreditNoteLineItem[] }> = [];
+  let sortOrder = 0;
+  const decimals = docDecimals(note);
+  for (const application of resolved) {
+    const rows = creditedLines(application, linePrefix(application), decimals).map(line =>
+      repo.create({ ...line, creditNoteId: note.id, sortOrder: sortOrder++ }),
+    );
+    if (application.factor !== 1) {
+      const { pricesIncludeTax, pricingVersion } = note;
+      await fitToTarget(
+        manager,
+        rows,
+        pricesIncludeTax,
+        application.target,
+        pricingVersion,
+        decimals,
+      );
+    }
+    groups.push({ application, lines: await repo.save(rows) });
+  }
+  return groups;
 }
