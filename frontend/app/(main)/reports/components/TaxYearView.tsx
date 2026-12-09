@@ -30,7 +30,6 @@ import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import { blobOf } from '@/app/lib/blob-of';
 import type { CategoryItem } from '@/app/lib/contracts';
-import { minorUnitsOf } from '@/app/lib/currency';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { useCategoryName } from '@/app/lib/use-category-name';
@@ -39,6 +38,7 @@ import { DatevExportCard } from './DatevExportCard';
 import { ReserveFigures } from './ReserveFigures';
 import { TaxCategoryGroups } from './TaxCategoryGroups';
 import { TaxThresholdCard } from './TaxThresholdCard';
+import { taxMoney } from './tax-money';
 import { saveBlob } from './tax-return.helpers';
 
 type Category = CategoryItem;
@@ -49,27 +49,6 @@ const NARROW_HIDDEN = { display: { xs: 'none', sm: 'table-cell' } } as const;
 
 function fill(template: string, params: Record<string, string | number>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(params[key] ?? ''));
-}
-
-/**
- * One money format for the whole page: "$0", "−$20.04" — the symbol first, a
- * typographic minus, cents only when there are any.
- */
-export function taxMoney(value: number, currency: string, locale: string): string {
-  const digits = minorUnitsOf(currency || 'USD');
-  const whole = Math.round(value * 10 ** digits) % 10 ** digits === 0;
-  try {
-    return new Intl.NumberFormat(locale, {
-      style: 'currency',
-      currency: currency || 'USD',
-      minimumFractionDigits: whole ? 0 : digits,
-      maximumFractionDigits: whole ? 0 : digits,
-    })
-      .format(value === 0 ? 0 : value)
-      .replace('-', '−');
-  } catch {
-    return `${value.toFixed(whole ? 0 : digits)} ${currency}`;
-  }
 }
 
 const SECTION_TITLE_SX = { fontSize: 15, fontWeight: 500, color: 'text.primary' } as const;
