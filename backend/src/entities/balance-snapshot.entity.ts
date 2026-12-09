@@ -9,6 +9,7 @@ import {
   Unique,
   UpdateDateColumn,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { BalanceAccount } from './balance-account.entity';
 import { User } from './user.entity';
 import { Workspace } from './workspace.entity';
@@ -36,7 +37,7 @@ export class BalanceSnapshot {
   @Column({ name: 'snapshot_date', type: 'date' })
   snapshotDate: string;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2, default: 0 })
+  @Column({ type: 'decimal', ...MONEY_SCALE, default: 0 })
   amount: number;
 
   @Column()

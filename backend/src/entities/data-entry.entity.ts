@@ -9,6 +9,7 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
+import { MONEY_SCALE } from '../common/utils/money-scale.util';
 import { DataEntryCustomField } from './data-entry-custom-field.entity';
 import { User } from './user.entity';
 import { Workspace } from './workspace.entity';
@@ -50,7 +51,7 @@ export class DataEntry {
   @Column({ type: 'date' })
   date: string;
 
-  @Column({ type: 'decimal', precision: 15, scale: 2 })
+  @Column({ type: 'decimal', ...MONEY_SCALE })
   amount: number;
 
   @Column({ type: 'text', nullable: true })

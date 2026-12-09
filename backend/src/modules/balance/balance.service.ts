@@ -6,6 +6,7 @@ import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import {
@@ -682,9 +683,8 @@ export class BalanceService {
     }
 
     const currency = dto.currency || (await this.getWorkspaceCurrency(workspaceId));
-    // The snapshot column keeps two decimals (numeric(15,2)): a third digit would be rounded by the
-    // database after we answered with it. Widening it is a migration of its own.
-    const amount = roundToScale(dto.amount);
+    assertAmountsFitCurrency([dto.amount], currency, 'amount');
+    const amount = roundToScale(dto.amount, currency);
 
     const existingSnapshot = await this.balanceSnapshotRepository.findOne({
       where: {

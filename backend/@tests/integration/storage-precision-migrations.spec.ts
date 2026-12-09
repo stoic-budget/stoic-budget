@@ -11,6 +11,7 @@ import { DataSource, type QueryRunner } from 'typeorm';
 
 import * as entityIndex from '../../src/entities';
 import { WidenExchangeRateScale1796250100000 } from '../../src/migrations/1796250100000-WidenExchangeRateScale';
+import { WidenSnapshotAndEntryScale1796250200000 } from '../../src/migrations/1796250200000-WidenSnapshotAndEntryScale';
 import { WidenTaxRateScale1796250000000 } from '../../src/migrations/1796250000000-WidenTaxRateScale';
 
 const BASE_URL = process.env.DATABASE_URL || 'postgresql://finflow:finflow@localhost:5434/finflow';
@@ -207,6 +208,48 @@ describe('storage precision migrations (real Postgres)', () => {
       expect(await text('exchange_rates', 'rate', provider)).toBe('1.08500000');
       expect(await text('transactions', 'exchange_rate', row)).toBe('3.6725');
       expect(await text('transactions', 'exchange_rate', tinyRow)).toBe('0.0000');
+      await migration.up(runner);
+    });
+  });
+
+  describe('D3 snapshots and data entries', () => {
+    it('keeps stored amounts and triggers, and stores a third decimal', async () => {
+      const migration = new WidenSnapshotAndEntryScale1796250200000();
+      const triggersOf = async () =>
+        (
+          await runner.query(
+            `SELECT pg_get_triggerdef(oid) AS d FROM pg_trigger WHERE tgrelid = 'transactions'::regclass AND NOT tgisinternal ORDER BY tgname`,
+          )
+        ).map((row: { d: string }) => row.d);
+      const triggers = await triggersOf();
+
+      await migration.down(runner);
+      expect(await typeOf('balance_snapshots', 'amount')).toBe('15,2');
+      expect(await typeOf('data_entries', 'amount')).toBe('15,2');
+      expect(await typeOf('transactions', 'crypto_fee_fiat')).toBe('15,2');
+      const snapshot = await insertRow('balance_snapshots', { amount: 1234.56 });
+      const entry = await insertRow('data_entries', { amount: 9999999999999.99 });
+      const row = await insertRow('transactions', { crypto_fee_fiat: 0.1 });
+
+      await migration.up(runner);
+      expect(await typeOf('balance_snapshots', 'amount')).toBe('17,4');
+      expect(await typeOf('data_entries', 'amount')).toBe('17,4');
+      expect(await typeOf('transactions', 'crypto_fee_fiat')).toBe('17,4');
+      expect(await text('balance_snapshots', 'amount', snapshot)).toBe('1234.5600');
+      expect(await text('data_entries', 'amount', entry)).toBe('9999999999999.9900');
+      expect(await text('transactions', 'crypto_fee_fiat', row)).toBe('0.1000');
+      expect(await triggersOf()).toEqual(triggers);
+
+      const kwd = await insertRow('balance_snapshots', { amount: 12.345 });
+      expect(await text('balance_snapshots', 'amount', kwd)).toBe('12.3450');
+
+      // Up again changes nothing; down rounds to cents, as documented.
+      await migration.up(runner);
+      expect(await text('balance_snapshots', 'amount', kwd)).toBe('12.3450');
+      await migration.down(runner);
+      expect(await text('balance_snapshots', 'amount', kwd)).toBe('12.35');
+      expect(await text('balance_snapshots', 'amount', snapshot)).toBe('1234.56');
+      expect(await text('data_entries', 'amount', entry)).toBe('9999999999999.99');
       await migration.up(runner);
     });
   });

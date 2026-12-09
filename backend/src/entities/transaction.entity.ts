@@ -305,7 +305,7 @@ export class Transaction {
   cryptoFeeAsset: string | null;
 
   /** The folded fee's value in `currency`; the rest of `amount` is the transfer itself. */
-  @Column({ name: 'crypto_fee_fiat', type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ name: 'crypto_fee_fiat', type: 'decimal', ...MONEY_SCALE, nullable: true })
   cryptoFeeFiat: number | null;
 
   @Column({ type: 'varchar', nullable: true })
