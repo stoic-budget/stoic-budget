@@ -15,6 +15,7 @@ import {
   Workspace,
 } from '../../entities';
 import { AuditService } from '../audit/audit.service';
+import { resolveDate } from './snapshot-series';
 
 /** A row read from an imported file; the currency falls back to the workspace's. */
 export type BalanceHistoryRow = { date: string; amount: number; currency?: string };
@@ -188,14 +189,6 @@ export class BalanceHistoryService {
 
 function toDateOnly(value: string | Date): string {
   return formatDay(new Date(value));
-}
-
-function resolveDate(date: string): string {
-  const asDate = new Date(date);
-  if (Number.isNaN(asDate.getTime())) {
-    throw new BadRequestException(appError('BALANCE_DATE_INVALID'));
-  }
-  return formatDay(asDate);
 }
 
 function toNumber(value: unknown): number {

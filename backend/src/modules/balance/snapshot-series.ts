@@ -1,4 +1,7 @@
+import { BadRequestException } from '@nestjs/common';
+import { appError } from '../../common/errors/app-error';
 import { formatDay } from '../../contracts/money/day';
+
 /**
  * Daily series over balance snapshots, shared by every page that charts a
  * line's value over time (net worth, investment returns). A snapshot is a
@@ -147,6 +150,15 @@ export function maxDate(left: string, right: string): string {
 
 export function isoDate(date: Date): string {
   return formatDay(date);
+}
+
+/** The day a request names, `YYYY-MM-DD`; a date that does not parse is refused. */
+export function resolveDate(date: string): string {
+  const asDate = new Date(date);
+  if (Number.isNaN(asDate.getTime())) {
+    throw new BadRequestException(appError('BALANCE_DATE_INVALID'));
+  }
+  return formatDay(asDate);
 }
 
 export function shiftDays(date: string, days: number): string {

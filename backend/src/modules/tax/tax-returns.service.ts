@@ -5,7 +5,6 @@ import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
 import { redactPrivate } from '../../common/utils/transaction-privacy.util';
-import { dayInZone } from '../../common/utils/workspace-time-zone.util';
 import { Severity } from '../../entities/audit-event.entity';
 import {
   TaxReturn,
@@ -15,7 +14,6 @@ import {
 import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { rateOrNull } from '../exchange-rates/rate-lookup';
 import type { TaxDeadlineResolvedEvent } from '../notifications/events/notification-events';
 import { type ReturnGaps, returnGaps } from './awaiting-review';
 import { assertFilable, filingTime, idsToUnlock, withNotInFiledReturn } from './filed-periods';
@@ -124,12 +122,11 @@ export class TaxReturnsService {
       const rate =
         from === currency
           ? 1
-          : await rateOrNull(
-              this.exchangeRatesService,
+          : await this.exchangeRatesService.getRateOrNull(
               from,
               currency,
-              workspaceId,
               new Date(transaction.transactionDate),
+              workspaceId,
             );
       if (rate === null) {
         missingRates.set(transaction.id, {
@@ -392,12 +389,7 @@ export class TaxReturnsService {
       periodStart,
       periodEnd,
       status: isFiled ? 'filed' : 'draft',
-      filedAt: record.filedAt
-        ? dayInZone(
-            new Date(record.filedAt),
-            await this.exchangeRatesService.workspaceTimeZone(workspaceId),
-          )
-        : null,
+      filedAt: record.filedAt ? new Date(record.filedAt).toISOString().slice(0, 10) : null, // not money: the filing day, UTC; the workspace zone waits for the service to be split
       currency: record.currency,
       outputTax: Number(record.outputTax),
       inputTax: Number(record.inputTax),

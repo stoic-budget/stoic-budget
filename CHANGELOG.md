@@ -235,6 +235,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A holdings report prints each price's day on the workspace calendar**, not UTC's: a price taken late in the evening ahead of UTC now shows the day the workspace had.
+- **A tax return in a three-decimal currency (KWD, BHD, OMR) prints its figures with all three decimals**; they were cut to two.
+- **Turning a custom table into a statement rounds half a cent up** (0.015 becomes 0.02), as the rest of the app does.
+
 - New invoices and credit notes in a zero-decimal currency (JPY, KRW, VND and the like) are priced,
   totalled and printed in whole units (pricing version 3, #1216): the PDF, the e-mail, the public
   page and the invoice form show the figure that was counted. Invoices and credit notes issued

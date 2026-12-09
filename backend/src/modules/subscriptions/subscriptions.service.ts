@@ -993,10 +993,7 @@ export class SubscriptionsService {
         amount: Number(s.amount),
         currency: s.currency,
         // A `date` column arrives as a string despite the Date type.
-        chargeDate:
-          typeof s.nextChargeDate === 'string'
-            ? (s.nextChargeDate as string).slice(0, 10)
-            : formatDay(s.nextChargeDate as Date),
+        chargeDate: toDay(s.nextChargeDate),
       }));
       // One running notification per workspace, rewritten when the set of
       // charges changes rather than added again every morning.

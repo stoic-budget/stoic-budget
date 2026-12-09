@@ -36,7 +36,6 @@ import type { BudgetWithSpending, SubscriptionReserve, UnconvertedSpending } fro
 
 export type { BudgetWithSpending, SubscriptionReserve, UnconvertedSpending } from './budget-types';
 
-import { rateOrNull } from '../exchange-rates/rate-lookup';
 import {
   assertWindowOrdered,
   clampToWindow,
@@ -755,13 +754,9 @@ export class BudgetsService {
   ): Promise<number | null> {
     if (!from || from.toUpperCase() === to.toUpperCase()) return 1;
     if (!this.exchangeRatesService) return null;
-    return rateOrNull(
-      this.exchangeRatesService,
-      from.toUpperCase(),
-      to.toUpperCase(),
-      workspaceId,
-      day,
-    ).catch(() => null);
+    return this.exchangeRatesService
+      .getRateOrNull(from.toUpperCase(), to.toUpperCase(), day, workspaceId) // not money: file at its size limit
+      .catch(() => null);
   }
 
   /** `amount` in `to` at `day`'s rate; null when the two currencies differ and no rate is known. */

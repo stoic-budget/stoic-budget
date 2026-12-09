@@ -461,8 +461,7 @@ export class CryptoService {
       return null;
     }
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const rates = this.exchangeRatesService;
-    const usdToCurrency = await rateOrNull(rates, 'USD', currency, workspaceId);
+    const usdToCurrency = await rateOrNull(this.exchangeRatesService, 'USD', currency, workspaceId);
     // No rate: no honest change to show, as when a price is missing (#787).
     if (usdToCurrency === null) return null;
 
