@@ -44,13 +44,14 @@ function build({
   lots = [] as unknown[],
   crypto = { holdings: [] as unknown[], unpriced: [] as unknown[] },
   rate = (_from: string): number | null => 2,
+  zone = 'UTC',
 } = {}) {
   const report = new HoldingsSnapshotReport(
     { listAccounts: vi.fn(async () => accounts) } as never,
     { getSummary: vi.fn(async () => ({ currency: 'EUR', lots })) } as never,
     {
       getHoldings: vi.fn(async () => ({ currency: 'USD', ...crypto })),
-      getWorkspaceTimeZone: vi.fn(async () => 'UTC'),
+      getWorkspaceTimeZone: vi.fn(async () => zone),
     } as never,
     { getRateOrNull: vi.fn(async (from: string) => rate(from)) } as never,
   );
@@ -58,6 +59,18 @@ function build({
 }
 
 describe('HoldingsSnapshotReport', () => {
+  it("prints the day a price was quoted on the workspace's clock, not UTC's", async () => {
+    // 23:00 UTC on 12 October is already 13 October at UTC+14.
+    const pricedAt = '2026-10-12T23:00:00.000Z';
+    const { document } = await build({
+      accounts: [{ id: 'a1', name: 'Broker', contributed: 0, holdings: [holding({ pricedAt })] }],
+      zone: 'Pacific/Kiritimati',
+    });
+    const cells = JSON.stringify(document);
+    expect(cells).toContain('2026-10-13');
+    expect(cells).not.toContain('2026-10-12');
+  });
+
   it('values securities, metals and crypto in the workspace currency, with one total', async () => {
     const { document, missingRates } = await build({
       accounts: [

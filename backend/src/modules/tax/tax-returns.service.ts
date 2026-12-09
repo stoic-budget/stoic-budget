@@ -5,6 +5,7 @@ import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
 import { redactPrivate } from '../../common/utils/transaction-privacy.util';
+import { dayInZone } from '../../common/utils/workspace-time-zone.util';
 import { Severity } from '../../entities/audit-event.entity';
 import {
   TaxReturn,
@@ -391,7 +392,12 @@ export class TaxReturnsService {
       periodStart,
       periodEnd,
       status: isFiled ? 'filed' : 'draft',
-      filedAt: record.filedAt ? new Date(record.filedAt).toISOString().slice(0, 10) : null,
+      filedAt: record.filedAt
+        ? dayInZone(
+            new Date(record.filedAt),
+            await this.exchangeRatesService.workspaceTimeZone(workspaceId),
+          )
+        : null,
       currency: record.currency,
       outputTax: Number(record.outputTax),
       inputTax: Number(record.inputTax),

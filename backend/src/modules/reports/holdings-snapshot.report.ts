@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { roundToScale } from '../../common/utils/money.util';
-import { todayInZone } from '../../common/utils/workspace-time-zone.util';
+import { dayInZone, todayInZone } from '../../common/utils/workspace-time-zone.util';
 import { CryptoHoldingsService } from '../crypto/crypto-holdings.service';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
@@ -40,10 +40,8 @@ export class HoldingsSnapshotReport {
     now = new Date(),
   ): Promise<{ document: ReportDocument; missingRates: string[] }> {
     // The workspace's own day, while `now` stays the instant the price ages are measured from.
-    const today = todayInZone(
-      await this.cryptoHoldingsService.getWorkspaceTimeZone(workspaceId),
-      now,
-    );
+    const zone = await this.cryptoHoldingsService.getWorkspaceTimeZone(workspaceId);
+    const today = todayInZone(zone, now);
     const [accounts, metals, crypto] = await Promise.all([
       this.investmentsService.listAccounts(workspaceId),
       this.metalsService.getSummary(workspaceId),
@@ -90,7 +88,7 @@ export class HoldingsSnapshotReport {
         holding.quantity,
         holding.price,
         holding.priceCurrency,
-        holding.pricedAt ? new Date(holding.pricedAt as string).toISOString().slice(0, 10) : '',
+        holding.pricedAt ? dayInZone(new Date(holding.pricedAt as string), zone) : '',
         holding.priceSource === 'auto' ? text.priceAuto : text.priceManual,
         roundToScale(value),
       ];

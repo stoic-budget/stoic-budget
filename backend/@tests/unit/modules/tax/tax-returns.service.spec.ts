@@ -12,7 +12,7 @@ describe('TaxReturnsService', () => {
   let returnRepo: ReturnType<typeof createRepoMock>;
   let transactionRepo: ReturnType<typeof createRepoMock>;
   let adoption: { getCurrentJurisdiction: Mock };
-  let exchangeRates: { getRateOrNull: Mock };
+  let exchangeRates: { getRateOrNull: Mock; workspaceTimeZone: Mock };
   let auditService: { createEvent: Mock };
   // What the last save wrote: the service answers the row read back after saving.
   let stored: unknown = null;
@@ -42,7 +42,10 @@ describe('TaxReturnsService', () => {
     returnRepo.save.mockImplementation(async (input: unknown) => (stored = input));
     Object.assign(returnRepo, { findOneByOrFail: vi.fn(async () => stored) });
     adoption = { getCurrentJurisdiction: vi.fn().mockResolvedValue(KZ) };
-    exchangeRates = { getRateOrNull: vi.fn().mockResolvedValue(1) };
+    exchangeRates = {
+      getRateOrNull: vi.fn().mockResolvedValue(1),
+      workspaceTimeZone: vi.fn().mockResolvedValue('UTC'),
+    };
     auditService = { createEvent: vi.fn().mockResolvedValue(undefined) };
 
     service = new TaxReturnsService(
@@ -612,6 +615,36 @@ describe('TaxReturnsService', () => {
 
       expect(document).toMatchObject({ status: 'filed', outputTax: 0, inputTax: 10, netPayable: -10 });
       expect(document.lines).toEqual([line]);
+    });
+
+    it("dates the filing on the workspace's clock, not UTC's", async () => {
+      returnRepo.findOne.mockResolvedValue({
+        id: 'ret-1',
+        status: TaxReturnStatus.FILED,
+        jurisdictionId: 'j-kz',
+        currency: 'KZT',
+        outputTax: '0.00',
+        inputTax: '0.00',
+        netPayable: '0.00',
+        snapshot: [],
+        // 22:00 UTC on 1 April is already 2 April at UTC+14.
+        filedAt: new Date('2026-04-01T22:00:00Z'),
+      });
+      exchangeRates.workspaceTimeZone.mockResolvedValue('Pacific/Kiritimati');
+      const jurisdictions = { findById: vi.fn().mockResolvedValue({ name: 'Kazakhstan', taxName: 'VAT' }) };
+      const filedService = new TaxReturnsService(
+        returnRepo,
+        transactionRepo,
+        adoption as never,
+        exchangeRates as never,
+        jurisdictions as never,
+        auditService as never,
+        { emit: vi.fn() } as never,
+      );
+
+      const document = await filedService.buildDocumentInput('ws-1', '2026-01-01', '2026-03-31');
+
+      expect(document.filedAt).toBe('2026-04-02');
     });
   });
 });
