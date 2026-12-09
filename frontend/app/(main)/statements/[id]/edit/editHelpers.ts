@@ -5,8 +5,8 @@ import type {
   ListedTransactions,
   TransactionCategorySource,
 } from '@/app/lib/contracts';
-import { formatDay } from '@/app/lib/contracts/money/day';
 import { minorUnitsOf } from '@/app/lib/currency';
+import { inputDay } from '@/app/lib/date-input';
 import { resolveLocaleTag, toDate } from '@/app/lib/user-format';
 import { formatStoredDate } from '@/app/lib/user-format-store';
 
@@ -121,13 +121,8 @@ export interface Statement {
   parsingDetails?: StatementParsingDetails | null;
 }
 
-export const normalizeDateInput = (value?: string | Date | null): string => {
-  if (!value) {
-    return '';
-  }
-  const date = typeof value === 'string' ? new Date(value) : value;
-  return Number.isNaN(date.getTime()) ? '' : formatDay(date);
-};
+export const normalizeDateInput = (value?: string | Date | null): string =>
+  value ? inputDay(value) : '';
 
 export const normalizeNumberInput = (value?: number | string | null): string => {
   if (value === null || value === undefined) {

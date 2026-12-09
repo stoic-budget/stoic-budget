@@ -6,7 +6,7 @@ import { roundToScale } from '../../common/utils/money.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { TopCategoriesQuery } from '../../contracts';
-import { parseDay } from '../../contracts/money/day';
+import { addDays, formatDay, parseDay } from '../../contracts/money/day';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
 import { wasLeftOut } from '../exchange-rates/day-converter';
@@ -34,9 +34,7 @@ export class TopCategoriesReport {
       : 20;
     const now = parseDay(await clockToday(this.transactionRepository, workspaceId));
     const to = query.dateTo ? new Date(query.dateTo) : now;
-    const from = query.dateFrom
-      ? new Date(query.dateFrom)
-      : new Date(new Date(to).setDate(to.getDate() - 30));
+    const from = query.dateFrom ? new Date(query.dateFrom) : parseDay(addDays(formatDay(to), -30));
 
     const qb = countedTransactions(this.transactionRepository, workspaceId)
       .leftJoinAndSelect('transaction.category', 'category')
@@ -230,8 +228,8 @@ export class TopCategoriesReport {
     return {
       ...money,
       period: {
-        from: from.toISOString().split('T')[0],
-        to: to.toISOString().split('T')[0],
+        from: formatDay(from),
+        to: formatDay(to),
       },
       // No rate, no total: a dash for the three money totals, the count stays.
       totals:

@@ -1,4 +1,5 @@
 import { TransactionType } from '@/entities/transaction.entity';
+import { resetWorkspaceZoneCache } from '@/common/utils/workspace-time-zone.util';
 import { buildReportsService } from './helpers/build-reports-service';
 
 const createQueryBuilderMock = (transactions: any[]) => {
@@ -80,5 +81,39 @@ describe('ReportsService top categories report', () => {
     expect(queryBuilder.where).toHaveBeenCalledWith('transaction.workspaceId = :workspaceId', {
       workspaceId: 'ws-1',
     });
+  });
+});
+
+describe('top categories default range', () => {
+  const zone = process.env.TZ;
+  afterEach(() => {
+    process.env.TZ = zone;
+    vi.useRealTimers();
+  });
+
+  const reportFor = async (query: Record<string, unknown>, timeZone = 'UTC') => {
+    resetWorkspaceZoneCache();
+    const workspaces = { findOne: vi.fn(async () => ({ settings: { timeZone } })) };
+    const service = buildReportsService({
+      transactionRepository: {
+        createQueryBuilder: vi.fn().mockReturnValue(createQueryBuilderMock([])),
+        manager: { getRepository: () => workspaces },
+      },
+    });
+    return service.getTopCategoriesReport('ws-1', { limit: 10, type: 'all', ...query } as any);
+  };
+
+  it("ends on the workspace's today, not UTC's", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-04-01T22:00:00Z'));
+    const result = await reportFor({}, 'Pacific/Kiritimati');
+    expect(result.period).toEqual({ from: '2026-03-03', to: '2026-04-02' });
+  });
+
+  it('starts 30 calendar days back whatever the server zone does in between', async () => {
+    // Berlin leaves summer time inside this window.
+    process.env.TZ = 'Europe/Berlin';
+    const result = await reportFor({ dateTo: '2026-10-30' });
+    expect(result.period).toEqual({ from: '2026-09-30', to: '2026-10-30' });
   });
 });

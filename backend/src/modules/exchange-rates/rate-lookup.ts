@@ -9,6 +9,21 @@ export const rateOrNull = (
   on?: string | Date,
 ): Promise<number | null> => rates.getRateOrNull(from, to, on, workspaceId);
 
+/** A row's rate on its day: 1 for the same or no currency; null without a rate or a rate source. */
+export async function rateOnDay(
+  rates: Pick<ExchangeRatesService, 'getRateOrNull'> | undefined,
+  from: string,
+  to: string,
+  day: Date,
+  workspaceId: string,
+): Promise<number | null> {
+  if (!from || from.toUpperCase() === to.toUpperCase()) return 1;
+  if (!rates) return null;
+  return rateOrNull(rates, from.toUpperCase(), to.toUpperCase(), workspaceId, day).catch(
+    () => null,
+  );
+}
+
 /**
  * `amount` in `to` at the rate of `on` (today's without a day), or null when the pair has no rate:
  * never the amount itself. Zero and the same currency need no rate. The one amount-level

@@ -1,4 +1,5 @@
 import { todayInZone } from '../../common/utils/workspace-time-zone.util';
+import { formatDay, localDay } from '../../contracts/money/day';
 
 /**
  * The day a rate lookup without a date is asked for: today on the workspace's calendar, so a
@@ -22,9 +23,8 @@ export function toDateOnly(date: Date | string): string {
       return dateOnly[0];
     }
     const parsed = new Date(date);
-    return Number.isNaN(parsed.getTime())
-      ? new Date().toISOString().split('T')[0]
-      : parsed.toISOString().split('T')[0];
+    // With no zone it was read on the server's clock, so its day is read back on it too.
+    return Number.isNaN(parsed.getTime()) ? formatDay(new Date()) : localDay(parsed);
   }
-  return date.toISOString().split('T')[0];
+  return formatDay(date);
 }

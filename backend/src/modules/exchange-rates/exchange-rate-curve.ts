@@ -1,4 +1,5 @@
 import { LessThanOrEqual, type Repository } from 'typeorm';
+import { toDay } from '../../contracts/money/day';
 import type { ExchangeRate } from '../../entities/exchange-rate.entity';
 import type { WorkspaceExchangeRate } from '../../entities/workspace-exchange-rate.entity';
 
@@ -98,11 +99,7 @@ function toCurveQuotes(
   invert: boolean,
 ): RateCurveQuote[] {
   return rows
-    .map(row => ({ date: toDateOnly(row.rateDate), rate: Number(row.rate), manual }))
+    .map(row => ({ date: toDay(row.rateDate), rate: Number(row.rate), manual }))
     .filter(quote => Number.isFinite(quote.rate) && quote.rate > 0)
     .map(quote => (invert ? { ...quote, rate: 1 / quote.rate } : quote));
-}
-
-function toDateOnly(value: Date | string): string {
-  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
 }

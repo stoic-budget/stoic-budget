@@ -23,6 +23,7 @@ import { Wallet } from '../../entities/wallet.entity';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOnDay } from '../exchange-rates/rate-lookup';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { countChargesBetween, paidAheadDays } from '../subscriptions/charge-calendar.util';
@@ -752,11 +753,7 @@ export class BudgetsService {
     day: Date,
     workspaceId: string,
   ): Promise<number | null> {
-    if (!from || from.toUpperCase() === to.toUpperCase()) return 1;
-    if (!this.exchangeRatesService) return null;
-    return this.exchangeRatesService
-      .getRateOrNull(from.toUpperCase(), to.toUpperCase(), day, workspaceId)
-      .catch(() => null);
+    return rateOnDay(this.exchangeRatesService, from, to, day, workspaceId);
   }
 
   /** `amount` in `to` at `day`'s rate; null when the two currencies differ and no rate is known. */

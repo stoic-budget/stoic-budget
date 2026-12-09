@@ -25,6 +25,7 @@ import { Transaction, TransactionType } from '../../../entities/transaction.enti
 import { User } from '../../../entities/user.entity';
 import { AuditService } from '../../audit/audit.service';
 import { bookedAmountOf, type EInvoiceSummary } from '../../e-invoices/einvoice-summary';
+import { toDateOnly } from '../../exchange-rates/exchange-rate-day';
 import { transactionCreatedEvent } from '../../notifications/events/notification-events';
 import { ReceiptsService } from '../../receipts/receipts.service';
 import { partyOf } from '../../tax/assignment-party';
@@ -249,9 +250,8 @@ export class ReceiptStatementService {
     // No currency on the receipt: the workspace's, not the installation's (#685).
     const currency = await this.workspaceCurrency.resolveFor(workspaceId, parsed.currency);
     // A scan without a date is today on the workspace's clock, not the server's.
-    const day = parsed.date
-      ? new Date(parsed.date).toISOString().slice(0, 10)
-      : todayInZone(await this.workspaceCurrency.timeZone(workspaceId));
+    const today = todayInZone(await this.workspaceCurrency.timeZone(workspaceId));
+    const day = toDateOnly(parsed.date || today);
     const transactionDate = new Date(day);
 
     const category = parsed.categoryId
