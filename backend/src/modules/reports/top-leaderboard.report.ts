@@ -25,6 +25,7 @@ import {
   sourceChannelOf,
   summarize,
 } from './top-leaderboard.util';
+import { documentedByReceipt } from './top-leaderboard-receipts';
 
 const MAX_RECORDS = 120;
 const UNKNOWN = 'Unknown';
@@ -129,7 +130,14 @@ export class TopLeaderboardReport {
     const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, rows, {
       netRefunds: true,
     });
-    const entries = rows.map(row => entryOf(row, query.groupBy, face.get(row) ?? 0));
+    const documented = await documentedByReceipt(
+      this.transactionRepository.manager,
+      workspaceId,
+      rows.map(row => row.id),
+    );
+    const entries = rows.map(row =>
+      entryOf(row, query.groupBy, face.get(row) ?? 0, documented.has(row.id)),
+    );
     const expanded = tagging ? expandByTag(entries, tagging.links, tagging.tags) : null;
     return {
       currency: money.currency,
@@ -191,7 +199,12 @@ export function labelOf(row: Transaction, groupBy: GroupBy): string {
   );
 }
 
-function entryOf(row: Transaction, groupBy: GroupBy, faceAmount: number): LeaderboardEntry {
+function entryOf(
+  row: Transaction,
+  groupBy: GroupBy,
+  faceAmount: number,
+  documented: boolean,
+): LeaderboardEntry {
   const day = toDateKey(row.transactionDate);
   return {
     label: labelOf(row, groupBy),
@@ -207,6 +220,7 @@ function entryOf(row: Transaction, groupBy: GroupBy, faceAmount: number): Leader
     id: row.id,
     faceAmount,
     currency: row.currency,
+    documented,
   };
 }
 

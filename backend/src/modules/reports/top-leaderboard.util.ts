@@ -21,6 +21,8 @@ export interface LeaderboardEntry {
   id: string;
   faceAmount: number;
   currency: string;
+  /** A receipt documents the row (attached to it, or its scan created the row's statement). */
+  documented: boolean;
 }
 
 /** Statement kinds the table has always read as a receipt (a scan, a spreadsheet, a PDF). */
@@ -99,7 +101,12 @@ export function summarize(
     currency,
   );
   const operations = byDocument ? new Set(once.map(entry => entry.documentId)).size : once.length;
-  return { rows, totals: { total, statementTotal: total, receiptTotal: 0, operations } };
+  // The part of the total a receipt documents, from the same rows at the same rates.
+  const receiptTotal = roundToScale(
+    once.reduce((sum, entry) => sum + (entry.documented ? entry.amount : 0), 0),
+    currency,
+  );
+  return { rows, totals: { total, statementTotal: total, receiptTotal, operations } };
 }
 
 function delta(current: number, previous: number, currency: string, money: boolean) {

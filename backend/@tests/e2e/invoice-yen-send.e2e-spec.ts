@@ -30,17 +30,22 @@ describe('Sending and crediting a yen invoice (e2e)', () => {
       .send(body);
   /** A sent invoice of the given pricing version, and its public share token. */
   const issued = async (version: number) => {
+    // Half yen cannot be typed into a new yen invoice (it is refused), so the lines are typed in euro and the
+    // draft is turned into a yen one of the given version, as a draft carried over from before would be.
     const created = await call('post', '/invoices', {
       clientId,
       issueDate: '2026-03-01',
       dueDate: '2026-03-15',
-      currency: 'JPY',
+      currency: 'EUR',
       lineItems: [
         { description: 'Design work', quantity: 3, unitPrice: 333.33 },
         { description: 'Handling', quantity: 1, unitPrice: 0.5 },
       ],
     }).expect(201);
-    await dataSource.query('UPDATE invoices SET pricing_version = $1 WHERE id = $2', [version, created.body.id]);
+    await dataSource.query("UPDATE invoices SET pricing_version = $1, currency = 'JPY' WHERE id = $2", [
+      version,
+      created.body.id,
+    ]);
     await call('put', `/invoices/${created.body.id}/send`).expect(200);
     const [row] = await dataSource.query('SELECT share_token, total FROM invoices WHERE id = $1', [created.body.id]);
     return { id: created.body.id as string, token: row.share_token as string, total: Number(row.total) };

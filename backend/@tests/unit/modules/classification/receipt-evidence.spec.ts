@@ -1,3 +1,4 @@
+import { resetWorkspaceZoneCache } from '@/common/utils/workspace-time-zone.util';
 import type { Transaction } from '@/entities/transaction.entity';
 import { receiptEvidence } from '@/modules/classification/suggestions/receipt-evidence';
 
@@ -73,5 +74,41 @@ describe('receiptEvidence', () => {
     const found = await receiptEvidence(repo([invoice]), WORKSPACE, [row('t1', due)]);
 
     expect([...found.keys()]).toEqual(['t1']);
+  });
+});
+
+describe('receiptEvidence with a row that has no currency', () => {
+  const blank = (id: string, amount: number): Transaction =>
+    ({ ...row(id, amount), currency: '' }) as unknown as Transaction;
+  const withWorkspace = (receipts: unknown[], read: () => Promise<unknown>) => {
+    const query = { where: () => query, andWhere: () => query, getMany: async () => receipts };
+    return {
+      createQueryBuilder: () => query,
+      manager: { getRepository: () => ({ findOne: read }) },
+    } as never;
+  };
+
+  beforeEach(() => resetWorkspaceZoneCache());
+
+  it('reads the row as being in the workspace currency', async () => {
+    const found = await receiptEvidence(
+      withWorkspace([receipt('r1', 42.5)], async () => ({ currency: 'EUR' })),
+      WORKSPACE,
+      [blank('t1', 42.5)],
+    );
+
+    expect([...found.keys()]).toEqual(['t1']);
+  });
+
+  it('pairs nothing when the workspace cannot be read', async () => {
+    const found = await receiptEvidence(
+      withWorkspace([receipt('r1', 42.5)], async () => {
+        throw new Error('connection lost');
+      }),
+      WORKSPACE,
+      [blank('t1', 42.5)],
+    );
+
+    expect(found.size).toBe(0);
   });
 });

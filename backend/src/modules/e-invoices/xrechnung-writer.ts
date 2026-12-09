@@ -12,9 +12,10 @@
  * a valid XRechnung gets the list of what is missing, never a broken file.
  */
 
-import { cents, decimal, escapeXml, money, percent } from './einvoice-format';
+import { element, escapeXml, money, percent } from './einvoice-format';
 import { type Breakdown, documentTotals, totalsOff } from './einvoice-totals';
 import { parsePeppolId } from './peppol-id';
+import { lineItem } from './xrechnung-lines';
 
 /** UNCL 5305 categories a Seneca invoice line can be. */
 export type XRechnungCategory = 'S' | 'Z' | 'E' | 'AE' | 'K';
@@ -44,6 +45,11 @@ export interface XRechnungInput {
   dueDate: string | null;
   deliveryDate: string | null;
   currency: string;
+  /**
+   * The decimals amounts are written with: 0 for a document priced in whole units (a yen invoice
+   * from pricing version 3), else 2. EN 16931 allows at most two (BR-DEC), so both are valid.
+   */
+  amountDecimals?: 0 | 2;
   /** BT-10, mandatory in XRechnung (BR-DE-15). */
   buyerReference: string | null;
   note: string | null;
@@ -156,12 +162,6 @@ export function missingForXRechnung(input: XRechnungInput): XRechnungMissing[] {
 
 const date102 = (value: string) => value.slice(0, 10).replace(/-/g, '');
 
-function element(name: string, value: string | null | undefined, attributes = ''): string {
-  return value === null || value === undefined || value.trim() === ''
-    ? ''
-    : `<${name}${attributes}>${escapeXml(value.trim())}</${name}>`;
-}
-
 function dateTime(name: string, value: string): string {
   return `<${name}><udt:DateTimeString format="102">${date102(value)}</udt:DateTimeString></${name}>`;
 }
@@ -199,65 +199,17 @@ function taxRegistrations(vatId: string | null, taxNumber: string | null): strin
   ].join('');
 }
 
-function tradeTax(group: Breakdown): string {
+function tradeTax(group: Breakdown, digits: 0 | 2): string {
   return [
     '<ram:ApplicableTradeTax>',
-    `<ram:CalculatedAmount>${money(group.taxCents)}</ram:CalculatedAmount>`,
+    `<ram:CalculatedAmount>${money(group.taxCents, digits)}</ram:CalculatedAmount>`,
     '<ram:TypeCode>VAT</ram:TypeCode>',
     group.category === 'S' ? '' : element('ram:ExemptionReason', group.exemptionReason),
-    `<ram:BasisAmount>${money(group.baseCents)}</ram:BasisAmount>`,
+    `<ram:BasisAmount>${money(group.baseCents, digits)}</ram:BasisAmount>`,
     `<ram:CategoryCode>${group.category}</ram:CategoryCode>`,
     element('ram:ExemptionReasonCode', EXEMPTION_CODES[group.category]),
     `<ram:RateApplicablePercent>${percent(group.rate)}</ram:RateApplicablePercent>`,
     '</ram:ApplicableTradeTax>',
-  ].join('');
-}
-
-/**
- * A line allowance (BG-27) or charge (BG-28). An allowance carries reason
- * code 95 (UNTDID 5189, discount); a charge only its reason text, which
- * BR-42/BR-44 accept in place of a code.
- */
-function lineAllowanceCharge(percentValue: number, baseCents: number, amountCents: number): string {
-  const charge = amountCents > 0;
-  return [
-    '<ram:SpecifiedTradeAllowanceCharge>',
-    `<ram:ChargeIndicator><udt:Indicator>${charge}</udt:Indicator></ram:ChargeIndicator>`,
-    `<ram:CalculationPercent>${percent(Math.abs(percentValue))}</ram:CalculationPercent>`,
-    `<ram:BasisAmount>${money(baseCents)}</ram:BasisAmount>`,
-    `<ram:ActualAmount>${money(Math.abs(amountCents))}</ram:ActualAmount>`,
-    charge ? '' : '<ram:ReasonCode>95</ram:ReasonCode>',
-    `<ram:Reason>${charge ? 'Surcharge' : 'Discount'}</ram:Reason>`,
-    '</ram:SpecifiedTradeAllowanceCharge>',
-  ].join('');
-}
-
-function lineItem(line: XRechnungInput['lines'][number], index: number): string {
-  const netCents = cents(line.net);
-  const adjustmentCents = line.adjustment ? cents(line.adjustment.amount) : 0;
-  // The price is before the adjustment; the line total is price × quantity
-  // less the allowance or plus the charge (BR-LIN-04).
-  const baseCents = netCents - adjustmentCents;
-  const unitPrice = line.quantity === 0 ? 0 : baseCents / 100 / line.quantity;
-  return [
-    '<ram:IncludedSupplyChainTradeLineItem>',
-    `<ram:AssociatedDocumentLineDocument><ram:LineID>${index + 1}</ram:LineID></ram:AssociatedDocumentLineDocument>`,
-    `<ram:SpecifiedTradeProduct>${element('ram:Name', line.name)}</ram:SpecifiedTradeProduct>`,
-    '<ram:SpecifiedLineTradeAgreement><ram:NetPriceProductTradePrice>',
-    `<ram:ChargeAmount>${decimal(unitPrice)}</ram:ChargeAmount>`,
-    '</ram:NetPriceProductTradePrice></ram:SpecifiedLineTradeAgreement>',
-    `<ram:SpecifiedLineTradeDelivery><ram:BilledQuantity unitCode="${escapeXml(line.unitCode)}">${decimal(line.quantity)}</ram:BilledQuantity></ram:SpecifiedLineTradeDelivery>`,
-    '<ram:SpecifiedLineTradeSettlement>',
-    '<ram:ApplicableTradeTax><ram:TypeCode>VAT</ram:TypeCode>',
-    `<ram:CategoryCode>${line.category}</ram:CategoryCode>`,
-    `<ram:RateApplicablePercent>${percent(line.rate)}</ram:RateApplicablePercent>`,
-    '</ram:ApplicableTradeTax>',
-    line.adjustment && adjustmentCents !== 0
-      ? lineAllowanceCharge(line.adjustment.percent, baseCents, adjustmentCents)
-      : '',
-    `<ram:SpecifiedTradeSettlementLineMonetarySummation><ram:LineTotalAmount>${money(netCents)}</ram:LineTotalAmount></ram:SpecifiedTradeSettlementLineMonetarySummation>`,
-    '</ram:SpecifiedLineTradeSettlement>',
-    '</ram:IncludedSupplyChainTradeLineItem>',
   ].join('');
 }
 
@@ -311,6 +263,7 @@ export function writeXRechnung(input: XRechnungInput): string {
   const { breakdown, baseCents, taxCents, totalCents, roundingCents, payableCents } =
     documentTotals(input);
   const currency = input.currency.toUpperCase();
+  const digits = input.amountDecimals ?? 2;
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -330,7 +283,7 @@ export function writeXRechnung(input: XRechnungInput): string {
     input.note ? `<ram:IncludedNote>${element('ram:Content', input.note)}</ram:IncludedNote>` : '',
     '</rsm:ExchangedDocument>',
     '<rsm:SupplyChainTradeTransaction>',
-    ...input.lines.map(lineItem),
+    ...input.lines.map((line, index) => lineItem(line, index, digits)),
     '<ram:ApplicableHeaderTradeAgreement>',
     element('ram:BuyerReference', input.buyerReference),
     '<ram:SellerTradeParty>',
@@ -363,18 +316,18 @@ export function writeXRechnung(input: XRechnungInput): string {
       ? `<ram:PayeeSpecifiedCreditorFinancialInstitution>${element('ram:BICID', seller.bic)}</ram:PayeeSpecifiedCreditorFinancialInstitution>`
       : '',
     '</ram:SpecifiedTradeSettlementPaymentMeans>',
-    ...breakdown.map(tradeTax),
+    ...breakdown.map(group => tradeTax(group, digits)),
     '<ram:SpecifiedTradePaymentTerms>',
     element('ram:Description', paymentTermsText(input)),
     input.dueDate ? dateTime('ram:DueDateDateTime', input.dueDate) : '',
     '</ram:SpecifiedTradePaymentTerms>',
     '<ram:SpecifiedTradeSettlementHeaderMonetarySummation>',
-    `<ram:LineTotalAmount>${money(baseCents)}</ram:LineTotalAmount>`,
-    `<ram:TaxBasisTotalAmount>${money(baseCents)}</ram:TaxBasisTotalAmount>`,
-    `<ram:TaxTotalAmount currencyID="${escapeXml(currency)}">${money(taxCents)}</ram:TaxTotalAmount>`,
-    roundingCents ? `<ram:RoundingAmount>${money(roundingCents)}</ram:RoundingAmount>` : '',
-    `<ram:GrandTotalAmount>${money(totalCents)}</ram:GrandTotalAmount>`,
-    `<ram:DuePayableAmount>${money(payableCents)}</ram:DuePayableAmount>`,
+    `<ram:LineTotalAmount>${money(baseCents, digits)}</ram:LineTotalAmount>`,
+    `<ram:TaxBasisTotalAmount>${money(baseCents, digits)}</ram:TaxBasisTotalAmount>`,
+    `<ram:TaxTotalAmount currencyID="${escapeXml(currency)}">${money(taxCents, digits)}</ram:TaxTotalAmount>`,
+    roundingCents ? `<ram:RoundingAmount>${money(roundingCents, digits)}</ram:RoundingAmount>` : '',
+    `<ram:GrandTotalAmount>${money(totalCents, digits)}</ram:GrandTotalAmount>`,
+    `<ram:DuePayableAmount>${money(payableCents, digits)}</ram:DuePayableAmount>`,
     '</ram:SpecifiedTradeSettlementHeaderMonetarySummation>',
     precedingInvoice(input),
     '</ram:ApplicableHeaderTradeSettlement>',

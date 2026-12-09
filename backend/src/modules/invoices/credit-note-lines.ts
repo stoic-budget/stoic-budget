@@ -184,11 +184,15 @@ export function assertOneKind(resolved: ResolvedApplication[]): void {
   if (many(invoice => invoice.currency.toUpperCase())) {
     throw new BadRequestException(appError('CREDIT_NOTE_MIXED_CURRENCIES'));
   }
-  // One currency whose units differ (whole yen against hundredths) is its own refusal.
-  if (many(invoice => pricingDecimalsOf(invoice.currency, invoice.pricingVersion))) {
-    throw new BadRequestException(appError('CREDIT_NOTE_MIXED_UNITS'));
-  }
   if (many(invoice => invoice.pricesIncludeTax)) {
     throw new BadRequestException(appError('CREDIT_NOTE_MIXED_TAX_MODES'));
+  }
+  // The note is priced one way: invoices whose units differ (whole yen against hundredths) or whose
+  // rounding differs (version 1 rounds a half cent up, later ones away from zero) would take the first's.
+  if (
+    many(invoice => pricingDecimalsOf(invoice.currency, invoice.pricingVersion)) ||
+    many(invoice => (invoice.pricingVersion >= 2 ? 2 : 1))
+  ) {
+    throw new BadRequestException(appError('CREDIT_NOTE_MIXED_PRICING'));
   }
 }

@@ -45,6 +45,8 @@ export type TopBoardData<TRow> = {
   unrated: string[];
   selectedRow: TRow | null;
   drillDownRecords: TopDrillRecord[];
+  /** The chosen row's operations are still loading: not the same as having none. */
+  drillLoading: boolean;
 };
 
 type Params = {
@@ -109,5 +111,6 @@ export function useTopBoard<TRow extends TopBoardRow>(
     unrated: useMemo(() => missing?.map(rate => rate.currency) ?? NO_RATES, [missing]),
     selectedRow,
     drillDownRecords,
+    drillLoading: selectedRow !== null && drill.isPending,
   };
 }

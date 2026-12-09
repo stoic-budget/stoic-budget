@@ -13,7 +13,7 @@ const FILES = {
 } as const;
 
 const KEYS: Array<{ file: keyof typeof FILES; key: string; placeholder?: string }> = [
-  { file: 'accounting', key: 'CREDIT_NOTE_MIXED_UNITS' },
+  { file: 'accounting', key: 'CREDIT_NOTE_MIXED_PRICING' },
   { file: 'header', key: 'setRateForDay', placeholder: '{{day}}' },
   { file: 'spenders', key: 'manualRows' },
   // Already in place: kept here so a later edit cannot drop a locale.

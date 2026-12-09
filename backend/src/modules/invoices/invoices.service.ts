@@ -42,6 +42,7 @@ import { docLines, docTotals, PRICING_VERSION, postingLinesOf } from './invoice-
 import { advanceIssueDate, shiftDueDate } from './invoice-recurrence.util';
 import { InvoiceSettingsService } from './invoice-settings.service';
 import { invoiceSettled } from './invoice-settled';
+import { assertDraftWholeUnits, assertWholeUnitLines } from './invoice-whole-units';
 import { InvoiceXRechnungService } from './invoice-xrechnung.service';
 
 /**
@@ -122,15 +123,17 @@ export class InvoicesService {
     const client = await this.clientInWorkspace(workspaceId, dto.clientId);
     await this.taxRatesInWorkspace(workspaceId, dto.lineItems);
     await this.categoriesInWorkspace(workspaceId, dto.lineItems);
+    // What the invoice says wins, then what this client is usually billed in,
+    // and the workspace's own currency last.
+    const currency = await this.workspaceCurrency.resolveFor(
+      workspaceId,
+      dto.currency || client.currency,
+    );
+    assertWholeUnitLines(currency, PRICING_VERSION, dto.lineItems);
     return this.buildDraft(workspaceId, dto.clientId, {
       issueDate: dto.issueDate,
       dueDate: dto.dueDate ?? (await this.dueDateFor(workspaceId, client, dto.issueDate)),
-      // What the invoice says wins, then what this client is usually billed in,
-      // and the workspace's own currency last.
-      currency: await this.workspaceCurrency.resolveFor(
-        workspaceId,
-        dto.currency || client.currency,
-      ),
+      currency,
       notes: dto.notes ?? null,
       pricesIncludeTax: dto.pricesIncludeTax ?? false,
       lineItems: dto.lineItems,
@@ -276,6 +279,7 @@ export class InvoicesService {
         await this.clientInWorkspace(workspaceId, dto.clientId);
       }
       this.applyDraftFields(invoice, dto);
+      await assertDraftWholeUnits(manager, invoice, dto);
       await invoices.save(invoice);
 
       if (dto.lineItems) {

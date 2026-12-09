@@ -38,7 +38,10 @@ const Totals = Schema.Struct({
   total: Schema.Number,
   /** Counted rows are all transactions: the whole total. */
   statementTotal: Schema.Number,
-  /** Scans are transactions once approved: nothing is counted apart from its row. */
+  /**
+   * The part of the total that a receipt documents (attached to the row, or its scan created the
+   * row's statement), at the same rates as the total: never a figure beside it that left a row out.
+   */
   receiptTotal: Schema.Number,
   /** Rows (documents for `statement`). */
   operations: Schema.Number,

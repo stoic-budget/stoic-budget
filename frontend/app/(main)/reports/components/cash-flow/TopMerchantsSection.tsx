@@ -58,6 +58,7 @@ export function TopMerchantsSection({ focusId }: Props): React.JSX.Element {
         <TopMerchantsDrillDown
           selectedRow={vm.selectedRow}
           drillDownRecords={vm.drillDownRecords}
+          loading={vm.drillLoading}
           onClose={() => vm.setSelectedRowId(null)}
           currency={vm.workspaceCurrency}
           sourceLabels={vm.sourceLabels}

@@ -19,6 +19,7 @@ const entry = (over: Partial<LeaderboardEntry> = {}): LeaderboardEntry => ({
   id: 'row-1',
   faceAmount: 10,
   currency: 'EUR',
+  documented: false,
   ...over,
 });
 
@@ -32,6 +33,21 @@ describe('top leaderboard grouping', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ count: 2, total: 3.03, average: 1.52, lastDate: '2026-03-09' });
     expect(totals).toEqual({ total: 3.03, statementTotal: 3.03, receiptTotal: 0, operations: 2 });
+  });
+
+  it('adds up the part a receipt documents, each row once even when a tag files it twice', () => {
+    const once = [
+      entry({ id: 'row-1', amount: 4.01, documented: true }),
+      entry({ id: 'row-2', amount: 6, documented: false }),
+    ];
+    const filed = [
+      ...once,
+      entry({ id: 'row-1', amount: 4.01, documented: true, label: 'Second tag' }),
+    ];
+
+    const { totals } = summarize(filed, 'EUR', false, once);
+
+    expect(totals).toEqual({ total: 10.01, statementTotal: 10.01, receiptTotal: 4.01, operations: 2 });
   });
 
   it('keeps one label of two channels as two rows', () => {

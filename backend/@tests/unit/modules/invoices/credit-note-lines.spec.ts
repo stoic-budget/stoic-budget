@@ -39,15 +39,28 @@ describe('assertOneKind', () => {
   it('takes invoices priced the same way', () => {
     expect(() => assertOneKind([row(), row()])).not.toThrow();
   });
+  const codeOf = (rows: unknown[]): string | undefined => {
+    try {
+      assertOneKind(rows as never);
+    } catch (error) {
+      return (error as { getResponse(): { code: string } }).getResponse().code;
+    }
+    return undefined;
+  };
   it('refuses yen invoices of whole and of hundredth units in one note', () => {
-    expect(() => assertOneKind([row(), row({ pricingVersion: 2 })])).toThrow(
-      expect.objectContaining({ response: expect.objectContaining({ code: 'CREDIT_NOTE_MIXED_UNITS' }) }),
+    expect(codeOf([row(), row({ pricingVersion: 2 })])).toBe('CREDIT_NOTE_MIXED_PRICING');
+  });
+  it('refuses invoices rounded differently (version 1 against 2) instead of using the first one', () => {
+    const eur = { currency: 'EUR' };
+    expect(codeOf([row({ ...eur, pricingVersion: 1 }), row({ ...eur, pricingVersion: 2 })])).toBe(
+      'CREDIT_NOTE_MIXED_PRICING',
+    );
+    expect(codeOf([row({ ...eur, pricingVersion: 2 }), row({ ...eur, pricingVersion: 1 })])).toBe(
+      'CREDIT_NOTE_MIXED_PRICING',
     );
   });
-  it('keeps the currency answer for invoices in two currencies', () => {
-    expect(() => assertOneKind([row(), row({ currency: 'EUR' })])).toThrow(
-      expect.objectContaining({ response: expect.objectContaining({ code: 'CREDIT_NOTE_MIXED_CURRENCIES' }) }),
-    );
+  it('still names another currency as a currency mix', () => {
+    expect(codeOf([row(), row({ currency: 'KRW' })])).toBe('CREDIT_NOTE_MIXED_CURRENCIES');
   });
   it('lets two versions of a currency with cents share a note', () => {
     expect(() =>

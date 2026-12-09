@@ -135,6 +135,16 @@ vi.mock('@/app/components/receipts/location/ReceiptLocationSection', () => ({
   ),
 }));
 
+vi.mock('@/app/contexts/CurrencyDisplayContext', () => ({
+  useCurrencyDisplay: () => ({ workspaceCurrency: 'EUR' }),
+}));
+
+vi.mock('@/app/components/receipts/EInvoicePanel', () => ({
+  EInvoicePanel: ({ currency }: { currency: string }) => (
+    <div data-testid="einvoice-panel" data-currency={currency} />
+  ),
+}));
+
 // Reads the workspace and React Query; its own test covers it.
 vi.mock('@/app/components/receipts/ReceiptTaxField', () => ({
   ReceiptTaxField: () => <div data-testid="receipt-tax-field" />,
@@ -284,6 +294,63 @@ describe('ReceiptDocumentPage', () => {
     expect(metadataCard).toBeFalsy();
     expect(container.textContent).toContain('Original document');
     expect(container.textContent).toContain('Parsed fields');
+  });
+
+  it('prints the e-invoice panel in the workspace currency when the receipt names none', async () => {
+    const einvoiceReceipt = (currency: string) => ({
+      data: {
+        id: 'receipt-1',
+        subject: 'Invoice',
+        sender: 'mail',
+        source: 'imap',
+        status: 'draft',
+        receivedAt: '2026-03-29T10:30:00.000Z',
+        metadata: { attachments: [{ filename: 'invoice.xml', mimeType: 'application/xml' }] },
+        parsedData: {
+          vendor: 'ACME Store',
+          amount: 10,
+          currency,
+          date: '2026-03-29',
+          einvoice: {
+            syntax: 'cii',
+            profile: null,
+            meetsEn16931: true,
+            typeCode: '380',
+            number: 'INV-1',
+            dueDate: null,
+            deliveryDate: null,
+            iban: null,
+            seller: { name: 'ACME Store', vatId: null, taxNumber: null, countryCode: 'DE' },
+            reverseCharge: false,
+            vat: [],
+          },
+        },
+      },
+    });
+    const shown = async (currency: string) => {
+      apiMocks.mockApiGet.mockImplementation((url: string) =>
+        Promise.resolve(url === '/receipts/receipt-1' ? einvoiceReceipt(currency) : { data: [] }),
+      );
+      await act(async () => {
+        root.render(
+          <TestProviders>
+            <ReceiptDocumentPage />
+          </TestProviders>,
+        );
+      });
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      return container
+        .querySelector('[data-testid="einvoice-panel"]')
+        ?.getAttribute('data-currency');
+    };
+
+    expect(await shown('')).toBe('EUR');
+    act(() => root.unmount());
+    root = createRoot(container);
+    expect(await shown('JPY')).toBe('JPY');
   });
 
   it('uses dark surface classes for receipt preview and parsed fields shells', async () => {

@@ -587,7 +587,7 @@ describe('credit notes (real Postgres)', () => {
       creditNotes.create(workspaceId, userId, {
         applications: [{ invoiceId: whole.id }, { invoiceId: older.id }],
       }),
-    )).toEqual({ status: 400, code: 'CREDIT_NOTE_MIXED_UNITS' });
+    )).toEqual({ status: 400, code: 'CREDIT_NOTE_MIXED_PRICING' });
   });
 
   it('never credits a whole-yen invoice above the amount asked, with many small lines', async () => {

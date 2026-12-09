@@ -1,6 +1,9 @@
 import type { Repository } from 'typeorm';
+import { currencyAsScanned } from '../../../common/utils/currency.util';
+import { loadCurrency } from '../../../common/utils/workspace-time-zone.util';
 import { type Receipt, ReceiptStatus } from '../../../entities/receipt.entity';
 import type { Transaction } from '../../../entities/transaction.entity';
+import { Workspace } from '../../../entities/workspace.entity';
 import {
   type MatchCandidate,
   matchReceiptOrAmountDue,
@@ -42,11 +45,20 @@ export async function receiptEvidence(
   const until = dayOf(new Date(Math.max(...times) + window));
   const rowIds = new Set(rows.map(row => row.id));
 
+  // A row with no currency is in the workspace's own. What is paired here sets a category that is
+  // saved, so the currency is read strictly: when the workspace cannot be read, nothing is paired.
+  let own: string;
+  try {
+    own = (await loadCurrency(receipts.manager?.getRepository(Workspace), workspaceId, true)) ?? '';
+  } catch {
+    return found;
+  }
+
   const candidates: MatchCandidate[] = rows.map(row => ({
     id: row.id,
     transactionDate: row.transactionDate,
     amount: Math.abs(Number(row.amount) || Number(row.debit) || Number(row.credit) || 0),
-    currency: row.currency,
+    currency: currencyAsScanned(row.currency, own),
     counterpartyName: row.counterpartyName,
     vendorNormalized: row.vendorNormalized,
     transactionType: row.transactionType,
