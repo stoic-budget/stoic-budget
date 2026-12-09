@@ -289,7 +289,14 @@ export class HapoalimParser extends BaseParser {
 
     // Detect currency from symbol
     const currencySymbol = foreignAmountMatch?.[0]?.slice(-1);
-    const foreignCurrency = currencySymbol === '€' ? 'EUR' : currencySymbol === '£' ? 'GBP' : 'USD';
+    const foreignCurrency =
+      currencySymbol === '€'
+        ? 'EUR'
+        : currencySymbol === '£'
+          ? 'GBP'
+          : currencySymbol === '$'
+            ? 'USD'
+            : undefined;
 
     // Extract exchange rate (decimal number like 3.1820). Parsed with
     // Number.parseFloat rather than normalizeNumber: the capture group
@@ -328,6 +335,8 @@ export class HapoalimParser extends BaseParser {
       paymentPurpose: counterpartyName || 'Foreign purchase',
       currency: 'ILS',
       amountForeign,
+      ...(amountForeign !== undefined &&
+        foreignCurrency && { amountForeignCurrency: foreignCurrency }),
       exchangeRate,
     };
   }

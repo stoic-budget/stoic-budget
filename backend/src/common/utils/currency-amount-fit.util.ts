@@ -23,3 +23,13 @@ export function assertAmountsFitCurrency(
     });
   }
 }
+
+/** The amount itself, once it is known to fit its currency (see `assertAmountsFitCurrency`). */
+export function fittedAmount(
+  amount: number,
+  currency: string | null | undefined,
+  field: string,
+): number {
+  assertAmountsFitCurrency([amount], currency, field);
+  return amount;
+}

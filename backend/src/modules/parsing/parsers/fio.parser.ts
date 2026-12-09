@@ -213,7 +213,11 @@ export class FioParser extends BankPdfParser {
         description: [operation, ...under.filter(line => !JUNK[0].test(line))].join(' '),
         ...(account && { counterpartyAccount: account }),
         ...(symbols.vs && { documentNumber: symbols.vs }),
-        ...(foreign && { amountForeign: foreign.amount, exchangeRate: foreign.rate }),
+        ...(foreign && {
+          amountForeign: foreign.amount,
+          amountForeignCurrency: foreign.currency,
+          exchangeRate: foreign.rate,
+        }),
       };
     });
   }

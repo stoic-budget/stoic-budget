@@ -9,6 +9,7 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
+import { EXCHANGE_RATE_SCALE } from '../common/utils/money-scale.util';
 import { Workspace } from './workspace.entity';
 
 /**
@@ -41,7 +42,7 @@ export class WorkspaceExchangeRate {
   @Column({ name: 'target_currency', type: 'varchar', length: 10 })
   targetCurrency: string;
 
-  @Column({ name: 'rate', type: 'decimal', precision: 18, scale: 8 })
+  @Column({ name: 'rate', type: 'decimal', ...EXCHANGE_RATE_SCALE })
   rate: number;
 
   @Column({ name: 'rate_date', type: 'date' })

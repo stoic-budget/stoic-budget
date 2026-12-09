@@ -7,6 +7,7 @@ import {
   PrimaryGeneratedColumn,
   type Relation,
 } from 'typeorm';
+import { TAX_RATE_SCALE } from '../common/utils/money-scale.util';
 import { TaxJurisdiction } from './tax-jurisdiction.entity';
 
 export enum TaxRateKind {
@@ -50,7 +51,7 @@ export class TaxJurisdictionRate {
   @Column({ type: 'varchar', length: 120 })
   name: string;
 
-  @Column({ type: 'decimal', precision: 5, scale: 2 })
+  @Column({ type: 'decimal', ...TAX_RATE_SCALE })
   rate: number;
 
   @Column({ type: 'varchar', length: 20, default: TaxRateKind.STANDARD })

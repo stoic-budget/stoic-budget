@@ -24,6 +24,7 @@ export function assertTaxEditable(
     'debit',
     'credit',
     'amountForeign',
+    'amountForeignCurrency',
     'exchangeRate',
     'transactionType',
     'categoryId',

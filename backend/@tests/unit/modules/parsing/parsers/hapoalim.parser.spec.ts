@@ -134,6 +134,22 @@ describe('HapoalimParser', () => {
     });
   });
 
+  describe('parseForeignTransactionLine foreign currency', () => {
+    it.each([
+      ['$', 'USD'],
+      ['€', 'EUR'],
+      ['£', 'GBP'],
+    ])('names the currency its %s sign stands for', (sign, code) => {
+      const parser = new HapoalimParser();
+      const line = `13/12/25  DEMO CLOUD DUBLIN  5.00 ${sign}  14/12/25  3.612  18.06`;
+
+      const tx = (parser as any).parseForeignTransactionLine(line);
+
+      expect(tx.amountForeign).toBe(5);
+      expect(tx.amountForeignCurrency).toBe(code);
+    });
+  });
+
   describe('parseDomesticTransactionLine sign handling', () => {
     it('parses a positive amount as a debit', () => {
       const parser = new HapoalimParser();

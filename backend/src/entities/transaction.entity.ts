@@ -27,6 +27,7 @@ import { TaxRate } from './tax-rate.entity';
 import { TaxRule } from './tax-rule.entity';
 import { TaxSource } from './tax-source';
 import { TransactionCategorySource } from './transaction-category-source';
+import { TransactionForeignAmount } from './transaction-foreign-amount';
 import { Wallet } from './wallet.entity';
 import { Workspace } from './workspace.entity';
 import { WorkspaceMember } from './workspace-member.entity';
@@ -100,7 +101,7 @@ const TRIGGER_WRITTEN = { select: false, insert: false, update: false } as const
   ['workspaceId', 'cryptoWalletId', 'cryptoTxHash', 'cryptoAsset', 'transactionType', 'cryptoLeg'],
   { unique: true, where: '"crypto_tx_hash" IS NOT NULL' },
 )
-export class Transaction {
+export class Transaction extends TransactionForeignAmount {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
@@ -162,12 +163,6 @@ export class Transaction {
 
   @Column()
   currency: string;
-
-  @Column({ name: 'exchange_rate', type: 'decimal', precision: 10, scale: 4, nullable: true })
-  exchangeRate: number | null;
-
-  @Column({ name: 'amount_foreign', type: 'decimal', ...MONEY_SCALE, nullable: true })
-  amountForeign: number | null;
 
   @Column({ name: 'payment_purpose', type: 'text' })
   paymentPurpose: string;
@@ -305,7 +300,7 @@ export class Transaction {
   cryptoFeeAsset: string | null;
 
   /** The folded fee's value in `currency`; the rest of `amount` is the transfer itself. */
-  @Column({ name: 'crypto_fee_fiat', type: 'decimal', precision: 15, scale: 2, nullable: true })
+  @Column({ name: 'crypto_fee_fiat', type: 'decimal', ...MONEY_SCALE, nullable: true })
   cryptoFeeFiat: number | null;
 
   @Column({ type: 'varchar', nullable: true })

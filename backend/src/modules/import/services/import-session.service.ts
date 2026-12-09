@@ -29,7 +29,7 @@ import {
 import { TransactionFingerprintService } from '../../transactions/services/transaction-fingerprint.service';
 import { ImportConfigService } from '../config/import.config';
 import { classifyError, ImportConflictError, ImportValidationError } from '../errors/import-errors';
-import { rowCurrency } from '../helpers/row-currency';
+import { foreignAmountOf, rowCurrency } from '../helpers/row-currency';
 
 /**
  * Result returned from processImport operation
@@ -861,7 +861,7 @@ export class ImportSessionService {
       amount: parsed.debit || parsed.credit || null,
       currency: await rowCurrency(this.workspaceRepository, session, parsed),
       exchangeRate: parsed.exchangeRate || null,
-      amountForeign: parsed.amountForeign || null,
+      ...foreignAmountOf(parsed),
       paymentPurpose: parsed.paymentPurpose,
       paymentType: parsed.paymentType,
       transactionType: (parsed.credit || 0) > 0 ? TransactionType.INCOME : TransactionType.EXPENSE,

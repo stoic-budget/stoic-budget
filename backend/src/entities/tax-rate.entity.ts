@@ -8,6 +8,7 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
+import { TAX_RATE_SCALE } from '../common/utils/money-scale.util';
 import { TaxJurisdiction } from './tax-jurisdiction.entity';
 import { TaxRateKind } from './tax-jurisdiction-rate.entity';
 import { Workspace } from './workspace.entity';
@@ -38,7 +39,7 @@ export class TaxRate {
   @Column({ type: 'varchar', length: 120 })
   name: string;
 
-  @Column({ type: 'decimal', precision: 5, scale: 2, default: 0 })
+  @Column({ type: 'decimal', ...TAX_RATE_SCALE, default: 0 })
   rate: number;
 
   @Column({ name: 'is_default', default: false })

@@ -204,7 +204,11 @@ export class UnicreditCzParser extends BankPdfParser {
         description: [title, ...under].join(' '),
         ...(account && { counterpartyAccount: account }),
         ...(symbols.vs && { documentNumber: symbols.vs }),
-        ...(foreign && { amountForeign: foreign.amount, exchangeRate: foreign.rate }),
+        ...(foreign && {
+          amountForeign: foreign.amount,
+          amountForeignCurrency: foreign.currency,
+          exchangeRate: foreign.rate,
+        }),
       };
     });
   }

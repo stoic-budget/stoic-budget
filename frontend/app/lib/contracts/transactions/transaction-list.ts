@@ -55,6 +55,8 @@ export const TransactionListItem = Schema.Struct({
   currency: Schema.String,
   exchangeRate: Schema.NullOr(DecimalString),
   amountForeign: Schema.NullOr(DecimalString),
+  /** The currency of `amountForeign`; null is unknown (never the row's or the workspace's). */
+  amountForeignCurrency: Schema.NullOr(Schema.String),
   categoryId: Schema.NullOr(Schema.String),
   branchId: Schema.NullOr(Schema.String),
   walletId: Schema.NullOr(Schema.String),
