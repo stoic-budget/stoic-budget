@@ -24,6 +24,7 @@ const LABEL_PATHS: Record<string, string[]> = {
   tabIncomeSenders: ['topSpenders', 'tabIncomeSenders'],
   source: ['topSpenders', 'source'],
   company: ['topSpenders', 'company'],
+  manualRows: ['topSpenders', 'manualRows'],
   amount: ['topSpenders', 'amount'],
   operations: ['topSpenders', 'operations'],
   average: ['topSpenders', 'average'],

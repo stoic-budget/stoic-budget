@@ -49,6 +49,11 @@ describe('TaxThresholdCard', () => {
     renderWithQuery(<TaxThresholdCard />);
 
     expect(await screen.findByText('No rate for USD')).toBeInTheDocument();
+    // The way out sits beside the explanation, not only on another page.
+    expect(screen.getByRole('link', { name: 'missingRatesAction' })).toHaveAttribute(
+      'href',
+      '/settings/profile?tab=data&section=exchange-rates',
+    );
     expect(screen.getAllByText('—')).toHaveLength(2);
     expect(screen.queryByRole('progressbar')).toBeNull();
   });

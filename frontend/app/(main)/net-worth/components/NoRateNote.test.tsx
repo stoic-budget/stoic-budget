@@ -41,8 +41,12 @@ describe('NoRateNote', () => {
     hookMock.lots = [lot({ id: 'l2', name: 'Sample Bar', value: 0, noRate: true })];
     render(<NoRateNote />);
 
-    expect(screen.getByRole('alert').textContent).toBe(
-      'No exchange rate, left out of the totals: ACME Corp, Sample Bar',
+    expect(screen.getByRole('alert').textContent).toMatch(
+      /^No exchange rate, left out of the totals: ACME Corp, Sample Bar /,
+    );
+    expect(screen.getByRole('link', { name: 'Set a rate' })).toHaveAttribute(
+      'href',
+      '/settings/profile?tab=data&section=exchange-rates',
     );
   });
 

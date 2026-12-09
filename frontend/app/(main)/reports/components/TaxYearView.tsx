@@ -19,6 +19,7 @@ import Link from 'next/link';
 import type React from 'react';
 import { Fragment, useState } from 'react';
 import toast from 'react-hot-toast';
+import { RatesAlert } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { CategoryIconBadge } from '@/app/components/dashboard/CategoryIconBadge';
 import { ChevronDown, ChevronRight } from '@/app/components/icons';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
@@ -189,11 +190,10 @@ export function TaxYearView(): React.ReactElement {
           <Typography sx={{ ...HINT_SX, mt: 2 }}>{t.reserveExplain.value}</Typography>
         ) : null}
         {reserveData && reserveData.missingRateCurrencies.length > 0 ? (
-          <Alert severity="warning" sx={{ mt: 1.5 }}>
-            {fill(t.missingRates.value, {
-              currencies: reserveData.missingRateCurrencies.join(', '),
-            })}
-          </Alert>
+          <RatesAlert
+            template={t.missingRates.value}
+            currencies={reserveData.missingRateCurrencies}
+          />
         ) : null}
       </Box>
 
@@ -326,9 +326,7 @@ export function TaxYearView(): React.ReactElement {
               </TableBody>
             </Table>
             {data.missingRateCurrencies.length > 0 ? (
-              <Alert severity="warning" sx={{ mt: 1.5 }}>
-                {fill(t.missingRates.value, { currencies: data.missingRateCurrencies.join(', ') })}
-              </Alert>
+              <RatesAlert template={t.missingRates.value} currencies={data.missingRateCurrencies} />
             ) : null}
           </Box>
         ) : selectedCount > 0 ? (

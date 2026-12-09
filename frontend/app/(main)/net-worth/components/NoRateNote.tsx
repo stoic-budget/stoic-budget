@@ -2,6 +2,7 @@
 
 import Alert from '@mui/material/Alert';
 import type React from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { useIntlayer } from '@/app/i18n';
 import { useInvestments } from '../hooks/useInvestments';
 import { useMetals } from '../hooks/useMetals';
@@ -24,7 +25,7 @@ export function NoRateNote(): React.JSX.Element | null {
   }
   return (
     <Alert severity="warning" sx={{ mt: 2 }}>
-      {`${t.missingRates.value}: ${names.join(', ')}`}
+      {`${t.missingRates.value}: ${names.join(', ')}`} <SetRateLink />
     </Alert>
   );
 }

@@ -162,6 +162,33 @@ describe('DatevExportCard', () => {
     );
   });
 
+  it('shows the refusal of a file with unrated currencies, naming them, not a status line', async () => {
+    mockApi();
+    const named = 'Transactions without an exchange rate for their date: 2 (GBP, USD).';
+    const refusal = {
+      isAxiosError: true,
+      message: 'Request failed with status code 422',
+      response: {
+        status: 422,
+        // A blob request gets its JSON error as a Blob.
+        data: new Blob([JSON.stringify({ error: { code: 'NOT_A_KNOWN_CODE', message: named } })]),
+      },
+    };
+    api.get.mockImplementation((url: string) =>
+      url.startsWith('/tax/datev/export')
+        ? Promise.reject(refusal)
+        : url === '/tax/datev/settings'
+          ? Promise.resolve({ data: SETTINGS })
+          : Promise.resolve({ data: url.includes('mapping') ? MAPPING : PREVIEW }),
+    );
+    renderWithQuery(<DatevExportCard year={2026} />);
+    await screen.findByTestId('datev-preview');
+
+    fireEvent.click(screen.getByRole('button', { name: 'download' }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(named));
+  });
+
   it('names system categories in the reader\'s language and still maps them by id', async () => {
     appLocale.current = 'ru';
     templates.current = { accountFor: 'Account for {{name}}', unmapped: 'Unmapped: {{categories}}' };
@@ -213,6 +240,7 @@ describe('DatevExportCard', () => {
     renderWithQuery(<DatevExportCard year={2026} />);
 
     expect(await screen.findByText('No rate for GBP, USD')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'missingRatesAction' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'download' })).toBeDisabled();
   });
 

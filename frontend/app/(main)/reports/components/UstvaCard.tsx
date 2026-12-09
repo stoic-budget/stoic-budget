@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type React from 'react';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { useUpdatePayee } from '@/app/components/payees/usePayees';
 import {
   fillTemplateNodes,
@@ -167,7 +168,8 @@ export function UstvaCard({
           ) : null}
           {data.missingRates.length > 0 ? (
             <Alert severity="warning">
-              {fill(t.missingRates.value, { count: data.missingRates.length })}
+              {fill(t.missingRates.value, { count: data.missingRates.length })}{' '}
+              <SetRateLink day={data.missingRates.map(row => row.date).sort()[0]} />
             </Alert>
           ) : null}
 

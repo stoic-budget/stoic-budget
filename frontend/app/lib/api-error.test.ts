@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { getApiErrorMessage } from './api-error';
+import { getApiErrorMessage, readBlobError } from './api-error';
 import documents from './api-errors/documents.content';
 import apiErrors from './apiErrors.content';
 import { LOCALE_COOKIE_NAME } from './locale';
@@ -35,5 +35,31 @@ describe('getApiErrorMessage', () => {
     expect(getApiErrorMessage(failure('SOMETHING_NEW', 'Something new went wrong'))).toBe(
       'Something new went wrong',
     );
+  });
+});
+
+describe('readBlobError', () => {
+  it('opens the JSON error a blob request failed with, so its message and code are read', async () => {
+    const body = { error: { code: 'NOT_A_KNOWN_CODE', message: 'No rate for GBP' } };
+    const error = {
+      isAxiosError: true,
+      message: 'Request failed with status code 422',
+      response: { status: 422, data: new Blob([JSON.stringify(body)]) },
+    };
+
+    expect(getApiErrorMessage(error)).toBe('Request failed with status code 422');
+    expect(getApiErrorMessage(await readBlobError(error))).toBe('No rate for GBP');
+  });
+
+  it('leaves a body that is not JSON, and errors that carry no blob, as they were', async () => {
+    const notJson = {
+      isAxiosError: true,
+      message: 'Request failed with status code 500',
+      response: { status: 500, data: new Blob(['<html>']) },
+    };
+    const plain = new Error('offline');
+
+    expect(getApiErrorMessage(await readBlobError(notJson))).toBe('Request failed with status code 500');
+    expect(await readBlobError(plain)).toBe(plain);
   });
 });

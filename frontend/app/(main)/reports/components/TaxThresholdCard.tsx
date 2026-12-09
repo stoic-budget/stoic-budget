@@ -3,6 +3,7 @@
 import { Alert, Box, LinearProgress, Typography } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import type React from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { fillTemplateNodes } from '@/app/components/ui/private-amount';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
@@ -67,7 +68,8 @@ export function TaxThresholdCard(): React.ReactElement | null {
           {t.thresholdMissingRates.value.replace(
             '{currencies}',
             status.missingRateCurrencies.join(', '),
-          )}
+          )}{' '}
+          <SetRateLink />
         </Alert>
       ) : null}
     </Box>

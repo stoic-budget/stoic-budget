@@ -26,6 +26,7 @@ import { tokens } from '@/lib/theme-tokens';
 import apiClient from '../../../lib/api';
 import { blobOf } from '../../../lib/blob-of';
 import { BalanceHistoryDialog } from './BalanceHistoryDialog';
+import { BalanceRatesNote, WarningNote } from './BalanceWarnings';
 import {
   collectExpandableDefaults,
   editableValuesOf,
@@ -39,38 +40,6 @@ type BalanceExportFormat = 'excel' | 'pdf';
 /** Reports are written in Russian, English or Kazakh; any other interface language gets English. */
 const reportLocaleOf = (locale: string): 'ru' | 'en' | 'kk' =>
   locale === 'ru' || locale === 'kk' ? locale : 'en';
-
-// Banner-free notice: a soft strip with an ochre dot, no frame and no icon.
-function WarningNote({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return (
-    <Box
-      role="alert"
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 1.25,
-        borderRadius: tokens.radius.md,
-        bgcolor: 'var(--surface-soft)',
-        px: 2,
-        py: 1,
-        fontSize: 14,
-        color: 'var(--text-muted)',
-      }}
-    >
-      <span
-        aria-hidden
-        style={{
-          width: 8,
-          height: 8,
-          borderRadius: '50%',
-          background: 'var(--attention)',
-          flexShrink: 0,
-        }}
-      />
-      <span>{children}</span>
-    </Box>
-  );
-}
 
 // "III. Cash": the article numeral stays, small and grey, in front of the name.
 const ARTICLE_PREFIX = /^([IVXLC]+\.)\s+(.*)$/;
@@ -565,11 +534,10 @@ function BalanceSheet(): React.JSX.Element {
 
       {balanceWarning && <WarningNote>{balanceWarning}</WarningNote>}
 
-      {sheet?.missingRates && sheet.missingRates.length > 0 && (
-        <WarningNote>
-          {`${text('missingRates', 'No exchange rate, left out of the totals')}: ${sheet.missingRates.join(', ')}`}
-        </WarningNote>
-      )}
+      <BalanceRatesNote
+        currencies={sheet?.missingRates}
+        label={text('missingRates', 'No exchange rate, left out of the totals')}
+      />
 
       {sheetQuery.isPending ? (
         <SnapshotSkeleton id="reports-balance-sheet" loading fallback="cards" />

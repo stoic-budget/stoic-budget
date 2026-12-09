@@ -40,7 +40,14 @@ describe('assertOneKind', () => {
     expect(() => assertOneKind([row(), row()])).not.toThrow();
   });
   it('refuses yen invoices of whole and of hundredth units in one note', () => {
-    expect(() => assertOneKind([row(), row({ pricingVersion: 2 })])).toThrow();
+    expect(() => assertOneKind([row(), row({ pricingVersion: 2 })])).toThrow(
+      expect.objectContaining({ response: expect.objectContaining({ code: 'CREDIT_NOTE_MIXED_UNITS' }) }),
+    );
+  });
+  it('keeps the currency answer for invoices in two currencies', () => {
+    expect(() => assertOneKind([row(), row({ currency: 'EUR' })])).toThrow(
+      expect.objectContaining({ response: expect.objectContaining({ code: 'CREDIT_NOTE_MIXED_CURRENCIES' }) }),
+    );
   });
   it('lets two versions of a currency with cents share a note', () => {
     expect(() =>

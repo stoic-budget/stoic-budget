@@ -170,7 +170,14 @@ function signedFaceAmount(row: Transaction): number {
   return refund ? -flowAmountOf(row) : flowAmountOf(row);
 }
 
-function labelOf(row: Transaction, groupBy: GroupBy): string {
+/**
+ * A row of the statement table with no statement was typed in by hand: its label is empty, so the
+ * screen names it in the reader's language (a blank bank name on a real statement stays Unknown).
+ */
+export function labelOf(row: Transaction, groupBy: GroupBy): string {
+  if (groupBy === 'statement' && !row.statementId) {
+    return '';
+  }
   const name =
     groupBy === 'category'
       ? (row.category?.name ?? UNCATEGORIZED_CATEGORY_NAME)
