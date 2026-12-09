@@ -199,7 +199,9 @@ export const pricingDecimalsOf = (currency: string | null | undefined, version: 
 
 /** Rounds to `decimals` (0 or 2): hundredths as always, or half away from zero to a whole unit. */
 export function roundPriced(value: number, decimals: 0 | 2 = 2): number {
-  return decimals === 0 ? roundHalfAwayFromZero(Number(value.toPrecision(15))) || 0 : roundToScale(value);
+  return decimals === 0
+    ? roundHalfAwayFromZero(Number(value.toPrecision(15))) || 0
+    : roundToScale(value);
 }
 
 /** Quantity × unit price, before any line discount or surcharge, rounded to cents (or whole units). */

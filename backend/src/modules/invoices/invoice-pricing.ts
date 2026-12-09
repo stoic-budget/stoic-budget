@@ -177,7 +177,7 @@ export async function priceEach(
   decimals: 0 | 2 = 2,
 ): Promise<PricedLine[]> {
   const priced = await Promise.all(
-    groups.map(group => priceLines(manager, group.lines, pricesIncludeTax, version)),
+    groups.map(group => priceLines(manager, group.lines, pricesIncludeTax, version, decimals)),
   );
   return priced.flat();
 }

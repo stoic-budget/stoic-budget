@@ -6,13 +6,14 @@ import {
   roundPriced,
   WHOLE_UNIT_PRICING_VERSION,
 } from '@/contracts/money/pricing';
-import { creditedLines, fitToTarget } from '@/modules/invoices/credit-note-lines';
+import { creditedLines, fitToTarget, noteEach } from '@/modules/invoices/credit-note-lines';
 import {
   docDecimals,
   docLines,
   docPriced,
   docTotals,
   PRICING_VERSION,
+  priceEach,
 } from '@/modules/invoices/invoice-pricing';
 import { money, plainAmount, printingOf, unitMoney } from '@/modules/invoices/invoice-money-print';
 
@@ -189,5 +190,24 @@ describe('a partial credit of a new yen invoice', () => {
       ),
       { numRuns: 200 },
     );
+  });
+});
+
+describe('a credit note over a new yen invoice is priced in whole yen, as the invoice is', () => {
+  const lines = [
+    { description: 'ACME line', quantity: 1, unitPrice: 12.5, taxRateId: 'r10', categoryId: null },
+  ];
+  const totalOf = (priced: Array<{ net?: number; tax?: number; gross?: number }>) => priced;
+
+  it('prices each group with the document decimals, so the note total equals the invoice total', async () => {
+    const invoice = await docTotals(manager, lines as never, yen(false));
+    const eachWhole = await priceEach(manager, [{ lines: lines as never }], false, PRICING_VERSION, 0);
+    const eachCents = await priceEach(manager, [{ lines: lines as never }], false, PRICING_VERSION, 2);
+    const viaNote = await noteEach(manager, [{ lines: lines as never }], { ...yen(false) } as never);
+
+    expect(totalOf(viaNote)).toEqual(totalOf(eachWhole));
+    expect(totalOf(eachWhole)).not.toEqual(totalOf(eachCents));
+    expect(JSON.stringify(eachWhole)).toContain('14');
+    expect(invoice.total).toBe(14);
   });
 });
