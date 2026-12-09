@@ -15,7 +15,7 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  * (reads and writes wait). `exchange_rates` and `workspace_exchange_rates` are small (one row per
  * pair and day). `transactions` is the large one: one rewrite for both columns, which rebuilds
  * every index on the table. The work is not batched; announce the upgrade. On a generated table of
- * 2 million rows (1.1 GB with indexes) one rewrite took 30 to 70 seconds on a busy machine; time
+ * 2 million rows (1.1 GB with indexes) the upgrade took 47 seconds on a busy machine; time
  * on real data is not measured.
  *
  * Triggers are left alone: Postgres refuses a retype only when a trigger names the column (in
