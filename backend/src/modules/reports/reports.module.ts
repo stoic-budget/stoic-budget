@@ -42,6 +42,8 @@ import { SpendOverTimeReport } from './spend-over-time.report';
 import { StatementsSummaryReport } from './statements-summary.report';
 import { TemplateReportRowsLoader } from './template-report-rows.loader';
 import { TopCategoriesReport } from './top-categories.report';
+import { TopLeaderboardController } from './top-leaderboard.controller';
+import { TopLeaderboardReport } from './top-leaderboard.report';
 import { WorkspaceExportReport } from './workspace-export.report';
 
 @Module({
@@ -69,7 +71,7 @@ import { WorkspaceExportReport } from './workspace-export.report';
     InvestmentsModule,
     PayPeriodModule,
   ],
-  controllers: [ReportsController, ReportSchedulesController],
+  controllers: [ReportsController, ReportSchedulesController, TopLeaderboardController],
   providers: [
     ReportsService,
     ReportSchedulesService,
@@ -89,6 +91,7 @@ import { WorkspaceExportReport } from './workspace-export.report';
     ReportHistoryService,
     WorkspaceExportReport,
     TopCategoriesReport,
+    TopLeaderboardReport,
     SpendOverTimeReport,
     TemplateReportRowsLoader,
     ReportTemplateGenerator,

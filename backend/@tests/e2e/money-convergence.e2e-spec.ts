@@ -449,6 +449,134 @@ describe('Money screens converge (e2e)', () => {
       expect(monthOf(screens.food, ODD_MONTH)).toBe(55);
     });
 
+    // The Top categories, payees and spenders tables read the same rows as the reports, each row
+    // at its own day's rate and rounded on its own: so their totals are the report's, whichever way
+    // the rows are grouped, and a sum of the rows is the total.
+    describe('on the Top tables (one endpoint, three groupings)', () => {
+      const GROUPS = ['category', 'payee', 'statement'] as const;
+      const top = (groupBy: string, type: string, month: string, end: string, extra = '') =>
+        fixture.get(
+          `/reports/top-leaderboard?groupBy=${groupBy}&type=${type}&dateFrom=${month}-01&dateTo=${end}${extra}`,
+        );
+
+      it('add up to the reports for the month, whatever the grouping', async () => {
+        for (const groupBy of GROUPS) {
+          const spend = await top(groupBy, 'expense', LAST_MONTH, LAST_MONTH_END);
+          const income = await top(groupBy, 'income', LAST_MONTH, LAST_MONTH_END);
+          expect(spend.totals.total).toBe(17.56);
+          expect(spend.totals.total).toBe(screens.cashFlowMap.expense.total);
+          expect(spend.totals.total).toBe(screens.spendFlow.total);
+          expect(spend.totals.total).toBe(screens.dashboardMonth.snapshot.expense30d);
+          expect(spend.totals.total).toBeCloseTo(screens.topCategories.totals.expense, 10);
+          expect(income.totals.total).toBe(2000);
+          expect(income.totals.total).toBe(screens.dashboardMonth.snapshot.income30d);
+          // The rows add up to the total, to the cent.
+          expect(Math.round(spend.rows.reduce((sum: number, row: any) => sum + row.total, 0) * 100) / 100)
+            .toBe(spend.totals.total);
+          expect(spend.missing).toEqual([]);
+          expect(spend.currency).toBe(BASE);
+        }
+      });
+
+      // A category is one row per channel the money came through (a manual expense is filed as
+      // a receipt, the refund typed in as a bank row), as the table always split it.
+      it('split a category by channel and net its refund, to what the report says', async () => {
+        const spend = await top('category', 'expense', LAST_MONTH, LAST_MONTH_END);
+        const food = spend.rows.filter((row: any) => row.label.startsWith('Food '));
+        expect(food.map((row: any) => [row.sourceChannel, row.total, row.count])).toEqual([
+          ['receipt', 17.44, 5],
+          ['bank', -1.01, 1],
+        ]);
+        const sum = food.reduce((total: number, row: any) => total + row.total, 0);
+        expect(Math.round(sum * 100) / 100).toBe(16.43);
+        expect(Math.round(sum * 100) / 100).toBe(lastMonthOf(screens.food));
+        // Money in does not count among income twice: the refund is not in the income table.
+        const income = await top('category', 'income', LAST_MONTH, LAST_MONTH_END);
+        expect(income.rows.map((row: any) => row.label.split(' ')[0])).toEqual(['Salary']);
+      });
+
+      it('count a statement once and leave a transfer, an unconfirmed row and a duplicate out', async () => {
+        const odd = await top('statement', 'expense', ODD_MONTH, ODD_MONTH_END);
+        expect(odd.totals.total).toBe(55);
+        expect(odd.count).toBe(3);
+        const oddByPayee = await top('payee', 'expense', ODD_MONTH, ODD_MONTH_END);
+        expect(oddByPayee.rows[0]).toMatchObject({ label: 'ACME Store', count: 3, total: 55 });
+        // The 200 EUR move between own accounts and the 77 left out of budgets are in no table.
+        const month = await top('payee', 'expense', LAST_MONTH, LAST_MONTH_END);
+        expect(month.totals.total).toBe(17.56);
+      });
+
+      it('are negative for a month whose only spending is a refund, and empty for income', async () => {
+        for (const groupBy of GROUPS) {
+          const spend = await top(groupBy, 'expense', REFUND_MONTH, REFUND_MONTH_END);
+          expect(spend.totals.total).toBe(-2);
+          expect(spend.totals.total).toBe(screens.refundTopCategories.totals.expense);
+          expect(spend.totals.total).toBe(screens.refundDashboard.snapshot.expense30d);
+          const income = await top(groupBy, 'income', REFUND_MONTH, REFUND_MONTH_END);
+          expect(income.totals.total).toBe(0);
+          expect(income.count).toBe(0);
+        }
+      });
+
+      it('give no total, and name the first day, for a currency with no rate; the count stays', async () => {
+        for (const groupBy of GROUPS) {
+          const spend = await top(groupBy, 'expense', UNRATED_MONTH, UNRATED_MONTH_END);
+          expect(spend.totals).toBeNull();
+          expect(spend.comparison).toBeNull();
+          expect(spend.rows).toEqual([]);
+          expect(spend.count).toBe(1);
+          expect(spend.missing).toEqual([{ currency: UNRATED, firstDay: `${UNRATED_MONTH}-16` }]);
+        }
+        expect(screens.unratedTopCategories.totals.expense).toBeNull();
+      });
+
+      it('keep a known total when only the month before it has a currency with no rate', async () => {
+        const spend = await top('category', 'expense', NEGATIVE_MONTH, NEGATIVE_MONTH_END);
+        // The month before is the one with the unrated 500: its own converter nulls the change only.
+        expect(spend.totals.total).toBe(1.13);
+        expect(spend.totals.total).toBe(-screens.negativeMap.net);
+        expect(spend.totals.total).toBe(screens.negativeDashboard.snapshot.expense30d);
+        expect(spend.missing).toEqual([]);
+        expect(spend.comparison).toBeNull();
+      });
+
+      it('compare the month with the one before, in rounded money', async () => {
+        const spend = await top('payee', 'expense', LAST_MONTH, LAST_MONTH_END);
+        // The month before last has only the 1.125 KWD travel row: 1.13.
+        expect(spend.comparison.total).toEqual({
+          delta: 16.43,
+          percentage: 1454,
+          trend: 'up',
+        });
+        expect(spend.comparison.operations.delta).toBe(spend.totals.operations - 1);
+      });
+
+      it('list the operations behind one row, newest first, in the currency they were booked in', async () => {
+        const spend = await top('category', 'expense', LAST_MONTH, LAST_MONTH_END);
+        const [food, refunds] = spend.rows.filter((row: any) => row.label.startsWith('Food '));
+        const drill = (row: any) =>
+          top('category', 'expense', LAST_MONTH, LAST_MONTH_END, `&rowId=${encodeURIComponent(row.id)}`);
+        const bought = (await drill(food)).records;
+        expect(bought).toHaveLength(5);
+        expect(bought.map((record: any) => record.date)).toEqual(
+          [...bought.map((record: any) => record.date)].sort().reverse(),
+        );
+        expect(bought.map((record: any) => record.currency).sort()).toEqual([
+          'EUR',
+          'JPY',
+          'KWD',
+          'KWD',
+          'KWD',
+        ]);
+        // A refund is negative, in the currency it came back in.
+        expect((await drill(refunds)).records).toEqual([
+          expect.objectContaining({ amount: -0.335, currency: 'KWD', date: `${LAST_MONTH}-16` }),
+        ]);
+        // Without a row id nothing is listed.
+        expect(spend.records).toEqual([]);
+      });
+    });
+
     // A budget adds the category's rows one by one at their day's rate, as the category page does.
     it('on a budget against the category it watches', () => {
       const list = screens.budgets.data ?? screens.budgets;
@@ -558,6 +686,12 @@ describe('Money screens converge (e2e)', () => {
     const topAfter = await fixture.get(urls.unratedTopCategories());
     expect(topAfter.missingRates).toEqual([]);
     expect(topAfter.totals.expense).toBe(250);
+    const leaderboardAfter = await fixture.get(
+      `/reports/top-leaderboard?groupBy=category&type=expense&dateFrom=${UNRATED_MONTH}-01&dateTo=${UNRATED_MONTH_END}`,
+    );
+    expect(leaderboardAfter.missing).toEqual([]);
+    expect(leaderboardAfter.totals.total).toBe(250);
+    expect(leaderboardAfter.rows.map((row: any) => row.total)).toEqual([250]);
     expect(
       topAfter.categories.find((entry: { id: string }) => entry.id === fixture.categories.travel).amount,
     ).toBe(250);
