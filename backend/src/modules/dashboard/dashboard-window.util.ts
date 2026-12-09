@@ -6,6 +6,11 @@ export interface DashboardWindow {
   endDate: Date;
 }
 
+/** The anchor a query names: "2026-07-01" is that day at local midnight, not midnight UTC (the day before west of it). */
+export function anchorOf(value: string): Date {
+  return new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00` : value);
+}
+
 /** A rolling window of `days` days ending at `targetDate` (inclusive, end of day). */
 export function getWindowBounds(days: number, targetDate: Date): DashboardWindow {
   const endDate = new Date(targetDate);

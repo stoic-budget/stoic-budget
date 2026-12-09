@@ -46,8 +46,10 @@ const createQueryBuilderMock = (result: unknown) => ({
   getMany: vi.fn().mockResolvedValue(result),
 });
 
+// The workspace's days are UTC here, whatever zone the machine is in: its window is local midnight
+// of the UTC day the date falls on.
 const createExpectedWindow = (days: number, targetDate: string | Date) => {
-  const endDate = new Date(targetDate);
+  const endDate = new Date(`${new Date(targetDate).toISOString().slice(0, 10)}T00:00:00`);
   endDate.setHours(23, 59, 59, 999);
 
   const since = new Date(endDate);
@@ -912,8 +914,8 @@ describe('DashboardService', () => {
 
     const result = await (service as any).getCashFlow(
       'ws-1',
-      new Date('2026-02-01'),
-      new Date('2026-02-03'),
+      new Date(2026, 1, 1),
+      new Date(2026, 1, 3),
       30,
     );
 
@@ -936,8 +938,8 @@ describe('DashboardService', () => {
 
     const result = await (service as any).getCashFlow(
       'ws-1',
-      new Date('2026-01-27'),
-      new Date('2026-02-09'),
+      new Date(2026, 0, 27),
+      new Date(2026, 1, 9),
       90,
     );
 
@@ -1473,10 +1475,8 @@ describe('DashboardService', () => {
   });
   describe('getCommitments', () => {
     const commitmentDay = (offset: number) => {
-      const date = new Date();
-      date.setHours(0, 0, 0, 0);
-      date.setDate(date.getDate() + offset);
-      return date;
+      const now = new Date();
+      return new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset);
     };
 
     // No account yet: the money there is is what the rows booked to no account add up to.
@@ -1561,7 +1561,7 @@ describe('DashboardService', () => {
     });
 
     it('projects the occurrences of a repeating bill not made yet, at the series amount', async () => {
-      vi.useFakeTimers().setSystemTime(new Date(2026, 0, 15));
+      vi.useFakeTimers().setSystemTime(new Date(Date.UTC(2026, 0, 15)));
       try {
         primeBalance('5000');
         // The January bill exists (changed to 900 for that month alone); February does not yet.
@@ -1595,7 +1595,7 @@ describe('DashboardService', () => {
     });
 
     it('places the bill an upgraded series missed on today, then goes on from it', async () => {
-      vi.useFakeTimers().setSystemTime(new Date(2026, 10, 16));
+      vi.useFakeTimers().setSystemTime(new Date(Date.UTC(2026, 10, 16)));
       try {
         primeBalance('5000');
         // Brought over from an old flag: its last bill was paid on 7 October.
@@ -1629,7 +1629,7 @@ describe('DashboardService', () => {
     });
 
     it('goes on after a deleted newest occurrence, as the job does', async () => {
-      vi.useFakeTimers().setSystemTime(new Date(2026, 10, 16));
+      vi.useFakeTimers().setSystemTime(new Date(Date.UTC(2026, 10, 16)));
       try {
         primeBalance('5000');
         const deleted = {
@@ -1662,7 +1662,7 @@ describe('DashboardService', () => {
     });
 
     it("projects a loan's bills at its schedule's amounts, the last with the whole balance (#1123)", async () => {
-      vi.useFakeTimers().setSystemTime(new Date(2026, 11, 1));
+      vi.useFakeTimers().setSystemTime(new Date(Date.UTC(2026, 11, 1)));
       try {
         primeBalance('200000');
         // Interest-only, 100,000 at 6% for 8 months: 500 a month, then 100,500.
@@ -1785,7 +1785,7 @@ describe('DashboardService', () => {
         items.filter(item => item.sourceId === id);
 
       beforeEach(() => {
-        vi.useFakeTimers().setSystemTime(new Date(2026, 0, 15));
+        vi.useFakeTimers().setSystemTime(new Date(Date.UTC(2026, 0, 15)));
       });
       afterEach(() => {
         vi.useRealTimers();
@@ -1890,7 +1890,7 @@ describe('DashboardService', () => {
     });
 
     it('projects monthly subscriptions with month-end clamping and flags the shortfall', async () => {
-      vi.useFakeTimers().setSystemTime(new Date(2026, 0, 15));
+      vi.useFakeTimers().setSystemTime(new Date(Date.UTC(2026, 0, 15)));
       try {
         primeBalance('250');
         payableRepo.find.mockResolvedValue([]);
@@ -1922,7 +1922,7 @@ describe('DashboardService', () => {
     });
 
     it("leaves out a charge already paid ahead, but not one a past period's payment was recorded against (#601)", async () => {
-      vi.useFakeTimers().setSystemTime(new Date(2026, 10, 5));
+      vi.useFakeTimers().setSystemTime(new Date(Date.UTC(2026, 10, 5)));
       try {
         primeBalance('1000');
         payableRepo.find.mockResolvedValue([]);
@@ -1975,7 +1975,7 @@ describe('DashboardService', () => {
 
   describe('getMonthlyCashFlow', () => {
     beforeEach(() => {
-      vi.useFakeTimers({ now: new Date('2026-03-15T12:00:00'), doNotFake: ['nextTick'] });
+      vi.useFakeTimers({ now: new Date('2026-03-15T12:00:00Z'), doNotFake: ['nextTick'] });
     });
 
     afterEach(() => {
@@ -2178,7 +2178,7 @@ describe('DashboardService', () => {
     };
 
     beforeEach(() => {
-      vi.useFakeTimers({ now: new Date('2026-03-19T12:00:00'), doNotFake: ['nextTick'] });
+      vi.useFakeTimers({ now: new Date('2026-03-19T12:00:00Z'), doNotFake: ['nextTick'] });
     });
 
     afterEach(() => {

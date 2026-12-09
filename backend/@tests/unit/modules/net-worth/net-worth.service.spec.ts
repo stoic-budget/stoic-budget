@@ -48,7 +48,7 @@ function today(): string {
 
 function nextDay(date: string): string {
   const next = new Date(date);
-  next.setDate(next.getDate() + 1);
+  next.setUTCDate(next.getUTCDate() + 1);
   return next.toISOString().split('T')[0];
 }
 
