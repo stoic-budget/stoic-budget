@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { netFlowAmountSql, spendingSideSql } from '../../common/utils/counted-transactions.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type {
   CreateHabitBody,
   Habit,
@@ -18,7 +19,6 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { normalizeCurrency } from '../goals/goal-money.util';
 import { countedFlowsQuery, perTag } from '../reports/tag-flows.util';
 import { forgetHabitPayee, restoreHabitPayee } from '../tags/habit-memory';
-import { todayUtc } from '../tags/tag-rhythm.util';
 import { type TagView, tagView } from '../tags/tag-view';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { habitOverview, leftOutKey, overviewRange } from './habit-overview.util';
@@ -49,7 +49,7 @@ export class HabitsService {
     if (habits.length === 0) {
       return [];
     }
-    const today = todayUtc();
+    const today = await clockToday(this.tagRepository, workspaceId);
     const shown = month ?? today.slice(0, 7);
     const { from, to } = overviewRange(shown);
     const ids = habits.map(habit => habit.id);
