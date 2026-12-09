@@ -715,6 +715,28 @@ describe('TransactionsService.unsplit', () => {
     expect(merged.debit).toBeNull();
   });
 
+  it('sums a KWD foreign amount to the fils', async () => {
+    lockedParts = [
+      { ...PART_0, amountForeign: '6.1730', amountForeignCurrency: 'KWD' },
+      { ...PART_1, amountForeign: '6.1720', amountForeignCurrency: 'KWD' },
+    ];
+
+    const merged = await service.unsplit('tx-1', 'ws-1', 'u-1');
+
+    expect(Number(merged.amountForeign)).toBe(12.345);
+  });
+
+  it('keeps a third foreign digit when the currency is unknown', async () => {
+    lockedParts = [
+      { ...PART_0, amountForeign: '6.1730' },
+      { ...PART_1, amountForeign: '6.1720' },
+    ];
+
+    const merged = await service.unsplit('tx-1', 'ws-1', 'u-1');
+
+    expect(Number(merged.amountForeign)).toBe(12.345);
+  });
+
   it('leaves amountForeign null when no part carries one', async () => {
     const merged = await service.unsplit('tx-1', 'ws-1', 'u-1');
 
@@ -1036,6 +1058,37 @@ describe('allocateParts', () => {
 
     expect(foreignAmounts).toEqual([3.33, 3.33, 3.34]);
     expect(foreignAmounts.reduce((s: number, a: number) => s + a, 0)).toBe(10);
+  });
+
+  it('keeps a KWD foreign amount to the fils when the row names the currency', () => {
+    const { foreignAmounts } = allocateParts(
+      100,
+      12.345,
+      [{ amount: 50 }, { amount: 50 }],
+      'EUR',
+      'KWD',
+    );
+
+    expect(foreignAmounts).toEqual([6.173, 6.172]);
+    expect(foreignAmounts.reduce((s: number, a: number) => s + (a ?? 0), 0)).toBeCloseTo(12.345, 10);
+  });
+
+  it('keeps the digits a stored foreign amount carries when its currency is unknown', () => {
+    const { foreignAmounts } = allocateParts(100, 12.345, [{ amount: 50 }, { amount: 50 }], 'EUR');
+
+    expect(foreignAmounts).toEqual([6.173, 6.172]);
+  });
+
+  it('rounds to a two-decimal foreign currency as before', () => {
+    const { foreignAmounts } = allocateParts(
+      12000,
+      10,
+      [{ amount: 4000 }, { amount: 4000 }, { amount: 4000 }],
+      'EUR',
+      'USD',
+    );
+
+    expect(foreignAmounts).toEqual([3.33, 3.33, 3.34]);
   });
 
   it('prorates unequal parts', () => {
