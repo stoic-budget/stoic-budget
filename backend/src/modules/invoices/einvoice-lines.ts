@@ -19,6 +19,7 @@ export async function eInvoiceLines(
   vatStatus: VatStatus,
   runs: number[] = [lineItems.length],
   version = 1,
+  decimals: 0 | 2 = 2,
 ): Promise<{ lines: XRechnungInput['lines']; untaxed: boolean }> {
   const rateById = await taxRatesByLineItems(manager, lineItems);
   const price = (items: PricableLine[]) => {
@@ -26,7 +27,7 @@ export async function eInvoiceLines(
       const start = runs.slice(0, index).reduce((sum, run) => sum + run, 0);
       return { lines: items.slice(start, start + size) };
     });
-    return priceEach(manager, groups, pricesIncludeTax, version);
+    return priceEach(manager, groups, pricesIncludeTax, version, decimals);
   };
   const priced = await price(lineItems);
   // The same lines without their discounts or surcharges: the difference in

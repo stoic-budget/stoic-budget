@@ -12,6 +12,7 @@ import { fromMinor, roundToScale } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { CreateCreditNoteBody, InvoicesQuery } from '../../contracts';
+import { roundPriced } from '../../contracts/money/pricing';
 import { Client } from '../../entities/client.entity';
 import { CreditNote, CreditNoteStatus } from '../../entities/credit-note.entity';
 import { CreditNoteApplication } from '../../entities/credit-note-application.entity';
@@ -25,9 +26,15 @@ import { BusinessProfileService } from '../business-profile/business-profile.ser
 import { asHttpError } from '../ledger/ledger-entries.service';
 import { LedgerPostingError, LedgerPostingService } from '../ledger/ledger-posting.service';
 import { PayablesService } from '../payables/payables.service';
-import { creditedLines, fitToTarget, type ResolvedApplication } from './credit-note-lines';
+import {
+  assertOneKind,
+  copyNoteLines,
+  noteEach,
+  noteLines,
+  type ResolvedApplication,
+} from './credit-note-lines';
 import { buildCreditNotePdf } from './invoice-document';
-import { documentLines, priceEach, totalsOf } from './invoice-pricing';
+import { docDecimals, totalsOf } from './invoice-pricing';
 import { InvoiceXRechnungService } from './invoice-xrechnung.service';
 
 /**
@@ -123,7 +130,7 @@ export class CreditNotesService {
 
       const groups = await this.copyLines(manager, note, resolved);
       const lineItems = groups.flatMap(group => group.lines);
-      const priced = await priceEach(manager, groups, note.pricesIncludeTax, note.pricingVersion);
+      const priced = await noteEach(manager, groups, note);
       const totals = totalsOf(priced);
       if (totals.total <= 0) {
         throw new BadRequestException(appError('CREDIT_NOTE_ZERO_TOTAL'));
@@ -285,12 +292,13 @@ export class CreditNotesService {
       const creditable = roundToScale(
         Number(invoice.total) - (await this.creditedSoFar(manager, invoice.id)),
       );
-      const requested = roundToScale(Number(wanted.amount ?? creditable));
+      const decimals = docDecimals(invoice);
+      const requested = roundPriced(Number(wanted.amount ?? creditable), decimals);
       if (requested <= 0 || requested > creditable + 0.005) {
         throw new BadRequestException(
           appError('CREDIT_NOTE_EXCEEDS_INVOICE', {
             number: invoice.invoiceNumber ?? invoice.id,
-            creditable: creditable.toFixed(2),
+            creditable: creditable.toFixed(decimals),
           }),
         );
       }
@@ -308,16 +316,7 @@ export class CreditNotesService {
       });
     }
 
-    if (new Set(resolved.map(row => row.invoice.clientId)).size > 1) {
-      throw new BadRequestException(appError('CREDIT_NOTE_MIXED_CLIENTS'));
-    }
-    if (new Set(resolved.map(row => row.invoice.currency.toUpperCase())).size > 1) {
-      throw new BadRequestException(appError('CREDIT_NOTE_MIXED_CURRENCIES'));
-    }
-    // The note prices every line one way: a gross invoice read as net is over-credited.
-    if (new Set(resolved.map(row => row.invoice.pricesIncludeTax)).size > 1) {
-      throw new BadRequestException(appError('CREDIT_NOTE_MIXED_TAX_MODES'));
-    }
+    assertOneKind(resolved);
     return resolved;
   }
 
@@ -333,30 +332,9 @@ export class CreditNotesService {
     return roundToScale(Number(row?.sum ?? 0));
   }
 
-  /** The invoice number a credited line carries, so the client can match it. */
-  private linePrefix(application: ResolvedApplication): string {
-    return `${application.invoice.invoiceNumber ?? application.invoice.id}: `;
-  }
-
   /** The note's lines, kept grouped by the invoice they came off. */
-  private async copyLines(
-    manager: EntityManager,
-    note: CreditNote,
-    resolved: ResolvedApplication[],
-  ): Promise<Array<{ application: ResolvedApplication; lines: CreditNoteLineItem[] }>> {
-    const repo = manager.getRepository(CreditNoteLineItem);
-    const groups: Array<{ application: ResolvedApplication; lines: CreditNoteLineItem[] }> = [];
-    let sortOrder = 0;
-    const { pricesIncludeTax: gross, pricingVersion: version } = note;
-    for (const application of resolved) {
-      const rows = creditedLines(application, this.linePrefix(application)).map(line =>
-        repo.create({ ...line, creditNoteId: note.id, sortOrder: sortOrder++ }),
-      );
-      if (application.factor !== 1)
-        await fitToTarget(manager, rows, gross, application.target, version);
-      groups.push({ application, lines: await repo.save(rows) });
-    }
-    return groups;
+  private copyLines(manager: EntityManager, note: CreditNote, resolved: ResolvedApplication[]) {
+    return copyNoteLines(manager, note, resolved);
   }
 
   /**
@@ -400,7 +378,7 @@ export class CreditNotesService {
       creditNote: note,
       client,
       profile,
-      lines: await documentLines(manager, lineItems, note.pricesIncludeTax, note.pricingVersion),
+      lines: await noteLines(manager, lineItems, note),
       creditedInvoices: resolved.map(
         row => row.invoice.invoiceNumber ?? row.invoice.id.slice(0, 8),
       ),

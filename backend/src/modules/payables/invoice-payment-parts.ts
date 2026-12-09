@@ -6,7 +6,7 @@ import { Payable, PayableDirection, PayableSource } from '../../entities/payable
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import { TaxRate } from '../../entities/tax-rate.entity';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
-import { priceLines } from '../invoices/invoice-pricing';
+import { docDecimals, priceLines } from '../invoices/invoice-pricing';
 
 /** One rate's part of what a row received for invoices, in the row's currency and minor units. */
 export interface InvoicePart {
@@ -68,7 +68,13 @@ async function groupsOf(manager: EntityManager, invoice: Invoice): Promise<Group
   const lines = await manager
     .getRepository(InvoiceLineItem)
     .find({ where: { invoiceId: invoice.id }, order: { sortOrder: 'ASC' } });
-  const priced = await priceLines(manager, lines, invoice.pricesIncludeTax, invoice.pricingVersion);
+  const priced = await priceLines(
+    manager,
+    lines,
+    invoice.pricesIncludeTax,
+    invoice.pricingVersion,
+    docDecimals(invoice),
+  );
   const byRate = new Map<string | null, Group>();
   lines.forEach((line, index) => {
     const group = byRate.get(line.taxRateId) ?? {

@@ -532,7 +532,7 @@ describe('API contracts: documents (e2e)', () => {
         'SELECT pricing_version AS version FROM credit_notes WHERE id = $1',
         [noteId],
       );
-      expect([version, noteVersion]).toEqual([2, 2]);
+      expect([version, noteVersion]).toEqual([3, 3]);
       expect(matches(CreditNoteListPage, await call('get', '/credit-notes').expect(200)).total).toBe(1);
       const detail = matches(CreditNoteDetail, await call('get', `/credit-notes/${noteId}`).expect(200));
       expect(detail.applications).toHaveLength(1);

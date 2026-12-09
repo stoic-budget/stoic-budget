@@ -47,7 +47,7 @@ export function ReviewStep({
   const page = useIntlayer('invoicesPage');
   const einvoice = useIntlayer('einvoiceFields');
   const { locale } = useLocale();
-  const { currency } = form;
+  const { currency, decimals } = form;
   const editLabel = t.edit.value;
 
   const client = form.clients.find(entry => entry.id === form.clientId);
@@ -91,7 +91,7 @@ export function ReviewStep({
                 </span>
               </span>
               <span className={PRIVATE_CLASS}>
-                {formatMoney(lineAmount(line), currency, locale)}
+                {formatMoney(lineAmount(line, decimals), currency, locale)}
               </span>
             </li>
           ))}

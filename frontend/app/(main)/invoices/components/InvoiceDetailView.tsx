@@ -561,7 +561,7 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
                         data-label={t.detail.amount.value}
                       >
                         <PrivateAmount>
-                          {formatMoney(lineAmount(line), currency, locale)}
+                          {formatMoney(lineAmount(line, form.decimals), currency, locale)}
                         </PrivateAmount>
                       </td>
                     </tr>

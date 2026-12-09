@@ -7,7 +7,7 @@ import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
 import { Payable, PayableStatus } from '../../entities/payable.entity';
 import { BusinessProfileService } from '../business-profile/business-profile.service';
 import { type InvoiceLabelMap, renderInvoiceLabels } from './invoice-document.translations';
-import { lineAmount } from './invoice-pricing';
+import { docDecimals, lineAmount } from './invoice-pricing';
 
 /** The invoice as the client sees it: no ids, no workspace, nothing internal. */
 export interface PublicInvoiceView {
@@ -20,6 +20,8 @@ export interface PublicInvoiceView {
   taxTotal: string;
   total: string;
   pricesIncludeTax: boolean;
+  /** 1 and 2 print every currency in two decimals; 3 prints a yen in whole units. */
+  pricingVersion: number;
   notes: string | null;
   locale: string | null;
   /**
@@ -96,6 +98,7 @@ export class PublicInvoicesService {
       taxTotal: String(invoice.taxTotal),
       total: String(invoice.total),
       pricesIncludeTax: invoice.pricesIncludeTax,
+      pricingVersion: invoice.pricingVersion,
       notes: invoice.notes,
       locale: client?.locale ?? null,
       labels: renderInvoiceLabels(client?.locale),
@@ -129,7 +132,7 @@ export class PublicInvoicesService {
           ? String(Number(item.adjustmentPercent))
           : null,
         // After the line's discount or surcharge, as the PDF and the e-invoice state it.
-        amount: String(lineAmount(item)),
+        amount: String(lineAmount(item, docDecimals(invoice))),
       })),
     };
   }

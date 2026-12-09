@@ -1,8 +1,9 @@
 import { Box } from '@mui/material';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 
-export const money = (amount: string, currency: string) =>
-  `${Number(amount).toFixed(2)} ${currency}`;
+/** An amount in the document's decimals: a yen invoice of the newest version has none. */
+export const money = (amount: string, currency: string, decimals: 0 | 2 = 2) =>
+  `${Number(amount).toFixed(decimals)} ${currency}`;
 
 export interface PublicInvoiceLine {
   description: string;
@@ -16,10 +17,12 @@ export interface PublicInvoiceLine {
 export function InvoiceLineRows({
   lines,
   currency,
+  decimals = 2,
   labels: t,
 }: {
   lines: PublicInvoiceLine[];
   currency: string;
+  decimals?: 0 | 2;
   labels: Record<string, string>;
 }) {
   return (
@@ -47,14 +50,18 @@ export function InvoiceLineRows({
             className={PRIVATE_CLASS}
             sx={{ fontSize: 14, py: 0.75, textAlign: 'right' }}
           >
-            {money(line.unitPrice, currency)}
+            {money(
+              line.unitPrice,
+              currency,
+              Number.isInteger(Number(line.unitPrice)) ? decimals : 2,
+            )}
           </Box>
           <Box
             component="td"
             className={PRIVATE_CLASS}
             sx={{ fontSize: 14, py: 0.75, textAlign: 'right' }}
           >
-            {money(line.amount, currency)}
+            {money(line.amount, currency, decimals)}
           </Box>
         </Box>
       ))}

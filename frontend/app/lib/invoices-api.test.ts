@@ -30,6 +30,7 @@ const whole: Invoice = {
   },
   invoiceNumber: 'INV-0001',
   pricesIncludeTax: false,
+  pricingVersion: 1,
   viewedAt: null,
   status: 'sent',
   issueDate: '2026-01-05',

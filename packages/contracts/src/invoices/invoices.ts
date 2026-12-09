@@ -78,6 +78,8 @@ export const Invoice = Schema.Struct({
   invoiceNumber: Schema.NullOr(Schema.String),
   /** True when the line prices already contain their tax. */
   pricesIncludeTax: Schema.Boolean,
+  /** How the lines were priced: 1 and 2 count a yen in hundredths, 3 in whole units. Always sent. */
+  pricingVersion: Schema.Number,
   /** When the client first opened the share link; null while unopened. */
   viewedAt: Schema.NullOr(Timestamp),
   /** Paid and overdue come from the receivable behind the invoice, not the column. */
@@ -231,6 +233,7 @@ export const PublicInvoiceView = Schema.Struct({
   taxTotal: Schema.String,
   total: Schema.String,
   pricesIncludeTax: Schema.Boolean,
+  pricingVersion: Schema.Number,
   notes: Schema.NullOr(Schema.String),
   locale: Schema.NullOr(Schema.String),
   /** Document labels; the set grows with the document, so it is an open record. */

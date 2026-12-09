@@ -1,0 +1,190 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`a yen invoice issued before whole-yen pricing keeps its numbers > a negative (credit) amount keeps its cents in both versions 1`] = `
+{
+  "subtotal": -2.75,
+  "taxTotal": -0.25,
+  "total": -3,
+}
+`;
+
+exports[`a yen invoice issued before whole-yen pricing keeps its numbers > a negative (credit) amount keeps its cents in both versions 2`] = `
+{
+  "subtotal": -2.75,
+  "taxTotal": -0.25,
+  "total": -3,
+}
+`;
+
+exports[`a yen invoice issued before whole-yen pricing keeps its numbers > a partial credit fits its target in cents, not in yen 1`] = `
+[
+  443.34,
+  12.34,
+]
+`;
+
+exports[`a yen invoice issued before whole-yen pricing keeps its numbers > version 1, tax excluded: totals carry hundredths 1`] = `
+{
+  "subtotal": 1475.47,
+  "taxTotal": 138,
+  "total": 1613.47,
+}
+`;
+
+exports[`a yen invoice issued before whole-yen pricing keeps its numbers > version 1, tax excluded: totals carry hundredths 2`] = `
+[
+  {
+    "categoryId": null,
+    "grossMinor": 109999,
+    "netMinor": 99999,
+    "notionalTaxMinor": 10000,
+    "taxMinor": 10000,
+  },
+  {
+    "categoryId": null,
+    "grossMinor": 51298,
+    "netMinor": 47498,
+    "notionalTaxMinor": 3800,
+    "taxMinor": 3800,
+  },
+  {
+    "categoryId": null,
+    "grossMinor": 50,
+    "netMinor": 50,
+    "notionalTaxMinor": 0,
+    "taxMinor": 0,
+  },
+]
+`;
+
+exports[`a yen invoice issued before whole-yen pricing keeps its numbers > version 1, tax included: totals carry hundredths 1`] = `
+{
+  "subtotal": 1349.38,
+  "taxTotal": 126.09,
+  "total": 1475.47,
+}
+`;
+
+exports[`a yen invoice issued before whole-yen pricing keeps its numbers > version 1, tax included: totals carry hundredths 2`] = `
+[
+  {
+    "adjustmentPercent": null,
+    "description": "ACME line",
+    "grossAmount": 999.99,
+    "isReverseCharge": false,
+    "netAmount": 909.08,
+    "quantity": 3,
+    "taxAmount": 90.91,
+    "taxRateName": "Reduced",
+    "taxRatePercent": 10,
+    "unitPrice": 333.33,
+  },
+  {
+    "adjustmentPercent": -5,
+    "description": "ACME line",
+    "grossAmount": 474.98,
+    "isReverseCharge": false,
+    "netAmount": 439.8,
+    "quantity": 2.5,
+    "taxAmount": 35.18,
+    "taxRateName": "Food",
+    "taxRatePercent": 8,
+    "unitPrice": 199.99,
+  },
+  {
+    "adjustmentPercent": null,
+    "description": "ACME line",
+    "grossAmount": 0.5,
+    "isReverseCharge": false,
+    "netAmount": 0.5,
+    "quantity": 1,
+    "taxAmount": 0,
+    "taxRateName": null,
+    "taxRatePercent": null,
+    "unitPrice": 0.5,
+  },
+]
+`;
+
+exports[`a yen invoice issued before whole-yen pricing keeps its numbers > version 2, tax excluded: totals carry hundredths 1`] = `
+{
+  "subtotal": 1475.47,
+  "taxTotal": 138,
+  "total": 1613.47,
+}
+`;
+
+exports[`a yen invoice issued before whole-yen pricing keeps its numbers > version 2, tax excluded: totals carry hundredths 2`] = `
+[
+  {
+    "categoryId": null,
+    "grossMinor": 109999,
+    "netMinor": 99999,
+    "notionalTaxMinor": 10000,
+    "taxMinor": 10000,
+  },
+  {
+    "categoryId": null,
+    "grossMinor": 51298,
+    "netMinor": 47498,
+    "notionalTaxMinor": 3800,
+    "taxMinor": 3800,
+  },
+  {
+    "categoryId": null,
+    "grossMinor": 50,
+    "netMinor": 50,
+    "notionalTaxMinor": 0,
+    "taxMinor": 0,
+  },
+]
+`;
+
+exports[`a yen invoice issued before whole-yen pricing keeps its numbers > version 2, tax included: totals carry hundredths 1`] = `
+{
+  "subtotal": 1349.38,
+  "taxTotal": 126.09,
+  "total": 1475.47,
+}
+`;
+
+exports[`a yen invoice issued before whole-yen pricing keeps its numbers > version 2, tax included: totals carry hundredths 2`] = `
+[
+  {
+    "adjustmentPercent": null,
+    "description": "ACME line",
+    "grossAmount": 999.99,
+    "isReverseCharge": false,
+    "netAmount": 909.08,
+    "quantity": 3,
+    "taxAmount": 90.91,
+    "taxRateName": "Reduced",
+    "taxRatePercent": 10,
+    "unitPrice": 333.33,
+  },
+  {
+    "adjustmentPercent": -5,
+    "description": "ACME line",
+    "grossAmount": 474.98,
+    "isReverseCharge": false,
+    "netAmount": 439.8,
+    "quantity": 2.5,
+    "taxAmount": 35.18,
+    "taxRateName": "Food",
+    "taxRatePercent": 8,
+    "unitPrice": 199.99,
+  },
+  {
+    "adjustmentPercent": null,
+    "description": "ACME line",
+    "grossAmount": 0.5,
+    "isReverseCharge": false,
+    "netAmount": 0.5,
+    "quantity": 1,
+    "taxAmount": 0,
+    "taxRateName": null,
+    "taxRatePercent": null,
+    "unitPrice": 0.5,
+  },
+]
+`;

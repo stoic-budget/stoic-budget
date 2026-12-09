@@ -4,8 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
-import { fromMinor, toMinor } from '@/app/lib/contracts/money/minor';
-import { lineAmount as coreLineAmount, priceLineAmounts } from '@/app/lib/contracts/money/pricing';
+import { pricingDecimalsOf, WHOLE_UNIT_PRICING_VERSION } from '@/app/lib/contracts/money/pricing';
 import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import {
   type Client,
@@ -19,14 +18,9 @@ import {
 } from '@/app/lib/invoices-api';
 import { localToday } from '@/app/lib/local-today';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
+import { computeTotals, type TaxRateOption } from './invoice-totals';
 
-export interface TaxRateOption {
-  id: string;
-  name: string;
-  rate: number;
-  /** A reverse-charge rate: the buyer accounts for the tax, the invoice charges none. */
-  isReverseCharge?: boolean;
-}
+export { computeTotals, lineAmount, type TaxRateOption } from './invoice-totals';
 
 const emptyLine = (): InvoiceLineItemInput => ({
   description: '',
@@ -42,44 +36,6 @@ const addDays = (iso: string, days: number): string => {
   date.setUTCDate(date.getUTCDate() + days);
   return date.toISOString().slice(0, 10);
 };
-/** Quantity × unit price after the line's discount or surcharge, as the backend prices it. */
-export function lineAmount(item: InvoiceLineItemInput): number {
-  return coreLineAmount(item);
-}
-
-/**
- * The same split the backend does — it is the same function (the money core's
- * `priceLineAmounts`), so the form and the saved invoice agree: a tax-inclusive
- * price has its tax extracted, an exclusive one has it added.
- */
-export function computeTotals(
-  lineItems: InvoiceLineItemInput[],
-  taxRates: TaxRateOption[],
-  pricesIncludeTax: boolean,
-) {
-  const rateById = new Map(taxRates.map(rate => [rate.id, rate]));
-  let priced: ReturnType<typeof priceLineAmounts>;
-  try {
-    priced = priceLineAmounts(
-      lineItems.map(item => {
-        const rate = item.taxRateId ? rateById.get(item.taxRateId) : undefined;
-        return {
-          amountMinor: toMinor(coreLineAmount(item)),
-          rate: rate?.rate ?? 0,
-          isInclusive: Boolean(rate) && pricesIncludeTax,
-          isReverseCharge: rate?.isReverseCharge ?? false,
-        };
-      }),
-    );
-  } catch {
-    // A figure the core refuses (not a number, out of range) is no total yet, not a crashed form.
-    return { subtotal: Number.NaN, taxTotal: Number.NaN, total: Number.NaN };
-  }
-  const net = priced.reduce((sum, line) => sum + line.netMinor, 0);
-  const tax = priced.reduce((sum, line) => sum + line.taxMinor, 0);
-  return { subtotal: fromMinor(net), taxTotal: fromMinor(tax), total: fromMinor(net + tax) };
-}
-
 /** A line is ready once it says what it is for and has a price that is not negative. */
 export const isLineComplete = (line: InvoiceLineItemInput): boolean =>
   line.description.trim().length > 0 && line.unitPrice >= 0;
@@ -97,6 +53,9 @@ export function useInvoiceForm(isNew: boolean) {
   const [issueDate, setIssueDate] = useState(todayIso());
   const [dueDate, setDueDate] = useState(addDays(todayIso(), 14));
   const [currency, setCurrency] = useState(FALLBACK_CURRENCY);
+  // A new invoice is priced by the newest rules; a saved one keeps the version it was made with.
+  const [pricingVersion, setPricingVersion] = useState(isNew ? WHOLE_UNIT_PRICING_VERSION : 1);
+  const decimals = pricingDecimalsOf(currency, pricingVersion);
   const [notes, setNotes] = useState('');
   const [buyerReference, setBuyerReference] = useState('');
   const [deliveryDate, setDeliveryDate] = useState('');
@@ -122,6 +81,7 @@ export function useInvoiceForm(isNew: boolean) {
     setIssueDate(data.issueDate.slice(0, 10));
     setDueDate(data.dueDate.slice(0, 10));
     setCurrency(data.currency);
+    setPricingVersion(data.pricingVersion);
     setNotes(data.notes || '');
     setBuyerReference(data.buyerReference || '');
     setDeliveryDate(data.deliveryDate ? data.deliveryDate.slice(0, 10) : '');
@@ -141,8 +101,8 @@ export function useInvoiceForm(isNew: boolean) {
   }, []);
 
   const totals = useMemo(
-    () => computeTotals(lineItems, taxRates, pricesIncludeTax),
-    [lineItems, taxRates, pricesIncludeTax],
+    () => computeTotals(lineItems, taxRates, pricesIncludeTax, pricingVersion, decimals),
+    [lineItems, taxRates, pricesIncludeTax, pricingVersion, decimals],
   );
 
   const updateLine = (index: number, patch: Partial<InvoiceLineItemInput>): void => {
@@ -281,6 +241,7 @@ export function useInvoiceForm(isNew: boolean) {
     recurrenceInterval,
     setRecurrenceInterval,
     totals,
+    decimals,
     canSave,
     fillFrom,
     updateLine,

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
+import { pricingDecimalsOf } from '@/app/lib/contracts/money/pricing';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { InvoiceLineRows, money, type PublicInvoiceLine } from './InvoiceLineRows';
 
@@ -19,6 +20,7 @@ interface PublicInvoice {
   taxTotal: string;
   total: string;
   pricesIncludeTax: boolean;
+  pricingVersion?: number;
   notes: string | null;
   locale: string | null;
   labels: Record<string, string>;
@@ -126,6 +128,7 @@ export default function SharedInvoicePage() {
       </Container>
     );
   }
+  const decimals = pricingDecimalsOf(invoice.currency, invoice.pricingVersion ?? 1);
 
   const t = invoice.labels;
   const statusLabel =
@@ -232,18 +235,27 @@ export default function SharedInvoicePage() {
               ))}
             </Box>
           </Box>
-          <InvoiceLineRows lines={invoice.lines} currency={invoice.currency} labels={t} />
+          <InvoiceLineRows
+            lines={invoice.lines}
+            currency={invoice.currency}
+            decimals={decimals}
+            labels={t}
+          />
         </Box>
 
         <Box sx={{ mt: 2, display: 'flex', justifyContent: 'flex-end' }}>
           <Box sx={{ minWidth: 240 }}>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
               <span>{t.subtotal}</span>
-              <span className={PRIVATE_CLASS}>{money(invoice.subtotal, invoice.currency)}</span>
+              <span className={PRIVATE_CLASS}>
+                {money(invoice.subtotal, invoice.currency, decimals)}
+              </span>
             </Box>
             <Box sx={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, mt: 0.5 }}>
               <span>{t.tax}</span>
-              <span className={PRIVATE_CLASS}>{money(invoice.taxTotal, invoice.currency)}</span>
+              <span className={PRIVATE_CLASS}>
+                {money(invoice.taxTotal, invoice.currency, decimals)}
+              </span>
             </Box>
             <Box
               sx={{
@@ -255,7 +267,9 @@ export default function SharedInvoicePage() {
               }}
             >
               <span>{t.total}</span>
-              <span className={PRIVATE_CLASS}>{money(invoice.total, invoice.currency)}</span>
+              <span className={PRIVATE_CLASS}>
+                {money(invoice.total, invoice.currency, decimals)}
+              </span>
             </Box>
             {invoice.pricesIncludeTax ? (
               <Typography sx={{ fontSize: 12, color: 'text.secondary', mt: 0.5 }}>
