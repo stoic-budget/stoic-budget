@@ -34,14 +34,22 @@ describe('Yen invoices by pricing version (e2e)', () => {
     { description: 'Handling', quantity: 1, unitPrice: 0.5 },
   ];
   /** The draft as it reads back: the create call answers only its id. */
-  const draft = async (currency: string) => {
-    const created = await send('post', '/invoices', {
+  const create = (currency: string, items = lineItems()) =>
+    send('post', '/invoices', {
       clientId,
       issueDate: '2026-03-01',
       dueDate: '2026-03-15',
       currency,
-      lineItems: lineItems(),
-    }).expect(201);
+      lineItems: items,
+    });
+  /**
+   * Half yen cannot be typed into a new yen invoice (it is refused), so these lines are typed in euro and the
+   * draft is turned into one in `currency` and saved again, as a draft carried over from before would be.
+   */
+  const draft = async (currency: string) => {
+    const created = await create('EUR').expect(201);
+    await dataSource.query('UPDATE invoices SET currency = $1 WHERE id = $2', [currency, created.body.id]);
+    await send('put', `/invoices/${created.body.id}`, {}).expect(200);
     return send('get', `/invoices/${created.body.id}`).expect(200);
   };
 
@@ -75,6 +83,36 @@ describe('Yen invoices by pricing version (e2e)', () => {
     expect(Number(body.subtotal)).toBe(1001);
     expect(Number(body.taxTotal)).toBe(100);
     expect(Number(body.total)).toBe(1101);
+  });
+
+  it('takes a new yen invoice typed in whole yen', async () => {
+    const created = await create('JPY', [
+      { description: 'Design work', quantity: 3, unitPrice: 333, taxRateId },
+      { description: 'Handling', quantity: 1.5, unitPrice: 100 },
+    ]).expect(201);
+
+    const read = await send('get', `/invoices/${created.body.id}`).expect(200);
+    expect(Number(read.body.subtotal)).toBe(1149);
+  });
+
+  it('refuses half a yen on a new yen invoice and names the line', async () => {
+    const refused = await create('JPY').expect(400);
+
+    expect(refused.body.error).toMatchObject({
+      code: 'INVOICE_FRACTIONAL_UNITS',
+      params: { line: 1, currency: 'JPY' },
+    });
+  });
+
+  it('refuses half a yen when a draft is edited into yen, by its lines or by its currency', async () => {
+    const eur = await create('EUR').expect(201);
+    const yen = await create('JPY', [{ description: 'Handling', quantity: 1, unitPrice: 100 }]).expect(201);
+
+    const byCurrency = await send('put', `/invoices/${eur.body.id}`, { currency: 'JPY' }).expect(400);
+    const byLines = await send('put', `/invoices/${yen.body.id}`, { lineItems: lineItems() }).expect(400);
+
+    expect(byCurrency.body.error.code).toBe('INVOICE_FRACTIONAL_UNITS');
+    expect(byLines.body.error.code).toBe('INVOICE_FRACTIONAL_UNITS');
   });
 
   it('keeps hundredths for the same lines in a euro invoice', async () => {

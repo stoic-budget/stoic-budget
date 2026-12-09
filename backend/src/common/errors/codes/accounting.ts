@@ -102,6 +102,8 @@ export const ACCOUNTING_ERRORS = {
     'Fill in your business details before sending an invoice (missing: {{fields}})',
   INVOICE_NOT_SENT_YET: 'Issue the invoice before emailing it',
   INVOICE_NO_RECIPIENT: 'This client has no email address, and none was given',
+  INVOICE_FRACTIONAL_UNITS:
+    'Line {{line}}: {{currency}} is priced in whole units, so quantity times price must come to a whole amount',
   // ── Peppol ───────────────────────────────────────────────────────────────
   PEPPOL_NOT_CONNECTED: 'Connect a Peppol access point under Integrations first',
   PEPPOL_AUTH_FAILED: 'The access point did not accept this API key and secret',
@@ -126,6 +128,8 @@ export const ACCOUNTING_ERRORS = {
     'Invoice {{number}} has only {{creditable}} left that can be credited',
   CREDIT_NOTE_MIXED_CLIENTS: 'One credit note covers the invoices of one client',
   CREDIT_NOTE_MIXED_CURRENCIES: 'One credit note covers invoices in one currency',
+  CREDIT_NOTE_MIXED_PRICING:
+    'One credit note covers invoices issued under the same pricing rules; credit these invoices separately',
   CREDIT_NOTE_MIXED_TAX_MODES:
     'One credit note covers invoices priced the same way: all with tax included or all without',
   CREDIT_NOTE_ZERO_TOTAL: 'A credit note must credit more than zero',
