@@ -135,23 +135,18 @@ export class TaxReturnsService {
     const totals = await this.computeTotals(workspaceId, periodStart, periodEnd);
     const jurisdiction = await this.adoptionService.getCurrentJurisdiction(workspaceId);
 
-    const draft = await this.returnRepository.save({
-      ...(existing ?? {}),
+    // A read writes nothing: a viewer or a past version can reach it. Filing creates the row.
+    return {
+      ...(existing ?? { id: '', createdAt: new Date(), filedAt: null, snapshot: null }),
       workspaceId,
       // biome-ignore lint/style/noNonNullAssertion: computeTotals already threw if absent.
       jurisdictionId: jurisdiction!.id,
       periodStart,
       periodEnd,
       status: TaxReturnStatus.DRAFT,
-      outputTax: totals.outputTax,
-      inputTax: totals.inputTax,
-      netPayable: totals.netPayable,
       currency: totals.currency,
-      filedAt: null,
-      snapshot: null,
-    });
-    const saved = await this.returnRepository.findOneByOrFail({ id: draft.id });
-    return totals.missingRates.length > 0 ? { ...saved, ...figuresOf(totals) } : saved;
+      ...recordFiguresOf(totals),
+    } as unknown as TaxReturn;
   }
 
   /**

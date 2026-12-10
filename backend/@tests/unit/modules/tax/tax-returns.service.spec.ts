@@ -291,7 +291,16 @@ describe('TaxReturnsService', () => {
 
       const result = await service.getForPeriod('ws-1', '2026-01-01', '2026-03-31');
 
-      expect(result).toMatchObject({ status: TaxReturnStatus.DRAFT, outputTax: 42 });
+      expect(result.status).toBe(TaxReturnStatus.DRAFT);
+      expect(Number(result.outputTax)).toBe(42);
+    });
+
+    it('writes nothing when a period is only read', async () => {
+      returnRepo.save.mockClear();
+
+      await service.getForPeriod('ws-1', '2026-01-01', '2026-03-31');
+
+      expect(returnRepo.save).not.toHaveBeenCalled();
     });
   });
 

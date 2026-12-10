@@ -25,13 +25,14 @@ export class CryptoAwaitingRateListener {
       where: { workspaceId, awaitingRate: Not(IsNull()) },
     });
     for (const wallet of waiting) {
-      const booked =
-        wallet.kind === CryptoWalletKind.EXCHANGE
-          ? this.importService.retryAwaiting(wallet)
-          : this.syncService.syncWallet(wallet);
-      await booked.catch(error =>
-        this.logger.warn(`Could not book what wallet ${wallet.id} waited with: ${String(error)}`),
-      );
+      const warn = (error: unknown) =>
+        this.logger.warn(`Could not book what wallet ${wallet.id} waited with: ${String(error)}`);
+      if (wallet.kind === CryptoWalletKind.EXCHANGE) {
+        await this.importService.retryAwaiting(wallet).catch(warn);
+      } else {
+        // A resync asks the chain explorers: the request that saved the rate does not wait.
+        void this.syncService.syncWallet(wallet).catch(warn);
+      }
     }
   }
 }
