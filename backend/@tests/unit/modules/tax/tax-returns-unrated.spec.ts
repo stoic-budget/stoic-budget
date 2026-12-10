@@ -19,12 +19,16 @@ const row = (id: string, currency: string, taxAmount: string) => ({
   taxNetAmount: '100.00',
 });
 
-/** One row in the workspace currency and one in a currency with no rate. */
-function build({ jurisdiction = true, returns = [] as unknown[] } = {}) {
+/** By default one row in the workspace currency and one in a currency with no rate. */
+function build({
+  jurisdiction = true,
+  returns = [] as unknown[],
+  rows = [row('tx-1', 'EUR', '19.00'), row('tx-2', 'XTS', '95.00')],
+} = {}) {
   const returnRepo = createRepoMock();
   const transactionRepo = createRepoMock();
   let saved: unknown = null;
-  transactionRepo.find.mockResolvedValue([row('tx-1', 'EUR', '19.00'), row('tx-2', 'XTS', '95.00')]);
+  transactionRepo.find.mockResolvedValue(rows);
   returnRepo.find.mockImplementation(async (query: { order?: unknown }) =>
     // The list is the one ordered read; the other asks for filed returns.
     query.order ? returns : [],
@@ -86,6 +90,19 @@ describe('tax returns with a row that has no exchange rate', () => {
     const [draft, filed] = await service.findAll('ws-1');
 
     expect(draft).toMatchObject(UNKNOWN);
+    expect(filed).toMatchObject(STORED);
+  });
+
+  it('lists a rated draft in decimal strings, computed live, and a filed one as stored', async () => {
+    const { service } = build({
+      rows: [row('tx-1', 'EUR', '19.00')],
+      returns: [stored(TaxReturnStatus.DRAFT), stored(TaxReturnStatus.FILED)],
+    });
+
+    const [draft, filed] = await service.findAll('ws-1');
+
+    expect(draft).toMatchObject({ outputTax: '19.0000', netPayable: '19.0000' });
+    // What was submitted, not what its rows add up to today.
     expect(filed).toMatchObject(STORED);
   });
 

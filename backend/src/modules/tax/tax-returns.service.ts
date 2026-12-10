@@ -13,7 +13,7 @@ import type { TaxDeadlineResolvedEvent } from '../notifications/events/notificat
 import { assertFilable, filingTime, idsToUnlock, withNotInFiledReturn } from './filed-periods';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { JurisdictionsService } from './jurisdictions.service';
-import { figuresOf } from './return-figures';
+import { figuresOf, recordFiguresOf } from './return-figures';
 import { computeReturnTotals, type ReturnTotals } from './return-totals';
 import { recordStatusChange } from './tax-return-audit';
 import {
@@ -88,7 +88,7 @@ export class TaxReturnsService {
   private async withLiveFigures(workspaceId: string, row: TaxReturn) {
     // No jurisdiction now: nothing to compute from, so the stored figures are not vouched for.
     const live = await this.computeTotals(workspaceId, row.periodStart, row.periodEnd)
-      .then(figuresOf)
+      .then(recordFiguresOf)
       .catch((error: unknown) => {
         if (error instanceof BadRequestException) {
           return { outputTax: null, inputTax: null, netPayable: null };
