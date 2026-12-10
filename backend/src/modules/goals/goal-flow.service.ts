@@ -17,7 +17,7 @@ import type {
   GoalFlowNodeKind,
   GoalFlowResponse,
 } from '../../contracts';
-import { rated } from '../../contracts/money/rated';
+import { type MissingRate, rated } from '../../contracts/money/rated';
 import { Goal } from '../../entities';
 import { Budget } from '../../entities/budget.entity';
 import type { Category } from '../../entities/category.entity';
@@ -41,8 +41,9 @@ import {
 } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { PayPeriodService, type ResolvedPayPeriod } from '../pay-period/pay-period.service';
-import { buildCategoryNodes, spendLeftOut } from './goal-flow-nodes';
+import { buildCategoryNodes, cashTotal, spendLeftOut } from './goal-flow-nodes';
 import {
+  accountGaps,
   buildRateMap,
   convertWith,
   normalizeCurrency,
@@ -54,6 +55,13 @@ import { GoalProgressService } from './goal-progress.service';
 
 export type { GoalFlowBudget, GoalFlowLink, GoalFlowNode, GoalFlowNodeKind, GoalFlowResponse };
 
+type NativeActual = {
+  start: Date;
+  end: Date;
+  actual: number;
+  leftOut: boolean;
+  missing: MissingRate[];
+};
 type CategoryTotalRow = DayRow<'categoryId' | 'total' | 'count'>;
 type MerchantTotalRow = DayRow<'categoryId' | 'total' | 'count'> & { merchant: string | null };
 
@@ -192,7 +200,7 @@ export class GoalFlowService {
         spent,
         currency,
       );
-      const budgetActual = categoryNodes.reduce((sum, entry) => sum + entry.node.actual, 0);
+      const budgetActual = categoryNodes.reduce((sum, entry) => sum + (entry.node.actual ?? 0), 0);
       // Spending in a currency with no rate was left out above: this budget's figure is unknown.
       const leftOut = spendLeftOut(spent, categoryIds, [...categoryRows, ...merchantRows]);
       const limitUnrated = unratedLimits.includes(normalizeCurrency(budget.currency));
@@ -206,17 +214,16 @@ export class GoalFlowService {
         kind: 'budget',
         name: budget.name,
         planned: limitUnrated ? null : roundToScale(plannedMonthly),
-        actual: roundToScale(budgetActual),
+        actual: leftOut ? null : roundToScale(budgetActual),
         color: budget.category?.color ?? null,
         ...(leftOut || limitUnrated ? { incomplete: true } : {}),
       });
       // A budget with no spending still gets an edge, otherwise an untouched
       // limit vanishes from the picture instead of reading as unused.
-      links.push({ source: goalNodeId, target: budgetNodeId, value: roundToScale(budgetActual) });
+      const spentValue = leftOut ? null : roundToScale(budgetActual);
+      links.push({ source: goalNodeId, target: budgetNodeId, value: spentValue });
 
       for (const entry of categoryNodes) {
-        const categoryId = entry.node.id.slice('category:'.length);
-        if (spendLeftOut(spent, [categoryId], categoryRows)) entry.node.incomplete = true;
         nodes.push(entry.node);
         links.push({
           source: budgetNodeId,
@@ -261,22 +268,26 @@ export class GoalFlowService {
       });
     }
 
+    const spentUnknown = flowBudgets.some(item => item.actualMonthly === null);
+    const limitUnknown = flowBudgets.some(item => item.plannedMonthly === null);
     nodes.unshift({
       id: goalNodeId,
       kind: 'goal',
       name: goal.name,
-      planned: roundToScale(plannedTotal),
-      actual: roundToScale(actualTotal),
+      planned: limitUnknown ? null : roundToScale(plannedTotal),
+      actual: spentUnknown ? null : roundToScale(actualTotal),
       color: null,
-      ...(flowBudgets.some(item => item.actualMonthly === null || item.plannedMonthly === null)
-        ? { incomplete: true }
-        : {}),
+      ...(spentUnknown || limitUnknown ? { incomplete: true } : {}),
     });
 
+    // Converted before `missing` is read: the converter names what it is asked to convert.
+    const cashAmount = cashTotal(spent, cash.rows);
     const { known, missing } = rated(
       mergeMissing([
         ...unratedLimits.map(code => ({ currency: code, firstDay: toDateOnly(window.start) })),
         ...spent.missingFrom,
+        ...[...nativeActuals.values()].flatMap(native => native.missing),
+        ...accountGaps(progress.get(goal.id)?.account, toDateOnly(now)),
       ]),
     );
     return {
@@ -298,9 +309,7 @@ export class GoalFlowService {
       links,
       budgets: flowBudgets,
       excluded: {
-        cashAmount: roundToScale(
-          cash.rows.reduce((sum, row) => sum + spent(row.total, row.currency, row.day), 0),
-        ),
+        cashAmount,
         cashEntryCount: cash.count,
       },
     };
@@ -430,8 +439,8 @@ export class GoalFlowService {
     descendants: Map<string, string[]>,
     { anchor, payPeriod: pay }: { anchor: Date; payPeriod?: ResolvedPayPeriod },
     currency: string,
-  ): Promise<Map<string, { start: Date; end: Date; actual: number; leftOut: boolean }>> {
-    const result = new Map<string, { start: Date; end: Date; actual: number; leftOut: boolean }>();
+  ): Promise<Map<string, NativeActual>> {
+    const result = new Map<string, NativeActual>();
 
     // Grouped by period *and* window, not period alone: two budgets of the same
     // period type but different lifetimes cover different ranges, and one shared
@@ -475,6 +484,7 @@ export class GoalFlowService {
             ...period,
             actual,
             leftOut: spendLeftOut(convert, [...wanted], rows),
+            missing: convert.missingFrom,
           });
         }
       }),

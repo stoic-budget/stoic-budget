@@ -98,22 +98,33 @@ export class GoalProgressService {
   /**
    * What each goal moved by in [`from`, `before`): its contributions, or the
    * change of the followed account's balance. A goal that did not move at all
-   * is left out of the map, which makes the map a filter too.
+   * is left out of the map, which makes the map a filter too. One that follows an
+   * account whose movement cannot be told (no rate) is kept, with null.
    */
   async movedBetween(
     workspaceId: string,
     goals: ProgressGoal[],
     from: string,
     before: string,
-  ): Promise<Map<string, number>> {
+  ): Promise<Map<string, number | null>> {
     const { followed } = await this.loadAccounts(workspaceId, goals);
     const counted = goals.filter(goal => !followed.has(goal.id));
-    const moved = await this.sumContributions(workspaceId, counted, from, before);
+    const moved: Map<string, number | null> = await this.sumContributions(
+      workspaceId,
+      counted,
+      from,
+      before,
+    );
 
     for (const [goalId, account] of followed) {
       const active = account.days.some(day => day.date >= from && day.date < before);
-      // Without a rate the movement cannot be put in the goal's currency at all.
-      if (!active || account.rate === null) {
+      // Without a rate the movement cannot be put in the goal's currency at all; an account
+      // with unconverted rows may have moved on a day the ledger could not count.
+      if (account.rate === null) {
+        if (active || account.unconverted.length > 0) moved.set(goalId, null);
+        continue;
+      }
+      if (!active) {
         continue;
       }
       const change = balanceAt(account, before) - balanceAt(account, from);

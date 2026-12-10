@@ -59,7 +59,7 @@ export const GoalWithProgress = Schema.Struct({
    */
   account: Schema.NullOr(GoalAccount),
   /** Only set when the list was asked for one month: what was put aside in it. */
-  contributedInMonth: Schema.optional(Schema.Number),
+  contributedInMonth: Schema.optional(Schema.NullOr(Schema.Number)),
 });
 export type GoalWithProgress = Wire<typeof GoalWithProgress>;
 
@@ -110,7 +110,7 @@ export type GoalList = Wire<typeof GoalList>;
  */
 export const MonthGoal = Schema.Struct({
   ...GoalWithProgress.fields,
-  contributedInMonth: Schema.Number,
+  contributedInMonth: Schema.NullOr(Schema.Number),
 });
 export type MonthGoal = Wire<typeof MonthGoal>;
 
@@ -138,11 +138,12 @@ export const GoalFlowNode = Schema.Struct({
   name: Schema.String,
   /** Declared intent. Null below the budget level, where nothing was declared. */
   planned: Schema.NullOr(Schema.Number),
-  actual: Schema.Number,
+  /** Null when `incomplete` by a row with no rate. */
+  actual: Schema.NullOr(Schema.Number),
   color: Schema.NullOr(Schema.String),
   /** Set on the rolled-up tail only: how many merchants it stands for. */
   mergedCount: Schema.optional(Schema.Number),
-  /** True when spending (or a limit) in a currency with no rate is missing from `actual`: it is a part, not the figure. */
+  /** True when spending (or a limit) in a currency with no rate leaves a figure unknown. */
   incomplete: Schema.optional(Schema.Boolean),
 });
 export type GoalFlowNode = Wire<typeof GoalFlowNode>;
@@ -150,7 +151,8 @@ export type GoalFlowNode = Wire<typeof GoalFlowNode>;
 export const GoalFlowLink = Schema.Struct({
   source: Schema.String,
   target: Schema.String,
-  value: Schema.Number,
+  /** Null into a node with no figure. */
+  value: Schema.NullOr(Schema.Number),
 });
 export type GoalFlowLink = Wire<typeof GoalFlowLink>;
 
@@ -209,7 +211,11 @@ export const GoalFlowResponse = Schema.Struct({
   links: Schema.Array(GoalFlowLink),
   budgets: Schema.Array(GoalFlowBudget),
   /** Spending the tree cannot place: cash entries carry no category. */
-  excluded: Schema.Struct({ cashAmount: Schema.Number, cashEntryCount: Schema.Number }),
+  excluded: Schema.Struct({
+    /** Null while an entry's currency has no rate. */
+    cashAmount: Schema.NullOr(Schema.Number),
+    cashEntryCount: Schema.Number,
+  }),
 });
 export type GoalFlowResponse = Wire<typeof GoalFlowResponse>;
 

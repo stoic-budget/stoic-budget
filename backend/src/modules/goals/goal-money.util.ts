@@ -1,4 +1,6 @@
 import { appDefaultCurrency, currencyOrOwn } from '../../common/utils/currency.util';
+import type { GoalAccount } from '../../contracts';
+import type { MissingRate } from '../../contracts/money/rated';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 /**
@@ -9,6 +11,16 @@ import { rateOrNull } from '../exchange-rates/rate-lookup';
  * copy of the conversion means the two screens cannot disagree about what a
  * EUR deposit is worth.
  */
+
+/**
+ * What to rate for a followed account whose saved amount is unknown: the currencies of its
+ * unconverted rows, or the account's own when only its rate to the goal's is missing.
+ */
+export function accountGaps(account: GoalAccount | null | undefined, day: string): MissingRate[] {
+  if (account?.status !== 'no_rate') return [];
+  const codes = account.unconvertedCurrencies ?? [account.currency];
+  return codes.map(code => ({ currency: code.toUpperCase(), firstDay: day }));
+}
 
 /** Falls back rather than throwing: a bad code must not lose the amount. */
 export function normalizeCurrency(currency: string | null | undefined): string {

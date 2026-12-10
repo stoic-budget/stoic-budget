@@ -241,6 +241,20 @@ describe('GoalProgressService', () => {
       expect(moved.get('goal-1')).toBe(100);
     });
 
+    it('keeps an account whose movement cannot be told, with no figure', async () => {
+      const noRate = createService({
+        wallets: [wallet({ currency: 'KZT' })],
+        days: [{ date: '2026-02-03', net: 300 }],
+        rate: null,
+      });
+      const unconverted = createService({ unconverted: ['XTS'] });
+
+      for (const { service } of [noRate, unconverted]) {
+        const moved = await service.movedBetween(WORKSPACE_ID, [goal()], '2026-02-01', '2026-03-01');
+        expect([...moved]).toEqual([['goal-1', null]]);
+      }
+    });
+
     it('leaves out an account that did not move in the window', async () => {
       const { service } = createService({ days: [{ date: '2026-01-20', net: 400 }] });
 

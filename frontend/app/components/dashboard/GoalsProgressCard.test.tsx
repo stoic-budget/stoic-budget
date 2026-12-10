@@ -75,6 +75,15 @@ describe('GoalsProgressCard', () => {
     );
   });
 
+  it('prints a dash, not 0, for what a goal got when that cannot be told', async () => {
+    apiGet.mockResolvedValue({ data: [goal({ contributedInMonth: null })] });
+
+    renderWithQuery(<GoalsProgressCard month="2026-09" monthLabel="September 2026" />);
+
+    await waitFor(() => expect(screen.getByText('Studio camera')).toBeInTheDocument());
+    expect(screen.getByText(/saved this month/).textContent).toMatch(/^—\s+saved this month/);
+  });
+
   it('leaves the editing buttons to the goals page', async () => {
     apiGet.mockResolvedValue({ data: [goal()] });
 

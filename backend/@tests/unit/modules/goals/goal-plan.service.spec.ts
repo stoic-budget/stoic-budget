@@ -25,6 +25,8 @@ interface Options {
   payPeriod?: PayPeriodContext;
   /** When the followed account's history begins; null for a goal counting contributions. */
   since?: Date | null;
+  /** The followed account as progress answers it. */
+  account?: Record<string, unknown>;
   /** Collects the [from, before) bounds the pace was read over. */
   window?: string[];
 }
@@ -41,7 +43,7 @@ function createService(options: Options) {
       new Map([
         [
           GOAL_ID,
-          { amount: Number(options.contributed?.total ?? 0), account: null, since: options.since ?? null },
+          { amount: Number(options.contributed?.total ?? 0), account: options.account ?? null, since: options.since ?? null },
         ],
       ]),
     ),
@@ -81,7 +83,9 @@ function createService(options: Options) {
     estimatedTotal: vi.fn(async () => options.estimatedTotal ?? 0),
   } as never;
 
-  const exchangeRatesService = { getRateOrNull: vi.fn(async () => options.rate ?? 1) } as never;
+  const exchangeRatesService = {
+    getRateOrNull: vi.fn(async (from: string) => (from === 'ZZQ' ? null : (options.rate ?? 1))),
+  } as never;
 
   return new GoalPlanService(
     goalRepository,
@@ -373,5 +377,25 @@ describe('GoalPlanService', () => {
       // March and April: two months, so 100k each rather than a third of it.
       expect(plan.pace).toEqual({ perMonth: 100000, monthsObserved: 2 });
     });
+  });
+});
+
+describe('GoalPlanService without a rate', () => {
+  it("gives no estimate, rather than 0, for a goal in a currency with no rate", async () => {
+    const plan = await createService({
+      goal: { ...relocation, currency: 'ZZQ' },
+      estimatedTotal: 500,
+    }).getPlan(GOAL_ID, WORKSPACE_ID, NOW);
+
+    expect(plan.target).toEqual({ declared: null, estimated: null, unallocated: null });
+  });
+
+  it('names the currencies of the unconverted rows, not the account’s own', async () => {
+    const plan = await createService({
+      goal: relocation,
+      account: { status: 'no_rate', currency: 'KZT', unconvertedCurrencies: ['ZZQ'] },
+    }).getPlan(GOAL_ID, WORKSPACE_ID, NOW);
+
+    expect(plan.missing.map(gap => gap.currency)).toEqual(['ZZQ']);
   });
 });

@@ -1,6 +1,7 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Raw, type Repository } from 'typeorm';
+import { appError } from '../../common/errors/app-error';
 import { assertFound } from '../../common/utils/assert-found.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { CreateContributionBody, CreateGoalBody, UpdateGoalBody } from '../../contracts';
@@ -12,7 +13,7 @@ import { PayPeriodService } from '../pay-period/pay-period.service';
 import { periodDaysOfKey } from '../pay-period/pay-period-dates';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { countedLinkSql } from './counted-contribution';
-import { toNumber } from './goal-money.util';
+import { normalizeCurrency, toNumber } from './goal-money.util';
 import { GoalProgressService } from './goal-progress.service';
 import { GoalTransactionLinkService } from './goal-transaction-link.service';
 import {
@@ -101,7 +102,8 @@ export class GoalsService {
       const view = toProgress(goal, progress.get(goal.id));
       // The whole-list shape stays exactly as it was; only a month-scoped
       // request grows the extra field.
-      return monthly ? { ...view, contributedInMonth: monthly.get(goal.id) ?? 0 } : view;
+      // Every listed goal is in the map: null there means it moved by an unknown amount.
+      return monthly ? { ...view, contributedInMonth: monthly.get(goal.id) } : view;
     });
   }
 
@@ -168,6 +170,7 @@ export class GoalsService {
       goal.targetAmount = dto.targetAmount;
     }
     if (dto.currency != null) {
+      await this.assertCanChangeCurrency(goal, dto.currency);
       goal.currency = dto.currency;
     }
     if (dto.targetDate !== undefined) {
@@ -186,6 +189,15 @@ export class GoalsService {
       meta: { name: goal.name },
     });
     return this.withProgress(goal, workspaceId);
+  }
+
+  /** A contribution holds no currency of its own: a new one would relabel it one to one. */
+  private async assertCanChangeCurrency(goal: Goal, currency: string): Promise<void> {
+    if (normalizeCurrency(currency) === normalizeCurrency(goal.currency)) return;
+    const where = { goalId: goal.id, workspaceId: goal.workspaceId };
+    if (await this.contributionRepository.exists({ where })) {
+      throw new ConflictException(appError('GOAL_CURRENCY_HAS_CONTRIBUTIONS'));
+    }
   }
 
   /**

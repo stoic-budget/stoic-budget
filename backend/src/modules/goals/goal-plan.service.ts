@@ -39,6 +39,7 @@ import { PayPeriodService } from '../pay-period/pay-period.service';
 import { orCalendar, periodBefore, periodKeyAt } from '../pay-period/pay-period-dates';
 import { GoalItemsService } from './goal-items.service';
 import {
+  accountGaps,
   buildRateMap,
   convertWith,
   normalizeCurrency,
@@ -190,9 +191,7 @@ export class GoalPlanService {
         ),
         ...received.missingFrom,
         // A followed account in a currency with no rate to the goal's saves nothing we can tell.
-        ...(followed?.status === 'no_rate'
-          ? [{ currency: followed.currency.toUpperCase(), firstDay: today }]
-          : []),
+        ...accountGaps(followed, today),
       ]),
     );
 
@@ -201,8 +200,8 @@ export class GoalPlanService {
       currency,
       target: {
         declared: known(roundToScale(declared)),
-        estimated: estimated === null ? null : roundToScale(estimated),
-        unallocated: estimated === null ? null : roundToScale(declared - estimated),
+        estimated: estimated === null ? null : known(roundToScale(estimated)),
+        unallocated: estimated === null ? null : known(roundToScale(declared - estimated)),
       },
       saved: known(roundToScale(savedTotal)),
       remaining: known(roundToScale(remaining)),

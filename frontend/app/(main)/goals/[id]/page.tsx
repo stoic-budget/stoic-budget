@@ -166,9 +166,11 @@ export default function GoalDetailPage(): React.JSX.Element {
 
           {/* Cash carries no category, so it can never appear on the tree. The
               total would otherwise read low with nothing to explain it. */}
-          {data.excluded.cashAmount > 0 && (
+          {data.excluded.cashAmount !== 0 && (
             <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
-              {fillTemplateNodes(t.cashNote.value, { amount: money(data.excluded.cashAmount) })}
+              {fillTemplateNodes(t.cashNote.value, {
+                amount: data.excluded.cashAmount === null ? '—' : money(data.excluded.cashAmount),
+              })}
             </Typography>
           )}
 

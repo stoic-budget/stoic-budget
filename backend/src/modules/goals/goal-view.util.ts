@@ -18,8 +18,8 @@ export interface GoalWithProgress {
   createdAt: Date;
   cover: GoalCover | null;
   account: GoalAccount | null;
-  /** Only set when the list was asked for one month: what was put aside in it. */
-  contributedInMonth?: number;
+  /** Only set when the list was asked for one month: what was put aside in it, null while unknown. */
+  contributedInMonth?: number | null;
 }
 
 /**

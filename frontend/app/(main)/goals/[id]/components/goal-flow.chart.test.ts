@@ -144,3 +144,19 @@ describe('buildGoalFlowSankey', () => {
     expect(tooltip).not.toContain('120');
   });
 });
+
+describe('a goal flow with a figure nobody can tell', () => {
+  const node = { ...budgetNode(500, 0), actual: null, incomplete: true };
+  const data = { ...response([node]), links: [{ source: 'goal:g1', target: 'budget:b1', value: null }] };
+
+  it('prints a dash for the link into it and still draws a band', () => {
+    const option = buildGoalFlowSankey(data, 'light', labels, money);
+    const tooltip = (option.tooltip as { formatter: (params: unknown) => string }).formatter;
+    const links = series(option).links as Array<{ value: number }>;
+
+    expect(
+      tooltip({ dataType: 'edge', value: links[0].value, data: { source: 'goal:g1', target: 'budget:b1' } }),
+    ).toBe('—');
+    expect(links[0].value).toBeGreaterThan(0);
+  });
+});
