@@ -4,6 +4,7 @@ import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { refundSql } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
+import { rankKnown } from '../../common/utils/rank.util';
 import { readablePrivateSql } from '../../common/utils/transaction-privacy.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import type {
@@ -150,7 +151,11 @@ export class PayeesOverviewService {
       byPayee.set(row.payeeId, entry);
     }
 
-    const ranked = [...byPayee].sort(([, a], [, b]) => b.amount - a.amount || b.count - a.count);
+    const ranked = rankKnown(
+      byPayee,
+      ([, total]) => (total.unrated ? null : total.amount),
+      ([, a], [, b]) => b.count - a.count,
+    );
     const pageIds = ranked.slice((page - 1) * limit, page * limit).map(([id]) => id);
     const [payees, defaults] = await Promise.all([
       pageIds.length

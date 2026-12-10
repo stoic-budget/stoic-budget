@@ -14,6 +14,7 @@ import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundToScale } from '../../common/utils/money.util';
+import { rankKnown } from '../../common/utils/rank.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import { clockDate } from '../../common/utils/workspace-clock.util';
 import type {
@@ -675,13 +676,15 @@ export class SubscriptionsService {
       )),
     );
 
-    const visibleRows = rows
-      .filter(row => row.amounts.some(value => value === null || value > 0))
-      .sort(
-        (a, b) =>
-          b.amounts.reduce<number>((sum, value) => sum + (value ?? 0), 0) -
-          a.amounts.reduce<number>((sum, value) => sum + (value ?? 0), 0),
-      );
+    const visibleRows = rankKnown(
+      rows.filter(row => row.amounts.some(value => value === null || value > 0)),
+      row =>
+        row.amounts.reduce<number | null>(
+          (sum, v) => (v === null ? null : sum === null ? null : sum + v),
+          0,
+        ),
+      (a, b) => a.vendorName.localeCompare(b.vendorName),
+    );
 
     // Money going out; invoices are money coming in and stay out of the totals.
     const monthTotals = monthLabels.map((_, index) => {
@@ -841,7 +844,11 @@ export class SubscriptionsService {
     return {
       currency,
       rows,
-      byOwner: [...byOwnerMap.values()].sort((a, b) => (b.monthlyCost ?? 0) - (a.monthlyCost ?? 0)),
+      byOwner: rankKnown(
+        byOwnerMap.values(),
+        owner => owner.monthlyCost,
+        (a, b) => (a.owner ?? '').localeCompare(b.owner ?? ''),
+      ),
       totalMonthlyCost: toWorkspace.known(
         roundToScale(rows.reduce((sum, row) => sum + (row.monthlyCost ?? 0), 0)),
       ),
