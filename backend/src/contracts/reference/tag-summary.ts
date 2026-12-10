@@ -31,8 +31,11 @@ export const TagSummary = Schema.Struct({
   /** The first and the last day a counted row carries the tag; null when none does. */
   firstDate: Schema.NullOr(DateOnly),
   lastDate: Schema.NullOr(DateOnly),
-  /** What the months, categories and payees add up: the larger of the two sides. */
-  direction: Schema.Literals(['expense', 'income']),
+  /**
+   * What the months, categories and payees add up: the larger of the two sides. Null (with no
+   * months and no longest break) while a row has no rate and the tag has both sides.
+   */
+  direction: Schema.NullOr(Schema.Literals(['expense', 'income'])),
   /** The `direction` side by month, from its first month to its last, oldest first, at most the last 24. */
   months: Schema.Array(
     Schema.Struct({ month: Schema.String, amount: Schema.NullOr(Schema.Number) }),

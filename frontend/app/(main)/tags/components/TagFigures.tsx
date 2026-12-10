@@ -36,7 +36,11 @@ export function TagFigures({
           ? []
           : [
               { key: 'since', label: t.daysSince, value: days(summary.daysSinceLast) },
-              { key: 'break', label: t.longestBreak, value: days(summary.longestGapDays ?? 0) },
+              {
+                key: 'break',
+                label: t.longestBreak,
+                value: summary.longestGapDays === null ? '—' : days(summary.longestGapDays),
+              },
             ]),
       ]}
     />

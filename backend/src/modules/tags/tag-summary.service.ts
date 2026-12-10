@@ -142,6 +142,8 @@ export class TagSummaryService {
     );
     // No rate, no total: the three headline sums wait for the rate.
     const unrated = missingRates.size > 0;
+    // Which side is larger cannot be told with a row left out, so neither can what hangs off it.
+    const noSide = unrated && new Set(rows.map(row => row.type)).size > 1;
     return {
       tag: tagView(tag),
       currency: target,
@@ -155,6 +157,7 @@ export class TagSummaryService {
         amount: unratedMonths.has(entry.month) ? null : entry.amount,
       })),
       ...(unrated ? { categories: [], topPayees: [], years: [] } : {}),
+      ...(noSide ? { direction: null, months: [], longestGapDays: null } : {}),
       missingRates: [...missingRates].sort(),
     };
   }
