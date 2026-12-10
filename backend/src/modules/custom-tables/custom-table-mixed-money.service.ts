@@ -183,6 +183,8 @@ export class CustomTableMixedMoneyService {
         ...raws.map(raw => String(raw.mm_code ?? '')),
         ...money.map(col => fallbackOf(col, workspace)),
       ]);
+      // The day travels with the total: these answers are cached, and a cached one looks no rate up.
+      const today = await todayFor(this.exchangeRates, workspaceId);
       return marked.map((items, index) =>
         items.map(item => {
           if (!item.mixedCurrencies || item.fn === 'count') return item;
@@ -191,7 +193,7 @@ export class CustomTableMixedMoneyService {
             .map(raw => partialOf(raw, money.indexOf(item.col)));
           const rateOf = (code: string) => rates.rateOf(code || fallbackOf(item.col, workspace));
           const { value, missing } = combinePartials(item.fn, partials, rateOf);
-          return withConversion(item, value, rates.currency, missing);
+          return withConversion(item, value, rates.currency, missing, today);
         }),
       );
     };
@@ -225,8 +227,11 @@ function withConversion(
   value: number | null,
   currency: string,
   missing: string[],
+  today: string,
 ): CustomTableAggregateResult {
-  const named = missing.length ? { missingRates: missing } : {};
+  const named = missing.length
+    ? { missingRates: missing, missing: missing.map(code => ({ currency: code, firstDay: today })) }
+    : {};
   if (value === null) return { ...item, ...named };
   const { mixedCurrencies: _mixed, ...rest } = item;
   return { ...rest, value, currency, convertedAtTodayRate: true, ...named };

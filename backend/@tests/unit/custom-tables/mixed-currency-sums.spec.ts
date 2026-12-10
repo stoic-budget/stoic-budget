@@ -40,6 +40,9 @@ const MIXED: Row[] = [
   { amount: -60, code: 'UAH' },
 ];
 
+/** A currency without a rate today is named with today as the day one is needed from. */
+const gap = (currency: string) => ({ currency, firstDay: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) });
+
 describe('custom table sums over several currencies (#648)', () => {
   it('a mixed SUM equals the sum of each value converted at today\'s rate', () => {
     const { summary } = evaluate(MIXED);
@@ -231,6 +234,7 @@ describe('database totals per currency (#648)', () => {
         value: null,
         mixedCurrencies: true,
         missingRates: ['XTS'],
+        missing: [gap('XTS')],
       },
       { col: 'amount', fn: 'count', value: 4 },
     ]);
@@ -341,7 +345,7 @@ describe('review fixes (#648)', () => {
     const totals = await service.totals('ws', 't', async () => query as never);
     const [footer] = await totals.flat([{ col: 'amount', fn: 'sum', value: 15 }], { currency_codes: '2', currency_code: 'XTB' });
 
-    expect(footer).toEqual({ col: 'amount', fn: 'sum', value: null, mixedCurrencies: true, missingRates: ['XTB', 'XTS'] });
+    expect(footer).toEqual({ col: 'amount', fn: 'sum', value: null, mixedCurrencies: true, missingRates: ['XTB', 'XTS'], missing: ['XTB', 'XTS'].map(gap) });
   });
 });
 
