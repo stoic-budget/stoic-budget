@@ -20,7 +20,8 @@ export const DashboardFinancialSnapshot = Schema.Struct({
   netFlow30d: Schema.NullOr(Schema.Number),
   totalPayable: Schema.NullOr(Schema.Number),
   totalOverdue: Schema.NullOr(Schema.Number),
-  unapprovedCash: Schema.Number,
+  /** Null while one of its rows has no rate (named in `notCountedRates`). */
+  unapprovedCash: Schema.NullOr(Schema.Number),
   currency: Schema.String,
   /** Currencies in the period's rows with no rate to `currency`: bills are null. */
   missingRates: Schema.Array(Schema.String),
@@ -113,8 +114,8 @@ export const DashboardDataHealth = Schema.Struct({
   statementsPendingSubmit: Schema.Number,
   /** Receipts Review still lists, by the queue's own rule. */
   receiptsPendingReview: Schema.Number,
-  /** Income minus spending in the rows Review still asks about, in the workspace currency. */
-  unapprovedCash: Schema.Number,
+  /** Income minus spending in the rows Review still asks about, in the workspace currency; null without a rate. */
+  unapprovedCash: Schema.NullOr(Schema.Number),
   lastUploadDate: Schema.NullOr(Schema.String),
   parsingWarnings: Schema.Number,
 });

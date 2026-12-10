@@ -20,8 +20,11 @@ export type AttentionItem =
 export type MonthCloseModel = {
   steps: CloseStep[];
   done: number;
-  /** Income less spending of the rows still in Review; null once Review is empty. */
-  notCounted: number | null;
+  /**
+   * Income less spending of the rows still in Review; null once Review is empty. Its `amount` is
+   * null while one of those rows has no exchange rate.
+   */
+  notCounted: { amount: number | null } | null;
   attention: AttentionItem[];
 };
 
@@ -69,7 +72,7 @@ export function buildMonthCloseModel(data: DashboardData, month: Date): MonthClo
     done: steps.filter(step => step.done).length,
     // Whether anything waits is a matter of rows, not of the sum: unconfirmed
     // spending makes it negative, and rows can cancel out to zero.
-    notCounted: toReview > 0 ? (health?.unapprovedCash ?? 0) : null,
+    notCounted: health && toReview > 0 ? { amount: health.unapprovedCash } : null,
     attention,
   };
 }

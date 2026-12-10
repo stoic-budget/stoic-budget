@@ -1,5 +1,5 @@
 import { currencyOrOwn, noteLeftOutRate } from '../../common/utils/currency.util';
-import { convertedBucket } from '../../common/utils/money.util';
+import { convertedBucket, roundToScale } from '../../common/utils/money.util';
 import { todayInZone } from '../../common/utils/workspace-time-zone.util';
 import { parseDay } from '../../contracts/money/day';
 import { CurrencyConverter } from './currency-converter';
@@ -169,4 +169,23 @@ export function convertRows(
     Number(row.count ?? 1),
     target,
   );
+}
+
+/**
+ * The rows' sum in `target`, each converted and rounded on its own (`convertRows`); null once one
+ * of them is left out for want of a rate, as the rest alone would read as the whole.
+ */
+export function sumRowsOrNull(
+  convert: DayConvert,
+  rows: Array<Parameters<typeof convertRows>[1]>,
+  target: string,
+): number | null {
+  let total = 0;
+  let unrated = false;
+  for (const row of rows) {
+    const converted = convertRows(convert, row, target);
+    unrated ||= wasLeftOut(convert, row, converted);
+    total += converted;
+  }
+  return unrated ? null : roundToScale(total, target);
 }

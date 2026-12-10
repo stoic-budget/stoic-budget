@@ -125,7 +125,8 @@ export function MonthCloseCard({
     model.notCounted === null
       ? undefined
       : fillTemplateNodes(t.notCounted.value, {
-          amount: signed(model.notCounted, formatAmount),
+          amount:
+            model.notCounted.amount === null ? '—' : signed(model.notCounted.amount, formatAmount),
         });
 
   return (

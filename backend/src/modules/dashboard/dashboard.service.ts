@@ -59,6 +59,7 @@ import {
   type DayRow,
   loadDayConverter,
   notingMisses,
+  sumRowsOrNull,
   wasLeftOut,
 } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
@@ -305,22 +306,17 @@ export class DashboardService {
     const convert = await this.dayConverter(targetCurrency, txRows, workspaceId);
     let income = 0;
     let expense = 0;
-    let unapprovedCash = 0;
     for (const row of txRows) {
       const rows = { count: row.count, currency: row.currency, day: row.day };
       income += convertRows(convert, { ...rows, amount: row.income }, targetCurrency);
       expense += convertRows(convert, { ...rows, amount: row.expense }, targetCurrency);
-      unapprovedCash += convertRows(
-        convert,
-        { ...rows, amount: row.unapprovedCash },
-        targetCurrency,
-      );
     }
 
     // Rows rounded one by one add up with a float tail: round the sum once.
     income = round2(income, targetCurrency);
     expense = round2(expense, targetCurrency);
-    unapprovedCash = round2(unapprovedCash, targetCurrency);
+    const unapprovedRows = txRows.map(row => ({ ...row, amount: row.unapprovedCash }));
+    const unapprovedCash = sumRowsOrNull(convert, unapprovedRows, targetCurrency);
 
     const held = await this.heldTotal(workspaceId, targetCurrency);
     // A held currency with no rate at all makes the balance a dash (the flows' lists stay apart).
@@ -895,7 +891,7 @@ export class DashboardService {
   private async getUnconfirmedCash(
     workspaceId: string,
     window: DashboardWindow | null,
-  ): Promise<number> {
+  ): Promise<number | null> {
     const rows = await this.withinWindow(
       unconfirmedRowsQuery(this.transactionRepo, workspaceId),
       't.transactionDate',
@@ -913,7 +909,7 @@ export class DashboardService {
       .getRawMany<DayRow<'amount'>>();
     const targetCurrency = await this.getWorkspaceCurrency(workspaceId);
     const convert = await this.dayConverter(targetCurrency, rows, workspaceId);
-    return rows.reduce((total, row) => total + convert(row.amount, row.currency, row.day), 0);
+    return sumRowsOrNull(convert, rows, targetCurrency);
   }
 
   /**
