@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { enTx as tx } from '@/app/settings/profile/helpers/en-tx';
+import { getQueryClient } from '@/app/lib/query-client';
 import { ExchangeRatesSection } from './ExchangeRatesSection';
 
 const getMock = vi.hoisted(() => vi.fn());
@@ -71,6 +72,17 @@ describe('ExchangeRatesSection', () => {
         date: '2026-09-09',
       }),
     );
+  });
+
+  it('marks every cached figure stale once a rate is saved, so the dash is not shown again', async () => {
+    const invalidate = vi.spyOn(getQueryClient(), 'invalidateQueries');
+    postMock.mockResolvedValue({ data: {} });
+    render(<ExchangeRatesSection tx={tx} />);
+    await dateField();
+    typeRateAndSave();
+
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith());
+    invalidate.mockRestore();
   });
 
   it('offers the earliest day without a rate rather than today when no day was named', async () => {

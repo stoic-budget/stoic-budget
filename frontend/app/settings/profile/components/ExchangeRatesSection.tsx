@@ -11,6 +11,7 @@ import toast from 'react-hot-toast';
 import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import { getQueryClient } from '@/app/lib/query-client';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { formatStoredDate } from '@/app/lib/user-format-store';
 
@@ -111,6 +112,8 @@ export function ExchangeRatesSection({ tx }: { tx: Tx }) {
       setDrafts(current => ({ ...current, [key]: '' }));
       // Back to the default: the next day still without a rate, if one is left.
       setDays(({ [key]: _saved, ...rest }) => rest);
+      // A rate moves figures on any page: none may keep its cached dash for the stale time.
+      void getQueryClient().invalidateQueries();
       await load();
     } catch {
       toast.error(tx(['exchangeRatesCard', 'failed']));
