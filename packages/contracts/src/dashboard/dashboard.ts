@@ -171,10 +171,13 @@ export const DashboardCashFlowEntry = Schema.Struct({
   /** The merchant, else the document's file name; a dash for someone else's private row. */
   name: Schema.String,
   kind: Schema.Literals(['income', 'expense']),
-  /** In the workspace currency, always positive. */
-  amount: Schema.Number,
-  /** The part of `amount` a budget still had room for; 0 for income and unbudgeted spending. */
-  budgeted: Schema.Number,
+  /** In the workspace currency, positive (a refund negative); null while it has no rate. */
+  amount: Schema.NullOr(Schema.Number),
+  /**
+   * The part of `amount` a budget still had room for; 0 for income and unbudgeted spending, null
+   * when a rate is missing to tell.
+   */
+  budgeted: Schema.NullOr(Schema.Number),
   /** Its document, or the bill it settled, as the recent transactions open it; null with neither. */
   href: Schema.NullOr(Schema.String),
 });

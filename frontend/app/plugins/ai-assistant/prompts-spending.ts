@@ -189,10 +189,13 @@ Please:
       const currency = dashboard.snapshot.currency;
       const period = periodOf(trends, context, 30);
       const entries = await periodEntries(period);
-      const largest = [...entries]
-        .sort((left, right) => right.amount - left.amount)
-        .slice(0, LARGEST_ROWS)
-        .map(entry => entryLine(entry, currency));
+      // A row with no rate has no amount to rank by: no "largest" while there is one.
+      const largest = entries.some(entry => entry.amount === null)
+        ? ['unknown: some rows have no exchange rate']
+        : [...entries]
+            .sort((left, right) => Number(right.amount) - Number(left.amount))
+            .slice(0, LARGEST_ROWS)
+            .map(entry => entryLine(entry, currency));
       const repeated = repeatedEntries(entries, currency);
       return `You are a financial fraud and anomaly detection specialist. ${todayLine()} Here is my transaction data for ${period.text}.
 

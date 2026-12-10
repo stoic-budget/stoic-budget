@@ -91,25 +91,27 @@ export class BudgetWithinLimitService {
                 : carryAfter(budget.rolloverMode, carried, past);
           }
           const period = clampToWindow(current, budget);
-          // A period whose room is unknown has none to give: rows in it count as outside any limit.
-          if (period && carried !== null) {
+          if (period) {
             // Each period at the limit it had: a raise today leaves last month's overspend over.
-            const { availableAmount } = resolveAvailable(
-              limitAt(budget, current.end),
-              budget.rolloverMode,
-              [],
-              carried,
-            );
-            const spentBefore =
+            const available =
+              carried === null
+                ? null
+                : resolveAvailable(limitAt(budget, current.end), budget.rolloverMode, [], carried)
+                    .availableAmount;
+            const before =
               period.start.getTime() < from.getTime()
-                ? (await this.budgets.computeSpending(budget, categoryIds, period.start, dayBefore))
-                    .spent
-                : 0;
-            if (spentBefore === null || availableAmount === null) continue;
+                ? await this.budgets.computeSpending(budget, categoryIds, period.start, dayBefore)
+                : { spent: 0, missing: [] };
+            // Unknown room stays in the list: its rows have no figure, rather than none within it.
+            const remaining =
+              available === null || before.spent === null ? null : available - before.spent;
             periods.push({
               start: localDay(period.start),
               end: localDay(period.end),
-              remaining: availableAmount - spentBefore,
+              remaining,
+              ...(remaining === null
+                ? { missing: [budget.currency, ...before.missing.map(item => item.currency)] }
+                : {}),
             });
           }
         }
@@ -169,9 +171,13 @@ export class BudgetWithinLimitService {
       rows.map(async row => {
         const amount = Number.parseFloat(row.amount);
         const inBudgetCurrency = new Map<string, number | null>();
+        const missing = new Set<string>();
         for (const { budget } of planned) {
           const currency = (row.currency || budget.currency).toUpperCase();
           const factor = await rate(currency, budget.currency.toUpperCase(), row.date);
+          if (factor === null) {
+            missing.add(currency).add(budget.currency.toUpperCase());
+          }
           inBudgetCurrency.set(
             budget.id,
             factor === null
@@ -186,6 +192,7 @@ export class BudgetWithinLimitService {
           currency: row.currency || '',
           amount,
           inBudgetCurrency,
+          missing: [...missing],
         };
       }),
     );

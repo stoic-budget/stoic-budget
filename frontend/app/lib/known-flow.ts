@@ -1,5 +1,11 @@
-/** A day of the dashboard's cash flow with every figure known. */
-export type KnownFlowDay = { date: string; income: number; expense: number; budgeted: number };
+/** A day of the dashboard's cash flow with income and expense known. */
+export type KnownFlowDay = {
+  date: string;
+  income: number;
+  expense: number;
+  /** Null when a budget's rate is missing: the day's money is known, its budgeted share is not. */
+  budgeted: number | null;
+};
 
 type FlowDay = {
   date: string;
@@ -14,8 +20,7 @@ type FlowDay = {
  */
 export function knownFlow(days: ReadonlyArray<FlowDay>): KnownFlowDay[] {
   const known = days.filter(
-    (day): day is KnownFlowDay =>
-      day.income !== null && day.expense !== null && day.budgeted !== null,
+    (day): day is KnownFlowDay => day.income !== null && day.expense !== null,
   );
   return known.length === days.length ? known : [];
 }

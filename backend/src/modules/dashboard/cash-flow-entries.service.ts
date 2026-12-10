@@ -10,6 +10,7 @@ import { Receipt } from '../../entities/receipt.entity';
 import type { Statement } from '../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { BudgetWithinLimitService } from '../budgets/budget-within-limit.service';
+import { wasLeftOut } from '../exchange-rates/day-converter';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { recentRowHrefs } from './bill-hrefs';
 import { DashboardService } from './dashboard.service';
@@ -106,28 +107,35 @@ export class CashFlowEntriesService {
     for (const [index, row] of rows.entries()) {
       const kind =
         row.transactionType === TransactionType.INCOME && !row.isRefund ? 'income' : 'expense';
-      const moved = roundToScale(
-        convert(
-          row.transactionType === TransactionType.INCOME ? row.credit : row.debit,
-          row.currency,
-          row.date,
-        ),
-      );
-      const amount = row.isRefund ? -moved : moved;
-      if (amount === 0 || (!row.isRefund && amount < 0)) {
+      const own = row.transactionType === TransactionType.INCOME ? row.credit : row.debit;
+      const converted = convert(own, row.currency, row.date);
+      const unrated = wasLeftOut(convert, { amount: own ?? 0, currency: row.currency }, converted);
+      const moved = unrated ? null : roundToScale(converted);
+      const amount = moved !== null && row.isRefund ? -moved : moved;
+      if (amount !== null && (amount === 0 || (!row.isRefund && amount < 0))) {
         continue;
       }
       const name = this.cashFlowEntryName(row, viewerMemberId);
       const within = kind === 'expense' ? budgetedById.get(row.id) : undefined;
       // The within-limit part, in the workspace currency and never above the expense.
-      const budgeted = within
-        ? Math.min(amount, roundToScale(convert(within.amount, within.currency, row.date)))
-        : 0;
+      let budgeted: number | null = 0;
+      if (within) {
+        budgeted =
+          within.amount === null || amount === null
+            ? null
+            : Math.min(amount, roundToScale(convert(within.amount, within.currency, row.date)));
+      }
       // Someone else's private row keeps its document to itself, as it keeps its name.
       const href = canReadPrivate(row, viewerMemberId) ? hrefOf(index) : null;
       entries.push({ date: row.date, name, kind, amount, budgeted, href });
     }
-    entries.sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
+    // A day holding an unknown amount is not ranked by amount: it would sort as if it were 0.
+    const unranked = new Set(entries.filter(item => item.amount === null).map(item => item.date));
+    entries.sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        (unranked.has(a.date) ? 0 : Number(b.amount) - Number(a.amount)),
+    );
     return { entries };
   }
 

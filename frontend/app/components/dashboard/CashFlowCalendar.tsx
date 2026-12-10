@@ -168,7 +168,9 @@ export function CashFlowCalendar({
               href={entry.href ?? undefined}
               trailing={
                 <PrivateAmount>
-                  {`${entry.kind === 'income' ? '+' : '−'}${formatAmount(entry.amount)}`}
+                  {entry.amount === null
+                    ? '—'
+                    : `${entry.kind === 'income' ? '+' : '−'}${formatAmount(entry.amount)}`}
                 </PrivateAmount>
               }
             />

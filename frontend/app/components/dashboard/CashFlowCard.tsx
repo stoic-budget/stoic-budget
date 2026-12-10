@@ -81,7 +81,10 @@ export function CashFlowCard({
   const { locale } = useLocale();
   const income = days.reduce((sum, day) => sum + day.income, 0);
   const expense = days.reduce((sum, day) => sum + day.expense, 0);
-  const budgeted = days.reduce((sum, day) => sum + day.budgeted, 0);
+  const budgeted = days.reduce<number | null>(
+    (sum, day) => (sum === null || day.budgeted === null ? null : sum + day.budgeted),
+    0,
+  );
   const hasMoney = days.some(day => day.income !== 0 || day.expense !== 0);
   // The chart first, as the server drew it; the real view before the first paint, so hydration matches.
   const [view, setView] = useState<CashFlowView>('chart');
@@ -145,9 +148,10 @@ export function CashFlowCard({
             <span className="seneca-chart__breakdown-series seneca-chart__breakdown-series--expense">
               {t.expense.value} <PrivateAmount>{formatAmount(expense)}</PrivateAmount>
             </span>
-            {budgeted > 0 && (
+            {(budgeted === null || budgeted > 0) && (
               <span className="seneca-chart__breakdown-series seneca-chart__breakdown-series--budgeted">
-                {t.budgeted.value} <PrivateAmount>{formatAmount(budgeted)}</PrivateAmount>
+                {t.budgeted.value}{' '}
+                <PrivateAmount>{budgeted === null ? '—' : formatAmount(budgeted)}</PrivateAmount>
               </span>
             )}
           </div>

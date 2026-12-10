@@ -1,5 +1,7 @@
+import { noteLeftOutRate } from '../../common/utils/currency.util';
 import { roundToScale } from '../../common/utils/money.util';
 import type { DashboardCashFlowPoint, DashboardMonthlyCashFlowPoint } from '../../contracts';
+import type { WithinLimitAmount } from '../budgets/budget-within-limit.util';
 import {
   convertRows,
   type DayConvert,
@@ -43,6 +45,30 @@ export function bucketCashFlow(
     points.set(date, { ...point, income, expense, budgeted: expense === null ? null : 0 });
   }
   return points;
+}
+
+/**
+ * Adds each row's within-limit part to its day, never above the day's spending. A part nobody
+ * can tell (no rate, to the budget's currency or the answer's) leaves the day's figure unknown.
+ */
+export function addWithinLimit(
+  points: Map<string, DashboardCashFlowPoint>,
+  rows: WithinLimitAmount[],
+  convert: DayConvert,
+  target: string,
+): void {
+  for (const row of rows) {
+    const point = points.get(row.date);
+    // Null already: the day's spending itself is unknown.
+    if (!point || point.expense === null || point.budgeted === null) continue;
+    const amount = row.amount === null ? null : convert(row.amount, row.currency, row.date);
+    const left =
+      amount === null || wasLeftOut(convert, { ...row, amount: row.amount as number }, amount);
+    if (left) {
+      row.missing?.filter(code => code !== target).forEach(noteLeftOutRate);
+    }
+    point.budgeted = left ? null : Math.min(point.expense, point.budgeted + (amount as number));
+  }
 }
 
 const net = (income: number | null, expense: number | null) =>

@@ -75,7 +75,7 @@ import {
 import { BANK_DISPLAY_NAMES, maskAccountNumber } from './bank-display-names';
 import { recentRowHrefs } from './bill-hrefs';
 import { loanBills, type SpendableShare } from './card-loan-bills';
-import { bucketCashFlow, monthlyFlow, withheldBuckets } from './cash-flow-buckets';
+import { addWithinLimit, bucketCashFlow, monthlyFlow, withheldBuckets } from './cash-flow-buckets';
 import { commitmentAmount } from './commitment-amount';
 import {
   newestRecurringPayables,
@@ -563,15 +563,7 @@ export class DashboardService {
     const rows = await this.withinLimit.withinLimitSpending(workspaceId, since, endDate);
     const days = rows.map(row => ({ currency: row.currency, day: row.date }));
     const convert = await this.dayConverter(targetCurrency, days, workspaceId);
-    for (const row of rows) {
-      const point = points.get(row.date);
-      // Null already: the day's spending itself is unknown.
-      if (!point || point.expense === null || point.budgeted === null) continue;
-      const amount = convert(row.amount, row.currency, row.date);
-      point.budgeted = wasLeftOut(convert, row, amount)
-        ? null
-        : Math.min(point.expense, point.budgeted + amount);
-    }
+    addWithinLimit(points, rows, convert, targetCurrency);
   }
 
   /**
