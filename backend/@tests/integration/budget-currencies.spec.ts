@@ -88,7 +88,8 @@ describe('a budget counts spending in its own currency (real Postgres)', () => {
     txRepo.save(
       txRepo.create({
         workspaceId,
-        transactionDate: new Date(day),
+        // Local midnight: a `date` column is written from the local parts.
+        transactionDate: new Date(`${day}T00:00:00`),
         counterpartyName: 'LiqPay',
         paymentPurpose: 'Donation',
         currency,
