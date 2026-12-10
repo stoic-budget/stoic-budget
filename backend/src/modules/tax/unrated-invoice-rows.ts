@@ -3,11 +3,14 @@ import { countedWhere } from '../../common/utils/counted-transactions.util';
 import { redactPrivate } from '../../common/utils/transaction-privacy.util';
 import { TaxSource, type Transaction } from '../../entities/transaction.entity';
 import { invoicePartsOf } from '../payables/invoice-payment-parts';
+import { syncInvoiceRows } from '../payables/invoice-payment-tax';
 import { toDateOnly } from './jurisdictions.service';
 
 /**
  * The period's rows left unassessed because the invoice they pay is in a currency with no rate
- * for their day (`invoiceFiguresOf`): the return is incomplete without them.
+ * for their day (`invoiceFiguresOf`): the return is incomplete without them. One whose rate has
+ * since arrived (from the feed, which announces nothing) gets its figures here, so call this
+ * before reading the return's rows.
  */
 export async function unratedInvoiceRows(
   transactions: Repository<Transaction>,
@@ -27,8 +30,14 @@ export async function unratedInvoiceRows(
   const missing = [];
   for (const row of rows) {
     if (row.taxSource !== TaxSource.PARSED || row.taxAmount !== null) continue;
-    const parts = await invoicePartsOf(transactions.manager, row);
-    if (!(parts && typeof parts === 'object' && 'noRate' in parts)) continue;
+    // A rate service that fails is no rate, not a failed return page.
+    const parts = await invoicePartsOf(transactions.manager, row).catch(() => ({
+      noRate: row.currency,
+    }));
+    if (!(parts && typeof parts === 'object' && 'noRate' in parts)) {
+      await syncInvoiceRows(transactions.manager, workspaceId, [row.id]);
+      continue;
+    }
     redactPrivate(row, null);
     missing.push({
       transactionId: row.id,

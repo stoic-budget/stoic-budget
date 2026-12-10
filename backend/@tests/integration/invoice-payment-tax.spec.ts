@@ -911,6 +911,31 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 7.7, taxNetAmount: 110 });
   });
 
+  it('puts a waiting row on the return once the rate arrives without anyone entering it', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    dayRate = null;
+    await payables.markAsPaid(invoice.id, workspaceId, userId, {
+      paidOn: '2026-03-10',
+      linkedTransactionId: row.id,
+    } as never);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 0 });
+
+    rateFails = true;
+    try {
+      expect((await returnOf()).missingRates).toMatchObject([{ transactionId: row.id }]);
+    } finally {
+      rateFails = false;
+      // The feed has it now: no event fires.
+      dayRate = 1.12;
+    }
+    const totals = await returnOf();
+
+    expect(totals.missingRates).toEqual([]);
+    expect(totals.lines).toMatchObject([{ transactionId: row.id, taxAmount: 7.7 }]);
+  });
+
   it('boxes a mixed row by rate on the UStVA', async () => {
     const first = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
     const second = await sentInvoice([{ unitPrice: 100, rate: 'standard' }], 119, 19);

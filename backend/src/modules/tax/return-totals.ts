@@ -40,6 +40,8 @@ export async function computeReturnTotals(
     periodEnd,
   }: Record<'workspaceId' | 'periodStart' | 'periodEnd', string>,
 ): Promise<ReturnTotals> {
+  // First: a row whose rate has arrived since gets its figures before the rows are read.
+  const unrated = await unratedInvoiceRows(repository, workspaceId, periodStart, periodEnd);
   const transactions = await returnRows(repository, workspaceId, periodStart, periodEnd);
   let outputMinor = 0;
   let inputMinor = 0;
@@ -48,7 +50,7 @@ export async function computeReturnTotals(
   const missingRates = new Map<string, ReturnTotals['missingRates'][number]>();
 
   // A row paying an invoice with no rate for its day has no figures at all: it is missing too.
-  for (const row of await unratedInvoiceRows(repository, workspaceId, periodStart, periodEnd)) {
+  for (const row of unrated) {
     missingRates.set(row.transactionId, row);
   }
 
