@@ -12,6 +12,7 @@ vi.mock('../useReconciliation', () => ({ useReconciliation: () => hookMock.state
 
 const data: ReconciliationData = {
   currency: 'USD',
+  missingRates: [],
   matches: [
     {
       itemId: 'p1',
