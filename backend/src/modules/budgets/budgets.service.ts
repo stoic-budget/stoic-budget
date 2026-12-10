@@ -280,13 +280,9 @@ export class BudgetsService {
           period.end.getDate() + 1,
         );
         const before = budget.createdAt && dayAfter <= new Date(budget.createdAt);
-        if (!ended || before || seen.has(period.start.getTime())) {
-          continue;
-        }
+        if (!ended || before || seen.has(period.start.getTime())) continue;
         seen.add(period.start.getTime());
-        if (!clampToWindow(period, budget)) {
-          continue;
-        }
+        if (!clampToWindow(period, budget)) continue;
         past.push({ period, measured: await this.measure(budget, day) });
       }
       await alertPastPeriods(deps, budget, past);
@@ -406,9 +402,7 @@ export class BudgetsService {
     budgets: Budget[],
   ): Promise<LinkedSubscriptions> {
     const linked: LinkedSubscriptions = { subscriptions: [], paidAhead: new Map() };
-    if (!this.subscriptionRepository || budgets.length === 0) {
-      return linked;
-    }
+    if (!this.subscriptionRepository || budgets.length === 0) return linked;
     linked.subscriptions = await this.subscriptionRepository.find({
       where: {
         workspaceId,
@@ -426,9 +420,7 @@ export class BudgetsService {
       },
       order: { vendorName: 'ASC' },
     });
-    if (!this.subscriptionChargeRepository || linked.subscriptions.length === 0) {
-      return linked;
-    }
+    if (!this.subscriptionChargeRepository || linked.subscriptions.length === 0) return linked;
     const today = await clockToday(this.budgetRepository, workspaceId);
     const charges = await this.subscriptionChargeRepository.find({
       where: {
@@ -444,9 +436,7 @@ export class BudgetsService {
 
   private async subscriptionReserve(budget: Budget, now: Date, linked: LinkedSubscriptions) {
     const period = clampToWindow(await this.periodRange(budget, now), budget);
-    if (!period) {
-      return { reserve: { amount: 0, items: [] }, missing: [] };
-    }
+    if (!period) return { reserve: { amount: 0, items: [] }, missing: [] };
     const today = await clockDate(this.budgetRepository, budget.workspaceId);
     return reserveSubscriptions(budget, period, today, linked, from =>
       this.rateOrNull(from, budget.currency, today, budget.workspaceId),
@@ -572,9 +562,7 @@ export class BudgetsService {
         : currentStart;
     const payPeriod = await this.payPeriods?.contextFor(budget.workspaceId);
     const periods = previousPeriods(budget, currentStart, began, ROLLOVER_MAX_PERIODS, payPeriod);
-    if (periods.length === 0) {
-      return [];
-    }
+    if (periods.length === 0) return [];
     const rows = await spendingRows(
       this.transactionRepository,
       budget.workspaceId,
@@ -596,9 +584,7 @@ export class BudgetsService {
 
   /** The category and every category under it; just the category when the tree is not available. */
   async categoryIdsFor(workspaceId: string, categoryId: string): Promise<string[]> {
-    if (!this.categoryRepository) {
-      return [categoryId];
-    }
+    if (!this.categoryRepository) return [categoryId];
     const ids = [categoryId];
     let frontier = [categoryId];
     // Bounded: a category tree deeper than this is a mistake, not a feature.
@@ -618,14 +604,10 @@ export class BudgetsService {
   /** The category and its ancestors: the budgets a spend in this category counts against. */
   private async categoryChainFor(workspaceId: string, categoryId: string): Promise<string[]> {
     const ids = [categoryId];
-    if (!this.categoryRepository) {
-      return ids;
-    }
+    if (!this.categoryRepository) return ids;
     let current = await this.categoryRepository.findOne({ where: { id: categoryId, workspaceId } });
     for (let depth = 0; depth < 5 && current?.parentId; depth++) {
-      if (ids.includes(current.parentId)) {
-        break;
-      }
+      if (ids.includes(current.parentId)) break;
       ids.push(current.parentId);
       current = await this.categoryRepository.findOne({
         where: { id: current.parentId, workspaceId },
@@ -654,14 +636,10 @@ export class BudgetsService {
     const affected: BudgetImpactRow[] = [];
     const unrated = new Set<string>();
     for (const budget of budgets) {
-      if (!overlapsWindow({ start: now, end: now }, budget)) {
-        continue;
-      }
+      if (!overlapsWindow({ start: now, end: now }, budget)) continue;
       // At the entry's own day, the rate its spending will be counted at.
       const amount = await this.inCurrency(dto.amount, currency, budget.currency, now, workspaceId);
-      if (amount === null) {
-        unrated.add(currency);
-      }
+      if (amount === null) unrated.add(currency);
       const { spentAmount, availableAmount } = await this.measure(budget, now);
       const remainingAfter =
         availableAmount === null || spentAmount === null || amount === null
@@ -692,15 +670,11 @@ export class BudgetsService {
     amount: number,
     currency: string,
   ): Promise<BudgetImpact['account']> {
-    if (!(this.walletRepository && this.exchangeRatesService && walletId)) {
-      return null;
-    }
+    if (!(this.walletRepository && this.exchangeRatesService && walletId)) return null;
     const wallet = await this.walletRepository.findOne({
       where: { id: walletId, workspaceId, isActive: true },
     });
-    if (!wallet) {
-      return null;
-    }
+    if (!wallet) return null;
     const converted = await this.inCurrency(
       amount,
       currency,
@@ -708,9 +682,7 @@ export class BudgetsService {
       await clockDate(this.budgetRepository, workspaceId),
       workspaceId,
     );
-    if (converted === null) {
-      return null;
-    }
+    if (converted === null) return null;
     // As the Accounts page reads it: a row in another currency at its own day's rate.
     const ledgers = await walletLedgers(
       this.transactionRepository,
@@ -719,9 +691,7 @@ export class BudgetsService {
       [wallet],
     );
     // An account with a row that has no rate has no balance to overdraw.
-    if (ledgers.get(wallet.id)?.unconverted.length) {
-      return null;
-    }
+    if (ledgers.get(wallet.id)?.unconverted.length) return null;
     const balance = Number(wallet.initialBalance) + (ledgers.get(wallet.id)?.net ?? 0);
     const balanceAfter = roundToScale(balance - converted);
     return {
