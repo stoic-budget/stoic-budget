@@ -195,9 +195,23 @@ export class GoalsService {
   private async assertCanChangeCurrency(goal: Goal, currency: string): Promise<void> {
     if (normalizeCurrency(currency) === normalizeCurrency(goal.currency)) return;
     const where = { goalId: goal.id, workspaceId: goal.workspaceId };
-    if (await this.contributionRepository.exists({ where })) {
-      throw new ConflictException(appError('GOAL_CURRENCY_HAS_CONTRIBUTIONS'));
-    }
+    if (!(await this.contributionRepository.exists({ where }))) return;
+    // Those the page lists: with none of them left, say what still holds the currency.
+    const listed = await this.contributionRepository.exists({
+      where: {
+        ...where,
+        transactionId: Raw(column => countedLinkSql(transactionColumn(column), ':workspaceId'), {
+          workspaceId: goal.workspaceId,
+        }),
+      },
+    });
+    throw new ConflictException(
+      appError(
+        listed
+          ? 'GOAL_CURRENCY_HAS_CONTRIBUTIONS'
+          : 'GOAL_CURRENCY_HAS_HIDDEN_CONTRIBUTIONS',
+      ),
+    );
   }
 
   /**

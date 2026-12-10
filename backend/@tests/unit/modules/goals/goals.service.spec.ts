@@ -361,6 +361,16 @@ describe('GoalsService', () => {
       expect(goalRepository.save).not.toHaveBeenCalled();
     });
 
+    it('says why when only contributions the page does not list hold it', async () => {
+      const { service, contributionRepository } = createService({ goals: [goal()] });
+      // One exists, but none of a counted row: its statement is in the trash.
+      vi.mocked(contributionRepository.exists).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+      await expect(
+        service.update('goal-1', WORKSPACE_ID, USER_ID, { currency: 'EUR' }),
+      ).rejects.toMatchObject({ response: { code: 'GOAL_CURRENCY_HAS_HIDDEN_CONTRIBUTIONS' } });
+    });
+
     it('can be sent unchanged, or changed while there are none', async () => {
       const kept = createService({ goals: [goal()], contributions: [contribution(100)] });
       const empty = createService({ goals: [goal()] });
