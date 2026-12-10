@@ -126,10 +126,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
     const netWorth = await this.netWorthService.getNetWorth(workspaceId, { range: '30d' });
 
     // Unknown while an asset has no rate: no share, so nothing to warn about.
-    if (
-      netWorth.riskyPercent === null ||
-      netWorth.riskyPercent <= RISKY_ALLOCATION_THRESHOLD_PERCENT
-    ) {
+    if ((netWorth.riskyPercent ?? 0) <= RISKY_ALLOCATION_THRESHOLD_PERCENT) {
       return null;
     }
 
