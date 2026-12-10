@@ -4,7 +4,6 @@ import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { refundSql } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
-import { rankKnown } from '../../common/utils/rank.util';
 import { readablePrivateSql } from '../../common/utils/transaction-privacy.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import type {
@@ -44,6 +43,7 @@ import {
   TX_DAY,
   toDateOnly,
 } from './payee-flows';
+import { rankedPayees } from './payee-totals';
 import { UNDECIDED_CATEGORY_SOURCES } from './payee-undecided';
 
 const DEFAULT_LIMIT = 50;
@@ -128,34 +128,8 @@ export class PayeesOverviewService {
     // Each day at its own rate, as Reports and the dashboard count a payee.
     const convert = await loadDayConverter(this.exchangeRates, target, rows, workspaceId);
 
-    const byPayee = new Map<
-      string,
-      { count: number; amount: number; lastSeen: string | null; unrated: boolean }
-    >();
-    for (const row of rows) {
-      const entry = byPayee.get(row.payeeId) ?? {
-        count: 0,
-        amount: 0,
-        lastSeen: null,
-        unrated: false,
-      };
-      entry.count += Number(row.purchases);
-      const converted = convertRows(convert, row, target);
-      entry.amount += converted;
-      // A row that came out as 0 for want of a rate makes the payee's figure a dash.
-      if (wasLeftOut(convert, row, converted)) entry.unrated = true;
-      const seen = toDateOnly(row.lastSeen);
-      if (seen && (!entry.lastSeen || seen > entry.lastSeen)) {
-        entry.lastSeen = seen;
-      }
-      byPayee.set(row.payeeId, entry);
-    }
-
-    const ranked = rankKnown(
-      byPayee,
-      ([, total]) => (total.unrated ? null : total.amount),
-      ([, a], [, b]) => b.count - a.count,
-    );
+    const ranked = rankedPayees(rows, convert, target);
+    const byPayee = new Map(ranked);
     const pageIds = ranked.slice((page - 1) * limit, page * limit).map(([id]) => id);
     const [payees, defaults] = await Promise.all([
       pageIds.length
