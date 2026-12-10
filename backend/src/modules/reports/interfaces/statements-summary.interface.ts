@@ -14,7 +14,7 @@ export interface StatementsSummaryResponse {
   counterparties: Array<{ name: string; amount: number; rows: number }>;
   recent: Array<{
     id: string;
-    amount: number;
+    amount: number | null;
     category: string | null;
     counterparty: string | null;
     updatedAt: string;

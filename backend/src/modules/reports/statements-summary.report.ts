@@ -8,6 +8,7 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
 import { countedTransactions } from './helpers/report-query.util';
 import { toDateKey } from './helpers/report-values.util';
+import { watchLeftOut } from './helpers/unrated-rows';
 import type { StatementsSummaryResponse } from './interfaces/statements-summary.interface';
 import { TemplateReportRowsLoader } from './template-report-rows.loader';
 
@@ -36,6 +37,7 @@ export class StatementsSummaryReport {
       // Every row of the period: a cap on the most recently changed ones understated the totals (#598).
       .getMany();
     redactPrivateRows(transactions, viewerMemberId);
+    const leftOut = watchLeftOut(transactions);
     const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, transactions, {
       netRefunds: true,
     });
@@ -53,7 +55,7 @@ export class StatementsSummaryReport {
         const signedAmount = t.transactionType === TransactionType.INCOME ? abs : -abs;
         return {
           id: t.id,
-          amount: signedAmount,
+          amount: leftOut(money.missingRates, t) ? null : signedAmount,
           category: t.category?.name || null,
           counterparty: t.counterpartyName || null,
           updatedAt: (t.updatedAt || t.createdAt).toISOString(),
@@ -119,6 +121,13 @@ export class StatementsSummaryReport {
       expense: unrated ? null : totals.expense,
       net: unrated ? null : totals.net,
     };
-    return { ...money, totals: shown, timeseries, categories, counterparties, recent };
+    // A series or ranking added up without the unrated rows would read as the whole.
+    const series = unrated ? { timeseries: [], categories: [], counterparties: [] } : null;
+    return {
+      ...money,
+      totals: shown,
+      ...(series ?? { timeseries, categories, counterparties }),
+      recent,
+    };
   }
 }

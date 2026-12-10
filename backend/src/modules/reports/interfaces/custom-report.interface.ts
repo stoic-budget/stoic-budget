@@ -1,13 +1,14 @@
 export interface CustomReportGroup {
   key: string;
   label: string;
-  totalAmount: number;
+  /** Null when a row of the group is in a currency with no rate. */
+  totalAmount: number | null;
   transactionCount: number;
   transactions: Array<{
     id: string;
     date: string;
     counterparty: string;
-    amount: number;
+    amount: number | null;
     category?: string;
     branch?: string;
     wallet?: string;

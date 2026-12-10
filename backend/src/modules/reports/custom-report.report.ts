@@ -9,6 +9,7 @@ import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-categor
 import { ReportGroupBy } from './dto/custom-report.dto';
 import { countedTransactions, logReportGeneration } from './helpers/report-query.util';
 import { dayOf } from './helpers/report-values.util';
+import { watchLeftOut } from './helpers/unrated-rows';
 import type { CustomReport, CustomReportGroup } from './interfaces/custom-report.interface';
 import { TemplateReportRowsLoader } from './template-report-rows.loader';
 
@@ -53,6 +54,7 @@ export class CustomReportGenerator {
     }
 
     const transactions = redactPrivateRows(await queryBuilder.getMany(), viewerMemberId);
+    const leftOut = watchLeftOut(transactions);
     const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, transactions, {
       netRefunds: true,
     });
@@ -107,13 +109,16 @@ export class CustomReportGenerator {
         transactions: [],
       };
 
-      existing.totalAmount += Number(t.amount ?? 0);
+      const amount = leftOut(money.missingRates, t) ? null : Number(t.amount ?? 0);
+      // A group holding a row with no rate has no total, never the smaller sum.
+      existing.totalAmount =
+        amount === null || existing.totalAmount === null ? null : existing.totalAmount + amount;
       existing.transactionCount += 1;
       existing.transactions.push({
         id: t.id,
         date: dayOf(t.transactionDate),
         counterparty: t.counterpartyName,
-        amount: Number(t.amount ?? 0),
+        amount,
         category: t.category?.name,
         branch: t.branch?.name,
         wallet: t.wallet?.name,
@@ -122,7 +127,12 @@ export class CustomReportGenerator {
       groupMap.set(key, existing);
     });
 
-    const groups = Array.from(groupMap.values()).sort((a, b) => b.totalAmount - a.totalAmount);
+    // No rate, no ranking by money.
+    const groups = Array.from(groupMap.values()).sort((a, b) =>
+      money.missingRates.length > 0
+        ? b.transactionCount - a.transactionCount
+        : (b.totalAmount ?? 0) - (a.totalAmount ?? 0),
+    );
 
     const totalIncome = transactions
       .filter(t => t.transactionType === TransactionType.INCOME)

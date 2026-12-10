@@ -39,7 +39,8 @@ export const StatementsSummary = Schema.Struct({
   recent: Schema.Array(
     Schema.Struct({
       id: Schema.String,
-      amount: Schema.Number,
+      /** Null when the row's currency has no rate. */
+      amount: Schema.NullOr(Schema.Number),
       category: Schema.NullOr(Schema.String),
       counterparty: Schema.NullOr(Schema.String),
       updatedAt: Timestamp,
@@ -258,14 +259,15 @@ export const CustomReport = Schema.Struct({
     Schema.Struct({
       key: Schema.String,
       label: Schema.String,
-      totalAmount: Schema.Number,
+      /** Null when a row of the group is in a currency with no rate. */
+      totalAmount: Schema.NullOr(Schema.Number),
       transactionCount: Schema.Number,
       transactions: Schema.Array(
         Schema.Struct({
           id: Schema.String,
           date: Schema.String,
           counterparty: Schema.String,
-          amount: Schema.Number,
+          amount: Schema.NullOr(Schema.Number),
           category: Schema.optionalKey(Schema.String),
           branch: Schema.optionalKey(Schema.String),
           wallet: Schema.optionalKey(Schema.String),

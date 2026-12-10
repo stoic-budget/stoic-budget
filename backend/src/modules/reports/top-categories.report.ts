@@ -183,9 +183,12 @@ export class TopCategoriesReport {
     totals.net = roundToScale(totals.income - totals.expense, money.currency);
 
     const totalFlow = totals.income + totals.expense;
+    // No rate, no ranking by money and no cut: either would drop an entry nobody can size.
+    const unrated = money.missingRates.length > 0;
+    const limit = unrated ? undefined : safeLimit;
     const categories = Array.from(categoryMap.values())
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, safeLimit)
+      .sort((a, b) => (unrated ? b.transactions - a.transactions : b.amount - a.amount))
+      .slice(0, limit)
       .map(({ unrated, ...item }) => ({
         ...item,
         amount: unrated ? null : roundToScale(item.amount, money.currency),
@@ -198,8 +201,8 @@ export class TopCategoriesReport {
       }));
 
     const banks = Array.from(bankMap.values())
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, safeLimit)
+      .sort((a, b) => (unrated ? b.statements - a.statements : b.amount - a.amount))
+      .slice(0, limit)
       .map(({ unrated, ...item }) => ({
         ...item,
         amount: unrated ? null : roundToScale(item.amount, money.currency),
@@ -212,8 +215,8 @@ export class TopCategoriesReport {
       }));
 
     const counterparties = Array.from(counterpartyMap.values())
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, safeLimit)
+      .sort((a, b) => (unrated ? b.transactions - a.transactions : b.amount - a.amount))
+      .slice(0, limit)
       .map(({ unrated, ...item }) => ({
         ...item,
         amount: unrated ? null : roundToScale(item.amount, money.currency),
