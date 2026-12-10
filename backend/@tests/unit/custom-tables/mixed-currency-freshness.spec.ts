@@ -213,6 +213,59 @@ describe('CustomTableRateRecalcScheduler (#648)', () => {
   });
 });
 
+describe('a cell waiting for a rate', () => {
+  it('is stored empty and stamped today, and filled once the rate is entered', async () => {
+    let rate: number | null = null;
+    let stamp: unknown;
+    let cells: unknown;
+    const tables = {
+      findOne: vi.fn(async () => ({
+        id: 't',
+        workspaceId: 'ws',
+        viewSettings: stamp ? { convertedAt: stamp } : {},
+      })),
+    };
+    const money = new CustomTableMixedMoneyService(
+      tables as never,
+      { find: vi.fn(async () => columns) } as never,
+      { getRateOrNull: vi.fn(async () => rate) } as never,
+      { resolve: vi.fn(async () => 'EUR') } as never,
+    );
+    const rowRepository = {
+      count: vi.fn(async () => rows.length),
+      find: vi.fn(async () => rows),
+      query: vi.fn(async (sql: string, params: string[]) => {
+        if (/FROM custom_tables t/.test(sql)) return [{ id: 't', workspaceId: 'ws' }];
+        if (/SET computed/.test(sql)) cells = [JSON.parse(params[1] ?? ''), JSON.parse(params[3] ?? '')];
+        if (/convertedAt/.test(sql)) stamp = JSON.parse(params[0] ?? '');
+        return undefined;
+      }),
+    };
+    const recalc = new FormulaRecalcService(
+      rowRepository as never,
+      { find: vi.fn(async () => columns) } as never,
+      undefined,
+      money,
+    );
+    const job = new CustomTableRateRecalcScheduler(
+      rowRepository as never,
+      recalc,
+      money,
+      { bumpRows: vi.fn(async () => undefined), bumpTable: vi.fn(async () => undefined) } as never,
+    );
+
+    await job.recalcStaleTables();
+
+    expect(cells).toEqual([{ running: null }, { running: null }]);
+    expect((await money.conversionStale('t'))?.stale).toBe(false);
+
+    rate = 0.5;
+    await job.onManualRateSet({ workspaceId: 'ws' } as never);
+
+    expect(cells).toEqual([{ running: 50 }, { running: 60 }]);
+  });
+});
+
 describe('tables from before the stamp existed (#648)', () => {
   /** A real recalc and scheduler over one unstamped table, as after the upgrade. */
   function upgraded(tableRows: typeof rows) {
