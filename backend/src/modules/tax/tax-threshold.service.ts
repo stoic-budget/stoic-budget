@@ -19,6 +19,7 @@ import type { TaxThresholdReachedEvent } from '../notifications/events/notificat
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { toDateOnly } from './jurisdictions.service';
 import { salesCategorySql } from './sales-categories';
+import { waitingRowGaps } from './unrated-invoice-rows';
 
 export interface ThresholdStatus {
   /** Null when the jurisdiction publishes no threshold we track. */
@@ -155,7 +156,19 @@ export class TaxThresholdService {
       workspaceId,
     );
     const missing = new Map<string, string>();
+    const waiting = await waitingRowGaps(
+      this.transactionRepository,
+      workspaceId,
+      periodStart,
+      periodEnd,
+      { rates: this.exchangeRatesService, currency: jurisdiction.currency },
+    );
     for (const sale of sales) {
+      const gaps = waiting.get(sale.id);
+      if (gaps) {
+        for (const gap of gaps) noteMissing(missing, gap.currency, gap.date, gap.to);
+        continue;
+      }
       if (sale.transactionNature && NOT_TURNOVER.has(sale.transactionNature)) {
         continue;
       }

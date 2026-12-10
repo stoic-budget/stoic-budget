@@ -84,3 +84,16 @@ async function invoiceCurrencyOf(
   );
   return invoice?.currency ?? fallback;
 }
+
+/**
+ * What each waiting row lacks, by row id. A sum over earnings or sales leaves such a row out and
+ * names it: counted gross, its VAT would be in the figure.
+ */
+export async function waitingRowGaps(...period: Parameters<typeof unratedInvoiceRows>) {
+  const { missing } = await unratedInvoiceRows(...period);
+  const byRow = new Map<string, typeof missing>();
+  for (const gap of missing) {
+    byRow.set(gap.transactionId, [...(byRow.get(gap.transactionId) ?? []), gap]);
+  }
+  return byRow;
+}

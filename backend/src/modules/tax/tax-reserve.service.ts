@@ -16,6 +16,7 @@ import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from './jurisdictions.service';
 import { salesCategorySql } from './sales-categories';
 import { TaxReturnsService } from './tax-returns.service';
+import { waitingRowGaps } from './unrated-invoice-rows';
 import { WorkspaceTaxSettingsService } from './workspace-tax-settings.service';
 
 /** Income that is not earnings: moving money, borrowing, wages already taxed at source, tax refunds. */
@@ -174,7 +175,7 @@ export class TaxReserveService {
 
     let incomeTax: HeldReserve['incomeTax'] = null;
     if (settings.percent !== null) {
-      const earnings = await this.earnings(workspaceId, from, to, convert, currency);
+      const earnings = await this.earnings(workspaceId, from, to, convert, currency, missing);
       incomeTax = {
         percent: settings.percent,
         earnings,
@@ -200,7 +201,12 @@ export class TaxReserveService {
     to: string,
     convert: Converter,
     currency: string,
+    missing: Map<string, string>,
   ): Promise<number> {
+    const waiting = await waitingRowGaps(this.transactionRepository, workspaceId, from, to, {
+      rates: this.exchangeRatesService,
+      currency,
+    });
     const rows = await this.yearRows(workspaceId, from, to)
       .andWhere('t.transactionType = :income', { income: TransactionType.INCOME })
       .andWhere('(t.transactionNature IS NULL OR t.transactionNature NOT IN (:...natures))', {
@@ -213,6 +219,11 @@ export class TaxReserveService {
 
     let total = 0;
     for (const row of rows) {
+      const gaps = waiting.get(row.id);
+      if (gaps) {
+        for (const gap of gaps) noteMissing(missing, gap.currency, gap.date, gap.to);
+        continue;
+      }
       const gross = Math.abs(Number(row.amount ?? row.credit ?? 0));
       // VAT collected is the tax office's money, counted on the VAT side.
       const amount =

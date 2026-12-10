@@ -115,6 +115,22 @@ describe('TaxThresholdService', () => {
     });
   });
 
+  describe('an invoice payment still waiting for its VAT', () => {
+    it('is not counted gross: turnover is unknown and the invoice currency named', async () => {
+      transactionRepo.find.mockResolvedValue([
+        sale('0', { taxNetAmount: null, taxAmount: null, taxSource: 'parsed', amount: '500' }),
+      ]);
+      Object.assign(transactionRepo, {
+        manager: { query: vi.fn(async () => [{ currency: 'USD' }]) },
+      });
+
+      expect(await service.getStatus('ws-1', NOW)).toMatchObject({
+        turnover: null,
+        missingRateCurrencies: ['USD'],
+      });
+    });
+  });
+
   describe('getStatus', () => {
     it('is absent when the workspace has no jurisdiction', async () => {
       adoption.getCurrentJurisdiction.mockResolvedValue(null);

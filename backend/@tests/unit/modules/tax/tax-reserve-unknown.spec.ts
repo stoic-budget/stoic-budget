@@ -81,3 +81,49 @@ describe('TaxReserveService.getReserve with a row that has no rate', () => {
     expect(reserve.missing).toEqual([{ currency: 'XTS', firstDay: '2026-12-08' }]);
   });
 });
+
+describe('TaxReserveService.getReserve with an invoice payment waiting for its VAT', () => {
+  it('does not take the share of the gross: earnings are unknown, the invoice currency named', async () => {
+    const { TaxReserveService } = await import('../../../../src/modules/tax/tax-reserve.service');
+    const waiting = {
+      id: 'tx-1',
+      amount: '500',
+      currency: 'EUR',
+      taxSource: 'parsed',
+      taxAmount: null,
+      transactionDate: new Date('2026-03-02'),
+    };
+    const rows = (): unknown =>
+      new Proxy(
+        {},
+        {
+          get: (_t, key) =>
+            key === 'getMany'
+              ? async () => [waiting]
+              : key === 'getRawOne'
+                ? async () => ({ first: null })
+                : () => rows(),
+        },
+      );
+    const service = new TaxReserveService(
+      {
+        createQueryBuilder: () => rows(),
+        find: async () => [{ ...waiting }],
+        manager: { query: async () => [{ currency: 'USD' }] },
+      } as never,
+      { findOne: async () => ({ currency: 'EUR', vatStatus: 'not_registered' }) } as never,
+      { find: async () => [] } as never,
+      {} as never,
+      {
+        getReserveSettings: async () => ({ percent: 20, paymentsCategoryId: null }),
+        reserveSetUpOn: async () => null,
+      } as never,
+      { getRateOrNull: async () => null } as never,
+    );
+
+    const reserve = await service.getReserve('ws-1', new Date('2026-12-08T10:00:00Z'));
+
+    expect(reserve.total).toBeNull();
+    expect(reserve.missingRateCurrencies).toEqual(['USD']);
+  });
+});
