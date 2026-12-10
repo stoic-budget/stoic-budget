@@ -44,6 +44,8 @@ function priceRepo(cached: Map<string, number>) {
 function setup(transfers: ChainTransfer[], cached = new Map<string, number>()) {
   const written: Array<Record<string, unknown>> = [];
   const transactionRepo = {
+    // None of the waiting movements is stored.
+    query: vi.fn(async () => []),
     find: vi.fn().mockResolvedValue([]),
     update: vi.fn(),
     createQueryBuilder: vi.fn(() => ({
