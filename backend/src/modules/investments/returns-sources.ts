@@ -79,6 +79,8 @@ export function metalsSource(
   }
   const blockers: ReturnsFlagCode[] = [];
   if (missingRate) {
+    // What was moved is unknown, so the line shows no money in and no gain.
+    metalFlows.push({ date: today, value: 0, kind: 'contribution', unrated: true });
     // A lot or a sale's proceeds with no rate: the return cannot be measured, the fix is a rate.
     blockers.push('missing_fx');
     const currencies = metals.missing?.map(gap => gap.currency).join(', ');

@@ -141,6 +141,12 @@ describe('The way out of an unknown total (e2e)', () => {
     expect(returns.flags.map((flag: { code: string }) => flag.code)).not.toContain(
       'metal_cost_missing',
     );
+    // The value is known; what was paid is not, so the whole value is no gain.
+    expect(returns.sources.find((row: { kind: string }) => row.kind === 'metals')).toMatchObject({
+      endValue: 2000,
+      contributions: null,
+      gain: null,
+    });
 
     await rate('KHR', summary.missing[0].firstDay, 0.001);
     expect(await get('/metals')).toMatchObject({ cost: 1000, gain: 1000, missing: [] });
