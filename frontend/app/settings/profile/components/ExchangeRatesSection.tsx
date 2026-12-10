@@ -51,12 +51,15 @@ export function ExchangeRatesSection({ tx }: { tx: Tx }) {
     void load();
   }, []);
 
-  // Without a linked day: the earliest day a row still lacks a rate, so today is not the silent choice.
+  // The earlier of the linked day and the first day a row still lacks a rate: a rate reaches
+  // every later day, so a link named for a later figure must not leave an earlier row without one.
   const dayFor = (item: Coverage['currencies'][number]) =>
     days[item.currency] ??
-    (/^\d{4}-\d{2}-\d{2}$/.test(linkedDay)
-      ? linkedDay
-      : (item.firstMissingDay ?? coverage?.today ?? ''));
+    [/^\d{4}-\d{2}-\d{2}$/.test(linkedDay) ? linkedDay : null, item.firstMissingDay]
+      .filter(day => day !== null)
+      .sort()[0] ??
+    coverage?.today ??
+    '';
 
   const save = async (currency: string, date: string) => {
     const rate = Number((drafts[currency] ?? '').replace(',', '.'));

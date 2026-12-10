@@ -80,6 +80,14 @@ describe('ExchangeRatesSection', () => {
     expect(await dateField()).toHaveValue('2026-09-03');
   });
 
+  it('keeps the earlier day when the link named a later one: a rate from there reaches both', async () => {
+    search.current = 'tab=data&section=exchange-rates&day=2026-09-09';
+    answer({ firstMissingDay: '2026-09-03' });
+    render(<ExchangeRatesSection tx={tx} />);
+
+    expect(await dateField()).toHaveValue('2026-09-03');
+  });
+
   it('shows a readable rate and finds the field by its visible label', async () => {
     postMock.mockResolvedValue({ data: {} });
     render(<ExchangeRatesSection tx={tx} />);
