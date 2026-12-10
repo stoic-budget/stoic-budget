@@ -15,3 +15,9 @@ export function earliestMissing(...parts: Array<readonly MissingRate[]>): Missin
 /** Left-out days (currency to day), as the cash and debt series keep them. */
 export const missingFromDays = (days: ReadonlyMap<string, string>): MissingRate[] =>
   [...days].map(([currency, firstDay]) => ({ currency, firstDay }));
+
+/** Notes that a row of `currency` on `day` had no rate, keeping the earliest such day. */
+export const noteMissing = (days: Map<string, string>, currency: string, day: string): void => {
+  const known = days.get(currency);
+  if (known === undefined || day < known) days.set(currency, day);
+};

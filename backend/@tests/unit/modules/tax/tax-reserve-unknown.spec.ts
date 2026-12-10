@@ -12,6 +12,7 @@ describe('a tax reserve with a row that has no rate', () => {
     payments: { categoryId: 'cat-tax', amount: 30, count: 1 },
     total: 340,
     missingRateCurrencies: ['XTS'],
+    missing: [{ currency: 'XTS', firstDay: '2026-01-02' }],
   };
 
   it('has no figure at all, never the rest added up, and still names the currency', () => {
@@ -77,5 +78,6 @@ describe('TaxReserveService.getReserve with a row that has no rate', () => {
     expect(reserve.total).toBeNull();
     expect(reserve.vat).toEqual({ net: null, outputTax: null, inputTax: null });
     expect(reserve.missingRateCurrencies).toEqual(['XTS']);
+    expect(reserve.missing).toEqual([{ currency: 'XTS', firstDay: '2026-12-08' }]);
   });
 });

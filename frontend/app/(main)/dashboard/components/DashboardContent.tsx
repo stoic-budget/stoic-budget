@@ -74,6 +74,7 @@ export function DashboardContent({
       {header}
       {/* No rate, no figure: every currency without one is left out and shown as a dash. */}
       <MissingRatesBanner
+        missing={data.snapshot?.missing}
         notCounted={[
           ...new Set([
             ...(data.snapshot?.missingRates ?? []),

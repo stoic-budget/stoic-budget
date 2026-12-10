@@ -7,11 +7,13 @@ import { countedWhere } from '../../common/utils/counted-transactions.util';
 import { convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import { readWorkspaceProfile } from '../../common/utils/workspace-profile.util';
+import type { MissingRate } from '../../contracts';
 import { parseDay } from '../../contracts/money/day';
 import { TaxThresholdPeriod } from '../../entities/tax-jurisdiction.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { VatStatus, Workspace, WorkspaceKind } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { missingFromDays, noteMissing } from '../exchange-rates/missing-days';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import type { TaxThresholdReachedEvent } from '../notifications/events/notification-events';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
@@ -32,6 +34,7 @@ export interface ThresholdStatus {
   window: string;
   /** Currencies of sales left out for want of an exchange rate on their day. */
   missingRateCurrencies: string[];
+  missing: MissingRate[];
 }
 
 /** Income that is not a sale: moving money, borrowing, wages, tax refunds. */
@@ -146,7 +149,7 @@ export class TaxThresholdService {
     });
 
     let turnoverMinor = 0;
-    const missing = new Set<string>();
+    const missing = new Map<string, string>();
     for (const sale of sales) {
       if (sale.transactionNature && NOT_TURNOVER.has(sale.transactionNature)) {
         continue;
@@ -175,7 +178,7 @@ export class TaxThresholdService {
               new Date(sale.transactionDate),
             );
       if (rate === null) {
-        missing.add(from);
+        noteMissing(missing, from, toDateOnly(sale.transactionDate));
         continue;
       }
 
@@ -197,7 +200,8 @@ export class TaxThresholdService {
       periodStart,
       periodEnd,
       window,
-      missingRateCurrencies: [...missing],
+      missingRateCurrencies: [...missing.keys()],
+      missing: missingFromDays(missing),
     };
   }
 

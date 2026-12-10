@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { MissingRate, DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
 
 export const TaxRateKind = Schema.Literals(['standard', 'reduced', 'zero', 'exempt']);
 export type TaxRateKind = Wire<typeof TaxRateKind>;
@@ -82,6 +82,8 @@ export const TaxThresholdStatus = Schema.NullOr(
     window: Schema.String,
     /** Currencies of sales left out for want of an exchange rate on their day. */
     missingRateCurrencies: Schema.Array(Schema.String),
+    /** Each with the first day a rate is missing for. */
+    missing: Schema.Array(MissingRate),
   }),
 );
 export type TaxThresholdStatus = Wire<typeof TaxThresholdStatus>;

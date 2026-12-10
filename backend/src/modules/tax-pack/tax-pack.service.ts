@@ -14,11 +14,13 @@ import { sanitizeArchiveEntryName } from '../../common/utils/filename.util';
 import { addMoney, convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
 import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
+import type { MissingRate } from '../../contracts';
 import { Receipt } from '../../entities/receipt.entity';
 import { FileType, Statement } from '../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { TransactionAttachment } from '../../entities/transaction-attachment.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { missingFromDays, noteMissing } from '../exchange-rates/missing-days';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from '../tax/jurisdictions.service';
 
@@ -64,6 +66,7 @@ export interface TaxYearReport {
   rows: TaxYearRow[];
   total: { income: number; expense: number };
   missingRateCurrencies: string[];
+  missing: MissingRate[];
 }
 
 interface PackDocument {
@@ -113,7 +116,7 @@ export class TaxPackService {
     );
     const documents = await this.collectDocuments(workspaceId, rows);
     const documentCount = countBy(documents.map(doc => doc.transactionId));
-    const missing = new Set<string>();
+    const missing = new Map<string, string>();
     const convert = this.converter(workspaceId, currency, missing);
 
     const reportRows: TaxYearRow[] = [];
@@ -168,7 +171,8 @@ export class TaxPackService {
       categories: [...byCategory.values()].sort((a, b) => b.total - a.total),
       rows: reportRows,
       total: { income: fromMinor(incomeSum, currency), expense: fromMinor(expenseSum, currency) },
-      missingRateCurrencies: [...missing],
+      missingRateCurrencies: [...missing.keys()],
+      missing: missingFromDays(missing),
     };
   }
 
@@ -191,7 +195,7 @@ export class TaxPackService {
     const currency = await this.workspaceCurrency(workspaceId);
     const rows = await this.loadRows(workspaceId, from, to, scope, viewerMemberId);
     const documents = await this.collectDocuments(workspaceId, rows);
-    const missing = new Set<string>();
+    const missing = new Map<string, string>();
     const convert = this.converter(workspaceId, currency, missing);
 
     const namesByTransaction = new Map<string, string[]>();
@@ -281,7 +285,15 @@ export class TaxPackService {
       { name: 'summary.csv' },
     );
     archive.append(
-      readme({ from, to, scope, currency, rows: rows.length, documents, missing: [...missing] }),
+      readme({
+        from,
+        to,
+        scope,
+        currency,
+        rows: rows.length,
+        documents,
+        missing: [...missing.keys()],
+      }),
       { name: 'README.txt' },
     );
 
@@ -453,7 +465,7 @@ export class TaxPackService {
     return currencyCodeOrDefault(await this.exchangeRatesService.workspaceCurrency(workspaceId));
   }
 
-  private converter(workspaceId: string, to: string, missing: Set<string>) {
+  private converter(workspaceId: string, to: string, missing: Map<string, string>) {
     const cache = new Map<string, number | null>();
     return async (amount: number, from: string, date: string): Promise<number | null> => {
       const source = (from || to).toUpperCase();
@@ -466,7 +478,7 @@ export class TaxPackService {
       }
       const rate = cache.get(key) ?? null;
       if (rate === null) {
-        missing.add(source);
+        noteMissing(missing, source, date);
         return null;
       }
       return fromMinor(convertMinor(toMinor(amount, source), source, to, rate), to);

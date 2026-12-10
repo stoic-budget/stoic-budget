@@ -176,4 +176,22 @@ describe('The way out of an unknown total (e2e)', () => {
     await rate('LAK', peers.missing[0].firstDay, 0.00004);
     expect((await get(`/payees/${payeeId}/peers`)).series.length).toBeGreaterThan(0);
   });
+
+  it('tax year: the report names the first day to rate', async () => {
+    const category = await post('/categories', {
+      name: `Deductible ${email}`,
+      type: 'expense',
+      taxRelevant: true,
+    });
+    await as(request(server()).post('/statements/manual-expense'))
+      .field('amount', '70')
+      .field('currency', 'XTS')
+      .field('merchant', 'ACME Office')
+      .field('date', '2025-03-04')
+      .field('categoryId', category.id)
+      .expect(201);
+
+    const report = await get('/tax/year-report?year=2025');
+    expect(report.missing).toEqual([{ currency: 'XTS', firstDay: '2025-03-04' }]);
+  });
 });

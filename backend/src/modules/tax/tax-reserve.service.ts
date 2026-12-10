@@ -5,11 +5,13 @@ import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { fromMinor, roundHalfAwayFromZero, toMinor } from '../../common/utils/money.util';
 import { clockDate } from '../../common/utils/workspace-clock.util';
+import type { MissingRate } from '../../contracts';
 import type { TaxReserve } from '../../contracts/tax/tax-engine';
 import { Category } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { VatStatus, Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { missingFromDays, noteMissing } from '../exchange-rates/missing-days';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from './jurisdictions.service';
 import { salesCategorySql } from './sales-categories';
@@ -40,6 +42,7 @@ interface HeldReserve {
   total: number;
   /** Currencies whose rows were left out for want of an exchange rate. */
   missingRateCurrencies: string[];
+  missing: MissingRate[];
 }
 
 /**
@@ -80,7 +83,7 @@ export class TaxReserveService {
     const yearStart = `${year}-01-01`;
     const asOf = toDateOnly(today);
     const settings = await this.settingsService.getReserveSettings(workspaceId);
-    const missing = new Set<string>();
+    const missing = new Map<string, string>();
     const convert = this.converter(workspaceId, currency, missing);
     const registered =
       workspace?.vatStatus === VatStatus.REGISTERED && Boolean(workspace.taxJurisdiction);
@@ -134,7 +137,8 @@ export class TaxReserveService {
       payments: { categoryId: settings.paymentsCategoryId, ...payments },
       // Nothing to hold back when nothing was set up: no VAT and no share.
       total: vat || incomeTax ? round(Math.max(0, owed - payments.amount), currency) : 0,
-      missingRateCurrencies: [...missing],
+      missingRateCurrencies: [...missing.keys()],
+      missing: missingFromDays(missing),
     };
     return missing.size > 0 ? unknownReserve(answer) : answer;
   }
@@ -147,7 +151,7 @@ export class TaxReserveService {
     from: string,
     to: string,
     convert: Converter,
-    missing: Set<string>,
+    missing: Map<string, string>,
     currency: string,
   ): Promise<{
     vat: HeldReserve['vat'];
@@ -158,7 +162,7 @@ export class TaxReserveService {
     if (registered) {
       const totals = await this.taxReturnsService.computeTotals(workspaceId, from, to);
       for (const row of totals.missingRates) {
-        missing.add(row.currency);
+        noteMissing(missing, row.currency, row.date);
       }
       const factor = (await convert(1, totals.currency, to)) ?? 0;
       vat = {
@@ -278,7 +282,7 @@ export class TaxReserveService {
   }
 
   /** Converts at the rate of the row's own day; a missing rate is recorded, not guessed. */
-  private converter(workspaceId: string, to: string, missing: Set<string>): Converter {
+  private converter(workspaceId: string, to: string, missing: Map<string, string>): Converter {
     const cache = new Map<string, number | null>();
     return async (amount, from, date) => {
       const source = (from || to).toUpperCase();
@@ -291,7 +295,7 @@ export class TaxReserveService {
       }
       const rate = cache.get(key) ?? null;
       if (rate === null) {
-        missing.add(source);
+        noteMissing(missing, source, date);
         return null;
       }
       return amount * rate;

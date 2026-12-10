@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import type { Wire } from '../common/wire';
+import { MissingRate, type Wire } from '../common/wire';
 
 const FilingFrequency = Schema.Literals(['monthly', 'quarterly', 'annual']);
 const VatStatusLiteral = Schema.Literals(['registered', 'small_business', 'not_registered']);
@@ -55,6 +55,8 @@ export const TaxReserve = Schema.Struct({
   total: Schema.NullOr(Schema.Number),
   /** Currencies of rows with no exchange rate on their day: the figures above are unknown while any. */
   missingRateCurrencies: Schema.Array(Schema.String),
+  /** Each with the first day a rate is missing for. */
+  missing: Schema.Array(MissingRate),
 });
 export type TaxReserve = Wire<typeof TaxReserve>;
 
@@ -145,6 +147,8 @@ export const TaxYearReport = Schema.Struct({
   ),
   total: Schema.Struct({ income: Schema.Number, expense: Schema.Number }),
   missingRateCurrencies: Schema.Array(Schema.String),
+  /** Each with the first day a rate is missing for. */
+  missing: Schema.Array(MissingRate),
 });
 export type TaxYearReport = Wire<typeof TaxYearReport>;
 

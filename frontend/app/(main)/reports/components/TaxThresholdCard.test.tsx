@@ -36,6 +36,7 @@ const status = (over: Record<string, unknown>) => ({
   periodEnd: '2026-12-31',
   window: '2026',
   missingRateCurrencies: [],
+  missing: [],
   ...over,
 });
 
@@ -44,15 +45,20 @@ describe('TaxThresholdCard', () => {
 
   it('shows a dash and the currencies, with no bar, while a sale has no rate', async () => {
     api.get.mockResolvedValue({
-      data: status({ turnover: null, percentUsed: null, missingRateCurrencies: ['USD'] }),
+      data: status({
+        turnover: null,
+        percentUsed: null,
+        missingRateCurrencies: ['USD'],
+        missing: [{ currency: 'USD', firstDay: '2026-03-04' }],
+      }),
     });
     renderWithQuery(<TaxThresholdCard />);
 
     expect(await screen.findByText('No rate for USD')).toBeInTheDocument();
     // The way out sits beside the explanation, not only on another page.
-    expect(screen.getByRole('link', { name: 'missingRatesAction' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'setRateForDay' })).toHaveAttribute(
       'href',
-      '/settings/profile?tab=data&section=exchange-rates',
+      '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04',
     );
     expect(screen.getAllByText('—')).toHaveLength(2);
     expect(screen.queryByRole('progressbar')).toBeNull();

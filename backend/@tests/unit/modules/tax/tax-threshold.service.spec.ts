@@ -197,6 +197,7 @@ describe('TaxThresholdService', () => {
       expect(status?.turnover).toBeNull();
       expect(status?.percentUsed).toBeNull();
       expect(status?.missingRateCurrencies).toEqual(['USD']);
+      expect(status?.missing).toEqual([{ currency: 'USD', firstDay: '2026-05-01' }]);
     });
 
     it('is absent for a VAT-registered workspace, which is past the threshold', async () => {
