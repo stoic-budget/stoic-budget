@@ -10,7 +10,7 @@ import { attemptWithRetry } from '../../common/effect/attempt-with-retry';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
-import { formatMoney, moneyOrDash } from '../../common/utils/format-money.util';
+import { formatMoney } from '../../common/utils/format-money.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type { SendTelegramReportBody, TelegramConnection } from '../../contracts';
