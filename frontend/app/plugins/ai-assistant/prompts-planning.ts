@@ -59,7 +59,7 @@ function budgetLine(budget: BudgetList[number]): string {
     ...(left === null
       ? []
       : [left >= 0 ? `left ${money(left, currency)}` : `over by ${money(-left, currency)}`]),
-    ...(budget.subscriptionReserve.amount > 0
+    ...(budget.subscriptionReserve.amount !== 0
       ? [
           `subscriptions still to charge this period ${money(budget.subscriptionReserve.amount, currency)}`,
         ]
