@@ -61,4 +61,45 @@ describe('BudgetWithinLimitService rollover', () => {
     expect(budgets.previousPeriodsSpent).toHaveBeenCalledTimes(1);
     expect(budgets.previousPeriodsSpent).toHaveBeenCalledWith(budget, ['food'], new Date(2026, 4, 11));
   });
+
+  it('keeps the rows of a period whose carried room is unknown, naming the currency', async () => {
+    const budgets = {
+      categoryIdsFor: vi.fn(async () => ['food']),
+      periodRange: vi.fn(async (_budget: unknown, at: Date) =>
+        computePeriodRange(BudgetPeriodType.WEEKLY, at),
+      ),
+      previousPeriodsSpent: vi.fn(async () => [
+        {
+          limit: 100,
+          spent: 0,
+          unrated: true,
+          missing: [{ currency: 'XTS', firstDay: '2026-04-28' }],
+          end: new Date(2026, 4, 3),
+        },
+      ]),
+      computeSpending: vi.fn(),
+      rateOrNull: vi.fn(async () => 1),
+    };
+    const query: any = {};
+    for (const method of ['select', 'addSelect', 'where', 'andWhere', 'orderBy', 'addOrderBy']) {
+      query[method] = vi.fn(() => query);
+    }
+    query.getRawMany = vi.fn(async () => rows.slice(0, 1));
+    const service = new BudgetWithinLimitService(
+      { find: vi.fn(async () => [budget]) } as never,
+      { createQueryBuilder: vi.fn(() => query) } as never,
+      budgets as never,
+    );
+
+    const within = await service.withinLimitSpending(
+      'workspace-1',
+      new Date(2026, 4, 4),
+      new Date(2026, 4, 10),
+    );
+
+    expect(within).toEqual([
+      expect.objectContaining({ transactionId: 'tx-1', amount: null }),
+    ]);
+    expect(within[0].missing).toContain('XTS');
+  });
 });

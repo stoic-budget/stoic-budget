@@ -12,7 +12,7 @@ import { Category } from '../../entities/category.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { limitAt } from './budget-limit-history';
 import { clampToWindow, localDay, overlapsWindow, parseDateOnly } from './budget-period.util';
-import { carryAfter, type PastPeriod, resolveAvailable } from './budget-rollover.util';
+import { carryAfter, resolveAvailable } from './budget-rollover.util';
 import {
   allocateWithinLimit,
   type WithinLimitAmount,
@@ -80,11 +80,15 @@ export class BudgetWithinLimitService {
             : [];
         // Null once a settled period had a row with no rate: nothing after it can be told.
         let carried: number | null = 0;
+        const unratedPast = new Set<string>();
         let settled = 0;
         const periods: WithinLimitBudget['periods'] = [];
         for (const current of ranges) {
           while (settled < history.length && history[settled].end < current.start) {
-            const past: PastPeriod & { end: Date } = history[settled++];
+            const past = history[settled++];
+            for (const item of past.unrated ? (past.missing ?? []) : []) {
+              unratedPast.add(item.currency);
+            }
             carried =
               carried === null || past.unrated
                 ? null
@@ -110,7 +114,13 @@ export class BudgetWithinLimitService {
               end: localDay(period.end),
               remaining,
               ...(remaining === null
-                ? { missing: [budget.currency, ...before.missing.map(item => item.currency)] }
+                ? {
+                    missing: [
+                      budget.currency,
+                      ...unratedPast,
+                      ...before.missing.map(item => item.currency),
+                    ],
+                  }
                 : {}),
             });
           }

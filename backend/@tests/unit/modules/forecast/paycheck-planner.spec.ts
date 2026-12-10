@@ -494,6 +494,28 @@ describe('paycheck plan with a currency that has no rate', () => {
       ['ACME Payroll', 2000, false],
       ['Beta Ltd', null, false],
     ]);
+    expect(plan.rates).toContainEqual(expect.objectContaining({ currency: 'ZZM', rate: null }));
+    expect(plan.periods).toEqual([]);
+  });
+
+  it('gives no amount for a declared payer whose receivable has no rate', () => {
+    const { streams } = assembleStreams(
+      [],
+      [
+        {
+          date: '2026-12-20',
+          amount: 900,
+          kind: 'receivable',
+          label: 'ACME Client',
+          isOverdue: false,
+          unrated: true,
+        },
+      ] as never,
+      '2026-12-10',
+      '2027-03-10',
+    );
+
+    expect(streams.map(item => item.stream.amount)).toEqual([null]);
   });
 
   it('gives no periods when the tax reserve is in a currency with no rate', async () => {
