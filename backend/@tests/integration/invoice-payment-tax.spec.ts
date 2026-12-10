@@ -57,6 +57,7 @@ import { TaxRatesService } from '../../src/modules/tax/tax-rates.service';
 import { InvoiceRateListener } from '../../src/modules/tax/invoice-rate.listener';
 import { TaxReturnsService } from '../../src/modules/tax/tax-returns.service';
 import { buildUstva, type UstvaRow } from '../../src/modules/tax/ustva/ustva-form';
+import type { UstvaResult } from '../../src/contracts';
 import { UstvaService } from '../../src/modules/tax/ustva/ustva.service';
 import { vatRowsOf } from '../../src/modules/tax/vat-parts';
 import { TransactionTaxSubscriber } from '../../src/modules/tax/transaction-tax.subscriber';
@@ -281,21 +282,27 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   /** The rate service failing, as a network error or a crash would leave it. */
   let rateFails = false;
 
-  /** The UStVA rows and form of March, every row in euros. */
-  async function ustvaOf() {
+  /** What the UStVA of March reads, every row in euros. */
+  async function ustvaRows() {
     const service = new UstvaService(
       {} as never,
       txRepo,
       { getRateOrNull: async () => 1 } as never,
       {} as never,
     );
-    const { rows } = await (
+    return (
       service as unknown as {
-        rowsOf: (id: string, from: string, to: string) => Promise<{ rows: UstvaRow[] }>;
+        rowsOf: (
+          id: string,
+          from: string,
+          to: string,
+          currency: string,
+        ) => Promise<{ rows: UstvaRow[]; missingRates: UstvaResult['missingRates'] }>;
       }
-    ).rowsOf(workspaceId, '2026-03-01', '2026-03-31');
-    return buildUstva(2026, rows);
+    ).rowsOf(workspaceId, '2026-03-01', '2026-03-31', 'EUR');
   }
+
+  const ustvaOf = async () => buildUstva(2026, (await ustvaRows()).rows);
 
   const returnOf = (usdRate: number | null = 1) =>
     new TaxReturnsService(
@@ -902,6 +909,10 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       const totals = await returnOf();
       expect(totals.missingRates).toMatchObject([{ transactionId: row.id, currency: 'EUR' }]);
       expect(totals.invoiceVatPending).toBe(1);
+      // The advance return gives no figures either: it is short of this row.
+      expect((await ustvaRows()).missingRates).toMatchObject([
+        { transactionId: row.id, currency: 'EUR', date: '2026-03-10' },
+      ]);
     } finally {
       dayRate = 1.12;
     }

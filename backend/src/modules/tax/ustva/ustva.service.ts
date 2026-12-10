@@ -13,6 +13,7 @@ import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.servic
 import { rateOrNull } from '../../exchange-rates/rate-lookup';
 import { toDateOnly } from '../jurisdictions.service';
 import { vatFiguresOf } from '../vat-figures';
+import { unratedInvoiceRows } from '../unrated-invoice-rows';
 import { type VatPart, vatRowsOf } from '../vat-parts';
 import { WorkspaceTaxSettingsService } from '../workspace-tax-settings.service';
 import { buildUstva, type SupplyType, type UstvaForm, type UstvaRow } from './ustva-form';
@@ -130,6 +131,15 @@ export class UstvaService {
       transferPairId: IsNull(),
       transactionDate: Between(new Date(periodStart), new Date(periodEnd)),
     };
+    // A row paying an invoice with no rate for its day has no figures at all: it is missing too.
+    // Asked first, as one whose rate has since arrived gets its figures here.
+    const waiting = await unratedInvoiceRows(
+      this.transactionRepository,
+      workspaceId,
+      periodStart,
+      periodEnd,
+    );
+
     // Assessed at a rate, or carrying tax with none (invoices at several rates, see vat-parts; a
     // tax rate since deleted): the same rows the VAT return takes by their tax.
     const transactions = await this.transactionRepository.find({
@@ -154,6 +164,9 @@ export class UstvaService {
     const rows: UstvaRow[] = [];
     // By row: a row split by rate is one row missing its rate, not one per part.
     const missingRates = new Map<string, UstvaResult['missingRates'][number]>();
+    for (const { transactionId, date, currency } of waiting.missing) {
+      missingRates.set(transactionId, { transactionId, date, currency });
+    }
     for (const { transaction, figures } of await vatRowsOf(
       this.transactionRepository.manager,
       transactions,
