@@ -251,7 +251,7 @@ export class ReceiptStatementService {
     const currency = await this.workspaceCurrency.resolveFor(workspaceId, parsed.currency);
     // A scan without a date is today on the workspace's clock, not the server's.
     const today = todayInZone(await this.workspaceCurrency.timeZone(workspaceId));
-    const day = toDateOnly(parsed.date || today);
+    const day = Date.parse(parsed.date ?? '') ? toDateOnly(parsed.date as string) : today;
     const transactionDate = new Date(day);
 
     const category = parsed.categoryId

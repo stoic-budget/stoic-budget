@@ -170,7 +170,7 @@ describe('net worth values a foreign row at its own day (real Postgres)', () => 
         isVerified: true,
       }),
     );
-    // No pound rate on any day: left out of every figure, and listed.
+    // No pound rate on any day: no total while this row is there, and the pound is listed.
     await txRepo.save(
       txRepo.create({
         workspaceId,
