@@ -84,7 +84,10 @@ export class CustomTablesSummaryReport {
     }
     const tableIds = tables.map(t => t.id);
 
-    const { columnsByTableId, mappingByTableId } = await loadTableColumns(this.customTableColumnRepository, tableIds);
+    const { columnsByTableId, mappingByTableId } = await loadTableColumns(
+      this.customTableColumnRepository,
+      tableIds,
+    );
 
     const rows = await this.customTableRowRepository.find({
       where: { tableId: In(tableIds), updatedAt: MoreThanOrEqual(since) },
@@ -196,7 +199,8 @@ export class CustomTablesSummaryReport {
     const tablesBreakdown = tables
       .map(t => {
         const metrics = perTableMap.get(t.id) || { income: 0, expense: 0, rows: 0 };
-        const mixed = currenciesOf(codes.filter(([id]) => id === t.id).map(([, c]) => c)).length > 1;
+        const mixed =
+          currenciesOf(codes.filter(([id]) => id === t.id).map(([, c]) => c)).length > 1;
         return {
           id: t.id,
           name: t.name,

@@ -66,8 +66,7 @@ export function bookedLater(
     return null;
   }
   const single = rows.find(
-    (row): row is RatedLaterRow =>
-      row.amount !== null && Math.abs(row.amount - difference) < slack,
+    (row): row is RatedLaterRow => row.amount !== null && Math.abs(row.amount - difference) < slack,
   );
   if (single) {
     return [single];

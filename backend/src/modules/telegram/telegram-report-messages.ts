@@ -188,7 +188,12 @@ export function formatNetWorthMessage(locale: string, netWorth: NetWorthResponse
 /** The closing lines that name the currencies with no rate; none when every figure is known. */
 const missingRateLines = (locale: string, currencies: readonly string[]): string[] =>
   currencies.length > 0
-    ? ['', renderTelegramMessage(locale, 'report_missing_rates', { currencies: currencies.join(', ') })]
+    ? [
+        '',
+        renderTelegramMessage(locale, 'report_missing_rates', {
+          currencies: currencies.join(', '),
+        }),
+      ]
     : [];
 
 /** The /goals reply: each goal with what is saved, a dash where that has no rate. */

@@ -12,8 +12,8 @@ import { VatStatus, vatStatusOn, Workspace } from '../../../entities/workspace.e
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../../exchange-rates/rate-lookup';
 import { toDateOnly } from '../jurisdictions.service';
-import { vatFiguresOf } from '../vat-figures';
 import { unratedInvoiceRows } from '../unrated-invoice-rows';
+import { vatFiguresOf } from '../vat-figures';
 import { type VatPart, vatRowsOf } from '../vat-parts';
 import { WorkspaceTaxSettingsService } from '../workspace-tax-settings.service';
 import { buildUstva, type SupplyType, type UstvaForm, type UstvaRow } from './ustva-form';

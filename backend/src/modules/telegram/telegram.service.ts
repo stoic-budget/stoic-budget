@@ -37,8 +37,8 @@ import { parseExpenseText } from './telegram-inbound.util';
 import { TelegramLinkCodes } from './telegram-link-codes';
 import {
   formatDailyReportMessage,
-  formatMonthlyReportMessage,
   formatGoalsMessage,
+  formatMonthlyReportMessage,
   formatNetWorthMessage,
 } from './telegram-report-messages';
 import {

@@ -91,9 +91,7 @@ function mark(flow: SpendFlow, ids: ReadonlySet<string>): RatedSpendFlow {
   return {
     total: flow.total,
     nodes: flow.nodes.map(node =>
-      node.id === 'total' || ids.has(node.id)
-        ? { ...node, ...unknown }
-        : { ...node, share: null },
+      node.id === 'total' || ids.has(node.id) ? { ...node, ...unknown } : { ...node, share: null },
     ),
     links: flow.links.map(link => (ids.has(link.target) ? { ...link, value: null } : link)),
   };

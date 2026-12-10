@@ -112,9 +112,7 @@ export async function currencyCoverage(
       known.firstDay = day;
     }
   }
-  const onRows = new Set(
-    rows.filter(row => !('held' in row)).map(row => normalize(row.currency)),
-  );
+  const onRows = new Set(rows.filter(row => !('held' in row)).map(row => normalize(row.currency)));
   const result: CurrencyCoverage[] = [];
   for (const row of rows) {
     const currency = normalize(row.currency);
