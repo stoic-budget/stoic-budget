@@ -233,8 +233,11 @@ function Stats({
           )
         }
       />
-      <Stat label={labels.income} value={money(summary.income)} />
-      <Stat label={labels.expense} value={money(summary.expense)} />
+      <Stat label={labels.income} value={summary.income === null ? '—' : money(summary.income)} />
+      <Stat
+        label={labels.expense}
+        value={summary.expense === null ? '—' : money(summary.expense)}
+      />
     </Box>
   );
 }

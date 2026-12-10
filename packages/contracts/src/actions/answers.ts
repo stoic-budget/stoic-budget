@@ -24,6 +24,8 @@ export const ExchangeImportResult = Schema.Struct({
   imported: Schema.Number,
   skipped: Schema.Number,
   walletId: Schema.String,
+  /** Currencies without a rate that rows were left out for. */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type ExchangeImportResult = Wire<typeof ExchangeImportResult>;
 

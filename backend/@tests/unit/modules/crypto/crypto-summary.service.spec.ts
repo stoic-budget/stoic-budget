@@ -34,6 +34,8 @@ function build(options: {
   asOf?: Record<string, string>;
   yesterday?: Prices;
   transactions?: unknown[];
+  /** The flow rows of the window, grouped as the query groups them. */
+  flows?: unknown[];
   /** The portfolio value the last sync before a day wrote. */
   portfolioBefore?: { portfolioValue: number; missingRates?: string[] };
   /** USD to the workspace currency; null when no source has one. */
@@ -53,7 +55,7 @@ function build(options: {
   };
   const transactionRepo = {
     createQueryBuilder: vi.fn(() =>
-      queryBuilder({ rows: [], many: options.transactions ?? [] }),
+      queryBuilder({ rows: options.flows ?? [], many: options.transactions ?? [] }),
     ),
   };
   const workspaceRepo = { findOne: vi.fn(async () => ({ id: WORKSPACE, currency: 'EUR' })) };
@@ -105,7 +107,36 @@ function build(options: {
   return { service, transactionRepo, balanceService, holdingsService };
 }
 
+const flow = (type: TransactionType, currency: string, amount: number) => ({
+  type,
+  currency,
+  amount: String(amount),
+  day: '2026-03-02',
+  count: '1',
+});
+
 describe('CryptoService.getSummary', () => {
+  it('converts flows booked in another currency instead of adding them 1:1', async () => {
+    const { service } = build({
+      flows: [flow(TransactionType.INCOME, 'EUR', 100), flow(TransactionType.INCOME, 'XTS', 10)],
+    });
+
+    const summary = await service.getSummary(WORKSPACE, 30);
+
+    expect(summary).toMatchObject({ income: 105, expense: 0 });
+  });
+
+  it('gives no income and names the currency while a flow has no rate', async () => {
+    const { service } = build({
+      flows: [flow(TransactionType.INCOME, 'EUR', 100), flow(TransactionType.INCOME, 'XTS', 10)],
+      usdRate: null,
+    });
+
+    const summary = await service.getSummary(WORKSPACE, 30);
+
+    expect(summary).toMatchObject({ income: null, expense: 0, missingRates: ['XTS'] });
+  });
+
   it('values a past month by the last snapshot before its end, not by today', async () => {
     const { service, balanceService } = build({
       balances: [{ asset: 'ETH', amount: '2' }],

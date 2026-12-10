@@ -28,6 +28,8 @@ import { addDecimals } from './crypto-transfer.mapper';
 
 /** A row no price could be found for: not stored, but still held. */
 const UNPRICED = Symbol('unpriced');
+/** A row left out because `noRate` has no rate, not because its coin has no price. */
+type NoRate = { noRate: string };
 
 export interface ExchangeImportResult {
   exchange: ExchangeName;
@@ -81,10 +83,12 @@ export class CryptoImportService {
     const importedIds: string[] = [];
     const unpriced: ExchangeEntry[] = [];
     let skipped = 0;
+    const noRate = new Set<string>();
     for (const entry of parsed.entries) {
       const writtenId = await this.persist(wallet, entry, parsed.exchange, currency);
-      if (writtenId === UNPRICED) {
+      if (writtenId === UNPRICED || (typeof writtenId === 'object' && writtenId)) {
         unpriced.push(entry);
+        if (writtenId !== UNPRICED) noRate.add(writtenId.noRate);
       }
       if (typeof writtenId === 'string') {
         importedIds.push(writtenId);
@@ -114,7 +118,13 @@ export class CryptoImportService {
       } satisfies TransactionsImportedEvent);
     }
 
-    return { exchange: parsed.exchange, imported, skipped, walletId: wallet.id };
+    return {
+      exchange: parsed.exchange,
+      imported,
+      skipped,
+      walletId: wallet.id,
+      ...(noRate.size > 0 ? { missingRates: [...noRate].sort() } : {}),
+    };
   }
 
   /**
@@ -164,16 +174,15 @@ export class CryptoImportService {
     entry: ExchangeEntry,
     exchange: ExchangeName,
     currency: string,
-  ): Promise<string | null | typeof UNPRICED> {
+  ): Promise<string | null | typeof UNPRICED | NoRate> {
     const date = new Date(`${entry.date}T00:00:00.000Z`);
     const amount = Math.abs(entry.amount);
     const stated = await this.statedValue(entry, date, currency, wallet.workspaceId);
     const fiatAmount =
       stated ?? (await this.marketValue(entry, amount, date, currency, wallet.workspaceId));
-    if (fiatAmount === null) {
-      // Priced later rather than booked at zero; a re-import picks it up.
-      return UNPRICED;
-    }
+    // Priced later rather than booked at zero; a re-import picks it up.
+    if (fiatAmount === null) return UNPRICED;
+    if (typeof fiatAmount === 'object') return fiatAmount;
     const isIncome = entry.amount > 0;
     const id = reference(exchange, entry.reference);
     // A trade and a move are not income and not spending; a one-leg transfer is
@@ -227,7 +236,7 @@ export class CryptoImportService {
     date: Date,
     currency: string,
     workspaceId: string,
-  ): Promise<number | null> {
+  ): Promise<number | null | NoRate> {
     if (!entry.value) {
       return null;
     }
@@ -241,7 +250,9 @@ export class CryptoImportService {
       workspaceId,
       date,
     );
-    return rate === null ? null : roundToScale(entry.value.amount * rate);
+    return rate === null
+      ? { noRate: entry.value.currency }
+      : roundToScale(entry.value.amount * rate);
   }
 
   /** What the coin was worth that day, for a file that states no money. */
@@ -251,13 +262,13 @@ export class CryptoImportService {
     date: Date,
     currency: string,
     workspaceId: string,
-  ): Promise<number | null> {
+  ): Promise<number | null | NoRate> {
     const usdPrice = await this.priceService.getUsdPrice(entry.asset, date).catch(() => null);
     if (usdPrice === null) {
       return null;
     }
     const usdRate = await rateOrNull(this.exchangeRatesService, 'USD', currency, workspaceId, date);
-    return usdRate === null ? null : roundToScale(amount * usdPrice * usdRate);
+    return usdRate === null ? { noRate: 'USD' } : roundToScale(amount * usdPrice * usdRate);
   }
 
   /** One wallet per exchange per workspace, created on the first import. */

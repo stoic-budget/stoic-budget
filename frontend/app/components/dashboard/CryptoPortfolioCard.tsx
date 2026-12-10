@@ -107,11 +107,11 @@ export function CryptoPortfolioCard({
       <div className="seneca-dashboard__card-sub">
         {monthLabel} ·{' '}
         <PrivateAmount className="seneca-dashboard__amount--positive">
-          +{formatAmount(summary.income)}
+          {summary.income === null ? '—' : `+${formatAmount(summary.income)}`}
         </PrivateAmount>{' '}
         ·{' '}
         <PrivateAmount className="seneca-dashboard__amount--negative">
-          −{formatAmount(summary.expense)}
+          {summary.expense === null ? '—' : `−${formatAmount(summary.expense)}`}
         </PrivateAmount>
       </div>
       {/* No USD rate: the figures above are USD at face value (#787). */}

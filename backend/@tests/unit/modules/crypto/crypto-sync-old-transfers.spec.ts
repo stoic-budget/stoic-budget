@@ -88,7 +88,7 @@ function setup(transfers: ChainTransfer[], cached = new Map<string, number>()) {
     address: WALLET_ADDRESS,
     connectedByUserId: 'user-1',
   };
-  return { service, wallet, written, walletRepo, balanceService, pairing };
+  return { service, wallet, written, walletRepo, balanceService, pairing, exchangeRates };
 }
 
 describe('CryptoSyncService with history older than the free price window (#692)', () => {
@@ -97,6 +97,21 @@ describe('CryptoSyncService with history older than the free price window (#692)
   beforeEach(() => {
     fetchMock = vi.fn();
     global.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  it('names the currency of a transfer left out for want of a rate', async () => {
+    const recent = received('0xrecent', daysAgo(30), '0.1');
+    const cached = new Map([[dateOnly(recent.timestamp), RECENT_PRICE]]);
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ prices: [] })));
+    const { service, wallet, written, exchangeRates } = setup([recent], cached);
+    exchangeRates.getRateOrNull.mockResolvedValue(null);
+    (service as unknown as { workspaceRepo: { findOne: Mock } }).workspaceRepo.findOne
+      .mockResolvedValue({ id: 'ws-1', currency: 'XTS' });
+
+    const result = await service.syncWallet(wallet as never);
+
+    expect(written).toEqual([]);
+    expect(result).toEqual({ imported: 0, skipped: 1, missingRates: ['USD'] });
   });
 
   it('books an old purchase without an amount instead of dropping it, and primes only the served window', async () => {

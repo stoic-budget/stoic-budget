@@ -70,10 +70,10 @@ export const CryptoSummary = Schema.Struct({
    * it, with `holdings` empty, since which coins were held then is not kept.
    */
   portfolioValue: Schema.NullOr(Schema.Number),
-  /** Booked value of incoming transfers over the window. */
-  income: Schema.Number,
-  /** Booked value of outgoing transfers, including gas, over the window. */
-  expense: Schema.Number,
+  /** Booked value of incoming transfers over the window; null while one has no rate. */
+  income: Schema.NullOr(Schema.Number),
+  /** Booked value of outgoing transfers, including gas, over the window; null likewise. */
+  expense: Schema.NullOr(Schema.Number),
   walletCount: Schema.Number,
   holdings: Schema.Array(CryptoHolding),
   /** Held but unpriceable, so deliberately outside `portfolioValue`. */
@@ -188,6 +188,8 @@ export type CryptoGainsByOwner = Wire<typeof CryptoGainsByOwner>;
 export const CryptoSyncResult = Schema.Struct({
   imported: Schema.Number,
   skipped: Schema.Number,
+  /** Currencies without a rate that rows were left out for. */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type CryptoSyncResult = Wire<typeof CryptoSyncResult>;
 

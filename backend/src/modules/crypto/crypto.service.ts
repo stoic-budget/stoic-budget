@@ -9,8 +9,6 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { countedSql } from '../../common/utils/counted-transactions.util';
-import { roundToScale } from '../../common/utils/money.util';
 import { todayInZone } from '../../common/utils/workspace-time-zone.util';
 import type {
   ConnectCryptoWalletBody,
@@ -38,6 +36,7 @@ import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { CHAIN_NAMES, CHAINS, SUPPORTED_CHAIN_IDS } from './crypto.constants';
 import { CryptoBalanceService } from './crypto-balance.service';
 import { createWallets, startFirstSync } from './crypto-connect';
+import { cryptoFlows } from './crypto-flows';
 import { CryptoFirstSyncQueue } from './crypto-first-sync.queue';
 import type { CryptoHolding } from './crypto-holdings.service';
 import { CryptoHoldingsService, portfolioTotal, rateNotes } from './crypto-holdings.service';
@@ -349,10 +348,12 @@ export class CryptoService {
 
     const [walletCount, flows, portfolio] = await Promise.all([
       this.walletRepo.count({ where: { workspaceId } }),
-      this.getFlows(workspaceId, window.since, window.until),
+      this.getFlows(workspaceId, currency, window),
       this.holdingsService.getHoldings(workspaceId, currency),
     ]);
     const holdings = portfolio.holdings;
+    const notes = rateNotes(portfolio);
+    const noRate = [...new Set([...(notes.missingRates ?? []), ...flows.missingRates])].sort();
 
     return {
       currency,
@@ -362,7 +363,8 @@ export class CryptoService {
       walletCount,
       holdings,
       unpriced: portfolio.unpriced,
-      ...rateNotes(portfolio),
+      ...notes,
+      ...(noRate.length > 0 ? { missingRates: noRate } : {}),
       ...totalGain(holdings),
       portfolioChangeSinceYesterday: await this.getPortfolioChangeSinceYesterday(
         holdings,
@@ -385,7 +387,7 @@ export class CryptoService {
   ): Promise<CryptoSummary> {
     const [walletCount, flows, portfolio] = await Promise.all([
       this.walletRepo.count({ where: { workspaceId } }),
-      this.getFlows(workspaceId, window.since, window.until),
+      this.getFlows(workspaceId, currency, window),
       this.balanceService.portfolioBefore(workspaceId, window.until),
     ]);
     return {
@@ -393,6 +395,9 @@ export class CryptoService {
       ...portfolio,
       income: flows.income,
       expense: flows.expense,
+      ...(flows.missingRates.length > 0
+        ? { missingRates: [...new Set([...(portfolio.missingRates ?? []), ...flows.missingRates])] }
+        : {}),
       walletCount,
       holdings: [],
       unpriced: [],
@@ -481,37 +486,13 @@ export class CryptoService {
     return Math.round(((now - before) / before) * 10000) / 100;
   }
 
-  private async getFlows(
+  private getFlows(
     workspaceId: string,
-    since: Date | string,
-    until: string | null,
-  ): Promise<{ income: number; expense: number }> {
-    const query = this.transactionRepo
-      .createQueryBuilder('t')
-      .select('t.transaction_type', 'type')
-      .addSelect('SUM(t.amount)', 'total')
-      .where('t.workspace_id = :workspaceId', { workspaceId })
-      .andWhere('t.crypto_wallet_id IS NOT NULL')
-      // A swap and a purchase from a bank account are paired moves, not income and
-      // not spending; only their fee legs stay, and those are unpaired. A row left
-      // out of budgets is no income or spending figure's either.
-      .andWhere('t.transfer_pair_id IS NULL AND t.excluded_from_budgets = false')
-      .andWhere('t.transaction_date >= :since', { since })
-      .andWhere(countedSql('t'));
-    if (until) {
-      query.andWhere('t.transaction_date < :until', { until });
-    }
-    const rows = await query
-      .groupBy('t.transaction_type')
-      .getRawMany<{ type: TransactionType; total: string }>();
-
-    const totalFor = (type: TransactionType): number =>
-      roundToScale(Number(rows.find(row => row.type === type)?.total ?? 0));
-
-    return {
-      income: totalFor(TransactionType.INCOME),
-      expense: totalFor(TransactionType.EXPENSE),
-    };
+    currency: string,
+    window: { since: Date | string; until: string | null },
+  ): ReturnType<typeof cryptoFlows> {
+    const rates = this.exchangeRatesService;
+    return cryptoFlows(this.transactionRepo, rates, workspaceId, currency, window);
   }
 
   private async getOwnedWallet(workspaceId: string, walletId: string): Promise<CryptoWallet> {

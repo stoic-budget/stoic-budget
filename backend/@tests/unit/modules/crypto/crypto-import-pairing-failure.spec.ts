@@ -48,3 +48,26 @@ describe('CryptoImportService when pairing exchange moves fails', () => {
     );
   });
 });
+
+describe('CryptoImportService with no rate to the workspace currency', () => {
+  it('names the currency apart from the rows it has no price for', async () => {
+    const walletRepo = {
+      findOne: vi.fn(async () => ({ id: 'kraken-1', workspaceId: 'ws-1', label: 'Kraken' })),
+      update: vi.fn(),
+    };
+    const service = new CryptoImportService(
+      walletRepo as never,
+      { query: vi.fn(async () => []) } as never,
+      { getUsdPrice: vi.fn(async () => 1000) } as never,
+      { getRateOrNull: vi.fn(async () => null) } as never,
+      { getWorkspaceCurrency: vi.fn(async () => 'XTS') } as never,
+      { writePortfolioSnapshot: vi.fn() } as never,
+    );
+
+    await expect(service.importCsv('ws-1', 'user-1', KRAKEN_CSV)).resolves.toMatchObject({
+      imported: 0,
+      skipped: 2,
+      missingRates: ['USD'],
+    });
+  });
+});

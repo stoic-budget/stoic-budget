@@ -39,6 +39,7 @@ export interface ExchangeImportResult {
   imported: number;
   skipped: number;
   walletId: string;
+  missingRates?: readonly string[];
 }
 
 export interface ManualHoldingInput {
