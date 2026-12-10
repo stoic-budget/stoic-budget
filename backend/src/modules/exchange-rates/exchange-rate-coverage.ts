@@ -17,7 +17,8 @@ export interface CurrencyCoverage {
 /**
  * Currencies no transaction need carry, which totals still convert at today's rate: accounts'
  * opening balances, typed balance values, open bills, subscriptions, budgets, goals, priced
- * holdings, and USD while crypto is held (its prices come in USD).
+ * holdings, and USD while crypto is held (its prices come in USD). Also what a metal cost, a sale,
+ * a trade or a custom table's money column is kept in: their totals stay unknown without a rate.
  */
 const HELD_CURRENCIES_SQL = `
   SELECT currency FROM wallets
@@ -31,6 +32,21 @@ const HELD_CURRENCIES_SQL = `
   UNION SELECT price_currency FROM investment_holdings WHERE workspace_id = $1 AND quantity <> 0
   UNION SELECT 'USD' FROM crypto_wallets
     WHERE workspace_id = $1 AND jsonb_array_length(COALESCE(balances, '[]'::jsonb)) > 0
+  UNION SELECT cost_currency FROM investment_holdings
+    WHERE workspace_id = $1 AND quantity <> 0 AND cost_total IS NOT NULL
+  UNION SELECT insured_currency FROM investment_holdings
+    WHERE workspace_id = $1 AND quantity <> 0 AND insured_value IS NOT NULL
+  UNION SELECT proceeds_currency FROM metal_sales WHERE workspace_id = $1
+  UNION SELECT cost_currency FROM metal_sales WHERE workspace_id = $1
+  UNION SELECT currency FROM investment_trades WHERE workspace_id = $1
+  UNION SELECT c.config->>'currency' FROM custom_table_columns c
+    JOIN custom_tables t ON t.id = c.table_id
+    WHERE t.workspace_id = $1 AND c.type = 'currency'
+  UNION SELECT r.data->>c.key FROM custom_table_rows r
+    JOIN custom_table_columns c ON c.table_id = r.table_id
+    JOIN custom_tables t ON t.id = r.table_id
+    WHERE t.workspace_id = $1 AND c.config->'source'->>'field' = 'currency'
+      AND r.data->>c.key ~ '^[A-Za-z]{3,5}$'
 `;
 
 /**

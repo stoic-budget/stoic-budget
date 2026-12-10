@@ -126,6 +126,10 @@ describe('The way out of an unknown total (e2e)', () => {
       acquiredOn: '2026-01-15',
     });
 
+    // The settings page must offer the currency, or the link leads to a form without it.
+    const coverage = await get('/exchange-rates/coverage');
+    expect(coverage.currencies.map((item: { currency: string }) => item.currency)).toContain('KHR');
+
     const summary = await get('/metals');
     expect(summary).toMatchObject({ value: 2000, cost: null, gain: null });
     expect(summary.byMetal[0]).toMatchObject({ value: 2000, cost: null, gain: null });

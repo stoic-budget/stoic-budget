@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import type { Wire } from '../common/wire';
+import { MissingRate, type Wire } from '../common/wire';
 import {
   ALLOCATION_CLASSES,
   ALLOCATION_SUBCLASSES,
@@ -90,6 +90,8 @@ export const InvestmentAllocation = Schema.Struct({
   total: Schema.Number,
   /** Holdings left out: no exchange rate to the workspace currency is known. */
   unvalued: Schema.Number,
+  /** Their currencies, each with the day a rate is missing for. */
+  missing: Schema.Array(MissingRate),
   classes: Schema.Array(AllocationClassSlice),
   sectors: Schema.Array(AllocationSectorSlice),
   regions: Schema.Array(AllocationRegionSlice),

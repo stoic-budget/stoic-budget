@@ -11,7 +11,9 @@ import {
 } from '../../contracts';
 import { InvestmentHolding } from '../../entities/investment-holding.entity';
 import { InvestmentTrade } from '../../entities/investment-trade.entity';
+import { todayFor } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { earliestMissing } from '../exchange-rates/missing-days';
 import { type AllocationPosition, buildAllocation, toSlices } from './allocation-math';
 import {
   readClassification,
@@ -99,11 +101,11 @@ export class HoldingClassificationService {
       holding => !excluded.has(holding.accountId),
     );
     const positions: AllocationPosition[] = [];
-    let unvalued = 0;
+    const unvalued: string[] = [];
     for (const holding of holdings) {
       const value = await holdingValueIn(holding, currency, this.exchangeRatesService);
       if (value === null) {
-        unvalued += 1;
+        unvalued.push(holding.priceCurrency);
         continue;
       }
       positions.push({
@@ -118,7 +120,8 @@ export class HoldingClassificationService {
     return {
       currency,
       total: total / 100,
-      unvalued,
+      unvalued: unvalued.length,
+      missing: await this.ratesMissingToday(workspaceId, unvalued),
       classes: toSlices<InvestmentAllocation['classes'][number]['key']>(
         new Map([...totals.classes].map(([key, sub]) => [key, sum(sub)])),
         total,
@@ -130,6 +133,12 @@ export class HoldingClassificationService {
       regions: toSlices(totals.region, total),
       countries: toSlices(totals.country, total),
     };
+  }
+
+  private async ratesMissingToday(workspaceId: string, currencies: string[]) {
+    if (currencies.length === 0) return [];
+    const firstDay = await todayFor(this.exchangeRatesService, workspaceId);
+    return earliestMissing(currencies.map(currency => ({ currency, firstDay })));
   }
 
   private async requireHolding(workspaceId: string, holdingId: string): Promise<InvestmentHolding> {
