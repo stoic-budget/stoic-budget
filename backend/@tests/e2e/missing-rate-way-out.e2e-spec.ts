@@ -141,7 +141,10 @@ describe('The way out of an unknown total (e2e)', () => {
 
     // The settings page must offer the currency, or the link leads to a form without it.
     const coverage = await get('/exchange-rates/coverage');
-    expect(coverage.currencies.map((item: { currency: string }) => item.currency)).toContain('KHR');
+    // Opened without a day the page prefills the day the metal was bought, not today.
+    expect(coverage.currencies).toContainEqual(
+      expect.objectContaining({ currency: 'KHR', firstMissingDay: '2026-01-15' }),
+    );
 
     const summary = await get('/metals');
     expect(summary).toMatchObject({ value: 2000, cost: null, gain: null });

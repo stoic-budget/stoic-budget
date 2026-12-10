@@ -15,38 +15,48 @@ export interface CurrencyCoverage {
 }
 
 /**
- * Currencies no transaction need carry, which totals still convert at today's rate: accounts'
- * opening balances, typed balance values, open bills, subscriptions, budgets, goals, priced
- * holdings, and USD while crypto is held (its prices come in USD). Also what a metal cost, a sale,
- * a trade or a custom table's money column is kept in: their totals stay unknown without a rate.
+ * Currencies no transaction need carry, which totals still convert: accounts' opening balances,
+ * typed balance values, open bills, subscriptions, budgets, goals, priced holdings, and USD while
+ * crypto is held (its prices come in USD). Also what a metal cost, a sale, a trade or a custom
+ * table's money column is kept in: their totals stay unknown without a rate. Each with the
+ * earliest day one of them is dated: a rate for that day reaches every figure that needs it.
  */
 const HELD_CURRENCIES_SQL = `
-  SELECT currency FROM wallets
-    WHERE workspace_id = $1 AND is_active AND initial_balance <> 0
-  UNION SELECT currency FROM balance_snapshots WHERE workspace_id = $1 AND amount <> 0
-  UNION SELECT currency FROM payables
-    WHERE workspace_id = $1 AND deleted_at IS NULL AND status NOT IN ('paid', 'archived')
-  UNION SELECT currency FROM subscriptions WHERE workspace_id = $1 AND status = 'active'
-  UNION SELECT currency FROM budgets WHERE workspace_id = $1
-  UNION SELECT currency FROM goals WHERE workspace_id = $1 AND deleted_at IS NULL
-  UNION SELECT price_currency FROM investment_holdings WHERE workspace_id = $1 AND quantity <> 0
-  UNION SELECT 'USD' FROM crypto_wallets
-    WHERE workspace_id = $1 AND jsonb_array_length(COALESCE(balances, '[]'::jsonb)) > 0
-  UNION SELECT cost_currency FROM investment_holdings
-    WHERE workspace_id = $1 AND quantity <> 0 AND cost_total IS NOT NULL
-  UNION SELECT insured_currency FROM investment_holdings
-    WHERE workspace_id = $1 AND quantity <> 0 AND insured_value IS NOT NULL
-  UNION SELECT proceeds_currency FROM metal_sales WHERE workspace_id = $1
-  UNION SELECT cost_currency FROM metal_sales WHERE workspace_id = $1
-  UNION SELECT currency FROM investment_trades WHERE workspace_id = $1
-  UNION SELECT c.config->>'currency' FROM custom_table_columns c
-    JOIN custom_tables t ON t.id = c.table_id
-    WHERE t.workspace_id = $1 AND c.type = 'currency'
-  UNION SELECT r.data->>c.key FROM custom_table_rows r
-    JOIN custom_table_columns c ON c.table_id = r.table_id
-    JOIN custom_tables t ON t.id = r.table_id
-    WHERE t.workspace_id = $1 AND c.config->'source'->>'field' = 'currency'
-      AND r.data->>c.key ~ '^[A-Za-z]{3,5}$'
+  SELECT currency, to_char(MIN(day), 'YYYY-MM-DD') AS "day" FROM (
+    SELECT currency, created_at::date AS day FROM wallets
+      WHERE workspace_id = $1 AND is_active AND initial_balance <> 0
+    UNION ALL SELECT currency, snapshot_date::date FROM balance_snapshots
+      WHERE workspace_id = $1 AND amount <> 0
+    UNION ALL SELECT currency, LEAST(due_date, created_at)::date FROM payables
+      WHERE workspace_id = $1 AND deleted_at IS NULL AND status NOT IN ('paid', 'archived')
+    UNION ALL SELECT currency, LEAST(last_charge_date, next_charge_date, created_at)::date
+      FROM subscriptions WHERE workspace_id = $1 AND status = 'active'
+    UNION ALL SELECT currency, LEAST(starts_on, current_period_start, created_at)::date
+      FROM budgets WHERE workspace_id = $1
+    UNION ALL SELECT currency, created_at::date FROM goals
+      WHERE workspace_id = $1 AND deleted_at IS NULL
+    UNION ALL SELECT price_currency, created_at::date FROM investment_holdings
+      WHERE workspace_id = $1 AND quantity <> 0
+    UNION ALL SELECT 'USD', created_at::date FROM crypto_wallets
+      WHERE workspace_id = $1 AND jsonb_array_length(COALESCE(balances, '[]'::jsonb)) > 0
+    UNION ALL SELECT cost_currency, LEAST(acquired_on, created_at)::date FROM investment_holdings
+      WHERE workspace_id = $1 AND quantity <> 0 AND cost_total IS NOT NULL
+    UNION ALL SELECT insured_currency, created_at::date FROM investment_holdings
+      WHERE workspace_id = $1 AND quantity <> 0 AND insured_value IS NOT NULL
+    UNION ALL SELECT proceeds_currency, sold_on::date FROM metal_sales WHERE workspace_id = $1
+    UNION ALL SELECT cost_currency, LEAST(acquired_on, sold_on)::date FROM metal_sales
+      WHERE workspace_id = $1
+    UNION ALL SELECT currency, LEAST(trade_date, acquired_on)::date FROM investment_trades
+      WHERE workspace_id = $1
+    UNION ALL SELECT c.config->>'currency', c.created_at::date FROM custom_table_columns c
+      JOIN custom_tables t ON t.id = c.table_id
+      WHERE t.workspace_id = $1 AND c.type = 'currency'
+    UNION ALL SELECT r.data->>c.key, r.created_at::date FROM custom_table_rows r
+      JOIN custom_table_columns c ON c.table_id = r.table_id
+      JOIN custom_tables t ON t.id = r.table_id
+      WHERE t.workspace_id = $1 AND c.config->'source'->>'field' = 'currency'
+        AND r.data->>c.key ~ '^[A-Za-z]{3,5}$'
+  ) held GROUP BY currency
 `;
 
 /**
@@ -86,17 +96,25 @@ export async function currencyCoverage(
     .andWhere('t.currency IS NOT NULL')
     .groupBy('UPPER(t.currency)')
     .getRawMany<{ currency: string; rows: string; firstDay: string }>();
-  const held: Array<{ currency: string | null }> = await transactionRepository.manager.query(
-    HELD_CURRENCIES_SQL,
-    [workspaceId],
-  );
-  const onRows = new Set(rows.map(row => normalize(row.currency)));
-  // Held only: no rows, and the day its totals ask about is today.
-  // An empty currency is the workspace's own, which needs no rate.
-  const heldCodes = held.map(item => item.currency?.trim() ?? '');
-  for (const code of new Set(heldCodes.map(code => (code ? normalize(code) : target)))) {
-    if (!onRows.has(code)) rows.push({ currency: code, rows: '0', firstDay: today });
+  const held: Array<{ currency: string | null; day: string | null }> =
+    await transactionRepository.manager.query(HELD_CURRENCIES_SQL, [workspaceId]);
+  const byCode = new Map(rows.map(row => [normalize(row.currency), row]));
+  for (const item of held) {
+    // An empty currency is the workspace's own, which needs no rate.
+    const code = item.currency?.trim() ? normalize(item.currency.trim()) : target;
+    const day = item.day ?? today;
+    const known = byCode.get(code);
+    if (!known) {
+      const row = { currency: code, rows: '0', firstDay: day, held: true };
+      byCode.set(code, row);
+      rows.push(row);
+    } else if (day < known.firstDay) {
+      known.firstDay = day;
+    }
   }
+  const onRows = new Set(
+    rows.filter(row => !('held' in row)).map(row => normalize(row.currency)),
+  );
   const result: CurrencyCoverage[] = [];
   for (const row of rows) {
     const currency = normalize(row.currency);
