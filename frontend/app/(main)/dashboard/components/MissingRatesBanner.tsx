@@ -18,7 +18,7 @@ export const ratesHref = (day?: string): string => (day ? `${RATES_HREF}&day=${d
 export function SetRateLink({ day }: { day?: string }): React.JSX.Element {
   const t = useIntlayer('dashboardHeader');
   return (
-    <Link href={ratesHref(day)}>
+    <Link className="seneca-rates-link" href={ratesHref(day)}>
       {day
         ? t.setRateForDay.value.replace('{{day}}', formatStoredDate(day))
         : t.missingRatesAction.value}

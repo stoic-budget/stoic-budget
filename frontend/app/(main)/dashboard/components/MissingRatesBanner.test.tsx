@@ -12,9 +12,7 @@ vi.mock('@/app/i18n', () => ({
 }));
 vi.mock('@/app/lib/user-format-store', () => ({ formatStoredDate: (day: string) => `on ${day}` }));
 vi.mock('next/link', () => ({
-  default: ({ children, href }: { children: React.ReactNode; href: string }) => (
-    <a href={href}>{children}</a>
-  ),
+  default: ({ children, ...props }: React.ComponentProps<'a'>) => <a {...props}>{children}</a>,
 }));
 
 describe('MissingRatesBanner', () => {
@@ -32,6 +30,12 @@ describe('MissingRatesBanner', () => {
       'href',
       '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04',
     );
+  });
+
+  it('takes the theme accent wherever it stands, not the browser blue', () => {
+    render(<SetRateLink />);
+
+    expect(screen.getByRole('link')).toHaveClass('seneca-rates-link');
   });
 
   it('is absent with nothing left out', () => {
