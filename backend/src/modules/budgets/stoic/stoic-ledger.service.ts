@@ -17,6 +17,7 @@ import {
   DAY_SQL,
   type DayRow,
   loadDayConverter,
+  wasLeftOut,
 } from '../../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import {
@@ -42,27 +43,30 @@ export const STOIC_CLASSES: readonly StoicClass[] = [
   StoicClass.LEISURE,
 ];
 
-/** Spending or limits per class; `unclassified` holds what no class claims. */
-export type StoicTotals = Record<StoicClass | 'unclassified', number>;
+/**
+ * Spending or limits per class; `unclassified` holds what no class claims. `V` is `number` once
+ * `missing` is empty; otherwise a figure holding a row or a limit with no rate is null.
+ */
+export type StoicTotals<V = number> = Record<StoicClass | 'unclassified', V>;
 
-export interface StoicMonth {
+export interface StoicMonth<V = number> {
   /** `YYYY-MM`. */
   month: string;
   /** 0 is the current, still running month. */
   monthsAgo: number;
   /** Budget limits active that month, normalized to a month — what the user meant to spend. */
-  intended: StoicTotals;
+  intended: StoicTotals<V>;
   /** Expenses that month — what actually happened. */
-  actual: StoicTotals;
+  actual: StoicTotals<V>;
   /** Budgeted categories whose spending went past their monthly limit. */
   overBudgetCategoryIds: string[];
   /** Spending per category id that month. */
-  spentByCategory: Record<string, number>;
+  spentByCategory: Record<string, V>;
   /** Monthly-normalized limit per budgeted category id active that month. */
-  limitByCategory: Record<string, number>;
+  limitByCategory: Record<string, V>;
 }
 
-export interface StoicCategory {
+export interface StoicCategory<V = number> {
   id: string;
   name: string;
   parentId: string | null;
@@ -74,23 +78,30 @@ export interface StoicCategory {
   /** 'user' when someone decided, 'suggested' when it is only the name. */
   helpsOthersSource: 'user' | 'suggested';
   /** Spent in the current month. */
-  spent: number;
+  spent: V;
   /** Whether anything was spent in it over the whole window. */
   active: boolean;
   budgeted: boolean;
 }
 
-export interface StoicBalance {
+export interface StoicBalance<V = number> {
   /** Workspace currency every amount here is converted to. */
   currency: string;
-  /** Currencies with no rate; the figures leave their money out. */
+  /** Currencies with no rate; the figures that would hold their money are null. */
   missing: Array<{ currency: string; firstDay: string }>;
   /** Newest first; index 0 is the current month. */
-  months: StoicMonth[];
-  categories: StoicCategory[];
+  months: StoicMonth<V>[];
+  categories: StoicCategory<V>[];
 }
 
-const emptyTotals = (): StoicTotals => ({
+/** A figure read back, possibly unknown (`null`). */
+type Figure = number | null;
+
+/** Adds to a figure; a part with no rate leaves the whole unknown. */
+const plus = (total: Figure | undefined, part: Figure): Figure =>
+  total === null || part === null ? null : (total ?? 0) + part;
+
+const emptyTotals = (): StoicTotals<Figure> => ({
   [StoicClass.NECESSITY]: 0,
   [StoicClass.WORK]: 0,
   [StoicClass.VIRTUE]: 0,
@@ -122,7 +133,7 @@ export class StoicLedgerService {
     private readonly exchangeRatesService: ExchangeRatesService,
   ) {}
 
-  async monthlyBalance(workspaceId: string, months = 6, at?: Date): Promise<StoicBalance> {
+  async monthlyBalance(workspaceId: string, months = 6, at?: Date): Promise<StoicBalance<Figure>> {
     const now = at ?? (await clockDate(this.categoryRepository, workspaceId));
     const monthRanges = Array.from({ length: months }, (_, monthsAgo) => {
       const range = computeMonthRange(new Date(now.getFullYear(), now.getMonth() - monthsAgo, 1));
@@ -161,9 +172,9 @@ export class StoicLedgerService {
     const budgetedIds = new Set(budgets.map(budget => budget.categoryId));
     const currentKey = monthRanges[0].key;
 
-    const result: StoicMonth[] = monthRanges.map(({ monthsAgo, key, range }) => {
+    const result: StoicMonth<Figure>[] = monthRanges.map(({ monthsAgo, key, range }) => {
       const intended = emptyTotals();
-      const limitByCategory = new Map<string, number>();
+      const limitByCategory = new Map<string, Figure>();
       const nextMonthStart = new Date(range.start.getFullYear(), range.start.getMonth() + 1, 1);
       for (const budget of budgets) {
         // A limit set in October says nothing about what was meant in August.
@@ -171,25 +182,33 @@ export class StoicLedgerService {
         if (!(existedThatMonth && overlapsWindow(range, budget))) {
           continue;
         }
-        const monthly = normalizeLimitToMonth(
-          convertWith(budgetRates, budget.limitAmount, budget.currency),
-          budget.periodType,
-        );
-        intended[classOf.get(budget.categoryId)?.stoicClass ?? 'unclassified'] += monthly;
+        const monthly = budgetRates.has(normalizeCurrency(budget.currency))
+          ? normalizeLimitToMonth(
+              convertWith(budgetRates, budget.limitAmount, budget.currency),
+              budget.periodType,
+            )
+          : null;
+        const group = classOf.get(budget.categoryId)?.stoicClass ?? 'unclassified';
+        intended[group] = plus(intended[group], monthly);
         limitByCategory.set(
           budget.categoryId,
-          (limitByCategory.get(budget.categoryId) ?? 0) + monthly,
+          plus(limitByCategory.get(budget.categoryId), monthly),
         );
       }
 
       const actual = emptyTotals();
-      const monthSpending = spending.get(key) ?? new Map<string, number>();
+      const monthSpending = spending.get(key) ?? new Map<string, Figure>();
       for (const [categoryId, total] of monthSpending) {
-        actual[classOf.get(categoryId)?.stoicClass ?? 'unclassified'] += total;
+        const group = classOf.get(categoryId)?.stoicClass ?? 'unclassified';
+        actual[group] = plus(actual[group], total);
       }
 
       const overBudgetCategoryIds = [...limitByCategory]
-        .filter(([categoryId, limit]) => limit > 0 && (monthSpending.get(categoryId) ?? 0) > limit)
+        // Over or not cannot be told while either side is unknown.
+        .filter(([categoryId, limit]) => {
+          const spent = monthSpending.has(categoryId) ? monthSpending.get(categoryId) : 0;
+          return limit !== null && spent != null && limit > 0 && spent > limit;
+        })
         .map(([categoryId]) => categoryId);
 
       return {
@@ -203,7 +222,7 @@ export class StoicLedgerService {
       };
     });
 
-    const currentSpending = spending.get(currentKey) ?? new Map<string, number>();
+    const currentSpending = spending.get(currentKey) ?? new Map<string, Figure>();
     const byId = new Map(categories.map(category => [category.id, category]));
     const today = toDateOnly(now);
     return {
@@ -223,8 +242,11 @@ export class StoicLedgerService {
         parentId: category.parentId,
         stoicClass: classOf.get(category.id)?.stoicClass ?? null,
         source: classOf.get(category.id)?.source ?? null,
-        spent: roundToScale(currentSpending.get(category.id) ?? 0),
-        active: [...spending.values()].some(month => (month.get(category.id) ?? 0) > 0),
+        spent: roundFigure(currentSpending.has(category.id) ? currentSpending.get(category.id) : 0),
+        // Spending with no figure is still spending.
+        active: [...spending.values()].some(
+          month => month.get(category.id) === null || (month.get(category.id) ?? 0) > 0,
+        ),
         budgeted: budgetedIds.has(category.id),
       })),
     };
@@ -294,7 +316,7 @@ export class StoicLedgerService {
     start: Date,
     end: Date,
   ): Promise<{
-    byMonth: Map<string, Map<string, number>>;
+    byMonth: Map<string, Map<string, Figure>>;
     missingFrom: Array<{ currency: string; firstDay: string }>;
   }> {
     const rows = await this.transactionRepository
@@ -323,28 +345,29 @@ export class StoicLedgerService {
     // Each day at its own rate, as the budget cards on the same page.
     const convert = await loadDayConverter(this.exchangeRatesService, currency, rows, workspaceId);
 
-    const byMonth = new Map<string, Map<string, number>>();
+    const byMonth = new Map<string, Map<string, Figure>>();
     for (const row of rows) {
-      const month = byMonth.get(row.month) ?? new Map<string, number>();
-      month.set(
-        row.categoryId,
-        (month.get(row.categoryId) ?? 0) +
-          convertRows(convert, { ...row, amount: row.total }, currency),
-      );
+      const month = byMonth.get(row.month) ?? new Map<string, Figure>();
+      const converted = convertRows(convert, { ...row, amount: row.total }, currency);
+      const left = wasLeftOut(convert, { amount: row.total, currency: row.currency }, converted);
+      month.set(row.categoryId, plus(month.get(row.categoryId), left ? null : converted));
       byMonth.set(row.month, month);
     }
     return { byMonth, missingFrom: convert.missingFrom };
   }
 }
 
+const roundFigure = (value: Figure | undefined): Figure =>
+  value == null ? null : roundToScale(value);
+
 // not money: wraps roundToScale over a record
-function roundTotals(totals: StoicTotals): StoicTotals {
+function roundTotals(totals: StoicTotals<Figure>): StoicTotals<Figure> {
   return Object.fromEntries(
-    Object.entries(totals).map(([key, value]) => [key, roundToScale(value)]),
-  ) as StoicTotals;
+    Object.entries(totals).map(([key, value]) => [key, roundFigure(value)]),
+  ) as StoicTotals<Figure>;
 }
 
 // not money: wraps roundToScale over a record
-function roundRecord(values: Map<string, number>): Record<string, number> {
-  return Object.fromEntries([...values].map(([key, value]) => [key, roundToScale(value)]));
+function roundRecord(values: Map<string, Figure>): Record<string, Figure> {
+  return Object.fromEntries([...values].map(([key, value]) => [key, roundFigure(value)]));
 }

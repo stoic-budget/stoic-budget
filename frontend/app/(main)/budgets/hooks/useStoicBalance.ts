@@ -30,7 +30,8 @@ export interface StoicCategory {
   /** Whether this money goes to others (charity, donations, gifts). */
   helpsOthers: boolean;
   helpsOthersSource: 'user' | 'suggested';
-  spent: number;
+  /** Null while one of its rows has no rate. */
+  spent: number | null;
   budgeted: boolean;
   active: boolean;
 }
@@ -79,8 +80,13 @@ export function useStoicBalance(): {
 
   const query = useQuery({
     queryKey: queryKeys.stoicBalance(workspaceId),
-    queryFn: ({ signal }) =>
-      apiQueryDecoded({ url: '/budgets/stoic-balance', signal, contract: 'StoicBalance' }),
+    // Month figures are null only while `missing` names a currency, when the page reads none.
+    queryFn: async ({ signal }) =>
+      (await apiQueryDecoded({
+        url: '/budgets/stoic-balance',
+        signal,
+        contract: 'StoicBalance',
+      })) as StoicBalance,
     enabled: Boolean(workspaceId),
   });
 

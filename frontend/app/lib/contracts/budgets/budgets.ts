@@ -133,18 +133,19 @@ export const LeftToSpend = Schema.Struct({
 });
 export type LeftToSpend = Wire<typeof LeftToSpend>;
 
+/** Null for a class holding a row or a limit with no rate (see `StoicBalance.missing`). */
 const StoicSplit = Schema.Struct({
-  necessity: Schema.Number,
-  work: Schema.Number,
-  virtue: Schema.Number,
-  leisure: Schema.Number,
-  unclassified: Schema.Number,
+  necessity: Schema.NullOr(Schema.Number),
+  work: Schema.NullOr(Schema.Number),
+  virtue: Schema.NullOr(Schema.Number),
+  leisure: Schema.NullOr(Schema.Number),
+  unclassified: Schema.NullOr(Schema.Number),
 });
 
 /** `GET /budgets/stoic-balance`: intended against actual spending, by Stoic class. */
 export const StoicBalance = Schema.Struct({
   currency: Schema.String,
-  /** Currencies with no rate: the figures below leave their money out, so the page shows none. */
+  /** Currencies with no rate: the figures that would hold their money are null; the page shows none. */
   missing: Schema.Array(MissingRate),
   months: Schema.Array(
     Schema.Struct({
@@ -153,8 +154,8 @@ export const StoicBalance = Schema.Struct({
       intended: StoicSplit,
       actual: StoicSplit,
       overBudgetCategoryIds: Schema.Array(Schema.String),
-      spentByCategory: Schema.Record(Schema.String, Schema.Number),
-      limitByCategory: Schema.Record(Schema.String, Schema.Number),
+      spentByCategory: Schema.Record(Schema.String, Schema.NullOr(Schema.Number)),
+      limitByCategory: Schema.Record(Schema.String, Schema.NullOr(Schema.Number)),
     }),
   ),
   categories: Schema.Array(
@@ -166,7 +167,7 @@ export const StoicBalance = Schema.Struct({
       source: Schema.NullOr(Schema.Literals(['user', 'suggested'])),
       helpsOthers: Schema.Boolean,
       helpsOthersSource: Schema.Literals(['user', 'suggested']),
-      spent: Schema.Number,
+      spent: Schema.NullOr(Schema.Number),
       active: Schema.Boolean,
       budgeted: Schema.Boolean,
     }),

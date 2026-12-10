@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { InsightCategory, InsightSeverity } from '../../../entities/insight.entity';
 import { computeMonthRange } from '../../budgets/budget-period.util';
-import { StoicLedgerService } from '../../budgets/stoic/stoic-ledger.service';
+import { type StoicBalance, StoicLedgerService } from '../../budgets/stoic/stoic-ledger.service';
 import { RuleHealthService } from '../../classification/services/rule-health.service';
 import { ForecastService } from '../../forecast/forecast.service';
 import { GoalPlanService } from '../../goals/goal-plan.service';
@@ -68,9 +68,11 @@ export class StoicAnalyzer implements InsightAnalyzer {
       return [];
     }
 
-    const balance = await this.stoicLedgerService.monthlyBalance(workspaceId, 6, now);
+    const read = await this.stoicLedgerService.monthlyBalance(workspaceId, 6, now);
     // A budget or a spending day with no rate leaves money out of every share: no reflection at all.
-    if (balance.missing.length > 0) return [];
+    if (read.missing.length > 0) return [];
+    // With nothing missing no figure is null.
+    const balance = read as StoicBalance;
     const judgesPreviousMonth = now.getDate() < JUDGE_CURRENT_FROM_DAY;
     const referenceStart = new Date(
       now.getFullYear(),
