@@ -1,5 +1,8 @@
 <div align="center">
-<img width="150" height="150" alt="Stoic Budget logo: an hourglass" src="frontend/public/images/favicon-new.png" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="frontend/public/images/logo-tile-dark.svg" />
+  <img width="150" height="150" alt="Stoic Budget logo: an hourglass" src="frontend/public/images/favicon-new.png" />
+</picture>
 
 
 
