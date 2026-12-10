@@ -47,8 +47,6 @@ export async function topMerchants(
     .getRawMany<DayRow<'name' | 'amount' | 'count' | 'purchases'>>();
 
   const convert = await converter(result);
-  // No rate, no ranking: sums and shares without the unrated rows would read as the whole.
-  if (convert.missing.length > 0) return [];
   const rows = new Map<string, DashboardTopMerchant>();
   for (const row of result) {
     const existing = rows.get(row.name) ?? { name: row.name, amount: 0, count: 0 };
@@ -56,6 +54,9 @@ export async function topMerchants(
     existing.count += Number.parseInt(row.purchases, 10) || 0;
     rows.set(row.name, existing);
   }
+  // No rate, no ranking: sums and shares without the unrated rows would read as the whole.
+  // `missing` fills as the rows convert, so it is read only here.
+  if (convert.missing.length > 0) return [];
   for (const entry of rows.values()) entry.amount = roundToScale(entry.amount, targetCurrency);
 
   return Array.from(rows.values())
@@ -93,7 +94,6 @@ export async function topCategories(
     >();
 
   const convert = await converter(result);
-  if (convert.missing.length > 0) return [];
   type Aggregate = Omit<DashboardTopCategory, 'percent'>;
   const rows = new Map<string, Aggregate>();
   for (const row of result) {
@@ -110,6 +110,7 @@ export async function topCategories(
     existing.count += Number.parseInt(row.purchases, 10) || 0;
     rows.set(key, existing);
   }
+  if (convert.missing.length > 0) return [];
   for (const entry of rows.values()) entry.amount = roundToScale(entry.amount, targetCurrency);
 
   // A category refunds outweigh has nothing to rank: it is not a share of the spending.

@@ -21,17 +21,29 @@ const row = (currency: string) => ({
   purchases: '1',
 });
 
-/** A rate for the workspace's own currency only. */
-const converter = async () =>
-  Object.assign((amount: number) => amount, {
-    missing: [{ currency: 'ZZM', firstDay: '2026-09-03' }],
-    missingFrom: new Map(),
-  }) as never;
+/** A rate for the workspace's own currency only; like the real one, `missing` fills as it converts. */
+const converter = async () => {
+  const missing: string[] = [];
+  const convert = (amount: string | number, currency: string) => {
+    if (currency === 'EUR') return Number(amount);
+    if (!missing.includes(currency)) missing.push(currency);
+    return 0;
+  };
+  return Object.assign(convert, { missing, missingFrom: [] }) as never;
+};
 
 describe('dashboard top lists without a rate', () => {
   it('ranks nothing rather than the rows that have one', async () => {
     const rows = [row('EUR'), row('ZZM')];
     await expect(topMerchants(queryOf(rows), null, 'EUR', converter)).resolves.toEqual([]);
     await expect(topCategories(queryOf(rows), 'EUR', converter)).resolves.toEqual([]);
+  });
+
+  it('ranks the rows when each has a rate', async () => {
+    const rows = [row('EUR')];
+    await expect(topMerchants(queryOf(rows), null, 'EUR', converter)).resolves.toEqual([
+      { name: 'ACME Store', amount: 10, count: 1 },
+    ]);
+    await expect(topCategories(queryOf(rows), 'EUR', converter)).resolves.toHaveLength(1);
   });
 });
