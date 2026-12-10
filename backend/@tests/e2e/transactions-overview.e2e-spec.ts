@@ -155,13 +155,14 @@ describe('Transactions overview (e2e)', () => {
     expect(total).toBe(2100);
   });
 
-  it('names a currency with no rate and leaves its rows out of the slices', async () => {
+  it('names a currency with no rate and draws no slices', async () => {
     await rows().update(ids.coffee, { currency: 'XTS' });
     try {
       const res = await as(owner, request(server()).get(october)).expect(200);
       Schema.decodeUnknownSync(TransactionsOverview)(res.body);
       expect(res.body.missing).toEqual([{ currency: 'XTS', firstDay: '2026-10-03' }]);
-      expect(byName(res.body.destinations)[merchant]).toBe(95);
+      // No rate, no slices: 95 alone would read as everything the merchant took.
+      expect([res.body.categories, res.body.sources, res.body.destinations]).toEqual([[], [], []]);
     } finally {
       await rows().update(ids.coffee, { currency: 'EUR' });
     }

@@ -57,24 +57,37 @@ describe('A row with no currency (e2e)', () => {
     await app.close();
   });
 
+  /** The overview draws nothing while a row has no rate, so conversion is checked without it. */
+  const setOddCurrency = (currency: string) =>
+    dataSource.query(
+      'UPDATE transactions SET currency = $1 WHERE workspace_id = $2 AND counterparty_name = $3',
+      [currency, fixture.owner.workspaceId, oddShop],
+    );
+
   it('is counted in the workspace currency by the overview; a malformed code is named, not counted', async () => {
     expect(process.env.DEFAULT_CURRENCY ?? 'USD').not.toBe(BASE);
-    const overview = await fixture.get(
-      `/transactions/overview?dateFrom=${LAST_MONTH}-01&dateTo=${LAST_MONTH_END}&convertTo=${BASE}`,
-    );
+    const url = `/transactions/overview?dateFrom=${LAST_MONTH}-01&dateTo=${LAST_MONTH_END}&convertTo=${BASE}`;
+    const withOddRow = await fixture.get(url);
+    // No rate, no slices: the rows that convert would read as the whole month.
+    expect(withOddRow.destinations).toEqual([]);
+    expect(withOddRow.missing.map((gap: { currency: string }) => gap.currency)).toContain('USDT');
+
+    await setOddCurrency(BASE);
+    const overview = await fixture.get(url);
+    await setOddCurrency('USDT');
     const destinations = Object.fromEntries(
       overview.destinations.map((slice: { name: string; value: number }) => [slice.name, slice.value]),
     );
     const missing = overview.missing.map((gap: { currency: string }) => gap.currency);
 
     expect(destinations[emptyShop]).toBe(40);
-    expect(destinations[oddShop]).toBeUndefined();
-    expect(missing).toContain('USDT');
+    expect(destinations[oddShop]).toBe(7);
     expect(missing).not.toContain('USD');
   });
 
   it('finds the workspace currency itself when no currency is asked for, and does not read an empty row as the display currency', async () => {
     const period = `dateFrom=${LAST_MONTH}-01&dateTo=${LAST_MONTH_END}`;
+    await setOddCurrency(BASE);
     const named = await fixture.get(`/transactions/overview?${period}&convertTo=${BASE}`);
     const unasked = await fixture.get(`/transactions/overview?${period}`);
     const inDinar = await fixture.get(`/transactions/overview?${period}&convertTo=KWD`);
@@ -87,6 +100,7 @@ describe('A row with no currency (e2e)', () => {
     // Shown in dinars, the empty row is still euros converted: read as dinars it would stay 40.
     expect(valueOf(inDinar)).toBeGreaterThan(0);
     expect(valueOf(inDinar)).not.toBe(40);
+    await setOddCurrency('USDT');
   });
 
   it('follows a change of the workspace currency at once, for reads and for a new subscription', async () => {
@@ -99,6 +113,7 @@ describe('A row with no currency (e2e)', () => {
     const valueOf = (overview: { destinations: Array<{ name: string; value: number }> }) =>
       overview.destinations.find(slice => slice.name === emptyShop)?.value;
 
+    await setOddCurrency(BASE);
     await fixture.get(`/transactions/overview?${period}`);
     await setCurrency('KWD');
     try {
@@ -115,6 +130,7 @@ describe('A row with no currency (e2e)', () => {
       expect(created.body.currency).toBe('KWD');
     } finally {
       await setCurrency(BASE);
+      await setOddCurrency('USDT');
     }
   });
 
