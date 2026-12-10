@@ -38,7 +38,7 @@ const summaryOf = (rows: unknown[]) => {
 };
 
 describe('tag summary with a row without a rate', () => {
-  it('does not say which side is larger from the rows that have one', async () => {
+  it('shows the months and breakdowns, null only where an unrated row counts', async () => {
     const summary = await summaryOf([
       row('income', 'EUR', '50'),
       row('expense', 'EUR', '10'),
@@ -46,9 +46,13 @@ describe('tag summary with a row without a rate', () => {
     ]);
 
     expect(summary).toMatchObject({
-      direction: null,
-      months: [],
-      longestGapDays: null,
+      spent: null,
+      received: 50,
+      net: null,
+      direction: 'income',
+      months: [{ month: '2026-03', amount: 50 }],
+      categories: [{ id: null, amount: 50 }],
+      years: [{ year: 2026, amount: 50 }],
       missingRates: ['ZZM'],
     });
   });

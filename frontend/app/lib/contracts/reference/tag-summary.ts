@@ -7,7 +7,7 @@ import { StorageTag } from '../storage/storage';
 const Amount = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
-  amount: Schema.Number,
+  amount: Schema.NullOr(Schema.Number),
   count: Schema.Number,
 });
 
@@ -32,8 +32,8 @@ export const TagSummary = Schema.Struct({
   firstDate: Schema.NullOr(DateOnly),
   lastDate: Schema.NullOr(DateOnly),
   /**
-   * What the months, categories and payees add up: the larger of the two sides. Null (with no
-   * months and no longest break) while a row has no rate and the tag has both sides.
+   * What the months, categories and payees add up: the larger of the two sides, by the rows that
+   * have a rate. A figure below that holds a row with no rate is null.
    */
   direction: Schema.NullOr(Schema.Literals(['expense', 'income'])),
   /** The `direction` side by month, from its first month to its last, oldest first, at most the last 24. */
@@ -45,7 +45,7 @@ export const TagSummary = Schema.Struct({
     Schema.Struct({
       id: Schema.NullOr(Schema.String),
       name: Schema.NullOr(Schema.String),
-      amount: Schema.Number,
+      amount: Schema.NullOr(Schema.Number),
     }),
   ),
   /** The largest payees, largest first. */
@@ -56,7 +56,11 @@ export const TagSummary = Schema.Struct({
   longestGapDays: Schema.NullOr(Schema.Number),
   /** The `direction` side by calendar year, oldest first. */
   years: Schema.Array(
-    Schema.Struct({ year: Schema.Number, amount: Schema.Number, count: Schema.Number }),
+    Schema.Struct({
+      year: Schema.Number,
+      amount: Schema.NullOr(Schema.Number),
+      count: Schema.Number,
+    }),
   ),
   /** Currencies left out of every figure because no rate was found for them. */
   missingRates: Schema.Array(Schema.String),

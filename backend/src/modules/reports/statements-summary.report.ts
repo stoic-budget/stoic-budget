@@ -63,7 +63,10 @@ export class StatementsSummaryReport {
       })
       .slice(0, 20);
 
+    // What holds a row with no rate has no sum: `side:date` and `side:name`.
+    const unratedSums = new Set<string>();
     transactions.forEach(t => {
+      const unratedRow = leftOut(money.missingRates, t);
       const amount = Number(t.amount || 0);
       const abs = Math.abs(amount);
       const dateKey = toDateKey(t.transactionDate);
@@ -78,6 +81,7 @@ export class StatementsSummaryReport {
           rows: existing.rows + 1,
         });
         totals.income += abs;
+        if (unratedRow) unratedSums.add(`income:${dateKey}`).add(`payer:${counterparty}`);
       } else {
         ts.expense += abs;
         const category =
@@ -85,6 +89,7 @@ export class StatementsSummaryReport {
         const existing = categoryMap.get(category) || { amount: 0, rows: 0 };
         categoryMap.set(category, { amount: existing.amount + abs, rows: existing.rows + 1 });
         totals.expense += abs;
+        if (unratedRow) unratedSums.add(`expense:${dateKey}`).add(`category:${category}`);
       }
 
       timeseriesMap.set(dateKey, ts);
@@ -95,23 +100,28 @@ export class StatementsSummaryReport {
     totals.expense = roundToScale(totals.expense);
     totals.net = roundToScale(totals.income - totals.expense);
 
+    const sumOf = (key: string, value: number) =>
+      unratedSums.has(key) ? null : roundToScale(value);
     const timeseries = Array.from(timeseriesMap.entries())
       .map(([date, values]) => ({
         date,
-        income: roundToScale(values.income),
-        expense: roundToScale(values.expense),
+        income: sumOf(`income:${date}`, values.income),
+        expense: sumOf(`expense:${date}`, values.expense),
       }))
       .sort((a, b) => a.date.localeCompare(b.date));
 
-    const categories = Array.from(categoryMap.entries())
-      .map(([name, data]) => ({ name, amount: roundToScale(data.amount), rows: data.rows }))
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, 10);
-
-    const counterparties = Array.from(counterpartyMap.entries())
-      .map(([name, data]) => ({ name, amount: roundToScale(data.amount), rows: data.rows }))
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, 10);
+    // An unknown amount may be the largest: it leads the ranking, so the cut never drops it.
+    const ranked = (side: string, shares: Map<string, { amount: number; rows: number }>) =>
+      Array.from(shares.entries())
+        .map(([name, data]) => ({
+          name,
+          amount: sumOf(`${side}:${name}`, data.amount),
+          rows: data.rows,
+        }))
+        .sort((a, b) => (b.amount ?? Number.MAX_VALUE) - (a.amount ?? Number.MAX_VALUE))
+        .slice(0, 10);
+    const categories = ranked('category', categoryMap);
+    const counterparties = ranked('payer', counterpartyMap);
 
     // No rate, no total: a dash for the three money totals, the row count stays.
     const unrated = money.missingRates.length > 0;
@@ -121,13 +131,6 @@ export class StatementsSummaryReport {
       expense: unrated ? null : totals.expense,
       net: unrated ? null : totals.net,
     };
-    // A series or ranking added up without the unrated rows would read as the whole.
-    const series = unrated ? { timeseries: [], categories: [], counterparties: [] } : null;
-    return {
-      ...money,
-      totals: shown,
-      ...(series ?? { timeseries, categories, counterparties }),
-      recent,
-    };
+    return { ...money, totals: shown, timeseries, categories, counterparties, recent };
   }
 }

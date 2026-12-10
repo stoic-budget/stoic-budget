@@ -9,9 +9,10 @@ export interface StatementsSummaryResponse {
     net: number | null;
     rows: number;
   };
-  timeseries: Array<{ date: string; income: number; expense: number }>;
-  categories: Array<{ name: string; amount: number; rows: number }>;
-  counterparties: Array<{ name: string; amount: number; rows: number }>;
+  /** Null on a figure that holds a row with no rate. */
+  timeseries: Array<{ date: string; income: number | null; expense: number | null }>;
+  categories: Array<{ name: string; amount: number | null; rows: number }>;
+  counterparties: Array<{ name: string; amount: number | null; rows: number }>;
   recent: Array<{
     id: string;
     amount: number | null;

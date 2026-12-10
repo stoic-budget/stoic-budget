@@ -1,7 +1,7 @@
 import { roundToScale } from '../../common/utils/money.util';
 import type { TagSummary } from '../../contracts';
 import { formatDay } from '../../contracts/money/day';
-import { rankPayees } from '../categories/category-summary.util';
+import { rankPayees, TOP_PAYEES } from '../categories/category-summary.util';
 import { byYear, tagRhythm, todayUtc } from './tag-rhythm.util';
 
 /** One group of counted tagged rows: a day, a side, a category and a payee. */
@@ -14,6 +14,8 @@ export interface TagSummaryRow {
   count: number;
   /** Already converted into the summary's currency. */
   amount: number;
+  /** No rate: `amount` leaves it out, so no figure holding it can be told. */
+  unrated?: boolean;
 }
 
 /** The most month bars the page draws: the latest two years of a longer span. */
@@ -47,7 +49,13 @@ export function summarizeTag(
   for (const row of rows) {
     total[row.type] += row.amount;
   }
-  const direction = total.income > total.expense ? 'income' : 'expense';
+  // The larger side by the rows that have a rate; a tag with one side only shows that one.
+  const direction =
+    total.income > total.expense || rows.every(row => row.type === 'income')
+      ? rows.length > 0
+        ? 'income'
+        : 'expense'
+      : 'expense';
   const days = rows.map(row => row.day).sort();
   const firstDate = days[0] ?? null;
   const lastDate = days.at(-1) ?? null;
@@ -60,8 +68,20 @@ export function summarizeTag(
   const byMonth = new Map<string, number>();
   const byCategory = new Map<string | null, number>();
   const byPayee = new Map<string, { amount: number; count: number }>();
+  const unrated = {
+    months: new Set<string>(),
+    categories: new Set<string | null>(),
+    payees: new Set<string>(),
+    years: new Set<number>(),
+  };
   for (const row of rows.filter(entry => entry.type === direction)) {
     const month = row.day.slice(0, 7);
+    if (row.unrated) {
+      unrated.months.add(month);
+      unrated.categories.add(row.categoryId);
+      unrated.years.add(Number(row.day.slice(0, 4)));
+      if (row.payeeId) unrated.payees.add(row.payeeId);
+    }
     byMonth.set(month, (byMonth.get(month) ?? 0) + row.amount);
     byCategory.set(row.categoryId, (byCategory.get(row.categoryId) ?? 0) + row.amount);
     if (row.payeeId) {
@@ -72,10 +92,15 @@ export function summarizeTag(
     }
   }
 
+  const sideUnrated = (type: string) => rows.some(row => row.unrated && row.type === type);
+  const known = [...byPayee].filter(([id]) => !unrated.payees.has(id));
+  // An unknown amount may be the largest: it leads each ranking.
+  const rank = (amount: number | null) => amount ?? Number.MAX_VALUE;
+
   return {
-    spent: money(total.expense),
-    received: money(total.income),
-    net: money(total.income - total.expense),
+    spent: sideUnrated('expense') ? null : money(total.expense),
+    received: sideUnrated('income') ? null : money(total.income),
+    net: rows.some(row => row.unrated) ? null : money(total.income - total.expense),
     firstDate,
     lastDate,
     direction,
@@ -83,18 +108,28 @@ export function summarizeTag(
       plotted.length > 0
         ? monthsBetween(plotted[0], plotted[plotted.length - 1]).map(month => ({
             month,
-            amount: money(byMonth.get(month) ?? 0),
+            amount: unrated.months.has(month) ? null : money(byMonth.get(month) ?? 0),
           }))
         : [],
     categories: [...byCategory]
-      .filter(([, amount]) => amount !== 0)
+      .filter(([id, amount]) => amount !== 0 || unrated.categories.has(id))
       .map(([id, amount]) => ({
         id,
         name: id ? (names.categories.get(id) ?? null) : null,
-        amount: money(amount),
+        amount: unrated.categories.has(id) ? null : money(amount),
       }))
-      .sort((a, b) => b.amount - a.amount),
-    topPayees: rankPayees(byPayee, names.payees, currency),
+      .sort((a, b) => rank(b.amount) - rank(a.amount)),
+    topPayees: [
+      ...[...byPayee]
+        .filter(([id]) => unrated.payees.has(id) && names.payees.has(id))
+        .map(([id, { count }]) => ({
+          id,
+          name: names.payees.get(id) as string,
+          amount: null,
+          count,
+        })),
+      ...rankPayees(new Map(known), names.payees, currency),
+    ].slice(0, TOP_PAYEES),
     // When, how often and how much a year: what a habit is read by.
     daysSinceLast: tagRhythm(days, today).daysSinceLast,
     longestGapDays: tagRhythm(
@@ -104,6 +139,6 @@ export function summarizeTag(
     years: byYear(
       rows.filter(row => row.type === direction),
       currency,
-    ),
+    ).map(year => (unrated.years.has(year.year) ? { ...year, amount: null } : year)),
   };
 }

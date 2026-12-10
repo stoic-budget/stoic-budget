@@ -23,15 +23,27 @@ const SummaryShare = Schema.Struct({
   rows: Schema.Number,
 });
 
+/** Null on a figure that holds a row with no rate. */
+const RatedSummaryDay = Schema.Struct({
+  date: Schema.String,
+  income: Schema.NullOr(Schema.Number),
+  expense: Schema.NullOr(Schema.Number),
+});
+const RatedSummaryShare = Schema.Struct({
+  name: Schema.String,
+  amount: Schema.NullOr(Schema.Number),
+  rows: Schema.Number,
+});
+
 /** `GET /reports/statements/summary`: the last `days` of counted rows. */
 export const StatementsSummary = Schema.Struct({
   /** The workspace's currency every amount is in; currencies with no rate are left out and named. */
   currency: Schema.String,
   missingRates: Schema.Array(Schema.String),
   totals: RatedSummaryTotals,
-  timeseries: Schema.Array(SummaryDay),
-  categories: Schema.Array(SummaryShare),
-  counterparties: Schema.Array(SummaryShare),
+  timeseries: Schema.Array(RatedSummaryDay),
+  categories: Schema.Array(RatedSummaryShare),
+  counterparties: Schema.Array(RatedSummaryShare),
   recent: Schema.Array(
     Schema.Struct({
       id: Schema.String,

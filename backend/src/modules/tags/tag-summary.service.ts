@@ -93,26 +93,21 @@ export class TagSummaryService {
     );
     const rows = raw.map(row => {
       const currency = normalizeCurrency(row.currency ?? target);
+      const amount = convertRows(
+        convert,
+        { amount: row.amount, count: row.count, currency, day: row.day },
+        target,
+      );
       return {
         day: row.day,
         type: row.type === TransactionType.INCOME ? ('income' as const) : ('expense' as const),
         categoryId: row.categoryId,
         payeeId: row.payeeId,
         count: Number(row.purchases),
-        amount: convertRows(
-          convert,
-          { amount: row.amount, count: row.count, currency, day: row.day },
-          target,
-        ),
+        amount,
+        unrated: wasLeftOut(convert, { amount: row.amount, currency }, amount),
       };
     });
-    const missingRates = new Set(convert.missing);
-    const unratedMonths = new Set(
-      raw.flatMap((row, index) => {
-        const own = { amount: row.amount, currency: normalizeCurrency(row.currency ?? target) };
-        return wasLeftOut(convert, own, rows[index].amount) ? [row.day.slice(0, 7)] : [];
-      }),
-    );
 
     const categoryIds = [...new Set(rows.flatMap(row => (row.categoryId ? [row.categoryId] : [])))];
     const payeeIds = [...new Set(rows.flatMap(row => (row.payeeId ? [row.payeeId] : [])))];
@@ -140,25 +135,12 @@ export class TagSummaryService {
       await clockToday(this.tagRepository, workspaceId),
       target,
     );
-    // No rate, no total: the three headline sums wait for the rate.
-    const unrated = missingRates.size > 0;
-    // Which side is larger cannot be told with a row left out, so neither can what hangs off it.
-    const noSide = unrated && new Set(rows.map(row => row.type)).size > 1;
+    // No rate, no total: `summarizeTag` leaves null each figure that holds an unrated row.
     return {
       tag: tagView(tag),
       currency: target,
       ...figures,
-      spent: unrated ? null : figures.spent,
-      received: unrated ? null : figures.received,
-      net: unrated ? null : figures.net,
-      // A month, a split or a ranking without the unrated rows would read as the whole.
-      months: figures.months.map(entry => ({
-        ...entry,
-        amount: unratedMonths.has(entry.month) ? null : entry.amount,
-      })),
-      ...(unrated ? { categories: [], topPayees: [], years: [] } : {}),
-      ...(noSide ? { direction: null, months: [], longestGapDays: null } : {}),
-      missingRates: [...missingRates].sort(),
+      missingRates: [...convert.missing].sort(),
     };
   }
 }

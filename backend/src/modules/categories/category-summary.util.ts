@@ -20,7 +20,7 @@ export interface SummaryRow {
   amount: number;
 }
 
-const TOP_PAYEES = 5;
+export const TOP_PAYEES = 5;
 
 /**
  * The branch each category of `rootId`'s tree belongs to: the root itself for
