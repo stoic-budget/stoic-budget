@@ -217,4 +217,23 @@ describe('The way out of an unknown total (e2e)', () => {
     expect(rated.total.expense).toBe(140);
     expect(await summaryRow(category.name)).toMatch(/,expense,1,140$/);
   });
+
+  it('DATEV preview: the first day to rate is named, and rating it clears the refusal', async () => {
+    const category = await post('/categories', { name: `Datev ${email}`, type: 'expense' });
+    await as(request(server()).post('/statements/manual-expense'))
+      .field('amount', '90')
+      .field('currency', 'MMK')
+      .field('merchant', 'ACME Office')
+      .field('date', '2024-05-06')
+      .field('categoryId', category.id)
+      .expect(201);
+    const url = '/tax/datev/preview?from=2024-01-01&to=2024-12-31';
+
+    const preview = await get(url);
+    expect(preview.skipped.foreignCurrencies).toEqual(['MMK']);
+    expect(preview.skipped.missing).toEqual([{ currency: 'MMK', firstDay: '2024-05-06' }]);
+
+    await rate('MMK', preview.skipped.missing[0].firstDay, 0.0005);
+    expect((await get(url)).skipped).toMatchObject({ foreignCurrencies: [], missing: [] });
+  });
 });

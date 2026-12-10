@@ -70,7 +70,7 @@ const MAPPING = {
 
 const PREVIEW = {
   bookings: 2,
-  skipped: { uncategorized: 0, unmapped: [{ categoryId: 'cat-office', name: 'Office supplies', count: 4 }], foreignCurrency: 0, foreignCurrencies: [] },
+  skipped: { uncategorized: 0, unmapped: [{ categoryId: 'cat-office', name: 'Office supplies', count: 4 }], foreignCurrency: 0, foreignCurrencies: [], missing: [] },
   converted: 1,
   issues: [],
   missingSettings: [],
@@ -235,12 +235,21 @@ describe('DatevExportCard', () => {
     templates.current = { missingRates: 'No rate for {{currencies}}' };
     mockApi(SETTINGS, {
       ...PREVIEW,
-      skipped: { ...PREVIEW.skipped, foreignCurrency: 2, foreignCurrencies: ['GBP', 'USD'] },
+      skipped: {
+        ...PREVIEW.skipped,
+        foreignCurrency: 2,
+        foreignCurrencies: ['GBP', 'USD'],
+        missing: [
+          { currency: 'GBP', firstDay: '2026-04-02' },
+          { currency: 'USD', firstDay: '2026-03-04' },
+        ],
+      },
     });
     renderWithQuery(<DatevExportCard year={2026} />);
 
     expect(await screen.findByText('No rate for GBP, USD')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'missingRatesAction' })).toBeTruthy();
+    // The earliest of them: a rate set for that day reaches the later ones.
+    expect(screen.getByRole('link').getAttribute('href')).toContain('&day=2026-03-04');
     expect(screen.getByRole('button', { name: 'download' })).toBeDisabled();
   });
 

@@ -1,3 +1,4 @@
+import type { MissingRate } from '../../contracts';
 import type { DatevChart, DatevConceptKey } from './datev-accounts';
 import type { DatevBooking } from './datev-format';
 import type { DatevIssue } from './datev-split';
@@ -38,6 +39,8 @@ export interface DatevPreview {
     foreignCurrency: number;
     /** The currencies of those rows: the file is refused until their rates are in. */
     foreignCurrencies: string[];
+    /** Each of them with the first day a rate is missing for. */
+    missing: MissingRate[];
   };
   /** Rows in another currency, converted to euros at the rate of their day. */
   converted: number;

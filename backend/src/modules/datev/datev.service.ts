@@ -24,7 +24,7 @@ import { toDateOnly } from '../tax/jurisdictions.service';
 import type { Built, DatevMapping, DatevPreview, DatevSettings } from './datev.types';
 import { accountFor, DATEV_CONCEPTS, type DatevChart, suggestedConcept } from './datev-accounts';
 import { assertBankAccounts, bankForChart } from './datev-bank';
-import { inEuros } from './datev-euros';
+import { inEuros, rateGaps } from './datev-euros';
 import { type DatevBooking, datevFileContent, encodeWindows1252 } from './datev-format';
 import { type DatevIssue, datevBookings } from './datev-split';
 
@@ -312,7 +312,7 @@ export class DatevService {
     const issues: DatevIssue[] = [];
     let uncategorized = 0;
     let foreignCurrency = 0;
-    const noRate = new Set<string>();
+    const noRate = new Map<string, string>();
     let converted = 0;
     // A row with no currency is in the workspace's.
     const ownCurrency = currencyCodeOrDefault(workspace.currency);
@@ -334,10 +334,10 @@ export class DatevService {
         originalMinor,
         date,
         workspaceId,
+        noRate,
       );
       if (!euros) {
         foreignCurrency++;
-        noRate.add(currency);
         continue;
       }
       const { amountMinor, suffix } = euros;
@@ -382,7 +382,7 @@ export class DatevService {
           uncategorized,
           unmapped: [...unmapped.values()],
           foreignCurrency,
-          foreignCurrencies: [...noRate].sort(),
+          ...rateGaps(noRate),
         },
         converted,
         issues,

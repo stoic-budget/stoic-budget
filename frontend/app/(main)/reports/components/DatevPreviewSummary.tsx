@@ -2,7 +2,7 @@
 
 import { Alert, Box, Typography } from '@mui/material';
 import type React from 'react';
-import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
+import { earliestDay, SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { useIntlayer } from '@/app/i18n';
 import type { DatevPreview } from '@/app/lib/contracts';
 import { useCategoryName } from '@/app/lib/use-category-name';
@@ -49,7 +49,7 @@ export function DatevPreviewSummary({
           {fill(taxYear.missingRates.value, {
             currencies: preview.skipped.foreignCurrencies.join(', '),
           })}{' '}
-          <SetRateLink />
+          <SetRateLink day={earliestDay(preview.skipped.missing)} />
         </Alert>
       ) : null}
       {preview.skipped.foreignCurrency + preview.skipped.uncategorized > 0 ? (
