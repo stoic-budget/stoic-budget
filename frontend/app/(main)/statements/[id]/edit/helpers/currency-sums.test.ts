@@ -15,7 +15,7 @@ describe('sumByCurrency', () => {
   });
 
   it('counts a row that names no currency with the rows that do', () => {
-    expect(sumByCurrency([euros, { credit: 1 }], row => Number(row.credit))).toEqual([
+    expect(sumByCurrency([euros, { ...euros, currency: null, credit: 1 }], row => Number(row.credit))).toEqual([
       { currency: 'EUR', amount: 101 },
     ]);
   });
