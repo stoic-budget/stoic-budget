@@ -202,6 +202,15 @@ describe('CustomTableRateRecalcScheduler (#648)', () => {
     expect(locks).toEqual(['try:rate-recalc:ws']);
     expect(recalcTable).toHaveBeenCalledWith('stale', { rateOnly: true });
   });
+
+  it('recalculates the tables stamped today when a rate is entered: their cells may be waiting for it', async () => {
+    const { job, recalcTable, bumpRows } = scheduler([{ id: 'today', workspaceId: 'ws', stale: false }]);
+
+    await job.onManualRateSet({ workspaceId: 'ws' });
+
+    expect(recalcTable).toHaveBeenCalledWith('today', { rateOnly: true });
+    expect(bumpRows).toHaveBeenCalledWith('ws', 'today');
+  });
 });
 
 describe('tables from before the stamp existed (#648)', () => {
