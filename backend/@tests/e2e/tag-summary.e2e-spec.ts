@@ -242,7 +242,8 @@ describe('Tag summary (e2e)', () => {
 
   it('shows no total for a tag with a row that has no rate, until a rate covers its day', async () => {
     const before = await summary(ids.gap);
-    expect(before).toMatchObject({ spent: null, received: null, net: null });
+    // No income row is waiting, so what came in is a known zero.
+    expect(before).toMatchObject({ spent: null, received: 0, net: null });
     expect(before.missingRates).toEqual([UNRATED]);
 
     await as(owner, request(server()).post('/exchange-rates/manual'))

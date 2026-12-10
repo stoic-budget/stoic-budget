@@ -264,7 +264,7 @@ describe('Category summary (e2e)', () => {
     expect((await summary(ids.food)).topPayees).toEqual([]);
   });
 
-  it('gives a tag no month figure or breakdown while one of its rows lacks a rate', async () => {
+  it('shows a tag’s rows with no figure while one of its rows lacks a rate', async () => {
     const tag = await as(owner, request(server()).post('/tags'))
       .send({ name: `trip-${stamp}` })
       .expect(201);
@@ -277,9 +277,13 @@ describe('Category summary (e2e)', () => {
     ).body;
 
     expect(body.months).toContainEqual({ month: lastMonth, amount: null });
-    expect(body.categories).toEqual([]);
-    expect(body.topPayees).toEqual([]);
-    expect(body.years).toEqual([]);
+    // The rows stay in sight; only the figures that hold the unrated one are unknown.
+    for (const list of [body.categories, body.topPayees, body.years]) {
+      expect(list).toHaveLength(1);
+    }
+    expect(body.categories[0].amount).toBeNull();
+    expect(body.topPayees[0].amount).toBeNull();
+    expect(body.years[0].amount).toBeNull();
   });
 
   it('heads an expense added by hand as typed in, not as a bank called "other"', async () => {

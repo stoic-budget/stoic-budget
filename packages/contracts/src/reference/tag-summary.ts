@@ -19,8 +19,8 @@ export const TagSummary = Schema.Struct({
   tag: StorageTag,
   currency: Schema.String,
   /**
-   * The three are null while a row has no rate for its currency (see `missingRates`), as is each
-   * month holding such a row; categories, payees and years are then empty.
+   * Null while a row it holds has no rate for its currency (see `missingRates`), as is every
+   * month, category, payee and year figure holding such a row; the others stay.
    */
   spent: Schema.NullOr(Schema.Number),
   received: Schema.NullOr(Schema.Number),
