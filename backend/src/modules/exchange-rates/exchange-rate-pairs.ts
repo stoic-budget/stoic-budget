@@ -17,6 +17,7 @@ const TARGETS_SQL = `
     JOIN tax_jurisdictions j ON j.id = w.tax_jurisdiction_id WHERE w.id = $1
   UNION SELECT currency FROM budgets WHERE workspace_id = $1
   UNION SELECT currency FROM goals WHERE workspace_id = $1 AND deleted_at IS NULL
+  UNION SELECT ledger_base_currency FROM workspaces WHERE id = $1 AND ledger_base_currency IS NOT NULL
 `;
 
 const PAIRS_SQL = `

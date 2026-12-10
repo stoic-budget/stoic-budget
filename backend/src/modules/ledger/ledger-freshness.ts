@@ -1,7 +1,10 @@
+import { Logger } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 import type { LedgerAccount } from '../../entities';
-import { LedgerPostingError, type LedgerPostingService } from './ledger-posting.service';
+import type { LedgerPostingService } from './ledger-posting.service';
 import type { ReportFreshness } from './ledger-reports.types';
+
+const logger = new Logger('LedgerFreshness');
 
 /** Whether the ledger has caught up with its sources, and what it could not book for want of a rate. */
 export async function ledgerFreshness(
@@ -75,7 +78,8 @@ async function ledgerMissingRates(
       try {
         await posting.rateFor(currency, baseCurrency, date, workspaceId);
       } catch (error) {
-        if (!(error instanceof LedgerPostingError)) throw error;
+        // A lookup that fails is no rate, not a failed report.
+        logger.warn(`No rate for ${currency} on ${date}: ${String(error)}`);
         missing.add(currency);
       }
     }

@@ -20,6 +20,8 @@ export type DayConvert = ((
 ) => number) & {
   /** Currencies left out for want of a rate, sorted. */
   readonly missing: string[];
+  /** The currency a row with a blank one is in. */
+  readonly own: string;
   /** The same, each with the earliest day that needed a rate. */
   readonly missingFrom: Array<{ currency: string; firstDay: string }>;
 };
@@ -118,6 +120,7 @@ function asDayConvert(converter: CurrencyConverter, fallbackDay: string, own: st
       : 0;
   };
   Object.defineProperty(convert, 'missingFrom', { get: () => converter.missingFrom });
+  Object.defineProperty(convert, 'own', { value: own });
   return Object.defineProperty(convert, 'missing', { get: () => converter.missing }) as DayConvert;
 }
 
@@ -129,6 +132,7 @@ export function notingMisses(convert: DayConvert): DayConvert {
     return value;
   };
   Object.defineProperty(noting, 'missingFrom', { get: () => convert.missingFrom });
+  Object.defineProperty(noting, 'own', { value: convert.own });
   return Object.defineProperty(noting, 'missing', { get: () => convert.missing }) as DayConvert;
 }
 
@@ -138,14 +142,16 @@ export function notingMisses(convert: DayConvert): DayConvert {
  * in USD) is a figure and stays one.
  */
 export function wasLeftOut(
-  convert: { readonly missing: readonly string[] },
+  /** `own` is what a blank row currency was converted as; a plain converter has none. */
+  convert: { readonly missing: readonly string[]; readonly own?: string },
   row: { amount: number | string | null; currency: string | null },
   converted: number,
 ): boolean {
+  const raw = (row.currency ?? '').toUpperCase();
   return (
     converted === 0 &&
     Number(row.amount) !== 0 &&
-    convert.missing.includes((row.currency ?? '').toUpperCase())
+    (convert.missing.includes(raw) || convert.missing.includes(raw.trim() || (convert.own ?? '')))
   );
 }
 
