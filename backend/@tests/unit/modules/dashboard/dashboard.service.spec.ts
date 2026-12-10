@@ -408,7 +408,8 @@ describe('DashboardService', () => {
       expense30d: 50,
       netFlow30d: 150,
     };
-    const latestTransactionDate = new Date('2026-02-10T08:30:00Z');
+    // As the driver reads a `date` column: local midnight.
+    const latestTransactionDate = new Date('2026-02-10T00:00:00');
     const cashFlow = [{ date: '2026-02-10', income: 200, expense: 50 }];
     const topMerchants = [{ name: 'Kaspi', amount: 50000, count: 10 }];
     const topCategories = [{ id: 'cat-1', name: 'Utilities', amount: 30000, count: 5 }];
@@ -438,7 +439,7 @@ describe('DashboardService', () => {
     const result = await service.getDashboard('user-1', 'ws-1', '30d');
 
     const requestedWindow = createExpectedWindow(30, '2026-03-19T12:00:00Z');
-    const adjustedWindow = createExpectedWindow(30, latestTransactionDate);
+    const adjustedWindow = createExpectedWindow(30, '2026-02-10T12:00:00Z');
 
     expect((service as any).getSnapshot).toHaveBeenNthCalledWith(
       1,
@@ -498,7 +499,7 @@ describe('DashboardService', () => {
     vi.spyOn(service as any, 'getSnapshot').mockResolvedValue(emptySnapshot);
     vi
       .spyOn(service as any, 'getLatestTransactionDate')
-      .mockResolvedValue(new Date('2026-02-10T08:30:00Z'));
+      .mockResolvedValue(new Date('2026-02-10T00:00:00'));
     vi.spyOn(service as any, 'getActions').mockResolvedValue([]);
     vi.spyOn(service as any, 'getCashFlow').mockResolvedValue([]);
     vi.spyOn(service as any, 'getTopMerchants').mockResolvedValue([]);
@@ -1201,7 +1202,8 @@ describe('DashboardService', () => {
   });
 
   it('getLatestTransactionDate returns the latest valid transaction date', async () => {
-    const latestTransactionDate = new Date('2026-02-10T08:30:00Z');
+    // As the driver reads a `date` column: local midnight.
+    const latestTransactionDate = new Date('2026-02-10T00:00:00');
     const qb = createQueryBuilderMock({ latestTransactionDate });
     transactionRepo.createQueryBuilder.mockReturnValue(qb);
 
@@ -1358,7 +1360,7 @@ describe('DashboardService', () => {
 
     vi
       .spyOn(service as any, 'getLatestTransactionDate')
-      .mockResolvedValue(new Date('2026-02-10T08:30:00Z'));
+      .mockResolvedValue(new Date('2026-02-10T00:00:00'));
 
     transactionRepo.createQueryBuilder
       .mockReturnValueOnce(createQueryBuilderMock([]))

@@ -70,8 +70,11 @@ function loadMigrations(): Function[] {
 
 const daysAgo = (days: number): string => {
   const date = new Date();
-  date.setUTCDate(date.getUTCDate() - days);
-  return date.toISOString().slice(0, 10);
+  date.setDate(date.getDate() - days);
+  // The server counts days in its own zone: local parts, not the UTC ones.
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map(part => String(part).padStart(2, '0'))
+    .join('-');
 };
 
 describe('settling payables (real Postgres)', () => {
@@ -95,7 +98,7 @@ describe('settling payables (real Postgres)', () => {
     txRepo.save(
       txRepo.create({
         workspaceId,
-        transactionDate: new Date(daysAgo(3)),
+        transactionDate: new Date(`${daysAgo(3)}T00:00:00`),
         counterpartyName: 'Someone',
         paymentPurpose: 'Payment',
         currency: 'EUR',
@@ -116,7 +119,7 @@ describe('settling payables (real Postgres)', () => {
         vendor: 'Acme',
         amount: 120,
         currency: 'EUR',
-        dueDate: new Date(daysAgo(2)),
+        dueDate: new Date(`${daysAgo(2)}T00:00:00`),
         status: PayableStatus.TO_PAY,
         ...fields,
       }),
@@ -223,8 +226,8 @@ describe('settling payables (real Postgres)', () => {
 
   it('suggests matching payments, the ones naming the vendor first', async () => {
     const payable = await bill();
-    const named = await transaction({ counterpartyName: 'ACME GmbH', transactionDate: new Date(daysAgo(10)) });
-    const closest = await transaction({ transactionDate: new Date(daysAgo(2)) });
+    const named = await transaction({ counterpartyName: 'ACME GmbH', transactionDate: new Date(`${daysAgo(10)}T00:00:00`) });
+    const closest = await transaction({ transactionDate: new Date(`${daysAgo(2)}T00:00:00`) });
     // Offered too, but last: money of about the right size is a candidate since
     // partial payments exist — it just sorts behind the exact matches.
     const near = await transaction({ amount: 121, debit: 121 });
@@ -233,7 +236,7 @@ describe('settling payables (real Postgres)', () => {
     await transaction({ currency: 'USD' });
     await transaction({ transactionType: TransactionType.INCOME, debit: null, credit: 120 });
     await transaction({ isDuplicate: true });
-    await transaction({ transactionDate: new Date(daysAgo(40)) });
+    await transaction({ transactionDate: new Date(`${daysAgo(40)}T00:00:00`) });
     const trashed = await dataSource.getRepository(Statement).save(
       dataSource.getRepository(Statement).create({
         userId,

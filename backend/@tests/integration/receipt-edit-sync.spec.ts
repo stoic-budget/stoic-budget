@@ -126,7 +126,7 @@ describe('editing an approved receipt reaches the figures (real Postgres)', () =
       await txRepo.save(
         txRepo.create({
           workspaceId,
-          transactionDate: new Date(LAST_MONTH),
+          transactionDate: new Date(`${LAST_MONTH}T00:00:00`),
           counterpartyName: 'Vendor',
           paymentPurpose: 'Vendor',
           currency: 'USD',

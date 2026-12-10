@@ -107,7 +107,7 @@ describe('receipt trash: delete keeps the row, every read skips it (real Postgre
       await txRepo.save(
         txRepo.create({
           workspaceId,
-          transactionDate: new Date(DAY),
+          transactionDate: new Date(`${DAY}T00:00:00`),
           counterpartyName: 'ACME Store',
           paymentPurpose: 'ACME Store',
           currency: 'EUR',

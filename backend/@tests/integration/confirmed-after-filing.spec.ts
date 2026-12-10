@@ -87,7 +87,7 @@ describe('rows confirmed after their return was filed (real Postgres)', () => {
     txRepo.save(
       txRepo.create({
         workspaceId,
-        transactionDate: new Date('2026-02-10'),
+        transactionDate: new Date('2026-02-10T00:00:00'),
         counterpartyName: 'ACME Store',
         paymentPurpose: 'Wireless Buds',
         currency: 'EUR',
@@ -273,7 +273,7 @@ describe('rows confirmed after their return was filed (real Postgres)', () => {
     const approvedLater = await sale({ counterpartyName: 'ACME Store - Late' });
     const backToReview = await sale();
     const zeroTax = await sale({ taxAmount: 0 });
-    const nextQuarter = await sale({ transactionDate: new Date('2026-04-10') });
+    const nextQuarter = await sale({ transactionDate: new Date('2026-04-10T00:00:00') });
     // Confirmed by plain SQL, which leaves updated_at alone: the confirm time still counts.
     const confirmedBySql = await sale();
     const otherWorkspace = await sale({ workspaceId: otherWorkspaceId });
@@ -356,7 +356,7 @@ describe('rows confirmed after their return was filed (real Postgres)', () => {
       }),
     );
     const filed = await sale({ isVerified: true });
-    const movedIn = await sale({ isVerified: true, transactionDate: new Date('2026-04-10') });
+    const movedIn = await sale({ isVerified: true, transactionDate: new Date('2026-04-10T00:00:00') });
     const taxedLater = await sale({ isVerified: true, taxAmount: null });
     const heldByBank = await sale({ isVerified: true, isPending: true });
     const inTrash = await sale({ isVerified: true, statementId: trashed.id });
@@ -367,7 +367,7 @@ describe('rows confirmed after their return was filed (real Postgres)', () => {
     }
     await fileQ1([filed]);
 
-    await txRepo.update({ id: movedIn.id, workspaceId }, { transactionDate: new Date('2026-03-15') });
+    await txRepo.update({ id: movedIn.id, workspaceId }, { transactionDate: new Date('2026-03-15T00:00:00') });
     await txRepo.update({ id: taxedLater.id, workspaceId }, { taxAmount: 19 });
     await txRepo.update({ id: heldByBank.id, workspaceId }, { isPending: false });
     await statements.update({ id: trashed.id, workspaceId }, { deletedAt: null });
@@ -415,7 +415,7 @@ describe('rows confirmed after their return was filed (real Postgres)', () => {
     );
     const row = await sale({ isVerified: true, statementId: statement.id });
     // A first change stamps the row; an entity read now holds that earlier time.
-    await txRepo.update({ id: row.id, workspaceId }, { transactionDate: new Date('2026-02-11') });
+    await txRepo.update({ id: row.id, workspaceId }, { transactionDate: new Date('2026-02-11T00:00:00') });
     const stale = await reload(row.id);
     expect(stale.returnChangedAt).toBeInstanceOf(Date);
 

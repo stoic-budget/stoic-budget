@@ -141,7 +141,7 @@ describe('ledger: transfers between own accounts (real Postgres)', () => {
             status: StatementStatus.COMPLETED,
             accountNumber,
             currency,
-            statementDateFrom: new Date('2026-01-01'),
+            statementDateFrom: new Date('2026-01-01T00:00:00'),
           }),
         )
       ).id;
@@ -168,7 +168,7 @@ describe('ledger: transfers between own accounts (real Postgres)', () => {
       await txRepo.save(
         txRepo.create({
           workspaceId: on.workspaceId,
-          transactionDate: new Date('2026-03-10'),
+          transactionDate: new Date('2026-03-10T00:00:00'),
           counterpartyName: 'Member One',
           paymentPurpose: 'Own transfer',
           currency: 'EUR',

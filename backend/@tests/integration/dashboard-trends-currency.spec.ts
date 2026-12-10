@@ -106,7 +106,7 @@ describe('dashboard trends in the workspace currency (real Postgres)', () => {
     txRepo.save(
       txRepo.create({
         workspaceId,
-        transactionDate: new Date(DAY_ONE),
+        transactionDate: new Date(`${DAY_ONE}T00:00:00`),
         counterpartyName: 'Someone',
         paymentPurpose: 'Payment',
         currency: 'USD',
@@ -196,7 +196,7 @@ describe('dashboard trends in the workspace currency (real Postgres)', () => {
     await row({ amount: 25, debit: 25, credit: null, categoryId: servicesId });
     // Shekels: a sale paid in hand and a receipt in the same category.
     await row({
-      transactionDate: new Date(DAY_TWO),
+      transactionDate: new Date(`${DAY_TWO}T00:00:00`),
       transactionType: TransactionType.INCOME,
       currency: 'ILS',
       amount: 3500,

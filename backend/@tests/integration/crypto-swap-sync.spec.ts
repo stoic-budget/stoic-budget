@@ -306,8 +306,8 @@ describe('crypto wallet sync (real Postgres)', () => {
           status: StatementStatus.COMPLETED,
           accountNumber: 'DE00 9999 8888',
           currency: 'USD',
-          statementDateFrom: new Date('2026-01-01'),
-          statementDateTo: new Date('2026-01-31'),
+          statementDateFrom: new Date('2026-01-01T00:00:00'),
+          statementDateTo: new Date('2026-01-31T00:00:00'),
         }),
       )
     ).id;
@@ -316,7 +316,7 @@ describe('crypto wallet sync (real Postgres)', () => {
         txRepo.create({
           workspaceId,
           statementId,
-          transactionDate: new Date('2026-01-01'),
+          transactionDate: new Date('2026-01-01T00:00:00'),
           counterpartyName: 'Crypto exchange',
           paymentPurpose: 'ETH purchase',
           amount: 505,

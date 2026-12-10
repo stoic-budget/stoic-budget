@@ -603,7 +603,7 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
     const typed = await txRepo.save(
       txRepo.create({
         workspaceId,
-        transactionDate: new Date(DAY),
+        transactionDate: new Date(`${DAY}T00:00:00`),
         counterpartyName: 'acme store',
         paymentPurpose: 'ACME Store',
         currency: 'EUR',
@@ -649,7 +649,7 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
       txRepo.save(
         txRepo.create({
           workspaceId,
-          transactionDate: new Date(DAY),
+          transactionDate: new Date(`${DAY}T00:00:00`),
           counterpartyName: 'ACME Store',
           paymentPurpose: 'ACME Store',
           currency: 'EUR',
@@ -786,7 +786,7 @@ describe('restoring a receipt from the trash (real Postgres)', () => {
         .save(
           txRepo.create({
             workspaceId,
-            transactionDate: new Date(DAY),
+            transactionDate: new Date(`${DAY}T00:00:00`),
             counterpartyName: 'ACME Store',
             paymentPurpose: 'ACME Store',
             currency: 'EUR',

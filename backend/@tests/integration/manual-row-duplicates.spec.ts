@@ -69,7 +69,7 @@ describe('a statement row repeating a hand-booked one (real Postgres)', () => {
   const draft = (fields: Partial<Transaction>) =>
     txRepo.create({
       workspaceId,
-      transactionDate: new Date('2026-09-10'),
+      transactionDate: new Date('2026-09-10T00:00:00'),
       counterpartyName: 'LIDL 1234',
       paymentPurpose: 'Card payment',
       currency: 'EUR',
@@ -86,7 +86,7 @@ describe('a statement row repeating a hand-booked one (real Postgres)', () => {
     txRepo.save(
       txRepo.create({
         workspaceId,
-        transactionDate: new Date('2026-09-09'),
+        transactionDate: new Date('2026-09-09T00:00:00'),
         counterpartyName: 'Lidl',
         paymentPurpose: 'Receipt',
         currency: 'EUR',
@@ -167,7 +167,7 @@ describe('a statement row repeating a hand-booked one (real Postgres)', () => {
   it('matches income to income, within three days, in the same currency', async () => {
     await booked({ walletId, transactionType: TransactionType.INCOME, debit: null, credit: 300 });
     const sameDayIncome = draft({ transactionType: TransactionType.INCOME, debit: null, credit: 300 });
-    const tooLate = draft({ transactionDate: new Date('2026-09-20') });
+    const tooLate = draft({ transactionDate: new Date('2026-09-20T00:00:00') });
     const otherCurrency = draft({ currency: 'USD' });
     const otherAmount = draft({ debit: 42.49 });
 
@@ -182,7 +182,7 @@ describe('a statement row repeating a hand-booked one (real Postgres)', () => {
   it('pairs each hand-booked row with one bank row only', async () => {
     const receiptRow = await booked({});
     const first = draft({});
-    const second = draft({ transactionDate: new Date('2026-09-11') });
+    const second = draft({ transactionDate: new Date('2026-09-11T00:00:00') });
 
     await service.flagRepeats([first, second], workspaceId);
 
@@ -192,7 +192,7 @@ describe('a statement row repeating a hand-booked one (real Postgres)', () => {
   });
 
   it('pairs as many as it can, whatever the order of the statement', async () => {
-    const day = (value: string) => ({ transactionDate: new Date(value), debit: 50, amount: 50 });
+    const day = (value: string) => ({ transactionDate: new Date(`${value}T00:00:00`), debit: 50, amount: 50 });
     for (const order of [
       ['2026-09-09', '2026-09-12'],
       ['2026-09-12', '2026-09-09'],
@@ -208,7 +208,7 @@ describe('a statement row repeating a hand-booked one (real Postgres)', () => {
   });
 
   it('flags the closest bank row, whatever the order of the statement', async () => {
-    const day = (value: string) => ({ transactionDate: new Date(value), debit: 50, amount: 50 });
+    const day = (value: string) => ({ transactionDate: new Date(`${value}T00:00:00`), debit: 50, amount: 50 });
     for (const order of [
       ['2026-09-12', '2026-09-10'],
       ['2026-09-10', '2026-09-12'],

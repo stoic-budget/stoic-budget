@@ -100,7 +100,7 @@ describe('ledger FX revaluation (real Postgres)', () => {
       txRepo.create({
         workspaceId,
         statementId,
-        transactionDate: new Date(date),
+        transactionDate: new Date(`${date}T00:00:00`),
         counterpartyName: 'Client',
         paymentPurpose: 'Invoice',
         currency: 'USD',

@@ -377,19 +377,19 @@ describe('workspace versions are taken and kept (real Postgres)', () => {
 
     it('is discarded after a day nobody looked at it', async () => {
       const opened = await versions.open(versionId, owner.id);
-      await sql(
-        "UPDATE workspace_members SET last_accessed_at = now() - interval '25 hours' WHERE workspace_id = $1",
-        [opened.id],
-      );
+      // The app writes this column from its own clock: `now()` would be the database's zone.
+      const idle = () =>
+        sql('UPDATE workspace_members SET last_accessed_at = $2 WHERE workspace_id = $1', [
+          opened.id,
+          new Date(Date.now() - 25 * 60 * 60 * 1000),
+        ]);
+      await idle();
       const fresh = await versions.open(versionId, owner.id);
       expect(fresh.id).toBe(opened.id);
       // Opening again counts as a visit: nothing to discard yet.
       expect(await versions.discardIdle()).toBe(0);
 
-      await sql(
-        "UPDATE workspace_members SET last_accessed_at = now() - interval '25 hours' WHERE workspace_id = $1",
-        [opened.id],
-      );
+      await idle();
       expect(await versions.discardIdle()).toBe(1);
       expect(await dataSource.getRepository(Workspace).findOneBy({ id: opened.id })).toBeNull();
     });

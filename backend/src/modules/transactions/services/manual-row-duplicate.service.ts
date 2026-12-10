@@ -25,9 +25,13 @@ function sideOf(
   return null;
 }
 
+/**
+ * The calendar day a `date` column holds: a row read back is its `YYYY-MM-DD`, a row about to be
+ * saved is a Date the column takes by its local parts.
+ */
 const dayOf = (value: Date | string): number => {
-  const date = new Date(value);
-  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  if (typeof value === 'string') return Date.parse(value.slice(0, 10));
+  return Date.UTC(value.getFullYear(), value.getMonth(), value.getDate());
 };
 
 /**

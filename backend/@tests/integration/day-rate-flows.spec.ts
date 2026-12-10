@@ -176,7 +176,7 @@ describe('flows at each day rate (real Postgres)', () => {
       await txRepo.save(
         txRepo.create({
           workspaceId,
-          transactionDate: new Date(day),
+          transactionDate: new Date(`${day}T00:00:00`),
           counterpartyName: 'ACME Store',
           paymentPurpose: 'Groceries',
           currency: 'ILS',
