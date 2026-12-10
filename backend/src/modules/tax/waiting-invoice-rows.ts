@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
+import { notInVersionWorkspace } from '../../common/workspaces/version-workspaces';
 import { TaxSource } from '../../entities/transaction.entity';
 import { syncInvoiceRows } from '../payables/invoice-payment-tax';
 
@@ -47,7 +48,8 @@ export async function refreshInvoiceRows(
 
 export async function workspacesWithWaitingRows(manager: EntityManager): Promise<string[]> {
   const rows: Array<{ workspace_id: string }> = await manager.query(
-    select('DISTINCT t.workspace_id', WAITING, ''),
+    // A past version keeps the figures it was copied with.
+    select('DISTINCT t.workspace_id', WAITING, `${notInVersionWorkspace('t.workspace_id')} AND`),
     [TaxSource.PARSED],
   );
   return rows.map(row => row.workspace_id);

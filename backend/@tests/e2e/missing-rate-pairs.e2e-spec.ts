@@ -236,4 +236,15 @@ describe('The pair a missing rate is asked for (e2e)', () => {
     expect(after.summary.missing).toEqual([]);
     expect(after.summary.estimatedTotal).toBe(1500);
   });
+
+  it('a ledger kept in another currency than the workspace: its pair is offered', async () => {
+    const ws = await workspace('ISK');
+    await dataSource.query('UPDATE workspaces SET ledger_base_currency = $1 WHERE id = $2', [
+      'NZD',
+      ws.owner.workspaceId,
+    ]);
+    await ws.spend('100', 'NOK', '2026-03-02', await ws.category('expense'));
+
+    await ws.setOffered('NOK', 'NZD', 0.2);
+  });
 });

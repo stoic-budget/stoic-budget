@@ -968,6 +968,22 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     expect(totals.lines).toMatchObject([{ transactionId: row.id, taxAmount: 7.7 }]);
   });
 
+  it('leaves a past version as it was copied: the schedule does not fill its rows', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    dayRate = null;
+    await link(invoice, row, 107);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED });
+    dayRate = 1.12;
+    await dataSource.query(`UPDATE workspaces SET kind = 'version' WHERE id = $1`, [workspaceId]);
+    try {
+      await new InvoiceRateListener(dataSource).sweep();
+      expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({ taxAmount: null });
+    } finally {
+      await dataSource.query(`UPDATE workspaces SET kind = 'standard' WHERE id = $1`, [workspaceId]);
+    }
+  });
+
   it('redoes an unfiled converted row when the entered rate changes, never a filed one', async () => {
     const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
     const second = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);

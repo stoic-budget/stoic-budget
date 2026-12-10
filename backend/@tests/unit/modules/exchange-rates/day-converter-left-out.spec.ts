@@ -1,4 +1,5 @@
 import { loadDayConverter, sumRowsOrNull } from '@/modules/exchange-rates/day-converter';
+import { cashTotal } from '@/modules/goals/goal-flow-nodes';
 
 /** A workspace in kronor: a blank row is in kronor, a padded code is its code, and neither has a rate. */
 const rates = {
@@ -21,5 +22,17 @@ describe('a sum of rows with a blank or padded currency and no rate', () => {
     const convert = await loadDayConverter(rates as never, 'EUR', rows, 'ws-1');
 
     expect(sumRowsOrNull(convert, rows, 'EUR')).toBeNull();
+  });
+});
+
+describe('the cash of a goal month with a blank row currency and no rate', () => {
+  it('is unknown when the goal is kept in another currency than the workspace', async () => {
+    const rows = [
+      { total: 10, currency: 'EUR', day: '2026-03-02' },
+      { total: 25, currency: ' ', day: '2026-03-02' },
+    ];
+    const convert = await loadDayConverter(rates as never, 'EUR', rows, 'ws-1');
+
+    expect(cashTotal(convert, rows)).toBeNull();
   });
 });
