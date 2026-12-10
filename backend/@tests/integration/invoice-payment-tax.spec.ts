@@ -976,8 +976,18 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       rates,
       {} as never,
     );
+    await datev.saveSettings(workspaceId, {
+      chart: '03',
+      consultantNumber: 1001,
+      clientNumber: 1,
+      bankAccount: null,
+      accounts: { [salesId]: '8400' },
+    });
+    const preview = await datev.preview(workspaceId, '2026-03-01', '2026-03-31', null);
     return {
-      datev: (await datev.preview(workspaceId, '2026-03-01', '2026-03-31', null)).skipped,
+      datev: preview.skipped,
+      bookings: preview.bookings,
+      file: () => datev.exportFile(workspaceId, '2026-03-01', '2026-03-31', null),
       reserve: await reserve.getReserve(workspaceId, new Date('2026-03-31T12:00:00Z')),
       threshold: await threshold.getStatus(workspaceId, new Date('2026-03-31T12:00:00Z')),
     };
@@ -999,6 +1009,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       expect((await returnOf()).missingRates).toMatchObject([{ transactionId: row.id }]);
       const short = await otherFigures();
       expect(short.datev).toMatchObject({ foreignCurrency: 1 });
+      await expect(short.file()).rejects.toThrow();
       expect(short.reserve.incomeTax).toMatchObject({ earnings: null, amount: null });
       expect(short.threshold).toMatchObject({ turnover: null });
     } finally {
@@ -1020,6 +1031,8 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     const before = await txRepo.findOneByOrFail({ id: row.id });
     const shown = await otherFigures();
     expect(shown.datev).toMatchObject({ foreignCurrency: 0, missing: [] });
+    expect(shown.bookings).toBeGreaterThan(0);
+    expect((await shown.file()).buffer.toString('latin1')).toContain('117,70;"S"');
     expect(shown.reserve.missing).toEqual([]);
     expect(shown.reserve.incomeTax?.earnings).toBeGreaterThanOrEqual(110);
     expect(shown.threshold?.missing).toEqual([]);
