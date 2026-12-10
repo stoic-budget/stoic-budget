@@ -6,17 +6,19 @@ import Typography from '@mui/material/Typography';
 import type { LucideIcon } from '@/app/components/icons';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { Landmark, TrayArrowDown, Wallet, WalletArrowUp } from '@/app/lib/category-line-icons';
+import type { CurrencySum } from '../helpers/currency-sums';
 
 type StatementSummaryCardsProps = {
   opening: number | null;
-  expense: number;
-  income: number;
+  /** One sum per currency when the rows have more than one: they are never added up. */
+  expense: number | CurrencySum[];
+  income: number | CurrencySum[];
   closing: number | null;
   /** The closing balance the bank printed, to check ours against. */
   bankClosing: number | null;
   closingMatches: boolean;
   currency: string | null;
-  formatNumber: (n?: number | null) => string;
+  formatNumber: (n?: number | null, own?: string | null) => string;
   labels: Record<string, { value?: string } | undefined>;
 };
 
@@ -38,7 +40,12 @@ export function StatementSummaryCards({
   formatNumber,
   labels,
 }: StatementSummaryCardsProps): React.ReactElement {
-  const cards: Array<{ key: string; label?: string; value: number | null; icon: LucideIcon }> = [
+  const cards: Array<{
+    key: string;
+    label?: string;
+    value: number | CurrencySum[] | null;
+    icon: LucideIcon;
+  }> = [
     { key: 'start', label: labels.balanceStart?.value, value: opening, icon: Wallet },
     { key: 'expense', label: labels.expenses?.value, value: expense, icon: WalletArrowUp },
     { key: 'income', label: labels.income?.value, value: income, icon: TrayArrowDown },
@@ -72,8 +79,20 @@ export function StatementSummaryCards({
           <Typography
             sx={{ fontSize: 16, fontWeight: 500, mt: 0.5, fontVariantNumeric: 'tabular-nums' }}
           >
-            {value === null ? (
-              labels.notSpecified?.value
+            {Array.isArray(value) ? (
+              value.map(sum => (
+                <Box key={sum.currency}>
+                  <PrivateAmount>{formatNumber(sum.amount, sum.currency)}</PrivateAmount>{' '}
+                  {sum.currency}
+                </Box>
+              ))
+            ) : value === null ? (
+              // No closing balance can be told from rows in two currencies.
+              key === 'end' && Array.isArray(expense) ? (
+                '—'
+              ) : (
+                labels.notSpecified?.value
+              )
             ) : (
               <>
                 <PrivateAmount>{formatNumber(value)}</PrivateAmount>

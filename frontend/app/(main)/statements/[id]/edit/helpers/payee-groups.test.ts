@@ -58,7 +58,7 @@ describe('groupByPayee', () => {
     const groups = groupByPayee(rows);
 
     expect(groups.map(g => g.name)).toEqual([store.name, courier.name]);
-    expect(groups[0]).toMatchObject({ unfiled: 2, total: -20, category: null });
+    expect(groups[0]).toMatchObject({ unfiled: 2, totals: [{ currency: '', amount: -20 }], category: null });
     expect(groups[1]).toMatchObject({ unfiled: 0, category: groceries });
   });
 
