@@ -35,7 +35,7 @@ describe('MissingRatesBanner', () => {
   });
 
   it('is absent with nothing left out', () => {
-    const { container } = render(<MissingRatesBanner />);
+    const { container } = render(<MissingRatesBanner notCounted={[]} />);
 
     expect(container.firstChild).toBeNull();
   });
