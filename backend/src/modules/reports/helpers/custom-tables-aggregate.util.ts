@@ -5,6 +5,7 @@ import type {
   CustomTablesReportResponse,
   CustomTablesReportRow,
 } from '../interfaces/custom-tables-report.interface';
+import { codeOf, currenciesOf } from './custom-table-currencies';
 
 /** One custom-table row the report counts. */
 export interface CustomTableReportRecord {
@@ -22,6 +23,7 @@ export interface CustomTableReportRecord {
 
 export function emptyCustomTablesReportResponse(): CustomTablesReportResponse {
   return {
+    currencies: [],
     totals: { total: 0, manualTotal: 0, operations: 0 },
     comparison: {
       totalDelta: 0,
@@ -51,7 +53,13 @@ export function aggregateCustomTablesReport(
   previousRecords: CustomTableReportRecord[],
   sortBy: NonNullable<CustomTablesReportBody['sortBy']> | CustomTableReportSortKey,
   limit: number,
+  /** What a row with no currency of its own is in. */
+  ownCurrency: string,
 ): CustomTablesReportResponse {
+  const codesOf = (list: CustomTableReportRecord[]) =>
+    currenciesOf(list.map(record => codeOf(record.currency, ownCurrency)));
+  const mixed = codesOf(records).length > 1;
+  const currencies = codesOf([...records, ...previousRecords]);
   const totals = { total: 0, manualTotal: 0, operations: 0 };
   const previousTotals = { total: 0, manualTotal: 0, operations: 0 };
   const timeseriesMap = new Map<string, number>();
@@ -120,8 +128,12 @@ export function aggregateCustomTablesReport(
     return { delta, percentage, trend };
   };
 
-  const totalCmp = toComparison(totals.total, previousTotals.total);
-  const manualCmp = toComparison(totals.manualTotal, previousTotals.manualTotal);
+  const noComparison = { delta: null, percentage: null, trend: null };
+  const comparable = currencies.length <= 1;
+  const totalCmp = comparable ? toComparison(totals.total, previousTotals.total) : noComparison;
+  const manualCmp = comparable
+    ? toComparison(totals.manualTotal, previousTotals.manualTotal)
+    : noComparison;
   const operationsCmp = toComparison(totals.operations, previousTotals.operations);
 
   let aggregatedRows: CustomTablesReportRow[] = Array.from(aggregateMap.values()).map(item => ({
@@ -136,9 +148,10 @@ export function aggregateCustomTablesReport(
     currency: item.currency,
   }));
 
-  if (sortBy === CustomTableReportSortKey.AVERAGE) {
+  // Amounts of different currencies do not rank against each other.
+  if (sortBy === CustomTableReportSortKey.AVERAGE && !mixed) {
     aggregatedRows.sort((a, b) => b.average - a.average);
-  } else if (sortBy === CustomTableReportSortKey.OPERATIONS) {
+  } else if (sortBy === CustomTableReportSortKey.OPERATIONS || mixed) {
     aggregatedRows.sort((a, b) => b.count - a.count);
   } else {
     aggregatedRows.sort((a, b) => b.total - a.total);
@@ -150,7 +163,8 @@ export function aggregateCustomTablesReport(
     .sort((a, b) => a.date.localeCompare(b.date));
 
   const response: CustomTablesReportResponse = {
-    totals,
+    currencies,
+    totals: mixed ? { ...totals, total: null, manualTotal: null } : totals,
     comparison: {
       totalDelta: totalCmp.delta,
       totalPercentage: totalCmp.percentage,
@@ -162,9 +176,9 @@ export function aggregateCustomTablesReport(
       operationsPercentage: operationsCmp.percentage,
       operationsTrend: operationsCmp.trend,
     },
-    timeseries,
+    timeseries: mixed ? [] : timeseries,
     sourceSplit: {
-      manual: totals.manualTotal,
+      manual: mixed ? null : totals.manualTotal,
     },
     aggregatedRows,
     tables: tables
@@ -174,12 +188,15 @@ export function aggregateCustomTablesReport(
           id: table.id,
           name: table.name,
           source: table.source,
-          total: metrics.total,
+          total:
+            codesOf(records.filter(record => record.tableId === table.id)).length > 1
+              ? null
+              : metrics.total,
           rows: metrics.rows,
         };
       })
       .filter(table => table.rows > 0)
-      .sort((a, b) => b.total - a.total),
+      .sort((a, b) => (mixed ? b.rows - a.rows : (b.total ?? 0) - (a.total ?? 0))),
   };
   return response;
 }

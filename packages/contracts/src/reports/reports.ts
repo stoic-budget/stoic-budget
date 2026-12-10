@@ -197,24 +197,26 @@ const ReportTrend = Schema.Literals(['up', 'down', 'flat']);
 
 /** `POST /reports/custom-tables/report`: money in the custom tables, by counterparty. */
 export const CustomTablesReport = Schema.Struct({
+  /** The currencies of both periods' rows: with more than one, nothing sums them. */
+  currencies: Schema.Array(Schema.String),
   totals: Schema.Struct({
-    total: Schema.Number,
-    manualTotal: Schema.Number,
+    total: Schema.NullOr(Schema.Number),
+    manualTotal: Schema.NullOr(Schema.Number),
     operations: Schema.Number,
   }),
   comparison: Schema.Struct({
-    totalDelta: Schema.Number,
-    totalPercentage: Schema.Number,
-    totalTrend: ReportTrend,
-    manualDelta: Schema.Number,
-    manualPercentage: Schema.Number,
-    manualTrend: ReportTrend,
+    totalDelta: Schema.NullOr(Schema.Number),
+    totalPercentage: Schema.NullOr(Schema.Number),
+    totalTrend: Schema.NullOr(ReportTrend),
+    manualDelta: Schema.NullOr(Schema.Number),
+    manualPercentage: Schema.NullOr(Schema.Number),
+    manualTrend: Schema.NullOr(ReportTrend),
     operationsDelta: Schema.Number,
     operationsPercentage: Schema.Number,
     operationsTrend: ReportTrend,
   }),
   timeseries: Schema.Array(Schema.Struct({ date: Schema.String, amount: Schema.Number })),
-  sourceSplit: Schema.Struct({ manual: Schema.Number }),
+  sourceSplit: Schema.Struct({ manual: Schema.NullOr(Schema.Number) }),
   aggregatedRows: Schema.Array(
     Schema.Struct({
       counterparty: Schema.String,
@@ -233,7 +235,7 @@ export const CustomTablesReport = Schema.Struct({
       id: Schema.String,
       name: Schema.String,
       source: Schema.Literal('manual'),
-      total: Schema.Number,
+      total: Schema.NullOr(Schema.Number),
       rows: Schema.Number,
     }),
   ),

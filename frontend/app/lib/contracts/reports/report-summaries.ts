@@ -5,12 +5,6 @@ import { Timestamp, type Wire } from '../common/wire';
 
 const Flow = Schema.Literals(['income', 'expense']);
 
-const SummaryTotals = Schema.Struct({
-  income: Schema.Number,
-  expense: Schema.Number,
-  net: Schema.Number,
-  rows: Schema.Number,
-});
 /** Money totals are null while a currency in the rows has no rate: see `missingRates`. */
 const RatedSummaryTotals = Schema.Struct({
   income: Schema.NullOr(Schema.Number),
@@ -53,7 +47,9 @@ export type StatementsSummary = Wire<typeof StatementsSummary>;
 
 /** `POST /reports/custom-tables/summary`: the same figures over custom table rows. */
 export const CustomTablesSummary = Schema.Struct({
-  totals: SummaryTotals,
+  /** The currencies of the counted rows: with more than one, nothing sums them. */
+  currencies: Schema.Array(Schema.String),
+  totals: RatedSummaryTotals,
   timeseries: Schema.Array(SummaryDay),
   categories: Schema.Array(SummaryShare),
   counterparties: Schema.Array(SummaryShare),
@@ -64,6 +60,7 @@ export const CustomTablesSummary = Schema.Struct({
       tableName: Schema.String,
       rowNumber: Schema.Number,
       amount: Schema.Number,
+      currency: Schema.String,
       category: Schema.NullOr(Schema.String),
       counterparty: Schema.NullOr(Schema.String),
       updatedAt: Timestamp,
@@ -73,9 +70,9 @@ export const CustomTablesSummary = Schema.Struct({
     Schema.Struct({
       id: Schema.String,
       name: Schema.String,
-      income: Schema.Number,
-      expense: Schema.Number,
-      net: Schema.Number,
+      income: Schema.NullOr(Schema.Number),
+      expense: Schema.NullOr(Schema.Number),
+      net: Schema.NullOr(Schema.Number),
       rows: Schema.Number,
     }),
   ),

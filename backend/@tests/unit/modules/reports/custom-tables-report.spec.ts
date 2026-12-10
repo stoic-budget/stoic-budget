@@ -197,12 +197,9 @@ describe('ReportsService custom tables report', () => {
       sortBy: 'amount',
     } as any);
 
-    expect(result.totals).toEqual({
-      total: 235,
-      manualTotal: 235,
-      operations: 4,
-    });
-    expect(result.sourceSplit).toEqual({ manual: 235 });
+    // USD and KZT rows have no sum between them.
+    expect(result.totals).toEqual({ total: null, manualTotal: null, operations: 4 });
+    expect(result.sourceSplit).toEqual({ manual: null });
     expect(result.aggregatedRows).toHaveLength(4);
     expect(result.aggregatedRows[0]).toMatchObject({
       counterparty: 'Vendor A',

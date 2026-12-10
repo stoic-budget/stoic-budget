@@ -14,6 +14,7 @@ import {
   CustomTableReportSortKey,
 } from './dto/custom-tables-report.dto';
 import { loadTableColumns } from './helpers/custom-table-columns.loader';
+import { workspaceCurrencyOf } from './helpers/custom-table-currencies';
 import { rowCurrency } from './helpers/custom-table-columns.util';
 import {
   aggregateCustomTablesReport,
@@ -167,7 +168,14 @@ export class CustomTablesReport {
     const records = currentRows.map(toRecord).filter(Boolean) as CustomTableReportRecord[];
     const previousRecords = previousRows.map(toRecord).filter(Boolean) as CustomTableReportRecord[];
 
-    const response = aggregateCustomTablesReport(tables, records, previousRecords, sortBy, limit);
+    const response = aggregateCustomTablesReport(
+      tables,
+      records,
+      previousRecords,
+      sortBy,
+      limit,
+      await workspaceCurrencyOf(this.customTableRepository, workspaceId),
+    );
 
     await this.cacheManager.set(cacheKey, response, 300000);
     return response;
