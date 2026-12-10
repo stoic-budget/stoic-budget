@@ -78,7 +78,8 @@ export class TopLeaderboardReport {
       count: current.once.length,
       missing: current.missing,
       totals: summary?.totals ?? null,
-      comparison: summary ? await this.comparison(workspaceId, query, selfMemberId, current) : null,
+      comparison: null,
+      ...(summary ? await this.comparison(workspaceId, query, selfMemberId, current) : {}),
       rows: summary?.rows ?? [],
       records: query.rowId ? recordsOf(current.entries, query.rowId) : [],
     };
@@ -90,17 +91,18 @@ export class TopLeaderboardReport {
     query: TopLeaderboardQuery,
     selfMemberId: string | null,
     current: Period,
-  ): Promise<TopLeaderboard['comparison']> {
-    if (current.once.length === 0) return null;
+  ): Promise<Pick<TopLeaderboard, 'comparison' | 'previousMissing'>> {
+    if (current.once.length === 0) return { comparison: null };
     const range = previousRange(query.dateFrom, query.dateTo);
     const before = await this.load(workspaceId, query, range.from, range.to, selfMemberId);
-    if (before.missing.length > 0) return null;
+    if (before.missing.length > 0) return { comparison: null, previousMissing: before.missing };
     const byDocument = query.groupBy === 'statement';
-    return compareTotals(
+    const comparison = compareTotals(
       summarize(current.entries, current.currency, byDocument, current.once).totals,
       summarize(before.entries, before.currency, byDocument, before.once).totals,
       current.currency,
     );
+    return { comparison };
   }
 
   private async load(

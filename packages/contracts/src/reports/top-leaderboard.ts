@@ -67,6 +67,8 @@ export const TopLeaderboard = Schema.Struct({
       operations: Comparison,
     }),
   ),
+  /** What leaves `comparison` null when it is the period before that has no rate. */
+  previousMissing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Largest first. Empty while a rate is missing. */
   rows: Schema.Array(
     Schema.Struct({
