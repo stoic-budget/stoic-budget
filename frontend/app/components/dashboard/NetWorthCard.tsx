@@ -145,7 +145,8 @@ export function NetWorthCard({ month, monthLabel }: NetWorthCardProps): React.JS
             ? String(t.netWorthVsDate.value).replace('{{date}}', shortDate(start))
             : netWorthText.overPeriod}
         </div>
-        {hasData && wide ? (
+        {/* No rate: the line, the high and the classes were added up without those accounts. */}
+        {data.current === null ? null : hasData && wide ? (
           // With the row to itself: what the total is made of, beside the line.
           <div className="seneca-dashboard__chart-aside">
             <div className="seneca-dashboard__chart-aside-main">
@@ -170,8 +171,7 @@ export function NetWorthCard({ month, monthLabel }: NetWorthCardProps): React.JS
               {/* At the peak the high is today's figure again: said in words. */}
               {data.allTimeHigh && (
                 <p className="seneca-dashboard__card-sub">
-                  {data.current !== null &&
-                  Math.round(data.allTimeHigh.value) === Math.round(data.current)
+                  {Math.round(data.allTimeHigh.value) === Math.round(data.current)
                     ? t.netWorthAtHigh
                     : fillTemplateNodes(
                         String(netWorthText.allTimeHigh.value).replace(
