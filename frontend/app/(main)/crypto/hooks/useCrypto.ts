@@ -68,6 +68,8 @@ interface UseCryptoState {
     chainIds?: SupportedChainId[],
   ) => Promise<boolean>;
   syncWallet: (id: string) => void;
+  /** Currencies the last sync left rows out for. */
+  syncNotCounted?: readonly string[];
   removeWallet: (id: string) => void;
   history: CryptoHistory | null;
   historyDays: CryptoHistoryDays;
@@ -187,7 +189,9 @@ export function useCrypto(): UseCryptoState {
 
   const syncMutation = useMutation({
     mutationFn: async (id: string) => {
-      await apiClient.post(`/crypto/wallets/${id}/sync`);
+      const url = `/crypto/wallets/${id}/sync`;
+      const response = await apiClient.post(url);
+      return checkContract('CryptoSyncResult', unwrapEnvelope(response.data), url);
     },
     onSuccess: invalidateCrypto,
   });
@@ -313,6 +317,7 @@ export function useCrypto(): UseCryptoState {
     refetch,
     connectWallet,
     syncWallet,
+    syncNotCounted: syncMutation.data?.missingRates,
     removeWallet,
     history: historyQuery.data ?? null,
     historyDays,

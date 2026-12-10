@@ -1,5 +1,7 @@
 'use client';
 
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
+import { useIntlayer } from '@/app/i18n';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import Menu from '@mui/material/Menu';
@@ -39,6 +41,8 @@ type ConnectedWalletsCardProps = {
   locale: string;
   busyWalletId: string | null;
   labels: ConnectedWalletsLabels;
+  /** Currencies the last sync left rows out for. */
+  notCounted?: readonly string[];
   onSync: (id: string) => void;
   onRemove: (id: string) => void;
 };
@@ -119,9 +123,11 @@ export function ConnectedWalletsCard({
   locale,
   busyWalletId,
   labels,
+  notCounted,
   onSync,
   onRemove,
 }: ConnectedWalletsCardProps): React.JSX.Element {
+  const header = useIntlayer('dashboardHeader');
   const [menu, setMenu] = useState<{ anchor: HTMLElement; wallet: CryptoWallet } | null>(null);
   const [confirming, setConfirming] = useState<CryptoWallet | null>(null);
 
@@ -135,6 +141,12 @@ export function ConnectedWalletsCard({
       >
         {labels.title}
       </Typography>
+      {notCounted && (
+        <Typography variant="caption" role="status" sx={{ color: 'text.secondary' }}>
+          {header.notCountedRates.value.replace('{{currencies}}', notCounted.join(', '))}{' '}
+          <SetRateLink />
+        </Typography>
+      )}
 
       <Box sx={{ display: 'flex', flexDirection: 'column', mt: 1 }}>
         {wallets.map(wallet => {
