@@ -478,13 +478,13 @@ describe('Money screens converge (e2e)', () => {
         }
       });
 
-      // A category is one row per channel the money came through (a manual expense is filed as
-      // a receipt, the refund typed in as a bank row), as the table always split it.
+      // A category is one row per channel the money came through (a manual expense with no file
+      // is manual, the refund typed in as a bank row), as the table always split it.
       it('split a category by channel and net its refund, to what the report says', async () => {
         const spend = await top('category', 'expense', LAST_MONTH, LAST_MONTH_END);
         const food = spend.rows.filter((row: any) => row.label.startsWith('Food '));
         expect(food.map((row: any) => [row.sourceChannel, row.total, row.count])).toEqual([
-          ['receipt', 17.44, 5],
+          ['manual', 17.44, 5],
           ['bank', -1.01, 1],
         ]);
         const sum = food.reduce((total: number, row: any) => total + row.total, 0);

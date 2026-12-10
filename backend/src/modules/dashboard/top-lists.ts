@@ -47,6 +47,8 @@ export async function topMerchants(
     .getRawMany<DayRow<'name' | 'amount' | 'count' | 'purchases'>>();
 
   const convert = await converter(result);
+  // No rate, no ranking: sums and shares without the unrated rows would read as the whole.
+  if (convert.missing.length > 0) return [];
   const rows = new Map<string, DashboardTopMerchant>();
   for (const row of result) {
     const existing = rows.get(row.name) ?? { name: row.name, amount: 0, count: 0 };
@@ -91,6 +93,7 @@ export async function topCategories(
     >();
 
   const convert = await converter(result);
+  if (convert.missing.length > 0) return [];
   type Aggregate = Omit<DashboardTopCategory, 'percent'>;
   const rows = new Map<string, Aggregate>();
   for (const row of result) {

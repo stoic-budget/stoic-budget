@@ -28,6 +28,7 @@ function TopCategoriesLeaderboardSection({
   const sourceLabels = {
     sourceBank: labels.sourceBank,
     sourceReceipt: labels.sourceReceipt,
+    sourceManual: labels.sourceManual,
     sourceCrypto: labels.sourceCrypto,
   };
   const columnLabels = {

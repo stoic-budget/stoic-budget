@@ -94,4 +94,16 @@ describe('CashFlowFlow', () => {
     expect(mounts.count).toBe(2);
     expect(options.at(-1)).toMatchObject({ animationDuration: 400 });
   });
+
+  it('draws no flow while a currency has no rate, only says which', async () => {
+    fetchMap.mockResolvedValue({ ...flowOf(900), missingRates: ['CHF'] });
+    render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <CashFlowFlow month="2026-09" formatAmount={String} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('No rate for CHF')).toBeInTheDocument();
+    expect(screen.queryByTestId('flow-chart')).toBeNull();
+  });
 });

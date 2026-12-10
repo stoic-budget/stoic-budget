@@ -99,6 +99,21 @@ describe('CashFlowCard', () => {
     expect(screen.queryByText('No cash flow data yet')).toBeNull();
   });
 
+  it('shows no figure, calendar or flow while a row of the month has no rate', () => {
+    window.localStorage.setItem('seneca.cashFlowView', 'calendar');
+    const { container } = render(
+      <CashFlowCard
+        formatAmount={String}
+        activeMonth="2026-07"
+        days={[day('2026-07-01', 900, 100)]}
+        unknown
+      />,
+    );
+
+    expect(container.querySelector('.seneca-chart__total')?.textContent).toBe('—');
+    expect(screen.queryByText(/900|800/)).toBeNull();
+  });
+
   it('offers no period switch, only the accounts, calendar and flow views', () => {
     render(
       <CashFlowCard

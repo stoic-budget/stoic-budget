@@ -28,12 +28,26 @@ export interface LeaderboardEntry {
 /** Statement kinds the table has always read as a receipt (a scan, a spreadsheet, a PDF). */
 const RECEIPT_FILE_TYPES = new Set(['pdf', 'image', 'jpg', 'jpeg', 'png', 'csv', 'xlsx']);
 
-/** Wallet-synced rows are crypto; the rest is read from the kind of file the statement was. */
+type ParsedAs = { detectedBy?: unknown; importPreview?: { attachments?: unknown } } | null;
+
+/** A statement `POST /statements/manual-expense` made for a row the person typed. */
+export function isTypedIn(parsingDetails: object | null | undefined): boolean {
+  return (parsingDetails as ParsedAs | undefined)?.detectedBy === 'manual-expense';
+}
+
+/**
+ * Wallet-synced rows are crypto and a typed row with no file attached is manual; the rest is read
+ * from the kind of file the statement was.
+ */
 export function sourceChannelOf(row: {
   cryptoWalletId: string | null;
   fileType: string | null;
+  parsingDetails?: object | null;
 }): SourceChannel {
   if (row.cryptoWalletId) return 'crypto';
+  const details = row.parsingDetails as ParsedAs | undefined;
+  // The typed row's own CSV is a placeholder, not a document someone uploaded.
+  if (isTypedIn(details) && !details?.importPreview?.attachments) return 'manual';
   return RECEIPT_FILE_TYPES.has((row.fileType ?? '').toLowerCase()) ? 'receipt' : 'bank';
 }
 

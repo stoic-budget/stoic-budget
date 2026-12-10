@@ -221,6 +221,33 @@ describe('CashFlowView', () => {
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3);
   });
 
+  it('draws no flow and no map computed without the unrated rows, only the marked table', () => {
+    hookMock.state = {
+      ...hookMock.state,
+      data: {
+        ...data,
+        missing: [{ currency: 'CHF', firstDay: '2026-09-03' }],
+        income: { total: null, sources: [] },
+        expense: {
+          total: null,
+          categories: [{ ...data.expense.categories[0], previousAmount: null, incomplete: true }],
+        },
+        net: null,
+        transfers: null,
+        previous: { income: null, expense: null, net: null },
+        sankey: { nodes: [], links: [] },
+        treemap: [],
+      },
+    };
+    render(<CashFlowView />);
+
+    expect(screen.queryByTestId('sankey')).toBeNull();
+    expect(screen.queryByText('No money moved in this period')).toBeNull();
+    expect(screen.getByText(/No exchange rate for CHF/)).toBeInTheDocument();
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Change' })).toBeNull();
+  });
+
   it('says nothing about rates when every amount converted', () => {
     render(<CashFlowView />);
 

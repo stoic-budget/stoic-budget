@@ -24,6 +24,8 @@ interface CashFlowCardProps {
   activeMonth: string;
   /** That month's days, from the dashboard answer (zero-filled, one point a day). */
   days: DashboardCashFlowPoint[];
+  /** Some row of the month has no rate: `days` were added up without it, so none of it is a figure. */
+  unknown?: boolean;
 }
 
 /** The app's phone layout (no sidebar). */
@@ -69,6 +71,7 @@ export function CashFlowCard({
   formatAmount,
   activeMonth,
   days,
+  unknown = false,
 }: CashFlowCardProps): React.JSX.Element {
   const t = useIntlayer('cashFlowCard');
   const overview = useIntlayer('overviewTab');
@@ -124,6 +127,9 @@ export function CashFlowCard({
     >
       {view === 'chart' ? (
         <AccountBalancesView month={activeMonth} formatAmount={formatAmount} />
+      ) : unknown ? (
+        // The banner over the dashboard names the currency; its dash is the whole answer here.
+        <Figure className="seneca-chart__total">—</Figure>
       ) : (
         <>
           <Figure className={`seneca-chart__total ${PRIVATE_CLASS}`}>

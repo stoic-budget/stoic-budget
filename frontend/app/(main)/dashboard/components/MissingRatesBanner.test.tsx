@@ -39,7 +39,7 @@ describe('MissingRatesBanner', () => {
 
     expect(screen.getByRole('link', { name: 'Set a rate for on 2026-03-04' })).toHaveAttribute(
       'href',
-      '/settings/profile?tab=data&section=exchange-rates',
+      '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04',
     );
   });
 

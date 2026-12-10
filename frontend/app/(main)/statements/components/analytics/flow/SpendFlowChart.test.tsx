@@ -188,6 +188,8 @@ describe('SpendFlowChart', () => {
     });
     render(<SpendFlowChart {...props} />);
     expect(screen.getByText(/No rate for ZZM/)).toBeInTheDocument();
+    // The bands would be drawn without the unrated rows.
+    expect(screen.queryByTestId('sankey')).toBeNull();
   });
 
   it('draws the sankey when there is a flow', () => {

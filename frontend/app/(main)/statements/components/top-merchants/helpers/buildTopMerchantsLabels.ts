@@ -30,6 +30,7 @@ const LABEL_PATHS: Record<string, string[]> = {
   sourceStatement: ['topMerchants', 'sourceStatement'],
   sourceBank: ['topMerchants', 'sourceBank'],
   sourceReceipt: ['topMerchants', 'sourceReceipt'],
+  sourceManual: ['topMerchants', 'sourceManual'],
   sourceCrypto: ['topMerchants', 'sourceCrypto'],
   workspace: ['topMerchants', 'workspace'],
   allWorkspaces: ['topMerchants', 'allWorkspaces'],

@@ -15,6 +15,7 @@ function TopMerchantsLeaderboardSection({ vm, focusId }: Props): React.JSX.Eleme
   const sourceLabels = {
     sourceBank: labels.sourceBank,
     sourceReceipt: labels.sourceReceipt,
+    sourceManual: labels.sourceManual,
     sourceCrypto: labels.sourceCrypto,
   };
   const columnLabels = {

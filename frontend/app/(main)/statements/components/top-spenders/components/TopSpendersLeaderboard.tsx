@@ -19,6 +19,7 @@ import { formatStoredDate } from '@/app/lib/user-format-store';
 type SourceLabels = {
   sourceBank: string;
   sourceReceipt: string;
+  sourceManual: string;
   sourceCrypto: string;
 };
 type SortLabels = { sortByAmount: string; sortByAverage: string; sortByOperations: string };

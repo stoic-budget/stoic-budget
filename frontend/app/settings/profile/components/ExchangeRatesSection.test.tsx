@@ -8,21 +8,76 @@ const postMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/app/lib/api', () => ({ default: { get: getMock, post: postMock } }));
 vi.mock('@/app/i18n', () => ({ useLocale: () => ({ locale: 'en' }) }));
+const search = vi.hoisted(() => ({ current: '' }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(search.current) }));
+vi.mock('@/app/components/CustomDatePicker', () => ({
+  default: ({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) => (
+    <input aria-label={label} value={value} onChange={event => onChange(event.target.value)} />
+  ),
+}));
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
 describe('ExchangeRatesSection', () => {
   beforeEach(() => {
     getMock.mockReset();
     postMock.mockReset();
+    search.current = '';
+    answer({});
+  });
+
+  const TODAY = '2026-10-02';
+  const answer = (usd: Partial<{ rate: number | null; firstMissingDay: string | null }>) =>
     getMock.mockResolvedValue({
       data: {
         currency: 'EUR',
+        today: TODAY,
         currencies: [
-          { currency: 'USD', rate: 0.8824336319459329, rateDate: '2026-10-01', stale: false, rows: 2 },
+          {
+            currency: 'USD',
+            rate: 0.8824336319459329,
+            rateDate: '2026-10-01',
+            stale: false,
+            rows: 2,
+            firstMissingDay: null,
+            ...usd,
+          },
         ],
         missing: [],
       },
     });
+  const dateField = () => screen.findByLabelText(tx(['exchangeRatesCard', 'colDate']));
+  const typeRateAndSave = () => {
+    fireEvent.change(
+      screen.getByLabelText(tx(['exchangeRatesCard', 'colRate']).replace('{{currency}}', 'EUR')),
+      { target: { value: '0,9' } },
+    );
+    fireEvent.click(screen.getByRole('button', { name: tx(['exchangeRatesCard', 'setRate']) }));
+  };
+
+  it('saves for the day the link named', async () => {
+    search.current = 'tab=data&section=exchange-rates&day=2026-09-09';
+    answer({ firstMissingDay: '2026-09-09' });
+    postMock.mockResolvedValue({ data: {} });
+    render(<ExchangeRatesSection tx={tx} />);
+
+    expect(await dateField()).toHaveValue('2026-09-09');
+    typeRateAndSave();
+
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith('/exchange-rates/manual', {
+        from: 'USD',
+        to: 'EUR',
+        rate: 0.9,
+        date: '2026-09-09',
+      }),
+    );
+  });
+
+  it('offers the earliest day without a rate rather than today when no day was named', async () => {
+    answer({ firstMissingDay: '2026-09-03' });
+    render(<ExchangeRatesSection tx={tx} />);
+
+    expect(await dateField()).toHaveValue('2026-09-03');
   });
 
   it('shows a readable rate and finds the field by its visible label', async () => {
@@ -30,11 +85,16 @@ describe('ExchangeRatesSection', () => {
     render(<ExchangeRatesSection tx={tx} />);
 
     expect(await screen.findByText('1 USD = 0.882434 EUR')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText(tx(['exchangeRatesCard', 'colRate']).replace('{{currency}}', 'EUR')), { target: { value: '0,9' } });
-    fireEvent.click(screen.getByRole('button', { name: tx(['exchangeRatesCard', 'setRate']) }));
+    expect(await dateField()).toHaveValue(TODAY);
+    typeRateAndSave();
 
     await waitFor(() =>
-      expect(postMock).toHaveBeenCalledWith('/exchange-rates/manual', { from: 'USD', to: 'EUR', rate: 0.9 }),
+      expect(postMock).toHaveBeenCalledWith('/exchange-rates/manual', {
+        from: 'USD',
+        to: 'EUR',
+        rate: 0.9,
+        date: TODAY,
+      }),
     );
   });
 });

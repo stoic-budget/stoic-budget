@@ -171,7 +171,7 @@ describe('Top leaderboard by tag (e2e)', () => {
     const answer = await tags();
     // 1.005 KWD at 1 rounds to 1.01 and 2.675 to 2.68; the 0.335 KWD refund at 3 is 1.005, i.e. -1.01.
     expect(rowOf(answer, 'Trip').total).toBe(1.01);
-    expect(rowOf(answer, 'Work', 'receipt').total).toBe(3.69);
+    expect(rowOf(answer, 'Work', 'manual').total).toBe(3.69);
     expect(rowOf(answer, 'Work', 'bank')).toMatchObject({ total: -1.01, count: 1 });
     expect(rowOf(answer, 'Trip').count).toBe(1);
     expect(answer.groupBy).toBe('tag');
@@ -249,7 +249,7 @@ describe('Top leaderboard by tag (e2e)', () => {
   it('lists the operations behind a tag row, and a row with two tags is in both', async () => {
     const answer = await tags();
     const trip = rowOf(answer, 'Trip');
-    const work = rowOf(answer, 'Work', 'receipt');
+    const work = rowOf(answer, 'Work', 'manual');
     const tripRecords = (await tags('expense', `&rowId=${encodeURIComponent(trip.id)}`)).records;
     const workRecords = (await tags('expense', `&rowId=${encodeURIComponent(work.id)}`)).records;
     expect(tripRecords.map((record: any) => [record.id, record.amount, record.currency])).toEqual([
@@ -272,13 +272,13 @@ describe('Top leaderboard by tag (e2e)', () => {
     try {
       // 100 JPY at 0.00625 is 0.63: the owner of the workspace does not read which tag it carries.
       const seen = await tags();
-      expect(rowOf(seen, 'Everything', 'receipt').total).toBe(round2(17.44 - 0.63));
+      expect(rowOf(seen, 'Everything', 'manual').total).toBe(round2(17.44 - 0.63));
       expect(seen.totals.total).toBe(round2(16.43 - 0.63));
       const mine = (
         await asPartner(request(app.getHttpServer()).get(url('tag', 'expense', `${LAST_MONTH}-01`, LAST_MONTH_END)))
           .expect(200)
       ).body;
-      expect(rowOf(mine, 'Everything', 'receipt').total).toBe(17.44);
+      expect(rowOf(mine, 'Everything', 'manual').total).toBe(17.44);
       expect(mine.totals.total).toBe(16.43);
     } finally {
       await dataSource.query(

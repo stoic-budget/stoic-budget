@@ -1,5 +1,6 @@
 import { wasLeftOut } from '../exchange-rates/day-converter';
-import type { CashFlowCategory, CategoryNode } from './cash-flow-map.util';
+import type { CashFlowCategory, CashFlowMap, CategoryNode } from './cash-flow-map.util';
+import { isNettedRefund } from './refund.util';
 
 interface LeftOutRow {
   amount: number;
@@ -39,7 +40,9 @@ export function markIncomplete(
   const roots = new Set<string>();
   const leaves = new Set<string>();
   for (const row of rows) {
-    if (row.isTransfer || row.type !== 'expense') continue;
+    // A refund lowers its category: one with no rate leaves the amount too high.
+    const refund = isNettedRefund(row, true, id => byId.get(id)?.isExpenseCategory === true);
+    if (row.isTransfer || (row.type !== 'expense' && !refund)) continue;
     const converted = converter.convert(row.amount, row.currency, row.date);
     if (!wasLeftOut(converter, row, converted)) continue;
     roots.add(rootOf(row.categoryId));
@@ -66,4 +69,31 @@ export function markIncomplete(
     });
   }
   return marked;
+}
+
+/**
+ * The map while some row has no rate: every total, remainder and chart was added up without that
+ * row, so none is given. What is left is the category list, each part with it marked `incomplete`.
+ */
+export function withheld(
+  map: CashFlowMap,
+  categories: Array<CashFlowCategory & { incomplete?: true }>,
+) {
+  const unknown = { income: null, expense: null, net: null };
+  return {
+    income: { total: null, sources: [] },
+    expense: {
+      total: null,
+      categories: categories.map(category => ({
+        ...category,
+        previousAmount: null,
+        children: category.children.map(child => ({ ...child, previousAmount: null })),
+      })),
+    },
+    transfers: null,
+    net: null,
+    previous: map.previous ? unknown : null,
+    sankey: { nodes: [], links: [] },
+    treemap: [],
+  };
 }

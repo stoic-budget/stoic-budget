@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { WalletBalanceDays } from '@/app/lib/contracts';
 import {
   balanceLines,
-  balanceRows,
+  balanceRows, dayTotal,
   latestBalances,
   OTHER_LINE,
   todayKey,
@@ -53,7 +53,7 @@ describe('balanceRows', () => {
     expect(rows.map(row => row.cash)).toEqual([40, 40, null]);
   });
 
-  it('adds up what the shared line has, and leaves a day with nothing empty', () => {
+  it('never adds the shared line up without an account whose balance is unknown', () => {
     const days = [
       { date: '2026-07-01', balances: { a: 10, b: 5 } },
       { date: '2026-07-02', balances: { a: 10, b: null } },
@@ -62,9 +62,16 @@ describe('balanceRows', () => {
 
     expect(balanceRows(days, [other], '2026-07-03').map(row => row[OTHER_LINE])).toEqual([
       15,
-      10,
+      null,
       null,
     ]);
+  });
+});
+
+describe('dayTotal', () => {
+  it('is unknown while any line has no balance', () => {
+    expect(dayTotal({ date: '2026-07-01', a: 10, b: 5 }, ['a', 'b'])).toBe(15);
+    expect(dayTotal({ date: '2026-07-02', a: 10, b: null }, ['a', 'b'])).toBeNull();
   });
 });
 

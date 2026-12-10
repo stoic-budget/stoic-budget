@@ -342,6 +342,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Metal sales with no rate leave the realized result unknown** on the card and the summary (a dash), and
   investment returns say a rate is missing instead of blaming the cost; a custom-table total with one unrated
   currency is a dash that names it, in summaries too.
+- **No rate, no chart either.** While a row has no rate, "Where the money went", the spend-flow and dashboard flow charts,
+  the cash-flow calendar, the account-balance total, the balance-sheet lines, and a category's or tag's breakdowns show
+  unknown instead of figures worked out without that row. `GET /reports/cash-flow-map` answers `transfers: null` and an
+  empty `sankey` and `treemap`; `GET /tags/:id/summary` answers a `null` amount for such a month.
+- **"Set a rate" lands on the day that lacks one.** The link carries the day, and the manual-rate form has a date field:
+  the linked day, else the earliest day without a rate, else today. `GET /exchange-rates/coverage` answers `today` and each
+  currency's `firstMissingDay`, and lists a currency with only old rows while one of them has no rate.
+- **An expense added by hand is headed "Entered by hand"** in Top spenders, not "other", and its source reads "Manual"
+  unless a file is attached. `GET /reports/top-leaderboard` can answer `sourceChannel: manual`.
+- **The time zone picked in the dark theme is readable** in the Settings drawer.
 - **No rate, no total, in three more places.** A metal sale in a currency with no rate on the day sold shows its
   proceeds as unknown (not 0, which read as a loss of the whole cost); a custom-table column that mixes currencies
   gives no converted total while one of them has no rate, and names it; sending an invoice or a credit note into a

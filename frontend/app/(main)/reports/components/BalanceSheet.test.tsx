@@ -32,6 +32,7 @@ vi.mock('@/app/i18n', () => ({
       noData: { value: 'Pas de donnees' },
       refresh: { value: 'Actualiser' },
     },
+    missingRatesAction: { value: 'Set a rate' },
     errors: {
       loadReport: { value: 'Erreur de chargement' },
     },
@@ -144,5 +145,41 @@ describe('BalanceSheet', () => {
         { responseType: 'blob' },
       );
     });
+  });
+
+  it('shows no computed line while a currency has no rate', async () => {
+    uiLocale.value = 'en';
+    const cash = {
+      id: 'cash',
+      code: 'ASSET_CASH',
+      name: 'Cash',
+      nameEn: 'Cash',
+      nameKk: null,
+      accountType: 'asset',
+      isEditable: false,
+      isAutoComputed: true,
+      isExpandable: false,
+      amount: 125,
+      children: [],
+      position: 1,
+    };
+    apiGet.mockResolvedValue({
+      data: {
+        date: '2026-04-02',
+        currency: 'EUR',
+        assets: { total: null, sections: [cash] },
+        liabilities: { total: null, sections: [] },
+        difference: null,
+        isBalanced: true,
+        missingRates: ['CHF'],
+        personalLayoutAvailable: false,
+        profile: 'home',
+      },
+    });
+
+    renderWithQuery(<BalanceSheet />);
+
+    expect(await screen.findByText(/CHF/)).toBeTruthy();
+    expect(screen.queryByText(/125/)).toBeNull();
   });
 });

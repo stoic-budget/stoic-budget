@@ -18,7 +18,10 @@ const Amount = Schema.Struct({
 export const TagSummary = Schema.Struct({
   tag: StorageTag,
   currency: Schema.String,
-  /** The three are null while a row has no rate for its currency (see `missingRates`). */
+  /**
+   * The three are null while a row has no rate for its currency (see `missingRates`), as is each
+   * month holding such a row; categories, payees and years are then empty.
+   */
   spent: Schema.NullOr(Schema.Number),
   received: Schema.NullOr(Schema.Number),
   /** Received less spent. */
@@ -29,7 +32,9 @@ export const TagSummary = Schema.Struct({
   /** What the months, categories and payees add up: the larger of the two sides. */
   direction: Schema.Literals(['expense', 'income']),
   /** The `direction` side by month, from its first month to its last, oldest first, at most the last 24. */
-  months: Schema.Array(Schema.Struct({ month: Schema.String, amount: Schema.Number })),
+  months: Schema.Array(
+    Schema.Struct({ month: Schema.String, amount: Schema.NullOr(Schema.Number) }),
+  ),
   /** By the row's own category, largest first; a null id for rows without one. */
   categories: Schema.Array(
     Schema.Struct({

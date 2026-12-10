@@ -132,10 +132,12 @@ export const getSourceLabel = (
   labels: {
     sourceBank: string;
     sourceReceipt: string;
+    sourceManual: string;
     sourceCrypto: string;
   },
 ): string => {
   if (channel === 'receipt') return labels.sourceReceipt;
+  if (channel === 'manual') return labels.sourceManual;
   if (channel === 'crypto') return labels.sourceCrypto;
   return labels.sourceBank;
 };

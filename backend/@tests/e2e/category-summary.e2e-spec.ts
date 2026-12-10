@@ -191,7 +191,7 @@ describe('Category summary (e2e)', () => {
       excluded.processing.statementId,
     ]);
     // A currency without a rate is named, never counted 1:1.
-    await book(ids.food, 3000, `${lastMonth}-16`, 'Left Out', UNRATED);
+    ids.unratedRow = (await book(ids.food, 3000, `${lastMonth}-16`, 'Left Out', UNRATED)).id;
     // Money coming back into a spending category is income, as in the reports,
     // unless refunds are netted; from a payee that has spending here too.
     await refund(ids.food, 7, `${lastMonth}-17`, 'ACME Store');
@@ -249,11 +249,8 @@ describe('Category summary (e2e)', () => {
   });
 
   it('breaks a parent down by subcategory, a deeper one inside its branch', async () => {
-    const body = await summary(ids.food);
-    expect(body.subcategories).toEqual([
-      { id: ids.food, name: `Food ${stamp}`, amount: 68 },
-      { id: ids.groceries, name: `Groceries ${stamp}`, amount: 76 },
-    ].sort((a, b) => b.amount - a.amount));
+    // No breakdown computed without the unrated row; the recovery test shows it.
+    expect((await summary(ids.food)).subcategories).toEqual([]);
 
     const groceries = await summary(ids.groceries);
     expect(groceries.lastYearTotal).toBe(76);
@@ -263,19 +260,42 @@ describe('Category summary (e2e)', () => {
     ]);
   });
 
-  it('names the top payees, but not from another member’s private row', async () => {
-    const mine = await summary(ids.food);
-    expect(mine.topPayees.map((payee: { name: string }) => payee.name)).toEqual([
-      'ACME Store',
-      'Example Bakery',
-    ]);
-    expect(mine.topPayees[0]).toMatchObject({ amount: 69, count: 3 });
+  it('names no top payees while a row lacks a rate', async () => {
+    expect((await summary(ids.food)).topPayees).toEqual([]);
+  });
 
-    const theirs = await summary(ids.food, partner);
-    expect(theirs.lastYearTotal).toBe(mine.lastYearTotal);
-    expect(theirs.topPayees.map((payee: { name: string }) => payee.name)).toContain(
-      'Example Jeweller',
-    );
+  it('gives a tag no month figure or breakdown while one of its rows lacks a rate', async () => {
+    const tag = await as(owner, request(server()).post('/tags'))
+      .send({ name: `trip-${stamp}` })
+      .expect(201);
+    await as(owner, request(server()).put(`/transactions/${ids.unratedRow}/tags`))
+      .send({ tagIds: [tag.body.id] })
+      .expect(200);
+
+    const body = (
+      await as(owner, request(server()).get(`/tags/${tag.body.id}/summary`)).expect(200)
+    ).body;
+
+    expect(body.months).toContainEqual({ month: lastMonth, amount: null });
+    expect(body.categories).toEqual([]);
+    expect(body.topPayees).toEqual([]);
+    expect(body.years).toEqual([]);
+  });
+
+  it('heads an expense added by hand as typed in, not as a bank called "other"', async () => {
+    const from = `${monthOf(3)}-01`;
+    const body = (
+      await as(
+        owner,
+        request(server()).get(
+          `/reports/top-leaderboard?type=expense&groupBy=statement&dateFrom=${from}&dateTo=${lastDay(monthOf(3))}`,
+        ),
+      ).expect(200)
+    ).body;
+
+    expect(body.rows).toEqual([
+      expect.objectContaining({ label: '', sourceChannel: 'manual', total: 30 }),
+    ]);
   });
 
   it('agrees with the reports for the same month and data, refunds netted or not', async () => {
@@ -389,5 +409,21 @@ describe('Category summary (e2e)', () => {
     expect(body.months.at(-2)).toEqual({ month: lastMonth, amount: 109 + 1500 });
     expect(body.lastYearTotal).toBe(144 + 1500);
     expect(body.averagePerMonth).toBe((109 + 1500 + 30) / 2);
+    expect(body.subcategories).toEqual([
+      { id: ids.food, name: `Food ${stamp}`, amount: 68 + 1500 },
+      { id: ids.groceries, name: `Groceries ${stamp}`, amount: 76 },
+    ]);
+    // Another member's private payee is named to them alone.
+    expect(body.topPayees.map((payee: { name: string }) => payee.name)).toEqual([
+      'Left Out',
+      'ACME Store',
+      'Example Bakery',
+    ]);
+    expect(body.topPayees[1]).toMatchObject({ amount: 69, count: 3 });
+    const theirs = await summary(ids.food, partner);
+    expect(theirs.lastYearTotal).toBe(body.lastYearTotal);
+    expect(theirs.topPayees.map((payee: { name: string }) => payee.name)).toContain(
+      'Example Jeweller',
+    );
   });
 });

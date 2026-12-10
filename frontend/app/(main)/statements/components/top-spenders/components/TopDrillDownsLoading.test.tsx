@@ -13,7 +13,7 @@ const shared = {
   drillDownRecords: [],
   onClose: () => {},
   currency: 'EUR',
-  sourceLabels: { sourceBank: 'Bank', sourceCrypto: 'Crypto', sourceReceipt: 'Receipt' },
+  sourceLabels: { sourceBank: 'Bank', sourceCrypto: 'Crypto', sourceReceipt: 'Receipt', sourceManual: 'Manual' },
   labels: {
     drillDown: 'Drill-down',
     manualRows: 'Entered by hand',

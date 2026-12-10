@@ -444,8 +444,7 @@ export class ExchangeRatesService {
 
   /**
    * Every currency the workspace's rows carry, with whether a rate to the
-   * workspace currency exists. The dashboard and reports convert at 1.0 when
-   * none does; this is where that becomes visible instead of silent.
+   * workspace currency exists. Totals that include a currency with none stay unknown.
    */
   async coverageForWorkspace(
     workspaceId: string,

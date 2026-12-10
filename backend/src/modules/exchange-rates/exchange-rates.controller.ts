@@ -10,6 +10,7 @@ import { SchemaResponse } from '../../common/effect/schema-response';
 import { Permission } from '../../common/enums/permissions.enum';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { roundConvertedRow } from '../../common/utils/money.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import {
   BulkConversion,
   BulkConvertBody,
@@ -69,6 +70,7 @@ export class ExchangeRatesController {
     const currencies = await this.exchangeRatesService.coverageForWorkspace(workspaceId, currency);
     return {
       currency,
+      today: await clockToday(this.workspaceRepository, workspaceId),
       currencies,
       missing: currencies.filter(item => item.rate === null).map(item => item.currency),
     };

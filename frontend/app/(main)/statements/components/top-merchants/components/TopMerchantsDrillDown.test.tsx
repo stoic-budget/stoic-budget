@@ -36,6 +36,7 @@ const baseProps: ComponentProps<typeof TopMerchantsDrillDown> = {
   sourceLabels: {
     sourceBank: 'Bank',
     sourceCrypto: 'Crypto',
+    sourceManual: 'Manual',
     sourceReceipt: 'Receipt',
   },
   labels: {

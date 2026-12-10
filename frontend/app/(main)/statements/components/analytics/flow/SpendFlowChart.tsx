@@ -254,9 +254,10 @@ export function SpendFlowChart({
     if (!(data && option) || data.type !== type) {
       return <SpendFlowSkeleton columns={groupBy === 'merchant' || groupBy === 'tag' ? 2 : 3} />;
     }
+    // No rate, no figure: bands drawn without the unrated rows would read as the whole.
+    // The note above says which rate is missing.
+    if (data.missing.length > 0) return null;
     if (data.links.length === 0) {
-      // Every row of the month lacks a rate: the note above says so, "no spending" would be false.
-      if (data.missing.length > 0) return null;
       return (
         <AnalyticsMonthEmpty month={month} isIncome={type === 'income'} labels={emptyLabels} />
       );

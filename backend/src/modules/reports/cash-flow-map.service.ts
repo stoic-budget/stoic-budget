@@ -17,7 +17,7 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { Workspace } from '../../entities/workspace.entity';
 import { CurrencyConverter } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { markIncomplete } from './cash-flow-incomplete';
+import { markIncomplete, withheld } from './cash-flow-incomplete';
 import {
   buildCashFlowMap,
   type CashFlowMap,
@@ -38,9 +38,10 @@ interface RawCashFlowRow extends CashFlowRow {
 
 /** The totals, null while a currency has no rate: a partial sum is not shown as a total. */
 export interface CashFlowMapResponse
-  extends Omit<CashFlowMap, 'income' | 'expense' | 'net' | 'previous'> {
+  extends Omit<CashFlowMap, 'income' | 'expense' | 'net' | 'previous' | 'transfers'> {
   income: Omit<CashFlowMap['income'], 'total'> & { total: number | null };
   expense: Omit<CashFlowMap['expense'], 'total'> & { total: number | null };
+  transfers: number | null;
   net: number | null;
   previous: { income: number | null; expense: number | null; net: number | null } | null;
   currency: string;
@@ -179,23 +180,19 @@ export class CashFlowMapService {
         currency,
       },
     );
-    const { unrated, known } = rated(converter.missingFrom);
+    const categoriesOut = markIncomplete(
+      map.expense.categories,
+      rawRows,
+      nodes,
+      converter,
+      labels.uncategorised,
+    );
     return {
       ...map,
-      income: { ...map.income, total: known(map.income.total) },
-      expense: {
-        ...map.expense,
-        total: known(map.expense.total),
-        categories: markIncomplete(
-          map.expense.categories,
-          rawRows,
-          nodes,
-          converter,
-          labels.uncategorised,
-        ),
-      },
-      net: known(map.net),
-      previous: map.previous && unrated ? { income: null, expense: null, net: null } : map.previous,
+      // No rate, no figure: see `withheld`.
+      ...(rated(converter.missingFrom).unrated
+        ? withheld(map, categoriesOut)
+        : { expense: { ...map.expense, categories: categoriesOut } }),
       currency,
       period: { from, to },
       previousPeriod: previous,

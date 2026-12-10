@@ -1,6 +1,6 @@
 export type ComparisonTrend = 'up' | 'down' | 'flat';
 export type SourceType = 'statement' | 'receipt';
-export type SourceChannel = 'bank' | 'receipt' | 'crypto';
+export type SourceChannel = 'bank' | 'receipt' | 'crypto' | 'manual';
 export type AggregateSortKey = 'amount' | 'average' | 'operations';
 export type AnalyticsFromOption = {
   id: string;

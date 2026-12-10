@@ -37,6 +37,7 @@ function renderLeaderboard(rows: TopMerchantAggregateRow[], focusId?: string | n
         sourceBank: 'Bank',
         sourceReceipt: 'Receipt',
         sourceCrypto: 'Crypto',
+        sourceManual: 'Manual',
       }}
       sortLabels={{ sortByAmount: 'Amount', sortByAverage: 'Average', sortByOperations: 'Ops' }}
       columnLabels={{

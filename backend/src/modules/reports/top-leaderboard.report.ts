@@ -19,6 +19,7 @@ import { TemplateReportRowsLoader } from './template-report-rows.loader';
 import {
   compareTotals,
   expandByTag,
+  isTypedIn,
   type LeaderboardEntry,
   previousRange,
   rowIdOf,
@@ -183,7 +184,7 @@ function signedFaceAmount(row: Transaction): number {
  * screen names it in the reader's language (a blank bank name on a real statement stays Unknown).
  */
 export function labelOf(row: Transaction, groupBy: GroupBy): string {
-  if (groupBy === 'statement' && !row.statementId) {
+  if (groupBy === 'statement' && (!row.statementId || isTypedIn(row.statement?.parsingDetails))) {
     return '';
   }
   const name =
@@ -213,6 +214,7 @@ function entryOf(
     sourceChannel: sourceChannelOf({
       cryptoWalletId: row.cryptoWalletId ?? null,
       fileType: row.statement?.fileType ?? null,
+      parsingDetails: row.statement?.parsingDetails,
     }),
     documentId: row.statementId ?? 'manual',
     day,

@@ -72,4 +72,44 @@ describe('cash-flow map exchange rates', () => {
     expect(exchangeRates.getRateOrNull).toHaveBeenCalledWith('USD', 'EUR', '2026-01-05', WORKSPACE);
     expect(map.missingRates).toEqual([]);
   });
+
+  it('draws no flow, map or figure that was computed without the unrated row', async () => {
+    const income = {
+      ...spent('0', 'EUR'),
+      type: TransactionType.INCOME,
+      credit: '500',
+      debit: null,
+      categoryId: null,
+    };
+    const { service } = serviceOver(
+      [income, spent('40', 'EUR'), spent('10', 'CHF'), spent('5', 'EUR', '2025-12-10')],
+      () => null,
+    );
+
+    const map = await service.getMap(WORKSPACE, { ...PERIOD, compare: true });
+
+    expect(map.sankey).toEqual({ nodes: [], links: [] });
+    expect(map.treemap).toEqual([]);
+    expect(map.income).toEqual({ total: null, sources: [] });
+    expect(map.transfers).toBeNull();
+    expect(map.expense.categories).toEqual([
+      expect.objectContaining({ id: 'cat-1', previousAmount: null, incomplete: true }),
+    ]);
+  });
+
+  it('marks a category whose refund has no rate: its amount is not the figure', async () => {
+    const refund = {
+      ...spent('0', 'CHF'),
+      type: TransactionType.INCOME,
+      credit: '10',
+      debit: null,
+    };
+    const { service } = serviceOver([spent('40', 'EUR'), refund], () => null);
+
+    const map = await service.getMap(WORKSPACE, PERIOD);
+
+    expect(map.expense.categories).toEqual([
+      expect.objectContaining({ id: 'cat-1', incomplete: true }),
+    ]);
+  });
 });

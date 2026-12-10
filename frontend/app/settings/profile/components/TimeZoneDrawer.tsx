@@ -93,6 +93,7 @@ export function TimeZoneDrawer({
                     component="button"
                     key={option.value || '__auto'}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => onSelect(option.value)}
                     sx={{
                       display: 'flex',
@@ -105,9 +106,10 @@ export function TimeZoneDrawer({
                       textAlign: 'left',
                       cursor: 'pointer',
                       border: 'none',
-                      bgcolor: isSelected ? 'primary.light' : 'transparent',
-                      color: isSelected ? 'primary.main' : 'text.primary',
-                      '&:hover': { bgcolor: isSelected ? 'primary.light' : 'action.hover' },
+                      bgcolor: isSelected ? 'var(--primary-50)' : 'transparent',
+                      color: 'var(--foreground)',
+                      '& svg': { color: 'var(--primary)' },
+                      '&:hover': { bgcolor: isSelected ? 'var(--primary-50)' : 'action.hover' },
                       transition: 'background-color 0.15s',
                     }}
                   >

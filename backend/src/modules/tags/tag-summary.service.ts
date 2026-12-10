@@ -10,7 +10,7 @@ import { Category } from '../../entities/category.entity';
 import { Payee } from '../../entities/payee.entity';
 import { Tag } from '../../entities/tag.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
-import { convertRows, loadDayConverter } from '../exchange-rates/day-converter';
+import { convertRows, loadDayConverter, wasLeftOut } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { normalizeCurrency } from '../goals/goal-money.util';
 import { countedFlowsQuery, perTag } from '../reports/tag-flows.util';
@@ -107,6 +107,12 @@ export class TagSummaryService {
       };
     });
     const missingRates = new Set(convert.missing);
+    const unratedMonths = new Set(
+      raw.flatMap((row, index) => {
+        const own = { amount: row.amount, currency: normalizeCurrency(row.currency ?? target) };
+        return wasLeftOut(convert, own, rows[index].amount) ? [row.day.slice(0, 7)] : [];
+      }),
+    );
 
     const categoryIds = [...new Set(rows.flatMap(row => (row.categoryId ? [row.categoryId] : [])))];
     const payeeIds = [...new Set(rows.flatMap(row => (row.payeeId ? [row.payeeId] : [])))];
@@ -143,6 +149,12 @@ export class TagSummaryService {
       spent: unrated ? null : figures.spent,
       received: unrated ? null : figures.received,
       net: unrated ? null : figures.net,
+      // A month, a split or a ranking without the unrated rows would read as the whole.
+      months: figures.months.map(entry => ({
+        ...entry,
+        amount: unratedMonths.has(entry.month) ? null : entry.amount,
+      })),
+      ...(unrated ? { categories: [], topPayees: [], years: [] } : {}),
       missingRates: [...missingRates].sort(),
     };
   }

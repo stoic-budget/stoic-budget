@@ -266,6 +266,7 @@ export function OverviewTab({
               formatAmount={formatAmount}
               activeMonth={monthKey(displayMonth)}
               days={data.cashFlow}
+              unknown={data.snapshot.income30d === null}
             />
           ),
           'month-close': (

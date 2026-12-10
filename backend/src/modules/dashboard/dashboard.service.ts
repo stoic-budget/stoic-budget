@@ -345,7 +345,7 @@ export class DashboardService {
     const coverage =
       (await this.exchangeRatesService.coverageForWorkspace(workspaceId, targetCurrency)) ?? [];
     const missingRates = withMissingRates(
-      coverage.filter(item => item.rate === null).map(item => item.currency),
+      coverage.filter(item => item.rate === null && item.rows > 0).map(item => item.currency),
     );
 
     // No rate, no figure: a balance or bill without a rate, or a flow with rows left out, is a dash.

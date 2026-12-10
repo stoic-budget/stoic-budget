@@ -10,12 +10,13 @@ export interface CurrencyCoverage {
   rateDate: string | null;
   stale: boolean;
   rows: number;
+  /** The earliest day of a row that no rate reaches: the day a hand-entered rate must cover. */
+  firstMissingDay: string | null;
 }
 
 /**
  * Every currency the workspace's rows carry, with whether a rate to the
- * workspace currency exists. The dashboard and reports convert at 1.0 when
- * none does; this is where that becomes visible instead of silent.
+ * workspace currency exists. Totals that include a currency with none stay unknown.
  */
 export async function currencyCoverage(
   transactionRepository: Repository<Transaction>,
@@ -42,25 +43,33 @@ export async function currencyCoverage(
   const rows = await transactionRepository
     .createQueryBuilder('t')
     .select('UPPER(t.currency)', 'currency')
-    .addSelect('COUNT(*)', 'rows')
+    .addSelect('COUNT(*) FILTER (WHERE t.transactionDate >= :since)', 'rows')
+    // Over all time: figures reach further back than the rows counted here.
+    .addSelect(`to_char(MIN(t.transactionDate), 'YYYY-MM-DD')`, 'firstDay')
+    .setParameter('since', since)
     .where('t.workspaceId = :workspaceId', { workspaceId })
-    .andWhere('t.transactionDate >= :since', { since })
     .andWhere('t.currency IS NOT NULL')
     .groupBy('UPPER(t.currency)')
-    .getRawMany<{ currency: string; rows: string }>();
+    .getRawMany<{ currency: string; rows: string; firstDay: string }>();
   const result: CurrencyCoverage[] = [];
   for (const row of rows) {
     const currency = normalize(row.currency);
     if (currency === target) {
       continue;
     }
-    const quote = await rates.getRateQuote(currency, target, parseDay(today), { workspaceId });
+    const quoteOn = (day: string) =>
+      rates.getRateQuote(currency, target, parseDay(day), { workspaceId });
+    const quote = await quoteOn(today);
+    // A rate reaches every later day, so the first row's day is the only one to ask about.
+    const firstMissingDay = (await quoteOn(row.firstDay)) ? null : row.firstDay;
+    if (Number(row.rows) === 0 && firstMissingDay === null) continue;
     result.push({
       currency,
       rate: quote?.rate ?? null,
       rateDate: quote?.rateDate ?? null,
       stale: quote?.stale ?? false,
       rows: Number(row.rows),
+      firstMissingDay,
     });
   }
   return result.sort(

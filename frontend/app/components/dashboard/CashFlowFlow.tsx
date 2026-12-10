@@ -97,6 +97,14 @@ export function CashFlowFlow({ month, formatAmount }: CashFlowFlowProps): React.
   if (query.isPending) {
     return <SpendFlowSkeleton />;
   }
+  // No rate, no flow: bands drawn without the unrated rows would read as the whole.
+  if (query.data?.missingRates.length) {
+    return (
+      <p className="seneca-dashboard__card-note" style={{ color: 'var(--attention)' }}>
+        {t.missingRates.value.replace('{{currencies}}', query.data.missingRates.join(', '))}
+      </p>
+    );
+  }
   if (!(sankey && option) || sankey.links.length === 0) {
     return (
       <CardEmpty icon={BarChartOutlined} fill>
@@ -105,18 +113,11 @@ export function CashFlowFlow({ month, formatAmount }: CashFlowFlowProps): React.
     );
   }
   return (
-    <>
-      {query.data?.missingRates.length ? (
-        <p className="seneca-dashboard__card-note" style={{ color: 'var(--attention)' }}>
-          {t.missingRates.value.replace('{{currencies}}', query.data.missingRates.join(', '))}
-        </p>
-      ) : null}
-      <LazyECharts
-        key={redraws}
-        option={option}
-        style={{ height: cashFlowChartHeight({ sankey }), width: '100%' }}
-        notMerge
-      />
-    </>
+    <LazyECharts
+      key={redraws}
+      option={option}
+      style={{ height: cashFlowChartHeight({ sankey }), width: '100%' }}
+      notMerge
+    />
   );
 }

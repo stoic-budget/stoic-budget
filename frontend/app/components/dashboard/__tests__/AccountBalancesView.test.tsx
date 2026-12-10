@@ -107,6 +107,26 @@ describe('AccountBalancesView', () => {
     expect(lastChart()).toMatchObject({ today: null });
   });
 
+  it('shows no total and no old figure while an account has no rate today', () => {
+    balancesMock.mockReturnValue({
+      data: july({
+        days: [
+          { date: '2026-07-01', balances: { [EVERYDAY.id]: EVERYDAY_BALANCE, [CARD.id]: -120 } },
+          { date: '2026-07-02', balances: { [EVERYDAY.id]: EVERYDAY_BALANCE, [CARD.id]: null } },
+        ],
+        unconverted: ['CHF'],
+      }),
+      isError: false,
+    });
+
+    const { container } = render(
+      <AccountBalancesView month="2026-07" formatAmount={v => `€${v}`} />,
+    );
+
+    expect(container.querySelector('.seneca-chart__total')?.textContent).toBe('—');
+    expect(screen.getByText(wholeLine('Card One —'))).toBeInTheDocument();
+  });
+
   it('asks for an account when there is none', () => {
     balancesMock.mockReturnValue({ data: july({ accounts: [], days: [] }), isError: false });
 

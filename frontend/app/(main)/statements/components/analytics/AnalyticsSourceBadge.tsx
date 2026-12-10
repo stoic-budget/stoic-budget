@@ -1,5 +1,6 @@
 'use client';
 
+import EditOutlined from '@mui/icons-material/EditOutlined';
 import type { SourceChannel } from '@/app/(main)/statements/components/shared-analytics.utils';
 import { Bitcoin, Landmark, Receipt } from '@/app/components/icons';
 import { getSourceLabel } from '@/app/lib/analytics-common';
@@ -9,6 +10,7 @@ type Props = {
   labels: {
     sourceBank: string;
     sourceReceipt: string;
+    sourceManual: string;
     sourceCrypto: string;
   };
 };
@@ -29,6 +31,15 @@ export function AnalyticsSourceBadge({ sourceChannel, labels }: Props): React.JS
     return (
       <span className="seneca-view-page__source-chip">
         <Receipt size={14} />
+        {label}
+      </span>
+    );
+  }
+
+  if (sourceChannel === 'manual') {
+    return (
+      <span className="seneca-view-page__source-chip">
+        <EditOutlined sx={{ fontSize: 14 }} />
         {label}
       </span>
     );

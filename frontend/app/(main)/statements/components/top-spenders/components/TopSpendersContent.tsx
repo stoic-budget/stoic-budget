@@ -15,6 +15,7 @@ function TopSpendersLeaderboardSection({ vm }: Props): React.JSX.Element {
   const sourceLabels = {
     sourceBank: labels.sourceBank,
     sourceReceipt: labels.sourceReceipt,
+    sourceManual: labels.sourceManual,
     sourceCrypto: labels.sourceCrypto,
   };
   const columnLabels = {

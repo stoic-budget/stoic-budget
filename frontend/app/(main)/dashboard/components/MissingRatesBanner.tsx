@@ -8,6 +8,9 @@ import { formatStoredDate } from '@/app/lib/user-format-store';
 
 const RATES_HREF = '/settings/profile?tab=data&section=exchange-rates';
 
+/** The manual-rate form, prefilled with `day` when the caller knows which day lacks a rate. */
+export const ratesHref = (day?: string): string => (day ? `${RATES_HREF}&day=${day}` : RATES_HREF);
+
 /**
  * The way out of an unknown total: the page where a manual rate is added. With `day` it names the
  * day the rate must cover (the earliest one a row is missing).
@@ -15,7 +18,7 @@ const RATES_HREF = '/settings/profile?tab=data&section=exchange-rates';
 export function SetRateLink({ day }: { day?: string }): React.JSX.Element {
   const t = useIntlayer('dashboardHeader');
   return (
-    <Link href={RATES_HREF}>
+    <Link href={ratesHref(day)}>
       {day
         ? t.setRateForDay.value.replace('{{day}}', formatStoredDate(day))
         : t.missingRatesAction.value}

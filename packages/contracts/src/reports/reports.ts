@@ -92,7 +92,8 @@ export const CashFlowMap = Schema.Struct({
       }),
     ),
   }),
-  transfers: Schema.Number,
+  /** Null while any currency has no rate, as the totals. */
+  transfers: Schema.NullOr(Schema.Number),
   net: Schema.NullOr(Schema.Number),
   previous: Schema.NullOr(
     Schema.Struct({

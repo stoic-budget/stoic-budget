@@ -16,6 +16,7 @@ type WorkspaceLike = { id: string; name?: string | null };
 type SourceLabels = {
   sourceBank: string;
   sourceReceipt: string;
+  sourceManual: string;
   sourceCrypto: string;
 };
 type DrillLabels = {
@@ -93,6 +94,7 @@ export function useTopAnalyticsViewModel<TState, TData>(
     () => ({
       sourceBank: labels.sourceBank,
       sourceReceipt: labels.sourceReceipt,
+      sourceManual: labels.sourceManual,
       sourceCrypto: labels.sourceCrypto,
     }),
     [labels],

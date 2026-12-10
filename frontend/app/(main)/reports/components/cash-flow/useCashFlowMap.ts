@@ -34,7 +34,7 @@ export interface CashFlowMapData {
   availableCategories: Array<{ id: string; name: string; parentId: string | null }>;
   income: { total: number | null; sources: Array<{ name: string; amount: number }> };
   expense: { total: number | null; categories: CashFlowCategory[] };
-  transfers: number;
+  transfers: number | null;
   net: number | null;
   previous: { income: number | null; expense: number | null; net: number | null } | null;
   sankey: {

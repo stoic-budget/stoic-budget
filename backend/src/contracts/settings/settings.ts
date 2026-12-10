@@ -7,13 +7,18 @@ import { DateOnly, Timestamp, type Wire } from '../common/wire';
 export const ExchangeRateCoverage = Schema.Struct({
   /** The workspace currency everything converts into. */
   currency: Schema.String,
+  /** The workspace's own day. */
+  today: DateOnly,
   currencies: Schema.Array(
     Schema.Struct({
       currency: Schema.String,
       rate: Schema.NullOr(Schema.Number),
       rateDate: Schema.NullOr(Schema.String),
       stale: Schema.Boolean,
+      /** Rows of the last year. */
       rows: Schema.Number,
+      /** The earliest day of a row that no rate reaches; null when every row has one. */
+      firstMissingDay: Schema.NullOr(DateOnly),
     }),
   ),
   missing: Schema.Array(Schema.String),

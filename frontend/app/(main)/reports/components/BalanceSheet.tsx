@@ -388,7 +388,10 @@ function BalanceSheet(): React.JSX.Element {
                   color: isSection ? 'var(--foreground)' : 'var(--text-muted)',
                 }}
               >
-                {formatAmount(account.amount, isSection ? 0 : undefined)}
+                {/* No rate: a computed line was added up without those rows. */}
+                {sheet?.missingRates.length
+                  ? '—'
+                  : formatAmount(account.amount, isSection ? 0 : undefined)}
               </span>
             )}
           </Box>

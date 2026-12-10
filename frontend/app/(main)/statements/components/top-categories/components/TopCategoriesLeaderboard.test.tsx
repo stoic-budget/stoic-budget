@@ -35,6 +35,7 @@ const sourceLabels = {
   sourceBank: 'Bank',
   sourceReceipt: 'Receipt',
   sourceCrypto: 'Crypto',
+  sourceManual: 'Manual',
 };
 
 function renderLeaderboard(

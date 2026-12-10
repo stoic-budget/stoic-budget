@@ -14,12 +14,9 @@ import { AnalyticsPeriodContext } from '@/app/(main)/statements/components/analy
 import { resolveDocumentsHref } from '@/app/(main)/statements/components/documents-for-rows';
 import { FromFilterDropdown } from '@/app/(main)/statements/components/filters/FromFilterDropdown';
 import CustomDatePicker from '@/app/components/CustomDatePicker';
-import { DashboardCard } from '@/app/components/dashboard/ui';
 import { ChevronDown } from '@/app/components/icons';
 import { useWorkspaceMembers } from '@/app/components/transactions/hooks/useWorkspaceMembers';
 import { OwnerFilterDropdown } from '@/app/components/transactions/OwnerFilterDropdown';
-import { EmptyState } from '@/app/components/ui/EmptyState';
-import { LazyECharts } from '@/app/components/ui/lazy-echarts';
 import { LoadError } from '@/app/components/ui/load-error';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
@@ -38,12 +35,11 @@ import { formatMoney } from '@/app/lib/format-money';
 import { usePrivacyMode } from '@/app/lib/privacy-mode';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import { presetRangeValues, QUICK_PERIOD_PRESETS } from '../report-period-presets';
+import { CashFlowCards } from './CashFlowCards';
 import { CashFlowSkeleton } from './CashFlowSkeleton';
 import { CashFlowTab } from './CashFlowTab';
 import { CashFlowTile } from './CashFlowTile';
-import { CashFlowTreemap } from './CashFlowTreemap';
-import { CategoryTable } from './CategoryTable';
-import { buildCashFlowSankey, cashFlowChartHeight } from './cash-flow.chart';
+import { buildCashFlowSankey } from './cash-flow.chart';
 import { MissingRatesNote } from './MissingRatesNote';
 import { useCashFlowMap } from './useCashFlowMap';
 
@@ -120,7 +116,6 @@ export function CashFlowView({
   const [exporting, setExporting] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [optionsAnchor, setOptionsAnchor] = useState<HTMLElement | null>(null);
-  const [categoriesView, setCategoriesView] = useState<'map' | 'table'>('map');
   const [draftCategories, setDraftCategories] = useState<string[]>([]);
 
   const currency = data?.currency ?? workspaceCurrency;
@@ -454,67 +449,16 @@ export function CashFlowView({
             ))}
           </Box>
 
-          <DashboardCard title={text('cfSankeyTitle', 'Where the money went')}>
-            {data.sankey.links.length > 0 && option ? (
-              <LazyECharts
-                option={option}
-                style={{ height: cashFlowChartHeight(data), width: '100%' }}
-                notMerge
-                onEvents={sankeyEvents}
-              />
-            ) : (
-              <EmptyState
-                illustration="cash-bundle"
-                description={text('cfEmpty', 'No money moved in this period')}
-                compact
-              />
-            )}
-          </DashboardCard>
-
-          {/* One card for the categories: the map by size, or the same numbers as a table. */}
-          <DashboardCard
-            title={text('cfComparisonTitle', 'By category')}
-            subtitle={
-              categoriesView === 'map' && data.treemap.length > 1
-                ? text('cfTreemapHint', 'Click a category to see its subcategories')
-                : undefined
-            }
-            action={
-              data.treemap.length > 1 ? (
-                <TextTabs
-                  value={categoriesView}
-                  onChange={setCategoriesView}
-                  ariaLabel={text('cfComparisonTitle', 'By category')}
-                  options={[
-                    { value: 'map', label: text('cfViewMap', 'Map') },
-                    { value: 'table', label: text('cfViewTable', 'Table') },
-                  ]}
-                />
-              ) : undefined
-            }
-          >
-            {data.treemap.length === 0 ? (
-              <EmptyState
-                illustration="cash-bundle"
-                description={text('cfEmpty', 'No money moved in this period')}
-                compact
-              />
-            ) : categoriesView === 'map' && data.treemap.length > 1 ? (
-              <CashFlowTreemap
-                items={data.treemap}
-                formatAmount={formatAmount}
-                onOpen={categoryId => void openCategory(categoryId)}
-                backLabel={text('filterAllCategories', 'All categories')}
-              />
-            ) : (
-              <CategoryTable
-                data={data}
-                previousLabel={previousLabel || text('cfPreviousPeriod', 'Period before')}
-                text={text}
-                formatTile={formatWhole}
-              />
-            )}
-          </DashboardCard>
+          <CashFlowCards
+            data={data}
+            option={option}
+            sankeyEvents={sankeyEvents}
+            onOpenCategory={categoryId => void openCategory(categoryId)}
+            previousLabel={previousLabel}
+            text={text}
+            formatAmount={formatAmount}
+            formatWhole={formatWhole}
+          />
         </Box>
       )}
 

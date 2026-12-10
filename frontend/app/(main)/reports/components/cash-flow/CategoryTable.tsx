@@ -48,7 +48,8 @@ export function CategoryTable({
   formatTile: (value: number) => string;
 }): React.JSX.Element {
   const categoryName = useCategoryName();
-  const compare = data.previous !== null;
+  // The period before is unknown while a rate is missing: no column rather than zeros.
+  const compare = data.previous !== null && data.previous.income !== null;
   const row = (
     key: string,
     name: string,

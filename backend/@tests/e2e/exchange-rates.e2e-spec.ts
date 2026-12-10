@@ -121,6 +121,37 @@ describe('Exchange rates: coverage and manual rates (e2e)', () => {
     expect(own.body.results[0].converted).toBe(25);
   });
 
+  it('names the earliest day without a rate, which only a rate for that day or before fills', async () => {
+    const day = '2025-03-04';
+    const code = 'ZZY';
+    const categories = await as(owner, request(server()).get('/categories?type=expense'));
+    await as(owner, request(server()).post('/statements/manual-expense'))
+      .field('amount', '40')
+      .field('currency', code)
+      .field('merchant', 'Exotic shop')
+      .field('categoryId', categories.body[0].id)
+      .field('date', day)
+      .expect(201);
+    const row = async () => {
+      const coverage = await as(owner, request(server()).get('/exchange-rates/coverage')).expect(
+        200,
+      );
+      return coverage.body.currencies.find((item: { currency: string }) => item.currency === code);
+    };
+    const setRate = (body: object) =>
+      as(owner, request(server()).post('/exchange-rates/manual'))
+        .send({ from: code, to: 'USD', rate: 0.5, ...body })
+        .expect(201);
+
+    // The row is over a year old: not among the year's rows, still listed for want of a rate.
+    expect(await row()).toMatchObject({ rate: null, rows: 0, firstMissingDay: day });
+    await setRate({});
+    expect(await row()).toMatchObject({ rate: 0.5, firstMissingDay: day });
+    await setRate({ date: day });
+    expect(await row()).toBeUndefined();
+    await dataSource.getRepository(ExchangeRate).delete({ baseCurrency: code });
+  });
+
   it('needs a workspace to quote a rate', () => {
     return request(server())
       .get(`/exchange-rates?from=${EXOTIC}&to=USD`)

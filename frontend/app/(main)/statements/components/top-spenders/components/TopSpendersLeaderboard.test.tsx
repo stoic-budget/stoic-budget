@@ -31,7 +31,7 @@ const renderWith = (sortKey: 'amount' | 'average' | 'operations', rows = [row]) 
       onRowClick={() => {}}
       title="List"
       currency="EUR"
-      sourceLabels={{ sourceBank: 'Bank', sourceReceipt: 'Receipt', sourceCrypto: 'Crypto' }}
+      sourceLabels={{ sourceBank: 'Bank', sourceReceipt: 'Receipt', sourceCrypto: 'Crypto', sourceManual: 'Manual' }}
       sortLabels={{ sortByAmount: 'By amount', sortByAverage: 'By average', sortByOperations: 'By operations' }}
       columnLabels={{
         company: 'Company',

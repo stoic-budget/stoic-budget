@@ -180,7 +180,12 @@ export class CategorySummaryService {
       thisMonth: unratedMonths.has(months[months.length - 1]) ? null : figures.thisMonth,
       averagePerMonth: unrated ? null : figures.averagePerMonth,
       lastYearTotal: unrated ? null : figures.lastYearTotal,
-      otherDirection: otherDirection > 0 ? { amount: roundToScale(otherDirection) } : null,
+      // A ranking or a split added up without the unrated rows would read as the whole.
+      ...(unrated ? { subcategories: [], topPayees: [] } : {}),
+      otherDirection:
+        otherDirection > 0 && converter.missing.length === 0
+          ? { amount: roundToScale(otherDirection) }
+          : null,
       missingRates: converter.missing,
     };
   }

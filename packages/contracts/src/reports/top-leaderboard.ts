@@ -25,7 +25,7 @@ export const TopLeaderboardQuery = Schema.Struct({
 });
 export type TopLeaderboardQuery = Wire<typeof TopLeaderboardQuery>;
 
-const SourceChannel = Schema.Literals(['bank', 'receipt', 'crypto']);
+const SourceChannel = Schema.Literals(['bank', 'receipt', 'crypto', 'manual']);
 const Comparison = Schema.Struct({
   delta: Schema.Number,
   percentage: Schema.Number,
