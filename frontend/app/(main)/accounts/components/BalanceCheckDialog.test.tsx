@@ -258,8 +258,8 @@ describe('parseBankBalance', () => {
 
 describe('BalanceCheckReasons', () => {
   it('prints a dash for an amount with no rate, without asking for it to be formatted', () => {
-    // Formats numbers only, as its type says.
-    const money = vi.fn((value: number) => value.toFixed(2));
+    // Typed for numbers: an unknown amount must not reach it.
+    const money = vi.fn((value: number) => String(value));
     render(
       <BalanceCheckReasons
         reasons={[{ kind: 'in_review', count: 2, amount: null }]}
