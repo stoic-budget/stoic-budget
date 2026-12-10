@@ -1,5 +1,6 @@
 import { formatMoney, moneyOrDash } from '../../common/utils/format-money.util';
 import type { NetWorthResponse } from '../../contracts';
+import type { GoalWithProgress } from '../goals/goal-view.util';
 import type { DailyReport } from '../reports/interfaces/daily-report.interface';
 import type { MonthlyReport } from '../reports/interfaces/monthly-report.interface';
 import { renderTelegramMessage } from './telegram-translations';
@@ -180,5 +181,36 @@ export function formatNetWorthMessage(locale: string, netWorth: NetWorthResponse
       }),
     );
   }
+  lines.push(...missingRateLines(locale, netWorth.missingRates));
+  return lines.join('\n');
+}
+
+/** The closing lines that name the currencies with no rate; none when every figure is known. */
+const missingRateLines = (locale: string, currencies: readonly string[]): string[] =>
+  currencies.length > 0
+    ? ['', renderTelegramMessage(locale, 'report_missing_rates', { currencies: currencies.join(', ') })]
+    : [];
+
+/** The /goals reply: each goal with what is saved, a dash where that has no rate. */
+export function formatGoalsMessage(locale: string, goals: GoalWithProgress[]): string {
+  const lines = [renderTelegramMessage(locale, 'goals_header'), ''];
+  const unrated = new Set<string>();
+  for (const goal of goals) {
+    if (goal.currentAmount === null && goal.account) {
+      for (const code of goal.account.unconvertedCurrencies ?? [goal.account.currency]) {
+        unrated.add(code);
+      }
+    }
+    lines.push(
+      renderTelegramMessage(locale, 'goal_item', {
+        name: goal.name,
+        current: moneyOrDash(goal.currentAmount, locale),
+        target: formatMoney(goal.targetAmount, locale),
+        currency: goal.currency,
+        percent: goal.percent === null ? '—' : Math.round(goal.percent),
+      }),
+    );
+  }
+  lines.push(...missingRateLines(locale, [...unrated].sort()));
   return lines.join('\n');
 }

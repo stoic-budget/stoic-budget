@@ -38,6 +38,7 @@ import { TelegramLinkCodes } from './telegram-link-codes';
 import {
   formatDailyReportMessage,
   formatMonthlyReportMessage,
+  formatGoalsMessage,
   formatNetWorthMessage,
 } from './telegram-report-messages';
 import {
@@ -1015,20 +1016,7 @@ export class TelegramService {
       return;
     }
 
-    const lines = [renderTelegramMessage(locale, 'goals_header'), ''];
-    for (const goal of goals) {
-      lines.push(
-        renderTelegramMessage(locale, 'goal_item', {
-          name: goal.name,
-          current: moneyOrDash(goal.currentAmount, locale),
-          target: formatMoney(goal.targetAmount, locale),
-          currency: goal.currency,
-          percent: goal.percent === null ? '—' : Math.round(goal.percent),
-        }),
-      );
-    }
-
-    await this.sendMessage(chatId, lines.join('\n'), user);
+    await this.sendMessage(chatId, formatGoalsMessage(locale, goals), user);
   }
 
   private async handleNetWorthCommand(

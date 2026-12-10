@@ -70,6 +70,7 @@ function baseNetWorth(overrides: Record<string, unknown> = {}) {
     byRisk: [],
     byRole: [],
     riskyPercent: 0,
+    missingRates: [],
     assetLines: [],
     ...overrides,
   };

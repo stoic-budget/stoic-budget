@@ -2,7 +2,9 @@ import type { DailyReport } from '@/modules/reports/interfaces/daily-report.inte
 import type { MonthlyReport } from '@/modules/reports/interfaces/monthly-report.interface';
 import {
   formatDailyReportMessage,
+  formatGoalsMessage,
   formatMonthlyReportMessage,
+  formatNetWorthMessage,
 } from '@/modules/telegram/telegram-report-messages';
 
 const daily = (missingRates: string[]): DailyReport => ({
@@ -48,5 +50,39 @@ describe('Telegram report messages (#598)', () => {
 
     expect(message).toContain('1,000.00 KZT');
     expect(message).toContain('Left out, no exchange rate: XAU');
+  });
+});
+
+describe('Telegram figures with no exchange rate name the currency', () => {
+  it('on /networth', () => {
+    const message = formatNetWorthMessage('en', {
+      current: null,
+      currency: 'EUR',
+      change: null,
+      changePercent: null,
+      riskyPercent: null,
+      missingRates: ['XTS'],
+    } as never);
+
+    expect(message).toContain('—');
+    expect(message).toContain('Left out, no exchange rate: XTS');
+  });
+
+  it('on /goals', () => {
+    const goal = (account: object) => ({
+      name: 'Example Goal',
+      currentAmount: null,
+      targetAmount: 100,
+      currency: 'EUR',
+      percent: null,
+      account,
+    });
+
+    const message = formatGoalsMessage('en', [
+      goal({ status: 'no_rate', currency: 'XTS' }),
+      goal({ status: 'no_rate', currency: 'EUR', unconvertedCurrencies: ['MNT'] }),
+    ] as never);
+
+    expect(message).toContain('Left out, no exchange rate: MNT, XTS');
   });
 });
