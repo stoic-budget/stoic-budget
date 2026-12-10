@@ -68,6 +68,44 @@ describe('no exchange rate, no total', () => {
     expect(result.form?.fields.every(field => field.amount === null)).toBe(true);
   });
 
+  it('leaves the advance payment and the unplaced amounts empty too', async () => {
+    const service = new UstvaService(
+      {
+        findOne: async () => ({
+          taxJurisdiction: { code: 'DE' },
+          vatStatus: VatStatus.REGISTERED,
+          currency: 'EUR',
+        }),
+      } as never,
+      {} as never,
+      {} as never,
+      {
+        getVatFiling: async () => ({ extension: false, frequency: TaxFilingPeriod.QUARTERLY }),
+      } as never,
+    );
+    const row = {
+      direction: 'income',
+      reverseCharge: false,
+      payeeId: null,
+      payeeName: null,
+      supplyType: null,
+      net: 100,
+    };
+    vi.spyOn(service as any, 'rowsOf').mockResolvedValue({
+      rows: [
+        { ...row, transactionId: 'tx-3', ratePercent: 19, tax: 19 },
+        // A sale at 0% cannot be placed on a line: it is listed as open.
+        { ...row, transactionId: 'tx-4', ratePercent: 0, tax: 0 },
+      ],
+      missingRates: MISSING,
+    });
+
+    const result = await service.build('ws-1', '2026-01-01', '2026-03-31');
+
+    expect(result.form?.kz83).toBeNull();
+    expect(result.form?.open.map(item => [item.net, item.tax])).toEqual([[null, null]]);
+  });
+
   it('gives no net effect of rows in Review when one has no rate to the account', async () => {
     const query: Record<string, unknown> = {};
     for (const name of ['select', 'addSelect', 'where', 'andWhere', 'groupBy', 'addGroupBy']) {

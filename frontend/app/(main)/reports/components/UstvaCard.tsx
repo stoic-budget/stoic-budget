@@ -34,6 +34,10 @@ export function elsterAmount(amount: number, kind: 'base' | 'tax'): string {
     : formatDecimal(amount, 'EUR').replace('.', ',');
 }
 
+/** `elsterAmount`, or null for an amount a missing exchange rate leaves unknown. */
+const known = (amount: number | null, kind: 'base' | 'tax') =>
+  amount === null ? null : elsterAmount(amount, kind);
+
 function fill(template: string, params: Record<string, string | number>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(params[key] ?? ''));
 }
@@ -79,6 +83,7 @@ export function UstvaCard({
   for (const line of lines) {
     lineOf.set(line.transactionId, [...(lineOf.get(line.transactionId) ?? []), line]);
   }
+  const kz83 = known(data.form?.kz83 ?? null, 'tax');
   const copy = (value: string) => {
     void navigator.clipboard
       ?.writeText(value)
@@ -136,11 +141,13 @@ export function UstvaCard({
                 className={PRIVATE_CLASS}
                 sx={{ fontSize: 16, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
               >
-                {elsterAmount(data.form.kz83, 'tax')} €
+                {kz83 ?? '—'} €
               </Typography>
-              <Button size="small" onClick={() => copy(elsterAmount(data.form?.kz83 ?? 0, 'tax'))}>
-                {t.copy.value}
-              </Button>
+              {kz83 === null ? null : (
+                <Button size="small" onClick={() => copy(kz83)}>
+                  {t.copy.value}
+                </Button>
+              )}
             </Box>
           </Stack>
 
@@ -213,7 +220,7 @@ function FieldRow({
 }): React.ReactElement {
   const t = useIntlayer('ustvaCard');
   const key = `${field.kz}-${field.line}`;
-  const value = field.amount === null ? null : elsterAmount(field.amount, field.kind);
+  const value = known(field.amount, field.kind);
   return (
     <Box
       component="li"
@@ -288,8 +295,8 @@ function OpenItemRow({
     <Box>
       <Typography sx={{ fontSize: 13 }}>
         {fillTemplateNodes(template.replaceAll('{{payee}}', item.payeeName ?? '—'), {
-          net: elsterAmount(item.net, 'tax'),
-          tax: elsterAmount(item.tax, 'tax'),
+          net: known(item.net, 'tax') ?? '—',
+          tax: known(item.tax, 'tax') ?? '—',
         })}
       </Typography>
       {payeeId ? (

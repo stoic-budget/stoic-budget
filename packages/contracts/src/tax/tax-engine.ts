@@ -171,14 +171,15 @@ export const UstvaResult = Schema.Struct({
           transactionIds: Schema.Array(Schema.String),
         }),
       ),
-      kz83: Schema.Number,
+      /** Null with the boxes. */
+      kz83: Schema.NullOr(Schema.Number),
       open: Schema.Array(
         Schema.Struct({
           reason: Schema.Literals(['zero_rated', 'supply_type_unknown', 'rate_unknown']),
           direction: TransactionKind,
           lines: Schema.Array(Schema.Number),
-          net: Schema.Number,
-          tax: Schema.Number,
+          net: Schema.NullOr(Schema.Number),
+          tax: Schema.NullOr(Schema.Number),
           payeeId: Schema.NullOr(Schema.String),
           payeeName: Schema.NullOr(Schema.String),
           transactionIds: Schema.Array(Schema.String),

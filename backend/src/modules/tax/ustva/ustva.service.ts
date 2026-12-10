@@ -26,11 +26,7 @@ export type UstvaUnsupportedReason =
 export interface UstvaResult {
   /** NULL when the form can be filled; otherwise why not. */
   unsupported: UstvaUnsupportedReason | null;
-  form:
-    | (Omit<UstvaForm, 'fields'> & {
-        fields: Array<Omit<UstvaForm['fields'][number], 'amount'> & { amount: number | null }>;
-      })
-    | null;
+  form: UstvaForm | ReturnType<typeof withoutAmounts> | null;
   /** Rows left out for want of an exchange rate; the form is incomplete while any are. */
   missingRates: Array<{ transactionId: string; date: string; currency: string }>;
   /**
@@ -47,6 +43,16 @@ export interface UstvaResult {
  * transfer between own accounts, assessed at a rate — and converts each at
  * its own date's rate, as the return does.
  */
+/** The form with its boxes and rows to place, and no sum among them. */
+function withoutAmounts(form: UstvaForm) {
+  return {
+    ...form,
+    fields: form.fields.map(field => ({ ...field, amount: null })),
+    kz83: null,
+    open: form.open.map(item => ({ ...item, net: null, tax: null })),
+  };
+}
+
 @Injectable()
 export class UstvaService {
   constructor(
@@ -103,11 +109,8 @@ export class UstvaService {
     const filing = await this.taxSettingsService.getVatFiling(workspaceId);
     return {
       unsupported: null,
-      // No rate, no box: a Kennzahl short of a row must not be typed into ELSTER.
-      form:
-        missingRates.length > 0
-          ? { ...form, fields: form.fields.map(field => ({ ...field, amount: null })) }
-          : form,
+      // No rate, no figure: a Kennzahl short of a row must not be typed into ELSTER.
+      form: missingRates.length > 0 ? withoutAmounts(form) : form,
       missingRates,
       sondervorauszahlungDue:
         filing.extension &&

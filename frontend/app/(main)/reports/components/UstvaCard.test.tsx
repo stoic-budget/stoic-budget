@@ -206,4 +206,41 @@ describe('UstvaCard', () => {
     renderWithQuery(<UstvaCard period={{ periodStart: '2025-12-01', periodEnd: '2025-12-31' }} lines={[]} />);
     expect(await screen.findByText(/^formUnknown 2025/)).toBeInTheDocument();
   });
+
+  it('prints dashes with nothing to copy while a row has no exchange rate', async () => {
+    const form = result().form as NonNullable<UstvaResult['form']>;
+    api.get.mockResolvedValue({
+      data: result({
+        form: {
+          ...form,
+          fields: form.fields.map(field => ({ ...field, amount: null })),
+          kz83: null,
+          open: [
+            {
+              reason: 'zero_rated',
+              direction: 'income',
+              lines: [41],
+              net: null,
+              tax: null,
+              payeeId: null,
+              payeeName: null,
+              transactionIds: ['t-3'],
+            },
+          ],
+        },
+        missingRates: [{ transactionId: 't-4', date: '2026-03-12', currency: 'XTS' }],
+      }),
+    });
+    renderWithQuery(<UstvaCard period={PERIOD} lines={[]} />);
+
+    const kz81 = await screen.findByTestId('ustva-kz-81');
+    for (const id of ['ustva-kz-81', 'ustva-kz-66', 'ustva-kz-83']) {
+      expect(screen.getByTestId(id)).toHaveTextContent('— €');
+    }
+    expect(within(kz81).queryByRole('button', { name: /^copy/ })).toBeNull();
+    expect(
+      within(screen.getByTestId('ustva-kz-83')).queryByRole('button', { name: /^copy/ }),
+    ).toBeNull();
+    expect(screen.getByTestId('ustva-open')).toHaveTextContent('—|—');
+  });
 });
