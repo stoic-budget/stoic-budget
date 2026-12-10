@@ -39,6 +39,9 @@ export const GAP_CODE_KEYS = [
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const isGapList = (value: unknown): boolean =>
+  Array.isArray(value) && value.every(item => isRecord(item) && typeof item.firstDay === 'string');
+
 /** The currencies of a code list: bare codes, or entries that carry one. */
 const codesOf = (value: unknown): string[] =>
   (Array.isArray(value) ? value : []).flatMap(item => {
@@ -46,14 +49,18 @@ const codesOf = (value: unknown): string[] =>
     return typeof code === 'string' ? [code.toUpperCase()] : [];
   });
 
-/** `missing` for one object: the logged gaps of the currencies it names, or all it was asked for. */
-function gapsFor(value: Record<string, unknown>, root: boolean): MissingRate[] | undefined {
+/**
+ * `missing` for one object: what it already says, plus the logged gaps of the currencies it names
+ * without a day (a report that joins two periods keeps only one's days). A response that names
+ * none gets every logged gap.
+ */
+function gapsFor(value: Record<string, unknown>, root: boolean): unknown[] | undefined {
+  const given = Array.isArray(value.missing) ? value.missing : undefined;
   const keys = GAP_CODE_KEYS.filter(key => Array.isArray(value[key]));
-  if (keys.length === 0 && !root) return undefined;
-  const gaps = loggedGaps();
-  if (keys.length === 0) return gaps.length > 0 ? gaps : undefined;
-  const codes = new Set(keys.flatMap(key => codesOf(value[key])));
-  return gaps.filter(gap => codes.has(gap.currency));
+  if (keys.length === 0) return root && !given ? loggedGaps() : given;
+  const named = new Set(codesOf(given));
+  const codes = new Set(keys.flatMap(key => codesOf(value[key])).filter(code => !named.has(code)));
+  return [...(given ?? []), ...loggedGaps().filter(gap => codes.has(gap.currency))];
 }
 
 /**
@@ -66,6 +73,33 @@ export function fillMissing(value: unknown, root = true): unknown {
   const filled = Object.fromEntries(
     Object.entries(value).map(([key, item]) => [key, fillMissing(item, false)]),
   );
-  const missing = filled.missing === undefined ? gapsFor(value, root) : undefined;
-  return missing ? { ...filled, missing } : filled;
+  // `missing` as a list of something else (rule packs, a teach layout) is not ours to touch.
+  if (filled.missing !== undefined && !isGapList(filled.missing)) return filled;
+  const missing = gapsFor(value, root);
+  return missing?.length ? { ...filled, missing } : filled;
+}
+
+/**
+ * The places where an answer names a currency as unrated and its `missing` does not give the day:
+ * a lookup that never reached the log, or a list worked out in another request (a cache).
+ */
+export function gapsWithoutDays(value: unknown, path = ''): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) => gapsWithoutDays(item, `${path}[${index}]`));
+  }
+  if (!isRecord(value)) return [];
+  const named = new Set(
+    (Array.isArray(value.missing) ? value.missing : []).flatMap(gap =>
+      isRecord(gap) && typeof gap.firstDay === 'string' ? codesOf([gap]) : [],
+    ),
+  );
+  const here = GAP_CODE_KEYS.flatMap(key =>
+    codesOf(value[key])
+      .filter(code => !named.has(code))
+      .map(code => `${path}.${key}: no day for ${code}`),
+  );
+  return [
+    ...here,
+    ...Object.entries(value).flatMap(([key, item]) => gapsWithoutDays(item, `${path}.${key}`)),
+  ];
 }
