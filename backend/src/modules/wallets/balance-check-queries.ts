@@ -187,7 +187,10 @@ export async function rowsJustAfter(
     id: row.id,
     date: row.date,
     payee: row.payee ?? '',
-    amount: round2(converter.convert(Number(row.net) || 0, row.currency, row.date), target),
+    amount:
+      Number(row.net) !== 0 && !converter.hasRate(row.currency, row.date)
+        ? null
+        : round2(converter.convert(Number(row.net) || 0, row.currency, row.date), target),
   }));
 }
 

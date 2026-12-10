@@ -47,6 +47,15 @@ describe('addDays', () => {
 });
 
 describe('bookedLater', () => {
+  it('adds up no days past a row with no rate', () => {
+    const unrated = { ...row('b', '2026-03-07', 0), amount: null };
+    const rows = [row('a', '2026-03-06', -12), unrated, row('c', '2026-03-08', -28)];
+    // -12 and -28 make the -40, but only with the unrated row counted as nothing.
+    expect(bookedLater(rows, -40)).toBeNull();
+    // A single row that is the difference still explains it alone.
+    expect(bookedLater(rows, -28)).toEqual([rows[2]]);
+  });
+
   it('names the one row that is exactly the difference', () => {
     const rows = [row('a', '2026-03-06', -12), row('b', '2026-03-07', -40)];
     expect(bookedLater(rows, -40)).toEqual([rows[1]]);
