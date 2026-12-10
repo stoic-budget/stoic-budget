@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { Timestamp, type Wire, MissingRate } from '../common/wire';
+import { MissingRate, Timestamp, type Wire } from '../common/wire';
 import { HoldingCountry, HoldingLookThrough, HoldingRegion, HoldingSector } from './allocation';
 import { PriceHealth } from './price-history';
 

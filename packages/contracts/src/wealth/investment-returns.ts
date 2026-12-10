@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, type Wire, MissingRate } from '../common/wire';
+import { DateOnly, MissingRate, type Wire } from '../common/wire';
 
 export const ReturnsRange = Schema.Literals(['30d', 'ytd', '1y', '3y', '5y', 'all']);
 export type ReturnsRange = Wire<typeof ReturnsRange>;

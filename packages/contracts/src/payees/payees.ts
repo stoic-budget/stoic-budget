@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { MissingRate, DateOnly, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, type Wire } from '../common/wire';
 
 export const PayeeMode = Schema.Literals(['auto', 'always', 'never']);
 export type PayeeMode = Wire<typeof PayeeMode>;
