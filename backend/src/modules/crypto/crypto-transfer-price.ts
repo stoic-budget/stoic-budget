@@ -1,6 +1,6 @@
 import type { Logger } from '@nestjs/common';
-import { rateOrNull } from '../exchange-rates/rate-lookup';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import type { CryptoPriceService } from './crypto-price.service';
 import type { ChainTransfer } from './crypto-transfer.mapper';
 import type { PricedFee, TransferPrice } from './crypto-transfer-row';

@@ -13,7 +13,6 @@ import {
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { rateOrNull } from '../exchange-rates/rate-lookup';
 import type { TransactionsImportedEvent } from '../notifications/events/notification-events';
 import { TransferPairingService } from '../transactions/services/transfer-pairing.service';
 import { BitcoinClient } from './bitcoin.client';

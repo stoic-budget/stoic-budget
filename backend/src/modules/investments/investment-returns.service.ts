@@ -168,8 +168,7 @@ export class InvestmentReturnsService {
 
     // A line left out for want of a rate: the lines that are left are not the portfolio.
     const unrated =
-      noRate.size > 0 ||
-      tracked.some(source => source.blockers.includes('missing_fx'));
+      noRate.size > 0 || tracked.some(source => source.blockers.includes('missing_fx'));
     const summary = unrated ? UNKNOWN_SUMMARY : summarize(included, from, to, flags);
 
     return {
