@@ -128,7 +128,8 @@ export function cryptoSource({
   closedBasisIncomplete = false,
   missingRates = [],
 }: CryptoHoldings): { row: ReturnsSource | null; flags: ReturnsFlag[] } | null {
-  if (holdings.length === 0 && unpriced.length === 0 && !realizedClosed) {
+  // `null` is a gain still waiting for a rate: the line stays, as a dash.
+  if (holdings.length === 0 && unpriced.length === 0 && realizedClosed === 0) {
     return null;
   }
   // No USD rate to the workspace currency: the row has no value, so none is shown, and the

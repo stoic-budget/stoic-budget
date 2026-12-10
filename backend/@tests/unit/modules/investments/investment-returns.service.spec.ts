@@ -1,6 +1,7 @@
 import { InvestmentPriceSource } from '@/entities/investment-holding.entity';
 import { InvestmentReturnsService } from '@/modules/investments/investment-returns.service';
 import type { InvestmentFlow } from '@/modules/investments/investment-flows.service';
+import { cryptoSource } from '@/modules/investments/returns-sources';
 
 function daysAgo(days: number): string {
   const date = new Date();
@@ -424,6 +425,12 @@ describe('InvestmentReturnsService', () => {
       'crypto_unpriced',
     ]);
     expect(result.summary.endValue).toBe(1000);
+  });
+
+  it('keeps the crypto line while a fully sold coin waits for a rate', () => {
+    const source = cryptoSource({ holdings: [], unpriced: [], realizedClosed: null } as never);
+
+    expect(source?.row).toMatchObject({ contributions: null, gain: null });
   });
 
   it('flags the crypto line when there is no USD rate to the workspace currency (#787)', async () => {

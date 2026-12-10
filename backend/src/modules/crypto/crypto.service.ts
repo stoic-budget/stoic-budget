@@ -406,7 +406,7 @@ export class CryptoService {
       unpriced: [],
       cost: null,
       unrealized: null,
-      realized: 0,
+      realized: null,
       portfolioChangeSinceYesterday: null,
     };
     const awaiting = await awaitingRows(this.walletRepo, workspaceId);

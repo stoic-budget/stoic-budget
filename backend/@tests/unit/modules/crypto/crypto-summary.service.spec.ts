@@ -154,6 +154,8 @@ describe('CryptoService.getSummary', () => {
       portfolioChangeSinceYesterday: null,
       cost: null,
       unrealized: null,
+      // Gains of a past month are not kept: unknown, not zero.
+      realized: null,
     });
   });
 
