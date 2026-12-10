@@ -82,6 +82,17 @@ describe('tax returns with a row that has no exchange rate', () => {
     expect(input).toMatchObject(UNKNOWN);
   });
 
+  it('names the rows left out in the draft CSV', async () => {
+    const { buffer } = await build().service.export(
+      'ws-1',
+      PERIOD.periodStart,
+      PERIOD.periodEnd,
+      'csv',
+    );
+
+    expect(buffer.toString()).toContain('No exchange rate,2026-02-10 XTS ACME Store');
+  });
+
   it('lists a draft with no figures and a filed return as it was filed', async () => {
     const { service } = build({
       returns: [stored(TaxReturnStatus.DRAFT), stored(TaxReturnStatus.FILED)],

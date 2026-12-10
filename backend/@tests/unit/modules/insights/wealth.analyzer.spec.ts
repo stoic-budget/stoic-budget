@@ -100,7 +100,12 @@ function createTransactionRepository(options: {
 }
 
 function createNetWorthService(
-  answers: Array<{ series?: Array<{ date: string; value: number }>; high?: number | null; highDate?: string }>,
+  answers: Array<{
+    series?: Array<{ date: string; value: number }>;
+    high?: number | null;
+    highDate?: string;
+    missingRates?: string[];
+  }>,
 ) {
   const queue = [...answers];
   return {
@@ -111,6 +116,7 @@ function createNetWorthService(
         currency: 'EUR',
         current: series.at(-1)?.value ?? 0,
         series,
+        missingRates: answer.missingRates ?? [],
         allTimeHigh:
           answer.high === null || answer.high === undefined
             ? null
@@ -275,6 +281,17 @@ describe('WealthAnalyzer', () => {
         range: '30d',
         to: shiftDays(windowStart, -1),
       });
+    });
+
+    // A peak of 0 sits below the rung before any milestone, so an unknown one announces nothing.
+    it('stays quiet when an earlier day is unknown, so no earlier high is known', async () => {
+      const netWorth = createNetWorthService([
+        { series: [{ date: TODAY, value: 100_400 }], high: 100_400, highDate: TODAY },
+        { high: null, missingRates: ['XTS'] },
+      ]);
+      const repository = createTransactionRepository({ rows: steadyMonths() });
+
+      expect(await createAnalyzer(repository, netWorth).analyze(CONTEXT, NOW)).toEqual([]);
     });
 
     it('does not look further back when the all-time high is older than the window', async () => {

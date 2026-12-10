@@ -238,7 +238,7 @@ describe('TaxReturnsService', () => {
         expect(totals.inputTax).toBe(1000);
         expect(totals.lines.map(line => line.transactionId)).toEqual(['kzt']);
         expect(totals.missingRates).toEqual([
-          { transactionId: 'usd', date: '2026-02-10', currency: 'USD' },
+          expect.objectContaining({ transactionId: 'usd', date: '2026-02-10', currency: 'USD' }),
         ]);
       });
 

@@ -128,7 +128,12 @@ export const TaxReturnPreview = Schema.Struct({
    * with any of these is incomplete and cannot be filed.
    */
   missingRates: Schema.Array(
-    Schema.Struct({ transactionId: Schema.String, date: Schema.String, currency: Schema.String }),
+    Schema.Struct({
+      transactionId: Schema.String,
+      date: Schema.String,
+      currency: Schema.String,
+      counterparty: Schema.String,
+    }),
   ),
   /** Rows of the period with tax still waiting in Review: not in the return until approved. */
   awaitingReview: Schema.Number,

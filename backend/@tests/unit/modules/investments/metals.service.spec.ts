@@ -194,14 +194,16 @@ describe('MetalsService', () => {
     expect(investmentsService.writeSnapshot).toHaveBeenCalledWith(USER, WORKSPACE, 'acc-1');
   });
 
-  it('counts a lot bought in a currency with no rate as unpriced, not free (#655)', async () => {
+  it('gives no cost or gain for a lot bought in a currency with no rate, not free (#655)', async () => {
     const bought = krugerrands({ costTotal: '30000', costCurrency: 'USD' });
     const { service } = build({ lots: [bought], ratesByDate: { today: 1 } });
 
     const summary = await service.getSummary(WORKSPACE);
 
     expect(summary.lots[0].cost).toBeNull();
-    expect(summary).toMatchObject({ gain: 0, unpricedLots: 1 });
+    // It has a purchase price, so it is not one of the lots without one: the totals are unknown.
+    expect(summary).toMatchObject({ cost: null, gain: null, unpricedLots: 0 });
+    expect(summary.missing).toEqual([{ currency: 'USD', firstDay: bought.acquiredOn }]);
   });
 
   it('names a lot after its metal and weight when no name is given', async () => {

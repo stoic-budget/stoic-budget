@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, type Wire } from '../common/wire';
 
 export const BalanceAccountType = Schema.Literals(['asset', 'liability', 'equity']);
 export type BalanceAccountType = Wire<typeof BalanceAccountType>;
@@ -56,6 +56,8 @@ export const BalanceSheetResponse = Schema.Struct({
   isBalanced: Schema.Boolean,
   /** Currencies left out of the totals because no rate to `currency` was found. */
   missingRates: Schema.Array(Schema.String),
+  /** Those that blank a total, each with the first day a rate is missing from. */
+  missing: Schema.Array(MissingRate),
   /** True when this household sheet is still laid out as a company's. */
   personalLayoutAvailable: Schema.Boolean,
   /** Whose books these are: a household's difference is its net worth, not an error. */

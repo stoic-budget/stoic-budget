@@ -20,11 +20,14 @@ export function fillAmounts(
     converter: CurrencyConverter;
     currency: string;
     date: string;
+    /** Lines whose stored balance leaves out a holding with no rate. */
+    unknown?: ReadonlySet<string>;
   },
 ): void {
-  const { computed, snapshots, converter, currency, date } = input;
+  const { computed, snapshots, converter, currency, date, unknown } = input;
 
   const typed = (node: Mutable): number | null => {
+    if (unknown?.has(node.id)) return null;
     const snapshot = snapshots.get(node.id);
     if (!snapshot) return 0;
     const amount = Number(snapshot.amount) || 0;

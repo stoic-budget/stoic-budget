@@ -52,7 +52,7 @@ export function metalsSource(
   let missingRate = false;
   for (const lot of metals.lots) {
     // No rate: what the metals are worth is unknown, and so is their return.
-    if (lot.noRate) {
+    if (lot.noRate || (lot.costTotal != null && lot.cost === null)) {
       missingRate = true;
       continue;
     }
@@ -64,7 +64,9 @@ export function metalsSource(
   }
   for (const sale of metals.sales) {
     // The pieces sold were bought once too: their cost went in when they did.
-    if (sale.costBasis === null || !sale.acquiredOn) {
+    if (sale.costNoRate) {
+      missingRate = true;
+    } else if (sale.costBasis === null || !sale.acquiredOn) {
       missingCost.push(sale.lotName);
     } else {
       metalFlows.push({ date: sale.acquiredOn, value: sale.costBasis, kind: 'contribution' });
@@ -79,7 +81,8 @@ export function metalsSource(
   if (missingRate) {
     // A lot or a sale's proceeds with no rate: the return cannot be measured, the fix is a rate.
     blockers.push('missing_fx');
-    flags.push({ code: 'missing_fx', sourceId: id, detail: 'metals' });
+    const currencies = metals.missing?.map(gap => gap.currency).join(', ');
+    flags.push({ code: 'missing_fx', sourceId: id, detail: currencies || 'metals' });
   }
   if (missingCost.length > 0) {
     blockers.push('metal_cost_missing');

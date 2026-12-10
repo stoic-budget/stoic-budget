@@ -43,6 +43,7 @@ import { computedCurrencyCodes, loadComputedLines } from './computed-lines';
 import type { NetWorthRange } from './dto/net-worth-query.dto';
 import { buildAssetClasses } from './net-worth-asset-classes';
 import { buildAttribution, buildSavings } from './net-worth-attribution';
+import { netWorthGaps } from './net-worth-gaps';
 import { denominate as toMetal } from './net-worth-denominated';
 import { buildBreakdown, buildGroups, findLeaves } from './net-worth-groups';
 import { EMPTY_WORKSPACE_DAYS, round2 } from './net-worth-math';
@@ -287,9 +288,7 @@ export class NetWorthService {
                 .reduce((sum, item) => sum + item.percent, 0),
             ),
       assetLines,
-      missingRates: [
-        ...new Set([...converter.missing, ...computed.missing, ...holdings.missing]),
-      ].sort(),
+      ...netWorthGaps(converter, computed.missing, holdings.missing),
       excluded: [...excluded],
       accountsLeftOut: leftOut.length,
       attribution,

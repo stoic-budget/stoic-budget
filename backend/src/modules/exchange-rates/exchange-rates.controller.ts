@@ -1,4 +1,5 @@
 import { Controller, Get, Post } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { AllowInVersion } from '../../common/decorators/allow-in-version.decorator';
@@ -22,6 +23,7 @@ import {
 } from '../../contracts';
 import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from './exchange-rates.service';
+import { MANUAL_RATE_SET } from './manual-rate.event';
 
 @Controller('exchange-rates')
 export class ExchangeRatesController {
@@ -29,6 +31,8 @@ export class ExchangeRatesController {
     private readonly exchangeRatesService: ExchangeRatesService,
     @InjectRepository(Workspace)
     private readonly workspaceRepository: Repository<Workspace>,
+    // Last and optional so a test that builds the controller by hand needs none.
+    private readonly events?: EventEmitter2,
   ) {}
 
   /**
@@ -84,13 +88,15 @@ export class ExchangeRatesController {
     @WorkspaceId() workspaceId: string,
     @SchemaBody(ManualRateBody) dto: ManualRateBody,
   ) {
-    return this.exchangeRatesService.setManualRate(
+    const saved = await this.exchangeRatesService.setManualRate(
       workspaceId,
       dto.from,
       dto.to,
       dto.rate,
       dto.date ?? undefined,
     );
+    await this.events?.emitAsync(MANUAL_RATE_SET, { workspaceId });
+    return saved;
   }
 
   // Only reads: answered in a past version and on a demo.

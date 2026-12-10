@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type {
+  MissingRate,
   ReturnsFlag,
   ReturnsFlagCode,
   ReturnsRange,
@@ -11,8 +12,10 @@ import { everyDay, latestOnOrBefore, presetWindowStart } from '../balance/snapsh
 import { CryptoHoldingsService } from '../crypto/crypto-holdings.service';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import { todayFor } from '../exchange-rates/day-converter';
+import { earliestMissing } from '../exchange-rates/missing-days';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { HoldingHistoryService } from './holding-history.service';
+import { unratedFlows } from './account-flow-totals';
 import { InvestmentFlowsService } from './investment-flows.service';
 import { InvestmentsService } from './investments.service';
 import { MetalsService } from './metals.service';
@@ -65,11 +68,11 @@ export class InvestmentReturnsService {
     const currency = await this.investmentsService.workspaceCurrency(workspaceId);
     const to = await todayFor(this.exchangeRatesService, workspaceId);
     const flags: ReturnsFlag[] = [];
+    const gaps: MissingRate[] = [];
 
-    const tracked = await this.loadTracked(workspaceId, currency, to, flags);
-    const crypto = cryptoSource(
-      await this.cryptoHoldingsService.getHoldings(workspaceId, currency),
-    );
+    const tracked = await this.loadTracked(workspaceId, currency, to, flags, gaps);
+    const held = await this.cryptoHoldingsService.getHoldings(workspaceId, currency);
+    const crypto = cryptoSource(held);
 
     const histories = new Map<string, HistoryPoint[]>();
     for (const source of tracked) {
@@ -146,6 +149,12 @@ export class InvestmentReturnsService {
       if (crypto.row) sources.push(crypto.row);
       flags.push(...crypto.flags);
     }
+    // Built first: a day inside the window may be the only one with no rate.
+    const series = buildSeries(
+      included.map(entry => entry.source),
+      days,
+      valueAt,
+    );
     for (const code of converter.missing) {
       flags.push({ code: 'missing_fx', detail: code });
     }
@@ -155,13 +164,6 @@ export class InvestmentReturnsService {
       converter.missing.length > 0 ||
       tracked.some(source => source.blockers.includes('missing_fx'));
     const summary = unrated ? UNKNOWN_SUMMARY : summarize(included, from, to, flags);
-    const series = unrated
-      ? []
-      : buildSeries(
-          included.map(entry => entry.source),
-          days,
-          valueAt,
-        );
 
     return {
       range,
@@ -170,9 +172,10 @@ export class InvestmentReturnsService {
       days: days.length - 1,
       currency,
       summary,
-      series,
+      series: unrated ? [] : series,
       sources,
       flags: dedupe(flags),
+      missing: earliestMissing(gaps, held.missing ?? [], converter.missingFrom),
     };
   }
 
@@ -182,6 +185,7 @@ export class InvestmentReturnsService {
     currency: string,
     today: string,
     flags: ReturnsFlag[],
+    gaps: MissingRate[],
   ): Promise<TrackedSource[]> {
     const accounts = await this.investmentsService.listAccounts(workspaceId);
     const { flows, missing } = await this.flowsService.valueFlows(
@@ -204,6 +208,7 @@ export class InvestmentReturnsService {
     for (const code of [...missing, ...traded.missing]) {
       flags.push({ code: 'missing_fx', detail: code });
     }
+    gaps.push(...unratedFlows([...flows, ...traded.flows]));
 
     const tracked: TrackedSource[] = accounts.map(account => {
       const own = flows.filter(flow => flow.accountId === account.id);
@@ -224,6 +229,7 @@ export class InvestmentReturnsService {
         // Its value leaves them out while the money paid in does not: no honest return.
         blockers.push('missing_fx');
         flags.push({ code: 'missing_fx', sourceId: account.id, detail: unrated.join(', ') });
+        gaps.push(...unrated.map(code => ({ currency: code, firstDay: today })));
       }
       const notes = priceNotes(account.holdings, account.id, today, flags);
       return {
@@ -239,7 +245,9 @@ export class InvestmentReturnsService {
       };
     });
 
-    const metals = metalsSource(await this.metalsService.getSummary(workspaceId), today, flags);
+    const summary = await this.metalsService.getSummary(workspaceId);
+    gaps.push(...(summary.missing ?? []));
+    const metals = metalsSource(summary, today, flags);
     if (metals) {
       tracked.push(metals);
     }

@@ -37,6 +37,7 @@ import {
   WorkspaceServiceSettingsKey,
 } from '../../entities/workspace-service-settings.entity';
 import { BalanceService } from '../balance/balance.service';
+import { todayFor } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { convertOrNull } from '../exchange-rates/rate-lookup';
 import { InvestmentsService, type PriceRefreshCount } from './investments.service';
@@ -124,21 +125,11 @@ export class MetalsService {
       },
     });
 
-    const { byMetal, value, cost, gain, dealerValue, unpricedLots } = metalTotals(
-      lots,
-      sales,
-      context.discounts,
-    );
+    const today = await todayFor(this.exchangeRatesService, workspaceId);
     return {
       currency,
-      value,
-      cost,
-      gain,
-      unpricedLots,
-      dealerValue,
+      ...metalTotals(lots, sales, context.discounts, { currency, today }),
       realized: realizedOf(sales),
-      insured: roundToScale(lots.reduce((sum, lot) => sum + (lot.insured ?? 0), 0)),
-      byMetal,
       lots,
       sales,
       dealerDiscount: context.discounts,
@@ -580,7 +571,7 @@ export class MetalsService {
       proceeds,
       proceedsCurrency: sale.proceedsCurrency,
       costBasis,
-      ...(costNoRate ? { costNoRate } : {}),
+      ...(costNoRate ? { costNoRate, costCurrency: sale.costCurrency ?? currency } : {}),
       realized: costBasis === null || proceeds === null ? null : roundToScale(proceeds - costBasis),
       soldOn,
       acquiredOn,

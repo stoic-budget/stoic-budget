@@ -306,9 +306,9 @@ export class TaxReturnsService {
       ? await this.jurisdictionsService.findById(record.jurisdictionId)
       : await this.adoptionService.getCurrentJurisdiction(workspaceId);
 
-    const lines = isFiled
-      ? (record.snapshot ?? [])
-      : (await this.computeTotals(workspaceId, periodStart, periodEnd)).lines;
+    const { lines, missingRates } = isFiled
+      ? { lines: record.snapshot ?? [], missingRates: [] }
+      : await this.computeTotals(workspaceId, periodStart, periodEnd);
 
     return {
       jurisdictionName: jurisdiction?.name ?? '—',
@@ -324,6 +324,7 @@ export class TaxReturnsService {
       inputTax: figure(record.inputTax),
       netPayable: figure(record.netPayable),
       lines,
+      missingRates,
     };
   }
 

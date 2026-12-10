@@ -6,6 +6,8 @@ import {
 import { NET_WORTH_SCOPE } from '../balance/balance-cash-series';
 import type { LeftOutDays } from '../balance/balance-wallet-series';
 import type { CurrencyAmounts, CurrencyConverter } from '../exchange-rates/currency-converter';
+import { earliestMissing, missingFromDays } from '../exchange-rates/missing-days';
+import type { MissingRate } from '../../contracts';
 
 /** Per balance line code, its amounts at each date: the lines kept up from the books rather than from snapshots. */
 export type ComputedLines = Map<string, Map<string, CurrencyAmounts>>;
@@ -30,7 +32,7 @@ export async function loadComputedLines(
   balanceService: BalanceService,
   workspaceId: string,
   dates: string[],
-): Promise<{ lines: ComputedLines; missing: string[]; unratedFrom: Map<string, string> }> {
+): Promise<{ lines: ComputedLines; missing: MissingRate[]; unratedFrom: Map<string, string> }> {
   const cashMissing: LeftOutDays = new Map();
   const debtsMissing: LeftOutDays = new Map();
   const [cash, debts] = await Promise.all([
@@ -51,7 +53,7 @@ export async function loadComputedLines(
     const first = [...left.values()].sort()[0];
     if (first) unratedFrom.set(code, first);
   }
-  const missing = [...new Set([...cashMissing.keys(), ...debtsMissing.keys()])];
+  const missing = earliestMissing(missingFromDays(cashMissing), missingFromDays(debtsMissing));
   return { lines, missing, unratedFrom };
 }
 

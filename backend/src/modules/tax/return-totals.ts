@@ -20,7 +20,12 @@ export interface ReturnTotals extends ReturnGaps {
    * Rows left out because no exchange rate exists for their day. A return
    * with any of these is incomplete and cannot be filed.
    */
-  missingRates: Array<{ transactionId: string; date: string; currency: string }>;
+  missingRates: Array<{
+    transactionId: string;
+    date: string;
+    currency: string;
+    counterparty: string;
+  }>;
 }
 
 /** A period's figures in `currency`, each row at the rate of its own day. */
@@ -74,6 +79,7 @@ export async function computeReturnTotals(
         transactionId: transaction.id,
         date: toDateOnly(transaction.transactionDate),
         currency: from,
+        counterparty: transaction.counterpartyName,
       });
       continue;
     }

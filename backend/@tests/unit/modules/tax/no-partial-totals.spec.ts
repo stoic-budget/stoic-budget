@@ -129,7 +129,7 @@ describe('no exchange rate, no total', () => {
   it('gives no contributed or income figure for an account with a flow that has no rate', () => {
     const flow = { accountId: 'a-1', kind: 'contribution' as const, value: 100 };
     const totalsOf = accountFlowTotals(
-      [flow, { ...flow, value: 0, unrated: true }] as never,
+      [flow, { ...flow, value: 0, unrated: true, currency: 'XTS', date: '2026-02-10' }] as never,
       'a-1',
     );
 
@@ -138,6 +138,7 @@ describe('no exchange rate, no total', () => {
       withdrawn: null,
       income: null,
       netInvested: null,
+      missing: [{ currency: 'XTS', firstDay: '2026-02-10' }],
     });
   });
 });

@@ -24,6 +24,8 @@ export interface TaxReturnDocumentInput {
   inputTax: number | null;
   netPayable: number | null;
   lines: TaxReturnSnapshotLine[];
+  /** A draft's rows left out for want of a rate: why its figures are dashes. */
+  missingRates?: ReadonlyArray<{ date: string; currency: string; counterparty: string }>;
 }
 
 interface PdfMakeLike {
@@ -97,6 +99,10 @@ function summaryRows(input: TaxReturnDocumentInput): Array<[string, string]> {
       (input.netPayable ?? 0) < 0 ? 'Reclaimable' : 'Payable',
       known(input.netPayable === null ? null : Math.abs(input.netPayable), input.currency),
     ],
+    ...(input.missingRates ?? []).map((row): [string, string] => [
+      'No exchange rate',
+      neutralizeSpreadsheetFormulaCell(`${row.date} ${row.currency} ${row.counterparty}`),
+    ]),
   ];
 }
 

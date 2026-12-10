@@ -28,6 +28,9 @@ function createService(
     accounts?: AccountSeed[];
     flows?: Array<Omit<InvestmentFlow, 'currency'>>;
     history?: Record<string, Array<{ date: string; amount: number }>>;
+    /** The currency the balance entries are in, and its stored rates. */
+    historyCurrency?: string;
+    curve?: Array<{ date: string; rate: number }>;
     /** What the trades and the daily closes say an account was worth on a day. */
     priced?: Record<string, (date: string) => number | null>;
     /** The money the holdings' trades moved, asked for accounts kept by linked bank rows. */
@@ -102,10 +105,13 @@ function createService(
   };
   const balance = {
     getAccountHistory: vi.fn(async (_ws: string, accountId: string) =>
-      (options.history?.[accountId] ?? []).map(point => ({ ...point, currency: 'EUR' })),
+      (options.history?.[accountId] ?? []).map(point => ({
+        ...point,
+        currency: options.historyCurrency ?? 'EUR',
+      })),
     ),
   };
-  const exchangeRates = { getRateCurve: vi.fn(async () => []) };
+  const exchangeRates = { getRateCurve: vi.fn(async () => options.curve ?? []) };
 
   return new InvestmentReturnsService(
     investments as never,
@@ -210,6 +216,23 @@ describe('InvestmentReturnsService', () => {
 
     expect(result.summary).toMatchObject({ startValue: 1100, endValue: 1200, gain: 100 });
     expect(result.summary.returnPercent).toBeCloseTo(9.09, 2);
+  });
+
+  it('draws no curve when only a day inside the window has no rate', async () => {
+    // The whole history opens at 0, so only the curve reads the days before the first quote.
+    const service = createService({
+      accounts: [{ id: 'broker', value: 1200 }],
+      flows: [{ accountId: 'broker', date: daysAgo(100), amount: 1000, kind: 'contribution' }],
+      history: { broker: [{ date: daysAgo(20), amount: 1100 }] },
+      historyCurrency: 'XTS',
+      curve: [{ date: daysAgo(10), rate: 1 }],
+    });
+
+    const result = await service.getReturns('ws', 'all');
+
+    expect(result.flags).toContainEqual({ code: 'missing_fx', detail: 'XTS' });
+    expect(result.series).toEqual([]);
+    expect(result.summary).toMatchObject({ endValue: null, gain: null });
   });
 
   it('keeps an account with a holding that has no rate out of the return (#1218)', async () => {

@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, type Wire } from '../common/wire';
+import { DateOnly, type Wire, MissingRate } from '../common/wire';
 
 export const ReturnsRange = Schema.Literals(['30d', 'ytd', '1y', '3y', '5y', 'all']);
 export type ReturnsRange = Wire<typeof ReturnsRange>;
@@ -82,5 +82,7 @@ export const ReturnsResponse = Schema.Struct({
   series: Schema.Array(ReturnsPoint),
   sources: Schema.Array(ReturnsSource),
   flags: Schema.Array(ReturnsFlag),
+  /** The currencies behind the `missing_fx` flags, each with the first day a rate is missing from. */
+  missing: Schema.Array(MissingRate),
 });
 export type ReturnsResponse = Wire<typeof ReturnsResponse>;

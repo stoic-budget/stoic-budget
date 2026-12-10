@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, type Wire } from '../common/wire';
+import { MissingRate, DateOnly, type Wire } from '../common/wire';
 
 export const PayeeMode = Schema.Literals(['auto', 'always', 'never']);
 export type PayeeMode = Wire<typeof PayeeMode>;
@@ -161,5 +161,7 @@ export const PayeePeers = Schema.Struct({
     }),
   ),
   missingRates: Schema.Array(Schema.String),
+  /** The same, each with the first day a rate is missing from. */
+  missing: Schema.Array(MissingRate),
 });
 export type PayeePeers = Wire<typeof PayeePeers>;

@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, type Wire } from '../common/wire';
 import { Metal } from './metals';
 import { PropertyLine } from './properties';
 
@@ -172,6 +172,8 @@ export const NetWorthResponse = Schema.Struct({
   assetLines: Schema.Array(NetWorthAssetLine),
   /** Currencies left out of the figures because no rate to `currency` was found. */
   missingRates: Schema.Array(Schema.String),
+  /** Those that blank a figure, each with the first day a rate is missing from. */
+  missing: Schema.Array(MissingRate),
   /** The account ids left out, echoed back so the page can show what is hidden. */
   excluded: Schema.Array(Schema.String),
   /** Active accounts set not to count in net worth: left out of every figure here. */

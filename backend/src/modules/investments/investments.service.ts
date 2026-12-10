@@ -101,7 +101,7 @@ export class InvestmentsService {
         rows.push(await this.view(holding, currency, traded.has(holding.id), health));
       }
       const value = accountValue(rows);
-      const { contributed, withdrawn, income, netInvested } = accountFlowTotals(flows, account.id);
+      const totals = accountFlowTotals(flows, account.id);
       views.push({
         id: account.id,
         name: account.name,
@@ -109,15 +109,12 @@ export class InvestmentsService {
         kind: account.accountKind as BalanceAccountKind.INVESTMENT | BalanceAccountKind.RETIREMENT,
         currency,
         value,
-        contributed,
-        withdrawn,
-        income,
-        netInvested,
+        ...totals,
         // Flows are the account's, not a holding's: with a holding left out of `value`, a gain would read as a loss.
         gain:
-          value === null || netInvested === null || income === null
+          value === null || totals.netInvested === null || totals.income === null
             ? null
-            : round2(value - netInvested + income),
+            : round2(value - totals.netInvested + totals.income),
         holdings: rows,
       });
     }
