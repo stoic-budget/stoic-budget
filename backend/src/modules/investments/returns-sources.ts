@@ -51,8 +51,11 @@ export function metalsSource(
   const missingCost: string[] = [];
   let missingRate = false;
   for (const lot of metals.lots) {
-    // Its value is left out of liveValue: its cost must not count as money put in.
-    if (lot.noRate) continue;
+    // No rate: what the metals are worth is unknown, and so is their return.
+    if (lot.noRate) {
+      missingRate = true;
+      continue;
+    }
     if (lot.cost === null || !lot.acquiredOn) {
       missingCost.push(lot.name);
     } else {
@@ -74,7 +77,7 @@ export function metalsSource(
   }
   const blockers: ReturnsFlagCode[] = [];
   if (missingRate) {
-    // A sale's proceeds with no rate: the return cannot be measured, and the fix is a rate.
+    // A lot or a sale's proceeds with no rate: the return cannot be measured, the fix is a rate.
     blockers.push('missing_fx');
     flags.push({ code: 'missing_fx', sourceId: id, detail: 'metals' });
   }

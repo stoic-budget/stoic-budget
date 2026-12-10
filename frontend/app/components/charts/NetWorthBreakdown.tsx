@@ -18,8 +18,9 @@ import { CHART_MARGIN, CHART_TICK } from './chart-theme';
 export interface NetWorthBreakdownPoint {
   /** YYYY-MM-DD */
   date: string;
-  assets: number;
-  liabilities: number;
+  /** Null: a side with no exchange rate that day, drawn as a gap. */
+  assets: number | null;
+  liabilities: number | null;
 }
 
 export interface NetWorthBreakdownProps {
@@ -44,7 +45,7 @@ export function NetWorthBreakdown({
     date: point.date,
     assets: point.assets,
     // Below the axis: debt is what is taken away.
-    liabilities: -point.liabilities,
+    liabilities: point.liabilities === null ? null : -point.liabilities,
   }));
   const yearTicks = computeYearTicks(points.map(point => point.date));
 
@@ -69,19 +70,21 @@ export function NetWorthBreakdown({
           cursor={{ fill: 'var(--muted)', opacity: 0.3 }}
           content={({ active, payload }) => {
             const point = payload?.[0]?.payload as
-              | { date: string; assets: number; liabilities: number }
+              | { date: string; assets: number | null; liabilities: number | null }
               | undefined;
             if (!(active && point)) {
               return null;
             }
-            const owed = -point.liabilities;
+            const owed = point.liabilities === null ? null : -point.liabilities;
+            const shown = (value: number | null) => (value === null ? '—' : formatValue(value));
+            const net = point.assets === null || owed === null ? null : point.assets - owed;
             return (
               <ChartTooltipCard
                 title={formatDayLabel(point.date, locale)}
                 rows={[
-                  { label: labels.assets, value: formatValue(point.assets) },
-                  { label: labels.liabilities, value: formatValue(owed) },
-                  { label: labels.net, value: formatValue(point.assets - owed), tone: 'strong' },
+                  { label: labels.assets, value: shown(point.assets) },
+                  { label: labels.liabilities, value: shown(owed) },
+                  { label: labels.net, value: shown(net), tone: 'strong' },
                 ]}
               />
             );

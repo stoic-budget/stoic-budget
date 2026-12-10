@@ -136,10 +136,17 @@ describe('BalancesCard', () => {
     expect(screen.getByText('$1,500')).toBeInTheDocument();
   });
 
-  it('prints no group figure while a rate is missing', async () => {
+  it('prints a dash for the group a missing rate reaches, and keeps the others', async () => {
+    const cash: NetWorthGroup = {
+      ...CASH,
+      amount: null,
+      changePercent: null,
+      series: [1000, null],
+      lines: [{ ...CASH.lines[0], amount: null }],
+    };
     apiGet.mockResolvedValue({
       data: {
-        ...netWorth([CASH]),
+        ...netWorth([cash, CRYPTO]),
         assetsTotal: null,
         liabilitiesTotal: null,
         missingRates: ['XTS'],
@@ -148,9 +155,10 @@ describe('BalancesCard', () => {
     renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
 
     await waitFor(() => expect(screen.getByText(nameOf(CASH))).toBeInTheDocument());
-    expect(screen.queryByText('$1,200')).not.toBeInTheDocument();
     expect(screen.queryByText('20.0%')).not.toBeInTheDocument();
+    // The cash row and the assets total over it.
     expect(screen.getAllByText('—')).toHaveLength(2);
+    expect(screen.getByText('$300')).toBeInTheDocument();
   });
 
   it('colours a growing debt as bad news and a falling asset too', async () => {

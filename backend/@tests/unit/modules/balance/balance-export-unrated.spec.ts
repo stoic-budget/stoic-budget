@@ -1,23 +1,24 @@
 import * as xlsx from 'xlsx';
 import { exportBalanceAsExcel } from '../../../../src/modules/balance/balance-export';
 
-const line = (name: string, amount: number, isEditable: boolean, children: unknown[] = []) => ({
+const line = (name: string, amount: number | null, isEditable: boolean, children: unknown[] = []) => ({
   name,
   amount,
   isEditable,
   children,
 });
 
+// With a rate missing the sheet answers null for the line and every section over it.
 const sheet = (missingRates: string[]) => ({
   date: '2026-01-31',
   currency: 'EUR',
   assets: {
     total: missingRates.length ? null : 70,
     sections: [
-      line('Current assets', 70, false, [
-        line('Cash', 50, false),
+      line('Current assets', missingRates.length ? null : 70, false, [
+        line('Cash', missingRates.length ? null : 50, false),
         line('Deposit', 20, true),
-        line('Foreign deposit', 0, true),
+        line('Foreign deposit', missingRates.length ? null : 0, true),
       ]),
     ],
   },

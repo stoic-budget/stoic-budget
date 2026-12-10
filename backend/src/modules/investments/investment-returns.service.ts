@@ -198,6 +198,8 @@ export class InvestmentReturnsService {
         ? traded.flows.filter(flow => flow.accountId === account.id)
         : undefined;
       const blockers: ReturnsFlagCode[] = [];
+      // A contribution or withdrawal with no rate: what went in is unknown.
+      if (own.some(flow => flow.unrated)) blockers.push('missing_fx');
       if ((account.value ?? 0) > 0 && !own.some(flow => flow.kind === 'contribution')) {
         blockers.push('no_contributions');
         flags.push({ code: 'no_contributions', sourceId: account.id });
@@ -219,7 +221,7 @@ export class InvestmentReturnsService {
         liveValue: account.value,
         flows: own,
         tradeMoves,
-        blockers,
+        blockers: [...new Set(blockers)],
         notes,
       };
     });

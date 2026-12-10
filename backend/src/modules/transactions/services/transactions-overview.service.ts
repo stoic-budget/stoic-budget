@@ -121,9 +121,10 @@ export class TransactionsOverviewService {
     return {
       currency,
       missing: convert.missingFrom,
-      categories: categories.list(),
-      sources: sources.list(),
-      destinations: destinations.list(),
+      // No rate, no slices: ones summed without the unrated rows would read as the whole.
+      categories: convert.missingFrom.length > 0 ? [] : categories.list(),
+      sources: convert.missingFrom.length > 0 ? [] : sources.list(),
+      destinations: convert.missingFrom.length > 0 ? [] : destinations.list(),
       months,
     };
   }

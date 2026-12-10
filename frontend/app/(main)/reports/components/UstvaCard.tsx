@@ -213,7 +213,7 @@ function FieldRow({
 }): React.ReactElement {
   const t = useIntlayer('ustvaCard');
   const key = `${field.kz}-${field.line}`;
-  const value = elsterAmount(field.amount, field.kind);
+  const value = field.amount === null ? null : elsterAmount(field.amount, field.kind);
   return (
     <Box
       component="li"
@@ -230,11 +230,13 @@ function FieldRow({
           className={PRIVATE_CLASS}
           sx={{ fontSize: 14, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
         >
-          {value} €
+          {value ?? '—'} €
         </Typography>
-        <Button size="small" onClick={() => onCopy(value)}>
-          {t.copy.value}
-        </Button>
+        {value === null ? null : (
+          <Button size="small" onClick={() => onCopy(value)}>
+            {t.copy.value}
+          </Button>
+        )}
         <Button size="small" onClick={() => onToggle(key)} aria-expanded={expanded}>
           {fill(t.transactionsCount.value, { count: field.transactionIds.length })}
         </Button>

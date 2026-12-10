@@ -22,6 +22,8 @@ import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { BalanceService } from '../balance/balance.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { accountFlowTotals } from './account-flow-totals';
+import { type HoldingsByClass, holdingsByClass } from './holding-asset-classes';
 import { saveHolding, setAssetClass } from './holding-classification';
 import { movedAccounts, priceHealthOf, workspaceCurrencyOf } from './holding-queries';
 import { accountValue, holdingValueIn, holdingView } from './holding-value';
@@ -99,13 +101,7 @@ export class InvestmentsService {
         rows.push(await this.view(holding, currency, traded.has(holding.id), health));
       }
       const value = accountValue(rows);
-      const totals = { contribution: 0, withdrawal: 0, income: 0 };
-      for (const flow of flows) {
-        if (flow.accountId === account.id) {
-          totals[flow.kind] += flow.value;
-        }
-      }
-      const netInvested = totals.contribution - totals.withdrawal;
+      const { contributed, withdrawn, income, netInvested } = accountFlowTotals(flows, account.id);
       views.push({
         id: account.id,
         name: account.name,
@@ -113,12 +109,15 @@ export class InvestmentsService {
         kind: account.accountKind as BalanceAccountKind.INVESTMENT | BalanceAccountKind.RETIREMENT,
         currency,
         value,
-        contributed: round2(totals.contribution),
-        withdrawn: round2(totals.withdrawal),
-        income: round2(totals.income),
-        netInvested: round2(netInvested),
+        contributed,
+        withdrawn,
+        income,
+        netInvested,
         // Flows are the account's, not a holding's: with a holding left out of `value`, a gain would read as a loss.
-        gain: value === null ? null : round2(value - netInvested + totals.income),
+        gain:
+          value === null || netInvested === null || income === null
+            ? null
+            : round2(value - netInvested + income),
         holdings: rows,
       });
     }
@@ -292,19 +291,10 @@ export class InvestmentsService {
   async valueByAssetClass(
     workspaceId: string,
     excludedAccountIds: Set<string> = new Set(),
-  ): Promise<Map<InvestmentAssetClass, number>> {
+  ): Promise<HoldingsByClass> {
     const currency = await this.workspaceCurrency(workspaceId);
     const holdings = await this.holdingRepository.find({ where: { workspaceId } });
-    const totals = new Map<InvestmentAssetClass, number>();
-    for (const holding of holdings) {
-      // An account the page is not showing takes its holdings with it.
-      if (excludedAccountIds.has(holding.accountId)) {
-        continue;
-      }
-      const { value } = await this.view(holding, currency);
-      totals.set(holding.assetClass, (totals.get(holding.assetClass) ?? 0) + value);
-    }
-    return totals;
+    return holdingsByClass(holdings, excludedAccountIds, holding => this.view(holding, currency));
   }
 
   private view(

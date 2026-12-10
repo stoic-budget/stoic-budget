@@ -14,7 +14,8 @@ interface BalanceAccountNodeShape {
   readonly isEditable: boolean;
   readonly isAutoComputed: boolean;
   readonly isExpandable: boolean;
-  readonly amount: number;
+  readonly amount: number | null;
+  readonly entered: { readonly amount: number; readonly currency: string } | null;
   readonly children: ReadonlyArray<BalanceAccountNodeShape>;
   readonly position: number;
 }
@@ -30,7 +31,10 @@ export const BalanceAccountNode: Schema.Codec<BalanceAccountNodeShape> = Schema.
   isEditable: Schema.Boolean,
   isAutoComputed: Schema.Boolean,
   isExpandable: Schema.Boolean,
-  amount: Schema.Number,
+  /** Null while a currency in the line has no rate (see `missingRates`). */
+  amount: Schema.NullOr(Schema.Number),
+  /** A typed line with no rate: the stored value, in the currency it was typed in. */
+  entered: Schema.NullOr(Schema.Struct({ amount: Schema.Number, currency: Schema.String })),
   children: Schema.Array(Schema.suspend(() => BalanceAccountNode)),
   position: Schema.Number,
 });

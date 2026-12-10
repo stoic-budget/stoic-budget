@@ -14,3 +14,13 @@ export function round4(value: number): number {
 
 /** The money core's rounding, under the name this module's callers use. */
 export { roundToScale as round2 } from '../../common/utils/money.util';
+
+/** The sum, or null when any part of it is unknown: a smaller number would read as the whole. */
+export function sumKnown(values: ReadonlyArray<number | null>): number | null {
+  let total = 0;
+  for (const value of values) {
+    if (value === null) return null;
+    total += value;
+  }
+  return total;
+}

@@ -174,7 +174,10 @@ export class WealthAnalyzer implements InsightAnalyzer {
       to: shiftDays(windowStart, -1),
     });
     const crossed = crossedMilestone({
-      recent: netWorth.series.filter(point => point.date >= windowStart),
+      // A known all-time high means every day is known; the guard says so to the compiler.
+      recent: netWorth.series.flatMap(({ date, value }) =>
+        date >= windowStart && value !== null ? [{ date, value }] : [],
+      ),
       peakBefore: before.allTimeHigh?.value ?? 0,
       floor: monthlySpending,
     });

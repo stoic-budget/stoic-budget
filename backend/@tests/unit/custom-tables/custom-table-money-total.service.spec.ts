@@ -80,7 +80,7 @@ describe('CustomTableMoneyTotalService', () => {
     });
   });
 
-  it('leaves out a currency without a rate instead of counting it 1:1', async () => {
+  it('gives no total while a currency has no rate', async () => {
     const { service } = build({
       columns: [amountColumn, currencyColumn],
       groups: [
@@ -91,7 +91,7 @@ describe('CustomTableMoneyTotalService', () => {
 
     const result = await service.getTotal(WORKSPACE_ID, TABLE_ID);
 
-    expect(result.total).toBe(100);
+    expect(result.total).toBeNull();
     expect(result.missing).toEqual(['XYZ']);
   });
 

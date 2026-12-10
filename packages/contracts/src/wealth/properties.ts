@@ -58,7 +58,8 @@ export const PropertyLine = Schema.Struct({
   accountId: Schema.String,
   name: Schema.String,
   kind: PropertyKind,
-  value: Schema.Number,
+  /** Null (as `equity` and the debt's amount) while a currency in it has no rate. */
+  value: Schema.NullOr(Schema.Number),
   /** True when the value is the last valuation depreciated to this day. */
   estimated: Schema.Boolean,
   /** The day of the last value someone entered; null before the first. */
@@ -72,10 +73,10 @@ export const PropertyLine = Schema.Struct({
       id: Schema.String,
       name: Schema.String,
       /** What is still owed; never below zero. */
-      amount: Schema.Number,
+      amount: Schema.NullOr(Schema.Number),
     }),
   ),
-  equity: Schema.Number,
+  equity: Schema.NullOr(Schema.Number),
   /** Debt over value, as a fraction; null without a debt or without a value. */
   ltv: Schema.NullOr(Schema.Number),
 });

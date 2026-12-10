@@ -105,4 +105,21 @@ describe('AttributionCard', () => {
 
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('prints a dash where an amount has no exchange rate, not a zero', () => {
+    render(
+      <AttributionCard
+        attribution={{
+          byAccount: [{ id: 'a', code: 'ASSET_CASH', name: 'Cash', amount: null }],
+          byKind: [{ kind: 'money', amount: null }],
+        }}
+        savings={null}
+        formatMoney={money}
+        labels={labels}
+      />,
+    );
+
+    expect(screen.getAllByText('—')).toHaveLength(2);
+    expect(screen.queryByText(/0 T/)).not.toBeInTheDocument();
+  });
 });

@@ -146,7 +146,7 @@ function netWorthLine(netWorth: NetWorthResponse | null): string {
   if (!netWorth || (netWorth.assetsTotal === 0 && netWorth.liabilitiesTotal === 0)) {
     return '';
   }
-  return `\nNet worth ${money(netWorth.current, netWorth.currency)} (assets ${money(netWorth.assetsTotal, netWorth.currency)}, liabilities ${money(netWorth.liabilitiesTotal, netWorth.currency)}), ${(netWorth.change ?? 0) >= 0 ? 'up' : 'down'} ${netWorth.change === null ? money(null, netWorth.currency) : money(Math.abs(netWorth.change), netWorth.currency)} over 90 days${missingRatesNote(netWorth.missingRates)}\n`;
+  return `\nNet worth ${money(netWorth.current, netWorth.currency)} (assets ${money(netWorth.assetsTotal, netWorth.currency)}, liabilities ${money(netWorth.liabilitiesTotal, netWorth.currency)}), ${netWorth.change === null ? `change over 90 days ${money(null, netWorth.currency)}` : `${netWorth.change >= 0 ? 'up' : 'down'} ${money(Math.abs(netWorth.change), netWorth.currency)} over 90 days`}${missingRatesNote(netWorth.missingRates)}\n`;
 }
 
 async function goalsPrompt() {

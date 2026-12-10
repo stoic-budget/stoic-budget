@@ -136,7 +136,10 @@ export function HoldingsTable({
   const priceFrom = useIntlayer('cryptoPage').priceFrom.value;
   // On-chain amounts carry up to 18 decimals; six is enough to read a balance.
   const amountFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 });
-  const total = holdings.reduce((sum, holding) => sum + (holding.value ?? 0), 0);
+  // A holding with no value leaves the whole unknown: shares of the rest would not be shares.
+  const total = holdings.some(holding => holding.value === null)
+    ? null
+    : holdings.reduce((sum, holding) => sum + (holding.value ?? 0), 0);
   // A stablecoin at "$1.00" bought at "$1.00" showing a loss looks like a bug;
   // four decimals ($0.9991) say where it comes from.
   // No USD rate to the workspace currency: a dash, never a USD figure under the wrong symbol.
@@ -236,7 +239,7 @@ export function HoldingsTable({
                   <GainCell holding={holding} money={money} />
                 </TableCell>
                 <TableCell align="right" sx={{ ...numberCell, color: 'text.secondary' }}>
-                  {holding.value === null ? (
+                  {holding.value === null || total === null ? (
                     '—'
                   ) : (
                     <ShareCell share={total > 0 ? (holding.value / total) * 100 : 0} />

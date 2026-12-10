@@ -156,7 +156,7 @@ describe('ReportsService — generateDailyReport', () => {
     expect(result.currency).toBe('EUR');
     // XAU has no rate: the total is a dash, not the 190 that left it out.
     expect(result.expense.totalAmount).toBeNull();
-    expect(result.expense.topCategories[0].amount).toBeCloseTo(190, 2);
+    expect(result.expense.topCategories).toEqual([]);
     expect(result.missingRates).toEqual(['XAU']);
   });
 

@@ -155,6 +155,15 @@ export class CurrencyConverter {
     );
   }
 
+  /** `convertAll`, or null when one of the amounts has no rate: a part left out is never a sum. */
+  convertAllOrNull(amounts: CurrencyAmounts, date: string): number | null {
+    const total = this.convertAll(amounts, date);
+    const rated = [...amounts].every(
+      ([currency, amount]) => amount === 0 || this.hasRate(currency, date),
+    );
+    return rated ? total : null;
+  }
+
   convertAll(amounts: CurrencyAmounts, date: string): number {
     let total = 0;
     for (const [currency, amount] of amounts) {

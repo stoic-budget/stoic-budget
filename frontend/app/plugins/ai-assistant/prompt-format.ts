@@ -111,9 +111,10 @@ export function formatNamedTotals(
 
 /** Every day with money moving; the rest are said to be empty instead of taking a line each. */
 export function formatDays(
-  days: ReadonlyArray<{ date: string; income: number; expense: number }>,
+  days: ReadonlyArray<{ date: string; income: number | null; expense: number | null }>,
   currency: string,
 ): string {
+  // A null side has no exchange rate: `money` says it is unknown.
   const active = days.filter(day => day.income !== 0 || day.expense !== 0);
   if (active.length === 0) {
     return '- no income or spending in this period';

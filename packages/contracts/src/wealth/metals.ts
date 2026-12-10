@@ -75,20 +75,21 @@ export const MetalLot = Schema.Struct({
 });
 export type MetalLot = Wire<typeof MetalLot>;
 
+/** `value`, `dealerValue`, `cost` and `gain` are null while one of the lots has no exchange rate. */
 export const MetalTotals = Schema.Struct({
   metal: Metal,
   fineOunces: Schema.Number,
   price: Schema.Number,
   /** The oldest quote among the lots. */
   pricedAt: Schema.NullOr(Timestamp),
-  value: Schema.Number,
-  cost: Schema.Number,
-  gain: Schema.Number,
+  value: Schema.NullOr(Schema.Number),
+  cost: Schema.NullOr(Schema.Number),
+  gain: Schema.NullOr(Schema.Number),
   /** Average cost of a fine ounce across the lots with a purchase price. */
   costPerOunce: Schema.NullOr(Schema.Number),
   /** Lots without a purchase price: left out of the gain, which would call them all profit. */
   unpricedLots: Schema.Number,
-  dealerValue: Schema.Number,
+  dealerValue: Schema.NullOr(Schema.Number),
   /** Percent below spot a dealer pays for this metal. */
   dealerDiscount: Schema.Number,
   /** Result of the sales already made, in the workspace currency; null while a sale has no rate. */
@@ -119,15 +120,16 @@ export const MetalSale = Schema.Struct({
 export type MetalSale = Wire<typeof MetalSale>;
 
 /** `GET /metals`. */
+/** `value`, `dealerValue`, `cost` and `gain` are null while one of the lots has no exchange rate. */
 export const MetalsSummary = Schema.Struct({
   currency: Schema.String,
-  value: Schema.Number,
-  cost: Schema.Number,
+  value: Schema.NullOr(Schema.Number),
+  cost: Schema.NullOr(Schema.Number),
   /** Value less cost of the lots with a purchase price. */
-  gain: Schema.Number,
+  gain: Schema.NullOr(Schema.Number),
   /** Lots without a purchase price, left out of `gain`. */
   unpricedLots: Schema.Number,
-  dealerValue: Schema.Number,
+  dealerValue: Schema.NullOr(Schema.Number),
   realized: Schema.NullOr(Schema.Number),
   /** What the lots are insured for in total; zero when nobody filled it in. */
   insured: Schema.Number,

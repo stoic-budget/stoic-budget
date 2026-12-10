@@ -74,6 +74,7 @@ import {
 import { BANK_DISPLAY_NAMES, maskAccountNumber } from './bank-display-names';
 import { recentRowHrefs } from './bill-hrefs';
 import { loanBills, type SpendableShare } from './card-loan-bills';
+import { bucketCashFlow, monthlyFlow, withheldBuckets } from './cash-flow-buckets';
 import { commitmentAmount } from './commitment-amount';
 import {
   newestRecurringPayables,
@@ -104,9 +105,12 @@ import { trendResponse } from './trend-response';
  * Which history counter a statement in each status feeds. What waits for review
  * is counted from the Review queue itself (its rows), not from statement statuses.
  */
+/** A day of the trends; with a row left out the answer withholds every day (`trendResponse`). */
+type TrendDay = { date: string; income: number; expense: number; budgeted: number };
+
 /** A period's trends, every amount already in the workspace currency. */
 interface TrendRows {
-  daily: Map<string, DashboardCashFlowPoint>;
+  daily: Map<string, TrendDay>;
   categories: Array<{
     name: string;
     color: string | null;
@@ -565,10 +569,12 @@ export class DashboardService {
     const convert = await this.dayConverter(targetCurrency, days, workspaceId);
     for (const row of rows) {
       const point = points.get(row.date);
-      if (point) {
-        const amount = convert(row.amount, row.currency, row.date);
-        point.budgeted = Math.min(point.expense, point.budgeted + amount);
-      }
+      // Null already: the day's spending itself is unknown.
+      if (!point || point.expense === null || point.budgeted === null) continue;
+      const amount = convert(row.amount, row.currency, row.date);
+      point.budgeted = wasLeftOut(convert, row, amount)
+        ? null
+        : Math.min(point.expense, point.budgeted + amount);
     }
   }
 
@@ -608,23 +614,15 @@ export class DashboardService {
       "'YYYY-MM'",
       currency,
     );
-    const points =
-      sums.size === 0
-        ? []
-        : this.buildMonthlyBuckets(window.since, window.endDate).map(month => {
-            const income = round2(sums.get(month)?.income ?? 0);
-            const expense = round2(sums.get(month)?.expense ?? 0);
-            return { month, income, expense, net: round2(income - expense) };
-          });
-    const income = round2(points.reduce((sum, point) => sum + point.income, 0));
-    const expense = round2(points.reduce((sum, point) => sum + point.expense, 0));
+    const months = sums.size === 0 ? [] : this.buildMonthlyBuckets(window.since, window.endDate);
+    const { points, totals } = monthlyFlow(sums, months);
 
     return {
       range,
       currency,
       since: dateKey(window.since),
       endDate: dateKey(window.endDate),
-      totals: { income, expense, net: round2(income - expense) },
+      totals,
       points,
       notCountedRates: withLeftOutRates(),
     };
@@ -663,20 +661,7 @@ export class DashboardService {
       .getRawMany<DayRow<'date' | 'income' | 'expense' | 'count'>>();
 
     const convert = await this.dayConverter(targetCurrency, result, workspaceId);
-    const points = new Map<string, DashboardCashFlowPoint>();
-    for (const row of result) {
-      const point = points.get(row.date) ?? { date: row.date, income: 0, expense: 0, budgeted: 0 };
-      const rows = { count: row.count, currency: row.currency, day: row.day };
-      point.income += convertRows(convert, { ...rows, amount: row.income }, targetCurrency);
-      point.expense += convertRows(convert, { ...rows, amount: row.expense }, targetCurrency);
-      points.set(row.date, point);
-    }
-    for (const point of points.values()) {
-      point.income = round2(point.income, targetCurrency);
-      point.expense = round2(point.expense, targetCurrency);
-    }
-
-    return points;
+    return bucketCashFlow(result, convert, targetCurrency);
   }
 
   private async getTopMerchants(
@@ -1349,9 +1334,10 @@ export class DashboardService {
         .slice(0, TREND_LIST_LIMIT);
     };
 
-    const points = [...daily.values()];
+    const known = withheldBuckets(daily);
+    const points = [...known.values()];
     return {
-      daily,
+      daily: known,
       categories: mergeByName(categoryRows).map(row => ({
         name: row.name,
         color: row.color ?? null,
@@ -1489,17 +1475,14 @@ export class DashboardService {
     extendedSince.setDate(extendedSince.getDate() - days * historyMultiplier);
 
     // In the workspace currency, as the days it continues.
-    const booked = [
-      ...(
-        await this.sumCashFlowByBucket(
-          workspaceId,
-          extendedSince,
-          currentWindow.endDate,
-          "'YYYY-MM-DD'",
-          await this.getWorkspaceCurrency(workspaceId),
-        )
-      ).values(),
-    ];
+    const sums = await this.sumCashFlowByBucket(
+      workspaceId,
+      extendedSince,
+      currentWindow.endDate,
+      "'YYYY-MM-DD'",
+      await this.getWorkspaceCurrency(workspaceId),
+    );
+    const booked = [...withheldBuckets(sums).values()];
     if (booked.length < 3) {
       return [];
     }

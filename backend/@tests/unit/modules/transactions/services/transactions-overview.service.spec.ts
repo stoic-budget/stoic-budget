@@ -42,7 +42,8 @@ describe('TransactionsOverviewService.getOverview', () => {
     );
 
     expect(overview.missing).toEqual([{ currency: 'XTS', firstDay: '2026-10-03' }]);
-    expect(overview.categories.map(slice => slice.value)).toEqual([40]);
+    // No rate, no slices: 40 alone would read as everything.
+    expect(overview.categories.map(slice => slice.value)).toEqual([]);
   });
 
   it('has nothing missing when every row converts', async () => {

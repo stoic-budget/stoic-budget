@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **No partial totals anywhere a rate is missing.** A figure that needs a missing exchange rate is unknown (null in the API, a dash or a gap on the page) with the currencies named, never the sum of what did convert: the net worth page's chart, "What changed it", Money and Revaluation; the monthly and daily cash flow, spend over time, payee comparison, transactions overview and daily/monthly reports; investment contributions and returns, metals, custom-table money totals, balance check, crypto shares, VAT return preview, drafts, documents and the German VAT advance return. A balance-sheet field with no rate shows what was typed, in its own currency, and saves only an edit.
 - **No partial totals in report documents, the balance sheet export and trends**: a generated template report and the balance sheet XLSX/PDF print a dash for every figure that needs a missing rate and name the currencies; `GET /dashboard/trends` (read by the assistant's prompts and MCP `get_trends`) answers null totals and empty lists.
 - **Dashboard without a rate**: Recent transactions shows a dash instead of 0 for an unrated row, the balances card dashes its group figures, and the net worth card draws no line, high or asset classes.
 - **Exchange rates in Settings** also list currencies held only in accounts, balance values, bills, subscriptions, budgets, goals, holdings or crypto (USD), so each can be given a rate there.

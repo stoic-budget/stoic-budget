@@ -152,7 +152,10 @@ export function InvestmentsCard({ currency, locale }: InvestmentsCardProps) {
                 color: 'text.secondary',
               }}
             >
-              {t.contributed}: <PrivateAmount>{money(account.contributed)}</PrivateAmount>
+              {t.contributed}:{' '}
+              <PrivateAmount>
+                {account.contributed === null ? '—' : money(account.contributed)}
+              </PrivateAmount>
             </Typography>
             <AccountGain gain={account.gain} money={money} />
             <IconButton

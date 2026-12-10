@@ -47,12 +47,13 @@ export type DashboardActionItem = Wire<typeof DashboardActionItem>;
 
 const DailyFlow = Schema.Struct({ date: Day, income: Schema.Number, expense: Schema.Number });
 
+/** A null figure: the bucket holds a row with no exchange rate (see `notCountedRates`). */
 export const DashboardCashFlowPoint = Schema.Struct({
   date: Day,
-  income: Schema.Number,
-  expense: Schema.Number,
+  income: Schema.NullOr(Schema.Number),
+  expense: Schema.NullOr(Schema.Number),
   /** The part of `expense` a budget still had room for (within its limit), never more than it. */
-  budgeted: Schema.Number,
+  budgeted: Schema.NullOr(Schema.Number),
 });
 export type DashboardCashFlowPoint = Wire<typeof DashboardCashFlowPoint>;
 
@@ -138,11 +139,12 @@ export type DashboardResponse = Wire<typeof DashboardResponse>;
 export const DashboardCashFlowRange = Schema.Literals(['12m', 'this_year', '5y', 'all']);
 export type DashboardCashFlowRange = Wire<typeof DashboardCashFlowRange>;
 
+/** A null figure: the month holds a row with no exchange rate (see `notCountedRates`). */
 export const DashboardMonthlyCashFlowPoint = Schema.Struct({
   month: Month,
-  income: Schema.Number,
-  expense: Schema.Number,
-  net: Schema.Number,
+  income: Schema.NullOr(Schema.Number),
+  expense: Schema.NullOr(Schema.Number),
+  net: Schema.NullOr(Schema.Number),
 });
 export type DashboardMonthlyCashFlowPoint = Wire<typeof DashboardMonthlyCashFlowPoint>;
 
@@ -153,7 +155,11 @@ export const DashboardMonthlyCashFlowResponse = Schema.Struct({
   /** Window bounds (YYYY-MM-DD); `null` for `all` when there are no transactions. */
   since: Schema.NullOr(Day),
   endDate: Schema.NullOr(Day),
-  totals: Schema.Struct({ income: Schema.Number, expense: Schema.Number, net: Schema.Number }),
+  totals: Schema.Struct({
+    income: Schema.NullOr(Schema.Number),
+    expense: Schema.NullOr(Schema.Number),
+    net: Schema.NullOr(Schema.Number),
+  }),
   points: Schema.Array(DashboardMonthlyCashFlowPoint),
   /** Currencies left out for want of their day's rate. */
   notCountedRates: Schema.Array(Schema.String),

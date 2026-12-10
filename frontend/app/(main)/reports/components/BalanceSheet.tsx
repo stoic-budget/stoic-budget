@@ -26,6 +26,7 @@ import { tokens } from '@/lib/theme-tokens';
 import apiClient from '../../../lib/api';
 import { blobOf } from '../../../lib/blob-of';
 import { BalanceHistoryDialog } from './BalanceHistoryDialog';
+import { BalanceInput } from './BalanceInput';
 import { BalanceRatesNote, WarningNote } from './BalanceWarnings';
 import {
   collectExpandableDefaults,
@@ -153,7 +154,8 @@ function BalanceSheet(): React.JSX.Element {
   const [historyAccount, setHistoryAccount] = useState<{ id: string; name: string } | null>(null);
 
   const saveSnapshot = useCallback(
-    async (accountId: string): Promise<void> => {
+    // `typedIn` is the currency of a value with no rate: it is saved back as it was typed.
+    async (accountId: string, typedIn?: string): Promise<void> => {
       const rawValue = editableValues[accountId];
       if (rawValue === undefined || rawValue === loadedValues[accountId]) return;
 
@@ -171,7 +173,7 @@ function BalanceSheet(): React.JSX.Element {
           accountId,
           amount: parsed,
           date: effectiveDate,
-          currency: sheet?.currency || FALLBACK_CURRENCY,
+          currency: typedIn ?? (sheet?.currency || FALLBACK_CURRENCY),
         } satisfies ContractInput<'UpdateBalanceSnapshotBody'>);
 
         setSaveHint(text('balanceSaved', 'Balance saved'));
@@ -330,42 +332,14 @@ function BalanceSheet(): React.JSX.Element {
           <Box sx={{ flexShrink: 0 }}>
             {account.isEditable ? (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <input
-                  type="number"
-                  step="0.01"
-                  placeholder="—"
-                  style={{
-                    width: 112,
-                    border: 'none',
-                    borderRadius: 0,
-                    background: 'transparent',
-                    padding: '4px 0',
-                    textAlign: 'right',
-                    fontFamily: 'inherit',
-                    fontVariantNumeric: 'tabular-nums',
-                    fontSize: 14,
-                    color: 'var(--foreground)',
-                  }}
-                  value={
-                    (editableValues[account.id] ?? '') === loadedValues[account.id] &&
-                    Number(editableValues[account.id] ?? 0) === 0
-                      ? ''
-                      : editableValues[account.id]
-                  }
-                  onChange={event =>
-                    setEditableValues(prev => ({
-                      ...prev,
-                      [account.id]: event.target.value,
-                    }))
-                  }
-                  onBlur={() => saveSnapshot(account.id)}
-                  onKeyDown={event => {
-                    if (event.key === 'Enter') {
-                      event.currentTarget.blur();
-                    }
-                  }}
+                <BalanceInput
+                  label={name}
+                  value={editableValues[account.id]}
+                  loaded={loadedValues[account.id]}
+                  currency={account.entered?.currency}
                   disabled={savingAccountId === account.id}
-                  aria-label={name}
+                  onChange={value => setEditableValues(prev => ({ ...prev, [account.id]: value }))}
+                  onCommit={() => saveSnapshot(account.id, account.entered?.currency)}
                 />
                 {savingAccountId === account.id && (
                   <CircularProgress size={16} sx={{ color: 'var(--primary)' }} />
@@ -388,8 +362,8 @@ function BalanceSheet(): React.JSX.Element {
                   color: isSection ? 'var(--foreground)' : 'var(--text-muted)',
                 }}
               >
-                {/* No rate: a computed line was added up without those rows. */}
-                {sheet?.missingRates.length
+                {/* No rate for something in the line: a dash, never the smaller sum. */}
+                {account.amount === null
                   ? '—'
                   : formatAmount(account.amount, isSection ? 0 : undefined)}
               </span>

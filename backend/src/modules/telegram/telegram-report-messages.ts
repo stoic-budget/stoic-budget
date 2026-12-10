@@ -171,7 +171,7 @@ export function formatNetWorthMessage(locale: string, netWorth: NetWorthResponse
       }),
     );
   }
-  if (netWorth.riskyPercent > 20) {
+  if (netWorth.riskyPercent !== null && netWorth.riskyPercent > 20) {
     lines.push(
       '',
       renderTelegramMessage(locale, 'networth_risky_warning', {

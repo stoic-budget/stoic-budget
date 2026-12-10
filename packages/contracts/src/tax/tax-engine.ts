@@ -166,7 +166,8 @@ export const UstvaResult = Schema.Struct({
           line: Schema.Number,
           label: Schema.String,
           kind: Schema.Literals(['base', 'tax']),
-          amount: Schema.Number,
+          /** Null while a row of the period has no exchange rate. */
+          amount: Schema.NullOr(Schema.Number),
           transactionIds: Schema.Array(Schema.String),
         }),
       ),

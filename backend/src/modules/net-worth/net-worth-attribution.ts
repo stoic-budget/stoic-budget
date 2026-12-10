@@ -11,7 +11,7 @@ import {
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
 import { wasLeftOut } from '../exchange-rates/day-converter';
-import { toNumber } from './net-worth-math';
+import { sumKnown, toNumber } from './net-worth-math';
 
 /**
  * Where the change over the window came from.
@@ -38,10 +38,14 @@ export function buildAttribution(input: {
   converter: CurrencyConverter;
   from: string;
   to: string;
-  change: number;
+  /** Null when either end of the window is unknown: then no split of it is. */
+  change: number | null;
+  /** The lines' values, null where one holds an amount without a rate. */
+  valueAt: (accountId: string, code: string, date: string) => number | null;
   locale?: string;
 }): NetWorthAttribution {
-  const { contributions, leaves, nativeAt, converter, from, to, change, locale } = input;
+  const { contributions, leaves, nativeAt, converter, from, to, change, valueAt, locale } = input;
+  let splitUnknown = change === null;
 
   const rate = (code: string, date: string): number => converter.convert(1, code, date);
   const byAccount: NetWorthAttributionRow[] = [];
@@ -81,7 +85,10 @@ export function buildAttribution(input: {
         // The line simply was not valuable here before, or is not now.
         own += after * closed - before * opened;
       }
-      contributed += (paidIn.get(code) ?? 0) * (opened > 0 ? opened : closed);
+      const paid = paidIn.get(code) ?? 0;
+      // What was paid in without a rate is part of the split, not of the line's value.
+      splitUnknown ||= paid !== 0 && !(opened > 0 || closed > 0);
+      contributed += paid * (opened > 0 ? opened : closed);
     }
 
     // Cash and card or loan debts move with the user's own rows: all of it is money moved.
@@ -94,21 +101,31 @@ export function buildAttribution(input: {
       id: leaf.id,
       code: leaf.code,
       name: balanceAccountName(leaf, locale),
-      amount: sign * (own + rates),
+      amount:
+        valueAt(leaf.id, leaf.code, from) === null || valueAt(leaf.id, leaf.code, to) === null
+          ? null
+          : sign * (own + rates),
     });
   }
 
   const rows = byAccount
-    .map(row => ({ ...row, amount: roundToScale(row.amount) }))
+    .map(row => ({ ...row, amount: row.amount === null ? null : roundToScale(row.amount) }))
     .filter(row => row.amount !== 0)
-    .sort((left, right) => Math.abs(right.amount) - Math.abs(left.amount));
+    .sort((left, right) => Math.abs(right.amount ?? 0) - Math.abs(left.amount ?? 0));
 
   // A table that does not add up to the figure above it is worse than no
   // table: the pennies lost to rounding go to the largest line, and the last
   // kind absorbs them the same way.
-  const residual = roundToScale(change - rows.reduce((sum, row) => sum + row.amount, 0));
-  if (residual !== 0 && rows.length > 0) {
-    rows[0] = { ...rows[0], amount: roundToScale(rows[0].amount + residual) };
+  const total = sumKnown(rows.map(row => row.amount));
+  if (change !== null && total !== null && rows.length > 0) {
+    const residual = roundToScale(change - total);
+    const largest = rows[0].amount ?? 0;
+    if (residual !== 0) rows[0] = { ...rows[0], amount: roundToScale(largest + residual) };
+  }
+
+  if (change === null || splitUnknown) {
+    const kinds = ['money', 'revaluation', 'fx'] as const;
+    return { byAccount: rows, byKind: kinds.map(kind => ({ kind, amount: null })) };
   }
 
   const movedTotal = roundToScale(money);
@@ -145,7 +162,7 @@ export async function buildSavings(input: {
   converter: CurrencyConverter;
   from: string;
   to: string;
-  kept: number;
+  kept: number | null;
   /** Ids of the accounts set not to count in net worth. */
   leftOut: readonly string[];
 }): Promise<NetWorthSavings> {
@@ -187,8 +204,7 @@ export async function buildSavings(input: {
     .getRawMany<{ date: string; currency: string; credit: string }>();
 
   let income = 0;
-  // Income left out for want of a rate would make the rate a share of part
-  // of what came in: both figures still show, the rate does not.
+  // Income left out for want of a rate leaves the income unknown, and with it the rate.
   let incomplete = false;
   for (const row of rows) {
     const credit = toNumber(row.credit);
@@ -198,10 +214,13 @@ export async function buildSavings(input: {
     income += converted;
   }
 
-  const rounded = roundToScale(income);
+  const rounded = incomplete ? null : roundToScale(income);
   return {
     income: rounded,
     kept,
-    rate: rounded > 0 && !incomplete ? roundToScale((kept / rounded) * 100) : null,
+    rate:
+      rounded !== null && rounded > 0 && kept !== null
+        ? roundToScale((kept / rounded) * 100)
+        : null,
   };
 }

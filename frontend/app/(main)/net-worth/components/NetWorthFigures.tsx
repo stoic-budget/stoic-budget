@@ -60,7 +60,8 @@ export function NetWorthFigures({
   const t = useIntlayer('netWorthPage');
   const currency = data.currency;
   const money = (value: number) => formatMoney(value, currency, locale, { fractionDigits: 0 });
-  const signed = (value: number) => {
+  const signed = (value: number | null) => {
+    if (value === null) return '—';
     const whole = Math.round(value);
     return `${whole > 0 ? '+' : whole < 0 ? '−' : ''}${money(Math.abs(whole))}`;
   };
@@ -72,7 +73,10 @@ export function NetWorthFigures({
   // A share kept reads only when something was kept; spending more than came in
   // already shows as the red figure above it.
   const savings =
-    data.savings && data.savings.rate !== null && data.savings.rate > 0
+    data.savings &&
+    data.savings.income !== null &&
+    data.savings.rate !== null &&
+    data.savings.rate > 0
       ? fillTemplateNodes(t.savingsRate.value.replace('{{rate}}', String(data.savings.rate)), {
           income: money(data.savings.income),
         })
@@ -105,7 +109,7 @@ export function NetWorthFigures({
           label={kinds[row.kind]}
           value={<PrivateAmount>{signed(row.amount)}</PrivateAmount>}
           // Colour only for a real move; a zero stays ink.
-          tone={Math.round(row.amount) === 0 ? undefined : row.amount > 0 ? 'up' : 'down'}
+          tone={!Math.round(row.amount ?? 0) ? undefined : (row.amount ?? 0) > 0 ? 'up' : 'down'}
           note={row.kind === 'money' ? savings : undefined}
         />
       ))}

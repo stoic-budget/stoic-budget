@@ -2,7 +2,7 @@ import { roundToScale } from '../../common/utils/money.util';
 import { rated } from '../../contracts/money/rated';
 import type { CurrencyConverter } from '../exchange-rates/currency-converter';
 
-type Section = { amount: number };
+type Section = { amount: number | null };
 
 /**
  * The sheet's two sides and what is left between them. No rate, no total: a currency left out of
@@ -18,7 +18,8 @@ export function sheetTotals<S extends Section>(
 ) {
   const sum = (sections: S[]) =>
     roundToScale(
-      sections.reduce((acc, item) => acc + item.amount, 0),
+      // A null section is a currency without a rate, and `known` withholds the total then.
+      sections.reduce((acc, item) => acc + (item.amount ?? 0), 0),
       currency,
     );
   const assetsTotal = sum(assets);

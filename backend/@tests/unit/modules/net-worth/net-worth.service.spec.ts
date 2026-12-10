@@ -174,7 +174,11 @@ function createService(options: {
           ]),
         ),
     ),
-    valueByAssetClass: vi.fn(async () => new Map()),
+    valueByAssetClass: vi.fn(async () => ({
+      totals: new Map(),
+      unratedFrom: new Map(),
+      missing: [],
+    })),
   } as any;
 
   const propertyService = {
@@ -716,7 +720,7 @@ describe('NetWorthService', () => {
       expect(result.current).toBe(6000);
     });
 
-    it('still leaves income before the first rate unconverted and names its currency', async () => {
+    it('gives no income while some came in before its first rate, and names the currency', async () => {
       const { service } = createService({
         cash: { EUR: 20000 },
         income: { [daysAgo(20)]: { amount: 100, currency: 'EUR' } },
@@ -725,7 +729,7 @@ describe('NetWorthService', () => {
 
       const result = await service.getNetWorth(WORKSPACE_ID, { range: '90d' });
 
-      expect(result.savings.income).toBe(0);
+      expect(result.savings.income).toBeNull();
       expect(result.missingRates).toEqual(['EUR']);
     });
 
@@ -742,7 +746,8 @@ describe('NetWorthService', () => {
 
       const result = await service.getNetWorth(WORKSPACE_ID, { range: '90d' });
 
-      expect(result.savings.income).toBe(1000);
+      // 1000 alone would read as everything that came in.
+      expect(result.savings.income).toBeNull();
       expect(result.savings.kept).toBe(600);
       expect(result.savings.rate).toBeNull();
     });

@@ -14,6 +14,9 @@ import { alignTransferLegs, type CashMovement, loadTransferLegs } from './balanc
 
 /** Accounts over time, as the Accounts page reads each of them, for cash, debts and net worth. */
 
+/** Per currency of rows left out for want of a rate, the earliest of their days. */
+export type LeftOutDays = Map<string, string>;
+
 /** Where a wallet series reads its rows and the rates of their days. */
 export type CashSources = {
   transactions: Repository<Transaction>;
@@ -44,7 +47,7 @@ async function inAccountCurrency(
   workspaceId: string,
   currencyOf: Map<string, string>,
   movements: AccountMovement[],
-  missing?: Set<string>,
+  missing?: LeftOutDays,
 ): Promise<AccountMovement[]> {
   const converters = new Map<string, CurrencyConverter>();
   for (const target of new Set(currencyOf.values())) {
@@ -66,7 +69,10 @@ async function inAccountCurrency(
     };
   });
   for (const converter of converters.values()) {
-    for (const currency of converter.missing) missing?.add(currency);
+    for (const { currency, firstDay } of converter.missingFrom) {
+      const known = missing?.get(currency);
+      if (known === undefined || firstDay < known) missing?.set(currency, firstDay);
+    }
   }
   return converted;
 }
@@ -77,7 +83,7 @@ async function inAccountCurrency(
  * within one. Every day is the row's own day read by local parts, as
  * `walletLedgers` reads it, so east of UTC a row is neither placed nor
  * converted a day early. Currencies of rows left out for want of a rate on
- * their day go into `missing`.
+ * their day go into `missing`: a balance is short of them from that day on.
  */
 async function walletSeriesByGroup<W extends SeriesWallet>(
   { transactions: transactionRepository, exchangeRates }: CashSources,
@@ -85,7 +91,7 @@ async function walletSeriesByGroup<W extends SeriesWallet>(
   wallets: W[],
   dates: string[],
   groupOf: (wallet: W) => string,
-  missing?: Set<string>,
+  missing?: LeftOutDays,
 ): Promise<Map<string, Map<string, CurrencyAmounts>>> {
   const walletIds = wallets.map(wallet => wallet.id);
   const to = dates[dates.length - 1];
@@ -174,7 +180,7 @@ export async function walletCashSeries(
   workspaceId: string,
   wallets: SeriesWallet[],
   dates: string[],
-  missing?: Set<string>,
+  missing?: LeftOutDays,
 ): Promise<Map<string, CurrencyAmounts>> {
   if (wallets.length === 0) {
     return emptySeries(dates);
@@ -198,7 +204,7 @@ export async function debtSeries(
   workspaceId: string,
   wallets: Array<SeriesWallet & Pick<Wallet, 'type'>>,
   dates: string[],
-  missing?: Set<string>,
+  missing?: LeftOutDays,
 ): Promise<DebtSeries> {
   if (wallets.length === 0) {
     return { total: emptySeries(dates), cards: emptySeries(dates) };

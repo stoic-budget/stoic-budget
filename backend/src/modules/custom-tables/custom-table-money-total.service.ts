@@ -106,7 +106,8 @@ export class CustomTableMoneyTotalService {
     return {
       column: money.key,
       currency: target,
-      total: roundToScale(total),
+      // No rate, no total: `missing` says which currency to rate.
+      total: converter.missing.length > 0 ? null : roundToScale(total),
       missing: converter.missing,
       ...convertedCells(table.columns, table.viewSettings),
     };

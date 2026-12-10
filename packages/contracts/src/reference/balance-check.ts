@@ -15,7 +15,8 @@ const InReview = Schema.Struct({
   kind: Schema.Literal('in_review'),
   count: Schema.Number,
   /** Their net effect on the balance once confirmed. */
-  amount: Schema.Number,
+  /** Null while one of them has no rate to the account's currency. */
+  amount: Schema.NullOr(Schema.Number),
 });
 
 /** Rows of the account up to the day set aside as possible duplicates. */
@@ -23,7 +24,7 @@ const Duplicates = Schema.Struct({
   kind: Schema.Literal('duplicates'),
   count: Schema.Number,
   /** What they would add if they were not duplicates after all. */
-  amount: Schema.Number,
+  amount: Schema.NullOr(Schema.Number),
 });
 
 /** Rows dated just after the day whose sum is exactly the difference: the bank booked them earlier. */

@@ -39,7 +39,10 @@ export interface InvestmentFlow {
 
 /** A flow with its amount in the workspace currency, at the rate of its own day. */
 export interface ValuedInvestmentFlow extends InvestmentFlow {
+  /** In the workspace currency; 0 when `unrated`. */
   value: number;
+  /** No rate on its day: a total that includes it is unknown. */
+  unrated?: boolean;
 }
 
 /**
@@ -332,6 +335,7 @@ export class InvestmentFlowsService {
       flows: flows.map(flow => ({
         ...flow,
         value: converter.convert(flow.amount, flow.currency, flow.date),
+        unrated: flow.amount !== 0 && !converter.hasRate(flow.currency, flow.date),
       })),
       missing: converter.missing,
     };

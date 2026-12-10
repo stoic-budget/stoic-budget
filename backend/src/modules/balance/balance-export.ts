@@ -57,7 +57,6 @@ function getExportLabels(locale?: string): Record<string, string> {
 function flattenForExport(
   accounts: BalanceAccountNode[],
   currency: string,
-  unrated: boolean,
   level = 0,
 ): Array<{ label: string; amount: number | null }> {
   const rows: Array<{ label: string; amount: number | null }> = [];
@@ -65,16 +64,12 @@ function flattenForExport(
   for (const account of accounts) {
     rows.push({
       label: `${'  '.repeat(level)}${account.name}`,
-      // As on screen: with a rate missing, a computed line was added up without those rows.
-      // A typed line is one value, so only a 0 may stand for one that could not be converted.
-      amount:
-        unrated && (!account.isEditable || account.amount === 0)
-          ? null
-          : roundToCurrency(account.amount, currency),
+      // As on screen: a line with a currency that has no rate is unknown.
+      amount: account.amount === null ? null : roundToCurrency(account.amount, currency),
     });
 
     if (account.children.length > 0) {
-      rows.push(...flattenForExport(account.children, currency, unrated, level + 1));
+      rows.push(...flattenForExport(account.children, currency, level + 1));
     }
   }
 
@@ -100,9 +95,8 @@ export async function exportBalanceAsExcel(
   locale?: string,
 ): Promise<Buffer> {
   const labels = getExportLabels(locale);
-  const unrated = data.missingRates.length > 0;
-  const leftRows = flattenForExport(data.assets.sections, data.currency, unrated);
-  const rightRows = flattenForExport(data.liabilities.sections, data.currency, unrated);
+  const leftRows = flattenForExport(data.assets.sections, data.currency);
+  const rightRows = flattenForExport(data.liabilities.sections, data.currency);
   const maxRows = Math.max(leftRows.length, rightRows.length);
 
   const rows: Array<Array<string | number>> = [
@@ -162,9 +156,8 @@ export async function exportBalanceAsPdf(
   locale?: string,
 ): Promise<Buffer> {
   const labels = getExportLabels(locale);
-  const unrated = data.missingRates.length > 0;
-  const leftRows = flattenForExport(data.assets.sections, data.currency, unrated);
-  const rightRows = flattenForExport(data.liabilities.sections, data.currency, unrated);
+  const leftRows = flattenForExport(data.assets.sections, data.currency);
+  const rightRows = flattenForExport(data.liabilities.sections, data.currency);
   const maxRows = Math.max(leftRows.length, rightRows.length);
 
   const body: unknown[][] = [

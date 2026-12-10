@@ -174,9 +174,10 @@ export class MonthlyReportGenerator {
       month: month.toString(),
       year,
       ...money,
-      dailyTrends,
-      categoryDistribution,
-      counterpartyDistribution,
+      // Sums and shares without the unrated rows would read as the whole month's.
+      dailyTrends: monthUnrated ? [] : dailyTrends,
+      categoryDistribution: monthUnrated ? [] : categoryDistribution,
+      counterpartyDistribution: monthUnrated ? [] : counterpartyDistribution,
       comparison: {
         currentPeriod: {
           income: known(currentIncome),

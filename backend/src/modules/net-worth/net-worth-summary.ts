@@ -14,7 +14,7 @@ export function groupBy(
   const totals = new Map<string | null, number>();
   for (const line of lines) {
     const key = pick(line);
-    totals.set(key, (totals.get(key) ?? 0) + line.amount);
+    totals.set(key, (totals.get(key) ?? 0) + (line.amount ?? 0));
   }
 
   return [...totals.entries()]
@@ -27,11 +27,15 @@ export function groupBy(
     .sort((a, b) => b.amount - a.amount);
 }
 
-/** The peak of a series, or null when it never rose above zero. */
+/**
+ * The peak of a series, or null when it never rose above zero, or when a day of
+ * it is unknown: that day could have been the high.
+ */
 export function highestPoint(points: NetWorthPoint[]): { value: number; date: string } | null {
-  let best: NetWorthPoint | null = null;
-  for (const point of points) {
-    if (!best || point.value > best.value) best = point;
+  let best: { value: number; date: string } | null = null;
+  for (const { value, date } of points) {
+    if (value === null) return null;
+    if (!best || value > best.value) best = { value, date };
   }
-  return best && best.value > 0 ? { value: best.value, date: best.date } : null;
+  return best && best.value > 0 ? best : null;
 }

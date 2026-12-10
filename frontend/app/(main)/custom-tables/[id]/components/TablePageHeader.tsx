@@ -43,17 +43,21 @@ function TableBalance({
   missing,
   missingLabel,
 }: {
-  total: number;
+  total: number | null;
   currency: string;
   missing: readonly string[];
   missingLabel: string;
 }) {
   return (
     <p className="seneca-ct__balance">
-      <span className={`${PRIVATE_CLASS}${balanceTone(total)}`}>
-        {/* A typographic minus, as in the grid's cells. */}
-        {formatCellNumber(total, { currency, precision: 2 }).replace('-', '−')}
-      </span>
+      {total === null ? (
+        <span>—</span>
+      ) : (
+        <span className={`${PRIVATE_CLASS}${balanceTone(total)}`}>
+          {/* A typographic minus, as in the grid's cells. */}
+          {formatCellNumber(total, { currency, precision: 2 }).replace('-', '−')}
+        </span>
+      )}
       {missing.length ? (
         <span className="seneca-ct__balance-note">
           {missingLabel.replace('{{currencies}}', missing.join(', '))}
@@ -138,7 +142,7 @@ export function TablePageHeader({
             </button>
           </h1>
         )}
-        {moneyTotal && moneyTotal.total !== null ? (
+        {moneyTotal && (moneyTotal.total !== null || moneyTotal.missing.length > 0) ? (
           <TableBalance
             total={moneyTotal.total}
             currency={moneyTotal.currency}

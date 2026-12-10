@@ -64,11 +64,15 @@ export function PropertyRow({
 }): React.JSX.Element {
   const t = useIntlayer('netWorthProperty');
   const { formatDate } = useUserFormat();
-  const money = (value: number) => (
-    <PrivateAmount title={formatMoney(value, currency, locale)}>
-      {formatMoney(value, currency, locale, { fractionDigits: 0 })}
-    </PrivateAmount>
-  );
+  // Null: no exchange rate, so a dash.
+  const money = (value: number | null) =>
+    value === null ? (
+      '—'
+    ) : (
+      <PrivateAmount title={formatMoney(value, currency, locale)}>
+        {formatMoney(value, currency, locale, { fractionDigits: 0 })}
+      </PrivateAmount>
+    );
   const summary = attributeSummary(property, locale);
   const unvalued = property.valuedOn === null;
 

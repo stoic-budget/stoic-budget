@@ -1,4 +1,5 @@
 import type { DashboardData } from '@/app/hooks/useDashboard';
+import { type KnownFlowDay, knownFlow } from '@/app/lib/known-flow';
 
 const SPARK_POINTS = 10;
 
@@ -20,16 +21,16 @@ export function sparkSeries(data: DashboardData): {
 }
 
 /** The month so far: days after today carry nothing yet and would thin every average. */
-export function elapsedDays(data: DashboardData): DashboardData['cashFlow'] {
+export function elapsedDays(data: DashboardData): KnownFlowDay[] {
   // The reader's calendar day: in UTC it is still yesterday for a while after midnight east of it.
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  return data.cashFlow.filter(point => point.date <= today);
+  return knownFlow(data.cashFlow).filter(point => point.date <= today);
 }
 
 export function biggestDay(
-  days: DashboardData['cashFlow'],
-  pick: (point: DashboardData['cashFlow'][number]) => number,
+  days: KnownFlowDay[],
+  pick: (point: KnownFlowDay) => number,
 ): { date: string; amount: number } | null {
   let best: { date: string; amount: number } | null = null;
   for (const point of days) {

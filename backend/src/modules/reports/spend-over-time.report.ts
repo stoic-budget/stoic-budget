@@ -209,7 +209,8 @@ export class SpendOverTimeReport {
       missingRates: convert.missing,
       dateFrom: formatDay(from),
       dateTo: formatDay(to),
-      points,
+      // Periods added up without the unrated rows would read as the whole.
+      points: unrated ? [] : points,
       // Converted amounts add up with float tails: every figure is to the cent.
       // No rate, no total: the money totals wait for the rate, the count stays.
       totals: {

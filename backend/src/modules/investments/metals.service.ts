@@ -124,7 +124,7 @@ export class MetalsService {
       },
     });
 
-    const { byMetal, value, cost, gain, unpricedLots } = metalTotals(
+    const { byMetal, value, cost, gain, dealerValue, unpricedLots } = metalTotals(
       lots,
       sales,
       context.discounts,
@@ -135,7 +135,7 @@ export class MetalsService {
       cost,
       gain,
       unpricedLots,
-      dealerValue: roundToScale(lots.reduce((sum, lot) => sum + lot.dealerValue, 0)),
+      dealerValue,
       realized: realizedOf(sales),
       insured: roundToScale(lots.reduce((sum, lot) => sum + (lot.insured ?? 0), 0)),
       byMetal,

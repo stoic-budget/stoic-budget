@@ -13,6 +13,7 @@ import type { TaxDeadlineResolvedEvent } from '../notifications/events/notificat
 import { assertFilable, filingTime, idsToUnlock, withNotInFiledReturn } from './filed-periods';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { JurisdictionsService } from './jurisdictions.service';
+import { figuresOf } from './return-figures';
 import { computeReturnTotals, type ReturnTotals } from './return-totals';
 import { recordStatusChange } from './tax-return-audit';
 import {
@@ -35,6 +36,8 @@ export type { ReturnTotals };
  * Reverse-charge rows report their notional figure on both sides, where the
  * two entries cancel and leave the net unchanged.
  */
+const figure = (value: number | string | null) => (value === null ? null : Number(value));
+
 @Injectable()
 export class TaxReturnsService {
   private readonly logger = new Logger(TaxReturnsService.name);
@@ -76,11 +79,28 @@ export class TaxReturnsService {
     );
   }
 
-  async findAll(workspaceId: string): Promise<TaxReturn[]> {
-    return this.returnRepository.find({
+  /** The period computed live, as the page reads it. */
+  async preview(workspaceId: string, periodStart: string, periodEnd: string) {
+    const totals = await this.computeTotals(workspaceId, periodStart, periodEnd);
+    return { ...totals, ...figuresOf(totals) };
+  }
+
+  async findAll(workspaceId: string) {
+    const returns = await this.returnRepository.find({
       where: { workspaceId },
       order: { periodStart: 'DESC' },
     });
+    // A draft's stored figures are only what converted when it was last read.
+    return Promise.all(
+      returns.map(async row =>
+        row.status === TaxReturnStatus.FILED
+          ? row
+          : {
+              ...row,
+              ...figuresOf(await this.computeTotals(workspaceId, row.periodStart, row.periodEnd)),
+            },
+      ),
+    );
   }
 
   /**
@@ -90,11 +110,7 @@ export class TaxReturnsService {
    * would show figures that differ from the ones sent to the tax authority.
    * It carries the rows of its period it does not hold, filed or not since (#669).
    */
-  async getForPeriod(
-    workspaceId: string,
-    periodStart: string,
-    periodEnd: string,
-  ): Promise<TaxReturn> {
+  async getForPeriod(workspaceId: string, periodStart: string, periodEnd: string) {
     if (periodEnd < periodStart) {
       throw new BadRequestException(appError('TAX_RETURN_PERIOD_INVALID'));
     }
@@ -125,7 +141,8 @@ export class TaxReturnsService {
       filedAt: null,
       snapshot: null,
     });
-    return this.returnRepository.findOneByOrFail({ id: draft.id });
+    const saved = await this.returnRepository.findOneByOrFail({ id: draft.id });
+    return totals.missingRates.length > 0 ? { ...saved, ...figuresOf(totals) } : saved;
   }
 
   /**
@@ -295,9 +312,9 @@ export class TaxReturnsService {
         ? await clockToday(this.returnRepository, workspaceId, new Date(record.filedAt))
         : null,
       currency: record.currency,
-      outputTax: Number(record.outputTax),
-      inputTax: Number(record.inputTax),
-      netPayable: Number(record.netPayable),
+      outputTax: figure(record.outputTax),
+      inputTax: figure(record.inputTax),
+      netPayable: figure(record.netPayable),
       lines,
     };
   }

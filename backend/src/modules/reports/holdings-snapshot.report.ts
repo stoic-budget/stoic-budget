@@ -112,8 +112,12 @@ export class HoldingsSnapshotReport {
       return [
         account.name,
         moneyCell(value, unrated.securities),
-        roundToScale(account.contributed),
-        moneyCell(value - account.contributed, unrated.securities),
+        // Null while a contribution has no rate: neither it nor the gain over it is known.
+        moneyCell(account.contributed ?? 0, account.contributed === null),
+        moneyCell(
+          value - (account.contributed ?? 0),
+          unrated.securities || account.contributed === null,
+        ),
       ];
     });
 

@@ -635,7 +635,7 @@ describe('MetalsService', () => {
       rate: null,
     });
     const summary = await service.getSummary(WORKSPACE);
-    expect(summary.value).toBe(0);
+    expect([summary.value, summary.byMetal[0].value, summary.dealerValue]).toEqual([null, null, null]);
     // The lot says so, rather than reading as worth nothing (#1218).
     expect(summary.lots[0].noRate).toBe(true);
   });

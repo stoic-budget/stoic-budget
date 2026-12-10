@@ -20,9 +20,9 @@ export interface TaxReturnDocumentInput {
   status: 'draft' | 'filed';
   filedAt: string | null;
   currency: string;
-  outputTax: number;
-  inputTax: number;
-  netPayable: number;
+  outputTax: number | null;
+  inputTax: number | null;
+  netPayable: number | null;
   lines: TaxReturnSnapshotLine[];
 }
 
@@ -82,16 +82,20 @@ function lineRows(input: TaxReturnDocumentInput): Array<Record<string, string | 
   }));
 }
 
+/** No exchange rate, no figure: a dash. */
+const known = (value: number | null, currency: string) =>
+  value === null ? '—' : money(value, currency);
+
 function summaryRows(input: TaxReturnDocumentInput): Array<[string, string]> {
   return [
     ['Jurisdiction', `${input.jurisdictionName} (${input.taxName})`],
     ['Period', `${input.periodStart} — ${input.periodEnd}`],
     ['Status', input.status === 'filed' ? `Filed ${input.filedAt ?? ''}`.trim() : 'Draft'],
-    ['Output tax', money(input.outputTax, input.currency)],
-    ['Input tax', money(input.inputTax, input.currency)],
+    ['Output tax', known(input.outputTax, input.currency)],
+    ['Input tax', known(input.inputTax, input.currency)],
     [
-      input.netPayable < 0 ? 'Reclaimable' : 'Payable',
-      money(Math.abs(input.netPayable), input.currency),
+      (input.netPayable ?? 0) < 0 ? 'Reclaimable' : 'Payable',
+      known(input.netPayable === null ? null : Math.abs(input.netPayable), input.currency),
     ],
   ];
 }

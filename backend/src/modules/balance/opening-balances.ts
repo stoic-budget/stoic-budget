@@ -68,6 +68,7 @@ export function addOpeningBalancesLine(
     isAutoComputed: true,
     isExpandable: false,
     amount: 0,
+    entered: null,
     children: [],
     position: 3,
   });

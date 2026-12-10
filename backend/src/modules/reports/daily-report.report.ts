@@ -127,12 +127,12 @@ export class DailyReportGenerator {
       income: {
         totalAmount: known(incomeTotal),
         transactionCount: incomeTransactions.length,
-        topCounterparties,
+        topCounterparties: unrated ? [] : topCounterparties,
       },
       expense: {
         totalAmount: known(expenseTotal),
         transactionCount: expenseTransactions.length,
-        topCategories,
+        topCategories: unrated ? [] : topCategories,
       },
       summary: {
         incomeTotal: known(incomeTotal),

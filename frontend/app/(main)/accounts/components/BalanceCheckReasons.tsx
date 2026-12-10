@@ -81,7 +81,7 @@ function ReasonItem({
                 reason.kind === 'in_review' ? t.reasonInReview.value : t.reasonDuplicates.value,
                 { count: String(reason.count) },
               ),
-              { amount: money(reason.amount) },
+              { amount: reason.amount === null ? '—' : money(reason.amount) },
             )}
           </span>
           <Link

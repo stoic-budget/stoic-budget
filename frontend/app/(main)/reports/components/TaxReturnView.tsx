@@ -183,6 +183,9 @@ export function TaxReturnView(): React.ReactElement {
 
   const isFiled = record?.status === 'filed';
   const currency = totals?.currency ?? record?.currency ?? '';
+  // Null: a row has no exchange rate, so the total is unknown (the warning below says which).
+  const known = (value: number | null | undefined) =>
+    value === null ? '—' : formatMoney(value ?? 0, currency);
 
   return (
     <Stack spacing={2.5}>
@@ -287,18 +290,15 @@ export function TaxReturnView(): React.ReactElement {
               p: { xs: 2, sm: 3 },
             }}
           >
-            <Figure
-              label={t.outputTax.value}
-              value={formatMoney(totals?.outputTax ?? 0, currency)}
-            />
-            <Figure label={t.inputTax.value} value={formatMoney(totals?.inputTax ?? 0, currency)} />
+            <Figure label={t.outputTax.value} value={known(totals?.outputTax)} />
+            <Figure label={t.inputTax.value} value={known(totals?.inputTax)} />
             <Figure
               label={
                 netDirection(totals?.netPayable ?? 0) === 'refund'
                   ? t.reclaimable.value
                   : t.payable.value
               }
-              value={formatMoney(Math.abs(Number(totals?.netPayable ?? 0)), currency)}
+              value={known(totals?.netPayable === null ? null : Math.abs(totals?.netPayable ?? 0))}
               emphasis
             />
             <Box

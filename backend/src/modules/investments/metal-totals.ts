@@ -26,18 +26,26 @@ export function realizedOf(
     : roundToScale(sales.reduce((sum, sale) => sum + (sale.realized ?? 0), 0));
 }
 
+/** A metal while its lots are added up: every figure still a number. */
+type Running = Omit<MetalTotalsView, 'value' | 'cost' | 'gain' | 'dealerValue'> &
+  Record<'value' | 'cost' | 'gain' | 'dealerValue' | 'pricedOunces' | 'pricedValue', number>;
+
+/** No rate for a lot: its metal's money figures, and the total's, are unknown. */
+const UNKNOWN = { value: null, cost: null, gain: null, dealerValue: null };
+
 export function metalTotals(
   lots: MetalLotView[],
   sales: MetalSaleView[],
   discounts: Record<Metal, number>,
 ): {
   byMetal: MetalTotalsView[];
-  value: number;
-  cost: number;
-  gain: number;
+  value: number | null;
+  cost: number | null;
+  gain: number | null;
+  dealerValue: number | null;
   unpricedLots: number;
 } {
-  const byMetal = new Map<Metal, MetalTotalsView & { pricedOunces: number; pricedValue: number }>();
+  const byMetal = new Map<Metal, Running>();
   const totalsFor = (metal: Metal) => {
     const existing = byMetal.get(metal);
     if (existing) return existing;
@@ -81,6 +89,7 @@ export function metalTotals(
       totals.pricedAt = lot.pricedAt;
     }
   }
+  const unratedMetals = new Set(lots.filter(lot => lot.noRate).map(lot => lot.metal));
   for (const totals of byMetal.values()) {
     totals.costPerOunce =
       totals.pricedOunces > 0 && totals.cost > 0
@@ -101,11 +110,18 @@ export function metalTotals(
   const cost = roundToScale(priced.reduce((sum, lot) => sum + (lot.cost ?? 0), 0));
   return {
     byMetal: [...byMetal.values()]
-      .map(({ pricedOunces: _ounces, pricedValue: _value, ...totals }) => totals)
-      .sort((a, b) => b.value - a.value),
-    value: roundToScale(lots.reduce((sum, lot) => sum + lot.value, 0)),
-    cost,
-    gain: roundToScale(priced.reduce((sum, lot) => sum + lot.value, 0) - cost),
+      .sort((a, b) => b.value - a.value)
+      .map(({ pricedOunces: _ounces, pricedValue: _value, ...totals }) =>
+        unratedMetals.has(totals.metal) ? { ...totals, ...UNKNOWN } : totals,
+      ),
+    ...(unratedMetals.size > 0
+      ? UNKNOWN
+      : {
+          value: roundToScale(lots.reduce((sum, lot) => sum + lot.value, 0)),
+          cost,
+          gain: roundToScale(priced.reduce((sum, lot) => sum + lot.value, 0) - cost),
+          dealerValue: roundToScale(lots.reduce((sum, lot) => sum + lot.dealerValue, 0)),
+        }),
     unpricedLots: lots.length - priced.length,
   };
 }

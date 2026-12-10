@@ -2316,7 +2316,7 @@ describe('DashboardService', () => {
 
       const result = await service.getMonthlyCashFlow('ws-1', '12m', '2023-05');
 
-      expect(result.totals.income).toBe(0);
+      expect(result.totals.income).toBeNull();
       expect(result.notCountedRates).toEqual([salary.currency]);
     });
 

@@ -117,9 +117,10 @@ export type TaxReturnLine = Wire<typeof TaxReturnLine>;
 
 /** `GET /tax/returns/preview`: the period computed live. */
 export const TaxReturnPreview = Schema.Struct({
-  outputTax: Schema.Number,
-  inputTax: Schema.Number,
-  netPayable: Schema.Number,
+  /** The three totals are null while `missingRates` is not empty. */
+  outputTax: Schema.NullOr(Schema.Number),
+  inputTax: Schema.NullOr(Schema.Number),
+  netPayable: Schema.NullOr(Schema.Number),
   currency: Schema.String,
   lines: Schema.Array(TaxReturnLine),
   /**
@@ -148,9 +149,9 @@ export const TaxReturnRecord = Schema.Struct({
   periodStart: DateOnly,
   periodEnd: DateOnly,
   status: Schema.Literals(['draft', 'filed']),
-  outputTax: DecimalString,
-  inputTax: DecimalString,
-  netPayable: DecimalString,
+  outputTax: Schema.NullOr(DecimalString),
+  inputTax: Schema.NullOr(DecimalString),
+  netPayable: Schema.NullOr(DecimalString),
   currency: Schema.String,
   filedAt: Schema.NullOr(Timestamp),
   snapshot: Schema.NullOr(Schema.Array(TaxReturnLine)),

@@ -12,6 +12,7 @@ import {
   useCashFlowEntries,
 } from '@/app/hooks/useDashboard';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { knownFlow } from '@/app/lib/known-flow';
 import { AccountBalancesView } from './AccountBalancesView';
 import { CashFlowCalendar } from './CashFlowCalendar';
 import { CashFlowFlow } from './CashFlowFlow';
@@ -70,9 +71,11 @@ export function reportsHref(month: string): string {
 export function CashFlowCard({
   formatAmount,
   activeMonth,
-  days,
-  unknown = false,
+  days: answered,
+  unknown: withheld = false,
 }: CashFlowCardProps): React.JSX.Element {
+  const days = knownFlow(answered);
+  const unknown = withheld || days.length < answered.length;
   const t = useIntlayer('cashFlowCard');
   const overview = useIntlayer('overviewTab');
   const { locale } = useLocale();

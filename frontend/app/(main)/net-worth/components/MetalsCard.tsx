@@ -100,13 +100,17 @@ function MetalTotalsRow({
           {formatOunces(totals.fineOunces, locale)}
         </Typography>
         <Typography variant="body2">
-          <strong className={PRIVATE_CLASS}>{money(totals.value)}</strong>
+          <strong className={PRIVATE_CLASS}>
+            {totals.value === null ? '—' : money(totals.value)}
+          </strong>
         </Typography>
         <MetalGain
           gain={totals.gain}
           unpricedLots={totals.unpricedLots}
           // No cost per ounce with unpriced lots: none of them has a price.
-          known={totals.costPerOunce !== null || totals.unpricedLots === 0}
+          known={
+            totals.gain !== null && (totals.costPerOunce !== null || totals.unpricedLots === 0)
+          }
           money={money}
         />
         {totals.costPerOunce !== null && (

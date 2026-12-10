@@ -157,21 +157,25 @@ export class PayeePeersService {
           ? { id: categoryId, name: categoryNames.get(categoryId) as string }
           : null,
       months,
-      series: [
-        { payeeId, name: payee.name, values: round(valuesOf.get(payeeId)), isSelf: true },
-        ...peerIds.flatMap(id =>
-          nameOf.has(id)
-            ? [
-                {
-                  payeeId: id,
-                  name: nameOf.get(id) as string,
-                  values: round(valuesOf.get(id)),
-                  isSelf: false,
-                },
-              ]
-            : [],
-        ),
-      ],
+      // No rate, no lines: ones drawn without the unrated rows would read as the whole.
+      series:
+        convert.missing.length > 0
+          ? []
+          : [
+              { payeeId, name: payee.name, values: round(valuesOf.get(payeeId)), isSelf: true },
+              ...peerIds.flatMap(id =>
+                nameOf.has(id)
+                  ? [
+                      {
+                        payeeId: id,
+                        name: nameOf.get(id) as string,
+                        values: round(valuesOf.get(id)),
+                        isSelf: false,
+                      },
+                    ]
+                  : [],
+              ),
+            ],
       missingRates: convert.missing,
     };
   }

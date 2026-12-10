@@ -17,7 +17,10 @@ export const collectEditableValues = (
 ): void => {
   for (const account of accounts) {
     if (account.isEditable) {
-      result[account.id] = storedDecimal(account.amount, currency);
+      // With no rate the line has no amount here: the field shows what was typed, as typed.
+      result[account.id] = account.entered
+        ? storedDecimal(account.entered.amount, account.entered.currency)
+        : storedDecimal(account.amount ?? 0, currency);
     }
     if (account.children.length > 0) {
       collectEditableValues(account.children, result, currency);
