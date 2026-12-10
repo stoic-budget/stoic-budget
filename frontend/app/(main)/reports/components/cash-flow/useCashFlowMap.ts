@@ -15,9 +15,10 @@ import { presetRangeValues, QUICK_PERIOD_PRESETS } from '../report-period-preset
 export interface CashFlowCategory {
   id: string;
   name: string;
-  amount: number;
+  /** Null when it holds spending in a currency with no rate (`incomplete`). */
+  amount: number | null;
   previousAmount: number | null;
-  children: Array<{ id: string; name: string; amount: number; previousAmount: number | null }>;
+  children: Array<{ id: string; name: string; amount: number | null; previousAmount: number | null }>;
 }
 
 export interface CashFlowMapData {

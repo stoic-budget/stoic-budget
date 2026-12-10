@@ -53,7 +53,7 @@ export function CategoryTable({
   const row = (
     key: string,
     name: string,
-    amount: number,
+    amount: number | null,
     previous: number | null,
     child: boolean,
     incomplete = false,
@@ -63,11 +63,11 @@ export function CategoryTable({
         <CategoryNameLink id={key.split(':').at(-1) ?? key} name={name} />
       </td>
       {/* Spending with no exchange rate is left out of this figure: a dash, never the part that has one. */}
-      <td className={`num ${PRIVATE_CLASS}`}>{incomplete ? '—' : formatTile(amount)}</td>
+      <td className={`num ${PRIVATE_CLASS}`}>{incomplete || amount === null ? '—' : formatTile(amount)}</td>
       {compare && <td className={`num muted ${PRIVATE_CLASS}`}>{formatTile(previous ?? 0)}</td>}
       {compare && (
         <td className="num muted">
-          {incomplete ? (
+          {incomplete || amount === null ? (
             '—'
           ) : (
             <Delta amount={amount} previous={previous} formatAmount={formatTile} />

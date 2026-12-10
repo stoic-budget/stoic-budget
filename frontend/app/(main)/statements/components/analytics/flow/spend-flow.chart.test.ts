@@ -208,3 +208,26 @@ describe('spendFlowTarget', () => {
     expect(spendFlowTarget('m:__none__', 'merchant')).toBeNull();
   });
 });
+
+describe('a flow with a figure nobody can tell', () => {
+  const unrated: SpendFlowData = {
+    ...data,
+    total: null,
+    missing: [{ currency: 'ZZM', firstDay: '2026-04-10' }],
+    nodes: data.nodes.map(node =>
+      node.id === 'm:food:rewe' ? { ...node, amount: null, share: null, incomplete: true } : { ...node, share: null },
+    ),
+    links: data.links.map(link => (link.target === 'm:food:rewe' ? { ...link, value: null } : link)),
+  };
+
+  it('prints a dash, never a number, for the link into it, and still draws a band', () => {
+    const option = buildSpendFlowSankey(unrated, 'light', labels, format, { compact: false, isIncome: false });
+    const tooltip = (option.tooltip as { formatter: (params: unknown) => string }).formatter;
+    const links = seriesOf(option).links as Array<{ target: string; value: number }>;
+
+    expect(tooltip({ dataType: 'edge', data: { source: 'cat:food', target: 'm:food:rewe' } })).toBe(
+      'Food → Rewe<br/>—',
+    );
+    expect(links.find(link => link.target === 'm:food:rewe')?.value).toBeGreaterThan(0);
+  });
+});

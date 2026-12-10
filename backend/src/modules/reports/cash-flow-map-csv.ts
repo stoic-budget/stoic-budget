@@ -1,20 +1,20 @@
 import { formatDecimal } from '../../common/utils/money.util';
-import type { CashFlowCategory } from './cash-flow-map.util';
+import type { ShownCategory } from './cash-flow-incomplete';
+import { fillLabel, renderTemplateLabels } from './report-template.translations';
 
-/** CSV of the comparison table, one row per category and subcategory; a part with no rate has no amount. */
+/** CSV of the comparison table, one row per category and subcategory; a part with no rate is a dash. */
 export function cashFlowMapToCsv(
   map: {
-    expense: {
-      categories: Array<
-        Omit<CashFlowCategory, 'children'> & {
-          incomplete?: boolean;
-          children: Array<CashFlowCategory['children'][number] & { incomplete?: boolean }>;
-        }
-      >;
-    };
+    expense: { categories: ShownCategory[] };
+    missingRates?: readonly string[];
+    previousPeriod?: unknown;
   },
   currency: string,
+  locale?: string,
 ): string {
+  const missing = map.missingRates ?? [];
+  // While a rate is missing no figure of the period before is given either.
+  const withheldPrevious = missing.length > 0 && Boolean(map.previousPeriod);
   const lines = [
     ['category', 'subcategory', `amount_${currency}`, `previous_${currency}`, 'delta'].join(','),
   ];
@@ -22,26 +22,31 @@ export function cashFlowMapToCsv(
   const row = (
     category: string,
     sub: string,
-    amount: number,
+    amount: number | null,
     previous: number | null,
-    incomplete = false,
-  ) =>
-    [
+  ) => {
+    const unknown = withheldPrevious && previous === null;
+    const delta = amount === null || previous === null ? null : amount - previous;
+    return [
       cell(category),
       cell(sub),
-      incomplete ? '' : formatDecimal(amount, currency),
-      previous === null ? '' : formatDecimal(previous, currency),
-      previous === null || incomplete ? '' : formatDecimal(amount - previous, currency),
+      amount === null ? '—' : formatDecimal(amount, currency),
+      previous === null ? (unknown ? '—' : '') : formatDecimal(previous, currency),
+      delta === null ? (unknown || amount === null ? '—' : '') : formatDecimal(delta, currency),
     ].join(',');
+  };
   for (const category of map.expense.categories) {
-    lines.push(
-      row(category.name, '', category.amount, category.previousAmount, category.incomplete),
-    );
+    lines.push(row(category.name, '', category.amount, category.previousAmount));
     for (const child of category.children) {
-      lines.push(
-        row(category.name, child.name, child.amount, child.previousAmount, child.incomplete),
-      );
+      lines.push(row(category.name, child.name, child.amount, child.previousAmount));
     }
+  }
+  if (missing.length > 0) {
+    const note = fillLabel(renderTemplateLabels(locale).missingRateNote, {
+      currencies: missing.join(', '),
+      currency,
+    });
+    lines.push(cell(note));
   }
   return `${lines.join('\n')}\n`;
 }

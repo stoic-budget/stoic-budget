@@ -24,11 +24,12 @@ export type SpendFlowNode = {
   kind: 'total' | 'category' | 'subcategory' | 'merchant' | 'tag' | 'other';
   /** Null where the client supplies a localized label. */
   name: string | null;
-  amount: number;
-  share: number;
+  /** Null, with `share`, when `incomplete`; every share is null while the total is. */
+  amount: number | null;
+  share: number | null;
   color: string | null;
   mergedCount?: number;
-  /** Spending with no exchange rate is left out of `amount`: it is a part, not the figure. */
+  /** It holds spending with no exchange rate: there is no figure. */
   incomplete?: boolean;
 };
 
@@ -40,7 +41,7 @@ export type SpendFlowData = {
   type: 'income' | 'expense';
   dateFrom: string | null;
   nodes: SpendFlowNode[];
-  links: Array<{ source: string; target: string; value: number }>;
+  links: Array<{ source: string; target: string; value: number | null }>;
 };
 
 /**

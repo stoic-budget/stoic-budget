@@ -1,5 +1,6 @@
 import { TransactionType } from '@/entities/transaction.entity';
 import { CashFlowMapService } from '@/modules/reports/cash-flow-map.service';
+import { cashFlowMapToCsv } from '@/modules/reports/cash-flow-map.util';
 
 /**
  * The cash-flow map converts each amount at its own day's rate. A currency
@@ -111,5 +112,18 @@ describe('cash-flow map exchange rates', () => {
     expect(map.expense.categories).toEqual([
       expect.objectContaining({ id: 'cat-1', incomplete: true }),
     ]);
+  });
+
+  it('gives no amount for a category holding an unrated row, in the JSON or the CSV', async () => {
+    const { service } = serviceOver([spent('40', 'EUR'), spent('10', 'CHF')], () => null);
+
+    const map = await service.getMap(WORKSPACE, { ...PERIOD, compare: true });
+
+    expect(map.expense.categories).toEqual([
+      expect.objectContaining({ id: 'cat-1', amount: null, previousAmount: null }),
+    ]);
+    const csv = cashFlowMapToCsv(map, map.currency);
+    expect(csv).toContain('"Groceries","",—,—,—');
+    expect(csv).toContain('No exchange rate for CHF');
   });
 });

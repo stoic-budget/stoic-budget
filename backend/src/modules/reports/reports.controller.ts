@@ -115,7 +115,7 @@ export class ReportsController {
         'Content-Disposition',
         `attachment; filename="cash-flow-${map.period.from}-${map.period.to}.csv"`,
       );
-      return cashFlowMapToCsv(map, map.currency);
+      return cashFlowMapToCsv(map, map.currency, user.locale);
     }
     return map;
   }

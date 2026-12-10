@@ -17,7 +17,8 @@ import { Workspace } from '../../entities/workspace.entity';
 import { convertRows, DAY_SQL, loadDayConverter } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { normalizeCurrency } from '../goals/goal-money.util';
-import { buildSpendFlow, buildTagFlow, type SpendFlow } from './spend-flow.util';
+import type { RatedSpendFlow } from './spend-flow.types';
+import { buildSpendFlow, buildTagFlow } from './spend-flow.util';
 import { markIncompleteNodes, markIncompleteTags } from './spend-flow-incomplete';
 import { countedFlowsQuery, perTag } from './tag-flows.util';
 
@@ -45,7 +46,7 @@ interface TagTotalRow {
   count: string;
 }
 
-export interface SpendFlowResponse extends Omit<SpendFlow, 'total'> {
+export interface SpendFlowResponse extends Omit<RatedSpendFlow, 'total'> {
   /** Null while a currency has no rate: see `missing`. */
   total: number | null;
   missing: MissingRate[];
@@ -246,8 +247,8 @@ export class SpendFlowService {
     return this.withRates(markIncompleteTags(flow, rows, convert, currency), convert);
   }
 
-  /** The flow with the total a dash while a currency has no rate; the parts stay as they are. */
-  private withRates(flow: SpendFlow, convert: { missingFrom: MissingRate[] }) {
+  /** The flow with the total a dash while a currency has no rate; the rated parts stay as they are. */
+  private withRates(flow: RatedSpendFlow, convert: { missingFrom: MissingRate[] }) {
     const { known, missing } = rated(convert.missingFrom);
     return { ...flow, total: known(flow.total), missing };
   }

@@ -17,7 +17,7 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { Workspace } from '../../entities/workspace.entity';
 import { CurrencyConverter } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { markIncomplete, withheld } from './cash-flow-incomplete';
+import { markIncomplete, type ShownCategory, withheld } from './cash-flow-incomplete';
 import {
   buildCashFlowMap,
   type CashFlowMap,
@@ -40,7 +40,7 @@ interface RawCashFlowRow extends CashFlowRow {
 export interface CashFlowMapResponse
   extends Omit<CashFlowMap, 'income' | 'expense' | 'net' | 'previous' | 'transfers'> {
   income: Omit<CashFlowMap['income'], 'total'> & { total: number | null };
-  expense: Omit<CashFlowMap['expense'], 'total'> & { total: number | null };
+  expense: { total: number | null; categories: ShownCategory[] };
   transfers: number | null;
   net: number | null;
   previous: { income: number | null; expense: number | null; net: number | null } | null;

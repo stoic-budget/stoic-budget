@@ -1,9 +1,10 @@
 import { convertRows, type DayConvert, wasLeftOut } from '../exchange-rates/day-converter';
-import type { SpendFlow } from './spend-flow.types';
+import type { RatedSpendFlow, SpendFlow } from './spend-flow.types';
 
 /**
  * Marks the category and merchant nodes whose spending includes a row the converter had no rate
- * for: that row is 0 in the flow, so the node shows a part, not the figure (`incomplete`).
+ * for (`incomplete`) and takes their figures away: that row is 0 in the flow, so what is left is a
+ * part. A row of something the flow does not show marks the "other" node it would have fallen into.
  */
 export function markIncompleteNodes(
   flow: SpendFlow,
@@ -17,7 +18,7 @@ export function markIncompleteNodes(
   convert: DayConvert,
   currency: string,
   categories: ReadonlyArray<{ id: string; parentId: string | null }>,
-): SpendFlow {
+): RatedSpendFlow {
   const leftOut = rows.filter(row =>
     wasLeftOut(
       convert,
@@ -45,14 +46,19 @@ export function markIncompleteNodes(
     }
     return '__none__';
   };
+  const shown = new Set(flow.nodes.map(node => node.id));
   const ids = new Set<string>();
   for (const row of leftOut) {
     const root = rootOf(row.categoryId);
     const merchant = row.merchantKey?.trim() || '__none__';
-    ids.add(`cat:${root}`);
-    ids.add(`m:${root}:${merchant}`);
-    ids.add(`sub:${root}:${subOf(row.categoryId)}`);
-    ids.add(`m:${merchant}`);
+    const children = [`m:${root}:${merchant}`, `sub:${root}:${subOf(row.categoryId)}`];
+    const held = [`cat:${root}`, `m:${merchant}`, ...children].filter(id => shown.has(id));
+    for (const id of held) ids.add(id);
+    if (held.length === 0) {
+      ids.add('cat:__other__').add('other:merchants');
+    } else if (held.includes(`cat:${root}`) && !children.some(id => shown.has(id))) {
+      ids.add(`other:${root}`);
+    }
   }
   return mark(flow, ids);
 }
@@ -63,7 +69,8 @@ export function markIncompleteTags(
   rows: ReadonlyArray<{ tagId: string; total: string; currency: string | null; day: string }>,
   convert: DayConvert,
   currency: string,
-): SpendFlow {
+): RatedSpendFlow {
+  const shown = new Set(flow.nodes.map(node => node.id));
   const ids = new Set(
     rows
       .filter(row =>
@@ -73,14 +80,21 @@ export function markIncompleteTags(
           convertRows(convert, { ...row, amount: row.total }, currency),
         ),
       )
-      .map(row => `tag:${row.tagId}`),
+      .map(row => (shown.has(`tag:${row.tagId}`) ? `tag:${row.tagId}` : 'other:tags')),
   );
   return ids.size === 0 ? flow : mark(flow, ids);
 }
 
-function mark(flow: SpendFlow, ids: ReadonlySet<string>): SpendFlow {
+/** The total is a part too, so no node has a share of it, and no link leads a figure into a gap. */
+function mark(flow: SpendFlow, ids: ReadonlySet<string>): RatedSpendFlow {
+  const unknown = { amount: null, share: null, incomplete: true };
   return {
-    ...flow,
-    nodes: flow.nodes.map(node => (ids.has(node.id) ? { ...node, incomplete: true } : node)),
+    total: flow.total,
+    nodes: flow.nodes.map(node =>
+      node.id === 'total' || ids.has(node.id)
+        ? { ...node, ...unknown }
+        : { ...node, share: null },
+    ),
+    links: flow.links.map(link => (ids.has(link.target) ? { ...link, value: null } : link)),
   };
 }

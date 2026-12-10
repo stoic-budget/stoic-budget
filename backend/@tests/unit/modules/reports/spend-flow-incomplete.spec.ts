@@ -47,6 +47,7 @@ describe('markIncompleteNodes', () => {
     const marked = markIncompleteNodes(flow, rows, convert, 'EUR', categories);
 
     expect(marked.nodes.filter(entry => entry.incomplete).map(entry => entry.id)).toEqual([
+      'total',
       'cat:root-a',
       'm:root-a:acme-market',
     ]);
@@ -81,6 +82,7 @@ describe('markIncompleteNodes', () => {
     const marked = markIncompleteNodes(subFlow, rows, convert, 'EUR', categories);
 
     expect(marked.nodes.filter(entry => entry.incomplete).map(entry => entry.id)).toEqual([
+      'total',
       'sub:root-a:child-a',
       'm:acme-market',
     ]);
@@ -95,6 +97,81 @@ describe('markIncompleteNodes', () => {
 
     const marked = markIncompleteTags(tagFlow, rows, convert, 'EUR');
 
-    expect(marked.nodes.filter(entry => entry.incomplete).map(entry => entry.id)).toEqual(['tag:t1']);
+    expect(marked.nodes.filter(entry => entry.incomplete).map(entry => entry.id)).toEqual(['total', 'tag:t1']);
+  });
+
+  it('gives no figure for a marked node, the total, a share, or a link into one', () => {
+    const linked: SpendFlow = {
+      ...flow,
+      links: [
+        { source: 'total', target: 'cat:root-a', value: 10 },
+        { source: 'total', target: 'cat:root-b', value: 10 },
+      ],
+    };
+    const rows = [
+      { categoryId: 'root-a', merchantKey: null, total: '40', currency: 'ZZQ', day: '2026-11-03' },
+    ];
+
+    const marked = markIncompleteNodes(linked, rows, convert, 'EUR', [
+      { id: 'root-a', parentId: null },
+    ]);
+
+    expect(marked.nodes.map(entry => [entry.id, entry.amount, entry.share])).toEqual([
+      ['total', null, null],
+      ['cat:root-a', null, null],
+      ['m:root-a:acme-market', 10, null],
+      ['cat:root-b', 10, null],
+    ]);
+    expect(marked.links.map(link => link.value)).toEqual([null, 10]);
+  });
+
+  it('marks the "other" node a row it does not show would have fallen into', () => {
+    const rolled: SpendFlow = {
+      ...flow,
+      nodes: [
+        node('total', 'total'),
+        node('cat:root-a', 'category'),
+        node('other:root-a', 'other'),
+        node('cat:__other__', 'other'),
+      ],
+    };
+    const categories = [
+      { id: 'root-a', parentId: null },
+      { id: 'root-z', parentId: null },
+    ];
+    const lost = (categoryId: string) => [
+      { categoryId, merchantKey: 'acme-kiosk', total: '4', currency: 'ZZQ', day: '2026-11-03' },
+    ];
+    const ids = (categoryId: string) =>
+      markIncompleteNodes(rolled, lost(categoryId), convert, 'EUR', categories)
+        .nodes.filter(entry => entry.incomplete)
+        .map(entry => entry.id);
+
+    expect(ids('root-a')).toEqual(['total', 'cat:root-a', 'other:root-a']);
+    expect(ids('root-z')).toEqual(['total', 'cat:__other__']);
+  });
+
+  it('marks the rolled-up merchants and tags too', () => {
+    const merchants: SpendFlow = {
+      ...flow,
+      nodes: [node('total', 'total'), node('other:merchants', 'other')],
+    };
+    const tags: SpendFlow = {
+      ...flow,
+      nodes: [node('total', 'total'), node('other:tags', 'other')],
+    };
+    const row = { total: '4', currency: 'ZZQ', day: '2026-11-03' };
+
+    const byMerchant = markIncompleteNodes(
+      merchants,
+      [{ ...row, categoryId: null, merchantKey: 'acme-kiosk' }],
+      convert,
+      'EUR',
+      [],
+    );
+    const byTag = markIncompleteTags(tags, [{ ...row, tagId: 't9' }], convert, 'EUR');
+
+    expect(byMerchant.nodes[1]).toMatchObject({ amount: null, incomplete: true });
+    expect(byTag.nodes[1]).toMatchObject({ amount: null, incomplete: true });
   });
 });

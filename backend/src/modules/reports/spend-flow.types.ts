@@ -34,7 +34,7 @@ export interface SpendFlowNode {
   color: string | null;
   /** Set on rolled-up nodes only: how many merchants or categories they stand for. */
   mergedCount?: number;
-  /** True when spending in a currency with no rate is left out of `amount`: a part, not the figure. */
+  /** True when it holds spending in a currency with no rate: it is answered with no figure. */
   incomplete?: boolean;
 }
 
@@ -42,6 +42,15 @@ export interface SpendFlow {
   total: number;
   nodes: SpendFlowNode[];
   links: Array<{ source: string; target: string; value: number }>;
+}
+
+/** The flow as answered: no figure for what holds a row with no rate. */
+export interface RatedSpendFlow {
+  total: number | null;
+  nodes: Array<
+    Omit<SpendFlowNode, 'amount' | 'share'> & { amount: number | null; share: number | null }
+  >;
+  links: Array<{ source: string; target: string; value: number | null }>;
 }
 
 export interface SpendFlowOptions {

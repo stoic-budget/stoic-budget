@@ -78,15 +78,16 @@ export const CashFlowMap = Schema.Struct({
       Schema.Struct({
         id: Schema.String,
         name: Schema.String,
-        amount: Schema.Number,
+        /** Null when `incomplete`. */
+        amount: Schema.NullOr(Schema.Number),
         previousAmount: Schema.NullOr(Schema.Number),
-        /** True when spending in a currency with no rate is left out of `amount`: it is a part, not the figure. */
+        /** True when it holds spending in a currency with no rate: there is no amount. */
         incomplete: Schema.optionalKey(Schema.Boolean),
         children: Schema.Array(
           Schema.Struct({
             id: Schema.String,
             name: Schema.String,
-            amount: Schema.Number,
+            amount: Schema.NullOr(Schema.Number),
             previousAmount: Schema.NullOr(Schema.Number),
             incomplete: Schema.optionalKey(Schema.Boolean),
           }),
@@ -160,16 +161,24 @@ export const SpendFlow = Schema.Struct({
       id: Schema.String,
       kind: Schema.Literals(['total', 'category', 'subcategory', 'merchant', 'tag', 'other']),
       name: Schema.NullOr(Schema.String),
-      amount: Schema.Number,
-      share: Schema.Number,
+      /** Null, with `share`, when `incomplete`; every share is null while the total is. */
+      amount: Schema.NullOr(Schema.Number),
+      share: Schema.NullOr(Schema.Number),
       color: Schema.NullOr(Schema.String),
       /** How many small merchants (or tags) an `other` node stands for. */
       mergedCount: Schema.optional(Schema.Number),
-      /** True when spending in a currency with no rate is left out of `amount`: a part, not the figure. */
+      /** True when it holds spending in a currency with no rate: there is no figure. */
       incomplete: Schema.optional(Schema.Boolean),
     }),
   ),
-  links: Schema.Array(FlowLink),
+  /** `value` is null into an `incomplete` node. */
+  links: Schema.Array(
+    Schema.Struct({
+      source: Schema.String,
+      target: Schema.String,
+      value: Schema.NullOr(Schema.Number),
+    }),
+  ),
 });
 export type SpendFlow = Wire<typeof SpendFlow>;
 

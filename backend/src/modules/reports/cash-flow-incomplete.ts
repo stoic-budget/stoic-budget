@@ -2,6 +2,13 @@ import { wasLeftOut } from '../exchange-rates/day-converter';
 import type { CashFlowCategory, CashFlowMap, CategoryNode } from './cash-flow-map.util';
 import { isNettedRefund } from './refund.util';
 
+type Part = CashFlowCategory['children'][number];
+type Marked<T> = Omit<T, 'amount'> & { amount: number | null; incomplete?: true };
+/** A category as answered: no amount while it holds a row with no rate. */
+export type ShownCategory = Marked<Omit<CashFlowCategory, 'children'>> & {
+  children: Array<Marked<Part>>;
+};
+
 interface LeftOutRow {
   amount: number;
   currency: string;
@@ -13,8 +20,8 @@ interface LeftOutRow {
 
 /**
  * The categories (and subcategories) holding spending in a currency the converter had no rate
- * for on its day. The map's rows drop such a row, so its category shows only the part that has
- * a rate: it is marked `incomplete`, and a category made only of such rows is added with 0.
+ * for on its day. The map's rows drop such a row, so its category has only the part that has
+ * a rate: it is marked `incomplete` with no amount, a category made only of such rows included.
  */
 export function markIncomplete(
   categories: CashFlowCategory[],
@@ -26,7 +33,7 @@ export function markIncomplete(
   },
   /** The name of spending that has no category. */
   uncategorised: string,
-): Array<CashFlowCategory & { incomplete?: true }> {
+): ShownCategory[] {
   const byId = new Map(nodes.map(node => [node.id, node]));
   const rootOf = (id: string | null): string => {
     let current = id ? byId.get(id) : undefined;
@@ -48,12 +55,13 @@ export function markIncomplete(
     roots.add(rootOf(row.categoryId));
     leaves.add(row.categoryId ?? '__none__');
   }
-  const marked = categories.map(category => ({
+  const unknown = { amount: null, incomplete: true as const };
+  const marked: ShownCategory[] = categories.map(category => ({
     ...category,
-    ...(roots.has(category.id) ? { incomplete: true as const } : {}),
+    ...(roots.has(category.id) ? unknown : {}),
     children: category.children.map(child => ({
       ...child,
-      ...(leaves.has(child.id) ? { incomplete: true as const } : {}),
+      ...(leaves.has(child.id) ? unknown : {}),
     })),
   }));
   const shown = new Set(categories.map(category => category.id));
@@ -62,10 +70,9 @@ export function markIncomplete(
     marked.push({
       id,
       name: byId.get(id)?.name ?? uncategorised,
-      amount: 0,
       previousAmount: null,
       children: [],
-      incomplete: true,
+      ...unknown,
     });
   }
   return marked;
@@ -75,20 +82,23 @@ export function markIncomplete(
  * The map while some row has no rate: every total, remainder and chart was added up without that
  * row, so none is given. What is left is the category list, each part with it marked `incomplete`.
  */
-export function withheld(
-  map: CashFlowMap,
-  categories: Array<CashFlowCategory & { incomplete?: true }>,
-) {
+export function withheld(map: CashFlowMap, categories: ShownCategory[]) {
+  // By name: an order by what each part with a rate adds up to would be a ranking.
+  const byName = <T extends { name: string }>(a: T, b: T) => a.name.localeCompare(b.name);
   const unknown = { income: null, expense: null, net: null };
   return {
     income: { total: null, sources: [] },
     expense: {
       total: null,
-      categories: categories.map(category => ({
-        ...category,
-        previousAmount: null,
-        children: category.children.map(child => ({ ...child, previousAmount: null })),
-      })),
+      categories: categories
+        .map(category => ({
+          ...category,
+          previousAmount: null,
+          children: category.children
+            .map(child => ({ ...child, previousAmount: null }))
+            .sort(byName),
+        }))
+        .sort(byName),
     },
     transfers: null,
     net: null,
