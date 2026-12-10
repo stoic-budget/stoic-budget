@@ -93,11 +93,14 @@ describe('Booking what waited for a rate (e2e)', () => {
     ((await wallet()).awaitingRate ?? []).map(row => row.currency).sort();
 
   it('books a waiting row by hourly sweep and keeps the unpriced coin of the same file', async () => {
-    await importRows(unpriced, reward('r-1', 0.5, 'NOK'));
+    await importRows(unpriced, reward('r-1', 0.5, 'AMD'));
     expect(await held('ZZQ')).toBe('7');
     expect(await held('ETH')).toBe('0.5');
 
-    await providerRate('NOK');
+    // Waiting indeed, so the sweep below is what books it.
+    expect(await waitingFor()).toEqual(['AMD']);
+
+    await providerRate('AMD');
     await app.get(CryptoAwaitingRateListener).sweep();
 
     expect(await waitingFor()).toEqual([]);
