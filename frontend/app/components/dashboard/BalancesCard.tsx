@@ -115,6 +115,8 @@ export function BalancesCard({ month, monthLabel }: BalancesCardProps): React.JS
                       name={t.groups[group.key]}
                       formatWhole={whole}
                       formatIn={formatIn}
+                      // No rate: the groups were added up without those accounts.
+                      unknown={data.assetsTotal === null}
                     />
                   ))}
                 </ul>

@@ -25,6 +25,8 @@ interface BalanceGroupRowProps {
   formatWhole: (value: number) => React.ReactNode;
   /** Exact amount in a given currency, for an account held in its own. */
   formatIn: (value: number, currency: string) => string;
+  /** A rate is missing: the group's figures and its computed lines are dashes, with no trend. */
+  unknown?: boolean;
 }
 
 /** How much the group moved over the window. */
@@ -51,6 +53,7 @@ export function BalanceGroupRow({
   name,
   formatWhole,
   formatIn,
+  unknown = false,
 }: BalanceGroupRowProps): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const linesId = useId();
@@ -76,9 +79,9 @@ export function BalanceGroupRow({
           ? wallet.type === (group.key === 'credit_cards' ? 'credit_card' : 'loan')
           : !isDebtType(wallet.type)),
     );
-  const change = changeOf(group);
-
-  const rowTone = tone(group);
+  const change = unknown ? 0 : changeOf(group);
+  const rowTone = unknown ? 'flat' : tone(group);
+  const figure = (value: number): React.ReactNode => (unknown ? '—' : formatWhole(value));
 
   return (
     <li className="seneca-dashboard__balance">
@@ -104,10 +107,10 @@ export function BalanceGroupRow({
             `seneca-dashboard__balance-trend--${rowTone}`,
           )}
         >
-          <Sparkline points={group.series} h={28} w={160} />
+          {!unknown && <Sparkline points={group.series} h={28} w={160} />}
         </span>
         <span className="seneca-dashboard__balance-figures">
-          <span className="seneca-dashboard__balance-amount">{formatWhole(group.amount)}</span>
+          <span className="seneca-dashboard__balance-amount">{figure(group.amount)}</span>
           {change !== 0 && (
             <span
               className={clsx(
@@ -138,7 +141,7 @@ export function BalanceGroupRow({
                 <li key={line.id}>
                   <Link href="/net-worth" className="seneca-dashboard__balance-line">
                     <span>{line.name}</span>
-                    <span>{formatWhole(line.amount)}</span>
+                    <span>{figure(line.amount)}</span>
                   </Link>
                 </li>,
               ];

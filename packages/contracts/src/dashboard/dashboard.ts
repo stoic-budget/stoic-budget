@@ -81,7 +81,8 @@ export const DashboardRecentTransaction = Schema.Struct({
   id: Schema.String,
   description: Schema.String,
   /** Signed: positive for income, negative for expense. */
-  amount: Schema.Number,
+  /** Signed, in `currency`; null while the row has no rate on its day. */
+  amount: Schema.NullOr(Schema.Number),
   currency: Schema.String,
   date: Day,
   /** e.g. "Kaspi •••• 4821" — bank name plus masked account number. */

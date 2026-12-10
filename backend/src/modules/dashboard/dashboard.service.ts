@@ -59,6 +59,7 @@ import {
   type DayRow,
   loadDayConverter,
   notingMisses,
+  wasLeftOut,
 } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
@@ -772,8 +773,10 @@ export class DashboardService {
       rows.map(async (row, index) => {
         const magnitude = row.transactionType === TransactionType.INCOME ? row.credit : row.debit;
         const converted = convert(magnitude, row.currency, row.date);
-        const amount = row.transactionType === TransactionType.INCOME ? converted : -converted;
-
+        // A row without a rate converted to nothing: unknown, never "0".
+        const signed = row.transactionType === TransactionType.INCOME ? converted : -converted;
+        const gap = wasLeftOut(convert, { amount: magnitude, currency: row.currency }, converted);
+        const amount = gap ? null : signed;
         const bankLabel = BANK_DISPLAY_NAMES[row.bankName] ?? BANK_DISPLAY_NAMES[BankName.OTHER];
         const maskedAccount = maskAccountNumber(row.accountNumber);
         const account = maskedAccount ? `${bankLabel} ${maskedAccount}` : bankLabel;

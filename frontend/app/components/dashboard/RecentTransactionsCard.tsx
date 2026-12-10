@@ -45,7 +45,7 @@ export function RecentTransactionsCard({
       ) : (
         <div className="seneca-dashboard__list">
           {shown.map(tx => {
-            const isPositive = tx.amount >= 0;
+            const isPositive = tx.amount !== null && tx.amount >= 0;
             const categoryLabel = tx.categoryName
               ? categoryName(tx.categoryName)
               : t.uncategorized.value;
@@ -88,7 +88,7 @@ export function RecentTransactionsCard({
                       )}
                     >
                       {isPositive ? '+' : ''}
-                      {formatAmount(tx.amount)}
+                      {tx.amount === null ? '—' : formatAmount(tx.amount)}
                     </span>
                   </>
                 }

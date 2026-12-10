@@ -136,6 +136,23 @@ describe('BalancesCard', () => {
     expect(screen.getByText('$1,500')).toBeInTheDocument();
   });
 
+  it('prints no group figure while a rate is missing', async () => {
+    apiGet.mockResolvedValue({
+      data: {
+        ...netWorth([CASH]),
+        assetsTotal: null,
+        liabilitiesTotal: null,
+        missingRates: ['XTS'],
+      },
+    });
+    renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
+
+    await waitFor(() => expect(screen.getByText(nameOf(CASH))).toBeInTheDocument());
+    expect(screen.queryByText('$1,200')).not.toBeInTheDocument();
+    expect(screen.queryByText('20.0%')).not.toBeInTheDocument();
+    expect(screen.getAllByText('—')).toHaveLength(2);
+  });
+
   it('colours a growing debt as bad news and a falling asset too', async () => {
     answer([CASH, CRYPTO, LOANS]);
     renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);

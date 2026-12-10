@@ -2332,6 +2332,30 @@ describe('DashboardService', () => {
       expect(result.notCountedRates).toEqual([]);
     });
 
+    it('getRecentTransactions answers an unrated row with no amount, never 0', async () => {
+      transactionRepo.createQueryBuilder.mockReturnValue(
+        createQueryBuilderMock([
+          {
+            ...salary,
+            id: 'tx-1',
+            transactionType: 'expense',
+            debit: '120',
+            credit: null,
+            statementId: 'st-1',
+          },
+        ]),
+      );
+
+      const [row] = await (service as any).getRecentTransactions(
+        'ws-1',
+        new Date('2023-05-01'),
+        new Date('2023-05-31'),
+        null,
+      );
+
+      expect(row.amount).toBeNull();
+    });
+
     it('getTrends returns the currencies it left out', async () => {
       transactionRepo.createQueryBuilder.mockReturnValue(
         createQueryBuilderMock([{ ...salary, income: '12000', expense: '0', amount: '12000', count: '1' }]),
