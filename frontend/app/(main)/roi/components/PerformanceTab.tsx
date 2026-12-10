@@ -172,7 +172,12 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
         </div>
       </DashboardCard>
 
-      <ReturnsFlags flags={data.flags} sources={data.sources} sourceName={sourceName} />
+      <ReturnsFlags
+        flags={data.flags}
+        missing={data.missing}
+        sources={data.sources}
+        sourceName={sourceName}
+      />
 
       <DashboardCard title={t.sourcesTitle}>
         <SourcesTable sources={data.sources} formatMoney={money} sourceName={sourceName} />

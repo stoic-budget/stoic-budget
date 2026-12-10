@@ -175,7 +175,10 @@ export function UstvaCard({
           ) : null}
           {data.missingRates.length > 0 ? (
             <Alert severity="warning">
-              {fill(t.missingRates.value, { count: data.missingRates.length })}{' '}
+              {fill(t.missingRates.value, {
+                count: data.missingRates.length,
+                currencies: [...new Set(data.missingRates.map(row => row.currency))].join(', '),
+              })}{' '}
               <SetRateLink day={data.missingRates.map(row => row.date).sort()[0]} />
             </Alert>
           ) : null}

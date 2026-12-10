@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **API-key and MCP clients get null totals and empty lists when an exchange rate is missing.** A figure that needs the rate is `null` (a chart or list built from it is empty), where it used to be the sum of what converted. Check for `null` before reading a total; `missingRates` names the currencies. The net worth, balance sheet, payee comparison, metals, investment returns, investment account and allocation responses also carry `missing: [{ currency, firstDay }]`, the day a rate has to cover. An asset with no price is still left out and listed; it blanks nothing.
+- **A holding with no rate blanks the balance sheet's asset total** and the Excel export's, and metal cost with no rate gives no cost or gain.
+- **The screens that showed only a dash now name the currency and link to "Set a rate"** with that day filled in: Holdings, Returns, the dashboard balances card, the German VAT return and custom-table totals. The rates page also lists the currencies of metal costs and sales, trades and custom-table money.
+- **A draft tax return's CSV names the rows left out** for want of a rate.
+
 ### Added
 
 - **No partial totals anywhere a rate is missing.** A figure that needs a missing exchange rate is unknown (null in the API, a dash or a gap on the page) with the currencies named, never the sum of what did convert: the net worth page's chart, "What changed it", Money and Revaluation; the monthly and daily cash flow, spend over time, payee comparison, transactions overview and daily/monthly reports; investment contributions and returns, metals, custom-table money totals, balance check, crypto shares, VAT return preview, drafts, documents and the German VAT advance return. A balance-sheet field with no rate shows what was typed, in its own currency, and saves only an edit.

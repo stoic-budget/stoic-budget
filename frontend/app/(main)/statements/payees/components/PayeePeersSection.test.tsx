@@ -10,8 +10,16 @@ vi.mock('@/app/components/charts/lazy-charts', () => ({
   LazyPayeeLines: () => <div data-testid="lines" />,
 }));
 vi.mock('@/app/(main)/dashboard/components/MissingRatesBanner', () => ({
-  MissingRatesBanner: ({ notCounted }: { notCounted: string[] }) => (
-    <div role="status">{notCounted.join(',')}</div>
+  MissingRatesBanner: ({
+    notCounted,
+    missing = [],
+  }: {
+    notCounted: string[];
+    missing?: Array<{ firstDay: string }>;
+  }) => (
+    <div role="status">
+      {[...notCounted, ...missing.map(gap => gap.firstDay)].join(',')}
+    </div>
   ),
 }));
 vi.mock('@/app/i18n', () => ({
@@ -29,6 +37,7 @@ const answer = (missingRates: string[]) => ({
   direction: 'expense',
   category: null,
   months: ['2026-09'],
+  missing: missingRates.map(currency => ({ currency, firstDay: '2026-03-04' })),
   series: [
     { payeeId: 'a', name: 'ACME Store', values: [10], isSelf: true },
     { payeeId: 'b', name: 'Other Shop', values: [20], isSelf: false },
@@ -41,7 +50,7 @@ describe('PayeePeersSection', () => {
     peers.data = answer(['XTS']);
     render(<PayeePeersSection payeeId="a" />);
 
-    expect(screen.getByRole('status').textContent).toBe('XTS');
+    expect(screen.getByRole('status').textContent).toBe('XTS,2026-03-04');
     expect(screen.queryByTestId('lines')).toBeNull();
   });
 

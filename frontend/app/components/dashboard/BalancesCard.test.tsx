@@ -20,6 +20,9 @@ vi.mock('@/app/i18n', async () => {
   return {
     useIntlayer: () =>
       autoDictionary({
+        notCountedRates: value('No exchange rate for {{currencies}}'),
+        missingRatesAction: value('Set a rate'),
+        setRateForDay: value('Set a rate for {{day}}'),
         title: value('Balances'),
         empty: value('Nothing here yet'),
         rangeAll: value('All time'),
@@ -96,6 +99,7 @@ function netWorth(groups: NetWorthGroup[]): NetWorthData {
     riskyPercent: 0,
     assetLines: [],
     missingRates: [],
+    missing: [],
     excluded: [],
     accountsLeftOut: 0,
     attribution: { byAccount: [], byKind: [] },
@@ -134,6 +138,24 @@ describe('BalancesCard', () => {
     expect(within(assets).getByText(nameOf(CRYPTO))).toBeInTheDocument();
     expect(within(liabilities).getByText(nameOf(LOANS))).toBeInTheDocument();
     expect(screen.getByText('$1,500')).toBeInTheDocument();
+  });
+
+  it('names the currency behind a dash and links to the first day it is needed', async () => {
+    apiGet.mockResolvedValue({
+      data: {
+        ...netWorth([CASH]),
+        assetsTotal: null,
+        missingRates: ['XTS'],
+        missing: [{ currency: 'XTS', firstDay: '2026-03-04' }],
+      },
+    });
+    renderWithQuery(<BalancesCard month={THIS_MONTH} monthLabel="This month" />);
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('XTS'));
+    expect(screen.getByRole('link', { name: /Set a rate/ })).toHaveAttribute(
+      'href',
+      '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04',
+    );
   });
 
   it('prints a dash for the group a missing rate reaches, and keeps the others', async () => {

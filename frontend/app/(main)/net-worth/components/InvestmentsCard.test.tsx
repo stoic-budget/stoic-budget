@@ -40,6 +40,7 @@ const pension: InvestmentAccount = {
   income: 0,
   netInvested: 1000,
   gain: 205,
+  missing: [],
   holdings: [
     {
       id: 'h1',
@@ -68,6 +69,22 @@ describe('InvestmentsCard', () => {
     hookMock.createAccount.mockClear();
     hookMock.addHolding.mockClear();
     hookMock.refreshPrices.mockClear();
+  });
+
+  it('names the currencies behind its dashes, with the way to set a rate', () => {
+    hookMock.accounts = [
+      {
+        ...pension,
+        value: null,
+        contributed: null,
+        missing: [{ currency: 'XTS', firstDay: '2026-03-04' }],
+        holdings: [{ ...pension.holdings[0], noRate: true, priceCurrency: 'XXX' }],
+      },
+    ];
+    render(<InvestmentsCard currency="USD" locale="en" />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(/XXX, XTS/);
+    expect(screen.getByRole('link', { name: /Set a rate/ })).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
   });
 
   it('creates an account from a dialog, not a form on the page', () => {

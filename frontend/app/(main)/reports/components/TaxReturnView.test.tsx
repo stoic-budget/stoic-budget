@@ -324,8 +324,8 @@ describe('TaxReturnView', () => {
       totals: {
         ...TOTALS,
         missingRates: [
-          { transactionId: 'c', date: '2026-02-12', currency: 'USD' },
-          { transactionId: 'd', date: '2026-02-13', currency: 'USD' },
+          { transactionId: 'c', date: '2026-02-12', currency: 'USD', counterparty: 'ACME Store' },
+          { transactionId: 'd', date: '2026-02-13', currency: 'USD', counterparty: 'ACME Store' },
         ],
       },
     });
@@ -505,7 +505,7 @@ describe('TaxReturnView', () => {
         outputTax: null,
         inputTax: null,
         netPayable: null,
-        missingRates: [{ transactionId: 'c', date: '2026-02-12', currency: 'XTS' }],
+        missingRates: [{ transactionId: 'c', date: '2026-02-12', currency: 'XTS', counterparty: 'ACME Store' }],
       },
     });
     renderWithQuery(<TaxReturnView />);

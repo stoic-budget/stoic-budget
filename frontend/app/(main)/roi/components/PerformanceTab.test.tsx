@@ -59,6 +59,7 @@ function returns(overrides: Partial<ReturnsData> = {}): ReturnsData {
       },
     ],
     flags: [],
+    missing: [],
     ...overrides,
   };
 }
@@ -136,6 +137,23 @@ describe('PerformanceTab', () => {
     const table = within(screen.getByTestId('returns-sources'));
     expect(table.getByText('Crypto')).toBeInTheDocument();
     expect(table.getByText('all time · not in the return')).toBeInTheDocument();
+  });
+
+  it('names the currency with no rate and links to the first day it is needed', () => {
+    hook.data = returns({
+      flags: [{ code: 'missing_fx', detail: 'XTS' }],
+      missing: [
+        { currency: 'XTS', firstDay: '2026-03-04' },
+        { currency: 'XXX', firstDay: '2026-01-01' },
+      ],
+    });
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    const alert = within(screen.getByTestId('returns-flags')).getByRole('alert');
+    expect(alert).toHaveTextContent('No exchange rate for XTS');
+    expect(alert).not.toHaveTextContent(/left out/);
+    expect(within(alert).getByRole('link', { name: /Set a rate/ })).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
   });
 
   it('says crypto is counted at face value when there is no rate, as a warning', () => {

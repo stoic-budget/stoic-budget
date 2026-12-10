@@ -50,6 +50,7 @@ function netWorth(overrides: Partial<NetWorthData> = {}): NetWorthData {
     riskyPercent: 0,
     assetLines: [],
     missingRates: [],
+    missing: [],
     excluded: [],
     accountsLeftOut: 0,
     attribution: {

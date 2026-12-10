@@ -23,6 +23,7 @@ const DATA: InvestmentAllocation = {
   currency: 'EUR',
   total: 3000,
   unvalued: 1,
+  missing: [{ currency: 'XTS', firstDay: '2026-03-04' }],
   classes: [
     {
       key: 'commodities',
@@ -65,7 +66,7 @@ describe('classRings', () => {
 
 describe('AllocationMixCard', () => {
   it('stays away until something is held', () => {
-    allocation.data = { ...DATA, total: 0, unvalued: 0, classes: [] };
+    allocation.data = { ...DATA, total: 0, unvalued: 0, missing: [], classes: [] };
     const { container } = render(<AllocationMixCard locale="en" excluded={[]} />);
     expect(container).toBeEmptyDOMElement();
   });
@@ -76,6 +77,13 @@ describe('AllocationMixCard', () => {
     expect(screen.getByText(/no exchange rate: 2/)).toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect(screen.queryByTestId('donut')).not.toBeInTheDocument();
+  });
+
+  it('names the currency with no rate, with the way to set one for that day', () => {
+    allocation.data = DATA;
+    render(<AllocationMixCard locale="en" excluded={[]} />);
+    expect(screen.getByText(/XTS/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Set a rate/ })).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
   });
 
   it('asks for the mix without the accounts the page leaves out', () => {

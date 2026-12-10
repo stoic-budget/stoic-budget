@@ -164,7 +164,7 @@ export function NetWorthHeadline({
 
       {/* A dash or a gap on the page names its currencies in full. With every figure
           known (a rate carried back) the count is enough and the codes wait in the tooltip. */}
-      {unknown && <MissingRatesBanner notCounted={data.missingRates} />}
+      {unknown && <MissingRatesBanner notCounted={data.missingRates} missing={data.missing} />}
       {!unknown && data.missingRates.length > 0 && (
         <Typography
           variant="body2"

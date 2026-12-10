@@ -512,7 +512,7 @@ function BalanceSheet(): React.JSX.Element {
       {balanceWarning && <WarningNote>{balanceWarning}</WarningNote>}
 
       <BalanceRatesNote
-        currencies={sheet?.missingRates}
+        sheet={sheet}
         label={text('missingRates', 'No exchange rate, left out of the totals')}
       />
 

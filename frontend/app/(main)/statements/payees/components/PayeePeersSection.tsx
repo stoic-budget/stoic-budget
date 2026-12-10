@@ -50,7 +50,7 @@ export function PayeePeersSection({ payeeId }: { payeeId: string }): React.JSX.E
           : t.comparisonTitlePlain}
       </h2>
       {unrated ? (
-        <MissingRatesBanner notCounted={data.missingRates} />
+        <MissingRatesBanner notCounted={data.missingRates} missing={data.missing} />
       ) : empty ? (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <EmptyState compact icon={<ChartLineIcon />} description={t.comparisonEmpty} />

@@ -100,6 +100,7 @@ const peers = (lines: PayeePeers['series']): PayeePeers => ({
   months,
   series: lines,
   missingRates: [],
+  missing: [],
 });
 const line = (payeeId: string, name: string, isSelf = false) => ({
   payeeId,

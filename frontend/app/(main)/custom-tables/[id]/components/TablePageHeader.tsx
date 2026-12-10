@@ -1,6 +1,7 @@
 'use client';
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { Pencil } from '@/app/components/icons';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
@@ -60,7 +61,7 @@ function TableBalance({
       )}
       {missing.length ? (
         <span className="seneca-ct__balance-note">
-          {missingLabel.replace('{{currencies}}', missing.join(', '))}
+          {missingLabel.replace('{{currencies}}', missing.join(', '))} <SetRateLink />
         </span>
       ) : null}
     </p>

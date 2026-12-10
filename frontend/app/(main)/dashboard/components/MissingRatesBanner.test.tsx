@@ -23,6 +23,20 @@ describe('MissingRatesBanner', () => {
     expect(screen.getByRole('link', { name: 'Set a rate' })).toBeTruthy();
   });
 
+  it('prefills the earliest day the named currencies lack', () => {
+    render(
+      <MissingRatesBanner
+        missing={[
+          { currency: 'XTS', firstDay: '2026-05-01' },
+          { currency: 'XXX', firstDay: '2026-03-04' },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('Not counted: XTS, XXX')).toBeTruthy();
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
+  });
+
   it('names the day the rate must cover when it is known', () => {
     render(<SetRateLink day="2026-03-04" />);
 

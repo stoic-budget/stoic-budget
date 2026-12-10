@@ -15,9 +15,13 @@ vi.mock('./NoRateNote', () => ({ NoRateNote: () => null }));
 vi.mock('./UnpricedHoldingsNote', () => ({ UnpricedHoldingsNote: () => null }));
 vi.mock('./LeftOutAccountsNote', () => ({ LeftOutAccountsNote: () => null }));
 vi.mock('@/app/(main)/dashboard/components/MissingRatesBanner', () => ({
-  MissingRatesBanner: ({ notCounted }: { notCounted: string[] }) => (
-    <div role="alert">{notCounted.join(', ')}</div>
-  ),
+  MissingRatesBanner: ({
+    notCounted,
+    missing = [],
+  }: {
+    notCounted: string[];
+    missing?: Array<{ firstDay: string }>;
+  }) => <div role="alert">{[...notCounted, ...missing.map(gap => gap.firstDay)].join(', ')}</div>,
 }));
 
 const data = {
@@ -36,6 +40,7 @@ const data = {
   ],
   highestPoint: null,
   missingRates: ['XTS'],
+  missing: [{ currency: 'XTS', firstDay: '2026-03-04' }],
   excluded: [],
   accountsLeftOut: 0,
 } as unknown as NetWorthData;
@@ -46,7 +51,7 @@ describe('NetWorthHeadline without a rate', () => {
       <NetWorthHeadline data={data} inMetal={null} denominate={null} view="performance" locale="en" />,
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent('XTS');
+    expect(screen.getByRole('alert')).toHaveTextContent('XTS, 2026-03-04');
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
     expect(screen.queryByText('$0')).not.toBeInTheDocument();
   });

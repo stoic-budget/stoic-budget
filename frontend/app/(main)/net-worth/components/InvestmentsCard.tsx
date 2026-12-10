@@ -5,6 +5,7 @@ import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { Plus, Trash2 } from '@/app/components/icons';
 import { ImportFromFileButton } from '@/app/components/import-wizard/ImportFromFileButton';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
@@ -44,6 +45,12 @@ export function InvestmentsCard({ currency, locale }: InvestmentsCardProps) {
   const [tradesOf, setTradesOf] = useState<string | null>(null);
   const opened = accounts.flatMap(account => account.holdings).find(item => item.id === tradesOf);
   const money = (value: number) => formatMoney(value, currency, locale);
+  // Behind the dashes: what was moved on a day with no rate, and what is priced in such a currency.
+  const missingFlows = accounts.flatMap(account => account.missing);
+  const unratedPrices = accounts
+    .flatMap(account => account.holdings)
+    .filter(holding => holding.noRate)
+    .map(holding => holding.priceCurrency);
   const hasSymbols = accounts.some(account => account.holdings.some(holding => holding.symbol));
 
   return (
@@ -99,6 +106,8 @@ export function InvestmentsCard({ currency, locale }: InvestmentsCardProps) {
           )}
         </Box>
       </Box>
+
+      <MissingRatesBanner notCounted={unratedPrices} missing={missingFlows} />
 
       {/* Nothing yet: one quiet line and a way to add, no form on the page. */}
       {accounts.length === 0 && (

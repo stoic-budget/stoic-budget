@@ -2,6 +2,7 @@
 
 import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWalletOutlined';
 import type React from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { type NetWorthRange, useNetWorthPreset } from '@/app/(main)/net-worth/hooks/useNetWorth';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { TextTabs } from '@/app/components/ui/text-tabs';
@@ -91,6 +92,7 @@ export function BalancesCard({ month, monthLabel }: BalancesCardProps): React.JS
         </>
       }
     >
+      <MissingRatesBanner missing={data.missing} />
       {data.groups.length === 0 ? (
         <CardEmpty icon={AccountBalanceWalletOutlined}>{t.empty}</CardEmpty>
       ) : (

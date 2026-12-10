@@ -15,7 +15,7 @@ vi.mock('@/app/i18n', () => ({
       {},
       {
         get: (_target, key) => {
-          const text = `${String(key)} {{year}}|{{line}}|{{count}}|{{payee}}|{{net}}|{{tax}}`;
+          const text = `${String(key)} {{year}}|{{line}}|{{count}}|{{payee}}|{{net}}|{{tax}}|{{currencies}}`;
           return { value: text, toString: () => text };
         },
       },
@@ -237,6 +237,7 @@ describe('UstvaCard', () => {
     for (const id of ['ustva-kz-81', 'ustva-kz-66', 'ustva-kz-83']) {
       expect(screen.getByTestId(id)).toHaveTextContent('— €');
     }
+    expect(screen.getByText(/missingRates .*XTS/)).toBeInTheDocument();
     expect(within(kz81).queryByRole('button', { name: /^copy/ })).toBeNull();
     expect(
       within(screen.getByTestId('ustva-kz-83')).queryByRole('button', { name: /^copy/ }),

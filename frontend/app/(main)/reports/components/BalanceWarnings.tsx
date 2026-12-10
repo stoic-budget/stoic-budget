@@ -2,7 +2,8 @@
 
 import Box from '@mui/material/Box';
 import type React from 'react';
-import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
+import { earliestDay, SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
+import type { MissingRate } from '@/app/lib/contracts';
 import { tokens } from '@/lib/theme-tokens';
 
 // Banner-free notice: a soft strip with an ochre dot, no frame and no icon.
@@ -39,16 +40,17 @@ export function WarningNote({ children }: { children: React.ReactNode }): React.
 
 /** The currencies left out of the balance sheet's totals for want of a rate, and how to set one. */
 export function BalanceRatesNote({
-  currencies,
+  sheet,
   label,
 }: {
-  currencies: readonly string[] | undefined;
+  sheet: { missingRates: readonly string[]; missing: readonly MissingRate[] } | null | undefined;
   label: string;
 }): React.JSX.Element | null {
-  if (!currencies || currencies.length === 0) return null;
+  if (!sheet || sheet.missingRates.length === 0) return null;
   return (
     <WarningNote>
-      {`${label}: ${currencies.join(', ')}`} <SetRateLink />
+      {`${label}: ${sheet.missingRates.join(', ')}`}{' '}
+      <SetRateLink day={earliestDay(sheet.missing)} />
     </WarningNote>
   );
 }

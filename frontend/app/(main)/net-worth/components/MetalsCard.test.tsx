@@ -46,6 +46,7 @@ const summary: MetalsSummary = {
   dealerValue: 32057.85,
   realized: 0,
   sales: [],
+  missing: [],
   dealerDiscount: { XAU: 5, XAG: 0, XPT: 0, XPD: 0 },
   insured: 0,
   accountId: 'acc-1',
@@ -113,6 +114,19 @@ describe('MetalsCard', () => {
     hookMock.setDealerDiscount.mockClear();
     hookMock.updateLot.mockClear();
     hookMock.uploadPhoto.mockClear();
+  });
+
+  it('names the currency behind a cost with no rate, with the way to set one', () => {
+    hookMock.summary = {
+      ...summary,
+      cost: null,
+      gain: null,
+      missing: [{ currency: 'XTS', firstDay: '2026-03-04' }],
+    };
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('XTS');
+    expect(screen.getByRole('link', { name: /Set a rate/ })).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
   });
 
   it('says there is no metal and hides the price refresh until there is', () => {

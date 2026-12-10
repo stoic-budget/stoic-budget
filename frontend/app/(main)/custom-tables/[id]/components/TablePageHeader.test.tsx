@@ -66,6 +66,15 @@ describe('TablePageHeader', () => {
     expect(screen.getByText('Advertising')).toBeInTheDocument();
   });
 
+  it('offers to set a rate under a balance that has none', () => {
+    renderHeader({ column: 'amount', currency: 'USD', total: null, missing: ['XTS'] });
+
+    expect(screen.getByRole('link', { name: 'Set a rate' })).toHaveAttribute(
+      'href',
+      '/settings/profile?tab=data&section=exchange-rates',
+    );
+  });
+
   it("shows the table's balance under the title, with a typographic minus", () => {
     renderHeader({ column: 'amount', currency: 'USD', total: -1250.5, missing: [] });
 
