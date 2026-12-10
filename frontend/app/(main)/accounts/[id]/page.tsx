@@ -129,7 +129,7 @@ export default function AccountPage(): React.JSX.Element {
                   '{{list}}',
                   account.unconvertedCurrencies.join(', '),
                 )}{' '}
-                <SetRateLink />
+                <SetRateLink gaps={account.missing} />
               </span>
             )}
             {!account.isActive && (

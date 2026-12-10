@@ -87,7 +87,7 @@ export function TopPayeesCard({ month, formatAmount }: TopPayeesCardProps): Reac
       {data.missingRates.length > 0 && (
         <p className="seneca-dashboard__card-note" style={{ color: 'var(--attention)' }}>
           {t.missingRates.value.replace('{{currencies}}', data.missingRates.join(', '))}{' '}
-          <SetRateLink />
+          <SetRateLink gaps={data.missing} />
         </p>
       )}
     </>

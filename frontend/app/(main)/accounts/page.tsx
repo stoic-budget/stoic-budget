@@ -97,7 +97,7 @@ function Summary({
             '{{list}}',
             summary.unconverted.map(entry => entry.currency).join(', '),
           )}{' '}
-          <SetRateLink />
+          <SetRateLink gaps={summary.missing} />
         </span>
       )}
     </div>

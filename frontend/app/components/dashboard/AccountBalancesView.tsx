@@ -128,7 +128,7 @@ export function AccountBalancesView({
       {data.unconverted.length > 0 && (
         <p className="seneca-dashboard__card-note" style={{ color: 'var(--attention)' }}>
           {t.missingRates.value.replace('{{currencies}}', data.unconverted.join(', '))}{' '}
-          <SetRateLink />
+          <SetRateLink gaps={data.missing} />
         </p>
       )}
     </>

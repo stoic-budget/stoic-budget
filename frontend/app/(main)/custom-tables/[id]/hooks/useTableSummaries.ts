@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
+import type { MissingRate } from '@/app/lib/contracts';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 
 export interface SummaryItem {
@@ -18,6 +19,7 @@ export interface SummaryItem {
   convertedAtTodayRate?: boolean;
   /** The currencies left out of it for want of a rate. */
   missingRates?: readonly string[];
+  missing?: MissingRate[];
 }
 
 export interface SummaryInput {

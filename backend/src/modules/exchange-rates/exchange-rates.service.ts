@@ -19,6 +19,7 @@ import { toDateOnly, workspaceRateDay } from './exchange-rate-day';
 import { closestQuote, nearestStoredQuote } from './exchange-rate-nearest';
 import { LatestRatesResponse, PublicRatesResponse } from './exchange-rates.http';
 import { baseCurrencyOfPublicUrl, publicCurrencyApiUrls } from './public-rate-urls';
+import { noRate } from './rate-lookup';
 
 /**
  * A rate and the day it was quoted for. `stale` marks a rate borrowed from an
@@ -162,9 +163,7 @@ export class ExchangeRatesService {
       : null;
     // The closer of the two to the requested day.
     const quote = closestQuote([manualQuote, providerQuote]);
-    if (!quote) {
-      return null;
-    }
+    if (!quote) return noRate(this, normalizedFrom, normalizedTo, rateDate, options.workspaceId);
     const ageDays = Math.round(
       (new Date(rateDate).getTime() - new Date(quote.rateDate).getTime()) / DAY_MS,
     );

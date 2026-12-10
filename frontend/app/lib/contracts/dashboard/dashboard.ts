@@ -123,6 +123,7 @@ export type DashboardDataHealth = Wire<typeof DashboardDataHealth>;
 
 /** `GET /dashboard`. */
 export const DashboardResponse = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   snapshot: DashboardFinancialSnapshot,
   actions: Schema.Array(DashboardActionItem),
   cashFlow: Schema.Array(DashboardCashFlowPoint),
@@ -162,6 +163,7 @@ export const DashboardMonthlyCashFlowResponse = Schema.Struct({
     net: Schema.NullOr(Schema.Number),
   }),
   points: Schema.Array(DashboardMonthlyCashFlowPoint),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Currencies left out for want of their day's rate. */
   notCountedRates: Schema.Array(Schema.String),
 });
@@ -190,6 +192,7 @@ export type DashboardCashFlowEntry = Wire<typeof DashboardCashFlowEntry>;
  * the same way, biggest first within a day.
  */
 export const DashboardCashFlowEntriesResponse = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   entries: Schema.Array(DashboardCashFlowEntry),
 });
 export type DashboardCashFlowEntriesResponse = Wire<typeof DashboardCashFlowEntriesResponse>;
@@ -228,6 +231,7 @@ export const DashboardTrendsResponse = Schema.Struct({
   }),
   effectiveEndDate: Schema.optional(Schema.String),
   effectiveSince: Schema.optional(Schema.String),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /**
    * Currencies of rows without their day's rate. While any is named the totals are null and the
    * days and lists empty.
@@ -274,6 +278,7 @@ export const DashboardCommitmentsResponse = Schema.Struct({
   unscheduledCommitted: Schema.NullOr(Schema.Number),
   days: Schema.Array(DashboardCommitmentDay),
   items: Schema.Array(DashboardCommitmentItem),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Currencies with no rate: the totals and the curve are unknown, `items` lists what could be converted. */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
   lowestBalance: Schema.NullOr(Schema.Number),

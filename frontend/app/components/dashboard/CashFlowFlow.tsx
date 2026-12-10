@@ -103,7 +103,7 @@ export function CashFlowFlow({ month, formatAmount }: CashFlowFlowProps): React.
     return (
       <p className="seneca-dashboard__card-note" style={{ color: 'var(--attention)' }}>
         {t.missingRates.value.replace('{{currencies}}', query.data.missingRates.join(', '))}{' '}
-        <SetRateLink />
+        <SetRateLink gaps={query.data.missing} />
       </p>
     );
   }

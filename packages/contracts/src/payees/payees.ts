@@ -90,6 +90,7 @@ export const PayeesOverview = Schema.Struct({
   totalAmount: Schema.NullOr(Schema.Number),
   /** Rows per month for the twelve months to the period's end, like All transactions. */
   months: Schema.Array(Schema.Struct({ month: Schema.String, count: Schema.Number })),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),
 });
 export type PayeesOverview = Wire<typeof PayeesOverview>;
@@ -123,6 +124,7 @@ export const PayeeSummary = Schema.Struct({
   vendorDomain: Schema.NullOr(Schema.String),
   /** Rows whose category nobody chose: what applying the pinned category would change. */
   undecidedCount: Schema.Number,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),
 });
 export type PayeeSummary = Wire<typeof PayeeSummary>;

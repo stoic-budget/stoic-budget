@@ -109,7 +109,7 @@ describe('TaxReserveService.getReserve with an invoice payment waiting for its V
       {
         createQueryBuilder: () => rows(),
         find: async () => [{ ...waiting }],
-        manager: { query: async () => [{ currency: 'USD' }] },
+        manager: { query: async () => [{ currency: 'USD' }], exists: async () => false },
       } as never,
       { findOne: async () => ({ currency: 'EUR', vatStatus: 'not_registered' }) } as never,
       { find: async () => [] } as never,

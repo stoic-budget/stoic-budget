@@ -121,7 +121,7 @@ describe('TaxThresholdService', () => {
         sale('0', { taxNetAmount: null, taxAmount: null, taxSource: 'parsed', amount: '500' }),
       ]);
       Object.assign(transactionRepo, {
-        manager: { query: vi.fn(async () => [{ currency: 'USD' }]) },
+        manager: { query: vi.fn(async () => [{ currency: 'USD' }]), exists: vi.fn(async () => false) },
       });
 
       expect(await service.getStatus('ws-1', NOW)).toMatchObject({

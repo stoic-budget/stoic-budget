@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import type { MissingRate } from '@/app/lib/contracts';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 
@@ -34,6 +35,7 @@ export interface BankRow {
 
 export interface ReconciliationData {
   currency: string;
+  missing?: MissingRate[];
   matches: Array<{
     itemId: string;
     transactionId: string;

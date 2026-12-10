@@ -66,7 +66,7 @@ export function ExchangeImportButton({
                 '{{currencies}}',
                 result.missingRates.join(', '),
               )}{' '}
-              <SetRateLink />
+              <SetRateLink gaps={result.missing} />
             </>
           )}
         </Typography>

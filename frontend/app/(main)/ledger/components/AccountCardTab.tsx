@@ -103,6 +103,7 @@ export function AccountCardTab({
           <Stack spacing={2}>
             {card.data.freshness.missingRates ? (
               <RatesAlert
+                gaps={card.data.freshness.missing}
                 template={header.notCountedRates.value}
                 currencies={card.data.freshness.missingRates}
               />

@@ -113,7 +113,8 @@ export function LoanTermsCard({
       )}
       {unconverted.length > 0 && (
         <span style={mutedStyle}>
-          {t.unconvertedNote.value.replace('{{list}}', unconverted.join(', '))} <SetRateLink />
+          {t.unconvertedNote.value.replace('{{list}}', unconverted.join(', '))}{' '}
+          <SetRateLink gaps={schedule?.missing} />
         </span>
       )}
     </section>

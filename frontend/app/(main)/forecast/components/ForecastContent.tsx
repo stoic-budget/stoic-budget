@@ -141,7 +141,7 @@ export function ForecastContent() {
           {/* A currency with no rate makes the forecast unknown, not a face-value guess: say which (#787). */}
           {data.missingRates?.length ? (
             <Box sx={{ '& .seneca-dashboard__rates-banner': { m: 0 } }}>
-              <MissingRatesBanner notCounted={[...data.missingRates]} />
+              <MissingRatesBanner notCounted={[...data.missingRates]} missing={data.missing} />
             </Box>
           ) : null}
           {isKnownForecast(data) && (

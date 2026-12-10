@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, type Wire } from '../common/wire';
+import { MissingRate, DateOnly, type Wire } from '../common/wire';
 
 /**
  * Rows up to the day in a currency with no rate on their day: left out of our
@@ -64,6 +64,7 @@ export type BalanceCheckReason = Wire<typeof BalanceCheckReason>;
  * account's currency; a debt is below zero, as in `WalletItem.balance`.
  */
 export const BalanceCheckResult = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   date: DateOnly,
   bankBalance: Schema.Number,
   /** Null while a row of the account has no rate: our balance is unknown, not a smaller sum. */
@@ -80,6 +81,7 @@ export type BalanceCheckResult = Wire<typeof BalanceCheckResult>;
  * booked; null when there was no difference left to book (a second click).
  */
 export const BalanceAdjustmentResult = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   check: BalanceCheckResult,
   transactionId: Schema.NullOr(Schema.String),
 });

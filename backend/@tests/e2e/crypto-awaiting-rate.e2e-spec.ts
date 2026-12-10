@@ -97,6 +97,9 @@ describe('A crypto row waiting for an exchange rate (e2e)', () => {
       missing: [gap],
     });
 
+    const byOwner = (await call('get', '/crypto/gains/by-owner').expect(200)).body;
+    expect(byOwner).toMatchObject({ missingRates: ['DKK'], missing: [gap] });
+
     const returns = (await call('get', '/investments/returns').expect(200)).body;
     const line = returns.sources.find((source: { kind: string }) => source.kind === 'crypto');
     expect(line).toMatchObject({ contributions: null, gain: null });

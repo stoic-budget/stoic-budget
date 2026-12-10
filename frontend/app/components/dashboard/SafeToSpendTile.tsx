@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type React from 'react';
-import { ratesHref } from '@/app/(main)/dashboard/components/MissingRatesBanner';
+import { earliestDay, ratesHref } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { ForecastChart } from '@/app/(main)/forecast/components/ForecastChart';
 import { isKnownForecast } from '@/app/(main)/forecast/components/forecast-known';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
@@ -82,7 +82,7 @@ export function SafeToSpendTile({ formatAmount }: SafeToSpendTileProps): React.J
           (data.missingRates ?? []).join(', '),
         )}
         // The whole tile is the link: with a rate missing it leads to where one is set.
-        href={ratesHref()}
+        href={ratesHref(earliestDay(data.missing), data.missing)}
       />
     );
   }

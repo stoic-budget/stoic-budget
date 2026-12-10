@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, type Wire } from '../common/wire';
+import { MissingRate, DateOnly, type Wire } from '../common/wire';
 import { StorageTag } from '../storage/storage';
 
 const Amount = Schema.Struct({
@@ -60,6 +60,7 @@ export const TagSummary = Schema.Struct({
       count: Schema.Number,
     }),
   ),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Currencies left out of every figure because no rate was found for them. */
   missingRates: Schema.Array(Schema.String),
 });

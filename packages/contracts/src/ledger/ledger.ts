@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { MissingRate, DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
 
 export const LedgerAccountType = Schema.Literals([
   'asset',
@@ -145,6 +145,7 @@ const Freshness = Schema.Struct({
   upToDate: Schema.Boolean,
   pendingTransactions: Schema.Number,
   failingTransactions: Schema.Number,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Currencies without a rate that something could not be booked for. */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
@@ -286,6 +287,7 @@ export const ReconciliationResponse = Schema.Struct({
       ),
     }),
   ),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Currencies of the open items with no rate: why an ageing figure is null. */
   missingRates: Schema.Array(Schema.String),
 });

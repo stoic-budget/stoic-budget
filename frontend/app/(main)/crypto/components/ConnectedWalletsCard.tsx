@@ -13,6 +13,7 @@ import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanne
 import { MoreHorizontal, RefreshCcw } from '@/app/components/icons';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { useIntlayer } from '@/app/i18n';
+import type { MissingRate } from '@/app/lib/contracts';
 import type { CryptoWallet } from '../hooks/useCrypto';
 import { shortenAddress } from './address';
 
@@ -43,6 +44,8 @@ type ConnectedWalletsCardProps = {
   labels: ConnectedWalletsLabels;
   /** Currencies the last sync left rows out for. */
   notCounted?: readonly string[];
+  /** The response's `missing`: the day a rate is needed from. */
+  missing?: readonly MissingRate[];
   onSync: (id: string) => void;
   onRemove: (id: string) => void;
 };
@@ -124,6 +127,7 @@ export function ConnectedWalletsCard({
   busyWalletId,
   labels,
   notCounted,
+  missing,
   onSync,
   onRemove,
 }: ConnectedWalletsCardProps): React.JSX.Element {
@@ -144,7 +148,7 @@ export function ConnectedWalletsCard({
       {notCounted && (
         <Typography variant="caption" role="status" sx={{ color: 'text.secondary' }}>
           {header.notCountedRates.value.replace('{{currencies}}', notCounted.join(', '))}{' '}
-          <SetRateLink />
+          <SetRateLink gaps={missing} />
         </Typography>
       )}
 

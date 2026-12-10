@@ -146,7 +146,12 @@ export function BalanceCheckDialog({
           })}
         </span>
       </div>
-      <BalanceCheckReasons reasons={result.reasons} date={result.date} money={signed} />
+      <BalanceCheckReasons
+        reasons={result.reasons}
+        date={result.date}
+        money={signed}
+        missing={result.missing}
+      />
       {!canBook && <p style={{ ...mutedStyle, margin: 0 }}>{t.bookBlocked}</p>}
       {canBook && result.difference !== null && (
         <p style={{ ...mutedStyle, margin: 0 }}>

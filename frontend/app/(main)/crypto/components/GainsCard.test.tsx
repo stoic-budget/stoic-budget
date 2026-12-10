@@ -365,3 +365,36 @@ describe('GainsCard', () => {
     expect(screen.queryByText('€0')).not.toBeInTheDocument();
   });
 });
+
+describe('GainsCard while a row waits for a rate', () => {
+  it('shows dashes, names the currency and links to the day it is needed', () => {
+    const waiting: CryptoGains = {
+      ...gains,
+      disposals: [{ ...gains.disposals[0], cost: null, gain: null, costIncomplete: true }],
+      proceeds: null,
+      cost: null,
+      gain: null,
+      missingRates: ['XTS'],
+      missing: [{ currency: 'XTS', firstDay: '2026-02-10' }],
+    };
+    render(
+      <GainsCard
+        gains={waiting}
+        year={null}
+        years={[2026]}
+        labels={labels}
+        locale="en"
+        money={money}
+        onYearChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('XTS');
+    expect(screen.getByRole('link', { name: /Set a rate/ })).toHaveAttribute(
+      'href',
+      '/settings/profile?tab=data&section=exchange-rates&day=2026-02-10',
+    );
+    expect(screen.getByTestId('gains-totals')).toHaveTextContent('Total realized —');
+    expect(screen.queryByText('€0')).toBeNull();
+  });
+});

@@ -127,6 +127,7 @@ export const TaxReturnPreview = Schema.Struct({
   netPayable: Schema.NullOr(Schema.Number),
   currency: Schema.String,
   lines: Schema.Array(TaxReturnLine),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /**
    * Rows left out because no exchange rate exists for their day. A return
    * with any of these is incomplete and cannot be filed.

@@ -1,3 +1,4 @@
+import { logGap } from '../../common/utils/gap-log';
 import type { ExchangeRatesService } from './exchange-rates.service';
 
 /**
@@ -12,6 +13,18 @@ export async function foreignTarget(
   const own = await rates?.workspaceCurrency?.(workspaceId);
   const code = target.toUpperCase();
   return own && own.trim().toUpperCase() !== code ? code : undefined;
+}
+
+/** No rate for the day: noted for the response's `missing`, and answered as null. */
+export async function noRate(
+  rates: Pick<ExchangeRatesService, 'workspaceCurrency'>,
+  from: string,
+  to: string,
+  day: string,
+  workspaceId: string | undefined,
+): Promise<null> {
+  logGap(from, day, workspaceId ? await foreignTarget(rates, to, workspaceId) : undefined);
+  return null;
 }
 
 /** The rate on a day (today's without one), or null when the pair has none: the one way other modules ask. */

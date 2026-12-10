@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import apiClient from '@/app/lib/api';
+import type { MissingRate } from '@/app/lib/contracts';
 import { checkContract } from '@/app/lib/query-fn-schema';
 import { isAbortError } from '../utils/pasteUtils';
 import type { AggregateFn, AggregateSelection } from './useTableAggregates';
@@ -20,6 +21,7 @@ export interface TableGroup {
     /** Rows in several currencies, each converted at today's rate before adding (#648). */
     convertedAtTodayRate?: boolean;
     missingRates?: readonly string[];
+    missing?: MissingRate[];
   }>;
 }
 

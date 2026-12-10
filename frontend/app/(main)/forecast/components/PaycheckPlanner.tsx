@@ -77,7 +77,7 @@ export function PaycheckPlanner() {
           />
           <BasisNote data={data} />
           {/* A currency with no rate makes the plan unknown: named, no periods, never 1:1. */}
-          <MissingRatesBanner notCounted={unrated} />
+          <MissingRatesBanner notCounted={unrated} missing={data.missing} />
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
             {data.periods.map((period, index) => (
               <PaycheckPeriodRow

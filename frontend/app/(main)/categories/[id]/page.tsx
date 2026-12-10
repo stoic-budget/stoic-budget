@@ -81,7 +81,7 @@ export default function CategoryPage(): React.JSX.Element {
           {info && info.missingRates.length > 0 && (
             <p className="seneca-all-tx__muted" role="status">
               {t.missingRates.value.replace('{{currencies}}', () => info.missingRates.join(', '))}{' '}
-              <SetRateLink />
+              <SetRateLink gaps={info.missing} />
             </p>
           )}
           {info?.otherDirection && (

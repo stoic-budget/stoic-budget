@@ -155,7 +155,7 @@ export function PayeesView(): React.JSX.Element {
           {data && data.missingRates.length > 0 && (
             <p className="seneca-all-tx__state seneca-all-tx__muted">
               {t.unconvertedNote.value.replace('{{list}}', data.missingRates.join(', '))}{' '}
-              <SetRateLink />
+              <SetRateLink gaps={data.missing} />
             </p>
           )}
           {overview.isError ? (

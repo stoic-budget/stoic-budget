@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, type Wire } from '../common/wire';
+import { MissingRate, DateOnly, type Wire } from '../common/wire';
 
 /**
  * `pending`: a row the bank still holds as pending, as money already gone (or
@@ -105,6 +105,7 @@ export const ForecastResponse = Schema.Struct({
    * worked out from has no rate (named in `missingRates`).
    */
   taxReserve: Schema.optional(Schema.NullOr(Schema.Number)),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /**
    * Currencies with no rate to the workspace's. Only when there are any (#787). Then the projection is
    * unknown, not partial: the figures above are null and `days` and `events` are empty.

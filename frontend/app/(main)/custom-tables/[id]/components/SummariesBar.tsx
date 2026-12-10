@@ -175,7 +175,7 @@ export function SummariesBar({
                 {labels.noRateFor.replace('{{codes}}', item.missingRates.join(', '))}
               </span>
             ) : null}
-            {item.missingRates?.length ? <SetRateLink /> : null}
+            {item.missingRates?.length ? <SetRateLink gaps={item.missing} /> : null}
             <span className="seneca-ct__summary-actions">
               <Button
                 variant="ghost"

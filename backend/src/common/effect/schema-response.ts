@@ -8,8 +8,9 @@ import {
 } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
 import { Exit, Schema, SchemaAST } from 'effect';
-import { map, type Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { appError } from '../errors/app-error';
+import { fillMissing, withGapLog } from '../utils/gap-log';
 import { describeSchemaFailure } from './schema-issues';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -89,13 +90,21 @@ export class ContractResponseInterceptor<S extends Schema.Top> implements NestIn
   }
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    return next.handle().pipe(map(value => this.answer(context, value)));
+    // The handler runs on subscribe: inside the log, so its rate lookups are noted.
+    return new Observable(subscriber =>
+      withGapLog(() =>
+        next
+          .handle()
+          .pipe(map(value => this.answer(context, value)))
+          .subscribe(subscriber),
+      ),
+    );
   }
 
   private answer(context: ExecutionContext, value: unknown): unknown {
     const wire = toWire(value);
     if (wire === undefined) return value;
-    const projected = projectToContract(this.ast, wire);
+    const projected = projectToContract(this.ast, fillMissing(wire));
     const exit = this.check(projected);
     if (Exit.isFailure(exit)) {
       const handler = `${context.getClass().name}.${context.getHandler().name}`;

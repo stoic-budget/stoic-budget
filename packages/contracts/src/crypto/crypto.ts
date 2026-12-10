@@ -115,6 +115,7 @@ export const CryptoHistory = Schema.Struct({
   currency: Schema.String,
   /** A day's value is null when its snapshot is in a currency with no rate to `currency` (#787). */
   series: Schema.Array(Schema.Struct({ date: Schema.String, value: Schema.NullOr(Schema.Number) })),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Currencies of snapshots with no rate to `currency`. */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
@@ -194,6 +195,7 @@ export type CryptoGainsByOwner = Wire<typeof CryptoGainsByOwner>;
 export const CryptoSyncResult = Schema.Struct({
   imported: Schema.Number,
   skipped: Schema.Number,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Currencies without a rate that rows were left out for. */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });

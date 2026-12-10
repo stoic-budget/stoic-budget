@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { Timestamp, type Wire } from '../common/wire';
+import { MissingRate, Timestamp, type Wire } from '../common/wire';
 
 const Flow = Schema.Literals(['income', 'expense']);
 
@@ -37,6 +37,7 @@ const RatedSummaryShare = Schema.Struct({
 export const StatementsSummary = Schema.Struct({
   /** The workspace's currency every amount is in; currencies with no rate are left out and named. */
   currency: Schema.String,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),
   totals: RatedSummaryTotals,
   timeseries: Schema.Array(RatedSummaryDay),
@@ -93,6 +94,7 @@ export type CustomTablesSummary = Wire<typeof CustomTablesSummary>;
 export const TopCategoriesReport = Schema.Struct({
   /** The workspace's currency every amount is in; currencies with no rate are left out and named. */
   currency: Schema.String,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),
   period: Schema.Struct({ from: Schema.String, to: Schema.String }),
   totals: Schema.Struct({
@@ -141,6 +143,7 @@ export const SpendOverTimeReport = Schema.Struct({
   groupBy: Schema.String,
   /** The workspace's currency every amount is in; currencies with no rate are left out and named. */
   currency: Schema.String,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),
   dateFrom: Schema.String,
   dateTo: Schema.String,
@@ -170,6 +173,7 @@ export const DailyReport = Schema.Struct({
   date: Schema.String,
   /** The workspace's currency every amount is in; currencies with no rate are left out and named. */
   currency: Schema.String,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),
   income: Schema.Struct({
     /** Null while a currency has no rate (see `missingRates`), as every money total here. */
@@ -219,6 +223,7 @@ export const MonthlyReport = Schema.Struct({
   year: Schema.Number,
   /** The workspace's currency every amount is in; currencies with no rate are left out and named. */
   currency: Schema.String,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),
   dailyTrends: Schema.Array(
     Schema.Struct({ date: Schema.String, income: Schema.Number, expense: Schema.Number }),
@@ -263,6 +268,7 @@ export const CustomReport = Schema.Struct({
   groupBy: Schema.String,
   /** The workspace's currency every amount is in; currencies with no rate are left out and named. */
   currency: Schema.String,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),
   groups: Schema.Array(
     Schema.Struct({

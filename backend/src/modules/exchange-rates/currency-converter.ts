@@ -1,3 +1,4 @@
+import { logGap } from '../../common/utils/gap-log';
 import type { MissingRate } from '../../contracts';
 import type { ExchangeRatesService } from './exchange-rates.service';
 import { gapOf } from './missing-days';
@@ -198,7 +199,10 @@ export class CurrencyConverter {
 
   private noteMissing(currency: string, date: string, carried = false): void {
     this.missingCurrencies.add(currency);
-    if (!carried) this.leftOutCurrencies.add(currency);
+    if (!carried) {
+      this.leftOutCurrencies.add(currency);
+      logGap(currency, date, this.otherTarget);
+    }
     const first = this.missingFirstDays.get(currency);
     if (first === undefined || date < first) this.missingFirstDays.set(currency, date);
   }

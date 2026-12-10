@@ -40,6 +40,7 @@ export default function CryptoPage(): React.JSX.Element {
     connectWallet,
     syncWallet,
     syncNotCounted,
+    syncMissing,
     removeWallet,
     history,
     historyDays,
@@ -240,6 +241,7 @@ export default function CryptoPage(): React.JSX.Element {
                   cancel: t.cancel.value,
                 }}
                 notCounted={syncNotCounted}
+                missing={syncMissing}
                 onSync={id => syncWallet(id)}
                 onRemove={id => removeWallet(id)}
               />

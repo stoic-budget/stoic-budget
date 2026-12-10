@@ -115,7 +115,9 @@ export function GroupSummary({
       {/* Under the list, not in a row: a row is a button. */}
       {groups.some(group => group.aggregates.some(item => item.missingRates?.length)) ? (
         <p className="seneca-ct__groups-hint">
-          <SetRateLink />
+          <SetRateLink
+            gaps={groups.flatMap(group => group.aggregates.flatMap(item => item.missing ?? []))}
+          />
         </p>
       ) : null}
     </section>

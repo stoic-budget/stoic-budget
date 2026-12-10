@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import type { Repository } from 'typeorm';
+import { logGap } from '../../common/utils/gap-log';
 import type { LedgerAccount } from '../../entities';
 import type { LedgerPostingService } from './ledger-posting.service';
 import type { ReportFreshness } from './ledger-reports.types';
@@ -51,13 +52,18 @@ async function ledgerMissingRates(
   baseCurrency: string,
   openingsDirty: boolean,
 ): Promise<string[]> {
-  const rows: Array<{ currency: string | null }> = await repository.query(
-    `SELECT DISTINCT substring("ledger_error" FROM '^FX_RATE_MISSING: No ([A-Z]{3})->') AS "currency"
+  const rows: Array<{ currency: string | null; date: string | null }> = await repository.query(
+    `SELECT substring("ledger_error" FROM '^FX_RATE_MISSING: No ([A-Z]{3})->') AS "currency",
+            to_char(min("transaction_date"), 'YYYY-MM-DD') AS "date"
        FROM "transactions"
-      WHERE "workspace_id" = $1 AND "ledger_dirty" AND "ledger_error" LIKE 'FX_RATE_MISSING:%'`,
+      WHERE "workspace_id" = $1 AND "ledger_dirty" AND "ledger_error" LIKE 'FX_RATE_MISSING:%'
+      GROUP BY 1`,
     [workspaceId],
   );
   const missing = new Set(rows.flatMap(row => row.currency ?? []));
+  for (const row of rows) {
+    if (row.currency && row.date) logGap(row.currency, row.date);
+  }
   if (openingsDirty) {
     const openings: Array<{ currency: string; date: string }> = await repository.query(
       `SELECT upper(o."currency") AS "currency", to_char(o."day", 'YYYY-MM-DD') AS "date" FROM (

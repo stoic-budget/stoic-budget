@@ -20,10 +20,12 @@ export function AgeingTable({
   ageing,
   money,
   missingRates,
+  missing,
 }: {
   ageing: ReconciliationData['ageing'];
   money: (value: number) => string;
   missingRates?: ReconciliationData['missingRates'];
+  missing?: ReconciliationData['missing'];
 }) {
   const t = useIntlayer('reconcilePage');
   return (
@@ -65,7 +67,7 @@ export function AgeingTable({
           ))}
         </tbody>
       </Box>
-      <MissingRatesBanner notCounted={missingRates} />
+      <MissingRatesBanner notCounted={missingRates} missing={missing} />
     </Box>
   );
 }

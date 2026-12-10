@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import type React from 'react';
 import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
+import type { MissingRate } from '@/app/lib/contracts';
 import type { GoalFlowResponse } from '@/app/lib/goals-api';
 import { tokens } from '@/lib/theme-tokens';
 import { formatGoalDate } from './goal-dates';
@@ -15,6 +16,8 @@ export interface GoalProgressHeaderProps {
   labels: { reached: string; remaining: string };
   locale: string;
   formatAmount: (value: number) => string;
+  /** The response's `missing`: the day a rate is needed from. */
+  missing?: readonly MissingRate[];
 }
 
 export function GoalProgressHeader({
@@ -22,6 +25,7 @@ export function GoalProgressHeader({
   labels,
   locale,
   formatAmount,
+  missing,
 }: GoalProgressHeaderProps): React.JSX.Element {
   const isReached = goal.remaining === 0;
   const unknown = goal.currentAmount === null || goal.remaining === null;
@@ -85,7 +89,7 @@ export function GoalProgressHeader({
       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
         {unknown ? (
           <>
-            — <SetRateLink />
+            — <SetRateLink gaps={missing} />
           </>
         ) : isReached ? (
           labels.reached

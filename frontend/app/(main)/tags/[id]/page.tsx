@@ -87,7 +87,7 @@ export default function TagPage(): React.JSX.Element {
               {tCategory.missingRates.value.replace('{{currencies}}', () =>
                 info.missingRates.join(', '),
               )}{' '}
-              <SetRateLink />
+              <SetRateLink gaps={info.missing} />
             </p>
           )}
 

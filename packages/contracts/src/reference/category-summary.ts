@@ -1,4 +1,5 @@
 import * as Schema from 'effect/Schema';
+import { MissingRate } from '../common/wire';
 import type { Wire } from '../common/wire';
 
 /**
@@ -42,6 +43,7 @@ export const CategorySummary = Schema.Struct({
    * in an income category, income in a spending one unless refunds are netted).
    */
   otherDirection: Schema.NullOr(Schema.Struct({ amount: Schema.Number })),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Currencies left out of every figure because no rate was found for their day. */
   missingRates: Schema.Array(Schema.String),
 });

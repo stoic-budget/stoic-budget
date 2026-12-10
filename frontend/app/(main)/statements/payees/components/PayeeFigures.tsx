@@ -65,7 +65,7 @@ export function PayeeFigures({
       {summary.missingRates.length > 0 && (
         <p className="seneca-all-tx__muted" role="status" style={{ gridColumn: '1 / -1' }}>
           {rates.missingRates.value.replace('{{currencies}}', summary.missingRates.join(', '))}{' '}
-          <SetRateLink />
+          <SetRateLink gaps={summary.missing} />
         </p>
       )}
     </div>

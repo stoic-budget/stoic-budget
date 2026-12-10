@@ -67,6 +67,7 @@ export type BalanceSheetResponse = Wire<typeof BalanceSheetResponse>;
 
 /** `GET /reports/balance/accounts`: the sheet's lines without its totals. */
 export const BalanceAccountsTree = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   assets: Schema.Array(BalanceAccountNode),
   liabilities: Schema.Array(BalanceAccountNode),
   date: DateOnly,

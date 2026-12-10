@@ -35,7 +35,7 @@ describe('MissingRatesBanner', () => {
   });
 
   it('names the left-out currencies, with the way to set a rate', () => {
-    render(<MissingRatesBanner notCounted={['EUR', 'GBP']} />);
+    render(<MissingRatesBanner missing={undefined} notCounted={['EUR', 'GBP']} />);
 
     expect(screen.getByText('Not counted: EUR, GBP')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Set a rate' })).toBeTruthy();
@@ -56,7 +56,7 @@ describe('MissingRatesBanner', () => {
   });
 
   it('names the day the rate must cover when it is known', () => {
-    render(<SetRateLink day="2026-03-04" />);
+    render(<SetRateLink gaps={undefined} day="2026-03-04" />);
 
     expect(screen.getByRole('link', { name: 'Set a rate for on 2026-03-04' })).toHaveAttribute(
       'href',
@@ -65,13 +65,13 @@ describe('MissingRatesBanner', () => {
   });
 
   it('takes the theme accent wherever it stands, not the browser blue', () => {
-    render(<SetRateLink />);
+    render(<SetRateLink gaps={undefined} />);
 
     expect(screen.getByRole('link')).toHaveClass('seneca-rates-link');
   });
 
   it('is absent with nothing left out', () => {
-    const { container } = render(<MissingRatesBanner notCounted={[]} />);
+    const { container } = render(<MissingRatesBanner missing={undefined} notCounted={[]} />);
 
     expect(container.firstChild).toBeNull();
   });

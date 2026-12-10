@@ -92,7 +92,11 @@ export function HoldingPriceHistory({
         )}
       </Box>
       {history && history.missingRates.length > 0 && (
-        <RatesAlert template={header.notCountedRates.value} currencies={history.missingRates} />
+        <RatesAlert
+          gaps={history.missing}
+          template={header.notCountedRates.value}
+          currencies={history.missingRates}
+        />
       )}
       {history?.basis === 'trades' && valued.length > 1 && (
         <Box sx={{ height: 220 }} data-testid="holding-value-chart">

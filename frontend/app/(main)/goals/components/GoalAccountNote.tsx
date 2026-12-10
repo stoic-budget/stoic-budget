@@ -38,7 +38,7 @@ export function GoalAccountNote({ account, goalCurrency }: GoalAccountNoteProps)
       {account.status === 'no_rate' && (
         <>
           {' '}
-          <SetRateLink />
+          <SetRateLink gaps={account.missing} />
         </>
       )}
     </Typography>

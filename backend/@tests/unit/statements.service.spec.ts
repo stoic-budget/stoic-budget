@@ -45,6 +45,7 @@ describe('statement transaction summaries', () => {
         cardLabel: 'Corporate card',
         uncategorizedCount: '3',
         currencyCount: '1',
+        mixedCurrencies: false,
       },
       {
         statementId: 'statement-2',
@@ -54,6 +55,7 @@ describe('statement transaction summaries', () => {
         cardLabel: null,
         uncategorizedCount: '0',
         currencyCount: '2',
+        mixedCurrencies: true,
       },
     ]);
 

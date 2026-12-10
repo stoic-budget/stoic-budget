@@ -9,8 +9,10 @@ import type {
   CryptoHistory,
   CryptoNetwork,
   CryptoSummary,
+  CryptoSyncResult,
   CryptoTransaction,
   CryptoWallet,
+  MissingRate,
   SupportedChainId,
 } from '@/app/lib/contracts';
 import { unwrapEnvelope } from '@/app/lib/query-fn';
@@ -40,6 +42,7 @@ export interface ExchangeImportResult {
   skipped: number;
   walletId: string;
   missingRates?: readonly string[];
+  missing?: MissingRate[];
 }
 
 export interface ManualHoldingInput {
@@ -70,6 +73,7 @@ interface UseCryptoState {
   syncWallet: (id: string) => void;
   /** Currencies the last sync left rows out for. */
   syncNotCounted?: readonly string[];
+  syncMissing?: CryptoSyncResult['missing'];
   removeWallet: (id: string) => void;
   history: CryptoHistory | null;
   historyDays: CryptoHistoryDays;
@@ -318,6 +322,7 @@ export function useCrypto(): UseCryptoState {
     connectWallet,
     syncWallet,
     syncNotCounted: syncMutation.data?.missingRates,
+    syncMissing: syncMutation.data?.missing,
     removeWallet,
     history: historyQuery.data ?? null,
     historyDays,

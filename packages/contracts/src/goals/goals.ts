@@ -33,6 +33,7 @@ export const GoalAccount = Schema.Struct({
   currency: Schema.String,
   /** The account's balance in its own currency, on the date the progress is read for; null while a row has no rate. */
   balance: Schema.NullOr(Schema.Number),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** The currencies of the account's rows with no rate on their day, when that is why the balance is unknown. */
   unconvertedCurrencies: Schema.optionalKey(Schema.Array(Schema.String)),
   status: GoalAccountStatus,
@@ -41,6 +42,7 @@ export type GoalAccount = Wire<typeof GoalAccount>;
 
 /** One goal of `GET /goals` (and `?month=`). */
 export const GoalWithProgress = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   id: Schema.String,
   name: Schema.String,
   targetAmount: Schema.Number,
@@ -92,6 +94,7 @@ export type GoalDetail = Wire<typeof GoalDetail>;
  * what it moved there, in the goal's currency (negative for an expense).
  */
 export const TransactionGoalLink = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   goal: Schema.NullOr(
     Schema.Struct({ id: Schema.String, name: Schema.String, currency: Schema.String }),
   ),

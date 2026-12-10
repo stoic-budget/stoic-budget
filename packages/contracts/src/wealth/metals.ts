@@ -23,6 +23,7 @@ export const MetalReceiptList = Schema.Array(MetalReceipt);
 export type MetalReceiptList = Wire<typeof MetalReceiptList>;
 
 export const MetalLot = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   id: Schema.String,
   metal: Metal,
   name: Schema.String,
@@ -168,6 +169,7 @@ export type MetalSettings = Wire<typeof MetalSettings>;
 
 /** `POST /metals/lots/:id/sell`: the sale, and what is left of the lot (null when sold out). */
 export const MetalSaleResult = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   sale: MetalSale,
   lot: Schema.NullOr(MetalLot),
 });

@@ -6,6 +6,7 @@ import { Select } from '@/app/components/ui/select';
 import {
   aggregateConversion,
   aggregateCurrency,
+  aggregateGaps,
   MIXED_CURRENCIES,
 } from '../hooks/useTableAggregates';
 import { convertedNote } from '../utils/convertedNote';
@@ -72,7 +73,9 @@ export function AggregateFooter({
           {value}
         </span>
       ) : null}
-      {fn && leftOut?.length ? <SetRateLink /> : null}
+      {fn && leftOut?.length ? (
+        <SetRateLink gaps={aggregateGaps(aggregateValues, column.key)} />
+      ) : null}
     </span>
   );
 }

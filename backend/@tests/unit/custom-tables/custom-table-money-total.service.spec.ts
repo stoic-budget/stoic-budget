@@ -76,7 +76,7 @@ describe('CustomTableMoneyTotalService', () => {
       column: amountColumn.key,
       currency: 'USD',
       total: Math.round((usd + eur * eurToUsd) * 100) / 100,
-      missing: [],
+      missingRates: [],
     });
   });
 
@@ -92,7 +92,7 @@ describe('CustomTableMoneyTotalService', () => {
     const result = await service.getTotal(WORKSPACE_ID, TABLE_ID);
 
     expect(result.total).toBeNull();
-    expect(result.missing).toEqual(['XYZ']);
+    expect(result.missingRates).toEqual(['XYZ']);
   });
 
   it("reads rows without a code in the column's own currency", async () => {
@@ -122,7 +122,7 @@ describe('CustomTableMoneyTotalService', () => {
       column: null,
       currency: 'USD',
       total: null,
-      missing: [],
+      missingRates: [],
     });
     expect(tables.aggregateRows).not.toHaveBeenCalled();
   });

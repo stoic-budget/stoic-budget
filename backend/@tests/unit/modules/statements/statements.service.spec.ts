@@ -389,6 +389,7 @@ describe('StatementsService', () => {
     ) => {
       const qb = {
         leftJoinAndSelect: vi.fn().mockReturnThis(),
+        addSelect: vi.fn().mockReturnThis(),
         orderBy: vi.fn().mockReturnThis(),
         skip: vi.fn().mockReturnThis(),
         take: vi.fn().mockReturnThis(),
@@ -517,7 +518,7 @@ describe('StatementsService', () => {
       );
       expect(qb.andWhere).toHaveBeenCalledWith(
         expect.stringContaining(
-          'GREATEST(COALESCE(statement.totalDebit, 0), COALESCE(statement.totalCredit, 0)) >= :amountMin',
+          'ELSE GREATEST(COALESCE(statement.totalDebit, 0), COALESCE(statement.totalCredit, 0)) END) >= :amountMin',
         ),
         expect.objectContaining({ amountMin: 100, amountMax: 500 }),
       );
@@ -529,7 +530,9 @@ describe('StatementsService', () => {
         expect.objectContaining({ approvedStatuses: ['validated', 'completed', 'parsed'] }),
       );
       expect(qb.andWhere).toHaveBeenCalledWith(
-        'GREATEST(COALESCE(statement.totalDebit, 0), COALESCE(statement.totalCredit, 0)) <= 0',
+        expect.stringContaining(
+          'ELSE GREATEST(COALESCE(statement.totalDebit, 0), COALESCE(statement.totalCredit, 0)) END) <= 0',
+        ),
       );
       expect(qb.andWhere).toHaveBeenCalledWith('LOWER(statement.currency) IN (:...currencies)', {
         currencies: ['kzt', 'usd'],
@@ -546,10 +549,14 @@ describe('StatementsService', () => {
         'transaction.categoryId IN (:...categoryIds)',
         { categoryIds: ['cat-1'] },
       );
-      expect(qb.orderBy).toHaveBeenLastCalledWith(
-        'GREATEST(COALESCE(statement.totalDebit, 0), COALESCE(statement.totalCredit, 0))',
-        'ASC',
+      // Sorted by a selected alias: a raw expression in orderBy breaks TypeORM's paging.
+      expect(qb.addSelect).toHaveBeenLastCalledWith(
+        expect.stringContaining(
+          'ELSE GREATEST(COALESCE(statement.totalDebit, 0), COALESCE(statement.totalCredit, 0)) END',
+        ),
+        'group_order',
       );
+      expect(qb.orderBy).toHaveBeenLastCalledWith('group_order', 'ASC');
     });
 
     it('applies date presets and uncategorized category filter', async () => {

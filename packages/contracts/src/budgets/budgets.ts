@@ -97,6 +97,7 @@ export const BudgetImpact = Schema.Struct({
       exceeds: Schema.NullOr(Schema.Boolean),
     }),
   ),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** The entry's currency, when it has no rate into one of these budgets. */
   missingRates: Schema.optional(Schema.Array(Schema.String)),
   account: Schema.NullOr(
@@ -127,6 +128,7 @@ export const LeftToSpend = Schema.Struct({
   allowed: Schema.NullOr(Schema.Number),
   spent: Schema.NullOr(Schema.Number),
   left: Schema.NullOr(Schema.Number),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   unconverted: Schema.Array(Schema.String),
 });
 export type LeftToSpend = Wire<typeof LeftToSpend>;

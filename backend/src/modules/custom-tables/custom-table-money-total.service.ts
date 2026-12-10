@@ -29,7 +29,7 @@ export interface CustomTableMoneyTotal {
   currency: string;
   total: number | null;
   /** Currencies left out of the total for want of a rate, sorted. */
-  missing: string[];
+  missingRates: string[];
   /** Formula columns whose cells add money of several currencies up, at today's rate (#648). */
   convertedColumns?: string[];
   /** The currency those cells are in: the one the last recalc converted them into. */
@@ -48,7 +48,7 @@ const sourceField = (column: CustomTableColumn): unknown =>
  * Rows of one table can be in different currencies (a transactions table
  * keeps each row's code in its Currency column), so the column is summed per
  * code and converted at today's rate. A code without a rate is listed in
- * `missing` rather than counted 1:1.
+ * `missingRates` rather than counted 1:1.
  */
 @Injectable()
 export class CustomTableMoneyTotalService {
@@ -65,7 +65,7 @@ export class CustomTableMoneyTotalService {
     );
     const money = table.columns.find(c => c.type === CustomTableColumnType.CURRENCY);
     if (!money) {
-      return { column: null, currency: target, total: null, missing: [] };
+      return { column: null, currency: target, total: null, missingRates: [] };
     }
     const columnCurrency =
       normalizeCurrencyCode(
@@ -106,9 +106,9 @@ export class CustomTableMoneyTotalService {
     return {
       column: money.key,
       currency: target,
-      // No rate, no total: `missing` says which currency to rate.
+      // No rate, no total: `missingRates` says which currency to rate.
       total: converter.missing.length > 0 ? null : roundToScale(total),
-      missing: converter.missing,
+      missingRates: converter.missing,
       ...convertedCells(table.columns, table.viewSettings),
     };
   }

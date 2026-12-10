@@ -87,6 +87,7 @@ export function TrialBalanceTab({
             </Stack>
             {report.data.freshness.missingRates ? (
               <RatesAlert
+                gaps={report.data.freshness.missing}
                 template={header.notCountedRates.value}
                 currencies={report.data.freshness.missingRates}
               />

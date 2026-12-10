@@ -25,7 +25,7 @@ export const ratesHref = (day?: string, gaps: readonly Gap[] = []): string => {
 };
 
 /** A currency lacking a rate; `to` when it has to lead into another than the workspace's. */
-type Gap = { currency: string; to?: string };
+type Gap = { currency: string; to?: string; firstDay?: string };
 
 /** How a gap is named: the pair when it does not lead into the workspace currency. */
 export const gapName = (gap: Gap): string =>
@@ -38,20 +38,25 @@ export const gapNames = (codes: readonly string[], gaps: readonly Gap[]): string
 };
 
 /** The earliest day any of them lacks a rate: a rate set for it reaches every later one. */
-export const earliestDay = (missing: readonly MissingRate[]): string | undefined =>
-  missing.map(gap => gap.firstDay).sort()[0];
+export const earliestDay = (missing: readonly Gap[] = []): string | undefined =>
+  missing
+    .map(gap => gap.firstDay)
+    .filter(day => day !== undefined)
+    .sort()[0];
 
 /**
- * The way out of an unknown total: the page where a manual rate is added. With `day` it names the
- * day the rate must cover (the earliest one a row is missing).
+ * The way out of an unknown total: the page where a manual rate is added. `gaps` is the response's
+ * `missing`: the link names the day the rate must cover, the earliest one a row is missing.
  */
 export function SetRateLink({
-  day,
+  day: given,
   gaps,
 }: {
+  /** Overrides the earliest day of `gaps`, for one currency's own. */
   day?: string;
-  gaps?: readonly Gap[];
+  gaps: readonly Gap[] | undefined;
 }): React.JSX.Element {
+  const day = given ?? earliestDay(gaps);
   const t = useIntlayer('dashboardHeader');
   return (
     <Link className="seneca-rates-link" href={ratesHref(day, gaps)}>
@@ -67,16 +72,16 @@ export function RatesAlert({
   template,
   currencies,
   day,
-  gaps = [],
+  gaps,
 }: {
   template: string;
   currencies: readonly string[];
   day?: string;
-  gaps?: readonly Gap[];
+  gaps: readonly Gap[] | undefined;
 }): React.JSX.Element {
   return (
     <Alert severity="warning" sx={{ mt: 1.5 }}>
-      {template.replace(/\{\{?currencies\}?\}/, gapNames(currencies, gaps).join(', '))}{' '}
+      {template.replace(/\{\{?currencies\}?\}/, gapNames(currencies, gaps ?? []).join(', '))}{' '}
       <SetRateLink day={day} gaps={gaps} />
     </Alert>
   );
@@ -88,18 +93,19 @@ export function RatesAlert({
  */
 export function MissingRatesBanner({
   notCounted = [],
-  missing = [],
+  missing: given,
 }: {
   notCounted?: readonly string[];
-  missing?: readonly MissingRate[];
+  missing: readonly MissingRate[] | undefined;
 }): React.JSX.Element | null {
   const t = useIntlayer('dashboardHeader');
+  const missing = given ?? [];
   const currencies = gapNames(notCounted, missing);
   if (currencies.length === 0) return null;
   return (
     <div className="seneca-dashboard__rates-banner" role="status">
       <div>{t.notCountedRates.value.replace('{{currencies}}', currencies.join(', '))}</div>
-      <SetRateLink day={earliestDay(missing)} gaps={missing} />
+      <SetRateLink gaps={missing} />
     </div>
   );
 }

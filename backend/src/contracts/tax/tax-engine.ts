@@ -197,6 +197,7 @@ export const UstvaResult = Schema.Struct({
       ),
     }),
   ),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(
     Schema.Struct({
       transactionId: Schema.String,

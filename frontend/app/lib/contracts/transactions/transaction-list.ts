@@ -2,7 +2,7 @@
 
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { MissingRate, DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
 import { PayeeRef } from '../payees/payees';
 import { PaymentType } from './payment-type';
 
@@ -148,6 +148,7 @@ export type ListedTransactions = Wire<typeof ListedTransactions>;
 
 /** `GET /transactions` as a page, envelope and all. `items` repeats `data` for older clients. */
 export const TransactionListPage = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   data: Schema.Array(ListedTransaction),
   items: Schema.Array(ListedTransaction),
   total: Schema.Number,

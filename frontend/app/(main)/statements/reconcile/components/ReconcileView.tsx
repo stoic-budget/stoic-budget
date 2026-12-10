@@ -198,7 +198,12 @@ export function ReconcileView(): React.JSX.Element {
               >
                 {t.ageing}
               </Typography>
-              <AgeingTable ageing={data.ageing} money={money} missingRates={data.missingRates} />
+              <AgeingTable
+                ageing={data.ageing}
+                money={money}
+                missingRates={data.missingRates}
+                missing={data.missing}
+              />
             </Box>
 
             <Box sx={card}>
