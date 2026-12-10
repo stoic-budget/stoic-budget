@@ -206,6 +206,7 @@ const netWorth = (assetsTotal: number) => ({
   riskyPercent: 0,
   assetLines: [],
   missingRates: [],
+  missing: [],
   excluded: [],
   accountsLeftOut: 0,
   attribution: { byAccount: [], byKind: [] },
