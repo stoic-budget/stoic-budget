@@ -113,8 +113,8 @@ export function assembleStreams(
 
 /**
  * The streams that start the periods: the ones asked for, or by default the
- * detected payer bringing the most per month (none while one of them is unknown
- * for want of a rate: there is no most then); with none detected, declared
+ * detected payer bringing the most per month among those with a rate (none when
+ * every one is unknown for want of a rate); with none detected, declared
  * payers with more than one receivable ahead (a repeating one, not a one-off).
  */
 export function chooseStreams(
@@ -126,8 +126,10 @@ export function chooseStreams(
   }
   const detected = streams.filter(item => item.stream.kind === 'detected');
   if (detected.length > 0) {
-    if (detected.some(item => item.monthly === null)) return new Set();
-    const main = detected.reduce((best, item) =>
+    // A payer with no rate cannot be ranked, and does not unseat one that can.
+    const rated = detected.filter(item => item.monthly !== null);
+    if (rated.length === 0) return new Set();
+    const main = rated.reduce((best, item) =>
       (item.monthly as number) > (best.monthly as number) ? item : best,
     );
     return new Set([main.stream.id]);

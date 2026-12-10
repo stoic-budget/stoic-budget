@@ -319,6 +319,14 @@ describe('assembleStreams', () => {
     expect(streams[0].stream.label).toBe(CLIENT);
   });
 
+  it('keeps the rated salary selected beside a payer with no rate', () => {
+    const [salary] = assembleStreams(detected(), [], '2026-11-09', '2027-01-31').streams;
+    const unrated = { ...salary, stream: { ...salary.stream, id: 'detected:unrated' }, monthly: null };
+
+    expect(chooseStreams([unrated, salary], undefined)).toEqual(new Set([salary.stream.id]));
+    expect(chooseStreams([unrated], undefined)).toEqual(new Set());
+  });
+
   it('gives payer ids no comma, so a list of them survives the query string', () => {
     const [income] = detectRecurringIncome(incomeRows(history, 3000, 'ACME, Inc.'), '2026-11-09');
     const { streams } = assembleStreams([{ income, paydays: history }], [], '2026-11-09', '2027-01-31');
@@ -469,7 +477,7 @@ describe('paycheck plan with a currency that has no rate', () => {
     expect(plan.rates).toContainEqual(expect.objectContaining({ currency: 'XTS', rate: null }));
   });
 
-  it('gives no amount for a payer with no rate, and picks no main payer by it', async () => {
+  it('gives no amount for a payer with no rate, and starts periods from the rated one', async () => {
     const income = (counterpartyName: string, amount: string, currency: string) =>
       ['10', '11', '12'].map(month => ({
         counterpartyName,
@@ -491,7 +499,7 @@ describe('paycheck plan with a currency that has no rate', () => {
     const plan = await run(service);
 
     expect(plan.streams.map(s => [s.label, s.amount, s.selected])).toEqual([
-      ['ACME Payroll', 2000, false],
+      ['ACME Payroll', 2000, true],
       ['Beta Ltd', null, false],
     ]);
     expect(plan.rates).toContainEqual(expect.objectContaining({ currency: 'ZZM', rate: null }));
