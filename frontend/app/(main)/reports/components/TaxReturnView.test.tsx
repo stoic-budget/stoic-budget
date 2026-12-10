@@ -497,4 +497,22 @@ describe('TaxReturnView', () => {
       await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalled());
     });
   });
+
+  it('prints dashes for the headline figures while a row has no rate, and names the currency', async () => {
+    mockApi({
+      totals: {
+        ...TOTALS,
+        outputTax: null,
+        inputTax: null,
+        netPayable: null,
+        missingRates: [{ transactionId: 'c', date: '2026-02-12', currency: 'XTS' }],
+      },
+    });
+    renderWithQuery(<TaxReturnView />);
+
+    expect(await screen.findByText(/XTS/)).toBeInTheDocument();
+    for (const label of ['Output tax', 'Input tax', 'Payable']) {
+      expect(screen.getByText(label).nextElementSibling).toHaveTextContent(/^—$/);
+    }
+  });
 });

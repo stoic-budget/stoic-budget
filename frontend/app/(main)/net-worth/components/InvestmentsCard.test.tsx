@@ -169,4 +169,13 @@ describe('InvestmentsCard', () => {
     expect(within(row).queryByText('$0.00')).toBeNull();
     expect(within(row).getByText('—')).toBeInTheDocument();
   });
+
+  it('prints a dash for what was paid in while a contribution has no exchange rate', () => {
+    hookMock.accounts = [{ ...pension, contributed: null, gain: null }];
+    render(<InvestmentsCard currency="USD" locale="en" />);
+
+    const line = screen.getByText(/Contributed:/);
+    expect(line).toHaveTextContent('Contributed: —');
+    expect(line).not.toHaveTextContent('$0');
+  });
 });

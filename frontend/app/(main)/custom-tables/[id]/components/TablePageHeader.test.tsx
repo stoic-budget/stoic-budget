@@ -94,4 +94,12 @@ describe('TablePageHeader', () => {
 
     expect(container.querySelector('.seneca-ct__balance')).toBeNull();
   });
+
+  it('shows a dash for a balance with no rate, and names the currency', () => {
+    renderHeader({ column: 'amount', currency: 'USD', total: null, missing: ['XTS'] });
+
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.getByText('Without XTS: no exchange rate')).toBeInTheDocument();
+    expect(screen.queryByText('$0.00')).toBeNull();
+  });
 });

@@ -485,4 +485,17 @@ describe('MetalsCard', () => {
 
     expect(dialog.getByRole('button', { name: 'Add lot' })).toBeDisabled();
   });
+
+  it('prints a dash for a metal whose value and gain have no exchange rate, never zero', () => {
+    hookMock.summary = {
+      ...summary,
+      byMetal: summary.byMetal.map(totals => ({ ...totals, value: null, gain: null })),
+    };
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+
+    const total = within(screen.getByTestId('metal-total-XAU'));
+    // The value and the gain.
+    expect(total.getAllByText('—')).toHaveLength(2);
+    expect(total.queryByText(/€0\.00/)).toBeNull();
+  });
 });

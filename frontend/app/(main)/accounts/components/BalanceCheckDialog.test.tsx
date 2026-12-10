@@ -149,6 +149,23 @@ describe('BalanceCheckDialog', () => {
     expect(api.post).toHaveBeenCalledTimes(1);
   });
 
+  it('prints a dash for the amount waiting in Review while it has no rate', async () => {
+    api.post.mockResolvedValue(
+      apiResponse(
+        result({
+          difference: -12,
+          matches: false,
+          reasons: [{ kind: 'in_review', count: 2, amount: null }],
+        }),
+      ),
+    );
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+
+    const reason = await screen.findByText(/2 rows wait in Review/);
+    expect(reason.textContent).toBe('2 rows wait in Review (—)');
+  });
+
   it('books the difference from the bank figure it checked, never a difference of its own', async () => {
     api.post.mockImplementation(async (url: string) =>
       url.endsWith('/balance-adjustment')

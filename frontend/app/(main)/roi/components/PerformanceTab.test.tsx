@@ -181,4 +181,57 @@ describe('PerformanceTab', () => {
     expect(hook.range).toBe('1y');
     expect(onRangeChange).toHaveBeenCalledWith('5y');
   });
+
+  /** A flow of the account has no rate: nothing summed from the flows is known. */
+  const unrated = () =>
+    returns({
+      summary: {
+        ...returns().summary,
+        endValue: null,
+        contributions: null,
+        withdrawals: null,
+        income: null,
+        gain: null,
+        netInvested: null,
+        returnPercent: null,
+        annualizedPercent: null,
+      },
+      sources: [
+        {
+          ...returns().sources[0],
+          endValue: null,
+          contributions: null,
+          withdrawals: null,
+          income: null,
+          gain: null,
+          returnPercent: null,
+          includedInReturn: false,
+          flags: ['missing_fx'],
+        },
+      ],
+      flags: [{ code: 'missing_fx', detail: 'XTS' }],
+    });
+
+  it('prints dashes for the headline figures with no rate, and names the currency', () => {
+    hook.data = unrated();
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    const kpis = within(screen.getByTestId('returns-kpis'));
+    // Money in, value now, the gain and the percentage.
+    expect(kpis.getAllByText('—')).toHaveLength(4);
+    expect(kpis.queryByText('€0.00')).toBeNull();
+    expect(screen.getByTestId('returns-flags')).toHaveTextContent('XTS');
+  });
+
+  it('prints dashes in the row of a source with no rate', () => {
+    hook.data = unrated();
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    const table = within(screen.getByTestId('returns-sources'));
+    // Value, net in, income, gain and return.
+    expect(table.getAllByText('—')).toHaveLength(5);
+    expect(table.queryByText('€0.00')).toBeNull();
+  });
 });
