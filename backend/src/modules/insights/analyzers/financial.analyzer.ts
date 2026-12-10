@@ -126,7 +126,8 @@ export class FinancialAnalyzer implements InsightAnalyzer {
     const netWorth = await this.netWorthService.getNetWorth(workspaceId, { range: '30d' });
 
     // Unknown while an asset has no rate: no share, so nothing to warn about.
-    if ((netWorth.riskyPercent ?? 0) <= RISKY_ALLOCATION_THRESHOLD_PERCENT) {
+    const risky = netWorth.riskyPercent ?? 0;
+    if (risky <= RISKY_ALLOCATION_THRESHOLD_PERCENT) {
       return null;
     }
 
@@ -136,13 +137,13 @@ export class FinancialAnalyzer implements InsightAnalyzer {
       severity: InsightSeverity.WARN,
       messageKey: 'pattern.risky_allocation',
       messageParams: {
-        percent: Math.round(netWorth.riskyPercent),
+        percent: Math.round(risky),
         threshold: RISKY_ALLOCATION_THRESHOLD_PERCENT,
       },
       deduplicationKey: `financial:risky_allocation:${workspaceId}`,
       data: {
         priority: 62,
-        riskyPercent: netWorth.riskyPercent,
+        riskyPercent: risky,
         threshold: RISKY_ALLOCATION_THRESHOLD_PERCENT,
         assetsTotal: netWorth.assetsTotal,
       },
