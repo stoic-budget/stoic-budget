@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { localDay } from '../../common/recurrence/date-only';
+import { roundToScale } from '../../common/utils/money.util';
 import { countedSql } from '../../common/utils/counted-transactions.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { StatementCoverage } from '../../contracts';
@@ -24,6 +25,8 @@ interface StatementRow {
   sourceAccountIndex: number | null;
   createdAt: Date | string;
   counted: string;
+  /** Rows in more than one currency. */
+  mixed: boolean;
   pending: string;
   copies: string;
   rowCount: string;
@@ -31,6 +34,13 @@ interface StatementRow {
 }
 
 const amount = (value: string | null): number | null => (value === null ? null : Number(value));
+
+/**
+ * Money in minus money out of a row. A statement with rows in several currencies adds only its
+ * own: amounts of different currencies are never added together (`mixed`, left unchecked).
+ */
+const MOVEMENT_SQL = `CASE WHEN r.lowest = r.highest OR upper(r.currency) = upper(s.currency)
+  THEN COALESCE(r.credit, 0) - COALESCE(r.debit, 0) ELSE 0 END`;
 
 /**
  * Bank statements of one account, as the coverage check sees them. Left out,
@@ -54,22 +64,27 @@ const STATEMENTS_SQL = `
     s.file_hash AS "fileHash", s.source_account_index AS "sourceAccountIndex",
     s.created_at AS "createdAt",
     rows."rowsFrom", rows."rowsTo", rows.counted, rows.pending, rows.copies, rows."rowCount",
+    rows.mixed,
     (s.file_type = 'ofx' AND rows.synced) AS synced
   FROM statements s
   CROSS JOIN LATERAL (
     SELECT to_char(MIN(r.transaction_date), 'YYYY-MM-DD') AS "rowsFrom",
       to_char(MAX(r.transaction_date), 'YYYY-MM-DD') AS "rowsTo",
       COUNT(r.id) AS "rowCount",
-      COALESCE(SUM(COALESCE(r.credit, 0) - COALESCE(r.debit, 0))
+      COALESCE(SUM(${MOVEMENT_SQL})
         FILTER (WHERE ${countedSql('r')}), 0) AS counted,
-      COALESCE(SUM(COALESCE(r.credit, 0) - COALESCE(r.debit, 0))
+      COALESCE(SUM(${MOVEMENT_SQL})
         FILTER (WHERE r.is_verified = false AND r.is_duplicate = false AND r.is_pending = false), 0) AS pending,
-      COALESCE(SUM(COALESCE(r.credit, 0) - COALESCE(r.debit, 0))
+      COALESCE(SUM(${MOVEMENT_SQL})
         FILTER (WHERE r.is_duplicate = true), 0) AS copies,
       COALESCE(bool_or(s.account_number IS NOT NULL
-        AND left(r.document_number, length(s.account_number) + 1) = s.account_number || ':'), false) AS synced
-    FROM transactions r
-    WHERE r.statement_id = s.id AND r.workspace_id = s.workspace_id
+        AND left(r.document_number, length(s.account_number) + 1) = s.account_number || ':'), false) AS synced,
+      COALESCE(bool_or(r.lowest <> r.highest), false) AS mixed
+    FROM (
+      SELECT t.*, MIN(upper(t.currency)) OVER () AS lowest, MAX(upper(t.currency)) OVER () AS highest
+        FROM transactions t
+       WHERE t.statement_id = s.id AND t.workspace_id = s.workspace_id
+    ) r
   ) rows
   WHERE s.workspace_id = $1 AND s.wallet_id = $2
     AND s.deleted_at IS NULL
@@ -86,6 +101,23 @@ const DUPLICATE_ROWS_SQL = `
   WHERE r.workspace_id = $1 AND r.statement_id = ANY($2::uuid[]) AND r.is_duplicate = true
     AND o.statement_id IS NOT NULL AND o.statement_id <> r.statement_id
   GROUP BY r.statement_id, o.statement_id`;
+
+/** A mixed statement's movement is not its balance change: no mismatch is claimed for it. */
+function withoutUncheckable(
+  coverage: StatementCoverage,
+  rows: StatementRow[],
+  currency: string,
+): StatementCoverage {
+  const mixed = new Set(rows.filter(row => row.mixed).map(row => row.id));
+  const dropped = coverage.movementMismatches.filter(item => mixed.has(item.statementId));
+  if (dropped.length === 0) return coverage;
+  const claimed = dropped.reduce((sum, item) => sum + item.difference, 0);
+  return {
+    ...coverage,
+    movementMismatches: coverage.movementMismatches.filter(item => !mixed.has(item.statementId)),
+    unexplained: roundToScale(coverage.unexplained - claimed, currency),
+  };
+}
 
 /** Which days an account's statements cover, and whether their balances hold together. */
 @Injectable()
@@ -131,11 +163,13 @@ export class StatementCoverageService {
           .map(copy => ({ statementId: copy.originalId, count: Number(copy.count) })),
       }),
     );
-    return computeCoverage(
+    const currency = normalizeCurrencyCode(wallet.currency);
+    const coverage = computeCoverage(
       wallet.id,
-      normalizeCurrencyCode(wallet.currency),
+      currency,
       inputs,
       now ? localDay(now) : await clockToday(this.statements, workspaceId),
     );
+    return withoutUncheckable(coverage, rows, currency);
   }
 }
