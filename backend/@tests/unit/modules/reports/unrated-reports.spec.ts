@@ -64,13 +64,12 @@ describe('top categories report without a rate', () => {
 });
 
 describe('statements summary without a rate', () => {
-  it('gives no series or ranking, and a dash for the unrated recent row', async () => {
+  it('keeps the series and rankings, with a dash on each figure holding an unrated row', async () => {
     const result = await service(rows()).getStatementsSummary('ws-1', 3650);
 
     expect(result.missingRates).toEqual(['ZZQ']);
-    expect(result.timeseries).toEqual([]);
-    expect(result.categories).toEqual([]);
-    expect(result.counterparties).toEqual([]);
+    expect(result.timeseries.some(day => day.expense === null)).toBe(true);
+    expect(result.categories.map(share => share.amount)).toContain(null);
     expect(result.recent.map(item => item.amount)).toEqual([-900, null, null, -5]);
   });
 });

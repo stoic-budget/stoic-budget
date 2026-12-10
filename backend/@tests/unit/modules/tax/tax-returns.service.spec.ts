@@ -36,6 +36,8 @@ describe('TaxReturnsService', () => {
     returnRepo = createRepoMock();
     transactionRepo = createRepoMock();
     transactionRepo.find.mockResolvedValue([]);
+    // No invoice payment waits for a rate.
+    Object.assign(transactionRepo, { manager: { query: vi.fn(async () => []) } });
     returnRepo.findOne.mockResolvedValue(null);
     // Other filed returns: none.
     returnRepo.find.mockResolvedValue([]);

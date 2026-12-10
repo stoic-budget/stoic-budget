@@ -149,7 +149,7 @@ describe('services that report the same workspace day', () => {
       getHoldings: async () => ({ holdings: [], unpriced: [] }),
     };
     service.getWorkspaceCurrency = async () => 'EUR';
-    service.walletRepo = { count: async () => 0 };
+    service.walletRepo = { count: async () => 0, find: async () => [] };
     service.getPortfolioChangeSinceYesterday = async () => null;
     const getFlows = vi.fn(async () => ({ income: 0, expense: 0, missingRates: [] }));
     service.getFlows = getFlows;
