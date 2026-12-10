@@ -117,7 +117,7 @@
     "socket.io": "^4.8.3",
     "swagger-ui-express": "^5.0.1",
     "tesseract.js": "^7.0.0",
-    "typeorm": "^1.1.2",
+    "typeorm": "^1.1.4",
     "undici": "^7.30.1",
     "unpdf": "^1.9.1",
     "web-push": "^4.0.0",
