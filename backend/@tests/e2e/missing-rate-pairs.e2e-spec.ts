@@ -275,4 +275,20 @@ describe('The pair a missing rate is asked for (e2e)', () => {
     expect(list.data[0]).toMatchObject({ totalDebit: null, totalCredit: null });
     expect(coverage.periods).toMatchObject([{ statementId: id, counted: null, pending: null }]);
   });
+
+  // The whole chain: the request, the event, the listener that fills the row.
+  it('a manual rate posted over HTTP fills the waiting invoice row', async () => {
+    const ws = await workspace('ISK');
+    const rowId = await ws.income('1200', 'ISK', '2026-03-02');
+    await ws.paidInvoice(100, 'NOK', rowId, '2026-03-02');
+    await waiting(rowId);
+    const taxOf = async () =>
+      (await dataSource.query('SELECT tax_amount FROM transactions WHERE id = $1', [rowId]))[0]
+        .tax_amount;
+    expect(await taxOf()).toBeNull();
+
+    await ws.setOffered('NOK', 'ISK', 12);
+
+    await vi.waitFor(async () => expect(await taxOf()).not.toBeNull(), { timeout: 10_000 });
+  });
 });
