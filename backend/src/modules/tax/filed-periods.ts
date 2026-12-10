@@ -13,6 +13,7 @@ import type { Transaction } from '../../entities/transaction.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from './jurisdictions.service';
+import { ratedInvoiceRows, withRated } from './rated-invoice-rows';
 import { returnRows } from './return-rows';
 import { unratedInvoiceRows } from './unrated-invoice-rows';
 import { vatFiguresOf } from './vat-figures';
@@ -147,12 +148,11 @@ export async function notInFiledReturn(
   }
   const filedAt = new Date(filed.filedAt).getTime();
   const inSnapshot = new Set((filed.snapshot ?? []).map(line => line.transactionId));
-  const rows = await returnRows(
-    transactions,
-    filed.workspaceId,
-    filed.periodStart,
-    filed.periodEnd,
-  );
+  const period = [transactions, filed.workspaceId, filed.periodStart, filed.periodEnd] as const;
+  // Rows whose rate has arrived are read with their figures, as the return reads them.
+  const rated = await ratedInvoiceRows(...period);
+  const ratedIds = new Set(rated.map(row => row.id));
+  const rows = withRated(await returnRows(...period), rated);
   const listed: NotInFiledReturnRow[] = [];
   for (const row of rows) {
     // Read before redaction: a private row's side comes from the category it had.
@@ -160,7 +160,11 @@ export async function notInFiledReturn(
     if (inSnapshot.has(row.id) || !Number.isFinite(tax) || tax === 0) {
       continue;
     }
-    const reason = await reasonLeftOut(rates, filed, row, filedAt);
+    // Filing refuses a period with a waiting row, so one rated here was taxed afterwards:
+    // what its stored figures will say once the schedule writes them.
+    const reason =
+      (await reasonLeftOut(rates, filed, row, filedAt)) ??
+      (ratedIds.has(row.id) ? 'changed_late' : null);
     if (!reason) {
       continue;
     }
@@ -184,7 +188,7 @@ export async function notInFiledReturn(
     { rates: rates as ExchangeRatesService, currency: filed.currency.toUpperCase() },
   );
   for (const row of waiting.missing) {
-    if (inSnapshot.has(row.transactionId)) continue;
+    if (inSnapshot.has(row.transactionId) || ratedIds.has(row.transactionId)) continue;
     if (listed.some(item => item.transactionId === row.transactionId)) continue;
     listed.push({ ...row, reason: 'no_rate', taxAmount: null });
   }

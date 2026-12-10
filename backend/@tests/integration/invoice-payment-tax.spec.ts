@@ -59,7 +59,9 @@ import { TaxReserveService } from '../../src/modules/tax/tax-reserve.service';
 import { TaxThresholdService } from '../../src/modules/tax/tax-threshold.service';
 import { TaxAssignmentService } from '../../src/modules/tax/tax-assignment.service';
 import { TaxRatesService } from '../../src/modules/tax/tax-rates.service';
+import { fillMissing, gapsWithoutDays, withGapLog } from '../../src/common/utils/gap-log';
 import { notInFiledReturn } from '../../src/modules/tax/filed-periods';
+import { applyArrivedRates } from '../../src/modules/tax/rated-invoice-rows';
 import { InvoiceRateListener } from '../../src/modules/tax/invoice-rate.listener';
 import { TaxReturnsService } from '../../src/modules/tax/tax-returns.service';
 import { buildUstva, type UstvaRow } from '../../src/modules/tax/ustva/ustva-form';
@@ -1117,6 +1119,9 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({ taxAmount: null });
       // Nor does reading its return work them out.
       expect((await returnOf()).missingRates).toMatchObject([{ transactionId: row.id }]);
+      // It still says from which day the rate was missing: the contract asks for it.
+      expect(await daylessGaps(returnOf)).toEqual([]);
+      expect(await daylessGaps(ustvaRows)).toEqual([]);
     } finally {
       await dataSource.query(`UPDATE workspaces SET kind = 'standard' WHERE id = $1`, [workspaceId]);
     }
@@ -1144,6 +1149,44 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     } finally {
       dayRate = 1.12;
     }
+  });
+
+  /** A paid row left waiting for a rate, which the feed has since delivered. */
+  async function waitingRowWithArrivedRate() {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    dayRate = null;
+    await link(invoice, row, 107);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 0 });
+    dayRate = 1.12;
+    return txRepo.findOneByOrFail({ id: row.id });
+  }
+
+  /** What the response interceptor would refuse: currencies named without a day. */
+  const daylessGaps = (read: () => Promise<{ missingRates: unknown[] }>) =>
+    withGapLog(async () => gapsWithoutDays(fillMissing(await read())));
+
+  it('lists a late row whose rate has arrived with its tax, not as missing a rate', async () => {
+    const row = await waitingRowWithArrivedRate();
+
+    const listed = await notInFiledReturn(
+      txRepo,
+      { getRateOrNull: async () => 1, workspaceCurrency: async () => 'EUR' } as never,
+      {
+        workspaceId,
+        periodStart: '2026-03-01',
+        periodEnd: '2026-03-31',
+        filedAt: new Date(),
+        snapshot: [],
+        currency: 'EUR',
+      },
+    );
+
+    expect(listed).toMatchObject([
+      { transactionId: row.id, reason: 'changed_late', taxAmount: 7.7, currency: 'USD' },
+    ]);
+    expect(await txRepo.findOneByOrFail({ id: row.id })).toEqual(row);
   });
 
   it('lists a payment waiting for a rate on the filed return of its period', async () => {

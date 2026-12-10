@@ -1,6 +1,8 @@
 import { Between, IsNull, type Repository } from 'typeorm';
 import { countedWhere } from '../../common/utils/counted-transactions.util';
+import { logGap } from '../../common/utils/gap-log';
 import { redactPrivate } from '../../common/utils/transaction-privacy.util';
+import { isVersionWorkspace } from '../../common/workspaces/version-workspaces';
 import { TaxSource, type Transaction } from '../../entities/transaction.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { foreignTarget, rateOrNull } from '../exchange-rates/rate-lookup';
@@ -40,14 +42,14 @@ export async function unratedInvoiceRows(
     confirmedAt: Date | null;
   }> = [];
   const intoFigure = await foreignTarget(figure.rates, figure.currency, workspaceId);
+  let version: boolean | undefined;
   for (const row of rows) {
     if (row.taxSource !== TaxSource.PARSED || row.taxAmount !== null) continue;
     // A rate service that fails is no rate, not a failed return page.
     const parts = await invoicePartsOf(transactions.manager, row).catch(() => null);
+    const noRate = parts && typeof parts === 'object' && 'noRate' in parts ? parts.noRate : null;
     const from =
-      parts && typeof parts === 'object' && 'noRate' in parts
-        ? parts.noRate
-        : await invoiceCurrencyOf(transactions, workspaceId, row.id, row.currency);
+      noRate ?? (await invoiceCurrencyOf(transactions, workspaceId, row.id, row.currency));
     redactPrivate(row, null);
     const date = toDateOnly(row.transactionDate);
     const rowCurrency = row.currency.toUpperCase();
@@ -59,6 +61,12 @@ export async function unratedInvoiceRows(
         counterparty: row.counterpartyName,
         confirmedAt: row.verifiedAt,
       });
+    // A past version keeps a row waiting though its rate is there: no lookup misses it, yet the
+    // response has to say from which day the currency it names was missing.
+    if (!noRate) {
+      version ??= await isVersionWorkspace(transactions.manager, workspaceId);
+      if (version) logGap(from, date);
+    }
     // The invoices' money into the account's currency, and that into the figure's.
     gap(from, await foreignTarget(figure.rates, rowCurrency, workspaceId));
     if (
