@@ -2229,7 +2229,7 @@ describe('API contracts (e2e)', () => {
       expect(total.body).toMatchObject({
         column: money.body.key,
         total: amounts.reduce((a, b) => a + b, 0),
-        missing: [],
+        missingRates: [],
       });
     });
 
