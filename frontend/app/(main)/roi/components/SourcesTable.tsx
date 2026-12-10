@@ -92,10 +92,12 @@ export function SourcesTable({ sources, formatMoney, sourceName }: SourcesTableP
                     {source.endValue === null ? '—' : formatMoney(source.endValue)}
                   </TableCell>
                   <TableCell align="right" sx={WIDE_ONLY}>
-                    {formatMoney(source.contributions - source.withdrawals)}
+                    {source.contributions === null || source.withdrawals === null
+                      ? '—'
+                      : formatMoney(source.contributions - source.withdrawals)}
                   </TableCell>
                   <TableCell align="right" sx={WIDE_ONLY}>
-                    {formatMoney(source.income)}
+                    {source.income === null ? '—' : formatMoney(source.income)}
                   </TableCell>
                   <TableCell
                     align="right"

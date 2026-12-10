@@ -14,7 +14,7 @@ import { type TrackedSource } from './returns-sources';
 const MAX_SERIES_POINTS = 200;
 const YEAR_DAYS = 365;
 
-type Flow = Pick<ValuedInvestmentFlow, 'date' | 'value' | 'kind'>;
+type Flow = Pick<ValuedInvestmentFlow, 'date' | 'value' | 'kind' | 'unrated'>;
 
 /** A flow from the portfolio's side: money in positive, money out negative. */
 function portfolioFlow(flow: Flow): CashFlow {
@@ -99,10 +99,14 @@ export function periodRow(
   to: string,
 ): Omit<ReturnsSource, 'includedInReturn' | 'flags'> {
   const inWindow = source.flows.filter(flow => flow.date > from && flow.date <= to);
+  // A flow with no rate: what moved is unknown, and so is the gain over it.
+  const unrated = source.flows.some(flow => flow.unrated);
   const total = (kind: Flow['kind']) =>
-    roundToScale(
-      inWindow.filter(flow => flow.kind === kind).reduce((sum, flow) => sum + flow.value, 0),
-    );
+    unrated
+      ? null
+      : roundToScale(
+          inWindow.filter(flow => flow.kind === kind).reduce((sum, flow) => sum + flow.value, 0),
+        );
   const { gain, percent } = modifiedDietz({
     startValue,
     endValue: source.liveValue ?? 0,
@@ -120,10 +124,25 @@ export function periodRow(
     contributions: total('contribution'),
     withdrawals: total('withdrawal'),
     income: total('income'),
-    gain: source.liveValue === null ? null : gain,
+    gain: source.liveValue === null || unrated ? null : gain,
     returnPercent: percent === null ? null : roundToScale(percent),
   };
 }
+
+/** Every figure of the summary while a rate is missing. */
+export const UNKNOWN_SUMMARY: ReturnsSummary = {
+  startValue: null,
+  endValue: null,
+  contributions: null,
+  withdrawals: null,
+  income: null,
+  gain: null,
+  netInvested: null,
+  returnPercent: null,
+  method: 'modified_dietz',
+  annualizedPercent: null,
+  annualizedMethod: null,
+};
 
 export function summarize(
   included: Array<{ source: TrackedSource; startValue: number }>,

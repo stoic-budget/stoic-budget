@@ -228,6 +228,9 @@ describe('InvestmentReturnsService', () => {
 
     expect(result.sources[0]).toMatchObject({ includedInReturn: false });
     expect(result.flags).toContainEqual({ code: 'missing_fx', sourceId: 'broker', detail: 'JPY' });
+    // The lines left in are not the portfolio: no summary and no curve.
+    expect(result.summary).toMatchObject({ endValue: null, netInvested: null, gain: null });
+    expect(result.series).toEqual([]);
   });
 
   it('does not count the cost of a metal lot with no rate as money put in (#1218)', async () => {
@@ -245,6 +248,26 @@ describe('InvestmentReturnsService', () => {
     const result = await service.getReturns('ws', 'all');
 
     expect(result.sources.find(source => source.kind === 'metals')?.contributions).toBe(2000);
+    expect(result.summary.netInvested).toBeNull();
+  });
+
+  it('gives no money in, income or gain for an account with a flow that has no rate', async () => {
+    const service = createService({ accounts: [{ id: 'broker', value: 900 }] });
+    const flow = { accountId: 'broker', date: daysAgo(100), currency: 'XTS', amount: 5 };
+    (service as any).flowsService.valueFlows = async () => ({
+      flows: [{ ...flow, kind: 'contribution', value: 0, unrated: true }],
+      missing: ['XTS'],
+    });
+
+    const result = await service.getReturns('ws', 'all');
+
+    expect(result.sources[0]).toMatchObject({
+      contributions: null,
+      income: null,
+      gain: null,
+      includedInReturn: false,
+    });
+    expect(result.summary.contributions).toBeNull();
   });
 
   it('does not take a value nobody paid for as a gain', async () => {

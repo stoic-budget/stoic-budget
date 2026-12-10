@@ -23,7 +23,14 @@ import {
   priceNotes,
   type TrackedSource,
 } from './returns-sources';
-import { buildSeries, historyStart, openingValue, periodRow, summarize } from './returns-summary';
+import {
+  buildSeries,
+  historyStart,
+  openingValue,
+  periodRow,
+  summarize,
+  UNKNOWN_SUMMARY,
+} from './returns-summary';
 
 interface HistoryPoint {
   accountId: string;
@@ -143,12 +150,18 @@ export class InvestmentReturnsService {
       flags.push({ code: 'missing_fx', detail: code });
     }
 
-    const summary = summarize(included, from, to, flags);
-    const series = buildSeries(
-      included.map(entry => entry.source),
-      days,
-      valueAt,
-    );
+    // A line left out for want of a rate: the lines that are left are not the portfolio.
+    const unrated =
+      converter.missing.length > 0 ||
+      tracked.some(source => source.blockers.includes('missing_fx'));
+    const summary = unrated ? UNKNOWN_SUMMARY : summarize(included, from, to, flags);
+    const series = unrated
+      ? []
+      : buildSeries(
+          included.map(entry => entry.source),
+          days,
+          valueAt,
+        );
 
     return {
       range,

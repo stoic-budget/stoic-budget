@@ -38,9 +38,9 @@ export const ReturnsSource = Schema.Struct({
   startValue: Schema.Number,
   /** Null with `gain` while a holding of the source has no rate: its value is unknown, not 0. */
   endValue: Schema.NullOr(Schema.Number),
-  contributions: Schema.Number,
-  withdrawals: Schema.Number,
-  income: Schema.Number,
+  contributions: Schema.NullOr(Schema.Number),
+  withdrawals: Schema.NullOr(Schema.Number),
+  income: Schema.NullOr(Schema.Number),
   gain: Schema.NullOr(Schema.Number),
   returnPercent: Schema.NullOr(Schema.Number),
   includedInReturn: Schema.Boolean,
@@ -57,14 +57,14 @@ export const ReturnsPoint = Schema.Struct({
 export type ReturnsPoint = Wire<typeof ReturnsPoint>;
 
 export const ReturnsSummary = Schema.Struct({
-  startValue: Schema.Number,
-  endValue: Schema.Number,
-  contributions: Schema.Number,
-  withdrawals: Schema.Number,
-  income: Schema.Number,
-  gain: Schema.Number,
+  startValue: Schema.NullOr(Schema.Number),
+  endValue: Schema.NullOr(Schema.Number),
+  contributions: Schema.NullOr(Schema.Number),
+  withdrawals: Schema.NullOr(Schema.Number),
+  income: Schema.NullOr(Schema.Number),
+  gain: Schema.NullOr(Schema.Number),
   /** Net money in over the whole history of the sources in the return. */
-  netInvested: Schema.Number,
+  netInvested: Schema.NullOr(Schema.Number),
   returnPercent: Schema.NullOr(Schema.Number),
   method: Schema.Literal('modified_dietz'),
   /** Only for a window of a year or more: a shorter one would be extrapolated. */

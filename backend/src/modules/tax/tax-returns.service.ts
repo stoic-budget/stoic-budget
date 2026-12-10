@@ -85,6 +85,19 @@ export class TaxReturnsService {
     return { ...totals, ...figuresOf(totals) };
   }
 
+  private async withLiveFigures(workspaceId: string, row: TaxReturn) {
+    // No jurisdiction now: nothing to compute from, so the stored figures are not vouched for.
+    const live = await this.computeTotals(workspaceId, row.periodStart, row.periodEnd)
+      .then(figuresOf)
+      .catch((error: unknown) => {
+        if (error instanceof BadRequestException) {
+          return { outputTax: null, inputTax: null, netPayable: null };
+        }
+        throw error;
+      });
+    return { ...row, ...live };
+  }
+
   async findAll(workspaceId: string) {
     const returns = await this.returnRepository.find({
       where: { workspaceId },
@@ -93,12 +106,7 @@ export class TaxReturnsService {
     // A draft's stored figures are only what converted when it was last read.
     return Promise.all(
       returns.map(async row =>
-        row.status === TaxReturnStatus.FILED
-          ? row
-          : {
-              ...row,
-              ...figuresOf(await this.computeTotals(workspaceId, row.periodStart, row.periodEnd)),
-            },
+        row.status === TaxReturnStatus.FILED ? row : this.withLiveFigures(workspaceId, row),
       ),
     );
   }
