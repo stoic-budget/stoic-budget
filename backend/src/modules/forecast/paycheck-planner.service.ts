@@ -126,14 +126,21 @@ export class PaycheckPlannerService {
         counterpartyName: row.counterpartyName,
         transactionDate: row.transactionDate,
         amount: await convert(Number.parseFloat(row.amount) || 0, row.currency),
+        unrated:
+          hasUnratedCurrency([await rateOf(row.currency)]) &&
+          currencyOrOwn(row.currency, currency) !== currency,
       })),
     );
     const detected = detectRecurringIncome(incomes, today).map(income => {
       const payer = income.label.toLowerCase();
-      const paydays = incomes
-        .filter(row => (row.counterpartyName ?? '').trim().toLowerCase() === payer)
-        .map(row => row.transactionDate);
-      return { income, paydays };
+      const own = incomes.filter(
+        row => (row.counterpartyName ?? '').trim().toLowerCase() === payer,
+      );
+      return {
+        income,
+        paydays: own.map(row => row.transactionDate),
+        unrated: own.some(row => row.unrated),
+      };
     });
     const { streams, extras } = assembleStreams(detected, receivables, today, horizonEnd);
     const selected = chooseStreams(streams, query.streams);
@@ -203,13 +210,19 @@ export class PaycheckPlannerService {
     }
 
     const buffer = query.buffer ?? 0;
+    // Receivables and goals the forecast found no rate for, and a reserve with an unrated row.
+    const unrated = this.forecastService.forecastRates.finish().missingRates ?? [];
+    const noRate = new Set([
+      ...unrated,
+      ...(reserve.total === null ? reserve.missingRateCurrencies : []),
+    ]);
     const usedCurrencies = new Set([
       ...(picked.length > 0 ? picked : accounts).map(account => account.currency),
       ...incomeRows.map(row => row.currency),
       ...otherCurrencies,
       // Commitments, receivables and goals left out for want of a rate are named here too.
       ...(commitments.missingRates ?? []),
-      ...(this.forecastService.forecastRates.finish().missingRates ?? []),
+      ...unrated,
       ...(reserve.total && reserve.total > 0 ? [reserve.currency] : []),
       // A reserve that is unknown names the currencies it lacks a rate for.
       ...(reserve.total === null ? reserve.missingRateCurrencies : []),
@@ -222,13 +235,9 @@ export class PaycheckPlannerService {
           .map(rateOf),
       )
     )
-      // The reserve converts at each row's own day: a currency it lacks a rate for stays unrated
-      // here even when today has a quote, so the plan is unknown and names it.
-      .map(rate =>
-        reserve.total === null && reserve.missingRateCurrencies.includes(rate.currency)
-          ? { ...rate, rate: null, rateDate: null }
-          : rate,
-      )
+      // These stay unrated even when today has a quote (a goal or a reserve row lacked one on its
+      // own day), so the plan is unknown and names them.
+      .map(rate => (noRate.has(rate.currency) ? { ...rate, rate: null, rateDate: null } : rate))
       .sort((a, b) => a.currency.localeCompare(b.currency));
 
     return {

@@ -28,7 +28,7 @@ import {
 import { firstOfNextMonth, monthsUntil } from './forecast-calendar';
 import { forecastCaveats } from './forecast-caveats';
 import { ForecastRates, normalizeCurrency, round, unknownWhenUnrated } from './forecast-currency';
-import { reserveToHold } from './forecast-reserve';
+import { goalTarget, reserveToHold } from './forecast-reserve';
 import {
   everydayWithoutSubscriptions,
   HISTORY_MONTHS,
@@ -163,7 +163,7 @@ export class ForecastService {
     const held = { workspaceId, today, currency };
     const taxReserve = await reserveToHold(this.taxReserveService, this.forecastRates, held);
     const safeToSpend =
-      taxReserve > 0
+      taxReserve && taxReserve > 0
         ? {
             ...result.safeToSpend,
             amount: Math.max(0, round(result.safeToSpend.amount - taxReserve)),
@@ -231,6 +231,8 @@ export class ForecastService {
         kind: 'invoice',
         sourceId: receivable.id,
         isOverdue: due < today,
+        // Face value for want of a rate: the planner gives its payer no amount.
+        unrated: this.forecastRates.noted(receivable.currency),
       });
     }
     return events;
@@ -291,10 +293,8 @@ export class ForecastService {
     const goals = await this.goalsService.findAll(workspaceId);
     const events: ForecastEvent[] = [];
     for (const goal of goals) {
-      // A goal whose progress is unknown (`remaining` null) has no instalment to plan.
-      if (!goal.targetDate || goal.isReached || goal.remaining === null) continue;
-      const target = String(goal.targetDate).slice(0, 10);
-      if (target <= today) continue;
+      const target = goalTarget(this.forecastRates, goal, { today, currency });
+      if (target === null) continue;
       const months = Math.max(1, monthsUntil(today, target));
       const monthly = await this.convert(
         Number(goal.remaining) / months,

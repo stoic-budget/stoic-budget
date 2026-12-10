@@ -40,6 +40,8 @@ export interface ForecastEvent {
   isOverdue?: boolean;
   /** An invoice that is a regular payer's next payment: it ends "safe to spend" as a payday. */
   standsForIncome?: boolean;
+  /** `amount` is a face value: its currency has no rate. */
+  unrated?: boolean;
 }
 
 export interface ForecastScenario {

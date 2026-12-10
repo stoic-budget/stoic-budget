@@ -204,6 +204,7 @@ describe('ForecastService everyday spending beside subscriptions', () => {
     });
 
     expect(result.safeToSpend.amount).toBeNull();
+    expect(result.taxReserve).toBeNull();
     expect(result.missingRates).toEqual(['XTS']);
   });
 
@@ -331,5 +332,46 @@ describe('ForecastService everyday spending beside subscriptions', () => {
       ]),
     );
     expect(chargesQuery.innerJoin.mock.calls[0][2]).toContain('c.workspace_id = t.workspaceId');
+  });
+});
+
+describe('ForecastService goals without a rate', () => {
+  const goal = (over: Record<string, unknown>) => ({
+    id: 'goal-1',
+    name: 'ACME Camera',
+    currency: 'EUR',
+    targetDate: '2027-06-01',
+    isReached: false,
+    remaining: null,
+    account: { currency: 'EUR', unconvertedCurrencies: ['ZZM'] },
+    ...over,
+  });
+  const events = async (goals: unknown[]) => {
+    const service = new ForecastService(
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      { findAll: async () => goals } as any,
+      { getRateOrNull: async () => null } as any,
+    );
+    service.forecastRates.begin();
+    const planned = await service.goalEvents('ws-1', 'EUR', '2026-12-10', '2027-03-10');
+    return { planned, ...service.forecastRates.finish() };
+  };
+
+  it('names the currency of a goal it cannot plan, instead of planning nothing for it', async () => {
+    await expect(events([goal({})])).resolves.toEqual({ planned: [], missingRates: ['ZZM'] });
+  });
+
+  it('names the account or goal currency when no row is what lacks the rate', async () => {
+    const followed = goal({ currency: 'XTS', account: { currency: 'EUR' } });
+
+    await expect(events([followed])).resolves.toMatchObject({ missingRates: ['XTS'] });
+  });
+
+  it('stays known for a goal whose date has passed', async () => {
+    await expect(events([goal({ targetDate: '2026-01-01' })])).resolves.toEqual({ planned: [] });
   });
 });

@@ -30,8 +30,8 @@ export const PaycheckStream = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
   kind: Schema.Literals(['detected', 'declared']),
-  /** What one payday brings, workspace currency. */
-  amount: Schema.Number,
+  /** What one payday brings, workspace currency; null while it has no rate. */
+  amount: Schema.NullOr(Schema.Number),
   cadence: PaycheckCadence,
   nextDate: Schema.NullOr(DateOnly),
   /** Whether its paydays start the periods in this answer. */

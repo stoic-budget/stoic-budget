@@ -103,9 +103,10 @@ export const ForecastResponse = Schema.Struct({
   unscheduledCommitted: Schema.NullOr(Schema.Number),
   /**
    * Money held for tax by the workspace's own rule (VAT collected, a share of
-   * earnings, minus tax already paid). Already taken out of safe-to-spend.
+   * earnings, minus tax already paid). Already taken out of safe-to-spend. Null while a row it is
+   * worked out from has no rate (named in `missingRates`).
    */
-  taxReserve: Schema.optional(Schema.Number),
+  taxReserve: Schema.optional(Schema.NullOr(Schema.Number)),
   /**
    * Currencies with no rate to the workspace's. Only when there are any (#787). Then the projection is
    * unknown, not partial: the figures above are null and `days` and `events` are empty.

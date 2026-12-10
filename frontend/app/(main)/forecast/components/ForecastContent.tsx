@@ -188,10 +188,14 @@ export function ForecastContent() {
                     tone={data.safeToSpend.amount > 0 ? 'success' : 'error'}
                   />
                 )}
-                {data.taxReserve && data.taxReserve > 0 ? (
+                {data.taxReserve === null || (data.taxReserve ?? 0) > 0 ? (
                   <Kpi
                     label={t.heldForTax.value}
-                    value={<PrivateAmount>{formatAmount(data.taxReserve)}</PrivateAmount>}
+                    value={
+                      <PrivateAmount>
+                        {data.taxReserve == null ? '—' : formatAmount(data.taxReserve)}
+                      </PrivateAmount>
+                    }
                     note={
                       (data.profile === 'business' ? t.heldForTaxBusiness : t.heldForTaxNote).value
                     }

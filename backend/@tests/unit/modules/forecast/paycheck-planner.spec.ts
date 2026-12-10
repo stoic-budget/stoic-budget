@@ -462,6 +462,40 @@ describe('paycheck plan with a currency that has no rate', () => {
     expect(plan.rates).toContainEqual(expect.objectContaining({ currency: 'EUR', rate: null }));
   });
 
+  it('stays unknown for a goal left unrated, though its currency has a rate today', async () => {
+    const plan = await run(build({ unratedByForecast: ['XTS'], rates: { XTS: 1.1 } }));
+
+    expect(plan.periods).toEqual([]);
+    expect(plan.rates).toContainEqual(expect.objectContaining({ currency: 'XTS', rate: null }));
+  });
+
+  it('gives no amount for a payer with no rate, and picks no main payer by it', async () => {
+    const income = (counterpartyName: string, amount: string, currency: string) =>
+      ['10', '11', '12'].map(month => ({
+        counterpartyName,
+        amount,
+        currency,
+        transactionDate: `2026-${month}-01`,
+      }));
+    const rows = [...income('ACME Payroll', '2000', 'USD'), ...income('Beta Ltd', '900000', 'ZZM')];
+    const incomeQuery: object = new Proxy(
+      {},
+      { get: (_t, key) => (key === 'getRawMany' ? async () => rows : () => incomeQuery) },
+    );
+    const service = build({});
+    let queries = 0;
+    Object.assign((service as any).transactionRepository, {
+      createQueryBuilder: () => (queries++ === 0 ? incomeQuery : noRows()),
+    });
+
+    const plan = await run(service);
+
+    expect(plan.streams.map(s => [s.label, s.amount, s.selected])).toEqual([
+      ['ACME Payroll', 2000, false],
+      ['Beta Ltd', null, false],
+    ]);
+  });
+
   it('gives no periods when the tax reserve is in a currency with no rate', async () => {
     const plan = await run(build({ reserve: { total: 500, currency: 'EUR' } }));
 
