@@ -8,6 +8,8 @@ import request from 'supertest';
 import { DataSource, type Repository } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { CryptoWallet } from '../../src/entities/crypto-wallet.entity';
+import { Workspace, WorkspaceKind } from '../../src/entities/workspace.entity';
+import { writeAwaiting } from '../../src/modules/crypto/crypto-awaiting-rate';
 import { CryptoAwaitingRateListener } from '../../src/modules/crypto/crypto-awaiting-rate.listener';
 import { CryptoImportService } from '../../src/modules/crypto/crypto-import.service';
 import { CryptoSyncService } from '../../src/modules/crypto/crypto-sync.service';
@@ -106,6 +108,57 @@ describe('Booking what waited for a rate (e2e)', () => {
     expect(await waitingFor()).toEqual([]);
     expect(await held('ZZQ')).toBe('7');
     expect(await held('ETH')).toBe('0.5');
+  });
+
+  it('leaves what a past version waits with to the version', async () => {
+    await importRows(reward('r-1', 0.5, 'RON'));
+    await providerRate('RON');
+    const kind = (value: WorkspaceKind) =>
+      dataSource.getRepository(Workspace).update(owner.workspaceId, { kind: value });
+
+    await kind(WorkspaceKind.VERSION);
+    await app.get(CryptoAwaitingRateListener).sweep();
+    expect(await waitingFor()).toEqual(['RON']);
+
+    // The same wallet in a workspace in use is booked: the filter was what kept it.
+    await kind(WorkspaceKind.STANDARD);
+    await app.get(CryptoAwaitingRateListener).sweep();
+    expect(await waitingFor()).toEqual([]);
+  });
+
+  it('keeps every entry when two writes overlap', async () => {
+    await importRows(reward('r-1', 0.5, 'BGN'));
+    const stored = await wallet();
+    const row = (currency: string) => ({
+      ref: `${currency}|ETH|value|income`,
+      asset: 'ETH',
+      currency,
+      day: DAY,
+      side: 'income' as const,
+    });
+    let release = () => {};
+    const held = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    let reading = () => {};
+    const firstRead = new Promise<void>(resolve => {
+      reading = resolve;
+    });
+
+    // The first write has read the wallet and has not written it yet.
+    const first = writeAwaiting(wallets, stored, [row('DKK')], async () => {
+      reading();
+      await held;
+      return {};
+    });
+    await firstRead;
+    // With the row locked the second one waits for it; without, it writes from the same reading.
+    const second = writeAwaiting(wallets, stored, [row('SEK')]);
+    await new Promise(resolve => setTimeout(resolve, 300));
+    release();
+    await Promise.all([first, second]);
+
+    expect(await waitingFor()).toEqual(['BGN', 'DKK', 'SEK']);
   });
 
   it('counts what an earlier file still waits with when a later one is imported', async () => {
