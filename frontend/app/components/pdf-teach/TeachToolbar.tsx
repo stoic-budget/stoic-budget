@@ -62,8 +62,11 @@ export function TeachToolbar({ session, onDone }: { session: TeachSession; onDon
   const { locale } = useLocale();
   useTeachKeys(session);
   const label = (tag: TeachTag) => t.tags[tag].value;
-  const money = (value: number) =>
-    value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  /** A dash for rows in more than one currency: they have no total. */
+  const money = (value: number | null) =>
+    value === null
+      ? '—'
+      : value.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const { preview } = session;
   const failed = preview?.checks.some(check => !check.passed && FORMAT_CHECKS.includes(check.code));
   // Nothing reads with complete marks: say what to change, and offer the rows by hand instead

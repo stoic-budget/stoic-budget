@@ -8,6 +8,7 @@ import {
   awaitingCategorySql,
   UNCATEGORIZED_SQL_PARAMS,
 } from '../categories/uncategorized-category';
+import { mixedCurrenciesSql } from './helpers/mixed-totals';
 
 /** What the documents list says about a statement's rows. */
 export type StatementTransactionSummary = {
@@ -28,7 +29,7 @@ type StatementTransactionSummaryRow = {
   exchangeRateCount: string;
   cardLabel: string | null;
   uncategorizedCount: string;
-  currencyCount: string;
+  mixedCurrencies: boolean;
 };
 
 export const EMPTY_TRANSACTION_SUMMARY: StatementTransactionSummary = {
@@ -89,7 +90,7 @@ export async function loadTransactionSummaries(
       `COUNT(*) FILTER (WHERE ${UNCATEGORIZED_ROW} AND ${readablePrivateSql('transaction')})`,
       'uncategorizedCount',
     )
-    .addSelect('COUNT(DISTINCT UPPER(transaction.currency))', 'currencyCount')
+    .addSelect(mixedCurrenciesSql('transaction'), 'mixedCurrencies')
     .where('transaction.workspaceId = :workspaceId', { workspaceId })
     .andWhere('transaction.statementId IN (:...statementIds)', { statementIds })
     .groupBy('transaction.statementId')
@@ -106,7 +107,7 @@ export async function loadTransactionSummaries(
         exchangeRateMixed: Number(row.exchangeRateCount || 0) > 1,
         cardLabel: row.cardLabel ?? null,
         uncategorizedCount: Number(row.uncategorizedCount || 0),
-        mixedCurrencies: Number(row.currencyCount || 0) > 1,
+        mixedCurrencies: row.mixedCurrencies === true,
       },
     ]),
   );

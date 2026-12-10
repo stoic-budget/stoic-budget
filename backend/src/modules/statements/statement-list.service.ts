@@ -10,6 +10,7 @@ import type { StatementsQuery } from '../../contracts';
 import { Category } from '../../entities';
 import { Statement } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import { hideTotals } from './helpers/mixed-totals';
 import {
   applyStatementFilters,
   applyStatementRowFilters,
@@ -112,7 +113,7 @@ export class StatementListService {
         statement.transactionSummary = transactionSummaries.get(st.id) ?? EMPTY_TRANSACTION_SUMMARY;
         // Amounts of different currencies are no total. The stored one is left as it is.
         if (statement.transactionSummary.mixedCurrencies) {
-          Object.assign(statement, { totalDebit: null, totalCredit: null });
+          hideTotals(statement);
         }
         return statement;
       }),

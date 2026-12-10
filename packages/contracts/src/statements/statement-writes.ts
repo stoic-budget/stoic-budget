@@ -34,8 +34,9 @@ export const StatementWritten = Schema.Struct({
   status: StatementStatus,
   stage: StatementStage,
   totalTransactions: Schema.Number,
-  totalDebit: WrittenAmount,
-  totalCredit: WrittenAmount,
+  /** Null, with `totalCredit`, when the rows are in more than one currency. */
+  totalDebit: Schema.NullOr(WrittenAmount),
+  totalCredit: Schema.NullOr(WrittenAmount),
   balanceStart: Schema.optional(Schema.NullOr(WrittenAmount)),
   balanceEnd: Schema.optional(Schema.NullOr(WrittenAmount)),
   /** `YYYY-MM-DD` as stored, an ISO timestamp where the write assigned a date. */

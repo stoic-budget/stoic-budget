@@ -1,3 +1,5 @@
+import { statementIsMixedSql } from './helpers/mixed-totals';
+
 /**
  * Free-text search for the documents list: what a row stands for is its file,
  * its bank and category, and the merchants, descriptions, categories, amounts
@@ -39,11 +41,11 @@ export function buildStatementSearchClause(rawSearch: string): {
     return null;
   }
   const amount = parseSearchAmount(search);
-  const amountIn = (columns: string[]): string =>
+  const amountIn = (columns: string[], when = 'TRUE'): string =>
     amount
-      ? ` OR CAST(:searchAmount AS numeric) IN (${columns
+      ? ` OR (${when} AND CAST(:searchAmount AS numeric) IN (${columns
           .map(column => `TRUNC(${column}, CAST(:searchScale AS int))`)
-          .join(', ')})`
+          .join(', ')}))`
       : '';
 
   const clause = `(
@@ -73,7 +75,10 @@ export function buildStatementSearchClause(rawSearch: string): {
               AND tn.body ILIKE :search
           )${amountIn(['ABS(st.amount)', 'st.debit', 'st.credit'])}
         )
-    )${amountIn(['statement.total_debit', 'statement.total_credit'])}
+    )${amountIn(
+      ['statement.total_debit', 'statement.total_credit'],
+      `NOT ${statementIsMixedSql('statement')}`,
+    )}
   )`;
 
   return {
