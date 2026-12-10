@@ -7,7 +7,7 @@ import { currencyCodeOrDefault, currencyOrOwn } from '../../../common/utils/curr
 import { roundToScale } from '../../../common/utils/money.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import { TaxFilingPeriod } from '../../../entities/tax-jurisdiction.entity';
-import { TaxSource, Transaction } from '../../../entities/transaction.entity';
+import { Transaction } from '../../../entities/transaction.entity';
 import { VatStatus, vatStatusOn, Workspace } from '../../../entities/workspace.entity';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../../exchange-rates/rate-lookup';
@@ -130,11 +130,12 @@ export class UstvaService {
       transferPairId: IsNull(),
       transactionDate: Between(new Date(periodStart), new Date(periodEnd)),
     };
-    // Assessed at a rate, or paying invoices at several rates (no rate, see vat-parts).
+    // Assessed at a rate, or carrying tax with none (invoices at several rates, see vat-parts; a
+    // tax rate since deleted): the same rows the VAT return takes by their tax.
     const transactions = await this.transactionRepository.find({
       where: [
         ...countedWhere({ ...period, taxRateId: Not(IsNull()) }),
-        ...countedWhere({ ...period, taxSource: TaxSource.PARSED, taxAmount: Not(IsNull()) }),
+        ...countedWhere({ ...period, taxAmount: Not(IsNull()) }),
       ],
       relations: { taxRate: true, category: true, privateCategory: true },
       order: { transactionDate: 'ASC' },
