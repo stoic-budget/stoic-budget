@@ -4,8 +4,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { TopMerchantsContent } from './TopMerchantsContent';
 
 vi.mock('@/app/(main)/dashboard/components/MissingRatesBanner', () => ({
-  MissingRatesBanner: ({ notCounted }: { notCounted: string[] }) => (
-    <div role="status">{notCounted.join(',')}</div>
+  MissingRatesBanner: ({
+    notCounted,
+    missing = [],
+  }: {
+    notCounted: string[];
+    missing?: { firstDay: string }[];
+  }) => (
+    <div role="status" data-days={missing.map(gap => gap.firstDay).join(',')}>
+      {notCounted.join(',')}
+    </div>
   ),
 }));
 vi.mock('./TopMerchantsStatCards', () => ({ TopMerchantsStatCards: () => <div data-testid="cards" /> }));
@@ -42,6 +50,20 @@ describe('TopMerchantsContent', () => {
     expect(screen.getByRole('status').textContent).toBe('USDT');
     expect(screen.queryByTestId('cards')).toBeNull();
     expect(screen.queryByTestId('rows')).toBeNull();
+  });
+
+  it('hands the banner the days a rate is missing for', () => {
+    render(
+      <TopMerchantsContent
+        vm={
+          { ...(vm(['XTS']) as object), missing: [{ currency: 'XTS', firstDay: '2026-03-04' }] } as never
+        }
+        viewMode="table"
+        month={new Date(2026, 9, 1)}
+      />,
+    );
+
+    expect(screen.getByRole('status')).toHaveAttribute('data-days', '2026-03-04');
   });
 
   it('shows the totals and rows when every record converted', () => {

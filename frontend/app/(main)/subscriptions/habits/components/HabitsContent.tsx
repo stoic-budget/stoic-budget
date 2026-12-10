@@ -9,7 +9,7 @@ import { LoadError } from '@/app/components/ui/load-error';
 import { useIntlayer } from '@/app/i18n';
 import { Repeat } from '@/app/lib/category-line-icons';
 import type { Habit } from '@/app/lib/contracts';
-import { habitCurrenciesWithoutRate } from '../habit-missing';
+import { habitMissingRates } from '../habit-missing';
 import { useHabitActions, useHabits } from '../hooks/useHabits';
 import { HabitCard } from './HabitCard';
 import { HabitDialog } from './HabitDialog';
@@ -65,7 +65,7 @@ export function HabitsContent() {
           }
         />
       )}
-      <MissingRatesBanner notCounted={habitCurrenciesWithoutRate(list)} />
+      <MissingRatesBanner missing={habitMissingRates(list)} />
       {list.length > 0 && (
         <div className="seneca-habits__grid">
           {list.map(habit => (

@@ -34,6 +34,12 @@ describe('PortfolioSummary and a missing rate', () => {
     expect(screen.getByRole('status')).toHaveTextContent('USD');
   });
 
+  it('prefills the earliest day a rate is missing for', () => {
+    show({ missingRates: ['USD'], missing: [{ currency: 'USD', firstDay: '2026-03-04' }] });
+
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
+  });
+
   it('names a currency only the chart lacks a rate for', () => {
     render(
       <PortfolioSummary

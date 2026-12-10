@@ -121,7 +121,7 @@ export function OverviewPies({
 
   return (
     <>
-      <MissingRatesBanner notCounted={overview?.missing.map(item => item.currency) ?? []} />
+      <MissingRatesBanner missing={overview?.missing} />
       <div className="seneca-all-tx__pies">
         <PieCard
           loading={loading}

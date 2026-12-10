@@ -26,7 +26,7 @@ import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { resolveLocale, text } from '../helpers/dashboard-helpers';
-import { ratesHref } from './MissingRatesBanner';
+import { earliestDay, ratesHref } from './MissingRatesBanner';
 
 const PAID_TONE = 'var(--cat-tone-1)';
 const UNPAID_TONE = 'var(--cat-tone-4)';
@@ -201,7 +201,7 @@ export function SubscriptionsMonthWidget({
   if (data?.missingRates?.length) {
     flags.push({
       label: fill(notCountedText.value, { currencies: data.missingRates.join(', ') }),
-      href: ratesHref(),
+      href: ratesHref(earliestDay(data.missing ?? [])),
     });
   }
 

@@ -29,15 +29,15 @@ export function SubscriptionsPastMonth({
   // Under the title: figures with a currency that has no rate are dashes, and the currency is named (#787).
   const workspaceId = useWorkspaceId();
   // The summary's plans and the calendar's plans and bills, each currency once.
+  const summary = useSubscriptionSummary(workspaceId).data;
+  const calendar = useSubscriptionCalendar(workspaceId).data;
   const missingRates = [
-    ...new Set([
-      ...(useSubscriptionSummary(workspaceId).data?.missingRates ?? []),
-      ...(useSubscriptionCalendar(workspaceId).data?.missingRates ?? []),
-    ]),
+    ...new Set([...(summary?.missingRates ?? []), ...(calendar?.missingRates ?? [])]),
   ].sort();
+  const missing = [...(summary?.missing ?? []), ...(calendar?.missing ?? [])];
   const banner = (
     <Box sx={{ '& .seneca-dashboard__rates-banner': { mx: 0, mb: 2 } }}>
-      <MissingRatesBanner notCounted={missingRates} />
+      <MissingRatesBanner notCounted={missingRates} missing={missing} />
     </Box>
   );
   if (!(month && parseMonthParam(month)) || month === present) {

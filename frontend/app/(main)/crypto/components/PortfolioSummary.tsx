@@ -99,7 +99,7 @@ export function PortfolioSummary({
       {missingRates.length ? (
         // Across the whole card, in line with its padding: not a cell of the grid.
         <Box sx={{ gridColumn: '1 / -1', '& .seneca-dashboard__rates-banner': { m: 0 } }}>
-          <MissingRatesBanner notCounted={missingRates.sort()} />
+          <MissingRatesBanner notCounted={missingRates.sort()} missing={summary.missing} />
         </Box>
       ) : null}
       <Box>

@@ -181,6 +181,18 @@ describe('SubscriptionsMonthWidget', () => {
     expect(screen.getAllByText('—').length).toBeGreaterThan(0);
   });
 
+  it('prefills the earliest day a charge lacks a rate', async () => {
+    serve(status({ missingRates: ['XTS', 'XTT'], missing: [{ currency: 'XTS', firstDay: '2026-03-09' }, { currency: 'XTT', firstDay: '2026-03-04' }] }), summary());
+    renderWithQuery(
+      <OverviewMonthProvider value={MONTH}>
+        <SubscriptionsMonthWidget formatAmount={money} />
+      </OverviewMonthProvider>,
+    );
+
+    const line = await screen.findByRole('link', { name: 'Not counted: XTS, XTT' });
+    expect(line).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
+  });
+
   it('adds no rate line when every currency has a rate', async () => {
     apiGet.mockResolvedValue({ data: status() });
     renderWithQuery(<SubscriptionsMonthWidget formatAmount={money} />);

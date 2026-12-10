@@ -39,6 +39,18 @@ describe('PayableSummaryCards and missing rates', () => {
     );
   });
 
+  it('prefills the earliest day a rate is missing for', () => {
+    render(
+      <PayableSummaryCards
+        summary={summary({ missingRates: ['XTS', 'XTT'], missing: [{ currency: 'XTS', firstDay: '2026-03-09' }, { currency: 'XTT', firstDay: '2026-03-04' }] })}
+        currency="EUR"
+        labels={labels}
+      />,
+    );
+
+    expect(screen.getByRole('link')).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
+  });
+
   it('says nothing about rates when every bill had one', () => {
     render(<PayableSummaryCards summary={summary()} currency="EUR" labels={labels} />);
 

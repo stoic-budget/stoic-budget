@@ -1,8 +1,5 @@
-import type { Habit } from '@/app/lib/contracts';
+import type { Habit, MissingRate } from '@/app/lib/contracts';
 
-/** The currencies with no rate behind a dash on any of these habits, each once, sorted. */
-export function habitCurrenciesWithoutRate(habits: readonly Habit[]): string[] {
-  return [
-    ...new Set(habits.flatMap(habit => (habit.missing ?? []).map(gap => gap.currency))),
-  ].sort();
-}
+/** The rates behind a dash on any of these habits, each with the first day it is missing from. */
+export const habitMissingRates = (habits: readonly Habit[]): MissingRate[] =>
+  habits.flatMap(habit => habit.missing ?? []);

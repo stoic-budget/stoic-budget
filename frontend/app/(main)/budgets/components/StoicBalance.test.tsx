@@ -21,8 +21,10 @@ vi.mock('@/app/i18n', () => ({
 }));
 
 vi.mock('@/app/(main)/dashboard/components/MissingRatesBanner', () => ({
-  MissingRatesBanner: ({ notCounted }: { notCounted: string[] }) => (
-    <div role="status">{notCounted.join(',')}</div>
+  MissingRatesBanner: ({ missing }: { missing: { currency: string; firstDay: string }[] }) => (
+    <div role="status" data-days={missing.map(gap => gap.firstDay).join(',')}>
+      {missing.map(gap => gap.currency).join(',')}
+    </div>
   ),
 }));
 
@@ -138,7 +140,8 @@ describe('StoicBalance', () => {
     });
     renderWithQuery(<StoicBalance />);
 
-    expect((await screen.findByRole('status')).textContent).toBe('XTS');
+    expect(await screen.findByRole('status')).toHaveTextContent('XTS');
+    expect(screen.getByRole('status')).toHaveAttribute('data-days', '2026-09-01');
     expect(screen.queryByRole('img', { name: /planned/ })).toBeNull();
     // The classify list stays: judging a category needs no rate.
     expect(screen.getAllByRole('combobox').length).toBeGreaterThan(0);

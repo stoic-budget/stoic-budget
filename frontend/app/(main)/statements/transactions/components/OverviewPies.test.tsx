@@ -13,8 +13,12 @@ vi.mock('@/app/components/charts/lazy-charts', () => ({
   LazyCategoryDonut: () => <div data-testid="donut" />,
 }));
 vi.mock('@/app/(main)/dashboard/components/MissingRatesBanner', () => ({
-  MissingRatesBanner: ({ notCounted }: { notCounted: string[] }) =>
-    notCounted.length > 0 ? <div role="status">{notCounted.join(',')}</div> : null,
+  MissingRatesBanner: ({ missing = [] }: { missing?: TransactionsOverview['missing'] }) =>
+    missing.length > 0 ? (
+      <div role="status" data-days={missing.map(gap => gap.firstDay).join(',')}>
+        {missing.map(gap => gap.currency).join(',')}
+      </div>
+    ) : null,
 }));
 
 const overview = (missing: TransactionsOverview['missing']): TransactionsOverview => ({
@@ -36,6 +40,7 @@ describe('OverviewPies', () => {
     );
 
     expect(screen.getByRole('status').textContent).toBe('XTS');
+    expect(screen.getByRole('status')).toHaveAttribute('data-days', '2026-10-03');
     expect(screen.queryByTestId('donut')).toBeNull();
   });
 

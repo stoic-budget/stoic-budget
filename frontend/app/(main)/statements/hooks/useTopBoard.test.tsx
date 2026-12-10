@@ -108,6 +108,7 @@ describe('useTopBoard', () => {
     );
     const { result } = renderHook(() => useTopBoard(params, toRow));
     expect(result.current.unrated).toEqual(['ZZM']);
+    expect(result.current.missing).toEqual([{ currency: 'ZZM', firstDay: '2026-03-16' }]);
     expect(result.current.totals).toBeNull();
     expect(result.current.sortedAggregatedRows).toEqual([]);
     expect(result.current.isEmpty).toBe(false);

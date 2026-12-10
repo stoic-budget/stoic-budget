@@ -43,6 +43,8 @@ export type TopBoardData<TRow> = {
   comparison: TopLeaderboard['comparison'];
   /** The currencies the server had no rate for: the figures are not shown while there are any. */
   unrated: string[];
+  /** The same, each with the first day a rate is missing from. */
+  missing: TopLeaderboard['missing'];
   selectedRow: TRow | null;
   drillDownRecords: TopDrillRecord[];
   /** The chosen row's operations are still loading: not the same as having none. */
@@ -59,6 +61,7 @@ type Params = {
 };
 
 const NO_RATES: string[] = [];
+const NO_GAPS: TopLeaderboard['missing'] = [];
 
 /**
  * The data layer of the Top categories, payees and spenders tables: one server answer per table,
@@ -109,6 +112,7 @@ export function useTopBoard<TRow extends TopBoardRow>(
     totals: data?.totals ?? null,
     comparison: data?.comparison ?? null,
     unrated: useMemo(() => missing?.map(rate => rate.currency) ?? NO_RATES, [missing]),
+    missing: missing ?? NO_GAPS,
     selectedRow,
     drillDownRecords,
     drillLoading: selectedRow !== null && drill.isPending,
