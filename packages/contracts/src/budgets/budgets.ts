@@ -66,12 +66,13 @@ export const BudgetItem = Schema.Struct({
    * Already-paid ones are in spentAmount (their rows carry the category).
    */
   subscriptionReserve: Schema.Struct({
-    amount: Schema.Number,
+    /** Null while one of the charges has no rate to the budget's currency (named in `missing`). */
+    amount: Schema.NullOr(Schema.Number),
     items: Schema.Array(
       Schema.Struct({
         subscriptionId: Schema.String,
         vendorName: Schema.String,
-        amount: Schema.Number,
+        amount: Schema.NullOr(Schema.Number),
       }),
     ),
   }),
@@ -96,6 +97,8 @@ export const BudgetImpact = Schema.Struct({
       exceeds: Schema.NullOr(Schema.Boolean),
     }),
   ),
+  /** The entry's currency, when it has no rate into one of these budgets. */
+  missingRates: Schema.optional(Schema.Array(Schema.String)),
   account: Schema.NullOr(
     Schema.Struct({
       walletId: Schema.String,

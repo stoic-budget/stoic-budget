@@ -26,13 +26,14 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOnDay } from '../exchange-rates/rate-lookup';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
-import { countChargesBetween, paidAheadDays } from '../subscriptions/charge-calendar.util';
+import { paidAheadDays } from '../subscriptions/charge-calendar.util';
 import { walletLedgers } from '../wallets/wallet-ledger';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { alertCurrentPeriod, alertPastPeriods, type MeasuredPeriod } from './budget-alerts';
 import { inBudgetCurrency } from './budget-currency';
 import { limitAt, limitHistoryAfter, pastPeriods } from './budget-limit-history';
 import { mergeMissing, missingFromRows } from './budget-missing';
+import { type LinkedSubscriptions, reserveSubscriptions } from './budget-subscription-reserve';
 import type { BudgetWithSpending, SubscriptionReserve, UnconvertedSpending } from './budget-types';
 
 export type { BudgetWithSpending, SubscriptionReserve, UnconvertedSpending } from './budget-types';
@@ -52,11 +53,6 @@ import { alertForPostedRows } from './posted-rows-alerts';
 import { spendingRows } from './spending-rows';
 
 /** Subscriptions paid from a set of budgets, with the charge days already paid ahead. */
-interface LinkedSubscriptions {
-  subscriptions: Subscription[];
-  paidAhead: Map<string, Set<string>>;
-}
-
 @Injectable()
 export class BudgetsService {
   private readonly logger = new Logger(BudgetsService.name);
@@ -387,10 +383,12 @@ export class BudgetsService {
     linked: LinkedSubscriptions,
   ): Promise<BudgetWithSpending> {
     const measured = await this.measure(budget, now);
+    const { reserve, missing } = await this.subscriptionReserve(budget, now, linked);
     return Object.assign(budget, {
       ...measured,
+      missing: mergeMissing([...measured.missing, ...missing]),
       ...periodPosition(budget, now, await this.payPeriods?.contextFor(budget.workspaceId)),
-      subscriptionReserve: await this.subscriptionReserve(budget, now, linked),
+      subscriptionReserve: reserve,
     });
   }
 
@@ -436,55 +434,13 @@ export class BudgetsService {
     return linked;
   }
 
-  /**
-   * What the budget's subscriptions will still take this period: each charge
-   * from today (or the period's start, if later) to the period's end. Paid
-   * ones are behind today and their rows are in spentAmount already; a payment
-   * made early has moved the next charge past it. A subscription in a currency
-   * with no rate to the budget's is left out rather than counted one to one.
-   */
-  private async subscriptionReserve(
-    budget: Budget,
-    now: Date,
-    linked: LinkedSubscriptions,
-  ): Promise<SubscriptionReserve> {
-    const reserve: SubscriptionReserve = { amount: 0, items: [] };
-    const subscriptions = linked.subscriptions.filter(
-      subscription => subscription.budgetId === budget.id,
-    );
+  private async subscriptionReserve(budget: Budget, now: Date, linked: LinkedSubscriptions) {
     const period = clampToWindow(await this.periodRange(budget, now), budget);
-    if (!period || subscriptions.length === 0) return reserve;
+    if (!period) return { reserve: { amount: 0, items: [] }, missing: [] };
     const today = await clockDate(this.budgetRepository, budget.workspaceId);
-    const from = period.start > today ? period.start : today;
-    if (from > period.end) return reserve;
-
-    let total = 0;
-    for (const subscription of subscriptions) {
-      const count = countChargesBetween(
-        subscription.nextChargeDate,
-        subscription.frequency,
-        from,
-        period.end,
-        linked.paidAhead.get(subscription.id),
-      );
-      if (count === 0) continue;
-      const rate = await this.rateOrNull(
-        subscription.currency,
-        budget.currency,
-        today,
-        budget.workspaceId,
-      );
-      if (rate === null) continue;
-      const amount = Number(subscription.amount) * count * rate;
-      total += amount;
-      reserve.items.push({
-        subscriptionId: subscription.id,
-        vendorName: subscription.vendorName,
-        amount: roundToScale(amount),
-      });
-    }
-    reserve.amount = roundToScale(total);
-    return reserve;
+    return reserveSubscriptions(budget, period, today, linked, from =>
+      this.rateOrNull(from, budget.currency, today, budget.workspaceId),
+    );
   }
 
   /**
@@ -678,14 +634,15 @@ export class BudgetsService {
       },
     });
     const affected: BudgetImpactRow[] = [];
+    const unrated = new Set<string>();
     for (const budget of budgets) {
       if (!overlapsWindow({ start: now, end: now }, budget)) continue;
       // At the entry's own day, the rate its spending will be counted at.
       const amount = await this.inCurrency(dto.amount, currency, budget.currency, now, workspaceId);
-      if (amount === null) continue;
+      if (amount === null) unrated.add(currency);
       const { spentAmount, availableAmount } = await this.measure(budget, now);
       const remainingAfter =
-        availableAmount === null || spentAmount === null
+        availableAmount === null || spentAmount === null || amount === null
           ? null
           : roundToScale(availableAmount - spentAmount - amount);
       affected.push({
@@ -701,6 +658,7 @@ export class BudgetsService {
     }
     return {
       budgets: affected,
+      ...(unrated.size > 0 && { missingRates: [...unrated] }),
       account: await this.accountImpact(workspaceId, dto.walletId, dto.amount, currency),
     };
   }

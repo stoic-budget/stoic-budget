@@ -915,6 +915,24 @@ describe('BudgetsService', () => {
       );
     });
 
+    it('keeps a budget the entry has no rate into, with nothing claimed about it', async () => {
+      categoryRepository.findOne.mockResolvedValueOnce({ id: 'food', parentId: null });
+      budgetRepository.find.mockResolvedValue([monthly({ category: { name: 'Food' } })]);
+      categoryRepository.find.mockResolvedValue([]);
+      transactionRepository.createQueryBuilder.mockReturnValueOnce(createQueryBuilderMock('80'));
+
+      const impact = await withTree().getImpact('workspace-1', {
+        categoryId: 'food',
+        amount: 30,
+        currency: 'XTS',
+      });
+
+      expect(impact.budgets).toEqual([
+        expect.objectContaining({ id: 'budget-1', remainingAfter: null, exceeds: null }),
+      ]);
+      expect(impact.missingRates).toEqual(['XTS']);
+    });
+
     it('touches no account when the expense names none', async () => {
       categoryRepository.findOne.mockResolvedValueOnce({ id: 'groceries', parentId: null });
       budgetRepository.find.mockResolvedValue([]);
@@ -1092,7 +1110,7 @@ describe('BudgetsService', () => {
           frequency: SubscriptionFrequency.MONTHLY,
           nextChargeDate: '2026-05-20',
         }),
-        // No rate from GBP: left out rather than counted one to one.
+        // No rate from GBP: the reserve is unknown, never the other two alone.
         subscription({ id: 'sub-gbp', vendorName: 'Example Radio', currency: 'GBP' }),
         // Paid from another budget.
         subscription({ id: 'sub-other', budgetId: 'budget-other', vendorName: 'Example Tools' }),
@@ -1112,12 +1130,14 @@ describe('BudgetsService', () => {
         }),
       );
       expect(fun.subscriptionReserve).toEqual({
-        amount: 26,
+        amount: null,
         items: [
           { subscriptionId: 'sub-music', vendorName: 'ACME Music', amount: 15 },
           { subscriptionId: 'sub-cloud', vendorName: 'Example Cloud', amount: 11 },
+          { subscriptionId: 'sub-gbp', vendorName: 'Example Radio', amount: null },
         ],
       });
+      expect(fun.missing).toEqual([{ currency: 'GBP', firstDay: '2026-05-08' }]);
       expect(other.subscriptionReserve).toEqual({
         amount: 15,
         items: [{ subscriptionId: 'sub-other', vendorName: 'Example Tools', amount: 15 }],

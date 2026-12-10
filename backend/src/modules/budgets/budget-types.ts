@@ -24,8 +24,9 @@ export interface BudgetWithSpending extends Budget, PeriodPosition {
 }
 
 export interface SubscriptionReserve {
-  amount: number;
-  items: Array<{ subscriptionId: string; vendorName: string; amount: number }>;
+  /** Null while one of the charges has no rate to the budget's currency (see `missing`). */
+  amount: number | null;
+  items: Array<{ subscriptionId: string; vendorName: string; amount: number | null }>;
 }
 
 /** Spending left out of a budget's figure: no rate from its currency to the budget's. */

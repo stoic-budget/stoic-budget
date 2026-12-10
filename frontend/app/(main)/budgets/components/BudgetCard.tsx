@@ -257,14 +257,17 @@ export function BudgetCard({
         </Typography>
       ))}
       {/* Subscriptions paid from this budget, still to come this period. */}
-      {(budget.subscriptionReserve?.amount ?? 0) > 0 && budget.subscriptionReserve && (
+      {budget.subscriptionReserve && budget.subscriptionReserve.amount !== 0 && (
         <Typography
           variant="caption"
           title={budget.subscriptionReserve.items.map(item => item.vendorName).join(', ')}
           sx={{ display: 'block', mt: 0.5, color: 'text.secondary' }}
         >
           {fillTemplateNodes(t.subscriptionReserve.value, {
-            amount: formatAmount(budget.subscriptionReserve.amount, budget.currency),
+            amount:
+              budget.subscriptionReserve.amount === null
+                ? '—'
+                : formatAmount(budget.subscriptionReserve.amount, budget.currency),
           })}
         </Typography>
       )}

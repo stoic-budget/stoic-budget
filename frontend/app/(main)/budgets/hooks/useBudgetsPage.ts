@@ -61,8 +61,8 @@ export interface BudgetItem {
   beforeStartSpending?: Array<{ currency: string; amount: number }>;
   /** Charges of subscriptions paid from it still due this period, in its currency. */
   subscriptionReserve?: {
-    amount: number;
-    items: Array<{ subscriptionId: string; vendorName: string; amount: number }>;
+    amount: number | null;
+    items: Array<{ subscriptionId: string; vendorName: string; amount: number | null }>;
   };
   createdAt: string;
 }
