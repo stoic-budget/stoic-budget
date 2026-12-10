@@ -1,8 +1,8 @@
-import { formatDay } from '../../contracts/money/day';
 import type { MissingRate } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import type { InvestmentHolding } from '../../entities/investment-holding.entity';
-import { earliestMissing } from '../exchange-rates/missing-days';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { earliestMissing } from '../exchange-rates/missing-days';
 import { holdingValueIn } from './holding-value';
 
 /**

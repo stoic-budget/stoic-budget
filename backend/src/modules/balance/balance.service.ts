@@ -42,7 +42,6 @@ import {
 } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { earliestMissing, missingFromDays } from '../exchange-rates/missing-days';
-import { sheetHoldingGaps } from './sheet-holding-gaps';
 import { balanceAccountName } from './balance-account-name';
 import {
   cashWallets,
@@ -62,6 +61,7 @@ import { type CashSources, debtSeries, walletCashSeries } from './balance-wallet
 import { BalanceExportFormat } from './dto/export-balance.dto';
 import { addOpeningBalancesLine, OPENING_BALANCES_CODE, openingBalances } from './opening-balances';
 import { retainedEarnings } from './retained-earnings';
+import { sheetHoldingGaps } from './sheet-holding-gaps';
 import { resolveDate as asSnapshotDay } from './snapshot-series';
 import { unassignedRowsSeries } from './unassigned-rows';
 

@@ -12,10 +12,10 @@ import { everyDay, latestOnOrBefore, presetWindowStart } from '../balance/snapsh
 import { CryptoHoldingsService } from '../crypto/crypto-holdings.service';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import { todayFor } from '../exchange-rates/day-converter';
-import { earliestMissing } from '../exchange-rates/missing-days';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { HoldingHistoryService } from './holding-history.service';
+import { earliestMissing } from '../exchange-rates/missing-days';
 import { unratedFlows } from './account-flow-totals';
+import { HoldingHistoryService } from './holding-history.service';
 import { InvestmentFlowsService } from './investment-flows.service';
 import { InvestmentsService } from './investments.service';
 import { MetalsService } from './metals.service';

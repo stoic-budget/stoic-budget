@@ -1,7 +1,7 @@
 import { roundToScale } from '../../common/utils/money.util';
+import type { MissingRate } from '../../contracts';
 import { rated } from '../../contracts/money/rated';
 import type { CurrencyConverter } from '../exchange-rates/currency-converter';
-import type { MissingRate } from '../../contracts';
 import { earliestMissing } from '../exchange-rates/missing-days';
 
 type Section = { amount: number | null };

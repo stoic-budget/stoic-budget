@@ -135,7 +135,7 @@ export function metalTotals(
           dealerValue: roundToScale(lots.reduce((sum, lot) => sum + lot.dealerValue, 0)),
         }),
     ...(noCost.size > 0 ? { cost: null, gain: null } : {}),
-    unpricedLots: lots.filter(lot => !priced.includes(lot) && !costUnrated(lot)).length,
+    unpricedLots: lots.filter(lot => !(priced.includes(lot) || costUnrated(lot))).length,
     insured: lots.some(lot => lot.insuredValue != null && lot.insured === null)
       ? null
       : roundToScale(lots.reduce((sum, lot) => sum + (lot.insured ?? 0), 0)),

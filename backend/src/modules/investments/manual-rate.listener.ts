@@ -3,10 +3,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { InvestmentHolding } from '../../entities/investment-holding.entity';
-import {
-  MANUAL_RATE_SET,
-  type ManualRateSetEvent,
-} from '../exchange-rates/manual-rate.event';
+import { MANUAL_RATE_SET, type ManualRateSetEvent } from '../exchange-rates/manual-rate.event';
 import { movedAccounts } from './holding-queries';
 import { InvestmentsService } from './investments.service';
 

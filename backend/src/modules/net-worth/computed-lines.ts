@@ -1,3 +1,4 @@
+import type { MissingRate } from '../../contracts';
 import {
   type BalanceService,
   CASH_ACCOUNT_CODE,
@@ -7,7 +8,6 @@ import { NET_WORTH_SCOPE } from '../balance/balance-cash-series';
 import type { LeftOutDays } from '../balance/balance-wallet-series';
 import type { CurrencyAmounts, CurrencyConverter } from '../exchange-rates/currency-converter';
 import { earliestMissing, missingFromDays } from '../exchange-rates/missing-days';
-import type { MissingRate } from '../../contracts';
 
 /** Per balance line code, its amounts at each date: the lines kept up from the books rather than from snapshots. */
 export type ComputedLines = Map<string, Map<string, CurrencyAmounts>>;
