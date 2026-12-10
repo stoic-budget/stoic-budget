@@ -195,4 +195,24 @@ describe('Forecast with an input that has no rate (e2e)', () => {
     expect(commitments.body.openingBalance).toBe(200);
     matches(ForecastResponse, after.body);
   });
+
+  // The forecast names no day with its missing rate, so its link opens the rates page on this one.
+  it.each(['subscription', 'history'] as const)(
+    'comes back from the day the rates page offers when the %s lacked the rate',
+    async kind => {
+      const account = accounts.get(kind) as E2eAccount;
+      const coverage = await as(account, request(server()).get('/exchange-rates/coverage')).expect(200);
+      const offered = coverage.body.currencies.find(
+        (item: { currency: string }) => item.currency === 'XTS',
+      ).firstMissingDay;
+
+      await as(account, request(server()).post('/exchange-rates/manual'))
+        .send({ from: 'XTS', to: 'USD', rate: 2, date: offered })
+        .expect(201);
+
+      const after = await as(account, request(server()).get('/forecast?days=30')).expect(200);
+      expect(after.body.missingRates).toBeUndefined();
+      expect(typeof after.body.safeToSpend.amount).toBe('number');
+    },
+  );
 });
