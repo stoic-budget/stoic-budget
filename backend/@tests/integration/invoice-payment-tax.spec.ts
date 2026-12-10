@@ -54,6 +54,7 @@ import { PayablesExportService } from '../../src/modules/payables/payables-expor
 import { UnbookedPaymentsService } from '../../src/modules/payables/unbooked-payments.service';
 import { TaxAssignmentService } from '../../src/modules/tax/tax-assignment.service';
 import { TaxRatesService } from '../../src/modules/tax/tax-rates.service';
+import { InvoiceRateListener } from '../../src/modules/tax/invoice-rate.listener';
 import { TaxReturnsService } from '../../src/modules/tax/tax-returns.service';
 import { buildUstva, type UstvaRow } from '../../src/modules/tax/ustva/ustva-form';
 import { UstvaService } from '../../src/modules/tax/ustva/ustva.service';
@@ -881,6 +882,35 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 20.9, taxNetAmount: 110 });
   });
 
+  it('leaves the row unassessed while the day has no rate, and fills it once one is entered', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    dayRate = null;
+    try {
+      await payables.markAsPaid(invoice.id, workspaceId, userId, {
+        paidOn: '2026-03-10',
+        linkedTransactionId: row.id,
+      } as never);
+
+      // Not the category's 19 %: nothing, until the invoice's own VAT can be stated.
+      await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxRateId: null });
+      expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({
+        taxAmount: null,
+        taxNetAmount: null,
+      });
+      const totals = await returnOf();
+      expect(totals.missingRates).toMatchObject([{ transactionId: row.id, currency: 'EUR' }]);
+      expect(totals.invoiceVatPending).toBe(1);
+    } finally {
+      dayRate = 1.12;
+    }
+
+    await new InvoiceRateListener(dataSource).rerun({ workspaceId });
+
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 7.7, taxNetAmount: 110 });
+  });
+
   it('boxes a mixed row by rate on the UStVA', async () => {
     const first = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
     const second = await sentInvoice([{ unitPrice: 100, rate: 'standard' }], 119, 19);
@@ -1016,7 +1046,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     expect(await stored(row.id)).toMatchObject(byHand);
   });
 
-  it("names on the return a payment in another currency still on the engine's VAT", async () => {
+  it('names on the return a payment in another currency still waiting for its VAT', async () => {
     const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
     // No rate stored for the day: the invoice's VAT cannot be worked out yet.
     dayRate = null;
@@ -1033,7 +1063,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     await link(other, plain, 107);
     await settlesTo(plain.id, { taxSource: TaxSource.PARSED, taxAmount: 7 });
     await new Promise(resolve => setTimeout(resolve, 300));
-    expect((await stored(row.id)).taxSource).toBe(TaxSource.DEFAULT);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 0 });
 
     expect((await returnOf(1)).invoiceVatPending).toBe(1);
   });

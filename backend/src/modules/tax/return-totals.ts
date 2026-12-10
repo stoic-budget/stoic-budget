@@ -8,6 +8,7 @@ import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { type ReturnGaps, returnGaps } from './awaiting-review';
 import { toDateOnly } from './jurisdictions.service';
 import { returnRows } from './return-rows';
+import { unratedInvoiceRows } from './unrated-invoice-rows';
 import { vatRowsOf } from './vat-parts';
 
 export interface ReturnTotals extends ReturnGaps {
@@ -45,6 +46,11 @@ export async function computeReturnTotals(
   const lines: TaxReturnSnapshotLine[] = [];
   // By row: a row split by rate is one row missing its rate, not one per part.
   const missingRates = new Map<string, ReturnTotals['missingRates'][number]>();
+
+  // A row paying an invoice with no rate for its day has no figures at all: it is missing too.
+  for (const row of await unratedInvoiceRows(repository, workspaceId, periodStart, periodEnd)) {
+    missingRates.set(row.transactionId, row);
+  }
 
   // Under reverse charge nothing was charged, so the figure the return
   // reports is the notional one — on both sides, where the two entries

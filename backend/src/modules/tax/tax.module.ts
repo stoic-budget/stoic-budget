@@ -12,6 +12,7 @@ import { WorkspaceServiceSettings } from '../../entities/workspace-service-setti
 import { AuditModule } from '../audit/audit.module';
 import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
 import { ReferenceDataModule } from '../reference-data/reference-data.module';
+import { InvoiceRateListener } from './invoice-rate.listener';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { JurisdictionsController } from './jurisdictions.controller';
 import { JurisdictionsService } from './jurisdictions.service';
@@ -63,6 +64,7 @@ import { WorkspaceTaxSettingsService } from './workspace-tax-settings.service';
     TaxReturnsService,
     TaxThresholdService,
     TransactionTaxSubscriber,
+    InvoiceRateListener,
     WorkspaceTaxSettingsService,
     TaxReserveService,
     OfficialVatRatesService,

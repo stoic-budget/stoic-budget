@@ -33,7 +33,8 @@ const NO_FIGURES: InvoiceFigures = {
  * sum of the row's parts (`invoicePartsOf`): a row stores one rate, so one
  * paying lines at several rates stores no rate, and the VAT return and the
  * UStVA take it apart again by rate (`tax/vat-parts`). Reverse charge only
- * when every part is.
+ * when every part is. With no rate for the day the row is left unassessed:
+ * the invoice's, with no figures, until a rate is entered (`InvoiceRateListener`).
  */
 export async function invoiceFiguresOf(
   manager: EntityManager,
@@ -41,6 +42,7 @@ export async function invoiceFiguresOf(
 ): Promise<InvoiceFigures | null | typeof AFTER_COMMIT> {
   const parts = await invoicePartsOf(manager, row);
   if (!parts || parts === AFTER_COMMIT) return parts;
+  if ('noRate' in parts) return { ...NO_FIGURES, taxSource: TaxSource.PARSED };
   const sum = (field: 'taxMinor' | 'notionalMinor' | 'netMinor') =>
     fromMinor(parts.reduce((total, part) => total + part[field], 0));
   return {
