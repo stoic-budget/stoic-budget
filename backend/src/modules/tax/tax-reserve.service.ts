@@ -14,6 +14,7 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { missingCodes, missingFromDays, noteMissing } from '../exchange-rates/missing-days';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from './jurisdictions.service';
+import { applyArrivedRates } from './rated-invoice-rows';
 import { salesCategorySql } from './sales-categories';
 import { TaxReturnsService } from './tax-returns.service';
 import { waitingRowGaps } from './unrated-invoice-rows';
@@ -216,6 +217,8 @@ export class TaxReserveService {
       // is income here, and a client payment recorded with no category counts.
       .andWhere(salesCategorySql('t', { interest: true, uncategorizedRows: true }))
       .getMany();
+    const rated = await applyArrivedRates(this.transactionRepository, workspaceId, rows);
+    for (const row of rated) waiting.delete(row.id);
 
     let total = 0;
     for (const row of rows) {

@@ -55,6 +55,8 @@ import { PayableRecurrenceService } from '../../src/modules/payables/payable-rec
 import { PayablesService } from '../../src/modules/payables/payables.service';
 import { PayablesExportService } from '../../src/modules/payables/payables-export.service';
 import { UnbookedPaymentsService } from '../../src/modules/payables/unbooked-payments.service';
+import { TaxReserveService } from '../../src/modules/tax/tax-reserve.service';
+import { TaxThresholdService } from '../../src/modules/tax/tax-threshold.service';
 import { TaxAssignmentService } from '../../src/modules/tax/tax-assignment.service';
 import { TaxRatesService } from '../../src/modules/tax/tax-rates.service';
 import { notInFiledReturn } from '../../src/modules/tax/filed-periods';
@@ -939,6 +941,48 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 7.7, taxNetAmount: 110 });
   });
 
+  /** DATEV, the tax reserve's earnings and the registration threshold, as their pages read March. */
+  async function otherFigures() {
+    const rates = { getRateOrNull: async () => 1, workspaceCurrency: async () => 'EUR' } as never;
+    const datev = new DatevService(
+      txRepo,
+      dataSource.getRepository(Category),
+      dataSource.getRepository(Workspace),
+      dataSource.getRepository(WorkspaceServiceSettings),
+      rates,
+    );
+    const reserve = new TaxReserveService(
+      txRepo,
+      dataSource.getRepository(Workspace),
+      dataSource.getRepository(Category),
+      {} as never,
+      {
+        getReserveSettings: async () => ({ percent: 10, paymentsCategoryId: null }),
+        reserveSetUpOn: async () => null,
+      } as never,
+      rates,
+    );
+    const threshold = new TaxThresholdService(
+      { findOne: async () => ({ id: workspaceId, vatStatus: 'not_registered' }) } as never,
+      txRepo,
+      {
+        getCurrentJurisdiction: async () => ({
+          currency: 'EUR',
+          code: 'DE',
+          registrationThreshold: 1_000_000,
+          thresholdPeriod: 'calendar_year',
+        }),
+      } as never,
+      rates,
+      {} as never,
+    );
+    return {
+      datev: (await datev.preview(workspaceId, '2026-03-01', '2026-03-31', null)).skipped,
+      reserve: await reserve.getReserve(workspaceId, new Date('2026-03-31T12:00:00Z')),
+      threshold: await threshold.getStatus(workspaceId, new Date('2026-03-31T12:00:00Z')),
+    };
+  }
+
   it('puts a waiting row on the return once the rate arrives without anyone entering it', async () => {
     const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
     const row = await bankRow(117.7, 'USD');
@@ -953,6 +997,10 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     rateFails = true;
     try {
       expect((await returnOf()).missingRates).toMatchObject([{ transactionId: row.id }]);
+      const short = await otherFigures();
+      expect(short.datev).toMatchObject({ foreignCurrency: 1 });
+      expect(short.reserve.incomeTax).toMatchObject({ earnings: null, amount: null });
+      expect(short.threshold).toMatchObject({ turnover: null });
     } finally {
       rateFails = false;
       // The feed has it now: no event fires.
@@ -967,6 +1015,16 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     expect(advance.missingRates).toEqual([]);
     expect(advance.rows).toHaveLength(1);
     expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({ taxAmount: null });
+
+    // So do DATEV, the reserve and the threshold, and still nothing is written.
+    const before = await txRepo.findOneByOrFail({ id: row.id });
+    const shown = await otherFigures();
+    expect(shown.datev).toMatchObject({ foreignCurrency: 0, missing: [] });
+    expect(shown.reserve.missing).toEqual([]);
+    expect(shown.reserve.incomeTax?.earnings).toBeGreaterThanOrEqual(110);
+    expect(shown.threshold?.missing).toEqual([]);
+    expect(shown.threshold?.turnover).toBeGreaterThanOrEqual(110);
+    expect(await txRepo.findOneByOrFail({ id: row.id })).toEqual(before);
 
     await new InvoiceRateListener(dataSource).sweep();
     const totals = await returnOf();

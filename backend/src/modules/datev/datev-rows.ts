@@ -4,6 +4,7 @@ import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import type { Transaction } from '../../entities/transaction.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { noteMissing } from '../exchange-rates/missing-days';
+import { applyArrivedRates } from '../tax/rated-invoice-rows';
 import { unratedInvoiceRows } from '../tax/unrated-invoice-rows';
 
 /**
@@ -52,9 +53,13 @@ export async function datevRows(
       .getMany()
   ).filter(row => canReadPrivate(row, viewerMemberId));
 
+  // A row whose rate has arrived is booked with the figures the schedule will write.
+  const rated = vatRegistered ? await applyArrivedRates(transactions, workspaceId, rows) : [];
+  const arrived = new Set(rated.map(row => row.id));
+
   const waiting = new Set<string>();
   for (const gap of unrated) {
-    if (!rows.some(row => row.id === gap.transactionId)) continue;
+    if (arrived.has(gap.transactionId) || !rows.some(row => row.id === gap.transactionId)) continue;
     noteMissing(noRate, gap.currency, gap.date, gap.to);
     waiting.add(gap.transactionId);
   }

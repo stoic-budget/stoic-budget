@@ -18,6 +18,7 @@ import { foreignTarget, rateOrNull } from '../exchange-rates/rate-lookup';
 import type { TaxThresholdReachedEvent } from '../notifications/events/notification-events';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { toDateOnly } from './jurisdictions.service';
+import { applyArrivedRates } from './rated-invoice-rows';
 import { salesCategorySql } from './sales-categories';
 import { waitingRowGaps } from './unrated-invoice-rows';
 
@@ -159,6 +160,8 @@ export class TaxThresholdService {
       periodEnd,
       { rates: this.exchangeRatesService, currency: jurisdiction.currency },
     );
+    const rated = await applyArrivedRates(this.transactionRepository, workspaceId, sales);
+    for (const row of rated) waiting.delete(row.id);
     for (const sale of sales) {
       const gaps = waiting.get(sale.id);
       if (gaps) {

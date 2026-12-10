@@ -29,7 +29,22 @@ export async function ratedInvoiceRows(
     }),
     relations: { category: true, privateCategory: true },
   });
-  const rows = waiting.filter(row => row.taxSource === TaxSource.PARSED && row.taxAmount === null);
+  return applyArrivedRates(transactions, workspaceId, waiting);
+}
+
+/**
+ * Gives those of `rows` that wait for a rate which has arrived since their figures, in memory:
+ * the one way a figure reads such a row before the schedule has written it. Answers the rows it
+ * rated.
+ */
+export async function applyArrivedRates(
+  transactions: Repository<Transaction>,
+  workspaceId: string,
+  candidates: Transaction[],
+): Promise<Transaction[]> {
+  const rows = candidates.filter(
+    row => row.taxSource === TaxSource.PARSED && row.taxAmount === null && !row.taxLocked,
+  );
   if (rows.length === 0 || (await isVersionWorkspace(transactions.manager, workspaceId))) {
     return [];
   }
