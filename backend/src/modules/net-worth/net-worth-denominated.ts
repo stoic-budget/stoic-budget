@@ -1,6 +1,7 @@
 import type { NetWorthDenominated, NetWorthPoint } from '../../contracts';
 import type { InvestmentMetal } from '../../entities/investment-holding.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { round2, round4 } from './net-worth-math';
 
 /**
@@ -18,10 +19,9 @@ export async function denominate(
 ): Promise<NetWorthDenominated | null> {
   const points: NetWorthPoint[] = [];
   for (const point of series) {
-    // not money: needs the quote itself (its day and whether it is stale)
-    const quote = await exchangeRates.getRateQuote(metal, currency, point.date, { workspaceId });
-    if (!(quote && quote.rate > 0)) continue;
-    const ounces = (value: number | null) => (value === null ? null : round4(value / quote.rate));
+    const rate = await rateOrNull(exchangeRates, metal, currency, workspaceId, point.date);
+    if (rate === null || !(rate > 0)) continue;
+    const ounces = (value: number | null) => (value === null ? null : round4(value / rate));
     points.push({
       date: point.date,
       value: ounces(point.value),

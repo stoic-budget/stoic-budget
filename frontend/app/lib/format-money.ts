@@ -98,3 +98,27 @@ export const moneyOrDash = <A extends unknown[]>(
   format: (amount: number, ...rest: A) => string,
   ...rest: A
 ): string => (value === null ? '—' : format(value, ...rest));
+
+/** "$0", "-$20.04": cents only when there are any, in the locale as given (the tax pages). */
+export function formatWholeOrCents(value: number, currency: string, locale: string): string {
+  const digits = minorUnitsOf(currency || 'USD');
+  const whole = Math.round(value * 10 ** digits) % 10 ** digits === 0;
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: currency || 'USD',
+      minimumFractionDigits: whole ? 0 : digits,
+      maximumFractionDigits: whole ? 0 : digits,
+    }).format(value === 0 ? 0 : value);
+  } catch {
+    return `${value.toFixed(whole ? 0 : digits)} ${currency}`;
+  }
+}
+
+/** Up to the currency's cents, none forced ("€12.5"): the side panel's summary figures. */
+export const formatMoneyUpToCents = (value: number, currency: string, locale: string): string =>
+  new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 0,
+  }).format(value);

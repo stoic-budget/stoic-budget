@@ -1,5 +1,5 @@
 import { noteLeftOutRate } from '../../common/utils/currency.util';
-import { roundToScale } from '../../common/utils/money.util';
+import { roundOrNull, roundToScale } from '../../common/utils/money.util';
 import type { DashboardCashFlowPoint, DashboardMonthlyCashFlowPoint } from '../../contracts';
 import type { WithinLimitAmount } from '../budgets/budget-within-limit.util';
 import {
@@ -12,9 +12,6 @@ import {
 /** Two parts of one figure; unknown when either is. */
 export const addKnown = (left: number | null, right: number | null): number | null =>
   left === null || right === null ? null : left + right;
-
-const rounded = (value: number | null, currency?: string) =>
-  value === null ? null : roundToScale(value, currency);
 
 /**
  * Income and expense per bucket in `target`, each row converted at its day's rate and rounded on
@@ -40,8 +37,8 @@ export function bucketCashFlow(
     });
   }
   for (const [date, point] of points) {
-    const income = rounded(point.income, target);
-    const expense = rounded(point.expense, target);
+    const income = roundOrNull(point.income, target);
+    const expense = roundOrNull(point.expense, target);
     points.set(date, { ...point, income, expense, budgeted: expense === null ? null : 0 });
   }
   return points;
@@ -78,12 +75,14 @@ const net = (income: number | null, expense: number | null) =>
 export function monthlyFlow(sums: Map<string, DashboardCashFlowPoint>, months: string[]) {
   const points: DashboardMonthlyCashFlowPoint[] = months.map(month => {
     const sum = sums.get(month) ?? { income: 0, expense: 0 };
-    const income = rounded(sum.income);
-    const expense = rounded(sum.expense);
+    const income = roundOrNull(sum.income);
+    const expense = roundOrNull(sum.expense);
     return { month, income, expense, net: net(income, expense) };
   });
-  const income = rounded(points.reduce<number | null>((sum, p) => addKnown(sum, p.income), 0));
-  const expense = rounded(points.reduce<number | null>((sum, p) => addKnown(sum, p.expense), 0));
+  const income = roundOrNull(points.reduce<number | null>((sum, p) => addKnown(sum, p.income), 0));
+  const expense = roundOrNull(
+    points.reduce<number | null>((sum, p) => addKnown(sum, p.expense), 0),
+  );
   return { points, totals: { income, expense, net: net(income, expense) } };
 }
 

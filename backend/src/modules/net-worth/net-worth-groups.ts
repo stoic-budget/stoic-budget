@@ -1,4 +1,4 @@
-import { roundToScale } from '../../common/utils/money.util';
+import { roundOrNull, roundToScale } from '../../common/utils/money.util';
 import type { NetWorthBreakdownItem, NetWorthGroup, NetWorthGroupKey } from '../../contracts';
 import { type BalanceAccount, BalanceAccountKind, BalanceAccountType } from '../../entities';
 import { CASH_ACCOUNT_CODE, DEBTS_ACCOUNT_CODE } from '../balance/balance.service';
@@ -67,7 +67,6 @@ export function buildBreakdown(
 }
 
 const negated = (value: number | null) => (value === null ? null : -value);
-const rounded = (value: number | null) => (value === null ? null : roundToScale(value));
 
 /** Display order, and which side each group sits on. */
 const GROUP_ORDER: readonly NetWorthGroupKey[] = [
@@ -169,17 +168,17 @@ export function buildGroups(
 
   return GROUP_ORDER.map(key => {
     const inGroup = parts.filter(part => part.key === key);
-    const series = dates.map(date => rounded(sumKnown(inGroup.map(part => part.at(date)))));
+    const series = dates.map(date => roundOrNull(sumKnown(inGroup.map(part => part.at(date)))));
     const lines = inGroup
       .map(part => ({
         id: part.id,
         code: part.code,
         name: part.name,
-        amount: rounded(part.at(to)),
+        amount: roundOrNull(part.at(to)),
       }))
       .filter(line => line.amount !== 0)
       .sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0));
-    const amount = rounded(sumKnown(lines.map(line => line.amount)));
+    const amount = roundOrNull(sumKnown(lines.map(line => line.amount)));
     const first = series[0] ?? 0;
     return {
       key,

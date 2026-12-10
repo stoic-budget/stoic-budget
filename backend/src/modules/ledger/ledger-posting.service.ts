@@ -719,7 +719,7 @@ export class LedgerPostingService {
     if (currency.toUpperCase() === baseCurrency.toUpperCase()) {
       return 1;
     }
-    // not money: needs the quote itself (its day and whether it is stale)
+    // not money: `maxStaleDays`, the bound on a borrowed rate's age, is an option of the quote only
     const quote = await this.exchangeRatesService.getRateQuote(currency, baseCurrency, date, {
       maxStaleDays: LEDGER_MAX_RATE_AGE_DAYS,
       workspaceId,

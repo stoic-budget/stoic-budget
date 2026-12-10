@@ -101,10 +101,21 @@ export function roundToScale(value: number, currency?: string | null): number {
  * fils for KWD (12.3456 → 12.346), whole yen for JPY (#1139).
  */
 export function roundToCurrency(value: number, currency: string | null | undefined): number {
-  const scale = 10 ** minorUnitsOf(currency);
+  return roundToDecimals(value, minorUnitsOf(currency));
+}
+
+/** `roundToCurrency` for a caller that already knows the number of decimals. */
+export function roundToDecimals(value: number, decimals: number): number {
+  const scale = 10 ** decimals;
   // toPrecision drops the float tail first: 1.005 * 100 is 100.49999999999999.
   return roundHalfAwayFromZero(Number((value * scale).toPrecision(15))) / scale;
 }
+
+/** `roundToScale` of a figure that may be unknown: no figure stays null, never 0. */
+export const roundOrNull = (
+  value: number | null | undefined,
+  currency?: string | null,
+): number | null => (value === null || value === undefined ? null : roundToScale(value, currency));
 
 /**
  * The decimals an amount is compared and fingerprinted with: three for a

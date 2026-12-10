@@ -94,7 +94,11 @@ function build(
       }
       return options.quote ?? { rate: SPOT_EUR, rateDate: '2026-10-04', stale: false };
     }),
-    getRateOrNull: vi.fn(async (_from: string, _to: string, date?: string) => {
+    getRateOrNull: vi.fn(async (from: string, to: string, date?: string) => {
+      // The service answers both from one lookup: a metal's price is its quote's rate.
+      if (from.startsWith('X')) {
+        return (await exchangeRatesService.getRateQuote(from, to, date))?.rate ?? null;
+      }
       if (options.ratesByDate) {
         return options.ratesByDate[date ?? 'today'] ?? null;
       }

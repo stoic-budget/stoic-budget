@@ -1,5 +1,6 @@
 import type { Repository } from 'typeorm';
 import type { MissingRate } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import type { ExchangeEntry } from './crypto-exchange-csv';
@@ -38,7 +39,7 @@ export function awaitingTransfer(transfer: ChainTransfer): AwaitingRow {
     asset: transfer.asset,
     // The one rate every coin price is turned by.
     currency: 'USD',
-    day: new Date(transfer.timestamp * 1000).toISOString().slice(0, 10),
+    day: formatDay(new Date(transfer.timestamp * 1000)),
     side: transfer.isTrade ? null : type,
   };
 }

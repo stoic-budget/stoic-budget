@@ -1,4 +1,5 @@
 import type { MissingRate } from '../../contracts';
+import { decimalFromMinor } from '../../contracts/money/amount';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { missingCodes, missingFromDays, noteMissing } from '../exchange-rates/missing-days';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
@@ -26,7 +27,8 @@ export async function inEuros(
   }
   return {
     amountMinor: Math.round(originalMinor * rate),
-    suffix: ` (${currency} ${(originalMinor / 100).toFixed(2)})`, // not money: DATEV booking text, two decimals of the stored hundredths
+    // DATEV amounts are hundredths whatever the currency.
+    suffix: ` (${currency} ${decimalFromMinor(originalMinor, 2)})`,
   };
 }
 

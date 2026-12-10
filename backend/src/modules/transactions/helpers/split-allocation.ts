@@ -1,4 +1,4 @@
-import { roundHalfAwayFromZero, roundToCurrency } from '../../../common/utils/money.util';
+import { roundToCurrency, roundToDecimals } from '../../../common/utils/money.util';
 import type { SplitPartInput } from '../../../contracts';
 import { minorUnitsOf } from '../../../contracts/common/currency-minor-units';
 
@@ -29,11 +29,6 @@ function foreignScaleOf(
   return Math.min(4, Math.max(2, ...carried));
 }
 
-function roundForeign(value: number, scale: number): number {
-  const unit = 10 ** scale;
-  return roundHalfAwayFromZero(Number((value * unit).toPrecision(15))) / unit;
-}
-
 export function allocateParts(
   total: number,
   foreignTotal: number | null,
@@ -50,10 +45,10 @@ export function allocateParts(
 
   const scale = foreignScaleOf(foreignCurrency, foreignTotal);
   const foreignAmounts: (number | null)[] = amounts.map(amount =>
-    foreignTotal === null ? null : roundForeign((foreignTotal * amount) / total, scale),
+    foreignTotal === null ? null : roundToDecimals((foreignTotal * amount) / total, scale),
   );
   if (foreignTotal !== null) {
-    foreignAmounts[lastIndex] = roundForeign(
+    foreignAmounts[lastIndex] = roundToDecimals(
       foreignTotal -
         foreignAmounts.slice(0, lastIndex).reduce<number>((sum, value) => sum + (value ?? 0), 0),
       scale,
@@ -77,5 +72,5 @@ export function mergedForeignTotal(
   }
   const values = parts.map(part => Number(part.amountForeign ?? 0));
   const total = values.reduce((sum, value) => sum + value, 0);
-  return roundForeign(total, foreignScaleOf(currency, ...values));
+  return roundToDecimals(total, foreignScaleOf(currency, ...values));
 }

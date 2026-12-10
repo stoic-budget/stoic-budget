@@ -132,7 +132,7 @@ function delta(current: number, previous: number, currency: string, money: boole
       ? current === 0
         ? 0
         : 100
-      : Number(((change / Math.abs(previous)) * 100).toFixed(1)); // not money
+      : Number(((change / Math.abs(previous)) * 100).toFixed(1)); // not money: a percentage change
   return { delta: change, percentage, trend };
 }
 

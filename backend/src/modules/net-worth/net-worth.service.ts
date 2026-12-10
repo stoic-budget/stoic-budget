@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { roundOrNull } from '../../common/utils/money.util';
 import type {
   NetWorthAssetLine,
   NetWorthAttribution,
@@ -84,8 +85,6 @@ const MAX_SERIES_POINTS = 200;
  * over the last 25 years rather than over everything.
  */
 const MAX_HISTORY_DAYS = 365 * 25;
-
-const rounded = (value: number | null) => (value === null ? null : round2(value));
 
 /**
  * Net worth over time — what the workspace owns minus what it owes.
@@ -238,7 +237,7 @@ export class NetWorthService {
         id: leaf.id,
         code: leaf.code,
         name: balanceAccountName(leaf, locale),
-        amount: rounded(valueAt(leaf.id, leaf.code, to)),
+        amount: roundOrNull(valueAt(leaf.id, leaf.code, to)),
         // Cash answers for itself: always low risk, never the user's call.
         capitalRole: leaf.capitalRole,
         riskLevel: leaf.code === CASH_ACCOUNT_CODE ? RiskLevel.LOW : leaf.riskLevel,

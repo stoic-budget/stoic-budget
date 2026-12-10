@@ -162,6 +162,12 @@ function createService(options: {
         typeof options.metalRate === 'function' ? options.metalRate(date) : (options.metalRate ?? null);
       return spot ? { rate: spot, rateDate: date, stale: false } : null;
     }),
+    // The same lookup, rate only: what the ounce series asks.
+    getRateOrNull: vi.fn(async (_from: string, _to: string, date: string) => {
+      const spot =
+        typeof options.metalRate === 'function' ? options.metalRate(date) : (options.metalRate ?? null);
+      return spot || null;
+    }),
   } as any;
 
   const investments = {

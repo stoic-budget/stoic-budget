@@ -1,3 +1,4 @@
+import { storedDecimal } from '../../common/utils/money.util';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import type {
   SubscriptionFrequency,
@@ -54,6 +55,6 @@ export function monthlyCostCell(
     return quote(`${face} ${code}`);
   }
   // The service rounds it to two decimals; the cell prints exactly that, no invented digits.
-  const amount = row.monthlyCost.toFixed(2); // not money: prints the two decimals the service rounded to
+  const amount = storedDecimal(row.monthlyCost, null);
   return missingRates?.includes(code) ? quote(`${amount} ${code}`) : amount;
 }

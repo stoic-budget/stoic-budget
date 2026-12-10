@@ -8,7 +8,7 @@ import type {
 } from '../../contracts';
 import { earliestMissing } from '../exchange-rates/missing-days';
 
-const round8 = (value: number) => Math.round(value * 1e8) / 1e8; // not money
+const round8 = (value: number) => Math.round(value * 1e8) / 1e8; // not money: fine ounces keep eight decimals
 
 /**
  * What the lots add up to, per metal and in all. A lot without a purchase

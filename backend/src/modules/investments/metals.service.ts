@@ -39,7 +39,7 @@ import {
 import { BalanceService } from '../balance/balance.service';
 import { todayFor } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { convertOrNull } from '../exchange-rates/rate-lookup';
+import { convertOrNull, rateOrNull } from '../exchange-rates/rate-lookup';
 import { InvestmentsService, type PriceRefreshCount } from './investments.service';
 import { applyLotEdit, assignQuotedSpot, assignSpot, spotTarget } from './metal-lot-edit';
 import { oneYearOn, round8, splitLotForSale } from './metal-sale';
@@ -392,7 +392,7 @@ export class MetalsService {
   }
 
   private spotQuote(metal: string, currency: string, workspaceId: string) {
-    return this.exchangeRatesService.getRateQuote(metal, currency, undefined, { workspaceId }); // not money: needs the quote itself (its day and whether it is stale)
+    return this.exchangeRatesService.getRateQuote(metal, currency, undefined, { workspaceId }); // not money: needs the quote's own day, kept as the lot's `pricedAt`
   }
 
   /**
@@ -527,11 +527,8 @@ export class MetalsService {
     const key = `${metal}:${currency}:${date}`;
     const cached = context.rates.get(key);
     if (cached !== undefined) return cached;
-    // not money: needs the quote itself (its day and whether it is stale)
-    const quote = await this.exchangeRatesService.getRateQuote(metal, currency, date, {
-      workspaceId,
-    });
-    const rate = quote && quote.rate > 0 ? quote.rate : null;
+    const found = await rateOrNull(this.exchangeRatesService, metal, currency, workspaceId, date);
+    const rate = found !== null && found > 0 ? found : null;
     context.rates.set(key, rate);
     return rate;
   }

@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { roundToScale } from '../../common/utils/money.util';
 import { pricingDecimalsOf } from '../../contracts/money/pricing';
 import type { Invoice } from '../../entities/invoice.entity';
 import { InvoiceLineItem } from '../../entities/invoice-line-item.entity';
@@ -60,7 +61,7 @@ export async function assertDraftWholeUnits(
  */
 function assertUnitPricesStorable(items: ReadonlyArray<{ unitPrice: number | string }>): void {
   const index = items.findIndex(
-    item => Number(Number(item.unitPrice).toFixed(2)) !== Number(item.unitPrice),
+    item => roundToScale(Number(item.unitPrice)) !== Number(item.unitPrice),
   );
   if (index >= 0) {
     throw new BadRequestException({

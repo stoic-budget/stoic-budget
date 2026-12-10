@@ -6,7 +6,7 @@ import {
   netFlowAmountSql,
   spendingSideSql,
 } from '../../../common/utils/counted-transactions.util';
-import { roundToScale } from '../../../common/utils/money.util';
+import { roundOrNull } from '../../../common/utils/money.util';
 import { clockDate } from '../../../common/utils/workspace-clock.util';
 import { Budget } from '../../../entities/budget.entity';
 import { Category, CategoryType, StoicClass } from '../../../entities/category.entity';
@@ -242,7 +242,7 @@ export class StoicLedgerService {
         parentId: category.parentId,
         stoicClass: classOf.get(category.id)?.stoicClass ?? null,
         source: classOf.get(category.id)?.source ?? null,
-        spent: roundFigure(currentSpending.has(category.id) ? currentSpending.get(category.id) : 0),
+        spent: roundOrNull(currentSpending.has(category.id) ? currentSpending.get(category.id) : 0),
         // Spending with no figure is still spending.
         active: [...spending.values()].some(
           month => month.get(category.id) === null || (month.get(category.id) ?? 0) > 0,
@@ -357,17 +357,14 @@ export class StoicLedgerService {
   }
 }
 
-const roundFigure = (value: Figure | undefined): Figure =>
-  value == null ? null : roundToScale(value);
-
-// not money: wraps roundToScale over a record
+// not money: the core's rounding over a record, no arithmetic of its own
 function roundTotals(totals: StoicTotals<Figure>): StoicTotals<Figure> {
   return Object.fromEntries(
-    Object.entries(totals).map(([key, value]) => [key, roundFigure(value)]),
+    Object.entries(totals).map(([key, value]) => [key, roundOrNull(value)]),
   ) as StoicTotals<Figure>;
 }
 
-// not money: wraps roundToScale over a record
+// not money: the core's rounding over a record, no arithmetic of its own
 function roundRecord(values: Map<string, Figure>): Record<string, Figure> {
-  return Object.fromEntries([...values].map(([key, value]) => [key, roundFigure(value)]));
+  return Object.fromEntries([...values].map(([key, value]) => [key, roundOrNull(value)]));
 }
