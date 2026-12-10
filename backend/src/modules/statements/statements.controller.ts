@@ -45,6 +45,7 @@ import { StatementStage } from '../../entities/statement.entity';
 import type { User } from '../../entities/user.entity';
 import { Audit } from '../audit/decorators/audit.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { MixedTotalsInterceptor } from './mixed-totals.interceptor';
 import { StatementStageService } from './services/statement-stage.service';
 import { StatementsService } from './statements.service';
 
@@ -55,7 +56,7 @@ interface ThumbnailErrorLike {
 }
 
 @Controller('statements')
-@UseInterceptors(HideInternalColumnsInterceptor)
+@UseInterceptors(HideInternalColumnsInterceptor, MixedTotalsInterceptor)
 export class StatementsController {
   private readonly logger = new Logger(StatementsController.name);
 

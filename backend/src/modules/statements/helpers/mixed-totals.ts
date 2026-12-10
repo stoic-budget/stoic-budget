@@ -1,3 +1,4 @@
+import { isUUID } from 'class-validator';
 import type { EntityManager } from 'typeorm';
 
 /**
@@ -20,16 +21,18 @@ export function hideTotals(statement: object): void {
   Object.assign(statement, { totalDebit: null, totalCredit: null });
 }
 
-/** `hideTotals` on those of `statements` whose rows are in more than one currency. */
+/** `hideTotals` on those of the workspace's `statements` whose rows are in several currencies. */
 export async function hideMixedTotals(
   manager: EntityManager,
+  workspaceId: string,
   statements: ReadonlyArray<{ id: string }>,
 ): Promise<void> {
-  if (statements.length === 0) return;
+  const asked = [...new Set(statements.map(statement => statement.id))].filter(id => isUUID(id));
+  if (asked.length === 0) return;
   const mixed: Array<{ id: string }> = await manager.query(
     `SELECT s.id FROM statements s
-     WHERE s.id = ANY($1::uuid[]) AND ${statementIsMixedSql('s')}`,
-    [[...new Set(statements.map(statement => statement.id))]],
+     WHERE s.id = ANY($1::uuid[]) AND s.workspace_id = $2 AND ${statementIsMixedSql('s')}`,
+    [asked, workspaceId],
   );
   const ids = new Set(mixed.map(row => row.id));
   for (const statement of statements) {

@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { APP_INTERCEPTOR } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { FileStorageService } from '../../common/services/file-storage.service';
 import { IdempotencyService } from '../../common/services/idempotency.service';
@@ -15,7 +14,6 @@ import { TaxModule } from '../tax/tax.module';
 import { WorkspaceCurrencyModule } from '../workspaces/workspace-currency.module';
 import { DroppedSampleService } from './dropped-sample.service';
 import { ManualExpenseService } from './manual-expense.service';
-import { MixedTotalsInterceptor } from './mixed-totals.interceptor';
 import { ReceiptStatementService } from './services/receipt-statement.service';
 import { ScanUploadService } from './services/scan-upload.service';
 import { StatementStageService } from './services/statement-stage.service';
@@ -61,8 +59,6 @@ import { StatementsService } from './statements.service';
     SmsTransactionsController,
   ],
   providers: [
-    // For the whole API: statements are answered outside this module too.
-    { provide: APP_INTERCEPTOR, useClass: MixedTotalsInterceptor },
     StatementsService,
     StatementRowsService,
     StatementFilesService,

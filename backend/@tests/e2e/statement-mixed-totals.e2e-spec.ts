@@ -2,11 +2,13 @@ vi.mock('franc', () => ({
   franc: () => 'und',
 }));
 
+import { randomUUID } from 'node:crypto';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../../src/app.module';
+import { hideMixedTotals } from '../../src/modules/statements/helpers/mixed-totals';
 import { deleteUserByEmail, e2eTestingModule, registerAccount } from './helpers/e2e-app';
 import { stubRateProviders } from './helpers/money-fixture';
 
@@ -129,6 +131,35 @@ describe('A mixed-currency statement has no total (e2e)', () => {
     expect(await ids('groupBy=amount')).toEqual([small, large, mixed]);
     expect(await ids('groupBy=amount&page=1&limit=2')).toEqual([small, large]);
     expect(await ids('groupBy=amount&page=2&limit=2')).toEqual([mixed]);
+  });
+
+  it('leaves JSON stored in a custom table as it was typed', async () => {
+    const created = await call('post', '/custom-tables').send({ name: 'Notes' }).expect(201);
+    const table = `/custom-tables/${created.body.id}`;
+    const column = await call('post', `${table}/columns`).send({ title: 'Note' }).expect(201);
+    // Cells shaped like a statement: an id that is no UUID, and a mixed statement's own.
+    for (const id of ['abc', mixed]) {
+      const cell = { id, totalDebit: 1, totalCredit: 1 };
+      const row = await call('post', `${table}/rows`)
+        .send({ data: { [column.body.key]: cell } })
+        .expect(201);
+      expect(row.body.data[column.body.key]).toEqual(cell);
+    }
+    const read = await get(`${table}/rows`);
+    const rows = Array.isArray(read) ? read : (read.items ?? read.data);
+    expect(rows.map((row: { data: Record<string, unknown> }) => row.data[column.body.key])).toEqual(
+      ['abc', mixed].map(id => ({ id, totalDebit: 1, totalCredit: 1 })),
+    );
+  });
+
+  it('takes totals only off the statements of the workspace that asks', async () => {
+    const answer = () => ({ id: mixed, totalDebit: 75, totalCredit: 0 });
+    const foreign = answer();
+    await hideMixedTotals(dataSource.manager, randomUUID(), [foreign, { id: 'abc' }]);
+    expect(foreign).toEqual(answer());
+    const own = answer();
+    await hideMixedTotals(dataSource.manager, workspaceId, [own]);
+    expect(own).toMatchObject(noTotal);
   });
 
   it('keeps the stored sums', async () => {
