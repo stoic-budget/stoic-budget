@@ -143,8 +143,12 @@ export function cryptoSource({
   const value = roundToScale(holdings.reduce((sum, holding) => sum + (holding.value ?? 0), 0));
   const costHeld = holdings.reduce((sum, holding) => sum + (holding.cost ?? 0), 0);
   // A coin sold to the last unit is no holding, but its gain was made (#655).
-  const realized = holdings.reduce((sum, holding) => sum + holding.realized, realizedClosed);
-  const netInvested = roundToScale(costHeld - realized);
+  // While a row waits for a rate, what was taken out is unknown, and so is what stays invested.
+  const realized =
+    realizedClosed === null || holdings.some(holding => holding.realized === null)
+      ? null
+      : holdings.reduce((sum, holding) => sum + (holding.realized ?? 0), realizedClosed);
+  const netInvested = realized === null ? null : roundToScale(costHeld - realized);
 
   const codes: ReturnsFlagCode[] = ['crypto_not_in_return'];
   if (
@@ -168,7 +172,7 @@ export function cryptoSource({
       contributions: netInvested,
       withdrawals: 0,
       income: 0,
-      gain: roundToScale(value - netInvested),
+      gain: netInvested === null ? null : roundToScale(value - netInvested),
       returnPercent: null,
       includedInReturn: false,
       flags: codes,

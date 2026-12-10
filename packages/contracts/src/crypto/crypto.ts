@@ -52,8 +52,8 @@ export const CryptoHolding = Schema.Struct({
   cost: Schema.NullOr(Schema.Number),
   unrealized: Schema.NullOr(Schema.Number),
   unrealizedPercent: Schema.NullOr(Schema.Number),
-  /** Profit already taken on this asset, over the whole history we hold. */
-  realized: Schema.Number,
+  /** Profit already taken on this asset, over the whole history; null while a row waits for a rate. */
+  realized: Schema.NullOr(Schema.Number),
   /** A disposal had no purchase behind it, so the basis is only part of the story. */
   basisIncomplete: Schema.Boolean,
 });
@@ -81,7 +81,8 @@ export const CryptoSummary = Schema.Struct({
   missing: Schema.optionalKey(Schema.Array(MissingRate)),
   cost: Schema.NullOr(Schema.Number),
   unrealized: Schema.NullOr(Schema.Number),
-  realized: Schema.Number,
+  /** Null while a row waits for a rate, as `cost` is. */
+  realized: Schema.NullOr(Schema.Number),
   /** Percent move against yesterday's prices; null when a price is missing. */
   portfolioChangeSinceYesterday: Schema.NullOr(Schema.Number),
 });
@@ -127,9 +128,10 @@ export const CryptoDisposal = Schema.Struct({
   date: Schema.String,
   /** Coins sold, as far as a purchase backs them. */
   amount: Schema.Number,
-  proceeds: Schema.Number,
-  cost: Schema.Number,
-  gain: Schema.Number,
+  /** Proceeds, cost and gain are null while a row of the coin waiting for a rate could change them. */
+  proceeds: Schema.NullOr(Schema.Number),
+  cost: Schema.NullOr(Schema.Number),
+  gain: Schema.NullOr(Schema.Number),
   /** When the oldest consumed purchase was made; null when none did. */
   acquiredOn: Schema.NullOr(Schema.String),
   heldDays: Schema.NullOr(Schema.Number),
@@ -147,11 +149,15 @@ export type CryptoDisposal = Wire<typeof CryptoDisposal>;
 export const CryptoGains = Schema.Struct({
   currency: Schema.String,
   disposals: Schema.Array(CryptoDisposal),
-  proceeds: Schema.Number,
-  cost: Schema.Number,
-  gain: Schema.Number,
+  /** Null while a row waiting for a rate leaves the total unknown. */
+  proceeds: Schema.NullOr(Schema.Number),
+  cost: Schema.NullOr(Schema.Number),
+  gain: Schema.NullOr(Schema.Number),
   /** Sales with coins no purchase backs; their gain is not a finished number. */
   incompleteCount: Schema.Number,
+  /** Currencies without a rate that the report waits for. */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
 });
 export type CryptoGains = Wire<typeof CryptoGains>;
 
@@ -179,6 +185,8 @@ export const CryptoGainsByOwner = Schema.Struct({
       disposals: Schema.Array(CryptoDisposal),
     }),
   ),
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
 });
 export type CryptoGainsByOwner = Wire<typeof CryptoGainsByOwner>;
 

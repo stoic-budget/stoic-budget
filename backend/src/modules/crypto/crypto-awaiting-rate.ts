@@ -100,7 +100,7 @@ export async function awaitingRows(
 }
 
 /** Per currency the earliest day waited for, beside what was already missing. */
-function gaps(rows: AwaitingRow[], known: readonly MissingRate[] = []): MissingRate[] {
+export function gaps(rows: AwaitingRow[], known: readonly MissingRate[] = []): MissingRate[] {
   const first = new Map<string, MissingRate>();
   for (const gap of [
     ...known,
@@ -142,12 +142,40 @@ export function withAwaitingFlows<T extends Flows>(
   };
 }
 
+interface Totals {
+  cost: number | null;
+  unrealized: number | null;
+  realized: number | null;
+  missingRates?: string[];
+  missing?: MissingRate[];
+}
+
+/**
+ * While any row waits, what the portfolio cost and has gained is unknown, whichever window is
+ * asked about: a total over the coins that do have a basis would read as the whole.
+ */
+export function withoutAwaitingTotals<T extends Totals>(summary: T, rows: AwaitingRow[]): T {
+  if (rows.length === 0) return summary;
+  const missing = gaps(rows, summary.missing);
+  return {
+    ...summary,
+    cost: null,
+    unrealized: null,
+    realized: null,
+    missingRates: [
+      ...new Set([...(summary.missingRates ?? []), ...missing.map(gap => gap.currency)]),
+    ].sort(),
+    missing,
+  };
+}
+
 interface Basis {
   asset: string;
   avgCost: number | null;
   cost: number | null;
   unrealized: number | null;
   unrealizedPercent: number | null;
+  realized: number | null;
   basisIncomplete: boolean;
 }
 
@@ -162,6 +190,7 @@ export function withoutAwaitingBasis<T extends Basis>(holdings: T[], rows: Await
           cost: null,
           unrealized: null,
           unrealizedPercent: null,
+          realized: null,
           basisIncomplete: true,
         }
       : holding,

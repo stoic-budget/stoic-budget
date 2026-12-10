@@ -34,7 +34,7 @@ import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interf
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { CHAIN_NAMES, CHAINS, SUPPORTED_CHAIN_IDS } from './crypto.constants';
-import { awaitingRows, withAwaitingFlows } from './crypto-awaiting-rate';
+import { awaitingRows, withAwaitingFlows, withoutAwaitingTotals } from './crypto-awaiting-rate';
 import { CryptoBalanceService } from './crypto-balance.service';
 import { createWallets, startFirstSync } from './crypto-connect';
 import { CryptoFirstSyncQueue } from './crypto-first-sync.queue';
@@ -368,15 +368,13 @@ export class CryptoService {
       ...notes,
       ...(noRate.length > 0 ? { missingRates: noRate } : {}),
       ...totalGain(holdings),
-      // A total over the coins that do have a basis would read as the whole.
-      ...(awaiting.length > 0 ? { cost: null, unrealized: null } : {}),
       portfolioChangeSinceYesterday: await this.getPortfolioChangeSinceYesterday(
         holdings,
         currency,
         workspaceId,
       ),
     };
-    return withAwaitingFlows(summary, awaiting, window);
+    return withAwaitingFlows(withoutAwaitingTotals(summary, awaiting), awaiting, window);
   }
 
   /**

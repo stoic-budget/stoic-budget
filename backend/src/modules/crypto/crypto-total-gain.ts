@@ -9,10 +9,12 @@ import type { CryptoHolding } from './crypto-holdings.service';
 export function totalGain(holdings: CryptoHolding[]): {
   cost: number | null;
   unrealized: number | null;
-  realized: number;
+  realized: number | null;
 } {
   const withBasis = holdings.filter(holding => holding.cost !== null);
-  const realized = roundToScale(holdings.reduce((sum, holding) => sum + holding.realized, 0));
+  const realized = holdings.some(holding => holding.realized === null)
+    ? null
+    : roundToScale(holdings.reduce((sum, holding) => sum + (holding.realized ?? 0), 0));
   if (withBasis.length === 0) {
     return { cost: null, unrealized: null, realized };
   }

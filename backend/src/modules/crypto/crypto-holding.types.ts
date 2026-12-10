@@ -17,8 +17,8 @@ export interface CryptoHolding {
   /** Value minus cost: profit not taken yet. */
   unrealized: number | null;
   unrealizedPercent: number | null;
-  /** Profit already taken on this asset, over the whole history we hold. */
-  realized: number;
+  /** Profit already taken on this asset, over the whole history we hold; null while a row waits. */
+  realized: number | null;
   /** A disposal had no purchase behind it, so the basis is only part of the story. */
   basisIncomplete: boolean;
 }
@@ -33,7 +33,7 @@ export interface CryptoHoldingsResult {
    */
   unpriced: { asset: string; amount: string }[];
   /** Gains realised on coins no priced holding carries: sold out, or held unpriced (#655). */
-  realizedClosed: number;
+  realizedClosed: number | null;
   closedBasisIncomplete: boolean;
   /** ['USD'] when there is no USD rate to the workspace currency: prices and values are then null (#787). */
   missingRates?: string[];

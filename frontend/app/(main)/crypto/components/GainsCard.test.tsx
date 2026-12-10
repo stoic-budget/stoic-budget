@@ -89,6 +89,35 @@ describe('GainsCard', () => {
     expect(screen.getByRole('button', { name: labels.exportCsv })).toBeDisabled();
   });
 
+  it('shows a dash and names the currency while a row waits for a rate', () => {
+    const waiting = { ...gains.disposals[0], cost: null, gain: null };
+    render(
+      <GainsCard
+        gains={{
+          ...gains,
+          disposals: [waiting],
+          proceeds: null,
+          cost: null,
+          gain: null,
+          missingRates: ['NOK'],
+          missing: [{ currency: 'NOK', firstDay: '2026-02-01' }],
+        }}
+        year={null}
+        years={[2026]}
+        labels={labels}
+        locale="en"
+        money={money}
+        onYearChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('gains-totals')).toHaveTextContent(
+      'Total realized — · Proceeds — · Cost —',
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('NOK');
+    expect(screen.queryByText('€0')).not.toBeInTheDocument();
+  });
+
   it('asks for another year when one is picked', () => {
     const onYearChange = vi.fn();
     render(

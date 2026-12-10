@@ -25,8 +25,8 @@ export function gainsCsv(disposals: readonly CryptoDisposal[]): string {
     'uncoveredProceeds',
   ];
   const rows = disposals.map(disposal => {
-    const figure = (value: number): number | string =>
-      disposal.proceedsUnknown ? '' : plain(value);
+    const figure = (value: number | null): number | string =>
+      disposal.proceedsUnknown || value === null ? '' : plain(value);
     return [
       disposal.asset,
       disposal.date,
