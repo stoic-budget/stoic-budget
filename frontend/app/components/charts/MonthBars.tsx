@@ -1,6 +1,7 @@
 import Skeleton from '@mui/material/Skeleton';
 import Tooltip from '@mui/material/Tooltip';
 import clsx from 'clsx';
+import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 
@@ -56,7 +57,8 @@ export function MonthBars({
             <span className="seneca-month-bars__label">{monthName.format(date)}</span>
           </>
         );
-        const title = `${longName.format(date)}: ${formatMoney(value, currency, locale)}`;
+        const amount = formatMoney(value, currency, locale);
+        const title = `${longName.format(date)}: ${amount}`;
         const bar = onSelect ? (
           <button
             type="button"
@@ -77,11 +79,17 @@ export function MonthBars({
         return (
           <Tooltip
             key={month}
-            title={title}
+            title={
+              <>
+                {longName.format(date)}: <PrivateAmount>{amount}</PrivateAmount>
+              </>
+            }
             followCursor
             disableInteractive
             // It follows the cursor, so on keyboard focus it would open wherever the mouse last was.
             disableFocusListener
+            // A held finger sends no cursor to follow: the hint would open in the page's corner.
+            disableTouchListener
             enterDelay={0}
             leaveDelay={0}
             slotProps={{ transition: { timeout: 0 } }}

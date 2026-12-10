@@ -291,6 +291,8 @@
     height: 100%;
     // The spark box lets the pointer through; with hints this one takes it.
     pointer-events: auto;
+    // A finger drags along the line; up and down still scrolls the page.
+    touch-action: pan-y;
   }
 
   &__stat-mark {
