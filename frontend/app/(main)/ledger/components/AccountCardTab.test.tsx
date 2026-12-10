@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AccountCardTab } from './AccountCardTab';
 
+vi.mock('./PeriodPicker', () => ({ PeriodPicker: () => null }));
 vi.mock('../hooks/useLedger', () => ({
   useAccountCard: () => ({
     isError: false,
