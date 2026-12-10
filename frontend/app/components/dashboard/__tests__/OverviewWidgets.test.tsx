@@ -263,6 +263,7 @@ describe('TaxesCard', () => {
         total: 400,
         carriedOver: 0,
         missingRateCurrencies: [],
+        missing: [],
       },
       '/tax/settings/threshold': null,
       '/tax/deadlines': [

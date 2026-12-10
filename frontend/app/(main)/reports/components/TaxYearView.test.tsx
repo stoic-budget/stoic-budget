@@ -62,6 +62,7 @@ const REPORT = {
   ],
   total: { income: 0, expense: 300 },
   missingRateCurrencies: [],
+  missing: [],
 };
 
 const CATEGORIES = [
@@ -89,6 +90,7 @@ function mockApi({
           total: 0,
           carriedOver: 0,
           missingRateCurrencies: [],
+          missing: [],
         },
       });
     if (url === '/categories')
@@ -123,6 +125,7 @@ describe('TaxYearView', () => {
         total: 2950,
         carriedOver: 0,
         missingRateCurrencies: [],
+        missing: [],
       },
     });
     renderWithQuery(<TaxYearView />);
@@ -148,6 +151,7 @@ describe('TaxYearView', () => {
         total: null,
         carriedOver: null,
         missingRateCurrencies: ['XTS'],
+        missing: [],
       },
     });
     renderWithQuery(<TaxYearView />);
@@ -170,6 +174,7 @@ describe('TaxYearView', () => {
         total: 150,
         carriedOver: 300,
         missingRateCurrencies: [],
+        missing: [],
       },
     });
     renderWithQuery(<TaxYearView />);
@@ -190,6 +195,7 @@ describe('TaxYearView', () => {
         total: 0,
         carriedOver: 0,
         missingRateCurrencies: [],
+        missing: [],
       },
     });
     renderWithQuery(<TaxYearView />);

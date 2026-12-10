@@ -282,6 +282,7 @@ describe('TaxReturnView', () => {
         periodEnd: '2026-06-15',
         window: 'r2026-06-15',
         missingRateCurrencies: [],
+        missing: [],
       },
     });
     renderWithQuery(<TaxReturnView />);
@@ -304,6 +305,7 @@ describe('TaxReturnView', () => {
         periodEnd: '2026-12-31',
         window: '2026',
         missingRateCurrencies: [],
+        missing: [],
       },
     });
     renderWithQuery(<TaxReturnView />);
