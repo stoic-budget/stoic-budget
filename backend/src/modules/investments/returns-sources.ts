@@ -127,6 +127,7 @@ export function cryptoSource({
   realizedClosed = 0,
   closedBasisIncomplete = false,
   missingRates = [],
+  waiting = [],
 }: CryptoHoldings): { row: ReturnsSource | null; flags: ReturnsFlag[] } | null {
   // `null` is a gain still waiting for a rate: the line stays, as a dash.
   if (holdings.length === 0 && unpriced.length === 0 && realizedClosed === 0) {
@@ -184,6 +185,12 @@ export function cryptoSource({
           ? { code, sourceId: 'crypto', detail: unpriced.map(entry => entry.asset).join(', ') }
           : { code, sourceId: 'crypto' },
       ),
+      // A movement not stored yet: what was paid in and gained is unknown until it has a rate.
+      ...waiting.map(gap => ({
+        code: 'missing_fx' as const,
+        sourceId: 'crypto',
+        detail: gap.currency,
+      })),
     ],
   };
 }

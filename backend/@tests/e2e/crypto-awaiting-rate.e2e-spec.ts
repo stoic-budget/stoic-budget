@@ -66,4 +66,43 @@ describe('A crypto row waiting for an exchange rate (e2e)', () => {
       expect(filled.missingRates ?? []).not.toContain('NOK');
     });
   });
+
+  it('leaves the gains and the Returns line unknown, naming the currency, while a sale waits', async () => {
+    const email2 = `crypto-awaiting-sale-${Date.now()}@example.com`;
+    const owner = await registerAccount(app, email2, 'Member One');
+    const call = (method: 'get' | 'post' | 'patch', url: string) =>
+      request(app.getHttpServer())
+        [method](url)
+        .set('Authorization', `Bearer ${owner.token}`)
+        .set('x-workspace-id', owner.workspaceId);
+    await call('patch', `/workspaces/${owner.workspaceId}`).send({ currency: 'USD' }).expect(200);
+    const row = (day: string, type: string, quantity: number, currency: string) =>
+      `${day}T10:00:00Z,${type},ETH,${quantity},${currency},1000,1000`;
+    const csv = [
+      'Timestamp,Transaction Type,Asset,Quantity Transacted,Spot Price Currency,Subtotal,Total (inclusive of fees)',
+      row('2026-01-10', 'Buy', 1, 'USD'),
+      row('2026-02-10', 'Sell', 0.4, 'DKK'),
+    ].join('\n');
+    await call('post', '/crypto/import')
+      .attach('file', Buffer.from(csv), 'coinbase.csv')
+      .expect(201);
+
+    const gap = { currency: 'DKK', firstDay: '2026-02-10' };
+    const gains = (await call('get', '/crypto/gains').expect(200)).body;
+    expect(gains).toMatchObject({
+      proceeds: null,
+      cost: null,
+      gain: null,
+      missingRates: ['DKK'],
+      missing: [gap],
+    });
+
+    const returns = (await call('get', '/investments/returns').expect(200)).body;
+    const line = returns.sources.find((source: { kind: string }) => source.kind === 'crypto');
+    expect(line).toMatchObject({ contributions: null, gain: null });
+    expect(returns.flags).toContainEqual({ code: 'missing_fx', sourceId: 'crypto', detail: 'DKK' });
+    expect(returns.missing).toContainEqual(gap);
+
+    await deleteUserByEmail(dataSource, email2);
+  });
 });

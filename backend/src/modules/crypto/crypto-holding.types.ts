@@ -35,6 +35,8 @@ export interface CryptoHoldingsResult {
   /** Gains realised on coins no priced holding carries: sold out, or held unpriced (#655). */
   realizedClosed: number | null;
   closedBasisIncomplete: boolean;
+  /** What movements not stored for want of a rate lack: until then the gains are unknown. */
+  waiting?: Array<{ currency: string; firstDay: string }>;
   /** ['USD'] when there is no USD rate to the workspace currency: prices and values are then null (#787). */
   missingRates?: string[];
   missing?: Array<{ currency: string; firstDay: string }>;

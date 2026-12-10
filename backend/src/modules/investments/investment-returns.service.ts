@@ -181,7 +181,12 @@ export class InvestmentReturnsService {
       series: unrated ? [] : series,
       sources,
       flags: dedupe(flags),
-      missing: earliestMissing(gaps, held.missing ?? [], converter.missingFrom, unpricedRates),
+      missing: earliestMissing(
+        gaps,
+        [...(held.missing ?? []), ...(held.waiting ?? [])],
+        converter.missingFrom,
+        unpricedRates,
+      ),
     };
   }
 
