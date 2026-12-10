@@ -235,7 +235,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
         increasePercent: ((item.row.total - item.average) / item.average) * 100,
       }))
       .filter(item => item.increasePercent >= RISING_CATEGORY_THRESHOLD_PERCENT)
-      .filter(item => item.row.total - item.average >= minIncrease)
+      .filter(item => minIncrease !== null && item.row.total - item.average >= minIncrease)
       .sort((a, b) => b.increasePercent - a.increasePercent);
 
     const best = rises[0] ?? null;
@@ -276,17 +276,14 @@ export class FinancialAnalyzer implements InsightAnalyzer {
   }
 
   /**
-   * The money floor for a rising category, in the workspace currency. With no
-   * rate for the floor's currency it falls back to the same number of
-   * workspace units: a lower floor, but still one.
+   * The money floor for a rising category, in the workspace currency. Null with
+   * no rate for the floor's currency: the same number of workspace units is a
+   * different floor, so no rise is judged against it.
    */
-  private async risingCategoryMinIncrease(workspaceId: string): Promise<number> {
+  private async risingCategoryMinIncrease(workspaceId: string): Promise<number | null> {
     const floor = { currency: RISING_CATEGORY_MIN_INCREASE.currency };
     const convert = await this.inWorkspaceCurrency(workspaceId, [floor]);
-    return (
-      convertOrNull(convert, floor, RISING_CATEGORY_MIN_INCREASE.amount) ??
-      RISING_CATEGORY_MIN_INCREASE.amount
-    );
+    return convertOrNull(convert, floor, RISING_CATEGORY_MIN_INCREASE.amount);
   }
 
   /** This month's largest expense category that no budget is watching. */

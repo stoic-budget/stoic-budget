@@ -294,6 +294,28 @@ describe('FinancialAnalyzer', () => {
     expect(rising[0].messageParams).toMatchObject({ category: 'Такси', percent: 50 });
   });
 
+  it('reports no rise while the money floor has no rate, not a floor taken 1:1', async () => {
+    const analyzer = new FinancialAnalyzer(
+      createTransactionRepository({
+        categoryRows: [
+          // +100 KZT: over a floor of "50" read as tenge, under a floor of 50 USD at any rate.
+          categoryRow('cat-1', 'Cafe', 0, 200, 'KZT'),
+          categoryRow('cat-1', 'Cafe', 1, 100, 'KZT'),
+          categoryRow('cat-1', 'Cafe', 2, 100, 'KZT'),
+          categoryRow('cat-1', 'Cafe', 3, 100, 'KZT'),
+        ],
+      }),
+      createBudgetRepository(['cat-1']),
+      createNetWorthService(),
+      { getRateOrNull: vi.fn(async () => null) } as any,
+      { findOne: vi.fn(async () => ({ id: 'workspace-1', currency: 'KZT' })) } as any,
+    );
+
+    const results = await analyzer.analyze(CONTEXT);
+
+    expect(results.some(item => item.type === InsightType.SPENDING_TREND_UP)).toBe(false);
+  });
+
   it('ignores a category with no history instead of reporting an infinite jump', async () => {
     const analyzer = new FinancialAnalyzer(
       createTransactionRepository({
