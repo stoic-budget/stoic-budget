@@ -7,6 +7,7 @@ import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.serv
 import { foreignTarget, rateOrNull } from '../exchange-rates/rate-lookup';
 import { type ReturnGaps, returnGaps } from './awaiting-review';
 import { toDateOnly } from './jurisdictions.service';
+import { ratedInvoiceRows, withRated } from './rated-invoice-rows';
 import { returnRows } from './return-rows';
 import { unratedInvoiceRows } from './unrated-invoice-rows';
 import { vatRowsOf } from './vat-parts';
@@ -41,8 +42,15 @@ export async function computeReturnTotals(
     periodStart,
     periodEnd,
   }: Record<'workspaceId' | 'periodStart' | 'periodEnd', string>,
+  /** Filing locks the rows, so it takes only what they store. */
+  { asStored = false } = {},
 ): Promise<ReturnTotals> {
-  const transactions = await returnRows(repository, workspaceId, periodStart, periodEnd);
+  const stored = await returnRows(repository, workspaceId, periodStart, periodEnd);
+  const rated = asStored
+    ? []
+    : await ratedInvoiceRows(repository, workspaceId, periodStart, periodEnd);
+  const ratedIds = new Set(rated.map(row => row.id));
+  const transactions = withRated(stored, rated);
   const unrated = await unratedInvoiceRows(repository, workspaceId, periodStart, periodEnd, {
     rates,
     currency,
@@ -55,6 +63,7 @@ export async function computeReturnTotals(
 
   // A row paying an invoice with no rate for its day has no figures at all: it is missing too.
   for (const { confirmedAt: _, ...row } of unrated.missing) {
+    if (ratedIds.has(row.transactionId)) continue;
     missingRates.set(`${row.transactionId}:${row.currency}`, row);
   }
   const to = await foreignTarget(rates, currency, workspaceId);
@@ -131,6 +140,6 @@ export async function computeReturnTotals(
     currency,
     lines,
     missingRates: [...missingRates.values()],
-    ...(await returnGaps(repository, workspaceId, periodStart, periodEnd)),
+    ...(await returnGaps(repository, workspaceId, periodStart, periodEnd, [...ratedIds])),
   };
 }

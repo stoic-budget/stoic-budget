@@ -37,6 +37,7 @@ import {
   Statement,
   StatementStatus,
   TaxRate,
+  TaxReturn,
   TaxSource,
   Transaction,
   TransactionType,
@@ -957,8 +958,14 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       // The feed has it now: no event fires.
       dayRate = 1.12;
     }
-    // Reading the return writes nothing: the row stays listed until the schedule fills it.
-    expect((await returnOf()).missingRates).toMatchObject([{ transactionId: row.id }]);
+    // The return and the advance return state what the rate gives at once, and write nothing.
+    const read = await returnOf();
+    expect(read.missingRates).toEqual([]);
+    expect(read.lines).toMatchObject([{ transactionId: row.id, taxAmount: 7.7 }]);
+    expect(read.invoiceVatPending).toBe(0);
+    const advance = await ustvaRows();
+    expect(advance.missingRates).toEqual([]);
+    expect(advance.rows).toHaveLength(1);
     expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({ taxAmount: null });
 
     await new InvoiceRateListener(dataSource).sweep();
@@ -968,17 +975,77 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     expect(totals.lines).toMatchObject([{ transactionId: row.id, taxAmount: 7.7 }]);
   });
 
+  /** The returns service as it files: real rows and returns, the March period. */
+  async function filingService() {
+    const [{ id }] = await dataSource.query('SELECT id FROM tax_jurisdictions LIMIT 1');
+    return new TaxReturnsService(
+      dataSource.getRepository(TaxReturn),
+      txRepo,
+      { getCurrentJurisdiction: async () => ({ id, currency: 'EUR' }) } as never,
+      { getRateOrNull: async () => 1 } as never,
+      {} as never,
+      { createEvent: vi.fn() } as never,
+      { emit: vi.fn() } as never,
+    );
+  }
+
+  it('files the figures of a row whose rate has arrived, and stores them on the row', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    dayRate = null;
+    await link(invoice, row, 107);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 0 });
+    dayRate = 1.12;
+    const service = await filingService();
+
+    const filed = await service.file(workspaceId, '2026-03-01', '2026-03-31');
+
+    expect(Number(filed.outputTax)).toBe(7.7);
+    expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({ taxLocked: true });
+    expect(await stored(row.id)).toMatchObject({ taxAmount: 7.7, taxNetAmount: 110 });
+    await dataSource.getRepository(TaxReturn).delete({ workspaceId });
+  });
+
+  it('refuses to file a row whose figures could not be stored, though a read has them', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    dayRate = null;
+    await link(invoice, row, 107);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 0 });
+    dayRate = 1.12;
+    const service = await filingService();
+    // The write of the figures fails; only the read can work them out.
+    const failing = vi
+      .spyOn(dataSource.manager, 'query')
+      .mockImplementationOnce(async () => [] as never);
+
+    await expect(service.file(workspaceId, '2026-03-01', '2026-03-31')).rejects.toMatchObject({
+      response: { missingRates: [expect.objectContaining({ transactionId: row.id })] },
+    });
+
+    failing.mockRestore();
+    expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({
+      taxAmount: null,
+      taxLocked: false,
+    });
+  });
+
   it('leaves a past version as it was copied: the schedule does not fill its rows', async () => {
     const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
     const row = await bankRow(117.7, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
     dayRate = null;
     await link(invoice, row, 107);
-    await settlesTo(row.id, { taxSource: TaxSource.PARSED });
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 0 });
     dayRate = 1.12;
     await dataSource.query(`UPDATE workspaces SET kind = 'version' WHERE id = $1`, [workspaceId]);
     try {
       await new InvoiceRateListener(dataSource).sweep();
       expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({ taxAmount: null });
+      // Nor does reading its return work them out.
+      expect((await returnOf()).missingRates).toMatchObject([{ transactionId: row.id }]);
     } finally {
       await dataSource.query(`UPDATE workspaces SET kind = 'standard' WHERE id = $1`, [workspaceId]);
     }

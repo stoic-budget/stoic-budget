@@ -107,7 +107,9 @@ describe('Realized gains with a crypto row waiting for a rate (e2e)', () => {
     const summary = await get('/crypto/summary');
     expect(summary).toMatchObject({ realized: null });
     expect(summary.missingRates).toContain('NOK');
-    expect(summary.holdings).toMatchObject([{ asset: 'ETH', realized: null }]);
+    expect(summary.holdings).toMatchObject([
+      { asset: 'ETH', avgCost: null, cost: null, realized: null, basisIncomplete: true },
+    ]);
   });
 
   it('states no cost for a sale after a waiting purchase, and leaves earlier years alone', async () => {

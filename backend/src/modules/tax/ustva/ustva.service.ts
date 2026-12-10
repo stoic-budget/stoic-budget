@@ -12,6 +12,7 @@ import { VatStatus, vatStatusOn, Workspace } from '../../../entities/workspace.e
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../../exchange-rates/rate-lookup';
 import { toDateOnly } from '../jurisdictions.service';
+import { ratedInvoiceRows, withRated } from '../rated-invoice-rows';
 import { unratedInvoiceRows } from '../unrated-invoice-rows';
 import { vatFiguresOf } from '../vat-figures';
 import { type VatPart, vatRowsOf } from '../vat-parts';
@@ -143,7 +144,7 @@ export class UstvaService {
 
     // Assessed at a rate, or carrying tax with none (invoices at several rates, see vat-parts; a
     // tax rate since deleted): the same rows the VAT return takes by their tax.
-    const transactions = await this.transactionRepository.find({
+    const stored = await this.transactionRepository.find({
       where: [
         ...countedWhere({ ...period, taxRateId: Not(IsNull()) }),
         ...countedWhere({ ...period, taxAmount: Not(IsNull()) }),
@@ -151,6 +152,15 @@ export class UstvaService {
       relations: { taxRate: true, category: true, privateCategory: true },
       order: { transactionDate: 'ASC' },
     });
+    // Rows whose rate has arrived since they were left waiting; this read writes nothing.
+    const rated = await ratedInvoiceRows(
+      this.transactionRepository,
+      workspaceId,
+      periodStart,
+      periodEnd,
+    );
+    const ratedIds = new Set(rated.map(row => row.id));
+    const transactions = withRated(stored, rated);
 
     const payeeIds = [...new Set(transactions.map(row => row.payeeId).filter(Boolean))];
     const payees: Array<{ id: string; name: string; supply_type: SupplyType | null }> =
@@ -166,6 +176,7 @@ export class UstvaService {
     // By row: a row split by rate is one row missing its rate, not one per part.
     const missingRates = new Map<string, UstvaResult['missingRates'][number]>();
     for (const { counterparty: _, confirmedAt: __, ...gap } of waiting.missing) {
+      if (ratedIds.has(gap.transactionId)) continue;
       missingRates.set(`${gap.transactionId}:${gap.currency}`, gap);
     }
     for (const { transaction, figures } of await vatRowsOf(

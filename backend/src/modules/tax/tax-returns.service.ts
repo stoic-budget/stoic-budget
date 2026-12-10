@@ -66,6 +66,7 @@ export class TaxReturnsService {
     workspaceId: string,
     periodStart: string,
     periodEnd: string,
+    options?: { asStored: boolean },
   ): Promise<ReturnTotals> {
     const jurisdiction = await this.adoptionService.getCurrentJurisdiction(workspaceId);
     if (!jurisdiction) {
@@ -77,6 +78,7 @@ export class TaxReturnsService {
       this.exchangeRatesService,
       jurisdiction.currency,
       { workspaceId, periodStart, periodEnd },
+      options,
     );
   }
 
@@ -168,7 +170,9 @@ export class TaxReturnsService {
 
     // A provider's rate may have arrived since: filing takes the figures it gives.
     await refreshInvoiceRows(this.transactionRepository.manager, workspaceId);
-    const totals = await this.computeTotals(workspaceId, periodStart, periodEnd);
+    const totals = await this.computeTotals(workspaceId, periodStart, periodEnd, {
+      asStored: true,
+    });
     if (totals.missingRates.length > 0) {
       const currencies = [
         ...new Set(

@@ -10,7 +10,8 @@ import { toDateOnly } from './jurisdictions.service';
 /**
  * The period's rows left unassessed because the invoice they pay is in a currency with no rate
  * for their day (`invoiceFiguresOf`): the return is incomplete without them. Read only: a row
- * whose rate has since arrived is listed until `refreshInvoiceRows` has written its figures.
+ * whose rate has since arrived is listed until `refreshInvoiceRows` has written its figures; the
+ * return and the UStVA read those through `ratedInvoiceRows` instead.
  */
 export async function unratedInvoiceRows(
   transactions: Repository<Transaction>,
