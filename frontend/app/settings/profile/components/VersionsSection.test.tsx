@@ -16,7 +16,7 @@ import { groupByMonth, VersionsSection, versionOnOrBefore } from './VersionsSect
 
 const version = (overrides: Partial<WorkspaceVersion>): WorkspaceVersion => ({
   id: 'v1',
-  takenAt: '2026-10-16T01:00:00.000Z',
+  takenAt: '2026-10-16T07:00:00.000Z',
   trigger: 'scheduled',
   status: 'ready',
   rowCounts: { transactions: 312, statements: 10, receipts: 4 },
@@ -26,9 +26,9 @@ const version = (overrides: Partial<WorkspaceVersion>): WorkspaceVersion => ({
 });
 
 const VERSIONS = [
-  version({ id: 'oct-16', takenAt: '2026-10-16T01:00:00.000Z' }),
+  version({ id: 'oct-16', takenAt: '2026-10-16T07:00:00.000Z' }),
   version({ id: 'oct-15', takenAt: '2026-10-15T09:30:00.000Z', trigger: 'manual' }),
-  version({ id: 'sep-30', takenAt: '2026-09-30T01:00:00.000Z' }),
+  version({ id: 'sep-30', takenAt: '2026-09-30T07:00:00.000Z' }),
 ];
 
 const mutation = () => ({ mutate: vi.fn(), isPending: false });

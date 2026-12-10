@@ -6,7 +6,8 @@ import type { AuditEventFilter } from '@/lib/api/audit';
 import { AuditFilterBar } from './AuditFilterBar';
 
 // Late in the UTC day, when rounding a dateFrom that kept the hour used to tip 30 days over to 90.
-const NOW = new Date('2026-11-28T22:30:00.000Z');
+// Late in the viewer's own day, so the day is the same in every zone.
+const NOW = new Date(2026, 10, 28, 22, 30);
 
 const renderBar = (filters: AuditEventFilter) => {
   const onFiltersChange = vi.fn();

@@ -20,7 +20,7 @@ const labels = {
 
 const base: CryptoTransaction = {
   id: 'tx-1',
-  date: '2026-10-07T10:00:00.000Z',
+  date: '2026-10-07T07:00:00.000Z',
   walletId: 'w1',
   walletLabel: 'Tron',
   walletAddress: 'TWBPxxxxxxxxxxxxxxxxxxxxxxxxxxW1JJ',

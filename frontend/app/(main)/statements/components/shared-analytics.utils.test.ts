@@ -110,6 +110,6 @@ describe('shared analytics utils', () => {
   });
 
   it('formats dates as yyyy-mm-dd', () => {
-    expect(formatDateISO(new Date('2026-02-19T15:30:00.000Z'))).toBe('2026-02-19');
+    expect(formatDateISO(new Date('2026-02-19T15:30:00'))).toBe('2026-02-19');
   });
 });

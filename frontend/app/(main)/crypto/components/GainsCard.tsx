@@ -212,13 +212,13 @@ export function GainsBody({ gains, labels, locale, money }: GainsBodyProps): Rea
   const figure = (value: number | null): string => (value === null ? '—' : money(value));
 
   if (gains.disposals.length === 0) {
+    // A sale that waits for its rate is not booked yet: "no sales" would be untrue.
     return (
-      <>
-        {notice}
+      notice ?? (
         <Typography variant="body2" sx={{ color: 'var(--muted-foreground)' }}>
           {labels.empty}
         </Typography>
-      </>
+      )
     );
   }
 

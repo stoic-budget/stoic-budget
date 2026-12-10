@@ -6,7 +6,8 @@ const row = (id: string, type: string, currency: string, amount: number, counter
   currency,
   amount,
   counterpartyName,
-  transactionDate: new Date(2026, 2, 2),
+  // A `date` column hydrates as its text, whatever the zone.
+  transactionDate: '2026-03-02',
   updatedAt: new Date(2026, 2, 2),
 });
 

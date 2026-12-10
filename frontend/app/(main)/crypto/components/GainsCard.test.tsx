@@ -397,4 +397,21 @@ describe('GainsCard while a row waits for a rate', () => {
     expect(screen.getByTestId('gains-totals')).toHaveTextContent('Total realized —');
     expect(screen.queryByText('€0')).toBeNull();
   });
+
+  it('does not say there were no sales while the only one waits', () => {
+    render(
+      <GainsCard
+        gains={{ ...gains, disposals: [], proceeds: null, cost: null, gain: null, missingRates: ['XTS'] }}
+        year={null}
+        years={[2026]}
+        labels={labels}
+        locale="en"
+        money={money}
+        onYearChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('XTS');
+    expect(screen.queryByText(labels.empty)).toBeNull();
+  });
 });

@@ -46,7 +46,7 @@ function renderForm(onSubmitManual = vi.fn(async () => undefined)) {
 describe('CreateExpenseDrawer opened by Duplicate', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(`${TODAY}T10:00:00Z`));
+    vi.setSystemTime(new Date(`${TODAY}T10:00:00`));
   });
   afterEach(() => {
     clearManualPrefill();

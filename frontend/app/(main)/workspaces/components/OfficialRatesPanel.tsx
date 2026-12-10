@@ -112,9 +112,12 @@ export function OfficialRatesPanel(): React.ReactElement | null {
   }
   const busy = refresh.isPending || apply.isPending || dismiss.isPending;
   const day = (value: string) =>
-    new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(
-      new Date(`${value.slice(0, 10)}T00:00:00Z`),
-    );
+    new Intl.DateTimeFormat(locale, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }).format(new Date(`${value.slice(0, 10)}T00:00:00Z`));
 
   const describe = (item: RateDifference): string => {
     // One template with the date in it, one without for a start TEDB does not show.

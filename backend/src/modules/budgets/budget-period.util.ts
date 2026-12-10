@@ -216,8 +216,11 @@ export function previousPeriods(
   payPeriod?: PayPeriodContext | null,
 ): Array<{ start: Date; end: Date }> {
   const periods: Array<{ start: Date; end: Date }> = [];
-  const dayBefore = (date: Date) =>
-    new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1);
+  const back = (date: Date, days: number) =>
+    new Date(date.getFullYear(), date.getMonth(), date.getDate() - days);
+  // A zone that skipped a day (Kiritimati had no 31 December 1994) maps it to the next one,
+  // so "yesterday" would be today and the walk would stop there.
+  const dayBefore = (date: Date) => (back(date, 1) < date ? back(date, 1) : back(date, 2));
   let cursor = dayBefore(currentStart);
   // Bounded three ways: by `began`, by `lookback`, and by time running backwards. `new
   // Date(99, …)` is 1999, so below year 100 a period or the day before one can land in the

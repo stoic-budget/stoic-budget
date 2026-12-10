@@ -1,6 +1,6 @@
 'use client';
 
-import { format } from 'date-fns';
+import { formatDay } from '@/app/lib/contracts/money/day';
 import { decodeUnlabelledText } from '@/app/lib/decode-text';
 
 /** Расширения, которые умеет разобрать readTabularWorkbook. */
@@ -97,7 +97,9 @@ function cellKind(cell: SheetJsCell, text: string): TabularCellKind {
 function cellText(cell: SheetJsCell): string {
   if (cell.v instanceof Date) {
     // ISO вместо локального "1/15/26": наш парсер дат не гадает, где день, а где месяц.
-    return Number.isNaN(cell.v.getTime()) ? '' : format(cell.v, 'yyyy-MM-dd');
+    // The library hands a day back at UTC midnight: local parts would be the day before
+    // anywhere west of UTC.
+    return Number.isNaN(cell.v.getTime()) ? '' : formatDay(cell.v);
   }
   if (typeof cell.w === 'string' && cell.w.trim()) {
     return cell.w.trim();
