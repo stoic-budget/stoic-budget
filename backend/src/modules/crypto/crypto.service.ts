@@ -34,6 +34,7 @@ import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interf
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { CHAIN_NAMES, CHAINS, SUPPORTED_CHAIN_IDS } from './crypto.constants';
+import { awaitingRows, withAwaitingFlows } from './crypto-awaiting-rate';
 import { CryptoBalanceService } from './crypto-balance.service';
 import { createWallets, startFirstSync } from './crypto-connect';
 import { CryptoFirstSyncQueue } from './crypto-first-sync.queue';
@@ -355,7 +356,8 @@ export class CryptoService {
     const notes = rateNotes(portfolio);
     const noRate = [...new Set([...(notes.missingRates ?? []), ...flows.missingRates])].sort();
 
-    return {
+    const awaiting = await awaitingRows(this.walletRepo, workspaceId);
+    const summary = {
       currency,
       portfolioValue: portfolioTotal(holdings),
       income: flows.income,
@@ -366,12 +368,15 @@ export class CryptoService {
       ...notes,
       ...(noRate.length > 0 ? { missingRates: noRate } : {}),
       ...totalGain(holdings),
+      // A total over the coins that do have a basis would read as the whole.
+      ...(awaiting.length > 0 ? { cost: null, unrealized: null } : {}),
       portfolioChangeSinceYesterday: await this.getPortfolioChangeSinceYesterday(
         holdings,
         currency,
         workspaceId,
       ),
     };
+    return withAwaitingFlows(summary, awaiting, window);
   }
 
   /**
@@ -390,7 +395,7 @@ export class CryptoService {
       this.getFlows(workspaceId, currency, window),
       this.balanceService.portfolioBefore(workspaceId, window.until),
     ]);
-    return {
+    const summary = {
       currency,
       ...portfolio,
       income: flows.income,
@@ -406,6 +411,8 @@ export class CryptoService {
       realized: 0,
       portfolioChangeSinceYesterday: null,
     };
+    const awaiting = await awaitingRows(this.walletRepo, workspaceId);
+    return withAwaitingFlows(summary, awaiting, window);
   }
 
   /** The most recent booked transfers across the workspace's wallets, newest first. */

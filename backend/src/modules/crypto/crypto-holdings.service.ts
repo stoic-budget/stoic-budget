@@ -1,3 +1,4 @@
+import { withoutAwaitingBasis } from './crypto-awaiting-rate';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
@@ -93,8 +94,10 @@ export class CryptoHoldingsService {
         createdAt: true,
         address: true,
         chainId: true,
+        awaitingRate: true,
       },
     });
+    const awaiting = wallets.flatMap(wallet => wallet.awaitingRate ?? []);
 
     const amountByAsset = new Map<string, string>();
     for (const wallet of wallets) {
@@ -128,8 +131,8 @@ export class CryptoHoldingsService {
 
     return {
       currency,
-      holdings: held
-        .filter(([asset]) => usdPrices[asset] !== undefined)
+      holdings: withoutAwaitingBasis(
+        held.filter(([asset]) => usdPrices[asset] !== undefined)
         .map(([asset, amount]) => {
           const { price, asOf } = usdPrices[asset];
           const value = unrated ? null : roundToScale(Number(amount) * price * usdToCurrency);
@@ -144,6 +147,8 @@ export class CryptoHoldingsService {
           };
         })
         .sort((a, b) => (b.value ?? 0) - (a.value ?? 0)),
+        awaiting,
+      ),
       unpriced: held
         .filter(([asset]) => usdPrices[asset] === undefined)
         .map(([asset, amount]) => ({ asset, amount })),

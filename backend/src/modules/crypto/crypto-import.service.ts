@@ -19,6 +19,7 @@ import {
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import type { TransactionsImportedEvent } from '../notifications/events/notification-events';
+import { type AwaitingRow, awaitingRef, stillAwaiting } from './crypto-awaiting-rate';
 import { CryptoBalanceService } from './crypto-balance.service';
 import { type ExchangeEntry, type ExchangeName, parseExchangeCsv } from './crypto-exchange-csv';
 import { pairExchangeMoves } from './crypto-exchange-moves';
@@ -84,11 +85,15 @@ export class CryptoImportService {
     const unpriced: ExchangeEntry[] = [];
     let skipped = 0;
     const noRate = new Set<string>();
+    const awaiting: AwaitingRow[] = [];
     for (const entry of parsed.entries) {
       const writtenId = await this.persist(wallet, entry, parsed.exchange, currency);
       if (writtenId === UNPRICED || (typeof writtenId === 'object' && writtenId)) {
         unpriced.push(entry);
-        if (writtenId !== UNPRICED) noRate.add(writtenId.noRate);
+        if (writtenId !== UNPRICED) {
+          noRate.add(writtenId.noRate);
+          awaiting.push(awaitingEntry(parsed.exchange, entry, writtenId.noRate));
+        }
       }
       if (typeof writtenId === 'string') {
         importedIds.push(writtenId);
@@ -103,20 +108,12 @@ export class CryptoImportService {
     // replacing the first (#689). A row no price was found for is not stored, so
     // this file's ones are added as they are; an earlier file's are not known.
     await this.walletRepo.update(wallet.id, {
+      awaitingRate: await stillAwaiting(this.transactionRepo, wallet, awaiting),
       balances: await this.storedBalances(wallet, unpriced),
       lastSyncedAt: new Date(),
       lastSyncError: null,
     });
-    await this.balanceService.writePortfolioSnapshot(workspaceId, userId);
-    if (imported > 0) {
-      // A withdrawal to the user's own wallet is one move with its arrival there (#695).
-      await pairExchangeMoves(this.transactionRepo, workspaceId);
-      this.eventEmitter?.emit('transactions.imported', {
-        workspaceId,
-        source: 'crypto_import',
-        transactionIds: importedIds,
-      } satisfies TransactionsImportedEvent);
-    }
+    await this.announce(workspaceId, userId, importedIds);
 
     return {
       exchange: parsed.exchange,
@@ -125,6 +122,43 @@ export class CryptoImportService {
       walletId: wallet.id,
       ...(noRate.size > 0 ? { missingRates: [...noRate].sort() } : {}),
     };
+  }
+
+  /** Books the imported rows that waited for a rate, from what was kept of them. */
+  async retryAwaiting(wallet: CryptoWallet): Promise<void> {
+    const exchange = wallet.label as ExchangeName;
+    const currency = await this.holdingsService.getWorkspaceCurrency(wallet.workspaceId);
+    const importedIds: string[] = [];
+    for (const { entry } of wallet.awaitingRate ?? []) {
+      const writtenId = entry && (await this.persist(wallet, entry, exchange, currency));
+      if (typeof writtenId === 'string') importedIds.push(writtenId);
+    }
+    if (importedIds.length === 0) return;
+    const awaiting = await stillAwaiting(this.transactionRepo, wallet, []);
+    await this.walletRepo.update(wallet.id, {
+      awaitingRate: awaiting,
+      balances: await this.storedBalances(
+        wallet,
+        (awaiting ?? []).flatMap(row => row.entry ?? []),
+      ),
+    });
+    await this.announce(wallet.workspaceId, wallet.connectedByUserId, importedIds);
+  }
+
+  private async announce(
+    workspaceId: string,
+    userId: string | null,
+    importedIds: string[],
+  ): Promise<void> {
+    await this.balanceService.writePortfolioSnapshot(workspaceId, userId);
+    if (importedIds.length === 0) return;
+    // A withdrawal to the user's own wallet is one move with its arrival there (#695).
+    await pairExchangeMoves(this.transactionRepo, workspaceId);
+    this.eventEmitter?.emit('transactions.imported', {
+      workspaceId,
+      source: 'crypto_import',
+      transactionIds: importedIds,
+    } satisfies TransactionsImportedEvent);
   }
 
   /**
@@ -199,7 +233,7 @@ export class CryptoImportService {
         cryptoAsset: entry.asset,
         cryptoAmount: String(amount),
         cryptoTxHash: id,
-        cryptoLeg: entry.kind === 'fee' ? 'fee' : entry.kind === 'move' ? 'move' : 'value',
+        cryptoLeg: legOf(entry),
         transactionDate: date,
         counterpartyName: exchange,
         counterpartyBank: exchange,
@@ -306,4 +340,24 @@ export class CryptoImportService {
 function reference(exchange: ExchangeName, row: string): string {
   const digest = createHash('sha256').update(`${exchange}|${row}`).digest('hex').slice(0, 40);
   return `csv:${exchange.toLowerCase()}:${digest}`;
+}
+
+function legOf(entry: ExchangeEntry): 'fee' | 'move' | 'value' {
+  return entry.kind === 'fee' ? 'fee' : entry.kind === 'move' ? 'move' : 'value';
+}
+
+function awaitingEntry(
+  exchange: ExchangeName,
+  entry: ExchangeEntry,
+  currency: string,
+): AwaitingRow {
+  const type = entry.amount > 0 ? 'income' : 'expense';
+  return {
+    ref: awaitingRef(reference(exchange, entry.reference), entry.asset, legOf(entry), type),
+    asset: entry.asset,
+    currency,
+    day: entry.date,
+    side: entry.kind === 'trade' || entry.kind === 'move' ? null : type,
+    entry,
+  };
 }

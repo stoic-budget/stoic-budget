@@ -26,6 +26,9 @@ export interface CurrencyCoverage {
  */
 const HELD_CURRENCIES_SQL = `
   SELECT currency, to_char(MIN(day), 'YYYY-MM-DD') AS "day" FROM (
+    SELECT item->>'currency' AS currency, (item->>'day')::date AS day FROM crypto_wallets,
+      jsonb_array_elements(awaiting_rate) AS item WHERE workspace_id = $1
+    UNION ALL
     SELECT currency, created_at::date AS day FROM wallets
       WHERE workspace_id = $1 AND is_active AND initial_balance <> 0
     UNION ALL SELECT currency, snapshot_date::date FROM balance_snapshots

@@ -31,6 +31,7 @@ import {
   TICKER_BY_CONTRACT,
   TRON_TOKENS,
 } from './crypto.constants';
+import { type AwaitingRow, awaitingTransfer, stillAwaiting } from './crypto-awaiting-rate';
 import { CryptoBalanceService } from './crypto-balance.service';
 import { pairExchangeMoves } from './crypto-exchange-moves';
 import {
@@ -187,6 +188,7 @@ export class CryptoSyncService {
     const importedIds: string[] = [];
     let skipped = 0;
     const noRate = new Set<string>();
+    const awaiting: AwaitingRow[] = [];
     let priceError: PriceUnavailableError | null = null;
 
     // Newest first (#692): when the price source runs out of budget, what is left
@@ -207,9 +209,15 @@ export class CryptoSyncService {
       } else {
         skipped += 1;
         // The rate wanted is the one every price is turned by.
-        if (insertedId === NO_RATE) noRate.add('USD');
+        if (insertedId === NO_RATE) {
+          noRate.add('USD');
+          awaiting.push(awaitingTransfer(transfer));
+        }
       }
     }
+    await this.walletRepo.update(wallet.id, {
+      awaitingRate: await stillAwaiting(this.transactionRepo, wallet, awaiting),
+    });
     const imported = importedIds.length;
     if (imported > 0) {
       this.eventEmitter?.emit('transactions.imported', {

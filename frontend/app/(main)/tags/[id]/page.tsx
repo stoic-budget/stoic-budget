@@ -92,7 +92,6 @@ export default function TagPage(): React.JSX.Element {
           )}
 
           {info.months.length === 0 ? (
-            // With no side to show (see `missingRates` above) the tag still counted rows.
             info.direction && <p className="seneca-all-tx__muted">{t.nothingCounted}</p>
           ) : (
             <div className="seneca-all-tx__body" style={{ alignItems: 'stretch' }}>
