@@ -135,6 +135,11 @@ export const formatStatementAmount = (
     }
   }
 
+  // The server's word for a statement in several currencies: there is no total.
+  if (statement.totalDebit === null && statement.totalCredit === null) {
+    return '—';
+  }
+
   const currency = resolveStatementCurrency(statement);
   return `${formatStatementFigure(statement, amountView)}${currency || ''}`;
 };

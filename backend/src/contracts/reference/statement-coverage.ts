@@ -24,10 +24,10 @@ export const CoveragePeriod = Schema.Struct({
   status: Schema.String,
   balanceStart: Schema.NullOr(Schema.Number),
   balanceEnd: Schema.NullOr(Schema.Number),
-  /** Money in minus money out over its counted rows. */
-  counted: Schema.Number,
+  /** Money in minus money out over its counted rows; null when they are in several currencies. */
+  counted: Schema.NullOr(Schema.Number),
   /** The same over its rows still waiting in Review. */
-  pending: Schema.Number,
+  pending: Schema.NullOr(Schema.Number),
   rowCount: Schema.Number,
   /** A second copy of an earlier statement: left out of every check below. */
   duplicateOf: Schema.NullOr(

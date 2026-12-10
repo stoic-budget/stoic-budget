@@ -102,18 +102,24 @@ const DUPLICATE_ROWS_SQL = `
     AND o.statement_id IS NOT NULL AND o.statement_id <> r.statement_id
   GROUP BY r.statement_id, o.statement_id`;
 
-/** A mixed statement's movement is not its balance change: no mismatch is claimed for it. */
+/**
+ * A mixed statement's movement is not its balance change: no mismatch is claimed for it, and its
+ * period states no movement, as the sum would hold only the rows in the statement's own currency.
+ */
 function withoutUncheckable(
   coverage: StatementCoverage,
   rows: StatementRow[],
   currency: string,
 ): StatementCoverage {
   const mixed = new Set(rows.filter(row => row.mixed).map(row => row.id));
+  if (mixed.size === 0) return coverage;
   const dropped = coverage.movementMismatches.filter(item => mixed.has(item.statementId));
-  if (dropped.length === 0) return coverage;
   const claimed = dropped.reduce((sum, item) => sum + item.difference, 0);
   return {
     ...coverage,
+    periods: coverage.periods.map(period =>
+      mixed.has(period.statementId) ? { ...period, counted: null, pending: null } : period,
+    ),
     movementMismatches: coverage.movementMismatches.filter(item => !mixed.has(item.statementId)),
     unexplained: roundToScale(coverage.unexplained - claimed, currency),
   };

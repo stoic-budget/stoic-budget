@@ -247,4 +247,32 @@ describe('The pair a missing rate is asked for (e2e)', () => {
 
     await ws.setOffered('NOK', 'NZD', 0.2);
   });
+
+  it('a statement in two currencies states no total and no movement, never a sum of both', async () => {
+    const ws = await workspace('ISK');
+    const rowId = await ws.spend('100', 'NOK', '2026-03-02', await ws.category('expense'));
+    const wallet = await ws.post('/wallets', { name: 'Example account', currency: 'NOK' });
+    const [{ statement_id: id }] = await dataSource.query(
+      'SELECT statement_id FROM transactions WHERE id = $1',
+      [rowId],
+    );
+    await dataSource.query(
+      `INSERT INTO transactions
+         (transaction_date, counterparty_name, payment_purpose, transaction_type, workspace_id,
+          amount, debit, currency, statement_id, is_verified)
+       VALUES ('2026-03-03', 'ACME Store', 'Purchase', 'expense', $1, 5, 5, 'NZD', $2, true)`,
+      [ws.owner.workspaceId, id],
+    );
+    await dataSource.query(
+      `UPDATE statements SET file_name = 'example.csv', file_type = 'csv', wallet_id = $1,
+         statement_date_from = '2026-03-01', statement_date_to = '2026-03-31' WHERE id = $2`,
+      [wallet.id, id],
+    );
+
+    const list = await ws.get('/statements');
+    const coverage = await ws.get(`/wallets/${wallet.id}/statement-coverage`);
+
+    expect(list.data[0]).toMatchObject({ totalDebit: null, totalCredit: null });
+    expect(coverage.periods).toMatchObject([{ statementId: id, counted: null, pending: null }]);
+  });
 });

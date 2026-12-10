@@ -110,6 +110,10 @@ export class StatementListService {
         const availability = await this.fileStorageService.getFileAvailability(st);
         const statement = attachFileAvailability(st, availability);
         statement.transactionSummary = transactionSummaries.get(st.id) ?? EMPTY_TRANSACTION_SUMMARY;
+        // Amounts of different currencies are no total. The stored one is left as it is.
+        if (statement.transactionSummary.mixedCurrencies) {
+          Object.assign(statement, { totalDebit: null, totalCredit: null });
+        }
         return statement;
       }),
     );
