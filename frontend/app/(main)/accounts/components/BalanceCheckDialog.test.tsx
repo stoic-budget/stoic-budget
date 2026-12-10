@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BalanceCheckResult } from '@/app/lib/contracts';
@@ -9,6 +9,7 @@ import { renderWithQuery } from '@/app/test/query-wrapper';
 import { parseBankBalance } from '../balance-check-input';
 import { AccountBalanceCheckNote } from './AccountReconciliation';
 import { BalanceCheckDialog } from './BalanceCheckDialog';
+import { BalanceCheckReasons } from './BalanceCheckReasons';
 
 const api = vi.hoisted(() => ({ post: vi.fn() }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -149,23 +150,6 @@ describe('BalanceCheckDialog', () => {
     expect(api.post).toHaveBeenCalledTimes(1);
   });
 
-  it('prints a dash for the amount waiting in Review while it has no rate', async () => {
-    api.post.mockResolvedValue(
-      apiResponse(
-        result({
-          difference: -12,
-          matches: false,
-          reasons: [{ kind: 'in_review', count: 2, amount: null }],
-        }),
-      ),
-    );
-    open();
-    fireEvent.click(screen.getByRole('button', { name: 'Check' }));
-
-    const reason = await screen.findByText(/2 rows wait in Review/);
-    expect(reason.textContent).toBe('2 rows wait in Review (—)');
-  });
-
   it('books the difference from the bank figure it checked, never a difference of its own', async () => {
     api.post.mockImplementation(async (url: string) =>
       url.endsWith('/balance-adjustment')
@@ -269,5 +253,22 @@ describe('parseBankBalance', () => {
 
   it('keeps a debt below zero, as the person types what is owed', () => {
     expect(parseBankBalance('300', true)).toBe(-300);
+  });
+});
+
+describe('BalanceCheckReasons', () => {
+  it('prints a dash for an amount with no rate, without asking for it to be formatted', () => {
+    // Formats numbers only, as its type says.
+    const money = vi.fn((value: number) => value.toFixed(2));
+    render(
+      <BalanceCheckReasons
+        reasons={[{ kind: 'in_review', count: 2, amount: null }]}
+        date={date}
+        money={money}
+      />,
+    );
+
+    expect(screen.getByText(/2 rows wait in Review/).textContent).toBe('2 rows wait in Review (—)');
+    expect(money).not.toHaveBeenCalled();
   });
 });
