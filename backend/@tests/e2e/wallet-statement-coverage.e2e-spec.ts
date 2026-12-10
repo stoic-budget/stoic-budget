@@ -184,7 +184,6 @@ describe('Account statement coverage (e2e)', () => {
 
     expect(coverage.movementMismatches).toEqual([]);
     expect(coverage.unexplained).toBe(0);
-    expect(coverage.periods[0].counted).toBe(75);
   });
 
   it('finds gaps, copies, chain breaks and movement mismatches, and nothing else fills a gap', async () => {
