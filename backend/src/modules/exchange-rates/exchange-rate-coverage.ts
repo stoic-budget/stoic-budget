@@ -102,7 +102,9 @@ export async function currencyCoverage(
   for (const item of held) {
     // An empty currency is the workspace's own, which needs no rate.
     const code = item.currency?.trim() ? normalize(item.currency.trim()) : target;
-    const day = item.day ?? today;
+    // The database's calendar can be a day ahead of the workspace's, and a rate dated tomorrow
+    // never reaches today.
+    const day = item.day && item.day < today ? item.day : today;
     const known = byCode.get(code);
     if (!known) {
       const row = { currency: code, rows: '0', firstDay: day, held: true };
