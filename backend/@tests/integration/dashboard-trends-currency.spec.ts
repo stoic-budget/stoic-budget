@@ -138,7 +138,11 @@ describe('dashboard trends in the workspace currency (real Postgres)', () => {
       from === to ? 1 : from === 'ILS' && to === 'USD' ? ILS_TO_USD : Number.NaN;
     const rates = {
       getRate: vi.fn(async (from: string, to: string) => rateOf(from, to)),
-      getRateOrNull: vi.fn(async (from: string, to: string) => rateOf(from, to)),
+      // Null, as the real service answers a pair it has no rate for.
+      getRateOrNull: vi.fn(async (from: string, to: string) => {
+        const rate = rateOf(from, to);
+        return Number.isNaN(rate) ? null : rate;
+      }),
       convert: vi.fn(async (amount: number, from: string, to: string) => amount * rateOf(from, to)),
       coverageForWorkspace: vi.fn(async () => []),
     };
