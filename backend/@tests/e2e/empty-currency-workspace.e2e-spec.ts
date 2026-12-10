@@ -10,6 +10,7 @@ import { AppModule } from '../../src/app.module';
 import { deleteUserByEmail, e2eTestingModule } from './helpers/e2e-app';
 import {
   BASE,
+  DAY_A,
   LAST_MONTH,
   LAST_MONTH_END,
   type MoneyFixture,
@@ -38,6 +39,11 @@ describe('A row with no currency (e2e)', () => {
     await app.init();
     dataSource = moduleFixture.get<DataSource>(DataSource);
     fixture = await seedMoneyFixture(app, dataSource, email);
+    // The tests show the books in dinars, and the fixture's yen have no route to them but this one.
+    await fixture
+      .as(request(app.getHttpServer()).post('/exchange-rates/manual'))
+      .send({ from: 'JPY', to: 'KWD', rate: 0.002, date: DAY_A })
+      .expect(201);
     for (const [shop, amount, currency] of [
       [emptyShop, 40, ''],
       [oddShop, 7, 'USDT'],
