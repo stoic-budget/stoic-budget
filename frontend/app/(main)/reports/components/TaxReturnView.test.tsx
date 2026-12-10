@@ -172,7 +172,7 @@ describe('TaxReturnView', () => {
       counterparty: 'ACME Store - Wireless Buds',
       taxAmount: 19,
       currency: 'EUR',
-      confirmedAt: '2026-04-20T09:00:00.000Z',
+      confirmedAt: '2026-04-20T12:00:00',
     };
     const noRate = {
       ...late,
