@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **No partial totals in report documents, the balance sheet export and trends**: a generated template report and the balance sheet XLSX/PDF print a dash for every figure that needs a missing rate and name the currencies; `GET /dashboard/trends` (read by the assistant's prompts and MCP `get_trends`) answers null totals and empty lists.
+- **Exchange rates in Settings** also list currencies held only in accounts, balance values, bills, subscriptions, budgets, goals, holdings or crypto (USD), so each can be given a rate there.
 - **Settings → Data → Time zone**: pick the zone your workspace's days are cut in (a searchable list with each zone's offset), or leave it on the owner's. "Today", the end of the month and the day a rate is taken from follow it. Owners and admins change it; a zone that is not an IANA region (an offset such as `+01:00`, an abbreviation such as `EST`) is refused, and `timeZone: null` on `PATCH /workspaces/:id` clears it.
 - **Habits count "today" on the workspace calendar**, not the server's: a workspace ahead of UTC no longer shows the previous month for the first hours of a new one.
 - **Unknown-total messages say what to do.** Every note that names the currencies with no rate (tax threshold, tax year, VAT return, DATEV, balance sheet, holdings and metals) now carries a "Set a rate" link to the exchange-rate settings; the VAT return and cash-flow notes name the earliest day the rate must cover. A refused DATEV download (HTTP 422) now shows its message with the currencies instead of "Request failed with status code 422".

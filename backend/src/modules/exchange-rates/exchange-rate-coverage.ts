@@ -15,7 +15,26 @@ export interface CurrencyCoverage {
 }
 
 /**
- * Every currency the workspace's rows carry, with whether a rate to the
+ * Currencies no transaction need carry, which totals still convert at today's rate: accounts'
+ * opening balances, typed balance values, open bills, subscriptions, budgets, goals, priced
+ * holdings, and USD while crypto is held (its prices come in USD).
+ */
+const HELD_CURRENCIES_SQL = `
+  SELECT currency FROM wallets
+    WHERE workspace_id = $1 AND is_active AND initial_balance <> 0
+  UNION SELECT currency FROM balance_snapshots WHERE workspace_id = $1 AND amount <> 0
+  UNION SELECT currency FROM payables
+    WHERE workspace_id = $1 AND deleted_at IS NULL AND status NOT IN ('paid', 'archived')
+  UNION SELECT currency FROM subscriptions WHERE workspace_id = $1 AND status = 'active'
+  UNION SELECT currency FROM budgets WHERE workspace_id = $1
+  UNION SELECT currency FROM goals WHERE workspace_id = $1 AND deleted_at IS NULL
+  UNION SELECT price_currency FROM investment_holdings WHERE workspace_id = $1 AND quantity <> 0
+  UNION SELECT 'USD' FROM crypto_wallets
+    WHERE workspace_id = $1 AND jsonb_array_length(COALESCE(balances, '[]'::jsonb)) > 0
+`;
+
+/**
+ * Every currency the workspace's rows and holdings carry, with whether a rate to the
  * workspace currency exists. Totals that include a currency with none stay unknown.
  */
 export async function currencyCoverage(
@@ -51,6 +70,17 @@ export async function currencyCoverage(
     .andWhere('t.currency IS NOT NULL')
     .groupBy('UPPER(t.currency)')
     .getRawMany<{ currency: string; rows: string; firstDay: string }>();
+  const held: Array<{ currency: string | null }> = await transactionRepository.manager.query(
+    HELD_CURRENCIES_SQL,
+    [workspaceId],
+  );
+  const onRows = new Set(rows.map(row => normalize(row.currency)));
+  // Held only: no rows, and the day its totals ask about is today.
+  // An empty currency is the workspace's own, which needs no rate.
+  const heldCodes = held.map(item => item.currency?.trim() ?? '');
+  for (const code of new Set(heldCodes.map(code => (code ? normalize(code) : target)))) {
+    if (!onRows.has(code)) rows.push({ currency: code, rows: '0', firstDay: today });
+  }
   const result: CurrencyCoverage[] = [];
   for (const row of rows) {
     const currency = normalize(row.currency);
@@ -62,7 +92,8 @@ export async function currencyCoverage(
     const quote = await quoteOn(today);
     // A rate reaches every later day, so the first row's day is the only one to ask about.
     const firstMissingDay = (await quoteOn(row.firstDay)) ? null : row.firstDay;
-    if (Number(row.rows) === 0 && firstMissingDay === null) continue;
+    // A past currency with every rate is left off the list; a held one stays on it.
+    if (Number(row.rows) === 0 && firstMissingDay === null && onRows.has(currency)) continue;
     result.push({
       currency,
       rate: quote?.rate ?? null,

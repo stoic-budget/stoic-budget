@@ -104,6 +104,37 @@ describe('Exchange rates: coverage and manual rates (e2e)', () => {
     });
   });
 
+  it('lists a currency held only in a bill or a holding, so it can be rated there', async () => {
+    const BILL = 'ZZB';
+    await as(owner, request(server()).post('/payables'))
+      .send({ vendor: 'ACME Hosting', amount: 40, currency: BILL, source: 'manual' })
+      .expect(201);
+    const wallet = await dataSource.query(
+      `INSERT INTO wallets (user_id, workspace_id, name, currency, initial_balance)
+       SELECT created_by_id, workspace_id, 'ACME Travel card', 'ZZW', 25 FROM payables
+       WHERE workspace_id = $1 LIMIT 1 RETURNING id`,
+      [owner.workspaceId],
+    );
+    expect(wallet).toHaveLength(1);
+
+    const before = await as(owner, request(server()).get('/exchange-rates/coverage')).expect(200);
+    expect(before.body.missing).toEqual(expect.arrayContaining([BILL, 'ZZW']));
+    expect(
+      before.body.currencies.find((item: { currency: string }) => item.currency === BILL),
+    ).toMatchObject({ rate: null, rows: 0, firstMissingDay: before.body.today });
+
+    for (const from of [BILL, 'ZZW']) {
+      await as(owner, request(server()).post('/exchange-rates/manual'))
+        .send({ from, to: 'USD', rate: 2, date: before.body.today })
+        .expect(201);
+    }
+    const after = await as(owner, request(server()).get('/exchange-rates/coverage')).expect(200);
+    expect(after.body.missing).not.toContain(BILL);
+    expect(after.body.missing).not.toContain('ZZW');
+    const dashboard = await as(owner, request(server()).get('/dashboard')).expect(200);
+    expect(dashboard.body.snapshot.totalPayable).not.toBeNull();
+  });
+
   it('keeps a hand-entered rate inside the workspace that entered it', async () => {
     const rate = await as(other, request(server()).get(`/exchange-rates?from=${EXOTIC}&to=USD`)).expect(
       200,
