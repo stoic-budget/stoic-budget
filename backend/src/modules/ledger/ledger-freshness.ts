@@ -1,12 +1,47 @@
 import type { Repository } from 'typeorm';
 import type { LedgerAccount } from '../../entities';
 import { LedgerPostingError, type LedgerPostingService } from './ledger-posting.service';
+import type { ReportFreshness } from './ledger-reports.types';
+
+/** Whether the ledger has caught up with its sources, and what it could not book for want of a rate. */
+export async function ledgerFreshness(
+  repository: Repository<LedgerAccount>,
+  posting: LedgerPostingService,
+  workspaceId: string,
+  baseCurrency: string,
+  pendingTransactions: number,
+): Promise<ReportFreshness> {
+  // Dirty and already attempted: an opening failed. Merely queued ones are about to be booked.
+  const [state]: Array<{ n: string; openings: boolean }> = await repository.query(
+    `SELECT count(*) AS n,
+            (SELECT "ledger_openings_dirty" AND "ledger_openings_attempted_at" IS NOT NULL
+               FROM "workspaces" WHERE "id" = $1) AS "openings"
+       FROM "transactions"
+      WHERE "workspace_id" = $1 AND "ledger_dirty" AND "ledger_error" IS NOT NULL`,
+    [workspaceId],
+  );
+  const openings = Boolean(state?.openings);
+  const missingRates = await ledgerMissingRates(
+    repository,
+    posting,
+    workspaceId,
+    baseCurrency,
+    openings,
+  );
+  return {
+    // A failed opening balance is not in the books either.
+    upToDate: pendingTransactions === 0 && !openings,
+    pendingTransactions,
+    failingTransactions: Number(state?.n ?? 0),
+    ...(missingRates.length > 0 ? { missingRates } : {}),
+  };
+}
 
 /**
  * The currencies the ledger could not book for want of a rate: rows that failed on one, and,
  * while the openings are queued, the opening balances whose day has none.
  */
-export async function ledgerMissingRates(
+async function ledgerMissingRates(
   repository: Repository<LedgerAccount>,
   posting: LedgerPostingService,
   workspaceId: string,

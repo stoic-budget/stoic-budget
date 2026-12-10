@@ -7,7 +7,7 @@ import { normalizePagination } from '../../common/utils/pagination.util';
 import { clockToday } from '../../common/utils/workspace-clock.util';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import { LedgerAccount, LedgerAccountType } from '../../entities';
-import { ledgerMissingRates } from './ledger-missing-rates';
+import { ledgerFreshness } from './ledger-freshness';
 import { LedgerPostingService } from './ledger-posting.service';
 import type {
   AccountLedger,
@@ -72,29 +72,13 @@ export class LedgerReportsService {
     if (!integrity.baseCurrency) {
       throw new ConflictException(appError('LEDGER_DISABLED'));
     }
-    // Dirty and already attempted: an opening failed. Merely queued ones are about to be booked.
-    const [state]: Array<{ n: string; openings: boolean }> = await this.accountRepository.query(
-      `SELECT count(*) AS n,
-              (SELECT "ledger_openings_dirty" AND "ledger_openings_attempted_at" IS NOT NULL
-                 FROM "workspaces" WHERE "id" = $1) AS "openings"
-         FROM "transactions"
-        WHERE "workspace_id" = $1 AND "ledger_dirty" AND "ledger_error" IS NOT NULL`,
-      [workspaceId],
-    );
-    const missingRates = await ledgerMissingRates(
+    const freshness = await ledgerFreshness(
       this.accountRepository,
       this.postingService,
       workspaceId,
       integrity.baseCurrency,
-      Boolean(state?.openings),
+      integrity.pendingTransactions,
     );
-    const freshness: ReportFreshness = {
-      // A failed opening balance is not in the books either.
-      upToDate: integrity.pendingTransactions === 0 && !state?.openings,
-      pendingTransactions: integrity.pendingTransactions,
-      failingTransactions: Number(state?.n ?? 0),
-      ...(missingRates.length > 0 ? { missingRates } : {}),
-    };
     if (!(freshness.upToDate || options.allowStale)) {
       throw new ConflictException(
         appError('LEDGER_NOT_UP_TO_DATE', { pending: freshness.pendingTransactions }),
