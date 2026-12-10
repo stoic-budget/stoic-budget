@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expectRateLink } from '@/app/test/rate-link';
 import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,6 +21,7 @@ vi.mock('next/dynamic', () => ({
 }));
 vi.mock('@/app/i18n', () => ({
   useIntlayer: () => ({
+    missingRatesAction: { value: 'Set a rate' },
     empty: value('No cash flow data yet'),
     accountsEmpty: value('Add an account to see its balance day by day'),
     viewChart: value('Accounts'),
@@ -156,6 +158,7 @@ describe('AccountBalancesView', () => {
 
     render(<AccountBalancesView month="2026-07" formatAmount={String} />);
 
-    expect(screen.getByText('No exchange rate for ZZX')).toBeInTheDocument();
+    expectRateLink();
+    expect(screen.getByText(/No exchange rate for ZZX/)).toBeInTheDocument();
   });
 });

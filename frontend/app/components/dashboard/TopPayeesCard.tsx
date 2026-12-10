@@ -3,6 +3,7 @@
 import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import clsx from 'clsx';
 import type React from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { usePayeesOverview } from '@/app/components/payees/usePayees';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { VendorIcon } from '@/app/components/VendorIcon';
@@ -85,7 +86,8 @@ export function TopPayeesCard({ month, formatAmount }: TopPayeesCardProps): Reac
       </div>
       {data.missingRates.length > 0 && (
         <p className="seneca-dashboard__card-note" style={{ color: 'var(--attention)' }}>
-          {t.missingRates.value.replace('{{currencies}}', data.missingRates.join(', '))}
+          {t.missingRates.value.replace('{{currencies}}', data.missingRates.join(', '))}{' '}
+          <SetRateLink />
         </p>
       )}
     </>

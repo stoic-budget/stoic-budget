@@ -16,6 +16,7 @@ import { formatMoney } from '@/app/lib/format-money';
 import { queryKeys } from '@/app/lib/query-keys';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import { type BudgetItem as BudgetSummary, fetchBudgets } from '../../budgets/hooks/useBudgetsPage';
+import { MissingRatesBanner } from './MissingRatesBanner';
 
 /** A half-width card shows the most used few; with the row to itself, every budget. */
 const VISIBLE_BUDGETS = 5;
@@ -148,6 +149,8 @@ export function BudgetSummaryWidget({
         </CardLink>
       }
     >
+      {/* Which currency is behind the dashes, and where its rate is set. */}
+      <MissingRatesBanner missing={budgets.flatMap(b => b.missing ?? [])} />
       {hasBudgets ? (
         <div className={clsx('seneca-dashboard__list', wide && 'seneca-dashboard__list--columns')}>
           {shown.map(b => {

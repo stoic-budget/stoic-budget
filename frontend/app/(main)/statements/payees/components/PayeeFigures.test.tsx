@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { expectRateLink } from '@/app/test/rate-link';
 import { describe, expect, it, vi } from 'vitest';
 import type { PayeeSummary } from '@/app/lib/contracts/payees/payees';
 import { PayeeFigures } from './PayeeFigures';
@@ -9,6 +10,8 @@ vi.mock('@/app/i18n', () => ({
     spentYear: 'Spent in a year',
     receivedYear: 'Received in a year',
     average: 'Average',
+    missingRates: { value: 'No rate for {{currencies}}' },
+    missingRatesAction: { value: 'Set a rate' },
   }),
 }));
 vi.mock('@/app/components/ui/PrivateAmount', () => ({
@@ -25,6 +28,7 @@ const unrated = {
   averageSpent: null,
   firstSeen: null,
   lastSeen: null,
+  missingRates: ['XTS'],
 } as unknown as PayeeSummary;
 
 describe('PayeeFigures', () => {
@@ -32,6 +36,8 @@ describe('PayeeFigures', () => {
     render(<PayeeFigures summary={unrated} money={value => `€${value}`} />);
     expect(screen.getByText('Spent in a year')).toBeInTheDocument();
     expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('XTS');
+    expectRateLink();
   });
 
   it('keeps leading with received for a payee that only ever paid in', () => {

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expectRateLink } from '@/app/test/rate-link';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -112,6 +113,21 @@ describe('PayeesPage', () => {
     await waitFor(() =>
       expect(document.querySelector(`img[src*="/vendor-icons/${domain}"]`)).not.toBeNull(),
     );
+  });
+
+  it('offers to set the rate a total lacks', async () => {
+    api.get.mockImplementation((url: string) =>
+      Promise.resolve({
+        data:
+          url === '/payees/overview'
+            ? { ...overview, totalAmount: null, missingRates: ['XTS'] }
+            : duplicates,
+      }),
+    );
+    renderWithQuery(<PayeesPage />);
+
+    await screen.findByText(bakery);
+    expectRateLink();
   });
 
   it('switches to money received through the address', async () => {

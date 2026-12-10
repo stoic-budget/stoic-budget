@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type React from 'react';
+import { earliestDay, ratesHref } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import {
   formatMoney as formatTaxMoney,
   type TaxDeadline,
@@ -87,7 +88,9 @@ export function TaxesCard(): React.JSX.Element | null {
       <div className="seneca-dashboard__list">
         {held && (
           <ListRow
-            href="/reports?tab=tax-year"
+            href={
+              held.total === null ? ratesHref(earliestDay(held.missing)) : '/reports?tab=tax-year'
+            }
             primary={fill(t.reserveCaption.value, { year: String(held.year) })}
             trailing={
               <PrivateAmount>
@@ -98,7 +101,11 @@ export function TaxesCard(): React.JSX.Element | null {
         )}
         {status && (
           <ListRow
-            href="/reports?tab=tax"
+            href={
+              status.percentUsed === null
+                ? ratesHref(earliestDay(status.missing))
+                : '/reports?tab=tax'
+            }
             primary={taxText.registrationThreshold.value}
             // The share of a known threshold gives the turnover away: it is redacted too.
             secondary={

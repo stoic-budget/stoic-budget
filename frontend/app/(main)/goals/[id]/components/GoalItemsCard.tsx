@@ -6,6 +6,7 @@ import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { Trash2 } from '@/app/components/icons';
 import { EmptyState } from '@/app/components/ui/EmptyState';
 import { InvoiceLineIcon } from '@/app/components/ui/empty-state-icons';
@@ -203,6 +204,8 @@ export function GoalItemsCard({
               </PrivateAmount>
             </Typography>
           </Box>
+
+          <MissingRatesBanner missing={summary.missing} />
 
           {summary.unallocated === null ? null : summary.unallocated < 0 ? (
             <Typography variant="body2" color="error" sx={{ mt: 1, fontWeight: 600 }}>

@@ -53,7 +53,7 @@ describe('BudgetCard', () => {
     expect(container.textContent).not.toContain('0%');
     // And points to where the rate goes (the sentence itself comes from the reports dictionary).
     expect(container.textContent).toContain('Set a rate');
-    expect(screen.getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
+    expect(screen.queryByRole('progressbar')).toBeNull();
   });
 
   it('says what subscriptions paid from it still take this period', () => {

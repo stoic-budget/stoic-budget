@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expectRateLink } from '@/app/test/rate-link';
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import '../test-setup';
@@ -11,6 +12,7 @@ const overviewMock = vi.hoisted(() => vi.fn());
 vi.mock('@/app/components/payees/usePayees', () => ({ usePayeesOverview: overviewMock }));
 vi.mock('@/app/i18n', () => ({
   useIntlayer: () => ({
+    missingRatesAction: { value: 'Set a rate' },
     empty: value('No payments to payees this month'),
     missingRates: value('No exchange rate for {{currencies}}'),
     operations: value('Operations'),
@@ -149,6 +151,7 @@ describe('TopPayeesCard', () => {
 
     render(<TopPayeesCard month={MONTH} formatAmount={String} />);
 
-    expect(screen.getByText('No exchange rate for ZZX')).toBeInTheDocument();
+    expect(screen.getByText(/No exchange rate for ZZX/)).toBeInTheDocument();
+    expectRateLink();
   });
 });

@@ -42,5 +42,6 @@ describe('GoalCard', () => {
     expect(screen.queryByText(/\$0/)).toBeNull();
     expect(screen.queryByText(/0%/)).toBeNull();
     expect(screen.getAllByText(/—/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByRole('progressbar')).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 'use client';
 
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { Select } from '@/app/components/ui/select';
 import {
@@ -71,6 +72,7 @@ export function AggregateFooter({
           {value}
         </span>
       ) : null}
+      {fn && leftOut?.length ? <SetRateLink /> : null}
     </span>
   );
 }

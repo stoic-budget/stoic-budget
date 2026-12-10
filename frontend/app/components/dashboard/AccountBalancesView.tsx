@@ -4,6 +4,7 @@ import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWall
 import Skeleton from '@mui/material/Skeleton';
 import type React from 'react';
 import { useState } from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { formatNetAmount } from '@/app/components/charts/chart-format';
 import { categoryTones } from '@/app/components/charts/chart-theme';
 import { LazyAccountBalanceLines } from '@/app/components/charts/lazy-charts';
@@ -126,7 +127,8 @@ export function AccountBalancesView({
       </div>
       {data.unconverted.length > 0 && (
         <p className="seneca-dashboard__card-note" style={{ color: 'var(--attention)' }}>
-          {t.missingRates.value.replace('{{currencies}}', data.unconverted.join(', '))}
+          {t.missingRates.value.replace('{{currencies}}', data.unconverted.join(', '))}{' '}
+          <SetRateLink />
         </p>
       )}
     </>

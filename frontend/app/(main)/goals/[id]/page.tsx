@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type React from 'react';
 import { useCallback, useMemo, useState } from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { LoadError } from '@/app/components/ui/load-error';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
@@ -113,6 +114,9 @@ export default function GoalDetailPage(): React.JSX.Element {
 
           {/* With no budget attached every month is the same zero, so the totals
               and the month strip only appear once there is something to show. */}
+          {/* The totals, the tree and the budgets below are dashes without these rates. */}
+          <MissingRatesBanner missing={data.missing} />
+
           <GoalFlowSankey
             data={data}
             title={t.flowTitle}

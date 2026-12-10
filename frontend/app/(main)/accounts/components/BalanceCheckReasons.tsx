@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ratesHref } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import type { BalanceCheckReason } from '@/app/lib/contracts';
@@ -66,7 +67,7 @@ function ReasonItem({
           <span style={mutedStyle}>
             {fill(t.reasonUnconverted.value, { currencies: reason.currencies.join(', ') })}
           </span>
-          <Link href="/settings/profile" style={linkStyle}>
+          <Link href={ratesHref()} style={linkStyle}>
             {t.addRate}
           </Link>
         </li>

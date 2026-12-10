@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expectRateLink } from '@/app/test/rate-link';
 import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
@@ -32,6 +33,7 @@ const categoryName = vi.hoisted(() => (name: string) => name);
 vi.mock('@/app/lib/use-category-name', () => ({ useCategoryName: () => categoryName }));
 vi.mock('@/app/i18n', () => ({
   useIntlayer: () => ({
+    missingRatesAction: { value: 'Set a rate' },
     other: { value: 'Other' },
     flowOther: { value: 'Other' },
     empty: 'No cash flow data yet',
@@ -103,7 +105,8 @@ describe('CashFlowFlow', () => {
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText('No rate for CHF')).toBeInTheDocument();
+    expect(await screen.findByText(/No rate for CHF/)).toBeInTheDocument();
+    expectRateLink();
     expect(screen.queryByTestId('flow-chart')).toBeNull();
   });
 });

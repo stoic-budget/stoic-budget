@@ -1,6 +1,7 @@
 'use client';
 
 import Typography from '@mui/material/Typography';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { useIntlayer } from '@/app/i18n';
 import type { GoalAccount } from '@/app/lib/contracts';
 import { fillSlots } from '../lib/goal-account';
@@ -34,6 +35,12 @@ export function GoalAccountNote({ account, goalCurrency }: GoalAccountNoteProps)
         from: account.unconvertedCurrencies?.[0] ?? account.currency,
         to: account.unconvertedCurrencies?.length ? account.currency : goalCurrency,
       })}
+      {account.status === 'no_rate' && (
+        <>
+          {' '}
+          <SetRateLink />
+        </>
+      )}
     </Typography>
   );
 }

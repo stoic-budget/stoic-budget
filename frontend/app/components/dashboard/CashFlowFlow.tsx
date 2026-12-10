@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
 import type React from 'react';
 import { useMemo, useState } from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import {
   buildCashFlowSankey,
   cashFlowChartHeight,
@@ -101,7 +102,8 @@ export function CashFlowFlow({ month, formatAmount }: CashFlowFlowProps): React.
   if (query.data?.missingRates.length) {
     return (
       <p className="seneca-dashboard__card-note" style={{ color: 'var(--attention)' }}>
-        {t.missingRates.value.replace('{{currencies}}', query.data.missingRates.join(', '))}
+        {t.missingRates.value.replace('{{currencies}}', query.data.missingRates.join(', '))}{' '}
+        <SetRateLink />
       </p>
     );
   }

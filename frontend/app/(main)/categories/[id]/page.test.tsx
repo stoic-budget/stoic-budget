@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expectRateLink } from '@/app/test/rate-link';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -192,6 +193,7 @@ describe('CategoryPage', () => {
       '/categories/c-home',
     );
     expect(screen.getByText('Not counted: no exchange rate for ZZM')).toBeTruthy();
+    expectRateLink();
   });
 
   it('asks for the summary once, without a refund switch', async () => {

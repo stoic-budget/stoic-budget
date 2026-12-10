@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expectRateLink } from '@/app/test/rate-link';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -182,6 +183,7 @@ describe('BalanceCheckDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check' }));
 
     expect(await screen.findByText(/reasonUnconverted/)).toBeTruthy();
+    expectRateLink();
     expect(screen.queryByRole('button', { name: 'Book the difference' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Check again later' })).toBeTruthy();
   });

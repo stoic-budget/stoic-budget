@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expectRateLink } from '@/app/test/rate-link';
 import { screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { wholeLine } from '@/app/components/dashboard/__tests__/whole-line';
@@ -28,6 +29,7 @@ vi.mock('@/app/i18n', async () => {
         spentOfLimit: value('{{spent}} of {{limit}}'),
         left: value('{{amount}} left'),
         over: value('{{amount}} over'),
+        notCountedRates: value('Not counted: {{currencies}}'),
       }),
     useLocale: () => ({ locale: appLocale.current }),
   };
@@ -84,6 +86,25 @@ describe('BudgetSummaryWidget', () => {
     expect(screen.getByText(wholeLine('$130.00 of $100.00'))).toBeInTheDocument();
     expect(screen.getByText(wholeLine('$30.00 over'))).toBeInTheDocument();
     expect(screen.getAllByText(wholeLine('$60.00 left'))).toHaveLength(6);
+  });
+
+  it('names the currency behind a dash and offers its first missing day', async () => {
+    apiGet.mockImplementation(async () => ({
+      data: [
+        budgetItem({
+          id: 'b-x',
+          name: 'Budget 0',
+          category: categoryRef({ id: 'c-x', name: 'Budget 0' }),
+          spentAmount: null,
+          percentUsed: null,
+          missing: [{ currency: 'XTS', firstDay: '2026-03-04' }],
+        }),
+      ],
+    }));
+    renderWithQuery(<BudgetSummaryWidget month={THIS_MONTH} monthLabel="This month" />);
+
+    expect(await screen.findByRole('status')).toHaveTextContent('XTS');
+    expectRateLink('2026-03-04');
   });
 
   it("asks for this month on the reader's today, sharing the budgets page cache", async () => {

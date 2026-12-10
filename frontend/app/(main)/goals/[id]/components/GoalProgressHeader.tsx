@@ -4,6 +4,7 @@ import Box from '@mui/material/Box';
 import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import type { GoalFlowResponse } from '@/app/lib/goals-api';
 import { tokens } from '@/lib/theme-tokens';
@@ -59,26 +60,33 @@ export function GoalProgressHeader({
         </Typography>
       </Box>
 
-      <LinearProgress
-        variant="determinate"
-        // The bar stops at full even when the goal is overshot; the numbers
-        // above it still show the real amount.
-        value={progressPercent(goal.currentAmount ?? 0, goal.targetAmount)}
-        sx={{
-          height: 6,
-          borderRadius: tokens.radius.full,
-          my: 1.5,
-          bgcolor: 'var(--icon-badge-bg)',
-          '& .MuiLinearProgress-bar': {
+      {/* Unknown progress has no bar: an empty one would read as nothing saved. */}
+      {unknown ? (
+        <Box sx={{ height: 6, my: 1.5 }} />
+      ) : (
+        <LinearProgress
+          variant="determinate"
+          // The bar stops at full even when the goal is overshot; the numbers
+          // above it still show the real amount.
+          value={progressPercent(goal.currentAmount as number, goal.targetAmount)}
+          sx={{
+            height: 6,
             borderRadius: tokens.radius.full,
-            bgcolor: isReached ? 'var(--money-up)' : 'var(--primary)',
-          },
-        }}
-      />
+            my: 1.5,
+            bgcolor: 'var(--icon-badge-bg)',
+            '& .MuiLinearProgress-bar': {
+              borderRadius: tokens.radius.full,
+              bgcolor: isReached ? 'var(--money-up)' : 'var(--primary)',
+            },
+          }}
+        />
+      )}
 
       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
         {unknown ? (
-          '—'
+          <>
+            — <SetRateLink />
+          </>
         ) : isReached ? (
           labels.reached
         ) : (

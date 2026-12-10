@@ -3,6 +3,7 @@
 import Skeleton from '@mui/material/Skeleton';
 import type React from 'react';
 import { budgetTone } from '@/app/(main)/dashboard/components/BudgetSummaryWidget';
+import { ratesHref } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { KpiCard, type KpiCardProps } from './ui';
@@ -63,6 +64,8 @@ export function SpentTile({
   return (
     <KpiCard
       {...spent}
+      // The whole tile is the link: with a rate missing it leads to where one is set.
+      href={unknown ? ratesHref() : spent.href}
       label={leftLabel}
       value={left.left === null ? '—' : formatMoney(left.left, left.currency, locale)}
       // The same thresholds as the budgets card: ochre in the last tenth, terracotta past the limit.

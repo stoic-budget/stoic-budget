@@ -1,3 +1,4 @@
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import type { PayeeSummary } from '@/app/lib/contracts';
@@ -18,6 +19,7 @@ export function PayeeFigures({
   money: (value: number) => string;
 }): React.JSX.Element {
   const t = useIntlayer('payeesPage');
+  const rates = useIntlayer('categoryPage');
   const { locale } = useLocale();
   return (
     <div className="seneca-payees__figures seneca-payees__figures--pairs">
@@ -58,6 +60,13 @@ export function PayeeFigures({
           <span className="seneca-payees__figure-label">{t.lastSeen}</span>
           <span className="seneca-payees__figure-value">{formatDay(summary.lastSeen, locale)}</span>
         </div>
+      )}
+      {/* Why a figure is a dash, and where its rate is set. */}
+      {summary.missingRates.length > 0 && (
+        <p className="seneca-all-tx__muted" role="status" style={{ gridColumn: '1 / -1' }}>
+          {rates.missingRates.value.replace('{{currencies}}', summary.missingRates.join(', '))}{' '}
+          <SetRateLink />
+        </p>
       )}
     </div>
   );

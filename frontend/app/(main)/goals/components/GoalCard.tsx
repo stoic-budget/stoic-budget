@@ -85,14 +85,19 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
         </Typography>
       </Box>
 
-      <LinearProgress
-        variant="determinate"
-        // The bar stops at full even when the goal is overshot; the numbers
-        // above it still show the real amount.
-        value={Math.min(goal.percent ?? 0, 100)}
-        color={goal.isReached ? 'success' : 'primary'}
-        sx={{ height: 8, borderRadius: tokens.radius.full, my: 1.5 }}
-      />
+      {/* Unknown progress has no bar: an empty one would read as nothing saved. */}
+      {goal.percent === null ? (
+        <Box sx={{ height: 8, my: 1.5 }} />
+      ) : (
+        <LinearProgress
+          variant="determinate"
+          // The bar stops at full even when the goal is overshot; the numbers
+          // above it still show the real amount.
+          value={Math.min(goal.percent, 100)}
+          color={goal.isReached ? 'success' : 'primary'}
+          sx={{ height: 8, borderRadius: tokens.radius.full, my: 1.5 }}
+        />
+      )}
 
       <Box
         sx={{

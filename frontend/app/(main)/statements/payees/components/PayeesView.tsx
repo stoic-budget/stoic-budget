@@ -4,6 +4,7 @@ import Skeleton from '@mui/material/Skeleton';
 import TextField from '@mui/material/TextField';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { usePayeeDuplicates, usePayeesOverview } from '@/app/components/payees/usePayees';
 import { Button } from '@/app/components/ui/button';
 import { LoadError } from '@/app/components/ui/load-error';
@@ -153,7 +154,8 @@ export function PayeesView(): React.JSX.Element {
           </div>
           {data && data.missingRates.length > 0 && (
             <p className="seneca-all-tx__state seneca-all-tx__muted">
-              {t.unconvertedNote.value.replace('{{list}}', data.missingRates.join(', '))}
+              {t.unconvertedNote.value.replace('{{list}}', data.missingRates.join(', '))}{' '}
+              <SetRateLink />
             </p>
           )}
           {overview.isError ? (

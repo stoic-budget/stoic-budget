@@ -569,6 +569,27 @@ describe('AI assistant prompts', () => {
     expect(prompt).toContain('Status: not VAT registered.');
   });
 
+  it('names the currency a followed account has no rate for', async () => {
+    responses.set('/goals', [
+      {
+        ...goal('g1', 'Emergency fund'),
+        currentAmount: null,
+        remaining: null,
+        percent: null,
+        account: {
+          id: 'w1',
+          name: 'Daily',
+          currency: 'EUR',
+          balance: null,
+          unconvertedCurrencies: ['XTS'],
+          status: 'no_rate',
+        },
+      },
+    ]);
+
+    expect(await build('goals-runway')).toContain('no exchange rate for XTS');
+  });
+
   it('weighs goals by their real pace against the forecast and what it may be missing', async () => {
     responses.set('/goals', [goal('g1', 'Emergency fund')]);
     responses.set('/goals/g1', {

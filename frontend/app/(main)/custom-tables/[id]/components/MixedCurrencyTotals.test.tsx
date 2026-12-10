@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expectRateLink } from '@/app/test/rate-link';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { aggregateValuesOf, MIXED_CURRENCIES } from '../hooks/useTableAggregates';
@@ -183,6 +184,8 @@ describe('money totals over several currencies (#648)', () => {
     expect(screen.getByText('no rate for XTB, XTS')).toBeTruthy();
     expect(screen.getByText(/no rate for XTS/)).toBeTruthy();
     expect(screen.queryByText(mixed)).toBeNull();
+    expect(screen.getAllByRole('link', { name: 'Set a rate' })).toHaveLength(2);
+    expectRateLink();
   });
 
   it('shows a converted formula cell with "≈", the currency and the day of its rate', () => {
@@ -268,3 +271,33 @@ describe('a total with one currency unrated is a dash, with the currency named',
   });
 });
 
+
+describe('a formula over a currency with no rate', () => {
+  it('offers to set the rate', () => {
+    render(
+      <SummariesBar
+        tableId="table-1"
+        columns={[amount]}
+        items={[
+          {
+            id: 's1',
+            title: 'Total',
+            expression: 'SUM([amount])',
+            resultType: 'number',
+            value: null,
+            error: null,
+            missingRates: ['XTS'],
+          },
+        ]}
+        saving={false}
+        onUpsert={vi.fn()}
+        onRemove={vi.fn()}
+        draft={null}
+        onDraftChange={vi.fn()}
+        labels={{ title: 'Summaries', edit: 'Edit', remove: 'Remove', ...converted } as never}
+      />,
+    );
+
+    expectRateLink();
+  });
+});

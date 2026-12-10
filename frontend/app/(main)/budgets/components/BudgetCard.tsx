@@ -154,29 +154,32 @@ export function BudgetCard({
         </Box>
       </Box>
 
-      <Box
-        role="progressbar"
-        aria-valuenow={percentUsed === null ? undefined : Math.round(percentUsed)}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        sx={{
-          height: 6,
-          mb: 1,
-          borderRadius: 3,
-          overflow: 'hidden',
-          bgcolor: 'var(--icon-badge-bg)',
-        }}
-      >
+      {/* Unknown spending has no bar: an empty one would read as room. */}
+      {percentUsed === null ? null : (
         <Box
+          role="progressbar"
+          aria-valuenow={Math.round(percentUsed)}
+          aria-valuemin={0}
+          aria-valuemax={100}
           sx={{
-            width: `${progressValue}%`,
-            height: '100%',
+            height: 6,
+            mb: 1,
             borderRadius: 3,
-            bgcolor: TONE_FILL[tone],
-            transition: 'width 300ms ease',
+            overflow: 'hidden',
+            bgcolor: 'var(--icon-badge-bg)',
           }}
-        />
-      </Box>
+        >
+          <Box
+            sx={{
+              width: `${progressValue}%`,
+              height: '100%',
+              borderRadius: 3,
+              bgcolor: TONE_FILL[tone],
+              transition: 'width 300ms ease',
+            }}
+          />
+        </Box>
+      )}
 
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Typography

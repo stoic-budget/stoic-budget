@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expectRateLink } from '@/app/test/rate-link';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { GoalAccount } from '@/app/lib/contracts';
@@ -9,6 +10,7 @@ vi.mock('@/app/i18n', () => ({
     following: { value: '{{account}} follows' },
     archived: { value: '{{account}} archived' },
     noRate: { value: 'No {{from}} → {{to}} rate, so {{account}} does not count' },
+    missingRatesAction: { value: 'Set a rate' },
   }),
 }));
 
@@ -31,15 +33,16 @@ describe('GoalAccountNote', () => {
     );
 
     expect(screen.getByTestId('goal-account-note').textContent).toBe(
-      'No EUR → USD rate, so Daily does not count',
+      'No EUR → USD rate, so Daily does not count Set a rate',
     );
+    expectRateLink();
   });
 
   it("names the account's currency into the goal's when that pair has no rate", () => {
     render(<GoalAccountNote account={account({})} goalCurrency="GBP" />);
 
     expect(screen.getByTestId('goal-account-note').textContent).toBe(
-      'No USD → GBP rate, so Daily does not count',
+      'No USD → GBP rate, so Daily does not count Set a rate',
     );
   });
 });
