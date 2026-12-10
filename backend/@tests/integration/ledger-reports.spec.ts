@@ -25,6 +25,7 @@ import { ExchangeRatesService } from '../../src/modules/exchange-rates/exchange-
 import { LedgerAccountsService } from '../../src/modules/ledger/ledger-accounts.service';
 import { LEDGER_ACCOUNT_CODES } from '../../src/modules/ledger/ledger-default-accounts';
 import { LedgerEntriesService } from '../../src/modules/ledger/ledger-entries.service';
+import { LedgerManualRateListener } from '../../src/modules/ledger/ledger-manual-rate.listener';
 import { LedgerPostingService } from '../../src/modules/ledger/ledger-posting.service';
 import { LedgerReportsService } from '../../src/modules/ledger/ledger-reports.service';
 import { LedgerSyncService } from '../../src/modules/ledger/ledger-sync.service';
@@ -75,6 +76,8 @@ describe('ledger reports (real Postgres)', () => {
 
   let dataSource: DataSource;
   let reports: LedgerReportsService;
+  let sync: LedgerSyncService;
+  const rates = { getRateQuote: vi.fn().mockResolvedValue(null) };
   let workspaceId: string;
   const ids: Record<string, string> = {};
 
@@ -105,7 +108,7 @@ describe('ledger reports (real Postgres)', () => {
         LedgerAccountsService,
         { provide: LedgerSyncQueue, useValue: { enqueue: vi.fn() } },
         { provide: AuditService, useValue: { createEvent: vi.fn().mockResolvedValue(undefined) } },
-        { provide: ExchangeRatesService, useValue: { getRateQuote: vi.fn().mockResolvedValue(null) } },
+        { provide: ExchangeRatesService, useValue: rates },
         ...ENTITIES.map(entity => ({
           provide: getRepositoryToken(entity),
           useValue: dataSource.getRepository(entity),
@@ -113,6 +116,7 @@ describe('ledger reports (real Postgres)', () => {
       ],
     }).compile();
     reports = moduleRef.get(LedgerReportsService);
+    sync = moduleRef.get(LedgerSyncService);
     const entries = moduleRef.get(LedgerEntriesService);
     const accounts = moduleRef.get(LedgerAccountsService);
 
@@ -323,7 +327,18 @@ describe('ledger reports (real Postgres)', () => {
       });
       const stale = await reports.balanceSheet(workspaceId, {}, { allowStale: true });
       expect(stale.freshness).toMatchObject({ upToDate: false, missingRates: ['XTS'] });
+
+      // The rate is entered: the listener lets the sync book the opening at once.
+      rates.getRateQuote.mockResolvedValue({ rate: 0.5 });
+      await new LedgerManualRateListener(dataSource.getRepository(Workspace), {
+        enqueue: vi.fn(),
+      } as never).retry({ workspaceId });
+      await sync.syncWorkspace(workspaceId);
+      const booked = await reports.balanceSheet(workspaceId, {});
+      expect(booked.freshness.upToDate).toBe(true);
+      expect(booked.freshness).not.toHaveProperty('missingRates');
     } finally {
+      rates.getRateQuote.mockResolvedValue(null);
       await dataSource.query(`DELETE FROM "wallets" WHERE "name" = 'Sample cash'`);
       await dataSource.query(
         `UPDATE "workspaces" SET "ledger_openings_dirty" = false WHERE "id" = $1`,
