@@ -50,9 +50,13 @@ export function metalsSource(
   const metalFlows: TrackedSource['flows'] = [];
   const missingCost: string[] = [];
   let missingRate = false;
+  // What was paid or got back has no rate (a lot with no rate for its value alone is not that).
+  let unratedMoves = false;
   for (const lot of metals.lots) {
     // No rate: what the metals are worth is unknown, and so is their return.
-    if (lot.noRate || (lot.costTotal != null && lot.cost === null)) {
+    const costUnrated = lot.costTotal != null && lot.cost === null;
+    unratedMoves ||= costUnrated;
+    if (lot.noRate || costUnrated) {
       missingRate = true;
       continue;
     }
@@ -66,6 +70,7 @@ export function metalsSource(
     // The pieces sold were bought once too: their cost went in when they did.
     if (sale.costNoRate) {
       missingRate = true;
+      unratedMoves = true;
     } else if (sale.costBasis === null || !sale.acquiredOn) {
       missingCost.push(sale.lotName);
     } else {
@@ -73,14 +78,17 @@ export function metalsSource(
     }
     if (sale.proceeds === null) {
       missingRate = true;
+      unratedMoves = true;
       continue;
     }
     metalFlows.push({ date: sale.soldOn, value: sale.proceeds, kind: 'withdrawal' });
   }
-  const blockers: ReturnsFlagCode[] = [];
-  if (missingRate) {
+  if (unratedMoves) {
     // What was moved is unknown, so the line shows no money in and no gain.
     metalFlows.push({ date: today, value: 0, kind: 'contribution', unrated: true });
+  }
+  const blockers: ReturnsFlagCode[] = [];
+  if (missingRate) {
     // A lot or a sale's proceeds with no rate: the return cannot be measured, the fix is a rate.
     blockers.push('missing_fx');
     const currencies = metals.missing?.map(gap => gap.currency).join(', ');
