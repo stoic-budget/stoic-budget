@@ -236,4 +236,22 @@ describe('The way out of an unknown total (e2e)', () => {
     await rate('MMK', preview.skipped.missing[0].firstDay, 0.0005);
     expect((await get(url)).skipped).toMatchObject({ foreignCurrencies: [], missing: [] });
   });
+
+  it('investment accounts: a holding with no price rate names today, with no flows at all', async () => {
+    const account = await post('/investments/accounts', { name: 'Example Wallet', kind: 'investment' });
+    await post(`/investments/accounts/${account.id}/holdings`, {
+      name: 'Example Coin Fund',
+      quantity: 2,
+      price: 50,
+      priceCurrency: 'BTN',
+    });
+    const read = async () =>
+      (await get('/investments')).find((row: { id: string }) => row.id === account.id);
+
+    const today = (await get('/exchange-rates/coverage')).today;
+    expect((await read()).missing).toEqual([{ currency: 'BTN', firstDay: today }]);
+
+    await rate('BTN', today, 0.01);
+    expect(await read()).toMatchObject({ value: 1, missing: [] });
+  });
 });

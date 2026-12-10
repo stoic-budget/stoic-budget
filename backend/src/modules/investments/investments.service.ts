@@ -21,12 +21,14 @@ import { InvestmentTrade } from '../../entities/investment-trade.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { BalanceService } from '../balance/balance.service';
+import { todayFor } from '../exchange-rates/day-converter';
+import { earliestMissing } from '../exchange-rates/missing-days';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { accountFlowTotals } from './account-flow-totals';
 import { type HoldingsByClass, holdingsByClass } from './holding-asset-classes';
 import { saveHolding, setAssetClass } from './holding-classification';
 import { movedAccounts, priceHealthOf, workspaceCurrencyOf } from './holding-queries';
-import { accountValue, holdingValueIn, holdingView } from './holding-value';
+import { accountValue, holdingValueIn, holdingView, unratedHoldingGaps } from './holding-value';
 import { InvestmentFlowsService } from './investment-flows.service';
 import { round2 } from './returns-sources';
 import { SecurityPricesService } from './security-prices.service';
@@ -95,6 +97,7 @@ export class InvestmentsService {
       currency,
     );
     const views: InvestmentAccountView[] = [];
+    const today = await todayFor(this.exchangeRatesService, workspaceId);
     for (const account of accounts) {
       const rows: HoldingView[] = [];
       for (const holding of holdings.filter(item => item.accountId === account.id)) {
@@ -110,6 +113,7 @@ export class InvestmentsService {
         currency,
         value,
         ...totals,
+        missing: earliestMissing(totals.missing, unratedHoldingGaps(rows, today)),
         // Flows are the account's, not a holding's: with a holding left out of `value`, a gain would read as a loss.
         gain:
           value === null || totals.netInvested === null || totals.income === null

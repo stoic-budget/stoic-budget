@@ -68,7 +68,7 @@ export const InvestmentAccount = Schema.Struct({
   /** Value less net invested, plus what it paid out; null while a holding has no rate, as the value leaves it out. */
   gain: Schema.NullOr(Schema.Number),
   holdings: Schema.Array(InvestmentHolding),
-  /** The currencies of flows with no rate, each with the first day one of them needs it. */
+  /** The currencies of flows and holdings with no rate, each with the first day one needs it. */
   missing: Schema.Array(MissingRate),
 });
 export type InvestmentAccount = Wire<typeof InvestmentAccount>;

@@ -49,3 +49,9 @@ export async function holdingView(
 /** What an account's holdings are worth together, or null while one of them has no rate. */
 export const accountValue = (rows: Array<Pick<HoldingView, 'value' | 'noRate'>>): number | null =>
   rows.some(row => row.noRate) ? null : roundToScale(rows.reduce((sum, row) => sum + row.value, 0));
+
+/** The holdings with no rate, as gaps of `day`: a holding is valued at that day's rate. */
+export const unratedHoldingGaps = (
+  rows: Array<Pick<HoldingView, 'priceCurrency' | 'noRate'>>,
+  day: string,
+) => rows.filter(row => row.noRate).map(row => ({ currency: row.priceCurrency, firstDay: day }));
