@@ -178,9 +178,10 @@ export const TaxReturnRecord = Schema.Struct({
         reason: Schema.Literals(['confirmed_late', 'changed_late', 'no_rate']),
         date: DateOnly,
         counterparty: Schema.String,
-        /** What the return reports: the notional figure under reverse charge. */
-        taxAmount: Schema.Number,
+        /** What the return reports: the notional figure under reverse charge. Null while waiting. */
+        taxAmount: Schema.NullOr(Schema.Number),
         currency: Schema.String,
+        to: Schema.optionalKey(Schema.String),
         /** When the row was confirmed; null when that is not known. */
         confirmedAt: Schema.NullOr(Timestamp),
       }),

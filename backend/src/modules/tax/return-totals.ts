@@ -42,15 +42,11 @@ export async function computeReturnTotals(
     periodEnd,
   }: Record<'workspaceId' | 'periodStart' | 'periodEnd', string>,
 ): Promise<ReturnTotals> {
-  let transactions = await returnRows(repository, workspaceId, periodStart, periodEnd);
+  const transactions = await returnRows(repository, workspaceId, periodStart, periodEnd);
   const unrated = await unratedInvoiceRows(repository, workspaceId, periodStart, periodEnd, {
     rates,
     currency,
   });
-  // A rate has arrived since: those rows have their figures now.
-  if (unrated.resolved > 0) {
-    transactions = await returnRows(repository, workspaceId, periodStart, periodEnd);
-  }
   let outputMinor = 0;
   let inputMinor = 0;
   const lines: TaxReturnSnapshotLine[] = [];
@@ -58,7 +54,7 @@ export async function computeReturnTotals(
   const missingRates = new Map<string, ReturnTotals['missingRates'][number]>();
 
   // A row paying an invoice with no rate for its day has no figures at all: it is missing too.
-  for (const row of unrated.missing) {
+  for (const { confirmedAt: _, ...row } of unrated.missing) {
     missingRates.set(`${row.transactionId}:${row.currency}`, row);
   }
   const to = await foreignTarget(rates, currency, workspaceId);

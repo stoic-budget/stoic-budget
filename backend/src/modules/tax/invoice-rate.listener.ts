@@ -1,30 +1,28 @@
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
+import { Cron } from '@nestjs/schedule';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource } from 'typeorm';
-import { TaxSource } from '../../entities/transaction.entity';
 import { MANUAL_RATE_SET, type ManualRateSetEvent } from '../exchange-rates/manual-rate.event';
-import { syncInvoiceRows } from '../payables/invoice-payment-tax';
+import { refreshInvoiceRows, workspacesWithWaitingRows } from './waiting-invoice-rows';
 
-/** Rows paying an invoice that waited for a rate get its VAT once the rate is entered. */
+/**
+ * Rows paying an invoice get their VAT once their rate exists: when one is entered by hand (which
+ * also redoes the unfiled rows a mistyped rate was applied to), and hourly for a provider's rate.
+ */
 @Injectable()
 export class InvoiceRateListener {
   constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
 
   @OnEvent(MANUAL_RATE_SET)
   async rerun({ workspaceId }: ManualRateSetEvent): Promise<void> {
-    const rows: Array<{ id: string }> = await this.dataSource.query(
-      `SELECT t.id FROM transactions t
-        WHERE t.workspace_id = $1 AND NOT t.tax_locked
-          AND t.tax_source = $2 AND t.tax_amount IS NULL
-          AND EXISTS (SELECT 1 FROM payable_payments pp
-                       WHERE pp.transaction_id = t.id AND pp.workspace_id = $1)`,
-      [workspaceId, TaxSource.PARSED],
-    );
-    await syncInvoiceRows(
-      this.dataSource.manager,
-      workspaceId,
-      rows.map(row => row.id),
-    );
+    await refreshInvoiceRows(this.dataSource.manager, workspaceId, { rateChanged: true });
+  }
+
+  @Cron('20 * * * *')
+  async sweep(): Promise<void> {
+    for (const workspaceId of await workspacesWithWaitingRows(this.dataSource.manager)) {
+      await refreshInvoiceRows(this.dataSource.manager, workspaceId);
+    }
   }
 }

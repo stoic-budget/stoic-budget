@@ -56,6 +56,7 @@ import { PayablesExportService } from '../../src/modules/payables/payables-expor
 import { UnbookedPaymentsService } from '../../src/modules/payables/unbooked-payments.service';
 import { TaxAssignmentService } from '../../src/modules/tax/tax-assignment.service';
 import { TaxRatesService } from '../../src/modules/tax/tax-rates.service';
+import { notInFiledReturn } from '../../src/modules/tax/filed-periods';
 import { InvoiceRateListener } from '../../src/modules/tax/invoice-rate.listener';
 import { TaxReturnsService } from '../../src/modules/tax/tax-returns.service';
 import { buildUstva, type UstvaRow } from '../../src/modules/tax/ustva/ustva-form';
@@ -956,10 +957,69 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       // The feed has it now: no event fires.
       dayRate = 1.12;
     }
+    // Reading the return writes nothing: the row stays listed until the schedule fills it.
+    expect((await returnOf()).missingRates).toMatchObject([{ transactionId: row.id }]);
+    expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({ taxAmount: null });
+
+    await new InvoiceRateListener(dataSource).sweep();
     const totals = await returnOf();
 
     expect(totals.missingRates).toEqual([]);
     expect(totals.lines).toMatchObject([{ transactionId: row.id, taxAmount: 7.7 }]);
+  });
+
+  it('redoes an unfiled converted row when the entered rate changes, never a filed one', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const second = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    // A mistyped first rate, under the bank's 1.10, so the day rate binds.
+    dayRate = 1.01;
+    const open = await bankRow(117.7, 'USD');
+    const filed = await bankRow(117.7, 'USD');
+    try {
+      await link(invoice, open, 107);
+      await link(second, filed, 107);
+      await settlesTo(open.id, { taxSource: TaxSource.PARSED, taxAmount: 7.07 });
+      await settlesTo(filed.id, { taxSource: TaxSource.PARSED, taxAmount: 7.07 });
+      await txRepo.update({ id: filed.id }, { taxLocked: true });
+
+      dayRate = 1.05;
+      await new InvoiceRateListener(dataSource).rerun({ workspaceId });
+
+      await settlesTo(open.id, { taxSource: TaxSource.PARSED, taxAmount: 7.35 });
+      expect(await stored(filed.id)).toMatchObject({ taxAmount: 7.07 });
+    } finally {
+      dayRate = 1.12;
+    }
+  });
+
+  it('lists a payment waiting for a rate on the filed return of its period', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    dayRate = null;
+    try {
+      await link(invoice, row, 107);
+      await settlesTo(row.id, { taxSource: TaxSource.PARSED });
+
+      const listed = await notInFiledReturn(
+        txRepo,
+        { getRateOrNull: async () => 1, workspaceCurrency: async () => 'EUR' } as never,
+        {
+          workspaceId,
+          periodStart: '2026-03-01',
+          periodEnd: '2026-03-31',
+          filedAt: new Date(),
+          snapshot: [],
+          currency: 'EUR',
+        },
+      );
+
+      expect(listed).toMatchObject([
+        { transactionId: row.id, reason: 'no_rate', taxAmount: null, currency: 'EUR', to: 'USD' },
+      ]);
+    } finally {
+      dayRate = 1.12;
+    }
   });
 
   it('boxes a mixed row by rate on the UStVA', async () => {

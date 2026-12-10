@@ -29,7 +29,6 @@ export async function datevRows(
   },
   noRate: Map<string, string>,
 ): Promise<{ rows: Transaction[]; waiting: ReadonlySet<string> }> {
-  // First: a row whose rate has arrived since gets its figures here, and is read with them.
   const unrated = vatRegistered
     ? (
         await unratedInvoiceRows(transactions, workspaceId, from, to, { rates, currency: 'EUR' })

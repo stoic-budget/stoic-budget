@@ -14,6 +14,7 @@ import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.serv
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from './jurisdictions.service';
 import { returnRows } from './return-rows';
+import { unratedInvoiceRows } from './unrated-invoice-rows';
 import { vatFiguresOf } from './vat-figures';
 
 /**
@@ -106,9 +107,14 @@ export interface NotInFiledReturnRow {
   reason: 'confirmed_late' | 'changed_late' | 'no_rate';
   date: string;
   counterparty: string;
-  /** What the return reports for it: the notional figure under reverse charge. */
-  taxAmount: number;
+  /**
+   * What the return reports for it: the notional figure under reverse charge. Null for an
+   * invoice payment waiting for a rate, whose VAT is not worked out.
+   */
+  taxAmount: number | null;
+  /** The currency of `taxAmount`; of a waiting row, the one with no rate into `to`. */
   currency: string;
+  to?: string;
   /** When it was confirmed, when known (rows confirmed before #669 have no time). */
   confirmedAt: Date | null;
 }
@@ -168,6 +174,19 @@ export async function notInFiledReturn(
       currency: row.currency,
       confirmedAt: row.verifiedAt,
     });
+  }
+  // A payment waiting for a rate has no tax yet, so `returnRows` does not have it at all.
+  const waiting = await unratedInvoiceRows(
+    transactions,
+    filed.workspaceId,
+    filed.periodStart,
+    filed.periodEnd,
+    { rates: rates as ExchangeRatesService, currency: filed.currency.toUpperCase() },
+  );
+  for (const row of waiting.missing) {
+    if (inSnapshot.has(row.transactionId)) continue;
+    if (listed.some(item => item.transactionId === row.transactionId)) continue;
+    listed.push({ ...row, reason: 'no_rate', taxAmount: null });
   }
   return listed;
 }

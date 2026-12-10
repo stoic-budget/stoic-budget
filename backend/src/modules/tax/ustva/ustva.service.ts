@@ -132,7 +132,6 @@ export class UstvaService {
       transactionDate: Between(new Date(periodStart), new Date(periodEnd)),
     };
     // A row paying an invoice with no rate for its day has no figures at all: it is missing too.
-    // Asked first, as one whose rate has since arrived gets its figures here.
     const waiting = await unratedInvoiceRows(
       this.transactionRepository,
       workspaceId,
@@ -166,7 +165,7 @@ export class UstvaService {
     const rows: UstvaRow[] = [];
     // By row: a row split by rate is one row missing its rate, not one per part.
     const missingRates = new Map<string, UstvaResult['missingRates'][number]>();
-    for (const { counterparty: _, ...gap } of waiting.missing) {
+    for (const { counterparty: _, confirmedAt: __, ...gap } of waiting.missing) {
       missingRates.set(`${gap.transactionId}:${gap.currency}`, gap);
     }
     for (const { transaction, figures } of await vatRowsOf(

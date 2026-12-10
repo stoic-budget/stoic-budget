@@ -23,6 +23,7 @@ import {
   buildTaxReturnXlsx,
   type TaxReturnDocumentInput,
 } from './tax-return-document';
+import { refreshInvoiceRows } from './waiting-invoice-rows';
 
 export type { ReturnTotals };
 
@@ -170,6 +171,8 @@ export class TaxReturnsService {
       where: { workspaceId, periodStart, periodEnd },
     });
 
+    // A provider's rate may have arrived since: filing takes the figures it gives.
+    await refreshInvoiceRows(this.transactionRepository.manager, workspaceId);
     const totals = await this.computeTotals(workspaceId, periodStart, periodEnd);
     if (totals.missingRates.length > 0) {
       const currencies = [

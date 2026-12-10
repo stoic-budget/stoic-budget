@@ -12,7 +12,7 @@ import {
 } from '@mui/material';
 import type React from 'react';
 import { useState } from 'react';
-import { gapNames, SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
+import { gapName, gapNames, SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import type { TaxReturnPreview, TaxReturnRecord } from '@/app/lib/contracts';
@@ -139,12 +139,14 @@ export function FiledNotice({
                       <TableCell>{row.date}</TableCell>
                       <TableCell>{row.counterparty}</TableCell>
                       <TableCell align="right" className={PRIVATE_CLASS}>
-                        {formatMoney(row.taxAmount, row.currency)}
+                        {row.taxAmount === null ? '—' : formatMoney(row.taxAmount, row.currency)}
                       </TableCell>
                       <TableCell>
                         {/* The reader's own calendar day, as the period pickers use. */}
                         {row.reason === 'no_rate'
-                          ? t.reasonNoRate
+                          ? row.taxAmount === null
+                            ? `${t.reasonNoRate.value} (${gapName(row)})`
+                            : t.reasonNoRate
                           : row.confirmedAt
                             ? toDateInput(new Date(row.confirmedAt))
                             : '—'}
