@@ -154,7 +154,7 @@ describe('services that report the same workspace day', () => {
     const getFlows = vi.fn(async () => ({ income: 0, expense: 0, missingRates: [] }));
     service.getFlows = getFlows;
     await (service as never as CryptoService).getSummary('ws-1', 30);
-    expect(getFlows.mock.calls[0][1]).toBe('2026-02-28');
+    expect(getFlows.mock.calls[0][2]).toMatchObject({ since: '2026-02-28' });
   });
 
   it('a credit note without an issue date is dated the workspace day', async () => {
