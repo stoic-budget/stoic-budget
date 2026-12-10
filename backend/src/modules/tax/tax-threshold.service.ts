@@ -150,11 +150,7 @@ export class TaxThresholdService {
     });
 
     let turnoverMinor = 0;
-    const to = await foreignTarget(
-      this.exchangeRatesService,
-      jurisdiction.currency,
-      workspaceId,
-    );
+    const to = await foreignTarget(this.exchangeRatesService, jurisdiction.currency, workspaceId);
     const missing = new Map<string, string>();
     const waiting = await waitingRowGaps(
       this.transactionRepository,

@@ -1,7 +1,5 @@
 'use client';
 
-import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
-import { useIntlayer } from '@/app/i18n';
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import Menu from '@mui/material/Menu';
@@ -11,8 +9,10 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
 import { useState } from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { MoreHorizontal, RefreshCcw } from '@/app/components/icons';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
+import { useIntlayer } from '@/app/i18n';
 import type { CryptoWallet } from '../hooks/useCrypto';
 import { shortenAddress } from './address';
 

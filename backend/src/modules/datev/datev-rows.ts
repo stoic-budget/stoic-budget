@@ -30,9 +30,8 @@ export async function datevRows(
   noRate: Map<string, string>,
 ): Promise<{ rows: Transaction[]; waiting: ReadonlySet<string> }> {
   const unrated = vatRegistered
-    ? (
-        await unratedInvoiceRows(transactions, workspaceId, from, to, { rates, currency: 'EUR' })
-      ).missing
+    ? (await unratedInvoiceRows(transactions, workspaceId, from, to, { rates, currency: 'EUR' }))
+        .missing
     : [];
   const rows = (
     await onlyCounted(

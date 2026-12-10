@@ -1,4 +1,3 @@
-import { withoutAwaitingBasis } from './crypto-awaiting-rate';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
@@ -11,6 +10,7 @@ import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
+import { withoutAwaitingBasis } from './crypto-awaiting-rate';
 import { closedGains } from './crypto-closed-gains';
 import type { CryptoHolding, CryptoHoldingsResult } from './crypto-holding.types';
 import { holdingGain, roundPrice } from './crypto-holding-gain';
@@ -132,21 +132,22 @@ export class CryptoHoldingsService {
     return {
       currency,
       holdings: withoutAwaitingBasis(
-        held.filter(([asset]) => usdPrices[asset] !== undefined)
-        .map(([asset, amount]) => {
-          const { price, asOf } = usdPrices[asset];
-          const value = unrated ? null : roundToScale(Number(amount) * price * usdToCurrency);
-          return {
-            asset,
-            amount,
-            price: unrated ? null : roundPrice(price * usdToCurrency),
-            // CoinGecko failed and the last stored price stands in: say from when (#696).
-            ...(asOf ? { priceAsOf: asOf } : {}),
-            value,
-            ...holdingGain(basis.get(asset), Number(amount), value),
-          };
-        })
-        .sort((a, b) => (b.value ?? 0) - (a.value ?? 0)),
+        held
+          .filter(([asset]) => usdPrices[asset] !== undefined)
+          .map(([asset, amount]) => {
+            const { price, asOf } = usdPrices[asset];
+            const value = unrated ? null : roundToScale(Number(amount) * price * usdToCurrency);
+            return {
+              asset,
+              amount,
+              price: unrated ? null : roundPrice(price * usdToCurrency),
+              // CoinGecko failed and the last stored price stands in: say from when (#696).
+              ...(asOf ? { priceAsOf: asOf } : {}),
+              value,
+              ...holdingGain(basis.get(asset), Number(amount), value),
+            };
+          })
+          .sort((a, b) => (b.value ?? 0) - (a.value ?? 0)),
         awaiting,
       ),
       unpriced: held

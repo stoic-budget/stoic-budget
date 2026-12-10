@@ -16,9 +16,9 @@ import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.e
 import { GoalItem, GoalItemStatus } from '../../entities/goal-item.entity';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
+import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { gapOf } from '../exchange-rates/missing-days';
 import { foreignTarget } from '../exchange-rates/rate-lookup';
-import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import {
   buildRateMap,
   convertWith,

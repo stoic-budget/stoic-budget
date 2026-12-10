@@ -19,8 +19,8 @@ import {
   loadDayConverter,
   wasLeftOut,
 } from '../../exchange-rates/day-converter';
-import { earliestMissing } from '../../exchange-rates/missing-days';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
+import { earliestMissing } from '../../exchange-rates/missing-days';
 import {
   buildRateMap,
   convertWith,

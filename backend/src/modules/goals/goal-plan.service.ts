@@ -33,8 +33,8 @@ import {
   type DayRow,
   loadDayConverter,
 } from '../exchange-rates/day-converter';
-import { earliestMissing } from '../exchange-rates/missing-days';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { earliestMissing } from '../exchange-rates/missing-days';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { orCalendar, periodBefore, periodKeyAt } from '../pay-period/pay-period-dates';
 import { GoalItemsService } from './goal-items.service';

@@ -38,8 +38,8 @@ import {
   type DayRow,
   loadDayConverter,
 } from '../exchange-rates/day-converter';
-import { earliestMissing } from '../exchange-rates/missing-days';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { earliestMissing } from '../exchange-rates/missing-days';
 import { PayPeriodService, type ResolvedPayPeriod } from '../pay-period/pay-period.service';
 import { buildCategoryNodes, cashTotal, spendLeftOut } from './goal-flow-nodes';
 import {

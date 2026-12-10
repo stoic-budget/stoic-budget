@@ -207,9 +207,7 @@ export class GoalsService {
     });
     throw new ConflictException(
       appError(
-        listed
-          ? 'GOAL_CURRENCY_HAS_CONTRIBUTIONS'
-          : 'GOAL_CURRENCY_HAS_HIDDEN_CONTRIBUTIONS',
+        listed ? 'GOAL_CURRENCY_HAS_CONTRIBUTIONS' : 'GOAL_CURRENCY_HAS_HIDDEN_CONTRIBUTIONS',
       ),
     );
   }
