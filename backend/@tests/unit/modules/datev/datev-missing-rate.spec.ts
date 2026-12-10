@@ -30,7 +30,7 @@ describe('DATEV export of a row with no exchange rate', () => {
     }
     query.getMany = async () => rows;
     return new DatevService(
-      { createQueryBuilder: () => query, manager: {} } as never,
+      { find: async () => [], createQueryBuilder: () => query, manager: {} } as never,
       {} as never,
       { findOne: async () => ({ vatStatus: 'registered', currency: workspaceCurrency }) } as never,
       {

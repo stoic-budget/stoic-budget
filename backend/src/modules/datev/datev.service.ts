@@ -7,7 +7,6 @@ import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault, currencyOrOwn } from '../../common/utils/currency.util';
 import { toMinor } from '../../common/utils/money.util';
 import {
-  canReadPrivate,
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
 } from '../../common/utils/transaction-privacy.util';
@@ -26,6 +25,7 @@ import { accountFor, DATEV_CONCEPTS, type DatevChart, suggestedConcept } from '.
 import { assertBankAccounts, bankForChart } from './datev-bank';
 import { inEuros, rateGaps } from './datev-euros';
 import { type DatevBooking, datevFileContent, encodeWindows1252 } from './datev-format';
+import { datevRows } from './datev-rows';
 import { type DatevIssue, datevBookings } from './datev-split';
 
 export type { DatevMapping, DatevMappingRow, DatevPreview, DatevSettings } from './datev.types';
@@ -288,31 +288,18 @@ export class DatevService {
     ]);
     const vatRegistered = workspace.vatStatus === VatStatus.REGISTERED;
 
-    const rows = (
-      await onlyCounted(
-        this.transactionRepository
-          .createQueryBuilder('t')
-          .leftJoinAndSelect('t.category', 'c')
-          .leftJoinAndSelect('t.privateCategory', 'pc')
-          .leftJoinAndSelect('t.taxRate', 'r')
-          .leftJoinAndSelect('t.statement', 'st')
-          .where('t.workspaceId = :workspaceId', { workspaceId })
-          // A transfer between the business's own accounts is not a booking against a category.
-          .andWhere('t.transferPairId IS NULL')
-          .andWhere('t.transactionDate BETWEEN :from AND :to', { from, to }),
-        't',
-      )
-        .orderBy('t.transactionDate', 'ASC')
-        .addOrderBy('t.id', 'ASC')
-        .getMany()
-    ).filter(row => canReadPrivate(row, viewerMemberId));
+    const noRate = new Map<string, string>();
+    const { rows, waiting } = await datevRows(
+      this.transactionRepository,
+      { workspaceId, from, to, viewerMemberId, vatRegistered },
+      noRate,
+    );
 
     const bookings: DatevBooking[] = [];
     const unmapped = new Map<string, { categoryId: string; name: string; count: number }>();
     const issues: DatevIssue[] = [];
     let uncategorized = 0;
     let foreignCurrency = 0;
-    const noRate = new Map<string, string>();
     let converted = 0;
     // A row with no currency is in the workspace's.
     const ownCurrency = currencyCodeOrDefault(workspace.currency);
@@ -336,7 +323,7 @@ export class DatevService {
         workspaceId,
         noRate,
       );
-      if (!euros) {
+      if (!euros || waiting.has(row.id)) {
         foreignCurrency++;
         continue;
       }

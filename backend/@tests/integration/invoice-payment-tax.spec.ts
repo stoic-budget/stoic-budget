@@ -43,7 +43,9 @@ import {
   User,
   Wallet,
   Workspace,
+  WorkspaceServiceSettings,
 } from '../../src/entities';
+import { DatevService } from '../../src/modules/datev/datev.service';
 import { AuditService } from '../../src/modules/audit/audit.service';
 import { ExchangeRatesService } from '../../src/modules/exchange-rates/exchange-rates.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
@@ -913,6 +915,19 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       expect((await ustvaRows()).missingRates).toMatchObject([
         { transactionId: row.id, currency: 'EUR', date: '2026-03-10' },
       ]);
+      // Booked without its VAT key the file would be wrong: DATEV leaves the row out and says so.
+      const datev = new DatevService(
+        txRepo,
+        dataSource.getRepository(Category),
+        dataSource.getRepository(Workspace),
+        dataSource.getRepository(WorkspaceServiceSettings),
+        { getRateOrNull: async () => 1 } as never,
+      );
+      const preview = await datev.preview(workspaceId, '2026-03-01', '2026-03-31', null);
+      expect(preview.skipped).toMatchObject({
+        foreignCurrency: 1,
+        missing: [{ currency: 'EUR', firstDay: '2026-03-10' }],
+      });
     } finally {
       dayRate = 1.12;
     }

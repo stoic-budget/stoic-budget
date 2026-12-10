@@ -41,7 +41,7 @@ describe('DATEV preview of a row paid at two VAT rates', () => {
       { transaction: row, figures: figures(7, 100, 7) },
     ] as never);
     const service = new DatevService(
-      { createQueryBuilder: () => query, manager: {} } as never,
+      { find: async () => [], createQueryBuilder: () => query, manager: {} } as never,
       {} as never,
       { findOne: async () => ({ taxJurisdiction: { code: 'DE' }, vatStatus: 'registered' }) } as never,
       {

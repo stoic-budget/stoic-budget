@@ -39,7 +39,7 @@ describe('DATEV preview of foreign rows it leaves out', () => {
     }
     query.getMany = async () => [row];
     const service = new DatevService(
-      { createQueryBuilder: () => query, manager: {} } as never,
+      { find: async () => [], createQueryBuilder: () => query, manager: {} } as never,
       {} as never,
       { findOne: async () => ({ vatStatus: 'registered' }) } as never,
       {
