@@ -45,6 +45,8 @@ export type TopBoardData<TRow> = {
   unrated: string[];
   /** The same, each with the first day a rate is missing from. */
   missing: TopLeaderboard['missing'];
+  /** The currencies that leave the change against the period before unknown. */
+  previousMissing?: TopLeaderboard['missing'];
   selectedRow: TRow | null;
   drillDownRecords: TopDrillRecord[];
   /** The chosen row's operations are still loading: not the same as having none. */
@@ -113,6 +115,7 @@ export function useTopBoard<TRow extends TopBoardRow>(
     comparison: data?.comparison ?? null,
     unrated: useMemo(() => missing?.map(rate => rate.currency) ?? NO_RATES, [missing]),
     missing: missing ?? NO_GAPS,
+    previousMissing: data?.previousMissing ?? NO_GAPS,
     selectedRow,
     drillDownRecords,
     drillLoading: selectedRow !== null && drill.isPending,

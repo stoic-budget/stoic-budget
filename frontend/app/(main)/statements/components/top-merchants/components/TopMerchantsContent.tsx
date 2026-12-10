@@ -80,6 +80,13 @@ function TopMerchantsNumbers({ vm, focusId = null }: Props): React.JSX.Element {
         noDataLabel={labels.comparisonNoData}
         vsPreviousPeriodLabel={labels.vsPreviousPeriod}
       />
+      {/* The period before has a currency with no rate: why no change is shown. */}
+      {vm.previousMissing?.length ? (
+        <MissingRatesBanner
+          notCounted={vm.previousMissing.map(gap => gap.currency)}
+          missing={vm.previousMissing}
+        />
+      ) : null}
       <TopMerchantsLeaderboardSection vm={vm} focusId={focusId} />
     </>
   );

@@ -73,6 +73,24 @@ describe('TopMerchantsContent', () => {
     expect(screen.getByTestId('rows')).toBeInTheDocument();
   });
 
+  it('names the currency that leaves the comparison out, with its day', () => {
+    render(
+      <TopMerchantsContent
+        vm={
+          {
+            ...(vm([]) as object),
+            previousMissing: [{ currency: 'XTS', firstDay: '2026-02-04' }],
+          } as never
+        }
+        viewMode="table"
+        month={new Date(2026, 9, 1)}
+      />,
+    );
+
+    expect(screen.getByTestId('cards')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveAttribute('data-days', '2026-02-04');
+  });
+
   it('shows no figures while the server answers no total, even with no currency named', () => {
     renderWith([], null);
 

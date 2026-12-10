@@ -100,6 +100,13 @@ function TopCategoriesNumbers({
         noDataLabel={labels.comparisonNoData}
         vsPreviousPeriodLabel={labels.vsPreviousPeriod}
       />
+      {/* The period before has a currency with no rate: why no change is shown. */}
+      {vm.previousMissing?.length ? (
+        <MissingRatesBanner
+          notCounted={vm.previousMissing.map(gap => gap.currency)}
+          missing={vm.previousMissing}
+        />
+      ) : null}
       <TopCategoriesLeaderboardSection
         vm={vm}
         focusId={focusId}
