@@ -162,6 +162,12 @@ export function ageing(items: OpenItem[], today: string, topN = 5): AgeingRow[] 
   });
 }
 
+/** The currencies behind the unknown figures above: those of the items with no rate. */
+export function unratedCurrencies(items: OpenItem[]): string[] {
+  const left = items.filter(item => item.amountInWorkspace === null);
+  return [...new Set(left.map(item => item.currency.toUpperCase()))].sort();
+}
+
 export interface DuplicateGroup {
   vendor: string;
   amount: number;

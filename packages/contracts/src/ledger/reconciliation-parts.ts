@@ -6,6 +6,7 @@ import { ReconciliationResponse } from './ledger';
 export const ReconciliationAgeing = Schema.Struct({
   currency: Schema.String,
   ageing: ReconciliationResponse.fields.ageing,
+  missingRates: ReconciliationResponse.fields.missingRates,
 });
 export type ReconciliationAgeing = Wire<typeof ReconciliationAgeing>;
 

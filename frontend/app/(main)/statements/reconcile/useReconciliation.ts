@@ -45,6 +45,8 @@ export interface ReconciliationData {
   unmatchedItems: OpenItem[];
   unmatchedRowCount: number;
   duplicates: Array<{ vendor: string; amount: number; currency: string; itemIds: string[] }>;
+  /** Currencies of the open items with no rate: why an ageing figure is null. */
+  missingRates: string[];
   ageing: Array<{
     direction: 'payable' | 'receivable';
     buckets: Record<AgeingBucket, number | null>;

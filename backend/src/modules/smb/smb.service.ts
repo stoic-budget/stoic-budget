@@ -35,6 +35,7 @@ import {
   matchOpenItems,
   type OpenItem,
   type ReconciliationMatch,
+  unratedCurrencies,
 } from './reconciliation.util';
 import { amountToRemind, openSentence, reminderFigure } from './reminder-amount';
 
@@ -47,6 +48,8 @@ export interface ReconciliationResponse {
   unmatchedRowCount: number;
   duplicates: DuplicateGroup[];
   ageing: AgeingRow[];
+  /** Currencies of the open items with no rate: why an ageing figure is null. */
+  missingRates: string[];
 }
 
 const REMINDER_TEXT: Record<string, { subject: string; body: string }> = {
@@ -110,6 +113,7 @@ export class SmbService {
       unmatchedRowCount: rows.filter(row => !matchedRows.has(row.id)).length,
       duplicates: findDuplicateOpenItems(items),
       ageing: ageing(items, await clockToday(this.payableRepository, workspaceId)),
+      missingRates: unratedCurrencies(items),
     };
   }
 
@@ -124,12 +128,15 @@ export class SmbService {
     return settleWithRow(this.payableRepository, this.payablesService, target);
   }
 
-  async getAgeing(workspaceId: string): Promise<{ currency: string; ageing: AgeingRow[] }> {
+  async getAgeing(
+    workspaceId: string,
+  ): Promise<{ currency: string; ageing: AgeingRow[]; missingRates: string[] }> {
     const currency = await this.workspaceCurrency(workspaceId);
     const items = await this.openItems(workspaceId, currency);
     return {
       currency,
       ageing: ageing(items, await clockToday(this.payableRepository, workspaceId)),
+      missingRates: unratedCurrencies(items),
     };
   }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import Box from '@mui/material/Box';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import { moneyOrDash } from '@/app/lib/format-money';
@@ -18,9 +19,11 @@ export const BUCKETS: Array<{ key: AgeingBucket; label: string }> = [
 export function AgeingTable({
   ageing,
   money,
+  missingRates,
 }: {
   ageing: ReconciliationData['ageing'];
   money: (value: number) => string;
+  missingRates?: ReconciliationData['missingRates'];
 }) {
   const t = useIntlayer('reconcilePage');
   return (
@@ -62,6 +65,7 @@ export function AgeingTable({
           ))}
         </tbody>
       </Box>
+      <MissingRatesBanner notCounted={missingRates} />
     </Box>
   );
 }

@@ -113,3 +113,37 @@ describe('SmbService open items', () => {
     expect(items).toEqual([expect.objectContaining({ id: 'bill-1', amount: 600, amountInWorkspace: 600 })]);
   });
 });
+
+describe('SmbService ageing without a rate', () => {
+  it('names the currency behind the dashes in both answers', async () => {
+    const bill = (id: string, currency: string) => ({
+      id,
+      direction: 'payable',
+      vendor: 'ACME Store',
+      amount: '100',
+      paidAmount: '0',
+      currency,
+      dueDate: '2026-01-01',
+      createdAt: new Date('2026-01-01T00:00:00Z'),
+      status: 'to_pay',
+    });
+    const service = new SmbService(
+      { find: vi.fn(async () => [bill('p1', 'EUR'), bill('p2', 'ZZQ')]) } as never,
+      { createQueryBuilder: () => queryBuilder() } as never,
+      {} as never,
+      {} as never,
+      { findOne: vi.fn(async () => ({ currency: 'EUR' })) } as never,
+      {} as never,
+      {} as never,
+      { getRateOrNull: vi.fn(async () => null) } as never,
+      {} as never,
+    );
+
+    const ageing = await service.getAgeing('ws-1');
+    const reconciliation = await service.getReconciliation('ws-1');
+
+    expect(ageing.ageing[0].total).toBeNull();
+    expect(ageing.missingRates).toEqual(['ZZQ']);
+    expect(reconciliation.missingRates).toEqual(['ZZQ']);
+  });
+});

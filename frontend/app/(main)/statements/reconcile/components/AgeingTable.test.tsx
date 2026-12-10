@@ -23,4 +23,11 @@ describe('AgeingTable', () => {
 
     expect(screen.getAllByText('—')).toHaveLength(2);
   });
+
+  it('names the currency behind the dashes, with the way to set a rate', () => {
+    render(<AgeingTable ageing={[row(null, null)]} money={money} missingRates={['ZZQ']} />);
+
+    expect(screen.getByRole('status').textContent).toContain('ZZQ');
+    expect(screen.getByRole('link').getAttribute('href')).toContain('exchange-rates');
+  });
 });

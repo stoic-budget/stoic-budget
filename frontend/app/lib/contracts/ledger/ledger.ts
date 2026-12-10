@@ -286,5 +286,7 @@ export const ReconciliationResponse = Schema.Struct({
       ),
     }),
   ),
+  /** Currencies of the open items with no rate: why an ageing figure is null. */
+  missingRates: Schema.Array(Schema.String),
 });
 export type ReconciliationResponse = Wire<typeof ReconciliationResponse>;
