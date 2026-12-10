@@ -18,7 +18,12 @@ export interface CashFlowCategory {
   /** Null when it holds spending in a currency with no rate (`incomplete`). */
   amount: number | null;
   previousAmount: number | null;
-  children: Array<{ id: string; name: string; amount: number | null; previousAmount: number | null }>;
+  children: Array<{
+    id: string;
+    name: string;
+    amount: number | null;
+    previousAmount: number | null;
+  }>;
 }
 
 export interface CashFlowMapData {

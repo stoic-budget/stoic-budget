@@ -19,12 +19,7 @@ export function cashFlowMapToCsv(
     ['category', 'subcategory', `amount_${currency}`, `previous_${currency}`, 'delta'].join(','),
   ];
   const cell = (value: string) => `"${value.replace(/"/g, '""')}"`;
-  const row = (
-    category: string,
-    sub: string,
-    amount: number | null,
-    previous: number | null,
-  ) => {
+  const row = (category: string, sub: string, amount: number | null, previous: number | null) => {
     const unknown = withheldPrevious && previous === null;
     const delta = amount === null || previous === null ? null : amount - previous;
     return [

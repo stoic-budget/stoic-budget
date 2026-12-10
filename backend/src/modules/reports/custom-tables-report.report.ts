@@ -14,8 +14,8 @@ import {
   CustomTableReportSortKey,
 } from './dto/custom-tables-report.dto';
 import { loadTableColumns } from './helpers/custom-table-columns.loader';
-import { workspaceCurrencyOf } from './helpers/custom-table-currencies';
 import { rowCurrency } from './helpers/custom-table-columns.util';
+import { workspaceCurrencyOf } from './helpers/custom-table-currencies';
 import {
   aggregateCustomTablesReport,
   type CustomTableReportRecord,

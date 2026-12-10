@@ -152,7 +152,8 @@ export function buildSpendFlowSankey(
   const figure = (node: SpendFlowNode): string => {
     // A node that holds spending with no rate shows a dash, never the part that has one.
     if (node.incomplete || node.amount === null) return '—';
-    if (!unrated && node.share !== null) return `${formatAmount(node.amount)} · ${percent(node.share)}`;
+    if (!unrated && node.share !== null)
+      return `${formatAmount(node.amount)} · ${percent(node.share)}`;
     return node.kind === 'total' ? '—' : formatAmount(node.amount);
   };
 

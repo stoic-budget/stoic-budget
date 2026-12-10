@@ -63,7 +63,9 @@ export function CategoryTable({
         <CategoryNameLink id={key.split(':').at(-1) ?? key} name={name} />
       </td>
       {/* Spending with no exchange rate is left out of this figure: a dash, never the part that has one. */}
-      <td className={`num ${PRIVATE_CLASS}`}>{incomplete || amount === null ? '—' : formatTile(amount)}</td>
+      <td className={`num ${PRIVATE_CLASS}`}>
+        {incomplete || amount === null ? '—' : formatTile(amount)}
+      </td>
       {compare && <td className={`num muted ${PRIVATE_CLASS}`}>{formatTile(previous ?? 0)}</td>}
       {compare && (
         <td className="num muted">
