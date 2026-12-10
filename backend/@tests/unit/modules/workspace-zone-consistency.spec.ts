@@ -151,7 +151,7 @@ describe('services that report the same workspace day', () => {
     service.getWorkspaceCurrency = async () => 'EUR';
     service.walletRepo = { count: async () => 0 };
     service.getPortfolioChangeSinceYesterday = async () => null;
-    const getFlows = vi.fn(async () => ({ income: 0, expense: 0 }));
+    const getFlows = vi.fn(async () => ({ income: 0, expense: 0, missingRates: [] }));
     service.getFlows = getFlows;
     await (service as never as CryptoService).getSummary('ws-1', 30);
     expect(getFlows.mock.calls[0][1]).toBe('2026-02-28');
