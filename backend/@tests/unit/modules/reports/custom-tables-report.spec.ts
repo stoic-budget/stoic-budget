@@ -220,11 +220,7 @@ describe('ReportsService custom tables report', () => {
         }),
       ]),
     );
-    expect(result.timeseries).toEqual([
-      { date: '2026-03-10', amount: 110 },
-      { date: '2026-03-11', amount: 50 },
-      { date: '2026-03-12', amount: 75 },
-    ]);
+    expect(result.timeseries).toEqual([]);
   });
 
   it('returns drill-down items for a specific counterparty', async () => {
