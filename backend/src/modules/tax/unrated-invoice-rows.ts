@@ -9,8 +9,8 @@ import { toDateOnly } from './jurisdictions.service';
 /**
  * The period's rows left unassessed because the invoice they pay is in a currency with no rate
  * for their day (`invoiceFiguresOf`): the return is incomplete without them. One whose rate has
- * since arrived (from the feed, which announces nothing) gets its figures here, so call this
- * before reading the return's rows.
+ * since arrived (from the feed, which announces nothing) gets its figures here and is counted
+ * in `resolved`: rows read before this call are then out of date.
  */
 export async function unratedInvoiceRows(
   transactions: Repository<Transaction>,
@@ -28,6 +28,7 @@ export async function unratedInvoiceRows(
     }),
   });
   const missing = [];
+  let resolved = 0;
   for (const row of rows) {
     if (row.taxSource !== TaxSource.PARSED || row.taxAmount !== null) continue;
     // A rate service that fails is no rate, not a failed return page.
@@ -36,6 +37,7 @@ export async function unratedInvoiceRows(
     }));
     if (!(parts && typeof parts === 'object' && 'noRate' in parts)) {
       await syncInvoiceRows(transactions.manager, workspaceId, [row.id]);
+      resolved++;
       continue;
     }
     redactPrivate(row, null);
@@ -46,5 +48,5 @@ export async function unratedInvoiceRows(
       counterparty: row.counterpartyName,
     });
   }
-  return missing;
+  return { missing, resolved };
 }
