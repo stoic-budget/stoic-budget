@@ -53,11 +53,12 @@ export function metalsSource(
   // What was paid or got back has no rate (a lot with no rate for its value alone is not that).
   let unratedMoves = false;
   for (const lot of metals.lots) {
-    // No rate: what the metals are worth is unknown, and so is their return.
+    // No rate: what the metals are worth is unknown, and so is their return. A cost that
+    // has its rate still went in, even when only the value lacks one.
     const costUnrated = lot.costTotal != null && lot.cost === null;
     unratedMoves ||= costUnrated;
-    if (lot.noRate || costUnrated) {
-      missingRate = true;
+    missingRate ||= lot.noRate || costUnrated;
+    if (costUnrated) {
       continue;
     }
     if (lot.cost === null || !lot.acquiredOn) {

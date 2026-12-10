@@ -11,7 +11,7 @@ import { BalanceHistoryService } from '../balance/balance-history.service';
 import { everyDay, latestOnOrBefore, presetWindowStart } from '../balance/snapshot-series';
 import { CryptoHoldingsService } from '../crypto/crypto-holdings.service';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
-import { todayFor } from '../exchange-rates/day-converter';
+import { todayFor, wasLeftOut } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { earliestMissing } from '../exchange-rates/missing-days';
 import { unratedFlows } from './account-flow-totals';
@@ -114,22 +114,27 @@ export class InvestmentReturnsService {
     );
     const pricedAt = (source: TrackedSource, date: string): number | null =>
       source.kind === 'account' && source.accountId ? priced(source.accountId, date) : null;
-    const valueAt = (source: TrackedSource, date: string): number => {
+    // Null when the day has no rate (or no close): never a 0 passed off as a value.
+    const valueAt = (source: TrackedSource, date: string): number | null => {
       if (date === to) {
         return source.liveValue ?? 0;
       }
       const point = latestOnOrBefore(histories.get(source.id), date);
-      if (point) return converter.convert(point.amount, point.currency, date);
-      return pricedAt(source, date) ?? 0;
+      if (!point) return pricedAt(source, date);
+      const value = converter.convert(point.amount, point.currency, date);
+      return wasLeftOut(converter, point, value) ? null : value;
     };
 
     const sources: ReturnsSource[] = [];
     const included: Array<{ source: TrackedSource; startValue: number }> = [];
     for (const source of tracked) {
       const opening = openingValue(source, range, from, histories, valueAt, pricedAt);
-      const blockers =
-        opening === null ? [...source.blockers, 'opening_value_unknown' as const] : source.blockers;
-      const row = periodRow(source, opening ?? 0, from, to);
+      // A balance was entered by then and still no value: its day has no rate.
+      const why = histories.get(source.id)?.some(point => point.date <= from)
+        ? ('missing_fx' as const)
+        : ('opening_value_unknown' as const);
+      const blockers = opening === null ? [...new Set([...source.blockers, why])] : source.blockers;
+      const row = periodRow(source, opening, from, to);
       const includedInReturn = blockers.length === 0;
       sources.push({
         ...row,
@@ -138,7 +143,7 @@ export class InvestmentReturnsService {
         includedInReturn,
         flags: [...blockers, ...source.notes],
       });
-      if (opening === null) {
+      if (opening === null && why === 'opening_value_unknown') {
         flags.push({ code: 'opening_value_unknown', sourceId: source.id });
       }
       if (includedInReturn) {
@@ -155,13 +160,15 @@ export class InvestmentReturnsService {
       days,
       valueAt,
     );
-    for (const code of converter.missing) {
+    const unpricedRates = priced.missing();
+    const noRate = new Set([...converter.missing, ...unpricedRates.map(gap => gap.currency)]);
+    for (const code of noRate) {
       flags.push({ code: 'missing_fx', detail: code });
     }
 
     // A line left out for want of a rate: the lines that are left are not the portfolio.
     const unrated =
-      converter.missing.length > 0 ||
+      noRate.size > 0 ||
       tracked.some(source => source.blockers.includes('missing_fx'));
     const summary = unrated ? UNKNOWN_SUMMARY : summarize(included, from, to, flags);
 
@@ -175,7 +182,7 @@ export class InvestmentReturnsService {
       series: unrated ? [] : series,
       sources,
       flags: dedupe(flags),
-      missing: earliestMissing(gaps, held.missing ?? [], converter.missingFrom),
+      missing: earliestMissing(gaps, held.missing ?? [], converter.missingFrom, unpricedRates),
     };
   }
 

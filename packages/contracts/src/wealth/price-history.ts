@@ -83,5 +83,7 @@ export const HoldingPriceHistory = Schema.Struct({
   health: Schema.NullOr(PriceHealth),
   firstCloseOn: Schema.NullOr(DateOnly),
   points: Schema.Array(HoldingHistoryPoint),
+  /** Currencies with no rate: the points that needed them are null, not 0. */
+  missingRates: Schema.Array(Schema.String),
 });
 export type HoldingPriceHistory = Wire<typeof HoldingPriceHistory>;

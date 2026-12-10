@@ -52,7 +52,7 @@ export function openingValue(
   range: ReturnsRange,
   from: string,
   histories: Map<string, Array<{ date: string }>>,
-  valueAt: (source: TrackedSource, date: string) => number,
+  valueAt: (source: TrackedSource, date: string) => number | null,
   pricedAt: (source: TrackedSource, date: string) => number | null = () => null,
 ): number | null {
   if (range === 'all') {
@@ -94,7 +94,7 @@ function tradesSpentTheMoney(source: TrackedSource, from: string): boolean {
 
 export function periodRow(
   source: TrackedSource,
-  startValue: number,
+  startValue: number | null,
   from: string,
   to: string,
 ): Omit<ReturnsSource, 'includedInReturn' | 'flags'> {
@@ -108,7 +108,7 @@ export function periodRow(
           inWindow.filter(flow => flow.kind === kind).reduce((sum, flow) => sum + flow.value, 0),
         );
   const { gain, percent } = modifiedDietz({
-    startValue,
+    startValue: startValue ?? 0,
     endValue: source.liveValue ?? 0,
     from,
     to,
@@ -119,13 +119,13 @@ export function periodRow(
     id: source.id,
     name: source.name,
     scope: 'period',
-    startValue: roundToScale(startValue),
+    startValue: startValue === null ? null : roundToScale(startValue),
     endValue: source.liveValue === null ? null : roundToScale(source.liveValue),
     contributions: total('contribution'),
     withdrawals: total('withdrawal'),
     income: total('income'),
-    gain: source.liveValue === null || unrated ? null : gain,
-    returnPercent: percent === null ? null : roundToScale(percent),
+    gain: source.liveValue === null || unrated || startValue === null ? null : gain,
+    returnPercent: percent === null || startValue === null ? null : roundToScale(percent),
   };
 }
 
@@ -203,7 +203,7 @@ export function summarize(
 export function buildSeries(
   included: TrackedSource[],
   days: string[],
-  valueAt: (source: TrackedSource, date: string) => number,
+  valueAt: (source: TrackedSource, date: string) => number | null,
 ): ReturnsPoint[] {
   const net = cumulativeNet(
     days,
@@ -213,7 +213,7 @@ export function buildSeries(
   );
   const points = days.map((date, index) => ({
     date,
-    value: roundToScale(included.reduce((sum, source) => sum + valueAt(source, date), 0)),
+    value: roundToScale(included.reduce((sum, source) => sum + (valueAt(source, date) ?? 0), 0)),
     netContributed: net[index],
   }));
   return decimate(points, MAX_SERIES_POINTS);

@@ -33,6 +33,8 @@ function createService(
     curve?: Array<{ date: string; rate: number }>;
     /** What the trades and the daily closes say an account was worth on a day. */
     priced?: Record<string, (date: string) => number | null>;
+    /** The currencies those days had no rate for. */
+    pricedMissing?: Array<{ currency: string; firstDay: string }>;
     /** The money the holdings' trades moved, asked for accounts kept by linked bank rows. */
     trades?: Array<Omit<InvestmentFlow, 'currency'>>;
     metals?: {
@@ -121,8 +123,11 @@ function createService(
     balance as never,
     exchangeRates as never,
     {
-      accountValuer: vi.fn(
-        async () => (accountId: string, date: string) => options.priced?.[accountId]?.(date) ?? null,
+      accountValuer: vi.fn(async () =>
+        Object.assign(
+          (accountId: string, date: string) => options.priced?.[accountId]?.(date) ?? null,
+          { missing: () => options.pricedMissing ?? [] },
+        ),
       ),
     } as never,
   );
@@ -256,7 +261,7 @@ describe('InvestmentReturnsService', () => {
     expect(result.series).toEqual([]);
   });
 
-  it('does not count the cost of a metal lot with no rate as money put in (#1218)', async () => {
+  it('counts the rated cost of a metal lot whose value alone has no rate (#1218)', async () => {
     const service = createService({
       metals: {
         accountId: 'metals',
@@ -270,8 +275,48 @@ describe('InvestmentReturnsService', () => {
 
     const result = await service.getReturns('ws', 'all');
 
-    expect(result.sources.find(source => source.kind === 'metals')?.contributions).toBe(2000);
+    expect(result.sources.find(source => source.kind === 'metals')?.contributions).toBe(4000);
     expect(result.summary.netInvested).toBeNull();
+  });
+
+  it('gives no opening value and no summary when a day is priced in a currency with no rate', async () => {
+    const service = createService({
+      accounts: [{ id: 'broker', value: 1200 }],
+      flows: [{ accountId: 'broker', date: daysAgo(100), amount: 1000, kind: 'contribution' }],
+      priced: { broker: () => null },
+      pricedMissing: [{ currency: 'XTS', firstDay: daysAgo(30) }],
+    });
+
+    const result = await service.getReturns('ws', '30d');
+
+    expect(result.sources[0]).toMatchObject({
+      startValue: null,
+      gain: null,
+      includedInReturn: false,
+    });
+    expect(result.flags).toContainEqual({ code: 'missing_fx', detail: 'XTS' });
+    expect(result.missing).toEqual([{ currency: 'XTS', firstDay: daysAgo(30) }]);
+    expect(result.summary).toMatchObject({ startValue: null, endValue: null });
+    expect(result.series).toEqual([]);
+  });
+
+  it('gives no opening value when the balance entered by then has no rate', async () => {
+    const service = createService({
+      accounts: [{ id: 'broker', value: 1200 }],
+      flows: [{ accountId: 'broker', date: daysAgo(100), amount: 1000, kind: 'contribution' }],
+      history: { broker: [{ date: daysAgo(40), amount: 1100 }] },
+      historyCurrency: 'XTS',
+      curve: [{ date: daysAgo(10), rate: 1 }],
+    });
+
+    const result = await service.getReturns('ws', '30d');
+
+    expect(result.sources[0]).toMatchObject({
+      startValue: null,
+      gain: null,
+      includedInReturn: false,
+      flags: ['missing_fx'],
+    });
   });
 
   it('gives no money in, income or gain for an account with a flow that has no rate', async () => {
