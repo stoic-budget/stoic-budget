@@ -147,6 +147,8 @@ const Freshness = Schema.Struct({
   upToDate: Schema.Boolean,
   pendingTransactions: Schema.Number,
   failingTransactions: Schema.Number,
+  /** Currencies without a rate that something could not be booked for. */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
 /** `GET /ledger/reports/accounts/:id`: one account's lines with a running balance. */
