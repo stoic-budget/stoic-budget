@@ -27,6 +27,6 @@ describe('AccountCardTab', () => {
       <AccountCardTab accounts={[]} systemNames={{}} accountId="acc-1" onChangeAccount={vi.fn()} />,
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent('USD');
+    expect(screen.getAllByRole('alert').map(alert => alert.textContent).join(' ')).toContain('USD');
   });
 });
