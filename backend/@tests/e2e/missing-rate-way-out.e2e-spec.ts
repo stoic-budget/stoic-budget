@@ -4,6 +4,7 @@ vi.mock('franc', () => ({
 
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
+import AdmZip from 'adm-zip';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import * as xlsx from 'xlsx';
@@ -40,6 +41,18 @@ describe('The way out of an unknown total (e2e)', () => {
       .expect(200);
     const book = xlsx.read(res.body, { type: 'buffer' });
     return xlsx.utils.sheet_to_json<unknown[]>(book.Sheets[book.SheetNames[0]], { header: 1 });
+  };
+  const summaryRow = async (name: string) => {
+    const res = await as(request(server()).get('/tax/pack?from=2025-01-01&to=2025-12-31'))
+      .buffer(true)
+      .parse((stream, done) => {
+        const chunks: Buffer[] = [];
+        stream.on('data', chunk => chunks.push(chunk));
+        stream.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    const csv = new AdmZip(res.body as Buffer).readAsText('summary.csv');
+    return csv.split(/\r?\n/).find(line => line.includes(name));
   };
   const investmentsLine = (sheet: { assets: { sections: any[] } }) => {
     const find = (nodes: any[]): any =>
@@ -177,7 +190,7 @@ describe('The way out of an unknown total (e2e)', () => {
     expect((await get(`/payees/${payeeId}/peers`)).series.length).toBeGreaterThan(0);
   });
 
-  it('tax year: the report names the first day to rate', async () => {
+  it('tax year: no total with an unrated row in it, in the report or the pack, and a rate brings it back', async () => {
     const category = await post('/categories', {
       name: `Deductible ${email}`,
       type: 'expense',
@@ -193,5 +206,15 @@ describe('The way out of an unknown total (e2e)', () => {
 
     const report = await get('/tax/year-report?year=2025');
     expect(report.missing).toEqual([{ currency: 'XTS', firstDay: '2025-03-04' }]);
+    expect(report.categories[0].total).toBeNull();
+    expect(report.total).toEqual({ income: 0, expense: null });
+    // The category, its type, one row, no total: never the 0 the rated rows alone add up to.
+    expect(await summaryRow(category.name)).toMatch(/,expense,1,$/);
+
+    await rate('XTS', report.missing[0].firstDay, 2);
+    const rated = await get('/tax/year-report?year=2025');
+    expect(rated.categories[0].total).toBe(140);
+    expect(rated.total.expense).toBe(140);
+    expect(await summaryRow(category.name)).toMatch(/,expense,1,140$/);
   });
 });

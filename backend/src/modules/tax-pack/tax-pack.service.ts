@@ -10,7 +10,7 @@ import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { toCsv } from '../../common/utils/csv.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { sanitizeArchiveEntryName } from '../../common/utils/filename.util';
-import { addMoney, convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
+import { convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
 import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
 import type { MissingRate } from '../../contracts';
@@ -23,6 +23,7 @@ import { missingFromDays, noteMissing } from '../exchange-rates/missing-days';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from '../tax/jurisdictions.service';
 import { readme } from './tax-pack-readme';
+import { addConverted, byTotal } from './tax-pack-totals';
 
 export type TaxPackScope = 'relevant' | 'all';
 
@@ -39,7 +40,8 @@ export interface TaxYearCategory {
   name: string;
   type: 'income' | 'expense';
   count: number;
-  total: number;
+  /** Null while one of its rows has no rate. */
+  total: number | null;
   documentCount: number;
 }
 
@@ -64,7 +66,7 @@ export interface TaxYearReport {
   currency: string;
   categories: TaxYearCategory[];
   rows: TaxYearRow[];
-  total: { income: number; expense: number };
+  total: { income: number | null; expense: number | null };
   missingRateCurrencies: string[];
   missing: MissingRate[];
 }
@@ -121,8 +123,7 @@ export class TaxPackService {
 
     const reportRows: TaxYearRow[] = [];
     const byCategory = new Map<string, TaxYearCategory>();
-    let incomeSum = 0;
-    let expenseSum = 0;
+    const total: TaxYearReport['total'] = { income: 0, expense: 0 };
 
     for (const row of rows) {
       const amount = rowAmount(row);
@@ -154,23 +155,17 @@ export class TaxPackService {
       };
       entry.count++;
       entry.documentCount += docs;
-      if (converted !== null) {
-        entry.total = addMoney(entry.total, converted, currency);
-        if (type === 'income') {
-          incomeSum += toMinor(converted, currency);
-        } else {
-          expenseSum += toMinor(converted, currency);
-        }
-      }
+      entry.total = addConverted(entry.total, converted, currency);
+      total[type] = addConverted(total[type], converted, currency);
       byCategory.set(key, entry);
     }
 
     return {
       year,
       currency,
-      categories: [...byCategory.values()].sort((a, b) => b.total - a.total),
+      categories: [...byCategory.values()].sort(byTotal),
       rows: reportRows,
-      total: { income: fromMinor(incomeSum, currency), expense: fromMinor(expenseSum, currency) },
+      total,
       missingRateCurrencies: [...missing.keys()],
       missing: missingFromDays(missing),
     };
@@ -228,7 +223,7 @@ export class TaxPackService {
     const lines: Array<Array<string | number | null>> = [header];
     const summary = new Map<
       string,
-      { category: string; type: string; count: number; total: number }
+      { category: string; type: string; count: number; total: number | null }
     >();
 
     for (const row of rows) {
@@ -266,7 +261,7 @@ export class TaxPackService {
         total: 0,
       };
       entry.count++;
-      entry.total = addMoney(entry.total, converted ?? 0, currency);
+      entry.total = addConverted(entry.total, converted, currency);
       summary.set(key, entry);
     }
 
@@ -279,7 +274,7 @@ export class TaxPackService {
       toCsv([
         ['Category', 'Type', 'Transactions', `Total (${currency})`],
         ...[...summary.values()]
-          .sort((a, b) => a.type.localeCompare(b.type) || b.total - a.total)
+          .sort((a, b) => a.type.localeCompare(b.type) || byTotal(a, b))
           .map(entry => [entry.category, entry.type, entry.count, entry.total]),
       ]),
       { name: 'summary.csv' },

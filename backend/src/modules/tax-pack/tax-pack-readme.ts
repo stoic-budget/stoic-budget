@@ -33,7 +33,8 @@ export function readme(input: {
   if (input.missing.length > 0) {
     lines.push(
       '',
-      `No exchange rate was available for some rows in ${input.missing.join(', ')}; their converted amount is empty.`,
+      `No exchange rate was available for some rows in ${input.missing.join(', ')}; their converted amount is empty,`,
+      'and so is every total in summary.csv that includes one of them.',
     );
   }
   lines.push(

@@ -281,7 +281,7 @@ export function TaxYearView(): React.ReactElement {
                           {category.documentCount}
                         </TableCell>
                         <TableCell align="right" className={PRIVATE_CLASS} sx={{ fontWeight: 600 }}>
-                          {money(category.total, currency)}
+                          {category.total === null ? '—' : money(category.total, currency)}
                         </TableCell>
                       </TableRow>
                       {expanded

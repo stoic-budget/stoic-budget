@@ -205,9 +205,11 @@ export function taxYearSection(report: TaxYearReport): string {
         `- ${category.name} (${category.type}): ${money(category.total, report.currency)}, ${category.count} rows, ${category.documentCount} with documents`,
     )
     .join('\n');
-  const size = (row: TaxYearReport['rows'][number]) => Math.abs(row.converted ?? row.amount);
+  // With an unrated row no order by size is true: the rows go by date, as the report lists them.
+  const ranked = report.missingRateCurrencies.length === 0;
+  const size = (row: TaxYearReport['rows'][number]) => Math.abs(row.converted ?? 0);
   const rows = [...report.rows]
-    .sort((left, right) => size(right) - size(left))
+    .sort((left, right) => (ranked ? size(right) - size(left) : 0))
     .slice(0, 20)
     .map(
       row =>
@@ -216,5 +218,5 @@ export function taxYearSection(report: TaxYearReport): string {
     .join('\n');
   return `Tax year ${report.year} — tax-relevant income ${money(report.total.income, report.currency)}, tax-relevant expenses ${money(report.total.expense, report.currency)}:
 ${categories || '- nothing marked tax-relevant yet'}
-${rows ? `Largest tax-relevant rows of ${report.rows.length}:\n${rows}\n` : ''}${missingRatesNote(report.missingRateCurrencies)}`;
+${rows ? `${ranked ? 'Largest tax-relevant' : 'Tax-relevant'} rows of ${report.rows.length}:\n${rows}\n` : ''}${missingRatesNote(report.missingRateCurrencies)}`;
 }

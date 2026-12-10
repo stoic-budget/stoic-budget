@@ -127,7 +127,8 @@ export const TaxYearReport = Schema.Struct({
       name: Schema.String,
       type: TransactionKind,
       count: Schema.Number,
-      total: Schema.Number,
+      /** Null while one of its rows has no rate. */
+      total: Schema.NullOr(Schema.Number),
       documentCount: Schema.Number,
     }),
   ),
@@ -147,7 +148,10 @@ export const TaxYearReport = Schema.Struct({
       markedOnRow: Schema.Boolean,
     }),
   ),
-  total: Schema.Struct({ income: Schema.Number, expense: Schema.Number }),
+  total: Schema.Struct({
+    income: Schema.NullOr(Schema.Number),
+    expense: Schema.NullOr(Schema.Number),
+  }),
   missingRateCurrencies: Schema.Array(Schema.String),
   /** Each with the first day a rate is missing for. */
   missing: Schema.Array(MissingRate),

@@ -162,6 +162,23 @@ describe('TaxYearView', () => {
     expect(screen.queryByText(/NaN|null/)).toBeNull();
   });
 
+  it('shows a dash for a category total that has a row with no rate', async () => {
+    mockApi({
+      report: {
+        ...REPORT,
+        categories: [{ ...REPORT.categories[0], total: null }],
+        total: { income: 0, expense: null },
+        missingRateCurrencies: ['XTS'],
+        missing: [{ currency: 'XTS', firstDay: `${YEAR}-02-01` }],
+      },
+    });
+    renderWithQuery(<TaxYearView />);
+
+    const table = await screen.findByRole('table', { name: 'tableLabel' });
+    expect(within(table).getByText('—')).toBeInTheDocument();
+    expect(within(table).queryByText('€0')).toBeNull();
+  });
+
   it("shows what last year left unpaid, only when it did", async () => {
     mockApi({
       reserve: {
