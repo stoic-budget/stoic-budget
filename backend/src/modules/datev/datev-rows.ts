@@ -2,6 +2,7 @@ import type { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import type { Transaction } from '../../entities/transaction.entity';
+import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { noteMissing } from '../exchange-rates/missing-days';
 import { unratedInvoiceRows } from '../tax/unrated-invoice-rows';
 
@@ -17,18 +18,22 @@ export async function datevRows(
     to,
     viewerMemberId,
     vatRegistered,
+    rates,
   }: {
     workspaceId: string;
     from: string;
     to: string;
     viewerMemberId: string | null;
     vatRegistered: boolean;
+    rates: ExchangeRatesService;
   },
   noRate: Map<string, string>,
 ): Promise<{ rows: Transaction[]; waiting: ReadonlySet<string> }> {
   // First: a row whose rate has arrived since gets its figures here, and is read with them.
   const unrated = vatRegistered
-    ? (await unratedInvoiceRows(transactions, workspaceId, from, to)).missing
+    ? (
+        await unratedInvoiceRows(transactions, workspaceId, from, to, { rates, currency: 'EUR' })
+      ).missing
     : [];
   const rows = (
     await onlyCounted(
@@ -52,7 +57,7 @@ export async function datevRows(
   const waiting = new Set<string>();
   for (const gap of unrated) {
     if (!rows.some(row => row.id === gap.transactionId)) continue;
-    noteMissing(noRate, gap.currency, gap.date);
+    noteMissing(noRate, gap.currency, gap.date, gap.to);
     waiting.add(gap.transactionId);
   }
   return { rows, waiting };

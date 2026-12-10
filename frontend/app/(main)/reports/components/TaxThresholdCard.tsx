@@ -69,7 +69,7 @@ export function TaxThresholdCard(): React.ReactElement | null {
             '{currencies}',
             status.missingRateCurrencies.join(', '),
           )}{' '}
-          <SetRateLink day={earliestDay(status.missing)} />
+          <SetRateLink day={earliestDay(status.missing)} gaps={status.missing} />
         </Alert>
       ) : null}
     </Box>

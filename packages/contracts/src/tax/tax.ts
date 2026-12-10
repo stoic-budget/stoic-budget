@@ -134,6 +134,8 @@ export const TaxReturnPreview = Schema.Struct({
       transactionId: Schema.String,
       date: Schema.String,
       currency: Schema.String,
+      /** The currency the rate has to lead into; absent when that is the workspace currency. */
+      to: Schema.optionalKey(Schema.String),
       counterparty: Schema.String,
     }),
   ),

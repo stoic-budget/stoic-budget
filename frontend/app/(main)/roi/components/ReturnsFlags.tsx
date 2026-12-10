@@ -84,7 +84,7 @@ export function ReturnsFlags({ flags, missing, sources, sourceName }: ReturnsFla
           {flag.code === 'missing_fx' && (
             <>
               {' '}
-              <SetRateLink day={dayFor(flag, missing)} />
+              <SetRateLink day={dayFor(flag, missing)} gaps={missing} />
             </>
           )}
         </Alert>

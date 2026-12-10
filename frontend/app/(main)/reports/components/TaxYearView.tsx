@@ -194,6 +194,7 @@ export function TaxYearView(): React.ReactElement {
             template={t.missingRates.value}
             currencies={reserveData.missingRateCurrencies}
             day={earliestDay(reserveData.missing)}
+            gaps={reserveData.missing}
           />
         ) : null}
       </Box>
@@ -331,6 +332,7 @@ export function TaxYearView(): React.ReactElement {
                 template={t.missingRates.value}
                 currencies={data.missingRateCurrencies}
                 day={earliestDay(data.missing)}
+            gaps={data.missing}
               />
             ) : null}
           </Box>

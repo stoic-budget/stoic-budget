@@ -1,7 +1,7 @@
 import { convertedBucket } from '../../common/utils/money.util';
 import type { Budget } from '../../entities/budget.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { rateOrNull } from '../exchange-rates/rate-lookup';
+import { foreignTarget, rateOrNull } from '../exchange-rates/rate-lookup';
 import type { SpendingRow } from './spending-rows';
 
 /**
@@ -14,8 +14,20 @@ export async function inBudgetCurrency(
   exchangeRatesService: ExchangeRatesService | undefined,
   budget: Budget,
   rows: SpendingRow[],
-): Promise<Array<{ date: string | Date; currency: string; amount: number; value: number | null }>> {
+): Promise<
+  Array<{
+    date: string | Date;
+    currency: string;
+    amount: number;
+    value: number | null;
+    /** The budget's currency, on an unrated row, when it is not the workspace's. */
+    to?: string;
+  }>
+> {
   const target = budget.currency.toUpperCase();
+  const to = exchangeRatesService
+    ? await foreignTarget(exchangeRatesService, target, budget.workspaceId)
+    : undefined;
   // One lookup per currency and day, however many rows share them.
   const lookups = new Map<string, Promise<number | null>>();
   const rateOn = (currency: string, date: string | Date) => {
@@ -47,6 +59,7 @@ export async function inBudgetCurrency(
         currency,
         amount,
         value: rate === null ? null : convertedBucket(each * rate, count, target),
+        ...(rate === null && to ? { to } : {}),
       };
     }),
   );

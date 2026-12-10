@@ -11,7 +11,7 @@ import { Category } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { VatStatus, Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { missingFromDays, noteMissing } from '../exchange-rates/missing-days';
+import { missingCodes, missingFromDays, noteMissing } from '../exchange-rates/missing-days';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from './jurisdictions.service';
 import { salesCategorySql } from './sales-categories';
@@ -137,7 +137,7 @@ export class TaxReserveService {
       payments: { categoryId: settings.paymentsCategoryId, ...payments },
       // Nothing to hold back when nothing was set up: no VAT and no share.
       total: vat || incomeTax ? round(Math.max(0, owed - payments.amount), currency) : 0,
-      missingRateCurrencies: [...missing.keys()],
+      missingRateCurrencies: missingCodes(missing),
       missing: missingFromDays(missing),
     };
     return missing.size > 0 ? unknownReserve(answer) : answer;
@@ -162,7 +162,7 @@ export class TaxReserveService {
     if (registered) {
       const totals = await this.taxReturnsService.computeTotals(workspaceId, from, to);
       for (const row of totals.missingRates) {
-        noteMissing(missing, row.currency, row.date);
+        noteMissing(missing, row.currency, row.date, row.to);
       }
       const factor = (await convert(1, totals.currency, to)) ?? 0;
       vat = {

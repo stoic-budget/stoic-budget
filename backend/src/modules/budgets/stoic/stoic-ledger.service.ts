@@ -19,6 +19,7 @@ import {
   loadDayConverter,
   wasLeftOut,
 } from '../../exchange-rates/day-converter';
+import { earliestMissing } from '../../exchange-rates/missing-days';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import {
   buildRateMap,
@@ -27,7 +28,6 @@ import {
   ratesMissing,
   toDateOnly,
 } from '../../goals/goal-money.util';
-import { mergeMissing } from '../budget-missing';
 import {
   computeMonthRange,
   normalizeLimitToMonth,
@@ -227,7 +227,7 @@ export class StoicLedgerService {
     const today = toDateOnly(now);
     return {
       currency,
-      missing: mergeMissing([
+      missing: earliestMissing([
         ...ratesMissing(
           budgetRates,
           budgets.map(budget => budget.currency),

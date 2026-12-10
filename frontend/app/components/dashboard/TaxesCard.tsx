@@ -89,7 +89,7 @@ export function TaxesCard(): React.JSX.Element | null {
         {held && (
           <ListRow
             href={
-              held.total === null ? ratesHref(earliestDay(held.missing)) : '/reports?tab=tax-year'
+              held.total === null ? ratesHref(earliestDay(held.missing), held.missing) : '/reports?tab=tax-year'
             }
             primary={fill(t.reserveCaption.value, { year: String(held.year) })}
             trailing={
@@ -103,7 +103,7 @@ export function TaxesCard(): React.JSX.Element | null {
           <ListRow
             href={
               status.percentUsed === null
-                ? ratesHref(earliestDay(status.missing))
+                ? ratesHref(earliestDay(status.missing), status.missing)
                 : '/reports?tab=tax'
             }
             primary={taxText.registrationThreshold.value}

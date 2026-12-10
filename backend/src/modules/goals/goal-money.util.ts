@@ -2,6 +2,7 @@ import { appDefaultCurrency, currencyOrOwn } from '../../common/utils/currency.u
 import type { GoalAccount } from '../../contracts';
 import type { MissingRate } from '../../contracts/money/rated';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { gapOf } from '../exchange-rates/missing-days';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 /**
  * Money helpers shared by the goal read models.
@@ -16,10 +17,20 @@ import { rateOrNull } from '../exchange-rates/rate-lookup';
  * What to rate for a followed account whose saved amount is unknown: the currencies of its
  * unconverted rows, or the account's own when only its rate to the goal's is missing.
  */
-export function accountGaps(account: GoalAccount | null | undefined, day: string): MissingRate[] {
+export function accountGaps(
+  account: GoalAccount | null | undefined,
+  day: string,
+  goalCurrency: string,
+  workspaceCurrency: string,
+): MissingRate[] {
   if (account?.status !== 'no_rate') return [];
+  // Rows of the account lack a rate into the account's currency; with none, the account's
+  // balance lacks one into the goal's.
+  const into = (account.unconvertedCurrencies ? account.currency : goalCurrency).toUpperCase();
   const codes = account.unconvertedCurrencies ?? [account.currency];
-  return codes.map(code => ({ currency: code.toUpperCase(), firstDay: day }));
+  return codes.map(code =>
+    gapOf(code.toUpperCase(), day, into === workspaceCurrency.toUpperCase() ? undefined : into),
+  );
 }
 
 /** Falls back rather than throwing: a bad code must not lose the amount. */

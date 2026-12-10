@@ -12,6 +12,8 @@ export interface MissingRate {
   currency: string;
   /** `YYYY-MM-DD`: a manual rate dated this day (or before) covers the currency from here on. */
   firstDay: string;
+  /** The currency the rate has to lead into; absent when that is the workspace currency. */
+  to?: string;
 }
 
 export interface Rated {

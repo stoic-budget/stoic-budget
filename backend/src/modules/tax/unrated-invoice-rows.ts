@@ -3,6 +3,8 @@ import { countedWhere } from '../../common/utils/counted-transactions.util';
 import { redactPrivate } from '../../common/utils/transaction-privacy.util';
 import { TaxSource, type Transaction } from '../../entities/transaction.entity';
 import { invoicePartsOf } from '../payables/invoice-payment-parts';
+import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { foreignTarget, rateOrNull } from '../exchange-rates/rate-lookup';
 import { syncInvoiceRows } from '../payables/invoice-payment-tax';
 import { toDateOnly } from './jurisdictions.service';
 
@@ -17,6 +19,8 @@ export async function unratedInvoiceRows(
   workspaceId: string,
   periodStart: string,
   periodEnd: string,
+  /** The currency the figure is in: a waiting row may lack a rate into it as well. */
+  figure: { rates: ExchangeRatesService; currency: string },
 ) {
   const rows = await transactions.find({
     where: countedWhere({
@@ -27,8 +31,15 @@ export async function unratedInvoiceRows(
       taxAmount: IsNull(),
     }),
   });
-  const missing = [];
+  const missing: Array<{
+    transactionId: string;
+    date: string;
+    currency: string;
+    to?: string;
+    counterparty: string;
+  }> = [];
   let resolved = 0;
+  const intoFigure = await foreignTarget(figure.rates, figure.currency, workspaceId);
   for (const row of rows) {
     if (row.taxSource !== TaxSource.PARSED || row.taxAmount !== null) continue;
     // A rate service that fails is no rate, not a failed return page.
@@ -41,12 +52,23 @@ export async function unratedInvoiceRows(
       continue;
     }
     redactPrivate(row, null);
-    missing.push({
-      transactionId: row.id,
-      date: toDateOnly(row.transactionDate),
-      currency: parts.noRate,
-      counterparty: row.counterpartyName,
-    });
+    const date = toDateOnly(row.transactionDate);
+    const rowCurrency = row.currency.toUpperCase();
+    const gap = (currency: string, to?: string) =>
+      missing.push({
+        transactionId: row.id,
+        date,
+        ...(to && to !== currency ? { currency, to } : { currency }),
+        counterparty: row.counterpartyName,
+      });
+    // The invoices' money into the account's currency, and that into the figure's.
+    gap(parts.noRate, await foreignTarget(figure.rates, rowCurrency, workspaceId));
+    if (
+      rowCurrency !== figure.currency &&
+      (await rateOrNull(figure.rates, rowCurrency, figure.currency, workspaceId, date)) === null
+    ) {
+      gap(rowCurrency, intoFigure);
+    }
   }
   return { missing, resolved };
 }

@@ -16,6 +16,24 @@ vi.mock('next/link', () => ({
 }));
 
 describe('MissingRatesBanner', () => {
+  it('names the pair a gap needs and puts it on the link', () => {
+    render(
+      <MissingRatesBanner
+        notCounted={['NOK']}
+        missing={[
+          { currency: 'NOK', to: 'ZAR', firstDay: '2026-05-06' },
+          { currency: 'XTS', firstDay: '2026-05-07' },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText('Not counted: NOK → ZAR, XTS')).toBeTruthy();
+    expect(screen.getByRole('link')).toHaveAttribute(
+      'href',
+      '/settings/profile?tab=data&section=exchange-rates&day=2026-05-06&need=NOK-ZAR,XTS',
+    );
+  });
+
   it('names the left-out currencies, with the way to set a rate', () => {
     render(<MissingRatesBanner notCounted={['EUR', 'GBP']} />);
 

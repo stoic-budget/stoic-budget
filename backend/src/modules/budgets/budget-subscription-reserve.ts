@@ -2,6 +2,7 @@ import { roundToScale } from '../../common/utils/money.util';
 import type { MissingRate } from '../../contracts/money/rated';
 import type { Budget } from '../../entities/budget.entity';
 import type { Subscription } from '../../entities/subscription.entity';
+import { gapOf } from '../exchange-rates/missing-days';
 import { countChargesBetween } from '../subscriptions/charge-calendar.util';
 import { localDay } from './budget-period.util';
 import type { SubscriptionReserve } from './budget-types';
@@ -23,6 +24,8 @@ export async function reserveSubscriptions(
   today: Date,
   linked: LinkedSubscriptions,
   rateOf: (from: string) => Promise<number | null>,
+  /** The budget's currency when it is not the workspace's: a gap then names it. */
+  to?: string,
 ): Promise<{ reserve: SubscriptionReserve; missing: MissingRate[] }> {
   const reserve: SubscriptionReserve = { amount: 0, items: [] };
   const missing: MissingRate[] = [];
@@ -42,7 +45,7 @@ export async function reserveSubscriptions(
     if (count === 0) continue;
     const rate = await rateOf(subscription.currency);
     if (rate === null) {
-      missing.push({ currency: subscription.currency.toUpperCase(), firstDay: localDay(today) });
+      missing.push(gapOf(subscription.currency.toUpperCase(), localDay(today), to));
     }
     const amount = rate === null ? null : Number(subscription.amount) * count * rate;
     total += amount ?? 0;

@@ -2,10 +2,13 @@ import type { Repository } from 'typeorm';
 import { parseDay } from '../../contracts/money/day';
 import type { Transaction } from '../../entities/transaction.entity';
 import { localMidnight } from '../pay-period/pay-period-dates';
+import { neededPairs } from './exchange-rate-pairs';
 import type { RateQuote, RateQuoteOptions } from './exchange-rates.service';
 
 export interface CurrencyCoverage {
   currency: string;
+  /** The currency a figure needs this one in; absent when that is the workspace currency. */
+  to?: string;
   rate: number | null;
   rateDate: string | null;
   stale: boolean;
@@ -115,6 +118,20 @@ export async function currencyCoverage(
     }
   }
   const onRows = new Set(rows.filter(row => !('held' in row)).map(row => normalize(row.currency)));
+  const pairs = await neededPairs(
+    (sql, parameters) => transactionRepository.manager.query(sql, parameters),
+    workspaceId,
+    rows.map(row => ({ currency: normalize(row.currency), firstDay: row.firstDay })),
+    target,
+    normalize,
+  );
+  const dayOf = (day: string | null) => (day && day < today ? day : today);
+  // A pair into the workspace currency whose source no row carries (a paid invoice's).
+  for (const pair of pairs.filter(item => item.to === target && !byCode.has(item.from))) {
+    const row = { currency: pair.from, rows: '0', firstDay: dayOf(pair.day), held: true };
+    byCode.set(pair.from, row);
+    rows.push(row);
+  }
   const result: CurrencyCoverage[] = [];
   for (const row of rows) {
     const currency = normalize(row.currency);
@@ -135,6 +152,23 @@ export async function currencyCoverage(
       stale: quote?.stale ?? false,
       rows: Number(row.rows),
       firstMissingDay,
+    });
+  }
+  // A pair into another currency is listed while no rate reaches its first day.
+  for (const pair of pairs.filter(item => item.to !== target)) {
+    const firstDay = dayOf(pair.day);
+    const quoteOn = (day: string) =>
+      rates.getRateQuote(pair.from, pair.to, parseDay(day), { workspaceId });
+    if (await quoteOn(firstDay)) continue;
+    const quote = await quoteOn(today);
+    result.push({
+      currency: pair.from,
+      to: pair.to,
+      rate: quote?.rate ?? null,
+      rateDate: quote?.rateDate ?? null,
+      stale: quote?.stale ?? false,
+      rows: 0,
+      firstMissingDay: firstDay,
     });
   }
   return result.sort(

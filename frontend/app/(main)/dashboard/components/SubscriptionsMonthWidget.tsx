@@ -201,7 +201,7 @@ export function SubscriptionsMonthWidget({
   if (data?.missingRates?.length) {
     flags.push({
       label: fill(notCountedText.value, { currencies: data.missingRates.join(', ') }),
-      href: ratesHref(earliestDay(data.missing ?? [])),
+      href: ratesHref(earliestDay(data.missing ?? []), data.missing),
     });
   }
 

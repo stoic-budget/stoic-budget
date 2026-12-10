@@ -1,6 +1,6 @@
 import type { MissingRate } from '../../contracts';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { missingFromDays, noteMissing } from '../exchange-rates/missing-days';
+import { missingCodes, missingFromDays, noteMissing } from '../exchange-rates/missing-days';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 
 /**
@@ -15,11 +15,13 @@ export async function inEuros(
   workspaceId: string,
   /** Takes the day of a row left out: where a rate has to be set. */
   noRate: Map<string, string>,
+  /** `EUR` when the workspace is in another currency: the gap then names it. */
+  to?: string,
 ): Promise<{ amountMinor: number; suffix: string } | null> {
   if (currency === 'EUR') return { amountMinor: originalMinor, suffix: '' };
   const rate = await rateOrNull(rates, currency, 'EUR', workspaceId, date);
   if (rate === null) {
-    noteMissing(noRate, currency, date);
+    noteMissing(noRate, currency, date, to);
     return null;
   }
   return {
@@ -32,6 +34,6 @@ export async function inEuros(
 export const rateGaps = (
   noRate: ReadonlyMap<string, string>,
 ): { foreignCurrencies: string[]; missing: MissingRate[] } => ({
-  foreignCurrencies: [...noRate.keys()].sort(),
+  foreignCurrencies: missingCodes(noRate).sort(),
   missing: missingFromDays(noRate),
 });

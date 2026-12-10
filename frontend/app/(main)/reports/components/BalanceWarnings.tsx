@@ -50,7 +50,7 @@ export function BalanceRatesNote({
   return (
     <WarningNote>
       {`${label}: ${sheet.missingRates.join(', ')}`}{' '}
-      <SetRateLink day={earliestDay(sheet.missing)} />
+      <SetRateLink day={earliestDay(sheet.missing)} gaps={sheet.missing} />
     </WarningNote>
   );
 }

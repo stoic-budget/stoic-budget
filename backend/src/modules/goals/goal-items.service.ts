@@ -16,6 +16,8 @@ import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.e
 import { GoalItem, GoalItemStatus } from '../../entities/goal-item.entity';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
+import { gapOf } from '../exchange-rates/missing-days';
+import { foreignTarget } from '../exchange-rates/rate-lookup';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import {
   buildRateMap,
@@ -250,10 +252,11 @@ export class GoalItemsService {
     );
 
     const today = await clockToday(this.itemRepository, goal.workspaceId);
+    const to = await foreignTarget(this.exchangeRatesService, currency, goal.workspaceId);
     const missing = ratesMissing(
       rates,
       items.map(item => item.currency),
-    ).map(code => ({ currency: code, firstDay: today }));
+    ).map(code => gapOf(code, today, to));
     const { known } = rated(missing);
     let estimatedTotal = 0;
     let committedTotal = 0;

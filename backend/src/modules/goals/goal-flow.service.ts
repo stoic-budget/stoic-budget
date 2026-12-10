@@ -24,7 +24,6 @@ import type { Category } from '../../entities/category.entity';
 import { DataEntry, DataEntryType } from '../../entities/data-entry.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
-import { mergeMissing } from '../budgets/budget-missing';
 import {
   clampToWindow,
   computePeriodRange,
@@ -39,6 +38,7 @@ import {
   type DayRow,
   loadDayConverter,
 } from '../exchange-rates/day-converter';
+import { earliestMissing } from '../exchange-rates/missing-days';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { PayPeriodService, type ResolvedPayPeriod } from '../pay-period/pay-period.service';
 import { buildCategoryNodes, cashTotal, spendLeftOut } from './goal-flow-nodes';
@@ -283,11 +283,16 @@ export class GoalFlowService {
     // Converted before `missing` is read: the converter names what it is asked to convert.
     const cashAmount = cashTotal(spent, cash.rows);
     const { known, missing } = rated(
-      mergeMissing([
+      earliestMissing([
         ...unratedLimits.map(code => ({ currency: code, firstDay: toDateOnly(window.start) })),
         ...spent.missingFrom,
         ...[...nativeActuals.values()].flatMap(native => native.missing),
-        ...accountGaps(progress.get(goal.id)?.account, toDateOnly(now)),
+        ...accountGaps(
+          progress.get(goal.id)?.account,
+          toDateOnly(now),
+          normalizeCurrency(goal.currency),
+          currency,
+        ),
       ]),
     );
     return {

@@ -22,8 +22,9 @@ import { Transaction } from '../../entities/transaction.entity';
 import { Wallet } from '../../entities/wallet.entity';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
+import { earliestMissing } from '../exchange-rates/missing-days';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { rateOnDay } from '../exchange-rates/rate-lookup';
+import { foreignTarget, rateOnDay } from '../exchange-rates/rate-lookup';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { paidAheadDays } from '../subscriptions/charge-calendar.util';
@@ -32,7 +33,7 @@ import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.servi
 import { alertCurrentPeriod, alertPastPeriods, type MeasuredPeriod } from './budget-alerts';
 import { inBudgetCurrency } from './budget-currency';
 import { limitAt, limitHistoryAfter, pastPeriods } from './budget-limit-history';
-import { mergeMissing, missingFromRows } from './budget-missing';
+import { missingFromRows } from './budget-missing';
 import { type LinkedSubscriptions, reserveSubscriptions } from './budget-subscription-reserve';
 import type { BudgetWithSpending, UnconvertedSpending } from './budget-types';
 
@@ -386,7 +387,7 @@ export class BudgetsService {
     const { reserve, missing } = await this.subscriptionReserve(budget, now, linked);
     return Object.assign(budget, {
       ...measured,
-      missing: mergeMissing([...measured.missing, ...missing]),
+      missing: earliestMissing([...measured.missing, ...missing]),
       ...periodPosition(budget, now, await this.payPeriods?.contextFor(budget.workspaceId)),
       subscriptionReserve: reserve,
     });
@@ -438,8 +439,14 @@ export class BudgetsService {
     const period = clampToWindow(await this.periodRange(budget, now), budget);
     if (!period) return { reserve: { amount: 0, items: [] }, missing: [] };
     const today = await clockDate(this.budgetRepository, budget.workspaceId);
-    return reserveSubscriptions(budget, period, today, linked, from =>
-      this.rateOrNull(from, budget.currency, today, budget.workspaceId),
+    return reserveSubscriptions(
+      budget,
+      period,
+      today,
+      linked,
+      from => this.rateOrNull(from, budget.currency, today, budget.workspaceId),
+      this.exchangeRatesService &&
+        (await foreignTarget(this.exchangeRatesService, budget.currency, budget.workspaceId)),
     );
   }
 
@@ -502,7 +509,7 @@ export class BudgetsService {
       percentUsed: percentOf(spentAmount, availableAmount),
       availableAmount,
       carriedAmount,
-      missing: mergeMissing([...spentMissing, ...previousMissing]),
+      missing: earliestMissing([...spentMissing, ...previousMissing]),
       unconvertedSpending: unconverted,
       beforeStartSpending:
         period.start.getTime() > range.start.getTime()

@@ -172,10 +172,14 @@ export class TaxReturnsService {
 
     const totals = await this.computeTotals(workspaceId, periodStart, periodEnd);
     if (totals.missingRates.length > 0) {
-      const currencies = [...new Set(totals.missingRates.map(row => row.currency))].join(', ');
+      const currencies = [
+        ...new Set(
+          totals.missingRates.map(row => (row.to ? `${row.currency} → ${row.to}` : row.currency)),
+        ),
+      ].join(', ');
       throw new BadRequestException({
         ...appError('TAX_RETURN_MISSING_RATES', {
-          count: totals.missingRates.length,
+          count: new Set(totals.missingRates.map(row => row.transactionId)).size,
           currencies,
         }),
         missingRates: totals.missingRates,

@@ -138,7 +138,9 @@ export class UstvaService {
       workspaceId,
       periodStart,
       periodEnd,
+      { rates: this.exchangeRatesService, currency: 'EUR' },
     );
+    const to = ownCurrency === 'EUR' ? undefined : 'EUR';
 
     // Assessed at a rate, or carrying tax with none (invoices at several rates, see vat-parts; a
     // tax rate since deleted): the same rows the VAT return takes by their tax.
@@ -164,8 +166,8 @@ export class UstvaService {
     const rows: UstvaRow[] = [];
     // By row: a row split by rate is one row missing its rate, not one per part.
     const missingRates = new Map<string, UstvaResult['missingRates'][number]>();
-    for (const { transactionId, date, currency } of waiting.missing) {
-      missingRates.set(transactionId, { transactionId, date, currency });
+    for (const { counterparty: _, ...gap } of waiting.missing) {
+      missingRates.set(`${gap.transactionId}:${gap.currency}`, gap);
     }
     for (const { transaction, figures } of await vatRowsOf(
       this.transactionRepository.manager,
@@ -177,10 +179,11 @@ export class UstvaService {
       const currency = currencyOrOwn(transaction.currency, ownCurrency);
       const rate = await this.rateToEuro(currency, transaction, workspaceId);
       if (rate === null) {
-        missingRates.set(transaction.id, {
+        missingRates.set(`${transaction.id}:${currency}`, {
           transactionId: transaction.id,
           date: toDateOnly(transaction.transactionDate),
           currency,
+          ...(to && to !== currency ? { to } : {}),
         });
         continue;
       }

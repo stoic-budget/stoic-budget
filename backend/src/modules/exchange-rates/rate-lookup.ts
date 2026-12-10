@@ -1,5 +1,19 @@
 import type { ExchangeRatesService } from './exchange-rates.service';
 
+/**
+ * `target` when it is not the workspace currency, for the gap that has to name it; undefined when
+ * it is, or when the workspace's currency cannot be read.
+ */
+export async function foreignTarget(
+  rates: Pick<ExchangeRatesService, 'workspaceCurrency'>,
+  target: string,
+  workspaceId: string,
+): Promise<string | undefined> {
+  const own = await rates?.workspaceCurrency?.(workspaceId);
+  const code = target.toUpperCase();
+  return own && own.trim().toUpperCase() !== code ? code : undefined;
+}
+
 /** The rate on a day (today's without one), or null when the pair has none: the one way other modules ask. */
 export const rateOrNull = (
   rates: Pick<ExchangeRatesService, 'getRateOrNull'>,

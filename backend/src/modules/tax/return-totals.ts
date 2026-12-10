@@ -4,7 +4,7 @@ import { redactPrivate } from '../../common/utils/transaction-privacy.util';
 import type { TaxReturnSnapshotLine } from '../../entities/tax-return.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { rateOrNull } from '../exchange-rates/rate-lookup';
+import { foreignTarget, rateOrNull } from '../exchange-rates/rate-lookup';
 import { type ReturnGaps, returnGaps } from './awaiting-review';
 import { toDateOnly } from './jurisdictions.service';
 import { returnRows } from './return-rows';
@@ -18,13 +18,15 @@ export interface ReturnTotals extends ReturnGaps {
   currency: string;
   lines: TaxReturnSnapshotLine[];
   /**
-   * Rows left out because no exchange rate exists for their day. A return
-   * with any of these is incomplete and cannot be filed.
+   * Rows left out because no exchange rate exists for their day, once per pair they lack. A
+   * return with any of these is incomplete and cannot be filed.
    */
   missingRates: Array<{
     transactionId: string;
     date: string;
     currency: string;
+    /** The currency the rate has to lead into; absent when that is the workspace currency. */
+    to?: string;
     counterparty: string;
   }>;
 }
@@ -41,7 +43,10 @@ export async function computeReturnTotals(
   }: Record<'workspaceId' | 'periodStart' | 'periodEnd', string>,
 ): Promise<ReturnTotals> {
   let transactions = await returnRows(repository, workspaceId, periodStart, periodEnd);
-  const unrated = await unratedInvoiceRows(repository, workspaceId, periodStart, periodEnd);
+  const unrated = await unratedInvoiceRows(repository, workspaceId, periodStart, periodEnd, {
+    rates,
+    currency,
+  });
   // A rate has arrived since: those rows have their figures now.
   if (unrated.resolved > 0) {
     transactions = await returnRows(repository, workspaceId, periodStart, periodEnd);
@@ -54,8 +59,9 @@ export async function computeReturnTotals(
 
   // A row paying an invoice with no rate for its day has no figures at all: it is missing too.
   for (const row of unrated.missing) {
-    missingRates.set(row.transactionId, row);
+    missingRates.set(`${row.transactionId}:${row.currency}`, row);
   }
+  const to = await foreignTarget(rates, currency, workspaceId);
 
   // Under reverse charge nothing was charged, so the figure the return
   // reports is the notional one — on both sides, where the two entries
@@ -86,10 +92,11 @@ export async function computeReturnTotals(
             new Date(transaction.transactionDate),
           );
     if (rate === null) {
-      missingRates.set(transaction.id, {
+      missingRates.set(`${transaction.id}:${from}`, {
         transactionId: transaction.id,
         date: toDateOnly(transaction.transactionDate),
         currency: from,
+        ...(to && to !== from ? { to } : {}),
         counterparty: transaction.counterpartyName,
       });
       continue;

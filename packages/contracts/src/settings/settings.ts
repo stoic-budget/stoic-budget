@@ -10,6 +10,8 @@ export const ExchangeRateCoverage = Schema.Struct({
   currencies: Schema.Array(
     Schema.Struct({
       currency: Schema.String,
+      /** The currency a figure needs this one in; absent when that is the workspace currency. */
+      to: Schema.optionalKey(Schema.String),
       rate: Schema.NullOr(Schema.Number),
       rateDate: Schema.NullOr(Schema.String),
       stale: Schema.Boolean,

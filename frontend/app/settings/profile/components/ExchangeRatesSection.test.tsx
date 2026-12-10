@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { enTx as tx } from '@/app/settings/profile/helpers/en-tx';
 import { ExchangeRatesSection } from './ExchangeRatesSection';
@@ -102,6 +102,32 @@ describe('ExchangeRatesSection', () => {
         to: 'EUR',
         rate: 0.9,
         date: TODAY,
+      }),
+    );
+  });
+
+  it('offers the pair the link asked for when the list lacks it, and saves that pair', async () => {
+    search.current = 'day=2026-09-09&need=CHF-EUR,NOK-ZAR';
+    getMock.mockResolvedValue({
+      data: { currency: 'CHF', today: TODAY, currencies: [], missing: [] },
+    });
+    postMock.mockResolvedValue({ data: {} });
+    render(<ExchangeRatesSection tx={tx} />);
+    const row = await screen.findByTestId('rate-row-NOK-ZAR');
+    expect(row.textContent).toContain('NOK → ZAR');
+    expect(screen.getByTestId('rate-row-CHF-EUR')).toBeTruthy();
+
+    fireEvent.change(
+      within(row).getByLabelText(tx(['exchangeRatesCard', 'colRate']).replace('{{currency}}', 'ZAR')),
+      { target: { value: '1.7' } },
+    );
+    fireEvent.click(within(row).getByRole('button'));
+    await waitFor(() =>
+      expect(postMock).toHaveBeenCalledWith('/exchange-rates/manual', {
+        from: 'NOK',
+        to: 'ZAR',
+        rate: 1.7,
+        date: '2026-09-09',
       }),
     );
   });

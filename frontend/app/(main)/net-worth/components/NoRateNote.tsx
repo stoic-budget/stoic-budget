@@ -26,7 +26,7 @@ export function NoRateNote(): React.JSX.Element | null {
   const missing = [...accounts.flatMap(account => account.missing), ...(summary?.missing ?? [])];
   return (
     <Alert severity="warning" sx={{ mt: 2 }}>
-      {`${t.missingRates.value}: ${names.join(', ')}`} <SetRateLink day={earliestDay(missing)} />
+      {`${t.missingRates.value}: ${names.join(', ')}`} <SetRateLink day={earliestDay(missing)} gaps={missing} />
     </Alert>
   );
 }

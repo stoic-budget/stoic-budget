@@ -76,7 +76,9 @@ export class ExchangeRatesController {
       currency,
       today: await clockToday(this.workspaceRepository, workspaceId),
       currencies,
-      missing: currencies.filter(item => item.rate === null).map(item => item.currency),
+      missing: currencies
+        .filter(item => item.rate === null && !item.to)
+        .map(item => item.currency),
     };
   }
 

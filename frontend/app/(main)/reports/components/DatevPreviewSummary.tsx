@@ -49,7 +49,7 @@ export function DatevPreviewSummary({
           {fill(taxYear.missingRates.value, {
             currencies: preview.skipped.foreignCurrencies.join(', '),
           })}{' '}
-          <SetRateLink day={earliestDay(preview.skipped.missing)} />
+          <SetRateLink day={earliestDay(preview.skipped.missing)} gaps={preview.skipped.missing} />
         </Alert>
       ) : null}
       {preview.skipped.foreignCurrency + preview.skipped.uncategorized > 0 ? (

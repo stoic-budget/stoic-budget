@@ -22,7 +22,6 @@ import { Goal } from '../../entities';
 import { Budget } from '../../entities/budget.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
-import { mergeMissing } from '../budgets/budget-missing';
 import {
   computeMonthRange,
   normalizeLimitToMonth,
@@ -34,6 +33,7 @@ import {
   type DayRow,
   loadDayConverter,
 } from '../exchange-rates/day-converter';
+import { earliestMissing } from '../exchange-rates/missing-days';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { orCalendar, periodBefore, periodKeyAt } from '../pay-period/pay-period-dates';
@@ -185,13 +185,13 @@ export class GoalPlanService {
     // A currency left out anywhere (the goal's, a budget's, an income day) makes every figure unknown.
     const today = toDateOnly(now);
     const { known, unrated, missing } = rated(
-      mergeMissing([
+      earliestMissing([
         ...ratesMissing(rates, [goalCurrency, ...budgets.map(budget => budget.currency)]).map(
           code => ({ currency: code, firstDay: today }),
         ),
         ...received.missingFrom,
         // A followed account in a currency with no rate to the goal's saves nothing we can tell.
-        ...accountGaps(followed, today),
+        ...accountGaps(followed, today, goalCurrency, currency),
       ]),
     );
 

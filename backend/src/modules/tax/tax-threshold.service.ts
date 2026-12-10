@@ -13,8 +13,8 @@ import { TaxThresholdPeriod } from '../../entities/tax-jurisdiction.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { VatStatus, Workspace, WorkspaceKind } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { missingFromDays, noteMissing } from '../exchange-rates/missing-days';
-import { rateOrNull } from '../exchange-rates/rate-lookup';
+import { missingCodes, missingFromDays, noteMissing } from '../exchange-rates/missing-days';
+import { foreignTarget, rateOrNull } from '../exchange-rates/rate-lookup';
 import type { TaxThresholdReachedEvent } from '../notifications/events/notification-events';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { toDateOnly } from './jurisdictions.service';
@@ -149,6 +149,11 @@ export class TaxThresholdService {
     });
 
     let turnoverMinor = 0;
+    const to = await foreignTarget(
+      this.exchangeRatesService,
+      jurisdiction.currency,
+      workspaceId,
+    );
     const missing = new Map<string, string>();
     for (const sale of sales) {
       if (sale.transactionNature && NOT_TURNOVER.has(sale.transactionNature)) {
@@ -178,7 +183,7 @@ export class TaxThresholdService {
               new Date(sale.transactionDate),
             );
       if (rate === null) {
-        noteMissing(missing, from, toDateOnly(sale.transactionDate));
+        noteMissing(missing, from, toDateOnly(sale.transactionDate), to);
         continue;
       }
 
@@ -200,7 +205,7 @@ export class TaxThresholdService {
       periodStart,
       periodEnd,
       window,
-      missingRateCurrencies: [...missing.keys()],
+      missingRateCurrencies: missingCodes(missing),
       missing: missingFromDays(missing),
     };
   }

@@ -291,7 +291,7 @@ export class DatevService {
     const noRate = new Map<string, string>();
     const { rows, waiting } = await datevRows(
       this.transactionRepository,
-      { workspaceId, from, to, viewerMemberId, vatRegistered },
+      { workspaceId, from, to, viewerMemberId, vatRegistered, rates: this.exchangeRatesService },
       noRate,
     );
 
@@ -322,6 +322,7 @@ export class DatevService {
         date,
         workspaceId,
         noRate,
+        ownCurrency === 'EUR' ? undefined : 'EUR',
       );
       if (!euros || waiting.has(row.id)) {
         foreignCurrency++;
