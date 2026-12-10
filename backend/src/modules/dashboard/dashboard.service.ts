@@ -96,6 +96,7 @@ import { OPEN_BILL_SQL, OWED_COLUMNS, openBillParams } from './owed-bills';
 import { OTHER_CATEGORY_COLOR } from './top-categories';
 import { topCategories, topMerchants } from './top-lists';
 import { dateKey, withEmptyDays } from './trend-days';
+import { trendResponse } from './trend-response';
 
 /** Internal grouping key for transactions with no category — never sent to the client. */
 /**
@@ -1020,7 +1021,7 @@ export class DashboardService {
 
     const dailyTrend = this.toDailyTrend(trendData, effectiveWindow, days);
     const forecast = await this.computeForecast(workspaceId, dailyTrend, effectiveWindow, days);
-    const response = this.buildTrendsResponse(trendData, dailyTrend, forecast);
+    const response = trendResponse(trendData, dailyTrend, forecast, withLeftOutRates());
 
     if (autoShifted) {
       response.effectiveEndDate = dateKey(effectiveWindow.endDate);
@@ -1057,7 +1058,7 @@ export class DashboardService {
     const forecast = isCurrentMonth
       ? await this.computeForecast(workspaceId, dailyTrend, window, days)
       : [];
-    return this.buildTrendsResponse(trendData, dailyTrend, forecast);
+    return trendResponse(trendData, dailyTrend, forecast, withLeftOutRates());
   }
 
   private toDailyTrend(
@@ -1077,30 +1078,6 @@ export class DashboardService {
       days,
       date => ({ date, income: 0, expense: 0 }),
     );
-  }
-
-  private buildTrendsResponse(
-    trendData: TrendRows,
-    dailyTrend: DashboardTrendsResponse['dailyTrend'],
-    forecast: DashboardTrendsResponse['forecast'],
-  ): DashboardTrendsResponse {
-    return {
-      dailyTrend,
-      forecast,
-      categories: trendData.categories.map(row => ({ ...row, amount: round2(row.amount) })),
-      counterparties: trendData.counterparties.map(row => ({
-        ...row,
-        amount: round2(row.amount),
-      })),
-      sources: {
-        statements: {
-          income: round2(trendData.totals.income),
-          expense: round2(trendData.totals.expense),
-          rows: trendData.totals.rows,
-        },
-      },
-      notCountedRates: trendData.notCountedRates,
-    };
   }
 
   /**

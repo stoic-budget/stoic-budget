@@ -5,7 +5,6 @@ import { MissingRatesBanner, SetRateLink } from './MissingRatesBanner';
 
 vi.mock('@/app/i18n', () => ({
   useIntlayer: () => ({
-    missingRates: { value: 'At face value: {{currencies}}' },
     notCountedRates: { value: 'Not counted: {{currencies}}' },
     missingRatesAction: { value: 'Set a rate' },
     setRateForDay: { value: 'Set a rate for {{day}}' },
@@ -19,19 +18,11 @@ vi.mock('next/link', () => ({
 }));
 
 describe('MissingRatesBanner', () => {
-  it('says apart what was left out and what counted at face value (#1116)', () => {
-    render(<MissingRatesBanner currencies={['XTS']} notCounted={['EUR', 'GBP']} />);
+  it('names the left-out currencies, with the way to set a rate', () => {
+    render(<MissingRatesBanner notCounted={['EUR', 'GBP']} />);
 
     expect(screen.getByText('Not counted: EUR, GBP')).toBeTruthy();
-    expect(screen.getByText('At face value: XTS')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Set a rate' })).toBeTruthy();
-  });
-
-  it('names only the left-out currencies when nothing counted at face value', () => {
-    render(<MissingRatesBanner currencies={[]} notCounted={['EUR']} />);
-
-    expect(screen.getByText('Not counted: EUR')).toBeTruthy();
-    expect(screen.queryByText(/At face value/)).toBeNull();
   });
 
   it('names the day the rate must cover when it is known', () => {
@@ -43,8 +34,8 @@ describe('MissingRatesBanner', () => {
     );
   });
 
-  it('is absent with neither list', () => {
-    const { container } = render(<MissingRatesBanner currencies={[]} />);
+  it('is absent with nothing left out', () => {
+    const { container } = render(<MissingRatesBanner />);
 
     expect(container.firstChild).toBeNull();
   });

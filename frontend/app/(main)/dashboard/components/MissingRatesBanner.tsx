@@ -42,26 +42,19 @@ export function RatesAlert({
 }
 
 /**
- * Rows in a currency without a rate were counted at face value, or (`notCounted`) left out for
- * want of their day's rate; say which, with the way to fix it.
+ * Rows in a currency without their day's rate, which leaves figures unknown: say which, with the
+ * way to fix it.
  */
 export function MissingRatesBanner({
-  currencies,
-  notCounted = [],
+  notCounted,
 }: {
-  currencies: string[];
-  notCounted?: readonly string[];
+  notCounted: readonly string[];
 }): React.JSX.Element | null {
   const t = useIntlayer('dashboardHeader');
-  if (currencies.length === 0 && notCounted.length === 0) return null;
+  if (notCounted.length === 0) return null;
   return (
     <div className="seneca-dashboard__rates-banner" role="status">
-      {notCounted.length > 0 && (
-        <div>{t.notCountedRates.value.replace('{{currencies}}', notCounted.join(', '))}</div>
-      )}
-      {currencies.length > 0 && (
-        <div>{t.missingRates.value.replace('{{currencies}}', currencies.join(', '))}</div>
-      )}
+      <div>{t.notCountedRates.value.replace('{{currencies}}', notCounted.join(', '))}</div>
       <SetRateLink />
     </div>
   );

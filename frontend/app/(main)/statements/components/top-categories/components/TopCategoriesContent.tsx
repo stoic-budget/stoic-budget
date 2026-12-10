@@ -84,7 +84,7 @@ function TopCategoriesNumbers({
     return <div aria-busy="true" />;
   }
   if (vm.unrated.length > 0 || !vm.totals) {
-    return <MissingRatesBanner currencies={[]} notCounted={vm.unrated} />;
+    return <MissingRatesBanner notCounted={vm.unrated} />;
   }
   return (
     <>

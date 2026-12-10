@@ -1,7 +1,7 @@
-import { roundToScale } from '../../../common/utils/money.util';
 import type { ReportDocument } from '../report-document.util';
 import type { TemplateLabels, TemplateReportRow } from '../report-template.types';
 import { byGroupThenAmount } from './template-category-totals.util';
+import { anyUnrated, moneyCell } from './template-money.util';
 
 export function monthKeys(dateFrom: string, dateTo: string): string[] {
   const keys: string[] = [];
@@ -34,6 +34,8 @@ export function buildCategoryByMonthDocument(
 ): ReportDocument {
   const column = new Map(months.map((month, index) => [month, index]));
   const net = months.map(() => 0);
+  const unknown = anyUnrated(rows);
+  const cell = (value: number) => moneyCell(value, unknown);
 
   const section = (title: string, sectionRows: TemplateReportRow[], sign: 1 | -1) => {
     const byCategory = new Map<
@@ -67,16 +69,16 @@ export function buildCategoryByMonthDocument(
       rows: entries.map(entry => [
         entry.groupName,
         entry.categoryName,
-        ...entry.perMonth.map(value => roundToScale(value)),
-        roundToScale(entry.total),
-        roundToScale(entry.total / months.length),
+        ...entry.perMonth.map(cell),
+        cell(entry.total),
+        cell(entry.total / months.length),
       ]),
       total: [
         text.total,
         '',
-        ...perMonthTotal.map(value => roundToScale(value)),
-        roundToScale(sectionTotal),
-        roundToScale(sectionTotal / months.length),
+        ...perMonthTotal.map(cell),
+        cell(sectionTotal),
+        cell(sectionTotal / months.length),
       ],
     };
   };
@@ -104,16 +106,10 @@ export function buildCategoryByMonthDocument(
         title: text.net,
         columns: ['', '', ...months, text.totalColumn, text.averagePerMonth],
         rows: [
-          [
-            text.netTotal,
-            '',
-            ...net.map(value => roundToScale(value)),
-            roundToScale(netTotal),
-            roundToScale(netTotal / months.length),
-          ],
+          [text.netTotal, '', ...net.map(cell), cell(netTotal), cell(netTotal / months.length)],
         ],
       },
     ],
-    footer: [[text.netTotal, roundToScale(netTotal)]],
+    footer: [[text.netTotal, cell(netTotal)]],
   };
 }

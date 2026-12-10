@@ -19,6 +19,7 @@ describe('an exported balance amount', () => {
   it('keeps the third digit of a dinar in the spreadsheet as the PDF prints it', async () => {
     const data = {
       currency: 'KWD',
+      missingRates: [],
       assets: { total: 12.3456, sections: [node('Cash', 12.3456)] },
       liabilities: { total: 0, sections: [] },
       difference: 12.3456,
@@ -34,6 +35,7 @@ describe('an exported balance amount', () => {
   it('prints whole yen in the spreadsheet as the PDF does', async () => {
     const data = {
       currency: 'JPY',
+      missingRates: [],
       assets: { total: 1234.5, sections: [node('Cash', 1234.5)] },
       liabilities: { total: 0, sections: [] },
       difference: 1234.5,

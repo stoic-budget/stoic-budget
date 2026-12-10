@@ -135,7 +135,7 @@ function PayableSummaryCards({
         </p>
       )}
       {/* Bills in a currency with no rate are left out of the figures: say which (#787). */}
-      <MissingRatesBanner currencies={[]} notCounted={[...(summary?.missingRates ?? [])]} />
+      <MissingRatesBanner notCounted={[...(summary?.missingRates ?? [])]} />
     </div>
   );
 }

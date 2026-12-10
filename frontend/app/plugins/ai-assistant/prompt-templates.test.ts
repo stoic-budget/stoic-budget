@@ -773,6 +773,23 @@ describe('AI assistant prompts', () => {
     expect(await build('tax-preparation')).toMatch(note);
   });
 
+  it('says unknown and names the currency while trends have no rate, never "no rows"', async () => {
+    responses.set('/dashboard/trends', {
+      ...trends,
+      dailyTrend: [],
+      categories: [],
+      counterparties: [],
+      sources: { statements: { income: null, expense: null, rows: 20 } },
+      notCountedRates: ['XTS'],
+    });
+    const unknown = 'Unknown, no exchange rate for XTS.';
+
+    expect(await build('top-counterparties')).toContain(`(top income sources):\n${unknown}`);
+    const anomaly = await build('anomaly-detection');
+    expect(anomaly).toContain(`Daily totals:\n${unknown}`);
+    expect(anomaly).toContain(`Category breakdown:\n${unknown}`);
+  });
+
   it('tells income sources from the merchants I pay, at most five of those', async () => {
     const prompt = await build('top-counterparties');
 

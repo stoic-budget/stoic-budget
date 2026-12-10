@@ -2175,6 +2175,7 @@ describe('DashboardService', () => {
       categories: [{ name: 'Utilities', color: null, icon: null, amount: 40, count: 1 }],
       counterparties: [],
       totals: { income: 100, expense: 40, rows: 2 },
+      notCountedRates: [],
     };
 
     beforeEach(() => {
@@ -2338,7 +2339,7 @@ describe('DashboardService', () => {
 
       const result = await service.getTrends('ws-1', 30, '2023-05');
 
-      expect(result.sources.statements.income).toBe(0);
+      expect(result.sources.statements.income).toBeNull();
       expect(result.notCountedRates).toEqual([salary.currency]);
     });
 

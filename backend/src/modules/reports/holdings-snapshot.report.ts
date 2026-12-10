@@ -6,6 +6,7 @@ import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/curr
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { InvestmentsService } from '../investments/investments.service';
 import { MetalsService } from '../investments/metals.service';
+import { moneyCell } from './helpers/template-money.util';
 import type { ReportCell, ReportDocument } from './report-document.util';
 import { fillLabel } from './report-template.translations';
 import type { TemplateLabels } from './report-template.types';
@@ -65,6 +66,18 @@ export class HoldingsSnapshotReport {
     const toCurrency = (amount: number, code: string): number =>
       converter.convert(amount, normalizeCurrencyCode(code), today);
 
+    const lacksRate = (code: string): boolean =>
+      !converter.hasRate(normalizeCurrencyCode(code), today);
+    const unrated = {
+      securities: holdings.some(
+        ({ holding }) => holding.quantity * holding.price !== 0 && lacksRate(holding.priceCurrency),
+      ),
+      metals: metals.lots.some(
+        lot => lot.fineOunces * lot.price !== 0 && lacksRate(lot.priceCurrency),
+      ),
+      crypto: crypto.holdings.length > 0 && lacksRate('USD'),
+    };
+
     let stale = 0;
     const isStale = (pricedAt: unknown): boolean => {
       const old =
@@ -90,7 +103,7 @@ export class HoldingsSnapshotReport {
         holding.priceCurrency,
         holding.pricedAt ? dayInZone(new Date(holding.pricedAt as string), zone) : '',
         holding.priceSource === 'auto' ? text.priceAuto : text.priceManual,
-        roundToScale(value),
+        moneyCell(value, lacksRate(holding.priceCurrency)),
       ];
     });
     const securitiesTotal = Array.from(accountValue.values()).reduce((sum, v) => sum + v, 0);
@@ -98,9 +111,9 @@ export class HoldingsSnapshotReport {
       const value = accountValue.get(account.id) ?? 0;
       return [
         account.name,
-        roundToScale(value),
+        moneyCell(value, unrated.securities),
         roundToScale(account.contributed),
-        roundToScale(value - account.contributed),
+        moneyCell(value - account.contributed, unrated.securities),
       ];
     });
 
@@ -115,9 +128,9 @@ export class HoldingsSnapshotReport {
         `${lot.quantity} × ${lot.unitWeight} ${lot.weightUnit}`,
         lot.purity,
         roundToScale(lot.fineOunces * 1000) / 1000,
-        roundToScale(value),
+        moneyCell(value, lacksRate(lot.priceCurrency)),
         lot.cost === null ? '' : roundToScale(lot.cost),
-        lot.cost === null ? '' : roundToScale(value - lot.cost),
+        lot.cost === null ? '' : moneyCell(value - lot.cost, lacksRate(lot.priceCurrency)),
         lot.storageLocation ?? '',
       ];
     });
@@ -131,11 +144,13 @@ export class HoldingsSnapshotReport {
       return [
         holding.asset,
         holding.amount,
-        roundToScale(toCurrency(holding.price ?? 0, 'USD')),
-        roundToScale(value),
-        holding.avgCost === null ? '' : roundToScale(toCurrency(holding.avgCost, 'USD')),
-        cost === null ? '' : roundToScale(cost),
-        cost === null ? '' : roundToScale(value - cost),
+        moneyCell(toCurrency(holding.price ?? 0, 'USD'), unrated.crypto),
+        moneyCell(value, unrated.crypto),
+        holding.avgCost === null
+          ? ''
+          : moneyCell(toCurrency(holding.avgCost, 'USD'), unrated.crypto),
+        cost === null ? '' : moneyCell(cost, unrated.crypto),
+        cost === null ? '' : moneyCell(value - cost, unrated.crypto),
         holding.basisIncomplete ? text.basisIncomplete : '',
       ];
     });
@@ -173,7 +188,18 @@ export class HoldingsSnapshotReport {
             valueColumn,
           ],
           rows: securityRows,
-          total: [text.total, '', '', '', '', '', '', '', '', roundToScale(securitiesTotal)],
+          total: [
+            text.total,
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            moneyCell(securitiesTotal, unrated.securities),
+          ],
         },
         {
           title: text.investmentAccounts,
@@ -194,7 +220,7 @@ export class HoldingsSnapshotReport {
             text.storage,
           ],
           rows: metalRows,
-          total: [text.total, '', '', '', '', roundToScale(metalsTotal), '', '', ''],
+          total: [text.total, '', '', '', '', moneyCell(metalsTotal, unrated.metals), '', '', ''],
         },
         {
           title: text.crypto,
@@ -209,10 +235,18 @@ export class HoldingsSnapshotReport {
             '',
           ],
           rows: cryptoRows,
-          total: [text.total, '', '', roundToScale(cryptoTotal), '', '', '', ''],
+          total: [text.total, '', '', moneyCell(cryptoTotal, unrated.crypto), '', '', '', ''],
         },
       ].filter(section => section.rows.length > 0),
-      footer: [[text.totalPortfolio, roundToScale(securitiesTotal + metalsTotal + cryptoTotal)]],
+      footer: [
+        [
+          text.totalPortfolio,
+          moneyCell(
+            securitiesTotal + metalsTotal + cryptoTotal,
+            unrated.securities || unrated.metals || unrated.crypto,
+          ),
+        ],
+      ],
     };
 
     return { document, missingRates: converter.missing };

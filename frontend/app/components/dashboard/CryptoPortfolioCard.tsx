@@ -117,7 +117,7 @@ export function CryptoPortfolioCard({
       {/* No USD rate: the figures above are USD at face value (#787). */}
       {summary.missingRates?.length ? (
         <div className="seneca-dashboard__card-sub">
-          <MissingRatesBanner currencies={[]} notCounted={[...summary.missingRates]} />
+          <MissingRatesBanner notCounted={[...summary.missingRates]} />
         </div>
       ) : null}
     </div>

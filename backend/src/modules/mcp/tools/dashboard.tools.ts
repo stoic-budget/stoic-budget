@@ -41,7 +41,7 @@ export function dashboardTools(dashboard: DashboardService, insights: InsightsSe
     defineTool({
       name: 'get_trends',
       description:
-        'Daily income and spending, spending by category and the top income sources over the last days or one month. Amounts in the workspace currency.',
+        'Daily income and spending, spending by category and the top income sources over the last days or one month. Amounts in the workspace currency. While `notCountedRates` names a currency the totals are null and the lists empty: unknown, never zero.',
       input: Schema.Struct({
         days: Schema.optionalKey(
           described(

@@ -1,7 +1,6 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { roundToScale } from '../../common/utils/money.util';
 import type { GenerateReportBody } from '../../contracts';
 import { Budget, BudgetPeriodType, BudgetRolloverMode } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
@@ -9,6 +8,7 @@ import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/curr
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { categoryFamily, overlap, plannedForWindow } from './budget-variance.util';
+import { anyUnrated, moneyCell, UNKNOWN_CELL } from './helpers/template-money.util';
 import type { ReportCell, ReportDocument } from './report-document.util';
 import type { TemplateLabels, TemplateReportRow } from './report-template.types';
 
@@ -18,6 +18,9 @@ interface BudgetLine {
   family: Set<string>;
   planned: number;
   actual: number;
+  /** The limit's currency, or some spending, has no rate. */
+  plannedUnknown: boolean;
+  actualUnknown: boolean;
 }
 
 /**
@@ -111,7 +114,12 @@ export class BudgetVsActualReport {
           row => family.has(row.categoryKey) && row.date >= window.from && row.date <= window.to,
         )
         .reduce((sum, row) => sum + row.amount, 0);
-      return { budget, window, family, planned, actual };
+      const plannedUnknown =
+        Number(budget.limitAmount) !== 0 &&
+        !converter.hasRate(normalizeCurrencyCode(budget.currency), window.to);
+      // Which rows a total lacks decides nothing: with one unrated, every spending figure is a dash.
+      const actualUnknown = anyUnrated(rows);
+      return { budget, window, family, planned, actual, plannedUnknown, actualUnknown };
     });
     lines.sort((a, b) => a.planned - a.actual - (b.planned - b.actual));
 
@@ -128,6 +136,8 @@ export class BudgetVsActualReport {
     const actualTotal = expenses.filter(covered).reduce((sum, row) => sum + row.amount, 0);
     const outside = this.outsideBudgets(expenses.filter(row => !covered(row)));
     const outsideTotal = outside.reduce((sum, entry) => sum + entry.total, 0);
+    const spendingUnknown = anyUnrated(rows);
+    const planUnknown = lines.some(line => line.plannedUnknown);
 
     const notes = lines.some(line => line.budget.rolloverMode !== BudgetRolloverMode.NONE)
       ? [text.rolloverNote]
@@ -155,10 +165,14 @@ export class BudgetVsActualReport {
             '',
             '',
             '',
-            roundToScale(plannedTotal),
-            roundToScale(actualTotal),
-            roundToScale(plannedTotal - actualTotal),
-            plannedTotal > 0 ? Math.round((actualTotal / plannedTotal) * 100) : '',
+            moneyCell(plannedTotal, planUnknown),
+            moneyCell(actualTotal, spendingUnknown),
+            moneyCell(plannedTotal - actualTotal, planUnknown || spendingUnknown),
+            planUnknown || spendingUnknown
+              ? UNKNOWN_CELL
+              : plannedTotal > 0
+                ? Math.round((actualTotal / plannedTotal) * 100)
+                : '',
           ],
         },
         {
@@ -167,12 +181,12 @@ export class BudgetVsActualReport {
           rows: outside.map(entry => [
             entry.groupName,
             entry.categoryName,
-            roundToScale(entry.total),
+            moneyCell(entry.total, spendingUnknown),
           ]),
-          total: [text.total, '', roundToScale(outsideTotal)],
+          total: [text.total, '', moneyCell(outsideTotal, spendingUnknown)],
         },
       ],
-      footer: [[text.totalExpenses, roundToScale(actualTotal + outsideTotal)]],
+      footer: [[text.totalExpenses, moneyCell(actualTotal + outsideTotal, spendingUnknown)]],
     };
 
     return { document, missingRates: converter.missing };
@@ -183,7 +197,8 @@ export class BudgetVsActualReport {
     text: TemplateLabels,
     period: { from: string; to: string },
   ): ReportCell[] {
-    const { budget, window, planned, actual } = line;
+    const { budget, window, planned, actual, plannedUnknown, actualUnknown } = line;
+    const unknown = plannedUnknown || actualUnknown;
     const categoryName = budget.category?.name ?? '';
     const clipped = window.from !== period.from || window.to !== period.to;
     return [
@@ -193,10 +208,10 @@ export class BudgetVsActualReport {
       clipped
         ? `${this.periodLabel(budget.periodType, text)} (${window.from} — ${window.to})`
         : this.periodLabel(budget.periodType, text),
-      roundToScale(planned),
-      roundToScale(actual),
-      roundToScale(planned - actual),
-      planned > 0 ? Math.round((actual / planned) * 100) : '',
+      moneyCell(planned, plannedUnknown),
+      moneyCell(actual, actualUnknown),
+      moneyCell(planned - actual, unknown),
+      unknown ? UNKNOWN_CELL : planned > 0 ? Math.round((actual / planned) * 100) : '',
     ];
   }
 

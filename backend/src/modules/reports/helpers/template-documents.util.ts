@@ -10,6 +10,7 @@ import {
   sumTotals,
   toAmountRows,
 } from './template-category-totals.util';
+import { anyUnrated, moneyCell } from './template-money.util';
 import { buildTransactionRegisterDocument } from './template-register.util';
 
 export function buildTemplateBody(
@@ -48,6 +49,7 @@ export function buildPnLDocument(
   const totalRevenue = sumTotals(income);
   const totalExpenses = sumTotals(expense);
   const columns = [text.group, text.category, text.amount];
+  const unknown = anyUnrated(rows);
 
   return {
     title: text.titlePnl,
@@ -56,17 +58,17 @@ export function buildPnLDocument(
       {
         title: text.revenue,
         columns,
-        rows: toAmountRows(income),
-        total: [text.totalRevenue, '', roundToScale(totalRevenue)],
+        rows: toAmountRows(income, unknown),
+        total: [text.totalRevenue, '', moneyCell(totalRevenue, unknown)],
       },
       {
         title: text.expenses,
         columns,
-        rows: toAmountRows(expense),
-        total: [text.totalExpenses, '', roundToScale(totalExpenses)],
+        rows: toAmountRows(expense, unknown),
+        total: [text.totalExpenses, '', moneyCell(totalExpenses, unknown)],
       },
     ],
-    footer: [[text.netIncome, roundToScale(totalRevenue - totalExpenses)]],
+    footer: [[text.netIncome, moneyCell(totalRevenue - totalExpenses, unknown)]],
   };
 }
 
@@ -110,6 +112,7 @@ export function buildCashFlowDocument(
   const sorted = Array.from(buckets.entries()).sort(([a], [b]) => a.localeCompare(b));
   const totalIncome = sorted.reduce((sum, [, bucket]) => sum + bucket.income, 0);
   const totalExpense = sorted.reduce((sum, [, bucket]) => sum + bucket.expense, 0);
+  const unknown = anyUnrated(rows);
 
   return {
     title: text.titleCashFlow,
@@ -124,15 +127,15 @@ export function buildCashFlowDocument(
         ],
         rows: sorted.map(([date, bucket]) => [
           date,
-          roundToScale(bucket.income),
-          roundToScale(bucket.expense),
-          roundToScale(bucket.income - bucket.expense),
+          moneyCell(bucket.income, unknown),
+          moneyCell(bucket.expense, unknown),
+          moneyCell(bucket.income - bucket.expense, unknown),
         ]),
         total: [
           text.total,
-          roundToScale(totalIncome),
-          roundToScale(totalExpense),
-          roundToScale(totalIncome - totalExpense),
+          moneyCell(totalIncome, unknown),
+          moneyCell(totalExpense, unknown),
+          moneyCell(totalIncome - totalExpense, unknown),
         ],
       },
     ],
@@ -147,13 +150,14 @@ export function buildExpenseByCategoryDocument(
   const byCategory = byGroupThenAmount(sumByCategory(rows.filter(row => !row.isIncome)));
   const totalExpenses = sumTotals(byCategory);
   const totalCount = byCategory.reduce((sum, entry) => sum + entry.count, 0);
+  const unknown = anyUnrated(rows);
 
   const categoryRows = byCategory.map(entry => [
     entry.groupName,
     entry.categoryName,
-    roundToScale(entry.total),
+    moneyCell(entry.total, unknown),
     entry.count,
-    totalExpenses > 0 ? roundToScale((entry.total / totalExpenses) * 100) : 0,
+    moneyCell(totalExpenses > 0 ? (entry.total / totalExpenses) * 100 : 0, unknown),
   ]);
 
   return {
@@ -172,9 +176,9 @@ export function buildExpenseByCategoryDocument(
         total: [
           text.total,
           '',
-          roundToScale(totalExpenses),
+          moneyCell(totalExpenses, unknown),
           totalCount,
-          categoryRows.length ? 100 : 0,
+          moneyCell(categoryRows.length ? 100 : 0, unknown),
         ],
       },
     ],
@@ -192,10 +196,15 @@ export function buildMonthlySummaryDocument(
   const totalIncome = income.reduce((sum, row) => sum + row.amount, 0);
   const totalExpense = expense.reduce((sum, row) => sum + row.amount, 0);
 
-  const topCategories = sumByCategory(expense)
-    .sort((a, b) => b.total - a.total)
-    .slice(0, 10)
-    .map(entry => [entry.categoryName, roundToScale(entry.total)]);
+  const unknown = anyUnrated(rows);
+
+  // Nothing is ranked while a rate is missing: the order itself would rest on partial sums.
+  const topCategories = unknown
+    ? []
+    : sumByCategory(expense)
+        .sort((a, b) => b.total - a.total)
+        .slice(0, 10)
+        .map(entry => [entry.categoryName, roundToScale(entry.total)]);
 
   return {
     title: text.titleMonthlySummary,
@@ -205,12 +214,15 @@ export function buildMonthlySummaryDocument(
         title: text.totals,
         columns: [text.metric, text.value],
         rows: [
-          [text.income, roundToScale(totalIncome)],
-          [text.expenses, roundToScale(totalExpense)],
+          [text.income, moneyCell(totalIncome, unknown)],
+          [text.expenses, moneyCell(totalExpense, unknown)],
           [text.transactions, rows.length],
           [
             text.savingsRate,
-            totalIncome > 0 ? roundToScale(((totalIncome - totalExpense) / totalIncome) * 100) : 0,
+            moneyCell(
+              totalIncome > 0 ? ((totalIncome - totalExpense) / totalIncome) * 100 : 0,
+              unknown,
+            ),
           ],
         ],
       },
@@ -220,6 +232,6 @@ export function buildMonthlySummaryDocument(
         rows: topCategories,
       },
     ],
-    footer: [[text.netTotal, roundToScale(totalIncome - totalExpense)]],
+    footer: [[text.netTotal, moneyCell(totalIncome - totalExpense, unknown)]],
   };
 }

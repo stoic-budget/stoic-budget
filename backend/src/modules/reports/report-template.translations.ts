@@ -143,7 +143,8 @@ const ru: TemplateLabelMap = {
   transactions: 'Операции',
   savingsRate: 'Норма сбережений, %',
   topExpenseCategories: 'Главные категории расходов',
-  missingRateNote: 'Нет курса для {{currencies}}: эти суммы не вошли в итоги в {{currency}}.',
+  missingRateNote:
+    'Нет курса для {{currencies}}: суммы, которым он нужен, неизвестны (—), итоги в {{currency}} не посчитаны.',
   scheduledMailBody: 'Отчёт во вложении.',
   group: 'Группа',
   account: 'Счёт',
@@ -245,7 +246,7 @@ const en: TemplateLabelMap = {
   savingsRate: 'Savings rate, %',
   topExpenseCategories: 'Top expense categories',
   missingRateNote:
-    'No exchange rate for {{currencies}}: those amounts are not included in the {{currency}} totals.',
+    'No exchange rate for {{currencies}}: figures that need it are unknown (—), so no partial total in {{currency}} is shown.',
   scheduledMailBody: 'The report is attached.',
   group: 'Group',
   account: 'Account',
@@ -346,7 +347,8 @@ const kk: TemplateLabelMap = {
   transactions: 'Операциялар',
   savingsRate: 'Жинақтау деңгейі, %',
   topExpenseCategories: 'Негізгі шығыс санаттары',
-  missingRateNote: '{{currencies}} үшін бағам жоқ: бұл сомалар {{currency}} қорытындысына кірмеді.',
+  missingRateNote:
+    '{{currencies}} үшін бағам жоқ: оны қажет ететін сомалар белгісіз (—), {{currency}} ішінара қорытындысы көрсетілмейді.',
   scheduledMailBody: 'Есеп тіркемеде.',
   group: 'Топ',
   account: 'Шот',
@@ -447,7 +449,7 @@ const de: TemplateLabelMap = {
   savingsRate: 'Sparquote, %',
   topExpenseCategories: 'Größte Ausgabenkategorien',
   missingRateNote:
-    'Kein Wechselkurs für {{currencies}}: diese Beträge sind in den {{currency}}-Summen nicht enthalten.',
+    'Kein Wechselkurs für {{currencies}}: Beträge, die ihn brauchen, sind unbekannt (—); es wird keine Teilsumme in {{currency}} gezeigt.',
   scheduledMailBody: 'Der Bericht ist angehängt.',
   group: 'Gruppe',
   account: 'Konto',
@@ -550,7 +552,7 @@ const fr: TemplateLabelMap = {
   savingsRate: 'Taux d’épargne, %',
   topExpenseCategories: 'Principales catégories de dépenses',
   missingRateNote:
-    'Pas de taux de change pour {{currencies}} : ces montants ne sont pas inclus dans les totaux en {{currency}}.',
+    'Pas de taux de change pour {{currencies}} : les montants qui en dépendent sont inconnus (—), aucun total partiel en {{currency}} n’est affiché.',
   scheduledMailBody: 'Le rapport est en pièce jointe.',
   group: 'Groupe',
   account: 'Compte',
@@ -652,7 +654,7 @@ const es: TemplateLabelMap = {
   savingsRate: 'Tasa de ahorro, %',
   topExpenseCategories: 'Principales categorías de gasto',
   missingRateNote:
-    'Sin tipo de cambio para {{currencies}}: esos importes no se incluyen en los totales en {{currency}}.',
+    'Sin tipo de cambio para {{currencies}}: las cifras que lo necesitan son desconocidas (—); no se muestra ningún total parcial en {{currency}}.',
   scheduledMailBody: 'El informe va adjunto.',
   group: 'Grupo',
   account: 'Cuenta',
@@ -755,7 +757,7 @@ const pt: TemplateLabelMap = {
   savingsRate: 'Taxa de poupança, %',
   topExpenseCategories: 'Principais categorias de despesa',
   missingRateNote:
-    'Sem taxa de câmbio para {{currencies}}: esses valores não entram nos totais em {{currency}}.',
+    'Sem taxa de câmbio para {{currencies}}: os valores que dependem dela são desconhecidos (—); nenhum total parcial em {{currency}} é mostrado.',
   scheduledMailBody: 'O relatório segue em anexo.',
   group: 'Grupo',
   account: 'Conta',
@@ -858,7 +860,7 @@ const tr: TemplateLabelMap = {
   savingsRate: 'Tasarruf oranı, %',
   topExpenseCategories: 'En büyük gider kategorileri',
   missingRateNote:
-    '{{currencies}} için kur yok: bu tutarlar {{currency}} toplamlarına dahil değil.',
+    '{{currencies}} için kur yok: kura ihtiyaç duyan tutarlar bilinmiyor (—), {{currency}} cinsinden kısmi toplam gösterilmez.',
   scheduledMailBody: 'Rapor ektedir.',
   group: 'Grup',
   account: 'Hesap',
@@ -960,7 +962,7 @@ const uk: TemplateLabelMap = {
   savingsRate: 'Норма заощаджень, %',
   topExpenseCategories: 'Головні категорії витрат',
   missingRateNote:
-    'Немає курсу для {{currencies}}: ці суми не враховано в підсумках у {{currency}}.',
+    'Немає курсу для {{currencies}}: суми, яким він потрібен, невідомі (—), часткові підсумки в {{currency}} не показуються.',
   scheduledMailBody: 'Звіт у вкладенні.',
   group: 'Група',
   account: 'Рахунок',
@@ -1061,7 +1063,8 @@ const zh: TemplateLabelMap = {
   transactions: '交易',
   savingsRate: '储蓄率 %',
   topExpenseCategories: '主要支出类别',
-  missingRateNote: '没有 {{currencies}} 的汇率：这些金额未计入 {{currency}} 合计。',
+  missingRateNote:
+    '没有 {{currencies}} 的汇率：需要它的金额未知（—），不显示部分的 {{currency}} 合计。',
   scheduledMailBody: '报表见附件。',
   group: '分组',
   account: '账户',
@@ -1161,7 +1164,8 @@ const pl: TemplateLabelMap = {
   transactions: 'Operacje',
   savingsRate: 'Stopa oszczędności, %',
   topExpenseCategories: 'Największe kategorie wydatków',
-  missingRateNote: 'Brak kursu dla {{currencies}}: te kwoty nie są ujęte w sumach w {{currency}}.',
+  missingRateNote:
+    'Brak kursu dla {{currencies}}: kwoty, które go wymagają, są nieznane (—), nie pokazujemy częściowych sum w {{currency}}.',
   scheduledMailBody: 'Raport w załączniku.',
   group: 'Grupa',
   account: 'Konto',
@@ -1263,7 +1267,7 @@ const it: TemplateLabelMap = {
   savingsRate: 'Tasso di risparmio, %',
   topExpenseCategories: 'Principali categorie di spesa',
   missingRateNote:
-    'Nessun tasso di cambio per {{currencies}}: questi importi non sono inclusi nei totali in {{currency}}.',
+    'Nessun tasso di cambio per {{currencies}}: gli importi che ne hanno bisogno sono sconosciuti (—), nessun totale parziale in {{currency}} viene mostrato.',
   scheduledMailBody: 'Il report è in allegato.',
   group: 'Gruppo',
   account: 'Conto',
@@ -1366,7 +1370,7 @@ const sk: TemplateLabelMap = {
   savingsRate: 'Miera úspor, %',
   topExpenseCategories: 'Najväčšie kategórie výdavkov',
   missingRateNote:
-    'Chýba kurz pre {{currencies}}: tieto sumy nie sú zahrnuté v súčtoch v {{currency}}.',
+    'Chýba kurz pre {{currencies}}: sumy, ktoré ho potrebujú, sú neznáme (—), čiastočné súčty v {{currency}} sa nezobrazujú.',
   scheduledMailBody: 'Správa je v prílohe.',
   group: 'Skupina',
   account: 'Účet',
@@ -1468,7 +1472,7 @@ const ja: TemplateLabelMap = {
   savingsRate: '貯蓄率 %',
   topExpenseCategories: '主な支出カテゴリ',
   missingRateNote:
-    '{{currencies}} の為替レートがないため、これらの金額は {{currency}} の合計に含まれていません。',
+    '{{currencies}} の為替レートがないため、必要な金額は不明（—）です。{{currency}} の部分的な合計は表示しません。',
   scheduledMailBody: 'レポートを添付しました。',
   group: 'グループ',
   account: '口座',
@@ -1569,7 +1573,7 @@ const ko: TemplateLabelMap = {
   savingsRate: '저축률 %',
   topExpenseCategories: '주요 지출 카테고리',
   missingRateNote:
-    '{{currencies}} 환율이 없어 해당 금액은 {{currency}} 합계에 포함되지 않았습니다.',
+    '{{currencies}} 환율이 없어 환율이 필요한 금액은 알 수 없습니다(—). {{currency}} 부분 합계는 표시하지 않습니다.',
   scheduledMailBody: '보고서를 첨부했습니다.',
   group: '그룹',
   account: '계좌',
@@ -1670,7 +1674,7 @@ const hi: TemplateLabelMap = {
   savingsRate: 'बचत दर, %',
   topExpenseCategories: 'प्रमुख व्यय श्रेणियाँ',
   missingRateNote:
-    '{{currencies}} के लिए विनिमय दर नहीं है: ये राशियाँ {{currency}} के कुल में शामिल नहीं हैं।',
+    '{{currencies}} के लिए विनिमय दर नहीं है: जिन राशियों को इसकी ज़रूरत है वे अज्ञात हैं (—), {{currency}} में आंशिक कुल नहीं दिखाया जाता।',
   scheduledMailBody: 'रिपोर्ट संलग्न है।',
   group: 'समूह',
   account: 'खाता',
@@ -1771,7 +1775,7 @@ const nl: TemplateLabelMap = {
   savingsRate: 'Spaarquote, %',
   topExpenseCategories: 'Grootste uitgavencategorieën',
   missingRateNote:
-    'Geen wisselkoers voor {{currencies}}: die bedragen zitten niet in de totalen in {{currency}}.',
+    'Geen wisselkoers voor {{currencies}}: bedragen die die koers nodig hebben zijn onbekend (—); er wordt geen gedeeltelijk totaal in {{currency}} getoond.',
   scheduledMailBody: 'Het rapport zit in de bijlage.',
   group: 'Groep',
   account: 'Rekening',
@@ -1873,7 +1877,7 @@ const sv: TemplateLabelMap = {
   savingsRate: 'Sparkvot, %',
   topExpenseCategories: 'Största utgiftskategorierna',
   missingRateNote:
-    'Ingen växelkurs för {{currencies}}: de beloppen ingår inte i summorna i {{currency}}.',
+    'Ingen växelkurs för {{currencies}}: belopp som behöver den är okända (—), ingen delsumma i {{currency}} visas.',
   scheduledMailBody: 'Rapporten finns som bilaga.',
   group: 'Grupp',
   account: 'Konto',
@@ -1975,7 +1979,7 @@ const vi: TemplateLabelMap = {
   savingsRate: 'Tỷ lệ tiết kiệm, %',
   topExpenseCategories: 'Danh mục chi tiêu lớn nhất',
   missingRateNote:
-    'Không có tỷ giá cho {{currencies}}: các khoản này không nằm trong tổng theo {{currency}}.',
+    'Không có tỷ giá cho {{currencies}}: các số cần tỷ giá này là chưa biết (—), không hiển thị tổng một phần theo {{currency}}.',
   scheduledMailBody: 'Báo cáo được đính kèm.',
   group: 'Nhóm',
   account: 'Tài khoản',
@@ -2076,7 +2080,7 @@ const id: TemplateLabelMap = {
   savingsRate: 'Rasio tabungan, %',
   topExpenseCategories: 'Kategori pengeluaran terbesar',
   missingRateNote:
-    'Tidak ada kurs untuk {{currencies}}: jumlah itu tidak termasuk dalam total {{currency}}.',
+    'Tidak ada kurs untuk {{currencies}}: angka yang memerlukannya tidak diketahui (—), total sebagian dalam {{currency}} tidak ditampilkan.',
   scheduledMailBody: 'Laporan terlampir.',
   group: 'Grup',
   account: 'Akun',
@@ -2178,7 +2182,7 @@ const da: TemplateLabelMap = {
   savingsRate: 'Opsparingsrate, %',
   topExpenseCategories: 'Største udgiftskategorier',
   missingRateNote:
-    'Ingen valutakurs for {{currencies}}: de beløb indgår ikke i totalerne i {{currency}}.',
+    'Ingen valutakurs for {{currencies}}: tal, der kræver den, er ukendte (—), og der vises ingen delsum i {{currency}}.',
   scheduledMailBody: 'Rapporten er vedhæftet.',
   group: 'Gruppe',
   account: 'Konto',
@@ -2280,7 +2284,7 @@ const nb: TemplateLabelMap = {
   savingsRate: 'Sparerate, %',
   topExpenseCategories: 'Største utgiftskategorier',
   missingRateNote:
-    'Ingen valutakurs for {{currencies}}: disse beløpene er ikke med i summene i {{currency}}.',
+    'Ingen valutakurs for {{currencies}}: tall som trenger den er ukjente (—), og ingen delsum i {{currency}} vises.',
   scheduledMailBody: 'Rapporten er vedlagt.',
   group: 'Gruppe',
   account: 'Konto',
@@ -2382,7 +2386,7 @@ const nn: TemplateLabelMap = {
   savingsRate: 'Sparerate, %',
   topExpenseCategories: 'Største utgiftskategoriar',
   missingRateNote:
-    'Ingen valutakurs for {{currencies}}: desse beløpa er ikkje med i summane i {{currency}}.',
+    'Ingen valutakurs for {{currencies}}: tal som treng han er ukjende (—), og ingen delsum i {{currency}} blir vist.',
   scheduledMailBody: 'Rapporten er vedlagd.',
   group: 'Gruppe',
   account: 'Konto',
@@ -2484,7 +2488,7 @@ const fi: TemplateLabelMap = {
   savingsRate: 'Säästöaste, %',
   topExpenseCategories: 'Suurimmat menokategoriat',
   missingRateNote:
-    'Valuutalle {{currencies}} ei ole kurssia: näitä summia ei ole laskettu {{currency}}-summiin.',
+    'Valuutalle {{currencies}} ei ole kurssia: sitä tarvitsevat luvut ovat tuntemattomia (—), eikä osittaisia {{currency}}-summia näytetä.',
   scheduledMailBody: 'Raportti on liitteenä.',
   group: 'Ryhmä',
   account: 'Tili',
@@ -2587,7 +2591,7 @@ const is: TemplateLabelMap = {
   savingsRate: 'Sparnaðarhlutfall, %',
   topExpenseCategories: 'Stærstu útgjaldaflokkar',
   missingRateNote:
-    'Ekkert gengi fyrir {{currencies}}: þær upphæðir eru ekki í samtölum í {{currency}}.',
+    'Ekkert gengi fyrir {{currencies}}: tölur sem þurfa það eru óþekktar (—) og engin hlutasumma í {{currency}} er sýnd.',
   scheduledMailBody: 'Skýrslan fylgir með.',
   group: 'Hópur',
   account: 'Reikningur',
@@ -2689,7 +2693,7 @@ const fo: TemplateLabelMap = {
   savingsRate: 'Sparilutfall, %',
   topExpenseCategories: 'Størstu útreiðslubólkar',
   missingRateNote:
-    'Eingin kursur fyri {{currencies}}: hesar upphæddir eru ikki við í samanlagda í {{currency}}.',
+    'Eingin kursur fyri {{currencies}}: tøl, ið krevja hann, eru ókend (—), og eingin lutasamanlegging í {{currency}} verður víst.',
   scheduledMailBody: 'Frágreiðingin er viðheft.',
   group: 'Bólkur',
   account: 'Konta',
@@ -2791,7 +2795,7 @@ const cs: TemplateLabelMap = {
   savingsRate: 'Míra úspor, %',
   topExpenseCategories: 'Největší kategorie výdajů',
   missingRateNote:
-    'Chybí kurz pro {{currencies}}: tyto částky nejsou zahrnuty v součtech v {{currency}}.',
+    'Chybí kurz pro {{currencies}}: částky, které ho potřebují, jsou neznámé (—), částečné součty v {{currency}} se nezobrazují.',
   scheduledMailBody: 'Přehled je v příloze.',
   group: 'Skupina',
   account: 'Účet',
@@ -2893,7 +2897,7 @@ const bg: TemplateLabelMap = {
   savingsRate: 'Норма на спестяване, %',
   topExpenseCategories: 'Най-големи категории разходи',
   missingRateNote:
-    'Няма курс за {{currencies}}: тези суми не са включени в общите суми в {{currency}}.',
+    'Няма курс за {{currencies}}: сумите, които го изискват, са неизвестни (—), не се показват частични суми в {{currency}}.',
   scheduledMailBody: 'Отчетът е приложен.',
   group: 'Група',
   account: 'Сметка',
@@ -2995,7 +2999,7 @@ const hr: TemplateLabelMap = {
   savingsRate: 'Stopa štednje, %',
   topExpenseCategories: 'Najveće kategorije rashoda',
   missingRateNote:
-    'Nema tečaja za {{currencies}}: ti iznosi nisu uključeni u ukupne iznose u {{currency}}.',
+    'Nema tečaja za {{currencies}}: iznosi kojima je potreban nepoznati su (—), djelomični zbrojevi u {{currency}} ne prikazuju se.',
   scheduledMailBody: 'Izvještaj je u privitku.',
   group: 'Grupa',
   account: 'Račun',
@@ -3098,7 +3102,7 @@ const sr: TemplateLabelMap = {
   savingsRate: 'Стопа штедње, %',
   topExpenseCategories: 'Највеће категорије расхода',
   missingRateNote:
-    'Нема курса за {{currencies}}: ти износи нису урачунати у укупне износе у {{currency}}.',
+    'Нема курса за {{currencies}}: износи којима је потребан су непознати (—), делимични збирови у {{currency}} се не приказују.',
   scheduledMailBody: 'Извештај је у прилогу.',
   group: 'Група',
   account: 'Рачун',
@@ -3199,7 +3203,8 @@ const sl: TemplateLabelMap = {
   transactions: 'Transakcije',
   savingsRate: 'Stopnja varčevanja, %',
   topExpenseCategories: 'Največje kategorije odhodkov',
-  missingRateNote: 'Ni tečaja za {{currencies}}: ti zneski niso vključeni v vsote v {{currency}}.',
+  missingRateNote:
+    'Ni tečaja za {{currencies}}: zneski, ki ga potrebujejo, so neznani (—), delne vsote v {{currency}} niso prikazane.',
   scheduledMailBody: 'Poročilo je priloženo.',
   group: 'Skupina',
   account: 'Račun',
@@ -3301,7 +3306,7 @@ const mk: TemplateLabelMap = {
   savingsRate: 'Стапка на штедење, %',
   topExpenseCategories: 'Најголеми категории расходи',
   missingRateNote:
-    'Нема курс за {{currencies}}: тие износи не се вклучени во вкупните износи во {{currency}}.',
+    'Нема курс за {{currencies}}: износите на кои им е потребен се непознати (—), не се прикажуваат делумни збирови во {{currency}}.',
   scheduledMailBody: 'Извештајот е во прилог.',
   group: 'Група',
   account: 'Сметка',
@@ -3402,7 +3407,8 @@ const be: TemplateLabelMap = {
   transactions: 'Аперацыі',
   savingsRate: 'Узровень зберажэнняў, %',
   topExpenseCategories: 'Галоўныя катэгорыі выдаткаў',
-  missingRateNote: 'Няма курсу для {{currencies}}: гэтыя сумы не ўвайшлі ў вынікі ў {{currency}}.',
+  missingRateNote:
+    'Няма курсу для {{currencies}}: сумы, якім ён патрэбны, невядомыя (—), частковыя вынікі ў {{currency}} не паказваюцца.',
   scheduledMailBody: 'Справаздача ва ўкладанні.',
   group: 'Група',
   account: 'Рахунак',
@@ -3505,7 +3511,7 @@ const bs: TemplateLabelMap = {
   savingsRate: 'Stopa štednje, %',
   topExpenseCategories: 'Najveće kategorije rashoda',
   missingRateNote:
-    'Nema kursa za {{currencies}}: ti iznosi nisu uključeni u ukupne iznose u {{currency}}.',
+    'Nema kursa za {{currencies}}: iznosi kojima je potreban nepoznati su (—), djelimični zbirovi u {{currency}} se ne prikazuju.',
   scheduledMailBody: 'Izvještaj je u prilogu.',
   group: 'Grupa',
   account: 'Račun',
@@ -3608,7 +3614,7 @@ const hsb: TemplateLabelMap = {
   savingsRate: 'Kwota zalutowanja, %',
   topExpenseCategories: 'Najwjetše kategorije wudawkow',
   missingRateNote:
-    'Žadyn kurs za {{currencies}}: tute sumy w sumach w {{currency}} wobsahowane njejsu.',
+    'Žadyn kurs za {{currencies}}: sumy, kotrež jón trjebaja, su njeznate (—), dźělne sumy w {{currency}} so njepokazuja.',
   scheduledMailBody: 'Rozprawa je připowěsnjena.',
   group: 'Skupina',
   account: 'Konto',

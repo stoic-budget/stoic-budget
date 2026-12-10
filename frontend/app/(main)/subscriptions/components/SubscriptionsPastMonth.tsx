@@ -37,7 +37,7 @@ export function SubscriptionsPastMonth({
   ].sort();
   const banner = (
     <Box sx={{ '& .seneca-dashboard__rates-banner': { mx: 0, mb: 2 } }}>
-      <MissingRatesBanner currencies={[]} notCounted={missingRates} />
+      <MissingRatesBanner notCounted={missingRates} />
     </Box>
   );
   if (!(month && parseMonthParam(month)) || month === present) {

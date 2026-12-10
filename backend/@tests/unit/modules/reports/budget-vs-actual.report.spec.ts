@@ -184,8 +184,20 @@ describe('BudgetVsActualReport', () => {
     expect(converted.missingRates).toEqual([]);
 
     const missing = await build([budget({ currency: 'XYZ' })], [], {}, () => null);
-    expect(missing.document.sections[0].rows[0][4]).toBe(0);
+    expect(missing.document.sections[0].rows[0][4]).toBe('—');
+    expect(missing.document.sections[0].total?.[4]).toBe('—');
     expect(missing.missingRates).toEqual(['XYZ']);
+  });
+
+  it('prints no spending figure while a spending row has no rate', async () => {
+    const { document } = await build(
+      [budget({})],
+      [row({ categoryKey: 'food', unrated: true, originalAmount: 50, originalCurrency: 'XYZ' })],
+    );
+
+    expect(document.sections[0].rows[0].slice(4)).toEqual([300, '—', '—', '—']);
+    expect(document.sections[0].total?.slice(5)).toEqual(['—', '—', '—']);
+    expect(document.footer?.[0]?.[1]).toBe('—');
   });
 
   it('warns that carried-over amounts are not applied when a budget rolls over', async () => {

@@ -170,6 +170,7 @@ export class TemplateReportRowsLoader {
       workspaceId,
     );
     for (const row of rows) {
+      row.unrated = row.originalAmount !== 0 && !converter.hasRate(row.originalCurrency, row.date);
       row.amount = converter.convert(row.originalAmount, row.originalCurrency, row.date);
     }
 

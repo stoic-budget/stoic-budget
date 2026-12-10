@@ -303,12 +303,7 @@ export function StoicBalance(): React.JSX.Element | null {
       <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
         {t.stoicSubtitle.value}
       </Typography>
-      {unrated && (
-        <MissingRatesBanner
-          currencies={[]}
-          notCounted={balance.missing.map(item => item.currency)}
-        />
-      )}
+      {unrated && <MissingRatesBanner notCounted={balance.missing.map(item => item.currency)} />}
 
       {current && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mb: 2 }}>

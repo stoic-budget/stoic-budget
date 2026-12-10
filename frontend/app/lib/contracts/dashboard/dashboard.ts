@@ -209,14 +209,18 @@ export const DashboardTrendsResponse = Schema.Struct({
   counterparties: Schema.Array(NamedTotal),
   sources: Schema.Struct({
     statements: Schema.Struct({
-      income: Schema.Number,
-      expense: Schema.Number,
+      /** Null while `notCountedRates` names a currency: never a partial sum. */
+      income: Schema.NullOr(Schema.Number),
+      expense: Schema.NullOr(Schema.Number),
       rows: Schema.Number,
     }),
   }),
   effectiveEndDate: Schema.optional(Schema.String),
   effectiveSince: Schema.optional(Schema.String),
-  /** Currencies left out of the figures for want of their day's rate. */
+  /**
+   * Currencies of rows without their day's rate. While any is named the totals are null and the
+   * days and lists empty.
+   */
   notCountedRates: Schema.Array(Schema.String),
 });
 export type DashboardTrendsResponse = Wire<typeof DashboardTrendsResponse>;

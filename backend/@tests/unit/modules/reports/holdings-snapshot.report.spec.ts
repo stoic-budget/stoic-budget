@@ -117,7 +117,9 @@ describe('HoldingsSnapshotReport', () => {
       rate: () => null,
     });
 
-    expect(document.sections[0].total?.at(-1)).toBe(0);
+    expect(document.sections[0].total?.at(-1)).toBe('—');
+    expect(document.sections[0].rows[0].at(-1)).toBe('—');
+    expect(document.footer?.[0]?.[1]).toBe('—');
     expect(missingRates).toEqual(['XYZ']);
   });
 

@@ -34,7 +34,7 @@ export function HabitsCard(): React.JSX.Element | null {
       subtitle={shown?.label}
       action={<CardLink href="/subscriptions/habits">{t.allHabits}</CardLink>}
     >
-      <MissingRatesBanner currencies={[]} notCounted={habitCurrenciesWithoutRate(list)} />
+      <MissingRatesBanner notCounted={habitCurrenciesWithoutRate(list)} />
       {list.map(habit => {
         const Icon = iconComponentFor(iconName(habit.icon) ?? 'tag');
         const money = (amount: number) => formatMoney(amount, habit.currency, locale);

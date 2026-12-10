@@ -2,6 +2,7 @@ import { roundToScale } from '../../../common/utils/money.util';
 import type { ReportDocument } from '../report-document.util';
 import { fillLabel } from '../report-template.translations';
 import type { TemplateLabels, TemplateReportRow } from '../report-template.types';
+import { anyUnrated, moneyCell } from './template-money.util';
 
 /**
  * The one detail-level template: every transaction in the period, with both the
@@ -41,7 +42,7 @@ export function buildTransactionRegisterDocument(
           row.groupName,
           row.categoryName,
           row.isIncome ? text.income : text.expense,
-          roundToScale(row.isIncome ? row.amount : -row.amount),
+          moneyCell(row.isIncome ? row.amount : -row.amount, Boolean(row.unrated)),
           `${roundToScale(row.originalAmount)} ${row.originalCurrency}`,
           row.accountName,
           row.comment,
@@ -54,7 +55,7 @@ export function buildTransactionRegisterDocument(
           '',
           '',
           fillLabel(text.rowCount, { count: sorted.length }),
-          roundToScale(net),
+          moneyCell(net, anyUnrated(rows)),
           '',
           '',
           '',

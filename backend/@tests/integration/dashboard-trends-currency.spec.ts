@@ -248,4 +248,16 @@ describe('dashboard trends in the workspace currency (real Postgres)', () => {
     expect(trends.counterparties[0]).toMatchObject({ name: 'Client', count: 2 });
     expect(trends.counterparties[0].amount).toBeCloseTo(INCOME, 2);
   });
+
+  // Last: the row below stays in the month.
+  it('answers unknown, not a partial total, while a row has no rate', async () => {
+    await row({ currency: 'XTS', amount: 50, debit: 50, credit: null, categoryId: servicesId });
+
+    const trends = await dashboard.getTrends(workspaceId, 30, MONTH);
+
+    expect(trends.sources.statements).toMatchObject({ income: null, expense: null });
+    expect(trends.categories).toEqual([]);
+    expect(trends.dailyTrend).toEqual([]);
+    expect(trends.notCountedRates).toEqual(['XTS']);
+  });
 });

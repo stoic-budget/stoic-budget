@@ -65,7 +65,7 @@ export function HabitsContent() {
           }
         />
       )}
-      <MissingRatesBanner currencies={[]} notCounted={habitCurrenciesWithoutRate(list)} />
+      <MissingRatesBanner notCounted={habitCurrenciesWithoutRate(list)} />
       {list.length > 0 && (
         <div className="seneca-habits__grid">
           {list.map(habit => (
