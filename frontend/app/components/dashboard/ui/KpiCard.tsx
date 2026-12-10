@@ -6,7 +6,7 @@ import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { GRID_COLUMNS } from '../overview-layout';
 import { useSectionSpan } from '../section-span';
 import { Figure } from './Figure';
-import { Sparkline } from './Sparkline';
+import { HoverSparkline } from './HoverSparkline';
 
 export type KpiTone = 'neutral' | 'positive' | 'negative' | 'warning' | 'info';
 
@@ -19,14 +19,15 @@ export interface KpiCardProps {
   caption?: React.ReactNode;
   /** A quiet line under the caption that qualifies the figure ("Month in progress"). */
   note?: React.ReactNode;
-  /** Sparkline points; the line takes the card's tone colour, as does a dot by the label. */
-  spark?: { points: number[] };
+  /**
+   * Sparkline points; the line takes the card's tone colour, as does a dot by the label.
+   * `hints`, one a point, show under the pointer.
+   */
+  spark?: { points: number[]; hints?: React.ReactNode[] };
   /** Renders the whole card as a link. */
   href?: string;
   /** Marks the card as the target of a `?focus=` deep link. */
   attentionId?: string;
-  /** With half a row or more: a longer sparkline in place of `spark`. */
-  wideSpark?: { points: number[] };
   /**
    * Label–value lines under the figure. A value is an amount, redacted in
    * privacy mode, unless `plain` (it marks its own amounts).
@@ -78,7 +79,6 @@ export function KpiCard({
   spark,
   href,
   attentionId,
-  wideSpark,
   details,
   wideChart,
   lead = false,
@@ -87,7 +87,7 @@ export function KpiCard({
   // A tile given half a row or more has room to say more than its figure.
   const roomy = useSectionSpan() >= GRID_COLUMNS / 2;
   const chart = roomy ? wideChart : undefined;
-  const line = chart || meter ? undefined : roomy && wideSpark ? wideSpark : spark;
+  const line = chart || meter ? undefined : spark;
   const body = (
     <>
       <div className="seneca-dashboard__stat-label">
@@ -136,9 +136,10 @@ export function KpiCard({
             'seneca-dashboard__stat-spark',
             tone !== 'neutral' && `seneca-dashboard__stat-spark--${tone}`,
           )}
-          aria-hidden="true"
+          // With hints the line answers the pointer, so only a silent one is hidden.
+          aria-hidden={line.hints ? undefined : true}
         >
-          <Sparkline points={line.points} />
+          <HoverSparkline points={line.points} hints={line.hints} />
         </div>
       )}
     </>

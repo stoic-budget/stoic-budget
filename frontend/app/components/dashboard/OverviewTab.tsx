@@ -12,6 +12,7 @@ import { FileUp } from '@/app/components/icons';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import type { DashboardData } from '@/app/hooks/useDashboard';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { formatMoney } from '@/app/lib/format-money';
 import { AdviceCard } from './AdviceCard';
 import { CashFlowCard } from './CashFlowCard';
 import { CryptoPortfolioCard } from './CryptoPortfolioCard';
@@ -20,6 +21,7 @@ import { GettingStartedCard } from './GettingStartedCard';
 import { GoalsProgressCard } from './GoalsProgressCard';
 import { MoneyOwedCard } from './MoneyOwedCard';
 import { MonthCloseCard } from './MonthCloseCard';
+import { biggestDay, elapsedDays, runningTotals } from './month-days';
 import { OverviewLayout } from './OverviewLayout';
 import { optInSections } from './opt-in-sections';
 import type { KpiSectionId } from './overview-layout';
@@ -38,47 +40,6 @@ interface OverviewTabProps {
   formatAmount: (value: number) => string;
   isLoading?: boolean;
   displayMonth: Date;
-}
-
-const SPARK_POINTS = 10;
-
-function sparkSeries(data: DashboardData): {
-  income?: number[];
-  expense?: number[];
-  net?: number[];
-} {
-  // The month's last days are still ahead in the month we are in; their zeros are not a fall.
-  const points = elapsedDays(data).slice(-SPARK_POINTS);
-  if (points.length < 2) {
-    return {};
-  }
-  return {
-    income: points.map(p => p.income),
-    expense: points.map(p => p.expense),
-    net: points.map(p => p.income - p.expense),
-  };
-}
-
-/** The month so far: days after today carry nothing yet and would thin every average. */
-function elapsedDays(data: DashboardData): DashboardData['cashFlow'] {
-  // The reader's calendar day: in UTC it is still yesterday for a while after midnight east of it.
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  return data.cashFlow.filter(point => point.date <= today);
-}
-
-function biggestDay(
-  days: DashboardData['cashFlow'],
-  pick: (point: DashboardData['cashFlow'][number]) => number,
-): { date: string; amount: number } | null {
-  let best: { date: string; amount: number } | null = null;
-  for (const point of days) {
-    const amount = pick(point);
-    if (amount > 0 && (!best || amount > best.amount)) {
-      best = { date: point.date, amount };
-    }
-  }
-  return best;
 }
 
 function monthKey(displayMonth: Date): string {
@@ -124,6 +85,8 @@ interface KpiTilesProps {
   isLoading?: boolean;
   /** Formats a `YYYY-MM-DD` day as a short date in the reader's language. */
   formatDay: (day: string) => string;
+  /** An amount to the cent, as shown under the pointer. */
+  formatExact: (value: number) => string;
   labels: {
     income: string;
     spent: string;
@@ -146,17 +109,28 @@ function kpiTiles({
   monthInProgress,
   isLoading,
   formatDay,
+  formatExact,
   labels,
 }: KpiTilesProps): Record<KpiSectionId, React.ReactNode> {
   const { income30d: income, expense30d: expense } = data.snapshot;
   const net = computeNet(income, expense);
   const savingsRate = computeSavingsRate(income, expense);
-  const spark = sparkSeries(data);
   const spinner = isLoading ? <Skeleton variant="text" width={120} /> : null;
 
-  // What a tile with room adds: the whole month's line and how the total came about.
+  // How the total came about.
   const days = elapsedDays(data);
-  const month = days.length >= 2 ? days : null;
+  // The tile's line: the figure as it built up, with each day under the pointer.
+  const line = (pick: Parameters<typeof runningTotals>[1], format = formatExact) => {
+    const totals = runningTotals(days, pick);
+    return {
+      points: totals.map(day => day.total),
+      hints: totals.map(day => (
+        <>
+          {formatDay(day.date)} · <PrivateAmount>{format(day.total)}</PrivateAmount>
+        </>
+      )),
+    };
+  };
   const perDay = (total: number) => formatAmount(days.length > 0 ? total / days.length : 0);
   // The day stays readable in privacy mode; only its amount is redacted.
   const dayLine = (best: { date: string; amount: number } | null) =>
@@ -178,8 +152,7 @@ function kpiTiles({
         value={spinner || formatAmount(income)}
         tone={signTone(income)}
         caption={monthLabel}
-        spark={spark.income && { points: spark.income }}
-        wideSpark={month ? { points: month.map(p => p.income) } : undefined}
+        spark={line(p => p.income)}
         details={[
           { label: labels.avgPerDay, value: perDay(income) },
           {
@@ -201,8 +174,7 @@ function kpiTiles({
         // Spending is not an alarm: the card stays neutral whatever the amount.
         tone="neutral"
         caption={monthLabel}
-        spark={spark.expense && { points: spark.expense }}
-        wideSpark={month ? { points: month.map(p => p.expense) } : undefined}
+        spark={line(p => p.expense)}
         details={[
           { label: labels.avgPerDay, value: perDay(expense) },
           {
@@ -227,8 +199,10 @@ function kpiTiles({
         // Early in the month most spending is still ahead and the share reads near 100%.
         note={monthInProgress && savingsRate !== null ? labels.monthInProgress : undefined}
         attentionId="kpi:savings-rate"
-        spark={spark.net && { points: spark.net }}
-        wideSpark={month ? { points: month.map(p => p.income - p.expense) } : undefined}
+        spark={line(
+          p => p.income - p.expense,
+          total => signed(total, formatExact),
+        )}
         details={split}
       />
     ),
@@ -295,6 +269,7 @@ export function OverviewTab({
               biggestDay: wideText.biggestDay.value,
             },
             formatDay,
+            formatExact: value => formatMoney(value, data.snapshot.currency, locale),
           }),
           'safe-to-spend': <SafeToSpendTile formatAmount={formatAmount} />,
           'cash-flow': (

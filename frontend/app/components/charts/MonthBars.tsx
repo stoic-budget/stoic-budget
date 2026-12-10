@@ -1,4 +1,5 @@
 import Skeleton from '@mui/material/Skeleton';
+import Tooltip from '@mui/material/Tooltip';
 import clsx from 'clsx';
 import { useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
@@ -56,15 +57,13 @@ export function MonthBars({
           </>
         );
         const title = `${longName.format(date)}: ${formatMoney(value, currency, locale)}`;
-        return onSelect ? (
+        const bar = onSelect ? (
           <button
-            key={month}
             type="button"
             className={clsx(
               'seneca-month-bars__bar',
               month === selected && 'seneca-month-bars__bar--selected',
             )}
-            title={title}
             aria-label={title}
             aria-pressed={month === selected}
             onClick={() => onSelect(month === selected ? null : month)}
@@ -72,9 +71,23 @@ export function MonthBars({
             {content}
           </button>
         ) : (
-          <div key={month} className="seneca-month-bars__bar" title={title}>
-            {content}
-          </div>
+          <div className="seneca-month-bars__bar">{content}</div>
+        );
+        // Not the native `title`: the browser holds that back for about a second.
+        return (
+          <Tooltip
+            key={month}
+            title={title}
+            followCursor
+            disableInteractive
+            // It follows the cursor, so on keyboard focus it would open wherever the mouse last was.
+            disableFocusListener
+            enterDelay={0}
+            leaveDelay={0}
+            slotProps={{ transition: { timeout: 0 } }}
+          >
+            {bar}
+          </Tooltip>
         );
       })}
     </div>
