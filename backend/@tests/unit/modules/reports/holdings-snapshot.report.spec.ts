@@ -123,6 +123,15 @@ describe('HoldingsSnapshotReport', () => {
     expect(missingRates).toEqual(['XYZ']);
   });
 
+  it('prints a dash for what was paid in, and the gain over it, while a contribution has no rate', async () => {
+    const { document } = await build({
+      accounts: [{ id: 'a1', name: 'Test Broker', contributed: null, holdings: [holding()] }],
+    });
+
+    const [, accounts] = document.sections;
+    expect(accounts.rows).toEqual([['Test Broker', 1000, '—', '—']]);
+  });
+
   it('says when prices are stale and when a coin has no price', async () => {
     const { document } = await build({
       accounts: [

@@ -128,3 +128,32 @@ describe('InvestmentFlowsService with trades', () => {
     }
   });
 });
+
+describe('InvestmentFlowsService.valueFlows without a rate', () => {
+  it('marks the flow that has no rate, and names its currency', async () => {
+    const rates = {
+      getRateCurve: async (from: string) =>
+        from === 'USD' ? [{ date: '2025-01-01', rate: 2 }] : [],
+    };
+    const flows = new InvestmentFlowsService({} as never, {} as never, rates as never, {} as never);
+    const flow = { accountId: 'acc-a', date: '2025-01-05', kind: 'contribution' as const };
+
+    const valued = await flows.valueFlows(
+      'ws-1',
+      [
+        { ...flow, amount: 100, currency: 'USD' },
+        { ...flow, amount: 500, currency: 'XTS' },
+        { ...flow, amount: 0, currency: 'XTS' },
+      ],
+      'EUR',
+    );
+
+    expect(valued.flows.map(item => [item.value, item.unrated])).toEqual([
+      [200, false],
+      [0, true],
+      // Nothing moved: there is nothing to convert.
+      [0, false],
+    ]);
+    expect(valued.missing).toEqual(['XTS']);
+  });
+});
