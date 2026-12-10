@@ -5,6 +5,8 @@ export interface ReportFreshness {
   upToDate: boolean;
   pendingTransactions: number;
   failingTransactions: number;
+  /** Currencies without a rate that something could not be booked for. */
+  missingRates?: string[];
 }
 
 export interface AccountRow {

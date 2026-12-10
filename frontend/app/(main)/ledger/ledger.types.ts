@@ -98,6 +98,7 @@ export interface ReportFreshness {
   upToDate: boolean;
   pendingTransactions: number;
   failingTransactions: number;
+  missingRates?: readonly string[];
 }
 
 export interface TrialBalanceRow {

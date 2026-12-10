@@ -8,6 +8,8 @@ const Freshness = Schema.Struct({
   upToDate: Schema.Boolean,
   pendingTransactions: Schema.Number,
   failingTransactions: Schema.Number,
+  /** Currencies without a rate that something could not be booked for. */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
 /** An account and its amount in the base currency; headers carry the sum of their descendants. */

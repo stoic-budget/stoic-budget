@@ -305,6 +305,33 @@ describe('ledger reports (real Postgres)', () => {
     await dataSource.getRepository(Transaction).delete(pending.id);
   });
 
+  it('is not up to date while an opening balance waits for a rate, and names the currency', async () => {
+    await dataSource.query(
+      `INSERT INTO "wallets" ("user_id", "workspace_id", "name", "currency", "initial_balance")
+       SELECT "id", $1, 'Sample cash', 'XTS', 100 FROM "users" LIMIT 1`,
+      [workspaceId],
+    );
+    await dataSource.query(
+      `UPDATE "workspaces" SET "ledger_openings_dirty" = true, "ledger_openings_attempted_at" = now()
+        WHERE "id" = $1`,
+      [workspaceId],
+    );
+    try {
+      expect(await httpError(reports.trialBalance(workspaceId, {}))).toMatchObject({
+        status: 409,
+        code: 'LEDGER_NOT_UP_TO_DATE',
+      });
+      const stale = await reports.balanceSheet(workspaceId, {}, { allowStale: true });
+      expect(stale.freshness).toMatchObject({ upToDate: false, missingRates: ['XTS'] });
+    } finally {
+      await dataSource.query(`DELETE FROM "wallets" WHERE "name" = 'Sample cash'`);
+      await dataSource.query(
+        `UPDATE "workspaces" SET "ledger_openings_dirty" = false WHERE "id" = $1`,
+        [workspaceId],
+      );
+    }
+  });
+
   it('refuses a workspace without the ledger, and another workspace account', async () => {
     const off = (await dataSource.getRepository(Workspace).save({ name: 'Off', currency: 'USD' })).id;
     expect(await httpError(reports.profitAndLoss(off, {}))).toEqual({ status: 409, code: 'LEDGER_DISABLED' });

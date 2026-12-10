@@ -23,6 +23,7 @@ import { LedgerController } from './ledger.controller';
 import { LedgerAccountsService } from './ledger-accounts.service';
 import { LedgerEntriesController } from './ledger-entries.controller';
 import { LedgerEntriesService } from './ledger-entries.service';
+import { LedgerManualRateListener } from './ledger-manual-rate.listener';
 import { LedgerPostingService } from './ledger-posting.service';
 import { LedgerReportsController } from './ledger-reports.controller';
 import { LedgerReportsService } from './ledger-reports.service';
@@ -62,6 +63,7 @@ import { LEDGER_SYNC_QUEUE, LedgerSyncQueue } from './queue/ledger-sync.queue';
     LedgerRevaluationsController,
   ],
   providers: [
+    LedgerManualRateListener,
     LedgerAccountsService,
     LedgerPostingService,
     LedgerEntriesService,
