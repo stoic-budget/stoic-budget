@@ -4,7 +4,6 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ZipArchive } from 'archiver';
 import { In, Repository } from 'typeorm';
-import { APP_NAME } from '../../common/brand';
 import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
@@ -23,6 +22,7 @@ import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { missingFromDays, noteMissing } from '../exchange-rates/missing-days';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from '../tax/jurisdictions.service';
+import { readme } from './tax-pack-readme';
 
 export type TaxPackScope = 'relevant' | 'all';
 
@@ -519,48 +519,4 @@ function chunks<T>(items: T[], size: number): T[][] {
     out.push(items.slice(i, i + size));
   }
   return out;
-}
-
-function readme(input: {
-  from: string;
-  to: string;
-  scope: TaxPackScope;
-  currency: string;
-  rows: number;
-  documents: PackDocument[];
-  missing: string[];
-}): string {
-  const lines = [
-    `${APP_NAME} tax pack`,
-    '==============',
-    '',
-    `Period: ${input.from} to ${input.to}`,
-    `Contents: ${input.scope === 'relevant' ? 'transactions marked as tax relevant' : 'all transactions'}`,
-    `Transactions: ${input.rows}`,
-    `Documents: ${input.documents.length}`,
-    `Generated: ${new Date().toISOString()}`,
-    '',
-    'transactions.csv  every transaction, with the VAT figures the app assessed and',
-    '                  the documents that belong to it',
-    'summary.csv       totals per category, in the workspace currency',
-    'documents/        receipts, invoices and scans, named date_counterparty_amount',
-    'statements/       statement PDFs that cover more than one transaction',
-    '',
-    `Amounts in ${input.currency} are converted at the exchange rate of each transaction's own day.`,
-    'Only transactions confirmed in Review are included; duplicates and trashed statements are not.',
-    'Bank CSV/XLSX exports are not repeated here: their rows are in transactions.csv.',
-  ];
-  if (input.missing.length > 0) {
-    lines.push(
-      '',
-      `No exchange rate was available for some rows in ${input.missing.join(', ')}; their converted amount is empty.`,
-    );
-  }
-  lines.push(
-    '',
-    'This pack is prepared from your own records. It is not a tax return and has not been',
-    'filed anywhere. Check it, or hand it to your tax adviser.',
-    '',
-  );
-  return lines.join('\n');
 }
