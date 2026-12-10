@@ -31,7 +31,7 @@ import {
   TICKER_BY_CONTRACT,
   TRON_TOKENS,
 } from './crypto.constants';
-import { type AwaitingRow, awaitingTransfer, stillAwaiting } from './crypto-awaiting-rate';
+import { type AwaitingRow, awaitingTransfer, writeAwaiting } from './crypto-awaiting-rate';
 import { CryptoBalanceService } from './crypto-balance.service';
 import { pairExchangeMoves } from './crypto-exchange-moves';
 import {
@@ -215,9 +215,7 @@ export class CryptoSyncService {
         }
       }
     }
-    await this.walletRepo.update(wallet.id, {
-      awaitingRate: await stillAwaiting(this.transactionRepo, wallet, awaiting),
-    });
+    await writeAwaiting(this.walletRepo, wallet, awaiting);
     const imported = importedIds.length;
     if (imported > 0) {
       this.eventEmitter?.emit('transactions.imported', {

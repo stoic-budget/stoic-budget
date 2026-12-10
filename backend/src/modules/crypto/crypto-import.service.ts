@@ -19,7 +19,7 @@ import {
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import type { TransactionsImportedEvent } from '../notifications/events/notification-events';
-import { type AwaitingRow, awaitingRef, stillAwaiting } from './crypto-awaiting-rate';
+import { type AwaitingRow, awaitingRef, writeAwaiting } from './crypto-awaiting-rate';
 import { CryptoBalanceService } from './crypto-balance.service';
 import { type ExchangeEntry, type ExchangeName, parseExchangeCsv } from './crypto-exchange-csv';
 import { pairExchangeMoves } from './crypto-exchange-moves';
@@ -88,12 +88,11 @@ export class CryptoImportService {
     const awaiting: AwaitingRow[] = [];
     for (const entry of parsed.entries) {
       const writtenId = await this.persist(wallet, entry, parsed.exchange, currency);
-      if (writtenId === UNPRICED || (typeof writtenId === 'object' && writtenId)) {
+      if (writtenId === UNPRICED) {
         unpriced.push(entry);
-        if (writtenId !== UNPRICED) {
-          noRate.add(writtenId.noRate);
-          awaiting.push(awaitingEntry(parsed.exchange, entry, writtenId.noRate));
-        }
+      } else if (typeof writtenId === 'object' && writtenId) {
+        noRate.add(writtenId.noRate);
+        awaiting.push(awaitingEntry(parsed.exchange, entry, writtenId.noRate));
       }
       if (typeof writtenId === 'string') {
         importedIds.push(writtenId);
@@ -105,13 +104,21 @@ export class CryptoImportService {
 
     // What the account holds is every row stored for it, from this file and the
     // ones before: a January and a February export add up instead of the second
-    // replacing the first (#689). A row no price was found for is not stored, so
-    // this file's ones are added as they are; an earlier file's are not known.
-    await this.walletRepo.update(wallet.id, {
-      awaitingRate: await stillAwaiting(this.transactionRepo, wallet, awaiting),
-      balances: await this.storedBalances(wallet, unpriced),
-      lastSyncedAt: new Date(),
-      lastSyncError: null,
+    // replacing the first (#689). A row still waiting for a rate is added too. A
+    // row no price was found for is not stored, so this file's ones are added as
+    // they are; an earlier file's are not known.
+    await writeAwaiting(this.walletRepo, wallet, awaiting, async (transactions, waiting) => {
+      const waitingRefs = new Set(waiting.map(row => row.ref));
+      return {
+        balances: await storedBalances(transactions, wallet, [
+          ...waiting.flatMap(row => row.entry ?? []),
+          ...unpriced.filter(
+            entry => !waitingRefs.has(awaitingEntry(parsed.exchange, entry, '').ref),
+          ),
+        ]),
+        lastSyncedAt: new Date(),
+        lastSyncError: null,
+      };
     });
     await this.announce(workspaceId, userId, importedIds);
 
@@ -134,14 +141,9 @@ export class CryptoImportService {
       if (typeof writtenId === 'string') importedIds.push(writtenId);
     }
     if (importedIds.length === 0) return;
-    const awaiting = await stillAwaiting(this.transactionRepo, wallet, []);
-    await this.walletRepo.update(wallet.id, {
-      awaitingRate: awaiting,
-      balances: await this.storedBalances(
-        wallet,
-        (awaiting ?? []).flatMap(row => row.entry ?? []),
-      ),
-    });
+    // The balances stay: a row only moves from waiting to stored, and the coins the last
+    // import counted without a price are in no list they could be rebuilt from.
+    await writeAwaiting(this.walletRepo, wallet, []);
     await this.announce(wallet.workspaceId, wallet.connectedByUserId, importedIds);
   }
 
@@ -159,42 +161,6 @@ export class CryptoImportService {
       source: 'crypto_import',
       transactionIds: importedIds,
     } satisfies TransactionsImportedEvent);
-  }
-
-  /**
-   * Each coin's net amount over the wallet's stored rows, plus this file's rows
-   * that could not be priced; what is gone (zero or less) is left out.
-   */
-  private async storedBalances(
-    wallet: CryptoWallet,
-    unpriced: ExchangeEntry[],
-  ): Promise<CryptoWalletBalance[]> {
-    const rows: Array<{ asset: string; amount: string }> = await this.transactionRepo.query(
-      `SELECT "crypto_asset" AS "asset",
-              SUM(CASE WHEN "transaction_type" = 'income' THEN "crypto_amount"::numeric
-                       ELSE -"crypto_amount"::numeric END)::text AS "amount"
-         FROM "transactions"
-        WHERE "workspace_id" = $1 AND "crypto_wallet_id" = $2
-          AND "crypto_asset" IS NOT NULL AND NOT "is_duplicate"
-        GROUP BY "crypto_asset"
-        ORDER BY "crypto_asset"`,
-      [wallet.workspaceId, wallet.id],
-    );
-    const byAsset = new Map(rows.map(row => [row.asset, row.amount]));
-    for (const entry of unpriced) {
-      // toFixed, not String: 1e-18 would not parse as a decimal.
-      byAsset.set(
-        entry.asset,
-        addDecimals(byAsset.get(entry.asset) ?? '0', entry.amount.toFixed(18)),
-      );
-    }
-    // `numeric` prints every decimal place: 1.500000000000000000 is kept as 1.5.
-    const plain = (amount: string) =>
-      amount.includes('.') ? amount.replace(/\.?0+$/, '') : amount;
-    return [...byAsset.entries()]
-      .filter(([, amount]) => Number(amount) > 0)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([asset, amount]) => ({ asset, amount: plain(amount) }));
   }
 
   /**
@@ -330,6 +296,46 @@ export class CryptoImportService {
       }),
     );
   }
+}
+
+/**
+ * Each coin's net amount over the wallet's stored rows, plus the rows that
+ * are not stored; what is gone (zero or less) is left out.
+ */
+async function storedBalances(
+  transactions: Repository<Transaction>,
+  wallet: CryptoWallet,
+  unstored: ExchangeEntry[],
+): Promise<CryptoWalletBalance[]> {
+  const rows: Array<{ asset: string; amount: string }> = await transactions.query(
+    `SELECT "crypto_asset" AS "asset",
+            SUM(CASE WHEN "transaction_type" = 'income' THEN "crypto_amount"::numeric
+                     ELSE -"crypto_amount"::numeric END)::text AS "amount"
+       FROM "transactions"
+      WHERE "workspace_id" = $1 AND "crypto_wallet_id" = $2
+        AND "crypto_asset" IS NOT NULL AND NOT "is_duplicate"
+      GROUP BY "crypto_asset"
+      ORDER BY "crypto_asset"`,
+    [wallet.workspaceId, wallet.id],
+  );
+  const byAsset = new Map(rows.map(row => [row.asset, row.amount]));
+  for (const entry of unstored) {
+    // String keeps 0.3 as 0.3; an exponent (1e-18) would not parse as a decimal.
+    const text = String(entry.amount);
+    byAsset.set(
+      entry.asset,
+      addDecimals(
+        byAsset.get(entry.asset) ?? '0',
+        text.includes('e') ? entry.amount.toFixed(18) : text,
+      ),
+    );
+  }
+  // `numeric` prints every decimal place: 1.500000000000000000 is kept as 1.5.
+  const plain = (amount: string) => (amount.includes('.') ? amount.replace(/\.?0+$/, '') : amount);
+  return [...byAsset.entries()]
+    .filter(([, amount]) => Number(amount) > 0)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([asset, amount]) => ({ asset, amount: plain(amount) }));
 }
 
 /**

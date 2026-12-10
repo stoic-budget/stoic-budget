@@ -1,7 +1,7 @@
 import type { Repository } from 'typeorm';
 import type { MissingRate } from '../../contracts';
-import type { CryptoWallet } from '../../entities/crypto-wallet.entity';
-import type { Transaction } from '../../entities/transaction.entity';
+import { CryptoWallet } from '../../entities/crypto-wallet.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import type { ExchangeEntry } from './crypto-exchange-csv';
 import type { ChainTransfer } from './crypto-transfer.mapper';
 
@@ -58,6 +58,34 @@ export async function stillAwaiting(
   );
   for (const { ref } of stored) byRef.delete(ref);
   return byRef.size > 0 ? [...byRef.values()] : null;
+}
+
+/**
+ * Merges `added` into what the wallet waits with and writes it, with the wallet row locked: a sync,
+ * an import and a retry can overlap, and each read its wallet before its own slow lookups.
+ */
+export async function writeAwaiting(
+  wallets: Repository<CryptoWallet>,
+  { id, workspaceId }: Pick<CryptoWallet, 'id' | 'workspaceId'>,
+  added: AwaitingRow[],
+  also?: (
+    transactions: Repository<Transaction>,
+    waiting: AwaitingRow[],
+  ) => Promise<Partial<Pick<CryptoWallet, 'balances' | 'lastSyncedAt' | 'lastSyncError'>>>,
+): Promise<void> {
+  await wallets.manager.transaction(async manager => {
+    const wallet = await manager.findOne(CryptoWallet, {
+      where: { id, workspaceId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!wallet) return;
+    const transactions = manager.getRepository(Transaction);
+    const awaitingRate = await stillAwaiting(transactions, wallet, added);
+    await manager.update(CryptoWallet, id, {
+      awaitingRate,
+      ...(await also?.(transactions, awaitingRate ?? [])),
+    });
+  });
 }
 
 export async function awaitingRows(

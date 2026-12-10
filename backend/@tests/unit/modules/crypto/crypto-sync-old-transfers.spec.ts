@@ -3,6 +3,7 @@ import { EffectRuntime } from '@/common/effect/effect-runtime';
 import { CryptoPriceService, PriceUnavailableError } from '@/modules/crypto/crypto-price.service';
 import { CryptoSyncService } from '@/modules/crypto/crypto-sync.service';
 import type { ChainTransfer } from '@/modules/crypto/crypto-transfer.mapper';
+import { withLockedWallet } from '../../../helpers/locked-wallet-mock';
 
 /**
  * #692: the free price source serves 365 days of history. Old transfers must
@@ -60,7 +61,7 @@ function setup(transfers: ChainTransfer[], cached = new Map<string, number>()) {
       }),
     })),
   };
-  const walletRepo = { update: vi.fn() };
+  const walletRepo = withLockedWallet({ update: vi.fn() }, transactionRepo);
   const workspaceRepo = { findOne: vi.fn().mockResolvedValue({ id: 'ws-1', currency: 'USD' }) };
   const exchangeRates = { getRateOrNull: vi.fn().mockResolvedValue(1) };
   const balanceService = { writePortfolioSnapshot: vi.fn().mockResolvedValue(undefined) };

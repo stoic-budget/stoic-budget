@@ -1,4 +1,5 @@
 import { CryptoImportService } from '@/modules/crypto/crypto-import.service';
+import { withLockedWallet } from '../../../helpers/locked-wallet-mock';
 
 /** #695: the rows are saved before exchange moves are paired; a pairing failure must not fail the import. */
 const KRAKEN_CSV = [
@@ -30,7 +31,7 @@ describe('CryptoImportService when pairing exchange moves fails', () => {
       update: vi.fn(),
     };
     const service = new CryptoImportService(
-      walletRepo as never,
+      withLockedWallet(walletRepo, transactionRepo) as never,
       transactionRepo as never,
       { getUsdPrice: vi.fn(async () => 1000) } as never,
       { getRateOrNull: vi.fn(async () => 1) } as never,
@@ -55,9 +56,10 @@ describe('CryptoImportService with no rate to the workspace currency', () => {
       findOne: vi.fn(async () => ({ id: 'kraken-1', workspaceId: 'ws-1', label: 'Kraken' })),
       update: vi.fn(),
     };
+    const transactionRepo = { query: vi.fn(async () => []) };
     const service = new CryptoImportService(
-      walletRepo as never,
-      { query: vi.fn(async () => []) } as never,
+      withLockedWallet(walletRepo, transactionRepo) as never,
+      transactionRepo as never,
       { getUsdPrice: vi.fn(async () => 1000) } as never,
       { getRateOrNull: vi.fn(async () => null) } as never,
       { getWorkspaceCurrency: vi.fn(async () => 'XTS') } as never,
