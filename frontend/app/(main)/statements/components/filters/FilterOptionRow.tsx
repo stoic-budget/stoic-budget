@@ -48,7 +48,7 @@ export function FilterOptionRow({
               (theme.palette.mode === 'dark' ? tokens.dark.color : tokens.color).primaryFill
             : theme.palette.mode === 'dark'
               ? 'rgba(232, 232, 240, 0.18)'
-              : theme.palette.grey[100],
+              : 'var(--icon-badge-bg)',
         color: selected ? 'primary.contrastText' : 'transparent',
         flexShrink: 0,
       }}
