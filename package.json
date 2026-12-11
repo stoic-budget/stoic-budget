@@ -47,7 +47,7 @@
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.2.4",
     "@types/node": "^24.19.4",
-    "concurrently": "^10.0.7",
+    "concurrently": "^10.1.0",
     "husky": "^9.1.7",
     "knip": "^6.53.0",
     "license-checker-rseidelsohn": "^5.0.1",
