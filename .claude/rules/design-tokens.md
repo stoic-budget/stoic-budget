@@ -5,7 +5,7 @@ paths:
 
 # Design tokens: every style follows the light and dark theme tokens
 
-Seneca's look is a calm Scandinavian palette: warm off-white and warm graphite,
+Seneca's look is a calm Scandinavian palette: near-neutral off-white and warm graphite,
 sage as the one accent, earthy tones for data. Every colour, and every
 text size and weight below, comes from the tokens. Nothing is styled outside them.
 
@@ -40,12 +40,12 @@ A new or changed token goes into all of these, in both themes.
 
 | Role | Light | Dark | CSS variable |
 |---|---|---|---|
-| Page background | `#EBE7DF` | `#1B1A18` | `--background` |
-| Card | `#F3F0EA` | `#232220` | `--card` / `--card-bg` |
-| Soft fill (tracks, selected tile, segment) | `#E7E2D9` | `#2B2926` | `--surface-soft` |
-| Neutral circle / icon badge / progress track | `#E2DDD3` | `#2B2926` | `--icon-badge-bg` |
-| Hairline / border | `#E1DBD1` | `#2E2C29` | `--border` |
-| Field border | `#D6CFC3` | `#3A3733` | `$seneca-color-slot-border` |
+| Page background | `#F3F2EF` | `#1B1A18` | `--background` |
+| Card | `#FAF9F7` | `#232220` | `--card` / `--card-bg` |
+| Soft fill (tracks, selected tile, segment) | `#ECEAE6` | `#2B2926` | `--surface-soft` |
+| Neutral circle / icon badge / progress track | `#E7E5E0` | `#2B2926` | `--icon-badge-bg` |
+| Hairline / border | `#E2E0DB` | `#2E2C29` | `--border` |
+| Field border | `#D2CFC9` | `#3A3733` | `$seneca-color-slot-border` |
 | Main text, figures | `#24211E` | `#ECE7DE` | `--foreground` |
 | Readable secondary text | `#6B665D` | `#A8A196` | `--text-muted` |
 | Decorative captions only | `#8A857C` | — | `$seneca-color-slot-text` |
@@ -70,7 +70,8 @@ A new or changed token goes into all of these, in both themes.
   not an alarm and is not red. A zero is neutral: no sign, no arrow, no colour.
   Terracotta is for real overruns, ochre for attention, sage for good news.
 - A status or category is text with a small dot. Pills appear only on hover.
-- Contrast: readable text is `--text-muted` (about 5.7:1). `#8A857C` is never
+- Contrast: readable text is `--text-muted` (at least 5:1 on the page and cards, about
+  4.7:1 on soft fills). `#8A857C` is never
   used for text that has to be read.
 
 ## Type and shapes
