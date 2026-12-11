@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { createCache } from 'cache-manager';
 import { cacheOptions } from '@/config/cache.config';
 
@@ -21,5 +22,15 @@ describe('cacheOptions', () => {
     expect(await cache.get('key')).toBeUndefined();
     expect(Date.now() - started).toBeLessThan(3_000);
     await cache.disconnect().catch(() => undefined);
+  });
+
+  it('warns once, not on every reconnect attempt, while Redis is down', () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const [store] = cacheOptions('redis://127.0.0.1:1').stores;
+
+    for (let attempt = 0; attempt < 50; attempt++) store.emit('error', new Error('connect refused'));
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });
