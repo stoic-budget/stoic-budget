@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { APP_NAME } from '@/app/lib/brand';
 import { tokens } from '@/lib/theme-tokens';
 import { selectMenuComponents } from './components/ui/select-menu-theme';
+import { alertRoot, warningButton } from './components/ui/status-theme';
 import { appTypography, springTransitions } from './theme-type-motion';
 
 export type ThemeMode = 'dark' | 'light';
@@ -109,6 +110,7 @@ const getSharedOptions = (
                         '&:hover': { backgroundColor: theme.palette.primary.dark },
                       },
               },
+              warningButton,
               {
                 // A secondary action is a white button with dark text, not green-on-
                 // transparent: the accent is reserved for the one primary action on a
@@ -269,14 +271,7 @@ const getSharedOptions = (
           },
         },
       },
-      MuiAlert: {
-        styleOverrides: {
-          root: {
-            borderRadius: tokens.radius.md,
-            fontSize: '13px',
-          },
-        },
-      },
+      MuiAlert: { styleOverrides: { root: alertRoot } },
       ...selectMenuComponents,
       MuiMenu: {
         styleOverrides: {

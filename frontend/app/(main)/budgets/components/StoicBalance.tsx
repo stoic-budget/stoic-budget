@@ -44,7 +44,7 @@ const SEGMENT_COLORS: Record<'light' | 'dark', Record<Segment, string>> = {
     work: '#a98b76',
     virtue: '#6f8f7b',
     leisure: '#d2b48c',
-    unclassified: '#57524b',
+    unclassified: '#4a4a58',
   },
 };
 

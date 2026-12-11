@@ -280,7 +280,7 @@
 
   &__btn-primary {
     border-radius: $seneca-radius-md;
-    background-color: $color-foreground;
+    background-color: var(--primary-fill);
     padding: 8px 20px;
     font-size: 14px;
     font-weight: 500;
@@ -291,7 +291,7 @@
     transition: background-color 200ms;
 
     &:hover {
-      background-color: $seneca-color-ink-800;
+      background-color: var(--primary-fill-hover);
     }
 
     &:disabled {
