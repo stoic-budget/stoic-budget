@@ -2,9 +2,15 @@
 import Table from '@mui/material/Table';
 import TableBody from '@mui/material/TableBody';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatNumber, type Transaction } from '../editHelpers';
 import { TransactionRow } from './TransactionRow';
+
+let workspaceCurrency = 'USD';
+vi.mock('@/app/contexts/WorkspaceContext', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/app/contexts/WorkspaceContext')>()),
+  useWorkspace: () => ({ currentWorkspace: { id: 'workspace-1', currency: workspaceCurrency } }),
+}));
 
 const base: Transaction = {
   id: 'tx-1',
@@ -48,6 +54,10 @@ const renderRow = (
   );
 
 describe('TransactionRow', () => {
+  beforeEach(() => {
+    workspaceCurrency = 'USD';
+  });
+
   it('shows one signed amount: out with a minus, in with a plus', () => {
     const { unmount } = renderRow(base);
     expect(screen.getByText('−9.90')).toBeInTheDocument();
@@ -64,6 +74,13 @@ describe('TransactionRow', () => {
     unmount();
     renderRow({ ...base, debit: 12.5, currency: 'EUR' }, undefined, undefined, real);
     expect(screen.getByText('−12.50')).toBeInTheDocument();
+  });
+
+  it('shows a row with no currency code in the workspace currency: 12.345 in a KWD workspace', () => {
+    workspaceCurrency = 'KWD';
+    const real = (value?: number | null, currency?: string | null) => formatNumber(value, 'en', currency);
+    renderRow({ ...base, debit: 12.345, currency: '' }, undefined, undefined, real);
+    expect(screen.getByText('−12.345')).toBeInTheDocument();
   });
 
   it('shows the category as text, and a missing one as a thing to do', () => {

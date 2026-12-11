@@ -10,6 +10,7 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
 import { MoreHorizontal } from '@/app/components/icons';
+import { useRowCurrency } from '@/app/components/transactions/hooks/useRowCurrency';
 import { Checkbox } from '@/app/components/ui/checkbox';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
@@ -151,6 +152,7 @@ export function TransactionRow({
   editLabel,
 }: TransactionRowProps): React.ReactElement {
   const payeeName = usePayeeName();
+  const currency = useRowCurrency()(transaction.currency);
   const missingCategory = computeMissingCategory(transaction);
   const rowSx = getRowSx(missingCategory);
   const display = (field: keyof Transaction): string =>
@@ -158,7 +160,7 @@ export function TransactionRow({
       tx: transaction,
       field,
       locale,
-      fmt: value => formatNumber(value, transaction.currency),
+      fmt: value => formatNumber(value, currency),
     });
   return (
     <TableRow hover sx={rowSx}>
@@ -193,9 +195,9 @@ export function TransactionRow({
         }}
       >
         {Number(transaction.credit) > 0
-          ? `+${formatNumber(Number(transaction.credit), transaction.currency)}`
+          ? `+${formatNumber(Number(transaction.credit), currency)}`
           : Number(transaction.debit) > 0
-            ? `−${formatNumber(Number(transaction.debit), transaction.currency)}`
+            ? `−${formatNumber(Number(transaction.debit), currency)}`
             : '—'}
       </TableCell>
       <TableCell sx={{ minWidth: 150 }}>

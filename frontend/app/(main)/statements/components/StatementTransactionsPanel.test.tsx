@@ -6,9 +6,10 @@ import { createTestQueryClient, renderWithQuery } from '@/app/test/query-wrapper
 import { StatementTransactionsPanel } from './StatementTransactionsPanel';
 
 const { confirmedPayee } = vi.hoisted(() => ({ confirmedPayee: 'ACME Store' }));
+let workspaceCurrency = 'USD';
 const appLocale = vi.hoisted(() => ({ current: 'en' }));
 // What the server holds for tx-1: a save from the drawer changes it here.
-const server = vi.hoisted(() => ({ excluded: false }));
+const server = vi.hoisted(() => ({ excluded: false, noCodeRowCurrency: 'USD' }));
 
 vi.mock('@/app/i18n', async importOriginal => ({
   ...(await importOriginal<typeof import('@/app/i18n')>()),
@@ -29,9 +30,14 @@ vi.mock('@/app/lib/query-fn-schema', () => ({
             }),
             transactionItem({ id: 'tx-2', counterpartyName: confirmedPayee, isVerified: true }),
             // The file named no counterparty: stored empty.
-            transactionItem({ id: 'tx-3', counterpartyName: '' }),
+            transactionItem({ id: 'tx-3', counterpartyName: '', currency: server.noCodeRowCurrency }),
           ],
         },
+}));
+
+vi.mock('@/app/contexts/WorkspaceContext', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/app/contexts/WorkspaceContext')>()),
+  useWorkspace: () => ({ currentWorkspace: { id: 'workspace-1', currency: workspaceCurrency } }),
 }));
 
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
@@ -54,6 +60,8 @@ describe('StatementTransactionsPanel', () => {
   beforeEach(() => {
     appLocale.current = 'en';
     server.excluded = false;
+    server.noCodeRowCurrency = 'USD';
+    workspaceCurrency = 'USD';
   });
 
   it("names a system category in the reader's language and keeps the stored name for its icon", async () => {
@@ -81,6 +89,14 @@ describe('StatementTransactionsPanel', () => {
     renderWithQuery(<StatementTransactionsPanel statementId="st-1" />);
 
     expect(await screen.findByText('Unknown payee')).toBeInTheDocument();
+  });
+
+  it('prints a row with no currency code in the workspace currency, three decimals in KWD', async () => {
+    server.noCodeRowCurrency = '';
+    workspaceCurrency = 'KWD';
+    renderWithQuery(<StatementTransactionsPanel statementId="st-1" />);
+
+    expect(await screen.findByText('10.000KWD')).toBeInTheDocument();
   });
 
   it('shows every row in Documents', async () => {

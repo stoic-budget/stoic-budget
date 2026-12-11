@@ -1,3 +1,4 @@
+import { useRowCurrency } from '@/app/components/transactions/hooks/useRowCurrency';
 import { PendingBadge } from '@/app/components/transactions/PendingBadge';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -25,6 +26,7 @@ export function AccountTransactionsCard({
   const t = useIntlayer('accountsPage');
   const payeeName = usePayeeName();
   const { locale } = useLocale();
+  const rowCurrency = useRowCurrency();
   return (
     <section style={cardStyle}>
       <h2 style={titleStyle}>{t.transactionsTitle}</h2>
@@ -63,7 +65,9 @@ export function AccountTransactionsCard({
                       row.isPending ? { ...figureStyle, color: 'var(--text-muted)' } : figureStyle
                     }
                   >
-                    <PrivateAmount>{formatMoney(amount, row.currency, locale)}</PrivateAmount>
+                    <PrivateAmount>
+                      {formatMoney(amount, rowCurrency(row.currency), locale)}
+                    </PrivateAmount>
                   </span>
                   {row.runningBalance && (
                     <span style={{ ...mutedStyle, fontVariantNumeric: 'tabular-nums' }}>

@@ -11,6 +11,7 @@ import {
   mapApiRecordToTransaction,
 } from '@/app/components/transactions/helpers/transactionMapper';
 import { useBulkUpdateCategory } from '@/app/components/transactions/hooks/useBulkUpdateCategory';
+import { useRowCurrency } from '@/app/components/transactions/hooks/useRowCurrency';
 import type { Transaction } from '@/app/components/transactions/types';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { SnapshotSkeleton } from '@/app/components/ui/snapshot-skeleton/SnapshotSkeleton';
@@ -43,6 +44,7 @@ export function StatementTransactionsPanel({
   unconfirmedOnly?: boolean;
 }): React.JSX.Element {
   const workspaceId = useWorkspaceId();
+  const rowCurrency = useRowCurrency();
   const { locale } = useLocale();
   const categoryName = useCategoryName();
   const tTable = useIntlayer('transactionsTable');
@@ -169,7 +171,7 @@ export function StatementTransactionsPanel({
                   className={`seneca-stmt-tx-panel__amount${isIncome ? ' seneca-stmt-tx-panel__amount--income' : ''} ${PRIVATE_CLASS}`}
                 >
                   {isIncome ? '+' : ''}
-                  {formatAmount(tx.debit || tx.credit, tx.currency)}
+                  {formatAmount(tx.debit || tx.credit, rowCurrency(tx.currency))}
                 </span>
               </button>
             );
