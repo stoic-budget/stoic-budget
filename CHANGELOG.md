@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Custom-table money totals** name unrated currencies in `missingRates` (formerly `missing`); `missing` is now the list with the day each rate is needed from.
 - **A statement in several currencies shows no total** on its page, in writes and in storage; the documents list sorts it last and amount filters skip it.
 - **A late invoice payment whose rate has arrived** is listed on a filed return as `changed_late` with its tax (unless already confirmed late); the filed figures do not change.
+- **The server runs in UTC whatever the machine's zone is.** Outside Docker, on a machine west of UTC, some dates were stored a day early. If you run the server outside Docker with another `TZ`, scheduled jobs now run on UTC hours and timestamps stored before the upgrade read shifted by that offset; workspace days still follow the workspace's time zone.
 - **Reading a tax return period saves nothing.** `GET /tax/returns/period` no longer stores a draft; a period without a stored return answers an empty `id`, and `GET /tax/returns` lists only returns that were filed (and those reopened).
 - **Crypto movements left out for want of a rate** make income, expense and cost basis unknown instead of smaller, and are booked once the rate is entered (database migration: `crypto_wallets.awaiting_rate`).
 

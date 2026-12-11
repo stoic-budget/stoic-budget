@@ -1,3 +1,4 @@
+import '../src/common/utils/utc-process';
 import { NestFactory } from '@nestjs/core';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
