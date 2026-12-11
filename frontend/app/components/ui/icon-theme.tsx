@@ -44,3 +44,13 @@ export const iconComponents: Pick<
   MuiDatePicker: { defaultProps: { slots: pickerIcons } },
   MuiDateTimePicker: { defaultProps: { slots: pickerIcons } },
 };
+
+/** The line check inside a ticked checkbox: 16px in the box's 24. */
+export const checkboxMark = {
+  d: 'M20 6 9 17l-5-5',
+  fill: 'none',
+  strokeWidth: 2,
+  strokeLinecap: 'round',
+  strokeLinejoin: 'round',
+  transform: 'translate(4 4) scale(0.6667)',
+} as const;
