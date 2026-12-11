@@ -126,7 +126,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.3",
-    "@effect/language-service": "0.87.4",
+    "@effect/language-service": "0.87.5",
     "@nestjs/cli": "^12.0.10",
     "@nestjs/schematics": "^12.0.17",
     "@nestjs/testing": "^12.3.2",
