@@ -7,6 +7,7 @@ import * as path from 'path';
 import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
 import { sanitizeArchiveEntryName } from '../../common/utils/filename.util';
+import { THUMBNAIL_CACHE_TTL_MS } from '../../common/utils/thumbnail-cache.util';
 import { runExecutable } from '../../common/utils/thumbnail-command.util';
 import { FileType, type Statement } from '../../entities/statement.entity';
 
@@ -116,7 +117,11 @@ export class StatementFilesService {
       const thumbnailData = await fs.promises.readFile(generatedThumbnailPath);
 
       // Cache the thumbnail (1 week)
-      await this.cacheManager.set(cacheKey, thumbnailData.toString('base64'), 604800);
+      await this.cacheManager.set(
+        cacheKey,
+        thumbnailData.toString('base64'),
+        THUMBNAIL_CACHE_TTL_MS,
+      );
 
       // Clean up temporary files
       try {

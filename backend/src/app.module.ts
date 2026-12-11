@@ -8,7 +8,6 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import * as redisStore from 'cache-manager-redis-store';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { CommonModule } from './common/common.module';
@@ -20,6 +19,7 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { StripKeysInterceptor } from './common/interceptors/strip-keys.interceptor';
 import { RedisThrottlerStorage } from './common/services/redis-throttler-storage.service';
 import { SERVER_ONLY_KEYS } from './common/utils/sensitive-keys.util';
+import { cacheOptions } from './config/cache.config';
 import { getDatabaseConfig } from './config/database.config';
 import { validateEnv } from './config/env.schema';
 import {
@@ -158,11 +158,8 @@ import { WorkspacesModule } from './modules/workspaces/workspaces.module';
     CacheModule.registerAsync({
       isGlobal: true,
       imports: [ConfigModule],
-      useFactory: async (configService: ConfigService) => ({
-        store: redisStore,
-        url: configService.get('REDIS_URL') || 'redis://localhost:6379',
-        ttl: 3600, // 1 hour default
-      }),
+      useFactory: (configService: ConfigService) =>
+        cacheOptions(configService.get('REDIS_URL') || 'redis://localhost:6379'),
       inject: [ConfigService],
     }),
     // Shares the Redis instance already used for caching (REDIS_URL).

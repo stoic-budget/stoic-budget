@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Repository } from 'typeorm';
 import { visibleTagSql } from '../../../common/utils/tag-privacy.util';
+import { THUMBNAIL_CACHE_TTL_MS } from '../../../common/utils/thumbnail-cache.util';
 import { runExecutable } from '../../../common/utils/thumbnail-command.util';
 import { PRIVACY_VIEWER_PARAM } from '../../../common/utils/transaction-privacy.util';
 import { resolveInUploadsDir, resolveUploadsDir } from '../../../common/utils/uploads.util';
@@ -203,7 +204,11 @@ export class ReceiptDocumentsService {
       ]);
 
       const thumbnailData = await fs.promises.readFile(thumbnailPath);
-      await this.cacheManager.set(cacheKey, thumbnailData.toString('base64'), 604800);
+      await this.cacheManager.set(
+        cacheKey,
+        thumbnailData.toString('base64'),
+        THUMBNAIL_CACHE_TTL_MS,
+      );
       return { kind: 'image', mimeType: 'image/png', data: thumbnailData };
     } catch (error) {
       this.logger.error(`Thumbnail generation error for receipt ${id}:`, error);
