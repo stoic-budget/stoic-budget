@@ -20,6 +20,7 @@ import { useQuickActions } from '@/app/components/mobile/quick-actions-store';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
 import { AppPagination } from '@/app/components/ui/pagination';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
+import { RowButton } from '@/app/components/ui/row-button';
 import { SnapshotSkeleton } from '@/app/components/ui/snapshot-skeleton/SnapshotSkeleton';
 import { useIntlayer } from '@/app/i18n';
 import { useJournalEntries, useJournalEntry, useLedgerMutations } from '../hooks/useLedger';
@@ -242,7 +243,9 @@ export function JournalTab({
                   sx={{ cursor: 'pointer' }}
                 >
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>{entry.entryNo ?? '—'}</TableCell>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{entry.entryDate}</TableCell>
+                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                    <RowButton>{entry.entryDate}</RowButton>
+                  </TableCell>
                   <TableCell
                     sx={{
                       maxWidth: 360,

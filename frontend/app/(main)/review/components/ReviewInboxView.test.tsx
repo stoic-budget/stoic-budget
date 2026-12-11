@@ -260,6 +260,14 @@ describe('ReviewInboxView', () => {
       expect(routerPush).toHaveBeenCalledWith(`/statements/${statement.id}/edit`);
     });
 
+    it('opens the statement from the keyboard: its file name is a button', () => {
+      renderWithQuery(<ReviewInboxView state={state({ items: statementRows })} />);
+      const name = screen.getByText(statement.fileName).closest('button');
+      expect(name).not.toBeNull();
+      name?.click();
+      expect(routerPush).toHaveBeenCalledWith(`/statements/${statement.id}/edit`);
+    });
+
     it('names both currencies of a statement that is not in its account’s (#675)', () => {
       const dollars = { ...statement, currencyMismatch: { statementCurrency: 'USD', accountCurrency: 'EUR' } };
       renderWithQuery(

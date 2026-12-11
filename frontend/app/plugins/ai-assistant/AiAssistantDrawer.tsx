@@ -23,6 +23,7 @@ import {
 } from '@/app/components/icons';
 import { PanelBackTitle } from '@/app/components/panels/panel-ui';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
+import { RowButton } from '@/app/components/ui/row-button';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { copyText } from '@/app/lib/copy-text';
 import { DEFAULT_APP_ROUTE } from '@/app/lib/default-app-route';
@@ -248,6 +249,7 @@ export function AiAssistantDrawer({ isOpen, onClose, onBack, zIndex }: AiAssista
                   {card.icon}
                 </Box>
                 <Typography
+                  component={RowButton}
                   sx={{
                     fontWeight: 600,
                     fontSize: 13,
