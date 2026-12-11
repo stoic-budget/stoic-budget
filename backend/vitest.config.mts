@@ -52,6 +52,8 @@ export default defineConfig({
     environment: 'node',
     setupFiles: ['reflect-metadata'],
     clearMocks: true,
+    // Specs on a real Postgres run every migration in a hook: far past 10 s on a busy machine.
+    hookTimeout: 180_000,
     coverage: {
       provider: 'v8',
       include: ['src/**/*.ts'],
