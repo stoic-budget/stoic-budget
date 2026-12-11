@@ -31,7 +31,7 @@ text size and weight below, comes from the tokens. Nothing is styled outside the
 2. `app/styles/abstracts/_variables-dark.scss`: dark SCSS tokens (`*-dk`).
 3. `app/styles/themes/_globals.scss`: CSS variables, `:root` and `.dark`.
    Some are hand-written `rgb` triples (`--primary-rgb`).
-4. `lib/theme-tokens.ts` and `app/lib/theme-tokens.ts`: JS mirrors (`tokens.color`, `tokens.dark.color`).
+4. `lib/theme-tokens.ts`: the JS mirror (`tokens.color`, `tokens.dark.color`).
 5. `app/theme.ts`: MUI palette, plus a few dark literals (`DARK_PRIMARY_FILL*`).
 
 A new or changed token goes into all of these, in both themes.
