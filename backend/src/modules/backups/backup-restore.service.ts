@@ -20,7 +20,7 @@ import {
 } from './backup-data.service';
 import { GROUP_KEY_COLUMNS } from './backup-group-keys';
 import { prepareDocumentPaths } from './backup-restore-documents';
-import { asDraftEntry, markRestoring } from './backup-restore-insert';
+import { asDraftEntry, insertInChunks, markRestoring } from './backup-restore-insert';
 import { restoredWorkspace, restoreOwnerMembership } from './backup-restore-workspace';
 import { UNRESTORABLE_COLLECTIONS } from './unrestorable-collections';
 import { workspaceTaxFields } from './workspace-record';
@@ -256,11 +256,11 @@ export class BackupRestoreService {
       await this.dataSource.transaction(async manager => {
         await markRestoring(manager);
         for (const { metadata, values } of await this.inForeignKeyOrder(manager, prepared)) {
-          if (values.length > 0) {
-            await manager
-              .getRepository(metadata.target)
-              .insert(metadata.tableName === 'journal_entries' ? values.map(asDraftEntry) : values);
-          }
+          await insertInChunks(
+            manager,
+            metadata,
+            metadata.tableName === 'journal_entries' ? values.map(asDraftEntry) : values,
+          );
         }
         await this.bookJournalEntries(manager, prepared);
       });
