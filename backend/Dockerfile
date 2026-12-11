@@ -2,7 +2,7 @@
 FROM oven/bun:1.4.5-debian@sha256:3dddea58e1f8f2240eca906b023fedb944f9a8352515a35309fd0c879fe00aaa AS bun
 
 # --- Base: runtime OS deps shared by every stage ---
-FROM node:25-bookworm-slim@sha256:81db02c4b671288a03915da9534dbd54f96d0e7c24d80ccc54f5b36b2e684370 AS base
+FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS base
 
 # Pinned explicitly (not just relying on the base image's default) so a date
 # built from local Date parts (new Date(year, month, day), used throughout

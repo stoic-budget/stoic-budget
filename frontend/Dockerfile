@@ -2,7 +2,7 @@
 FROM oven/bun:1.4.5-alpine@sha256:da816670775f4c2b4e990b6b1847cf5540dcdc721a42033dd331ce7a88ba6a3b AS bun
 
 # --- Deps: node_modules keyed only by the lockfile ---
-FROM node:25-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4 AS deps
+FROM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS deps
 
 # Not /app: the project has an app/ folder, and with the root at /app Vite reads
 # an absolute /app/lib/x as root-relative, resolving lib/ files into app/lib/.
@@ -52,7 +52,7 @@ ENV API_PROXY_TARGET=${API_PROXY_TARGET}
 RUN npm run build
 
 # Production stage (standalone output)
-FROM node:25-alpine@sha256:bdf2cca6fe3dabd014ea60163eca3f0f7015fbd5c7ee1b0e9ccb4ced6eb02ef4 AS runner
+FROM node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4 AS runner
 
 WORKDIR /app
 
