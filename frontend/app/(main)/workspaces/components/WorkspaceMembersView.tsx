@@ -30,6 +30,7 @@ import { avatarInitial, avatarTone } from '@/app/lib/initial-avatar';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
+import { useMemberWrites } from './hooks/useMemberWrites';
 import { WorkspaceMembersSkeleton } from './WorkspaceMembersSkeleton';
 import {
   filterAndSortMembers,
@@ -164,6 +165,7 @@ export default function WorkspaceMembersView() {
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [showInviteForm, setShowInviteForm] = useState(false);
+  const memberWrites = useMemberWrites(overview?.workspace.id);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<InviteRole>('member');
   const [inviteLoading, setInviteLoading] = useState(false);
@@ -320,9 +322,7 @@ export default function WorkspaceMembersView() {
     setUpdatingRoleMemberId(member.id);
 
     await (async () => {
-      await apiClient.patch(`/workspaces/${overview.workspace.id}/members/${member.id}/role`, {
-        role: nextRole,
-      } satisfies ContractInput<'UpdateMemberRoleBody'>);
+      await memberWrites.changeRole(member.id, nextRole);
       toast.success(t.toasts.roleUpdated.value);
       await loadOverview();
     })()
@@ -352,10 +352,7 @@ export default function WorkspaceMembersView() {
     setUpdatingPermissionsMemberId(member.id);
 
     await (async () => {
-      await apiClient.patch(
-        `/workspaces/${overview.workspace.id}/members/${member.id}/permissions`,
-        { permissions: next } satisfies ContractInput<'UpdateMemberPermissionsBody'>,
-      );
+      await memberWrites.setPermissions(member.id, next);
       toast.success(t.toasts.permissionsUpdated.value);
       // Patch the one row instead of reloading: the menu stays open for the
       // next toggle, and reloading would detach the element it is anchored to.
@@ -386,7 +383,7 @@ export default function WorkspaceMembersView() {
     setRemovingMemberId(memberId);
 
     await (async () => {
-      await apiClient.delete(`/workspaces/${overview.workspace.id}/members/${memberId}`);
+      await memberWrites.removeMember(memberId);
       toast.success(t.toasts.memberRemoved.value);
       await loadOverview();
     })()
