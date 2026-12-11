@@ -8,6 +8,7 @@ import { Client } from 'pg';
 import { DataSource, type DataSourceOptions } from 'typeorm';
 
 import { getDatabaseConfig } from '../../src/config/database.config';
+import { withUtcSession } from '../../src/common/utils/utc-process';
 import { AppDataSource } from '../../src/data-source';
 
 const BASE_URL =
@@ -29,13 +30,13 @@ async function onServer(sql: string): Promise<void> {
 }
 
 /** The connection options of the app and of the CLI, pointed at the scratch database. */
-const connections: [string, () => DataSourceOptions][] = [
+const connections: [string, (at: string) => DataSourceOptions][] = [
   [
     'the app',
-    () =>
+    at =>
       ({
         ...getDatabaseConfig({
-          get: (key: string) => (key === 'DATABASE_URL' ? url : undefined),
+          get: (key: string) => (key === 'DATABASE_URL' ? at : undefined),
         } as unknown as ConfigService),
         migrations: [],
         migrationsRun: false,
@@ -43,8 +44,13 @@ const connections: [string, () => DataSourceOptions][] = [
   ],
   [
     'migrations and scripts',
-    () =>
-      ({ ...AppDataSource.options, url, entities: [], migrations: [] }) as DataSourceOptions,
+    at =>
+      ({
+        ...AppDataSource.options,
+        url: withUtcSession(at),
+        entities: [],
+        migrations: [],
+      }) as DataSourceOptions,
   ],
 ];
 
@@ -59,7 +65,7 @@ describe('database sessions run in UTC', () => {
   });
 
   it.each(connections)('for %s, on a database in another zone', async (_name, options) => {
-    const dataSource = new DataSource(options());
+    const dataSource = new DataSource(options(url));
     await dataSource.initialize();
     try {
       const [row] = await dataSource.query(
@@ -72,4 +78,19 @@ describe('database sessions run in UTC', () => {
       await dataSource.destroy();
     }
   });
+
+  it.each(connections)(
+    'for %s, whatever options the DATABASE_URL carries',
+    async (_name, options) => {
+      const withOptions = `${url}?options=${encodeURIComponent('-c timezone=Asia/Tokyo')}`;
+      const dataSource = new DataSource(options(withOptions));
+      await dataSource.initialize();
+      try {
+        const [row] = await dataSource.query(`SELECT current_setting('TimeZone') AS zone`);
+        expect(row.zone).toBe('UTC');
+      } finally {
+        await dataSource.destroy();
+      }
+    },
+  );
 });

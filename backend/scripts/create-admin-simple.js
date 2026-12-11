@@ -2,11 +2,13 @@ const { Client } = require('pg');
 const bcrypt = require('bcrypt');
 
 async function createAdmin() {
-  const client = new Client({
-    options: '-c timezone=UTC',
-    connectionString:
-      process.env.DATABASE_URL || 'postgresql://stoic_budget:stoic_budget@postgres:5432/stoic_budget',
-  });
+  // The UTC flag goes last in the URL's own `options`, which outrank the driver's.
+  const url = new URL(
+    process.env.DATABASE_URL || 'postgresql://stoic_budget:stoic_budget@postgres:5432/stoic_budget',
+  );
+  const own = url.searchParams.get('options');
+  url.searchParams.set('options', `${own ? `${own} ` : ''}-c timezone=UTC`);
+  const client = new Client({ options: '-c timezone=UTC', connectionString: url.toString() });
 
   try {
     await client.connect();

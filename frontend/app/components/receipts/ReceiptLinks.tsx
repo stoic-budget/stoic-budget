@@ -4,8 +4,8 @@ import type React from 'react';
 import { GoalLinkField } from '@/app/components/goals/GoalLinkField';
 import { RuleFromRowAction } from '@/app/components/rules/RuleFromRowAction';
 import { ReceiptTagsField } from '@/app/components/tags/RecordTagsField';
+import { useWorkspaceCurrency } from '@/app/components/transactions/hooks/useRowCurrency';
 import type { ReceiptRecord } from '@/app/lib/api';
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { ReceiptAccountField } from './ReceiptAccountField';
 import { ReceiptBillAction } from './ReceiptBillAction';
 import { ReceiptBudgetLine } from './ReceiptBudgetLine';
@@ -20,6 +20,7 @@ import { ReceiptReimbursementAction } from './ReceiptReimbursementAction';
  * form, so it is recomputed only once an edit reached the transaction.
  */
 export function ReceiptLinks({ receipt }: { receipt: ReceiptRecord }): React.JSX.Element {
+  const ownCurrency = useWorkspaceCurrency();
   const saved = receipt.parsedData;
   const transactionId = receipt.status === 'approved' ? receipt.transactionId : null;
   const date = saved?.date?.split('T')[0] ?? null;
@@ -46,7 +47,7 @@ export function ReceiptLinks({ receipt }: { receipt: ReceiptRecord }): React.JSX
         <ReceiptReimbursementAction
           vendor={saved.vendor ?? ''}
           amount={saved.amount}
-          currency={saved.currency ?? FALLBACK_CURRENCY}
+          currency={saved.currency || ownCurrency}
           statementId={receipt.statementId}
         />
       ) : null}

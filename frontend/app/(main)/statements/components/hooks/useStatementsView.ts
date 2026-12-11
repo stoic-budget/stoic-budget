@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { applyStatementsFilters } from '@/app/(main)/statements/components/filters/statement-filters';
+import { useWorkspaceCurrency } from '@/app/components/transactions/hooks/useRowCurrency';
 import { useWorkspace } from '@/app/contexts/WorkspaceContext';
 import { useAuth } from '@/app/hooks/useAuth';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
@@ -45,6 +46,7 @@ export function useStatementsView({
 }: UseStatementsViewParams): StatementsView {
   const { user } = useAuth();
   const { currentWorkspace } = useWorkspace();
+  const ownCurrency = useWorkspaceCurrency();
   const workspaceId = useWorkspaceId();
   const isMobile = useIsMobile();
   const t = useIntlayer('statementsPage');
@@ -131,8 +133,8 @@ export function useStatementsView({
   const statementReviewCounts = useStatementReviewCounts(Boolean(user));
 
   const receiptStatements = useMemo<Statement[]>(
-    () => mapReceiptsToStatements(receipts),
-    [receipts],
+    () => mapReceiptsToStatements(receipts, ownCurrency),
+    [receipts, ownCurrency],
   );
 
   const uploadSkeletonKeys = useUploadSkeletonKeys({

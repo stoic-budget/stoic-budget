@@ -3,7 +3,7 @@ import { config } from 'dotenv';
 import { existsSync } from 'fs';
 import * as path from 'path';
 import { DataSource } from 'typeorm';
-import { UTC_SESSION } from './common/utils/utc-process';
+import { UTC_SESSION, withUtcSession } from './common/utils/utc-process';
 
 // Load environment variables
 config();
@@ -28,7 +28,7 @@ const resolveCompiledGlob = (compiledDirName: string, sourceDirName: string) => 
 
 export const AppDataSource = new DataSource({
   type: 'postgres',
-  url: databaseUrl,
+  url: withUtcSession(databaseUrl),
   extra: UTC_SESSION,
   entities: [
     resolveCompiledGlob('entities', 'entities'),

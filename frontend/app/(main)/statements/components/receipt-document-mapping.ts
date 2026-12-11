@@ -1,4 +1,3 @@
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { resolveReceiptMerchantLabel } from '@/app/lib/receipt-merchant';
 
 export interface ReceiptDocument {
@@ -120,7 +119,10 @@ export const hasReceiptAmount = (receipt: ReceiptDocument): boolean => {
   return receipt.source === 'scan' && !!receipt.statementId;
 };
 
-export const mapReceiptToStatement = (receipt: ReceiptDocument): ReceiptMappedStatement | null => {
+export const mapReceiptToStatement = (
+  receipt: ReceiptDocument,
+  ownCurrency: string,
+): ReceiptMappedStatement | null => {
   const amount = parseAmountValue(receipt.parsedData?.amount ?? null);
   // Allow scan receipts with a linked statement even without a parsed amount
   if (amount === null && !(receipt.source === 'scan' && receipt.statementId)) {
@@ -152,7 +154,7 @@ export const mapReceiptToStatement = (receipt: ReceiptDocument): ReceiptMappedSt
     statementDateTo: null,
     bankName: detectBankFromVendor(receipt.parsedData?.vendor) ?? 'receipt',
     fileType: 'receipt',
-    currency: receipt.parsedData?.currency || FALLBACK_CURRENCY,
+    currency: receipt.parsedData?.currency || ownCurrency,
     user: null,
     errorMessage: receipt.status === 'failed' ? 'Failed to parse' : null,
     receivedAt: receipt.receivedAt,
@@ -171,9 +173,12 @@ export const mapReceiptToStatement = (receipt: ReceiptDocument): ReceiptMappedSt
   };
 };
 
-export const mapReceiptsToStatements = (receipts: ReceiptDocument[]): ReceiptMappedStatement[] => {
+export const mapReceiptsToStatements = (
+  receipts: ReceiptDocument[],
+  ownCurrency: string,
+): ReceiptMappedStatement[] => {
   return receipts.flatMap(receipt => {
-    const mapped = mapReceiptToStatement(receipt);
+    const mapped = mapReceiptToStatement(receipt, ownCurrency);
     return mapped ? [mapped] : [];
   });
 };
