@@ -6,11 +6,10 @@ const MUI_MODAL = '.MuiModal-root:not(.MuiModal-hidden)';
 const MODAL_DIALOG = '[role="dialog"][aria-modal="true"], [role="alertdialog"], dialog[open]';
 
 /**
- * Something modal covers the page (a guided tour by driver.js counts too): a guide
- * page never opens over it.
+ * Something modal covers the page a guide page never opens over it.
  */
 export function isPageCovered(): boolean {
-  if (document.querySelector(MUI_MODAL) || document.body.classList.contains('driver-active')) {
+  if (document.querySelector(MUI_MODAL)) {
     return true;
   }
   return Array.from(document.querySelectorAll(MODAL_DIALOG)).some(
