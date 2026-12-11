@@ -23,7 +23,7 @@ export async function categorizeImported(
   try {
     const repo = deps.dataSource.getRepository(Transaction);
     const pending = await repo.find({ where: { workspaceId, statementId: In(statementIds) } });
-    for (const tx of pending.filter(row => !row.categoryId && !row.transferPairId)) {
+    for (const tx of pending.filter(row => !(row.categoryId || row.transferPairId))) {
       const result = await deps.classification.classifyTransaction(tx, userId);
       await writeClassification(deps.dataSource.manager, tx, result);
     }
@@ -57,15 +57,5 @@ export async function announceImported(
         transactionIds: rows.map(row => row.id),
       } satisfies TransactionsImportedEvent);
     }
-  }
-}
-
-/** The category lists are cached per workspace; an import that adds or removes categories drops them. */
-export async function invalidateCategoryCache(
-  cache: { del(key: string): Promise<unknown> },
-  workspaceId: string,
-): Promise<void> {
-  for (const kind of ['all', 'income', 'expense']) {
-    await cache.del(`categories:${workspaceId}:${kind}`);
   }
 }

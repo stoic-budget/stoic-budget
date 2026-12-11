@@ -320,6 +320,16 @@ describe('CategoriesService', () => {
       );
     });
 
+    it('reads the list again, so a category written elsewhere shows at once', async () => {
+      vi.spyOn(categoryRepository, 'find')
+        .mockResolvedValueOnce([mockCategory] as Category[])
+        .mockResolvedValueOnce([mockCategory, { ...mockCategory, id: 'cat-2' }] as Category[]);
+
+      await service.findAll('1');
+
+      expect(await service.findAll('1')).toHaveLength(2);
+    });
+
     it('should return empty array if no categories', async () => {
       vi.spyOn(categoryRepository, 'find').mockResolvedValue([]);
 

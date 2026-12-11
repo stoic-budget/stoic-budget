@@ -86,9 +86,11 @@ export async function freshTransactions(
   }
   const fresh = withPrints.filter(
     txn =>
-      !known.has(txn.fingerprint) &&
-      !(txn.pairKey && taken.has(txn.pairKey)) &&
-      !(txn.splitKey && taken.has(txn.splitKey)),
+      !(
+        known.has(txn.fingerprint) ||
+        (txn.pairKey && taken.has(txn.pairKey)) ||
+        (txn.splitKey && taken.has(txn.splitKey))
+      ),
   );
   return { fresh, duplicates: withPrints.length - fresh.length };
 }

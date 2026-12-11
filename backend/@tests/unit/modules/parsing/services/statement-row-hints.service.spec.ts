@@ -45,7 +45,6 @@ function setup(existing: StoredCategory[] = []) {
   const classificationService = {
     classifyTransaction: vi.fn(async (): Promise<Partial<Transaction>> => ({})),
     ensureCategory: vi.fn(async () => UNCATEGORIZED_ID),
-    invalidateWorkspaceCategoriesCache: vi.fn(async () => undefined),
   };
   const transactionsService = {
     split: vi.fn(async (id: string, _workspaceId: string, _userId: string, body: { parts: unknown[] }) =>
@@ -111,7 +110,6 @@ describe('StatementRowHintsService.classify', () => {
       categorySource: TransactionCategorySource.MANUAL,
       categoryReason: null,
     });
-    expect(classificationService.invalidateWorkspaceCategoriesCache).toHaveBeenCalledWith(WORKSPACE);
   });
 
   it('reuses the category the workspace already has, whatever its case', async () => {
@@ -125,7 +123,6 @@ describe('StatementRowHintsService.classify', () => {
 
     expect(result.categoryId).toBe('cat-groc');
     expect(categories).toHaveLength(3);
-    expect(classificationService.invalidateWorkspaceCategoriesCache).not.toHaveBeenCalled();
   });
 
   it('finds a system category stored under another name by its English name', async () => {
