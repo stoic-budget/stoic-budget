@@ -184,4 +184,34 @@ describe('ReceiptParsedDataForm', () => {
 
     expect(screen.getByRole('status').textContent).toBe('Items add up to the amount');
   });
+
+  it.each([
+    // A fils is the unit in KWD: 0.004 off is a real difference, where cents would shrug.
+    ['KWD', 10, [4, 5.996], 'Differs from the amount by'],
+    ['KWD', 10, [4, 5.9995], 'Items add up to the amount'],
+    // A whole yen is the unit in JPY: 1 off is within it.
+    ['JPY', 1000, [600, 399], 'Items add up to the amount'],
+    ['JPY', 1000, [600, 397], 'Differs from the amount by'],
+    ['EUR', 10, [4, 5.99], 'Items add up to the amount'],
+  ] as const)('compares items to the amount in %s minor units: %s %j', (currency, amount, items, expected) => {
+    render(
+      <ReceiptParsedDataForm
+        value={{
+          ...baseValue,
+          amount,
+          currency,
+          lineItems: items.map((figure, index) => ({
+            id: `line-${index}`,
+            description: `Item ${index}`,
+            amount: figure,
+          })),
+        }}
+        categories={[]}
+        onChange={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: `Line items (${items.length})` }));
+
+    expect(screen.getByRole('status').textContent).toContain(expected);
+  });
 });

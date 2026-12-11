@@ -20,6 +20,7 @@ import {
 import { tokens } from '@/lib/theme-tokens';
 import { CurrencyDrawer } from './components/CurrencyDrawer';
 import { ReceiptTaxField } from './ReceiptTaxField';
+import { receiptItemsSplit } from './receipt-items-split';
 import type { EditableReceiptParsedData, ReceiptCategoryOption } from './receipt-types';
 
 /** Fields are stacked one per row so the form reads as a single column. */
@@ -183,12 +184,7 @@ export function ReceiptParsedDataForm({
       ...value,
       lineItems: [...value.lineItems, { id: `line-${Date.now()}`, description: '', amount: 0 }],
     });
-  // How far the items are from the amount, like the remainder in an itemization.
-  const itemsDifference =
-    value.lineItems.length > 0 && value.amount !== '' && Number(value.amount) > 0
-      ? Number(value.amount) -
-        value.lineItems.reduce((sum, item) => sum + (Number(item.amount) || 0), 0)
-      : null;
+  const itemsSplit = receiptItemsSplit(value);
 
   const controlStyle = compact ? COMPACT_CONTROL_STYLE : undefined;
   const selectSx = compact ? COMPACT_CONTROL_STYLE : FORM_CONTROL_SX;
@@ -498,19 +494,19 @@ export function ReceiptParsedDataForm({
               ))}
             </Box>
           ) : null}
-          {itemsOpen && itemsDifference !== null ? (
+          {itemsOpen && itemsSplit !== null ? (
             <Typography
               role="status"
               style={{
                 marginTop: 8,
                 fontSize: 13,
-                color: Math.abs(itemsDifference) < 0.005 ? c.ink500 : c.warning,
+                color: itemsSplit.balanced ? c.ink500 : c.warning,
               }}
             >
-              {Math.abs(itemsDifference) < 0.005
+              {itemsSplit.balanced
                 ? t.itemsMatchTotal
                 : fillTemplateNodes(t.itemsDifference.value, {
-                    amount: formatMoney(Math.abs(itemsDifference), value.currency, locale),
+                    amount: formatMoney(Math.abs(itemsSplit.remaining), value.currency, locale),
                   })}
             </Typography>
           ) : null}
