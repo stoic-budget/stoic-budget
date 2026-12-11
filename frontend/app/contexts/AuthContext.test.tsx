@@ -13,7 +13,9 @@ const mocks = vi.hoisted(() => ({
   pathname: '/',
 }));
 
-vi.mock('@/app/lib/api', () => ({ default: { get: mocks.get, post: vi.fn() } }));
+vi.mock('@/app/lib/api', () => ({
+  default: { get: mocks.get, post: vi.fn(async () => ({})) },
+}));
 vi.mock('@/app/lib/csrf', () => ({
   hasSessionCookie: () => true,
   clearCsrfCookie: mocks.clearCookie,
@@ -153,5 +155,39 @@ describe('AuthProvider when the server cannot answer', () => {
     mocks.get.mockRejectedValue({ response: { status: 502 } });
     await open('/shared/token-1');
     expect(screen.getByTestId('session').textContent).toBe('nobody');
+  });
+});
+
+describe('logout', () => {
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    window.history.pushState({}, '', '/');
+  });
+
+  it('forgets the open workspace, so the next person does not ask for it', async () => {
+    mocks.get.mockReset();
+    mocks.get.mockResolvedValue({ data: profile });
+    mocks.pathname = '/statements';
+    window.history.pushState({}, '', '/statements');
+    localStorage.setItem('currentWorkspaceId', 'ws-of-member-one');
+    sessionStorage.setItem('currentWorkspaceId', 'ws-of-member-one');
+    let logout: () => Promise<void> = async () => {};
+    function Grab() {
+      logout = useAuthContext().logout;
+      return null;
+    }
+    await act(async () => {
+      render(
+        <AuthProvider>
+          <Grab />
+        </AuthProvider>,
+      );
+    });
+
+    await act(() => logout());
+
+    expect(localStorage.getItem('currentWorkspaceId')).toBeNull();
+    expect(sessionStorage.getItem('currentWorkspaceId')).toBeNull();
   });
 });

@@ -13,6 +13,7 @@ import React, {
 import apiClient from '@/app/lib/api';
 import { clearCsrfCookie, hasSessionCookie } from '@/app/lib/csrf';
 import { readLocaleFromCookie, syncLocaleFromUser } from '@/app/lib/locale';
+import { clearOpenWorkspaceId } from '@/app/lib/open-workspace';
 import { isPublicPath } from '@/app/lib/public-paths';
 import { getQueryClient } from '@/app/lib/query-client';
 import { reportContractDrift } from '@/app/lib/query-fn-schema';
@@ -88,6 +89,8 @@ const clearStoredSession = (): void => {
   localStorage.removeItem('access_token');
   localStorage.removeItem('refresh_token');
   forgetStoredUser();
+  // The next person to sign in here must not ask for this one's workspace.
+  clearOpenWorkspaceId();
   // The CSRF cookie is readable, so it is ours to clear — and it must be, or
   // the next mount still believes there is a session.
   clearCsrfCookie();
