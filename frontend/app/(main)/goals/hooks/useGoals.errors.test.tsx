@@ -52,4 +52,21 @@ describe('useGoals failures', () => {
     expect(saved).toBe(true);
     expect(toast.error).toHaveBeenCalledWith('Picture not set');
   });
+
+  // The goal's own page keeps detail, plan and flow under the same prefix.
+  it('refreshes an open goal page too after a change made on the list', async () => {
+    api.post.mockResolvedValueOnce({ data: { id: 'goal-1' } });
+    const client = new QueryClient();
+    const detailKey = ['goals', 'detail', 'ws-1', 'goal-1'];
+    client.setQueryData(detailKey, { id: 'goal-1' });
+    const { result } = renderHook(() => useGoals(texts), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+
+    await act(async () => {
+      await result.current.createGoal({ ...EMPTY_GOAL_FORM, name: 'Bike' });
+    });
+
+    expect(client.getQueryState(detailKey)?.isInvalidated).toBe(true);
+  });
 });

@@ -116,7 +116,8 @@ export function useGoals(texts?: GoalFailureTexts): UseGoalsState {
 
   const mutation = useMutation({
     mutationFn: (request: () => Promise<unknown>) => request(),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.goalsList(workspaceId) }),
+    // The whole prefix, as the goal page does: its detail, plan and flow show the same goal.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['goals'] }),
   });
 
   const submit = useCallback(
