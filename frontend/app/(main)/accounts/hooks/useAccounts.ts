@@ -32,6 +32,8 @@ export interface AccountForm {
   includeInNetWorth: boolean;
   /** A credit card's limit as typed; empty means none. Sent only for a card. */
   creditLimit: string;
+  /** What an existing account's form was prefilled with. */
+  stored?: Pick<AccountForm, 'type' | 'currency' | 'openingBalance' | 'creditLimit'>;
   /** Statements to move into a new account (creating one from found statements). */
   statementIds?: string[];
 }
@@ -50,21 +52,48 @@ export const emptyAccountForm = (currency: string): AccountForm => ({
 
 export function accountToForm(account: Account): AccountForm {
   const opening = Number(account.initialBalance) || 0;
-  return {
+  const prefilled = {
     type: account.type,
-    name: account.name,
-    bankName: account.bankName ?? '',
-    accountNumber: account.accountNumber ?? '',
     currency: account.currency,
     openingBalance:
       opening === 0
         ? ''
         : moneyText(isDebtType(account.type) ? -opening : opening, account.currency),
-    ownerMemberId: account.ownerMemberId,
-    includeInNetWorth: countsInNetWorth(account),
     creditLimit: account.creditLimit === null ? '' : String(Number(account.creditLimit)),
   };
+  return {
+    ...prefilled,
+    stored: prefilled,
+    name: account.name,
+    bankName: account.bankName ?? '',
+    accountNumber: account.accountNumber ?? '',
+    ownerMemberId: account.ownerMemberId,
+    includeInNetWorth: countsInNetWorth(account),
+  };
 }
+
+/**
+ * A prefilled figure nobody touched is the stored one, even where it is finer than the
+ * currency (a yen balance of 1500.5): it is not read again, nor sent back to be rewritten.
+ */
+function untouched(form: AccountForm, field: 'openingBalance' | 'creditLimit'): boolean {
+  const { stored } = form;
+  return (
+    stored !== undefined &&
+    form[field] === stored[field] &&
+    form.currency === stored.currency &&
+    // The same text means another number once the account turns into a debt, or out of one.
+    isDebtType(form.type) === isDebtType(stored.type)
+  );
+}
+
+export const openingRefused = (form: AccountForm): boolean =>
+  !untouched(form, 'openingBalance') &&
+  parseOpeningBalance(form.openingBalance, form.currency) === 'invalid';
+
+export const limitRefused = (form: AccountForm): boolean =>
+  !untouched(form, 'creditLimit') &&
+  parseCreditLimit(form.creditLimit, form.currency) === 'invalid';
 
 export function toPayload(form: AccountForm) {
   // The form refuses to save an invalid amount or limit, so 'invalid' never gets here.
@@ -78,11 +107,15 @@ export function toPayload(form: AccountForm) {
     accountNumber: form.accountNumber.trim() || null,
     // Empty means the workspace's own currency, which the server fills in.
     currency: form.currency || null,
-    initialBalance: isDebtType(form.type) ? -Math.abs(typed) : typed,
+    ...(untouched(form, 'openingBalance')
+      ? {}
+      : { initialBalance: isDebtType(form.type) ? -Math.abs(typed) : typed }),
     ownerMemberId: form.ownerMemberId,
     includeInNetWorth: form.includeInNetWorth,
     // Only a card has a limit; any other type clears it.
-    creditLimit: form.type === 'credit_card' && limit !== 'invalid' ? limit : null,
+    ...(form.type === 'credit_card' && untouched(form, 'creditLimit')
+      ? {}
+      : { creditLimit: form.type === 'credit_card' && limit !== 'invalid' ? limit : null }),
   };
 }
 

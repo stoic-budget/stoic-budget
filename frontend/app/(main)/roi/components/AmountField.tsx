@@ -46,6 +46,7 @@ export function AmountField({
         fullWidth
         size="small"
         value={shown}
+        error={value.trim() !== '' && parsed === null}
         placeholder="0"
         onChange={event => onChange(event.target.value)}
         onFocus={() => setFocused(true)}

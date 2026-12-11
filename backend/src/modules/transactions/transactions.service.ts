@@ -50,7 +50,7 @@ import { rowForAnswer, rowsForAnswer } from './helpers/rows-for-answer';
 import { allocateParts, mergedForeignTotal } from './helpers/split-allocation';
 import { gatherSplitFingerprint } from './helpers/split-fingerprint';
 import { lockSplitGroup } from './helpers/split-group-lock';
-import { assertMayReshape, assertSplittable, memberIdOf } from './helpers/split-guards';
+import { assertMayReshape, checkSplittable, memberIdOf, rowCurrency } from './helpers/split-guards';
 import { assertTaxEditable } from './helpers/tax-edit-guard';
 import { applyPartCategory, cloneForSplit } from './helpers/transaction-split-clone';
 import { applyListFilters, type TransactionListFilters } from './transaction-list-filters';
@@ -365,7 +365,7 @@ export class TransactionsService {
     );
     // Fast path only: reject an obviously invalid request before opening a DB
     // transaction and taking a row lock. The authoritative check is the one below.
-    assertSplittable(original, dto, viewerMemberId);
+    await checkSplittable(this.transactionRepository.manager, original, dto, viewerMemberId);
 
     const before = { ...original };
     const splitGroupId = randomUUID();
@@ -385,14 +385,14 @@ export class TransactionsService {
         throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
       }
 
-      const total = assertSplittable(locked, dto, viewerMemberId);
+      const { total, currency } = await checkSplittable(manager, locked, dto, viewerMemberId);
       const isExpense = locked.transactionType === TransactionType.EXPENSE;
       const rawForeign = locked.amountForeign ?? null;
       const { amounts, foreignAmounts } = allocateParts(
         total,
         rawForeign === null ? null : Number(rawForeign),
         dto.parts,
-        locked.currency,
+        currency,
         locked.amountForeignCurrency,
       );
 
@@ -538,7 +538,7 @@ export class TransactionsService {
       // where a part's money lives.
       const total = roundToCurrency(
         parts.reduce((sum, part) => sum + Number(part.amount ?? part.debit ?? part.credit ?? 0), 0),
-        survivor.currency,
+        await rowCurrency(manager, survivor),
       );
       const foreignTotal = mergedForeignTotal(parts, survivor.amountForeignCurrency);
       const isExpense = survivor.transactionType === TransactionType.EXPENSE;

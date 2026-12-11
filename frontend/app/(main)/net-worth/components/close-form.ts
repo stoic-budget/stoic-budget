@@ -1,4 +1,4 @@
-import { parseDecimal } from './trade-form';
+import { parsePrice } from './trade-form';
 
 /** The contract's bounds for a close: what numeric(20,8) stores, above zero. */
 export const MIN_CLOSE = 1e-8;
@@ -13,7 +13,7 @@ export function buildClose(
   form: { date: string; close: string },
   today: string,
 ): { date: string; close: number } | null {
-  const close = parseDecimal(form.close);
+  const close = parsePrice(form.close);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date) || form.date > today) return null;
   if (close === null || !Number.isFinite(close) || close < MIN_CLOSE || close >= MAX_CLOSE) {
     return null;

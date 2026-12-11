@@ -3,6 +3,7 @@ import { config } from 'dotenv';
 import { existsSync } from 'fs';
 import * as path from 'path';
 import { DataSource } from 'typeorm';
+import { UTC_SESSION } from './common/utils/utc-process';
 
 // Load environment variables
 config();
@@ -28,6 +29,7 @@ const resolveCompiledGlob = (compiledDirName: string, sourceDirName: string) => 
 export const AppDataSource = new DataSource({
   type: 'postgres',
   url: databaseUrl,
+  extra: UTC_SESSION,
   entities: [
     resolveCompiledGlob('entities', 'entities'),
     // ApiKey — единственная сущность вне src/entities; без неё migration:generate

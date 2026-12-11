@@ -31,6 +31,22 @@ describe('readTypedMoney', () => {
     expect(readTypedMoney('10,0000', 'EUR', { grouped: true })).toBeNull();
   });
 
+  it.each(['1,500', '12,345', '−1,500'])('refuses "%s" in a grouped dinar field: it may be thousands', text => {
+    expect(readTypedMoney(text, 'KWD', { grouped: true, signed: true })).toBeNull();
+    expect(readTypedMoney(text, 'BHD', { grouped: true, signed: true, minorOnly: true })).toBeNull();
+  });
+
+  it.each([
+    ['12.500', 12.5],
+    ['0,125', 0.125],
+    ['1,50', 1.5],
+    ['1 500,250', 1500.25],
+    ['1,500.250', 1500.25],
+    ['1,500,000', 1_500_000],
+  ])('still reads "%s" in a grouped dinar field', (text, value) => {
+    expect(readTypedMoney(text, 'KWD', { grouped: true })).toBe(value);
+  });
+
   it('takes a minus only in a signed field', () => {
     expect(readTypedMoney('−1 500,50', 'EUR', { signed: true })).toBe(-1500.5);
     expect(readTypedMoney('--5', 'EUR', { signed: true })).toBeNull();

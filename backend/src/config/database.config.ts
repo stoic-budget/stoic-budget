@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import type { TypeOrmModuleOptions } from '@nestjs/typeorm';
+import { UTC_SESSION } from '../common/utils/utc-process';
 
 export const getDatabaseConfig = (configService: ConfigService): TypeOrmModuleOptions => {
   const runMigrationsEnv = (configService.get<string>('RUN_MIGRATIONS') || '').toLowerCase();
@@ -19,6 +20,7 @@ export const getDatabaseConfig = (configService: ConfigService): TypeOrmModuleOp
   return {
     type: 'postgres',
     url: databaseUrl,
+    extra: UTC_SESSION,
     autoLoadEntities: true,
     synchronize: false,
     // Query logging is opt-in: it floods dev logs with thousands of lines.

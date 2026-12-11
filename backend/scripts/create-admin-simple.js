@@ -3,6 +3,7 @@ const bcrypt = require('bcrypt');
 
 async function createAdmin() {
   const client = new Client({
+    options: '-c timezone=UTC',
     connectionString:
       process.env.DATABASE_URL || 'postgresql://stoic_budget:stoic_budget@postgres:5432/stoic_budget',
   });

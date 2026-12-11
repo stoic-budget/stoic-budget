@@ -1,3 +1,4 @@
+import { UTC_SESSION } from '../src/common/utils/utc-process';
 import * as path from 'path';
 import { DataSource } from 'typeorm';
 import { Statement } from '../src/entities/statement.entity';
@@ -8,6 +9,7 @@ import { Statement } from '../src/entities/statement.entity';
 async function normalizeFilenames() {
   const dataSource = new DataSource({
     type: 'postgres',
+    extra: UTC_SESSION,
     host: process.env.DB_HOST || 'localhost',
     port: Number.parseInt(process.env.DB_PORT || '5432'),
     username: process.env.DB_USERNAME || 'postgres',

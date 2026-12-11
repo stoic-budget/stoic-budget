@@ -3,7 +3,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { WalletType } from '@/app/lib/contracts';
-import { emptyAccountForm } from '../hooks/useAccounts';
+import { walletItem } from '@/app/test/fixtures/contracts';
+import { accountToForm, emptyAccountForm } from '../hooks/useAccounts';
 import { AccountFormDrawer } from './AccountFormDrawer';
 
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
@@ -70,6 +71,21 @@ describe('AccountFormDrawer', () => {
     drawer('loan', false);
     fireEvent.click(screen.getByRole('radio', { name: 'Checking' }));
     expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('saves a rename of a yen account whose stored balance has a fraction', () => {
+    const stored = walletItem({ id: 'w-yen', name: 'ACME Yen', currency: 'JPY', initialBalance: '1500.50' });
+    render(
+      <AccountFormDrawer
+        open
+        editing
+        initial={accountToForm(stored)}
+        saving={false}
+        onClose={() => {}}
+        onSave={() => {}}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
   it('refuses to save an opening balance it cannot read, and saves one it can', () => {

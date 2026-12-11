@@ -74,6 +74,7 @@ export function LoanWhatIfPanel({
             id="what-if-one-off"
             size="small"
             value={oneOff}
+            error={oneOff.trim() !== '' && oneOffAmount === null}
             onChange={event => change(setOneOff)(event.target.value)}
             slotProps={{ htmlInput: { inputMode: 'decimal' } }}
           />
@@ -92,6 +93,7 @@ export function LoanWhatIfPanel({
             id="what-if-monthly"
             size="small"
             value={monthly}
+            error={monthly.trim() !== '' && monthlyAmount === null}
             onChange={event => change(setMonthly)(event.target.value)}
             slotProps={{ htmlInput: { inputMode: 'decimal' } }}
           />

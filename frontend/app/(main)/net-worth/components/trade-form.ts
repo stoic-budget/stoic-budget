@@ -1,4 +1,4 @@
-import { moneyText, readTypedMoney } from '@/app/lib/typed-money';
+import { COMMA_EITHER_WAY, moneyText, readTypedMoney } from '@/app/lib/typed-money';
 import type {
   InvestmentTrade,
   InvestmentTradeKind,
@@ -80,6 +80,11 @@ export function parseDecimal(raw: string): number | null {
   return /^\d*\.?\d+$/.test(text) ? Number(text) : Number.NaN;
 }
 
+/** A price per unit: `parseDecimal`, but "1,500" could be thousands, so it is refused. */
+export function parsePrice(raw: string): number | null {
+  return COMMA_EITHER_WAY.test(raw.trim()) ? Number.NaN : parseDecimal(raw);
+}
+
 /**
  * The body the form sends, or the first thing wrong with it. The same rules
  * the server holds: a buy, sale or transfer needs a quantity above zero, a
@@ -88,7 +93,7 @@ export function parseDecimal(raw: string): number | null {
 export function buildTrade(form: TradeFormState): TradeInput | { error: TradeFormError } {
   if (!DATE.test(form.date)) return { error: 'invalidDate' };
   const shown = fieldsOf(form.kind);
-  // Fee and dividend are money; units and the price per unit keep `parseDecimal`.
+  // Fee and dividend are money; units and the price per unit are not.
   const fee = form.fee.trim() ? (readTypedMoney(form.fee, form.currency) ?? Number.NaN) : 0;
   if (!(fee >= 0)) return { error: 'invalidNumber' };
   const currency = form.currency.trim().toUpperCase();
@@ -102,7 +107,7 @@ export function buildTrade(form: TradeFormState): TradeInput | { error: TradeFor
   }
   const quantity = parseDecimal(form.quantity);
   if (quantity === null || !(quantity > 0)) return { error: 'invalidQuantity' };
-  const price = parseDecimal(form.price) ?? 0;
+  const price = parsePrice(form.price) ?? 0;
   if (!(price >= 0)) return { error: 'invalidNumber' };
   if (shown.acquiredOn && form.acquiredOn && !DATE.test(form.acquiredOn)) {
     return { error: 'invalidDate' };

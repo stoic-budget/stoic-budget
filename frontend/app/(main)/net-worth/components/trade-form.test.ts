@@ -7,6 +7,15 @@ const form = (overrides: Partial<TradeFormState>): TradeFormState => ({
 });
 
 describe('buildTrade', () => {
+  it('refuses a price that may be thousands or a fraction, and keeps the other readings', () => {
+    expect(buildTrade(form({ quantity: '1', price: '1,500' }))).toEqual({ error: 'invalidNumber' });
+    for (const [typed, price] of [['1.500', 1.5], ['0,125', 0.125], ['1,2345', 1.2345], ['1 500,250', 1500.25]] as const) {
+      expect(buildTrade(form({ quantity: '1', price: typed }))).toMatchObject({ price });
+    }
+    // Units keep their own reading.
+    expect(buildTrade(form({ quantity: '1,500', price: '2' }))).toMatchObject({ quantity: 1.5 });
+  });
+
   it('sends a buy with its quantity, price and fee, and nothing a buy does not show', () => {
     expect(buildTrade(form({ quantity: '10', price: '101,5', fee: '1', amount: '99' }))).toEqual({
       kind: 'buy',

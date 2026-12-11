@@ -516,7 +516,7 @@ export default function CreateExpenseDrawer({
                       inputRef={manualAmountInputRef}
                       symbol={selectedCurrencySymbol}
                       fontSize={manualAmountFontSize}
-                      value={manualDraft.amount}
+                      draft={manualDraft}
                       onChange={amount => setManualDraft(prev => ({ ...prev, amount }))}
                     />
 

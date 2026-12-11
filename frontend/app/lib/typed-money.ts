@@ -11,6 +11,8 @@ export interface TypedMoneyOptions {
 }
 
 const SPACE_GROUPED = /^\d{1,3}(\s\d{3})+([.,]\d*)?$/;
+/** "1,500": thousands to some, one and a half to others, where three decimals are possible. */
+export const COMMA_EITHER_WAY = /^\d*[1-9]\d*,\d{3}$/;
 const LONE_GROUPS = /^[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*$/;
 
 /**
@@ -28,6 +30,10 @@ export function readTypedMoney(
   const negative = signed && /^[-−–]/.test(body);
   if (negative) {
     body = body.slice(1).trim();
+  }
+  // Where a lone mark may group thousands and the currency has three decimals, never guess.
+  if (grouped && decimals >= 3 && COMMA_EITHER_WAY.test(body)) {
+    return null;
   }
   if (grouped) {
     body = body.replace(/(\d)['’](?=\d{3}(?!\d))/g, '$1');

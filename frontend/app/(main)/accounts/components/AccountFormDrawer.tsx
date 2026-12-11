@@ -13,9 +13,7 @@ import { useIntlayer } from '@/app/i18n';
 import type { WalletType } from '@/app/lib/contracts';
 import { tokens } from '@/lib/theme-tokens';
 import { ACCOUNT_TYPES, isDebtType } from '../account-types';
-import { parseCreditLimit } from '../credit-limit';
-import type { AccountForm } from '../hooks/useAccounts';
-import { parseOpeningBalance } from '../opening-balance';
+import { type AccountForm, limitRefused, openingRefused } from '../hooks/useAccounts';
 import { AccountSideDrawer, Field } from './AccountSideDrawer';
 import { fieldHint } from './field-hint';
 import { useAccountLabels } from './use-account-labels';
@@ -116,8 +114,8 @@ export function AccountFormDrawer({
   const openCurrency = () => picker.setCurrencyDrawerOpen(true);
   const debt = isDebtType(form.type);
   const card = form.type === 'credit_card';
-  const limitInvalid = card && parseCreditLimit(form.creditLimit, form.currency) === 'invalid';
-  const openingInvalid = parseOpeningBalance(form.openingBalance, form.currency) === 'invalid';
+  const limitInvalid = card && limitRefused(form);
+  const openingInvalid = openingRefused(form);
   const canSave = form.name.trim().length > 0 && !limitInvalid && !openingInvalid && !saving;
 
   return (

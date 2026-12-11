@@ -1,12 +1,14 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import type { Repository } from 'typeorm';
+import type { EntityManager, Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
+import { currencyOrOwn } from '../../../common/utils/currency.util';
 import { roundToCurrency } from '../../../common/utils/money.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import type { SplitTransactionBody } from '../../../contracts';
 import { minorUnitsOf } from '../../../contracts/common/currency-minor-units';
 import { checkSplit } from '../../../contracts/money/split';
 import type { Transaction } from '../../../entities/transaction.entity';
+import { Workspace } from '../../../entities/workspace.entity';
 import type { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { assertSplitAllowed } from './pair-guards';
 
@@ -33,6 +35,32 @@ export function assertMayReshape(
   }
 }
 
+/** The currency a row's amounts are in: its own, else the workspace's. */
+export async function rowCurrency(
+  manager: EntityManager,
+  row: Pick<Transaction, 'currency' | 'workspaceId'>,
+): Promise<string> {
+  const own = currencyOrOwn(row.currency, '');
+  if (own) {
+    return own;
+  }
+  const workspace = await manager
+    .getRepository(Workspace)
+    .findOne({ where: { id: row.workspaceId ?? '' }, select: { currency: true } });
+  return currencyOrOwn(workspace?.currency, 'EUR');
+}
+
+/** `assertSplittable` in the row's currency, which comes back with the total. */
+export async function checkSplittable(
+  manager: EntityManager,
+  row: Transaction,
+  dto: SplitTransactionBody,
+  viewerMemberId: string | null,
+): Promise<{ total: number; currency: string }> {
+  const currency = await rowCurrency(manager, row);
+  return { total: assertSplittable(row, dto, viewerMemberId, currency), currency };
+}
+
 /**
  * Guards that a transaction may be split, and returns its authoritative amount.
  *
@@ -43,6 +71,7 @@ export function assertSplittable(
   transaction: Transaction,
   dto: SplitTransactionBody,
   viewerMemberId: string | null,
+  currency: string = transaction.currency,
 ): number {
   assertMayReshape([transaction], viewerMemberId);
 
@@ -85,7 +114,6 @@ export function assertSplittable(
   }
 
   // A part in the row's own minor units: cents, fils for KWD, whole yen (#1139).
-  const { currency } = transaction;
   const finer = dto.parts.find(
     part => roundToCurrency(Number(part.amount), currency) !== Number(part.amount),
   );

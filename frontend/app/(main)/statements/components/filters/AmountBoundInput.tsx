@@ -19,8 +19,10 @@ export function AmountBoundInput({
   const [typed, setTyped] = useState('');
   // A bound changed from outside (reset, a saved view) wins over what was typed.
   const shown = (amountOf(typed) ?? null) === value ? typed : value === null ? '' : String(value);
+  const unreadable = shown.trim() !== '' && amountOf(shown) === undefined;
   return (
     <input
+      aria-invalid={unreadable}
       inputMode="decimal"
       value={shown}
       onChange={event => {
@@ -28,7 +30,7 @@ export function AmountBoundInput({
         onChange(amountOf(event.target.value) ?? null);
       }}
       placeholder="0"
-      style={style}
+      style={unreadable ? { ...style, borderColor: 'var(--destructive)' } : style}
     />
   );
 }

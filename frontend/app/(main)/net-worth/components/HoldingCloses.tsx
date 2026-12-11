@@ -83,6 +83,7 @@ export function HoldingCloses({
           label={`${p.close.value} (${currency})`}
           decimal
           value={form.close}
+          error={form.close.trim() !== '' && !buildClose({ date: today, close: form.close }, today)}
           onChange={close => setForm(current => ({ ...current, close }))}
         />
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, gridColumn: '1 / -1' }}>

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { walletItem } from '@/app/test/fixtures/contracts';
-import { accountToForm, emptyAccountForm, toPayload } from './useAccounts';
+import {
+  accountToForm,
+  emptyAccountForm,
+  limitRefused,
+  openingRefused,
+  toPayload,
+} from './useAccounts';
 
 describe('account form', () => {
   it('shows a debt as the positive amount owed', () => {
@@ -25,6 +31,37 @@ describe('account form', () => {
     expect(accountToForm(card).creditLimit).toBe('5000.5');
     expect(accountToForm({ ...card, creditLimit: null }).creditLimit).toBe('');
     expect(emptyAccountForm('EUR').creditLimit).toBe('');
+  });
+});
+
+describe('a stored figure finer than its currency', () => {
+  const stored = walletItem({
+    id: 'w-yen',
+    name: 'ACME Yen Card',
+    type: 'credit_card',
+    currency: 'JPY',
+    initialBalance: '-1500.50',
+    creditLimit: '90000.505',
+  });
+  const renamed = { ...accountToForm(stored), name: 'Renamed' };
+
+  it('is left out of a save that does not touch it, so it is not rewritten', () => {
+    const payload = toPayload(renamed);
+    expect(payload.name).toBe('Renamed');
+    expect(payload).not.toHaveProperty('initialBalance');
+    expect(payload).not.toHaveProperty('creditLimit');
+    expect(openingRefused(renamed)).toBe(false);
+    expect(limitRefused(renamed)).toBe(false);
+  });
+
+  it('is read again once the figure, its currency or its sign changes', () => {
+    expect(openingRefused({ ...renamed, openingBalance: '1500.25' })).toBe(true);
+    expect(openingRefused({ ...renamed, currency: 'CLP' })).toBe(true);
+    expect(openingRefused({ ...renamed, type: 'checking' })).toBe(true);
+    expect(limitRefused({ ...renamed, creditLimit: '90000.255' })).toBe(true);
+    expect(toPayload({ ...renamed, openingBalance: '2000' }).initialBalance).toBe(-2000);
+    expect(toPayload({ ...renamed, creditLimit: '' }).creditLimit).toBeNull();
+    expect(toPayload({ ...renamed, type: 'checking' }).creditLimit).toBeNull();
   });
 });
 
