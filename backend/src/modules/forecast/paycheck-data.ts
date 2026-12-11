@@ -1,11 +1,16 @@
 import type { Repository } from 'typeorm';
-import { countedSql, onlyFlows } from '../../common/utils/counted-transactions.util';
+import {
+  countedSql,
+  flowAmountSql,
+  incomeSideSql,
+  onlyFlows,
+} from '../../common/utils/counted-transactions.util';
 import { storedDecimal } from '../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
 } from '../../common/utils/transaction-privacy.util';
-import { type Transaction, TransactionType } from '../../entities/transaction.entity';
+import type { Transaction } from '../../entities/transaction.entity';
 import { SPENDABLE_WALLET_TYPES } from '../../entities/wallet.entity';
 import { accountBalances } from '../dashboard/opening-balance';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
@@ -32,12 +37,12 @@ export function readIncomeRows(
   const query = repo
     .createQueryBuilder('t')
     .select('t.counterparty_name', 'counterpartyName')
-    .addSelect('t.credit', 'amount')
+    .addSelect(flowAmountSql('t'), 'amount')
     .addSelect('t.currency', 'currency')
     .addSelect("TO_CHAR(t.transaction_date, 'YYYY-MM-DD')", 'transactionDate')
     .where('t.workspace_id = :workspaceId', { workspaceId });
   return onlyFlows(query, 't')
-    .andWhere('t.transaction_type = :income', { income: TransactionType.INCOME })
+    .andWhere(incomeSideSql('t'))
     .andWhere('t.transfer_pair_id IS NULL')
     .andWhere(readablePrivateSql('t'))
     .andWhere('t.transaction_date >= :since', { since })

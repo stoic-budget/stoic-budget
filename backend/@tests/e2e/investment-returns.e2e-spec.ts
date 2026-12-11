@@ -237,4 +237,17 @@ describe('Investment returns (e2e)', () => {
     );
     expect(netWorth.body.savings.income).toBe(40);
   });
+
+  it('counts a dividend with no credit side, as every income figure does', async () => {
+    const before = await as(owner, request(server()).get('/investments')).expect(200);
+    const row = await seedRow({ date: daysAgo(20), credit: 7 });
+    await dataSource.query('UPDATE transactions SET credit = NULL WHERE id = $1', [row]);
+    await as(owner, request(server()).post('/investments/contributions'))
+      .send({ transactionId: row, accountId, role: 'income' })
+      .expect(201);
+
+    const after = await as(owner, request(server()).get('/investments')).expect(200);
+
+    expect(after.body[0].income).toBe(before.body[0].income + 7);
+  });
 });

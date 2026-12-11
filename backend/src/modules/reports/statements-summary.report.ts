@@ -52,7 +52,8 @@ export class StatementsSummaryReport {
       .map(t => {
         const amount = Number(t.amount || 0);
         const abs = Math.abs(amount);
-        const signedAmount = t.transactionType === TransactionType.INCOME ? abs : -abs;
+        // A netted refund is a negative expense: money that came in.
+        const signedAmount = t.transactionType === TransactionType.INCOME ? abs : -amount;
         return {
           id: t.id,
           amount: leftOut(money.missingRates, t) ? null : signedAmount,
@@ -83,12 +84,13 @@ export class StatementsSummaryReport {
         totals.income += abs;
         if (unratedRow) unratedSums.add(`income:${dateKey}`).add(`payer:${counterparty}`);
       } else {
-        ts.expense += abs;
+        // Signed: a netted refund takes spending off.
+        ts.expense += amount;
         const category =
           (t.category?.name || UNCATEGORIZED_CATEGORY_NAME).trim() || UNCATEGORIZED_CATEGORY_NAME;
         const existing = categoryMap.get(category) || { amount: 0, rows: 0 };
-        categoryMap.set(category, { amount: existing.amount + abs, rows: existing.rows + 1 });
-        totals.expense += abs;
+        categoryMap.set(category, { amount: existing.amount + amount, rows: existing.rows + 1 });
+        totals.expense += amount;
         if (unratedRow) unratedSums.add(`expense:${dateKey}`).add(`category:${category}`);
       }
 

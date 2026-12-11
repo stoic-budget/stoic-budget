@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
-import { onlyFlows } from '../../common/utils/counted-transactions.util';
+import { flowAmountSql, onlyFlows } from '../../common/utils/counted-transactions.util';
 import { roundConvertedRow } from '../../common/utils/money.util';
 import {
   applyOwnerFilter,
@@ -238,8 +238,7 @@ export class CashFlowMapService {
       .select([
         't.transactionType AS "type"',
         't.currency AS currency',
-        't.credit AS credit',
-        't.debit AS debit',
+        `${flowAmountSql('t')} AS amount`,
         't.transactionDate AS "transactionDate"',
         't.categoryId AS "categoryId"',
         // Another member's private rows count under the placeholder, not their merchant.
@@ -261,8 +260,7 @@ export class CashFlowMapService {
     const raw = await qb.getRawMany<{
       type: TransactionType;
       currency: string;
-      credit: string | null;
-      debit: string | null;
+      amount: string;
       transactionDate: Date | string;
       categoryId: string | null;
       counterpartyName: string | null;
@@ -270,13 +268,10 @@ export class CashFlowMapService {
     }>();
     const rows: RawCashFlowRow[] = [];
     for (const row of raw) {
-      const amount =
-        row.type === TransactionType.INCOME
-          ? Number.parseFloat(row.credit ?? '0')
-          : Number.parseFloat(row.debit ?? '0');
+      const amount = Number.parseFloat(row.amount);
       if (!Number.isFinite(amount) || amount === 0) continue;
       rows.push({
-        amount: Math.abs(amount),
+        amount,
         type: row.type === TransactionType.INCOME ? 'income' : 'expense',
         categoryId: row.categoryId,
         counterpartyName: row.counterpartyName,

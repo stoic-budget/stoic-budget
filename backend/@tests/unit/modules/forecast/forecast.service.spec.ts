@@ -1,3 +1,4 @@
+import { spendingSideSql } from '../../../../src/common/utils/counted-transactions.util';
 import { ForecastService } from '../../../../src/modules/forecast/forecast.service';
 import { addDays, formatDateOnly } from '../../../../src/modules/forecast/forecast.engine';
 import {
@@ -324,7 +325,7 @@ describe('ForecastService everyday spending beside subscriptions', () => {
       expect.arrayContaining([
         't.workspaceId = :workspaceId',
         't.isVerified = true',
-        't.transactionType = :expense',
+        spendingSideSql('t'),
         't.isDuplicate = false',
         't.transferPairId IS NULL',
         't.transactionDate >= :since',

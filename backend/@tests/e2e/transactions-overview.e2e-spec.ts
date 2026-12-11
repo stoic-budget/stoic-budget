@@ -105,8 +105,14 @@ describe('Transactions overview (e2e)', () => {
     await book(owner, '40', merchant, '2026-09-20');
 
     await rows().update([ids.coffee, ids.gadget, ids.out], { walletId: checkingId });
+    const incomeCategories = await as(
+      owner,
+      request(server()).get('/categories?type=income'),
+    ).expect(200);
     await rows().update(ids.salary, {
       walletId: checkingId,
+      // In an expense category it would be a refund, not a salary.
+      categoryId: incomeCategories.body[0].id,
       transactionType: TransactionType.INCOME,
       debit: null,
       credit: 2000,

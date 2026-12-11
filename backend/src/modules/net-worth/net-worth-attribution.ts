@@ -1,5 +1,9 @@
 import type { Repository } from 'typeorm';
-import { onlyCounted } from '../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  incomeSideSql,
+  onlyCounted,
+} from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import type { NetWorthAttribution, NetWorthAttributionRow, NetWorthSavings } from '../../contracts';
 import { type BalanceAccount, BalanceAccountType, type Transaction } from '../../entities';
@@ -174,7 +178,11 @@ export async function buildSavings(input: {
       .leftJoin('transaction.statement', 'statement')
       .select('transaction.transactionDate', 'date')
       .addSelect('transaction.currency', 'currency')
-      .addSelect('COALESCE(SUM(transaction.credit), 0)', 'credit')
+      // A refund is not income, as on the reports.
+      .addSelect(
+        `SUM(CASE WHEN ${incomeSideSql('transaction')} THEN ${flowAmountSql('transaction')} ELSE 0 END)`,
+        'credit',
+      )
       .where('transaction.workspaceId = :workspaceId', { workspaceId }),
     'transaction',
   )

@@ -2,7 +2,11 @@ import { Injectable, Optional } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { onlyFlows } from '../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  incomeSideSql,
+  onlyFlows,
+} from '../../common/utils/counted-transactions.util';
 import { clockDate } from '../../common/utils/workspace-clock.util';
 import { MONTH_START_KEY } from '../../common/utils/workspace-settings-patch.util';
 import {
@@ -14,7 +18,7 @@ import {
   readMonthStart,
   shiftMonth,
 } from '../../contracts';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { detectRecurringIncome } from '../forecast/forecast.engine';
 import { PublicHolidaysService } from '../reference-data/public-holidays.service';
@@ -127,11 +131,11 @@ export class PayPeriodService {
     const query = this.transactionRepository
       .createQueryBuilder('t')
       .select('t.counterparty_name', 'counterpartyName')
-      .addSelect('t.credit', 'amount')
+      .addSelect(flowAmountSql('t'), 'amount')
       .addSelect("TO_CHAR(t.transaction_date, 'YYYY-MM-DD')", 'transactionDate')
       .where('t.workspace_id = :workspaceId', { workspaceId });
     const rows = await onlyFlows(query, 't')
-      .andWhere('t.transaction_type = :income', { income: TransactionType.INCOME })
+      .andWhere(incomeSideSql('t'))
       .andWhere('t.is_duplicate = false')
       .andWhere('t.is_private = false')
       .andWhere('t.transfer_pair_id IS NULL')

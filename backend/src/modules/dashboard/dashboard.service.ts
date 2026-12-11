@@ -699,8 +699,7 @@ export class DashboardService {
     const rows = await query
       .select('t.id', 'id')
       .addSelect(redactedSql('t', 't.counterparty_name'), 'description')
-      .addSelect('t.debit', 'debit')
-      .addSelect('t.credit', 'credit')
+      .addSelect(flowAmountSql('t'), 'moved')
       .addSelect('t.transactionType', 'transactionType')
       .addSelect('t.currency', 'currency')
       .addSelect("TO_CHAR(t.transactionDate, 'YYYY-MM-DD')", 'date')
@@ -720,8 +719,7 @@ export class DashboardService {
       .getRawMany<{
         id: string;
         description: string;
-        debit: string | null;
-        credit: string | null;
+        moved: string;
         transactionType: TransactionType;
         currency: string;
         date: string;
@@ -744,7 +742,7 @@ export class DashboardService {
 
     return Promise.all(
       rows.map(async (row, index) => {
-        const magnitude = row.transactionType === TransactionType.INCOME ? row.credit : row.debit;
+        const magnitude = row.moved;
         const converted = convert(magnitude, row.currency, row.date);
         // A row without a rate converted to nothing: unknown, never "0".
         const signed = row.transactionType === TransactionType.INCOME ? converted : -converted;

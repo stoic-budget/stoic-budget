@@ -156,9 +156,7 @@ export class TemplateReportRowsLoader {
         // Money back into an expense category lowers it: a negative expense, not income.
         isIncome: transaction.transactionType === TransactionType.INCOME && !refund,
         amount: 0,
-        originalAmount: refund
-          ? -Math.abs(Number(transaction.amount || 0))
-          : Math.abs(Number(transaction.amount || 0)),
+        originalAmount: (refund ? -1 : 1) * flowAmountOf(transaction),
         originalCurrency: normalizeCurrencyCode(transaction.currency),
       };
     });

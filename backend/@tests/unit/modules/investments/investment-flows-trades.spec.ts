@@ -27,6 +27,7 @@ const linked = (accountId: string, type: 'expense' | 'income', pairKind: string 
   pairKind,
   debit: type === 'expense' ? '500' : '0',
   credit: type === 'income' ? '20' : '0',
+  earned: type === 'income' ? '20' : '0',
 });
 
 const trade = (accountId: string, kind: string, gross: string, fee = '0', amount = null as string | null) => ({

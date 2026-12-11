@@ -26,6 +26,7 @@ import {
   REFUND_MONTH_END,
   ODD_MONTH_END,
 } from './helpers/money-fixture';
+import { SALARY, SPENT, seedFlowsFixture } from './helpers/money-flows-fixture';
 
 /**
  * The safety net for the single money core: the same workspace read through
@@ -712,5 +713,105 @@ describe('Money screens converge (e2e)', () => {
     expect(netWorth.current).toBe(2983.59);
     expect(netWorth.series[netWorth.series.length - 1].value).toBe(netWorth.current);
     expect(dashboard.snapshot.totalBalance).toBe(2983.59);
+  });
+
+  // The figures outside the reports read the same definition: a refund lowers spending instead of
+  // counting as income, and a row with no debit or credit side counts its amount.
+  describe('outside the reports', () => {
+    const flowsEmail = `money-flows-${Date.now()}@example.com`;
+    let flows: Awaited<ReturnType<typeof seedFlowsFixture>>;
+    let lastMonthMap: any;
+    let windowMap: any;
+    const since = () => {
+      const [year, month] = LAST_MONTH.split('-').map(Number);
+      return new Date(Date.UTC(year, month - 3, 1)).toISOString().slice(0, 10);
+    };
+
+    beforeAll(async () => {
+      flows = await seedFlowsFixture(app, dataSource, flowsEmail);
+      lastMonthMap = await flows.get(`/reports/cash-flow-map?${range}`);
+      windowMap = await flows.get(
+        `/reports/cash-flow-map?dateFrom=${since()}&dateTo=${LAST_MONTH_END}`,
+      );
+    });
+
+    afterAll(async () => {
+      await dataSource.query('DELETE FROM transactions WHERE workspace_id = $1', [
+        flows.owner.workspaceId,
+      ]);
+      await deleteUserByEmail(dataSource, flowsEmail);
+    });
+
+    it('on the reports themselves', async () => {
+      const monthlyReport = await flows.get(monthly(LAST_MONTH));
+      expect(monthlyReport.summary.totalExpense).toBe(SPENT);
+      expect(monthlyReport.summary.totalIncome).toBe(SALARY);
+      expect(lastMonthMap.expense.total).toBe(SPENT);
+      expect(lastMonthMap.income.total).toBe(SALARY);
+      expect(windowMap.income.total).toBe(3 * SALARY);
+    });
+
+    it('on the forecast’s averages, paydays, everyday spending and card hold', async () => {
+      const forecast = await flows.get('/forecast?days=30');
+      expect(forecast.monthlyIncome).toBe(windowMap.income.total / 3);
+      expect(forecast.monthlyExpense).toBe(windowMap.expense.total / 3);
+      expect(forecast.irregularIncomeMonthly).toBe(0);
+      expect(forecast.recurringIncome.map((income: any) => income.amount)).toEqual([SALARY]);
+      // 132 / 3 less the linked charge's 12 / 3: the charge comes out as it went in.
+      expect(forecast.everydayMonthly).toBe(40);
+      const hold = forecast.events.find((event: any) => event.kind === 'pending');
+      expect(hold.amount).toBe(-10);
+    });
+
+    it('on the paycheck plan’s payer and the salary that starts the pay period', async () => {
+      const plan = await flows.get('/forecast/paychecks');
+      expect(plan.streams.map((stream: any) => stream.amount)).toEqual([SALARY]);
+      const periods = await flows.get('/pay-periods');
+      expect(periods.salary?.dayOfMonth).toBe(2);
+    });
+
+    it('on the statements summary', async () => {
+      const summary = await flows.get('/reports/statements/summary?days=200');
+      expect(summary.totals.income).toBe(windowMap.income.total);
+      expect(summary.totals.expense).toBe(windowMap.expense.total);
+      const refund = summary.recent.find((entry: any) => Math.abs(entry.amount) === 30);
+      expect(refund.amount).toBe(30);
+    });
+
+    it('on a generated report', async () => {
+      const preview = await flows.post(
+        '/reports/preview',
+        { templateId: 'pnl', dateFrom: `${LAST_MONTH}-01`, dateTo: LAST_MONTH_END, format: 'csv' },
+        201,
+      );
+      const cells = JSON.stringify([preview.sections, preview.footer]);
+      expect(cells).toContain(String(SPENT));
+      expect(cells).toContain(String(SALARY));
+      expect(cells).toContain(String(SALARY - SPENT));
+    });
+
+    it('on the All transactions category pie', async () => {
+      const overview = await flows.get(`/transactions/overview?${range}`);
+      const slice = overview.categories.find((entry: any) => entry.name.startsWith('Food '));
+      expect(slice.value).toBe(120);
+    });
+
+    it('on the dashboard’s day tooltips and recent rows', async () => {
+      const { entries } = await flows.get(`/dashboard/cash-flow/entries?month=${LAST_MONTH}`);
+      const sum = (kind: string) =>
+        entries
+          .filter((entry: any) => entry.kind === kind)
+          .reduce((total: number, entry: any) => total + entry.amount, 0);
+      expect(sum('expense')).toBe(lastMonthMap.expense.total);
+      expect(sum('income')).toBe(lastMonthMap.income.total);
+      const dashboard = await flows.get(`/dashboard?range=month&date=${LAST_MONTH_END}`);
+      const recent = dashboard.recentTransactions.map((row: any) => row.amount);
+      expect(recent).toContain(-90);
+    });
+
+    it('on the income net worth measures saving against', async () => {
+      const worth = await flows.get('/reports/net-worth?range=1y');
+      expect(worth.savings.income).toBe(windowMap.income.total);
+    });
   });
 });

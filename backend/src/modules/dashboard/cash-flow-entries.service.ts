@@ -1,7 +1,7 @@
 import { forwardRef, Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { refundSql } from '../../common/utils/counted-transactions.util';
+import { flowAmountSql, refundSql } from '../../common/utils/counted-transactions.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { canReadPrivate, PRIVATE_PLACEHOLDER } from '../../common/utils/transaction-privacy.util';
 import type { DashboardCashFlowEntriesResponse, DashboardCashFlowEntry } from '../../contracts';
@@ -64,8 +64,7 @@ export class CashFlowEntriesService {
         .addSelect('t.transactionType', 'transactionType')
         // A refund is a negative expense: it lowers the bar these entries add up to.
         .addSelect(refundSql('t'), 'isRefund')
-        .addSelect('t.debit', 'debit')
-        .addSelect('t.credit', 'credit')
+        .addSelect(flowAmountSql('t'), 'moved')
         .addSelect('t.currency', 'currency')
         .addSelect('t.isPrivate', 'isPrivate')
         .addSelect('t.ownerMemberId', 'ownerMemberId')
@@ -86,8 +85,7 @@ export class CashFlowEntriesService {
           fileName: string | null;
           transactionType: TransactionType;
           isRefund: boolean;
-          debit: string | null;
-          credit: string | null;
+          moved: string;
           currency: string;
           isPrivate: boolean;
           ownerMemberId: string | null;
@@ -107,9 +105,9 @@ export class CashFlowEntriesService {
     for (const [index, row] of rows.entries()) {
       const kind =
         row.transactionType === TransactionType.INCOME && !row.isRefund ? 'income' : 'expense';
-      const own = row.transactionType === TransactionType.INCOME ? row.credit : row.debit;
+      const own = row.moved;
       const converted = convert(own, row.currency, row.date);
-      const unrated = wasLeftOut(convert, { amount: own ?? 0, currency: row.currency }, converted);
+      const unrated = wasLeftOut(convert, { amount: own, currency: row.currency }, converted);
       const moved = unrated ? null : roundToScale(converted);
       const amount = moved !== null && row.isRefund ? -moved : moved;
       if (amount !== null && (amount === 0 || (!row.isRefund && amount < 0))) {

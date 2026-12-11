@@ -8,7 +8,7 @@ import { readWorkspaceProfile } from '../../common/utils/workspace-profile.util'
 import type { ForecastQuery, ForecastResponse } from '../../contracts';
 import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
 import { Payable, PayableDirection, PayableStatus } from '../../entities/payable.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { DashboardService } from '../dashboard/dashboard.service';
 import { hasActiveAccounts } from '../dashboard/opening-balance';
@@ -34,7 +34,14 @@ import {
   HISTORY_MONTHS,
   historyWindow,
 } from './forecast-subscriptions';
-import { inCurrency, incomeHistory, pendingEvents, withAmount } from './forecast-transactions';
+import {
+  EXPENSE_SUM,
+  INCOME_SUM,
+  inCurrency,
+  incomeHistory,
+  pendingEvents,
+  withAmount,
+} from './forecast-transactions';
 import { withoutInvoicedIncome } from './invoiced-income';
 
 export type { ForecastResponse };
@@ -137,7 +144,7 @@ export class ForecastService {
       history,
       commitments.items,
     );
-    // Income beyond the paydays (one-off clients, refunds) is averaged like
+    // Income beyond the paydays (one-off clients) is averaged like
     // spending; leaving it out would project only the costs of a freelancer.
     const incomeParties = history.incomeByParty.filter(
       party => !recurring.some(income => sameParty(income.label, party.party)),
@@ -341,25 +348,15 @@ export class ForecastService {
       .createQueryBuilder('t')
       .select('t.currency', 'currency')
       .addSelect(party, 'party')
-      .addSelect(
-        'COALESCE(SUM(CASE WHEN t.transactionType = :income THEN t.credit ELSE 0 END), 0)',
-        'income',
-      )
-      .addSelect(
-        'COALESCE(SUM(CASE WHEN t.transactionType = :expense THEN t.debit ELSE 0 END), 0)',
-        'expense',
-      )
+      .addSelect(INCOME_SUM, 'income')
+      .addSelect(EXPENSE_SUM, 'expense')
       .where('t.workspaceId = :workspaceId', { workspaceId });
     const rows = await onlyFlows(historyQuery, 't')
       .andWhere('t.isDuplicate = false')
       .andWhere('t.transferPairId IS NULL')
       .andWhere('t.transactionDate >= :since', { since })
       .andWhere('t.transactionDate <= :until', { until })
-      .setParameters({
-        income: TransactionType.INCOME,
-        expense: TransactionType.EXPENSE,
-        [PRIVACY_VIEWER_PARAM]: viewerMemberId,
-      })
+      .setParameters({ [PRIVACY_VIEWER_PARAM]: viewerMemberId })
       .groupBy('t.currency')
       .addGroupBy(party)
       .getRawMany<{ currency: string; party: string | null; income: string; expense: string }>();

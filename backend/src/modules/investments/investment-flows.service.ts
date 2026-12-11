@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { toDay } from '../../common/recurrence/date-only';
-import { countedSql } from '../../common/utils/counted-transactions.util';
+import { countedSql, flowAmountSql } from '../../common/utils/counted-transactions.util';
 import type { LinkContributionBody } from '../../contracts';
 import { BalanceAccount } from '../../entities/balance-account.entity';
 import { InvestmentTrade } from '../../entities/investment-trade.entity';
@@ -188,6 +188,8 @@ export class InvestmentFlowsService {
       .addSelect('t.transfer_pair_kind', 'pairKind')
       .addSelect('COALESCE(t.debit, 0)', 'debit')
       .addSelect('COALESCE(t.credit, 0)', 'credit')
+      // Dividends and interest are income: read as every income figure is.
+      .addSelect(flowAmountSql('t'), 'earned')
       .where('t.workspace_id = :workspaceId', { workspaceId })
       .andWhere('t.investment_account_id IN (:...accountIds)', { accountIds })
       .andWhere(countedSql('t'))
@@ -200,6 +202,7 @@ export class InvestmentFlowsService {
         pairKind: TransferPairKind | null;
         debit: string;
         credit: string;
+        earned: string;
       }>();
 
     const flows: InvestmentFlow[] = [];
@@ -208,9 +211,8 @@ export class InvestmentFlowsService {
       if (!kind) {
         continue;
       }
-      const amount = Math.abs(
-        Number.parseFloat(kind === 'contribution' ? row.debit : row.credit) || 0,
-      );
+      const side = kind === 'contribution' ? row.debit : row.credit;
+      const amount = Math.abs(Number.parseFloat(kind === 'income' ? row.earned : side) || 0);
       if (amount === 0) {
         continue;
       }

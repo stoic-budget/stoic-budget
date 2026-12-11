@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
-import { onlyFlows } from '../../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  netFlowAmountSql,
+  onlyFlows,
+} from '../../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../../common/utils/currency.util';
 import { roundToScale } from '../../../common/utils/money.util';
 import { applyOwnerFilter, type OwnerFilter } from '../../../common/utils/transaction-owner.util';
@@ -40,6 +44,7 @@ interface FlowGroup {
   currency: string;
   day: string;
   total: string;
+  net: string;
 }
 
 interface Filters {
@@ -106,7 +111,8 @@ export class TransactionsOverviewService {
       }
       const value = convert(group.total, group.currency, group.day);
       if (!group.transfer) {
-        categories.add(group.categoryId ?? UNCATEGORIZED_SLICE, group.categoryName ?? '', value);
+        const net = convert(group.net, group.currency, group.day);
+        categories.add(group.categoryId ?? UNCATEGORIZED_SLICE, group.categoryName ?? '', net);
       }
       const own = walletSide(group.walletId, walletNames);
       const other =
@@ -205,10 +211,9 @@ export class TransactionsOverviewService {
       )
       .addSelect('transaction.currency', 'currency')
       .addSelect(daySql('transaction'), 'day')
-      .addSelect(
-        'SUM(ABS(COALESCE(transaction.amount, COALESCE(transaction.credit, 0) - COALESCE(transaction.debit, 0))))',
-        'total',
-      )
+      // What moved, for the two money-movement pies; net of refunds for the category pie.
+      .addSelect(`SUM(${flowAmountSql('transaction')})`, 'total')
+      .addSelect(`SUM(${netFlowAmountSql('transaction')})`, 'net')
       .where('transaction.workspaceId = :workspaceId', { workspaceId })
       .setParameters({ viewer: viewerMemberId, placeholder: PRIVATE_PLACEHOLDER });
     onlyFlows(query, 'transaction');

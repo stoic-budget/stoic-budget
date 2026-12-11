@@ -749,15 +749,14 @@ describe('DashboardService', () => {
     const row = {
       transactionType: TransactionType.EXPENSE,
       currency: 'USD',
-      credit: null,
       statementId: 'statement-1',
       statementStatus: 'completed',
       parsingDetails: null,
     };
     transactionRepo.createQueryBuilder.mockReturnValueOnce(
       createQueryBuilderMock([
-        { ...row, id: 'tx-1', date: '2026-02-20', debit: '20' },
-        { ...row, id: 'tx-2', date: '2026-02-03', debit: '10' },
+        { ...row, id: 'tx-1', date: '2026-02-20', moved: '20' },
+        { ...row, id: 'tx-2', date: '2026-02-03', moved: '10' },
       ]),
     );
     const recent = await (service as any).getRecentTransactions(
@@ -993,8 +992,7 @@ describe('DashboardService', () => {
       counterpartyName: `ACME ${id}`,
       fileName: null,
       transactionType,
-      debit: transactionType === TransactionType.EXPENSE ? amount : null,
-      credit: transactionType === TransactionType.INCOME ? amount : null,
+      moved: amount,
       currency: 'KZT',
       isPrivate: false,
       ownerMemberId: null,
@@ -1034,8 +1032,7 @@ describe('DashboardService', () => {
       counterpartyName: `ACME ${id}`,
       fileName: null,
       transactionType: TransactionType.EXPENSE,
-      debit: '10',
-      credit: null,
+      moved: '10',
       currency: 'KZT',
       isPrivate,
       ownerMemberId: isPrivate ? 'member-2' : null,
@@ -1219,8 +1216,7 @@ describe('DashboardService', () => {
       {
         id: 'tx-income',
         description: 'Salary',
-        debit: null,
-        credit: '150000',
+        moved: '150000',
         transactionType: TransactionType.INCOME,
         currency: 'KZT',
         date: '2026-02-10',
@@ -1237,8 +1233,7 @@ describe('DashboardService', () => {
       {
         id: 'tx-expense',
         description: 'Grocery Store',
-        debit: '5000',
-        credit: null,
+        moved: '5000',
         transactionType: TransactionType.EXPENSE,
         currency: 'KZT',
         date: '2026-02-09',
@@ -1303,8 +1298,7 @@ describe('DashboardService', () => {
       {
         id: 'tx-manual',
         description: 'Sold Mac Mini M4',
-        debit: null,
-        credit: '1132',
+        moved: '1132',
         transactionType: TransactionType.INCOME,
         currency: 'USD',
         date: '2026-10-16',
@@ -2341,8 +2335,7 @@ describe('DashboardService', () => {
             ...salary,
             id: 'tx-1',
             transactionType: 'expense',
-            debit: '120',
-            credit: null,
+            moved: '120',
             statementId: 'st-1',
           },
         ]),

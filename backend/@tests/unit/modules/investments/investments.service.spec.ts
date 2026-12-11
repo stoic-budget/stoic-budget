@@ -12,6 +12,7 @@ type Row = {
   pairKind: 'investment' | 'transfer' | null;
   debit: string;
   credit: string;
+  earned: string;
 };
 
 function queryBuilder(rows: Row[] = []) {
@@ -81,6 +82,7 @@ const row = (overrides: Partial<Row>): Row => ({
   pairKind: 'investment',
   debit: '0',
   credit: '0',
+  earned: overrides.credit ?? '0',
   ...overrides,
 });
 

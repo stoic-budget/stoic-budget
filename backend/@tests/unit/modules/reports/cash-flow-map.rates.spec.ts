@@ -38,8 +38,7 @@ function spent(debit: string, currency: string, date = '2026-01-10') {
   return {
     type: TransactionType.EXPENSE,
     currency,
-    credit: null,
-    debit,
+    amount: debit,
     transactionDate: date,
     categoryId: 'cat-1',
     counterpartyName: SHOP,
@@ -78,8 +77,7 @@ describe('cash-flow map exchange rates', () => {
     const income = {
       ...spent('0', 'EUR'),
       type: TransactionType.INCOME,
-      credit: '500',
-      debit: null,
+      amount: '500',
       categoryId: null,
     };
     const { service } = serviceOver(
@@ -102,8 +100,7 @@ describe('cash-flow map exchange rates', () => {
     const refund = {
       ...spent('0', 'CHF'),
       type: TransactionType.INCOME,
-      credit: '10',
-      debit: null,
+      amount: '10',
     };
     const { service } = serviceOver([spent('40', 'EUR'), refund], () => null);
 
