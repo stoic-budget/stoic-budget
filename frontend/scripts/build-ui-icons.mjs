@@ -4,6 +4,7 @@
  * (public/icons/lucide/) into app/components/icons/drawings.json, so the app bundles
  * those and not all two thousand. Run it after naming a new drawing in a `line('…')` call.
  */
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +32,13 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
-const lines = names.map(name => `  ${JSON.stringify(name)}: ${JSON.stringify(catalogue[name])}`);
-writeFileSync(join(iconsDir, 'drawings.json'), `{\n${lines.join(',\n')}\n}\n`);
+const output = join(iconsDir, 'drawings.json');
+writeFileSync(
+  output,
+  JSON.stringify(Object.fromEntries(names.map(name => [name, catalogue[name]]))),
+);
+execFileSync('npx', ['@biomejs/biome', 'format', '--config-path=..', '--write', output], {
+  cwd: root,
+  stdio: 'inherit',
+});
 console.log(`${names.length} drawings from Lucide ${version}`);

@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { Star, StarBorder, X } from '.';
+import { Bookmark, BookmarkOutline, Star, StarBorder, ThumbsUp, ThumbsUpFilled, X } from '.';
 
 const paint = (container: HTMLElement) => container.querySelector('svg > g');
 
@@ -14,9 +14,13 @@ describe('line icons', () => {
     expect(container.querySelector('svg')).toHaveStyle({ fontSize: '14px' });
   });
 
-  it('tells the two halves of a pair apart', () => {
-    const on = render(<Star />).container;
-    const off = render(<StarBorder />).container;
+  it.each([
+    ['star', Star, StarBorder],
+    ['bookmark', Bookmark, BookmarkOutline],
+    ['thumbs up', ThumbsUpFilled, ThumbsUp],
+  ])('tells the two halves of a pair apart: %s', (_name, On, Off) => {
+    const on = render(<On />).container;
+    const off = render(<Off />).container;
 
     expect(paint(on)).toHaveAttribute('fill', 'currentColor');
     expect(paint(off)).toHaveAttribute('fill', 'none');

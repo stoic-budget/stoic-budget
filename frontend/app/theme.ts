@@ -30,7 +30,7 @@ const DARK_PRIMARY_FILL = '#3f5e4e';
 const DARK_PRIMARY_FILL_HOVER = '#4a6b5a';
 
 // Checkbox glyphs matching the filter option indicator (FilterOptionRow): a filled
-// rounded 24px square, with the 16px Material check drawn in white when selected.
+// rounded 24px square, with the 16px line check drawn in white when selected.
 const CHECKBOX_BOX = { width: 24, height: 24, rx: 6, fill: 'currentColor' };
 const CHECKBOX_MARK_COLOR = tokens.color.primaryContrast;
 
@@ -44,8 +44,12 @@ const CheckboxCheckedIcon = createSvgIcon(
     createElement('rect', { key: 'box', ...CHECKBOX_BOX }),
     createElement('path', {
       key: 'mark',
-      d: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
-      fill: CHECKBOX_MARK_COLOR,
+      d: 'M20 6 9 17l-5-5',
+      fill: 'none',
+      stroke: CHECKBOX_MARK_COLOR,
+      strokeWidth: 2,
+      strokeLinecap: 'round',
+      strokeLinejoin: 'round',
       transform: 'translate(4 4) scale(0.6667)',
     }),
   ],
