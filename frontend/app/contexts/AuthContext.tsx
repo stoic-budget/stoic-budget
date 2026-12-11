@@ -1,8 +1,7 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import type React from 'react';
-import {
+import React, {
   createContext,
   useCallback,
   useContext,
@@ -17,6 +16,7 @@ import { readLocaleFromCookie, syncLocaleFromUser } from '@/app/lib/locale';
 import { isPublicPath } from '@/app/lib/public-paths';
 import { getQueryClient } from '@/app/lib/query-client';
 import { reportContractDrift } from '@/app/lib/query-fn-schema';
+import { isSessionRefused } from '@/app/lib/session-refused';
 import {
   DEFAULT_THEME_PREFERENCE,
   forgetStoredUser,
@@ -96,6 +96,9 @@ const clearStoredSession = (): void => {
   getQueryClient().clear();
 };
 
+/** Wait before asking for the profile again: 1 s, doubling, then every 15 s. */
+const retryDelay = (failures: number): number => Math.min(1000 * 2 ** (failures - 1), 15_000);
+
 const needsOnboarding = (user: User, pathname: string): boolean =>
   user.onboardingCompletedAt == null &&
   !pathname.startsWith('/onboarding') &&
@@ -120,6 +123,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
   // alongside it. Re-checked on navigation so a logout in this tab is noticed
   // without a full reload.
   const loadedSessionRef = useRef(false);
+  // Requests in a row that got no verdict on the session; `attempt` asks again.
+  const failuresRef = useRef(0);
+  const [attempt, setAttempt] = useState(0);
+  // Bumped when the profile arrives after failures: what loaded beside it (the
+  // workspaces) failed too, so the app below mounts again.
+  const [generation, setGeneration] = useState(0);
 
   useEffect(() => {
     if (!hasSessionCookie()) {
@@ -130,6 +139,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
       setLoading(false);
       return;
     }
+    // `attempt` is only here to run this again after a failed request.
+    void attempt;
     if (loadedSessionRef.current) {
       return;
     }
@@ -141,7 +152,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
       .then(response => reportContractDrift('CurrentUser', response.data, '/auth/me'))
       .then(user => {
         const nextUser = normalizeUser(user);
+        if (failuresRef.current > 0 && !isPublicPath(window.location.pathname)) {
+          setGeneration(value => value + 1);
+        }
+        failuresRef.current = 0;
         setUser(nextUser);
+        setLoading(false);
         localStorage.setItem('user', JSON.stringify(nextUser));
         notifyUserFormatChanged();
         if (readLocaleFromCookie() == null) {
@@ -152,19 +168,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
           router.push('/onboarding');
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        loadedSessionRef.current = false;
+        const isPublic = isPublicPath(window.location.pathname);
+        if (!isSessionRefused(error)) {
+          // The session may well be fine: keep it, keep the loader and ask again.
+          // A page anyone may open does not wait.
+          failuresRef.current += 1;
+          if (isPublic) setLoading(false);
+          setTimeout(() => setAttempt(value => value + 1), retryDelay(failuresRef.current));
+          return;
+        }
         // Session invalid — drop the local copy and bounce to login, except
         // from a page anyone may open (the login page itself, a shared link).
-        loadedSessionRef.current = false;
         clearStoredSession();
-        if (!isPublicPath(window.location.pathname)) {
+        setLoading(false);
+        if (!isPublic) {
           router.push('/login');
         }
-      })
-      .finally(() => {
-        setLoading(false);
       });
-  }, [router, pathname]);
+  }, [router, pathname, attempt]);
 
   const logout = useCallback(async () => {
     // No try/finally: React Compiler skips components containing one.
@@ -182,7 +205,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     [user, loading, logout],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      <React.Fragment key={generation}>{children}</React.Fragment>
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuthContext(): AuthContextValue {
