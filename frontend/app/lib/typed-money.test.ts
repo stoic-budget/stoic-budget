@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moneyText, readTypedMoney } from './typed-money';
+import { moneyText, readBalanceField, readTypedMoney } from './typed-money';
 
 describe('readTypedMoney', () => {
   it.each([
@@ -70,5 +70,21 @@ describe('readTypedMoney', () => {
     expect(moneyText(1500)).toBe('1500');
     expect(moneyText(12.345, 'KWD')).toBe('12.345');
     expect(readTypedMoney(moneyText(12.345, 'KWD'), 'KWD', { minorOnly: true })).toBe(12.345);
+  });
+});
+
+describe('readBalanceField', () => {
+  it('reads an emptied field as the dash for zero', () => {
+    expect(readBalanceField('  ', 'EUR')).toBe(0);
+  });
+
+  it('reads a grouped balance whole, not up to its first separator', () => {
+    expect(readBalanceField('1,500.50', 'EUR')).toBe(1500.5);
+    expect(readBalanceField('-2,000', 'EUR')).toBe(-2000);
+  });
+
+  it('refuses text that reads two ways, and text that is no number', () => {
+    expect(readBalanceField('1,500', 'KWD')).toBeNull();
+    expect(readBalanceField('12abc', 'EUR')).toBeNull();
   });
 });

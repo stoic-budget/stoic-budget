@@ -40,7 +40,7 @@ export default function TagPage(): React.JSX.Element {
 
   const info = summary.data;
   const tag = info?.tag;
-  const money = (value: number) => formatMoney(value, info?.currency ?? 'EUR', locale);
+  const money = (value: number) => formatMoney(value, info?.currency ?? '', locale);
 
   return (
     <div className="seneca-all-tx">
