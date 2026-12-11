@@ -1,28 +1,10 @@
-// A page's heading: its sidebar icon and name, and on pages with filters a
-// muted line after an arrow that says what the page shows right now.
-// Heading and summary flow as one paragraph, so a long summary wraps under it.
+// A page's heading: its sidebar name, and on pages with filters a muted line that
+// says what the page shows right now. Heading and summary flow as one paragraph,
+// so a long summary wraps under it.
 .seneca-page-title {
-  display: flex;
-  align-items: baseline;
-  gap: 16px;
   flex: 1;
   min-width: 0;
   line-height: 1.4;
-
-  &__text {
-    flex: 1;
-    min-width: 0;
-  }
-
-  // Home / the page, on the right; a phone has the sidebar's back path instead.
-  &__crumbs {
-    flex-shrink: 0;
-    margin-left: auto;
-
-    @media (max-width: 767px) {
-      display: none;
-    }
-  }
 
   &__heading {
     display: inline;
@@ -32,21 +14,8 @@
     color: var(--foreground);
   }
 
-  &__icon {
-    margin-right: 6px;
-
-    svg {
-      vertical-align: -4px;
-    }
-  }
-
-  &__arrow {
-    margin: 0 2px;
-    vertical-align: -3px;
-    color: var(--text-muted);
-  }
-
   &__summary {
+    margin-left: 8px;
     font-size: 14px;
     color: var(--text-muted);
   }

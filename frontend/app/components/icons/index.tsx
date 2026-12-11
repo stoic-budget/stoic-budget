@@ -106,7 +106,6 @@ export const MessageCircle = line('message-circle');
 export const Minus = line('minus');
 export const Monitor = line('monitor');
 export const Moon = line('moon');
-export const MoveLeft = line('move-left');
 export const MoonStar = line('moon-star');
 export const MoreHorizontal = line('ellipsis');
 export const MoreVertical = line('ellipsis-vertical');

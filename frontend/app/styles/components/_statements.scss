@@ -1600,32 +1600,6 @@
     grid-template-columns: repeat(4, 1fr);
   }
 
-  // Its own stacking context, so the background icon sits under the text.
-  &__card {
-    position: relative;
-    isolation: isolate;
-  }
-
-  // Same as the dashboard tiles: what the figure is, large and faint at the
-  // card's right, centred on its height; sage at 15% in both themes.
-  &__icon {
-    position: absolute;
-    top: 50%;
-    right: 16px;
-    z-index: -1;
-    width: 88px;
-    height: 88px;
-    transform: translateY(-50%);
-    color: var(--cat-tone-1);
-    opacity: 0.15;
-    pointer-events: none;
-
-    * {
-      stroke-width: 1.5px;
-      vector-effect: non-scaling-stroke;
-    }
-  }
-
   &__card-content {
     display: flex;
     flex-direction: column;

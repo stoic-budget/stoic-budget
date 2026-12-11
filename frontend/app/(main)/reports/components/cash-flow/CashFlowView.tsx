@@ -27,13 +27,6 @@ import { useIsMobile } from '@/app/hooks/useIsMobile';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { blobOf } from '@/app/lib/blob-of';
-import {
-  ArrowLeftRight,
-  PiggyBank,
-  Scale,
-  TrayArrowDown,
-  WalletArrowUp,
-} from '@/app/lib/category-line-icons';
 import { formatMoney } from '@/app/lib/format-money';
 import { usePrivacyMode } from '@/app/lib/privacy-mode';
 import { useCategoryName } from '@/app/lib/use-category-name';
@@ -503,7 +496,6 @@ export function CashFlowView({
               {
                 key: 'cfIncome',
                 fallback: 'Income',
-                icon: TrayArrowDown,
                 value: data.income.total,
                 previous: data.previous?.income,
                 nothing: text('cfNoIncome', 'No income recorded'),
@@ -511,7 +503,6 @@ export function CashFlowView({
               {
                 key: 'cfSpending',
                 fallback: 'Spending',
-                icon: WalletArrowUp,
                 value: data.expense.total,
                 previous: data.previous?.expense,
                 nothing: text('cfNoSpending', 'No spending recorded'),
@@ -519,7 +510,6 @@ export function CashFlowView({
               {
                 key: 'cfNet',
                 fallback: 'Net',
-                icon: Scale,
                 value: data.net,
                 previous: data.previous?.net,
                 nothing: null,
@@ -528,7 +518,6 @@ export function CashFlowView({
               {
                 key: 'cfSavingsRate',
                 fallback: 'Savings rate',
-                icon: PiggyBank,
                 value: savingsRate(data.income.total, data.expense.total),
                 previous: data.previous
                   ? savingsRate(data.previous.income, data.previous.expense)
@@ -541,7 +530,6 @@ export function CashFlowView({
                     {
                       key: 'cfTransfers',
                       fallback: 'Transfers & investments',
-                      icon: ArrowLeftRight,
                       value: data.transfers,
                       previous: undefined,
                       nothing: null,
@@ -552,7 +540,6 @@ export function CashFlowView({
               <CashFlowTile
                 key={item.key}
                 label={text(item.key, item.fallback)}
-                icon={item.icon}
                 value={item.value}
                 previous={item.previous ?? null}
                 nothing={item.nothing}

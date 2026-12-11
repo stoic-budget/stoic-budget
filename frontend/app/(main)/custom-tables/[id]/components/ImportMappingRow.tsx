@@ -1,5 +1,6 @@
 'use client';
 
+import { TriangleAlert } from '@/app/components/icons';
 import { Select } from '@/app/components/ui/select';
 import { configChip, fill, IGNORE, NEW, selectionValue } from '../utils/importPreviewHelpers';
 import { configForType, fieldForType } from '../utils/importTypes';
@@ -104,7 +105,7 @@ export function ImportMappingRow({
                 className="seneca-ct__map-chip seneca-ct__map-chip--warning"
                 title={formulaTitle}
               >
-                ⚠ ƒ
+                <TriangleAlert size={14} /> ƒ
               </span>
             ) : null}
           </span>

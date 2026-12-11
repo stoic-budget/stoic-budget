@@ -854,6 +854,9 @@
     cursor: help;
 
     &--warning {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
       color: $seneca-color-warning;
     }
   }

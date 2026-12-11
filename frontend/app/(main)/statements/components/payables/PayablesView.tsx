@@ -168,7 +168,6 @@ export function PayablesView({ direction = 'payable' }: PayablesViewProps = {}):
             summary={loading ? null : summary}
             locale={locale}
             currency={(currentWorkspace.currency || FALLBACK_CURRENCY).toUpperCase()}
-            direction={direction}
             labels={labels.summary}
           />
           <LatePaymentsSummaryCard enabled={direction === 'payable'} />
