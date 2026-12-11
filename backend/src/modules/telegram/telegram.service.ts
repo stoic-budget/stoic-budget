@@ -33,6 +33,7 @@ import { telegramConnectionOf } from './telegram-connection.util';
 import { deleteFromButton } from './telegram-delete-button';
 import { parseExpenseText } from './telegram-inbound.util';
 import { TelegramLinkCodes } from './telegram-link-codes';
+import { sendEach } from './send-each';
 import { formatDailyReportMessage, formatMonthlyReportMessage } from './telegram-report-messages';
 import {
   renderTelegramMessage,
@@ -259,30 +260,24 @@ export class TelegramService {
    * tomorrow does not page the user again, but one that reappears after
    * being dismissed does.
    */
-  async pushInsightDigest(user: User, insights: Insight[]): Promise<void> {
-    if (!user.telegramChatId || insights.length === 0) {
-      return;
-    }
-    if (!(await this.isEnabled(user))) {
-      return;
+  async pushInsightDigest(user: User, insights: Insight[]): Promise<Insight[]> {
+    const chatId = user.telegramChatId;
+    if (!chatId || insights.length === 0 || !(await this.isEnabled(user))) {
+      return [];
     }
 
-    const locale = user.locale || 'en';
-    const header = renderTelegramMessage(locale, 'insight_digest_header');
-
-    for (const insight of insights) {
+    const header = renderTelegramMessage(user.locale || 'en', 'insight_digest_header');
+    return sendEach(insights, async insight => {
       try {
-        await this.sendMessage(
-          user.telegramChatId,
-          `${header}\n\n${insight.title}\n${insight.message}`,
-          user,
-        );
+        await this.sendMessage(chatId, `${header}\n\n${insight.title}\n${insight.message}`, user);
+        return true;
       } catch (error: unknown) {
         this.logger.warn(
           `Failed to push insight digest to user ${user.id}: ${getErrorMessage(error)}`,
         );
+        return false;
       }
-    }
+    });
   }
 
   private async handleDailyReport(user: User, workspaceId: string, chatId: string, date: string) {

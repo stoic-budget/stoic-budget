@@ -10,6 +10,7 @@ import { LatePaymentsAnalyzer } from './analyzers/late-payments.analyzer';
 import { OperationalAnalyzer } from './analyzers/operational.analyzer';
 import { StoicAnalyzer } from './analyzers/stoic.analyzer';
 import { WealthAnalyzer } from './analyzers/wealth.analyzer';
+import { isUniqueViolation, refreshedData } from './insight-data';
 import {
   INSIGHT_TRANSLATIONS,
   type InsightMessageKey,
@@ -389,18 +390,13 @@ export class InsightsService {
     existing.message = text.message;
     existing.messageKey = text.messageKey;
     existing.messageParams = text.messageParams;
-    existing.data = candidate.data ?? null;
+    existing.data = refreshedData(existing.data, candidate.data);
     existing.actions = candidate.actions ? candidate.actions.map(action => ({ ...action })) : null;
     existing.expiresAt = candidate.expiresAt ?? null;
     const saved = await this.insightRepository.save(existing);
     return { created: false, insight: saved };
   }
 }
-
-/** Postgres 23505: another insert took the active row's unique slot first. */
-const isUniqueViolation = (error: unknown): boolean =>
-  (error as { code?: string; driverError?: { code?: string } })?.code === '23505' ||
-  (error as { driverError?: { code?: string } })?.driverError?.code === '23505';
 
 /** How long a closed insight stays away when nothing about it grows. */
 export const INSIGHT_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
