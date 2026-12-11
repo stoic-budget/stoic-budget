@@ -17,7 +17,7 @@ import { DEFAULT_APP_ROUTE } from '@/app/lib/default-app-route';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { checkContract, reportContractDrift } from '@/app/lib/query-fn-schema';
 import { api, tabWorkspace } from '../lib/api';
-import { useWorkspaceSetters } from './use-workspace-setters';
+import { isVersion, useWorkspaceSetters } from './use-workspace-setters';
 
 type WorkspaceSettings = Record<string, unknown>;
 type WorkspacePermissions = Record<string, boolean>;
@@ -36,7 +36,7 @@ export interface WorkspaceVersionRef {
   sourceWorkspaceId: string;
 }
 
-interface Workspace {
+export interface Workspace {
   id: string;
   name: string;
   description: string | null;
@@ -103,6 +103,7 @@ export interface WorkspaceSetters {
   setLoading: SetState<boolean>;
   setError: SetState<string | null>;
   text: { current: { loadFailed: { value: string }; switchFailed: { value: string } } };
+  held: { current: Workspace | null };
 }
 
 async function fetchAndSetWorkspaces({
@@ -111,9 +112,10 @@ async function fetchAndSetWorkspaces({
   setLoading,
   setError,
   text,
+  held,
 }: WorkspaceSetters): Promise<void> {
   try {
-    setLoading(true);
+    if (!held.current) setLoading(true);
     setError(null);
     const response = await api.get('/workspaces');
     // Drift is reported, not thrown: the catch below would leave the app without a workspace.
@@ -177,10 +179,6 @@ async function apiOpenVersion(versionId: string): Promise<string> {
     '/versions/:id/open',
   );
   return workspaceId;
-}
-
-function isVersion(workspace: Workspace | null | undefined): boolean {
-  return workspace?.kind === 'version';
 }
 
 async function apiToggleFavorite(
@@ -281,7 +279,10 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const workspaces = useMemo(() => allWorkspaces.filter(w => !isVersion(w)), [allWorkspaces]);
   const router = useRouter();
 
-  const setters = useWorkspaceSetters({ setWorkspaces, setCurrentWorkspace, setLoading, setError });
+  const setters = useWorkspaceSetters(
+    { setWorkspaces, setCurrentWorkspace, setLoading, setError },
+    currentWorkspace,
+  );
 
   const refreshWorkspaces = useCallback(async () => fetchAndSetWorkspaces(setters), [setters]);
 
@@ -302,8 +303,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const clearWorkspace = useCallback(() => {
     setCurrentWorkspace(null);
+    setters.held.current = null;
     tabWorkspace.clear();
-  }, []);
+  }, [setters]);
 
   const toggleFavorite = useCallback(
     async (workspaceId: string) => apiToggleFavorite({ workspaceId }, setters),
