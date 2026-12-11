@@ -1,19 +1,4 @@
 {
-  "enabledPlugins": {
-    "claude-code-setup@claude-plugins-official": true,
-    "claude-md-management@claude-plugins-official": true,
-    "cloud-infrastructure@claude-code-workflows": true,
-    "code-review-ai@claude-code-workflows": true,
-    "code-simplifier@claude-plugins-official": true,
-    "explanatory-output-style@claude-plugins-official": true,
-    "feature-dev@claude-plugins-official": true,
-    "full-stack-orchestration@claude-code-workflows": true,
-    "hookify@claude-plugins-official": true,
-    "security-guidance@claude-plugins-official": true,
-    "security-scanning@claude-code-workflows": true,
-    "superpowers@claude-plugins-official": true,
-    "ui-ux-pro-max@ui-ux-pro-max-skill": true
-  },
   "hooks": {
     "PreToolUse": [
       {
