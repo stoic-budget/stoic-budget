@@ -16,6 +16,7 @@ import type { DatevSettings } from '@/app/lib/contracts';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { useCategoryName } from '@/app/lib/use-category-name';
+import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import { periodOf, switchChart } from './datev-chart';
 import { saveBlob } from './tax-return.helpers';
@@ -26,6 +27,7 @@ function fill(template: string, params: Record<string, string | number>): string
   return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(params[key] ?? ''));
 }
 
+const MONTH_NAME = { month: 'long', timeZone: 'UTC' } as const;
 /**
  * The DATEV booking batch for the user's tax adviser: the adviser and client
  * numbers DATEV matches a file by, which account each category books to, and
@@ -154,10 +156,7 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
   const numbersMissing = (preview.data?.missingSettings.length ?? 0) > 0;
   const months = Array.from({ length: 12 }, (_, index) => ({
     value: String(index + 1),
-    label: new Date(Date.UTC(year, index, 1)).toLocaleDateString(undefined, {
-      month: 'long',
-      timeZone: 'UTC',
-    }),
+    label: formatStoredDateWithOptions(new Date(Date.UTC(year, index, 1)), MONTH_NAME),
   }));
 
   return (
