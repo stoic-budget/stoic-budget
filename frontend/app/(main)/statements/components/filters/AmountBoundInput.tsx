@@ -30,7 +30,7 @@ export function AmountBoundInput({
         onChange(amountOf(event.target.value) ?? null);
       }}
       placeholder="0"
-      style={unreadable ? { ...style, borderColor: 'var(--destructive)' } : style}
+      style={unreadable ? { ...style, border: '1px solid var(--destructive)' } : style}
     />
   );
 }

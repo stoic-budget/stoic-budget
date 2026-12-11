@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { EntityManager, Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
-import { currencyOrOwn } from '../../../common/utils/currency.util';
+import { currencyCodeOrDefault, currencyOrOwn } from '../../../common/utils/currency.util';
 import { roundToCurrency } from '../../../common/utils/money.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import type { SplitTransactionBody } from '../../../contracts';
@@ -47,7 +47,7 @@ export async function rowCurrency(
   const workspace = await manager
     .getRepository(Workspace)
     .findOne({ where: { id: row.workspaceId ?? '' }, select: { currency: true } });
-  return currencyOrOwn(workspace?.currency, 'EUR');
+  return currencyCodeOrDefault(workspace?.currency);
 }
 
 /** `assertSplittable` in the row's currency, which comes back with the total. */

@@ -64,7 +64,10 @@ describe('an amount that cannot be read is marked on its field', () => {
   });
 
   it('in an amount filter', () => {
-    render(<AmountBoundInput value={null} onChange={() => {}} style={{}} />);
+    // The drawer styles the box with the `border` shorthand: it must come back whole.
+    const style = { border: '1px solid rgb(1, 2, 3)' };
+    render(<AmountBoundInput value={null} onChange={() => {}} style={style} />);
     expectMarked(screen.getByRole('textbox'));
+    expect(screen.getByRole('textbox').style.border).toBe(style.border);
   });
 });
