@@ -11,6 +11,7 @@ import { Checkbox } from '@/app/components/ui/checkbox';
 import type { Transaction } from '../editHelpers';
 import type { ColumnLabels } from '../helpers/transactionDisplayHelpers';
 import { getColumnLabels, getEditTableLabels } from '../helpers/transactionDisplayHelpers';
+import { useRowsAsScrolled } from '../hooks/useRowsAsScrolled';
 import { TransactionRow } from './TransactionRow';
 
 /** Sentence case, grey and small: column titles label, they do not shout. */
@@ -87,6 +88,7 @@ export function EditTransactionsTable({
 }: EditTransactionsTableProps): React.ReactElement {
   const colLabels = getColumnLabels(columns);
   const editLabels = getEditTableLabels(labels);
+  const { shown, end } = useRowsAsScrolled(transactions.length);
   return (
     <TableContainer
       component={Paper}
@@ -106,7 +108,7 @@ export function EditTransactionsTable({
           />
         </TableHead>
         <TableBody>
-          {transactions.map(transaction => (
+          {transactions.slice(0, shown).map(transaction => (
             <TransactionRow
               key={transaction.id}
               transaction={transaction}
@@ -129,6 +131,7 @@ export function EditTransactionsTable({
           ))}
         </TableBody>
       </Table>
+      <div ref={end} aria-hidden />
     </TableContainer>
   );
 }
