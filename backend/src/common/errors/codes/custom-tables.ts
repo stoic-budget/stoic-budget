@@ -6,7 +6,6 @@ export const CUSTOM_TABLES_ERRORS = {
   TABLE_SCHEMA_OUTDATED:
     'The database schema is not up to date for Custom Tables. Run the migrations (`npm -C backend run migration:run`) or enable automatic migrations (env `RUN_MIGRATIONS=true`) and restart the backend.',
   TABLE_COLUMNS_BUILD_FAILED: 'Could not build table columns',
-  TABLE_NO_COLUMNS: 'Table has no columns',
   TABLE_NO_COLUMNS_TO_CONVERT: 'Table has no columns to convert',
   TABLE_NO_ROWS_TO_CONVERT: 'Table has no rows to convert',
   TABLE_NO_VALID_ROWS_TO_CONVERT: 'Table has no valid rows to convert',
@@ -102,18 +101,12 @@ export const CUSTOM_TABLES_ERRORS = {
   SHARE_LINK_REVOKED: 'Link has been revoked',
   SHARE_LINK_EXPIRED: 'Link has expired',
   SCHEDULE_NOT_FOUND: 'Schedule not found',
-  JOB_NOT_FOUND: 'Job not found',
   // ── custom-tables: import / export / sync ───────────────────────────────
   EXPORT_NO_COLUMNS: 'No columns to export',
   EXPORT_TOO_MANY_ROWS:
     'Too many rows to export: {{total}}. Narrow the selection with filters (maximum {{max}}).',
   EXPORT_FILE_NOT_READY: 'The generated file is not ready yet',
   EXPORT_FILE_UNAVAILABLE: 'The export file is unavailable',
-  IMPORT_COLUMN_REQUIRED: 'Select at least one column to import',
-  IMPORT_USER_UNRESOLVED: 'Could not determine the user for the import',
-  IMPORT_NO_ROWS: 'No rows to import',
-  SYNC_SOURCE_REQUIRED: 'Specify a synchronisation source first',
-  SYNC_SOURCE_NOT_CONFIGURED: 'The table has no synchronisation source configured',
   SYNC_TYPE_REQUIRED: 'No synchronisation type specified',
   SYNC_COLUMNS_NOT_FOUND: 'Columns to synchronise were not found: {{columns}}',
   DATA_ENTRY_EMPTY: 'No “Data entry” records to build a table from',

@@ -172,7 +172,6 @@ export const DOCUMENTS_ERRORS = {
   CLASSIFICATION_TRANSACTION_NOT_FOUND: 'Transaction not found',
   REVIEW_DUPLICATE_NOT_FOUND: 'Suspected duplicate not found',
   // ── dashboard, budgets, goals ───────────────────────────────────────────
-  DASHBOARD_MONTH_INVALID: 'month must be YYYY-MM',
   BUDGET_ALREADY_EXISTS: 'Budget for this category with period "{{period}}" already exists',
   BUDGET_WINDOW_INVALID: 'Budget "endsOn" must not be earlier than "startsOn"',
   GOAL_COVER_ONE_SOURCE: 'Send exactly one of preset or photoId',
