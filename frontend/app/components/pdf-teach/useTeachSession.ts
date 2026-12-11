@@ -73,11 +73,26 @@ export function useTeachSession(statementId: string | null): TeachSession {
   const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pageWidths, setPageWidths] = useState<Record<number, number>>({});
+  // The marks belong to one statement. The preview stays mounted when closed, so another
+  // statement starts clean; reset while rendering, before anything is asked with old marks.
+  const [markedId, setMarkedId] = useState(statementId);
+  if (statementId !== null && statementId !== markedId) {
+    setMarkedId(statementId);
+    setRegions([]);
+    setActiveTag('date');
+    setArmed(false);
+    setPreview(null);
+    setReading(false);
+    setSaving(false);
+    setPageWidths({});
+  }
   const missing = missingGroups(regions);
 
   useEffect(() => {
     if (statementId === null || missingGroups(regions).length > 0) {
       setPreview(null);
+      // A request cancelled by this change never reports back.
+      setReading(false);
       return;
     }
     let cancelled = false;
