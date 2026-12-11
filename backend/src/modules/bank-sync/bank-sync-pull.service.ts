@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { Repository } from 'typeorm';
+import { Not, type Repository } from 'typeorm';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
 import { Integration, IntegrationStatus, User } from '../../entities';
 import { StatementsService } from '../statements/statements.service';
@@ -20,6 +20,7 @@ import {
   BankSyncTemporaryError,
   type BankSyncTransaction,
 } from './bank-sync-provider.interface';
+import { feedKeys, savePull } from './bank-sync-pull-save';
 
 export interface BankSyncAccountResult {
   id: string;
@@ -57,13 +58,14 @@ export class BankSyncPullService {
   ) {}
 
   async sync(user: User, workspaceId: string, connectionId: string): Promise<BankSyncResult> {
-    const { integration, settings } = await this.connections.require(workspaceId, connectionId);
+    const { integration } = await this.connections.require(workspaceId, connectionId);
     const provider = this.connections.providerOf(integration.provider);
     const config = this.connections.configOf(integration);
     const enabled = config.accounts.filter(account => account.enabled);
     const result: BankSyncResult = { ok: true, imported: 0, statements: 0, accounts: [] };
     if (enabled.length === 0) return result;
 
+    const started = feedKeys(config);
     const now = new Date();
     const since = new Date(Math.min(...enabled.map(account => sinceOf(account, now).getTime())));
 
@@ -77,7 +79,7 @@ export class BankSyncPullService {
       );
     } catch (error) {
       config.lastError = this.messageOf(error);
-      await this.connections.saveConfig(settings, config);
+      await savePull(this.connections, workspaceId, connectionId, started, config);
       throw error;
     }
 
@@ -85,10 +87,8 @@ export class BankSyncPullService {
       result.accounts.push(await this.pullAccount(user, workspaceId, account, pulled, now, result));
     }
 
-    config.lastSyncAt = now.toISOString();
     config.lastError = result.accounts.find(item => item.error)?.error ?? null;
-    settings.lastSyncAt = now;
-    await this.connections.saveConfig(settings, config);
+    await savePull(this.connections, workspaceId, connectionId, started, config, now);
     return result;
   }
 
@@ -236,8 +236,12 @@ export class BankSyncPullService {
       return await call();
     } catch (error) {
       if (error instanceof BankSyncAuthError) {
-        integration.status = IntegrationStatus.NEEDS_REAUTH;
-        await this.integrationRepository.save(integration);
+        // Only the status, and not over a disconnect made while the call ran.
+        const { id, workspaceId } = integration;
+        await this.integrationRepository.update(
+          { id, workspaceId, status: Not(IntegrationStatus.DISCONNECTED) },
+          { status: IntegrationStatus.NEEDS_REAUTH },
+        );
       }
       throw error;
     }
