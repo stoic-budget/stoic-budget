@@ -1,10 +1,10 @@
 'use client';
 import TextField from '@mui/material/TextField';
 import { useState } from 'react';
+import { useWorkspaceCurrency } from '@/app/components/transactions/hooks/useRowCurrency';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { TextTabs } from '@/app/components/ui/text-tabs';
-import { parseTypedAmount } from '@/app/lib/contracts/money/typed';
-import { minorUnitsOf } from '@/app/lib/currency';
+import { readTypedMoney } from '@/app/lib/typed-money';
 import type { Transaction } from '../editHelpers';
 import type { RowValues } from '../hooks/useRowFixes';
 import { signedRowAmount } from './row-amount';
@@ -70,11 +70,14 @@ export function RowEditDialog({
     : '';
   const [figure, setFigure] = useState(stored);
   const [saving, setSaving] = useState(false);
+  // A statement with no currency of its own is in the workspace's, never a looser reading.
+  const workspaceCurrency = useWorkspaceCurrency();
+  const rowCurrency = currency || workspaceCurrency;
   // A figure the person did not touch is the stored number, whatever its decimals; typed text is read by the parser.
   const value =
     figure === stored && stored !== ''
       ? Number(stored)
-      : (parseTypedAmount(figure, currency ? minorUnitsOf(currency) : 3) ?? Number.NaN);
+      : (readTypedMoney(figure, rowCurrency) ?? Number.NaN);
   const ready = /^\d{4}-\d{2}-\d{2}$/.test(date) && counterparty.trim() !== '' && value > 0;
 
   const save = async () => {
@@ -83,7 +86,7 @@ export function RowEditDialog({
       transactionDate: date,
       counterpartyName: counterparty.trim(),
       paymentPurpose: purpose.trim(),
-      amount: signedRowAmount(side, value, currency),
+      amount: signedRowAmount(side, value, rowCurrency),
     });
     setSaving(false);
     if (saved) {

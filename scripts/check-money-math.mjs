@@ -64,6 +64,13 @@ export const KINDS = [
     pattern: /\.replace(?:All)?\(\s*(?:(['"]),\1|\/,\/g?)\s*,\s*(['"])\.\2\s*\)/g,
   },
   {
+    // The core's reading without the currency's guard: "1,500" is 1.5 here and 1500 in another form.
+    kind: 'direct parseTypedAmount',
+    only: /^frontend\/app\//,
+    pattern: /\bparseTypedAmount\(/g,
+    except: /^frontend\/app\/lib\/typed-money\.ts$/,
+  },
+  {
     kind: 'own rate lookup',
     pattern: /\.(?:getRate|getRateOrNull|getRateQuote|getRateCurve|bulkConvert)\(/g,
     except: /^backend\/src\/modules\/exchange-rates\//,

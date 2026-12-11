@@ -53,6 +53,16 @@ test('names each way money gets its own arithmetic', () => {
   }
 });
 
+test('refuses a direct parseTypedAmount call outside readTypedMoney', () => {
+  const line = 'const value = parseTypedAmount(figure, 3);';
+  assert.deepEqual(countMoneyMath(line, NEW), { 'direct parseTypedAmount': 1 });
+  assert.deepEqual(countMoneyMath(`${line} // not money: a quantity`, NEW), {});
+  assert.deepEqual(countMoneyMath(line, 'frontend/app/lib/typed-money.ts'), {});
+  assert.equal(isChecked('frontend/app/lib/contracts/money/typed.ts'), false);
+  assert.deepEqual(countMoneyMath(line, OLD), {});
+  assert.deepEqual(countMoneyMath("import { parseTypedAmount } from './typed';", NEW), {});
+});
+
 test('refuses a hand-rolled decimal-comma parse of typed input in the frontend', () => {
   for (const line of [
     "const value = Number(text.replace(',', '.'));",

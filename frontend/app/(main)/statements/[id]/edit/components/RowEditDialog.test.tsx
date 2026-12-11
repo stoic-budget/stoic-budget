@@ -1,7 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Transaction } from '../editHelpers';
 import { RowEditDialog, type RowEditLabels } from './RowEditDialog';
+
+let workspaceCurrency = 'EUR';
+vi.mock('@/app/contexts/WorkspaceContext', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/app/contexts/WorkspaceContext')>()),
+  useWorkspace: () => ({ currentWorkspace: { id: 'workspace-1', currency: workspaceCurrency } }),
+}));
 
 const labels: RowEditLabels = {
   editRow: 'Edit row',
@@ -20,6 +26,10 @@ const type = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label, { selector: 'input' }), { target: { value } });
 
 describe('RowEditDialog', () => {
+  beforeEach(() => {
+    workspaceCurrency = 'EUR';
+  });
+
   it('adds a missing row as money out once date, payee and amount are given', async () => {
     const onSave = vi.fn(async () => true);
     const onClose = vi.fn();
@@ -88,5 +98,21 @@ describe('RowEditDialog', () => {
     type('Amount', '5,000');
     expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
     expect(screen.getByLabelText('Amount', { selector: 'input' }).getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it.each([
+    ['the statement currency', 'KWD', 'EUR'],
+    ['the workspace currency when the statement has none', undefined, 'KWD'],
+  ])('refuses 1,500 and 100,000 in a three-decimal currency: %s', (_name, currency, workspace) => {
+    workspaceCurrency = workspace;
+    render(<RowEditDialog row={null} currency={currency} labels={labels} onClose={vi.fn()} onSave={vi.fn()} />);
+    type('Date', '2026-09-08');
+    type('Counterparty', 'ACME Cafe');
+    for (const typed of ['1,500', '100,000']) {
+      type('Amount', typed);
+      expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true);
+    }
+    type('Amount', '1.500');
+    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', false);
   });
 });
