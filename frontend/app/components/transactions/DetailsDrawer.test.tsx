@@ -17,6 +17,10 @@ const household = vi.hoisted(() => ({
 
 vi.mock('@/app/lib/api', () => ({ default: api, apiBaseUrl: '/api/v1' }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
+vi.mock('@/app/contexts/WorkspaceContext', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/app/contexts/WorkspaceContext')>()),
+  useWorkspace: () => ({ currentWorkspace: { currency: 'EUR' } }),
+}));
 vi.mock('@/app/hooks/useIsMobile', () => ({ useIsMobile: () => false }));
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/app/i18n', async () => {

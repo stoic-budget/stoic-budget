@@ -23,7 +23,7 @@ function matchesSearchAmount(amount: number | string | null | undefined, q: stri
   const scale = match[1]?.length ?? 0;
   const [whole, cents] = value.toFixed(2).split('.'); // not money: matches what someone typed against an amount
   const truncated = scale > 0 ? `${whole}.${cents.slice(0, scale)}` : whole;
-  return Number(truncated) === Number(q.replace(/ /g, '').replace(',', '.'));
+  return Number(truncated) === Number(q.replace(/ /g, '').replace(',', '.')); // not money: a search text, matched the way the server matches it
 }
 
 // Receipts come from their own paged endpoint, so the search reaches them here,

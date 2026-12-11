@@ -3,6 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
+import { useWorkspace } from '@/app/contexts/WorkspaceContext';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { DUPLICATE_EXPENSE_HREF, stashManualPrefill } from '@/app/lib/manual-expense-prefill';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
@@ -25,6 +26,7 @@ export function useDuplicateTransaction(categories: Categories) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const workspaceId = useWorkspaceId();
+  const { currentWorkspace } = useWorkspace();
   const mounted = useRef(true);
   const busy = useRef(false);
 
@@ -52,7 +54,7 @@ export function useDuplicateTransaction(categories: Categories) {
     if (!mounted.current || window.location.href !== askedFrom) {
       return false;
     }
-    stashManualPrefill(duplicateDraft(tx, categories, accounts));
+    stashManualPrefill(duplicateDraft(tx, categories, accounts, currentWorkspace?.currency ?? ''));
     router.push(DUPLICATE_EXPENSE_HREF);
     return true;
   };

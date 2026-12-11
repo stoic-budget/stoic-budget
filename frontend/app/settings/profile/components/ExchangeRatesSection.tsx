@@ -98,7 +98,7 @@ export function ExchangeRatesSection({ tx }: { tx: Tx }) {
 
   const save = async (item: Coverage['currencies'][number], date: string) => {
     const key = keyOf(item);
-    const rate = Number((drafts[key] ?? '').replace(',', '.'));
+    const rate = Number((drafts[key] ?? '').replace(',', '.')); // not money: an exchange rate, not an amount
     if (!(coverage && Number.isFinite(rate)) || rate <= 0) return;
     setSaving(key);
     try {

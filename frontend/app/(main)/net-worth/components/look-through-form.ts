@@ -19,7 +19,7 @@ const WHOLE = 10_000; // 100% in hundredths of a percent
  * decimals at most (the contract's own test), a comma read as a point.
  */
 export function parseWeight(text: string): number | null {
-  const trimmed = text.trim().replace(',', '.');
+  const trimmed = text.trim().replace(',', '.'); // not money: a weight in percent
   if (!/^\d+(\.\d+)?$/.test(trimmed)) return null;
   const value = Number(trimmed);
   const twoDecimals = Math.abs(Math.round(value * 100) - value * 100) < 1e-6;

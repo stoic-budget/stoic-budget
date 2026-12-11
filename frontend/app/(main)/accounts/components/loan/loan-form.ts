@@ -35,7 +35,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A typed number, with a comma accepted as the decimal mark; null when it is not one. */
 export function parseNumber(value: string): number | null {
-  const trimmed = value.trim().replace(',', '.');
+  const trimmed = value.trim().replace(',', '.'); // not money: a rate in percent or a whole number of months
   if (trimmed === '') {
     return null;
   }

@@ -66,7 +66,7 @@ const FIELDS_OF: Record<PropertyKind, NumberField[]> = {
 };
 
 const parse = (value: string): number | null => {
-  const trimmed = value.replace(',', '.').trim();
+  const trimmed = value.replace(',', '.').trim(); // not money: area, year, mileage and a depreciation rate
   return trimmed === '' ? null : Number(trimmed);
 };
 

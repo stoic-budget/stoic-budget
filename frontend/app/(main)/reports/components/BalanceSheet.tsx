@@ -22,7 +22,6 @@ import { FALLBACK_CURRENCY, minorUnitsOf } from '@/app/lib/currency';
 import { formatMoney, moneyOrDash } from '@/app/lib/format-money';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
-import { readBalanceField } from '@/app/lib/typed-money';
 import { tokens } from '@/lib/theme-tokens';
 import apiClient from '../../../lib/api';
 import { blobOf } from '../../../lib/blob-of';
@@ -160,8 +159,10 @@ function BalanceSheet(): React.JSX.Element {
       const rawValue = editableValues[accountId];
       if (rawValue === undefined || rawValue === loadedValues[accountId]) return;
 
-      const parsed = readBalanceField(rawValue, typedIn ?? (sheet?.currency || FALLBACK_CURRENCY));
-      if (parsed === null) return setSaveHint(t.errors.loadReport.value);
+      const normalized = rawValue.replace(',', '.').trim(); // not money: a native number input hands back a dot decimal, so "1.500" is 1.5
+      // An emptied field is the dash for zero.
+      const parsed = normalized === '' ? 0 : Number.parseFloat(normalized);
+      if (!Number.isFinite(parsed)) return setSaveHint(t.errors.loadReport.value);
 
       setSavingAccountId(accountId);
       setSaveHint(text('savingBalance', 'Saving...'));

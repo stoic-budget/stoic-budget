@@ -1,4 +1,4 @@
-import { FALLBACK_CURRENCY, minorUnitsOf, rowCurrency } from '@/app/lib/currency';
+import { minorUnitsOf, rowCurrency } from '@/app/lib/currency';
 import { isPrivateCategory } from '@/app/lib/private-category';
 import type { ManualExpenseDraft } from '@/app/lib/statement-expense-drawer';
 import type { Transaction } from '../types';
@@ -52,8 +52,10 @@ export function duplicateDraft(
   tx: Transaction,
   categories: readonly DraftCategory[],
   accounts: readonly DraftAccount[],
+  /** The workspace's currency: the one a row with no code of its own is in. */
+  ownCurrency: string,
 ): ManualExpenseDraft {
-  const currency = rowCurrency(tx.currency, FALLBACK_CURRENCY);
+  const currency = rowCurrency(tx.currency, ownCurrency.toUpperCase());
   const merchant = tx.counterpartyName.trim();
   const purpose = (tx.paymentPurpose ?? '').trim();
   const category = categories.find(

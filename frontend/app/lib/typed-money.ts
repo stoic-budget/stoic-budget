@@ -69,8 +69,3 @@ export function moneyText(value: number | string, currency?: string | null): str
   const text = String(value);
   return minorUnitsOf(currency) < 3 && /\.\d{3}$/.test(text) ? `${text}0` : text;
 }
-
-/** A balance field: emptied is the dash for zero; text that reads two ways is refused, never guessed. */
-export function readBalanceField(text: string, currency?: string | null): number | null {
-  return text.trim() === '' ? 0 : readTypedMoney(text, currency, { grouped: true, signed: true });
-}

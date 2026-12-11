@@ -75,7 +75,7 @@ export function formFromTrade(trade: InvestmentTrade): TradeFormState {
 
 /** "1 234,5" and "1234.5" both; blank is null; anything else NaN. */
 export function parseDecimal(raw: string): number | null {
-  const text = raw.trim().replace(/\s/g, '').replace(',', '.');
+  const text = raw.trim().replace(/\s/g, '').replace(',', '.'); // not money: a quantity; a unit price goes through parsePrice, which refuses the ambiguous comma
   if (!text) return null;
   return /^\d*\.?\d+$/.test(text) ? Number(text) : Number.NaN;
 }

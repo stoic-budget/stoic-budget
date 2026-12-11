@@ -16,6 +16,10 @@ const router = vi.hoisted(() => ({ push: vi.fn() }));
 
 vi.mock('@/app/lib/api', () => ({ default: api, apiBaseUrl: '/api/v1' }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
+vi.mock('@/app/contexts/WorkspaceContext', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/app/contexts/WorkspaceContext')>()),
+  useWorkspace: () => ({ currentWorkspace: { currency: 'EUR' } }),
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 const ROW: Transaction = {

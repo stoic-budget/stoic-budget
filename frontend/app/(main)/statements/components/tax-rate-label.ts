@@ -8,7 +8,7 @@ export function taxRateLabel(taxRate: { name: string; rate: number | string }): 
   const rate = Number(taxRate.rate || 0);
   // Written as people write it: "12,5 %", "19.00%".
   const carried = [...taxRate.name.matchAll(/(\d+(?:[.,]\d+)?)\s*%/g)].some(
-    ([, figure]) => Number(figure.replace(',', '.')) === rate,
+    ([, figure]) => Number(figure.replace(',', '.')) === rate, // not money: a tax rate in percent
   );
   return carried ? taxRate.name : `${taxRate.name} (${formatTaxPercent(rate)})`;
 }
