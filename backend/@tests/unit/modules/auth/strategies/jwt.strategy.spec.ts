@@ -32,7 +32,6 @@ describe('JwtStrategy', () => {
           useValue: {
             get: vi.fn().mockImplementation((key: string) => {
               if (key === 'JWT_SECRET') return 'test-secret';
-              if (key === 'JWT_ACCESS_SECRET') return 'test-secret';
               if (key === 'JWT_REFRESH_SECRET') return 'test-refresh-secret';
               return null;
             }),
@@ -202,14 +201,18 @@ describe('JwtStrategy', () => {
   });
 
   describe('configuration', () => {
-    it('should use JWT_ACCESS_SECRET from config', () => {
+    it('verifies with the secret access tokens are signed with', () => {
       const configService = new ConfigService();
-      const getSpy = vi.spyOn(configService, 'get').mockReturnValue('test-secret');
+      // Tokens are signed with JWT_SECRET only: any other key here rejects every sign-in.
+      vi.spyOn(configService, 'get').mockImplementation((key: string) =>
+        key === 'JWT_SECRET' ? 'signing-secret' : 'another-secret',
+      );
+      const strategy = new JwtStrategy(configService, userRepository, authSessionRepository);
+      const done = vi.fn();
 
-      // Create new strategy to test constructor
-      new JwtStrategy(configService, userRepository, authSessionRepository);
+      (strategy as any)._secretOrKeyProvider({}, 'token', done);
 
-      expect(getSpy).toHaveBeenCalledWith('JWT_ACCESS_SECRET');
+      expect(done).toHaveBeenCalledWith(null, 'signing-secret');
     });
 
     it('should extract JWT from Authorization header', async () => {
