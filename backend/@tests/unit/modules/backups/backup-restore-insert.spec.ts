@@ -9,7 +9,7 @@ const ROWS = 2_000;
 describe('insertInChunks', () => {
   const insert = vi.fn().mockResolvedValue(undefined);
   const manager = { getRepository: vi.fn(() => ({ insert })) };
-  const metadata = { target: class Row {}, columns: new Array(COLUMNS) };
+  const metadata = { target: class Row {}, columns: new Array(COLUMNS), foreignKeys: [] };
   const rows = Array.from({ length: ROWS }, (_, index) => ({ id: `row-${index}` }));
 
   it('keeps every statement under the bind limit and inserts each row once, in order', async () => {
