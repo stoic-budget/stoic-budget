@@ -59,7 +59,6 @@ app/
 ├── hooks/           # Custom hooks
 ├── lib/             # API клиент (axios), CSRF-хелпер, утилиты
 ├── styles/          # Глобальные SCSS
-├── tours/           # Интерактивные туры (driver.js)
 ├── layout.tsx       # Root layout
 └── page.tsx         # Главная страница
 components/          # Общие компоненты вне app/
