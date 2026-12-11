@@ -222,16 +222,31 @@ describe('storage precision migrations (real Postgres)', () => {
       expect(await text('workspace_exchange_rates', 'rate', tinyManual)).toBe('0.000012345000');
       expect(await text('transactions', 'exchange_rate', tinyRow)).toBe('0.000012345000');
 
-      // Up again changes nothing; down rounds to the old scale, as documented.
+      // Up again changes nothing; down rounds to the old scale, as documented, but refuses a rate
+      // that is not zero and would become 0.0000 (0.000012345 on a transaction), changing nothing.
       await migration.up(runner);
       expect(await text('exchange_rates', 'rate', tiny)).toBe('0.000012345000');
+      await expect(migration.down(runner)).rejects.toThrow(/transactions\.exchange_rate.*1 rate/);
+      expect(await typeOf('transactions', 'exchange_rate')).toBe('22,12');
+      expect(await text('transactions', 'exchange_rate', tinyRow)).toBe('0.000012345000');
+      await runner.query(`DELETE FROM transactions WHERE id = $1`, [tinyRow]);
       await migration.down(runner);
       expect(await text('exchange_rates', 'rate', tiny)).toBe('0.00001235');
       expect(await text('exchange_rates', 'rate', provider)).toBe('1.08500000');
       expect(await text('transactions', 'exchange_rate', row)).toBe('3.6725');
-      expect(await text('transactions', 'exchange_rate', tinyRow)).toBe('0.0000');
       expect(await text('transactions', 'crypto_fee_fiat', row)).toBe('0.10');
       await migration.up(runner);
+
+      // The provider table and manual rates have the same guard at eight decimals.
+      for (const [table, extra] of [
+        ['exchange_rates', { rate_date: '2026-01-03' }],
+        ['workspace_exchange_rates', {}],
+      ] as const) {
+        const id = await insertRow(table, { rate: 0.000000001, ...extra });
+        await expect(migration.down(runner)).rejects.toThrow(new RegExp(`${table}\\.rate`));
+        expect(await typeOf(table, 'rate')).toBe('22,12');
+        await runner.query(`DELETE FROM "${table}" WHERE id = $1`, [id]);
+      }
     });
   });
 

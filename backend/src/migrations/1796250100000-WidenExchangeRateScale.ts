@@ -24,7 +24,10 @@ import type { MigrationInterface, QueryRunner } from 'typeorm';
  *
  * Down rounds to the old scale (eight decimals; four on `transactions`; cents for the fee) and
  * fails with "numeric field overflow" if a rate needs more whole digits than the old column held
- * (a transaction rate of 1,000,000 or more); nothing is changed then.
+ * (a transaction rate of 1,000,000 or more); nothing is changed then. It also refuses, with a
+ * message naming the table, when a rate that is not zero would round to zero at the old scale
+ * (a transaction rate under 0.00005, a provider or manual rate under 0.000000005): such a rate
+ * would turn into a free conversion, silently, so it must be dealt with first.
  */
 export class WidenExchangeRateScale1796250100000 implements MigrationInterface {
   name = 'WidenExchangeRateScale1796250100000';
@@ -41,6 +44,23 @@ export class WidenExchangeRateScale1796250100000 implements MigrationInterface {
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    // [table, column, decimals the old column keeps]
+    for (const [table, column, decimals] of [
+      ['exchange_rates', 'rate', 8],
+      ['workspace_exchange_rates', 'rate', 8],
+      ['transactions', 'exchange_rate', 4],
+    ] as const) {
+      const [{ count }] = await queryRunner.query(
+        `SELECT count(*)::int AS count FROM "${table}"
+          WHERE "${column}" <> 0 AND round("${column}", ${decimals}) = 0`,
+      );
+      if (count > 0) {
+        throw new Error(
+          `Cannot narrow ${table}.${column} to ${decimals} decimals: ${count} rate(s) are not zero but would round to 0. ` +
+            'Correct or delete them first, nothing was changed.',
+        );
+      }
+    }
     for (const table of ['exchange_rates', 'workspace_exchange_rates']) {
       await queryRunner.query(`ALTER TABLE "${table}" ALTER COLUMN "rate" TYPE numeric(18,8)`);
     }
