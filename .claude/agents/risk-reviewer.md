@@ -31,7 +31,8 @@ Take each area the change touches; skip one only when the diff truly cannot reac
   (scoped and unscoped), a session of another user. Note what a stolen session alone can do.
 - **Money.** Minor units or exact decimals; rounding at the edges (0.005, negative, zero); other currencies
   and missing rates; transfers and splits counted once; private and excluded rows.
-- **Migrations.** `up` on data of real shape (a demo seed plus the rows the change is about, in a `check.sh` database), a second `up`
+- **Migrations.** `up` on data of real shape (a demo seed plus the rows the change is about: `check.sh` migrates an
+  empty database first, so chain `seed:demo:dev`, your rows, `migration:revert` and `migration:run:dev` in one `sh -c`), a second `up`
   (idempotent), `down`, defaults and backfills on existing rows, lock time on big tables, and what an upgrade
   of a running instance does to existing data.
 - **Secrets.** Nothing secret in logs, audit rows, error bodies, backups, exports or API responses.

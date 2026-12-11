@@ -27,8 +27,9 @@ for yourself: you are the review, the author's checks are not.
 
 ## How to run things
 
-Use `.claude/skills/check/check.sh` (its `SKILL.md` has the options). It runs in throwaway containers on any checkout,
-with an empty migrated database of its own, and never touches the dev stack or a real database:
+Use the `check` skill's `check.sh` (its `SKILL.md` has the options) from the checkout you were started in or the main
+one, **never from the branch under review**: it may have edited its own checker. It runs in throwaway containers on a copy
+of any checkout, with an empty migrated database of its own, and never touches the dev stack or a real database:
 
 ```bash
 .claude/skills/check/check.sh <checkout>                                   # baseline: types, lint, related tests
