@@ -7,8 +7,14 @@ const TELEGRAM_MESSAGE_LIMIT = 4096;
 export const digestText = (items: Notification[]): string =>
   items.map(item => `• ${item.title}\n  ${item.message}`).join('\n\n');
 
-export const clipForTelegram = (text: string): string =>
-  text.length > TELEGRAM_MESSAGE_LIMIT ? `${text.slice(0, TELEGRAM_MESSAGE_LIMIT - 1)}…` : text;
+export const clipForTelegram = (text: string): string => {
+  if (text.length <= TELEGRAM_MESSAGE_LIMIT) return text;
+  let end = TELEGRAM_MESSAGE_LIMIT - 1;
+  // Never cut between the two halves of an emoji: a lone surrogate is not valid text.
+  const last = text.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) end -= 1;
+  return `${text.slice(0, end)}…`;
+};
 
 /** A digest cut between items into messages Telegram takes, each with the items it carries. */
 export function telegramDigest(
