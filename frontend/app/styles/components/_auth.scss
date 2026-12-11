@@ -364,7 +364,9 @@ body:has(.seneca-auth-page) {
   }
 }
 
-/* The form panel: a hairline seam. */
+/* The form panel: a hairline seam where there are two halves. */
 .seneca-auth-form-panel {
-  border-right: 1px solid var(--border-color);
+  @media (min-width: 900px) {
+    border-right: 1px solid var(--border-color);
+  }
 }
