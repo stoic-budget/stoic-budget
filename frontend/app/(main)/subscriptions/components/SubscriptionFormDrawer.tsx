@@ -17,6 +17,7 @@ import { SUBSCRIPTION_FREQUENCIES } from '../hooks/subscription-draft';
 import { useCurrencyPickerState } from '../hooks/useCurrencyPickerState';
 import type { SubscriptionFormData } from '../hooks/useSubscriptionsPage';
 import { MergeIntoSubscription } from './MergeIntoSubscription';
+import { newPaymentKey } from './payment-key';
 import { SubscriptionPayments } from './SubscriptionPayments';
 
 interface SubscriptionFormDrawerProps {
@@ -213,7 +214,7 @@ export function SubscriptionFormDrawer({
                     payments: [
                       ...current.payments,
                       {
-                        key: crypto.randomUUID(),
+                        key: newPaymentKey(),
                         date,
                         amount,
                         currency: current.currency,

@@ -10,7 +10,6 @@ import {
   Typography,
 } from '@mui/material';
 import { useMemo, useState } from 'react';
-import toast from 'react-hot-toast';
 import { Lock, Plus, Trash2 } from '@/app/components/icons';
 import { PanelBackTitle } from '@/app/components/panels/panel-ui';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
@@ -21,6 +20,7 @@ import type { ApiKeyScope } from '@/app/lib/contracts';
 import { tokens } from '@/lib/theme-tokens';
 import { PluginOffBanner } from '../components/PluginOffBanner';
 import { CopyButton } from './CopyButton';
+import { copyAndClose } from './copy-and-close';
 import { McpConnectedApps } from './McpConnectedApps';
 import { McpStatus } from './McpStatus';
 import {
@@ -380,12 +380,7 @@ export function McpServerDrawer({ isOpen, onClose, onBack, zIndex }: McpServerDr
         <DialogActions sx={{ px: 3, pb: 2 }}>
           <Button
             variant="contained"
-            onClick={() => {
-              void navigator.clipboard.writeText(newKey?.key ?? '').then(() => {
-                toast.success(t.copiedToClipboard.value);
-                clearNewKey();
-              });
-            }}
+            onClick={() => copyAndClose(newKey?.key ?? '', t.copiedToClipboard.value, clearNewKey)}
           >
             {t.copyAndClose}
           </Button>

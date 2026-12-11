@@ -9,6 +9,7 @@ import { PanelBackTitle } from '@/app/components/panels/panel-ui';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
 import { useIntlayer } from '@/app/i18n';
 import { apiBaseUrl } from '@/app/lib/api';
+import { copyText } from '@/app/lib/copy-text';
 import { tokens } from '@/lib/theme-tokens';
 import { PluginOffBanner } from '../components/PluginOffBanner';
 import { type EndpointDefaults, EndpointDefaultsFields } from './EndpointDefaultsFields';
@@ -130,9 +131,8 @@ export function WebhooksDrawer({ isOpen, onClose, onBack, zIndex }: WebhooksDraw
     setShowSubForm(false);
   };
 
-  const handleCopyToken = (token: string) => {
-    void navigator.clipboard.writeText(token).then(() => toast.success(t.toasts.tokenCopied.value));
-  };
+  const handleCopyToken = (token: string) =>
+    void copyText(token, () => toast.success(t.toasts.tokenCopied.value));
 
   const eventLabel = (event: string) =>
     isWebhookEventName(event) ? t.events[EVENT_LABEL_KEY[event]].value : event;

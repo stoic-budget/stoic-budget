@@ -24,6 +24,7 @@ import {
 import { PanelBackTitle } from '@/app/components/panels/panel-ui';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { copyText } from '@/app/lib/copy-text';
 import { DEFAULT_APP_ROUTE } from '@/app/lib/default-app-route';
 import { tokens } from '@/lib/theme-tokens';
 import { promptTemplates } from './prompt-templates';
@@ -56,11 +57,7 @@ async function handOver(prompt: string, onCopied: () => void): Promise<boolean> 
   const url = `${CHATGPT_URL}?q=${encodeURIComponent(prompt)}`;
   const fits = url.length <= MAX_URL_LENGTH;
   if (!fits) {
-    const copied = await navigator.clipboard.writeText(prompt).then(
-      () => true,
-      () => false,
-    );
-    if (!copied) return false;
+    if (!(await copyText(prompt))) return false;
     onCopied();
   }
   const opened = window.open(fits ? url : CHATGPT_URL, '_blank');
