@@ -202,6 +202,46 @@ describe('TelegramService inbound', () => {
     );
   });
 
+  describe('the day is the sender\'s, not the UTC one', () => {
+    // 22:30 UTC on 31 January is already 1 February in Tokyo.
+    const tokyo = { ...connectedUser, timeZone: 'Asia/Tokyo' } as User;
+    beforeEach(() => {
+      vi.useFakeTimers({ now: new Date('2026-01-31T22:30:00Z'), toFake: ['Date'] });
+    });
+    afterEach(() => vi.useRealTimers());
+    const message = (text: string) => ({
+      message: { chat: { id: 'chat-1' }, from: { id: 'tg-1' }, text },
+    });
+
+    it('dates a typed expense', async () => {
+      mockFetch();
+      const { service, statementsService } = createService({ users: [tokyo] });
+
+      await service.handleUpdate(message('coffee 4.50'));
+
+      expect(statementsService.createManualExpense).toHaveBeenCalledWith(
+        expect.objectContaining({ payload: expect.objectContaining({ date: '2026-02-01' }) }),
+      );
+    });
+
+    it.each([
+      ['/report', { date: '2026-02-01' }],
+      ['/report monthly', { year: 2026, month: 2 }],
+    ])('picks the period of %s', async (command, period) => {
+      mockFetch();
+      const { service } = createService({ users: [tokyo] });
+      const send = vi.spyOn(service, 'sendReport').mockResolvedValue({} as never);
+
+      await service.handleUpdate(message(command));
+
+      expect(send).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining(period),
+        'workspace-1',
+      );
+    });
+  });
+
   it('explains the format when the text has no amount', async () => {
     const calls = mockFetch();
     const { service, statementsService } = createService({ users: [connectedUser] });

@@ -33,6 +33,7 @@ import { telegramConnectionOf } from './telegram-connection.util';
 import { deleteFromButton } from './telegram-delete-button';
 import { parseExpenseText } from './telegram-inbound.util';
 import { TelegramLinkCodes } from './telegram-link-codes';
+import { localDay } from './report-period';
 import { sendEach } from './send-each';
 import { formatDailyReportMessage, formatMonthlyReportMessage } from './telegram-report-messages';
 import {
@@ -228,13 +229,13 @@ export class TelegramService {
 
     switch (dto.reportType) {
       case ReportType.DAILY: {
-        const date = dto.date || this.formatDateOnly(new Date());
+        const date = dto.date || localDay(user.timeZone);
         return this.handleDailyReport(user, workspaceId, chatId, date);
       }
       case ReportType.MONTHLY: {
-        const now = new Date();
-        const year = dto.year || now.getUTCFullYear();
-        const month = dto.month || now.getUTCMonth() + 1;
+        const [thisYear, thisMonth] = localDay(user.timeZone).split('-').map(Number);
+        const year = dto.year || thisYear;
+        const month = dto.month || thisMonth;
         return this.handleMonthlyReport(user, workspaceId, chatId, year, month);
       }
       default:
@@ -798,7 +799,7 @@ export class TelegramService {
           currency,
           merchant: parsed.merchant || 'Telegram',
           categoryId,
-          date: new Date().toISOString().slice(0, 10),
+          date: localDay(user.timeZone),
           description: text.slice(0, 500),
         },
         files: [],
@@ -930,14 +931,14 @@ export class TelegramService {
 
     try {
       if (arg === 'monthly') {
-        const now = new Date();
+        const [year, month] = localDay(user.timeZone).split('-').map(Number);
         await this.sendReport(
           user,
           {
             reportType: ReportType.MONTHLY,
             chatId,
-            year: now.getUTCFullYear(),
-            month: now.getUTCMonth() + 1,
+            year,
+            month,
           },
           workspaceId,
         );
@@ -957,7 +958,7 @@ export class TelegramService {
           {
             reportType: ReportType.DAILY,
             chatId,
-            date: this.formatDateOnly(new Date()),
+            date: localDay(user.timeZone),
           },
           workspaceId,
         );
