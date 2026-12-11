@@ -12,6 +12,7 @@ import {
 import { BackupDataService } from '../backups/backup-data.service';
 import { BackupKeyService } from '../backups/backup-key.service';
 import { workspaceRecord } from '../backups/workspace-record';
+import { keepInStore } from './held-file';
 import { VersionBlobStore } from './version-blob-store';
 import { encodePayload } from './version-payload';
 
@@ -88,7 +89,11 @@ export class VersionSnapshotService {
 
   private async fill(workspace: Workspace, version: WorkspaceVersion): Promise<WorkspaceVersion> {
     try {
-      const snapshot = await this.collector.collect(workspace.id, workspace.backgroundImage);
+      const snapshot = await this.collector.collect(
+        workspace.id,
+        workspace.backgroundImage,
+        keepInStore(this.store, workspace.id),
+      );
       if (snapshot.missingFiles.length > 0) {
         this.logger.warn(
           `Version of workspace ${workspace.id} left out missing files: ${snapshot.missingFiles.join(', ')}`,
@@ -97,8 +102,9 @@ export class VersionSnapshotService {
       const files: Record<string, string> = {};
       let fileBytes = 0;
       for (const file of snapshot.files) {
-        files[file.path] = await this.store.putBytes(workspace.id, file.contents);
-        fileBytes += file.contents.length;
+        const { contents } = file; // read back from the store, one at a time
+        files[file.path] = await this.store.putBytes(workspace.id, contents);
+        fileBytes += contents.length;
       }
       const payload: VersionPayload = {
         formatVersion: VERSION_FORMAT,
