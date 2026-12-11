@@ -17,6 +17,7 @@ import { WorkspacePluginsService } from '../../workspaces/workspace-plugins.serv
 // process run outside a container.
 const LOCK_ID = `processor-${process.env.HOSTNAME ?? randomUUID()}`;
 const HTTP_TIMEOUT_MS = Number.parseInt(process.env.WEBHOOK_HTTP_TIMEOUT_MS ?? '10000', 10);
+const RESPONSE_BODY_LIMIT = 4096;
 // A tick takes up to BATCH_SIZE deliveries and sends CONCURRENCY of them at a time;
 // one per tick left a 500-row import hours behind.
 const BATCH_SIZE = Number.parseInt(process.env.WEBHOOK_BATCH_SIZE ?? '20', 10);
@@ -72,6 +73,7 @@ export class WebhookProcessorService {
     url: string,
     body: string,
     headers: Record<string, string>,
+    deadlineMs = HTTP_TIMEOUT_MS,
   ): Promise<{ status: number; body: string }> {
     const { httpAgent, httpsAgent } = createPublicEgressHttpAgents();
     const parsed = new URL(url);
@@ -80,27 +82,48 @@ export class WebhookProcessorService {
     const agent = isHttps ? httpsAgent : httpAgent;
 
     return new Promise((resolve, reject) => {
+      // `timeout` below is the socket's idle time: a receiver that trickles its
+      // answer never trips it. This one bounds the whole exchange.
+      const deadline = setTimeout(
+        () => req.destroy(new Error(`Webhook request timed out after ${deadlineMs}ms`)),
+        deadlineMs,
+      );
+      const settle =
+        <T>(finish: (value: T) => void) =>
+        (value: T) => {
+          clearTimeout(deadline);
+          finish(value);
+        };
       const req = transport.request(
         parsed,
         { method: 'POST', headers, agent, timeout: HTTP_TIMEOUT_MS },
         res => {
           const chunks: Buffer[] = [];
+          let received = 0;
+          const answer = settle(() =>
+            resolve({
+              status: res.statusCode ?? 0,
+              body: Buffer.concat(chunks).subarray(0, RESPONSE_BODY_LIMIT).toString('utf8'),
+            }),
+          );
           // Редиректам не следуем (как и раньше): цель редиректа не проходила бы egress-проверку.
-          res.on('data', chunk => {
-            if (Buffer.concat(chunks).length < 4096) {
-              chunks.push(chunk as Buffer);
+          res.on('data', (chunk: Buffer) => {
+            chunks.push(chunk);
+            received += chunk.length;
+            // Only this much is kept, so there is nothing more to wait for.
+            if (received >= RESPONSE_BODY_LIMIT) {
+              answer(undefined);
+              res.destroy();
             }
           });
-          res.on('end', () =>
-            resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }),
-          );
-          res.on('error', reject);
+          res.on('end', answer);
+          res.on('error', settle(reject));
         },
       );
       req.on('timeout', () =>
         req.destroy(new Error(`Webhook request timed out after ${HTTP_TIMEOUT_MS}ms`)),
       );
-      req.on('error', reject);
+      req.on('error', settle(reject));
       req.end(body);
     });
   }
@@ -185,10 +208,12 @@ export class WebhookProcessorService {
         'X-Seneca-Delivery': delivery.id,
       });
       responseCode = res.status;
-      responseBody = res.body.slice(0, 4096);
+      // Postgres refuses a NUL byte in a text column, and a save that throws leaves
+      // the delivery `processing`: it would be sent again every 15 minutes for good.
+      responseBody = res.body.slice(0, RESPONSE_BODY_LIMIT).replaceAll('\u0000', '');
       success = res.status >= 200 && res.status < 300;
     } catch (err: unknown) {
-      error = err instanceof Error ? err.message : String(err);
+      error = (err instanceof Error ? err.message : String(err)).replaceAll('\u0000', '');
     }
 
     const attemptCount = delivery.attemptCount + 1;
