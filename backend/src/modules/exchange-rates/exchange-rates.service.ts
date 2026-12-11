@@ -10,6 +10,7 @@ import { describeHttpFailure, getJson } from '../../common/effect/http-json';
 import { ExchangeRate } from '../../entities/exchange-rate.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { WorkspaceExchangeRate } from '../../entities/workspace-exchange-rate.entity';
+import { rateTtlMs } from './exchange-rate-cache-ttl';
 import { type CurrencyCoverage, currencyCoverage } from './exchange-rate-coverage';
 import { collectRateQuotes, foldRateCurve, type RatePoint } from './exchange-rate-curve';
 import { closestQuote, nearestStoredQuote } from './exchange-rate-nearest';
@@ -34,9 +35,6 @@ export interface RateQuoteOptions {
 
 const FALLBACK_CACHE_TTL_MS = 3600 * 1000;
 const DAY_MS = 24 * 3600 * 1000;
-const TODAY_RATE_TTL_MS = 4 * 3600 * 1000;
-/** A past day's rate is settled, but the cache outlives restarts: a corrected row must get in. */
-const PAST_RATE_TTL_MS = 30 * DAY_MS;
 
 /** Both null when the pair has no rate on any day. */
 export type ConvertResult = { source: string } & (
@@ -196,10 +194,6 @@ export class ExchangeRatesService {
     return foldRateCurve(quotes, fromDate, toDate, fresh?.rate ?? null);
   }
 
-  private rateTtl(rateDate: string): number {
-    return this.isToday(rateDate) ? TODAY_RATE_TTL_MS : PAST_RATE_TTL_MS;
-  }
-
   private async lookupStoredRate(
     normalizedFrom: string,
     normalizedTo: string,
@@ -222,7 +216,7 @@ export class ExchangeRatesService {
       },
     });
     if (dbRate) {
-      await this.cacheManager.set(cacheKey, Number(dbRate.rate), this.rateTtl(rateDate));
+      await this.cacheManager.set(cacheKey, Number(dbRate.rate), rateTtlMs(this.isToday(rateDate)));
       return Number(dbRate.rate);
     }
 
@@ -236,7 +230,7 @@ export class ExchangeRatesService {
     const reverseRate = Number(reverseDbRate?.rate);
     if (Number.isFinite(reverseRate) && reverseRate > 0) {
       const invertedRate = 1 / reverseRate;
-      await this.cacheManager.set(cacheKey, invertedRate, this.rateTtl(rateDate));
+      await this.cacheManager.set(cacheKey, invertedRate, rateTtlMs(this.isToday(rateDate)));
       return invertedRate;
     }
 
@@ -257,7 +251,7 @@ export class ExchangeRatesService {
       if (rateFromUsd && rateToUsd) {
         const crossRate = rateToUsd / rateFromUsd;
         await this.saveRate(normalizedFrom, normalizedTo, crossRate, rateDate, 'computed');
-        await this.cacheManager.set(cacheKey, crossRate, this.rateTtl(rateDate));
+        await this.cacheManager.set(cacheKey, crossRate, rateTtlMs(this.isToday(rateDate)));
         return crossRate;
       }
     }
@@ -266,14 +260,14 @@ export class ExchangeRatesService {
     const apiRate = await this.getRateFromApi(normalizedFrom, normalizedTo, rateDate);
     if (apiRate) {
       await this.saveRate(normalizedFrom, normalizedTo, apiRate, rateDate, 'exchangerate-api');
-      await this.cacheManager.set(cacheKey, apiRate, this.rateTtl(rateDate));
+      await this.cacheManager.set(cacheKey, apiRate, rateTtlMs(this.isToday(rateDate)));
       return apiRate;
     }
 
     const publicApiRate = await this.getRateFromPublicApi(normalizedFrom, normalizedTo, rateDate);
     if (publicApiRate) {
       await this.saveRate(normalizedFrom, normalizedTo, publicApiRate, rateDate, 'currency-api');
-      await this.cacheManager.set(cacheKey, publicApiRate, this.rateTtl(rateDate));
+      await this.cacheManager.set(cacheKey, publicApiRate, rateTtlMs(this.isToday(rateDate)));
       return publicApiRate;
     }
 
