@@ -13,6 +13,7 @@ import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import type { StorageTag } from '@/app/lib/contracts';
+import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 
@@ -72,9 +73,8 @@ export function TagFormDialog({
           tagDate: form.tagDate || null,
         } satisfies ContractInput<'UpdateTagBody'>);
         toast.success(t.toasts.updated.value);
-        // Document rows carry tag names: refresh them, not only the tag list.
-        void queryClient.invalidateQueries({ queryKey: ['statements'] });
-        void queryClient.invalidateQueries({ queryKey: ['receipt-documents'] });
+        // Document and transaction rows carry tag names: refresh them, not only the tag list.
+        invalidateFinancialData();
       } else {
         const response = await apiClient.post('/tags', {
           name: form.name.trim(),

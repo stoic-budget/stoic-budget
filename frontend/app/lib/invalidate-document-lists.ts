@@ -39,6 +39,8 @@ export const FINANCIAL_QUERY_ROOTS = [
   'parser-health',
   // The month rule: a month starting on payday moves with the salary rows.
   'pay-periods',
+  // Who changed what, lately: every edit adds a line.
+  'workspace-activity',
 ] as const;
 
 /**

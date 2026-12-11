@@ -300,6 +300,8 @@ export const queryKeys = {
   parserHealth: () => ['parser-health'] as const,
   /** Instance-wide: the server's services, queues and setup, for its admins. */
   systemHealth: () => ['system-health'] as const,
+  workspaceActivity: (o: { workspaceId: string | null; limit: number; month: string | null }) =>
+    ['workspace-activity', o.workspaceId, o.limit, o.month] as const,
   workspaceVersions: (workspaceId: string | null) => ['workspace-versions', workspaceId] as const,
   /** The caller's own calendar feed in this workspace. */
   calendarFeed: (workspaceId: string | null) => ['calendar-feed', workspaceId] as const,

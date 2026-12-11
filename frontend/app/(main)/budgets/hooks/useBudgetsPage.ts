@@ -11,6 +11,7 @@ import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
+import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
@@ -208,6 +209,7 @@ export function useBudgetsPage() {
   });
 
   const invalidate = useCallback((): Promise<void> => {
+    invalidateFinancialData();
     return queryClient.invalidateQueries({ queryKey: queryKeys.budgets(workspaceId) });
   }, [queryClient, workspaceId]);
 

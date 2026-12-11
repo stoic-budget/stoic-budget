@@ -23,6 +23,7 @@ import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import type { TagListItem } from '@/app/lib/contracts';
+import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { queryKeys } from '@/app/lib/query-keys';
 import { formatStoredDate } from '@/app/lib/user-format-store';
 import { TagNameCell } from './components/TagNameCell';
@@ -209,9 +210,8 @@ export default function TagsPage() {
       await apiClient.delete(`/tags/${deleteTarget.id}`);
       toast.success(t.toasts.deleted.value);
       await queryClient.invalidateQueries({ queryKey: queryKeys.tags(workspaceId) });
-      // Document rows carry tag names: the deleted tag leaves them too.
-      void queryClient.invalidateQueries({ queryKey: ['statements'] });
-      void queryClient.invalidateQueries({ queryKey: ['receipt-documents'] });
+      // Document and transaction rows carry tag names: the deleted tag leaves them too.
+      invalidateFinancialData();
       setDeleteTarget(null);
     })()
       .catch(async error => {

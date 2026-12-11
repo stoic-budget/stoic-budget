@@ -70,6 +70,7 @@ export function useMetals() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.metals(workspaceId) }),
       queryClient.invalidateQueries({ queryKey: ['net-worth', workspaceId] }),
+      queryClient.invalidateQueries({ queryKey: ['balance-sheet', workspaceId] }),
     ]);
   }, [queryClient, workspaceId]);
 
