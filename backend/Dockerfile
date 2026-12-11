@@ -17,7 +17,9 @@ WORKDIR /app
 # Pillow comes from requirements.txt rather than the distro's python3-pil so the
 # pinned version is the one that actually ships.
 COPY requirements.txt ./
+# `upgrade` takes OS security fixes newer than the base image, as the Alpine images do.
 RUN apt-get update && \
+  apt-get upgrade -y --no-install-recommends && \
   apt-get install -y --no-install-recommends python3 python3-pip poppler-utils && \
   pip3 install --no-cache-dir --break-system-packages --require-hashes -r requirements.txt && \
   rm -rf /var/lib/apt/lists/*
