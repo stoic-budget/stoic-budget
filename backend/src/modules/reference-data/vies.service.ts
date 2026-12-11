@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { isEuCountry } from '../tax/eu-membership';
+import { EU_COUNTRY_CODES, isEuCountry } from '../tax/eu-membership';
 import {
   REFERENCE_FETCH,
   REQUEST_TIMEOUT_MS,
@@ -39,6 +39,9 @@ export function normalizeVatNumber(countryCode: string, vatId: string): string {
  * states' registers. Only `valid` and `invalid` are answers; a register that
  * is down (Germany's often is) says nothing about the number.
  */
+/** The countries `covers` answers yes for, to filter a query by. */
+export const VIES_COUNTRIES = EU_COUNTRY_CODES;
+
 @Injectable()
 export class ViesService {
   private readonly logger = new Logger(ViesService.name);
