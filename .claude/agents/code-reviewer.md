@@ -27,15 +27,17 @@ for yourself: you are the review, the author's checks are not.
 
 ## How to run things
 
-Use the `check` skill's `check.sh` (its `SKILL.md` has the options) of the main checkout (the first line of
-`git worktree list`), **never from the branch under review**: it may have edited its own checker. It runs in throwaway containers on a copy
-of any checkout, with an empty migrated database of its own, and never touches the dev stack or a real database:
+Use the `check` skill's `check.sh` (its `SKILL.md` has the options) as `origin/main` has it, **never the copy in the
+branch under review** (it may have edited its own checker) nor the main checkout's files (other sessions edit them). It
+runs in throwaway containers on a copy of any checkout, with an empty migrated database of its own, and never touches the
+dev stack or a real database:
 
 ```bash
-<main>/.claude/skills/check/check.sh <checkout>                                   # baseline: types, lint, related tests
-<main>/.claude/skills/check/check.sh <checkout> run backend <command>             # anything, for example one test file:
-<main>/.claude/skills/check/check.sh <checkout> run backend vitest --run --configLoader runner --fsModuleCache=false --project 'unit*' <pattern>
-<main>/.claude/skills/check/check.sh <checkout> run frontend vitest --run --configLoader runner --fsModuleCache=false <pattern>
+git show origin/main:.claude/skills/check/check.sh > <scratch>/check.sh
+bash <scratch>/check.sh <checkout>                                   # baseline: types, lint, related tests
+bash <scratch>/check.sh <checkout> run backend <command>             # anything, for example one test file:
+bash <scratch>/check.sh <checkout> run backend vitest --run --configLoader runner --fsModuleCache=false --project 'unit*' <pattern>
+bash <scratch>/check.sh <checkout> run frontend vitest --run --configLoader runner --fsModuleCache=false <pattern>
 ```
 
 - E2e is `check.sh <checkout> --online run backend vitest … --project e2e <file>`; run the files that cover the change.

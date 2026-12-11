@@ -98,7 +98,7 @@ deps() { # <app>
     local flags=()
     [ "$app" = backend ] || flags=(--ignore-scripts)
     docker volume create --label stoic.check.deps="$app" "$vol" >/dev/null
-    docker run --rm -u 0 --label "stoic.check=$ID" --entrypoint sh -v "$vol:/w/node_modules" \
+    docker run --rm --memory 14g --memory-swap 14g -u 0 --label "stoic.check=$ID" --entrypoint sh -v "$vol:/w/node_modules" \
       -v "$LOGS/$app/package.json:/w/package.json:ro" -v "$LOGS/$app/package-lock.json:/w/package-lock.json:ro" -w /w "$img" \
       -c 'bun install --frozen-lockfile --network-concurrency=16 "$@" && chmod -R a+rX node_modules' sh ${flags[@]+"${flags[@]}"} >"$LOGS/install-$app.log" 2>&1 ||
       { tail -20 "$LOGS/install-$app.log" >&2; die "installing $app packages failed"; }
@@ -121,9 +121,9 @@ network() {
 database() {
   [ -z "$(docker ps -q --filter "name=^$ID-pg$")" ] || return 0
   network
-  docker run -d --name "$ID-pg" --label "stoic.check=$ID" --network "$ID" --tmpfs /var/lib/postgresql/data \
+  docker run -d --memory 4g --name "$ID-pg" --label "stoic.check=$ID" --network "$ID" --tmpfs /var/lib/postgresql/data \
     -e POSTGRES_USER=check -e POSTGRES_PASSWORD=check -e POSTGRES_DB=check postgres:14-alpine -c fsync=off -c max_connections=300 >/dev/null
-  docker run -d --name "$ID-redis" --label "stoic.check=$ID" --network "$ID" redis:7-alpine >/dev/null
+  docker run -d --memory 1g --name "$ID-redis" --label "stoic.check=$ID" --network "$ID" redis:7-alpine >/dev/null
   until docker exec "$ID-pg" pg_isready -q -h 127.0.0.1 -U check; do sleep 0.5; done
 }
 
@@ -151,7 +151,8 @@ box() { # <app> <command> [args]; BOX_IMAGE and BOX_MOUNT replace the app's imag
 # Biome's musl build, the one in the dev images, can grow past 60 GB while it scans: it runs from a glibc image, in
 # the version origin/main pins, so the branch under check does not choose what runs.
 BIOME_IMAGE=node:24-bookworm-slim
-biome() { # <app> <file…>
+BIOME_VOL=
+biome_install() {
   local version vol
   version=$(git -C "$ROOT" show origin/main:frontend/package-lock.json |
     node -e 'let s = ""; process.stdin.on("data", d => (s += d)).on("end", () => console.log(JSON.parse(s).packages["node_modules/@biomejs/biome"].version))')
@@ -161,16 +162,19 @@ biome() { # <app> <file…>
   flock 7
   if [ ! -f "$CACHE/$vol.ready" ] || ! docker volume inspect "$vol" >/dev/null 2>&1; then
     docker volume create --label stoic.check.deps=biome "$vol" >/dev/null
-    docker run --rm --label "stoic.check=$ID" -v "$vol:/biome" -w /biome "$BIOME_IMAGE" \
+    docker run --rm --memory 4g --memory-swap 4g --label "stoic.check=$ID" -v "$vol:/biome" -w /biome "$BIOME_IMAGE" \
       sh -c "npm install --ignore-scripts --no-audit --no-fund @biomejs/biome@$version >/dev/null && chmod -R a+rX /biome" ||
       die "installing Biome $version failed"
     touch "$CACHE/$vol.ready"
   fi
   touch -c "$CACHE/$vol.ready"
   flock -u 7
+  BIOME_VOL=$vol
+}
+biome() { # <app> <file…>
   local app=$1
   shift
-  BOX_IMAGE=$BIOME_IMAGE BOX_MOUNT="$vol:/biome:ro" box "$app" /biome/node_modules/.bin/biome check --config-path=.. \
+  BOX_IMAGE=$BIOME_IMAGE BOX_MOUNT="$BIOME_VOL:/biome:ro" box "$app" /biome/node_modules/.bin/biome check --config-path=.. \
     --diagnostic-level=error --no-errors-on-unmatched "$@"
 }
 
@@ -292,6 +296,7 @@ for app in backend frontend; do
   if any "^$app/.*$CODE" "${GONE[@]}" || any "^$app$CONFIG" "${CHANGED[@]}" "${GONE[@]}"; then wide=1; fi
   if wants lint; then
     mapfile -d '' -t lint < <(of "$app" '\.(ts|tsx|js|jsx|mjs|cjs|mts|cts|json|css)$')
+    [ ${#lint[@]} -eq 0 ] || [ -n "$BIOME_VOL" ] || biome_install
     [ ${#lint[@]} -eq 0 ] || step "$app lint" biome "$app" "${lint[@]}"
   fi
   [ -n "$FULL$wide" ] || [ ${#code[@]} -gt 0 ] || continue
