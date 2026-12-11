@@ -94,19 +94,6 @@ const screenshots = [
   },
 ];
 
-const stack = [
-  'NestJS 11',
-  'vinext',
-  'React 19',
-  'TypeScript',
-  'PostgreSQL 14',
-  'Redis 7',
-  'TypeORM',
-  'BullMQ',
-  'Socket.IO',
-  'Docker Compose',
-];
-
 function Screenshot({ src, title, caption }: { src: string; title: string; caption: string }): JSX.Element {
   return (
     <figure className="homepage-shot">
@@ -114,7 +101,8 @@ function Screenshot({ src, title, caption }: { src: string; title: string; capti
         <img src={useBaseUrl(src)} alt={`Stoic Budget ${title.toLowerCase()} screen`} loading="lazy" width={1600} height={1000} />
       </a>
       <figcaption>
-        <strong>{title}</strong> — {caption}
+        <strong>{title}</strong>
+        {caption}
       </figcaption>
     </figure>
   );
@@ -126,40 +114,40 @@ export default function Home(): JSX.Element {
       title="Stoic Budget Documentation"
       description="Documentation for Stoic Budget: self-hosted budgeting from your bank statements, 120+ banks, no bank login needed"
     >
-      <header className="hero hero--primary homepage-hero">
-        <div className="container">
-          <div className="homepage-metric">Open source · Self-hosted · MIT</div>
-          <h1 className="hero__title">Self-hosted budgeting from your bank statements</h1>
-          <p className="hero__subtitle">
-            Stoic Budget reads statements from 120+ banks without a bank login, deduplicates and categorizes every
-            transaction, and builds budgets, forecasts and reports on top — on your own server.
-          </p>
-          <div className="hero__buttons">
-            <Link className="button button--primary button--lg" to="/docs/getting-started/quick-start">
-              Get started
-            </Link>
-            <Link className="button button--secondary button--lg" to="/docs/intro">
-              Read the docs
-            </Link>
+      <header className="homepage-hero">
+        <div className="container homepage-hero__grid">
+          <div>
+            <h1>Self-hosted budgeting from your bank statements</h1>
+            <p>
+              Stoic Budget reads statements from 120+ banks without a bank login, deduplicates and categorizes every
+              transaction, and builds budgets, forecasts and reports on top, on your own server.
+            </p>
+            <div className="homepage-buttons">
+              <Link className="button button--primary button--lg" to="/docs/getting-started/quick-start">
+                Get started
+              </Link>
+              <Link className="button button--secondary button--lg" to="/docs/intro">
+                Read the docs
+              </Link>
+            </div>
           </div>
+          <a
+            className="homepage-hero__shot"
+            href={useBaseUrl('/img/screenshots/dashboard-overview.png')}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <img
+              src={useBaseUrl('/img/screenshots/dashboard-overview.png')}
+              alt="Stoic Budget dashboard with left to spend, income, net and the month's cash flow from clients to rent, meals and travel"
+              width={1600}
+              height={1000}
+            />
+          </a>
         </div>
       </header>
 
       <main>
-        <section className="homepage-showcase">
-          <div className="container">
-            <a href={useBaseUrl('/img/screenshots/dashboard-overview.png')} target="_blank" rel="noopener noreferrer">
-              <img
-                className="homepage-showcase__main"
-                src={useBaseUrl('/img/screenshots/dashboard-overview.png')}
-                alt="Stoic Budget dashboard with left to spend, income, net and the month's cash flow from clients to rent, meals and travel"
-                width={1600}
-                height={1000}
-              />
-            </a>
-          </div>
-        </section>
-
         <section className="homepage-section">
           <div className="container">
             <h2>What Stoic Budget does</h2>
@@ -167,14 +155,14 @@ export default function Home(): JSX.Element {
               One place for the whole path from a raw bank export to numbers you can budget, report and file taxes
               with.
             </p>
-            <div className="homepage-grid">
+            <dl className="homepage-features">
               {features.map((feature) => (
-                <div key={feature.title} className="homepage-card">
-                  <h3>{feature.title}</h3>
-                  <p>{feature.description}</p>
+                <div key={feature.title}>
+                  <dt>{feature.title}</dt>
+                  <dd>{feature.description}</dd>
                 </div>
               ))}
-            </div>
+            </dl>
           </div>
         </section>
 
@@ -192,33 +180,27 @@ export default function Home(): JSX.Element {
         <section className="homepage-section">
           <div className="container">
             <h2>Tech stack</h2>
-            <p>A TypeScript monorepo: NestJS API, React web app, PostgreSQL and Redis, all run with Docker Compose.</p>
-            <div className="badge-row">
-              {stack.map((item) => (
-                <span key={item} className="badge-pill">
-                  {item}
-                </span>
-              ))}
-            </div>
+            <p>
+              A TypeScript monorepo: a NestJS 11 API with TypeORM, BullMQ and Socket.IO, a React 19 web app on vinext,
+              PostgreSQL 14 and Redis 7, all run with Docker Compose.
+            </p>
           </div>
         </section>
 
         <section className="homepage-section">
           <div className="container">
-            <div className="docs-callout">
-              <h2>Ready to try Stoic Budget?</h2>
-              <p>
-                The quick start brings up the full stack with Docker in a few minutes. Contributors can start with the
-                architecture overview.
-              </p>
-              <div className="hero__buttons">
-                <Link className="button button--primary button--lg" to="/docs/getting-started/quick-start">
-                  Quick Start
-                </Link>
-                <Link className="button button--secondary button--lg" to="/docs/architecture/overview">
-                  Architecture
-                </Link>
-              </div>
+            <h2>Ready to try Stoic Budget?</h2>
+            <p>
+              The quick start brings up the full stack with Docker in a few minutes. Contributors can start with the
+              architecture overview.
+            </p>
+            <div className="homepage-buttons">
+              <Link className="button button--primary button--lg" to="/docs/getting-started/quick-start">
+                Quick Start
+              </Link>
+              <Link className="button button--secondary button--lg" to="/docs/architecture/overview">
+                Architecture
+              </Link>
             </div>
           </div>
         </section>

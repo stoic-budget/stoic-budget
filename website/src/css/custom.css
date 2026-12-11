@@ -18,21 +18,30 @@
   --ifm-color-primary-light: #648776;
   --ifm-color-primary-lighter: #698d7b;
   --ifm-color-primary-lightest: #7a9c8a;
-  --ifm-background-color: #f3f0ea;
-  --ifm-background-surface-color: #ebe7df;
+  --ifm-background-color: #f3f2ef;
+  --ifm-background-surface-color: #faf9f7;
   --ifm-font-color-base: #24211e;
   /* Sage itself is ~4.1:1 on the page; body links take the darker step (~5.3:1). */
   --ifm-link-color: var(--ifm-color-primary-darker);
   --ifm-code-font-size: 95%;
+  --ifm-heading-font-weight: 600;
+  --ifm-button-font-weight: 600;
+  --homepage-line: #e2e0db;
+  --homepage-muted: #6b665d;
   --ifm-font-family-base: "Manrope", "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --ifm-heading-font-family: "Manrope", "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --ifm-navbar-height: 72px;
+}
+
+/* On the footer itself: its dark style sets its own cold grey there. */
+.footer--dark {
   --ifm-footer-background-color: #232220;
   --ifm-footer-title-color: #ece7de;
   --ifm-footer-link-color: #a8a196;
 }
 
-[data-theme='dark'] {
+/* html: Docusaurus sets its own dark background with that specificity. */
+html[data-theme='dark'] {
   --ifm-color-primary: #8fb39f;
   --ifm-color-primary-dark: #7aa48d;
   --ifm-color-primary-darker: #6f9c83;
@@ -43,118 +52,137 @@
   --ifm-background-color: #1b1a18;
   --ifm-background-surface-color: #232220;
   --ifm-font-color-base: #ece7de;
-}
-
-.hero--primary {
-  background: radial-gradient(120% 120% at 10% 10%, rgba(91, 123, 106, 0.28), transparent 55%),
-    linear-gradient(120deg, #1b1a18, #232220 60%, #1b1a18);
-  color: #ece7de;
-}
-
-.hero--primary .button {
-  box-shadow: 0 16px 45px rgba(91, 123, 106, 0.3);
-}
-
-.hero--primary .button--secondary {
-  color: #ece7de;
-  border-color: rgba(236, 231, 222, 0.4);
-  background: rgba(36, 33, 30, 0.35);
-}
-
-.hero--primary .button--secondary:hover {
-  background: rgba(36, 33, 30, 0.55);
-  color: #ffffff;
+  --homepage-line: #33312d;
+  --homepage-muted: #a8a196;
 }
 
 .homepage-hero {
-  padding: 5rem 0 7rem;
+  padding: 4rem 0;
+  overflow: hidden;
 }
 
-.homepage-grid {
+.homepage-hero__grid {
   display: grid;
-  gap: 1.5rem;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-@media (max-width: 996px) {
-  .homepage-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 600px) {
-  .homepage-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.homepage-card {
-  border-radius: 16px;
-  padding: 1.5rem;
-  background: var(--ifm-background-surface-color);
-  border: 1px solid rgba(168, 161, 150, 0.2);
-  box-shadow: 0 18px 40px rgba(36, 33, 30, 0.08);
-}
-
-.homepage-card h3 {
-  margin-bottom: 0.5rem;
-}
-
-.homepage-metric {
-  display: inline-flex;
+  grid-template-columns: minmax(0, 27rem) minmax(0, 1fr);
+  gap: 3.5rem;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0.75rem;
-  border-radius: 999px;
-  background: rgba(91, 123, 106, 0.12);
-  color: #ece7de;
-  font-weight: 600;
-  font-size: 0.85rem;
 }
 
-.homepage-showcase {
-  margin-top: -4rem;
+.homepage-hero h1 {
+  margin-bottom: 1rem;
+  font-size: 2.75rem;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
 }
 
-.homepage-showcase__main,
+.homepage-hero p {
+  margin-bottom: 2rem;
+  font-size: 1.1rem;
+  color: var(--homepage-muted);
+}
+
+/* The screen is wider than its column and runs off the page. */
+.homepage-hero__shot img {
+  width: 60rem;
+  max-width: none;
+}
+
+.homepage-hero__shot img,
 .homepage-shot img {
   display: block;
-  width: 100%;
   height: auto;
-  border-radius: 16px;
-  border: 1px solid rgba(168, 161, 150, 0.25);
-  box-shadow: 0 24px 60px rgba(36, 33, 30, 0.22);
+  border-radius: 12px;
+  border: 1px solid var(--homepage-line);
+}
+
+.homepage-buttons .button--secondary {
+  border: 1px solid var(--homepage-line);
+  background: none;
+  color: var(--ifm-font-color-base);
+}
+
+.homepage-buttons .button--secondary:hover {
+  background: var(--ifm-background-surface-color);
+}
+
+.homepage-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* One ruled list, not nine cards. */
+.homepage-features {
+  margin: 0;
+}
+
+.homepage-features > div {
+  display: grid;
+  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+  gap: 0.25rem 2rem;
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--homepage-line);
+}
+
+.homepage-features dt {
+  font-weight: 600;
+}
+
+.homepage-features dd {
+  margin: 0;
+  max-width: 44rem;
+  color: var(--homepage-muted);
 }
 
 .homepage-shots {
   display: grid;
-  gap: 2rem 1.5rem;
+  gap: 2.5rem 1.5rem;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.homepage-shots .homepage-shot:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-  justify-self: center;
-  width: calc(50% - 0.75rem);
 }
 
 .homepage-shot {
   margin: 0;
 }
 
+.homepage-shot img {
+  width: 100%;
+}
+
 .homepage-shot figcaption {
   margin-top: 0.75rem;
   font-size: 0.95rem;
-  color: var(--ifm-color-emphasis-700);
+  color: var(--homepage-muted);
+}
+
+.homepage-shot figcaption strong {
+  display: block;
+  font-weight: 600;
+  color: var(--ifm-font-color-base);
+}
+
+@media (max-width: 996px) {
+  .homepage-hero {
+    padding: 2.5rem 0;
+  }
+
+  .homepage-hero__grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem;
+  }
+
+  .homepage-hero h1 {
+    font-size: 2.1rem;
+  }
+
+  .homepage-hero__shot img {
+    width: 100%;
+  }
 }
 
 @media (max-width: 768px) {
-  .homepage-shots {
+  .homepage-shots,
+  .homepage-features > div {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .homepage-shots .homepage-shot:last-child:nth-child(odd) {
-    width: 100%;
   }
 }
 
@@ -168,31 +196,4 @@
 
 .homepage-section p {
   max-width: 720px;
-}
-
-.badge-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.badge-pill {
-  background: rgba(36, 33, 30, 0.08);
-  border: 1px solid rgba(36, 33, 30, 0.12);
-  border-radius: 999px;
-  padding: 0.4rem 0.75rem;
-  font-weight: 600;
-  font-size: 0.85rem;
-}
-
-[data-theme='dark'] .badge-pill {
-  background: rgba(168, 161, 150, 0.15);
-  border-color: rgba(168, 161, 150, 0.2);
-}
-
-.docs-callout {
-  border-radius: 16px;
-  padding: 1.5rem;
-  border: 1px solid rgba(91, 123, 106, 0.25);
-  background: rgba(91, 123, 106, 0.08);
 }
