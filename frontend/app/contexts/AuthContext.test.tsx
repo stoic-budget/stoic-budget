@@ -151,6 +151,20 @@ describe('AuthProvider when the server cannot answer', () => {
     expect(mocks.push).toHaveBeenCalledWith('/login');
   });
 
+  it('does not ask again when only saving the profile in the browser fails', async () => {
+    mocks.get.mockResolvedValue({ data: profile });
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('quota exceeded');
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await open('/statements');
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(mocks.get).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('session').textContent).toBe('Member One');
+    setItem.mockRestore();
+    warn.mockRestore();
+  });
+
   it('does not hold a shared link behind its loader', async () => {
     mocks.get.mockRejectedValue({ response: { status: 502 } });
     await open('/shared/token-1');

@@ -128,12 +128,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
   const loadedSessionRef = useRef(false);
   // Requests in a row that got no verdict on the session; `attempt` asks again.
   const failuresRef = useRef(0);
+  // The pending "ask again"; a navigation asks at once, so it must not leave a second chain behind.
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [attempt, setAttempt] = useState(0);
   // Bumped when the profile arrives after failures: what loaded beside it (the
   // workspaces) failed too, so the app below mounts again.
   const [generation, setGeneration] = useState(0);
 
   useEffect(() => {
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
     if (!hasSessionCookie()) {
       if (loadedSessionRef.current) {
         loadedSessionRef.current = false;
@@ -161,14 +167,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
         failuresRef.current = 0;
         setUser(nextUser);
         setLoading(false);
-        localStorage.setItem('user', JSON.stringify(nextUser));
-        notifyUserFormatChanged();
-        if (readLocaleFromCookie() == null) {
-          syncLocaleFromUser(nextUser);
-        }
-        window.dispatchEvent(new CustomEvent(THEME_STORAGE_EVENT));
-        if (needsOnboarding(nextUser, window.location.pathname)) {
-          router.push('/onboarding');
+        // The profile is in: a failure below (storage full or off) says nothing about
+        // the session, so it must not reach the catch, which asks /auth/me again.
+        try {
+          localStorage.setItem('user', JSON.stringify(nextUser));
+          notifyUserFormatChanged();
+          if (readLocaleFromCookie() == null) {
+            syncLocaleFromUser(nextUser);
+          }
+          window.dispatchEvent(new CustomEvent(THEME_STORAGE_EVENT));
+          if (needsOnboarding(nextUser, window.location.pathname)) {
+            router.push('/onboarding');
+          }
+        } catch (sideEffectError) {
+          console.warn('Could not finish loading the profile', sideEffectError);
         }
       })
       .catch((error: unknown) => {
@@ -179,7 +191,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
           // A page anyone may open does not wait.
           failuresRef.current += 1;
           if (isPublic) setLoading(false);
-          setTimeout(() => setAttempt(value => value + 1), retryDelay(failuresRef.current));
+          retryTimerRef.current = setTimeout(
+            () => setAttempt(value => value + 1),
+            retryDelay(failuresRef.current),
+          );
           return;
         }
         // Session invalid — drop the local copy and bounce to login, except

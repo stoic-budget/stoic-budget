@@ -78,7 +78,7 @@ self.addEventListener('push', event => {
   } catch {
     data = { body: event.data ? event.data.text() : '' };
   }
-  const title = data.title || APP_NAME;
+  const title = data.title || APP_NAME || 'Notification';
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',
