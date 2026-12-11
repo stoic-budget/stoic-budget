@@ -49,7 +49,7 @@ type ColumnDef = {
 export default function TransactionsView({ transactions }: TransactionsViewProps) {
   const t = useIntlayer('transactionsView');
   const { locale } = useLocale();
-  const categoryName = useCategoryName();
+  const catName = useCategoryName();
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(25);
@@ -62,10 +62,10 @@ export default function TransactionsView({ transactions }: TransactionsViewProps
     [locale],
   );
 
-  const rowCode = useRowCurrency();
+  const rc = useRowCurrency();
   const formatAmount = useCallback(
-    (amount: number, currency?: string): string => formatMoney(amount, rowCode(currency), locale),
-    [locale, rowCode],
+    (amount: number, currency?: string): string => formatMoney(amount, rc(currency), locale),
+    [locale, rc],
   );
 
   const getTypeColor = useCallback((type: string) => {
@@ -173,7 +173,7 @@ export default function TransactionsView({ transactions }: TransactionsViewProps
         ) : (
           t.dash
         ),
-      currency: tx => rowCode(tx.currency),
+      currency: tx => rc(tx.currency),
       exchangeRate: tx => (tx.exchangeRate ? formatStoredRate(tx.exchangeRate, locale) : t.dash),
       transactionType: tx => (
         <Chip
@@ -187,8 +187,8 @@ export default function TransactionsView({ transactions }: TransactionsViewProps
           <Chip
             label={
               tx.category.isEnabled === false
-                ? `${categoryName(tx.category.name)} — select category`
-                : categoryName(tx.category.name)
+                ? `${catName(tx.category.name)} — select category`
+                : catName(tx.category.name)
             }
             size="small"
             variant="outlined"
@@ -250,17 +250,7 @@ export default function TransactionsView({ transactions }: TransactionsViewProps
     });
 
     return columns;
-  }, [
-    transactions,
-    locale,
-    t,
-    formatDate,
-    formatAmount,
-    rowCode,
-    getTypeColor,
-    getTypeLabel,
-    categoryName,
-  ]);
+  }, [transactions, locale, t, formatDate, formatAmount, rc, getTypeColor, getTypeLabel, catName]);
 
   return (
     <Box>
