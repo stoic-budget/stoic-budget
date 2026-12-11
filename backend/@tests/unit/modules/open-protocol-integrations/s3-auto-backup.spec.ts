@@ -105,7 +105,7 @@ describe('OpenProtocolIntegrationsService.autoBackupStatementToS3', () => {
 
     expect(s3SendMock).toHaveBeenCalledTimes(1);
     expect(PutObjectCommand).toHaveBeenCalledWith(
-      expect.objectContaining({ Bucket: 'test-bucket', Key: 'bank.csv' }),
+      expect.objectContaining({ Bucket: 'test-bucket', Key: 'bank-stmt-1.csv' }),
     );
   });
 
