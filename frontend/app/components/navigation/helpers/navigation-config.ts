@@ -29,7 +29,6 @@ import { WalletCards } from '@/app/components/icons/wallet-cards';
 import { extensionNavItems } from '@/app/extensions/nav-items';
 import { DEFAULT_APP_ROUTE } from '@/app/lib/default-app-route';
 import type { NavGroupId } from './nav-groups';
-export const MOBILE_MENU_VISIBILITY_EVENT = 'seneca-mobile-menu-visibility';
 
 export type { AppLocale as AppLanguage } from '@/app/lib/locale';
 export { groupNavItems, type NavEntry } from './group-nav-items';

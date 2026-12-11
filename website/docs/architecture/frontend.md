@@ -21,9 +21,8 @@ Key entry points live in `frontend/app`.
 ## Component system
 
 - `frontend/app/components/ui` provides reusable UI primitives.
-- Feature components live in folders such as `components/dashboard`, `components/transactions`,
-  `components/receipts`, and `components/side-panel`.
-- Guided tours are defined in `frontend/app/tours` with per-feature content files.
+- Feature components live in folders such as `components/dashboard`, `components/transactions`
+  and `components/receipts`.
 
 ## State and data
 

@@ -82,10 +82,6 @@ vi.mock('@/app/lib/theme-preference', () => ({
 // Covered by its own test; here it would need the workspace list and the language api.
 vi.mock('./hooks/useWorkspaceLocaleSync', () => ({ useWorkspaceLocaleSync: () => {} }));
 
-vi.mock('./components/side-panel', () => ({
-  SidePanelProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-
 vi.mock('./contexts/NotificationContext', () => ({
   NotificationProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));

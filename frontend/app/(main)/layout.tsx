@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
 
 import { AlertBanner } from '@/app/components/insights/AlertBanner';
-import { MainSidePanelLayout } from '@/app/components/side-panel/MainSidePanelLayout';
+import { MainPageFrame } from '@/app/components/MainPageFrame';
 import { SystemHealthBanner } from '@/app/components/system-health/SystemHealthBanner';
 
 export default function MainLayout({ children }: { children: ReactNode }): React.JSX.Element {
   return (
-    <MainSidePanelLayout>
+    <MainPageFrame>
       {/* Spacing and the page gutter live on the wrapper (.seneca-page-banners), so
           the banners line up with the page below whichever of them shows. */}
       <div className="seneca-page-banners">
@@ -14,6 +14,6 @@ export default function MainLayout({ children }: { children: ReactNode }): React
         <AlertBanner />
       </div>
       {children}
-    </MainSidePanelLayout>
+    </MainPageFrame>
   );
 }
