@@ -3,23 +3,29 @@ import type { EntityManager, Repository } from 'typeorm';
 import { type Integration, IntegrationProvider } from '../../entities/integration.entity';
 import { OpenProtocolSettings } from '../../entities/open-protocol-settings.entity';
 
+/** Failed messages one sync tries again, on top of its new ones. */
+const RETRIES_PER_SYNC = 10;
+
 /** How far a mailbox was read: the last UID taken, valid while UIDVALIDITY stays (#679). */
 interface ImapCursor {
   uidValidity: string;
   lastUid: number;
+  /** UIDs behind `lastUid` that failed and are still to be taken. */
+  retry?: number[];
 }
 
 const cursorOf = (settings: OpenProtocolSettings | null): ImapCursor | null => {
   const cursor = settings?.config?.imapCursor as Partial<ImapCursor> | undefined;
   return typeof cursor?.uidValidity === 'string' && typeof cursor.lastUid === 'number'
-    ? { uidValidity: cursor.uidValidity, lastUid: cursor.lastUid }
+    ? { uidValidity: cursor.uidValidity, lastUid: cursor.lastUid, retry: cursor.retry ?? [] }
     : null;
 };
 
 /**
- * The UIDs one sync takes: the next ones after the stored cursor, oldest
- * first, so every message is reached in turn; on the first sync, or after the
- * server renumbered the mailbox (a new UIDVALIDITY), the newest ones.
+ * The UIDs one sync takes: a few that failed before, then the next ones after
+ * the stored cursor, oldest first, so every message is reached in turn; on the
+ * first sync, or after the server renumbered the mailbox (a new UIDVALIDITY),
+ * the newest ones.
  */
 export function imapBatch(
   searched: unknown,
@@ -30,17 +36,47 @@ export function imapBatch(
   const uids = (Array.isArray(searched) ? (searched as number[]) : []).sort((a, b) => a - b);
   const cursor = cursorOf(settings);
   if (cursor && cursor.uidValidity === String(uidValidity)) {
-    return uids.filter(uid => uid > cursor.lastUid).slice(0, limit);
+    const retried = (cursor.retry ?? []).filter(uid => uids.includes(uid));
+    return [
+      ...retried.slice(0, RETRIES_PER_SYNC),
+      ...uids.filter(uid => uid > cursor.lastUid).slice(0, limit),
+    ];
   }
   return uids.slice(-limit);
 }
 
 /**
- * Remembers how far the sync got: up to the message before the first one that
- * failed (a dropped connection, a parse or database error), so that one is
- * tried again next time rather than passed for good. Merged into the stored
- * config, and only while it still names the same host and mailbox: settings
- * saved meanwhile are not overwritten with the copy read at the start.
+ * The cursor after a batch. A message that failed (a parse or database error)
+ * goes on the retry list, so it neither gets lost nor holds back the mail after
+ * it. A batch where nothing worked (a dropped connection) moves nothing, and
+ * only turns the retry list so that every entry gets its turn.
+ */
+function cursorAfter(
+  previous: ImapCursor | null,
+  uidValidity: string,
+  batch: number[],
+  failed: Set<number>,
+): ImapCursor | null {
+  const same = previous?.uidValidity === uidValidity ? previous : null;
+  const waiting = same?.retry ?? [];
+  const tried = new Set(batch);
+  const untried = waiting.slice(RETRIES_PER_SYNC);
+  if (batch.every(uid => failed.has(uid))) {
+    const turned = [...untried, ...waiting.slice(0, RETRIES_PER_SYNC).filter(uid => tried.has(uid))];
+    return same && turned.length > 0 ? { ...same, retry: turned } : null;
+  }
+  const retry = [...untried, ...batch.filter(uid => failed.has(uid))];
+  return {
+    uidValidity,
+    lastUid: Math.max(same?.lastUid ?? 0, ...batch),
+    ...(retry.length > 0 ? { retry } : {}),
+  };
+}
+
+/**
+ * Stores the cursor, merged into the config and only while it still names the
+ * same host and mailbox: settings saved meanwhile are not overwritten with the
+ * copy read at the start.
  */
 async function saveImapCursor(
   manager: EntityManager,
@@ -49,12 +85,13 @@ async function saveImapCursor(
   batch: number[],
   failed: Set<number>,
 ): Promise<void> {
-  const firstFailure = batch.findIndex(uid => failed.has(uid));
-  const done = firstFailure === -1 ? batch : batch.slice(0, firstFailure);
-  if (!settings || done.length === 0 || uidValidity === undefined) {
+  if (!settings || batch.length === 0 || uidValidity === undefined) {
     return;
   }
-  const imapCursor: ImapCursor = { uidValidity: String(uidValidity), lastUid: Math.max(...done) };
+  const imapCursor = cursorAfter(cursorOf(settings), String(uidValidity), batch, failed);
+  if (!imapCursor) {
+    return;
+  }
   await manager.query(
     `UPDATE open_protocol_settings SET config = config || jsonb_build_object('imapCursor', $1::jsonb)
       WHERE id = $2 AND config->>'host' IS NOT DISTINCT FROM $3 AND config->>'mailbox' IS NOT DISTINCT FROM $4`,
