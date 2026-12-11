@@ -187,11 +187,7 @@ export async function exportBalanceAsPdf(
     defaultStyle: { font: 'Roboto', fontSize: 9 },
   };
 
-  return new Promise<Buffer>(resolve => {
-    pdfMake.createPdf(docDefinition).getBuffer((buffer: Uint8Array) => {
-      resolve(Buffer.from(buffer));
-    });
-  });
+  return Buffer.from(await pdfMake.createPdf(docDefinition).getBuffer());
 }
 
 function round2(value: number): number {

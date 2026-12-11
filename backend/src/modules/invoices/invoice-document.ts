@@ -360,11 +360,7 @@ export async function buildInvoicePdf(input: InvoiceDocumentInput): Promise<Buff
     defaultStyle: { font: 'Roboto', fontSize: 9 },
   };
 
-  return new Promise<Buffer>(resolve => {
-    pdfMake.createPdf(docDefinition).getBuffer((buffer: Uint8Array) => {
-      resolve(Buffer.from(buffer));
-    });
-  });
+  return Buffer.from(await pdfMake.createPdf(docDefinition).getBuffer());
 }
 
 /**
@@ -467,9 +463,5 @@ export async function buildCreditNotePdf(input: CreditNoteDocumentInput): Promis
     defaultStyle: { font: 'Roboto', fontSize: 9 },
   };
 
-  return new Promise<Buffer>(resolve => {
-    pdfMake.createPdf(docDefinition).getBuffer((buffer: Uint8Array) => {
-      resolve(Buffer.from(buffer));
-    });
-  });
+  return Buffer.from(await pdfMake.createPdf(docDefinition).getBuffer());
 }
