@@ -85,8 +85,6 @@ export interface BudgetFormData {
   endsOn: string;
 }
 
-export type BudgetDrawerIntent = 'create' | 'edit' | 'spending';
-
 const DEFAULT_CURRENCY = 'USD';
 
 const makeEmptyForm = (currency: string): BudgetFormData => ({

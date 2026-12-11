@@ -1,5 +1,3 @@
-export type FinancialDocumentStatus = 'draft' | 'needs_review' | 'approved' | 'submitted' | 'paid';
-
 export interface ReceiptLineItem {
   description: string;
   amount: number;
