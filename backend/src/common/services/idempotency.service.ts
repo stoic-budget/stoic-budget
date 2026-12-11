@@ -1,4 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as crypto from 'crypto';
 import { LessThan, Repository } from 'typeorm';
@@ -145,9 +146,10 @@ export class IdempotencyService {
   }
 
   /**
-   * Clean up expired idempotency keys
-   * Should be called periodically by a cron job
+   * Clean up expired idempotency keys. Several modules provide this service, so
+   * it runs once per instance; the extra runs find nothing.
    */
+  @Cron(CronExpression.EVERY_DAY_AT_4AM)
   async cleanupExpiredKeys(): Promise<number> {
     const result = await this.idempotencyKeyRepository.delete({
       expiresAt: LessThan(new Date()),

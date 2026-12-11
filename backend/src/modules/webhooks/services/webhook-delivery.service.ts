@@ -1,9 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, LessThan, Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { WebhookDelivery, WebhookDeliveryStatus } from '../../../entities/webhook-delivery.entity';
 import { WebhookEvent } from '../../../entities/webhook-subscription.entity';
+
+/** How long a finished delivery stays in its subscription's history. */
+const KEEP_FINISHED_MS = 90 * 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class WebhookDeliveryService {
@@ -25,6 +29,15 @@ export class WebhookDeliveryService {
       nextAttemptAt: new Date(),
     });
     return this.repo.save(delivery);
+  }
+
+  /** Deliveries still due for a retry are never touched. */
+  @Cron(CronExpression.EVERY_DAY_AT_4AM)
+  async pruneFinished(now = new Date()): Promise<void> {
+    await this.repo.delete({
+      status: In([WebhookDeliveryStatus.SUCCESS, WebhookDeliveryStatus.EXHAUSTED]),
+      createdAt: LessThan(new Date(now.getTime() - KEEP_FINISHED_MS)),
+    });
   }
 
   async findForSubscription(subscriptionId: string): Promise<WebhookDelivery[]> {

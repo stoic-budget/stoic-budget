@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, type Repository } from 'typeorm';
 import { Insight } from '../../entities/insight.entity';
@@ -276,17 +277,16 @@ export class InsightsService {
     };
   }
 
+  @Cron(CronExpression.EVERY_DAY_AT_4AM)
   async cleanupExpired() {
     const now = new Date();
+    // Long past: a row just expired is refreshed, not recreated and sent again.
     const result = await this.insightRepository.delete({
-      expiresAt: LessThan(now),
+      expiresAt: LessThan(new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)),
       isDismissed: false,
     });
 
-    return {
-      deleted: result.affected ?? 0,
-      checkedAt: now.toISOString(),
-    };
+    return { deleted: result.affected ?? 0, checkedAt: now.toISOString() };
   }
 
   private async resolveLocale(userId: string): Promise<string> {
