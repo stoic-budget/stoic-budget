@@ -499,13 +499,6 @@ export class NotificationsService {
     return normalized;
   }
 
-  /** True when the event reaches the user over at least one channel. */
-  async isTypeEnabled(userId: string, type: NotificationType): Promise<boolean> {
-    const preferences = await this.getPreferences(userId);
-    const channels = this.resolveChannels(preferences, type);
-    return channels.inApp || channels.email || channels.telegram;
-  }
-
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async cleanupOldNotifications(): Promise<void> {
     const cutoffDate = new Date();

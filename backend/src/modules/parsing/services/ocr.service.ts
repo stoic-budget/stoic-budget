@@ -68,14 +68,6 @@ export class OcrService {
     return SUPPORTED_IMAGE_EXTENSIONS.has(ext);
   }
 
-  getSupportedImageExtensions(): string[] {
-    return Array.from(SUPPORTED_IMAGE_EXTENSIONS);
-  }
-
-  getSupportedLanguages(): SupportedLanguage[] {
-    return [...OcrService.SUPPORTED_LANGUAGES];
-  }
-
   resolveLanguages(requested?: string[]): string[] {
     if (!requested || requested.length === 0) {
       return ['eng'];

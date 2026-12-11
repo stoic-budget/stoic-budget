@@ -7,7 +7,6 @@ import {
 import {
   firstOccurrence,
   gridDate,
-  monthlyRuleFrom,
   nextOccurrence,
   nextToMake,
   occurrencesBetween,
@@ -184,12 +183,6 @@ describe('recurrence rules', () => {
   it('never yields a date before the requested day', () => {
     expect(nextOccurrence(rule({}), '2025-06-01')).toBe('2026-01-31');
     expect(gridDate(rule({}), 1)).toBe('2026-02-28');
-  });
-
-  it('reads an old "recurring" flag as every month on the due day', () => {
-    const legacy = monthlyRuleFrom('2026-03-31');
-    expect(nextOccurrence(legacy, '2026-03-31')).toBe('2026-04-30');
-    expect(nextOccurrence(legacy, '2026-04-30')).toBe('2026-05-31');
   });
 });
 

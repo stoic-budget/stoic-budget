@@ -302,13 +302,5 @@ www.isracard.co.il
       const resolved = ocrService.resolveLanguages(['heb']);
       expect(resolved).toEqual(['heb']);
     });
-
-    it('includes Hebrew in supported languages', () => {
-      const ocrService = new OcrService();
-      const languages = ocrService.getSupportedLanguages();
-      const hebrew = languages.find(l => l.code === 'heb');
-      expect(hebrew).toBeDefined();
-      expect(hebrew?.script).toBe('Hebrew');
-    });
   });
 });

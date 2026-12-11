@@ -90,19 +90,6 @@ describe('OcrService', () => {
     });
   });
 
-  describe('getSupportedLanguages', () => {
-    it('returns at least 15 supported languages', () => {
-      const languages = service.getSupportedLanguages();
-
-      expect(languages.length).toBeGreaterThanOrEqual(15);
-      expect(languages).toContainEqual(expect.objectContaining({ code: 'eng', name: 'English' }));
-      expect(languages).toContainEqual(expect.objectContaining({ code: 'rus', name: 'Russian' }));
-      expect(languages).toContainEqual(expect.objectContaining({ code: 'deu', name: 'German' }));
-      expect(languages).toContainEqual(expect.objectContaining({ code: 'ara', name: 'Arabic' }));
-      expect(languages).toContainEqual(expect.objectContaining({ code: 'jpn', name: 'Japanese' }));
-    });
-  });
-
   describe('resolveLanguages', () => {
     it('returns default languages when none specified', () => {
       expect(service.resolveLanguages(undefined)).toEqual(['eng']);
@@ -156,19 +143,6 @@ describe('OcrService', () => {
 
     it('returns eng for Latin script', () => {
       expect(service.getLanguagesForScript('Latin')).toContain('eng');
-    });
-  });
-
-  describe('getSupportedImageExtensions', () => {
-    it('returns supported extensions', () => {
-      const extensions = service.getSupportedImageExtensions();
-
-      expect(extensions).toContain('.png');
-      expect(extensions).toContain('.jpg');
-      expect(extensions).toContain('.jpeg');
-      expect(extensions).toContain('.tiff');
-      expect(extensions).toContain('.webp');
-      expect(extensions).toContain('.bmp');
     });
   });
 });

@@ -24,9 +24,6 @@ export const ATTACHMENT_MIME_TYPES: ReadonlySet<string> = new Set([
   'application/pdf',
 ]);
 
-/** Same ceiling as every other upload (validateFile, multerConfig). */
-export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
-
 /** Where the files live. Read-only: nothing is created here, see ensureAttachmentsDir. */
 export function attachmentsDir(): string {
   return path.join(resolveUploadsDir(), ATTACHMENTS_SUBDIR);

@@ -13,7 +13,6 @@ import {
   type ImportSessionPreviewClassification,
   ImportSessionStatus,
 } from '../../../entities/import-session.entity';
-import { Statement } from '../../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { User } from '../../../entities/user.entity';
 import { Workspace } from '../../../entities/workspace.entity';
@@ -86,7 +85,7 @@ const getErrorMessage = (error: unknown): string =>
  * Handles session creation, preview/commit processing, conflict resolution, and session management.
  *
  * Workflow:
- * 1. Create session (createSession)
+ * 1. Create session
  * 2. Preview import (processImport with mode='preview')
  * 3. Resolve conflicts if needed (resolveConflicts)
  * 4. Commit import (processImport with mode='commit')
@@ -100,8 +99,6 @@ export class ImportSessionService {
     private readonly importSessionRepository: Repository<ImportSession>,
     @InjectRepository(Transaction)
     transactionRepository: Repository<Transaction>,
-    @InjectRepository(Statement)
-    private readonly statementRepository: Repository<Statement>,
     @InjectRepository(Workspace)
     private readonly workspaceRepository: Repository<Workspace>,
     @InjectRepository(User)
@@ -127,103 +124,6 @@ export class ImportSessionService {
     });
 
     return user?.name || user?.email || 'User';
-  }
-
-  /**
-   * Create a new import session.
-   * Validates workspace, user, and statement existence before creating the session.
-   *
-   * @param workspaceId Workspace ID
-   * @param userId User ID initiating the import
-   * @param statementId Statement ID (optional, for statement-based imports)
-   * @param mode Import mode (preview or commit)
-   * @param fileHash Hash of the file being imported (for idempotency)
-   * @param fileName Original filename
-   * @param fileSize File size in bytes (optional, defaults to 0 if not provided)
-   * @returns Created import session
-   * @throws ImportValidationError if workspace/user/statement not found
-   */
-  async createSession(
-    workspaceId: string,
-    userId: string,
-    statementId: string | null,
-    mode: ImportSessionMode,
-    fileHash: string,
-    fileName: string,
-    fileSize?: number,
-  ): Promise<ImportSession> {
-    this.logger.log(
-      `Creating import session: workspace=${workspaceId}, user=${userId}, mode=${mode}, file=${fileName}`,
-    );
-
-    // Validate workspace exists
-    const workspace = await this.workspaceRepository.findOne({ where: { id: workspaceId } });
-    if (!workspace) {
-      throw new ImportValidationError(`Workspace not found: ${workspaceId}`, { workspaceId });
-    }
-
-    // Validate user exists (optional - user can be null for system imports)
-    if (userId) {
-      const user = await this.userRepository.findOne({ where: { id: userId } });
-      if (!user) {
-        throw new ImportValidationError(`User not found: ${userId}`, { userId });
-      }
-    }
-
-    // Validate statement exists if provided
-    if (statementId) {
-      const statement = await this.statementRepository.findOne({
-        where: { id: statementId, workspaceId },
-      });
-      if (!statement) {
-        throw new ImportValidationError(
-          `Statement not found: ${statementId} in workspace ${workspaceId}`,
-          { statementId, workspaceId },
-        );
-      }
-    }
-
-    // Check for existing session with same file hash (idempotency)
-    const existingSession = await this.importSessionRepository.findOne({
-      where: {
-        workspaceId,
-        fileHash,
-      },
-      order: { createdAt: 'DESC' },
-    });
-
-    // FAILED (like CANCELLED) does not short-circuit: nothing ever re-runs a
-    // failed session in place (see the now-removed automatic retry scheduler
-    // in ImportRetryService), so treating it as "already handled" here would
-    // permanently block the only real retry path — re-uploading the same file.
-    if (
-      existingSession &&
-      existingSession.status !== ImportSessionStatus.CANCELLED &&
-      existingSession.status !== ImportSessionStatus.FAILED
-    ) {
-      this.logger.warn(
-        `Import session already exists for file hash ${fileHash}, returning existing session`,
-      );
-      return existingSession;
-    }
-
-    // Create new session
-    const session = this.importSessionRepository.create({
-      workspaceId,
-      userId: userId || null,
-      statementId: statementId || null,
-      mode,
-      fileHash,
-      fileName,
-      fileSize: fileSize ?? 0,
-      status: ImportSessionStatus.PENDING,
-      sessionMetadata: null,
-    });
-
-    const savedSession = await this.importSessionRepository.save(session);
-
-    this.logger.log(`Created import session: ${savedSession.id}`);
-    return savedSession;
   }
 
   /**

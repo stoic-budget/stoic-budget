@@ -74,9 +74,6 @@ export const CHAINS: Record<number, ChainConfig> = {
 
 export const SUPPORTED_CHAIN_IDS = Object.keys(CHAINS).map(Number);
 
-/** EVM chains, ascending by chain id (numeric object keys always iterate that way). */
-export const EVM_CHAIN_IDS = SUPPORTED_CHAIN_IDS.filter(id => CHAINS[id].family === 'evm');
-
 export const DEFAULT_CHAIN_ID = ETHEREUM_CHAIN_ID;
 
 export const NATIVE_ASSET_BY_CHAIN: Record<number, string> = Object.fromEntries(

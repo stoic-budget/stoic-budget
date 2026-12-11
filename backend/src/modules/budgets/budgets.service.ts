@@ -230,11 +230,6 @@ export class BudgetsService {
     });
   }
 
-  async getTopBudgets(workspaceId: string, limit = 5): Promise<BudgetWithSpending[]> {
-    const all = await this.findAll(workspaceId);
-    return all.sort((a, b) => (b.percentUsed ?? -1) - (a.percentUsed ?? -1)).slice(0, limit);
-  }
-
   /**
    * Alerts for the current period, and for each closed period one of `days`
    * falls in: rows confirmed only now (a statement for last month approved

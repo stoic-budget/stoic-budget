@@ -675,11 +675,6 @@ export class UniversalAmountParser {
     return currencyInText(text, this.currencies);
   }
 
-  addCurrency(code: string, info: CurrencyInfo): void {
-    this.currencies.set(code, info);
-    this.logger.log(`Added custom currency: ${code}`);
-  }
-
   getSupportedCurrencies(): string[] {
     return Array.from(this.currencies.keys());
   }

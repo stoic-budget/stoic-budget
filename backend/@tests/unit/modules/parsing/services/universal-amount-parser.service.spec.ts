@@ -345,22 +345,4 @@ describe('UniversalAmountParser', () => {
       expect(currencies).toContain('ILS');
     });
   });
-
-  // ─── addCurrency ──────────────────────────────────────────
-
-  describe('addCurrency', () => {
-    it('adds a custom currency and can parse it', async () => {
-      service.addCurrency('BTC', {
-        code: 'BTC',
-        symbol: '₿',
-        symbolPosition: 'before',
-        decimalSeparator: '.',
-        thousandsSeparator: ',',
-      });
-
-      const result = await service.parseAmount('₿1.50');
-      expect(result).toMatchObject({ amount: 1.50, currency: 'BTC' });
-      expect(service.getSupportedCurrencies()).toContain('BTC');
-    });
-  });
 });

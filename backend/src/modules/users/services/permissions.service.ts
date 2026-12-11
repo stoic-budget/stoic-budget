@@ -81,22 +81,6 @@ export class PermissionsService {
   }
 
   /**
-   * Check if user has any of the specified permissions
-   */
-  hasAnyPermission(user: User, permissions: Permission[]): boolean {
-    const userPermissions = this.getUserPermissions(user);
-    return permissions.some(permission => userPermissions.includes(permission));
-  }
-
-  /**
-   * Check if user has all of the specified permissions
-   */
-  hasAllPermissions(user: User, permissions: Permission[]): boolean {
-    const userPermissions = this.getUserPermissions(user);
-    return permissions.every(permission => userPermissions.includes(permission));
-  }
-
-  /**
    * Update user permissions
    */
   async updateUserPermissions(

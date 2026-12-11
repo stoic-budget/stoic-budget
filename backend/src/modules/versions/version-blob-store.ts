@@ -1,5 +1,4 @@
 import * as crypto from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
@@ -21,16 +20,6 @@ export function resolveVersionsRoot(): string {
 export class VersionBlobStore {
   constructor(private readonly root: string = resolveVersionsRoot()) {}
 
-  /** Stores a file by its content and returns its sha256. */
-  async putFile(workspaceId: string, sourcePath: string): Promise<string> {
-    const sha = await this.hashFile(sourcePath);
-    const target = this.blobPath(workspaceId, sha);
-    if (!(await this.exists(target))) {
-      await this.writeOnce(target, temporary => fs.copyFile(sourcePath, temporary));
-    }
-    return sha;
-  }
-
   /** Stores bytes by their content and returns their sha256. */
   async putBytes(workspaceId: string, bytes: Buffer): Promise<string> {
     const sha = crypto.createHash('sha256').update(bytes).digest('hex');
@@ -43,22 +32,6 @@ export class VersionBlobStore {
 
   readBytes(workspaceId: string, sha: string): Promise<Buffer> {
     return fs.readFile(this.blobPath(workspaceId, sha));
-  }
-
-  /**
-   * Puts a stored file at `target` without copying it: a hard link on the same
-   * volume, a copy when the target is on another one.
-   */
-  async linkInto(workspaceId: string, sha: string, target: string): Promise<void> {
-    const source = this.blobPath(workspaceId, sha);
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    try {
-      await fs.link(source, target);
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code !== 'EXDEV' && code !== 'EPERM') throw error;
-      await fs.copyFile(source, target);
-    }
   }
 
   /**
@@ -114,14 +87,6 @@ export class VersionBlobStore {
     } finally {
       await fs.rm(temporary, { force: true }).catch(() => undefined);
     }
-  }
-
-  private async hashFile(file: string): Promise<string> {
-    const hash = crypto.createHash('sha256');
-    for await (const chunk of createReadStream(file)) {
-      hash.update(chunk as Buffer);
-    }
-    return hash.digest('hex');
   }
 
   private async exists(file: string): Promise<boolean> {

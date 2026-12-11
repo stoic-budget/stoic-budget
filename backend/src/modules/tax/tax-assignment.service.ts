@@ -408,8 +408,3 @@ export const assignmentAmount = (amount: number | string, currency: string) => (
   amountMinor: toMinor(amount, currency),
   currency,
 });
-
-/** Convenience for callers holding a major-unit amount. */
-export function amountToMinor(amount: number | string | null, currency?: string | null): number {
-  return amount === null ? 0 : toMinor(amount, currency);
-}

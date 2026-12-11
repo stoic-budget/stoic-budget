@@ -44,9 +44,6 @@ export { OPENVERSE_API } from '../../common/utils/openverse.util';
  */
 export const COVER_SEARCH_PAGE_SIZE = 18;
 
-/** Openverse stops paginating well before this; the cap only bounds the input. */
-export const COVER_SEARCH_MAX_PAGE = 20;
-
 export const COVER_SEARCH_TIMEOUT_MS = 8000;
 export const COVER_DOWNLOAD_TIMEOUT_MS = 10000;
 
@@ -61,7 +58,3 @@ export { OPENVERSE_CONTENT_TYPES as COVER_CONTENT_TYPES } from '../../common/uti
 
 /** Where stored covers live, under the uploads directory. */
 export const COVER_DIRECTORY = 'goal-covers';
-
-export function isGoalCoverPreset(value: string): value is GoalCoverPreset {
-  return (GOAL_COVER_PRESETS as readonly string[]).includes(value);
-}

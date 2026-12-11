@@ -1,6 +1,5 @@
 import {
   generateTransactionFingerprint,
-  normalizeForFingerprint,
   type OccurrenceHolder,
   occurrenceFingerprint,
   occurrencesOf,
@@ -240,30 +239,6 @@ describe('Fingerprint Utility', () => {
       const fingerprint2 = generateTransactionFingerprint(input2);
 
       expect(fingerprint1).not.toBe(fingerprint2);
-    });
-  });
-
-  describe('normalizeForFingerprint', () => {
-    it('should convert to lowercase', () => {
-      expect(normalizeForFingerprint('TEST STRING')).toBe('test string');
-    });
-
-    it('should trim whitespace', () => {
-      expect(normalizeForFingerprint('  test string  ')).toBe('test string');
-    });
-
-    it('should collapse multiple spaces to single space', () => {
-      expect(normalizeForFingerprint('test    string   with   spaces')).toBe(
-        'test string with spaces',
-      );
-    });
-
-    it('should handle empty strings', () => {
-      expect(normalizeForFingerprint('')).toBe('');
-    });
-
-    it('should handle strings with only whitespace', () => {
-      expect(normalizeForFingerprint('   ')).toBe('');
     });
   });
 });

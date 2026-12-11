@@ -6,7 +6,6 @@ import {
   normalizeLimitToMonth,
   overlapsWindow,
   parseDateOnly,
-  parseMonthKey,
   previousPeriods,
   ROLLOVER_MAX_PERIODS,
   toMonthKey,
@@ -63,21 +62,12 @@ describe('normalizeLimitToMonth', () => {
 });
 
 describe('month keys', () => {
-  it('resolves a YYYY-MM key to a date inside that month', () => {
-    expect(parseMonthKey('2026-02', new Date(2026, 8, 1))).toEqual(new Date(2026, 1, 1));
-  });
-
-  it('falls back when no key is given', () => {
-    const fallback = new Date(2026, 8, 8);
-    expect(parseMonthKey(undefined, fallback)).toBe(fallback);
-  });
-
   it('pads single-digit months on the way out', () => {
     expect(toMonthKey(new Date(2026, 0, 31))).toBe('2026-01');
   });
 
-  it('round-trips a key through the month range', () => {
-    const { start, end } = computeMonthRange(parseMonthKey('2026-02', new Date()));
+  it('spans a whole month', () => {
+    const { start, end } = computeMonthRange(new Date(2026, 1, 1));
     expect(start).toEqual(new Date(2026, 1, 1));
     // 2026 is not a leap year: February must end on the 28th.
     expect(end).toEqual(new Date(2026, 1, 28));
