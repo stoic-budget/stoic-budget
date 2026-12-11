@@ -105,6 +105,21 @@ describe('Storage file list', () => {
     });
   });
 
+  it('asks for grants and links once, however many files there are', async () => {
+    const many = Array.from({ length: 30 }, (_, index) => file(`st-${index}`));
+    const { service, deps } = listWorld(many, {
+      links: [{ id: 'link-1', statementId: 'st-3' }, { id: 'link-2', statementId: 'st-3' }],
+    });
+
+    const list = await service.getStorageFiles(ME, WS);
+
+    expect(list.find(f => f.id === 'st-3')?.sharedLinksCount).toBe(2);
+    expect(deps.filePermissionRepository.findOne).not.toHaveBeenCalled();
+    expect(deps.filePermissionRepository.find).toHaveBeenCalledTimes(1);
+    expect(deps.sharedLinkRepository.find).toHaveBeenCalledTimes(1);
+    expect(deps.sharedLinkRepository.count).not.toHaveBeenCalled();
+  });
+
   it('lets an admin reshare a peer’s file', async () => {
     const admin = { ...ME_MEMBER, role: WorkspaceRole.ADMIN };
     const { service } = listWorld([file('st-peer', { userId: 'user-peer' })], { members: [admin] });
