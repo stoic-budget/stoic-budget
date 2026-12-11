@@ -1,3 +1,4 @@
+import { In, LessThan } from 'typeorm';
 import { BackupDestinationKind, BackupRunStatus, BackupRunTrigger } from '../../../../src/entities';
 import { AuditAction, EntityType, Severity } from '../../../../src/entities/audit-event.entity';
 import { BackupsService } from '../../../../src/modules/backups/backups.service';
@@ -71,6 +72,7 @@ describe('BackupsService', () => {
       configuration,
       expect.stringMatching(/\.stoic-budget-backup$/),
       Buffer.from('encrypted archive'),
+      expect.any(Function),
     );
     expect(run.status).toBe(BackupRunStatus.SUCCEEDED);
     expect(run.trigger).toBe(BackupRunTrigger.MANUAL);
@@ -106,6 +108,47 @@ describe('BackupsService', () => {
 
     expect(run.status).toBe(BackupRunStatus.SUCCEEDED);
     expect(run.errorMessage).toBe('Saved without 1 missing file(s): statement statement-1 (bank.csv)');
+  });
+
+  it('stops offering the download of an archive retention removed', async () => {
+    const runRepository = {
+      ...repository(),
+      find: vi.fn().mockResolvedValue([
+        { id: 'run-old', destinationFile: 'nightly-workspace-1/old.stoic-budget-backup' },
+        { id: 'run-kept', destinationFile: 'nightly-workspace-1/kept.stoic-budget-backup' },
+      ]),
+    };
+    const destination = {
+      store: vi.fn(async (_config, name: string, _data, onRemoved: (f: string[]) => void) => {
+        onRemoved(['nightly-workspace-1/old.stoic-budget-backup']);
+        return `nightly-workspace-1/${name}`;
+      }),
+    };
+    const service = createService({
+      configurationRepository: repository({ id: 'config-1', workspaceId: 'workspace-1' }),
+      runRepository,
+      destination,
+      archive: { create: vi.fn().mockResolvedValue(Buffer.from('encrypted archive')) },
+    });
+
+    await service.createRun(user, 'workspace-1');
+
+    expect(runRepository.update).toHaveBeenCalledWith(
+      { configurationId: 'config-1', workspaceId: 'workspace-1', id: In(['run-old']) },
+      { destinationFile: null },
+    );
+  });
+
+  it('closes a run left running by a process that died', async () => {
+    const runRepository = repository();
+    const now = new Date('2026-01-02T00:00:00Z');
+
+    await createService({ runRepository }).failAbandonedRuns(now);
+
+    expect(runRepository.update).toHaveBeenCalledWith(
+      { status: BackupRunStatus.RUNNING, startedAt: LessThan(new Date('2026-01-01T18:00:00Z')) },
+      expect.objectContaining({ status: BackupRunStatus.FAILED, finishedAt: now }),
+    );
   });
 
   describe('audit events', () => {

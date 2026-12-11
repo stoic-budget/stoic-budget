@@ -17,7 +17,7 @@ import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { blobOf } from '@/app/lib/blob-of';
 import { APP_SLUG } from '@/app/lib/brand';
-import type { BackupImportPreview } from '@/app/lib/contracts';
+import type { BackupImportPreview, BackupRun } from '@/app/lib/contracts';
 import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { formatStoredDateTime } from '@/app/lib/user-format-store';
 
@@ -30,16 +30,6 @@ type BackupConfig = {
   enabled: boolean;
   lastSuccessfulAt: string | null;
   passwordConfigured: boolean;
-};
-
-type BackupRun = {
-  id: string;
-  status: 'running' | 'succeeded' | 'failed';
-  trigger: 'manual' | 'scheduled';
-  createdAt: string;
-  finishedAt: string | null;
-  sizeBytes: string | null;
-  errorMessage: string | null;
 };
 
 const defaultConfig: BackupConfig = {
@@ -437,7 +427,7 @@ export function BackupSection() {
                             : 'default'
                       }
                     />
-                    {run.status === 'succeeded' ? (
+                    {run.status === 'succeeded' && run.destinationFile ? (
                       <Button
                         size="small"
                         onClick={() => void download(run)}
