@@ -47,7 +47,7 @@ rm -rf "$WORK" && mkdir -p "$WORK/in"
 if [ "$#" -gt 0 ]; then
   cp "$@" "$WORK/in/"
 else
-  docker exec "$BACKEND" sh -c 'cd /app && rm -rf /tmp/peppol-out && PEPPOL_OUT=/tmp/peppol-out npx jest --config jest.unit.config.ts @tests/unit/modules/e-invoices/peppol-ubl-writer >/dev/null 2>&1'
+  docker exec "$BACKEND" sh -c 'cd /app && rm -rf /tmp/peppol-out && PEPPOL_OUT=/tmp/peppol-out node node_modules/.bin/vitest run --project "unit*" @tests/unit/modules/e-invoices/peppol-ubl-writer >/dev/null 2>&1'
   docker cp "$BACKEND":/tmp/peppol-out/. "$WORK/in/"
 fi
 

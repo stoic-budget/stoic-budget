@@ -28,7 +28,7 @@ mkdir -p "$WORK/in"
 if [ "$#" -gt 0 ]; then
   cp "$@" "$WORK/in/"
 else
-  docker exec "$BACKEND" sh -c 'cd /app && rm -rf /tmp/zugferd-out && XRECHNUNG_OUT=/tmp/zugferd-out npx jest --config jest.unit.config.ts @tests/unit/modules/e-invoices/zugferd >/dev/null'
+  docker exec "$BACKEND" sh -c 'cd /app && rm -rf /tmp/zugferd-out && XRECHNUNG_OUT=/tmp/zugferd-out node node_modules/.bin/vitest run --project "unit*" @tests/unit/modules/e-invoices/zugferd >/dev/null'
   docker cp "$BACKEND":/tmp/zugferd-out/. "$WORK/in/"
 fi
 
