@@ -506,6 +506,3 @@ export const createAppTheme = (mode: ThemeMode, preferences: AppThemeOptions = {
     },
   });
 };
-
-export const lightTheme = createAppTheme('light');
-export const darkTheme = createAppTheme('dark');

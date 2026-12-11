@@ -78,8 +78,5 @@ export type RowFilterOp =
 
 export type RowFilter = { col: string; op: RowFilterOp; value?: unknown };
 
-export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-
 export const AGGREGATE_FNS = ['sum', 'avg', 'min', 'max', 'count'] as const;
 export type AggregateFn = (typeof AGGREGATE_FNS)[number];

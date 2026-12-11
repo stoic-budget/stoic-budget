@@ -195,12 +195,6 @@ export function inferColumnType(
   );
 }
 
-const FIELD_TO_TYPE: Record<string, ColumnType> = {
-  date: 'date',
-  amount: 'number',
-  paid: 'boolean',
-};
-
 /** Тип, с которым согласуется правило разбора; нужен, когда пользователь меняет тип руками. */
 export const fieldForType = (type: ColumnType): PasteFieldKey | null => {
   if (type === 'date') {
@@ -214,9 +208,6 @@ export const fieldForType = (type: ColumnType): PasteFieldKey | null => {
   }
   return null;
 };
-
-export const typeForField = (field: PasteFieldKey | null): ColumnType =>
-  field ? (FIELD_TO_TYPE[field] ?? 'text') : 'text';
 
 /** Оставляет от угаданного конфига только то, что имеет смысл для выбранного типа. */
 export const configForType = (

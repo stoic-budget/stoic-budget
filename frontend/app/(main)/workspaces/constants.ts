@@ -13,8 +13,6 @@ export const AVAILABLE_BACKGROUNDS = [
   'michael-fousert-lE5-z4nTCTQ-unsplash.jpg',
 ];
 
-export const DEFAULT_BACKGROUND = 'vidar-nordli-mathisen-641pLhGEEyg-unsplash.jpg';
-
 /** Stored in place of a file name: no photo, a flat warm surface instead. */
 export const PLAIN_BACKGROUND = 'plain';
 

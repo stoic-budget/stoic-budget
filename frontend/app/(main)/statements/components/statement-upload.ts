@@ -19,13 +19,6 @@ type UploadCallbacks = {
   refreshAfterCreate: () => Promise<void>;
 };
 
-type UploadStatementFilesParams = UploadCallbacks & {
-  files: File[];
-  allowDuplicates: boolean;
-  labels: StatementUploadLabels;
-  requireManualCategorySelection?: boolean;
-};
-
 type UploadReceiptScanFilesParams = UploadCallbacks & {
   files: File[];
   labels: StatementUploadLabels;
@@ -89,41 +82,6 @@ export const extractUploadErrorMessage = (error: unknown, fallback: string): str
   }
 
   return fallback;
-};
-
-export const uploadStatementFiles = async ({
-  files,
-  allowDuplicates,
-  labels,
-  onUploadSuccess,
-  refreshAfterCreate,
-  requireManualCategorySelection = false,
-}: UploadStatementFilesParams): Promise<void> => {
-  if (files.length === 0) {
-    throw new Error(labels.pickAtLeastOne);
-  }
-
-  const formData = new FormData();
-  for (const file of files) {
-    formData.append('files', file);
-  }
-  formData.append('allowDuplicates', allowDuplicates ? 'true' : 'false');
-  formData.append(
-    'requireManualCategorySelection',
-    requireManualCategorySelection ? 'true' : 'false',
-  );
-
-  try {
-    await apiClient.post('/statements/upload', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    });
-
-    onUploadSuccess(labels.uploadedProcessing);
-    await refreshAfterCreate();
-  } catch (error) {
-    console.error('Failed to upload statements:', error);
-    throw new Error(extractUploadErrorMessage(error, labels.uploadFailed), { cause: error });
-  }
 };
 
 export const uploadReceiptScanFiles = async ({

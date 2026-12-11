@@ -137,10 +137,6 @@ const getCurrencySymbol = (currencyCode: string): string => {
   }
 };
 
-export function getCurrencySymbolForCode(currencyCode: string): string {
-  return getCurrencySymbol(currencyCode.toUpperCase());
-}
-
 export const WORLD_CURRENCY_CODES = getWorldCurrencyCodes();
 
 export function buildCurrencySearchIndex(

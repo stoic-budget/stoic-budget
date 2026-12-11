@@ -14,9 +14,6 @@ export const CHART_TICK = {
   fontFamily: 'var(--font-dashboard-sans)',
 };
 
-/** A forecast is a guess: the same colours as the facts, and much fainter. */
-export const FORECAST_OPACITY = 0.35;
-
 /** Thin horizontal guides behind bars, two or three of them. */
 export const GRID_STROKE = 'var(--border)';
 

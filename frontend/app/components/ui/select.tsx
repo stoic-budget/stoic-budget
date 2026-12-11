@@ -5,17 +5,6 @@ import MuiSelect, { type SelectProps as MuiSelectProps } from '@mui/material/Sel
 import * as React from 'react';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
 
-/**
- * Chip-sized dropdown for dense toolbars and filter bars. Pair with `size="small"`.
- * The font size has to be set on the inner element: the theme sizes small inputs
- * through a compound selector that plain `sx` keys lose to.
- */
-export const COMPACT_SELECT_SX = {
-  color: 'var(--text-secondary)',
-  backgroundColor: 'var(--card-bg)',
-  '& .MuiSelect-select': { fontSize: 12 },
-};
-
 export type SelectOption = {
   value: string | number;
   label: React.ReactNode;

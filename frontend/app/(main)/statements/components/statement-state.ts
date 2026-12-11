@@ -78,10 +78,6 @@ export const isReceiptProcessing = (
 export const isScanReceiptStatement = (statement: Pick<StatementLike, 'source'>): boolean =>
   statement.source === 'scan';
 
-export const isStoreReceiptStatement = (
-  statement: Pick<StatementLike, 'source' | 'receiptSource'>,
-): boolean => statement.source === 'scan';
-
 // ---------------------------------------------------------------------------
 // Statement formatting helpers
 // ---------------------------------------------------------------------------
@@ -189,8 +185,6 @@ export const DUPLICATE_GROUP_TONES: DuplicateGroupTone[] = [
 // ---------------------------------------------------------------------------
 // API endpoint helpers
 // ---------------------------------------------------------------------------
-
-export const getBulkActionErrorOptions = (id: string): { id: string } => ({ id });
 
 export const getExportEndpoint = (
   statement: Pick<StatementLike, 'id' | 'source' | 'receiptSource'>,

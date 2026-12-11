@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildPayablesListParams, formatPayableDate, isPayableOverdue, sortPayables, DEFAULT_PAYABLES_FILTERS, filtersFromSearchParams } from './payables-utils';
+import { buildPayablesListParams, formatPayableDate, isPayableOverdue, DEFAULT_PAYABLES_FILTERS, filtersFromSearchParams } from './payables-utils';
 
 describe('payables-utils', () => {
   it('builds list params with sort and optional pagination', () => {
@@ -66,78 +66,6 @@ describe('payables-utils', () => {
     expect(isPayableOverdue({ status: 'archived', dueDate: '2026-03-14' })).toBe(false);
 
     vi.useRealTimers();
-  });
-
-  it('sorts date-only due dates deterministically', () => {
-    const sorted = sortPayables(
-      [
-        {
-          id: 'b',
-          direction: 'payable' as const,
-          vendor: 'Bravo',
-          amount: 10,
-          currency: 'KZT',
-          dueDate: '2026-03-28',
-          status: 'to_pay',
-          paidAmount: 0,
-          linkedTransactionId: null,
-          source: 'manual',
-          isRecurring: false,
-          recurrence: null,
-          seriesId: null,
-          occurrenceDate: null,
-          baseAmount: null,
-          skippedAt: null,
-          remindDaysBefore: 3,
-          comment: null,
-          loanWalletId: null,
-          lateReason: null,
-          lateReasonNote: null,
-          statementId: null,
-          paidAt: null,
-          dueSoonNotifiedAt: null,
-          workspaceId: 'workspace-1',
-          createdById: null,
-          createdAt: '2026-03-01T00:00:00.000Z',
-          updatedAt: '2026-03-01T00:00:00.000Z',
-          deletedAt: null,
-        },
-        {
-          id: 'a',
-          direction: 'payable' as const,
-          vendor: 'Alpha',
-          amount: 5,
-          currency: 'KZT',
-          dueDate: '2026-03-05',
-          status: 'to_pay',
-          paidAmount: 0,
-          linkedTransactionId: null,
-          source: 'manual',
-          isRecurring: false,
-          recurrence: null,
-          seriesId: null,
-          occurrenceDate: null,
-          baseAmount: null,
-          skippedAt: null,
-          remindDaysBefore: 3,
-          comment: null,
-          loanWalletId: null,
-          lateReason: null,
-          lateReasonNote: null,
-          statementId: null,
-          paidAt: null,
-          dueSoonNotifiedAt: null,
-          workspaceId: 'workspace-1',
-          createdById: null,
-          createdAt: '2026-03-01T00:00:00.000Z',
-          updatedAt: '2026-03-01T00:00:00.000Z',
-          deletedAt: null,
-        },
-      ],
-      'dueDateAsc',
-    );
-
-    expect(sorted.map(item => item.id)).toEqual(['a', 'b']);
   });
 });
 

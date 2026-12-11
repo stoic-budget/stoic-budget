@@ -19,5 +19,3 @@ export const makeTx =
   (root: unknown) =>
   (path: string[]): string =>
     resolveLabel(getNestedValue(root, path));
-
-export { getNestedValue, resolveLabel };

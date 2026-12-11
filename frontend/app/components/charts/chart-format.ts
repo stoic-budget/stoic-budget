@@ -27,11 +27,6 @@ export function formatMonthLabel(key: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' }).format(parseKey(key));
 }
 
-/** The month alone ("Oct"), for an axis whose years are marked apart. */
-export function formatShortMonthLabel(key: string, locale: string): string {
-  return new Intl.DateTimeFormat(locale, { month: 'short' }).format(parseKey(key));
-}
-
 export function formatDayLabel(key: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
     day: 'numeric',

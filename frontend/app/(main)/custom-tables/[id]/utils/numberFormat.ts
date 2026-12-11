@@ -16,9 +16,6 @@ export interface CellNumberFormat {
   locale?: string | null;
 }
 
-/** Цвет отрицательных сумм в гриде, подвале и формулах. */
-export const NEGATIVE_NUMBER_COLOR = 'var(--destructive)';
-
 const resolveLocale = (locale?: string | null): string =>
   resolveLocaleTag(locale ?? readStoredFormatPreferences().locale);
 

@@ -231,7 +231,6 @@ vi.mock('./ParsingWarningsPanel', () => ({
       Resolve balance warning
     </button>
   ),
-  formatDroppedSample: (value: unknown) => String(value),
 }));
 
 // A stand-in that lists the categories while open, enough to pick one.

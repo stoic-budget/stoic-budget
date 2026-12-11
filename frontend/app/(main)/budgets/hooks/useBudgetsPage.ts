@@ -159,31 +159,6 @@ export async function fetchBudgets(signal?: AbortSignal, date?: string): Promise
   return rows.map(normalizeBudgetItem);
 }
 
-/**
- * Builds the update payload for a budget. Spending-only updates must not resend
- * the budget limit, so only the manual spent amount is included for that intent.
- */
-export function buildBudgetUpdatePayload(
-  formData: BudgetFormData,
-  intent: BudgetDrawerIntent,
-): Partial<BudgetFormData> {
-  if (intent === 'spending') {
-    return { manualSpentAmount: formData.manualSpentAmount };
-  }
-  return {
-    name: formData.name,
-    categoryId: formData.categoryId,
-    limitAmount: formData.limitAmount,
-    manualSpentAmount: formData.manualSpentAmount,
-    periodType: formData.periodType,
-    rolloverMode: formData.rolloverMode,
-    currency: formData.currency,
-    goalId: formData.goalId,
-    startsOn: formData.startsOn,
-    endsOn: formData.endsOn,
-  };
-}
-
 export function useBudgetsPage() {
   const text = useIntlayer('budgetsPage');
   const { currentWorkspace } = useWorkspace();

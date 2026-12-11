@@ -38,8 +38,6 @@ export type ShortcutEntry = {
 export const SHORTCUT_OPEN_FILTERS = 'shortcuts:open-filters';
 export const SHORTCUT_EXPORT = 'shortcuts:export';
 export const SHORTCUT_FOCUS_SEARCH = 'shortcuts:focus-search';
-export const SHORTCUT_SELECT_ALL = 'shortcuts:select-all';
-export const SHORTCUT_DELETE_SELECTED = 'shortcuts:delete-selected';
 /** Opens the shortcuts modal from outside the provider that owns it (the Help panel). */
 export const SHORTCUT_SHOW_SHORTCUTS = 'shortcuts:show-shortcuts';
 export const SHORTCUT_PREVIOUS_MONTH = 'shortcuts:previous-month';

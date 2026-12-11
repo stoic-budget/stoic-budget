@@ -100,15 +100,6 @@ export function useItemVisual(subject: ItemSubject, id: string) {
   });
 }
 
-/** The stored picture of a row, or null. */
-export function useItemImage(
-  subject: ItemSubject,
-  id: string,
-): { data: ItemImage | null | undefined } {
-  const { data } = useItemVisual(subject, id);
-  return { data: data?.image };
-}
-
 /** Sets or removes a row's picture; a bill and its payment share theirs, so all are refetched. */
 export function useItemImageMutations(subject: ItemSubject, id: string) {
   const queryClient = useQueryClient();

@@ -171,5 +171,3 @@ export function SplitTransactionDialog(props: SplitTransactionDialogProps): Reac
     </Dialog>
   );
 }
-
-export default SplitTransactionDialog;
