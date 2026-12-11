@@ -1,4 +1,5 @@
 import type { Components, Theme } from '@mui/material/styles';
+import { ChevronDown } from '@/app/components/icons';
 
 /** Marks the paper of a Select's menu, so its items may wrap. */
 export const SELECT_MENU_CLASS = 'seneca-select-menu';
@@ -48,6 +49,7 @@ export function fitMenuToField(node: HTMLElement): void {
 export const selectMenuComponents: Pick<Components<Theme>, 'MuiSelect' | 'MuiMenuItem'> = {
   MuiSelect: {
     defaultProps: {
+      IconComponent: ChevronDown,
       MenuProps: {
         slotProps: {
           paper: { className: SELECT_MENU_CLASS },
@@ -55,6 +57,7 @@ export const selectMenuComponents: Pick<Components<Theme>, 'MuiSelect' | 'MuiMen
         },
       },
     },
+    styleOverrides: { icon: { fontSize: 20 } },
   },
   MuiMenuItem: {
     styleOverrides: {

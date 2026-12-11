@@ -1,8 +1,8 @@
 'use client';
 
-import StorefrontOutlined from '@mui/icons-material/StorefrontOutlined';
 import clsx from 'clsx';
 import type React from 'react';
+import { Store } from '@/app/components/icons';
 import { usePayeesOverview } from '@/app/components/payees/usePayees';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { VendorIcon } from '@/app/components/VendorIcon';
@@ -51,7 +51,7 @@ export function TopPayeesCard({ month, formatAmount }: TopPayeesCardProps): Reac
   // A failed refetch keeps the list it had; only no list at all (or a first load
   // that failed) reads as a month without payments.
   if (!data?.rows.length) {
-    return <CardEmpty icon={StorefrontOutlined}>{t.empty}</CardEmpty>;
+    return <CardEmpty icon={Store}>{t.empty}</CardEmpty>;
   }
 
   const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });

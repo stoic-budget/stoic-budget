@@ -1,6 +1,5 @@
 'use client';
 
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutlineOutlined';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Dialog from '@mui/material/Dialog';
@@ -12,6 +11,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { CategoryPickerField } from '@/app/components/categories/CategoryPickerField';
 import { DemoNotice } from '@/app/components/demo/DemoNotice';
+import { Trash2 } from '@/app/components/icons';
 import { fillTemplateNodes } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import type { StatementCategorySource } from '@/app/lib/statement-categories';
@@ -81,7 +81,7 @@ function PartRow({
         disabled={!canRemove}
         size="small"
       >
-        <DeleteOutlineIcon fontSize="small" />
+        <Trash2 size={20} />
       </IconButton>
     </Box>
   );

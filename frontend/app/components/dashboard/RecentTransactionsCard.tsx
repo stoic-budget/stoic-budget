@@ -1,10 +1,10 @@
 'use client';
 
-import ReceiptLongOutlined from '@mui/icons-material/ReceiptLongOutlined';
 import clsx from 'clsx';
 import type React from 'react';
 import { useMemo } from 'react';
 import { parseDateOnly, resolveLocale } from '@/app/(main)/dashboard/helpers/dashboard-helpers';
+import { ReceiptText } from '@/app/components/icons';
 import { ItemImageBadge } from '@/app/components/item-images/ItemImageBadge';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import type { DashboardData } from '@/app/hooks/useDashboard';
@@ -41,7 +41,7 @@ export function RecentTransactionsCard({
   return (
     <DashboardCard title={t.title} action={<CardLink href={viewAllHref}>{t.viewAll}</CardLink>}>
       {transactions.length === 0 ? (
-        <CardEmpty icon={ReceiptLongOutlined}>{t.empty}</CardEmpty>
+        <CardEmpty icon={ReceiptText}>{t.empty}</CardEmpty>
       ) : (
         <div className="seneca-dashboard__list">
           {shown.map(tx => {

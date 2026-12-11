@@ -303,7 +303,7 @@ export default function Sidebar({ initialCollapsed = false }: { initialCollapsed
           <path
             d="M4 6H20M4 12H20M4 18H20"
             stroke="currentColor"
-            strokeWidth={2}
+            strokeWidth={1.5}
             strokeLinecap="round"
           />
         </svg>

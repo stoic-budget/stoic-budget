@@ -3,8 +3,9 @@ import { createSvgIcon } from '@mui/material/utils';
 import { createElement } from 'react';
 import { APP_NAME } from '@/app/lib/brand';
 import { tokens } from '@/lib/theme-tokens';
+import { iconComponents } from './components/ui/icon-theme';
 import { selectMenuComponents } from './components/ui/select-menu-theme';
-import { alertRoot, warningButton } from './components/ui/status-theme';
+import { warningButton } from './components/ui/status-theme';
 import { appTypography, springTransitions } from './theme-type-motion';
 
 export type ThemeMode = 'dark' | 'light';
@@ -271,7 +272,7 @@ const getSharedOptions = (
           },
         },
       },
-      MuiAlert: { styleOverrides: { root: alertRoot } },
+      ...iconComponents,
       ...selectMenuComponents,
       MuiMenu: {
         styleOverrides: {

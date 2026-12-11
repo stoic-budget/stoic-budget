@@ -1,10 +1,10 @@
 'use client';
 
-import LightbulbOutlined from '@mui/icons-material/LightbulbOutlined';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
+import { Lightbulb } from '@/app/components/icons';
 import { useMarkPageHintsSeen } from '@/app/components/page-hints/useMarkPageHintsSeen';
 import { useAuth } from '@/app/hooks/useAuth';
 
@@ -71,7 +71,7 @@ export function SuggestionsHint({
         bgcolor: 'var(--surface-soft)',
       }}
     >
-      <LightbulbOutlined
+      <Lightbulb
         aria-hidden
         sx={{ fontSize: 20, color: 'var(--primary)', flexShrink: 0, mt: '2px' }}
       />

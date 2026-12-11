@@ -1,6 +1,5 @@
 'use client';
 
-import EventRepeatOutlined from '@mui/icons-material/EventRepeatOutlined';
 import Skeleton from '@mui/material/Skeleton';
 import { useQuery } from '@tanstack/react-query';
 import type React from 'react';
@@ -17,6 +16,7 @@ import {
 } from '@/app/components/dashboard/ui';
 import { ListRowsSkeleton } from '@/app/components/dashboard/ui/card-skeletons';
 import { usePresentPeriod } from '@/app/components/dashboard/use-period-label';
+import { CalendarSync } from '@/app/components/icons';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { VendorIcon } from '@/app/components/VendorIcon';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
@@ -215,7 +215,7 @@ export function SubscriptionsMonthWidget({
       }
     >
       {total === 0 ? (
-        <CardEmpty icon={EventRepeatOutlined}>{t.emptyDescription}</CardEmpty>
+        <CardEmpty icon={CalendarSync}>{t.emptyDescription}</CardEmpty>
       ) : (
         <div className="seneca-dashboard__categories">
           <div className="seneca-dashboard__donut">

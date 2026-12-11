@@ -1,6 +1,5 @@
 'use client';
 
-import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWalletOutlined';
 import LinearProgress from '@mui/material/LinearProgress';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
@@ -9,6 +8,7 @@ import { useIsWideSection } from '@/app/components/dashboard/section-span';
 import { CardEmpty, CardLink, DashboardCard } from '@/app/components/dashboard/ui';
 import { BudgetRowsSkeleton } from '@/app/components/dashboard/ui/card-skeletons';
 import { usePresentPeriod } from '@/app/components/dashboard/use-period-label';
+import { Wallet } from '@/app/components/icons';
 import { fillTemplateNodes } from '@/app/components/ui/private-amount';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -174,7 +174,7 @@ export function BudgetSummaryWidget({
           })}
         </div>
       ) : (
-        <CardEmpty icon={AccountBalanceWalletOutlined}>{t.emptyDescription}</CardEmpty>
+        <CardEmpty icon={Wallet}>{t.emptyDescription}</CardEmpty>
       )}
     </DashboardCard>
   );

@@ -1,10 +1,7 @@
 'use client';
 
-import ThumbDown from '@mui/icons-material/ThumbDown';
-import ThumbDownOutlined from '@mui/icons-material/ThumbDownOutlined';
-import ThumbUp from '@mui/icons-material/ThumbUp';
-import ThumbUpOutlined from '@mui/icons-material/ThumbUpOutlined';
 import IconButton from '@mui/material/IconButton';
+import { ThumbsDown, ThumbsDownFilled, ThumbsUp, ThumbsUpFilled } from '@/app/components/icons';
 import { type QuoteVote, useQuoteVote } from '@/app/hooks/useDailyQuote';
 import { useIntlayer } from '@/app/i18n';
 
@@ -36,9 +33,9 @@ export function QuoteThumbs({
         sx={{ color: 'text.secondary' }}
       >
         {vote === 1 ? (
-          <ThumbUp sx={{ ...ICON, color: 'success.main' }} />
+          <ThumbsUpFilled sx={{ ...ICON, color: 'success.main' }} />
         ) : (
-          <ThumbUpOutlined sx={ICON} />
+          <ThumbsUp sx={ICON} />
         )}
       </IconButton>
       <IconButton
@@ -50,9 +47,9 @@ export function QuoteThumbs({
         sx={{ color: 'text.secondary' }}
       >
         {vote === -1 ? (
-          <ThumbDown sx={{ ...ICON, color: 'text.primary' }} />
+          <ThumbsDownFilled sx={{ ...ICON, color: 'text.primary' }} />
         ) : (
-          <ThumbDownOutlined sx={ICON} />
+          <ThumbsDown sx={ICON} />
         )}
       </IconButton>
     </>

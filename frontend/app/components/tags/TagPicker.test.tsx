@@ -55,7 +55,7 @@ describe('TagPicker', () => {
     expect(screen.getByText(trip.name)).toBeInTheDocument();
     // The chip leads with the tag icon, like the Tag column and the Tags page.
     expect(
-      screen.getByText(trip.name).closest('.seneca-tag-picker__chip')?.querySelector('[data-testid="LocalOfferIcon"]'),
+      screen.getByText(trip.name).closest('.seneca-tag-picker__chip')?.querySelector('[data-icon="tag"]'),
     ).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
 

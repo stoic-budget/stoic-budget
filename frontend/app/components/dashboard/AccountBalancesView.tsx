@@ -1,12 +1,12 @@
 'use client';
 
-import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWalletOutlined';
 import Skeleton from '@mui/material/Skeleton';
 import type React from 'react';
 import { useState } from 'react';
 import { formatNetAmount } from '@/app/components/charts/chart-format';
 import { categoryTones } from '@/app/components/charts/chart-theme';
 import { LazyAccountBalanceLines } from '@/app/components/charts/lazy-charts';
+import { Wallet } from '@/app/components/icons';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useAccountBalanceDays } from '@/app/hooks/useDashboard';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -37,7 +37,7 @@ export function AccountBalancesView({
     return (
       <div className="seneca-chart__box">
         {isError ? (
-          <CardEmpty icon={AccountBalanceWalletOutlined} fill>
+          <CardEmpty icon={Wallet} fill>
             {t.empty}
           </CardEmpty>
         ) : (
@@ -49,7 +49,7 @@ export function AccountBalancesView({
   if (data.accounts.length === 0) {
     return (
       <div className="seneca-chart__box">
-        <CardEmpty icon={AccountBalanceWalletOutlined} fill>
+        <CardEmpty icon={Wallet} fill>
           {t.accountsEmpty}
         </CardEmpty>
       </div>

@@ -1,12 +1,11 @@
 'use client';
 
 import { resolveBankLogo } from '@bank-logos';
-import DescriptionOutlined from '@mui/icons-material/DescriptionOutlined';
 import clsx from 'clsx';
 import type React from 'react';
 import { parseDateOnly } from '@/app/(main)/dashboard/helpers/dashboard-helpers';
 import { BankLogoAvatar } from '@/app/components/BankLogoAvatar';
-import { ChevronRight } from '@/app/components/icons';
+import { ChevronRight, FileText } from '@/app/components/icons';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useWalletCoverage } from '@/app/hooks/useDashboard';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -127,7 +126,7 @@ export function DataCoverageCard(): React.JSX.Element | null {
     >
       {isPending && <ListRowsSkeleton rows={3} leading={LOGO_SIZE} />}
       {!isPending && active.length === 0 && latest && (
-        <CardEmpty icon={DescriptionOutlined}>
+        <CardEmpty icon={FileText}>
           {t.lastStatement.value.replace('{{month}}', monthOf(latest.slice(0, 7)))}
         </CardEmpty>
       )}

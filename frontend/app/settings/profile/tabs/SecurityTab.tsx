@@ -1,11 +1,9 @@
 'use client';
 
-import FingerprintIcon from '@mui/icons-material/FingerprintOutlined';
 import Stack from '@mui/material/Stack';
 import type React from 'react';
 import { useState } from 'react';
-import { Lock, Mail, Shield, ShieldCheck } from '@/app/components/icons';
-import { wrap } from '@/app/components/icons/wrap';
+import { Fingerprint, Lock, Mail, Shield, ShieldCheck } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
 import { useUserFormat } from '@/app/lib/user-format-store';
 import { EmailSection } from '@/app/settings/profile/components/EmailSection';
@@ -27,8 +25,6 @@ import { useSettingsText } from '@/app/settings/profile/hooks/useSettingsText';
 import { useTwoFactor } from '@/app/settings/profile/hooks/useTwoFactor';
 
 import type { SettingsTabProps } from './types';
-
-const Fingerprint = wrap(FingerprintIcon);
 
 export function SecurityTab({ section, user, setUser }: SettingsTabProps): React.JSX.Element {
   const { t, tx } = useSettingsText();
