@@ -14,29 +14,29 @@ $seneca-color-forest:           #0e2a10;
 $seneca-color-lime:             #9fe870;
 
 // ── Ink neutrals ─────────────────────────────────────────────
-$seneca-color-ink-900: #0b0b10;
-$seneca-color-ink-800: #171720;
-$seneca-color-ink-700: #2a2a35;
-$seneca-color-ink-600: #4a4a58;
-$seneca-color-ink-500: #6b6b78;
-$seneca-color-ink-400: #8e8e9a;
-$seneca-color-ink-300: #b7b7c0;
-$seneca-color-ink-200: #d6cfc3;
-$seneca-color-ink-150: #e1dbd1;
-$seneca-color-ink-100: #e7e2d9;
-$seneca-color-ink-50:  #eeeae3;
+$seneca-color-ink-900: #24211e;
+$seneca-color-ink-800: #2e2b27;
+$seneca-color-ink-700: #3d3934;
+$seneca-color-ink-600: #57524b;
+$seneca-color-ink-500: #6b665d;
+$seneca-color-ink-400: #8a857c;
+$seneca-color-ink-300: #b5b1a9;
+$seneca-color-ink-200: #d2cfc9;
+$seneca-color-ink-150: #e2e0db;
+$seneca-color-ink-100: #eceae6;
+$seneca-color-ink-50:  #f1efec;
 $seneca-color-white:   #ffffff;
 
 // ── Semantic ─────────────────────────────────────────────────
-$seneca-color-success:       #10b981;
-$seneca-color-success-soft:  #ecfdf5;
-$seneca-color-warning:       #f59e0b;
-$seneca-color-warning-soft:  #fffbeb;
+$seneca-color-success:       #3f7d5c;
+$seneca-color-success-soft:  #ecf1ed;
+$seneca-color-warning:       #c79a3b;
+$seneca-color-warning-soft:  #f7f0e1;
 // Terracotta, the same as money down: the rose it replaced was the one colour outside the palette.
 $seneca-color-danger:        #b4493f;
 $seneca-color-danger-soft:   #f8ebe7;
-$seneca-color-info:          #0ea5e9;
-$seneca-color-info-soft:     #f0f9ff;
+$seneca-color-info:          #7c93a8;
+$seneca-color-info-soft:     #eef1f4;
 // Money up/down on the dashboard: earthy rather than neon, both ≥4.5:1 on white.
 // The app-wide success/danger above stay for alerts and destructive actions.
 $seneca-color-money-up:      #3f7d5c;
@@ -46,21 +46,21 @@ $seneca-color-figure:        #24211e;
 // Attention that isn't an error (an unconfirmed item): ochre, not orange.
 $seneca-color-attention:     #c79a3b;
 // The one neutral circle behind every category icon.
-$seneca-color-icon-badge-bg: #e2ddd3;
+$seneca-color-icon-badge-bg: #e7e5e0;
 // Placeholder shapes while a block loads (SnapshotSkeleton).
-$seneca-color-skeleton:      #e2ddd3;
+$seneca-color-skeleton:      #e7e5e0;
 // Row dividers in lists: a warm hairline that barely separates.
-$seneca-color-hairline:      #e1dbd1;
+$seneca-color-hairline:      #e2e0db;
 // Grey text that has to be read (descriptions, hints): #6b665d is ~5.7:1 on
 // white. #8a857c below (~3.7:1) is for decorative captions only.
 $seneca-color-text-muted:    #6b665d;
 // An empty slot waiting for input ("Add category"): grey at rest, a chip on hover.
 $seneca-color-slot-text:     #8a857c;
-$seneca-color-slot-dash:     #cfc9be;
-$seneca-color-slot-border:   #d6cfc3;
-$seneca-color-slot-bg:       #e7e2d9;
+$seneca-color-slot-dash:     #cbc8c2;
+$seneca-color-slot-border:   #d2cfc9;
+$seneca-color-slot-bg:       #eceae6;
 // A tab's count when there is nothing in it.
-$seneca-color-tab-count-zero: #b5afa4;
+$seneca-color-tab-count-zero: #b5b1a9;
 // The line icon of an empty state, on the $seneca-color-icon-badge-bg circle.
 $seneca-color-empty-icon:    #6f8f7b;
 
@@ -78,19 +78,19 @@ $seneca-color-cat-income:    #10b981;
 $seneca-color-cat-other:     #64748b;
 
 // ── Surface / background ──────────────────────────────────────
-$seneca-color-bg:              #ebe7df;
-$seneca-color-surface:         #f3f0ea;
-$seneca-color-surface-muted:   #e7e2d9;
-$seneca-color-surface-warning: #fffbeb;
+$seneca-color-bg:              #f3f2ef;
+$seneca-color-surface:         #faf9f7;
+$seneca-color-surface-muted:   #eceae6;
+$seneca-color-surface-warning: #f7f0e1;
 $seneca-color-surface-error:   #f8ebe7;
 
 // ── Text ──────────────────────────────────────────────────────
-$seneca-color-text-primary:   #0b0b10;
-$seneca-color-text-secondary: #4a4a58;
+$seneca-color-text-primary:   #24211e;
+$seneca-color-text-secondary: #6b665d;
 
 // ── Borders ───────────────────────────────────────────────────
-$seneca-color-border:        #ececef;
-$seneca-color-border-strong: #dcdce1;
+$seneca-color-border:        #e2e0db;
+$seneca-color-border-strong: #d2cfc9;
 
 // ── Spacing (4px base) ────────────────────────────────────────
 $seneca-space-0:  0;
@@ -140,10 +140,10 @@ $seneca-focus-ring-offset: 2px;
 $seneca-focus-ring-reach:  $seneca-focus-ring-width + $seneca-focus-ring-offset;
 
 // ── Shadows ───────────────────────────────────────────────────
-$seneca-shadow-xs: 0 1px 0 0 rgba(12, 12, 20, 0.04);
-$seneca-shadow-sm: 0 1px 2px 0 rgba(12, 12, 20, 0.05), 0 1px 0 0 rgba(12, 12, 20, 0.02);
-$seneca-shadow-md: 0 4px 16px -4px rgba(12, 12, 20, 0.08), 0 1px 2px rgba(12, 12, 20, 0.04);
-$seneca-shadow-lg: 0 20px 40px -12px rgba(12, 12, 20, 0.12), 0 2px 6px rgba(12, 12, 20, 0.04);
+$seneca-shadow-xs: 0 1px 0 0 rgba(36, 33, 30, 0.04);
+$seneca-shadow-sm: 0 1px 2px 0 rgba(36, 33, 30, 0.05), 0 1px 0 0 rgba(36, 33, 30, 0.02);
+$seneca-shadow-md: 0 4px 16px -4px rgba(36, 33, 30, 0.08), 0 1px 2px rgba(36, 33, 30, 0.04);
+$seneca-shadow-lg: 0 20px 40px -12px rgba(36, 33, 30, 0.12), 0 2px 6px rgba(36, 33, 30, 0.04);
 
 // ── Z-index ───────────────────────────────────────────────────
 $seneca-z-dropdown: 1000;
@@ -152,8 +152,8 @@ $seneca-z-popover:  1400;
 $seneca-z-tooltip:  1500;
 
 // ── Theme tokens (globals / Tailwind layer) ───────────────────
-$color-background:           #ebe7df;
-$color-foreground:           #0b0b10;
+$color-background:           #f3f2ef;
+$color-foreground:           #24211e;
 $color-primary:              #5b7b6a;
 $color-primary-hover:        #4e6b5c;
 $color-primary-foreground:   #ffffff;
@@ -161,7 +161,7 @@ $color-secondary:            $seneca-color-ink-600;
 $color-secondary-foreground: #ffffff;
 $color-muted:                $seneca-color-ink-100;
 $color-muted-foreground:     $seneca-color-ink-500;
-$color-card-bg:              #f3f0ea;
+$color-card-bg:              #faf9f7;
 $color-card-foreground:      $seneca-color-ink-900;
 $color-border:               $seneca-color-ink-150;
 $color-input:                $seneca-color-ink-200;
@@ -169,20 +169,20 @@ $color-ring:                 $color-primary;
 $color-destructive:          $seneca-color-danger;
 $color-destructive-foreground: #ffffff;
 $color-surface-glow:           rgba(91, 123, 106, 0.14);
-$color-surface-success-glow:   rgba(16, 185, 129, 0.12);
+$color-surface-success-glow:   rgba(63, 125, 92, 0.12);
 
 // Dashboard palette
 $ff-dash-primary:       #5b7b6a;
 $ff-dash-primary-soft:  #b9cbc1;
 $ff-dash-cta:           #084f09;
-$ff-dash-surface:       #f3f0ea;
-$ff-dash-foreground:    #0b0b10;
-$ff-dash-muted:         #e7e2d9;
-$ff-dash-border:        #e1dbd1;
+$ff-dash-surface:       #faf9f7;
+$ff-dash-foreground:    #24211e;
+$ff-dash-muted:         #eceae6;
+$ff-dash-border:        #e2e0db;
 $ff-dash-critical:      #b4493f;
-$ff-dash-warning:       #f59e0b;
-$ff-dash-info:          #0ea5e9;
-$ff-dash-success:       #10b981;
+$ff-dash-warning:       #c79a3b;
+$ff-dash-info:          #7c93a8;
+$ff-dash-success:       #3f7d5c;
 
 // Global layout
 $global-nav-height: 52px;

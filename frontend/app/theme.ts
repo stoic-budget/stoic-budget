@@ -371,9 +371,9 @@ const paletteByMode: Record<ThemeMode, ThemeOptions['palette']> = {
       contrastText: '#ffffff',
     },
     secondary: {
-      main: '#4a4a58',
-      light: '#6b6b78',
-      dark: '#2a2a35',
+      main: '#57524b',
+      light: '#6b665d',
+      dark: '#3d3934',
       contrastText: '#ffffff',
     },
     error: {
@@ -384,10 +384,10 @@ const paletteByMode: Record<ThemeMode, ThemeOptions['palette']> = {
       contrastText: '#ffffff',
     },
     warning: {
-      main: '#f59e0b',
-      light: '#fbbf24',
-      dark: '#d97706',
-      contrastText: '#ffffff',
+      main: '#c79a3b',
+      light: '#d4ae5c',
+      dark: '#8a6414',
+      contrastText: '#24211e',
     },
     // Our money green, not emerald: success marks (ticks, "paid", bars) sit in the warm palette.
     success: {
@@ -397,20 +397,20 @@ const paletteByMode: Record<ThemeMode, ThemeOptions['palette']> = {
       contrastText: '#ffffff',
     },
     info: {
-      main: '#0ea5e9',
-      light: '#38bdf8',
-      dark: '#0284c7',
-      contrastText: '#ffffff',
+      main: '#7c93a8',
+      light: '#9db0c1',
+      dark: '#4d6377',
+      contrastText: '#24211e',
     },
     background: {
-      default: '#ebe7df',
-      paper: '#f3f0ea',
+      default: '#f3f2ef',
+      paper: '#faf9f7',
     },
     text: {
-      primary: '#0b0b10',
-      secondary: '#4a4a58',
+      primary: '#24211e',
+      secondary: '#6b665d',
     },
-    divider: '#e1dbd1',
+    divider: '#e2e0db',
   },
   dark: {
     mode: 'dark',
