@@ -27,6 +27,8 @@ describe('readTypedMoney', () => {
     expect(readTypedMoney('1.234.567', 'EUR', { grouped: true })).toBe(1234567);
     expect(readTypedMoney('1’500', 'EUR', { grouped: true })).toBe(1500);
     expect(readTypedMoney('0,125', 'EUR', { grouped: true })).toBeNull();
+    // Used to read as 100000 in the filters and the ROI calculator.
+    expect(readTypedMoney('10,0000', 'EUR', { grouped: true })).toBeNull();
   });
 
   it('takes a minus only in a signed field', () => {
@@ -44,5 +46,7 @@ describe('readTypedMoney', () => {
     expect(moneyText(12.345)).toBe('12.3450');
     expect(readTypedMoney(moneyText(12.345), 'EUR')).toBe(12.345);
     expect(moneyText(1500)).toBe('1500');
+    expect(moneyText(12.345, 'KWD')).toBe('12.345');
+    expect(readTypedMoney(moneyText(12.345, 'KWD'), 'KWD', { minorOnly: true })).toBe(12.345);
   });
 });

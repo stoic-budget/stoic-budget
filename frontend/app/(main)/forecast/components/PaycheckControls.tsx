@@ -43,13 +43,16 @@ export function PaycheckControls({
   onBuffer,
 }: PaycheckControlsProps) {
   const t = useIntlayer('paycheckPlanner');
-  const [text, setText] = useState(buffer > 0 ? moneyText(buffer) : '');
-  useEffect(() => setText(buffer > 0 ? moneyText(buffer) : ''), [buffer]);
+  const [text, setText] = useState(buffer > 0 ? moneyText(buffer, data.currency) : '');
+  useEffect(
+    () => setText(buffer > 0 ? moneyText(buffer, data.currency) : ''),
+    [buffer, data.currency],
+  );
   const parsed = parseBuffer(text, data.currency);
 
   const commit = () => {
     if (parsed === null) {
-      setText(buffer > 0 ? moneyText(buffer) : '');
+      setText(buffer > 0 ? moneyText(buffer, data.currency) : '');
       return;
     }
     if (parsed !== buffer) onBuffer(parsed);

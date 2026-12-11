@@ -36,6 +36,10 @@ export function readTypedMoney(
   if (/\s/.test(body) && !SPACE_GROUPED.test(body)) {
     return null;
   }
+  // Where a lone mark may group thousands, "10,0000" is a slip, not ten.
+  if (grouped && decimals < 3 && /^\d*[.,]\d{4,}$/.test(body)) {
+    return null;
+  }
   const lone = grouped ? LONE_GROUPS.exec(body) : null;
   if (lone && (decimals < 3 || body.split(lone[1]).length > 2)) {
     body = body.split(lone[1]).join('');
@@ -51,8 +55,11 @@ export function readTypedMoney(
   return negative ? -value : value;
 }
 
-/** A stored figure as field text: three decimals would read as a thousands group, so pad them. */
-export function moneyText(value: number | string): string {
+/**
+ * A stored figure as field text. Three decimals in a currency that holds fewer would read
+ * as a thousands group, so they are padded.
+ */
+export function moneyText(value: number | string, currency?: string | null): string {
   const text = String(value);
-  return /\.\d{3}$/.test(text) ? `${text}0` : text;
+  return minorUnitsOf(currency) < 3 && /\.\d{3}$/.test(text) ? `${text}0` : text;
 }

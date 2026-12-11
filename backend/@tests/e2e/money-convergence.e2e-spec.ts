@@ -770,6 +770,29 @@ describe('Money screens converge (e2e)', () => {
       expect(periods.salary?.dayOfMonth).toBe(2);
     });
 
+    it('on which payer starts the pay period', async () => {
+      // A smaller payer with a credit side: it wins only where the salary reads as nothing.
+      const email = `money-payers-${Date.now()}@example.com`;
+      const payers = await seedFlowsFixture(app, dataSource, email);
+      await dataSource.query(
+        `INSERT INTO transactions
+           (transaction_date, counterparty_name, payment_purpose, transaction_type, workspace_id,
+            amount, credit, currency, category_id, is_verified)
+         SELECT (date_trunc('month', now()) - make_interval(months => back))::date + 14,
+                'Example Side Job', 'Flow', 'income', $1, 100, 100, 'EUR', $2, true
+         FROM generate_series(1, 3) AS back`,
+        [payers.owner.workspaceId, payers.categories.salary],
+      );
+      try {
+        expect((await payers.get('/pay-periods')).salary?.dayOfMonth).toBe(2);
+      } finally {
+        await dataSource.query('DELETE FROM transactions WHERE workspace_id = $1', [
+          payers.owner.workspaceId,
+        ]);
+        await deleteUserByEmail(dataSource, email);
+      }
+    });
+
     it('on the statements summary', async () => {
       const summary = await flows.get('/reports/statements/summary?days=200');
       expect(summary.totals.income).toBe(windowMap.income.total);

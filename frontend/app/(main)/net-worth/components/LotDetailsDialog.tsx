@@ -63,7 +63,7 @@ export function LotDetailsDialog({
   useEffect(() => {
     if (!lot) return;
     setStorage(lot.storageLocation ?? '');
-    setInsured(lot.insuredValue === null ? '' : moneyText(lot.insuredValue));
+    setInsured(lot.insuredValue === null ? '' : moneyText(lot.insuredValue, currency));
     setReceiptId(lot.receipt?.id ?? '');
     setOwnerUserId(lot.ownerUserId ?? '');
   }, [lot]);

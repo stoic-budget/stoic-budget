@@ -74,9 +74,9 @@ const whole = (value: string, min: number, max: number) => {
 };
 
 /** A new loan starts from what the account owes, today, on today's day of the month. */
-export function emptyLoanForm(owed: number, today: string): LoanForm {
+export function emptyLoanForm(owed: number, today: string, currency?: string): LoanForm {
   return {
-    principal: owed > 0 ? moneyText(owed) : '',
+    principal: owed > 0 ? moneyText(owed, currency) : '',
     startDate: today,
     termMonths: '',
     paymentDay: String(Number(today.slice(8, 10))),
@@ -94,9 +94,9 @@ export function emptyLoanForm(owed: number, today: string): LoanForm {
   };
 }
 
-export function termsToForm(terms: LoanTermsItem): LoanForm {
+export function termsToForm(terms: LoanTermsItem, currency?: string): LoanForm {
   return {
-    principal: moneyText(Number(terms.principal)),
+    principal: moneyText(Number(terms.principal), currency),
     startDate: terms.startDate,
     termMonths: String(terms.termMonths),
     paymentDay: String(terms.paymentDay),
@@ -109,9 +109,9 @@ export function termsToForm(terms: LoanTermsItem): LoanForm {
     })),
     extraPayments: terms.extraPayments.map(extra => ({
       date: extra.date,
-      amount: moneyText(extra.amount),
+      amount: moneyText(extra.amount, currency),
     })),
-    monthlyExtra: terms.recurringExtra ? moneyText(terms.recurringExtra.amount) : '',
+    monthlyExtra: terms.recurringExtra ? moneyText(terms.recurringExtra.amount, currency) : '',
     monthlyExtraFrom: terms.recurringExtra?.from ?? '',
     extraMode: terms.extraMode,
     autoSplit: terms.autoSplit,

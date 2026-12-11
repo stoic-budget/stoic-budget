@@ -56,7 +56,10 @@ export function accountToForm(account: Account): AccountForm {
     bankName: account.bankName ?? '',
     accountNumber: account.accountNumber ?? '',
     currency: account.currency,
-    openingBalance: opening === 0 ? '' : moneyText(isDebtType(account.type) ? -opening : opening),
+    openingBalance:
+      opening === 0
+        ? ''
+        : moneyText(isDebtType(account.type) ? -opening : opening, account.currency),
     ownerMemberId: account.ownerMemberId,
     includeInNetWorth: countsInNetWorth(account),
     creditLimit: account.creditLimit === null ? '' : String(Number(account.creditLimit)),

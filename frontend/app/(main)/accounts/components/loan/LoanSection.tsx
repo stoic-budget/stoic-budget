@@ -40,8 +40,8 @@ export function LoanSection({
   const open = () =>
     setDrawer(
       terms
-        ? termsToForm(terms)
-        : emptyLoanForm(Math.max(0, -(account.balance ?? 0)), localToday()),
+        ? termsToForm(terms, account.currency)
+        : emptyLoanForm(Math.max(0, -(account.balance ?? 0)), localToday(), account.currency),
     );
   const close = () => setDrawer(null);
 
