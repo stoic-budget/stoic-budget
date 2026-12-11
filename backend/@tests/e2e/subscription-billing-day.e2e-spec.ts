@@ -26,6 +26,15 @@ describe('Subscription billing day (e2e)', () => {
   const as = (req: request.Test) =>
     req.set('Authorization', `Bearer ${owner.token}`).set('x-workspace-id', owner.workspaceId);
   const server = () => app.getHttpServer();
+  /** The daily job as it ran on that day: a later day catches several cycles up at once. */
+  const runDailyJob = async (day: string) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${day}T12:00:00Z`) });
+    try {
+      await app.get(SubscriptionsService).updatePastDueNextDates();
+    } finally {
+      vi.useRealTimers();
+    }
+  };
   const stored = async (id: string) =>
     (
       await dataSource.query(
@@ -62,10 +71,9 @@ describe('Subscription billing day (e2e)', () => {
       .expect(201);
     expect(await stored(created.body.id)).toEqual({ next: '2026-01-31', billing_day: 31 });
 
-    const service = app.get(SubscriptionsService);
-    await service.updatePastDueNextDates();
+    await runDailyJob('2026-01-31');
     expect(await stored(created.body.id)).toEqual({ next: '2026-02-28', billing_day: 31 });
-    await service.updatePastDueNextDates();
+    await runDailyJob('2026-02-28');
     expect(await stored(created.body.id)).toEqual({ next: '2026-03-31', billing_day: 31 });
   });
 
@@ -109,9 +117,7 @@ describe('Subscription billing day (e2e)', () => {
       created.body.id,
     ]);
 
-    const service = app.get(SubscriptionsService);
-    await service.updatePastDueNextDates();
-    await service.updatePastDueNextDates();
+    await runDailyJob('2026-02-28');
 
     expect(await stored(created.body.id)).toEqual({ next: '2026-03-31', billing_day: 31 });
   });

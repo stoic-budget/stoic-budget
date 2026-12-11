@@ -5,7 +5,11 @@ import {
   SubscriptionRiskStatus,
 } from '../../../../src/entities/subscription.entity';
 import type { SubscriptionCharge } from '../../../../src/entities/subscription-charge.entity';
-import { advancePastDue, chargeArrived } from '../../../../src/modules/subscriptions/missed-charge';
+import {
+  advancePastDue,
+  chargeArrived,
+  rollForward,
+} from '../../../../src/modules/subscriptions/missed-charge';
 
 /** A charge table holding these days for subscription sub-1 of ws-1, which has a payee rule. */
 const charged = (...days: string[]) => withRule(true, days);
@@ -109,5 +113,31 @@ describe('chargeArrived', () => {
 
     expect(missing.riskStatus).toBe(SubscriptionRiskStatus.NONE);
     expect(priced.riskStatus).toBe(SubscriptionRiskStatus.PRICE_CHANGED);
+  });
+});
+
+describe('rollForward', () => {
+  const quiet = { error: vi.fn() };
+  const today = new Date('2026-11-20');
+
+  it('catches a long-stale date up in one run', async () => {
+    const sub = subscription({ nextChargeDate: new Date('2026-08-10') });
+    const repo = { save: vi.fn() };
+
+    await rollForward([sub], repo as never, withRule(false, []), today, quiet);
+
+    expect(sub.nextChargeDate).toEqual(new Date('2026-12-10'));
+    expect(sub.lastChargeDate).toEqual(new Date('2026-11-10'));
+    expect(repo.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes on to the next subscription when one cannot be saved', async () => {
+    const repo = { save: vi.fn().mockRejectedValueOnce(new Error('bad row')) };
+    const second = subscription({ id: 'sub-2' });
+
+    await rollForward([subscription(), second], repo as never, withRule(false, []), today, quiet);
+
+    expect(repo.save).toHaveBeenCalledTimes(2);
+    expect(quiet.error).toHaveBeenCalledTimes(1);
   });
 });
