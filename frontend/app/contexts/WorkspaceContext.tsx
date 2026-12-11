@@ -17,6 +17,7 @@ import { DEFAULT_APP_ROUTE } from '@/app/lib/default-app-route';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
 import { checkContract, reportContractDrift } from '@/app/lib/query-fn-schema';
 import { api, tabWorkspace } from '../lib/api';
+import { apiOpenVersion } from './open-version';
 import { isVersion, useWorkspaceSetters } from './use-workspace-setters';
 
 type WorkspaceSettings = Record<string, unknown>;
@@ -168,17 +169,6 @@ async function apiSwitchWorkspace(
   } finally {
     setters.setLoading(false);
   }
-}
-
-async function apiOpenVersion(versionId: string): Promise<string> {
-  // Restoring the copy happens in this request, so it may take a few seconds.
-  const response = await api.post(`/versions/${versionId}/open`);
-  const { workspaceId } = await checkContract(
-    'OpenedWorkspaceVersion',
-    response.data,
-    '/versions/:id/open',
-  );
-  return workspaceId;
 }
 
 async function apiToggleFavorite(
