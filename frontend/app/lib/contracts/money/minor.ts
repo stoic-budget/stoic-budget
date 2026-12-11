@@ -33,7 +33,8 @@ export function minorPerMajor(currency?: string | null): number {
  * return failing to reconcile.
  */
 export function roundHalfAwayFromZero(value: number): number {
-  return value < 0 ? -Math.round(-value) : Math.round(value);
+  // `+ 0` turns a negative zero (-0.4 rounds to it) into 0: no figure is ever shown or stored as -0.
+  return (value < 0 ? -Math.round(-value) : Math.round(value)) + 0;
 }
 
 /**
@@ -90,12 +91,13 @@ export function convertMinor(minor: number, from: string, to: string, rate: numb
 /**
  * Rounds to the currency's amount scale: hundredths, or thousandths for a
  * three-decimal currency (`amountScaleOf`). For every currency of two
- * decimals or fewer this is the `Math.round(x * 100) / 100` the code always
- * used, bit for bit.
+ * decimals or fewer this is `Math.round(x * 100) / 100` the code always used,
+ * except at an exact tie or float tail: it is the one rounding of the core
+ * (`roundToDecimals`), half away from zero, so 1.005 is 1.01, -1.125 is -1.13
+ * and -0.005 is 0, never -0.
  */
 export function roundToScale(value: number, currency?: string | null): number {
-  const scale = 10 ** amountScaleOf(currency);
-  return Math.round(value * scale) / scale;
+  return roundToDecimals(value, amountScaleOf(currency));
 }
 
 /**

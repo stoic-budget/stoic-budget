@@ -5,6 +5,10 @@ import * as core from '../../../src/contracts/money/minor';
 /**
  * The money functions as they were before they moved into the core, frozen
  * here: the move must not change one result, down to the sign of zero.
+ *
+ * Two references were changed on purpose when the core got one rounding: negative zero
+ * becomes 0 (`roundHalfAwayFromZero`), and `roundToScale` rounds half away from zero with the
+ * float tail dropped, like `roundToCurrency` (1.005 is 1.01, -1.125 is -1.13).
  */
 
 function minorPerMajor(currency?: string | null): number {
@@ -12,7 +16,7 @@ function minorPerMajor(currency?: string | null): number {
 }
 
 function roundHalfAwayFromZero(value: number): number {
-  return value < 0 ? -Math.round(-value) : Math.round(value);
+  return (value < 0 ? -Math.round(-value) : Math.round(value)) + 0;
 }
 
 function toMinor(amount: number | string, currency?: string | null): number {
@@ -52,7 +56,7 @@ function convertMinor(minor: number, from: string, to: string, rate: number): nu
 
 function roundToScale(value: number, currency?: string | null): number {
   const scale = 10 ** amountScaleOf(currency);
-  return Math.round(value * scale) / scale;
+  return roundHalfAwayFromZero(Number((value * scale).toPrecision(15))) / scale;
 }
 
 function roundToCurrency(value: number, currency: string | null | undefined): number {

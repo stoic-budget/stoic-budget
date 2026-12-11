@@ -16,7 +16,8 @@ describe('money.util', () => {
 
     it('is symmetric about zero', () => {
       for (const value of [0.4, 0.5, 0.6, 1.5, 10.71, 1071.4285]) {
-        expect(roundHalfAwayFromZero(-value)).toBe(-roundHalfAwayFromZero(value));
+        // `0 -` keeps zero positive: -0.4 rounds to 0, never -0.
+        expect(roundHalfAwayFromZero(-value)).toBe(0 - roundHalfAwayFromZero(value));
       }
     });
   });

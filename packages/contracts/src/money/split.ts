@@ -1,5 +1,5 @@
 import { minorUnitsOf } from '../common/currency-minor-units';
-import { roundToCurrency } from './minor';
+import { roundToCurrency, roundToDecimals } from './minor';
 
 export interface SplitLineItem {
   description: string;
@@ -47,10 +47,6 @@ export function groupLineItemsIntoParts(
   return parts.filter(part => part.amount > 0);
 }
 
-/** To `digits` decimals, without the float tail (12.345 * 1000 is 12344.999…). */
-const roundTo = (value: number, digits: number): number =>
-  Math.round(Number((value * 10 ** digits).toPrecision(15))) / 10 ** digits;
-
 /**
  * Whether the parts of a split add up to the total, as the server checks it:
  * within one minor unit of the currency (a cent, a fils, a whole yen), the
@@ -79,6 +75,6 @@ export function distributeEvenAmounts(total: number, count: number, digits = 2):
   const scale = 10 ** digits;
   const base = Math.floor(Number(((total * scale) / count).toPrecision(15))) / scale;
   const values = Array.from({ length: count }, () => base.toFixed(digits));
-  values[count - 1] = roundTo(total - base * (count - 1), digits).toFixed(digits);
+  values[count - 1] = roundToDecimals(total - base * (count - 1), digits).toFixed(digits);
   return values;
 }

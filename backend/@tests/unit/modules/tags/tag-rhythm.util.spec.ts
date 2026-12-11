@@ -31,7 +31,8 @@ describe('tag rhythm', () => {
       ]),
     ).toEqual([
       { year: 2024, amount: 2, count: 2 },
-      { year: 2026, amount: 1, count: 1 },
+      // 1.005 is a tie: half away from zero (Math.round gave 1).
+      { year: 2026, amount: 1.01, count: 1 },
     ]);
   });
 });

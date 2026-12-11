@@ -45,8 +45,8 @@ describe('wallet figures in the digits of their currency', () => {
   it.each([
     ['KWD', 10.125, 0.001, 10.126],
     ['USD', 10.12, 0.01, 10.13],
-    // Two-decimal currencies round exactly as before.
-    ['USD', 1.005, 0, 1],
+    // A tie rounds half away from zero, the float tail dropped (Math.round gave 1).
+    ['USD', 1.005, 0, 1.01],
   ])('%s: opening %s, moved %s, holds %s', async (currency, opening, net, expected) => {
     const service = serviceFor(currency, opening, net);
 

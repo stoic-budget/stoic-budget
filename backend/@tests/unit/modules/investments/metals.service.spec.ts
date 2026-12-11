@@ -395,8 +395,8 @@ describe('MetalsService', () => {
 
     const summary = await service.getSummary(WORKSPACE);
     const [lot] = summary.lots;
-    const melt = Math.round(9.167 * SPOT_EUR * 100) / 100;
-    expect(lot.dealerValue).toBe(Math.round(melt * 0.95 * 100) / 100);
+    // Melt 9.167 x 3681.15 = 33 745.10; x 0.95 is exactly 32 057.845, a tie: half away from zero is .85 (Math.round gave .84).
+    expect(lot.dealerValue).toBe(32057.85);
     expect(lot.roi).toBe(Math.round((lot.dealerValue / 30000 - 1) * 10000) / 100);
     expect(summary.byMetal[0]).toMatchObject({ dealerDiscount: 5 });
     expect(summary.dealerValue).toBe(lot.dealerValue);
