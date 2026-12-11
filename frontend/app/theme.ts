@@ -3,7 +3,7 @@ import { createSvgIcon } from '@mui/material/utils';
 import { createElement } from 'react';
 import { APP_NAME } from '@/app/lib/brand';
 import { tokens } from '@/lib/theme-tokens';
-import { iconComponents } from './components/ui/icon-theme';
+import { checkboxMark, iconComponents } from './components/ui/icon-theme';
 import { selectMenuComponents } from './components/ui/select-menu-theme';
 import { warningButton } from './components/ui/status-theme';
 import { appTypography, springTransitions } from './theme-type-motion';
@@ -44,13 +44,8 @@ const CheckboxCheckedIcon = createSvgIcon(
     createElement('rect', { key: 'box', ...CHECKBOX_BOX }),
     createElement('path', {
       key: 'mark',
-      d: 'M20 6 9 17l-5-5',
-      fill: 'none',
+      ...checkboxMark,
       stroke: CHECKBOX_MARK_COLOR,
-      strokeWidth: 2,
-      strokeLinecap: 'round',
-      strokeLinejoin: 'round',
-      transform: 'translate(4 4) scale(0.6667)',
     }),
   ],
   `${APP_NAME}CheckboxChecked`,
