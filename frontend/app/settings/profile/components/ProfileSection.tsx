@@ -89,7 +89,7 @@ export function ProfileSection({
           htmlFor="profile-name"
           variant="body2"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {t.profileCard.nameLabel.value}
@@ -115,7 +115,7 @@ export function ProfileSection({
           htmlFor="profile-language-trigger"
           variant="body2"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {languageFieldLabel}
@@ -160,7 +160,7 @@ export function ProfileSection({
           htmlFor="profile-timezone-trigger"
           variant="body2"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {t.profileCard.timeZoneLabel.value}

@@ -3,7 +3,6 @@
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
-import type { LucideIcon } from '@/app/components/icons';
 import {
   fillTemplateNodes,
   PRIVATE_CLASS,
@@ -15,12 +14,10 @@ import {
  * tooltip), and what it was in the period before — named, not "before". The
  * figure stays ink: spending is not an error. Only Net carries its change, small,
  * terracotta when it fell and sage when it rose. Zero against zero says so in
- * words instead of comparing nothing with nothing. The icon is the dashboard
- * tile's: faint, behind the text, saying what the figure is.
+ * words instead of comparing nothing with nothing.
  */
 export function CashFlowTile({
   label,
-  icon: Icon,
   value,
   previous,
   nothing,
@@ -31,7 +28,6 @@ export function CashFlowTile({
   formatAmount,
 }: {
   label: string;
-  icon: LucideIcon;
   value: number;
   previous: number | null;
   nothing: string | null;
@@ -69,10 +65,6 @@ export function CashFlowTile({
   return (
     <Box
       sx={{
-        position: 'relative',
-        // Its own stacking context and clip, so the icon sits under the text.
-        overflow: 'hidden',
-        isolation: 'isolate',
         p: '22px',
         border: '1px solid',
         borderColor: 'divider',
@@ -80,7 +72,6 @@ export function CashFlowTile({
         bgcolor: 'background.paper',
       }}
     >
-      <Icon className="seneca-dashboard__stat-icon" aria-hidden="true" />
       <Typography sx={{ fontSize: 14, color: 'var(--text-muted)' }}>{label}</Typography>
       <Typography
         sx={{

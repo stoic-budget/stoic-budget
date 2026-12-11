@@ -1,6 +1,5 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_APP_ROUTE } from '@/app/lib/default-app-route';
 import { joinSummary, PageTitle } from './page-title';
 
 vi.mock('@/app/i18n', () => ({
@@ -11,38 +10,28 @@ vi.mock('@/app/i18n', () => ({
 }));
 
 describe('PageTitle', () => {
-  it('names the page as its sidebar row does, with the row icon', () => {
+  it('names the page as its sidebar row does, and nothing else', () => {
     const { container } = render(<PageTitle path="/budgets" />);
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Budgets');
-    expect(container.querySelector('.seneca-page-title__icon svg')).not.toBeNull();
+    expect(container.querySelector('svg')).toBeNull();
     expect(container.querySelector('.seneca-page-title__summary')).toBeNull();
   });
 
-  it('puts the summary after an arrow, outside the heading', () => {
+  it('leaves the way back to the sidebar: a top page has no breadcrumbs', () => {
+    render(<PageTitle path="/budgets" />);
+
+    expect(screen.queryByRole('navigation')).toBeNull();
+  });
+
+  it('puts the summary beside the heading, outside it', () => {
     const { container } = render(<PageTitle path="/review" summary="Receipts · Uncategorized" />);
 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Review');
-    expect(container.querySelector('.seneca-page-title__arrow')).not.toBeNull();
+    expect(container.querySelector('svg')).toBeNull();
     expect(container.querySelector('.seneca-page-title__summary')?.textContent).toBe(
       'Receipts · Uncategorized',
     );
-  });
-});
-
-describe('PageTitle breadcrumbs', () => {
-  it('leads from Home to the page', () => {
-    render(<PageTitle path="/budgets" />);
-
-    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
-    expect(crumbs.textContent).toBe('Home/Budgets');
-    expect(screen.getByRole('link', { name: 'Home' }).getAttribute('href')).toBe(DEFAULT_APP_ROUTE);
-  });
-
-  it('are left off the dashboard', () => {
-    render(<PageTitle path={DEFAULT_APP_ROUTE} />);
-
-    expect(screen.queryByRole('navigation')).toBeNull();
   });
 });
 

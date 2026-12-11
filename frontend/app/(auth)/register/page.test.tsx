@@ -31,7 +31,6 @@ vi.mock('@/app/i18n', () => ({
     submit: 'Sign up',
     haveAccountPrompt: 'Already have an account?',
     logIn: 'Log in',
-    rightTagline: 'Automate your finances today',
     registerFailed: { value: 'Failed to sign up. Please try again.' },
     inviteLoadFailed: { value: 'Failed to load invitation.' },
   }),

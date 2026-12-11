@@ -840,7 +840,7 @@
 .seneca-trash-item {
   position: relative;
   border-radius: $seneca-radius-lg;
-  border: 1px solid #e5e7eb;
+  border: 1px solid $seneca-color-hairline;
   background: $seneca-color-surface;
   padding: 16px;
   transition: border-color 0.15s;
@@ -884,8 +884,8 @@
     align-items: center;
     gap: 8px;
     font-size: 14px;
-    font-weight: 600;
-    color: #374151;
+    font-weight: 500;
+    color: $seneca-color-text-muted;
 
     @include dark {
       color: $seneca-color-ink-700-dk;
@@ -897,7 +897,7 @@
     grid-template-columns: 1fr;
     gap: 8px;
     font-size: 14px;
-    color: #4b5563;
+    color: $seneca-color-text-muted;
 
     @include dark {
       color: $seneca-color-ink-600-dk;
@@ -914,11 +914,9 @@
   }
 
   &__date-label {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: #9ca3af;
+    color: $seneca-color-text-muted;
 
     @include dark {
       color: $seneca-color-ink-400-dk;
@@ -932,7 +930,7 @@
     align-items: center;
     gap: 8px;
     font-size: 14px;
-    color: #111827;
+    color: $color-foreground;
 
     @include dark {
       color: $seneca-color-ink-900-dk;
@@ -956,13 +954,13 @@
     align-items: center;
     gap: 6px;
     border-radius: $seneca-radius-md;
-    border: 1px solid #a7f3d0;
+    border: 1px solid $seneca-color-primary-200;
     padding: 4px 10px;
     font-size: 12px;
     font-weight: 500;
-    color: #065f46;
+    color: $seneca-color-money-up;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
     background: none;
 
     @include dark {
@@ -972,7 +970,7 @@
 
     &:hover {
       border-color: var(--primary);
-      background: #ecfdf5;
+      background: $seneca-color-primary-50;
 
       @include dark {
         border-color: $seneca-color-success-dk;
@@ -988,9 +986,9 @@
     border-radius: $seneca-radius-md;
     border: 1px solid #fecaca;
     padding: 6px;
-    color: #f87171;
+    color: $seneca-color-danger;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
     background: none;
 
     @include dark {
@@ -999,9 +997,9 @@
     }
 
     &:hover {
-      border-color: #f87171;
+      border-color: $seneca-color-danger;
       background: $seneca-color-surface-muted;
-      color: #dc2626;
+      color: $seneca-color-danger;
 
       @include dark {
         border-color: $seneca-color-danger-dk;
@@ -1195,7 +1193,7 @@
     border-radius: $seneca-radius-md;
     padding: 8px;
     color: $color-muted-foreground;
-    transition: all 0.15s;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
     background: none;
     border: none;
     cursor: pointer;
@@ -1292,7 +1290,7 @@
 
   &__col-label {
     font-size: 16px;
-    font-weight: 600;
+    font-weight: 500;
     color: $color-foreground;
 
     @include dark {
@@ -1319,7 +1317,7 @@
 /* ── Payables ──────────────────────────────────────────── */
 .seneca-payable-list {
   border-radius: $seneca-radius-lg;
-  border: 1px solid #e5e7eb;
+  border: 1px solid $seneca-color-hairline;
   background: $seneca-color-surface;
 
   @include dark {
@@ -1598,32 +1596,6 @@
 
   @media (min-width: 1280px) {
     grid-template-columns: repeat(4, 1fr);
-  }
-
-  // Its own stacking context, so the background icon sits under the text.
-  &__card {
-    position: relative;
-    isolation: isolate;
-  }
-
-  // Same as the dashboard tiles: what the figure is, large and faint at the
-  // card's right, centred on its height; sage at 15% in both themes.
-  &__icon {
-    position: absolute;
-    top: 50%;
-    right: 16px;
-    z-index: -1;
-    width: 88px;
-    height: 88px;
-    transform: translateY(-50%);
-    color: var(--cat-tone-1);
-    opacity: 0.15;
-    pointer-events: none;
-
-    * {
-      stroke-width: 1.5px;
-      vector-effect: non-scaling-stroke;
-    }
   }
 
   &__card-content {
@@ -1987,7 +1959,7 @@
     h3 {
       margin: 0;
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 500;
       color: var(--muted-foreground);
     }
   }
@@ -2047,7 +2019,7 @@
     text-align: left;
     font-size: 14px;
     font-weight: 500;
-    color: #334155;
+    color: $seneca-color-text-muted;
 
     @include dark {
       color: $seneca-color-ink-700-dk;
@@ -2117,7 +2089,7 @@
         content: attr(data-label);
         font-size: 14px;
         font-weight: 500;
-        color: #334155;
+        color: $seneca-color-text-muted;
 
         @include dark {
           color: $seneca-color-ink-700-dk;
@@ -2148,8 +2120,8 @@
   &__back-btn {
     border-radius: $seneca-radius-md;
     padding: 8px;
-    color: #6b7280;
-    transition: all 0.15s;
+    color: $seneca-color-text-muted;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
     background: none;
     border: none;
     cursor: pointer;
@@ -2160,7 +2132,7 @@
 
     &:hover {
       background: $seneca-color-ink-100;
-      color: #374151;
+      color: $seneca-color-text-muted;
 
       @include dark {
         background: $seneca-color-surface-muted-dk;
@@ -2223,7 +2195,7 @@
   &__field-label {
     font-size: 14px;
     font-weight: 500;
-    color: #334155;
+    color: $seneca-color-text-muted;
 
     @include dark {
       color: $seneca-color-ink-700-dk;
@@ -2552,7 +2524,7 @@
 
   &__stat-card {
     border-radius: $seneca-radius-lg;
-    border: 1px solid #e5e7eb;
+    border: 1px solid $seneca-color-hairline;
     background: $seneca-color-surface;
     padding: 16px;
 
@@ -2608,7 +2580,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: #4b5563;
+    color: $seneca-color-text-muted;
 
     @include dark {
       color: $seneca-color-ink-600-dk;
@@ -3192,7 +3164,7 @@
 
   &__title {
     font-size: 16px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--foreground);
   }
 
@@ -3200,7 +3172,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--foreground);
   }
 
@@ -3279,7 +3251,7 @@
     flex-shrink: 0;
     margin-bottom: 12px;
     font-size: 16px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--foreground);
   }
 }
@@ -3335,11 +3307,11 @@
   &__search-input {
     width: 100%;
     border-radius: $seneca-radius-md;
-    border: 1px solid #e5e7eb;
+    border: 1px solid $seneca-color-hairline;
     background: $seneca-color-surface;
     padding: 12px 16px 12px 44px;
     font-size: 14px;
-    color: #111827;
+    color: $color-foreground;
     transition: border-color 0.15s;
 
     @include dark {
@@ -3349,7 +3321,7 @@
     }
 
     &::placeholder {
-      color: #9ca3af;
+      color: $seneca-color-slot-text;
 
       @include dark {
         color: $seneca-color-ink-400-dk;
@@ -3368,7 +3340,7 @@
     left: 16px;
     top: 50%;
     transform: translateY(-50%);
-    color: #9ca3af;
+    color: $seneca-color-slot-text;
     pointer-events: none;
 
     @include dark {
@@ -3388,14 +3360,14 @@
     align-items: center;
     gap: 6px;
     border-radius: $seneca-radius-md;
-    border: 1px solid #a7f3d0;
+    border: 1px solid $seneca-color-primary-200;
     padding: 6px 10px;
     font-size: 13px;
     font-weight: 500;
-    color: #065f46;
+    color: $seneca-color-money-up;
     cursor: pointer;
     background: none;
-    transition: all 0.15s;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 
     @include dark {
       border-color: $seneca-color-success-dk;
@@ -3404,7 +3376,7 @@
 
     &:hover:not(:disabled) {
       border-color: var(--primary);
-      background: #ecfdf5;
+      background: $seneca-color-primary-50;
 
       @include dark {
         border-color: $seneca-color-success-dk;
@@ -3427,10 +3399,10 @@
     padding: 6px 10px;
     font-size: 13px;
     font-weight: 500;
-    color: #b91c1c;
+    color: $seneca-color-danger;
     cursor: pointer;
     background: none;
-    transition: all 0.15s;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 
     @include dark {
       border-color: $seneca-color-danger-soft-dk;
@@ -3438,7 +3410,7 @@
     }
 
     &:hover:not(:disabled) {
-      border-color: #f87171;
+      border-color: $seneca-color-danger;
       background: $seneca-color-surface-muted;
 
       @include dark {
@@ -3458,14 +3430,14 @@
     align-items: center;
     gap: 6px;
     border-radius: $seneca-radius-md;
-    border: 1px solid #e5e7eb;
+    border: 1px solid $seneca-color-hairline;
     padding: 6px 10px;
     font-size: 13px;
     font-weight: 500;
-    color: #374151;
+    color: $seneca-color-text-muted;
     cursor: pointer;
     background: none;
-    transition: all 0.15s;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 
     @include dark {
       border-color: $seneca-color-border-dk;
@@ -3543,9 +3515,7 @@
     padding: 0 16px;
     font-size: 12px;
     font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: #6b7280;
+    color: $seneca-color-text-muted;
 
     @include dark {
       color: $seneca-color-ink-500-dk;
@@ -3583,12 +3553,12 @@
   border-radius: $seneca-radius-full;
   padding: 2px 8px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 
   &--error {
     background: $seneca-color-surface-error;
-    color: #b91c1c;
+    color: $seneca-color-danger;
     box-shadow: inset 0 0 0 1px rgba(220, 38, 38, 0.2);
 
     @include dark {
@@ -3614,21 +3584,15 @@
   /* Balance did not reconcile — needs an explicit user confirmation. Warning
      colours, but no pulse: this state waits on a person, it is not in progress. */
   &--review {
-    background: #fff7ed;
-    color: #9a3412;
-    box-shadow: inset 0 0 0 1px rgba(234, 88, 12, 0.3);
-
-    @include dark {
-      background: $seneca-color-warning-soft-dk;
-      color: $seneca-color-warning-dk;
-      box-shadow: inset 0 0 0 1px rgba(234, 88, 12, 0.4);
-    }
+    background: var(--color-warning-soft-bg);
+    color: var(--color-warning-soft-text);
+    box-shadow: inset 0 0 0 1px var(--color-warning-soft-border);
   }
 
   &--completed {
     font-size: 11px;
     font-weight: 500;
-    color: #9ca3af;
+    color: $seneca-color-text-muted;
     white-space: nowrap;
 
     @include dark {
@@ -3926,7 +3890,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 15px;
-    font-weight: 600;
+    font-weight: 500;
     color: $seneca-color-ink-900;
 
     @include dark {
@@ -3937,7 +3901,7 @@
   &__mobile-amount {
     flex-shrink: 0;
     font-size: 15px;
-    font-weight: 700;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     color: $seneca-color-ink-900;
@@ -3974,14 +3938,14 @@
     align-items: center;
     justify-content: center;
     border-radius: $seneca-radius-md;
-    border: 1px solid #e5e7eb;
+    border: 1px solid $seneca-color-hairline;
     background: $seneca-color-surface;
     padding: 6px 12px;
     font-size: 12px;
-    font-weight: 600;
-    color: #4b5563;
+    font-weight: 500;
+    color: $seneca-color-text-muted;
     cursor: pointer;
-    transition: all 0.15s;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 
     @include dark {
@@ -3992,9 +3956,9 @@
     }
 
     &:hover:not(:disabled) {
-      border-color: #d1d5db;
+      border-color: $seneca-color-slot-border;
       background: $seneca-color-ink-50;
-      color: #111827;
+      color: $color-foreground;
 
       @include dark {
         border-color: $seneca-color-ink-300-dk;
@@ -4380,7 +4344,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-weight: 600;
+    font-weight: 500;
   }
 
   &__category {
@@ -4405,7 +4369,7 @@
 
   &__amount {
     flex: 0 0 auto;
-    font-weight: 700;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
 
     &--income {
@@ -4760,14 +4724,14 @@
     align-items: center;
     gap: 8px;
     border-radius: $seneca-radius-md;
-    border: 1px solid #e5e7eb;
+    border: 1px solid $seneca-color-hairline;
     background: $seneca-color-surface;
     padding: 6px 12px;
     font-size: 12px;
     font-weight: 500;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
     transition: border-color 0.15s, color 0.15s;
-    color: #4b5563;
+    color: $seneca-color-text-muted;
 
     @include dark {
       border-color: $seneca-color-border-dk;
@@ -4843,7 +4807,7 @@
     background: none;
     border: none;
     transition: background-color 0.15s;
-    color: #374151;
+    color: $seneca-color-text-muted;
 
     @include dark {
       color: $seneca-color-ink-700-dk;
@@ -4913,7 +4877,7 @@
     justify-content: space-between;
     gap: 8px;
     border-radius: $seneca-radius-md;
-    border: 1px solid #e5e7eb;
+    border: 1px solid $seneca-color-hairline;
     background: $seneca-color-surface;
     padding: 8px 12px;
 
@@ -4940,14 +4904,14 @@
     align-items: center;
     gap: 6px;
     border-radius: $seneca-radius-md;
-    border: 1px solid #e5e7eb;
+    border: 1px solid $seneca-color-hairline;
     padding: 4px 10px;
     font-size: 12px;
     font-weight: 500;
-    color: #374151;
+    color: $seneca-color-text-muted;
     cursor: pointer;
     background: none;
-    transition: all 0.15s;
+    transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 
     @include dark {
       border-color: $seneca-color-border-dk;
@@ -4969,7 +4933,7 @@
       border-color: var(--primary-fill);
       background: var(--primary-fill);
       color: #fff;
-      font-weight: 600;
+      font-weight: 500;
 
       &:hover {
         filter: brightness(0.95);
@@ -4983,7 +4947,7 @@
 
     &--danger {
       border-color: #fecaca;
-      color: #dc2626;
+      color: $seneca-color-danger;
 
       @include dark {
         border-color: $seneca-color-danger-soft-dk;
@@ -4991,8 +4955,8 @@
       }
 
       &:hover {
-        border-color: #f87171;
-        color: #b91c1c;
+        border-color: $seneca-color-danger;
+        color: $seneca-color-danger;
 
         @include dark {
           border-color: $seneca-color-danger-dk;
@@ -5033,7 +4997,7 @@
     position: relative;
     overflow: hidden;
     border-radius: $seneca-radius-md;
-    border: 1px solid #e5e7eb;
+    border: 1px solid $seneca-color-hairline;
     background: $seneca-color-surface;
     padding: 12px;
 
@@ -5088,7 +5052,7 @@
     margin-bottom: -1px;
     padding: 10px 12px;
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
     transition: color 0.15s, border-color 0.15s;
     background: none;
@@ -5271,7 +5235,7 @@
 
     &--amount {
       font-size: 20px;
-      font-weight: 600;
+      font-weight: 500;
     }
   }
 
@@ -5536,11 +5500,11 @@
 
     &__day-number {
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 500;
     }
 
     &__day--active &__day-number {
-      font-weight: 700;
+      font-weight: 500;
     }
 
     &__day-total {
@@ -5554,7 +5518,7 @@
       text-overflow: clip;
       white-space: nowrap;
       font-size: 9px;
-      font-weight: 700;
+      font-weight: 500;
       line-height: 1.2;
       letter-spacing: -0.02em;
       color: var(--foreground);
@@ -5640,7 +5604,7 @@
     }
 
     &--selected {
-      font-weight: 600;
+      font-weight: 500;
     }
   }
 
@@ -5726,7 +5690,7 @@
 
   a {
     color: var(--primary, #0584c7);
-    font-weight: 600;
+    font-weight: 500;
   }
 }
 

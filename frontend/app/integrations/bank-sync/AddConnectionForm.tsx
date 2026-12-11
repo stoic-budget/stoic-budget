@@ -90,7 +90,7 @@ export function AddConnectionForm({
   return (
     <Panel>
       <Stack spacing={1.5} data-testid="bank-sync-add-connection">
-        <Typography sx={{ fontSize: 15, fontWeight: 700, color: 'text.primary' }}>
+        <Typography sx={{ fontSize: 15, fontWeight: 500, color: 'text.primary' }}>
           {t.connectTitle}
         </Typography>
 
@@ -137,7 +137,7 @@ export function AddConnectionForm({
                 href={BRIDGE_URL}
                 target="_blank"
                 rel="noreferrer"
-                sx={{ color: 'primary.main', fontWeight: 600 }}
+                sx={{ color: 'primary.main', fontWeight: 500 }}
               >
                 bridge.simplefin.org
               </Box>
@@ -165,7 +165,7 @@ export function AddConnectionForm({
                 href={ENABLE_BANKING_URL}
                 target="_blank"
                 rel="noreferrer"
-                sx={{ color: 'primary.main', fontWeight: 600 }}
+                sx={{ color: 'primary.main', fontWeight: 500 }}
               >
                 enablebanking.com
               </Box>

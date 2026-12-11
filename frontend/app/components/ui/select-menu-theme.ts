@@ -1,4 +1,5 @@
 import type { Components, Theme } from '@mui/material/styles';
+import { ChevronDown } from '@/app/components/icons';
 
 /** Marks the paper of a Select's menu, so its items may wrap. */
 export const SELECT_MENU_CLASS = 'seneca-select-menu';
@@ -45,9 +46,13 @@ export function fitMenuToField(node: HTMLElement): void {
  * minimum width, so a long option stretched the menu past the field and out of
  * the side drawer; long options wrap instead.
  */
-export const selectMenuComponents: Pick<Components<Theme>, 'MuiSelect' | 'MuiMenuItem'> = {
+export const selectMenuComponents: Pick<
+  Components<Theme>,
+  'MuiSelect' | 'MuiNativeSelect' | 'MuiMenuItem'
+> = {
   MuiSelect: {
     defaultProps: {
+      IconComponent: ChevronDown,
       MenuProps: {
         slotProps: {
           paper: { className: SELECT_MENU_CLASS },
@@ -55,7 +60,10 @@ export const selectMenuComponents: Pick<Components<Theme>, 'MuiSelect' | 'MuiMen
         },
       },
     },
+    styleOverrides: { icon: { fontSize: 20 } },
   },
+  // The same arrow on phones, where the field is the system's own select.
+  MuiNativeSelect: { styleOverrides: { icon: { fontSize: 20 } } },
   MuiMenuItem: {
     styleOverrides: {
       root: { [`.${SELECT_MENU_CLASS} &`]: { whiteSpace: 'normal', overflowWrap: 'anywhere' } },

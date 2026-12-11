@@ -106,7 +106,7 @@ export function StatementsSearchPopover({
           <div style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
             <span
               id={titleId}
-              style={{ fontSize: 14, fontWeight: 600, color: 'var(--foreground)' }}
+              style={{ fontSize: 14, fontWeight: 500, color: 'var(--foreground)' }}
             >
               {t.search.value}
             </span>

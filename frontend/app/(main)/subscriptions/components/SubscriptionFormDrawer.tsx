@@ -105,7 +105,7 @@ export function SubscriptionFormDrawer({
             >
               <ChevronLeft size={20} />
             </button>
-            <span style={{ fontSize: 18, fontWeight: 600, color: 'var(--foreground)' }}>
+            <span style={{ fontSize: 18, fontWeight: 500, color: 'var(--foreground)' }}>
               {isEditing ? t.editSubscription : t.addSubscription}
             </span>
           </div>

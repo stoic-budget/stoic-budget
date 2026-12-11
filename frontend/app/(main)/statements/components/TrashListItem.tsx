@@ -92,7 +92,7 @@ export function TrashListItem({
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap',
-                fontWeight: 600,
+                fontWeight: 500,
                 color: 'var(--foreground)',
               }}
             >

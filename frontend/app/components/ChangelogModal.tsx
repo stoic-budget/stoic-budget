@@ -31,7 +31,7 @@ const markdownComponents: Components = {
     <Typography
       variant="h4"
       component="h1"
-      sx={{ mb: 2, fontWeight: 600, lineHeight: 1.25, color: 'text.primary' }}
+      sx={{ mb: 2, fontWeight: 500, lineHeight: 1.25, color: 'text.primary' }}
     >
       {children}
     </Typography>
@@ -40,7 +40,7 @@ const markdownComponents: Components = {
     <Typography
       variant="h5"
       component="h2"
-      sx={{ mb: 1.5, mt: 4, fontWeight: 600, lineHeight: 1.25, color: 'text.primary' }}
+      sx={{ mb: 1.5, mt: 4, fontWeight: 500, lineHeight: 1.25, color: 'text.primary' }}
     >
       {children}
     </Typography>
@@ -49,7 +49,7 @@ const markdownComponents: Components = {
     <Typography
       variant="h6"
       component="h3"
-      sx={{ mb: 1, mt: 3, fontWeight: 600, lineHeight: 1.25, color: 'text.primary' }}
+      sx={{ mb: 1, mt: 3, fontWeight: 500, lineHeight: 1.25, color: 'text.primary' }}
     >
       {children}
     </Typography>
@@ -154,9 +154,7 @@ export function ChangelogModal({
             <Typography
               variant="caption"
               sx={{
-                fontWeight: 600,
-                textTransform: 'uppercase',
-                letterSpacing: '0.16em',
+                fontWeight: 500,
                 color: 'text.secondary',
               }}
             >
@@ -165,7 +163,7 @@ export function ChangelogModal({
             <Typography
               variant="h5"
               component="h2"
-              sx={{ fontWeight: 600, lineHeight: 1.25, color: 'text.primary' }}
+              sx={{ fontWeight: 500, lineHeight: 1.25, color: 'text.primary' }}
             >
               {entry.title}
             </Typography>

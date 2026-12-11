@@ -52,7 +52,7 @@ export async function generateMetadata(): Promise<Metadata> {
 // Browser and installed-app chrome in the page background of each scheme.
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#ebe7df' },
+    { media: '(prefers-color-scheme: light)', color: '#f3f2ef' },
     { media: '(prefers-color-scheme: dark)', color: '#1b1a18' },
   ],
 };

@@ -36,7 +36,7 @@ export function StepHeading({ title, subtitle, eyebrow }: StepHeadingProps) {
           m: 0,
           fontSize: { xs: 26, sm: 32 },
           lineHeight: 1.15,
-          fontWeight: 600,
+          fontWeight: 500,
           letterSpacing: '-0.015em',
           color: 'var(--foreground)',
           '&:focus': { outline: 'none' },

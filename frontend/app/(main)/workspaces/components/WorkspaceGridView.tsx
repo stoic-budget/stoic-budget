@@ -38,7 +38,7 @@ function EmptyWorkspacesState({
       <Typography
         variant="h6"
         sx={{
-          fontWeight: 600,
+          fontWeight: 500,
           mb: 1,
           color: 'var(--foreground)',
         }}
@@ -80,7 +80,7 @@ function NoResultsState(): React.JSX.Element {
       <Typography
         variant="h6"
         sx={{
-          fontWeight: 600,
+          fontWeight: 500,
           mb: 1,
           color: 'var(--foreground)',
         }}

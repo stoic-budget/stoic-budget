@@ -1,6 +1,5 @@
 'use client';
 
-import UploadFileOutlined from '@mui/icons-material/UploadFileOutlined';
 import Skeleton from '@mui/material/Skeleton';
 import Link from 'next/link';
 import type React from 'react';
@@ -62,7 +61,7 @@ function OverviewEmptyState(): React.JSX.Element {
         className="seneca-dashboard__card-empty-icon seneca-dashboard__card-empty-icon--lg"
         aria-hidden="true"
       >
-        <UploadFileOutlined sx={{ fontSize: 48 }} />
+        <FileUp size={48} />
       </span>
       <h2 className="seneca-dashboard__empty-title">{t.emptyTitle}</h2>
       <p className="seneca-dashboard__empty-desc">{t.emptyDescription}</p>

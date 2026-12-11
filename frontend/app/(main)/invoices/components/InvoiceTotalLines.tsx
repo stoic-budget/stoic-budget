@@ -54,7 +54,7 @@ export function InvoiceTotalLines({
           display: 'flex',
           justifyContent: 'space-between',
           fontSize: 16,
-          fontWeight: 700,
+          fontWeight: 500,
         }}
       >
         <span>{t.columns.total.value}</span>

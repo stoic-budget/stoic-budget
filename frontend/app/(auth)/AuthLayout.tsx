@@ -52,7 +52,7 @@ export default function AuthLayout({ children, sideContent, topRightAction }: Au
         </motion.div>
       </Grid>
 
-      {/* Right side — the hero over the layout's grid-and-glow backdrop */}
+      {/* Right side: the hero on the layout's flat page */}
       <Grid
         size={{ xs: 0, md: 6 }}
         sx={{
