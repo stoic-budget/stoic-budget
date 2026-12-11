@@ -111,6 +111,9 @@ type BulkDelCtx = {
   messages: { deleteTransactionsError: string; loadDataError: string };
 };
 
+/** The most ids one `bulk-delete` takes. */
+const DELETE_BATCH = 1000;
+
 export async function bulkDeleteAction(
   confirmMsg: string,
   _loadData: () => Promise<void>,
@@ -119,12 +122,24 @@ export async function bulkDeleteAction(
   if (!window.confirm(confirmMsg)) {
     return;
   }
+  const ids = Array.from(ctx.selectedRows);
+  let deleted = 0;
   try {
     ctx.setSaving(true);
-    await apiClient.post('/transactions/bulk-delete', {
-      ids: Array.from(ctx.selectedRows),
-    } satisfies ContractInput<'BulkDeleteTransactionsBody'>);
+    while (deleted < ids.length) {
+      await apiClient.post('/transactions/bulk-delete', {
+        ids: ids.slice(deleted, deleted + DELETE_BATCH),
+      } satisfies ContractInput<'BulkDeleteTransactionsBody'>);
+      deleted = Math.min(ids.length, deleted + DELETE_BATCH);
+    }
   } catch (err: unknown) {
+    // What earlier requests deleted is gone: those rows leave, the rest stay ticked.
+    if (deleted > 0) {
+      const gone = new Set(ids.slice(0, deleted));
+      ctx.setTransactions(prev => prev.filter(t => !gone.has(t.id)));
+      ctx.setSelectedRows(new Set(ids.slice(deleted)));
+      invalidateDocumentLists();
+    }
     ctx.setError(getApiErrorMessage(err, ctx.messages.deleteTransactionsError));
     ctx.setSaving(false);
     return;
