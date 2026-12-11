@@ -30,6 +30,8 @@ export function DocumentTypeIcon(props: {
   muted?: boolean;
 }) {
   const size = props.size ?? 20;
+  // A line icon's stroke grows with it: past this it looks heavier than the icons around it.
+  const iconSize = Math.min(size, 24);
   const type = normalizeType(props.fileType, props.fileName);
 
   const isPdf =
@@ -71,14 +73,14 @@ export function DocumentTypeIcon(props: {
     type === 'application/vnd.ms-excel' ||
     type === 'text/csv';
   if (isSpreadsheet) {
-    return <FileSpreadsheet size={size} className={props.className} />;
+    return <FileSpreadsheet size={iconSize} className={props.className} />;
   }
 
   const isImage =
     type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg'].includes(type);
   if (isImage) {
-    return <FileImage size={size} className={props.className} />;
+    return <FileImage size={iconSize} className={props.className} />;
   }
 
-  return <FileText size={size} className={props.className} />;
+  return <FileText size={iconSize} className={props.className} />;
 }
