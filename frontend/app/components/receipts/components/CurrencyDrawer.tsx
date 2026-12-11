@@ -87,7 +87,7 @@ export function CurrencyDrawer({
           >
             <ChevronLeft style={{ width: 20, height: 20 }} />
           </IconButton>
-          <Typography style={{ fontSize: 18, fontWeight: 600 }}>{t.title}</Typography>
+          <Typography style={{ fontSize: 18, fontWeight: 500 }}>{t.title}</Typography>
         </Box>
       }
     >
@@ -138,7 +138,7 @@ export function CurrencyDrawer({
               onClick={noneOption.onSelect}
               sx={SELECTED_ROW_SX}
             >
-              <Typography style={{ fontSize: 16, fontWeight: 600 }}>{noneOption.label}</Typography>
+              <Typography style={{ fontSize: 16, fontWeight: 500 }}>{noneOption.label}</Typography>
               <Check style={{ width: 20, height: 20, color: 'var(--color-primary, #168118)' }} />
             </Box>
           ) : null}
@@ -150,7 +150,7 @@ export function CurrencyDrawer({
               onClick={() => handleSelectCurrency(selectedCurrencyItem.code)}
               sx={SELECTED_ROW_SX}
             >
-              <Typography style={{ fontSize: 16, fontWeight: 600 }}>
+              <Typography style={{ fontSize: 16, fontWeight: 500 }}>
                 {selectedCurrencyItem.label}
               </Typography>
               <Check style={{ width: 20, height: 20, color: 'var(--color-primary, #168118)' }} />
@@ -173,7 +173,7 @@ export function CurrencyDrawer({
                     onClick={() => handleSelectCurrency(item.code)}
                     sx={ROW_SX}
                   >
-                    <Typography style={{ fontSize: 16, fontWeight: 600 }}>{item.label}</Typography>
+                    <Typography style={{ fontSize: 16, fontWeight: 500 }}>{item.label}</Typography>
                   </Box>
                 ))}
               </Box>
@@ -187,7 +187,7 @@ export function CurrencyDrawer({
             <Box sx={{ mt: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
               {noneOption && !noneOption.selected && noneMatchesSearch ? (
                 <Box component="button" type="button" onClick={noneOption.onSelect} sx={ROW_SX}>
-                  <Typography style={{ fontSize: 16, fontWeight: 600 }}>
+                  <Typography style={{ fontSize: 16, fontWeight: 500 }}>
                     {noneOption.label}
                   </Typography>
                 </Box>
@@ -201,7 +201,7 @@ export function CurrencyDrawer({
                     onClick={() => handleSelectCurrency(item.code)}
                     sx={ROW_SX}
                   >
-                    <Typography style={{ fontSize: 16, fontWeight: 600 }}>{item.label}</Typography>
+                    <Typography style={{ fontSize: 16, fontWeight: 500 }}>{item.label}</Typography>
                   </Box>
                 ))
               ) : (

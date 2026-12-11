@@ -247,7 +247,7 @@ export function TaxStatusSection(): React.ReactElement {
             });
           }}
         >
-          <Typography sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>
+          <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'text.primary' }}>
             {t.reserveTitle.value}
           </Typography>
           <Typography

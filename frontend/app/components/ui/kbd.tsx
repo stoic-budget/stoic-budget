@@ -31,7 +31,7 @@ export function Kbd({ children }: { children: string }): React.JSX.Element {
           boxShadow: `1px 1px 0 0 ${ink}`,
           fontFamily: 'inherit',
           fontSize: '0.8rem',
-          fontWeight: 600,
+          fontWeight: 500,
           lineHeight: 1,
           whiteSpace: 'nowrap',
         };

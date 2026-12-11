@@ -84,7 +84,7 @@ export function PluginRow({
           {icon}
         </Box>
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{name}</Typography>
+          <Typography sx={{ fontSize: 14, fontWeight: 500 }}>{name}</Typography>
           <Typography
             sx={{
               fontSize: 12,

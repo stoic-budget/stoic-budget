@@ -89,7 +89,7 @@ const getSharedOptions = (
             padding: '8px 18px',
             height: 40,
             fontSize: '14px',
-            fontWeight: 600,
+            fontWeight: 500,
             letterSpacing: '-0.005em',
             whiteSpace: 'nowrap',
             // The press itself (scale on pointer-down, spring back) lives in styles/themes/_fluid.scss.
@@ -268,7 +268,7 @@ const getSharedOptions = (
             borderRadius: tokens.radius.full,
             height: 26,
             fontSize: '12.5px',
-            fontWeight: 600,
+            fontWeight: 500,
           },
           sizeSmall: {
             height: 22,

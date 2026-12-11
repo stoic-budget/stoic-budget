@@ -113,7 +113,7 @@ export function ChoiceCards<T extends string>({
               </Box>
             ) : null}
             <Box component="span" sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-              <Box component="span" sx={{ fontSize: 15, fontWeight: 600 }}>
+              <Box component="span" sx={{ fontSize: 15, fontWeight: 500 }}>
                 {option.title}
               </Box>
               {option.description ? (

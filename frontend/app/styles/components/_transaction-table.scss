@@ -1408,9 +1408,7 @@
 
   &__label {
     font-size: 12px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    font-weight: 500;
     color: $seneca-color-ink-500;
 
     @include dark {
@@ -1421,7 +1419,7 @@
   &__value {
     margin-top: 4px;
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
     color: $seneca-color-ink-900;
 
     @include dark {
@@ -1489,7 +1487,7 @@
     padding: 6px 12px;
     border-radius: $seneca-radius-sm;
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
   }
 
   &__ignore-btn {
@@ -1499,7 +1497,7 @@
     background-color: $seneca-color-surface;
     padding: 8px 16px;
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
     color: $seneca-color-ink-600;
     cursor: pointer;
     transition: border-color 150ms, color 150ms;

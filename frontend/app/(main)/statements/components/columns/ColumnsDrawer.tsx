@@ -133,7 +133,7 @@ export function ColumnsDrawer({
           >
             <ChevronLeft size={20} />
           </button>
-          <span style={{ fontSize: 18, fontWeight: 600, color: 'var(--foreground, #0f172a)' }}>
+          <span style={{ fontSize: 18, fontWeight: 500, color: 'var(--foreground, #0f172a)' }}>
             {labels.title}
           </span>
         </div>

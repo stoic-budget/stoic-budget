@@ -566,7 +566,7 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
                         <Box>
                           <Typography
                             sx={{
-                              fontWeight: 600,
+                              fontWeight: 500,
                             }}
                           >
                             {subscription.vendorName}

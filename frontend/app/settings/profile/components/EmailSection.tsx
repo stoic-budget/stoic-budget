@@ -54,7 +54,7 @@ export function EmailSection({
           htmlFor="email-next"
           variant="body2"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {t.emailCard.newEmailLabel.value}
@@ -76,7 +76,7 @@ export function EmailSection({
           htmlFor="email-password"
           variant="body2"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {t.emailCard.currentPasswordLabel.value}

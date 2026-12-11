@@ -154,7 +154,7 @@ export function PeppolPanel({
           flexWrap: 'wrap',
         }}
       >
-        <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{t.title.value}</Typography>
+        <Typography sx={{ fontSize: 14, fontWeight: 500 }}>{t.title.value}</Typography>
         {button}
       </Stack>
       <Typography sx={{ fontSize: 12, color: 'text.secondary', mb: 1, maxWidth: 640 }}>

@@ -55,7 +55,7 @@ export function ThemeSection({
           <Typography
             variant="subtitle1"
             sx={{
-              fontWeight: 600,
+              fontWeight: 500,
             }}
           >
             {t.appearanceCard.themeLabel.value}
@@ -143,7 +143,7 @@ export function AppearanceSection({
         <Typography
           variant="subtitle1"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {tx(['appearanceCard', 'densityLabel'])}

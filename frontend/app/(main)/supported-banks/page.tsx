@@ -36,7 +36,7 @@ export default function SupportedBanksPage(): React.JSX.Element {
               bgcolor: 'var(--color-success-soft-bg)',
               color: 'var(--color-success-soft-text)',
               border: '1px solid var(--color-success-soft-border)',
-              fontWeight: 600,
+              fontWeight: 500,
               borderRadius: tokens.radius.full,
             }}
           />

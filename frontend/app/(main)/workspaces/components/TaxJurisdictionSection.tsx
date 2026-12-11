@@ -204,7 +204,7 @@ export function TaxJurisdictionSection({
 
           {selectedCode ? (
             <Box>
-              <Typography sx={{ mb: 1, fontSize: 13, fontWeight: 600, color: 'text.primary' }}>
+              <Typography sx={{ mb: 1, fontSize: 13, fontWeight: 500, color: 'text.primary' }}>
                 {labels.ratesTitle}
               </Typography>
               {rates.length === 0 ? (
@@ -233,7 +233,7 @@ export function TaxJurisdictionSection({
               disabled={!isDirty || saving}
               sx={{
                 borderRadius: tokens.radius.md,
-                fontWeight: 600,
+                fontWeight: 500,
                 fontSize: 14,
                 textTransform: 'none',
                 px: 2.5,

@@ -50,7 +50,7 @@ function NavigationItemComponent({ item, depth = 0 }: { item: NavigationItem; de
               fontSize: 11,
               // Counts stay quiet: grey, or a soft green tint (same as the row
               // highlight above) for the current item — never a solid fill.
-              fontWeight: item.active ? 600 : 500,
+              fontWeight: item.active ? 500 : 400,
               borderRadius: tokens.radius.full,
               backgroundColor: item.active ? 'rgba(var(--primary-rgb),0.15)' : 'transparent',
               color: item.active ? 'var(--primary)' : 'var(--muted-foreground)',

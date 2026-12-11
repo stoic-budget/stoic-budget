@@ -110,11 +110,10 @@ export function ChangelogSection({
                 py: 2.5,
                 textAlign: 'left',
                 cursor: 'pointer',
-                transition: 'all 0.2s',
+                transition: 'border-color 0.2s, background-color 0.2s',
                 '&:hover': {
                   borderColor: 'primary.light',
                   bgcolor: 'action.hover',
-                  transform: 'translateY(-2px)',
                 },
               }}
             >
@@ -130,7 +129,7 @@ export function ChangelogSection({
                   <Typography
                     variant="h6"
                     sx={{
-                      fontWeight: 600,
+                      fontWeight: 500,
                       lineHeight: 1.3,
                       color: 'text.primary',
                       display: '-webkit-box',
@@ -162,7 +161,7 @@ export function ChangelogSection({
                     label={entry.version}
                     size="small"
                     variant="outlined"
-                    sx={{ flexShrink: 0, fontWeight: 600 }}
+                    sx={{ flexShrink: 0, fontWeight: 500 }}
                   />
                 ) : null}
               </Box>

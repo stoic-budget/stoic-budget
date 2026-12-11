@@ -37,10 +37,8 @@ export function SectionWrapper({
             justifyContent: 'space-between',
             // Lines the title up with the row labels (content 6px + row 10px).
             padding: '6px 16px',
-            fontSize: 11,
-            fontWeight: 600,
-            letterSpacing: '0.06em',
-            textTransform: 'uppercase',
+            fontSize: 12,
+            fontWeight: 500,
             color: 'var(--muted-foreground)',
             background: 'none',
             border: 'none',
@@ -65,7 +63,7 @@ export function SectionWrapper({
       {/* Clip only while collapsed: an always-on overflow cuts the focus ring of the first row. */}
       <div
         style={{
-          transition: 'all 200ms',
+          transition: 'max-height 200ms, opacity 200ms',
           overflow: isCollapsed ? 'hidden' : 'visible',
           maxHeight: isCollapsed ? 0 : 2000,
           opacity: isCollapsed ? 0 : 1,

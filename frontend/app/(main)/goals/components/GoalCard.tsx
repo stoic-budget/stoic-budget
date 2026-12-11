@@ -57,7 +57,7 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
               variant="body1"
               noWrap
               sx={{
-                fontWeight: 600,
+                fontWeight: 500,
                 display: 'block',
               }}
             >
@@ -73,7 +73,7 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
         <Typography
           variant="body1"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           <PrivateAmount>{money(goal.currentAmount)}</PrivateAmount>{' '}

@@ -71,7 +71,7 @@ export function SettingsAccordion({
             </Box>
           ) : null}
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 500, color: 'text.primary' }}>
               {title}
             </Typography>
             {description ? (

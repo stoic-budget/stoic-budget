@@ -82,7 +82,7 @@ export function FiltersDrawer({
             borderRadius: tokens.radius.full,
             bgcolor: 'rgba(255,255,255,0.2)',
             fontSize: 12,
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {activeCount}
@@ -121,7 +121,7 @@ export function FiltersDrawer({
             <Typography
               variant="subtitle1"
               sx={{
-                fontWeight: 600,
+                fontWeight: 500,
                 color: 'text.primary',
               }}
             >
@@ -137,7 +137,7 @@ export function FiltersDrawer({
                 border: 'none',
                 cursor: 'pointer',
                 fontSize: 14,
-                fontWeight: 600,
+                fontWeight: 500,
                 color: 'var(--primary)',
               }}
             >

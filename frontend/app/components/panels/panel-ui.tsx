@@ -16,10 +16,8 @@ export function PanelSectionLabel({ children }: { children: React.ReactNode }): 
       sx={{
         px: 1,
         pb: 0.75,
-        fontSize: 11,
-        fontWeight: 700,
-        letterSpacing: '0.08em',
-        textTransform: 'uppercase',
+        fontSize: 12,
+        fontWeight: 500,
         color: 'text.secondary',
       }}
     >
@@ -149,7 +147,7 @@ export function PanelRow({
         {icon}
       </Box>
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>
+        <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'text.primary' }}>
           {name}
         </Typography>
         <Typography
@@ -187,7 +185,7 @@ export function PanelStatusDot({
         gap: 0.75,
         flexShrink: 0,
         fontSize: 12,
-        fontWeight: 600,
+        fontWeight: 500,
         color: connected ? 'success.main' : 'text.secondary',
       }}
     >
@@ -236,7 +234,7 @@ export function PanelBackTitle({
       >
         <ChevronLeft size={20} />
       </Box>
-      <Typography component="span" sx={{ fontSize: 17, fontWeight: 700, color: 'text.primary' }}>
+      <Typography component="span" sx={{ fontSize: 17, fontWeight: 500, color: 'text.primary' }}>
         {title}
       </Typography>
     </Box>

@@ -517,7 +517,7 @@ export default function EditStatementPage(): React.JSX.Element {
         maxWidth="md"
         fullWidth
       >
-        <DialogTitle sx={{ fontSize: 22, fontWeight: 600 }}>
+        <DialogTitle sx={{ fontSize: 22, fontWeight: 500 }}>
           {t.labels.exportConfirmTitle.value}
         </DialogTitle>
         <DialogContent dividers>

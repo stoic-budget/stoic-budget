@@ -13,7 +13,7 @@ const BUTTON_SX = {
   gap: 1,
   border: '1px solid var(--border-color)',
   bgcolor: 'background.paper',
-  fontWeight: 600,
+  fontWeight: 500,
   color: 'var(--foreground)',
   '&:disabled': { opacity: 0.6 },
 } as const;
@@ -22,7 +22,7 @@ const TAB_SX = {
   px: 2,
   py: 1,
   fontSize: 14,
-  fontWeight: 600,
+  fontWeight: 500,
   border: 'none',
   borderRadius: tokens.radius.md,
 } as const;
@@ -99,9 +99,7 @@ export function FileDetailsSkeleton(): React.JSX.Element {
             <Box key={label.value} sx={{ ...PANEL_SX, p: 2 }}>
               <Typography
                 style={{
-                  fontSize: 11,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.05em',
+                  fontSize: 12,
                   color: 'var(--muted-foreground)',
                 }}
               >
@@ -118,7 +116,7 @@ export function FileDetailsSkeleton(): React.JSX.Element {
           >
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <RefreshCcw style={{ width: 16, height: 16, color: 'var(--primary)' }} />
-              <Typography style={{ fontWeight: 600, color: 'var(--foreground)' }}>
+              <Typography style={{ fontWeight: 500, color: 'var(--foreground)' }}>
                 {t.preview.title}
               </Typography>
             </Box>

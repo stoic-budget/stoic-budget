@@ -59,7 +59,7 @@ function ChannelHeader({ tx }: { tx: Tx }) {
           sx={{
             color: 'text.secondary',
             textAlign: 'center',
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {tx(['notificationsCard', 'channels', channel])}
@@ -151,7 +151,7 @@ function NotificationGroup({
         <Typography
           variant="subtitle1"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {tx(['notificationsCard', titlePath, 'title'])}

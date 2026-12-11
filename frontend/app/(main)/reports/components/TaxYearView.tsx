@@ -286,7 +286,7 @@ export function TaxYearView(): React.ReactElement {
                                 />
                               </Box>
                             }
-                            sx={{ textTransform: 'none', color: 'text.primary', fontWeight: 600 }}
+                            sx={{ textTransform: 'none', color: 'text.primary', fontWeight: 500 }}
                           >
                             {categoryName(category.name)}
                           </Button>
@@ -298,7 +298,7 @@ export function TaxYearView(): React.ReactElement {
                         <TableCell align="right" sx={NARROW_HIDDEN}>
                           {category.documentCount}
                         </TableCell>
-                        <TableCell align="right" className={PRIVATE_CLASS} sx={{ fontWeight: 600 }}>
+                        <TableCell align="right" className={PRIVATE_CLASS} sx={{ fontWeight: 500 }}>
                           {money(category.total, currency)}
                         </TableCell>
                       </TableRow>

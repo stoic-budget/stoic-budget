@@ -628,7 +628,7 @@ function BalanceSheet(): React.JSX.Element {
                     justifyContent: 'flex-end',
                     borderTop: '1px solid var(--border)',
                     fontSize: 15,
-                    fontWeight: 600,
+                    fontWeight: 500,
                     color: 'var(--foreground)',
                   }}
                 >

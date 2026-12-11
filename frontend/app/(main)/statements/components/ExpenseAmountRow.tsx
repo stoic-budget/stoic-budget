@@ -15,7 +15,7 @@ export function ExpenseAmountRow({
   value: string;
   onChange: (value: string) => void;
 }): React.JSX.Element {
-  const figure = { lineHeight: 1, fontWeight: 600, color: 'var(--foreground)', fontSize };
+  const figure = { lineHeight: 1, fontWeight: 500, color: 'var(--foreground)', fontSize };
   return (
     <label
       htmlFor="expense-manual-amount"

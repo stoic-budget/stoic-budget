@@ -44,7 +44,7 @@ function WorkspaceListRow({ workspace, isDefault, onClick }: ListRowProps): Reac
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
             fontSize: 16,
-            fontWeight: 600,
+            fontWeight: 500,
             color: 'var(--foreground)',
           }}
         >
@@ -93,7 +93,7 @@ function WorkspaceListRow({ workspace, isDefault, onClick }: ListRowProps): Reac
               px: 1,
               py: '2px',
               fontSize: 12,
-              fontWeight: 600,
+              fontWeight: 500,
               color: 'primary.dark',
               borderRadius: `${tokens.radius.sm}px`,
             })}

@@ -117,7 +117,7 @@ export function MerchantCell(props: {
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             whiteSpace: 'nowrap',
-            fontWeight: 600,
+            fontWeight: 500,
             color: c.ink900,
             fontSize: 15,
           }}

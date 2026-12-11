@@ -117,7 +117,7 @@ export function BankSyncPanel({
     <Stack spacing={2} data-testid="bank-sync-panel">
       <Panel>
         <Stack spacing={1}>
-          <Typography sx={{ fontSize: 16, fontWeight: 700, color: 'text.primary' }}>
+          <Typography sx={{ fontSize: 16, fontWeight: 500, color: 'text.primary' }}>
             {t.status}
           </Typography>
           <Typography sx={{ fontSize: 13, lineHeight: 1.6, color: 'text.secondary' }}>
@@ -164,7 +164,7 @@ export function BankSyncPanel({
                   cursor: 'pointer',
                   color: 'primary.main',
                   fontSize: 13,
-                  fontWeight: 650,
+                  fontWeight: 500,
                   textAlign: 'left',
                 }}
               >

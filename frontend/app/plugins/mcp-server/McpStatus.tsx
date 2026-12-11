@@ -6,7 +6,7 @@ import { useConnectedApps } from './useConnectedApps';
 
 const sectionLabelStyle = {
   fontSize: 13,
-  fontWeight: 600,
+  fontWeight: 500,
   color: 'var(--text-secondary)',
   mb: 1.5,
 };

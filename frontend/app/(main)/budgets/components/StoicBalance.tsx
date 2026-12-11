@@ -331,7 +331,7 @@ export function StoicBalance(): React.JSX.Element | null {
           id="stoic-balance-title"
           variant="subtitle1"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {t.stoicTitle.value}

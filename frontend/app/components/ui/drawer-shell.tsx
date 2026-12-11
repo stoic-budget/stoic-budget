@@ -206,7 +206,7 @@ export function DrawerShell({
               id="drawer-title"
               variant="h6"
               sx={{
-                fontWeight: 700,
+                fontWeight: 500,
               }}
             >
               {title}

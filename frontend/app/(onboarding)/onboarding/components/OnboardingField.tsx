@@ -20,7 +20,7 @@ export function FieldLabel({
       component={htmlFor ? 'label' : 'span'}
       htmlFor={htmlFor}
       id={id}
-      sx={{ display: 'block', fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)' }}
+      sx={{ display: 'block', fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)' }}
     >
       {children}
     </Box>

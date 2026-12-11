@@ -31,7 +31,7 @@ export function Kpi({
       <Typography
         variant="h6"
         sx={{
-          fontWeight: 600,
+          fontWeight: 500,
           fontVariantNumeric: 'tabular-nums',
 
           color:

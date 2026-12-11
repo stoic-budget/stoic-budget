@@ -287,7 +287,7 @@ export function InvoicesListView(): React.JSX.Element {
                       </td>
                       <td
                         className="seneca-payable-list__td"
-                        style={{ textAlign: 'right', fontWeight: 600 }}
+                        style={{ textAlign: 'right', fontWeight: 500 }}
                       >
                         <PrivateAmount>
                           {formatMoney(Number(invoice.total), invoice.currency, locale)}

@@ -55,7 +55,7 @@ function EventMetaRows({
           sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}
         >
           <span style={{ color: c.ink700, fontSize: 14 }}>{row.label}</span>
-          <span style={{ fontWeight: 600, color: c.ink900, fontSize: 14 }}>{row.value}</span>
+          <span style={{ fontWeight: 500, color: c.ink900, fontSize: 14 }}>{row.value}</span>
         </Box>
       ))}
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -66,7 +66,7 @@ function EventMetaRows({
       </Box>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <span style={{ color: c.ink700, fontSize: 14 }}>{t.severity}</span>
-        <span style={{ fontWeight: 600, color: c.ink900, fontSize: 14 }}>{event.severity}</span>
+        <span style={{ fontWeight: 500, color: c.ink900, fontSize: 14 }}>{event.severity}</span>
       </Box>
       {event.batchId && (
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -105,7 +105,7 @@ function EventDrawerBody({
           variant="body2"
           style={{ color: '#1e3a5f' }}
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {formatted.description}
@@ -117,7 +117,7 @@ function EventDrawerBody({
           variant="body2"
           style={{ color: c.ink900 }}
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {t.diff}
@@ -129,7 +129,7 @@ function EventDrawerBody({
       <details
         style={{ border: `1px solid ${c.border}`, background: 'var(--card-bg)', padding: 12 }}
       >
-        <summary style={{ cursor: 'pointer', fontSize: 14, fontWeight: 600, color: c.ink900 }}>
+        <summary style={{ cursor: 'pointer', fontSize: 14, fontWeight: 500, color: c.ink900 }}>
           {t.metadata}
         </summary>
         <Box sx={{ mt: 1, fontSize: 12, color: c.ink800 }}>

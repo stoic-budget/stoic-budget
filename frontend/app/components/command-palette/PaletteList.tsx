@@ -32,10 +32,8 @@ function SectionHeading({
         bgcolor: 'background.paper',
         px: 2.5,
         py: 0.75,
-        fontSize: 11,
-        fontWeight: 700,
-        letterSpacing: '0.08em',
-        textTransform: 'uppercase',
+        fontSize: 12,
+        fontWeight: 500,
         color: 'text.secondary',
       }}
     >

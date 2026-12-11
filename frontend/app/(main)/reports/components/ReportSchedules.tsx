@@ -49,10 +49,8 @@ const controlSx = {
 };
 
 const labelStyle: React.CSSProperties = {
-  fontSize: 10,
-  fontWeight: 600,
-  textTransform: 'uppercase',
-  letterSpacing: '0.08em',
+  fontSize: 12,
+  fontWeight: 500,
   color: 'var(--muted-foreground)',
 };
 
@@ -151,7 +149,7 @@ export function ReportSchedules({ templates }: ReportSchedulesProps): React.JSX.
         <Typography
           variant="body1"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
             color: 'var(--foreground)',
             mb: 0.25,
           }}
@@ -261,7 +259,7 @@ export function ReportSchedules({ templates }: ReportSchedulesProps): React.JSX.
               <Typography
                 variant="body2"
                 sx={{
-                  fontWeight: 600,
+                  fontWeight: 500,
                   color: 'var(--foreground)',
                 }}
               >

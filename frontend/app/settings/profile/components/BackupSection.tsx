@@ -232,7 +232,7 @@ export function BackupSection() {
                 <Typography
                   variant="subtitle1"
                   sx={{
-                    fontWeight: 600,
+                    fontWeight: 500,
                   }}
                 >
                   {t.title.value}
@@ -380,7 +380,7 @@ export function BackupSection() {
           <Typography
             variant="subtitle1"
             sx={{
-              fontWeight: 600,
+              fontWeight: 500,
             }}
           >
             {t.recentBackups.value}
@@ -461,7 +461,7 @@ export function BackupSection() {
               <Typography
                 variant="subtitle1"
                 sx={{
-                  fontWeight: 600,
+                  fontWeight: 500,
                 }}
               >
                 {t.importTitle.value}

@@ -177,7 +177,7 @@ export function GeneralTab({ section, user, setUser }: SettingsTabProps): React.
               onImageError={() => setAvatarError(true)}
             />
             <Stack spacing={0.25} sx={{ minWidth: 0 }}>
-              <Typography variant="h6" sx={{ fontWeight: 600 }} noWrap>
+              <Typography variant="h6" sx={{ fontWeight: 500 }} noWrap>
                 {displayName}
               </Typography>
               {user?.email ? (

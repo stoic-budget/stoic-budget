@@ -78,7 +78,7 @@ export function OnboardingNavigation({
         disabled={isSubmitting || nextDisabled}
         sx={{
           textTransform: 'none',
-          fontWeight: 600,
+          fontWeight: 500,
           fontSize: 15,
           height: 44,
           px: 3,

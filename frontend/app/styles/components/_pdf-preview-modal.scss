@@ -42,7 +42,7 @@
 
   &__title {
     font-size: 22px;
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1;
     color: $color-foreground;
     margin: 0;
@@ -253,7 +253,7 @@
   &__error-title {
     margin: 0 0 8px;
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
     color: $color-foreground;
 
     @include dark {
@@ -386,7 +386,7 @@
 
   &__parse-prompt-title {
     font-size: 16px;
-    font-weight: 600;
+    font-weight: 500;
     color: $color-foreground;
     margin: 0;
 

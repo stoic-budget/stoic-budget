@@ -36,10 +36,8 @@ const selectSx = {
 };
 
 const fieldLabelStyle: React.CSSProperties = {
-  fontSize: 10,
-  fontWeight: 600,
-  textTransform: 'uppercase',
-  letterSpacing: '0.08em',
+  fontSize: 12,
+  fontWeight: 500,
   color: 'var(--muted-foreground)',
 };
 

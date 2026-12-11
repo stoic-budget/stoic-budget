@@ -25,7 +25,7 @@ export function NotFoundView(): React.JSX.Element {
       description={
         <>
           {t.description}{' '}
-          <a href={`mailto:${CONTACT_EMAIL}`} style={{ color: 'var(--primary)', fontWeight: 600 }}>
+          <a href={`mailto:${CONTACT_EMAIL}`} style={{ color: 'var(--primary)', fontWeight: 500 }}>
             {CONTACT_EMAIL}
           </a>
         </>

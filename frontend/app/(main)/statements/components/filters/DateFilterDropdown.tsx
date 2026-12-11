@@ -138,7 +138,7 @@ export function DateFilterDropdown({
                     padding: '12px 8px',
                     textAlign: 'left',
                     fontSize: 16,
-                    fontWeight: 600,
+                    fontWeight: 500,
                     color: 'var(--foreground)',
                     background: 'none',
                     border: 'none',

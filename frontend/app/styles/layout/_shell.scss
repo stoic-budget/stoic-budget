@@ -481,7 +481,7 @@ $seneca-sidebar-fixed: 2 * $seneca-focus-ring-reach + 17px + 14px;
   &--active {
     background: $seneca-color-ink-100;
     color: $seneca-color-figure;
-    font-weight: 600;
+    font-weight: 500;
 
     @include dark {
       background: $seneca-color-primary-100-dk;

@@ -77,7 +77,7 @@ export function PayeeDrawer({
           >
             <ChevronLeft size={20} />
           </button>
-          <span style={{ fontSize: 18, fontWeight: 600 }}>{title}</span>
+          <span style={{ fontSize: 18, fontWeight: 500 }}>{title}</span>
         </div>
       }
     >

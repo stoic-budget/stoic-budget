@@ -321,7 +321,7 @@ const DropdownMenuLabel = React.forwardRef<HTMLDivElement, DropdownMenuLabelProp
       <Typography
         variant="body2"
         sx={{
-          fontWeight: 600,
+          fontWeight: 500,
         }}
       >
         {children}

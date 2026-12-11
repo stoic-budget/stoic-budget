@@ -99,7 +99,7 @@ export function RecoveryCodesPanel({
         <Typography
           variant="subtitle1"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {tx(['securityCard', 'recoveryTitle'])}

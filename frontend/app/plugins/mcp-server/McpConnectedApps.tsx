@@ -16,7 +16,7 @@ import { tokens } from '@/lib/theme-tokens';
 import { timeAgo } from './time-ago';
 import { useConnectedApps } from './useConnectedApps';
 
-const sectionLabelStyle = { fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)', mb: 1 };
+const sectionLabelStyle = { fontSize: 13, fontWeight: 500, color: 'var(--text-secondary)', mb: 1 };
 const hintStyle = { fontSize: 12, color: 'var(--text-secondary)', mb: 1.5 };
 
 /**

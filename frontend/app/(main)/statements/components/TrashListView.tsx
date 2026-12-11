@@ -363,14 +363,14 @@ export default function TrashListView() {
       <p style={{ color: c.ink700, lineHeight: 1.6 }}>
         {labels.confirmDeleteMessage.replace('{count}', String(pendingDeleteIds.length))}
       </p>
-      <p style={{ fontSize: 14, fontWeight: 600, color: c.danger }}>{labels.irreversibleWarning}</p>
+      <p style={{ fontSize: 14, fontWeight: 500, color: c.danger }}>{labels.irreversibleWarning}</p>
     </div>
   );
 
   const confirmEmptyMessage = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <p style={{ color: c.ink700, lineHeight: 1.6 }}>{labels.confirmEmptyMessage}</p>
-      <p style={{ fontSize: 14, fontWeight: 600, color: c.danger }}>{labels.irreversibleWarning}</p>
+      <p style={{ fontSize: 14, fontWeight: 500, color: c.danger }}>{labels.irreversibleWarning}</p>
     </div>
   );
 

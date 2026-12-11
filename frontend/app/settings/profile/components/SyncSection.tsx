@@ -89,7 +89,7 @@ export function SyncSection({
           <Typography
             variant="subtitle1"
             sx={{
-              fontWeight: 600,
+              fontWeight: 500,
             }}
           >
             {t.title.value}

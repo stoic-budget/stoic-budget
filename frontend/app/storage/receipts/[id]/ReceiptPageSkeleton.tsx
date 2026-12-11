@@ -59,8 +59,6 @@ export function ReceiptPageSkeleton(): React.JSX.Element {
                 style={{
                   fontSize: 12,
                   fontWeight: 500,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.2em',
                   color: 'var(--text-muted)',
                 }}
               >
@@ -110,7 +108,7 @@ export function ReceiptPageSkeleton(): React.JSX.Element {
             }}
           >
             <Box sx={{ borderBottom: '1px solid var(--border)', px: 2.5, py: 2 }}>
-              <Typography style={{ fontSize: 14, fontWeight: 600, color: 'var(--foreground)' }}>
+              <Typography style={{ fontSize: 14, fontWeight: 500, color: 'var(--foreground)' }}>
                 {t.originalDocument}
               </Typography>
             </Box>
@@ -121,7 +119,7 @@ export function ReceiptPageSkeleton(): React.JSX.Element {
 
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5, px: { xl: 1 } }}>
             <Box sx={{ borderBottom: '1px solid var(--border)', pb: 1.5 }}>
-              <Typography style={{ fontSize: 16, fontWeight: 600, color: 'var(--foreground)' }}>
+              <Typography style={{ fontSize: 16, fontWeight: 500, color: 'var(--foreground)' }}>
                 {t.parsedFields}
               </Typography>
               <Typography style={{ marginTop: 2, fontSize: 13, color: 'var(--text-muted)' }}>

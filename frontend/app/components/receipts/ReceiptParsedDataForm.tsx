@@ -383,7 +383,7 @@ export function ReceiptParsedDataForm({
                     style={{ transform: itemsOpen ? 'rotate(180deg)' : undefined }}
                   />
                 }
-                sx={{ px: 0, minWidth: 0, fontSize: 14, fontWeight: 600, color: c.ink900 }}
+                sx={{ px: 0, minWidth: 0, fontSize: 14, fontWeight: 500, color: c.ink900 }}
               >
                 {`${t.lineItems.value} (${value.lineItems.length})`}
               </MuiButton>
@@ -415,10 +415,8 @@ export function ReceiptParsedDataForm({
                 gridTemplateColumns: 'minmax(0,1fr) 110px 32px',
                 gap: 1,
                 px: 0.5,
-                fontSize: 11,
-                fontWeight: 600,
-                letterSpacing: '0.06em',
-                textTransform: 'uppercase',
+                fontSize: 12,
+                fontWeight: 500,
                 color: c.ink500,
               }}
             >

@@ -331,7 +331,7 @@ function BalanceStatus({
       <Typography
         variant="body2"
         sx={{
-          fontWeight: 600,
+          fontWeight: 500,
         }}
       >
         {zero ? t.balanced : t.difference}: <PrivateAmount>{difference}</PrivateAmount>{' '}

@@ -78,7 +78,7 @@ export function IntegrationDetailDrawer({
                 gap: 0.5,
                 alignSelf: 'flex-start',
                 fontSize: 13,
-                fontWeight: 600,
+                fontWeight: 500,
                 color: 'text.secondary',
                 textDecoration: 'none',
                 '&:hover': { color: 'text.primary' },

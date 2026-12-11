@@ -94,7 +94,7 @@ export function SwitchFeedDialog({
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle sx={{ fontSize: 16, fontWeight: 700 }}>{t.switchFeedTitle}</DialogTitle>
+      <DialogTitle sx={{ fontSize: 16, fontWeight: 500 }}>{t.switchFeedTitle}</DialogTitle>
       <DialogContent>
         <DemoNotice />
         <Stack spacing={2} data-testid="bank-sync-switch-dialog">

@@ -341,7 +341,7 @@ function MainSidePanelLayoutInner({ children }: { children: React.ReactNode }) {
                   py: 1.5,
                 }}
               >
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                <Typography variant="body2" sx={{ fontWeight: 500 }}>
                   {mobileDialogConfig.header?.title ?? t.sections}
                 </Typography>
                 <IconButton

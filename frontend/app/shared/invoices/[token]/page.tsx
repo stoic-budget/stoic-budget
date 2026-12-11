@@ -148,7 +148,7 @@ export default function SharedInvoicePage() {
           }}
         >
           <Box>
-            <Typography component="h1" sx={{ fontSize: 26, fontWeight: 600 }}>
+            <Typography component="h1" sx={{ fontSize: 26, fontWeight: 500 }}>
               {t.invoice}
             </Typography>
             <Typography sx={{ color: 'text.secondary' }}>{invoice.number}</Typography>
@@ -184,10 +184,10 @@ export default function SharedInvoicePage() {
           }}
         >
           <Box>
-            <Typography sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary' }}>
+            <Typography sx={{ fontSize: 11, fontWeight: 500, color: 'text.secondary' }}>
               {t.issuer}
             </Typography>
-            <Typography sx={{ fontSize: 14, fontWeight: 600 }}>
+            <Typography sx={{ fontSize: 14, fontWeight: 500 }}>
               {invoice.issuer.legalName}
             </Typography>
             <Lines text={invoice.issuer.addressLines} />
@@ -198,10 +198,10 @@ export default function SharedInvoicePage() {
             <Lines text={invoice.issuer.website} />
           </Box>
           <Box>
-            <Typography sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary' }}>
+            <Typography sx={{ fontSize: 11, fontWeight: 500, color: 'text.secondary' }}>
               {t.billTo}
             </Typography>
-            <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{invoice.billedTo.name}</Typography>
+            <Typography sx={{ fontSize: 14, fontWeight: 500 }}>{invoice.billedTo.name}</Typography>
             <Lines text={invoice.billedTo.addressLines} />
             <Field label={t.taxId} value={invoice.billedTo.taxId} />
           </Box>
@@ -250,7 +250,7 @@ export default function SharedInvoicePage() {
                 display: 'flex',
                 justifyContent: 'space-between',
                 fontSize: 16,
-                fontWeight: 600,
+                fontWeight: 500,
                 mt: 1,
               }}
             >
@@ -269,7 +269,7 @@ export default function SharedInvoicePage() {
         invoice.issuer.bankName ||
         invoice.issuer.paymentInstructions ? (
           <Box sx={{ mt: 4 }}>
-            <Typography sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary' }}>
+            <Typography sx={{ fontSize: 11, fontWeight: 500, color: 'text.secondary' }}>
               {t.paymentDetails}
             </Typography>
             <Field label={t.bank} value={invoice.issuer.bankName} />
@@ -281,7 +281,7 @@ export default function SharedInvoicePage() {
 
         {invoice.notes?.trim() ? (
           <Box sx={{ mt: 3 }}>
-            <Typography sx={{ fontSize: 11, fontWeight: 600, color: 'text.secondary' }}>
+            <Typography sx={{ fontSize: 11, fontWeight: 500, color: 'text.secondary' }}>
               {t.notes}
             </Typography>
             <Lines text={invoice.notes} />
@@ -292,7 +292,7 @@ export default function SharedInvoicePage() {
           <Typography
             component="a"
             href={`/api/v1/public/invoices/${token}/pdf`}
-            sx={{ fontSize: 14, fontWeight: 600 }}
+            sx={{ fontSize: 14, fontWeight: 500 }}
           >
             {t.download}
           </Typography>

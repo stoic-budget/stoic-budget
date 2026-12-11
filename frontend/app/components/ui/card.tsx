@@ -40,7 +40,7 @@ const CardTitle = React.forwardRef<HTMLHeadingElement, React.HTMLAttributes<HTML
       style={style}
       {...(props as object)}
       sx={{
-        fontWeight: 600,
+        fontWeight: 500,
       }}
     >
       {children}

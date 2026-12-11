@@ -139,7 +139,7 @@ export function OfficialRatesPanel(): React.ReactElement | null {
 
   return (
     <Box data-attention="tax:official-rates" data-testid="official-rates">
-      <Typography sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>
+      <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'text.primary' }}>
         {t.title.value}
       </Typography>
       <Typography sx={{ mt: 0.5, mb: 1.5, fontSize: 13, color: 'text.secondary', maxWidth: 560 }}>

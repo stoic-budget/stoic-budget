@@ -69,7 +69,7 @@ export function WebhookDeliveryLog({
               py: 0.25,
               borderRadius: tokens.radius.full,
               fontSize: 11,
-              fontWeight: 600,
+              fontWeight: 500,
               whiteSpace: 'nowrap',
               color: STATUS_COLOR[delivery.status](theme),
               background: alpha(STATUS_COLOR[delivery.status](theme), 0.1),
@@ -78,7 +78,7 @@ export function WebhookDeliveryLog({
             {t.status[delivery.status]}
           </Box>
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography sx={{ fontSize: 12, fontWeight: 600, color: 'var(--text-primary)' }}>
+            <Typography sx={{ fontSize: 12, fontWeight: 500, color: 'var(--text-primary)' }}>
               {isWebhookEventName(delivery.event)
                 ? t.events[EVENT_LABEL_KEY[delivery.event]].value
                 : delivery.event}
@@ -115,7 +115,7 @@ export function WebhookDeliveryLog({
                 background: 'transparent',
                 color: 'var(--text-secondary)',
                 fontSize: 12,
-                fontWeight: 600,
+                fontWeight: 500,
                 cursor: 'pointer',
               }}
             >

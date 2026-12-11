@@ -56,7 +56,7 @@ export function ReceiptPlacePrompt({
         <MapPin size={20} />
       </Box>
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography style={{ fontSize: 14, fontWeight: 600 }}>{labels.title}</Typography>
+        <Typography style={{ fontSize: 14, fontWeight: 500 }}>{labels.title}</Typography>
         {summary ? (
           <Typography style={{ marginTop: 2, fontSize: 13, fontWeight: 500 }} noWrap>
             {summary}

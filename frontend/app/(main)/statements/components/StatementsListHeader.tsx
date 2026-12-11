@@ -333,7 +333,7 @@ export function StatementsListHeader({
                 borderRadius: tokens.radius.full,
                 background: 'color-mix(in srgb, var(--primary) 10%, transparent)',
                 fontSize: 12,
-                fontWeight: 600,
+                fontWeight: 500,
                 color: 'var(--primary)',
               }}
             >

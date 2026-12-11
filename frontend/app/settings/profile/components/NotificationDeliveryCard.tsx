@@ -75,7 +75,7 @@ export function NotificationDeliveryCard({ tx, settings, saving, onChange }: Pro
         <Typography
           variant="subtitle1"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {tx(['notificationsCard', 'deliveryTitle'])}
@@ -114,7 +114,7 @@ export function NotificationDeliveryCard({ tx, settings, saving, onChange }: Pro
             <Typography
               variant="body2"
               sx={{
-                fontWeight: 600,
+                fontWeight: 500,
               }}
             >
               {tx(['notificationsCard', 'quietHoursTitle'])}

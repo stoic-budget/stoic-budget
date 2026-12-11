@@ -124,7 +124,7 @@ export function AccountsTab(props: AccountsTabProps): React.ReactElement {
                       component="span"
                       variant="body2"
                       sx={{
-                        fontWeight: 600,
+                        fontWeight: 500,
                       }}
                     >
                       {accountDisplayName(account, systemNames)}
@@ -163,7 +163,7 @@ export function AccountsTab(props: AccountsTabProps): React.ReactElement {
           <Typography
             variant="subtitle1"
             sx={{
-              fontWeight: 600,
+              fontWeight: 500,
               mb: 1,
             }}
           >

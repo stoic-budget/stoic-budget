@@ -151,7 +151,7 @@ export function ConnectWalletDrawer({
           >
             <ChevronLeft size={20} />
           </button>
-          <span style={{ fontSize: 18, fontWeight: 600, color: 'var(--foreground)' }}>
+          <span style={{ fontSize: 18, fontWeight: 500, color: 'var(--foreground)' }}>
             {labels.title}
           </span>
         </div>
@@ -164,7 +164,7 @@ export function ConnectWalletDrawer({
               component="legend"
               variant="body2"
               sx={{
-                fontWeight: 600,
+                fontWeight: 500,
                 mb: 1,
               }}
             >
@@ -218,7 +218,7 @@ export function ConnectWalletDrawer({
                       variant="body2"
                       noWrap
                       sx={{
-                        fontWeight: 600,
+                        fontWeight: 500,
                       }}
                     >
                       {wallet.name}
@@ -270,7 +270,7 @@ export function ConnectWalletDrawer({
                 component="legend"
                 variant="body2"
                 sx={{
-                  fontWeight: 600,
+                  fontWeight: 500,
                   mb: 1.25,
                 }}
               >

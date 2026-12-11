@@ -32,6 +32,15 @@ button {
   font-family: inherit;
 }
 
+// The app's two weights; a browser draws both of these at 700.
+strong, b {
+  font-weight: 600;
+}
+
+th {
+  font-weight: 500;
+}
+
 // ── Utility classes (u-* prefix) ──────────────────────────────
 .u-visually-hidden { @include visually-hidden; }
 .u-text-center  { text-align: center; }

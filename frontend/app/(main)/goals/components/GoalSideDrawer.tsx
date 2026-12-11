@@ -49,7 +49,7 @@ export function GoalSideDrawer({
           >
             <ChevronLeft size={20} />
           </button>
-          <span style={{ fontSize: 18, fontWeight: 600, color: 'var(--foreground)' }}>{title}</span>
+          <span style={{ fontSize: 18, fontWeight: 500, color: 'var(--foreground)' }}>{title}</span>
         </div>
       }
     >

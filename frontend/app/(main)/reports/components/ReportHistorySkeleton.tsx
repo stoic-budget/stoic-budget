@@ -23,10 +23,8 @@ export function HistoryHead({ labels }: { labels: string[] }): React.JSX.Element
             key={label}
             align={i === labels.length - 1 ? 'right' : 'left'}
             sx={{
-              fontSize: 10,
-              fontWeight: 600,
-              textTransform: 'uppercase',
-              letterSpacing: '0.1em',
+              fontSize: 12,
+              fontWeight: 500,
               color: 'var(--muted-foreground)',
             }}
           >

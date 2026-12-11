@@ -106,7 +106,7 @@ export function PortfolioSummary({
           variant="h2"
           className={PRIVATE_CLASS}
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
             lineHeight: 1.05,
           }}
         >

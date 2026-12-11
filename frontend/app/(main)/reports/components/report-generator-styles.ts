@@ -8,15 +8,13 @@ export const pillStyle = (selected: boolean): React.CSSProperties => ({
   background: selected ? 'var(--primary-fill)' : 'var(--card)',
   color: selected ? '#fff' : 'var(--muted-foreground)',
   fontSize: 11,
-  fontWeight: 600,
+  fontWeight: 500,
   cursor: 'pointer',
   borderRadius: tokens.radius.md,
 });
 
 export const fieldLabelStyle: React.CSSProperties = {
-  fontSize: 10,
-  fontWeight: 600,
-  textTransform: 'uppercase',
-  letterSpacing: '0.08em',
+  fontSize: 12,
+  fontWeight: 500,
   color: 'var(--muted-foreground)',
 };

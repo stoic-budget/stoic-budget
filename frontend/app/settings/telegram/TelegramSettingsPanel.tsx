@@ -277,7 +277,7 @@ export function TelegramSettingsPanel({ isAdmin }: { isAdmin: boolean }): React.
         <Paper elevation={0} sx={{ p: 3, border: '1px solid', borderColor: 'divider' }}>
           <Stack spacing={3}>
             <Box>
-              <Typography variant="h6" sx={{ fontWeight: 600 }}>
+              <Typography variant="h6" sx={{ fontWeight: 500 }}>
                 {t.bot.title.value}
               </Typography>
               <Typography
@@ -342,7 +342,7 @@ export function TelegramSettingsPanel({ isAdmin }: { isAdmin: boolean }): React.
       <Paper elevation={0} sx={{ p: 3, border: '1px solid', borderColor: 'divider' }}>
         <Stack spacing={3}>
           <Box>
-            <Typography variant="h6" sx={{ fontWeight: 600 }}>
+            <Typography variant="h6" sx={{ fontWeight: 500 }}>
               {t.connect.title.value}
             </Typography>
             <Typography
@@ -442,7 +442,7 @@ export function TelegramSettingsPanel({ isAdmin }: { isAdmin: boolean }): React.
           }}
         >
           <Box>
-            <Typography variant="h6" sx={{ fontWeight: 600 }}>
+            <Typography variant="h6" sx={{ fontWeight: 500 }}>
               {t.quickSend.title.value}
             </Typography>
             <Typography
@@ -479,7 +479,7 @@ export function TelegramSettingsPanel({ isAdmin }: { isAdmin: boolean }): React.
       <Paper elevation={0} sx={{ p: 3, border: '1px solid', borderColor: 'divider' }}>
         <Stack spacing={2}>
           <Box>
-            <Typography variant="h6" sx={{ fontWeight: 600 }}>
+            <Typography variant="h6" sx={{ fontWeight: 500 }}>
               {t.history.title.value}
             </Typography>
             <Typography

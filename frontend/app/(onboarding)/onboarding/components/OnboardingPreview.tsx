@@ -22,9 +22,7 @@ interface OnboardingPreviewProps {
 const overlineSx = {
   m: 0,
   fontSize: 12,
-  fontWeight: 600,
-  letterSpacing: '0.12em',
-  textTransform: 'uppercase',
+  fontWeight: 500,
   color: 'var(--muted-foreground)',
 } as const;
 
@@ -85,7 +83,7 @@ function RegionPreview({ data, text }: { data: OnboardingData; text: OnboardingT
         <Box
           sx={{
             fontSize: 40,
-            fontWeight: 600,
+            fontWeight: 500,
             letterSpacing: '-0.02em',
             fontVariantNumeric: 'tabular-nums',
           }}
@@ -112,7 +110,7 @@ function RegionPreview({ data, text }: { data: OnboardingData; text: OnboardingT
                 borderRadius: 'var(--radius-sm)',
                 color: isToday ? 'var(--primary-foreground)' : 'var(--muted-foreground)',
                 bgcolor: isToday ? 'var(--primary-fill)' : 'transparent',
-                fontWeight: isToday ? 600 : 400,
+                fontWeight: isToday ? 500 : 400,
               }}
             >
               {day.label}
@@ -134,7 +132,7 @@ function WorkspacePreview({ data, text }: { data: OnboardingData; text: Onboardi
   return (
     <PreviewCard>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
-        <Box sx={{ fontSize: 20, fontWeight: 600, minWidth: 0, overflowWrap: 'anywhere' }}>
+        <Box sx={{ fontSize: 20, fontWeight: 500, minWidth: 0, overflowWrap: 'anywhere' }}>
           {data.workspaceName.trim() || <Ghost width="60%" />}
         </Box>
         {data.workspaceCurrency ? (
@@ -143,7 +141,7 @@ function WorkspacePreview({ data, text }: { data: OnboardingData; text: Onboardi
               px: 1.25,
               py: 0.25,
               fontSize: 13,
-              fontWeight: 600,
+              fontWeight: 500,
               borderRadius: 999,
               border: '1px solid var(--border-color)',
               color: 'var(--muted-foreground)',
@@ -220,7 +218,7 @@ function TaxPreview({ data, text }: { data: OnboardingData; text: OnboardingText
   if (!data.taxCountry) {
     return (
       <PreviewCard>
-        <Box sx={{ fontSize: 20, fontWeight: 600, color: 'var(--muted-foreground)' }}>
+        <Box sx={{ fontSize: 20, fontWeight: 500, color: 'var(--muted-foreground)' }}>
           {text(['preview', 'noCountry'])}
         </Box>
         <Box sx={{ fontSize: 14, lineHeight: 1.6, color: 'var(--muted-foreground)' }}>
@@ -235,7 +233,7 @@ function TaxPreview({ data, text }: { data: OnboardingData; text: OnboardingText
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
         <FlagIcon code={data.taxCountry} size={36} />
         <Box sx={{ minWidth: 0 }}>
-          <Box sx={{ fontSize: 24, fontWeight: 600, letterSpacing: '-0.01em' }}>
+          <Box sx={{ fontSize: 24, fontWeight: 500, letterSpacing: '-0.01em' }}>
             {countryName(data.taxCountry, data.locale, jurisdiction?.name)}
           </Box>
           {jurisdiction?.taxName ? (
@@ -260,7 +258,7 @@ function TaxPreview({ data, text }: { data: OnboardingData; text: OnboardingText
           <Box sx={{ fontSize: 14, color: 'var(--muted-foreground)' }}>
             {text(['preview', 'rateLabel'])}
           </Box>
-          <Box sx={{ fontSize: 28, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+          <Box sx={{ fontSize: 28, fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>
             {formatRate(rate.data.rate)}
           </Box>
         </Box>
@@ -296,7 +294,7 @@ function BusinessPreview({ data, text }: { data: OnboardingData; text: Onboardin
         {text(['preview', 'invoiceTitle'])}
       </Box>
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-        <Box sx={{ fontSize: 20, fontWeight: 600, overflowWrap: 'anywhere' }}>
+        <Box sx={{ fontSize: 20, fontWeight: 500, overflowWrap: 'anywhere' }}>
           {legalName.trim() || <Ghost width="55%" />}
         </Box>
         {addressLines.trim() ? (

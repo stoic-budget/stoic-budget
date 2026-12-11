@@ -86,7 +86,7 @@ export function EInvoicePanel({
           mb: 1,
         }}
       >
-        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 500 }}>
           {t.title.value}
         </Typography>
         <Chip size="small" label={einvoiceKind(einvoice)} />

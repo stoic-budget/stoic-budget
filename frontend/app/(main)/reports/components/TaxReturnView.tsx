@@ -55,7 +55,7 @@ function Figure({
       <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>{label}</Typography>
       <Typography
         className={PRIVATE_CLASS}
-        sx={{ fontSize: emphasis ? 22 : 18, fontWeight: 600, color: 'text.primary', mt: 0.25 }}
+        sx={{ fontSize: emphasis ? 22 : 18, fontWeight: 500, color: 'text.primary', mt: 0.25 }}
       >
         {value}
       </Typography>
@@ -320,7 +320,7 @@ export function TaxReturnView(): React.ReactElement {
                 variant="outlined"
                 disabled={busy || actMutation.isPending}
                 onClick={() => download('pdf')}
-                sx={{ borderRadius: tokens.radius.md, textTransform: 'none', fontWeight: 600 }}
+                sx={{ borderRadius: tokens.radius.md, textTransform: 'none', fontWeight: 500 }}
               >
                 PDF
               </Button>
@@ -328,7 +328,7 @@ export function TaxReturnView(): React.ReactElement {
                 variant="outlined"
                 disabled={busy || actMutation.isPending}
                 onClick={() => download('xlsx')}
-                sx={{ borderRadius: tokens.radius.md, textTransform: 'none', fontWeight: 600 }}
+                sx={{ borderRadius: tokens.radius.md, textTransform: 'none', fontWeight: 500 }}
               >
                 XLSX
               </Button>
@@ -336,7 +336,7 @@ export function TaxReturnView(): React.ReactElement {
                 variant="outlined"
                 disabled={busy || actMutation.isPending}
                 onClick={() => download('csv')}
-                sx={{ borderRadius: tokens.radius.md, textTransform: 'none', fontWeight: 600 }}
+                sx={{ borderRadius: tokens.radius.md, textTransform: 'none', fontWeight: 500 }}
               >
                 CSV
               </Button>
@@ -347,7 +347,7 @@ export function TaxReturnView(): React.ReactElement {
                 sx={{
                   borderRadius: tokens.radius.md,
                   textTransform: 'none',
-                  fontWeight: 600,
+                  fontWeight: 500,
                   flex: { xs: '1 1 auto', md: '0 0 auto' },
                 }}
               >

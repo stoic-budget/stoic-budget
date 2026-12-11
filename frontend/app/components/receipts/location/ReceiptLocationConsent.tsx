@@ -24,7 +24,7 @@ const buttonBase: React.CSSProperties = {
   borderRadius: tokens.radius.md,
   padding: '14px 20px',
   fontSize: 16,
-  fontWeight: 700,
+  fontWeight: 500,
   cursor: 'pointer',
 };
 
@@ -101,7 +101,7 @@ export function ReceiptLocationConsent({
 
       <h3
         id="receipt-location-consent-title"
-        style={{ margin: 0, fontSize: 18, fontWeight: 700, color: 'var(--foreground)' }}
+        style={{ margin: 0, fontSize: 18, fontWeight: 500, color: 'var(--foreground)' }}
       >
         {title}
       </h3>

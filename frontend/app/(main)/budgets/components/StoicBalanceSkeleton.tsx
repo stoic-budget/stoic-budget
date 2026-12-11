@@ -30,7 +30,7 @@ export function StoicBalanceSkeleton(): React.JSX.Element {
       }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 500 }}>
           {t.stoicTitle.value}
         </Typography>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, height: 30 }}>
@@ -96,7 +96,7 @@ export function StoicBalanceSkeleton(): React.JSX.Element {
       </Box>
 
       <Box sx={{ maxWidth: 720 }}>
-        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 500 }}>
           {t.classifyTitle.value}
         </Typography>
         <Typography variant="caption" component="p" sx={{ color: 'text.secondary', mb: 1 }}>

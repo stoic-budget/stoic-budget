@@ -158,7 +158,7 @@ export function DisclaimerGate({
             height: 44,
             px: 3,
             borderRadius: 'var(--radius-md)',
-            fontWeight: 600,
+            fontWeight: 500,
             fontSize: 15,
             textTransform: 'none',
             bgcolor: 'var(--primary-fill)',

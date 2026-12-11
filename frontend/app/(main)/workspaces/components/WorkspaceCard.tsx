@@ -132,7 +132,7 @@ export function WorkspaceCard({ workspace, onClick, onFavoriteToggle }: Workspac
             sx={{
               m: 0,
               fontSize: 15,
-              fontWeight: 600,
+              fontWeight: 500,
               color: 'var(--foreground)',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
