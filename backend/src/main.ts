@@ -149,6 +149,11 @@ async function bootstrap() {
     });
   }
 
+  // So `docker stop` runs the onModuleDestroy hooks (workers, Redis, Telegram polling)
+  // instead of waiting 10 s and killing. Exit explicitly: as PID 1 the signal Nest
+  // would otherwise raise again is ignored by the kernel.
+  app.enableShutdownHooks(['SIGTERM', 'SIGINT'], { useProcessExit: true });
+
   const port = process.env.PORT || 3001;
   await app.listen(port);
   const logger = new Logger('Bootstrap');
