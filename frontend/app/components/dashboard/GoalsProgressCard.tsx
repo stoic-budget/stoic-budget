@@ -4,11 +4,11 @@ import Box from '@mui/material/Box';
 import type React from 'react';
 import { GoalCard } from '@/app/(main)/goals/components/GoalCard';
 import { GoalCardSkeleton } from '@/app/(main)/goals/components/GoalCardSkeleton';
+import { formatGoalMoney } from '@/app/(main)/goals/components/goal-money';
 import { useMonthGoals } from '@/app/(main)/goals/hooks/useMonthGoals';
 import { Flag } from '@/app/components/icons';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import { formatMoney } from '@/app/lib/format-money';
 import { useIsWideSection } from './section-span';
 import { CardEmpty, CardLink, DashboardCard } from './ui';
 
@@ -87,7 +87,7 @@ export function GoalsProgressCard({
               note={
                 <>
                   <PrivateAmount>
-                    +{formatMoney(goal.contributedInMonth, goal.currency, locale)}
+                    +{formatGoalMoney(goal.contributedInMonth, goal.currency, locale)}
                   </PrivateAmount>{' '}
                   {t.goalsSavedInMonth.value}
                 </>
