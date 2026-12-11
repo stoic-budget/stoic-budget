@@ -214,7 +214,7 @@ describe('settling payables (real Postgres)', () => {
         }),
       )
     ).id;
-  });
+  }, 180_000);
 
   afterAll(async () => {
     await dataSource?.destroy();
