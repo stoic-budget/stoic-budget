@@ -17,9 +17,7 @@ import { Statement } from '../../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { User } from '../../../entities/user.entity';
 import { Workspace } from '../../../entities/workspace.entity';
-import type {
-  ImportFailedEvent,
-} from '../../notifications/events/notification-events';
+import type { ImportFailedEvent } from '../../notifications/events/notification-events';
 import { ParsedTransaction } from '../../parsing/interfaces/parsed-statement.interface';
 import {
   ConflictGroup,

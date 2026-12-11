@@ -62,7 +62,10 @@ function cursorAfter(
   const tried = new Set(batch);
   const untried = waiting.slice(RETRIES_PER_SYNC);
   if (batch.every(uid => failed.has(uid))) {
-    const turned = [...untried, ...waiting.slice(0, RETRIES_PER_SYNC).filter(uid => tried.has(uid))];
+    const turned = [
+      ...untried,
+      ...waiting.slice(0, RETRIES_PER_SYNC).filter(uid => tried.has(uid)),
+    ];
     return same && turned.length > 0 ? { ...same, retry: turned } : null;
   }
   const retry = [...untried, ...batch.filter(uid => failed.has(uid))];

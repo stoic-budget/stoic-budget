@@ -62,8 +62,7 @@ export type PayeeView = {
 };
 
 /** Numbers VIES could not answer for are asked again after this long. */
-const VIES_RETRY_AFTER_MS = 20 * 60 * 60 * 1000,
-  VIES_RETRY_BATCH = 100;
+const VIES_RETRY_AFTER_MS = 20 * 60 * 60 * 1000;
 
 const DEFAULT_LIMIT = 50;
 
@@ -373,7 +372,7 @@ export class PayeesService {
         workspace: STANDARD_WORKSPACE,
       },
       order: { vatIdCheckedAt: { direction: 'ASC', nulls: 'FIRST' } },
-      take: VIES_RETRY_BATCH,
+      take: 100, // one day's batch
     });
     let answered = 0;
     for (const payee of payees) {
