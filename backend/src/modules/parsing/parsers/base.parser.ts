@@ -1,24 +1,14 @@
 import { Logger } from '@nestjs/common';
-import { advancedLanguageDetector } from '../../../common/utils/advanced-language-detector.util';
-import { BankProfileService } from '../../../common/utils/bank-profiles.util';
-import { FeatureFlagService } from '../../../common/utils/feature-flags.util';
-import { LanguageCacheService } from '../../../common/utils/language-cache.util';
 import {
   type DetectedLocale,
   detectLocaleFromText,
 } from '../../../common/utils/language-detector.util';
 import {
-  detectFieldType,
-  type FieldType,
-  getFieldSynonyms,
-  getLanguagePatterns,
-} from '../../../common/utils/language-patterns.util';
-import {
   normalizeDate,
   normalizeNumber,
   normalizeNumberAdvanced,
 } from '../../../common/utils/number-normalizer.util';
-import { UnicodeTextProcessor } from '../../../common/utils/unicode-patterns.util';
+import { normalizeUnicode } from '../../../common/utils/unicode-normalize.util';
 import type { BankName, FileType } from '../../../entities/statement.entity';
 import type { ParsedStatement } from '../interfaces/parsed-statement.interface';
 import type { IParser } from '../interfaces/parser.interface';
@@ -29,12 +19,6 @@ export abstract class BaseParser implements IParser {
    * contents of a transaction (counterparty, purpose, amount).
    */
   protected readonly logger = new Logger(this.constructor.name);
-
-  constructor(
-    protected languageCacheService: LanguageCacheService = new LanguageCacheService(),
-    protected featureFlagService: FeatureFlagService = new FeatureFlagService(),
-    protected bankProfileService: BankProfileService = new BankProfileService(),
-  ) {}
 
   abstract canParse(
     bankName: BankName,
@@ -151,15 +135,8 @@ export abstract class BaseParser implements IParser {
       return null;
     }
 
-    let normalized = header;
-
-    // Use Unicode processing if enabled
-    if (this.featureFlagService.shouldUseUnicodeProcessing()) {
-      normalized = UnicodeTextProcessor.normalize(header);
-    }
-
     return (
-      normalized
+      normalizeUnicode(header)
         .replace(/\u00a0/g, ' ')
         .replace(/\s+/g, ' ')
         .replace(/[:\-–—]*\s*$/, '')
@@ -212,75 +189,5 @@ export abstract class BaseParser implements IParser {
       rawHeader: rawHeader || undefined,
       normalizedHeader: normalizedHeader || undefined,
     };
-  }
-
-  protected async detectLanguage(text: string, context?: { bankName?: string; domain?: string }) {
-    // Check if advanced language detection is enabled
-    if (this.featureFlagService.isLanguageDetectionEnabled('franc')) {
-      const result = await advancedLanguageDetector.detectLanguage(text, context);
-
-      // Update cache if enabled
-      if (this.featureFlagService.isCachingEnabled('language')) {
-        this.languageCacheService.updateDomainLanguage(
-          context?.domain || 'unknown',
-          result,
-          context?.bankName,
-        );
-      }
-
-      return result;
-    }
-
-    // Fallback to legacy detection
-    const { locale, confidence, reason } = await advancedLanguageDetector.detectLanguage(
-      text,
-      context,
-    );
-    return { locale, confidence, method: 'legacy', reason };
-  }
-
-  protected async detectFieldMapping(header: string, language: string): Promise<string | null> {
-    // Check if bank profiles are enabled
-    if (this.featureFlagService.shouldUseBankProfiles()) {
-      const profiles = this.bankProfileService.findProfilesByLanguage(language);
-      const allProfilesMap = new Map(
-        this.bankProfileService.getAllProfiles().map(p => [p.profile, p.id]),
-      );
-      for (const profile of profiles) {
-        const profileId = allProfilesMap.get(profile) || '';
-        if (profileId) {
-          const fieldType = this.bankProfileService.matchColumnHeader(profileId, header);
-          if (fieldType) {
-            return fieldType;
-          }
-        }
-      }
-    }
-
-    // Use language patterns fallback
-    if (this.featureFlagService.isUnicodeProcessingEnabled('script')) {
-      const scripts = UnicodeTextProcessor.detectScripts(header);
-      if (scripts.length > 0) {
-        return detectFieldType(header, language);
-      }
-    }
-
-    // Legacy field detection
-    return detectFieldType(header, language);
-  }
-
-  protected async processTextWithUnicode(text: string): Promise<string> {
-    if (this.featureFlagService.shouldUseUnicodeProcessing()) {
-      return UnicodeTextProcessor.cleanForParsing(text);
-    }
-    return text;
-  }
-
-  protected getSynonymsForField(language: string, fieldType: FieldType): string[] {
-    return getFieldSynonyms(language, fieldType);
-  }
-
-  protected getLanguagePatternsForProcessing(language: string) {
-    return getLanguagePatterns(language);
   }
 }

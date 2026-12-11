@@ -1,7 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 import { StatementUploadsController } from '@/modules/statements/statement-uploads.controller';
 import { fakeIdempotency } from '../../test/fake-idempotency';
 

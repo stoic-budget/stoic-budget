@@ -1,7 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 import { type INestApplication, RequestMethod, ValidationPipe } from '@nestjs/common';
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
 import { DiscoveryModule, DiscoveryService, MetadataScanner } from '@nestjs/core';

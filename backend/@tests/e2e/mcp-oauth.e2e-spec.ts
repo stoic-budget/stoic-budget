@@ -1,7 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 import { createHash, randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { auth, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js';

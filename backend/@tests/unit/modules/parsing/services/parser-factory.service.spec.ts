@@ -9,17 +9,6 @@ import { KaspiParser } from '@/modules/parsing/parsers/kaspi.parser';
 import { ParserFactoryService } from '@/modules/parsing/services/parser-factory.service';
 import { Test, type TestingModule } from '@nestjs/testing';
 
-vi.mock('@/common/utils/advanced-language-detector.util', () => ({
-  advancedLanguageDetector: {
-    detectLanguage: vi.fn().mockResolvedValue({
-      locale: 'unknown',
-      confidence: 0,
-      method: 'legacy',
-      reason: 'mock',
-    }),
-  },
-}));
-
 vi.mock('@/common/utils/pdf-parser.util', () => ({
   extractTextFromPdf: vi.fn().mockResolvedValue('kaspi bank statement'),
 }));

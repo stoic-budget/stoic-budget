@@ -1,6 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getQueueToken } from '@nestjs/bullmq';

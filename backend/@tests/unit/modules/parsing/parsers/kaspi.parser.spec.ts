@@ -3,17 +3,6 @@ import { extractTablesFromPdf, extractTextFromPdf } from '@/common/utils/pdf-par
 import { BankName, FileType } from '@/entities/statement.entity';
 import { KaspiParser } from '@/modules/parsing/parsers/kaspi.parser';
 
-vi.mock('@/common/utils/advanced-language-detector.util', () => ({
-  advancedLanguageDetector: {
-    detectLanguage: vi.fn().mockResolvedValue({
-      locale: 'unknown',
-      confidence: 0,
-      method: 'legacy',
-      reason: 'mock',
-    }),
-  },
-}));
-
 vi.mock('@/common/utils/pdf-parser.util', () => ({
   extractTextFromPdf: vi.fn(),
   extractTablesFromPdf: vi.fn(),

@@ -1,5 +1,3 @@
-vi.mock('franc', () => ({ franc: () => 'und' }));
-
 import { ConvertedToStatement } from '../../src/contracts';
 import { type ContractApp, startContractApp } from './helpers/contract-app';
 import { deleteUserByEmail } from './helpers/e2e-app';

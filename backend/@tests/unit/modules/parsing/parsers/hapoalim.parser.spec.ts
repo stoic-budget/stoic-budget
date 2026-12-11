@@ -3,17 +3,6 @@ import { BankName, FileType } from '@/entities/statement.entity';
 import { HapoalimParser } from '@/modules/parsing/parsers/hapoalim.parser';
 import { OcrService } from '@/modules/parsing/services/ocr.service';
 
-vi.mock('@/common/utils/advanced-language-detector.util', () => ({
-  advancedLanguageDetector: {
-    detectLanguage: vi.fn().mockResolvedValue({
-      locale: 'unknown',
-      confidence: 0,
-      method: 'legacy',
-      reason: 'mock',
-    }),
-  },
-}));
-
 describe('HapoalimParser', () => {
   const expectDateParts = (date: Date | null | undefined, expected: string) => {
     expect(date).toBeInstanceOf(Date);

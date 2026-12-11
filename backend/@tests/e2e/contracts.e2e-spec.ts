@@ -1,7 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

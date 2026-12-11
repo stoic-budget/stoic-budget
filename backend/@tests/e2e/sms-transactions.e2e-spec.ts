@@ -1,7 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';

@@ -10,17 +10,6 @@ import { localDay } from '@/common/recurrence/date-only';
 import { HapoalimParser } from '@/modules/parsing/parsers/hapoalim.parser';
 import { BankName, FileType } from '@/entities/statement.entity';
 
-vi.mock('@/common/utils/advanced-language-detector.util', () => ({
-  advancedLanguageDetector: {
-    detectLanguage: vi.fn().mockResolvedValue({
-      locale: 'he',
-      confidence: 0.9,
-      method: 'mock',
-      reason: 'mock',
-    }),
-  },
-}));
-
 interface FixtureRow {
   date: string;
   merchant: string;

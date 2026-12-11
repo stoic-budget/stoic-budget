@@ -1,7 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 import { createHash } from 'node:crypto';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { Schema } from 'effect';

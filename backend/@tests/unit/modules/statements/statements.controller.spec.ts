@@ -1,8 +1,4 @@
 import type { Mock } from 'vitest';
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 import type { IdempotencyService } from '@/common/services/idempotency.service';
 import { buildContentDisposition } from '@/common/utils/http-file.util';
 import { StatementStatus } from '@/entities/statement.entity';

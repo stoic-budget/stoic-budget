@@ -1,7 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 import {
   BudgetList,
   DashboardCashFlowEntriesResponse,

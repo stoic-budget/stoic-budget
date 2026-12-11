@@ -1,7 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 // Every file this spec writes, and every file the sweep below may move, lives in
 // a directory of its own: never the uploads volume of a running instance. Set
 // before anything is imported, since the upload helpers read it at import time.

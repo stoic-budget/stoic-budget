@@ -8,17 +8,6 @@ import {
   extractTextFromPdf,
 } from '@/common/utils/pdf-parser.util';
 
-vi.mock('@/common/utils/advanced-language-detector.util', () => ({
-  advancedLanguageDetector: {
-    detectLanguage: vi.fn().mockResolvedValue({
-      locale: 'unknown',
-      confidence: 0,
-      method: 'legacy',
-      reason: 'mock',
-    }),
-  },
-}));
-
 vi.mock('@/common/utils/pdf-parser.util', () => ({
   extractTextFromPdf: vi.fn(),
   extractTextAndLayoutFromPdf: vi.fn(),

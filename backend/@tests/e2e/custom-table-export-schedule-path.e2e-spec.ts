@@ -1,7 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';

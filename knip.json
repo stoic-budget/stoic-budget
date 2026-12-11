@@ -23,15 +23,6 @@
     "backend/src/entities/shared-link.entity.ts": [
       "enumMembers"
     ],
-    "backend/src/common/utils/bank-profiles.util.ts": [
-      "types"
-    ],
-    "backend/src/common/utils/feature-flags.util.ts": [
-      "types"
-    ],
-    "backend/src/common/utils/language-patterns.util.ts": [
-      "types"
-    ],
     "backend/src/common/services/file-storage.service.ts": [
       "types"
     ],

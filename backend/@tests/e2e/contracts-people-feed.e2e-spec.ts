@@ -1,7 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import {

@@ -1,7 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 import request from 'supertest';
 import { PaycheckPlanResponse, ViewPreferenceState } from '../../src/contracts';
 import { Payable, PayableStatus } from '../../src/entities/payable.entity';
