@@ -1,3 +1,4 @@
+import { moneyText, readTypedMoney } from '@/app/lib/typed-money';
 import type {
   InvestmentTrade,
   InvestmentTradeKind,
@@ -64,8 +65,8 @@ export function formFromTrade(trade: InvestmentTrade): TradeFormState {
     date: trade.date,
     quantity: text(trade.quantity),
     price: text(trade.price),
-    fee: text(trade.fee),
-    amount: text(trade.amount),
+    fee: moneyText(text(trade.fee)),
+    amount: moneyText(text(trade.amount)),
     acquiredOn: trade.acquiredOn ?? '',
     currency: trade.currency,
     note: trade.note ?? '',
@@ -87,14 +88,15 @@ export function parseDecimal(raw: string): number | null {
 export function buildTrade(form: TradeFormState): TradeInput | { error: TradeFormError } {
   if (!DATE.test(form.date)) return { error: 'invalidDate' };
   const shown = fieldsOf(form.kind);
-  const fee = parseDecimal(form.fee) ?? 0;
+  // Fee and dividend are money; units and the price per unit keep `parseDecimal`.
+  const fee = form.fee.trim() ? (readTypedMoney(form.fee, form.currency) ?? Number.NaN) : 0;
   if (!(fee >= 0)) return { error: 'invalidNumber' };
   const currency = form.currency.trim().toUpperCase();
   if (currency.length < 3 || currency.length > 10) return { error: 'invalidCurrency' };
   if (form.note.length > NOTE_MAX) return { error: 'noteTooLong' };
   const base = { kind: form.kind, date: form.date, fee, currency, note: form.note.trim() || null };
   if (shown.amount) {
-    const amount = parseDecimal(form.amount);
+    const amount = readTypedMoney(form.amount, form.currency);
     if (amount === null || !(amount > 0)) return { error: 'invalidAmount' };
     return { ...base, amount };
   }

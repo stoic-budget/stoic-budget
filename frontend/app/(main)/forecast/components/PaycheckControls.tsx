@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import { useEffect, useState } from 'react';
 import { FilterChipButton } from '@/app/components/ui/filter-chip-button';
 import { useIntlayer } from '@/app/i18n';
+import { moneyText, readTypedMoney } from '@/app/lib/typed-money';
 import { MAX_BUFFER, type PaycheckPlanResponse } from '../hooks/usePaycheckPlan';
 
 const CADENCE_KEYS = {
@@ -24,13 +25,11 @@ interface PaycheckControlsProps {
   onBuffer: (value: number) => void;
 }
 
-/** A typed amount the contract accepts (0 to 10¹²), or null. A comma counts as the decimal mark. */
-export function parseBuffer(text: string): number | null {
-  const trimmed = text.trim().replace(/\s/g, '').replace(',', '.');
-  if (trimmed === '') return 0;
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) return null;
-  const value = Number(trimmed);
-  return Number.isFinite(value) && value <= MAX_BUFFER ? value : null;
+/** A typed amount the contract accepts (0 to 10¹²), or null. */
+export function parseBuffer(text: string, currency?: string): number | null {
+  if (text.trim() === '') return 0;
+  const value = readTypedMoney(text, currency);
+  return value !== null && value <= MAX_BUFFER ? value : null;
 }
 
 const LABEL_SX = { fontSize: 13, color: 'text.secondary', mb: 0.5 } as const;
@@ -44,13 +43,13 @@ export function PaycheckControls({
   onBuffer,
 }: PaycheckControlsProps) {
   const t = useIntlayer('paycheckPlanner');
-  const [text, setText] = useState(buffer > 0 ? String(buffer) : '');
-  useEffect(() => setText(buffer > 0 ? String(buffer) : ''), [buffer]);
-  const parsed = parseBuffer(text);
+  const [text, setText] = useState(buffer > 0 ? moneyText(buffer) : '');
+  useEffect(() => setText(buffer > 0 ? moneyText(buffer) : ''), [buffer]);
+  const parsed = parseBuffer(text, data.currency);
 
   const commit = () => {
     if (parsed === null) {
-      setText(buffer > 0 ? String(buffer) : '');
+      setText(buffer > 0 ? moneyText(buffer) : '');
       return;
     }
     if (parsed !== buffer) onBuffer(parsed);

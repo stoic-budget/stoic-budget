@@ -83,3 +83,16 @@ describe('formFromTrade', () => {
     expect(filled).toMatchObject({ kind: 'dividend', quantity: '', amount: '12', fee: '2' });
   });
 });
+
+describe('a trade fee and a dividend as typed', () => {
+  it('refuses "1,000" instead of sending 1', () => {
+    const buy = form({ quantity: '2', price: '10', fee: '1,000' });
+    expect(buildTrade(buy)).toEqual({ error: 'invalidNumber' });
+    expect(buildTrade(form({ kind: 'dividend', amount: '1,000' }))).toEqual({
+      error: 'invalidAmount',
+    });
+    expect(buildTrade(form({ kind: 'dividend', amount: '1.000,50' }))).toMatchObject({
+      amount: 1000.5,
+    });
+  });
+});

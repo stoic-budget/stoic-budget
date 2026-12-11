@@ -1,0 +1,58 @@
+import { parseTypedAmount } from './contracts/money/typed';
+import { minorUnitsOf } from './currency';
+
+export interface TypedMoneyOptions {
+  /** A lone group of three is thousands ("1,500"), for fields that have always read it so. */
+  grouped?: boolean;
+  /** A leading minus is allowed. */
+  signed?: boolean;
+  /** Nothing finer than the currency's minor unit. */
+  minorOnly?: boolean;
+}
+
+const SPACE_GROUPED = /^\d{1,3}(\s\d{3})+([.,]\d*)?$/;
+const LONE_GROUPS = /^[1-9]\d{0,2}([.,])\d{3}(\1\d{3})*$/;
+
+/**
+ * A typed money amount, for every form: the money core's reading
+ * (`parseTypedAmount`) in the currency's decimals. Null for anything it cannot
+ * read one way only, never 0.
+ */
+export function readTypedMoney(
+  text: string,
+  currency?: string | null,
+  { grouped = false, signed = false, minorOnly = false }: TypedMoneyOptions = {},
+): number | null {
+  const decimals = minorUnitsOf(currency);
+  let body = text.trim();
+  const negative = signed && /^[-−–]/.test(body);
+  if (negative) {
+    body = body.slice(1).trim();
+  }
+  if (grouped) {
+    body = body.replace(/(\d)['’](?=\d{3}(?!\d))/g, '$1');
+  }
+  // A stray space is not a thousands mark.
+  if (/\s/.test(body) && !SPACE_GROUPED.test(body)) {
+    return null;
+  }
+  const lone = grouped ? LONE_GROUPS.exec(body) : null;
+  if (lone && (decimals < 3 || body.split(lone[1]).length > 2)) {
+    body = body.split(lone[1]).join('');
+  }
+  // Counted in digits as typed: "1,000.000" is finer than cents even though its value is not.
+  if (minorOnly && (/[.,](\d*)$/.exec(body)?.[1].length ?? 0) > decimals) {
+    return null;
+  }
+  const value = parseTypedAmount(body, decimals);
+  if (value === null) {
+    return null;
+  }
+  return negative ? -value : value;
+}
+
+/** A stored figure as field text: three decimals would read as a thousands group, so pad them. */
+export function moneyText(value: number | string): string {
+  const text = String(value);
+  return /\.\d{3}$/.test(text) ? `${text}0` : text;
+}

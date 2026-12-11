@@ -45,7 +45,7 @@ export function BalanceCheckDialog({
   const [touched, setTouched] = useState(false);
   const [result, setResult] = useState<BalanceCheckResult | null>(null);
 
-  const balance = parseBankBalance(text, debt);
+  const balance = parseBankBalance(text, debt, account.currency);
   // A debt reads as what is owed, as the person typed it.
   // An unknown balance (a row with no rate) is a dash, never a smaller figure.
   const shown = (value: number | null) =>

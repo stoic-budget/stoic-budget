@@ -145,3 +145,12 @@ describe('ledger helpers', () => {
     expect(isDraftSavable('2026-09-01', [line({ amount: 'x' })])).toBe(false);
   });
 });
+
+describe('ledger amounts as typed', () => {
+  it('reads grouped amounts as every money field does', () => {
+    expect(amountToMinor('1,234.50')).toBe(123450);
+    expect(amountToMinor('1 000')).toBe(100000);
+    expect(amountToMinor('1,000')).toBeNull();
+    expect(amountToMinor('1,234.505')).toBeNull();
+  });
+});

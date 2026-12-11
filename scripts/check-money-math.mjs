@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Keeps money arithmetic in one place, the core in packages/contracts/src/money: a file may
 // not gain a rounding helper or a rounding of its own, a toFixed, a day cut from an instant,
-// a currency format or a rate lookup. What is there already may stay and shrink. A line that
+// a currency format, a rate lookup or a decimal-comma parse of typed input. What is there already may stay and shrink. A line that
 // rounds something else (a percentage, a size) says so with a `// not money: <why>` comment, at the
 // end of the line or alone on the line above.
 //
@@ -56,6 +56,12 @@ export const KINDS = [
     kind: 'own currency format',
     pattern: /style:\s*['"]currency['"]/g,
     except: /^(frontend\/app\/lib|backend\/src\/common\/utils)\/format-money(\.util)?\.ts$/,
+  },
+  {
+    // A comma turned into a point by hand: typed money goes through `readTypedMoney`.
+    kind: 'own typed-number parse',
+    only: /^frontend\/app\//,
+    pattern: /\.replace(?:All)?\(\s*(?:(['"]),\1|\/,\/g?)\s*,\s*(['"])\.\2\s*\)/g,
   },
   {
     kind: 'own rate lookup',
@@ -129,8 +135,9 @@ export function report(found) {
     ...found.map(({ file, kind, count, before }) => `  ${file}: ${kind} ${count} (was ${before})`),
     '',
     'Use packages/contracts/src/money (through common/utils/money.util), the formatter in',
-    'frontend/app/lib/format-money, the day helpers and the exchange-rate converters.',
-    'A line that rounds something else says so: `// not money`.',
+    'frontend/app/lib/format-money, readTypedMoney (lib/typed-money) for typed amounts, the day',
+    'helpers and the exchange-rate converters.',
+    'A line that does something else (a percentage, a rate) says so: `// not money`.',
   ].join('\n');
 }
 

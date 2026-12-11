@@ -1,4 +1,5 @@
 import { localToday } from '@/app/lib/local-today';
+import { readTypedMoney } from '@/app/lib/typed-money';
 import type { DraftLine, LedgerAccount, TrialBalanceRow } from './ledger.types';
 
 export const LEDGER_TABS = ['accounts', 'journal', 'trial-balance', 'account'] as const;
@@ -58,16 +59,13 @@ export function withDepth(rows: TrialBalanceRow[]): Array<TrialBalanceRow & { de
   });
 }
 
-const AMOUNT = /^\d{1,13}(\.\d{1,2})?$/;
-
 /** A typed amount in minor units, or null when it is not a positive decimal with up to 2 places. */
 export function amountToMinor(value: string): number | null {
-  const trimmed = value.trim().replace(',', '.');
-  if (!AMOUNT.test(trimmed)) {
+  const typed = readTypedMoney(value, undefined, { minorOnly: true });
+  if (typed === null || typed >= 1e13) {
     return null;
   }
-  const [whole, fraction = ''] = trimmed.split('.');
-  const minor = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  const minor = Math.round(typed * 100); // not money arithmetic: the ledger's two-decimal minor units
   return minor > 0 ? minor : null;
 }
 

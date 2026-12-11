@@ -1,6 +1,7 @@
 import type { WalletItem } from '@/app/lib/contracts';
 import { roundToScale } from '@/app/lib/contracts/money/minor';
 import { amountScaleOf } from '@/app/lib/currency';
+import { readTypedMoney } from '@/app/lib/typed-money';
 
 /** The contract's ceiling (`CreditLimit`): what a `numeric(17,4)` column holds. */
 const MAX_CREDIT_LIMIT = 10_000_000_000_000;
@@ -30,8 +31,8 @@ export function parseCreditLimit(text: string, currency?: string): number | null
   if (!plainAmount(currency).test(trimmed) || /,\d{3}$/.test(trimmed)) {
     return 'invalid';
   }
-  const value = Number(trimmed.replace(',', '.'));
-  return value > 0 && value < MAX_CREDIT_LIMIT ? value : 'invalid';
+  const value = readTypedMoney(trimmed, currency);
+  return value !== null && value > 0 && value < MAX_CREDIT_LIMIT ? value : 'invalid';
 }
 
 export interface CreditLimitState {

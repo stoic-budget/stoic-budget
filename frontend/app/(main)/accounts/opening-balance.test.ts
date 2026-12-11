@@ -51,3 +51,10 @@ describe('parseOpeningBalance', () => {
     },
   );
 });
+
+describe('parseOpeningBalance in a three-decimal currency', () => {
+  it('reads "5.250" dinars as five and a quarter, not 5250', () => {
+    expect(parseOpeningBalance('5.250', 'KWD')).toBe(5.25);
+    expect(parseOpeningBalance('5.250', 'EUR')).toBe(5250);
+  });
+});

@@ -6,6 +6,7 @@ import { fillTemplateNodes } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
+import { readTypedMoney } from '@/app/lib/typed-money';
 
 export interface BudgetImpact {
   budgets: Array<{
@@ -50,10 +51,10 @@ export function BudgetImpactNotice({ categoryId, amount, currency, date, walletI
   const t = useIntlayer('statementsCreateExpenseDrawer');
   const { locale } = useLocale();
   const [impact, setImpact] = useState<BudgetImpact | null>(null);
-  const parsedAmount = Number(amount.replace(',', '.'));
+  const parsedAmount = readTypedMoney(amount, currency) ?? 0;
 
   useEffect(() => {
-    if (!(categoryId && Number.isFinite(parsedAmount)) || parsedAmount <= 0) {
+    if (!categoryId || parsedAmount <= 0) {
       setImpact(null);
       return;
     }

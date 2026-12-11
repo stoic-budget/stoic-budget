@@ -3,6 +3,7 @@ import apiClient from '@/app/lib/api';
 import { enqueue, indexedDbStore, isOfflineStoreAvailable } from '@/app/lib/offline/offline-queue';
 import { readOpenWorkspaceId } from '@/app/lib/open-workspace';
 import type { ManualExpenseDraft } from '@/app/lib/statement-expense-drawer';
+import { readTypedMoney } from '@/app/lib/typed-money';
 
 // What the endpoint takes (`FilesInterceptor('files', 5)`).
 const MAX_ATTACHMENTS = 5;
@@ -14,12 +15,19 @@ export interface ManualExpensePayload {
   allowDuplicates: boolean;
 }
 
+/** The server takes dot decimals: text it already reads the same way goes as typed. */
+function amountForServer({ amount, currency }: ManualExpenseDraft): string {
+  const typed = amount.trim();
+  const value = readTypedMoney(typed, currency.trim());
+  return value === null || Number(typed) === value ? typed : String(value);
+}
+
 function manualExpenseFields(
   { draft, date, allowDuplicates }: ManualExpensePayload,
   taxRateId: string,
 ): Record<string, string> {
   return {
-    amount: draft.amount.trim(),
+    amount: amountForServer(draft),
     currency: draft.currency.trim(),
     merchant: draft.merchant.trim(),
     description: draft.description.trim(),

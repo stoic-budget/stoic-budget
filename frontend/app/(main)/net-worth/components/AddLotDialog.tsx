@@ -9,7 +9,8 @@ import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { ChevronDown } from '@/app/components/icons';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { useIntlayer } from '@/app/i18n';
-import { readTypedNumber, readTypedPrice } from '@/app/lib/typed-price';
+import { readTypedMoney } from '@/app/lib/typed-money';
+import { readTypedNumber } from '@/app/lib/typed-price';
 import {
   METALS,
   type Metal,
@@ -63,7 +64,7 @@ export function AddLotDialog({
   const purityValue = readTypedNumber(purity);
   const purityInvalid =
     purityValue === null || (purityValue !== undefined && !(purityValue > 0 && purityValue <= 1));
-  const paidValue = readTypedPrice(paid);
+  const paidValue = paid.trim() ? readTypedMoney(paid, currency) : undefined;
   const piecesValue = readTypedNumber(pieces);
   const unitWeightValue = readTypedNumber(unitWeight);
   const canSave =

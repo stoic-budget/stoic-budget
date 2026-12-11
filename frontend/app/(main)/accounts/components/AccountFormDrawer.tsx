@@ -117,7 +117,7 @@ export function AccountFormDrawer({
   const debt = isDebtType(form.type);
   const card = form.type === 'credit_card';
   const limitInvalid = card && parseCreditLimit(form.creditLimit, form.currency) === 'invalid';
-  const openingInvalid = parseOpeningBalance(form.openingBalance) === 'invalid';
+  const openingInvalid = parseOpeningBalance(form.openingBalance, form.currency) === 'invalid';
   const canSave = form.name.trim().length > 0 && !limitInvalid && !openingInvalid && !saving;
 
   return (

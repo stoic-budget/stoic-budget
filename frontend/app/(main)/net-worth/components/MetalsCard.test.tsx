@@ -291,6 +291,16 @@ describe('MetalsCard', () => {
     expect(hookMock.sellLot.mock.calls[0]?.[1]).toMatchObject({ quantity: 4, proceeds: 15000 });
   });
 
+  it.each(['1,500', '1.500', 'about 10'])('does not sell for proceeds typed "%s"', typed => {
+    hookMock.summary = summary;
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sell' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Proceeds (EUR)'), { target: { value: typed } });
+
+    expect(dialog.getByRole('button', { name: 'Sell' })).toBeDisabled();
+  });
+
   it('shows no weight or result for a count the lot cannot cover', async () => {
     hookMock.summary = summary;
     renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
@@ -328,6 +338,8 @@ describe('MetalsCard', () => {
   it.each([
     ['1850,50', 1850.5, 'EUR'],
     ['1850.5', 1850.5, 'EUR'],
+    // Spaces group digits, as in every money field.
+    ['1 850', 1850, 'EUR'],
     ['', undefined, undefined],
   ])('saves a lot paid "%s" as %s', async (typed, costTotal, costCurrency) => {
     fireEvent.click(typePaid(typed));
@@ -349,7 +361,7 @@ describe('MetalsCard', () => {
     expect(hookMock.addLot).toHaveBeenCalledWith(expect.objectContaining({ unitWeight: 31.1 }));
   });
 
-  it.each(['1,850', '1 850', 'about 10'])('does not save a lot paid "%s"', typed => {
+  it.each(['1,850', '1.850', 'about 10'])('does not save a lot paid "%s"', typed => {
     expect(typePaid(typed)).toBeDisabled();
   });
 
@@ -373,6 +385,7 @@ describe('MetalsCard', () => {
   it.each([
     ['2500,50', 2500.5],
     ['2500.5', 2500.5],
+    ['2 500', 2500],
     ['', undefined],
   ])('saves an insured value typed "%s" as %s', async (typed, insuredValue) => {
     const dialog = await openLot();
@@ -383,7 +396,7 @@ describe('MetalsCard', () => {
     expect(hookMock.updateLot.mock.calls[0]?.[1]?.insuredValue).toBe(insuredValue);
   });
 
-  it.each(['2 500', '1,500', 'about 10'])('saves nothing over an insured value typed "%s"', async typed => {
+  it.each(['2.500', '1,500', 'about 10'])('saves nothing over an insured value typed "%s"', async typed => {
     const dialog = await openLot();
     fireEvent.change(dialog.getByLabelText('Insured for (EUR)'), { target: { value: typed } });
 

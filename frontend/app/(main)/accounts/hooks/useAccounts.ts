@@ -9,6 +9,7 @@ import type { WalletItem, WalletType } from '@/app/lib/contracts';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
+import { moneyText } from '@/app/lib/typed-money';
 import { countsInNetWorth, isDebtType } from '../account-types';
 import { parseCreditLimit } from '../credit-limit';
 import { parseOpeningBalance } from '../opening-balance';
@@ -55,7 +56,7 @@ export function accountToForm(account: Account): AccountForm {
     bankName: account.bankName ?? '',
     accountNumber: account.accountNumber ?? '',
     currency: account.currency,
-    openingBalance: opening === 0 ? '' : String(isDebtType(account.type) ? -opening : opening),
+    openingBalance: opening === 0 ? '' : moneyText(isDebtType(account.type) ? -opening : opening),
     ownerMemberId: account.ownerMemberId,
     includeInNetWorth: countsInNetWorth(account),
     creditLimit: account.creditLimit === null ? '' : String(Number(account.creditLimit)),
@@ -64,7 +65,7 @@ export function accountToForm(account: Account): AccountForm {
 
 export function toPayload(form: AccountForm) {
   // The form refuses to save an invalid amount or limit, so 'invalid' never gets here.
-  const opening = parseOpeningBalance(form.openingBalance);
+  const opening = parseOpeningBalance(form.openingBalance, form.currency);
   const typed = opening === 'invalid' ? 0 : opening;
   const limit = parseCreditLimit(form.creditLimit, form.currency);
   return {

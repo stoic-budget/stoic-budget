@@ -51,16 +51,20 @@ describe('statement expense drawer helpers', () => {
     ).toEqual({ amount: true, merchant: true, category: true });
   });
 
-  it('keeps only numeric input and one decimal separator for amount', () => {
+  it('keeps the marks as typed, so the amount is read once', () => {
     expect(sanitizeManualAmountInput('12ab3')).toBe('123');
-    expect(sanitizeManualAmountInput('12.3.4')).toBe('12.34');
-    expect(sanitizeManualAmountInput('00,11')).toBe('00.11');
+    // "1,234.50" used to be rewritten key by key into 1.23450.
+    expect(sanitizeManualAmountInput('1,234.50')).toBe('1,234.50');
+    expect(sanitizeManualAmountInput('00,11')).toBe('00,11');
   });
 
   it('detects whether manual amount is a positive number', () => {
     expect(hasPositiveManualAmount('0')).toBe(false);
     expect(hasPositiveManualAmount('0.01')).toBe(true);
     expect(hasPositiveManualAmount('foo')).toBe(false);
+    expect(hasPositiveManualAmount('12.3.4')).toBe(false);
+    expect(hasPositiveManualAmount('1,234', 'EUR')).toBe(false);
+    expect(hasPositiveManualAmount('1,234', 'KWD')).toBe(true);
   });
 
   it('includes world currency list with common currencies', () => {

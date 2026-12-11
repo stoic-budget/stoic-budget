@@ -14,7 +14,7 @@ import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
-import { readTypedPrice } from '@/app/lib/typed-price';
+import { moneyText, readTypedMoney } from '@/app/lib/typed-money';
 import type { LotDetailsInput, MetalLot } from '../hooks/useMetals';
 
 interface LotDetailsDialogProps {
@@ -63,13 +63,13 @@ export function LotDetailsDialog({
   useEffect(() => {
     if (!lot) return;
     setStorage(lot.storageLocation ?? '');
-    setInsured(lot.insuredValue === null ? '' : String(lot.insuredValue));
+    setInsured(lot.insuredValue === null ? '' : moneyText(lot.insuredValue));
     setReceiptId(lot.receipt?.id ?? '');
     setOwnerUserId(lot.ownerUserId ?? '');
   }, [lot]);
 
   if (!lot) return null;
-  const insuredValue = readTypedPrice(insured);
+  const insuredValue = insured.trim() ? readTypedMoney(insured, currency) : undefined;
 
   const options = [
     { value: '', label: t.noReceipt.value },

@@ -193,3 +193,11 @@ describe('parseBuffer', () => {
     expect(screen.queryByText(RENT)).toBeNull();
   });
 });
+
+describe('parseBuffer with the plan currency', () => {
+  it('refuses "1,000" in a two-decimal currency instead of reading it as 1', () => {
+    expect(parseBuffer('1,000', 'EUR')).toBeNull();
+    expect(parseBuffer('1,000', 'KWD')).toBe(1);
+    expect(parseBuffer('1.000,00', 'EUR')).toBe(1000);
+  });
+});

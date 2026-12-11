@@ -53,6 +53,20 @@ test('names each way money gets its own arithmetic', () => {
   }
 });
 
+test('refuses a hand-rolled decimal-comma parse of typed input in the frontend', () => {
+  for (const line of [
+    "const value = Number(text.replace(',', '.'));",
+    'Number(text.replace(/,/g, "."))',
+    "text.replaceAll(',', '.')",
+  ]) {
+    assert.deepEqual(countMoneyMath(line, NEW), { 'own typed-number parse': 1 }, line);
+    assert.deepEqual(countMoneyMath(`${line} // not money: a rate`, NEW), {}, line);
+    // The backend reads documents and files, not a form field.
+    assert.deepEqual(countMoneyMath(line, OLD), {}, line);
+  }
+  assert.deepEqual(countMoneyMath("text.replace('.', ',')", NEW), {});
+});
+
 test('leaves alone calls of the core, comments and a line marked as not money', () => {
   for (const line of [
     // A value named after what was done to it is not a helper.
