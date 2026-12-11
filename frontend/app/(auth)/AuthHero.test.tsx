@@ -1,62 +1,26 @@
-import { act, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { AuthHero } from './AuthHero';
-import { APP_NAME } from '@/app/lib/brand';
-
-const reduced = vi.hoisted(() => ({ value: false }));
-
-vi.mock('framer-motion', async () => {
-  const actual = await vi.importActual<typeof import('framer-motion')>('framer-motion');
-  return { ...actual, useReducedMotion: () => reduced.value };
-});
 
 vi.mock('@/app/i18n', () => ({
-  useIntlayer: () => ({
-    features: {
-      statements: 'F1',
-      receipts: 'F2',
-      categories: 'F3',
-      budgets: 'F4',
-      forecast: 'F5',
-      subscriptions: 'F6',
-      currencies: 'F7',
-      workspaces: 'F8',
-      reports: 'F9',
-    },
-  }),
+  useIntlayer: () => ({ headline: 'Headline', formats: 'PDF, CSV' }),
+  useLocale: () => ({ locale: 'de' }),
 }));
 
-const shown = (): string[] =>
-  screen.getAllByRole('listitem').map(item => item.textContent ?? '');
-
 describe('AuthHero', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    reduced.value = false;
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
+  it('says what the product does, once', () => {
+    render(<AuthHero />);
 
-  it('shows three promises at a time and rotates to the next three', async () => {
-    render(<AuthHero title={APP_NAME} tagline="Tagline" />);
-    expect(shown()).toEqual(['F1', 'F2', 'F3']);
-
-    await act(async () => {
-      vi.advanceTimersByTime(4000);
-    });
-    await act(async () => {
-      vi.advanceTimersByTime(1000);
-    });
-    expect(shown()).toEqual(['F4', 'F5', 'F6']);
+    expect(screen.getByText('Headline')).toBeInTheDocument();
+    expect(screen.queryByRole('list')).toBeNull();
   });
 
-  it('stays on the first three when the system asks for reduced motion', async () => {
-    reduced.value = true;
-    render(<AuthHero title={APP_NAME} tagline="Tagline" />);
-    await act(async () => {
-      vi.advanceTimersByTime(12000);
-    });
-    expect(shown()).toEqual(['F1', 'F2', 'F3']);
+  it("shows bank lines under the reader's own category names, for the eye only", () => {
+    render(<AuthHero />);
+
+    const line = screen.getByText('SEPA LINDENHOF IMMOBILIEN MIETE');
+    expect(line.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(screen.getByText('Miete')).toBeInTheDocument();
+    expect(screen.getByText(/1\.450,00\s€/)).toBeInTheDocument();
   });
 });

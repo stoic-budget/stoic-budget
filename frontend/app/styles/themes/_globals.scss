@@ -300,18 +300,6 @@ input[type='checkbox']:not(.PrivateSwitchBase-input) {
 .ff-dashboard-sans { font-family: $seneca-font-family; }
 .ff-dashboard-mono { font-family: $seneca-font-family-mono; }
 
-.ff-logo {
-  font-family: var(--font-nunito), "Nunito", sans-serif;
-  font-size: 20px !important;
-  font-weight: 700 !important;
-  letter-spacing: 3.5px !important;
-  line-height: 50px !important;
-  text-transform: uppercase !important;
-  padding: 0;
-  display: flex;
-  align-items: center;
-}
-
 // ── Layout utility classes ────────────────────────────────────
 .container-shared { width: 100%; }
 .bg-white { background-color: $color-card-bg !important; }

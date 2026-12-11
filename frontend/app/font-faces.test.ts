@@ -168,13 +168,13 @@ describe('self-hosted fonts', () => {
   const letters = lettersInUse();
 
   it('finds the families and the letters to check', () => {
-    expect([...families.keys()].sort()).toEqual(['geist', 'geist-mono', 'nunito']);
+    expect([...families.keys()].sort()).toEqual(['geist', 'geist-mono']);
     // Cyrillic and Latin Extended letters are among them, or the scan read nothing.
     expect(letters.has('Ж'.codePointAt(0) as number)).toBe(true);
     expect(letters.has('ł'.codePointAt(0) as number)).toBe(true);
   });
 
-  for (const family of ['geist', 'geist-mono', 'nunito']) {
+  for (const family of ['geist', 'geist-mono']) {
     it(`${family} draws every letter of every translation`, () => {
       const faces = (families.get(family) ?? []).map(face => ({
         ...face,

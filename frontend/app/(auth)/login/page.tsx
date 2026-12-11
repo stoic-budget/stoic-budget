@@ -148,7 +148,7 @@ function LoginPageContent(): React.JSX.Element {
     });
 
   // The name is the logo on the left; the right half only says what it is for.
-  const sideContent = <AuthHero tagline={t.rightTagline} />;
+  const sideContent = <AuthHero />;
   const registerHref = nextPath
     ? `/register?next=${encodeURIComponent(nextPath)}${
         inviteToken ? `&invite=${encodeURIComponent(inviteToken)}` : ''
@@ -161,7 +161,7 @@ function LoginPageContent(): React.JSX.Element {
       <BrandLockup className="seneca-auth-logo" />
 
       <Typography component="h1" className="seneca-auth-title">
-        {t.title}
+        {t.submit}
       </Typography>
 
       {searchParams.get('oidc') === 'complete' ? (

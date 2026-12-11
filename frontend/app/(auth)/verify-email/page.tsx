@@ -18,7 +18,6 @@ type Status = 'checking' | 'confirmed' | 'failed';
 
 function VerifyEmailContent(): React.JSX.Element {
   const t = useIntlayer('verifyEmailPage');
-  const tl = useIntlayer('loginPage');
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
 
@@ -43,7 +42,7 @@ function VerifyEmailContent(): React.JSX.Element {
       });
   }, [token, t.missingToken.value, t.genericError.value]);
 
-  const sideContent = <AuthHero tagline={tl.rightTagline} />;
+  const sideContent = <AuthHero />;
 
   return (
     <AuthLayout sideContent={sideContent} topRightAction={<AuthLanguageSwitcher />}>

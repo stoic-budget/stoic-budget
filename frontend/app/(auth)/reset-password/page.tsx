@@ -79,7 +79,7 @@ function ResetPasswordContent(): React.JSX.Element {
       });
   };
 
-  const sideContent = <AuthHero tagline={tl.rightTagline} />;
+  const sideContent = <AuthHero />;
   const fieldError = (field: 'password' | 'confirm') =>
     error && errorField === field ? (
       <p id={`${field}-error`} role="alert" className="seneca-auth-error">
