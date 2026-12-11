@@ -15,7 +15,7 @@ description: Run the tests, types and lint for what a checkout or worktree chang
 - `check.sh <checkout> run backend|frontend <command>`: any command in that app's folder. The backend gets an empty
   migrated database and Redis of its own, new on every run: to keep rows between two commands, put both in one `sh -c`.
 
-Run the `check.sh` of a checkout you trust, **never the copy inside a branch under review**: that branch may have edited
+Run the `check.sh` of the main checkout, **never the copy inside a branch under review**: that branch may have edited
 it. The checked code itself runs only in containers, on a copy without ignored files (`.env`, `golden-private`,
 uploads) and without `.git`; whatever a command writes is gone afterwards.
 

@@ -27,15 +27,15 @@ for yourself: you are the review, the author's checks are not.
 
 ## How to run things
 
-Use the `check` skill's `check.sh` (its `SKILL.md` has the options) from the checkout you were started in or the main
-one, **never from the branch under review**: it may have edited its own checker. It runs in throwaway containers on a copy
+Use the `check` skill's `check.sh` (its `SKILL.md` has the options) of the main checkout (the first line of
+`git worktree list`), **never from the branch under review**: it may have edited its own checker. It runs in throwaway containers on a copy
 of any checkout, with an empty migrated database of its own, and never touches the dev stack or a real database:
 
 ```bash
-.claude/skills/check/check.sh <checkout>                                   # baseline: types, lint, related tests
-.claude/skills/check/check.sh <checkout> run backend <command>             # anything, for example one test file:
-.claude/skills/check/check.sh <checkout> run backend vitest --run --configLoader runner --fsModuleCache=false --project 'unit*' <pattern>
-.claude/skills/check/check.sh <checkout> run frontend vitest --run --configLoader runner --fsModuleCache=false <pattern>
+<main>/.claude/skills/check/check.sh <checkout>                                   # baseline: types, lint, related tests
+<main>/.claude/skills/check/check.sh <checkout> run backend <command>             # anything, for example one test file:
+<main>/.claude/skills/check/check.sh <checkout> run backend vitest --run --configLoader runner --fsModuleCache=false --project 'unit*' <pattern>
+<main>/.claude/skills/check/check.sh <checkout> run frontend vitest --run --configLoader runner --fsModuleCache=false <pattern>
 ```
 
 - E2e is `check.sh <checkout> --online run backend vitest … --project e2e <file>`; run the files that cover the change.
