@@ -837,6 +837,8 @@ describe('DashboardService', () => {
       'receipts_pending_review',
     ]);
     expect(result).toHaveLength(3);
+    // The page itself, not the stub at /statements/approve that redirects to it.
+    expect(result[0]).toMatchObject({ href: '/review' });
     expect(result.find((item: any) => item.type === 'transactions_uncategorized')).toMatchObject({
       href: '/statements/submit?categoryId=uncategorized',
     });
