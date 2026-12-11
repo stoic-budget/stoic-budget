@@ -181,6 +181,20 @@ describe('NotificationDeliveryService', () => {
       expect(notificationRepository.update).toHaveBeenCalledWith(['n1'], { pendingChannels: [] });
     });
 
+    it('keeps the workspaces already mailed when a later mail server throws', async () => {
+      mailerService.send.mockImplementation(async ({ workspaceId }) => {
+        if (workspaceId === 'ws-b') {
+          throw new Error('connection refused');
+        }
+        return true;
+      });
+
+      await sendDigest([item('n1', 'ws-a'), item('n2', 'ws-b')]);
+
+      expect(notificationRepository.update).toHaveBeenCalledTimes(1);
+      expect(notificationRepository.update).toHaveBeenCalledWith(['n1'], { pendingChannels: [] });
+    });
+
     it('clears the mail even when Telegram throws, and waits for the next digest', async () => {
       telegramService.sendPlainMessage.mockRejectedValueOnce(new Error('bot blocked'));
       const both = { ...item('n1', 'ws-a'), pendingChannels: ['email', 'telegram'] } as unknown as Notification;

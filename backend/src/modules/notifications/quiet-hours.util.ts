@@ -22,6 +22,23 @@ export const getLocalHour = (date: Date, timeZone?: string | null): number => {
   }
 };
 
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** The day of the week (0 = Sunday) on the clock the user reads, like getLocalHour. */
+export const getLocalWeekday = (date: Date, timeZone?: string | null): number => {
+  if (!timeZone) {
+    return date.getDay();
+  }
+
+  try {
+    const formatted = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short' }).format(date);
+    const weekday = WEEKDAYS.indexOf(formatted);
+    return weekday === -1 ? date.getDay() : weekday;
+  } catch {
+    return date.getDay();
+  }
+};
+
 /**
  * True when `hour` falls inside the window. The window may wrap past midnight
  * (22 → 7), which is the common case, so a plain `start <= h < end` will not do.

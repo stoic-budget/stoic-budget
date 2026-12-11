@@ -54,6 +54,15 @@ export class TelegramWebhookController {
       );
       return;
     }
-    await this.telegramService.handleUpdate(update.value, botToken);
+    // Same rule for a failure while handling it: an error answer has Telegram send
+    // the update again, and commands like /report would then run twice.
+    try {
+      await this.telegramService.handleUpdate(update.value, botToken);
+    } catch (error) {
+      this.logger.error(
+        `Telegram update ${update.value.update_id} failed: ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
+    }
   }
 }

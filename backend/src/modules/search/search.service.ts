@@ -59,7 +59,8 @@ export class SearchService {
       return { query, results: [] };
     }
 
-    const needle = `%${query.toLowerCase()}%`;
+    // Backslash is LIKE's default escape: "100%" means that text, not "anything after 100".
+    const needle = `%${query.toLowerCase().replace(/[\\%_]/g, char => `\\${char}`)}%`;
 
     const [transactions, statements, payables, categories] = await Promise.all([
       this.searchTransactions(workspaceId, needle, viewerMemberId),
