@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { APP_NAME } from '@/app/lib/brand';
 import { tokens } from '@/lib/theme-tokens';
 import { selectMenuComponents } from './components/ui/select-menu-theme';
+import { alertRoot, warningButton } from './components/ui/status-theme';
 import { appTypography, springTransitions } from './theme-type-motion';
 
 export type ThemeMode = 'dark' | 'light';
@@ -109,6 +110,7 @@ const getSharedOptions = (
                         '&:hover': { backgroundColor: theme.palette.primary.dark },
                       },
               },
+              warningButton,
               {
                 // A secondary action is a white button with dark text, not green-on-
                 // transparent: the accent is reserved for the one primary action on a
@@ -269,14 +271,7 @@ const getSharedOptions = (
           },
         },
       },
-      MuiAlert: {
-        styleOverrides: {
-          root: {
-            borderRadius: tokens.radius.md,
-            fontSize: '13px',
-          },
-        },
-      },
+      MuiAlert: { styleOverrides: { root: alertRoot } },
       ...selectMenuComponents,
       MuiMenu: {
         styleOverrides: {
@@ -371,9 +366,9 @@ const paletteByMode: Record<ThemeMode, ThemeOptions['palette']> = {
       contrastText: '#ffffff',
     },
     secondary: {
-      main: '#4a4a58',
-      light: '#6b6b78',
-      dark: '#2a2a35',
+      main: '#57524b',
+      light: '#6b665d',
+      dark: '#3d3934',
       contrastText: '#ffffff',
     },
     error: {
@@ -384,10 +379,10 @@ const paletteByMode: Record<ThemeMode, ThemeOptions['palette']> = {
       contrastText: '#ffffff',
     },
     warning: {
-      main: '#f59e0b',
-      light: '#fbbf24',
-      dark: '#d97706',
-      contrastText: '#ffffff',
+      main: '#c79a3b',
+      light: '#d4ae5c',
+      dark: '#8a6414',
+      contrastText: '#24211e',
     },
     // Our money green, not emerald: success marks (ticks, "paid", bars) sit in the warm palette.
     success: {
@@ -397,20 +392,20 @@ const paletteByMode: Record<ThemeMode, ThemeOptions['palette']> = {
       contrastText: '#ffffff',
     },
     info: {
-      main: '#0ea5e9',
-      light: '#38bdf8',
-      dark: '#0284c7',
-      contrastText: '#ffffff',
+      main: '#7c93a8',
+      light: '#9db0c1',
+      dark: '#4d6377',
+      contrastText: '#24211e',
     },
     background: {
-      default: '#ebe7df',
-      paper: '#f3f0ea',
+      default: '#f3f2ef',
+      paper: '#faf9f7',
     },
     text: {
-      primary: '#0b0b10',
-      secondary: '#4a4a58',
+      primary: '#24211e',
+      secondary: '#6b665d',
     },
-    divider: '#e1dbd1',
+    divider: '#e2e0db',
   },
   dark: {
     mode: 'dark',
