@@ -27,6 +27,7 @@ import { recordSecurityEvent } from '../auth/security-audit.util';
 import { BACKUP_FILE_EXTENSION, BackupArchiveService } from './backup-archive.service';
 import { BackupDataService } from './backup-data.service';
 import { BackupDestinationService } from './backup-destination.service';
+import { warnIfOverImportLimit } from './backup-import-limit';
 import { BackupKeyService } from './backup-key.service';
 import { workspaceRecord } from './workspace-record';
 
@@ -218,6 +219,7 @@ export class BackupsService {
       );
       savedRun.payloadSha256 = crypto.createHash('sha256').update(archive).digest('hex');
       savedRun.sizeBytes = String(archive.length);
+      warnIfOverImportLimit(this.logger, archive.length);
       savedRun.status = BackupRunStatus.SUCCEEDED;
       savedRun.errorMessage = missingFilesNote(snapshot.missingFiles);
       savedRun.finishedAt = new Date();

@@ -6,7 +6,11 @@ import { appError, type ErrorCode } from '../../common/errors/app-error';
 import AdmZip = require('adm-zip');
 
 const scrypt = promisify(crypto.scrypt);
-const ARCHIVE_FORMAT_VERSION = 1;
+/** 1 carries the payload as base64 in the manifest; 2, for large ones, in an entry of its own. */
+const ARCHIVE_FORMAT_VERSIONS = [1, 2];
+const PAYLOAD_ENTRY = 'payload.bin';
+/** Larger than this, base64 inside JSON runs out of memory and then of string length. */
+const INLINE_PAYLOAD_LIMIT = 128 * 1024 * 1024;
 /** Archives made under the earlier names ('seneca-backup', 'lumio-backup') restore the same way. */
 const ARCHIVE_FORMATS = ['stoic-budget-backup', 'seneca-backup', 'lumio-backup'] as const;
 export const BACKUP_FILE_EXTENSION = '.stoic-budget-backup';
@@ -61,7 +65,8 @@ export type BackupManifest = {
     algorithm: 'aes-256-gcm';
     kdf: BackupPasswordEnvelope['kdf'];
     wrappedDataKey: BackupPasswordEnvelope['wrappedDataKey'];
-    payload: EncryptionEnvelope;
+    /** Without `ciphertext` in format 2: it is the `payload.bin` entry. */
+    payload: Omit<EncryptionEnvelope, 'ciphertext'> & { ciphertext?: string };
   };
 };
 
@@ -72,6 +77,8 @@ export type OpenedBackup = {
 };
 
 export class BackupArchiveService {
+  inlinePayloadLimit = INLINE_PAYLOAD_LIMIT;
+
   async initializeEncryption(password: string): Promise<BackupEncryptionMaterial> {
     this.assertPassword(password);
     const dataKey = crypto.randomBytes(DATA_KEY_LENGTH);
@@ -106,24 +113,32 @@ export class BackupArchiveService {
     }
 
     const encryption = input.encryption || (await this.initializeEncryption(input.password || ''));
-    const encryptedPayload = this.encrypt(payload.toBuffer(), encryption.dataKey);
+    const sealed = this.seal(payload.toBuffer(), encryption.dataKey);
+    const inline = sealed.ciphertext.length <= this.inlinePayloadLimit;
     const manifest: BackupManifest = {
       format: 'stoic-budget-backup',
-      formatVersion: ARCHIVE_FORMAT_VERSION,
+      formatVersion: inline ? 1 : 2,
       createdAt: new Date().toISOString(),
       collections: collectionCounts,
       files,
-      payloadSha256: this.sha256(Buffer.from(encryptedPayload.ciphertext, 'base64')),
+      payloadSha256: this.sha256(sealed.ciphertext),
       encryption: {
         algorithm: 'aes-256-gcm',
         kdf: encryption.passwordEnvelope.kdf,
         wrappedDataKey: encryption.passwordEnvelope.wrappedDataKey,
-        payload: encryptedPayload,
+        payload: {
+          iv: sealed.iv,
+          tag: sealed.tag,
+          ...(inline ? { ciphertext: sealed.ciphertext.toString('base64') } : {}),
+        },
       },
     };
 
     const container = new AdmZip();
     container.addFile('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2)));
+    if (!inline) {
+      container.addFile(PAYLOAD_ENTRY, sealed.ciphertext);
+    }
     return container.toBuffer();
   }
 
@@ -139,7 +154,7 @@ export class BackupArchiveService {
       const manifest = JSON.parse(manifestEntry.getData().toString('utf8')) as BackupManifest;
       this.validateManifest(manifest);
 
-      const payloadCiphertext = Buffer.from(manifest.encryption.payload.ciphertext, 'base64');
+      const payloadCiphertext = this.payloadOf(container, manifest);
       if (this.sha256(payloadCiphertext) !== manifest.payloadSha256) {
         throw new Error('payload checksum mismatch');
       }
@@ -152,7 +167,7 @@ export class BackupArchiveService {
         'BACKUP_ARCHIVE_PASSWORD_INVALID',
       );
       const payload = this.decrypt(
-        manifest.encryption.payload,
+        { ...manifest.encryption.payload, ciphertext: payloadCiphertext },
         dataKey,
         'BACKUP_ARCHIVE_CORRUPTED',
       );
@@ -200,18 +215,35 @@ export class BackupArchiveService {
     return (await scrypt(password, salt, DATA_KEY_LENGTH)) as Buffer;
   }
 
-  private encrypt(plaintext: Buffer, key: Buffer): EncryptionEnvelope {
+  private payloadOf(container: AdmZip, manifest: BackupManifest): Buffer {
+    if (manifest.formatVersion === 1) {
+      return Buffer.from(manifest.encryption.payload.ciphertext ?? '', 'base64');
+    }
+    const entry = container.getEntry(PAYLOAD_ENTRY);
+    if (!entry) {
+      throw new Error('missing payload');
+    }
+    this.assertUnpackedSize([entry], MAX_PAYLOAD_BYTES, 1);
+    return entry.getData();
+  }
+
+  private seal(plaintext: Buffer, key: Buffer) {
     const iv = crypto.randomBytes(12);
     const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
     const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
-    return {
-      iv: iv.toString('base64'),
-      tag: cipher.getAuthTag().toString('base64'),
-      ciphertext: ciphertext.toString('base64'),
-    };
+    return { iv: iv.toString('base64'), tag: cipher.getAuthTag().toString('base64'), ciphertext };
   }
 
-  private decrypt(envelope: EncryptionEnvelope, key: Buffer, code: ErrorCode): Buffer {
+  private encrypt(plaintext: Buffer, key: Buffer): EncryptionEnvelope {
+    const sealed = this.seal(plaintext, key);
+    return { ...sealed, ciphertext: sealed.ciphertext.toString('base64') };
+  }
+
+  private decrypt(
+    envelope: Omit<EncryptionEnvelope, 'ciphertext'> & { ciphertext: string | Buffer },
+    key: Buffer,
+    code: ErrorCode,
+  ): Buffer {
     try {
       const decipher = crypto.createDecipheriv(
         'aes-256-gcm',
@@ -220,7 +252,11 @@ export class BackupArchiveService {
       );
       decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
       return Buffer.concat([
-        decipher.update(Buffer.from(envelope.ciphertext, 'base64')),
+        decipher.update(
+          typeof envelope.ciphertext === 'string'
+            ? Buffer.from(envelope.ciphertext, 'base64')
+            : envelope.ciphertext,
+        ),
         decipher.final(),
       ]);
     } catch {
@@ -230,8 +266,10 @@ export class BackupArchiveService {
 
   private validateManifest(manifest: BackupManifest): void {
     if (
-      !ARCHIVE_FORMATS.includes(manifest?.format) ||
-      manifest.formatVersion !== ARCHIVE_FORMAT_VERSION ||
+      !(
+        ARCHIVE_FORMATS.includes(manifest?.format) &&
+        ARCHIVE_FORMAT_VERSIONS.includes(manifest.formatVersion)
+      ) ||
       manifest.encryption?.algorithm !== 'aes-256-gcm' ||
       manifest.encryption.kdf?.algorithm !== 'scrypt' ||
       !manifest.encryption.wrappedDataKey ||
