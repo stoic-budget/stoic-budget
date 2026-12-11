@@ -22,8 +22,8 @@ export interface SplitPreviewPart {
 export function groupSplitItems(
   items: SplitPreviewItem[],
   total: number,
-  fallbackCategoryId: string | null = null,
-  currency?: string | null,
+  fallbackCategoryId: string | null,
+  currency: string,
 ): SplitPreviewPart[] {
   // The very function the server books the split with, from the money core.
   return groupLineItemsIntoParts(

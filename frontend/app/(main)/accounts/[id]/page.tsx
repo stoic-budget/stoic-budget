@@ -62,7 +62,7 @@ export default function AccountPage(): React.JSX.Element {
       setFormOpen(false);
     }
   };
-  const money = (value: number) => formatMoney(value, account?.currency ?? 'EUR', locale);
+  const money = (value: number) => formatMoney(value, account?.currency ?? '', locale);
 
   return (
     <Box

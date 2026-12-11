@@ -25,10 +25,10 @@ export function groupLineItemsIntoParts(
   items: SplitLineItem[],
   total: number,
   fallbackCategoryId: string | null,
-  currency?: string | null,
+  currency: string,
 ): SplitPart[] {
   // In the digits the split's own check takes: whole yen, three for dinars.
-  const round = (value: number) => roundToCurrency(value, currency || 'EUR');
+  const round = (value: number) => roundToCurrency(value, currency);
   const groups = new Map<string | null, SplitPart>();
   for (const item of items) {
     if (!(item.amount > 0)) continue;

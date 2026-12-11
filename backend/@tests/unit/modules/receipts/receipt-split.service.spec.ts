@@ -14,7 +14,7 @@ const receipt = {
   },
 };
 
-function setup(transaction: Record<string, unknown> = {}) {
+function setup(transaction: Record<string, unknown> = {}, workspaceCurrency = 'EUR') {
   const receiptRepository = {
     findOne: vi.fn(async () => receipt),
     update: vi.fn(async () => undefined),
@@ -45,11 +45,24 @@ function setup(transaction: Record<string, unknown> = {}) {
     categoryRepository as any,
     categoryService as any,
     transactionsService as any,
+    { resolve: vi.fn(async () => workspaceCurrency) } as any,
   );
   return { service, categoryService, transactionsService, receiptRepository };
 }
 
 describe('ReceiptSplitService', () => {
+  it("splits a row with no currency in the workspace's digits", async () => {
+    const { service, transactionsService } = setup({ amount: 1001, currency: '' }, 'JPY');
+
+    await service.apply('r1', 'w1', 'u1', [
+      { description: 'Milk', amount: 4, categoryId: 'food' },
+      { description: 'Shampoo', amount: 6, categoryId: 'home' },
+    ]);
+
+    const parts = (transactionsService.split.mock.calls[0] as any[])[3].parts;
+    expect(parts.map((part: any) => part.amount)).toEqual([601, 400]);
+  });
+
   it('says a split transaction is split', async () => {
     const { service } = setup({ splitGroupId: 'g1' });
 

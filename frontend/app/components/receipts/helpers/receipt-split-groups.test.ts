@@ -10,6 +10,8 @@ describe('groupSplitItems', () => {
         { description: 'Shampoo', amount: 4, categoryId: 'home' },
       ],
       10,
+      null,
+      'EUR',
     );
 
     expect(parts).toEqual([
@@ -26,6 +28,8 @@ describe('groupSplitItems', () => {
         { description: 'C', amount: 1, categoryId: 'c' },
       ],
       10,
+      null,
+      'EUR',
     );
 
     expect(parts.reduce((sum, part) => sum + part.amount, 0)).toBeCloseTo(10, 2);
@@ -37,7 +41,7 @@ describe('a preview that books what the server books', () => {
     entries.map(([amount, categoryId], index) => ({ description: `line ${index}`, amount, categoryId }));
 
   it('puts a line without a category into the fallback part', () => {
-    const parts = groupSplitItems(lines([6, 'food'], [4, null]), 10, 'food');
+    const parts = groupSplitItems(lines([6, 'food'], [4, null]), 10, 'food', 'EUR');
 
     expect(parts).toEqual([{ categoryId: 'food', amount: 10, items: ['line 0', 'line 1'] }]);
   });

@@ -40,7 +40,7 @@ export default function CategoryPage(): React.JSX.Element {
 
   const data = category.data;
   const info = summary.data;
-  const money = (value: number) => formatMoney(value, info?.currency ?? 'EUR', locale);
+  const money = (value: number) => formatMoney(value, info?.currency ?? '', locale);
   const name = data ? getCategoryDisplayName(data, locale) : undefined;
   const monthName = month ? monthLabel(month, locale) : '';
 
