@@ -1,5 +1,7 @@
+import type { EntityManager } from 'typeorm';
 import { roundToCurrency } from '../../../common/utils/money.util';
 import type { Transaction } from '../../../entities/transaction.entity';
+import { rowCurrency } from './split-guards';
 
 const AMOUNT_KEYS = ['debit', 'credit', 'amount'] as const;
 
@@ -13,23 +15,29 @@ const AMOUNT_KEYS = ['debit', 'credit', 'amount'] as const;
  * currency it had (null stays unknown) unless the request names one.
  */
 // not money: applies the core rounding to the edited fields
-export function roundEditedAmounts(
-  row: Pick<Transaction, 'currency' | 'amountForeignCurrency' | (typeof AMOUNT_KEYS)[number]>,
+export async function roundEditedAmounts(
+  manager: EntityManager,
+  row: Pick<
+    Transaction,
+    'currency' | 'workspaceId' | 'amountForeignCurrency' | (typeof AMOUNT_KEYS)[number]
+  >,
   edited: Partial<
     Record<
       (typeof AMOUNT_KEYS)[number] | 'currency' | 'amountForeign' | 'amountForeignCurrency',
       unknown
     >
   >,
-): void {
+): Promise<void> {
   if (edited.amountForeign === null && edited.amountForeignCurrency === undefined) {
     row.amountForeignCurrency = null;
   }
+  // A row with no code of its own is in the workspace's currency, as the server counts it.
+  const currency = await rowCurrency(manager, row);
   for (const key of AMOUNT_KEYS) {
     const value = row[key];
     const touched = edited[key] !== undefined || edited.currency !== undefined;
     if (touched && value !== null && value !== undefined) {
-      row[key] = roundToCurrency(Number(value), row.currency);
+      row[key] = roundToCurrency(Number(value), currency);
     }
   }
 }

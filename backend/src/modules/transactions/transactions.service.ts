@@ -228,7 +228,7 @@ export class TransactionsService {
     }
 
     Object.assign(transaction, updateDto);
-    roundEditedAmounts(transaction, updateDto);
+    await roundEditedAmounts(this.transactionRepository.manager, transaction, updateDto);
 
     // `findOne` loaded the relation objects. On save TypeORM takes a loaded
     // relation over the foreign-key column, so a changed id would silently be

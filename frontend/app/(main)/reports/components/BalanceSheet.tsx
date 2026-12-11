@@ -159,7 +159,7 @@ function BalanceSheet(): React.JSX.Element {
       const rawValue = editableValues[accountId];
       if (rawValue === undefined || rawValue === loadedValues[accountId]) return;
 
-      const normalized = rawValue.replace(',', '.').trim(); // not money: a native number input hands back a dot decimal, so "1.500" is 1.5
+      const normalized = rawValue.replace(',', '.').trim(); // not money: a money field behind a native number input, which hands back a dot decimal
       // An emptied field is the dash for zero.
       const parsed = normalized === '' ? 0 : Number.parseFloat(normalized);
       if (!Number.isFinite(parsed)) return setSaveHint(t.errors.loadReport.value);

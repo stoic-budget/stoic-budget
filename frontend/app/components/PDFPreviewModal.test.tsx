@@ -3,6 +3,10 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@/app/contexts/WorkspaceContext', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/app/contexts/WorkspaceContext')>()),
+  useWorkspace: () => ({ currentWorkspace: { currency: 'EUR' } }),
+}));
 vi.mock('@/app/lib/workspace-headers', () => ({
   getWorkspaceHeaders: () => ({ 'X-CSRF-Token': 'test-csrf' }),
 }));

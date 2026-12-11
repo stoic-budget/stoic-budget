@@ -31,6 +31,10 @@ const routerMocks = vi.hoisted(() => ({
   searchParams: new URLSearchParams(),
 }));
 
+vi.mock('@/app/contexts/WorkspaceContext', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/app/contexts/WorkspaceContext')>()),
+  useWorkspace: () => ({ currentWorkspace: { currency: 'EUR' } }),
+}));
 vi.mock('@/app/lib/api', async () => {
   const { categoryItem, receiptRecord } = await import('@/app/test/fixtures/contracts');
   // The fixtures below name only what each test is about; this fills in the rest

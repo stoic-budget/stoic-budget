@@ -54,7 +54,7 @@ export const toDraft = (sample: string | ParsingDroppedSample): DroppedSampleDra
 };
 
 export const parsePositiveNumber = (value: string): number | null => {
-  const normalized = value.replace(',', '.').trim(); // not money: a figure the server printed, shown back
+  const normalized = value.replace(',', '.').trim(); // not money: the fields behind it are native number inputs, which hand back a dot decimal
   if (!normalized) {
     return null;
   }

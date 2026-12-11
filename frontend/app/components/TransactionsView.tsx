@@ -14,12 +14,12 @@ import {
 } from '@mui/material';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Search as SearchIcon } from '@/app/components/icons';
+import { useRowCurrency } from '@/app/components/transactions/hooks/useRowCurrency';
 import { AppPagination } from '@/app/components/ui/pagination';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { Select } from '@/app/components/ui/select';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import type { StatementTransaction } from '@/app/lib/contracts';
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { formatMoney, formatStoredRate } from '@/app/lib/format-money';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import { resolveLocaleTag } from '@/app/lib/user-format';
@@ -62,11 +62,10 @@ export default function TransactionsView({ transactions }: TransactionsViewProps
     [locale],
   );
 
+  const rowCode = useRowCurrency();
   const formatAmount = useCallback(
-    (amount: number, currency?: string): string => {
-      return formatMoney(amount, currency || FALLBACK_CURRENCY, locale);
-    },
-    [locale],
+    (amount: number, currency?: string): string => formatMoney(amount, rowCode(currency), locale),
+    [locale, rowCode],
   );
 
   const getTypeColor = useCallback((type: string) => {
@@ -174,7 +173,7 @@ export default function TransactionsView({ transactions }: TransactionsViewProps
         ) : (
           t.dash
         ),
-      currency: tx => tx.currency || FALLBACK_CURRENCY,
+      currency: tx => rowCode(tx.currency),
       exchangeRate: tx => (tx.exchangeRate ? formatStoredRate(tx.exchangeRate, locale) : t.dash),
       transactionType: tx => (
         <Chip
@@ -251,7 +250,17 @@ export default function TransactionsView({ transactions }: TransactionsViewProps
     });
 
     return columns;
-  }, [transactions, locale, t, formatDate, formatAmount, getTypeColor, getTypeLabel, categoryName]);
+  }, [
+    transactions,
+    locale,
+    t,
+    formatDate,
+    formatAmount,
+    rowCode,
+    getTypeColor,
+    getTypeLabel,
+    categoryName,
+  ]);
 
   return (
     <Box>

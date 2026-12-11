@@ -6,7 +6,6 @@ import { GoalLinkField } from '@/app/components/goals/GoalLinkField';
 import { Copy, FileText } from '@/app/components/icons';
 import { NotesPanel } from '@/app/components/notes/NotesPanel';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
 import { usePayeeName } from '@/app/lib/use-payee-name';
 import { ItemImageBadge } from '../item-images/ItemImageBadge';
@@ -18,6 +17,7 @@ import { canReadComment } from './helpers/commentAccess';
 import { canDuplicate } from './helpers/duplicate-draft';
 import { formatDate } from './helpers/transactionFormatters';
 import { useDuplicateTransaction } from './hooks/useDuplicateTransaction';
+import { useRowCurrency } from './hooks/useRowCurrency';
 import { useTransactionReviewActions } from './hooks/useTransactionReviewActions';
 import { useWorkspaceMembers } from './hooks/useWorkspaceMembers';
 import { TransactionCommentSection } from './TransactionCommentSection';
@@ -60,6 +60,7 @@ function TransactionSummary({
 }): React.JSX.Element {
   const t = useIntlayer('transactionsDrawer');
   const tPending = useIntlayer('bankPending');
+  const rowCode = useRowCurrency();
   const payeeName = usePayeeName();
   const { locale } = useLocale();
   const isIncome = transaction.credit > 0 && !(transaction.debit > 0);
@@ -110,7 +111,7 @@ function TransactionSummary({
       {/* Ink, like every figure: spending is not an alarm. The sign says which way it went. */}
       <div className={`seneca-tx-summary__amount ${PRIVATE_CLASS}`}>
         {isIncome ? '+' : '−'}
-        {formatMoney(amount, transaction.currency ?? FALLBACK_CURRENCY, locale)}
+        {formatMoney(amount, rowCode(transaction.currency), locale)}
       </div>
       <dl className="seneca-tx-summary__facts">
         {facts.map(fact => (

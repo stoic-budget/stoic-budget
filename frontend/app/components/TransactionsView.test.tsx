@@ -5,6 +5,10 @@ import TransactionsView, { type Transaction } from './TransactionsView';
 
 const appLocale = vi.hoisted(() => ({ current: 'en' }));
 
+vi.mock('@/app/contexts/WorkspaceContext', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/app/contexts/WorkspaceContext')>()),
+  useWorkspace: () => ({ currentWorkspace: { currency: 'EUR' } }),
+}));
 vi.mock('@/app/i18n', async importOriginal => ({
   ...(await importOriginal<typeof import('@/app/i18n')>()),
   useLocale: () => ({ locale: appLocale.current }),
