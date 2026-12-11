@@ -102,19 +102,6 @@
     padding: 8px;
   }
 
-  &__section-label {
-    font-size: 10.5px;
-    font-weight: 600;
-    color: $seneca-color-ink-400;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    padding: 8px 8px 4px;
-
-    @include dark {
-      color: $seneca-color-ink-400-dk;
-    }
-  }
-
   &__item {
     display: flex;
     align-items: center;

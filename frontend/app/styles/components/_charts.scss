@@ -15,16 +15,6 @@
     }
   }
 
-  &__empty {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 100%;
-    font-size: 14px;
-    color: var(--muted-foreground);
-    text-align: center;
-  }
-
   &__total {
     font-weight: 500;
     line-height: 1.15;

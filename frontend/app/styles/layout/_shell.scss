@@ -500,13 +500,6 @@ $seneca-sidebar-fixed: 2 * $seneca-focus-ring-reach + 17px + 14px;
       opacity: 1;
     }
   }
-
-  &-icon {
-    display: flex;
-    align-items: center;
-    flex-shrink: 0;
-    opacity: 0.7;
-  }
 }
 
 // ── Groups ──
@@ -630,50 +623,6 @@ $seneca-sidebar-fixed: 2 * $seneca-focus-ring-reach + 17px + 14px;
 
 .seneca-sidebar__support-label {
   white-space: nowrap;
-}
-
-.seneca-sidebar__storage {
-  padding: 10px;
-  border-radius: $seneca-radius-md;
-  background: $seneca-color-ink-50;
-
-  @include dark { background: $seneca-color-ink-100-dk; }
-
-  &-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 12px;
-    color: $seneca-color-text-secondary;
-    margin-bottom: 6px;
-
-    @include dark { color: $seneca-color-text-secondary-dk; }
-  }
-
-  &-label {
-    font-weight: 500;
-  }
-
-  &-value {
-    font-variant-numeric: tabular-nums;
-  }
-
-  &-bar {
-    height: 4px;
-    border-radius: $seneca-radius-full;
-    background: $seneca-color-border;
-    overflow: hidden;
-    margin-bottom: 8px;
-
-    @include dark { background: $seneca-color-border-dk; }
-  }
-
-  &-fill {
-    height: 100%;
-    border-radius: $seneca-radius-full;
-    background: var(--primary-fill);
-    transition: width 0.3s;
-  }
 }
 
 // ── Brand lockup (BrandLockup.tsx) ──

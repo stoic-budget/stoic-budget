@@ -400,11 +400,6 @@
       outline: 0;
       box-shadow: inset 0 0 0 0.5px var(--primary);
     }
-
-    &--short {
-      width: 120px;
-      font-variant-numeric: tabular-nums;
-    }
   }
 
   // Field · check · value · remove, on one line; stacked on a phone.

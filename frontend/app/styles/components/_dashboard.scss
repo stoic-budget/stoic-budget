@@ -322,18 +322,6 @@
     }
   }
 
-  /* Stacked cards inside one grid column; the last card absorbs leftover height. */
-  &__column {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-    min-width: 0;
-
-    > :last-child {
-      flex: 1;
-    }
-  }
-
   /* ── Card (padded) ── */
   &__card {
     display: flex;
@@ -454,21 +442,6 @@
       @include dark {
         background-color: $seneca-color-primary-50-dk;
       }
-    }
-  }
-
-  /* ── Chart area inside a card ── */
-  /* The chart box grows with the card; the canvas is pinned to it so ECharts
-     gets a definite size even when the height comes from flex. */
-  &__chart {
-    flex: 1;
-    min-height: 260px;
-    position: relative;
-    overflow: hidden;
-
-    > * {
-      position: absolute;
-      inset: 0;
     }
   }
 
@@ -843,14 +816,6 @@
       color: $seneca-color-ink-500-dk;
     }
 
-    &--danger {
-      color: $seneca-color-danger;
-
-      @include dark {
-        color: $seneca-color-danger-dk;
-      }
-    }
-
     &--footer {
       margin: 12px 0 0;
       font-size: 12px;
@@ -874,25 +839,6 @@
     justify-content: center;
     padding: 80px 16px;
     text-align: center;
-  }
-
-  &__empty-icon {
-    margin-bottom: 24px;
-    display: flex;
-    width: 80px;
-    height: 80px;
-    align-items: center;
-    justify-content: center;
-    border-radius: $seneca-radius-lg;
-    border: 1px solid $seneca-color-border;
-    background: $seneca-color-surface;
-    box-shadow: $seneca-shadow-md;
-
-    @include dark {
-      border-color: $seneca-color-border-dk;
-      background: $seneca-color-surface-dk;
-      box-shadow: $seneca-shadow-md-dk;
-    }
   }
 
   &__empty-title {
@@ -1116,54 +1062,6 @@
     gap: 16px;
     min-height: 36px; /* the plugin icons appear once the workspace is known */
     margin-bottom: 16px;
-  }
-
-  &__greet {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12.5px;
-    color: $seneca-color-ink-500;
-    margin-bottom: 8px;
-
-    @include dark {
-      color: $seneca-color-ink-500-dk;
-    }
-  }
-
-  &__icon-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 48px;
-    height: 48px;
-
-    @media (max-width: 640px) {
-      width: 40px;
-      height: 40px;
-    }
-    border: none;
-    border-radius: 50%;
-    background: var(--primary-fill);
-    color: #fff;
-    cursor: pointer;
-    transition: background 150ms ease, transform 150ms ease;
-
-    @include dark {
-      background: $seneca-color-primary-fill-dk;
-    }
-
-    &:hover {
-      background: var(--primary-fill-hover);
-
-      @include dark {
-        background: $seneca-color-primary-fill-hover-dk;
-      }
-    }
-
-    &:active {
-      transform: scale(0.96);
-    }
   }
 
 }

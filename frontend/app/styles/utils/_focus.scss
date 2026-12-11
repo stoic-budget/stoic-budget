@@ -46,14 +46,11 @@ html {
 
 // ── Cards with a full-size button under overflow: hidden ──────────────────────
 // The card clips the button's ring, so the ring is drawn on the card instead.
-// Markup: .seneca-focus-proxy on the card, .seneca-focus-proxy__target on the button.
-.seneca-focus-proxy:has(.seneca-focus-proxy__target:focus-visible),
 .seneca-stmt-list-item:has(.seneca-stmt-list-item__desktop-overlay:focus-visible) {
   outline: $seneca-focus-ring-width solid var(--focus-ring-color);
   outline-offset: $seneca-focus-ring-offset;
 }
 
-.seneca-focus-proxy__target:focus-visible,
 .seneca-stmt-list-item__desktop-overlay:focus-visible {
   outline: none;
 }

@@ -359,7 +359,6 @@ body.ff-table-fullscreen {
   }
 }
 
-
 // ── MUI hover in light mode ───────────────────────────────────
 // Use html:not(.dark) so these don't bleed into MUI portals rendered on <body>
 // (which don't inherit the .dark class from <html>)

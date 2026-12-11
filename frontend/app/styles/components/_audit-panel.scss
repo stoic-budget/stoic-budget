@@ -1,35 +1,5 @@
 @use '../abstracts' as *;
 
-/* ── Legacy classes used by AdminAuditTab ─────────────────────── */
-.seneca-audit-panel {
-  min-height: 0;
-
-  &__header {
-    margin-bottom: 24px;
-  }
-
-  &__layout {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 24px;
-
-    @media (min-width: 1024px) {
-      grid-template-columns: 280px 1fr;
-    }
-  }
-
-  &__filters {
-    align-self: start;
-    padding: 16px;
-  }
-
-  &__results {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-}
-
 /* ── Activity log page layout ─────────────────────────────────── */
 .audit-page {
   max-width: 900px;
