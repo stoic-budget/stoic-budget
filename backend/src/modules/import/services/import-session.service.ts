@@ -18,7 +18,6 @@ import { Transaction, TransactionType } from '../../../entities/transaction.enti
 import { User } from '../../../entities/user.entity';
 import { Workspace } from '../../../entities/workspace.entity';
 import type {
-  ImportCommittedEvent,
   ImportFailedEvent,
 } from '../../notifications/events/notification-events';
 import { ParsedTransaction } from '../../parsing/interfaces/parsed-statement.interface';
@@ -29,6 +28,7 @@ import {
 import { TransactionFingerprintService } from '../../transactions/services/transaction-fingerprint.service';
 import { ImportConfigService } from '../config/import.config';
 import { classifyError, ImportConflictError, ImportValidationError } from '../errors/import-errors';
+import { recordCommit } from './record-commit';
 
 /**
  * Result returned from processImport operation
@@ -784,31 +784,17 @@ export class ImportSessionService {
       // Build final summary
       const summary = this.buildSummary(classifications);
 
-      // Update session with final metadata
-      const finalMetadata: ImportSessionMetadata = {
-        ...summary,
-      };
-
-      await this.importSessionRepository.update(
-        { id: session.id },
+      await recordCommit(
         {
-          status: ImportSessionStatus.COMPLETED,
-          sessionMetadata: finalMetadata,
-          completedAt: new Date(),
+          sessions: this.importSessionRepository,
+          events: this.eventEmitter,
+          logger: this.logger,
+          actorName: userId => this.resolveActorName(userId),
         },
+        session,
+        summary,
+        savedTransactions.map(transaction => transaction.id),
       );
-
-      if (session.userId) {
-        this.eventEmitter?.emit('import.committed', {
-          workspaceId: session.workspaceId,
-          actorId: session.userId,
-          actorName: await this.resolveActorName(session.userId),
-          statementId: session.statementId || undefined,
-          transactionCount: summary.newCount + summary.matchedCount,
-          transactionIds: savedTransactions.map(transaction => transaction.id),
-          source: 'import_session',
-        } satisfies ImportCommittedEvent);
-      }
 
       return {
         sessionId: session.id,
