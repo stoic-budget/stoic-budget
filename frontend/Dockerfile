@@ -13,8 +13,6 @@ COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 COPY package*.json ./
 COPY tsconfig.json ./
 COPY next.config.* ./
-COPY tailwind.config.* ./
-COPY postcss.config.* ./
 COPY intlayer.config.* ./
 # postinstall runs it after intlayer build
 COPY scripts/build-locale-packs.mjs ./scripts/
@@ -35,9 +33,6 @@ CMD ["sh", "scripts/dev-entrypoint.sh", "npm", "run", "dev"]
 
 # --- Build stage ---
 FROM deps AS builder
-
-WORKDIR /build
-COPY --from=deps /frontend/node_modules ./node_modules
 
 # Copy source code
 COPY . .
@@ -79,9 +74,9 @@ RUN addgroup -S app && adduser -S app -G app && chown app:app /app
 # vinext standalone output: server.js, the build (static files are served from
 # dist/client, public/ included) and the minimal runtime node_modules. Its own
 # public/ copy is never read, so it stays out of the image.
-COPY --chown=app:app --from=builder /build/dist/standalone/server.js /build/dist/standalone/package.json ./
-COPY --chown=app:app --from=builder /build/dist/standalone/dist ./dist
-COPY --chown=app:app --from=builder /build/dist/standalone/node_modules ./node_modules
+COPY --chown=app:app --from=builder /frontend/dist/standalone/server.js /build/dist/standalone/package.json ./
+COPY --chown=app:app --from=builder /frontend/dist/standalone/dist ./dist
+COPY --chown=app:app --from=builder /frontend/dist/standalone/node_modules ./node_modules
 
 USER app
 
