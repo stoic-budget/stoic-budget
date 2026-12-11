@@ -37,9 +37,11 @@ file there, `chmod 600` — it holds secrets, never print it):
 docker compose exec -T backend env | grep -vE '^(PATH|HOSTNAME|HOME|NODE_VERSION|YARN_VERSION|PWD|SHLVL|TERM)=' > "$SCRATCH/backend.env"
 docker run --rm --network lumio_stoic-budget-network --env-file "$SCRATCH/backend.env" \
   -v "<checkout>/backend":/app -v lumio_backend_node_modules:/app/node_modules:ro -w /app \
-  --entrypoint sh stoic-budget-backend:dev -c 'node node_modules/.bin/jest --config jest.unit.config.ts <pattern>'
+  --entrypoint sh stoic-budget-backend:dev -c 'node node_modules/.bin/vitest run --configLoader runner --project "unit*" <pattern>'
 ```
 
+- `--configLoader runner` is needed because Vite otherwise writes the bundled config into the read-only
+  `node_modules`.
 - Use `node node_modules/.bin/<tool>`, not `npx` (npx is broken in that image). Without the env file,
   encryption-related suites fail for environmental reasons.
 - Backend typecheck: `node node_modules/.bin/tsc -p tsconfig.json --noEmit`.
@@ -48,12 +50,12 @@ docker run --rm --network lumio_stoic-budget-network --env-file "$SCRATCH/backen
 - Frontend: tests are Vitest (`vitest run <file>`); lint is Biome (`npm --prefix frontend run lint:check`).
   Use the `stoic-budget-frontend:dev` image with the `lumio_frontend_node_modules` volume the same way.
 - Known environment-only failures, not regressions: `@tests/integration/hapoalim-parser-test.spec.ts`
-  (fixtures live outside `backend/`), `@tests/unit/electron/external-url-policy.spec.ts`,
+  (fixtures live outside `backend/`),
   `@tests/unit/modules/auth/auth.controller.spec.ts` (`FRONTEND_URL` differs in the container).
   Anything else failing is yours to explain.
 
 **Scratch database** for DB behaviour and e2e: `docker compose exec postgres psql -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE <name>"`,
-point `DATABASE_URL` at it (and `REDIS_URL` at db `/1`, unset `SMTP*`/`MAIL*`/`RESEND*`, `NODE_ENV=test` for e2e),
+point `DATABASE_URL` at it (and `REDIS_URL` at db `/1`, unset `SMTP*`, `NODE_ENV=test` for e2e),
 then `DROP DATABASE` when done. `@tests/integration/transaction-split-invariant.spec.ts` shows how a spec
 builds its own scratch DB from the real migrations. To test against realistic data, `pg_dump` the dev DB
 into a scratch DB — never write to `finflow` itself.
