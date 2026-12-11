@@ -39,6 +39,10 @@ vi.mock('@/app/hooks/useAuth', () => ({
   useAuth: () => ({ user: authUser }),
 }));
 
+vi.mock('@/app/contexts/WorkspaceContext', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/app/contexts/WorkspaceContext')>()),
+  useWorkspace: () => ({ currentWorkspace: { id: 'workspace-1', currency: 'USD' } }),
+}));
 vi.mock('@/app/hooks/useAutoSave', () => ({
   useAutoSave: () => undefined,
 }));
