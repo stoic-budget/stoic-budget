@@ -135,7 +135,7 @@ describe('loan form amounts in the account\'s currency (#1216)', () => {
   it('takes fils for a KWD loan, extra payment and monthly extra', () => {
     const body = formToBody(
       filled({
-        principal: '1000,125',
+        principal: '1000.125',
         extraPayments: [{ date: '2026-09-15', amount: '0.001' }],
         monthlyExtra: '25.5',
         monthlyExtraFrom: '2026-06-30',
@@ -170,6 +170,7 @@ describe('loan amounts as typed', () => {
 
   it('refuses "1,000" in a two-decimal currency instead of reading it as 1', () => {
     expect(formToBody(filled({ principal: '1,000' }), 'EUR')).toBeNull();
-    expect(formToBody(filled({ principal: '1,000' }), 'KWD')?.principal).toBe(1);
+    expect(formToBody(filled({ principal: '1,000' }), 'KWD')).toBeNull();
+    expect(formToBody(filled({ principal: '1.000' }), 'KWD')?.principal).toBe(1);
   });
 });

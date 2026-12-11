@@ -31,8 +31,8 @@ export function readTypedMoney(
   if (negative) {
     body = body.slice(1).trim();
   }
-  // Where a lone mark may group thousands and the currency has three decimals, never guess.
-  if (grouped && decimals >= 3 && COMMA_EITHER_WAY.test(body)) {
+  // "1,500" could be thousands or one and a half where the currency has three decimals: never guess.
+  if (decimals >= 3 && COMMA_EITHER_WAY.test(body)) {
     return null;
   }
   if (grouped) {

@@ -18,7 +18,8 @@ describe('readTypedMoney', () => {
   });
 
   it('reads three decimals as decimals in a three-decimal currency, grouped or not', () => {
-    expect(readTypedMoney('1,234', 'KWD')).toBe(1.234);
+    expect(readTypedMoney('1.234', 'KWD')).toBe(1.234);
+    expect(readTypedMoney('0,125', 'KWD')).toBe(0.125);
     expect(readTypedMoney('5.250', 'KWD', { grouped: true })).toBe(5.25);
   });
 
@@ -29,6 +30,11 @@ describe('readTypedMoney', () => {
     expect(readTypedMoney('0,125', 'EUR', { grouped: true })).toBeNull();
     // Used to read as 100000 in the filters and the ROI calculator.
     expect(readTypedMoney('10,0000', 'EUR', { grouped: true })).toBeNull();
+  });
+
+  it.each(['1,500', '12,345'])('refuses "%s" in a plain dinar field too: it may be thousands', text => {
+    expect(readTypedMoney(text, 'KWD')).toBeNull();
+    expect(readTypedMoney(text, 'BHD', { minorOnly: true })).toBeNull();
   });
 
   it.each(['1,500', '12,345', '−1,500'])('refuses "%s" in a grouped dinar field: it may be thousands', text => {

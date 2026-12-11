@@ -7,6 +7,13 @@ const form = (overrides: Partial<TradeFormState>): TradeFormState => ({
 });
 
 describe('buildTrade', () => {
+  it('refuses a dinar fee or dividend that may be thousands, and reads it with a dot', () => {
+    const dinar = { currency: 'KWD' };
+    expect(buildTrade(form({ ...dinar, quantity: '1', fee: '1,500' }))).toEqual({ error: 'invalidNumber' });
+    expect(buildTrade(form({ ...dinar, kind: 'dividend', amount: '1,500' }))).toEqual({ error: 'invalidAmount' });
+    expect(buildTrade(form({ ...dinar, kind: 'dividend', amount: '1.500' }))).toMatchObject({ amount: 1.5 });
+  });
+
   it('refuses a price that may be thousands or a fraction, and keeps the other readings', () => {
     expect(buildTrade(form({ quantity: '1', price: '1,500' }))).toEqual({ error: 'invalidNumber' });
     for (const [typed, price] of [['1.500', 1.5], ['0,125', 0.125], ['1,2345', 1.2345], ['1 500,250', 1500.25]] as const) {

@@ -64,7 +64,9 @@ describe('statement expense drawer helpers', () => {
     expect(hasPositiveManualAmount('foo')).toBe(false);
     expect(hasPositiveManualAmount('12.3.4')).toBe(false);
     expect(hasPositiveManualAmount('1,234', 'EUR')).toBe(false);
-    expect(hasPositiveManualAmount('1,234', 'KWD')).toBe(true);
+    expect(hasPositiveManualAmount('1,234', 'KWD')).toBe(false);
+    expect(hasPositiveManualAmount('1.234', 'KWD')).toBe(true);
+    expect(hasPositiveManualAmount('0,125', 'KWD')).toBe(true);
   });
 
   it('includes world currency list with common currencies', () => {
