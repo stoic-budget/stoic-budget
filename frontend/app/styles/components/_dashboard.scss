@@ -285,6 +285,26 @@
     }
   }
 
+  // The line under the pointer: the box takes the tile's spare height, the dot sits on it.
+  &__stat-hover {
+    position: relative;
+    height: 100%;
+    // The spark box lets the pointer through; with hints this one takes it.
+    pointer-events: auto;
+    // A finger drags along the line; up and down still scrolls the page.
+    touch-action: pan-y;
+  }
+
+  &__stat-mark {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
   &__stat-spark {
     flex: 1 1 38px;
     min-height: 38px;
