@@ -59,7 +59,6 @@ export function buildRootEnv(values = {}) {
     FRONTEND_URL: 'http://localhost:3000',
     APP_URL: 'http://localhost:3000',
     NEXT_PUBLIC_API_URL: 'http://localhost:3001/api/v1',
-    NEXT_PUBLIC_APP_URL: 'http://localhost:3000',
     JWT_SECRET: values.jwtSecret || secret(),
     JWT_REFRESH_SECRET: values.jwtRefreshSecret || secret(),
     INTEGRATIONS_ENCRYPTION_KEY: values.integrationsEncryptionKey || secret(),
@@ -83,8 +82,6 @@ export function buildBackendEnv(values = {}) {
 function buildFrontendEnv() {
   return {
     NEXT_PUBLIC_API_URL: 'http://localhost:3001/api/v1',
-    NEXT_PUBLIC_APP_URL: 'http://localhost:3000',
-    NEXT_PUBLIC_ENV: 'development',
   };
 }
 

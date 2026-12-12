@@ -1,8 +1,8 @@
 # Development docker-compose override
 # Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 #
-# Source directories are bind-mounted; node_modules and the Next.js cache live
-# in named volumes so they survive restarts. scripts/dev-entrypoint.sh in each
+# Source directories are bind-mounted; node_modules live in named volumes so
+# they survive restarts. scripts/dev-entrypoint.sh in each
 # app refreshes node_modules automatically when package-lock.json changes.
 # `make clean` (compose down -v) drops the volumes for a from-scratch start.
 

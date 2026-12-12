@@ -163,9 +163,12 @@
     },
     "frontend": {
       "entry": [
-        "app/**/*.{ts,tsx}",
-        "app/**/*.css",
+        "app/**/{page,layout,route,loading,error,not-found,global-error,default,template,manifest,sitemap,robots,icon,apple-icon,opengraph-image}.{ts,tsx}",
+        "app/**/*.content.ts",
+        "app/lib/client-dictionaries-entry.ts",
+        "**/*.test.{ts,tsx}",
         "next.config.*",
+        "scripts/**/*.mjs",
         "types/**/*.d.ts"
       ],
       "project": [
@@ -173,19 +176,9 @@
         "components/**/*.{ts,tsx}",
         "lib/**/*.{ts,tsx}",
         "types/**/*.{ts,tsx,d.ts}",
-        "app/**/*.css",
+        "scripts/**/*.mjs",
         "*.{js,ts,mjs}"
-      ],
-      "postcss": {
-        "config": [
-          "postcss.config.mjs"
-        ]
-      },
-      "tailwind": {
-        "entry": [
-          "app/**/*.css"
-        ]
-      }
+      ]
     },
     "website": {
       "entry": [

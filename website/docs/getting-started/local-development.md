@@ -38,8 +38,8 @@ npm run setup:env
 ```
 
 This writes ignored `.env`, `backend/.env` and `frontend/.env.local` with a working `DATABASE_URL`
-(port 5434), `REDIS_URL` and generated secrets. `backend/.env.example` and `backend/.env.all-options`
-are references only — every value in `.env.example` is commented out.
+(port 5434), `REDIS_URL` and generated secrets. `backend/.env.example`
+is a reference only — every value in it is commented out.
 
 ### 2. Start dependencies
 
