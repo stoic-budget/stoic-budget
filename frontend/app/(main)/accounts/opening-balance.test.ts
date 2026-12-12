@@ -1,3 +1,4 @@
+import { moneyText } from '@/app/lib/typed-money';
 import { describe, expect, it } from 'vitest';
 import { parseOpeningBalance } from './opening-balance';
 
@@ -50,4 +51,12 @@ describe('parseOpeningBalance', () => {
       expect(parseOpeningBalance(text)).toBe('invalid');
     },
   );
+});
+
+describe('parseOpeningBalance in a three-decimal currency', () => {
+  it('reads "5.250" dinars as five and a quarter, not 5250', () => {
+    expect(parseOpeningBalance('5.250', 'KWD')).toBe(5.25);
+    expect(parseOpeningBalance('5.250', 'EUR')).toBe(5250);
+    expect(parseOpeningBalance(moneyText(12.345, 'KWD'), 'KWD')).toBe(12.345);
+  });
 });

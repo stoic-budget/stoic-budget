@@ -104,10 +104,11 @@ export function readYahooCloses(chart: YahooHistory): FetchedCloses | null {
 }
 
 function localDay(stamp: number, offsetSeconds: number): string {
-  return new Date((stamp + offsetSeconds) * 1000).toISOString().slice(0, 10);
+  return new Date((stamp + offsetSeconds) * 1000).toISOString().slice(0, 10); // not money: the exchange's own session day, shifted by the provider's offset
 }
 
 /** As the column keeps it: eight decimals. */
+// not money: a close keeps 8 decimals, as its column does
 function roundClose(value: number): number {
   return Math.round(value * 1e8) / 1e8;
 }

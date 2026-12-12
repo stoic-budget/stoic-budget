@@ -1,8 +1,12 @@
 import type { Repository } from 'typeorm';
-import { onlyFlows } from '../../common/utils/counted-transactions.util';
+import {
+  netFlowAmountSql,
+  onlyFlows,
+  spendingSideSql,
+} from '../../common/utils/counted-transactions.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
 import type { SubscriptionFrequency } from '../../entities/subscription.entity';
-import { type Transaction, TransactionType } from '../../entities/transaction.entity';
+import type { Transaction } from '../../entities/transaction.entity';
 import { chargeAt } from '../subscriptions/charge-calendar.util';
 import type { AveragedParty } from './forecast.engine';
 import { partyKey } from './forecast-parties';
@@ -150,14 +154,14 @@ export async function subscriptionChargesInHistory(
     .select('c.subscription_id', 'subscriptionId')
     .addSelect('t.currency', 'currency')
     .addSelect(party, 'party')
-    .addSelect('COALESCE(SUM(t.debit), 0)', 'amount')
+    .addSelect(`SUM(${netFlowAmountSql('t')})`, 'amount')
     .where('t.workspaceId = :workspaceId', { workspaceId });
   const rows = await onlyFlows(query, 't')
-    .andWhere('t.transactionType = :expense')
+    .andWhere(spendingSideSql('t'))
     .andWhere('t.transferPairId IS NULL')
     .andWhere('t.transactionDate >= :since', { since })
     .andWhere('t.transactionDate <= :until', { until })
-    .setParameters({ expense: TransactionType.EXPENSE, [PRIVACY_VIEWER_PARAM]: viewerMemberId })
+    .setParameters({ [PRIVACY_VIEWER_PARAM]: viewerMemberId })
     .groupBy('c.subscription_id')
     .addGroupBy('t.currency')
     .addGroupBy(party)

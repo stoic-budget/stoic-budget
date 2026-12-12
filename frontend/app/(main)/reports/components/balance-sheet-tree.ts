@@ -1,4 +1,5 @@
 import type { BalanceAccountNode } from '@/app/lib/contracts';
+import { storedDecimal } from '@/app/lib/contracts/money/minor';
 
 /** The balance sheet's pure helpers: dates for the picker, the tree's defaults, the export's file name. */
 
@@ -12,13 +13,17 @@ export const toDateInputValue = (date: Date): string => {
 export const collectEditableValues = (
   accounts: BalanceAccountNode[],
   result: Record<string, string>,
+  currency: string,
 ): void => {
   for (const account of accounts) {
     if (account.isEditable) {
-      result[account.id] = account.amount.toFixed(2);
+      // With no rate the line has no amount here: the field shows what was typed, as typed.
+      result[account.id] = account.entered
+        ? storedDecimal(account.entered.amount, account.entered.currency)
+        : storedDecimal(account.amount ?? 0, currency);
     }
     if (account.children.length > 0) {
-      collectEditableValues(account.children, result);
+      collectEditableValues(account.children, result, currency);
     }
   }
 };
@@ -52,4 +57,16 @@ export const parseContentDispositionFileName = (contentDisposition?: string): st
   }
 
   return null;
+};
+
+/** The input values of both sides of a sheet, each in the digits its amount is stored in. */
+export const editableValuesOf = (sheet: {
+  assets: { sections: BalanceAccountNode[] };
+  liabilities: { sections: BalanceAccountNode[] };
+  currency: string;
+}): Record<string, string> => {
+  const values: Record<string, string> = {};
+  collectEditableValues(sheet.assets.sections, values, sheet.currency);
+  collectEditableValues(sheet.liabilities.sections, values, sheet.currency);
+  return values;
 };

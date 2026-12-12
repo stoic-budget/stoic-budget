@@ -1,5 +1,6 @@
 import { OTHER_CATEGORY_ID } from '@/app/(main)/reports/components/cash-flow/cash-flow.chart';
 import type { CashFlowMapData } from '@/app/(main)/reports/components/cash-flow/useCashFlowMap';
+import { roundToScale } from '@/app/lib/currency';
 
 type Sankey = CashFlowMapData['sankey'];
 
@@ -49,7 +50,7 @@ export function foldSmallest(sankey: Sankey, otherName: string): Sankey {
     if (foldable.length <= room) return;
     const tail = foldable.slice(Math.max(room - 1, 0));
     for (const link of tail) folded.add(link[end]);
-    const value = Math.round(tail.reduce((sum, link) => sum + link.value, 0) * 100) / 100;
+    const value = roundToScale(tail.reduce((sum, link) => sum + link.value, 0));
     added.nodes.push({ id: otherId, name: otherName, kind });
     added.links.push(
       end === 'source'

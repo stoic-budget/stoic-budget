@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { Timestamp, type Wire } from '../common/wire';
+import { MissingRate, Timestamp, type Wire } from '../common/wire';
 
 /** `GET /reports/history`: generated report files. Never their server path. */
 export const ReportHistoryList = Schema.Array(
@@ -57,6 +57,8 @@ export const CashFlowMap = Schema.Struct({
   netRefunds: Schema.Boolean,
   /** Currencies left out of every figure for want of an exchange rate on their day. */
   missingRates: Schema.Array(Schema.String),
+  /** The same, each with the earliest day a manual rate must cover. The totals are null while any. */
+  missing: Schema.Array(MissingRate),
   availableCategories: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -65,32 +67,41 @@ export const CashFlowMap = Schema.Struct({
     }),
   ),
   income: Schema.Struct({
-    total: Schema.Number,
+    total: Schema.NullOr(Schema.Number),
     sources: Schema.Array(Schema.Struct({ name: Schema.String, amount: Schema.Number })),
   }),
   expense: Schema.Struct({
-    total: Schema.Number,
+    total: Schema.NullOr(Schema.Number),
     categories: Schema.Array(
       Schema.Struct({
         id: Schema.String,
         name: Schema.String,
-        amount: Schema.Number,
+        /** Null when `incomplete`. */
+        amount: Schema.NullOr(Schema.Number),
         previousAmount: Schema.NullOr(Schema.Number),
+        /** True when it holds spending in a currency with no rate: there is no amount. */
+        incomplete: Schema.optionalKey(Schema.Boolean),
         children: Schema.Array(
           Schema.Struct({
             id: Schema.String,
             name: Schema.String,
-            amount: Schema.Number,
+            amount: Schema.NullOr(Schema.Number),
             previousAmount: Schema.NullOr(Schema.Number),
+            incomplete: Schema.optionalKey(Schema.Boolean),
           }),
         ),
       }),
     ),
   }),
-  transfers: Schema.Number,
-  net: Schema.Number,
+  /** Null while any currency has no rate, as the totals. */
+  transfers: Schema.NullOr(Schema.Number),
+  net: Schema.NullOr(Schema.Number),
   previous: Schema.NullOr(
-    Schema.Struct({ income: Schema.Number, expense: Schema.Number, net: Schema.Number }),
+    Schema.Struct({
+      income: Schema.NullOr(Schema.Number),
+      expense: Schema.NullOr(Schema.Number),
+      net: Schema.NullOr(Schema.Number),
+    }),
   ),
   sankey: Schema.Struct({
     nodes: Schema.Array(
@@ -139,20 +150,33 @@ export const SpendFlow = Schema.Struct({
   type: Schema.Literals(['income', 'expense']),
   dateFrom: Schema.NullOr(Schema.String),
   dateTo: Schema.NullOr(Schema.String),
-  total: Schema.Number,
+  /** Null while a row has no rate for its day (see `missing`): never the smaller sum. */
+  total: Schema.NullOr(Schema.Number),
+  /** What to fix for the total: each currency with the earliest day a manual rate must cover. */
+  missing: Schema.Array(MissingRate),
   nodes: Schema.Array(
     Schema.Struct({
       id: Schema.String,
       kind: Schema.Literals(['total', 'category', 'subcategory', 'merchant', 'tag', 'other']),
       name: Schema.NullOr(Schema.String),
-      amount: Schema.Number,
-      share: Schema.Number,
+      /** Null, with `share`, when `incomplete`; every share is null while the total is. */
+      amount: Schema.NullOr(Schema.Number),
+      share: Schema.NullOr(Schema.Number),
       color: Schema.NullOr(Schema.String),
       /** How many small merchants (or tags) an `other` node stands for. */
       mergedCount: Schema.optional(Schema.Number),
+      /** True when it holds spending in a currency with no rate: there is no figure. */
+      incomplete: Schema.optional(Schema.Boolean),
     }),
   ),
-  links: Schema.Array(FlowLink),
+  /** `value` is null into an `incomplete` node. */
+  links: Schema.Array(
+    Schema.Struct({
+      source: Schema.String,
+      target: Schema.String,
+      value: Schema.NullOr(Schema.Number),
+    }),
+  ),
 });
 export type SpendFlow = Wire<typeof SpendFlow>;
 
@@ -182,24 +206,26 @@ const ReportTrend = Schema.Literals(['up', 'down', 'flat']);
 
 /** `POST /reports/custom-tables/report`: money in the custom tables, by counterparty. */
 export const CustomTablesReport = Schema.Struct({
+  /** The currencies of both periods' rows: with more than one, nothing sums them. */
+  currencies: Schema.Array(Schema.String),
   totals: Schema.Struct({
-    total: Schema.Number,
-    manualTotal: Schema.Number,
+    total: Schema.NullOr(Schema.Number),
+    manualTotal: Schema.NullOr(Schema.Number),
     operations: Schema.Number,
   }),
   comparison: Schema.Struct({
-    totalDelta: Schema.Number,
-    totalPercentage: Schema.Number,
-    totalTrend: ReportTrend,
-    manualDelta: Schema.Number,
-    manualPercentage: Schema.Number,
-    manualTrend: ReportTrend,
+    totalDelta: Schema.NullOr(Schema.Number),
+    totalPercentage: Schema.NullOr(Schema.Number),
+    totalTrend: Schema.NullOr(ReportTrend),
+    manualDelta: Schema.NullOr(Schema.Number),
+    manualPercentage: Schema.NullOr(Schema.Number),
+    manualTrend: Schema.NullOr(ReportTrend),
     operationsDelta: Schema.Number,
     operationsPercentage: Schema.Number,
     operationsTrend: ReportTrend,
   }),
   timeseries: Schema.Array(Schema.Struct({ date: Schema.String, amount: Schema.Number })),
-  sourceSplit: Schema.Struct({ manual: Schema.Number }),
+  sourceSplit: Schema.Struct({ manual: Schema.NullOr(Schema.Number) }),
   aggregatedRows: Schema.Array(
     Schema.Struct({
       counterparty: Schema.String,
@@ -218,7 +244,7 @@ export const CustomTablesReport = Schema.Struct({
       id: Schema.String,
       name: Schema.String,
       source: Schema.Literal('manual'),
-      total: Schema.Number,
+      total: Schema.NullOr(Schema.Number),
       rows: Schema.Number,
     }),
   ),

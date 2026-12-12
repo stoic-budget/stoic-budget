@@ -20,7 +20,7 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
   const { locale } = useLocale();
   // Lines whose discount field was opened; a line that already has one shows it anyway.
   const [discountOpen, setDiscountOpen] = useState<Set<number>>(new Set());
-  const { lineItems, currency } = form;
+  const { lineItems, currency, decimals } = form;
 
   const handleRemove = (index: number): void => {
     form.removeLine(index);
@@ -131,7 +131,7 @@ export function ItemsStep({ form }: { form: InvoiceForm }): React.ReactElement {
               {unitLabels[line.unitCode || 'C62'] ?? line.unitCode}
             </span>
             <span className={`seneca-invoice-wizard__line-sum ${PRIVATE_CLASS}`}>
-              {money(lineAmount(line))}
+              {money(lineAmount(line, decimals))}
             </span>
           </div>
         </section>
@@ -166,7 +166,7 @@ function currencySymbol(currency: string, locale: string): string {
   try {
     return (
       new Intl.NumberFormat(locale, {
-        style: 'currency',
+        style: 'currency', // not money: only the currency symbol, no amount
         currency,
         currencyDisplay: 'narrowSymbol',
       })

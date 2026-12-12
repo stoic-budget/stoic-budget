@@ -3,10 +3,16 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { roundToScale } from '../../common/utils/money.util';
+import { loadWorkspaceTimeZone, todayInZone } from '../../common/utils/workspace-time-zone.util';
+import type { CryptoGains, CryptoGainsByOwner } from '../../contracts';
 import { CryptoWallet } from '../../entities/crypto-wallet.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
+import { awaitingGains, awaitingNotes, gainTotals, rowsOfOwner } from './crypto-awaiting-gains';
+import { withoutAwaitingBasis } from './crypto-awaiting-rate';
 import { closedGains } from './crypto-closed-gains';
 import type { CryptoHolding, CryptoHoldingsResult } from './crypto-holding.types';
 import { holdingGain, roundPrice } from './crypto-holding-gain';
@@ -22,6 +28,22 @@ import { CryptoPriceService } from './crypto-price.service';
 import { addDecimals } from './crypto-transfer.mapper';
 
 export type { CryptoHolding, CryptoHoldingsResult };
+
+/** The currencies without a rate, and the day a manual rate must start, when there are any. */
+export function rateNotes(
+  result: Pick<CryptoHoldingsResult, 'missingRates' | 'missing'>,
+): Pick<CryptoHoldingsResult, 'missingRates' | 'missing'> {
+  return result.missingRates ? { missingRates: result.missingRates, missing: result.missing } : {};
+}
+
+const inside = (range: { from?: string; to?: string }) => (disposal: Disposal) =>
+  (!range.from || disposal.date >= range.from) && (!range.to || disposal.date <= range.to);
+
+/** The holdings' value added up; null when a price has no rate to the workspace currency (#787). */
+export function portfolioTotal(holdings: readonly CryptoHolding[]): number | null {
+  if (holdings.some(holding => holding.value === null)) return null;
+  return roundToScale(holdings.reduce((total, holding) => total + (holding.value ?? 0), 0));
+}
 
 /**
  * What the workspace's wallets are worth right now.
@@ -54,6 +76,11 @@ export class CryptoHoldingsService {
     return currencyCodeOrDefault(workspace?.currency);
   }
 
+  /** The zone the workspace's days are cut in. */
+  getWorkspaceTimeZone(workspaceId: string): Promise<string> {
+    return loadWorkspaceTimeZone(this.workspaceRepo, workspaceId);
+  }
+
   /**
    * Holdings are the balances the last sync read off the chain, summed across the
    * workspace's wallets. They are deliberately NOT derived from the booked
@@ -72,8 +99,10 @@ export class CryptoHoldingsService {
         createdAt: true,
         address: true,
         chainId: true,
+        awaitingRate: true,
       },
     });
+    const awaiting = wallets.flatMap(wallet => wallet.awaitingRate ?? []);
 
     const amountByAsset = new Map<string, string>();
     for (const wallet of wallets) {
@@ -88,12 +117,12 @@ export class CryptoHoldingsService {
     if (amountByAsset.size === 0) {
       // Nothing held, maybe all of it sold: no prices are needed, the gains still count.
       const basis = wallets.length > 0 ? await this.costBasis(workspaceId, wallets) : new Map();
-      return { currency, holdings: [], unpriced: [], ...closedGains(basis, new Set()) };
+      return { currency, holdings: [], unpriced: [], ...closedGains(basis, new Set(), awaiting) };
     }
 
     const [usdPrices, usdRate, basis] = await Promise.all([
       this.priceService.getCurrentUsdQuotes([...amountByAsset.keys()]),
-      this.exchangeRatesService.getRateOrNull('USD', currency, undefined, workspaceId),
+      rateOrNull(this.exchangeRatesService, 'USD', currency, workspaceId),
       this.costBasis(workspaceId, wallets),
     ]);
 
@@ -101,32 +130,46 @@ export class CryptoHoldingsService {
     const shown = new Set(
       held.map(([asset]) => asset).filter(asset => usdPrices[asset] !== undefined),
     );
-    // No rate: prices stay in USD, as they used to silently, and the answer says so.
+    // No rate: the prices are USD, so in the workspace currency they are unknown, not face value.
+    const unrated = usdRate === null && currency.toUpperCase() !== 'USD';
     const usdToCurrency = usdRate ?? 1;
 
     return {
       currency,
-      holdings: held
-        .filter(([asset]) => usdPrices[asset] !== undefined)
-        .map(([asset, amount]) => {
-          const { price, asOf } = usdPrices[asset];
-          const value = round2(Number(amount) * price * usdToCurrency);
-          return {
-            asset,
-            amount,
-            price: roundPrice(price * usdToCurrency),
-            // CoinGecko failed and the last stored price stands in: say from when (#696).
-            ...(asOf ? { priceAsOf: asOf } : {}),
-            value,
-            ...holdingGain(basis.get(asset), Number(amount), value),
-          };
-        })
-        .sort((a, b) => b.value - a.value),
+      holdings: withoutAwaitingBasis(
+        held
+          .filter(([asset]) => usdPrices[asset] !== undefined)
+          .map(([asset, amount]) => {
+            const { price, asOf } = usdPrices[asset];
+            const value = unrated ? null : roundToScale(Number(amount) * price * usdToCurrency);
+            return {
+              asset,
+              amount,
+              price: unrated ? null : roundPrice(price * usdToCurrency),
+              // CoinGecko failed and the last stored price stands in: say from when (#696).
+              ...(asOf ? { priceAsOf: asOf } : {}),
+              value,
+              ...holdingGain(basis.get(asset), Number(amount), value),
+            };
+          })
+          .sort((a, b) => (b.value ?? 0) - (a.value ?? 0)),
+        awaiting,
+      ),
       unpriced: held
         .filter(([asset]) => usdPrices[asset] === undefined)
         .map(([asset, amount]) => ({ asset, amount })),
-      ...closedGains(basis, shown),
-      ...(usdRate === null && currency.toUpperCase() !== 'USD' ? { missingRates: ['USD'] } : {}),
+      ...closedGains(basis, shown, awaiting),
+      ...(unrated
+        ? {
+            missingRates: ['USD'],
+            missing: [
+              {
+                currency: 'USD',
+                firstDay: todayInZone(await this.getWorkspaceTimeZone(workspaceId)),
+              },
+            ],
+          }
+        : {}),
     };
   }
 
@@ -174,15 +217,7 @@ export class CryptoHoldingsService {
   async realizedGains(
     workspaceId: string,
     range: { from?: string; to?: string } = {},
-  ): Promise<{
-    currency: string;
-    disposals: Disposal[];
-    proceeds: number;
-    cost: number;
-    gain: number;
-    /** Sales with coins no purchase backs; their gain is not a finished number. */
-    incompleteCount: number;
-  }> {
+  ): Promise<CryptoGains> {
     const currency = await this.getWorkspaceCurrency(workspaceId);
     const wallets = await this.walletRepo.find({
       where: { workspaceId },
@@ -193,24 +228,21 @@ export class CryptoHoldingsService {
         createdAt: true,
         address: true,
         chainId: true,
+        awaitingRate: true,
       },
     });
     const { disposals } = computeBasisWithDisposals(await this.lotEvents(workspaceId, wallets));
 
-    const inRange = disposals.filter(
-      disposal =>
-        (!range.from || disposal.date >= range.from) && (!range.to || disposal.date <= range.to),
-    );
-    const total = (pick: (disposal: Disposal) => number): number =>
-      round2(inRange.reduce((sum, disposal) => sum + pick(disposal), 0));
+    const inRange = disposals.filter(inside(range));
+    const awaiting = wallets.flatMap(wallet => wallet.awaitingRate ?? []);
+    const reported = awaitingGains(inRange, awaiting, range);
 
     return {
       currency,
-      disposals: inRange,
-      proceeds: total(disposal => disposal.proceeds),
-      cost: total(disposal => disposal.cost),
-      gain: total(disposal => disposal.gain),
-      incompleteCount: inRange.filter(disposal => disposal.costIncomplete).length,
+      disposals: reported.disposals,
+      ...gainTotals(reported.disposals, reported.saleMissing),
+      incompleteCount: reported.disposals.filter(disposal => disposal.costIncomplete).length,
+      ...awaitingNotes(reported.causes),
     };
   }
 
@@ -222,10 +254,7 @@ export class CryptoHoldingsService {
   async realizedGainsByOwner(
     workspaceId: string,
     range: { from?: string; to?: string } = {},
-  ): Promise<{
-    currency: string;
-    byOwner: Array<{ ownerUserId: string | null; disposals: Disposal[] }>;
-  }> {
+  ): Promise<CryptoGainsByOwner> {
     const currency = await this.getWorkspaceCurrency(workspaceId);
     const wallets = await this.walletRepo.find({
       where: { workspaceId },
@@ -237,34 +266,42 @@ export class CryptoHoldingsService {
         address: true,
         chainId: true,
         connectedByUserId: true,
+        awaitingRate: true,
       },
     });
     const ownerByWallet = new Map<string, string | null>(
       wallets.map(wallet => [wallet.id, wallet.connectedByUserId ?? null]),
     );
     const events = await this.lotEvents(workspaceId, wallets, ownerByWallet);
-    const byOwner = [...disposalsByOwner(events).entries()].map(([ownerUserId, disposals]) => ({
+    const owners = [...disposalsByOwner(events).entries()].map(
+      ([ownerUserId, disposals]) => [ownerUserId, disposals.filter(inside(range))] as const,
+    );
+    const byOwner = owners.map(([ownerUserId, disposals]) => ({
       ownerUserId,
-      disposals: disposals.filter(
-        disposal =>
-          (!range.from || disposal.date >= range.from) && (!range.to || disposal.date <= range.to),
-      ),
+      disposals: awaitingGains(disposals, rowsOfOwner(wallets, events, ownerUserId), range)
+        .disposals,
     }));
-    return { currency, byOwner: byOwner.filter(entry => entry.disposals.length > 0) };
+    // Named over every wallet: an owner whose only sale of the period waits has no entry.
+    const { causes } = awaitingGains(
+      owners.flatMap(([, disposals]) => disposals),
+      wallets.flatMap(wallet => wallet.awaitingRate ?? []),
+      range,
+    );
+    return {
+      currency,
+      byOwner: byOwner.filter(entry => entry.disposals.length > 0),
+      ...awaitingNotes(causes),
+    };
   }
 
   /** The portfolio's current value in the workspace currency. */
-  async portfolioValue(workspaceId: string): Promise<{ currency: string; value: number }> {
+  async portfolioValue(workspaceId: string): Promise<{ currency: string; value: number | null }> {
     const currency = await this.getWorkspaceCurrency(workspaceId);
     const { holdings, missingRates } = await this.getHoldings(workspaceId, currency);
-    // Without a USD rate the values are USD: the snapshot says so, not the workspace currency (#787).
-    return {
-      currency: missingRates ? 'USD' : currency,
-      value: round2(holdings.reduce((total, holding) => total + holding.value, 0)),
-    };
+    if (!missingRates) return { currency, value: portfolioTotal(holdings) };
+    // No USD rate: the snapshot is written in USD, its own currency, so the day is kept and the
+    // balance sheet names the missing rate instead of reading it as the workspace currency (#787).
+    const usd = await this.getHoldings(workspaceId, 'USD');
+    return { currency: 'USD', value: portfolioTotal(usd.holdings) };
   }
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

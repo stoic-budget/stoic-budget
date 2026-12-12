@@ -1,3 +1,4 @@
+import { toDay } from '../../common/recurrence/date-only';
 import { minorPerMajor, roundToScale } from '../../common/utils/money.util';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import { type Payable, PayableStatus } from '../../entities/payable.entity';
@@ -9,12 +10,12 @@ export const halfUnit = (currency?: string | null): number => 0.5 / minorPerMajo
  * Rounds money to the currency's own minor unit (two decimals when none is
  * given): fils for a KWD bill, whole yen for a JPY one (#1216).
  */
-export const round2 = (value: number, currency?: string | null): number =>
-  roundToScale(Number(value), currency);
+export { roundToScale as round2 };
 
 /** A value rounded to the bill's own currency. */
+// not money: wraps roundToScale with the bill's currency
 export const roundFor = (payable: { currency?: string | null }, value: number): number =>
-  round2(value, payable.currency);
+  roundToScale(value, payable.currency);
 
 /** What a bill's payments add up to, in its currency. */
 export const paidOf = (
@@ -29,7 +30,8 @@ export const paidOf = (
 /** What is still owed on a bill: its amount less what its payments brought in. */
 export const outstandingOf = (
   payable: Pick<Payable, 'amount' | 'paidAmount'> & { currency?: string | null },
-): number => round2(Number(payable.amount) - Number(payable.paidAmount ?? 0), payable.currency);
+): number =>
+  roundToScale(Number(payable.amount) - Number(payable.paidAmount ?? 0), payable.currency);
 
 /** Midnight UTC of the day. */
 export const startOfDay = (date: Date): Date => {
@@ -39,8 +41,7 @@ export const startOfDay = (date: Date): Date => {
 };
 
 /** `YYYY-MM-DD` of a date column or a `Date`. */
-export const toDateString = (value: Date | string): string =>
-  typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+export const toDateString = (value: Date | string): string => toDay(value);
 
 /**
  * The payable as a read returns it. `save` leaves the values just assigned
@@ -61,10 +62,10 @@ export function asStored(payable: Payable): Payable {
 }
 
 /** What an unpaid bill reads as: overdue if its day has passed, else to pay. */
-export function unpaidStatusOf(payable: Payable): PayableStatus {
+export function unpaidStatusOf(payable: Payable, today: string): PayableStatus {
   if (payable.status === PayableStatus.SCHEDULED) {
     return PayableStatus.SCHEDULED;
   }
   const due = payable.dueDate ? toDateString(payable.dueDate) : null;
-  return due && due < toDateString(new Date()) ? PayableStatus.OVERDUE : PayableStatus.TO_PAY;
+  return due && due < today ? PayableStatus.OVERDUE : PayableStatus.TO_PAY;
 }

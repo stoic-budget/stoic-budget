@@ -34,6 +34,8 @@ function build(options: {
   asOf?: Record<string, string>;
   yesterday?: Prices;
   transactions?: unknown[];
+  /** The flow rows of the window, grouped as the query groups them. */
+  flows?: unknown[];
   /** The portfolio value the last sync before a day wrote. */
   portfolioBefore?: { portfolioValue: number; missingRates?: string[] };
   /** USD to the workspace currency; null when no source has one. */
@@ -53,7 +55,7 @@ function build(options: {
   };
   const transactionRepo = {
     createQueryBuilder: vi.fn(() =>
-      queryBuilder({ rows: [], many: options.transactions ?? [] }),
+      queryBuilder({ rows: options.flows ?? [], many: options.transactions ?? [] }),
     ),
   };
   const workspaceRepo = { findOne: vi.fn(async () => ({ id: WORKSPACE, currency: 'EUR' })) };
@@ -105,7 +107,36 @@ function build(options: {
   return { service, transactionRepo, balanceService, holdingsService };
 }
 
+const flow = (type: TransactionType, currency: string, amount: number) => ({
+  type,
+  currency,
+  amount: String(amount),
+  day: '2026-03-02',
+  count: '1',
+});
+
 describe('CryptoService.getSummary', () => {
+  it('converts flows booked in another currency instead of adding them 1:1', async () => {
+    const { service } = build({
+      flows: [flow(TransactionType.INCOME, 'EUR', 100), flow(TransactionType.INCOME, 'XTS', 10)],
+    });
+
+    const summary = await service.getSummary(WORKSPACE, 30);
+
+    expect(summary).toMatchObject({ income: 105, expense: 0 });
+  });
+
+  it('gives no income and names the currency while a flow has no rate', async () => {
+    const { service } = build({
+      flows: [flow(TransactionType.INCOME, 'EUR', 100), flow(TransactionType.INCOME, 'XTS', 10)],
+      usdRate: null,
+    });
+
+    const summary = await service.getSummary(WORKSPACE, 30);
+
+    expect(summary).toMatchObject({ income: null, expense: 0, missingRates: ['XTS'] });
+  });
+
   it('values a past month by the last snapshot before its end, not by today', async () => {
     const { service, balanceService } = build({
       balances: [{ asset: 'ETH', amount: '2' }],
@@ -123,6 +154,8 @@ describe('CryptoService.getSummary', () => {
       portfolioChangeSinceYesterday: null,
       cost: null,
       unrealized: null,
+      // Gains of a past month are not kept: unknown, not zero.
+      realized: null,
     });
   });
 
@@ -171,7 +204,7 @@ describe('CryptoService.getSummary', () => {
     expect(holdings.find(holding => holding.asset === 'BTC')).not.toHaveProperty('priceAsOf');
   });
 
-  it('says when there is no USD rate, counting USD at face value, and shows no day change (#787)', async () => {
+  it('says when there is no USD rate, with no price or value, and shows no day change (#787)', async () => {
     const { service } = build({
       balances: [{ asset: 'ETH', amount: '2' }],
       current: { ETH: 3000 },
@@ -181,20 +214,22 @@ describe('CryptoService.getSummary', () => {
 
     const summary = await service.getSummary(WORKSPACE);
 
-    expect(summary.holdings[0]).toMatchObject({ price: 3000, value: 6000 });
+    expect(summary.holdings[0]).toMatchObject({ price: null, value: null, unrealized: null });
+    expect(summary.portfolioValue).toBeNull();
     expect(summary.missingRates).toEqual(['USD']);
+    expect(summary.missing).toEqual([{ currency: 'USD', firstDay: expect.any(String) }]);
     expect(summary.portfolioChangeSinceYesterday).toBeNull();
   });
 
   it('names a past month\'s snapshot that had no rate (#787)', async () => {
-    const { service } = build({ portfolioBefore: { portfolioValue: 100, missingRates: ['USD'] } });
+    const { service } = build({ portfolioBefore: { portfolioValue: null, missingRates: ['USD'] } });
 
     const summary = await service.getSummary(WORKSPACE, 30, '2024-02');
 
-    expect(summary).toMatchObject({ portfolioValue: 100, missingRates: ['USD'] });
+    expect(summary).toMatchObject({ portfolioValue: null, missingRates: ['USD'] });
   });
 
-  it('writes the snapshot value as USD, not as the workspace currency, without a USD rate (#787)', async () => {
+  it('writes the snapshot in USD, its own currency, without a USD rate (#787)', async () => {
     const { holdingsService } = build({
       balances: [{ asset: 'ETH', amount: '2' }],
       current: { ETH: 3000 },
@@ -249,6 +284,32 @@ describe('CryptoService.getSummary', () => {
     // Value 1.55 against a cost of 1.248159: +24.18%, not the +24.0% that
     // dividing the cent-rounded gain (0.30) by the cent-rounded cost (1.25) gives.
     expect(eth?.unrealizedPercent).toBe(24.18);
+  });
+
+  it('leaves the unrealized gain null, not 0, when a holding with a cost has no rate (#787)', async () => {
+    const { service } = build({
+      balances: [{ asset: 'ETH', amount: '0.001308' }],
+      current: { ETH: 2366.4 },
+      usdRate: null,
+      transactions: [
+        {
+          id: 'buy-eth',
+          transactionDate: new Date('2026-01-01T00:00:00Z'),
+          cryptoWalletId: 'w-1',
+          transactionType: TransactionType.INCOME,
+          cryptoAsset: 'ETH',
+          cryptoAmount: '0.001308',
+          amount: '1.248159',
+          currency: 'EUR',
+        },
+      ],
+    });
+
+    const summary = await service.getSummary(WORKSPACE);
+
+    expect(summary.holdings[0]).toMatchObject({ value: null, unrealized: null });
+    expect(summary.cost).not.toBeNull();
+    expect(summary.unrealized).toBeNull();
   });
 
   it('keeps the gain of a coin sold to the last unit, which no holding carries (#655)', async () => {

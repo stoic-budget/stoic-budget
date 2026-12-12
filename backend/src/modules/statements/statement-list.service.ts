@@ -5,10 +5,12 @@ import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
 import { visibleTagSql } from '../../common/utils/tag-privacy.util';
 import { PRIVACY_VIEWER_PARAM } from '../../common/utils/transaction-privacy.util';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import type { StatementsQuery } from '../../contracts';
 import { Category } from '../../entities';
 import { Statement } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import { hideTotals } from './helpers/mixed-totals';
 import {
   applyStatementFilters,
   applyStatementRowFilters,
@@ -89,7 +91,7 @@ export class StatementListService {
       qb.take(limit);
     }
 
-    applyStatementFilters(qb, filters);
+    applyStatementFilters(qb, filters, await clockDate(this.statementRepository, workspaceId));
     const categoryIds =
       filters.categoryId && filters.categoryId !== 'uncategorized'
         ? await this.categoryWithDescendants(workspaceId, filters.categoryId)
@@ -109,6 +111,10 @@ export class StatementListService {
         const availability = await this.fileStorageService.getFileAvailability(st);
         const statement = attachFileAvailability(st, availability);
         statement.transactionSummary = transactionSummaries.get(st.id) ?? EMPTY_TRANSACTION_SUMMARY;
+        // Amounts of different currencies are no total. The stored one is left as it is.
+        if (statement.transactionSummary.mixedCurrencies) {
+          hideTotals(statement);
+        }
         return statement;
       }),
     );

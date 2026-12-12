@@ -1,5 +1,6 @@
 import * as Schema from 'effect/Schema';
 import type { Wire } from '../common/wire';
+import { MissingRate } from '../common/wire';
 
 /** YYYY-MM. */
 const Month = Schema.String;
@@ -10,18 +11,22 @@ export const DashboardRange = Schema.Literals(['7d', '30d', '90d', 'month']);
 export type DashboardRange = Wire<typeof DashboardRange>;
 
 export const DashboardFinancialSnapshot = Schema.Struct({
-  totalBalance: Schema.Number,
-  income30d: Schema.Number,
-  expense30d: Schema.Number,
-  netFlow30d: Schema.Number,
-  totalPayable: Schema.Number,
-  totalOverdue: Schema.Number,
-  unapprovedCash: Schema.Number,
+  /** Flow and bill figures are null while a currency they need has no rate (see the two lists below). */
+  totalBalance: Schema.NullOr(Schema.Number),
+  income30d: Schema.NullOr(Schema.Number),
+  expense30d: Schema.NullOr(Schema.Number),
+  netFlow30d: Schema.NullOr(Schema.Number),
+  totalPayable: Schema.NullOr(Schema.Number),
+  totalOverdue: Schema.NullOr(Schema.Number),
+  /** Null while one of its rows has no rate (named in `notCountedRates`). */
+  unapprovedCash: Schema.NullOr(Schema.Number),
   currency: Schema.String,
-  /** Currencies in the period's rows with no rate to `currency`: their amounts count at face value. */
+  /** Currencies in the period's rows with no rate to `currency`: bills are null. */
   missingRates: Schema.Array(Schema.String),
-  /** Currencies whose rows were left out of income and spending: their day had no rate. */
+  /** Currencies whose rows were left out of income and spending: those are null too. */
   notCountedRates: Schema.Array(Schema.String),
+  /** What the flows lack, with the earliest day a manual rate must cover (as the cash-flow map). */
+  missing: Schema.Array(MissingRate),
 });
 export type DashboardFinancialSnapshot = Wire<typeof DashboardFinancialSnapshot>;
 
@@ -41,12 +46,13 @@ export type DashboardActionItem = Wire<typeof DashboardActionItem>;
 
 const DailyFlow = Schema.Struct({ date: Day, income: Schema.Number, expense: Schema.Number });
 
+/** A null figure: the bucket holds a row with no exchange rate (see `notCountedRates`). */
 export const DashboardCashFlowPoint = Schema.Struct({
   date: Day,
-  income: Schema.Number,
-  expense: Schema.Number,
+  income: Schema.NullOr(Schema.Number),
+  expense: Schema.NullOr(Schema.Number),
   /** The part of `expense` a budget still had room for (within its limit), never more than it. */
-  budgeted: Schema.Number,
+  budgeted: Schema.NullOr(Schema.Number),
 });
 export type DashboardCashFlowPoint = Wire<typeof DashboardCashFlowPoint>;
 
@@ -77,7 +83,8 @@ export const DashboardRecentTransaction = Schema.Struct({
   id: Schema.String,
   description: Schema.String,
   /** Signed: positive for income, negative for expense. */
-  amount: Schema.Number,
+  /** Signed, in `currency`; null while the row has no rate on its day. */
+  amount: Schema.NullOr(Schema.Number),
   currency: Schema.String,
   date: Day,
   /** e.g. "Kaspi •••• 4821" — bank name plus masked account number. */
@@ -105,8 +112,8 @@ export const DashboardDataHealth = Schema.Struct({
   statementsPendingSubmit: Schema.Number,
   /** Receipts Review still lists, by the queue's own rule. */
   receiptsPendingReview: Schema.Number,
-  /** Income minus spending in the rows Review still asks about, in the workspace currency. */
-  unapprovedCash: Schema.Number,
+  /** Income minus spending in the rows Review still asks about, in the workspace currency; null without a rate. */
+  unapprovedCash: Schema.NullOr(Schema.Number),
   lastUploadDate: Schema.NullOr(Schema.String),
   parsingWarnings: Schema.Number,
 });
@@ -114,6 +121,7 @@ export type DashboardDataHealth = Wire<typeof DashboardDataHealth>;
 
 /** `GET /dashboard`. */
 export const DashboardResponse = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   snapshot: DashboardFinancialSnapshot,
   actions: Schema.Array(DashboardActionItem),
   cashFlow: Schema.Array(DashboardCashFlowPoint),
@@ -131,11 +139,12 @@ export type DashboardResponse = Wire<typeof DashboardResponse>;
 export const DashboardCashFlowRange = Schema.Literals(['12m', 'this_year', '5y', 'all']);
 export type DashboardCashFlowRange = Wire<typeof DashboardCashFlowRange>;
 
+/** A null figure: the month holds a row with no exchange rate (see `notCountedRates`). */
 export const DashboardMonthlyCashFlowPoint = Schema.Struct({
   month: Month,
-  income: Schema.Number,
-  expense: Schema.Number,
-  net: Schema.Number,
+  income: Schema.NullOr(Schema.Number),
+  expense: Schema.NullOr(Schema.Number),
+  net: Schema.NullOr(Schema.Number),
 });
 export type DashboardMonthlyCashFlowPoint = Wire<typeof DashboardMonthlyCashFlowPoint>;
 
@@ -146,8 +155,13 @@ export const DashboardMonthlyCashFlowResponse = Schema.Struct({
   /** Window bounds (YYYY-MM-DD); `null` for `all` when there are no transactions. */
   since: Schema.NullOr(Day),
   endDate: Schema.NullOr(Day),
-  totals: Schema.Struct({ income: Schema.Number, expense: Schema.Number, net: Schema.Number }),
+  totals: Schema.Struct({
+    income: Schema.NullOr(Schema.Number),
+    expense: Schema.NullOr(Schema.Number),
+    net: Schema.NullOr(Schema.Number),
+  }),
   points: Schema.Array(DashboardMonthlyCashFlowPoint),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Currencies left out for want of their day's rate. */
   notCountedRates: Schema.Array(Schema.String),
 });
@@ -159,10 +173,13 @@ export const DashboardCashFlowEntry = Schema.Struct({
   /** The merchant, else the document's file name; a dash for someone else's private row. */
   name: Schema.String,
   kind: Schema.Literals(['income', 'expense']),
-  /** In the workspace currency, always positive. */
-  amount: Schema.Number,
-  /** The part of `amount` a budget still had room for; 0 for income and unbudgeted spending. */
-  budgeted: Schema.Number,
+  /** In the workspace currency, positive (a refund negative); null while it has no rate. */
+  amount: Schema.NullOr(Schema.Number),
+  /**
+   * The part of `amount` a budget still had room for; 0 for income and unbudgeted spending, null
+   * when a rate is missing to tell.
+   */
+  budgeted: Schema.NullOr(Schema.Number),
   /** Its document, or the bill it settled, as the recent transactions open it; null with neither. */
   href: Schema.NullOr(Schema.String),
 });
@@ -173,6 +190,7 @@ export type DashboardCashFlowEntry = Wire<typeof DashboardCashFlowEntry>;
  * the same way, biggest first within a day.
  */
 export const DashboardCashFlowEntriesResponse = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   entries: Schema.Array(DashboardCashFlowEntry),
 });
 export type DashboardCashFlowEntriesResponse = Wire<typeof DashboardCashFlowEntriesResponse>;
@@ -203,14 +221,19 @@ export const DashboardTrendsResponse = Schema.Struct({
   counterparties: Schema.Array(NamedTotal),
   sources: Schema.Struct({
     statements: Schema.Struct({
-      income: Schema.Number,
-      expense: Schema.Number,
+      /** Null while `notCountedRates` names a currency: never a partial sum. */
+      income: Schema.NullOr(Schema.Number),
+      expense: Schema.NullOr(Schema.Number),
       rows: Schema.Number,
     }),
   }),
   effectiveEndDate: Schema.optional(Schema.String),
   effectiveSince: Schema.optional(Schema.String),
-  /** Currencies left out of the figures for want of their day's rate. */
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
+  /**
+   * Currencies of rows without their day's rate. While any is named the totals are null and the
+   * days and lists empty.
+   */
   notCountedRates: Schema.Array(Schema.String),
 });
 export type DashboardTrendsResponse = Wire<typeof DashboardTrendsResponse>;
@@ -245,16 +268,19 @@ export type DashboardCommitmentDay = Wire<typeof DashboardCommitmentDay>;
 export const DashboardCommitmentsResponse = Schema.Struct({
   currency: Schema.String,
   horizonDays: Schema.Number,
-  /** All-time transaction balance at the start of the projection. */
-  openingBalance: Schema.Number,
-  /** Sum of every dated commitment inside the horizon. */
-  totalCommitted: Schema.Number,
-  /** Payables with no due date: real obligations, but not placeable on the curve. */
-  unscheduledCommitted: Schema.Number,
+  /** All-time transaction balance at the start of the projection; null while an account has no rate. */
+  openingBalance: Schema.NullOr(Schema.Number),
+  /** Sum of every dated commitment inside the horizon; null while `missingRates` names a currency. */
+  totalCommitted: Schema.NullOr(Schema.Number),
+  /** Payables with no due date: real obligations, but not placeable on the curve. Null as above. */
+  unscheduledCommitted: Schema.NullOr(Schema.Number),
   days: Schema.Array(DashboardCommitmentDay),
   items: Schema.Array(DashboardCommitmentItem),
-  lowestBalance: Schema.Number,
-  lowestBalanceDate: Day,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
+  /** Currencies with no rate: the totals and the curve are unknown, `items` lists what could be converted. */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
+  lowestBalance: Schema.NullOr(Schema.Number),
+  lowestBalanceDate: Schema.NullOr(Day),
   /** First day the projected balance goes negative, or null if it never does. */
   shortfallDate: Schema.NullOr(Day),
 });

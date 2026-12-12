@@ -51,6 +51,21 @@ export const formatMoney = (
     requested === 'compact' && Math.abs(value) >= COMPACT_NOTATION_CEILING
       ? 'scientific'
       : requested;
+  const stated = String(currency ?? '')
+    .trim()
+    .toUpperCase();
+  // Only an empty currency is the fallback's; a code that is not a currency stays itself.
+  if (stated && !/^[A-Z]{3}$/.test(stated)) {
+    const compact = options.notation === 'compact' && Math.abs(value) < COMPACT_NOTATION_CEILING;
+    const tiny = value !== 0 && Math.abs(value) < 0.01;
+    const digits = options.fractionDigits ?? (compact ? 1 : tiny ? 8 : 2);
+    const figure = new Intl.NumberFormat(resolveLocale(locale), {
+      notation: compact ? 'compact' : 'standard',
+      minimumFractionDigits: compact ? 0 : Math.min(digits, 2),
+      maximumFractionDigits: digits,
+    }).format(value);
+    return `${figure} ${stated}`;
+  }
   const code = resolveCurrencyCode(currency);
   // The currency's own minor units: 12.345 KWD, ¥1,500, €12.50 (#1139).
   const minorUnits = minorUnitsOf(code);
@@ -69,3 +84,41 @@ export const formatMoney = (
     maximumFractionDigits: fractionDigits,
   }).format(value);
 };
+
+/** A stored exchange rate with the four decimals its column keeps. */
+export const formatStoredRate = (rate: number | string, locale?: string): string =>
+  Number(rate).toLocaleString(resolveLocale(locale), {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  });
+
+/** An amount in the page's format, or a dash for one that is unknown (a currency with no rate). */
+export const moneyOrDash = <A extends unknown[]>(
+  value: number | null,
+  format: (amount: number, ...rest: A) => string,
+  ...rest: A
+): string => (value === null ? '—' : format(value, ...rest));
+
+/** "$0", "-$20.04": cents only when there are any, in the locale as given (the tax pages). */
+export function formatWholeOrCents(value: number, currency: string, locale: string): string {
+  const digits = minorUnitsOf(currency || 'USD');
+  const whole = Math.round(value * 10 ** digits) % 10 ** digits === 0;
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: currency || 'USD',
+      minimumFractionDigits: whole ? 0 : digits,
+      maximumFractionDigits: whole ? 0 : digits,
+    }).format(value === 0 ? 0 : value);
+  } catch {
+    return `${value.toFixed(whole ? 0 : digits)} ${currency}`;
+  }
+}
+
+/** Up to the currency's cents, none forced ("€12.5"): the side panel's summary figures. */
+export const formatMoneyUpToCents = (value: number, currency: string, locale: string): string =>
+  new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 0,
+  }).format(value);

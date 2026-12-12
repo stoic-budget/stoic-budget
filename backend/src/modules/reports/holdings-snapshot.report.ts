@@ -1,9 +1,12 @@
 import { Injectable } from '@nestjs/common';
+import { roundToScale } from '../../common/utils/money.util';
+import { dayInZone, todayInZone } from '../../common/utils/workspace-time-zone.util';
 import { CryptoHoldingsService } from '../crypto/crypto-holdings.service';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { InvestmentsService } from '../investments/investments.service';
 import { MetalsService } from '../investments/metals.service';
+import { moneyCell } from './helpers/template-money.util';
 import type { ReportCell, ReportDocument } from './report-document.util';
 import { fillLabel } from './report-template.translations';
 import type { TemplateLabels } from './report-template.types';
@@ -11,8 +14,6 @@ import type { TemplateLabels } from './report-template.types';
 /** A quote older than this is called out: automatic stock prices may have stopped updating. */
 const STALE_PRICE_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 /**
  * Everything the workspace holds, priced today: securities and funds, metal
@@ -39,7 +40,9 @@ export class HoldingsSnapshotReport {
     currency: string,
     now = new Date(),
   ): Promise<{ document: ReportDocument; missingRates: string[] }> {
-    const today = now.toISOString().slice(0, 10);
+    // The workspace's own day, while `now` stays the instant the price ages are measured from.
+    const zone = await this.cryptoHoldingsService.getWorkspaceTimeZone(workspaceId);
+    const today = todayInZone(zone, now);
     const [accounts, metals, crypto] = await Promise.all([
       this.investmentsService.listAccounts(workspaceId),
       this.metalsService.getSummary(workspaceId),
@@ -62,6 +65,18 @@ export class HoldingsSnapshotReport {
     );
     const toCurrency = (amount: number, code: string): number =>
       converter.convert(amount, normalizeCurrencyCode(code), today);
+
+    const lacksRate = (code: string): boolean =>
+      !converter.hasRate(normalizeCurrencyCode(code), today);
+    const unrated = {
+      securities: holdings.some(
+        ({ holding }) => holding.quantity * holding.price !== 0 && lacksRate(holding.priceCurrency),
+      ),
+      metals: metals.lots.some(
+        lot => lot.fineOunces * lot.price !== 0 && lacksRate(lot.priceCurrency),
+      ),
+      crypto: crypto.holdings.length > 0 && lacksRate('USD'),
+    };
 
     let stale = 0;
     const isStale = (pricedAt: unknown): boolean => {
@@ -86,9 +101,9 @@ export class HoldingsSnapshotReport {
         holding.quantity,
         holding.price,
         holding.priceCurrency,
-        holding.pricedAt ? new Date(holding.pricedAt as string).toISOString().slice(0, 10) : '',
+        holding.pricedAt ? dayInZone(new Date(holding.pricedAt as string), zone) : '',
         holding.priceSource === 'auto' ? text.priceAuto : text.priceManual,
-        round2(value),
+        moneyCell(value, lacksRate(holding.priceCurrency)),
       ];
     });
     const securitiesTotal = Array.from(accountValue.values()).reduce((sum, v) => sum + v, 0);
@@ -96,9 +111,13 @@ export class HoldingsSnapshotReport {
       const value = accountValue.get(account.id) ?? 0;
       return [
         account.name,
-        round2(value),
-        round2(account.contributed),
-        round2(value - account.contributed),
+        moneyCell(value, unrated.securities),
+        // Null while a contribution has no rate: neither it nor the gain over it is known.
+        moneyCell(account.contributed ?? 0, account.contributed === null),
+        moneyCell(
+          value - (account.contributed ?? 0),
+          unrated.securities || account.contributed === null,
+        ),
       ];
     });
 
@@ -112,27 +131,30 @@ export class HoldingsSnapshotReport {
         lot.name,
         `${lot.quantity} × ${lot.unitWeight} ${lot.weightUnit}`,
         lot.purity,
-        round2(lot.fineOunces * 1000) / 1000,
-        round2(value),
-        lot.cost === null ? '' : round2(lot.cost),
-        lot.cost === null ? '' : round2(value - lot.cost),
+        roundToScale(lot.fineOunces * 1000) / 1000,
+        moneyCell(value, lacksRate(lot.priceCurrency)),
+        lot.cost === null ? '' : roundToScale(lot.cost),
+        lot.cost === null ? '' : moneyCell(value - lot.cost, lacksRate(lot.priceCurrency)),
         lot.storageLocation ?? '',
       ];
     });
 
     let cryptoTotal = 0;
     const cryptoRows: ReportCell[][] = crypto.holdings.map(holding => {
-      const value = toCurrency(holding.value, 'USD');
+      // Asked in USD, so every value and price is a number.
+      const value = toCurrency(holding.value ?? 0, 'USD');
       const cost = holding.cost === null ? null : toCurrency(holding.cost, 'USD');
       cryptoTotal += value;
       return [
         holding.asset,
         holding.amount,
-        round2(toCurrency(holding.price, 'USD')),
-        round2(value),
-        holding.avgCost === null ? '' : round2(toCurrency(holding.avgCost, 'USD')),
-        cost === null ? '' : round2(cost),
-        cost === null ? '' : round2(value - cost),
+        moneyCell(toCurrency(holding.price ?? 0, 'USD'), unrated.crypto),
+        moneyCell(value, unrated.crypto),
+        holding.avgCost === null
+          ? ''
+          : moneyCell(toCurrency(holding.avgCost, 'USD'), unrated.crypto),
+        cost === null ? '' : moneyCell(cost, unrated.crypto),
+        cost === null ? '' : moneyCell(value - cost, unrated.crypto),
         holding.basisIncomplete ? text.basisIncomplete : '',
       ];
     });
@@ -170,7 +192,18 @@ export class HoldingsSnapshotReport {
             valueColumn,
           ],
           rows: securityRows,
-          total: [text.total, '', '', '', '', '', '', '', '', round2(securitiesTotal)],
+          total: [
+            text.total,
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            '',
+            moneyCell(securitiesTotal, unrated.securities),
+          ],
         },
         {
           title: text.investmentAccounts,
@@ -191,7 +224,7 @@ export class HoldingsSnapshotReport {
             text.storage,
           ],
           rows: metalRows,
-          total: [text.total, '', '', '', '', round2(metalsTotal), '', '', ''],
+          total: [text.total, '', '', '', '', moneyCell(metalsTotal, unrated.metals), '', '', ''],
         },
         {
           title: text.crypto,
@@ -206,10 +239,18 @@ export class HoldingsSnapshotReport {
             '',
           ],
           rows: cryptoRows,
-          total: [text.total, '', '', round2(cryptoTotal), '', '', '', ''],
+          total: [text.total, '', '', moneyCell(cryptoTotal, unrated.crypto), '', '', '', ''],
         },
       ].filter(section => section.rows.length > 0),
-      footer: [[text.totalPortfolio, round2(securitiesTotal + metalsTotal + cryptoTotal)]],
+      footer: [
+        [
+          text.totalPortfolio,
+          moneyCell(
+            securitiesTotal + metalsTotal + cryptoTotal,
+            unrated.securities || unrated.metals || unrated.crypto,
+          ),
+        ],
+      ],
     };
 
     return { document, missingRates: converter.missing };

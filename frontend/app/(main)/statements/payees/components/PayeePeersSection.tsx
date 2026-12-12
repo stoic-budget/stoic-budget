@@ -1,4 +1,5 @@
 import Skeleton from '@mui/material/Skeleton';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { LazyPayeeLines } from '@/app/components/charts/lazy-charts';
 import { usePayeePeers } from '@/app/components/payees/usePayees';
 import { EmptyState } from '@/app/components/ui/EmptyState';
@@ -34,6 +35,8 @@ export function PayeePeersSection({ payeeId }: { payeeId: string }): React.JSX.E
     return null;
   }
   const category = data.category ? localizeStatementCategoryName(data.category.name, locale) : null;
+  // No rate, no figure: lines of the rows that did convert would read as the whole.
+  const unrated = data.missingRates.length > 0;
   const empty = data.series.length < 2;
   return (
     // The card takes the rest of the column, as tall as the cards beside it.
@@ -46,7 +49,9 @@ export function PayeePeersSection({ payeeId }: { payeeId: string }): React.JSX.E
           ? t.comparisonTitle.value.replace('{{category}}', category)
           : t.comparisonTitlePlain}
       </h2>
-      {empty ? (
+      {unrated ? (
+        <MissingRatesBanner notCounted={data.missingRates} missing={data.missing} />
+      ) : empty ? (
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <EmptyState compact icon={<ChartLineIcon />} description={t.comparisonEmpty} />
         </div>

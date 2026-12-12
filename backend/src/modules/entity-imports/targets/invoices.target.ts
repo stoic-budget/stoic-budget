@@ -1,4 +1,5 @@
 import { IsNull } from 'typeorm';
+import { formatDay } from '../../../contracts/money/day';
 import { Client } from '../../../entities/client.entity';
 import { Invoice, InvoiceStatus } from '../../../entities/invoice.entity';
 import { InvoiceLineItem } from '../../../entities/invoice-line-item.entity';
@@ -11,7 +12,7 @@ import {
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
 
 const addDays = (iso: string, days: number): string =>
-  new Date(new Date(iso).getTime() + days * 86_400_000).toISOString().slice(0, 10);
+  formatDay(new Date(new Date(iso).getTime() + days * 86_400_000));
 
 /**
  * Clients are matched by name and created when missing. An invoice number

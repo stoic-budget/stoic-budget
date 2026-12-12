@@ -157,6 +157,7 @@ export function buildSchedule(input: LoanPlanInput): Schedule {
  * with interest can end it a period early; checked on the plan itself, rate
  * changes included.
  */
+// not money: not a rounding: tells whether a plan takes every period
 export function roundsWithinTerm(input: LoanPlanInput): boolean {
   if (input.method !== 'annuity') {
     return true;

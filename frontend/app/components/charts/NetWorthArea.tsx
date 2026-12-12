@@ -23,7 +23,8 @@ import { CHART_MARGIN, CHART_TICK } from './chart-theme';
 export interface NetWorthAreaPoint {
   /** YYYY-MM-DD */
   date: string;
-  value: number;
+  /** Null: a day with no exchange rate, drawn as a gap. */
+  value: number | null;
 }
 
 export interface NetWorthAreaProps {
@@ -116,7 +117,7 @@ export function NetWorthArea({
               <ChartTooltipCard
                 title={formatDayLabel(point.date, locale)}
                 rows={[
-                  { value: formatValue(point.value), tone: 'strong' },
+                  { value: point.value === null ? '—' : formatValue(point.value), tone: 'strong' },
                   ...(describeDay?.(point.date) ?? []),
                 ]}
               />
@@ -148,7 +149,7 @@ export function NetWorthArea({
         )}
         {markers.map(marker => {
           const value = valueOn.get(marker.date);
-          return value === undefined ? null : (
+          return value === undefined || value === null ? null : (
             <ReferenceDot
               key={marker.date}
               x={marker.date}

@@ -1,27 +1,31 @@
+import { rateGaps } from '../../common/utils/rate-gaps';
+
+// What a subscription with no currency of its own is in.
+export { ownCurrency } from '../exchange-rates/own-currency';
+
+import { todayDateFor } from '../exchange-rates/day-converter';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 
 /**
  * Converts the summary's amounts to the workspace currency at today's rate
- * and notes each currency that had none (#787): those still count at face
- * value, as the dashboard does, and the page names them so the total is not
- * trusted blindly.
+ * and notes each currency that had none: a total that added one is null
+ * (`known`), and the page names the currencies so a rate can be added.
  */
 export function summaryConverter(
   rates: ExchangeRatesService,
   workspaceCurrency: string | undefined,
   workspaceId: string,
 ) {
-  const missing = new Set<string>();
+  const gaps = rateGaps();
   const convert = async (amount: number, currency: string): Promise<number> => {
     if (!(amount && workspaceCurrency) || currency.toUpperCase() === workspaceCurrency)
       return amount;
-    const rate = await rates.getRateOrNull(currency, workspaceCurrency, new Date(), workspaceId);
+    const today = await todayDateFor(rates, workspaceId);
+    const rate = await rateOrNull(rates, currency, workspaceCurrency, workspaceId, today);
     if (rate !== null) return amount * rate;
-    missing.add(currency.toUpperCase());
+    gaps.note(currency, today);
     return amount;
   };
-  /** The currencies without a rate, or nothing when every one had one. */
-  const missingRates = (): { missingRates?: string[] } =>
-    missing.size > 0 ? { missingRates: [...missing].sort() } : {};
-  return { convert, missingRates };
+  return { convert, missingRates: gaps.report, known: gaps.known, isMissing: gaps.isMissing };
 }

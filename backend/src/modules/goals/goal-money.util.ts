@@ -1,6 +1,9 @@
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { appDefaultCurrency, currencyOrOwn } from '../../common/utils/currency.util';
+import type { GoalAccount } from '../../contracts';
+import type { MissingRate } from '../../contracts/money/rated';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-
+import { gapOf } from '../exchange-rates/missing-days';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 /**
  * Money helpers shared by the goal read models.
  *
@@ -10,18 +13,34 @@ import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.serv
  * EUR deposit is worth.
  */
 
+/**
+ * What to rate for a followed account whose saved amount is unknown: the currencies of its
+ * unconverted rows, or the account's own when only its rate to the goal's is missing.
+ */
+export function accountGaps(
+  account: GoalAccount | null | undefined,
+  day: string,
+  goalCurrency: string,
+  workspaceCurrency: string,
+): MissingRate[] {
+  if (account?.status !== 'no_rate') return [];
+  // Rows of the account lack a rate into the account's currency; with none, the account's
+  // balance lacks one into the goal's.
+  const into = (account.unconvertedCurrencies ? account.currency : goalCurrency).toUpperCase();
+  const codes = account.unconvertedCurrencies ?? [account.currency];
+  return codes.map(code =>
+    gapOf(code.toUpperCase(), day, into === workspaceCurrency.toUpperCase() ? undefined : into),
+  );
+}
+
 /** Falls back rather than throwing: a bad code must not lose the amount. */
 export function normalizeCurrency(currency: string | null | undefined): string {
-  return currencyCodeOrDefault(currency);
+  return currencyOrOwn(currency, appDefaultCurrency());
 }
 
 export function toNumber(value: unknown): number {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-export function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }
 
 export function toDateOnly(date: Date): string {
@@ -62,19 +81,23 @@ export async function addMissingRates(
       rates.set(source, 1);
       continue;
     }
-    const rate = await exchangeRates
-      .getRateOrNull(source, to, undefined, workspaceId)
-      .catch(() => null);
+    const rate = await rateOrNull(exchangeRates, source, to, workspaceId).catch(() => null);
     if (rate !== null) {
       rates.set(source, rate);
     }
   }
 }
 
+/** The currencies (normalized, sorted) `rates` has no rate for: what `convertWith` would drop. */
+export function ratesMissing(rates: Map<string, number>, currencies: string[]): string[] {
+  return [...new Set(currencies.map(normalizeCurrency))].filter(code => !rates.has(code)).sort();
+}
+
 /**
  * Converts with a map built by `buildRateMap`. A currency the map has no rate
- * for counts as nothing: leaving an amount out is a smaller error than counting
- * it one to one in another currency.
+ * for gives 0, which is NOT a figure: a caller that sums or shows the result
+ * must name the gap first with `ratesMissing` (and answer unknown), or use
+ * `convertStrict` from `insights/analyzers/unrated-rows`, which throws instead.
  */
 export function convertWith(
   rates: Map<string, number>,

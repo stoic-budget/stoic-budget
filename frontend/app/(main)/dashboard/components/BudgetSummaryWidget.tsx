@@ -16,6 +16,7 @@ import { formatMoney } from '@/app/lib/format-money';
 import { queryKeys } from '@/app/lib/query-keys';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import { type BudgetItem as BudgetSummary, fetchBudgets } from '../../budgets/hooks/useBudgetsPage';
+import { MissingRatesBanner } from './MissingRatesBanner';
 
 /** A half-width card shows the most used few; with the row to itself, every budget. */
 const VISIBLE_BUDGETS = 5;
@@ -53,7 +54,7 @@ function budgetsHref(month: string, present: string, toList: boolean): string {
 }
 
 function mostUsed(budgets: BudgetSummary[]): BudgetSummary[] {
-  return [...budgets].sort((a, b) => b.percentUsed - a.percentUsed);
+  return [...budgets].sort((a, b) => (b.percentUsed ?? -1) - (a.percentUsed ?? -1));
 }
 
 /**
@@ -114,7 +115,12 @@ export function BudgetSummaryWidget({
   /** With room: what was spent against what the period allows, and what is left or over. */
   const amounts = (b: BudgetSummary): React.ReactNode => {
     const money = (value: number) => formatMoney(value, b.currency, locale);
-    const allowed = Number(b.availableAmount ?? b.limitAmount);
+    const available = b.availableAmount === undefined ? b.limitAmount : b.availableAmount;
+    // A row with no rate leaves the amounts unknown: nothing is claimed about what is left.
+    if (available === null || b.spentAmount === null) {
+      return <div className="seneca-dashboard__budget-amounts">—</div>;
+    }
+    const allowed = Number(available);
     const spent = Number(b.spentAmount);
     const rest = allowed - spent;
     return (
@@ -143,10 +149,12 @@ export function BudgetSummaryWidget({
         </CardLink>
       }
     >
+      {/* Which currency is behind the dashes, and where its rate is set. */}
+      <MissingRatesBanner missing={budgets.flatMap(b => b.missing ?? [])} />
       {hasBudgets ? (
         <div className={clsx('seneca-dashboard__list', wide && 'seneca-dashboard__list--columns')}>
           {shown.map(b => {
-            const tone = budgetTone(b.percentUsed);
+            const tone = budgetTone(b.percentUsed ?? 0);
             return (
               <div key={b.id} className="seneca-dashboard__budget-row">
                 <div className="seneca-dashboard__budget-head">
@@ -154,12 +162,14 @@ export function BudgetSummaryWidget({
                     {b.category ? categoryName(b.category.name) : b.name}
                   </span>
                   {/* The figure stays neutral; the bar and "over" carry the signal. */}
-                  <span className="seneca-dashboard__budget-pct">{Math.round(b.percentUsed)}%</span>
+                  <span className="seneca-dashboard__budget-pct">
+                    {b.percentUsed === null ? '—' : `${Math.round(b.percentUsed)}%`}
+                  </span>
                 </div>
                 <div className="seneca-dashboard__budget-bar" data-tone={tone}>
                   <LinearProgress
                     variant="determinate"
-                    value={Math.min(b.percentUsed, 100)}
+                    value={Math.min(b.percentUsed ?? 0, 100)}
                     sx={{
                       height: 5,
                       borderRadius: 3,

@@ -3,6 +3,7 @@
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
 import type { EditableReceiptParsedData } from '@/app/components/receipts/receipt-types';
+import { useWorkspaceCurrency } from '@/app/components/transactions/hooks/useRowCurrency';
 import { useIntlayer } from '@/app/i18n';
 import apiClient, { type ReceiptRecord } from '@/app/lib/api';
 import { invalidateDocumentLists } from '@/app/lib/invalidate-document-lists';
@@ -16,6 +17,7 @@ export function useReceiptAutosave(
   setFormValue: (value: EditableReceiptParsedData) => void,
 ) {
   const t = useIntlayer('receiptDocumentPage');
+  const ownCurrency = useWorkspaceCurrency();
   const lastSavedPayloadRef = useRef<string | null>(null);
   const autosaveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -25,8 +27,10 @@ export function useReceiptAutosave(
       return;
     }
 
-    lastSavedPayloadRef.current = JSON.stringify(buildParsedDataPayload(buildInitialForm(receipt)));
-  }, [receipt]);
+    lastSavedPayloadRef.current = JSON.stringify(
+      buildParsedDataPayload(buildInitialForm(receipt, ownCurrency)),
+    );
+  }, [receipt, ownCurrency]);
 
   useEffect(() => {
     return () => {

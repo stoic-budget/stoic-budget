@@ -21,9 +21,9 @@ function matchesSearchAmount(amount: number | string | null | undefined, q: stri
     return false;
   }
   const scale = match[1]?.length ?? 0;
-  const [whole, cents] = value.toFixed(2).split('.');
+  const [whole, cents] = value.toFixed(2).split('.'); // not money: matches what someone typed against an amount
   const truncated = scale > 0 ? `${whole}.${cents.slice(0, scale)}` : whole;
-  return Number(truncated) === Number(q.replace(/ /g, '').replace(',', '.'));
+  return Number(truncated) === Number(q.replace(/ /g, '').replace(',', '.')); // not money: a typed search text compared with an amount, not an amount that is saved
 }
 
 // Receipts come from their own paged endpoint, so the search reaches them here,

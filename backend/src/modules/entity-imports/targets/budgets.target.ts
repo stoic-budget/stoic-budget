@@ -1,6 +1,6 @@
 import { BudgetPeriodType } from '../../../entities/budget.entity';
 import { budgetsByCategory, upsertBudget } from '../helpers/budget-upsert';
-import { normalizeCurrencyCode, parseImportNumber } from '../helpers/import-values';
+import { normalizeCurrencyCode, parseImportNumber, statedCurrency } from '../helpers/import-values';
 import { resolveEnumAlias } from '../target-aliases';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
 
@@ -50,6 +50,7 @@ export class BudgetsTarget implements ImportTarget {
         periodType,
         limit: value,
         currency: normalizeCurrencyCode(ctx.cell(row, 'currency')) ?? cellCurrency ?? ctx.currency,
+        stated: statedCurrency(ctx.cell(row, 'currency'), ctx.cell(row, 'limit')),
         name: ctx.cell(row, 'name').trim() || categoryName,
       });
       results.push({ index, ...outcome });

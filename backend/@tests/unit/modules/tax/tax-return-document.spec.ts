@@ -71,6 +71,15 @@ describe('buildTaxReturnXlsx', () => {
     expect(flat).toContain('Payable');
   });
 
+  it('prints a three-decimal currency with its third decimal', () => {
+    const rows = xlsx.utils.sheet_to_json<string[]>(
+      sheetOf(buildTaxReturnXlsx({ ...INPUT, currency: 'KWD', outputTax: 12.345 }), 'Summary'),
+      { header: 1 },
+    );
+    // toFixed(2) cut the fils off: "12.35 KWD" for 12.345.
+    expect(rows.flat().join('|')).toContain('12.345 KWD');
+  });
+
   it('labels a negative net as reclaimable', () => {
     const buffer = buildTaxReturnXlsx({ ...INPUT, netPayable: -300 });
     const rows = xlsx.utils.sheet_to_json<string[]>(sheetOf(buffer, 'Summary'), { header: 1 });

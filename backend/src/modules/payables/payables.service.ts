@@ -13,10 +13,10 @@ import { toEnum } from '../../common/effect/to-enum';
 import { withoutNulls } from '../../common/effect/without-nulls';
 import { appError } from '../../common/errors/app-error';
 import { countedSql } from '../../common/utils/counted-transactions.util';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { currencyCodeOrDefault, currencyOrOwn } from '../../common/utils/currency.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { readablePrivateSql, redactedSql } from '../../common/utils/transaction-privacy.util';
-import { notInVersionWorkspace } from '../../common/workspaces/version-workspaces';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type {
   AddPayablePaymentBody,
   AllocateTransactionBody,
@@ -28,6 +28,7 @@ import type {
   PaymentCandidate,
   UpdatePayableBody,
 } from '../../contracts';
+import { parseDay } from '../../contracts/money/day';
 import {
   Payable,
   PayableDirection,
@@ -65,11 +66,17 @@ import { notifyMarkedPaid } from './payable-notifications';
 import { assertOneSource, exactSubset, isClosed, notRejectedSql } from './payable-payments.util';
 import { applyPayableFilters, parsePayableDate } from './payable-query.util';
 import { PayableRecurrenceService } from './payable-recurrence.service';
+import { findDueSoon, findOverdue } from './payable-sweep';
 import { PayablesExportService } from './payables-export.service';
 import { paymentDayOf } from './payment-day';
-import { assertPaymentFits, assertRowHasRoomFor, assertSomethingOwed } from './payment-guards';
+import {
+  assertLinkedPaymentFits,
+  assertPaymentFits,
+  assertRowHasRoomFor,
+  assertSomethingOwed,
+} from './payment-guards';
 import { summaryRates } from './summary-rates';
-import { UnbookedPaymentsService } from './unbooked-payments.service';
+import { stampUnbooked, UnbookedPaymentsService } from './unbooked-payments.service';
 
 /** A transaction that may be the payment of a bill. */
 export type { PaymentCandidate };
@@ -220,18 +227,12 @@ export class PayablesService {
       .take(limit);
 
     const [data, total] = await queryBuilder.getManyAndCount();
-    // What each bill says came in (or went out) without the money being in an account yet.
-    const unbooked =
-      (await this.unbookedPayments?.unbookedByPayable(
-        workspaceId,
-        data.map(item => item.id),
-      )) ?? new Map<string, number>();
+    await stampUnbooked(this.unbookedPayments, workspaceId, data);
     const tagsByPayable = await this.tagsOf(
       workspaceId,
       data.map(item => item.id),
     );
     for (const item of data) {
-      item.unbookedAmount = (unbooked.get(item.id) ?? 0).toFixed(2);
       item.tags = tagsByPayable.get(item.id) ?? [];
     }
 
@@ -476,6 +477,7 @@ export class PayablesService {
       const outstanding = isClosed(payable) ? 0 : outstandingOf(payable);
       const amount = roundFor(payable, dto.amount);
       assertPaymentFits(amount, Number(dto.feeAmount ?? 0), outstanding, payable.currency);
+      await assertLinkedPaymentFits(manager, payable, dto, amount);
 
       let transactionId = dto.linkedTransactionId ?? null;
       if (dto.payFromWalletId || dto.inHand) {
@@ -674,7 +676,7 @@ export class PayablesService {
     );
     const spent = await this.paymentRepository
       .createQueryBuilder('payment')
-      .select('COALESCE(SUM(payment.amount), 0)', 'sum')
+      .select('COALESCE(SUM(payment.amount - payment.feeAmount), 0)', 'sum')
       .where('payment.transactionId = :transactionId', { transactionId })
       .andWhere('payment.workspaceId = :workspaceId', { workspaceId })
       .getRawOne<{ sum: string }>();
@@ -683,7 +685,7 @@ export class PayablesService {
     const empty: AllocationSuggestion = {
       transactionId,
       available,
-      currency: currencyCodeOrDefault(transaction.currency),
+      currency: await this.workspaceCurrency.resolveFor(workspaceId, transaction.currency),
       exact: false,
       unallocated: available,
       allocations: [],
@@ -854,7 +856,9 @@ export class PayablesService {
     payable.paidAmount = paid;
     // A bill can close with no payment at all — credited down to nothing — and
     // then the day it closed is today, not the date of a payment there is none of.
-    const settledOn = lastPaidOn ? new Date(`${lastPaidOn}T00:00:00.000Z`) : new Date();
+    const settledOn = new Date(
+      `${lastPaidOn ?? (await clockToday({ manager }, workspaceId))}T00:00:00.000Z`,
+    );
     payable.paidAt = fullyPaid ? (payable.paidAt ?? settledOn) : null;
     // An archived bill stays archived: it was withdrawn, not paid.
     if (payable.status !== PayableStatus.ARCHIVED) {
@@ -862,7 +866,7 @@ export class PayablesService {
         ? PayableStatus.PAID
         : paid > 0
           ? PayableStatus.PARTIALLY_PAID
-          : unpaidStatusOf(payable);
+          : unpaidStatusOf(payable, await clockToday({ manager }, workspaceId));
     }
     const saved = asStored(await payables.save(payable));
     if (!wasPaid && saved.status === PayableStatus.PAID) {
@@ -939,7 +943,7 @@ export class PayablesService {
           )
           AND ${notRejectedSql('$9', 't."id"')}
           AND COALESCE((
-                SELECT SUM(pp."amount") FROM "payable_payments" pp
+                SELECT SUM(pp."amount" - pp."fee_amount") FROM "payable_payments" pp
                  WHERE pp."transaction_id" = t."id"
               ), 0) < coalesce(t."amount", t."debit", t."credit") - ${halfUnit(payable.currency)}
           -- A bill carrying the legacy single link but no payment rows still
@@ -1025,7 +1029,7 @@ export class PayablesService {
     const rates = summaryRates(this.exchangeRatesService, targetCurrency, workspaceId);
     const convert = rates.convert;
 
-    const now = new Date();
+    const now = parseDay(await clockToday(this.payableRepository, workspaceId));
     const startOfToday = startOfDay(now);
     const endOfWeek = new Date(startOfToday);
     endOfWeek.setUTCDate(endOfWeek.getUTCDate() + 6);
@@ -1034,23 +1038,21 @@ export class PayablesService {
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0, 23, 59, 59, 999),
     );
 
-    let toPay = 0;
-    let overdue = 0;
-    let dueThisWeek = 0;
-    let paidThisMonth = 0;
-    let paidTotal = 0;
+    const [toPay, overdue, dueThisWeek, paidThisMonth, paidTotal] = Array.from({ length: 5 }, () =>
+      rates.sum(),
+    );
     let toPayCount = 0;
     let overdueCount = 0;
     let paidTotalCount = 0;
     let dueThisWeekCount = 0;
-    let unbookedTotal = 0;
+    const unbookedTotal = rates.sum();
     let unbookedCount = 0;
     const unbooked =
       (await this.unbookedPayments?.unbookedByPayable(workspaceId)) ?? new Map<string, number>();
     const convertedCurrencies = new Set<string>();
 
     for (const row of rows) {
-      const currency = currencyCodeOrDefault(row.currency);
+      const currency = currencyOrOwn(row.currency, targetCurrency);
       if (currency !== targetCurrency) {
         convertedCurrencies.add(currency);
       }
@@ -1066,45 +1068,45 @@ export class PayablesService {
       if (isOpen) {
         const outstanding = await convert(Math.max(fullAmount - received, 0), row.currency);
         if (dueDate !== null && dueDate < startOfToday) {
-          overdue += outstanding;
+          overdue.add(outstanding);
           overdueCount += 1;
         } else {
-          toPay += outstanding;
+          toPay.add(outstanding);
           toPayCount += 1;
           if (dueDate && dueDate <= endOfWeek) {
-            dueThisWeek += outstanding;
+            dueThisWeek.add(outstanding);
             dueThisWeekCount += 1;
           }
         }
       }
 
       if (received > 0 && row.status !== PayableStatus.ARCHIVED) {
-        paidTotal += await convert(received, row.currency, paidAt ?? undefined);
+        paidTotal.add(await convert(received, row.currency, paidAt ?? undefined));
         paidTotalCount += 1;
         // Marked received (or paid) with no money in an account yet.
         const notBooked = unbooked.get(row.id) ?? 0;
         if (notBooked > 0) {
-          unbookedTotal += await convert(notBooked, row.currency);
+          unbookedTotal.add(await convert(notBooked, row.currency));
           unbookedCount += 1;
         }
       }
 
       if (isPaid && paidAt && paidAt >= startOfMonth && paidAt <= endOfMonth) {
-        paidThisMonth += await convert(fullAmount, row.currency, paidAt ?? undefined);
+        paidThisMonth.add(await convert(fullAmount, row.currency, paidAt ?? undefined));
       }
     }
 
     return {
-      toPay,
-      overdue,
-      dueThisWeek,
-      paidThisMonth,
-      paidTotal,
+      toPay: toPay.value(),
+      overdue: overdue.value(),
+      dueThisWeek: dueThisWeek.value(),
+      paidThisMonth: paidThisMonth.value(),
+      paidTotal: paidTotal.value(),
       toPayCount,
       overdueCount,
       paidTotalCount,
       dueThisWeekCount,
-      unbookedTotal,
+      unbookedTotal: unbookedTotal.value(),
       unbookedCount,
       convertedCurrencies: rates.rated(convertedCurrencies),
       ...rates.missingRates(),
@@ -1154,43 +1156,14 @@ export class PayablesService {
     return startOfDay(payable.dueDate) < startOfDay(new Date());
   }
 
-  /** Across workspaces, for the daily sweep; a past version keeps the statuses it was copied with. */
-  async findOverduePayables(): Promise<Payable[]> {
-    return this.payableRepository
-      .createQueryBuilder('payable')
-      .where('payable.deletedAt IS NULL')
-      .andWhere(notInVersionWorkspace('payable.workspaceId'))
-      .andWhere('payable.status IN (:...statuses)', {
-        statuses: [PayableStatus.TO_PAY, PayableStatus.SCHEDULED],
-      })
-      .andWhere('payable.dueDate < :today', {
-        today: startOfDay(new Date()),
-      })
-      .getMany();
+  /** Across workspaces, for the daily sweep: each bill against its own workspace's day. */
+  findOverduePayables(): Promise<Payable[]> {
+    return findOverdue(this.payableRepository);
   }
 
-  /**
-   * Feeds due-soon reminders only.
-   * ponytail: payables only — receivable reminders need their own message key
-   * and wording ("chase the customer", not "pay the vendor"); add a direction
-   * argument here once those translations exist.
-   */
-  async findDueSoonPayables(): Promise<Payable[]> {
-    const today = startOfDay(new Date());
-    // Each bill's own reminder lead: due within its `remindDaysBefore` days from today.
-    const due = 'payable.dueDate BETWEEN :from AND CAST(:from AS date) + payable.remindDaysBefore';
-    return this.payableRepository
-      .createQueryBuilder('payable')
-      .where('payable.deletedAt IS NULL')
-      .andWhere(notInVersionWorkspace('payable.workspaceId'))
-      .andWhere('payable.direction = :direction', { direction: PayableDirection.PAYABLE })
-      .andWhere('payable.status IN (:...statuses)', {
-        statuses: [PayableStatus.TO_PAY, PayableStatus.SCHEDULED],
-      })
-      .andWhere('payable.dueSoonNotifiedAt IS NULL')
-      .andWhere(due)
-      .setParameter('from', toDateString(today))
-      .getMany();
+  /** Feeds due-soon reminders only (payables, not receivables). */
+  findDueSoonPayables(): Promise<Payable[]> {
+    return findDueSoon(this.payableRepository);
   }
 
   async markOverduePayables(): Promise<Payable[]> {

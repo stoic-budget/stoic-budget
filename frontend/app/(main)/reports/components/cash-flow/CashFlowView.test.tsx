@@ -3,6 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CashFlowView } from './CashFlowView';
 import type { CashFlowMapData } from './useCashFlowMap';
 
+vi.mock('@/app/contexts/CurrencyDisplayContext', () => ({
+  useCurrencyDisplay: () => ({ showConverted: false, workspaceCurrency: 'EUR' }),
+}));
+
 const appLocale = vi.hoisted(() => ({ current: 'en' }));
 vi.mock('@/app/i18n', async importOriginal => ({
   ...(await importOriginal<typeof import('@/app/i18n')>()),
@@ -49,6 +53,7 @@ const data: CashFlowMapData = {
   includeTransfers: false,
   netRefunds: false,
   missingRates: [],
+  missing: [],
   availableCategories: [
     { id: 'food', name: 'Food', parentId: null },
     { id: 'groceries', name: 'Groceries', parentId: 'food' },
@@ -191,12 +196,56 @@ describe('CashFlowView', () => {
     expect(screen.getByText(/54%/)).toBeInTheDocument();
   });
 
-  it('names the currencies it could not convert, so the totals are not read as complete', () => {
-    const missing = ['CHF', 'JPY'];
-    hookMock.state = { ...hookMock.state, data: { ...data, missingRates: missing } };
+  it('shows a dash, not a partial sum, and names the currencies that need a rate', () => {
+    const missing = [
+      { currency: 'CHF', firstDay: '2026-09-03' },
+      { currency: 'JPY', firstDay: '2026-09-10' },
+    ];
+    hookMock.state = {
+      ...hookMock.state,
+      data: {
+        ...data,
+        missing,
+        income: { ...data.income, total: null },
+        expense: { ...data.expense, total: null },
+        net: null,
+        previous: null,
+      },
+    };
     render(<CashFlowView />);
 
-    expect(screen.getByText(new RegExp(missing.join(', ')))).toBeInTheDocument();
+    expect(screen.getByText(/CHF, JPY/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /rate/i }).getAttribute('href')).toContain(
+      'section=exchange-rates',
+    );
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('draws no flow and no map computed without the unrated rows, only the marked table', () => {
+    hookMock.state = {
+      ...hookMock.state,
+      data: {
+        ...data,
+        missing: [{ currency: 'CHF', firstDay: '2026-09-03' }],
+        income: { total: null, sources: [] },
+        expense: {
+          total: null,
+          categories: [{ ...data.expense.categories[0], previousAmount: null, incomplete: true }],
+        },
+        net: null,
+        transfers: null,
+        previous: { income: null, expense: null, net: null },
+        sankey: { nodes: [], links: [] },
+        treemap: [],
+      },
+    };
+    render(<CashFlowView />);
+
+    expect(screen.queryByTestId('sankey')).toBeNull();
+    expect(screen.queryByText('No money moved in this period')).toBeNull();
+    expect(screen.getByText(/No exchange rate for CHF/)).toBeInTheDocument();
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Change' })).toBeNull();
   });
 
   it('says nothing about rates when every amount converted', () => {
@@ -216,8 +265,7 @@ describe('CashFlowView', () => {
     // The period before is the comparison already: ticking it again turns comparing off.
     pick(/period before/);
     expect(hookMock.update).toHaveBeenCalledWith({ compare: false });
-    pick(/Refunds reduce their category/);
-    expect(hookMock.update).toHaveBeenCalledWith({ netRefunds: true });
+    expect(screen.queryByRole('menuitem', { name: /Refunds reduce their category/ })).toBeNull();
   });
 
   it('keeps the leaderboards away when nothing moved in the period', () => {

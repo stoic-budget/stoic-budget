@@ -3,6 +3,7 @@
 import Skeleton from '@mui/material/Skeleton';
 import type React from 'react';
 import { budgetTone } from '@/app/(main)/dashboard/components/BudgetSummaryWidget';
+import { earliestDay, ratesHref } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { KpiCard, type KpiCardProps } from './ui';
@@ -52,18 +53,24 @@ export function SpentTile({
   if (!left?.budgeted) {
     return <KpiCard {...spent} />;
   }
-  const used = percentUsed(left);
+  // A currency with no rate leaves the figures unknown: a dash, no bar, nothing to colour.
+  const unknown = left.left === null || left.spent === null || left.allowed === null;
+  const used = unknown
+    ? 0
+    : percentUsed({ spent: left.spent as number, allowed: left.allowed as number });
   const noRate = left.unconverted.length
     ? [{ label: noRateLabel, value: left.unconverted.join(', ') }]
     : [];
   return (
     <KpiCard
       {...spent}
+      // The whole tile is the link: with a rate missing it leads to where one is set.
+      href={unknown ? ratesHref(earliestDay(left.missing), left.missing) : spent.href}
       label={leftLabel}
-      value={formatMoney(left.left, left.currency, locale)}
+      value={left.left === null ? '—' : formatMoney(left.left, left.currency, locale)}
       // The same thresholds as the budgets card: ochre in the last tenth, terracotta past the limit.
-      tone={BUDGET_TONE[budgetTone(used)]}
-      meter={{ percent: used }}
+      tone={unknown ? undefined : BUDGET_TONE[budgetTone(used)]}
+      meter={unknown ? undefined : { percent: used }}
       details={[{ label: spent.label, value: spentValue }, ...noRate, ...(spent.details ?? [])]}
     />
   );

@@ -1,6 +1,14 @@
 import type { Repository } from 'typeorm';
-import { onlyFlows } from '../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  incomeSideSql,
+  netFlowAmountSql,
+  onlyFlows,
+  spendingSideSql,
+} from '../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
+import { formatDay } from '../../contracts/money/day';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
 import { PENDING_MAX_AGE_DAYS } from '../bank-sync/bank-sync-pending';
 import type { ForecastEvent } from './forecast.engine';
@@ -8,6 +16,10 @@ import type { ForecastEvent } from './forecast.engine';
 /** What the forecast reads straight from transactions, beside the dashboard's commitments. */
 
 const INCOME_LOOKBACK_MONTHS = 12;
+
+/** The history's two sums, as the reports read them: a refund takes spending off. */
+export const INCOME_SUM = `SUM(CASE WHEN ${incomeSideSql('t')} THEN ${netFlowAmountSql('t')} ELSE 0 END)`;
+export const EXPENSE_SUM = `SUM(CASE WHEN ${spendingSideSql('t')} THEN ${netFlowAmountSql('t')} ELSE 0 END)`;
 
 /** A year of income rows, for the paydays the engine detects. */
 export function incomeHistory(
@@ -21,7 +33,7 @@ export function incomeHistory(
     .createQueryBuilder('t')
     .select([
       `${redactedSql('t', 't.counterparty_name')} AS "counterpartyName"`,
-      't.credit AS amount',
+      `${flowAmountSql('t')} AS amount`,
       't.currency AS currency',
       't.transactionDate AS "transactionDate"',
     ])
@@ -30,7 +42,7 @@ export function incomeHistory(
       [PRIVACY_VIEWER_PARAM]: viewerMemberId,
     });
   return onlyFlows(incomeQuery, 't')
-    .andWhere('t.transactionType = :income', { income: TransactionType.INCOME })
+    .andWhere(incomeSideSql('t'))
     .andWhere('t.isDuplicate = false')
     .andWhere('t.transferPairId IS NULL')
     .andWhere('t.transactionDate >= :since', { since })
@@ -68,11 +80,11 @@ export async function pendingEvents(
     .addSelect(redactedSql('t', 't.counterparty_name'), 'label')
     .addSelect('t.currency', 'currency')
     .addSelect('t.transactionType', 'type')
-    .addSelect('COALESCE(t.amount, t.debit, t.credit, 0)', 'amount')
+    .addSelect(flowAmountSql('t'), 'amount')
     .where('t.workspaceId = :workspaceId', { workspaceId, [PRIVACY_VIEWER_PARAM]: viewerMemberId })
     .andWhere('t.isPending = true AND t.isDuplicate = false')
     .andWhere('t.transactionDate >= :pendingSince', {
-      pendingSince: since.toISOString().slice(0, 10),
+      pendingSince: formatDay(since),
     })
     .andWhere(
       'NOT EXISTS (SELECT 1 FROM statements trashed WHERE trashed.id = t.statementId AND trashed.deleted_at IS NOT NULL)',
@@ -87,7 +99,7 @@ export async function pendingEvents(
 
   const events: ForecastEvent[] = [];
   for (const row of rows) {
-    const amount = await convert(Math.abs(Number.parseFloat(row.amount)), row.currency);
+    const amount = await convert(Number.parseFloat(row.amount), row.currency);
     if (amount === 0) continue;
     events.push({
       date: today,
@@ -115,7 +127,7 @@ export function inCurrency<T extends { amount: number; currency: string | null }
   return Promise.all(
     detected.map(async (income, index) => ({
       ...income,
-      amount: Math.round((await convert(income.amount, income.currency ?? currency)) * 100) / 100,
+      amount: roundToScale(await convert(income.amount, income.currency ?? currency)),
       sourceId: `income:${index}`,
     })),
   );

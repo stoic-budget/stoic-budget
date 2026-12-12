@@ -91,6 +91,31 @@ export function translateErrorCode(
 const interpolate = (template: string, params: Record<string, string | number>): string =>
   template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(params[key] ?? ''));
 
+/**
+ * A failed `responseType: 'blob'` request carries its JSON error as a Blob, which
+ * `getApiErrorMessage` cannot read: open it first, so the named currencies of a refused
+ * export reach the user. Anything that is not a JSON error body is returned untouched.
+ */
+export async function readBlobError(error: unknown): Promise<unknown> {
+  if (!isAxiosError(error) || !(error.response?.data instanceof Blob)) {
+    return error;
+  }
+  try {
+    const parsed: unknown = JSON.parse(await error.response.data.text());
+    if (typeof parsed === 'object' && parsed !== null) {
+      error.response.data = parsed as ApiErrorResponse;
+    }
+  } catch {
+    // Not JSON: the status message stays.
+  }
+  return error;
+}
+
+/** `getApiErrorMessage` for a failed `responseType: 'blob'` request. */
+export async function getBlobApiErrorMessage(error: unknown, fallback?: string): Promise<string> {
+  return getApiErrorMessage(await readBlobError(error), fallback);
+}
+
 export function getApiErrorStatus(error: unknown): number | undefined {
   return isAxiosError(error) ? error.response?.status : undefined;
 }

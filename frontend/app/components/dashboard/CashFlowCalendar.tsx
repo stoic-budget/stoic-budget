@@ -4,13 +4,14 @@ import clsx from 'clsx';
 import type React from 'react';
 import { useMemo, useState } from 'react';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
-import type { DashboardCashFlowEntry, DashboardCashFlowPoint } from '@/app/hooks/useDashboard';
+import type { DashboardCashFlowEntry } from '@/app/hooks/useDashboard';
 import { useLocale } from '@/app/i18n';
+import type { KnownFlowDay } from '@/app/lib/known-flow';
 import { ListRow } from './ui';
 
 interface CashFlowCalendarProps {
   /** The month's days, one point a day, already in the workspace currency. */
-  days: DashboardCashFlowPoint[];
+  days: KnownFlowDay[];
   /** The rows behind each day, once loaded. */
   entriesByDay: Map<string, DashboardCashFlowEntry[]> | undefined;
   formatAmount: (value: number) => string;
@@ -167,7 +168,9 @@ export function CashFlowCalendar({
               href={entry.href ?? undefined}
               trailing={
                 <PrivateAmount>
-                  {`${entry.kind === 'income' ? '+' : '−'}${formatAmount(entry.amount)}`}
+                  {entry.amount === null
+                    ? '—'
+                    : `${entry.kind === 'income' ? '+' : '−'}${formatAmount(entry.amount)}`}
                 </PrivateAmount>
               }
             />

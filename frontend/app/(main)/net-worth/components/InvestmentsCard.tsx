@@ -3,144 +3,28 @@
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
-import MenuItem from '@mui/material/MenuItem';
-import Select from '@mui/material/Select';
-import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { Plus, Trash2 } from '@/app/components/icons';
 import { ImportFromFileButton } from '@/app/components/import-wizard/ImportFromFileButton';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
-import {
-  ASSET_CLASSES,
-  type InvestmentAccount,
-  type InvestmentAssetClass,
-  useInvestments,
-} from '../hooks/useInvestments';
+import { useInvestments } from '../hooks/useInvestments';
 import { AccountGain } from './AccountGain';
 import { AddAccountDialog } from './AddAccountDialog';
+import { AddHoldingRow } from './AddHoldingRow';
+import { ASSET_CLASS_KEYS } from './asset-class-keys';
 import { HoldingPriceCells } from './HoldingPriceCells';
 import { HoldingTradesDrawer } from './HoldingTradesDrawer';
 import { CardTitle, cardSx } from './net-worth-ui';
 
-/**
- * Labels for every asset class net worth can show. `crypto` is not a holding
- * class any more — the wallets are — but the balance sheet still has a crypto
- * line, and it needs a name here. `metal` is a holding class, entered on the
- * metals card rather than in the holding form.
- */
-export const ASSET_CLASS_KEYS: Record<InvestmentAssetClass | 'crypto' | 'metal', string> = {
-  stock: 'classStock',
-  etf: 'classEtf',
-  fund: 'classFund',
-  bond: 'classBond',
-  crypto: 'classCrypto',
-  metal: 'classMetal',
-  cash: 'classCash',
-  real_estate: 'classRealEstate',
-  other: 'classOther',
-};
+export { ASSET_CLASS_KEYS };
 
 interface InvestmentsCardProps {
   currency: string;
   locale: string;
-}
-
-function AddHoldingRow({
-  account,
-  onAdd,
-  saving,
-}: {
-  account: InvestmentAccount;
-  onAdd: (input: {
-    symbol?: string | null;
-    name?: string;
-    assetClass: InvestmentAssetClass;
-    quantity: number;
-    price?: number;
-    priceCurrency?: string;
-  }) => Promise<unknown>;
-  saving: boolean;
-}) {
-  const t = useIntlayer('netWorthPage');
-  const [symbol, setSymbol] = useState('');
-  const [name, setName] = useState('');
-  const [assetClass, setAssetClass] = useState<InvestmentAssetClass>('etf');
-  const [quantity, setQuantity] = useState('');
-  const [price, setPrice] = useState('');
-  const canSave = (symbol.trim() || name.trim()) && Number(quantity) > 0;
-
-  const submit = async () => {
-    await onAdd({
-      symbol: symbol.trim() || null,
-      name: name.trim() || undefined,
-      assetClass,
-      quantity: Number(quantity),
-      // Empty price with a symbol: the server fetches one.
-      price: price.trim() ? Number(price) : undefined,
-      priceCurrency: account.currency,
-    });
-    setSymbol('');
-    setName('');
-    setQuantity('');
-    setPrice('');
-  };
-
-  return (
-    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', mt: 1.5 }}>
-      <TextField
-        size="small"
-        label={t.symbol.value}
-        value={symbol}
-        onChange={event => setSymbol(event.target.value)}
-        sx={{ width: 120 }}
-      />
-      <TextField
-        size="small"
-        label={t.holdingName.value}
-        value={name}
-        onChange={event => setName(event.target.value)}
-        sx={{ width: 160 }}
-      />
-      <Select
-        size="small"
-        value={assetClass}
-        onChange={event => setAssetClass(event.target.value as InvestmentAssetClass)}
-        inputProps={{ 'aria-label': t.assetClass.value }}
-      >
-        {ASSET_CLASSES.map(item => (
-          <MenuItem key={item} value={item}>
-            {t[ASSET_CLASS_KEYS[item] as 'classStock']}
-          </MenuItem>
-        ))}
-      </Select>
-      <TextField
-        size="small"
-        label={t.quantity.value}
-        value={quantity}
-        onChange={event => setQuantity(event.target.value)}
-        sx={{ width: 100 }}
-        slotProps={{
-          htmlInput: { inputMode: 'decimal' },
-        }}
-      />
-      <TextField
-        size="small"
-        label={`${t.price.value} (${account.currency})`}
-        value={price}
-        onChange={event => setPrice(event.target.value)}
-        sx={{ width: 130 }}
-        slotProps={{
-          htmlInput: { inputMode: 'decimal' },
-        }}
-      />
-      <Button size="small" variant="outlined" disabled={!canSave || saving} onClick={submit}>
-        {t.addHolding}
-      </Button>
-    </Box>
-  );
 }
 
 /** Investment and retirement accounts with their holdings, right under the net worth they feed. */
@@ -161,6 +45,12 @@ export function InvestmentsCard({ currency, locale }: InvestmentsCardProps) {
   const [tradesOf, setTradesOf] = useState<string | null>(null);
   const opened = accounts.flatMap(account => account.holdings).find(item => item.id === tradesOf);
   const money = (value: number) => formatMoney(value, currency, locale);
+  // Behind the dashes: what was moved on a day with no rate, and what is priced in such a currency.
+  const missingFlows = accounts.flatMap(account => account.missing);
+  const unratedPrices = accounts
+    .flatMap(account => account.holdings)
+    .filter(holding => holding.noRate)
+    .map(holding => holding.priceCurrency);
   const hasSymbols = accounts.some(account => account.holdings.some(holding => holding.symbol));
 
   return (
@@ -217,6 +107,8 @@ export function InvestmentsCard({ currency, locale }: InvestmentsCardProps) {
         </Box>
       </Box>
 
+      <MissingRatesBanner notCounted={unratedPrices} missing={missingFlows} />
+
       {/* Nothing yet: one quiet line and a way to add, no form on the page. */}
       {accounts.length === 0 && (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mt: 2 }}>
@@ -258,7 +150,10 @@ export function InvestmentsCard({ currency, locale }: InvestmentsCardProps) {
               </Typography>
             </Typography>
             <Typography variant="body2">
-              {t.value}: <strong className={PRIVATE_CLASS}>{money(account.value)}</strong>
+              {t.value}:{' '}
+              <strong className={PRIVATE_CLASS}>
+                {account.value === null ? '—' : money(account.value)}
+              </strong>
             </Typography>
             <Typography
               variant="body2"
@@ -266,7 +161,10 @@ export function InvestmentsCard({ currency, locale }: InvestmentsCardProps) {
                 color: 'text.secondary',
               }}
             >
-              {t.contributed}: <PrivateAmount>{money(account.contributed)}</PrivateAmount>
+              {t.contributed}:{' '}
+              <PrivateAmount>
+                {account.contributed === null ? '—' : money(account.contributed)}
+              </PrivateAmount>
             </Typography>
             <AccountGain gain={account.gain} money={money} />
             <IconButton

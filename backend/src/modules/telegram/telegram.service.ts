@@ -9,7 +9,9 @@ import { hasPermissions } from '../../common/authz/request-permissions';
 import { attemptWithRetry } from '../../common/effect/attempt-with-retry';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
+import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { formatMoney } from '../../common/utils/format-money.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type { SendTelegramReportBody, TelegramConnection } from '../../contracts';
 import { CategoryType } from '../../entities/category.entity';
@@ -35,7 +37,12 @@ import { telegramConnectionOf } from './telegram-connection.util';
 import { deleteFromButton } from './telegram-delete-button';
 import { parseExpenseText } from './telegram-inbound.util';
 import { TelegramLinkCodes } from './telegram-link-codes';
-import { formatDailyReportMessage, formatMonthlyReportMessage } from './telegram-report-messages';
+import {
+  formatDailyReportMessage,
+  formatGoalsMessage,
+  formatMonthlyReportMessage,
+  formatNetWorthMessage,
+} from './telegram-report-messages';
 import {
   renderTelegramMessage,
   resolveTelegramLocale,
@@ -790,7 +797,8 @@ export class TelegramService {
       if (!categoryId) {
         throw new Error('No fallback category available');
       }
-      const currency = parsed.currency || (await this.workspaceCurrency(workspaceId)) || 'KZT';
+      const currency =
+        parsed.currency || currencyCodeOrDefault(await this.workspaceCurrency(workspaceId));
       const statement = await this.statementsService.createManualExpense({
         user,
         workspaceId,
@@ -799,7 +807,9 @@ export class TelegramService {
           currency,
           merchant: parsed.merchant || 'Telegram',
           categoryId,
-          date: localDay(user.timeZone),
+          date: user.timeZone
+            ? localDay(user.timeZone)
+            : await clockToday(this.workspaceMemberRepository, workspaceId),
           description: text.slice(0, 500),
         },
         files: [],
@@ -1004,20 +1014,7 @@ export class TelegramService {
       return;
     }
 
-    const lines = [renderTelegramMessage(locale, 'goals_header'), ''];
-    for (const goal of goals) {
-      lines.push(
-        renderTelegramMessage(locale, 'goal_item', {
-          name: goal.name,
-          current: formatMoney(goal.currentAmount, locale),
-          target: formatMoney(goal.targetAmount, locale),
-          currency: goal.currency,
-          percent: Math.round(goal.percent),
-        }),
-      );
-    }
-
-    await this.sendMessage(chatId, lines.join('\n'), user);
+    await this.sendMessage(chatId, formatGoalsMessage(locale, goals), user);
   }
 
   private async handleNetWorthCommand(
@@ -1045,42 +1042,9 @@ export class TelegramService {
     const locale = user.locale || 'en';
     const netWorth = await this.netWorthService.getNetWorth(workspaceId, { range: '30d' }, locale);
 
-    const lines = [
-      renderTelegramMessage(locale, 'networth_header', {
-        value: formatMoney(netWorth.current, locale),
-        currency: netWorth.currency,
-      }),
-    ];
+    const text = formatNetWorthMessage(locale, netWorth);
 
-    if (netWorth.changePercent !== null) {
-      const key = netWorth.change >= 0 ? 'networth_change_up' : 'networth_change_down';
-      lines.push(
-        renderTelegramMessage(locale, key, {
-          amount: formatMoney(Math.abs(netWorth.change), locale),
-          percent: Math.abs(netWorth.changePercent),
-          currency: netWorth.currency,
-        }),
-      );
-    } else if (netWorth.change !== 0) {
-      lines.push(
-        renderTelegramMessage(locale, 'networth_change_no_percent', {
-          amount: formatMoney(netWorth.change, locale),
-          currency: netWorth.currency,
-        }),
-      );
-    }
-
-    if (netWorth.riskyPercent > 20) {
-      lines.push(
-        '',
-        renderTelegramMessage(locale, 'networth_risky_warning', {
-          percent: Math.round(netWorth.riskyPercent),
-          threshold: 20,
-        }),
-      );
-    }
-
-    await this.sendMessage(chatId, lines.join('\n'), user);
+    await this.sendMessage(chatId, text, user);
   }
 
   private async handleDocumentUpload(

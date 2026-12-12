@@ -8,6 +8,7 @@
  * build and never sees someone else's currency in the gaps.
  */
 export { amountScaleOf, minorUnitsOf } from './contracts/common/currency-minor-units';
+export { roundConvertedRow, roundToScale } from './contracts/money/minor';
 
 const CURRENCY_CODE = /^[A-Z]{3}$/;
 
@@ -26,6 +27,15 @@ export function currencyOr(
   fallback: string = FALLBACK_CURRENCY,
 ): string {
   return normalize(value) ?? fallback;
+}
+
+/** The currency a money row is in: its own code as stated, else `own` (only an empty code is the workspace's). */
+export function rowCurrency(value: string | null | undefined, own: string): string {
+  return (
+    String(value ?? '')
+      .trim()
+      .toUpperCase() || own
+  );
 }
 
 /**

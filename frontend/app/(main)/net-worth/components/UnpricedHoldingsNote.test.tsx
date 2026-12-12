@@ -43,6 +43,7 @@ function account(holdings: InvestmentHolding[]): InvestmentAccount {
     income: 0,
     netInvested: 0,
     gain: 0,
+    missing: [],
     holdings,
   };
 }

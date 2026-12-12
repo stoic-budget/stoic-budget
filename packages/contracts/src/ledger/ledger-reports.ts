@@ -1,11 +1,14 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, DecimalString, MissingRate, Timestamp, type Wire } from '../common/wire';
 import { LedgerAccountType } from './ledger';
 
 const Freshness = Schema.Struct({
   upToDate: Schema.Boolean,
   pendingTransactions: Schema.Number,
   failingTransactions: Schema.Number,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
+  /** Currencies without a rate that something could not be booked for. */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
 /** An account and its amount in the base currency; headers carry the sum of their descendants. */

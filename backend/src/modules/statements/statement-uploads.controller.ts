@@ -41,12 +41,13 @@ import type { User } from '../../entities/user.entity';
 import { Audit } from '../audit/decorators/audit.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { rejectBrokerReports } from '../entity-imports/broker/broker-statement';
+import { MixedTotalsInterceptor } from './mixed-totals.interceptor';
 import { ScanUploadService } from './services/scan-upload.service';
 import { StatementsService } from './statements.service';
 
 /** Files coming in: statements, manual expenses, receipt scans, a file attached to a statement. */
 @Controller('statements')
-@UseInterceptors(HideInternalColumnsInterceptor)
+@UseInterceptors(HideInternalColumnsInterceptor, MixedTotalsInterceptor)
 export class StatementUploadsController {
   constructor(
     private readonly statementsService: StatementsService,

@@ -26,6 +26,7 @@ import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { resolveLocale, text } from '../helpers/dashboard-helpers';
+import { earliestDay, ratesHref } from './MissingRatesBanner';
 
 const PAID_TONE = 'var(--cat-tone-1)';
 const UNPAID_TONE = 'var(--cat-tone-4)';
@@ -80,10 +81,8 @@ export function SubscriptionsMonthWidget({
 }: SubscriptionsMonthWidgetProps): React.JSX.Element | null {
   const t = useIntlayer('subscriptionsMonthWidget');
   const links = useIntlayer('overviewWidgets');
-  // A past month leaves a currency without a rate out ("Not counted…", as on a
-  // category's page); the month under way counts it as it is, as the dashboard says.
+  // A currency without a rate has no amount: the figures that add it are dashes ("Not counted…", as on a category's page).
   const notCountedText = useIntlayer('categoryPage').missingRates;
-  const faceValueText = useIntlayer('dashboardHeader').missingRates;
   const shown = useOverviewMonth();
   const present = usePresentPeriod().current;
   const month = shown?.month ?? present;
@@ -148,14 +147,15 @@ export function SubscriptionsMonthWidget({
         {
           key: 'paid',
           name: text(t.paid),
-          value: data.paidAmount,
+          // Without a rate the parts are told by how many charges, not by money.
+          value: data.paidAmount ?? data.paidCount,
           color: PAID_TONE,
           details: inOwnCurrencies(data.paidByCurrency),
         },
         {
           key: 'unpaid',
           name: text(t.unpaid),
-          value: data.unpaidAmount,
+          value: data.unpaidAmount ?? data.unpaidCount,
           color: UNPAID_TONE,
           details: inOwnCurrencies(data.unpaidByCurrency),
         },
@@ -199,10 +199,9 @@ export function SubscriptionsMonthWidget({
     : [];
   // Charges in a currency with no rate: say which, and how they were counted (#787).
   if (data?.missingRates?.length) {
-    const rateText = month === present ? faceValueText : notCountedText;
     flags.push({
-      label: fill(rateText.value, { currencies: data.missingRates.join(', ') }),
-      href: '/settings/profile?tab=data&section=exchange-rates',
+      label: fill(notCountedText.value, { currencies: data.missingRates.join(', ') }),
+      href: ratesHref(earliestDay(data.missing ?? []), data.missing),
     });
   }
 
@@ -219,7 +218,11 @@ export function SubscriptionsMonthWidget({
       ) : (
         <div className="seneca-dashboard__categories">
           <div className="seneca-dashboard__donut">
-            <LazyCategoryDonut slices={slices} formatAmount={formatAmount} />
+            <LazyCategoryDonut
+              slices={slices}
+              // Without a rate the parts are charge counts, not money: no currency on them.
+              formatAmount={data?.paidAmount === null ? String : formatAmount}
+            />
           </div>
           <div className="seneca-dashboard__list">
             {(data?.items ?? []).slice(0, MAX_ROWS).map(item => (
@@ -245,19 +248,25 @@ export function SubscriptionsMonthWidget({
                     {item.paid ? text(t.paid) : chargeLine(item.nextChargeDate)}
                   </>
                 }
-                trailing={<PrivateAmount>{formatAmount(item.amount)}</PrivateAmount>}
+                trailing={
+                  <PrivateAmount>
+                    {item.amount === null ? '—' : formatAmount(item.amount)}
+                  </PrivateAmount>
+                }
               />
             ))}
           </div>
         </div>
       )}
-      {summary.data && summary.data.totalMonthlyCost > 0 && (
-        <p className="seneca-dashboard__card-note seneca-dashboard__card-note--footer">
-          {fillTemplateNodes(links.subscriptionsMonthly.value, {
-            amount: formatAmount(summary.data.totalMonthlyCost),
-          })}
-        </p>
-      )}
+      {summary.data &&
+        summary.data.totalMonthlyCost !== null &&
+        summary.data.totalMonthlyCost > 0 && (
+          <p className="seneca-dashboard__card-note seneca-dashboard__card-note--footer">
+            {fillTemplateNodes(links.subscriptionsMonthly.value, {
+              amount: formatAmount(summary.data.totalMonthlyCost),
+            })}
+          </p>
+        )}
       {flags.length > 0 && (
         <ChipGroup wrap>
           {flags.map(flag => (

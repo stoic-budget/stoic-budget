@@ -141,9 +141,25 @@ describe('pastPeriods', () => {
     ];
 
     expect(pastPeriods(budget, periods, rows)).toEqual([
-      { limit: 100, spent: 15, end: new Date(2026, 0, 11) },
+      // The row with no rate (7 Jan) marks its period unrated; the sum is only what had a rate.
+      { limit: 100, spent: 15, end: new Date(2026, 0, 11), unrated: true },
       // Refunds outweigh the spending: nothing below zero.
-      { limit: 100, spent: 0, end: new Date(2026, 0, 25) },
+      { limit: 100, spent: 0, end: new Date(2026, 0, 25), unrated: false },
     ]);
+  });
+});
+
+describe('resolveAvailable with a settled period that had an unrated row', () => {
+  it('leaves the carry and the available amount unknown, but not without rollover', () => {
+    const unrated = [{ limit: 100, spent: 30, unrated: true }];
+    expect(resolveAvailable(100, BudgetRolloverMode.CARRY, unrated)).toEqual({
+      carriedAmount: null,
+      availableAmount: null,
+    });
+    expect(resolveAvailable(100, BudgetRolloverMode.NONE, unrated)).toEqual({
+      carriedAmount: 0,
+      availableAmount: 100,
+    });
+    expect(percentOf(null, 100)).toBeNull();
   });
 });

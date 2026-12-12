@@ -1,10 +1,17 @@
 import type { EntityManager } from 'typeorm';
 import { In } from 'typeorm';
 import { fromMinor, toMinor } from '../../common/utils/money.util';
+import {
+  lineAdjustmentAmount,
+  lineAmount,
+  lineBaseAmount,
+  priceLineAmounts,
+  pricingDecimalsOf,
+  WHOLE_UNIT_PRICING_VERSION,
+} from '../../contracts/money/pricing';
 import { TaxRate } from '../../entities/tax-rate.entity';
-import { computeTax, type TaxBreakdown } from '../tax/tax-calculation';
+import type { TaxBreakdown } from '../tax/tax-calculation';
 import type { InvoiceDocumentLine } from './invoice-document';
-import { roundByRateGroup } from './invoice-tax-groups';
 
 export interface LineTaxRate {
   rate: number;
@@ -26,30 +33,7 @@ export interface PricableLine {
   adjustmentPercent?: number | string | null;
 }
 
-/** Quantity × unit price, before any line discount or surcharge, rounded to cents. */
-export function lineBaseAmount(item: PricableLine): number {
-  return round2(Number(item.quantity) * Number(item.unitPrice));
-}
-
-/**
- * The line amount after its discount or surcharge, rounded to cents. EN 16931
- * has the line net = quantity × price − allowances + charges (BR-LIN-04), each
- * allowance or charge rounded on its own, so the adjustment is rounded and
- * then applied — the same figure the e-invoice states.
- */
-export function lineAmount(item: PricableLine): number {
-  return round2(lineBaseAmount(item) + lineAdjustmentAmount(item));
-}
-
-/** The signed adjustment in money: negative for a discount, rounded to cents. */
-export function lineAdjustmentAmount(item: PricableLine): number {
-  const percent = Number(item.adjustmentPercent ?? 0);
-  return percent ? round2((lineBaseAmount(item) * percent) / 100) : 0;
-}
-
-function round2(value: number): number {
-  return Math.round(Number(value) * 100) / 100;
-}
+export { lineAdjustmentAmount, lineAmount, lineBaseAmount };
 
 export async function taxRatesByLineItems(
   manager: EntityManager,
@@ -83,10 +67,18 @@ export async function taxRatesByLineItems(
  * it is the only place that knows how to extract tax from a tax-inclusive
  * price and that a reverse-charged supply carries none.
  */
+/**
+ * How an invoice was priced: 1 before the money core (half cents round up), 2 after (away from
+ * zero), 3 from whole-yen pricing (#1216: a zero-decimal currency is priced in whole units).
+ */
+export const PRICING_VERSION = WHOLE_UNIT_PRICING_VERSION;
+
 export async function priceLines(
   manager: EntityManager,
   lineItems: PricableLine[],
   pricesIncludeTax: boolean,
+  version = 1,
+  decimals: 0 | 2 = 2,
 ): Promise<PricedLine[]> {
   const rateById = await taxRatesByLineItems(manager, lineItems);
   const taxing = lineItems.map(item => {
@@ -99,13 +91,17 @@ export async function priceLines(
       isReverseCharge: rate?.isReverseCharge ?? false,
     };
   });
-  const priced = lineItems.map((item, index) => ({
-    ...computeTax({ amountMinor: toMinor(lineAmount(item)), ...taxing[index] }),
-    categoryId: item.categoryId,
-  }));
   // Tax is rounded once per rate, as the e-invoice does: the books, the PDF and
   // the XML then show the same total.
-  return roundByRateGroup(priced, taxing);
+  const priced = priceLineAmounts(
+    lineItems.map((item, index) => ({
+      amountMinor: toMinor(lineAmount(item, decimals)),
+      ...taxing[index],
+    })),
+    version,
+    decimals,
+  );
+  return priced.map((line, index) => ({ ...line, categoryId: lineItems[index].categoryId }));
 }
 
 /** Every figure the document prints for a line, including its tax rate. */
@@ -113,9 +109,11 @@ export async function documentLines(
   manager: EntityManager,
   lineItems: PricableLine[],
   pricesIncludeTax: boolean,
+  version = 1,
+  decimals: 0 | 2 = 2,
 ): Promise<InvoiceDocumentLine[]> {
   const rateById = await taxRatesByLineItems(manager, lineItems);
-  const priced = await priceLines(manager, lineItems, pricesIncludeTax);
+  const priced = await priceLines(manager, lineItems, pricesIncludeTax, version, decimals);
   return lineItems.map((item, index) => {
     const rate = item.taxRateId ? rateById.get(item.taxRateId) : undefined;
     const line = priced[index];
@@ -160,8 +158,10 @@ export async function totalsFor(
   manager: EntityManager,
   lineItems: PricableLine[],
   pricesIncludeTax: boolean,
+  version = 1,
+  decimals: 0 | 2 = 2,
 ): Promise<ReturnType<typeof totalsOf>> {
-  return totalsOf(await priceLines(manager, lineItems, pricesIncludeTax));
+  return totalsOf(await priceLines(manager, lineItems, pricesIncludeTax, version, decimals));
 }
 
 /**
@@ -173,9 +173,45 @@ export async function priceEach(
   manager: EntityManager,
   groups: Array<{ lines: PricableLine[] }>,
   pricesIncludeTax: boolean,
+  version = 1,
+  decimals: 0 | 2 = 2,
 ): Promise<PricedLine[]> {
   const priced = await Promise.all(
-    groups.map(group => priceLines(manager, group.lines, pricesIncludeTax)),
+    groups.map(group => priceLines(manager, group.lines, pricesIncludeTax, version, decimals)),
   );
   return priced.flat();
+}
+
+/** A document's own way of pricing: its tax mode and the version of the rules it was issued under. */
+interface PricedDocument {
+  pricesIncludeTax: boolean;
+  pricingVersion: number;
+  currency: string;
+}
+
+/** The decimals a document's lines are priced to: whole units for a new yen document, else cents. */
+export const docDecimals = (doc: Pick<PricedDocument, 'currency' | 'pricingVersion'>): 0 | 2 =>
+  pricingDecimalsOf(doc.currency, doc.pricingVersion);
+
+export const docPriced = (manager: EntityManager, lineItems: PricableLine[], doc: PricedDocument) =>
+  priceLines(manager, lineItems, doc.pricesIncludeTax, doc.pricingVersion, docDecimals(doc));
+
+export const docLines = (manager: EntityManager, lineItems: PricableLine[], doc: PricedDocument) =>
+  documentLines(manager, lineItems, doc.pricesIncludeTax, doc.pricingVersion, docDecimals(doc));
+
+export const docTotals = (manager: EntityManager, lineItems: PricableLine[], doc: PricedDocument) =>
+  totalsFor(manager, lineItems, doc.pricesIncludeTax, doc.pricingVersion, docDecimals(doc));
+
+/** Net amount and tax, per line item, for the ledger's accrual legs. */
+export async function postingLinesOf(
+  manager: EntityManager,
+  doc: PricedDocument,
+  lineItems: PricableLine[],
+): Promise<Array<{ amount: number; taxAmount: number; categoryId: string | null }>> {
+  const priced = await docPriced(manager, lineItems, doc);
+  return priced.map(line => ({
+    amount: fromMinor(line.netMinor),
+    taxAmount: fromMinor(line.taxMinor),
+    categoryId: line.categoryId,
+  }));
 }

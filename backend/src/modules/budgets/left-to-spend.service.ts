@@ -1,7 +1,10 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { convertedBucket, roundToScale } from '../../common/utils/money.util';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import type { LeftToSpend } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import { Budget, BudgetRolloverMode } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
 import { Transaction } from '../../entities/transaction.entity';
@@ -31,8 +34,6 @@ import {
 } from './left-to-spend.util';
 import { spendingRows } from './spending-rows';
 
-const round2 = (value: number): number => Math.round(value * 100) / 100;
-
 /** A counted budget with the days of the month it governs. */
 interface Governing {
   budget: Budget;
@@ -58,7 +59,8 @@ export class LeftToSpendService {
     @Optional() private readonly exchangeRates?: ExchangeRatesService,
   ) {}
 
-  async forMonth(workspaceId: string, month?: string, now = new Date()): Promise<LeftToSpend> {
+  async forMonth(workspaceId: string, month?: string, at?: Date): Promise<LeftToSpend> {
+    const now = at ?? (await clockDate(this.budgetRepository, workspaceId));
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
     const { key, window } = resolveMonth(month, now, payPeriod);
     const monthDays = { from: localDay(window.start), to: localDay(window.end) };
@@ -108,7 +110,14 @@ export class LeftToSpendService {
       if (rate === null || rate === undefined) unconverted.add(from.toUpperCase());
       return rate == null ? 0 : amount * rate;
     };
-    const carried = await this.rolloverMoney(workspaceId, counted, categories, parentOf, monthDays);
+    const carried = await this.rolloverMoney(
+      workspaceId,
+      counted,
+      categories,
+      parentOf,
+      monthDays,
+      unconverted,
+    );
     const plans: DailyPlan[] = [];
     for (const entry of counted) {
       plans.push(await this.dailyPlan(entry, monthDays, carried, convert));
@@ -126,11 +135,16 @@ export class LeftToSpendService {
         unconverted,
       ),
     );
+    // A currency left out of the limits or the spending makes all three unknown: a smaller
+    // `spent` would read as room, a smaller `allowed` as a deficit.
+    const { known } = rated(
+      [...unconverted].map(currency => ({ currency, firstDay: monthDays.from })),
+    );
     return {
       ...answer,
-      allowed: round2(allowed),
-      spent: round2(spent),
-      left: round2(allowed - spent),
+      allowed: known(roundToScale(allowed)),
+      spent: known(roundToScale(spent)),
+      left: known(roundToScale(allowed - spent)),
       unconverted: [...unconverted].sort(),
     };
   }
@@ -186,6 +200,7 @@ export class LeftToSpendService {
     categories: Array<Pick<Category, 'id'>>,
     parentOf: ReadonlyMap<string, string | null>,
     month: DaySpan,
+    unconverted: Set<string>,
   ): Promise<Map<string, number>> {
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
     const requests: HistoryRequest[] = counted
@@ -216,6 +231,11 @@ export class LeftToSpendService {
     for (const { budget } of requests) {
       for (const figure of figures.get(budget.id) ?? []) {
         const start = computePeriodRange(budget.periodType, figure.start, payPeriod).start;
+        // What the carry brings in is unknown past a period with an unrated row: say which currencies.
+        if (figure.available === null) {
+          for (const currency of figure.missing) unconverted.add(currency);
+          continue;
+        }
         money.set(`${budget.id}:${localDay(start)}`, figure.available);
       }
     }
@@ -258,7 +278,9 @@ export class LeftToSpendService {
         const day = localDay(parseDateOnly(row.date));
         const cover = coveredBy(row.categoryId ?? '', day);
         const from = normalizeCurrencyCode(row.currency || cover?.budget.currency);
-        return cover ? { day, from, amount: Number.parseFloat(row.amount) } : null;
+        return cover
+          ? { day, from, each: Number.parseFloat(row.each), count: Number.parseFloat(row.count) }
+          : null;
       })
       .filter(row => row !== null);
     const foreign = [...new Set(covered.map(row => row.from))].filter(from => from !== currency);
@@ -275,9 +297,13 @@ export class LeftToSpendService {
     let spent = 0;
     for (const row of covered) {
       if (row.from === currency) {
-        spent += row.amount;
+        spent += convertedBucket(row.each, row.count, currency);
       } else if (converter) {
-        spent += converter.convert(row.amount, row.from, row.day);
+        spent += convertedBucket(
+          converter.convert(row.each, row.from, row.day),
+          row.count,
+          currency,
+        );
       }
     }
     for (const from of converter?.missing ?? (this.exchangeRates ? [] : foreign)) {

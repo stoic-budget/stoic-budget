@@ -6,7 +6,7 @@ import { Payable, PayableDirection, PayableSource } from '../../entities/payable
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import { TaxRate } from '../../entities/tax-rate.entity';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
-import { priceLines } from '../invoices/invoice-pricing';
+import { docDecimals, priceLines } from '../invoices/invoice-pricing';
 
 /** One rate's part of what a row received for invoices, in the row's currency and minor units. */
 export interface InvoicePart {
@@ -40,6 +40,9 @@ let dayRate: DayRate | null = null;
  */
 export const AFTER_COMMIT = 'after-commit';
 
+/** The row pays invoices in `noRate`, and its day has no rate: its VAT cannot be stated yet. */
+export type Unrated = { noRate: string };
+
 /** Set once by the tax module, which has the exchange rates (see `TransactionTaxSubscriber`). */
 export function setInvoiceDayRate(lookup: DayRate): void {
   dayRate = lookup;
@@ -68,7 +71,13 @@ async function groupsOf(manager: EntityManager, invoice: Invoice): Promise<Group
   const lines = await manager
     .getRepository(InvoiceLineItem)
     .find({ where: { invoiceId: invoice.id }, order: { sortOrder: 'ASC' } });
-  const priced = await priceLines(manager, lines, invoice.pricesIncludeTax);
+  const priced = await priceLines(
+    manager,
+    lines,
+    invoice.pricesIncludeTax,
+    invoice.pricingVersion,
+    docDecimals(invoice),
+  );
   const byRate = new Map<string | null, Group>();
   lines.forEach((line, index) => {
     const group = byRate.get(line.taxRateId) ?? {
@@ -117,7 +126,7 @@ async function groupsOf(manager: EntityManager, invoice: Invoice): Promise<Group
  *   invoices' figures at the rate the bank converted at (its amount over what
  *   the payments brought in), but never above the day's rate: a row carrying
  *   other money too would otherwise lend that money's VAT to the invoices. With
- *   no rate for the day the row is the engine's. Inside a transaction the
+ *   no rate for the day the answer is `Unrated`. Inside a transaction the
  *   answer is `AFTER_COMMIT`: the caller asks again once it has committed.
  * - Lines with no tax rate are what the invoice said: no VAT.
  * - Reverse charge: no tax and no notional tax. The seller owes none; the
@@ -126,7 +135,7 @@ async function groupsOf(manager: EntityManager, invoice: Invoice): Promise<Group
 export async function invoicePartsOf(
   manager: EntityManager,
   row: RowFacts,
-): Promise<InvoicePart[] | null | typeof AFTER_COMMIT> {
+): Promise<InvoicePart[] | null | typeof AFTER_COMMIT | Unrated> {
   const { workspaceId } = row;
   if (row.transactionType !== TransactionType.INCOME) return null;
   const payments = manager.getRepository(PayablePayment);
@@ -160,7 +169,7 @@ export async function invoicePartsOf(
   const factor = sameCurrency
     ? 1
     : await factorOf(row, [...currencies][0], rowMinor / receivedMinor);
-  if (factor === null) return null;
+  if (factor === null) return { noRate: [...currencies][0] };
 
   const parts = new Map<string | null, Group & { netMinor: number }>();
   for (const payment of onRow) {

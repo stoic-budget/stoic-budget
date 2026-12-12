@@ -18,8 +18,18 @@ export interface BudgetAlertDeps {
 }
 
 interface Measured {
+  spentAmount: number | null;
+  percentUsed: number | null;
+}
+
+/** A figure the alert can be judged on: with a row that has no rate, nothing is claimed or sent. */
+interface KnownMeasured {
   spentAmount: number;
   percentUsed: number;
+}
+
+function isKnown(measured: Measured): measured is KnownMeasured {
+  return measured.spentAmount !== null && measured.percentUsed !== null;
 }
 
 interface Period {
@@ -34,7 +44,7 @@ export interface MeasuredPeriod {
 }
 
 /** What every budget alert carries; `periodStart` says which period it is about. */
-function alertMeta(budget: Budget, measured: Measured, period: Period) {
+function alertMeta(budget: Budget, measured: KnownMeasured, period: Period) {
   return {
     budgetId: budget.id,
     categoryId: budget.categoryId,
@@ -53,9 +63,12 @@ function alertMeta(budget: Budget, measured: Measured, period: Period) {
 export async function alertCurrentPeriod(
   deps: BudgetAlertDeps,
   budget: Budget,
-  measured: Measured,
+  measuredFigure: Measured,
   period: Period,
 ): Promise<void> {
+  // Unknown is not 100%: no alert, and nothing is claimed, so the rate arriving later still fires it once.
+  if (!isKnown(measuredFigure)) return;
+  const measured = measuredFigure;
   const { workspaceId } = budget;
   const percentUsed = Math.round(measured.percentUsed);
   const common = {
@@ -110,7 +123,10 @@ export async function alertPastPeriods(
   budget: Budget,
   periods: MeasuredPeriod[],
 ): Promise<void> {
-  const over = periods.filter(({ measured }) => measured.percentUsed >= 100);
+  const over = periods.filter(
+    (period): period is MeasuredPeriod & { measured: KnownMeasured } =>
+      isKnown(period.measured) && period.measured.percentUsed >= 100,
+  );
   if (over.length === 0) return;
   const sent: Array<{ meta: Record<string, unknown> | null; created_at: Date }> =
     await deps.budgets.manager.query(
@@ -148,7 +164,7 @@ export async function alertPastPeriods(
 async function notifyPastPeriods(
   deps: BudgetAlertDeps,
   budget: Budget,
-  fresh: MeasuredPeriod[],
+  fresh: Array<MeasuredPeriod & { measured: KnownMeasured }>,
 ): Promise<void> {
   if (fresh.length === 0) return;
   const days = (period: Period) => ({ start: localDay(period.start), end: localDay(period.end) });

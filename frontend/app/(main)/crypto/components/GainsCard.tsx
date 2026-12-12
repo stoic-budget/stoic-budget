@@ -14,11 +14,13 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
 import { Fragment, useState } from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { ChevronDown, ChevronRight } from '@/app/components/icons';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import type { CryptoDisposal, CryptoGains } from '../hooks/useCrypto';
 import { gainsCsv } from './gains-csv';
+import { groupDisposals, isUncoveredDust, isZeroMoney } from './gains-groups';
 
 export type GainsCardLabels = {
   title: string;
@@ -69,9 +71,6 @@ type GainsCardProps = GainsControlsProps & GainsBodyProps & { labels: GainsCardL
 const numberCell = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' } as const;
 const DAY_FORMAT: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' };
 
-/** Below a cent the sum reads as $0.00, and a $0.00 is neither a gain nor a loss. */
-const isZeroMoney = (value: number): boolean => Math.abs(value) < 0.005;
-
 /**
  * "Oct 24, 2025". A bare `YYYY-MM-DD` is read at local noon: parsed as UTC
  * midnight it would show the day before west of Greenwich.
@@ -83,63 +82,16 @@ export const formatDay = (value: string, locale: string): string =>
     locale,
   );
 
-/**
- * Dust with no purchase behind it: nothing covered was sold and the covered
- * proceeds round to nothing. Real, but noise next to the sales that count.
- */
-const isUncoveredDust = (disposal: CryptoDisposal): boolean =>
-  disposal.amount === 0 && isZeroMoney(disposal.proceeds);
-
-type GainGroup = {
-  key: string;
-  date: string;
-  asset: string;
-  lots: CryptoDisposal[];
-  amount: number;
-  proceeds: number;
-  cost: number;
-  gain: number;
-  /** A sale in it has no price for its day: its figures are not finished. */
-  proceedsUnknown: boolean;
-};
-
-/** One sale day of one coin, however many purchase lots it consumed. */
-export function groupDisposals(disposals: readonly CryptoDisposal[]): GainGroup[] {
-  const groups = new Map<string, GainGroup>();
-  for (const disposal of disposals) {
-    const key = `${disposal.date}|${disposal.asset}`;
-    let group = groups.get(key);
-    if (!group) {
-      group = {
-        key,
-        date: disposal.date,
-        asset: disposal.asset,
-        lots: [],
-        amount: 0,
-        proceeds: 0,
-        cost: 0,
-        gain: 0,
-        proceedsUnknown: false,
-      };
-      groups.set(key, group);
-    }
-    group.lots.push(disposal);
-    group.amount += disposal.amount;
-    group.proceeds += disposal.proceeds;
-    group.cost += disposal.cost;
-    group.gain += disposal.gain;
-    group.proceedsUnknown ||= disposal.proceedsUnknown === true;
-  }
-  return [...groups.values()];
-}
-
 function GainValue({
   value,
   money,
 }: {
-  value: number;
+  value: number | null;
   money: (value: number) => string;
 }): React.JSX.Element {
+  if (value === null) {
+    return <span>—</span>;
+  }
   if (isZeroMoney(value)) {
     return (
       <Box component="span" className={PRIVATE_CLASS} sx={{ color: 'var(--muted-foreground)' }}>
@@ -254,11 +206,19 @@ export function GainsBody({ gains, labels, locale, money }: GainsBodyProps): Rea
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [showDust, setShowDust] = useState(false);
 
+  const notice = gains.missingRates?.length ? (
+    <MissingRatesBanner notCounted={[...gains.missingRates]} missing={gains.missing} />
+  ) : null;
+  const figure = (value: number | null): string => (value === null ? '—' : money(value));
+
   if (gains.disposals.length === 0) {
+    // A sale that waits for its rate is not booked yet: "no sales" would be untrue.
     return (
-      <Typography variant="body2" sx={{ color: 'var(--muted-foreground)' }}>
-        {labels.empty}
-      </Typography>
+      notice ?? (
+        <Typography variant="body2" sx={{ color: 'var(--muted-foreground)' }}>
+          {labels.empty}
+        </Typography>
+      )
     );
   }
 
@@ -284,6 +244,7 @@ export function GainsBody({ gains, labels, locale, money }: GainsBodyProps): Rea
 
   return (
     <Box>
+      {notice}
       <Typography variant="body2" data-testid="gains-totals" sx={{ fontSize: 13, ...muted }}>
         <span>
           {labels.totalRealized}{' '}
@@ -295,14 +256,14 @@ export function GainsBody({ gains, labels, locale, money }: GainsBodyProps): Rea
         <span>
           {labels.proceeds}{' '}
           <Box component="span" className={PRIVATE_CLASS} sx={valueSx}>
-            {money(gains.proceeds)}
+            {figure(gains.proceeds)}
           </Box>
         </span>
         {' · '}
         <span>
           {labels.cost}{' '}
           <Box component="span" className={PRIVATE_CLASS} sx={valueSx}>
-            {money(gains.cost)}
+            {figure(gains.cost)}
           </Box>
         </span>
       </Typography>
@@ -395,14 +356,14 @@ export function GainsBody({ gains, labels, locale, money }: GainsBodyProps): Rea
                         {amountFormat.format(group.amount)}
                       </TableCell>
                       <TableCell align="right" className={PRIVATE_CLASS} sx={numberCell}>
-                        {group.proceedsUnknown ? labels.noPrice : money(group.proceeds)}
+                        {group.proceedsUnknown ? labels.noPrice : figure(group.proceeds)}
                       </TableCell>
                       <TableCell
                         align="right"
                         className={PRIVATE_CLASS}
                         sx={{ ...numberCell, ...muted }}
                       >
-                        {group.proceedsUnknown ? '—' : money(group.cost)}
+                        {group.proceedsUnknown ? '—' : figure(group.cost)}
                       </TableCell>
                       <TableCell align="right" sx={numberCell}>
                         {groupHeldDays(group.lots)}
@@ -437,14 +398,14 @@ export function GainsBody({ gains, labels, locale, money }: GainsBodyProps): Rea
                             className={PRIVATE_CLASS}
                             sx={{ ...numberCell, ...muted }}
                           >
-                            {lot.proceedsUnknown ? labels.noPrice : money(lot.proceeds)}
+                            {lot.proceedsUnknown ? labels.noPrice : figure(lot.proceeds)}
                           </TableCell>
                           <TableCell
                             align="right"
                             className={PRIVATE_CLASS}
                             sx={{ ...numberCell, ...muted }}
                           >
-                            {lot.proceedsUnknown ? '—' : money(lot.cost)}
+                            {lot.proceedsUnknown ? '—' : figure(lot.cost)}
                           </TableCell>
                           <TableCell align="right" sx={{ ...numberCell, ...muted }}>
                             {lot.heldDays ?? '—'}

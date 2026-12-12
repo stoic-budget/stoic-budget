@@ -1,5 +1,6 @@
 'use client';
 
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import type { TableGroup } from '../hooks/useTableGroups';
 import { type ConvertedLabels, convertedNote } from '../utils/convertedNote';
@@ -111,6 +112,14 @@ export function GroupSummary({
           </li>
         ))}
       </ul>
+      {/* Under the list, not in a row: a row is a button. */}
+      {groups.some(group => group.aggregates.some(item => item.missingRates?.length)) ? (
+        <p className="seneca-ct__groups-hint">
+          <SetRateLink
+            gaps={groups.flatMap(group => group.aggregates.flatMap(item => item.missing ?? []))}
+          />
+        </p>
+      ) : null}
     </section>
   );
 }

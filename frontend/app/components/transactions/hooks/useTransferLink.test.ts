@@ -56,6 +56,7 @@ describe('useTransferLink', () => {
             currency: 'EUR',
             exchangeRate: null,
             amountForeign: null,
+            amountForeignCurrency: null,
             categoryId: null,
             branchId: null,
             walletId: null,

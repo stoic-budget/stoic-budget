@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expectRateLink } from '@/app/test/rate-link';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { parseISO } from 'date-fns';
 import type React from 'react';
@@ -167,6 +168,7 @@ describe('TagPage', () => {
     expect(screen.getByText('12 days')).toBeTruthy();
     expect(screen.getByText('30 days')).toBeTruthy();
     expect(screen.getByText('byYearTitle')).toBeTruthy();
+    expectRateLink();
   });
 
   it('narrows the rows to a month when its bar is pressed, and back', async () => {

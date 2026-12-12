@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { CustomTable } from '../../entities/custom-table.entity';
 import { CustomTableColumn } from '../../entities/custom-table-column.entity';
@@ -210,7 +211,8 @@ export class CustomTableSharesService {
     const rows = await query.getMany();
     const columns = await this.columnRepository.find({ where: { tableId: share.tableId } });
     // As the table shows them: formulas worked out, relations by their label.
-    applyFormulaColumns(rows, columns);
+    const today = await clockToday(this.rowRepository, share.workspaceId);
+    applyFormulaColumns(rows, columns, today);
     await this.relations.applyRelationLabels(
       rows,
       await sameWorkspaceRelations(this.tableRepository, columns, share.workspaceId),

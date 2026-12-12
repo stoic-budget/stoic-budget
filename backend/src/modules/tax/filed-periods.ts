@@ -11,8 +11,11 @@ import { redactPrivate } from '../../common/utils/transaction-privacy.util';
 import { TaxReturn, TaxReturnStatus } from '../../entities/tax-return.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from './jurisdictions.service';
+import { ratedInvoiceRows, withRated } from './rated-invoice-rows';
 import { returnRows } from './return-rows';
+import { unratedInvoiceRows } from './unrated-invoice-rows';
 import { vatFiguresOf } from './vat-figures';
 
 /**
@@ -105,9 +108,14 @@ export interface NotInFiledReturnRow {
   reason: 'confirmed_late' | 'changed_late' | 'no_rate';
   date: string;
   counterparty: string;
-  /** What the return reports for it: the notional figure under reverse charge. */
-  taxAmount: number;
+  /**
+   * What the return reports for it: the notional figure under reverse charge. Null for an
+   * invoice payment waiting for a rate, whose VAT is not worked out.
+   */
+  taxAmount: number | null;
+  /** The currency of `taxAmount`; of a waiting row, the one with no rate into `to`. */
   currency: string;
+  to?: string;
   /** When it was confirmed, when known (rows confirmed before #669 have no time). */
   confirmedAt: Date | null;
 }
@@ -140,12 +148,11 @@ export async function notInFiledReturn(
   }
   const filedAt = new Date(filed.filedAt).getTime();
   const inSnapshot = new Set((filed.snapshot ?? []).map(line => line.transactionId));
-  const rows = await returnRows(
-    transactions,
-    filed.workspaceId,
-    filed.periodStart,
-    filed.periodEnd,
-  );
+  const period = [transactions, filed.workspaceId, filed.periodStart, filed.periodEnd] as const;
+  // Rows whose rate has arrived are read with their figures, as the return reads them.
+  const rated = await ratedInvoiceRows(...period);
+  const ratedIds = new Set(rated.map(row => row.id));
+  const rows = withRated(await returnRows(...period), rated);
   const listed: NotInFiledReturnRow[] = [];
   for (const row of rows) {
     // Read before redaction: a private row's side comes from the category it had.
@@ -153,7 +160,11 @@ export async function notInFiledReturn(
     if (inSnapshot.has(row.id) || !Number.isFinite(tax) || tax === 0) {
       continue;
     }
-    const reason = await reasonLeftOut(rates, filed, row, filedAt);
+    // Filing refuses a period with a waiting row, so one rated here was taxed afterwards:
+    // what its stored figures will say once the schedule writes them.
+    const reason =
+      (await reasonLeftOut(rates, filed, row, filedAt)) ??
+      (ratedIds.has(row.id) ? 'changed_late' : null);
     if (!reason) {
       continue;
     }
@@ -167,6 +178,19 @@ export async function notInFiledReturn(
       currency: row.currency,
       confirmedAt: row.verifiedAt,
     });
+  }
+  // A payment waiting for a rate has no tax yet, so `returnRows` does not have it at all.
+  const waiting = await unratedInvoiceRows(
+    transactions,
+    filed.workspaceId,
+    filed.periodStart,
+    filed.periodEnd,
+    { rates: rates as ExchangeRatesService, currency: filed.currency.toUpperCase() },
+  );
+  for (const row of waiting.missing) {
+    if (inSnapshot.has(row.transactionId) || ratedIds.has(row.transactionId)) continue;
+    if (listed.some(item => item.transactionId === row.transactionId)) continue;
+    listed.push({ ...row, reason: 'no_rate', taxAmount: null });
   }
   return listed;
 }
@@ -188,11 +212,12 @@ async function reasonLeftOut(
   if (from === filed.currency.toUpperCase()) {
     return null;
   }
-  const rate = await rates.getRateOrNull(
+  const rate = await rateOrNull(
+    rates,
     from,
     filed.currency,
-    new Date(row.transactionDate),
     filed.workspaceId,
+    new Date(row.transactionDate),
   );
   return rate === null ? 'no_rate' : null;
 }

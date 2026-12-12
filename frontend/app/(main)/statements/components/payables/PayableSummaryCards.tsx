@@ -71,6 +71,9 @@ function PayableSummaryCards({
               <div className={`seneca-payable-summary__value ${PRIVATE_CLASS}`}>
                 {loading ? (
                   <Skeleton variant="text" width={120} />
+                ) : item.value === null ? (
+                  // No rate for a currency in it: a dash, not a face-value sum.
+                  EMPTY
                 ) : item.value === 0 ? (
                   EMPTY
                 ) : (
@@ -103,8 +106,11 @@ function PayableSummaryCards({
             .replace('{currencies}', converted.join(', '))}
         </p>
       )}
-      {/* Bills in a currency with no rate count at face value: say which (#787). */}
-      <MissingRatesBanner currencies={[...(summary?.missingRates ?? [])]} />
+      {/* Bills in a currency with no rate are left out of the figures: say which (#787). */}
+      <MissingRatesBanner
+        notCounted={[...(summary?.missingRates ?? [])]}
+        missing={summary?.missing}
+      />
     </div>
   );
 }

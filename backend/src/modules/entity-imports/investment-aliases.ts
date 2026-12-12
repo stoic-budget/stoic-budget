@@ -219,8 +219,24 @@ export const INVESTMENT_ENUM_ALIASES: Record<string, Record<string, string[]>> =
   },
   weightUnit: {
     g: ['g', 'gr', 'gram', 'grams', 'г', 'гр', 'грамм', 'граммы', 'gramm'],
-    ozt: ['ozt', 'oz', 'ounce', 'ounces', 'troy', 'troyounce', 'унция', 'унции', 'унц'],
-    kg: ['kg', 'kilo', 'kilogram', 'кг', 'килограмм'],
+    ozt: [
+      'ozt',
+      'oz',
+      'oz t',
+      't oz',
+      'toz',
+      'tr oz',
+      'ounce',
+      'ounces',
+      'troy',
+      'troyounce',
+      'unze',
+      'unzen',
+      'унция',
+      'унции',
+      'унц',
+    ],
+    kg: ['kg', 'kgs', 'kilo', 'kilos', 'kilogram', 'kilograms', 'kilogramm', 'кг', 'килограмм'],
   },
 
   assetClass: {

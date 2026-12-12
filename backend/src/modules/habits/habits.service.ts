@@ -2,6 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { netFlowAmountSql, spendingSideSql } from '../../common/utils/counted-transactions.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type {
   CreateHabitBody,
   Habit,
@@ -11,15 +13,15 @@ import type {
 } from '../../contracts';
 import { HabitPayee } from '../../entities/habit-payee.entity';
 import { Tag } from '../../entities/tag.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
+import { convertRows, loadDayConverter, wasLeftOut } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { buildRateMap, convertWith, normalizeCurrency } from '../goals/goal-money.util';
+import { normalizeCurrency } from '../goals/goal-money.util';
 import { countedFlowsQuery, perTag } from '../reports/tag-flows.util';
 import { forgetHabitPayee, restoreHabitPayee } from '../tags/habit-memory';
-import { todayUtc } from '../tags/tag-rhythm.util';
 import { type TagView, tagView } from '../tags/tag-view';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
-import { habitOverview, overviewRange } from './habit-overview.util';
+import { habitOverview, leftOutKey, overviewRange } from './habit-overview.util';
 
 /**
  * A member's habits: private tags of kind `habit` with an icon, counted on the
@@ -47,14 +49,14 @@ export class HabitsService {
     if (habits.length === 0) {
       return [];
     }
-    const today = todayUtc();
+    const today = await clockToday(this.tagRepository, workspaceId);
     const shown = month ?? today.slice(0, 7);
     const { from, to } = overviewRange(shown);
     const ids = habits.map(habit => habit.id);
     const spending = () =>
       perTag(countedFlowsQuery(this.transactionRepository, workspaceId, viewer))
         .andWhere('tp.tag_id IN (:...ids)', { ids })
-        .andWhere('t.transaction_type = :expense', { expense: TransactionType.EXPENSE })
+        .andWhere(spendingSideSql('t'))
         .andWhere('t.transaction_date <= :to', { to });
 
     const [raw, last, remembered, target] = await Promise.all([
@@ -63,11 +65,20 @@ export class HabitsService {
         .select('tp.tag_id', 'tagId')
         .addSelect(`to_char(t.transaction_date, 'YYYY-MM-DD')`, 'day')
         .addSelect('t.currency', 'currency')
-        .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'amount')
+        // Rows sharing an amount are a bucket: each converts at its day's rate, then they add.
+        .addSelect(netFlowAmountSql('t'), 'amount')
+        .addSelect('COUNT(*)', 'count')
         .groupBy('1')
         .addGroupBy('2')
         .addGroupBy('3')
-        .getRawMany<{ tagId: string; day: string; currency: string | null; amount: string }>(),
+        .addGroupBy('4')
+        .getRawMany<{
+          tagId: string;
+          day: string;
+          currency: string | null;
+          amount: string;
+          count: string;
+        }>(),
       spending()
         .select('tp.tag_id', 'tagId')
         .addSelect(`to_char(MAX(t.transaction_date), 'YYYY-MM-DD')`, 'day')
@@ -82,10 +93,10 @@ export class HabitsService {
     ]);
 
     const currency = normalizeCurrency(target);
-    const rates = await buildRateMap(
+    const convert = await loadDayConverter(
       this.exchangeRates,
-      raw.map(row => normalizeCurrency(row.currency ?? currency)),
       currency,
+      raw.map(row => ({ currency: normalizeCurrency(row.currency ?? currency), day: row.day })),
       workspaceId,
     );
     const payees = new Map<string, Array<{ id: string; name: string }>>();
@@ -94,15 +105,27 @@ export class HabitsService {
       list.push({ id: link.payeeId, name: link.payee?.name ?? '' });
       payees.set(link.tagId, list);
     }
+    // A row whose own day had no rate is left out of its month, which is then unknown.
+    const leftOut = new Set<string>();
+    const gaps = new Map<string, Map<string, string>>();
+    const rows = raw.flatMap(row => {
+      const own = normalizeCurrency(row.currency ?? currency);
+      const amount = convertRows(convert, { ...row, currency: own }, currency);
+      if (wasLeftOut(convert, { amount: row.amount, currency: own }, amount)) {
+        leftOut.add(leftOutKey(row.tagId, row.day));
+        const byCurrency = gaps.get(row.tagId) ?? new Map<string, string>();
+        const seen = byCurrency.get(own);
+        if (seen === undefined || row.day < seen) byCurrency.set(own, row.day);
+        gaps.set(row.tagId, byCurrency);
+        return [];
+      }
+      return [{ tagId: row.tagId, day: row.day, amount }];
+    });
     return habitOverview({
       habits: habits.map(habit => ({ id: habit.id, name: habit.name, icon: habit.icon })),
-      // A currency without a rate is left out, as on the tag page.
-      rows: raw.flatMap(row => {
-        const code = normalizeCurrency(row.currency ?? currency);
-        return rates.has(code)
-          ? [{ tagId: row.tagId, day: row.day, amount: convertWith(rates, row.amount, code) }]
-          : [];
-      }),
+      rows,
+      leftOut,
+      gaps,
       lastDates: new Map(last.map(row => [row.tagId, row.day])),
       payees,
       month: shown,

@@ -1,3 +1,4 @@
+import { formatDay } from '../../../contracts/money/day';
 import {
   Payable,
   PayableDirection,
@@ -11,7 +12,7 @@ import {
   parseImportDate,
   parseImportNumber,
 } from '../helpers/import-values';
-import { resolveEnumAlias } from '../target-aliases';
+import { resolveWording } from '../money-wording';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
 
 /** Same vendor, amount and due date already present → skipped, never duplicated. */
@@ -57,10 +58,10 @@ export class PayablesTarget implements ImportTarget {
         continue;
       }
       const status =
-        (resolveEnumAlias('status', ctx.cell(row, 'status')) as PayableStatus | null) ??
+        (resolveWording('status', ctx.cell(row, 'status')) as PayableStatus | null) ??
         PayableStatus.TO_PAY;
       const direction =
-        (resolveEnumAlias('direction', ctx.cell(row, 'direction')) as PayableDirection | null) ??
+        (resolveWording('direction', ctx.cell(row, 'direction')) as PayableDirection | null) ??
         (value < 0 ? PayableDirection.PAYABLE : PayableDirection.PAYABLE);
       const saved = await repo.save(
         repo.create({
@@ -86,7 +87,7 @@ export class PayablesTarget implements ImportTarget {
   }
 
   private key(vendor: string, amount: number, dueDate: Date | string | null): string {
-    const day = dueDate ? new Date(dueDate).toISOString().slice(0, 10) : '';
-    return `${nameKey(vendor)}|${amount.toFixed(2)}|${day}`;
+    const day = dueDate ? formatDay(new Date(dueDate)) : '';
+    return `${nameKey(vendor)}|${amount.toFixed(2)}|${day}`; // not money: a dedupe key, not shown
   }
 }

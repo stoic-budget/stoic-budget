@@ -13,8 +13,9 @@ const numberFormat = new Intl.NumberFormat('en-US', {
 
 export const number = (amount: number | string): string => numberFormat.format(Number(amount));
 
-export const money = (amount: number | string, currency: string): string =>
-  `${number(amount)} ${currency}`;
+/** A null amount is a total the server withheld for want of an exchange rate: never guess it. */
+export const money = (amount: number | string | null, currency: string): string =>
+  amount === null ? 'unknown (no exchange rate)' : `${number(amount)} ${currency}`;
 
 export const isoDay = (date: Date): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -63,7 +64,7 @@ export function periodOf(
 /** The figures leave out or count at face value amounts in currencies with no rate. */
 export function missingRatesNote(currencies: readonly string[]): string {
   return currencies.length > 0
-    ? `\nNote: amounts in ${currencies.join(', ')} have no exchange rate and are counted at face value.\n`
+    ? `\nNote: amounts in ${currencies.join(', ')} have no exchange rate: a total that includes them is unknown, never a guess.\n`
     : '';
 }
 
@@ -110,9 +111,10 @@ export function formatNamedTotals(
 
 /** Every day with money moving; the rest are said to be empty instead of taking a line each. */
 export function formatDays(
-  days: ReadonlyArray<{ date: string; income: number; expense: number }>,
+  days: ReadonlyArray<{ date: string; income: number | null; expense: number | null }>,
   currency: string,
 ): string {
+  // A null side has no exchange rate: `money` says it is unknown.
   const active = days.filter(day => day.income !== 0 || day.expense !== 0);
   if (active.length === 0) {
     return '- no income or spending in this period';
@@ -142,13 +144,17 @@ export function forecastSection(forecast: ForecastResponse): string {
   const taxHeld = forecast.taxReserve
     ? ` (after holding ${money(forecast.taxReserve, currency)} for tax)`
     : '';
+  // A currency without a rate makes every figure unknown: say so, never a guess.
+  if (forecast.missingRates?.length) {
+    return `Forecast: unknown, no exchange rate for ${forecast.missingRates.join(', ')}.`;
+  }
   return [
     `Safe to spend until ${forecast.safeToSpend.untilDate}: ${money(forecast.safeToSpend.amount, currency)}${taxHeld}`,
     `Typical month: income ${money(forecast.monthlyIncome, currency)}, expenses ${money(forecast.monthlyExpense, currency)}`,
     `Runway: ${forecast.runwayMonths === null ? 'n/a (not burning savings)' : `${forecast.runwayMonths.toFixed(1)} months`}`,
     `Projected balance: ${money(forecast.openingBalance, currency)} today, ${money(forecast.closingBalance, currency)} at the end of the forecast, lowest ${money(forecast.lowestBalance, currency)} on ${forecast.lowestBalanceDate}`,
     ...(forecast.shortfallDate ? [`The balance runs short on ${forecast.shortfallDate}`] : []),
-    ...(forecast.unscheduledCommitted > 0
+    ...((forecast.unscheduledCommitted ?? 0) > 0
       ? [
           `Bills with no due date, not in the projection: ${money(forecast.unscheduledCommitted, currency)}`,
         ]
@@ -199,9 +205,11 @@ export function taxYearSection(report: TaxYearReport): string {
         `- ${category.name} (${category.type}): ${money(category.total, report.currency)}, ${category.count} rows, ${category.documentCount} with documents`,
     )
     .join('\n');
-  const size = (row: TaxYearReport['rows'][number]) => Math.abs(row.converted ?? row.amount);
+  // With an unrated row no order by size is true: the rows go by date, as the report lists them.
+  const ranked = report.missingRateCurrencies.length === 0;
+  const size = (row: TaxYearReport['rows'][number]) => Math.abs(row.converted ?? 0);
   const rows = [...report.rows]
-    .sort((left, right) => size(right) - size(left))
+    .sort((left, right) => (ranked ? size(right) - size(left) : 0))
     .slice(0, 20)
     .map(
       row =>
@@ -210,5 +218,5 @@ export function taxYearSection(report: TaxYearReport): string {
     .join('\n');
   return `Tax year ${report.year} — tax-relevant income ${money(report.total.income, report.currency)}, tax-relevant expenses ${money(report.total.expense, report.currency)}:
 ${categories || '- nothing marked tax-relevant yet'}
-${rows ? `Largest tax-relevant rows of ${report.rows.length}:\n${rows}\n` : ''}${missingRatesNote(report.missingRateCurrencies)}`;
+${rows ? `${ranked ? 'Largest tax-relevant' : 'Tax-relevant'} rows of ${report.rows.length}:\n${rows}\n` : ''}${missingRatesNote(report.missingRateCurrencies)}`;
 }

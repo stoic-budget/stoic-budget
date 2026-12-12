@@ -1,6 +1,7 @@
 import * as xlsx from 'xlsx';
 import { APP_NAME } from '../../common/brand';
 import { toCsv } from '../../common/utils/csv.util';
+import { storedDecimal } from '../../common/utils/money.util';
 import { neutralizeSpreadsheetFormulaCell } from '../../common/utils/spreadsheet-formula.util';
 import type { TaxReturnSnapshotLine } from '../../entities/tax-return.entity';
 import { loadPdfMake } from '../reports/report-document.util';
@@ -20,10 +21,12 @@ export interface TaxReturnDocumentInput {
   status: 'draft' | 'filed';
   filedAt: string | null;
   currency: string;
-  outputTax: number;
-  inputTax: number;
-  netPayable: number;
+  outputTax: number | null;
+  inputTax: number | null;
+  netPayable: number | null;
   lines: TaxReturnSnapshotLine[];
+  /** A draft's rows left out for want of a rate: why its figures are dashes. */
+  missingRates?: ReadonlyArray<{ date: string; currency: string; counterparty: string }>;
 }
 
 const DIRECTION_LABEL: Record<string, string> = {
@@ -33,7 +36,7 @@ const DIRECTION_LABEL: Record<string, string> = {
 };
 
 function money(value: number, currency: string): string {
-  return `${Number(value).toFixed(2)} ${currency}`;
+  return `${storedDecimal(Number(value), currency)} ${currency}`;
 }
 
 export function buildFileName(input: TaxReturnDocumentInput, extension: string): string {
@@ -59,17 +62,25 @@ function lineRows(input: TaxReturnDocumentInput): Array<Record<string, string | 
   }));
 }
 
+/** No exchange rate, no figure: a dash. */
+const known = (value: number | null, currency: string) =>
+  value === null ? '—' : money(value, currency);
+
 function summaryRows(input: TaxReturnDocumentInput): Array<[string, string]> {
   return [
     ['Jurisdiction', `${input.jurisdictionName} (${input.taxName})`],
     ['Period', `${input.periodStart} — ${input.periodEnd}`],
     ['Status', input.status === 'filed' ? `Filed ${input.filedAt ?? ''}`.trim() : 'Draft'],
-    ['Output tax', money(input.outputTax, input.currency)],
-    ['Input tax', money(input.inputTax, input.currency)],
+    ['Output tax', known(input.outputTax, input.currency)],
+    ['Input tax', known(input.inputTax, input.currency)],
     [
-      input.netPayable < 0 ? 'Reclaimable' : 'Payable',
-      money(Math.abs(input.netPayable), input.currency),
+      (input.netPayable ?? 0) < 0 ? 'Reclaimable' : 'Payable',
+      known(input.netPayable === null ? null : Math.abs(input.netPayable), input.currency),
     ],
+    ...(input.missingRates ?? []).map((row): [string, string] => [
+      'No exchange rate',
+      neutralizeSpreadsheetFormulaCell(`${row.date} ${row.currency} ${row.counterparty}`),
+    ]),
   ];
 }
 
@@ -159,7 +170,21 @@ export async function buildTaxReturnPdf(input: TaxReturnDocumentInput): Promise<
                 ...rows.map(row =>
                   header.map(key => {
                     const value = row[key];
-                    return typeof value === 'number' ? value.toFixed(2) : String(value ?? '');
+                    // A rate is no sum of money: 0.00192 must not print as 0.00.
+                    if (key === 'Exchange rate') {
+                      return value === null || value === undefined || value === ''
+                        ? ''
+                        : Number(value).toLocaleString('en-US', {
+                            maximumSignificantDigits: 8,
+                            useGrouping: false,
+                          });
+                    }
+                    if (typeof value !== 'number') {
+                      return String(value ?? '');
+                    }
+                    // Own-currency columns print in the line's currency, the converted one in the return's.
+                    const own = key === 'Net amount' || key === 'Tax amount';
+                    return storedDecimal(value, own ? String(row.Currency) : input.currency);
                   }),
                 ),
               ],

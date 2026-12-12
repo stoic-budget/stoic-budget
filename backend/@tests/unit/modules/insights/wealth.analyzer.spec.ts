@@ -1,11 +1,12 @@
 import { InsightSeverity, InsightType } from '@/entities/insight.entity';
-import { isoDate, shiftDays } from '@/modules/balance/snapshot-series';
+import { shiftDays } from '@/modules/balance/snapshot-series';
+import { dayKey } from '@/modules/pay-period/pay-period-dates';
 import { HISTORY_MONTHS } from '@/modules/insights/analyzers/spending-history';
 import { MILESTONE_WINDOW_DAYS, WealthAnalyzer } from '@/modules/insights/analyzers/wealth.analyzer';
 
 const CONTEXT = { userId: 'user-1', workspaceId: 'workspace-1' };
 const NOW = new Date(2026, 10, 18, 12);
-const TODAY = isoDate(new Date());
+const TODAY = dayKey(NOW);
 
 /** `date_trunc('month', …)` as the driver hands it back, `monthsAgo` before NOW. */
 const monthOf = (monthsAgo: number) => new Date(2026, 10 - monthsAgo, 1);
@@ -99,7 +100,12 @@ function createTransactionRepository(options: {
 }
 
 function createNetWorthService(
-  answers: Array<{ series?: Array<{ date: string; value: number }>; high?: number | null; highDate?: string }>,
+  answers: Array<{
+    series?: Array<{ date: string; value: number }>;
+    high?: number | null;
+    highDate?: string;
+    missingRates?: string[];
+  }>,
 ) {
   const queue = [...answers];
   return {
@@ -110,6 +116,7 @@ function createNetWorthService(
         currency: 'EUR',
         current: series.at(-1)?.value ?? 0,
         series,
+        missingRates: answer.missingRates ?? [],
         allTimeHigh:
           answer.high === null || answer.high === undefined
             ? null
@@ -158,6 +165,21 @@ describe('WealthAnalyzer', () => {
         messageParams: { cashAmount: 19_500, reserveAmount: 12_000, months: 9, currency: 'EUR' },
         deduplicationKey: 'financial:idle_cash:workspace-1',
       });
+    });
+
+    it('stays quiet when some of the cash is in a currency with no rate, not counting it as nothing', async () => {
+      const repository = createTransactionRepository({
+        rows: steadyMonths(),
+        accounts: 1,
+        balances: [
+          { currency: 'EUR', balance: '15000' },
+          { currency: 'XTS', balance: '5000' },
+        ],
+      });
+
+      expect(keys(await createAnalyzer(repository).analyze(CONTEXT, NOW))).not.toContain(
+        'pattern.idle_cash',
+      );
     });
 
     it('stays quiet without a real account, whatever the rows add up to', async () => {
@@ -259,6 +281,17 @@ describe('WealthAnalyzer', () => {
         range: '30d',
         to: shiftDays(windowStart, -1),
       });
+    });
+
+    // A peak of 0 sits below the rung before any milestone, so an unknown one announces nothing.
+    it('stays quiet when an earlier day is unknown, so no earlier high is known', async () => {
+      const netWorth = createNetWorthService([
+        { series: [{ date: TODAY, value: 100_400 }], high: 100_400, highDate: TODAY },
+        { high: null, missingRates: ['XTS'] },
+      ]);
+      const repository = createTransactionRepository({ rows: steadyMonths() });
+
+      expect(await createAnalyzer(repository, netWorth).analyze(CONTEXT, NOW)).toEqual([]);
     });
 
     it('does not look further back when the all-time high is older than the window', async () => {

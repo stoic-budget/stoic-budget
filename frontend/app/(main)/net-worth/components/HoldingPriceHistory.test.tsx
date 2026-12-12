@@ -63,6 +63,7 @@ describe('HoldingPriceHistory', () => {
       basis: 'trades',
       health: { status: 'ok', lastCloseOn: '2026-03-09', failures: 0 },
       firstCloseOn: '2026-03-01',
+      missingRates: [],
       points: [point('2026-03-01', null, 0), point('2026-03-02', 150, 144), point('2026-03-03', 156, 144)],
     };
   });
@@ -73,6 +74,14 @@ describe('HoldingPriceHistory', () => {
     // The day before the first close has no value to draw.
     expect(screen.getByTestId('returns-area')).toHaveTextContent('2');
     expect(screen.getByTestId('price-health')).toHaveTextContent('Last close Mar 9, 2026');
+  });
+
+  it('names the currency with no rate and links to set one', () => {
+    hookMock.history = { ...(hookMock.history as History), missingRates: ['XTS'] };
+    render(<HoldingPriceHistory holding={holding} locale="en" />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('no exchange rate for XTS');
+    expect(screen.getByRole('alert').querySelector('a')).not.toBeNull();
   });
 
   it('says the feed stopped and what to do about it', () => {

@@ -1,11 +1,13 @@
 import * as xlsx from 'xlsx';
+import { formatDecimal, roundToCurrency } from '../../common/utils/money.util';
 import type { BalanceAccountNode, BalanceSheetResponse } from '../../contracts';
 import { loadPdfMake } from '../reports/report-document.util';
 
 /** The balance sheet as a spreadsheet or a PDF, two columns side by side. */
 
-function formatAmount(value: number, currency: string): string {
-  return `${round2(value).toFixed(2)} ${currency}`;
+/** In the currency's own digits: fils for a dinar, whole yen. */
+export function formatAmount(value: number, currency: string): string {
+  return `${formatDecimal(value, currency)} ${currency}`;
 }
 
 function getExportLabels(locale?: string): Record<string, string> {
@@ -21,6 +23,7 @@ function getExportLabels(locale?: string): Record<string, string> {
       yes: 'Да',
       no: 'Нет',
       notBalanced: 'не сходится',
+      noRate: 'Нет курса, суммы неизвестны',
     },
     en: {
       balanceAsOf: 'Balance sheet as of',
@@ -32,6 +35,7 @@ function getExportLabels(locale?: string): Record<string, string> {
       yes: 'Yes',
       no: 'No',
       notBalanced: 'not balanced',
+      noRate: 'No exchange rate, figures unknown',
     },
     kk: {
       balanceAsOf: 'Баланс',
@@ -43,6 +47,7 @@ function getExportLabels(locale?: string): Record<string, string> {
       yes: 'Иә',
       no: 'Жоқ',
       notBalanced: 'сәйкес емес',
+      noRate: 'Бағам жоқ, сомалар белгісіз',
     },
   };
 
@@ -51,40 +56,56 @@ function getExportLabels(locale?: string): Record<string, string> {
 
 function flattenForExport(
   accounts: BalanceAccountNode[],
+  currency: string,
   level = 0,
-): Array<{ label: string; amount: number }> {
-  const rows: Array<{ label: string; amount: number }> = [];
+): Array<{ label: string; amount: number | null }> {
+  const rows: Array<{ label: string; amount: number | null }> = [];
 
   for (const account of accounts) {
     rows.push({
       label: `${'  '.repeat(level)}${account.name}`,
-      amount: round2(account.amount),
+      // As on screen: a line with a currency that has no rate is unknown.
+      amount: account.amount === null ? null : roundToCurrency(account.amount, currency),
     });
 
     if (account.children.length > 0) {
-      rows.push(...flattenForExport(account.children, level + 1));
+      rows.push(...flattenForExport(account.children, currency, level + 1));
     }
   }
 
   return rows;
 }
 
+const lineText = (amount: number | null, currency: string): string =>
+  amount === null ? '—' : formatAmount(amount, currency);
+
+const lineCell = (amount: number | null, currency: string): number | string =>
+  amount === null ? '—' : roundToCurrency(amount, currency);
+
+/** The currencies to rate, said above the figures. */
+const noRateLine = (data: BalanceSheetResponse, labels: Record<string, string>): string | null =>
+  data.missingRates.length ? `${labels.noRate}: ${data.missingRates.join(', ')}` : null;
+
+/** A total the sheet withheld for want of an exchange rate is a dash, never a partial sum. */
+const totalText = (total: number | null, currency: string): string =>
+  total === null ? '—' : formatAmount(total, currency);
+
 export async function exportBalanceAsExcel(
   data: BalanceSheetResponse,
   locale?: string,
 ): Promise<Buffer> {
   const labels = getExportLabels(locale);
-  const leftRows = flattenForExport(data.assets.sections);
-  const rightRows = flattenForExport(data.liabilities.sections);
+  const leftRows = flattenForExport(data.assets.sections, data.currency);
+  const rightRows = flattenForExport(data.liabilities.sections, data.currency);
   const maxRows = Math.max(leftRows.length, rightRows.length);
 
   const rows: Array<Array<string | number>> = [
     [`${labels.balanceAsOf} ${data.date}`, '', '', ''],
-    ['', '', '', ''],
+    [noRateLine(data, labels) ?? '', '', '', ''],
     [
-      `${labels.assets} (${formatAmount(data.assets.total, data.currency)})`,
+      `${labels.assets} (${totalText(data.assets.total, data.currency)})`,
       '',
-      `${labels.liabilities} (${formatAmount(data.liabilities.total, data.currency)})`,
+      `${labels.liabilities} (${totalText(data.liabilities.total, data.currency)})`,
       '',
     ],
     ['', '', '', ''],
@@ -95,24 +116,24 @@ export async function exportBalanceAsExcel(
     const right = rightRows[i];
     rows.push([
       left?.label || '',
-      left ? round2(left.amount) : '',
+      left ? lineCell(left.amount, data.currency) : '',
       right?.label || '',
-      right ? round2(right.amount) : '',
+      right ? lineCell(right.amount, data.currency) : '',
     ]);
   }
 
   rows.push(['', '', '', '']);
   rows.push([
     labels.total,
-    round2(data.assets.total),
+    data.assets.total === null ? '—' : roundToCurrency(data.assets.total, data.currency),
     labels.total,
-    round2(data.liabilities.total),
+    data.liabilities.total === null ? '—' : roundToCurrency(data.liabilities.total, data.currency),
   ]);
   rows.push([
     labels.difference,
-    round2(data.difference),
+    data.difference === null ? '—' : roundToCurrency(data.difference, data.currency),
     labels.balanced,
-    data.isBalanced ? labels.yes : labels.no,
+    data.difference === null ? '—' : data.isBalanced ? labels.yes : labels.no,
   ]);
 
   const worksheet = xlsx.utils.aoa_to_sheet(rows);
@@ -135,16 +156,16 @@ export async function exportBalanceAsPdf(
   locale?: string,
 ): Promise<Buffer> {
   const labels = getExportLabels(locale);
-  const leftRows = flattenForExport(data.assets.sections);
-  const rightRows = flattenForExport(data.liabilities.sections);
+  const leftRows = flattenForExport(data.assets.sections, data.currency);
+  const rightRows = flattenForExport(data.liabilities.sections, data.currency);
   const maxRows = Math.max(leftRows.length, rightRows.length);
 
   const body: unknown[][] = [
     [
       { text: labels.assets, style: 'th' },
-      { text: formatAmount(data.assets.total, data.currency), style: 'thAmount' },
+      { text: totalText(data.assets.total, data.currency), style: 'thAmount' },
       { text: labels.liabilities, style: 'th' },
-      { text: formatAmount(data.liabilities.total, data.currency), style: 'thAmount' },
+      { text: totalText(data.liabilities.total, data.currency), style: 'thAmount' },
     ],
   ];
 
@@ -153,9 +174,9 @@ export async function exportBalanceAsPdf(
     const right = rightRows[i];
     body.push([
       { text: left?.label ?? '' },
-      { text: left ? formatAmount(left.amount, data.currency) : '', alignment: 'right' },
+      { text: left ? lineText(left.amount, data.currency) : '', alignment: 'right' },
       { text: right?.label ?? '' },
-      { text: right ? formatAmount(right.amount, data.currency) : '', alignment: 'right' },
+      { text: right ? lineText(right.amount, data.currency) : '', alignment: 'right' },
     ]);
   }
 
@@ -166,15 +187,18 @@ export async function exportBalanceAsPdf(
     pageMargins: [40, 40, 40, 40],
     content: [
       { text: `${labels.balanceAsOf} ${data.date}`, style: 'title' },
+      ...(noRateLine(data, labels)
+        ? [{ text: noRateLine(data, labels), margin: [0, 0, 0, 10] }]
+        : []),
       {
         table: { headerRows: 1, widths: ['*', 'auto', '*', 'auto'], body },
         layout: 'lightHorizontalLines',
       },
       {
-        text: `${labels.difference}: ${formatAmount(data.difference, data.currency)} (${
-          data.isBalanced ? labels.balanced : labels.notBalanced
+        text: `${labels.difference}: ${totalText(data.difference, data.currency)} (${
+          data.difference === null ? '—' : data.isBalanced ? labels.balanced : labels.notBalanced
         })`,
-        color: data.isBalanced ? '#1f8033' : '#b33333',
+        color: data.difference === null ? '#555555' : data.isBalanced ? '#1f8033' : '#b33333',
         bold: true,
         margin: [0, 16, 0, 0],
       },
@@ -188,8 +212,4 @@ export async function exportBalanceAsPdf(
   };
 
   return Buffer.from(await pdfMake.createPdf(docDefinition).getBuffer());
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

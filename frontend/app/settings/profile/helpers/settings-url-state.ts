@@ -24,6 +24,7 @@ export const SETTINGS_SECTIONS = {
     'workspace-profile',
     'app-url',
     'month-start',
+    'time-zone',
     'processing',
     'exchange-rates',
     'receipt-location',

@@ -1,10 +1,15 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { flowsSql } from '../../common/utils/counted-transactions.util';
+import {
+  flowsSql,
+  netFlowAmountSql,
+  spendingSideSql,
+} from '../../common/utils/counted-transactions.util';
+import { roundConvertedRow } from '../../common/utils/money.util';
 import { Budget, BudgetRolloverMode } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { limitAt } from './budget-limit-history';
 import { clampToWindow, localDay, overlapsWindow, parseDateOnly } from './budget-period.util';
 import { carryAfter, resolveAvailable } from './budget-rollover.util';
@@ -73,31 +78,50 @@ export class BudgetWithinLimitService {
                 ranges[ranges.length - 1].start,
               )
             : [];
-        let carried = 0;
+        // Null once a settled period had a row with no rate: nothing after it can be told.
+        let carried: number | null = 0;
+        const unratedPast = new Set<string>();
         let settled = 0;
         const periods: WithinLimitBudget['periods'] = [];
         for (const current of ranges) {
           while (settled < history.length && history[settled].end < current.start) {
-            carried = carryAfter(budget.rolloverMode, carried, history[settled++]);
+            const past = history[settled++];
+            for (const item of past.unrated ? (past.missing ?? []) : []) {
+              unratedPast.add(item.currency);
+            }
+            carried =
+              carried === null || past.unrated
+                ? null
+                : carryAfter(budget.rolloverMode, carried, past);
           }
           const period = clampToWindow(current, budget);
           if (period) {
             // Each period at the limit it had: a raise today leaves last month's overspend over.
-            const { availableAmount } = resolveAvailable(
-              limitAt(budget, current.end),
-              budget.rolloverMode,
-              [],
-              carried,
-            );
-            const spentBefore =
+            const available =
+              carried === null
+                ? null
+                : resolveAvailable(limitAt(budget, current.end), budget.rolloverMode, [], carried)
+                    .availableAmount;
+            const before =
               period.start.getTime() < from.getTime()
-                ? (await this.budgets.computeSpending(budget, categoryIds, period.start, dayBefore))
-                    .spent
-                : 0;
+                ? await this.budgets.computeSpending(budget, categoryIds, period.start, dayBefore)
+                : { spent: 0, missing: [] };
+            // Unknown room stays in the list: its rows have no figure, rather than none within it.
+            const remaining =
+              available === null || before.spent === null ? null : available - before.spent;
             periods.push({
               start: localDay(period.start),
               end: localDay(period.end),
-              remaining: availableAmount - spentBefore,
+              remaining,
+              ...(remaining === null
+                ? {
+                    missing: [
+                      budget.currency,
+                      ...unratedPast,
+                      ...before.missing.map(item => item.currency),
+                    ],
+                  }
+                : {}),
             });
           }
         }
@@ -116,10 +140,10 @@ export class BudgetWithinLimitService {
         .addSelect("TO_CHAR(t.transaction_date, 'YYYY-MM-DD')", 'date')
         .addSelect('t.category_id', 'categoryId')
         .addSelect('t.currency', 'currency')
-        .addSelect('ABS(t.amount)', 'amount')
+        .addSelect(netFlowAmountSql('t'), 'amount')
         .where('t.workspace_id = :workspaceId', { workspaceId })
         .andWhere('t.category_id IN (:...categoryIds)', { categoryIds })
-        .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
+        .andWhere(spendingSideSql('t'))
         .andWhere('t.transaction_date >= :start', { start: from })
         .andWhere('t.transaction_date <= :end', { end: to })
         .andWhere('t.is_duplicate = false')
@@ -157,10 +181,19 @@ export class BudgetWithinLimitService {
       rows.map(async row => {
         const amount = Number.parseFloat(row.amount);
         const inBudgetCurrency = new Map<string, number | null>();
+        const missing = new Set<string>();
         for (const { budget } of planned) {
           const currency = (row.currency || budget.currency).toUpperCase();
           const factor = await rate(currency, budget.currency.toUpperCase(), row.date);
-          inBudgetCurrency.set(budget.id, factor === null ? null : amount * factor);
+          if (factor === null) {
+            missing.add(currency).add(budget.currency.toUpperCase());
+          }
+          inBudgetCurrency.set(
+            budget.id,
+            factor === null
+              ? null
+              : roundConvertedRow(amount * factor, budget.currency.toUpperCase()),
+          );
         }
         return {
           transactionId: row.id,
@@ -169,6 +202,7 @@ export class BudgetWithinLimitService {
           currency: row.currency || '',
           amount,
           inBudgetCurrency,
+          missing: [...missing],
         };
       }),
     );

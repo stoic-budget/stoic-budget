@@ -20,6 +20,7 @@
  * what they may spend.
  */
 
+import { roundToScale } from '../../common/utils/money.util';
 import type { ForecastEventKind } from '../../contracts';
 import { sameParty } from './forecast-parties';
 import { incomeStreams } from './income-streams';
@@ -39,6 +40,8 @@ export interface ForecastEvent {
   isOverdue?: boolean;
   /** An invoice that is a regular payer's next payment: it ends "safe to spend" as a payday. */
   standsForIncome?: boolean;
+  /** `amount` is a face value: its currency has no rate. */
+  unrated?: boolean;
 }
 
 export interface ForecastScenario {
@@ -134,7 +137,7 @@ export function computeForecast(input: ForecastInput): ForecastResult {
     .filter(inProjection)
     .map(event => ({
       ...event,
-      amount: round(event.amount * (event.amount > 0 ? incomeFactor : expenseFactor)),
+      amount: roundToScale(event.amount * (event.amount > 0 ? incomeFactor : expenseFactor)),
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
   const events = projected.filter(event => event.date <= horizonEnd);
@@ -184,7 +187,7 @@ export function computeForecast(input: ForecastInput): ForecastResult {
     totalOutflow += outflow;
     totalEveryday += everyday;
     totalIrregularIncome += irregularIncome;
-    const rounded = round(balance);
+    const rounded = roundToScale(balance);
     if (rounded < lowestBalance) {
       lowestBalance = rounded;
       lowestBalanceDate = date;
@@ -194,30 +197,30 @@ export function computeForecast(input: ForecastInput): ForecastResult {
     }
     days.push({
       date,
-      inflow: round(inflow),
-      outflow: round(outflow),
-      everyday: round(everyday),
-      irregularIncome: round(irregularIncome),
+      inflow: roundToScale(inflow),
+      outflow: roundToScale(outflow),
+      everyday: roundToScale(everyday),
+      irregularIncome: roundToScale(irregularIncome),
       balance: rounded,
     });
   }
 
   return {
     horizonDays,
-    openingBalance: round(input.openingBalance),
-    closingBalance: round(closingBalance),
-    totalInflow: round(totalInflow),
-    totalOutflow: round(totalOutflow),
-    totalEveryday: round(totalEveryday),
-    totalIrregularIncome: round(totalIrregularIncome),
+    openingBalance: roundToScale(input.openingBalance),
+    closingBalance: roundToScale(closingBalance),
+    totalInflow: roundToScale(totalInflow),
+    totalOutflow: roundToScale(totalOutflow),
+    totalEveryday: roundToScale(totalEveryday),
+    totalIrregularIncome: roundToScale(totalIrregularIncome),
     days,
     events,
-    lowestBalance: round(lowestBalance),
+    lowestBalance: roundToScale(lowestBalance),
     lowestBalanceDate,
     shortfallDate,
     safeToSpend: safeToSpend(input.today, horizonEnd, input.openingBalance, events),
     runwayMonths: runwayMonths(input.openingBalance, balance, projectionDays),
-    runwayChange: round(balance - input.openingBalance),
+    runwayChange: roundToScale(balance - input.openingBalance),
     runwayDays: projectionDays,
   };
 }
@@ -280,7 +283,7 @@ function safeToSpend(
     lowest = Math.min(lowest, balance);
   }
   return {
-    amount: round(Math.max(0, lowest)),
+    amount: roundToScale(Math.max(0, lowest)),
     untilDate,
     nextIncomeDate: nextIncome?.date ?? null,
   };
@@ -297,7 +300,7 @@ function runwayMonths(openingBalance: number, closingBalance: number, days: numb
   const monthlyDecline = (openingBalance - closingBalance) / (days / DAYS_PER_MONTH);
   if (!(monthlyDecline > 0)) return null;
   if (openingBalance <= 0) return 0;
-  return round(openingBalance / monthlyDecline);
+  return roundToScale(openingBalance / monthlyDecline);
 }
 
 function factor(value: number | undefined): number {
@@ -315,10 +318,6 @@ export function formatDateOnly(date: Date): string {
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
-}
-
-function round(value: number): number {
-  return Math.round(value * 100) / 100;
 }
 
 /* ------------------------------------------------------------------------ */
@@ -389,7 +388,7 @@ export function detectRecurringIncome(rows: IncomeRow[], today: string): Recurri
     }
     result.push({
       label: (last.counterpartyName ?? '').trim(),
-      amount: round(median(amounts.slice(-RECENT_PAYDAYS))),
+      amount: roundToScale(median(amounts.slice(-RECENT_PAYDAYS))),
       currency: last.currency ?? null,
       ...income,
       lastDate: last.date,

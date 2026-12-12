@@ -1,14 +1,12 @@
 'use client';
 
 import Box from '@mui/material/Box';
-import IconButton from '@mui/material/IconButton';
 import { useTheme } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
-import { useMonthLabel } from '@/app/components/dashboard/use-month-label';
-import { ChevronLeft, ChevronRight } from '@/app/components/icons';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { tokens } from '@/lib/theme-tokens';
 import {
@@ -22,6 +20,7 @@ import {
 import { useClassText } from '../hooks/useStoicClassText';
 import { StoicBalanceSkeleton } from './StoicBalanceSkeleton';
 import { StoicClassifyList } from './StoicClassifyList';
+import { MonthNav } from './StoicMonthNav';
 
 type Segment = StoicClass | 'unclassified';
 
@@ -226,53 +225,6 @@ function SpendingFact({
   );
 }
 
-/** "2026-08" as the date its month starts on, for the locale formatter. */
-function monthStart(monthKey: string): Date {
-  const [year, month] = monthKey.split('-').map(Number);
-  return new Date(year, (month || 1) - 1, 1);
-}
-
-/** The month being read, and the arrows that walk the loaded months. */
-function MonthNav({
-  months,
-  index,
-  onChange,
-  previousLabel,
-  nextLabel,
-}: {
-  months: StoicMonth[];
-  index: number;
-  onChange: (index: number) => void;
-  previousLabel: string;
-  nextLabel: string;
-}): React.JSX.Element {
-  const label = useMonthLabel(monthStart(months[index].month));
-  return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-      {/* Older months are further down the list, which is newest first. */}
-      <IconButton
-        size="small"
-        aria-label={previousLabel}
-        disabled={index >= months.length - 1}
-        onClick={() => onChange(index + 1)}
-      >
-        <ChevronLeft size={18} />
-      </IconButton>
-      <Typography variant="body2" sx={{ minWidth: 120, textAlign: 'center' }}>
-        {label}
-      </Typography>
-      <IconButton
-        size="small"
-        aria-label={nextLabel}
-        disabled={index <= 0}
-        onClick={() => onChange(index - 1)}
-      >
-        <ChevronRight size={18} />
-      </IconButton>
-    </Box>
-  );
-}
-
 /**
  * Plan against reality in the four Stoic classes, and the place where the
  * user decides which class each category belongs to. The Stoic advice on the
@@ -292,7 +244,7 @@ export function StoicBalance(): React.JSX.Element | null {
   // Derived rather than stored: the months arrive after the first render, so
   // a linked month can only be resolved once they are here.
   const linkedIndex = months.findIndex(month => month.month === linkedMonth);
-  const monthIndex = pickedIndex ?? (linkedIndex >= 0 ? linkedIndex : 0);
+  const monthIndex = pickedIndex ?? Math.max(linkedIndex, 0);
 
   if (isPending) {
     return <StoicBalanceSkeleton />;
@@ -301,7 +253,9 @@ export function StoicBalance(): React.JSX.Element | null {
     return null;
   }
 
-  const current = months[monthIndex];
+  // A currency with no rate leaves money out of every share: show none, only what to rate.
+  const unrated = balance.missing.length > 0;
+  const current = unrated ? undefined : months[monthIndex];
   const hasPlan = current ? Object.values(current.intended).some(value => value > 0) : false;
   const hasSpending = current ? Object.values(current.actual).some(value => value > 0) : false;
 
@@ -349,6 +303,7 @@ export function StoicBalance(): React.JSX.Element | null {
       <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
         {t.stoicSubtitle.value}
       </Typography>
+      {unrated && <MissingRatesBanner missing={balance.missing} />}
 
       {current && (
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mb: 2 }}>

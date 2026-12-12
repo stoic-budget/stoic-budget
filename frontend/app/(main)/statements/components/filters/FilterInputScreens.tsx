@@ -5,6 +5,7 @@ import Typography from '@mui/material/Typography';
 import CustomDatePicker from '@/app/components/CustomDatePicker';
 import { useIntlayer } from '@/app/i18n';
 import { localToday } from '@/app/lib/local-today';
+import { AmountBoundInput } from './AmountBoundInput';
 import { FilterOptionRow } from './FilterOptionRow';
 import type {
   FilterDateModeOption,
@@ -147,8 +148,6 @@ export function AmountFilterScreen({
   inputStyle: React.CSSProperties;
 }) {
   const t = useIntlayer('statementFilterControls');
-  const amountMinValue = filters.amountMin !== null ? String(filters.amountMin) : '';
-  const amountMaxValue = filters.amountMax !== null ? String(filters.amountMax) : '';
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <Box>
@@ -161,11 +160,9 @@ export function AmountFilterScreen({
         >
           {t.min}
         </Typography>
-        <input
-          inputMode="decimal"
-          value={amountMinValue}
-          onChange={event => onUpdateFilters({ amountMin: parseNumberInput(event.target.value) })}
-          placeholder="0"
+        <AmountBoundInput
+          value={filters.amountMin}
+          onChange={amountMin => onUpdateFilters({ amountMin })}
           style={{ ...inputStyle, marginTop: 8 }}
         />
       </Box>
@@ -179,11 +176,9 @@ export function AmountFilterScreen({
         >
           {t.max}
         </Typography>
-        <input
-          inputMode="decimal"
-          value={amountMaxValue}
-          onChange={event => onUpdateFilters({ amountMax: parseNumberInput(event.target.value) })}
-          placeholder="0"
+        <AmountBoundInput
+          value={filters.amountMax}
+          onChange={amountMax => onUpdateFilters({ amountMax })}
           style={{ ...inputStyle, marginTop: 8 }}
         />
       </Box>

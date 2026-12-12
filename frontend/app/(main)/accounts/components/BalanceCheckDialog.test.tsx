@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { expectRateLink } from '@/app/test/rate-link';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BalanceCheckResult } from '@/app/lib/contracts';
@@ -9,6 +10,7 @@ import { renderWithQuery } from '@/app/test/query-wrapper';
 import { parseBankBalance } from '../balance-check-input';
 import { AccountBalanceCheckNote } from './AccountReconciliation';
 import { BalanceCheckDialog } from './BalanceCheckDialog';
+import { BalanceCheckReasons } from './BalanceCheckReasons';
 
 const api = vi.hoisted(() => ({ post: vi.fn() }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
@@ -181,6 +183,7 @@ describe('BalanceCheckDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Check' }));
 
     expect(await screen.findByText(/reasonUnconverted/)).toBeTruthy();
+    expectRateLink();
     expect(screen.queryByRole('button', { name: 'Book the difference' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Check again later' })).toBeTruthy();
   });
@@ -252,5 +255,22 @@ describe('parseBankBalance', () => {
 
   it('keeps a debt below zero, as the person types what is owed', () => {
     expect(parseBankBalance('300', true)).toBe(-300);
+  });
+});
+
+describe('BalanceCheckReasons', () => {
+  it('prints a dash for an amount with no rate, without asking for it to be formatted', () => {
+    // Typed for numbers: an unknown amount must not reach it.
+    const money = vi.fn((value: number) => String(value));
+    render(
+      <BalanceCheckReasons
+        reasons={[{ kind: 'in_review', count: 2, amount: null }]}
+        date={date}
+        money={money}
+      />,
+    );
+
+    expect(screen.getByText(/2 rows wait in Review/).textContent).toBe('2 rows wait in Review (—)');
+    expect(money).not.toHaveBeenCalled();
   });
 });

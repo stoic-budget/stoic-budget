@@ -7,6 +7,7 @@ import {
   slackOf,
   statementGaps,
 } from '@/modules/wallets/balance-check-reasons';
+import { rowsJustAfter } from '@/modules/wallets/balance-check-queries';
 import { balanceAdjustmentPayee } from '@/modules/wallets/balance-adjustment-translations';
 
 const row = (id: string, date: string, amount: number): LaterRow => ({
@@ -47,6 +48,15 @@ describe('addDays', () => {
 });
 
 describe('bookedLater', () => {
+  it('adds up no days past a row with no rate', () => {
+    const unrated = { ...row('b', '2026-03-07', 0), amount: null };
+    const rows = [row('a', '2026-03-06', -12), unrated, row('c', '2026-03-08', -28)];
+    // -12 and -28 make the -40, but only with the unrated row counted as nothing.
+    expect(bookedLater(rows, -40)).toBeNull();
+    // A single row that is the difference still explains it alone.
+    expect(bookedLater(rows, -28)).toEqual([rows[2]]);
+  });
+
   it('names the one row that is exactly the difference', () => {
     const rows = [row('a', '2026-03-06', -12), row('b', '2026-03-07', -40)];
     expect(bookedLater(rows, -40)).toEqual([rows[1]]);
@@ -140,5 +150,31 @@ describe('balance check in a three-decimal currency (#1216)', () => {
     const rows = [row('a', '2026-03-02', 0.004), row('b', '2026-03-03', 5)];
     expect(bookedLater(rows, 0.004, 'KWD')?.map(r => r.id)).toEqual(['a']);
     expect(bookedLater(rows, 0.004)).toBeNull();
+  });
+});
+
+describe('rowsJustAfter', () => {
+  it('gives a row with no rate no figure, not a zero', async () => {
+    const query: object = new Proxy(
+      {},
+      {
+        get: (_, name) =>
+          name === 'getRawMany'
+            ? async () => [
+                { id: 'a', date: '2026-03-07', currency: 'ZZM', net: '-9000', payee: 'ACME Store' },
+              ]
+            : name === 'then'
+              ? undefined
+              : () => query,
+      },
+    );
+    const rows = await rowsJustAfter(
+      { createQueryBuilder: () => query } as never,
+      { getRateOrNull: async () => null } as never,
+      { workspaceId: 'ws-1', wallet: { id: 'w-1', currency: 'EUR' } as never, date: '2026-03-05' },
+      null,
+    );
+
+    expect(rows).toMatchObject([{ id: 'a', amount: null }]);
   });
 });

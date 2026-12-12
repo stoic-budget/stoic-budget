@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, type EntityManager, In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import type { LotMethod } from '../../common/lots/lot-book';
+import { roundToScale } from '../../common/utils/money.util';
 import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import type {
   CreateInvestmentTradeBody,
@@ -125,9 +126,9 @@ export class InvestmentTradesService {
       ...figures,
       quantity,
       currency,
-      marketValue: marketValue === null ? null : round2(marketValue),
+      marketValue: marketValue === null ? null : roundToScale(marketValue),
       unrealizedGain:
-        marketValue === null || onlyDividends ? null : round2(marketValue - ledger.costBasis),
+        marketValue === null || onlyDividends ? null : roundToScale(marketValue - ledger.costBasis),
       openLots,
       sales,
       years,
@@ -341,8 +342,4 @@ export class InvestmentTradesService {
     if (!trade) throw new NotFoundException(appError('INVESTMENTS_TRADE_NOT_FOUND'));
     return trade;
   }
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

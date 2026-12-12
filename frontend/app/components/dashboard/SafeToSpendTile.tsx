@@ -2,7 +2,9 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type React from 'react';
+import { earliestDay, ratesHref } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { ForecastChart } from '@/app/(main)/forecast/components/ForecastChart';
+import { isKnownForecast } from '@/app/(main)/forecast/components/forecast-known';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -41,6 +43,7 @@ interface SafeToSpendTileProps {
  */
 export function SafeToSpendTile({ formatAmount }: SafeToSpendTileProps): React.JSX.Element | null {
   const t = useIntlayer('forecastPage');
+  const header = useIntlayer('dashboardHeader');
   const { locale } = useLocale();
   const workspaceId = useWorkspaceId();
   // Always the present, whichever month the Overview shows.
@@ -65,6 +68,23 @@ export function SafeToSpendTile({ formatAmount }: SafeToSpendTileProps): React.J
   // A failed or empty forecast leaves the tile out rather than showing a made-up zero.
   if (!data || isEmptyForecast(data)) {
     return null;
+  }
+  // A currency without a rate makes the projection unknown: a dash, and the currencies named.
+  if (!isKnownForecast(data)) {
+    return (
+      <KpiCard
+        label={named(t.safeToSpend.value)}
+        value="—"
+        plainValue
+        tone="neutral"
+        caption={header.notCountedRates.value.replace(
+          '{{currencies}}',
+          (data.missingRates ?? []).join(', '),
+        )}
+        // The whole tile is the link: with a rate missing it leads to where one is set.
+        href={ratesHref(earliestDay(data.missing), data.missing)}
+      />
+    );
   }
 
   // The projected balance day by day. Every day counts: a bill is a one-day dip

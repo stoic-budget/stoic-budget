@@ -1,5 +1,5 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { Habit } from '../../contracts';
-import { round2 } from '../categories/category-summary.util';
 import { daysBetween } from '../tags/tag-rhythm.util';
 
 /** One habit's spending on one day, already in the workspace currency. */
@@ -7,6 +7,19 @@ export interface HabitDayRow {
   tagId: string;
   day: string;
   amount: number;
+}
+
+/** The tag and month (`<tagId> YYYY-MM`) holding a row left out for want of a rate. */
+export const leftOutKey = (tagId: string, day: string): string => `${tagId} ${day.slice(0, 7)}`;
+
+/** `missing` for a habit's card, when a currency had no rate. */
+function missingOf(gaps: ReadonlyMap<string, string> | undefined): Pick<Habit, 'missing'> {
+  if (!gaps?.size) return {};
+  return {
+    missing: [...gaps]
+      .map(([currency, firstDay]) => ({ currency, firstDay }))
+      .sort((a, b) => a.currency.localeCompare(b.currency)),
+  };
 }
 
 /** `YYYY-MM` shifted by `by` months. */
@@ -44,6 +57,9 @@ export function habitOverview(input: {
   month: string;
   today: string;
   currency: string;
+  leftOut?: ReadonlySet<string>;
+  /** Per habit, the earliest day each currency without a rate was asked for. */
+  gaps?: ReadonlyMap<string, ReadonlyMap<string, string>>;
 }): Habit[] {
   const { month, today } = input;
   const reference = lastDayOf(month) < today ? lastDayOf(month) : today;
@@ -53,6 +69,7 @@ export function habitOverview(input: {
     byMonth.set(key, (byMonth.get(key) ?? 0) + row.amount);
   }
   const spent = (tagId: string, at: string) => byMonth.get(`${tagId} ${at}`) ?? 0;
+  const unknown = (tagId: string, at: string) => input.leftOut?.has(`${tagId} ${at}`) === true;
   const shown = Array.from({ length: 12 }, (_, index) => shiftMonth(month, index - 11));
   const before = Array.from({ length: 12 }, (_, index) => shiftMonth(month, index - 12));
 
@@ -63,11 +80,17 @@ export function habitOverview(input: {
       name: habit.name,
       icon: habit.icon,
       currency: input.currency,
-      thisMonth: round2(spent(habit.id, month)),
-      averageMonth: round2(before.reduce((sum, at) => sum + spent(habit.id, at), 0) / 12),
+      thisMonth: unknown(habit.id, month) ? null : roundToScale(spent(habit.id, month)),
+      averageMonth: before.some(at => unknown(habit.id, at))
+        ? null
+        : roundToScale(before.reduce((sum, at) => sum + spent(habit.id, at), 0) / 12),
       lastDate,
       daysSince: lastDate ? Math.max(daysBetween(lastDate, reference), 0) : null,
-      months: shown.map(at => ({ month: at, amount: round2(spent(habit.id, at)) })),
+      months: shown.map(at => ({
+        month: at,
+        amount: unknown(habit.id, at) ? null : roundToScale(spent(habit.id, at)),
+      })),
+      ...missingOf(input.gaps?.get(habit.id)),
       payees: input.payees.get(habit.id) ?? [],
     };
   });

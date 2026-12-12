@@ -1,3 +1,4 @@
+import { readTypedMoney } from '@/app/lib/typed-money';
 import { currencyOr } from './currency';
 
 export { DEFAULT_RECENT_CURRENCIES } from './currency';
@@ -124,7 +125,7 @@ const getWorldCurrencyCodes = (): string[] => {
 const getCurrencySymbol = (currencyCode: string): string => {
   try {
     const parts = new Intl.NumberFormat('en', {
-      style: 'currency',
+      style: 'currency', // not money: only the currency symbol, no amount
       currency: currencyCode,
       currencyDisplay: 'narrowSymbol',
     }).formatToParts(1);
@@ -160,20 +161,13 @@ export function buildCurrencySearchIndex(
     });
 }
 
+/** Keeps digits and the marks people type; what they mean is read once, by `readTypedMoney`. */
 export function sanitizeManualAmountInput(value: string): string {
-  const normalized = value.replace(',', '.').replace(/[^\d.]/g, '');
-  const [integerPart, ...decimalParts] = normalized.split('.');
-
-  if (decimalParts.length === 0) {
-    return integerPart;
-  }
-
-  return `${integerPart}.${decimalParts.join('')}`;
+  return value.replace(/[^\d.,\s]/g, '');
 }
 
-export function hasPositiveManualAmount(value: string): boolean {
-  const amount = Number(value);
-  return Number.isFinite(amount) && amount > 0;
+export function hasPositiveManualAmount(value: string, currency?: string): boolean {
+  return (readTypedMoney(value, currency) ?? 0) > 0;
 }
 
 export function computeManualAmountFontSize(value: string): number {
@@ -208,10 +202,8 @@ export function validateManualExpenseDraft(draft: ManualExpenseDraft): {
   merchant: boolean;
   category: boolean;
 } {
-  const parsedAmount = Number(draft.amount);
-
   return {
-    amount: Number.isFinite(parsedAmount) && parsedAmount > 0,
+    amount: hasPositiveManualAmount(draft.amount, draft.currency),
     merchant: draft.merchant.trim().length > 0,
     category: draft.categoryId.trim().length > 0,
   };

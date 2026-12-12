@@ -141,7 +141,7 @@ export function TaxStatusSection(): React.ReactElement {
   });
 
   const status = settings.data?.vatStatus;
-  const parsedPercent = percent.trim() === '' ? null : Number(percent.replace(',', '.'));
+  const parsedPercent = percent.trim() === '' ? null : Number(percent.replace(',', '.')); // not money: a percentage
   const percentInvalid =
     parsedPercent !== null &&
     (!Number.isFinite(parsedPercent) || parsedPercent < 0 || parsedPercent > 100);

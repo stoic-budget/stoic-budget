@@ -1,6 +1,6 @@
 import type { LoanPaymentItem } from '@/app/lib/contracts';
 import { amountScaleOf } from '@/app/lib/currency';
-import { parseNumber } from './loan-form';
+import { readTypedMoney } from '@/app/lib/typed-money';
 
 /**
  * The typed interest, when it is a minor unit or more of the payment's
@@ -9,7 +9,7 @@ import { parseNumber } from './loan-form';
  */
 export function interestFrom(typed: string, payment: number, currency?: string): number | null {
   const unit = 10 ** amountScaleOf(currency);
-  const value = parseNumber(typed);
+  const value = readTypedMoney(typed, currency);
   if (value === null || Math.abs(Math.round(value * unit) - value * unit) > 1e-6) {
     return null;
   }

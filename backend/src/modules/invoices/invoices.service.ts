@@ -9,7 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
-import { fromMinor } from '../../common/utils/money.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
 import { assertWorkspaceOwned } from '../../common/utils/workspace-refs.util';
 import type {
@@ -18,6 +18,7 @@ import type {
   InvoicesQuery,
   UpdateInvoiceBody,
 } from '../../contracts';
+import { addDays } from '../../contracts/money/day';
 import { Category } from '../../entities/category.entity';
 import { Client } from '../../entities/client.entity';
 import { CreditNoteStatus } from '../../entities/credit-note.entity';
@@ -34,13 +35,15 @@ import {
 import { TaxRate } from '../../entities/tax-rate.entity';
 import type { WorkspaceBusinessProfile } from '../../entities/workspace-business-profile.entity';
 import { BusinessProfileService } from '../business-profile/business-profile.service';
+import { asHttpError } from '../ledger/ledger-entries.service';
 import { LedgerPostingError, LedgerPostingService } from '../ledger/ledger-posting.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { buildInvoicePdf } from './invoice-document';
-import { documentLines, priceLines, totalsFor } from './invoice-pricing';
+import { docLines, docTotals, PRICING_VERSION, postingLinesOf } from './invoice-pricing';
 import { advanceIssueDate, shiftDueDate } from './invoice-recurrence.util';
 import { InvoiceSettingsService } from './invoice-settings.service';
 import { invoiceSettled } from './invoice-settled';
+import { assertDraftWholeUnits, assertWholeUnitLines } from './invoice-whole-units';
 import { InvoiceXRechnungService } from './invoice-xrechnung.service';
 
 /**
@@ -72,13 +75,13 @@ const AMOUNT_CREDITED_SQL = `COALESCE((
 ), 0)`;
 
 function applyAmounts(invoice: Invoice, paid: unknown, credited: unknown): Invoice {
-  const amountPaid = Math.round(Number(paid ?? 0) * 100) / 100;
-  const amountCredited = Math.round(Number(credited ?? 0) * 100) / 100;
+  const amountPaid = roundToScale(Number(paid ?? 0));
+  const amountCredited = roundToScale(Number(credited ?? 0));
   invoice.amountPaid = amountPaid;
   invoice.amountCredited = amountCredited;
   // What the client still owes: the credited part is not owed and was never
   // paid, so both come off the total.
-  invoice.amountDue = Math.round((Number(invoice.total) - amountPaid - amountCredited) * 100) / 100;
+  invoice.amountDue = roundToScale(Number(invoice.total) - amountPaid - amountCredited);
   return invoice;
 }
 
@@ -93,6 +96,7 @@ interface DraftInput {
   issueDate: string;
   dueDate: string;
   currency: string;
+  pricingVersion: number;
   notes: string | null;
   pricesIncludeTax: boolean;
   lineItems: InvoiceLineItemInput[];
@@ -121,15 +125,18 @@ export class InvoicesService {
     const client = await this.clientInWorkspace(workspaceId, dto.clientId);
     await this.taxRatesInWorkspace(workspaceId, dto.lineItems);
     await this.categoriesInWorkspace(workspaceId, dto.lineItems);
+    // What the invoice says wins, then what this client is usually billed in,
+    // and the workspace's own currency last.
+    const currency = await this.workspaceCurrency.resolveFor(
+      workspaceId,
+      dto.currency || client.currency,
+    );
+    assertWholeUnitLines(currency, PRICING_VERSION, dto.lineItems);
     return this.buildDraft(workspaceId, dto.clientId, {
       issueDate: dto.issueDate,
       dueDate: dto.dueDate ?? (await this.dueDateFor(workspaceId, client, dto.issueDate)),
-      // What the invoice says wins, then what this client is usually billed in,
-      // and the workspace's own currency last.
-      currency: await this.workspaceCurrency.resolveFor(
-        workspaceId,
-        dto.currency || client.currency,
-      ),
+      currency,
+      pricingVersion: PRICING_VERSION,
       notes: dto.notes ?? null,
       pricesIncludeTax: dto.pricesIncludeTax ?? false,
       lineItems: dto.lineItems,
@@ -151,6 +158,8 @@ export class InvoicesService {
       issueDate,
       dueDate: shiftDueDate(template.issueDate, template.dueDate, issueDate),
       currency: template.currency,
+      // Issued figures never change silently: a template made before whole-yen pricing keeps its version.
+      pricingVersion: template.pricingVersion,
       notes: template.notes,
       pricesIncludeTax: template.pricesIncludeTax,
       lineItems: lineItems.map(item => ({
@@ -275,6 +284,7 @@ export class InvoicesService {
         await this.clientInWorkspace(workspaceId, dto.clientId);
       }
       this.applyDraftFields(invoice, dto);
+      await assertDraftWholeUnits(manager, invoice, dto);
       await invoices.save(invoice);
 
       if (dto.lineItems) {
@@ -307,7 +317,7 @@ export class InvoicesService {
 
       const { lineItems, client, profile } = await this.sendableOrThrow(manager, invoice);
       // Priced as it is sent: a draft saved before a pricing change carries old totals.
-      Object.assign(invoice, await totalsFor(manager, lineItems, invoice.pricesIncludeTax));
+      Object.assign(invoice, await docTotals(manager, lineItems, invoice));
 
       invoice.invoiceNumber = await this.nextInvoiceNumber(manager, workspaceId);
       // The link's secret. 24 random bytes, so the url cannot be guessed from
@@ -319,7 +329,7 @@ export class InvoicesService {
           workspaceId,
           entryDate: invoice.issueDate,
           currency: invoice.currency,
-          lines: await this.postingLinesOf(manager, invoice, lineItems),
+          lines: await postingLinesOf(manager, invoice, lineItems),
           memo: `Invoice ${invoice.invoiceNumber}`,
           userId,
         });
@@ -329,7 +339,8 @@ export class InvoicesService {
         // experimental double-entry ledger; a missing rate or other posting
         // failure, by contrast, is a real problem and must stop the send.
         if (!(error instanceof LedgerPostingError && error.code === 'LEDGER_DISABLED')) {
-          throw error;
+          // A missing rate is a 422 with the currency named, not a 500.
+          throw asHttpError(error);
         }
       }
 
@@ -362,7 +373,7 @@ export class InvoicesService {
           invoice,
           client,
           profile,
-          lines: await documentLines(manager, lineItems, invoice.pricesIncludeTax),
+          lines: await docLines(manager, lineItems, invoice),
           logo: await this.businessProfile.logoDataUri(profile),
         }),
       );
@@ -514,6 +525,7 @@ export class InvoicesService {
           currency: input.currency,
           notes: input.notes,
           pricesIncludeTax: input.pricesIncludeTax,
+          pricingVersion: input.pricingVersion,
           isRecurring: !!input.recurrenceInterval,
           recurrenceInterval: input.recurrenceInterval,
           nextIssueDate: input.recurrenceInterval
@@ -560,28 +572,14 @@ export class InvoicesService {
       where: { invoiceId },
       order: { sortOrder: 'ASC' },
     });
-    const invoice = await manager.getRepository(Invoice).findOneOrFail({
-      where: { id: invoiceId },
-    });
+    const invoice = await manager
+      .getRepository(Invoice)
+      .findOneOrFail({ where: { id: invoiceId } });
 
-    Object.assign(invoice, await totalsFor(manager, lineItems, invoice.pricesIncludeTax));
+    Object.assign(invoice, await docTotals(manager, lineItems, invoice));
     const saved = await manager.getRepository(Invoice).save(invoice);
     saved.lineItems = lineItems;
     return saved;
-  }
-
-  /** Net amount and tax, per line item, for the ledger's accrual legs. */
-  private async postingLinesOf(
-    manager: EntityManager,
-    invoice: Invoice,
-    lineItems: InvoiceLineItem[],
-  ): Promise<Array<{ amount: number; taxAmount: number; categoryId: string | null }>> {
-    const priced = await priceLines(manager, lineItems, invoice.pricesIncludeTax);
-    return priced.map(line => ({
-      amount: fromMinor(line.netMinor),
-      taxAmount: fromMinor(line.taxMinor),
-      categoryId: line.categoryId,
-    }));
   }
 
   /**
@@ -600,7 +598,7 @@ export class InvoicesService {
       invoice,
       client: invoice.client,
       profile,
-      lines: await documentLines(manager, lineItems, invoice.pricesIncludeTax),
+      lines: await docLines(manager, lineItems, invoice),
       logo: await this.businessProfile.logoDataUri(profile),
       draft: invoice.status === InvoiceStatus.DRAFT,
     });
@@ -673,9 +671,7 @@ export class InvoicesService {
   ): Promise<string> {
     const days =
       client.paymentTermsDays ?? (await this.settingsService.get(workspaceId)).paymentTermsDays;
-    const due = new Date(`${issueDate}T00:00:00.000Z`);
-    due.setUTCDate(due.getUTCDate() + days);
-    return due.toISOString().slice(0, 10);
+    return addDays(issueDate, days);
   }
 
   private async clientInWorkspace(workspaceId: string, clientId: string): Promise<Client> {

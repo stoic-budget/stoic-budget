@@ -21,7 +21,8 @@ const labels = {
 
 const base: CryptoTransaction = {
   id: 'tx-1',
-  date: '2026-10-07T10:00:00.000Z',
+  // Local noon: the table shows the viewer's day, whatever zone the test runs in.
+  date: '2026-10-07T12:00:00',
   walletId: 'w1',
   walletLabel: 'Tron',
   walletAddress: 'TWBPxxxxxxxxxxxxxxxxxxxxxxxxxxW1JJ',

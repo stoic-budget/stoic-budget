@@ -1,5 +1,6 @@
 import { type EntityManager, LessThanOrEqual, MoreThanOrEqual } from 'typeorm';
 import type { ReceiptExpenseRefusal } from '../../contracts';
+import { type Day, formatDay } from '../../contracts/money/day';
 import { AuditAction, AuditEvent, EntityType } from '../../entities/audit-event.entity';
 import { TaxReturn, TaxReturnStatus } from '../../entities/tax-return.entity';
 import { Transaction } from '../../entities/transaction.entity';
@@ -31,9 +32,9 @@ function daysOf(event: { diff?: unknown; meta?: unknown }): string[] | null {
   const days = [before, ...(Array.isArray(mirrors) ? mirrors : [])].map(row => {
     const date = (row as { transactionDate?: unknown } | null)?.transactionDate;
     const parsed = typeof date === 'string' || date instanceof Date ? new Date(date) : null;
-    return parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : null;
+    return parsed && !Number.isNaN(parsed.getTime()) ? formatDay(parsed) : null;
   });
-  return days.every((day): day is string => day !== null) ? days : null;
+  return days.every((day): day is Day => day !== null) ? days : null;
 }
 
 /**

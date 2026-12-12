@@ -1,3 +1,4 @@
+import { roundToScale } from '../../../common/utils/money.util';
 import { nameKey } from '../helpers/import-values';
 import type { AppTxn } from './app-model';
 import { transferKeyOf } from './app-plan-accounts';
@@ -31,8 +32,6 @@ export interface TxnPlan {
 }
 
 type Leg = { txn: AppTxn; own: string; other: string; former: string | null };
-
-const round = (value: number) => Math.round(value * 100) / 100;
 
 /**
  * The rows as they will be booked. A transfer becomes one pair of legs: both
@@ -124,7 +123,7 @@ export function planTransactions(
     const [sent, received] = [outs.get(key) ?? [], ins.get(key) ?? []];
     for (let index = 0; index < Math.max(sent.length, received.length); index += 1) {
       const [out, into] = [sent[index], received[index]];
-      const size = round(Math.abs((out ?? into).txn.amount));
+      const size = roundToScale(Math.abs((out ?? into).txn.amount));
       addPair(
         out
           ? legOf(out.txn, out.own, -size, nameOf(out.other), false, out.former)

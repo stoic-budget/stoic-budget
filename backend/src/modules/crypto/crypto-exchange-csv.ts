@@ -1,3 +1,4 @@
+import { formatDay } from '../../contracts/money/day';
 /**
  * Reading a CSV an exchange exported.
  *
@@ -46,7 +47,11 @@ export interface ParsedExchangeFile {
 }
 
 /** Money on the exchange is not a holding we can price; those rows are skipped. */
-const FIAT = new Set(['USD', 'EUR', 'GBP', 'CHF', 'KZT', 'PLN', 'CZK', 'SEK', 'NOK', 'DKK']);
+const FIAT = new Set([
+  ...['USD', 'EUR', 'GBP', 'CHF', 'KZT', 'PLN', 'CZK', 'SEK', 'NOK', 'DKK'],
+  // Not every ISO code: RON, GEL and MNT are listed coins too.
+  ...['CAD', 'AUD', 'JPY'],
+]);
 
 /** Kraken's own spellings, which no other exchange uses. */
 const KRAKEN_ASSETS: Record<string, string> = {
@@ -60,6 +65,10 @@ const KRAKEN_ASSETS: Record<string, string> = {
   ZUSD: 'USD',
   ZEUR: 'EUR',
   ZGBP: 'GBP',
+  ZCAD: 'CAD',
+  ZAUD: 'AUD',
+  ZJPY: 'JPY',
+  ZCHF: 'CHF',
 };
 
 export function parseExchangeCsv(text: string): ParsedExchangeFile | null {
@@ -317,7 +326,7 @@ function isoDate(value: string): string {
     return `${match[1]}-${match[2]}-${match[3]}`;
   }
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0, 10);
+  return Number.isNaN(parsed.getTime()) ? '' : formatDay(parsed);
 }
 
 function toNumber(value: string): number {

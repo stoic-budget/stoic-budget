@@ -111,7 +111,7 @@ export function formatRate(rate: string | number): string {
   if (!Number.isFinite(value)) {
     return '—';
   }
-  return `${Number(value.toFixed(2))}%`;
+  return `${Number(value.toFixed(2))}%`; // not money: a tax rate in percent
 }
 
 /**

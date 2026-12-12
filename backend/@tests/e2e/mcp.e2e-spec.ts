@@ -181,6 +181,32 @@ describe('MCP endpoint (e2e)', () => {
     expect(page.items).toBeUndefined();
   });
 
+  it('get_statement names the workspace currency for a row with none', async () => {
+    const categories = await as(owner, request(server()).get('/categories?type=expense')).expect(200);
+    const statement = await as(owner, request(server()).post('/statements/manual-expense'))
+      .field('amount', '7')
+      .field('currency', 'EUR')
+      .field('merchant', 'Blank currency shop')
+      .field('categoryId', categories.body[0].id)
+      .field('date', today())
+      .expect(201);
+    await dataSource.query(`UPDATE transactions SET currency = '' WHERE statement_id = $1`, [
+      statement.body.id,
+    ]);
+    const [{ currency: own }] = await dataSource.query(
+      'SELECT currency FROM workspaces WHERE id = $1',
+      [owner.workspaceId],
+    );
+
+    const { isError, text } = await callTool(readKey, 'get_statement', { id: statement.body.id });
+
+    expect(isError).toBe(false);
+    const rows = JSON.parse(text).transactions as Array<{ currency: string }>;
+    expect(rows.length).toBeGreaterThan(0);
+    expect(own).toMatch(/^[A-Z]{3}$/);
+    expect(rows.map(row => row.currency)).toEqual(rows.map(() => own));
+  });
+
   it('never reaches another workspace', async () => {
     const { isError, text } = await callTool(readKey, 'get_transaction', {
       id: otherTransactionId,

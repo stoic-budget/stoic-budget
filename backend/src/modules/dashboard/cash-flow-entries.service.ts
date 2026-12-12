@@ -1,6 +1,8 @@
 import { forwardRef, Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { flowAmountSql, refundSql } from '../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { canReadPrivate, PRIVATE_PLACEHOLDER } from '../../common/utils/transaction-privacy.util';
 import type { DashboardCashFlowEntriesResponse, DashboardCashFlowEntry } from '../../contracts';
 import { Payable } from '../../entities/payable.entity';
@@ -8,9 +10,10 @@ import { Receipt } from '../../entities/receipt.entity';
 import type { Statement } from '../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { BudgetWithinLimitService } from '../budgets/budget-within-limit.service';
+import { wasLeftOut } from '../exchange-rates/day-converter';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { recentRowHrefs } from './bill-hrefs';
-import { DashboardService, round2 } from './dashboard.service';
+import { DashboardService } from './dashboard.service';
 import { parseMonthWindow } from './dashboard-window.util';
 
 /** The rows behind the dashboard cash flow card's day tooltip. */
@@ -59,8 +62,9 @@ export class CashFlowEntriesService {
         .addSelect('t.counterpartyName', 'counterpartyName')
         .addSelect('s.fileName', 'fileName')
         .addSelect('t.transactionType', 'transactionType')
-        .addSelect('t.debit', 'debit')
-        .addSelect('t.credit', 'credit')
+        // A refund is a negative expense: it lowers the bar these entries add up to.
+        .addSelect(refundSql('t'), 'isRefund')
+        .addSelect(flowAmountSql('t'), 'moved')
         .addSelect('t.currency', 'currency')
         .addSelect('t.isPrivate', 'isPrivate')
         .addSelect('t.ownerMemberId', 'ownerMemberId')
@@ -80,8 +84,8 @@ export class CashFlowEntriesService {
           counterpartyName: string | null;
           fileName: string | null;
           transactionType: TransactionType;
-          debit: string | null;
-          credit: string | null;
+          isRefund: boolean;
+          moved: string;
           currency: string;
           isPrivate: boolean;
           ownerMemberId: string | null;
@@ -99,24 +103,37 @@ export class CashFlowEntriesService {
 
     const entries: DashboardCashFlowEntry[] = [];
     for (const [index, row] of rows.entries()) {
-      const kind = row.transactionType === TransactionType.INCOME ? 'income' : 'expense';
-      const amount = round2(
-        convert(kind === 'income' ? row.credit : row.debit, row.currency, row.date),
-      );
-      if (amount <= 0) {
+      const kind =
+        row.transactionType === TransactionType.INCOME && !row.isRefund ? 'income' : 'expense';
+      const own = row.moved;
+      const converted = convert(own, row.currency, row.date);
+      const unrated = wasLeftOut(convert, { amount: own, currency: row.currency }, converted);
+      const moved = unrated ? null : roundToScale(converted);
+      const amount = moved !== null && row.isRefund ? -moved : moved;
+      if (amount !== null && (amount === 0 || (!row.isRefund && amount < 0))) {
         continue;
       }
       const name = this.cashFlowEntryName(row, viewerMemberId);
       const within = kind === 'expense' ? budgetedById.get(row.id) : undefined;
       // The within-limit part, in the workspace currency and never above the expense.
-      const budgeted = within
-        ? Math.min(amount, round2(convert(within.amount, within.currency, row.date)))
-        : 0;
+      let budgeted: number | null = 0;
+      if (within) {
+        budgeted =
+          within.amount === null || amount === null
+            ? null
+            : Math.min(amount, roundToScale(convert(within.amount, within.currency, row.date)));
+      }
       // Someone else's private row keeps its document to itself, as it keeps its name.
       const href = canReadPrivate(row, viewerMemberId) ? hrefOf(index) : null;
       entries.push({ date: row.date, name, kind, amount, budgeted, href });
     }
-    entries.sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
+    // A day holding an unknown amount is not ranked by amount: it would sort as if it were 0.
+    const unranked = new Set(entries.filter(item => item.amount === null).map(item => item.date));
+    entries.sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        (unranked.has(a.date) ? 0 : Number(b.amount) - Number(a.amount)),
+    );
     return { entries };
   }
 

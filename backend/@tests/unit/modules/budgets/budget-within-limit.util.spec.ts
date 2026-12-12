@@ -110,14 +110,32 @@ describe('allocateWithinLimit', () => {
     expect(byDate(result)).toEqual({ '2026-10-04': 50, '2026-10-05': 30 });
   });
 
-  it('does not count a row with no rate to the budget currency', () => {
+  it('gives no figure for a row with no rate, nor for the rows after it in that period', () => {
     const result = allocateWithinLimit(
       [budget('groceries', GROCERIES, 100)],
-      [row('2026-10-04', GROCERIES, 40, { groceries: null })],
+      [
+        row('2026-10-03', GROCERIES, 30),
+        row('2026-10-04', GROCERIES, 40, { groceries: null }),
+        row('2026-10-05', GROCERIES, 10),
+      ],
       parentOf,
     );
 
-    expect(result).toEqual([]);
+    expect(byDate(result)).toEqual({ '2026-10-03': 30, '2026-10-04': null, '2026-10-05': null });
+  });
+
+  it('knows a row with no rate adds nothing once the limit is used up', () => {
+    const result = allocateWithinLimit(
+      [budget('groceries', GROCERIES, 30)],
+      [
+        row('2026-10-03', GROCERIES, 30),
+        row('2026-10-04', GROCERIES, 40, { groceries: null }),
+        row('2026-10-05', GROCERIES, 10),
+      ],
+      parentOf,
+    );
+
+    expect(byDate(result)).toEqual({ '2026-10-03': 30 });
   });
 
   it('measures room in the budget currency and answers in the row currency', () => {

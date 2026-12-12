@@ -10,6 +10,14 @@ describe('formatPreviewCell', () => {
     );
   });
 
+  it('prints the digits of the currency: three for KWD, none for JPY', () => {
+    const amount = { field: 'amount', type: 'currency' };
+    expect(formatPreviewCell(12.345, amount, { currency: 'KWD' }, 'en-US', {})).toMatch(
+      /^KWD\s12\.345$/,
+    );
+    expect(formatPreviewCell(-1500, amount, { currency: 'JPY' }, 'en-US', {})).toBe('−¥1,500');
+  });
+
   it('shows dates as "Sep 1, 2024", not ISO', () => {
     expect(
       formatPreviewCell('2024-09-01', { field: 'date', type: 'date' }, row, 'en-US', {}),

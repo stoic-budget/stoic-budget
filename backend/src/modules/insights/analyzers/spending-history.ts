@@ -1,6 +1,10 @@
 import type { Repository } from 'typeorm';
-import { flowsSql } from '../../../common/utils/counted-transactions.util';
-import { type Transaction, TransactionType } from '../../../entities/transaction.entity';
+import {
+  flowsSql,
+  netFlowAmountSql,
+  spendingSideSql,
+} from '../../../common/utils/counted-transactions.util';
+import { type Transaction } from '../../../entities/transaction.entity';
 import type { Workspace } from '../../../entities/workspace.entity';
 import { isPrivateCategoryName } from '../../categories/private-category';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../../categories/uncategorized-category';
@@ -8,6 +12,7 @@ import { DAY_SQL } from '../../exchange-rates/day-converter';
 import type { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { toDateOnly } from '../../goals/goal-money.util';
 import { monthBounds, monthsBetween } from './month-bounds';
+import { convertOrNull } from './unrated-rows';
 import type { CategoryHistory } from './wealth-signals';
 import { workspaceMoney } from './workspace-money';
 
@@ -64,12 +69,22 @@ export async function loadSpendingHistory(
   const observed = observedMonths(coverage, now);
   const household = new Array<number>(observed).fill(0);
   const categories = new Map<string, CategoryHistory & { baseline: number[] }>();
+  const unrated = new Set<string>();
+  let householdKnown = true;
   for (const row of rows) {
     const monthIndex = monthsBetween(new Date(row.month), now);
     if (monthIndex < 0 || monthIndex > observed) {
       continue;
     }
-    const amount = convert(row, row.total);
+    const amount = convertOrNull(convert, row, row.total);
+    if (amount === null) {
+      // Unknown: the household total is unknown, and so is every month of this category.
+      householdKnown = false;
+      if (row.categoryId) {
+        unrated.add(row.categoryId);
+      }
+      continue;
+    }
     if (monthIndex > 0) {
       household[monthIndex - 1] += amount;
     }
@@ -90,7 +105,12 @@ export async function loadSpendingHistory(
     categories.set(row.categoryId, entry);
   }
 
-  return { currency, household, categories: [...categories.values()] };
+  return {
+    currency,
+    // No household total, so no spending to compare idle cash or a milestone with.
+    household: householdKnown ? household : [],
+    categories: [...categories.values()].filter(entry => !unrated.has(entry.categoryId)),
+  };
 }
 
 /**
@@ -136,9 +156,10 @@ function loadRows(repository: Repository<Transaction>, workspaceId: string, now:
     .addSelect(MONTH, 'month')
     .addSelect('t.currency', 'currency')
     .addSelect(DAY_SQL, 'day')
-    .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+    .addSelect(netFlowAmountSql('t'), 'total')
+    .addSelect('COUNT(*)', 'count')
     .where('t.workspace_id = :workspaceId', { workspaceId })
-    .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
+    .andWhere(spendingSideSql('t'))
     .andWhere('t.transaction_date >= :start', { start: monthBounds(now, HISTORY_MONTHS).start })
     .andWhere('t.transaction_date <= :end', { end: monthBounds(now, 0).end })
     .andWhere('t.is_duplicate = false')
@@ -149,6 +170,7 @@ function loadRows(repository: Repository<Transaction>, workspaceId: string, now:
     .addGroupBy(MONTH)
     .addGroupBy('t.currency')
     .addGroupBy(DAY_SQL)
+    .addGroupBy(netFlowAmountSql('t'))
     .getRawMany<{
       categoryId: string | null;
       categoryName: string | null;
@@ -156,6 +178,7 @@ function loadRows(repository: Repository<Transaction>, workspaceId: string, now:
       currency: string | null;
       day: string;
       total: string;
+      count: string;
     }>();
 }
 

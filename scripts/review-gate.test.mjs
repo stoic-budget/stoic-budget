@@ -99,6 +99,17 @@ test('each high area asks for its own label', () => {
     ['backend/src/modules/exchange-rates/exchange-rates.service.ts', 'money', 'accepted'],
     ['backend/src/modules/tax-pack/tax-pack.service.ts', 'money', 'accepted'],
     ['frontend/app/lib/format-money.ts', 'money', 'accepted'],
+    // The money core and both of its generated copies: either can be edited in a pull request.
+    ['packages/contracts/src/money/minor.ts', 'money', 'accepted'],
+    ['backend/src/contracts/money/minor.ts', 'money', 'accepted'],
+    ['frontend/app/lib/contracts/money/minor.ts', 'money', 'accepted'],
+    ['packages/contracts/src/common/currency-minor-units.ts', 'money', 'accepted'],
+    ['backend/src/contracts/common/currency-minor-units.ts', 'money', 'accepted'],
+    ['frontend/app/lib/contracts/common/currency-minor-units.ts', 'money', 'accepted'],
+    // The pinned figures of the money screens: loosening them needs the same eyes.
+    ['backend/@tests/e2e/money-convergence.e2e-spec.ts', 'money', 'accepted'],
+    ['backend/@tests/e2e/helpers/money-fixture.ts', 'money', 'accepted'],
+    ['backend/@tests/unit/money/amount.spec.ts', 'money', 'accepted'],
   ];
   for (const [file, area, label] of cases) {
     const result = decide([file], []);

@@ -5,6 +5,7 @@ import * as fs from 'fs/promises';
 import { Repository } from 'typeorm';
 import { readExifGps } from '../../../common/utils/exif-gps.util';
 import { roundToScale } from '../../../common/utils/money.util';
+import { formatDay } from '../../../contracts/money/day';
 import { Receipt, ReceiptJobStatus, ReceiptProcessingJob, ReceiptStatus } from '../../../entities';
 import { readEInvoice } from '../../e-invoices/einvoice-reader';
 import { parsedDocumentOf, summarizeEInvoice } from '../../e-invoices/einvoice-summary';
@@ -102,7 +103,7 @@ export class ReceiptProcessorService {
         currency: parsed.currency,
         vendor: parsed.vendor,
         merchantAddress: parsed.merchantAddress,
-        date: parsed.date instanceof Date ? parsed.date.toISOString().slice(0, 10) : undefined,
+        date: parsed.date instanceof Date ? formatDay(parsed.date) : undefined,
         tax: parsed.tax,
         taxRate: parsed.taxRate,
         subtotal: parsed.subtotal,

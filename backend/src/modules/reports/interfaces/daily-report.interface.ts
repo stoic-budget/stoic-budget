@@ -1,5 +1,5 @@
 export interface DailyIncomeBlock {
-  totalAmount: number;
+  totalAmount: number | null;
   transactionCount: number;
   topCounterparties: Array<{
     name: string;
@@ -9,7 +9,7 @@ export interface DailyIncomeBlock {
 }
 
 export interface DailyExpenseBlock {
-  totalAmount: number;
+  totalAmount: number | null;
   transactionCount: number;
   topCategories: Array<{
     categoryId: string;
@@ -20,9 +20,9 @@ export interface DailyExpenseBlock {
 }
 
 export interface DailySummaryBlock {
-  incomeTotal: number;
-  expenseTotal: number;
-  difference: number;
+  incomeTotal: number | null;
+  expenseTotal: number | null;
+  difference: number | null;
   balance?: number;
 }
 

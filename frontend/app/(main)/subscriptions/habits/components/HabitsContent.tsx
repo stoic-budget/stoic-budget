@@ -2,12 +2,14 @@
 
 import { Button } from '@mui/material';
 import { useState } from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { Plus } from '@/app/components/icons';
 import { EmptyState } from '@/app/components/ui/EmptyState';
 import { LoadError } from '@/app/components/ui/load-error';
 import { useIntlayer } from '@/app/i18n';
 import { Repeat } from '@/app/lib/category-line-icons';
 import type { Habit } from '@/app/lib/contracts';
+import { habitMissingRates } from '../habit-missing';
 import { useHabitActions, useHabits } from '../hooks/useHabits';
 import { HabitCard } from './HabitCard';
 import { HabitDialog } from './HabitDialog';
@@ -63,6 +65,7 @@ export function HabitsContent() {
           }
         />
       )}
+      <MissingRatesBanner missing={habitMissingRates(list)} />
       {list.length > 0 && (
         <div className="seneca-habits__grid">
           {list.map(habit => (

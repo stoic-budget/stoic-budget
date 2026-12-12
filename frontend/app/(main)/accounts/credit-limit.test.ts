@@ -108,4 +108,9 @@ describe('creditLimitState', () => {
     expect(creditLimitState(card(-1200, null))).toBeNull();
     expect(creditLimitState({ ...card(-1200), type: 'loan' })).toBeNull();
   });
+
+  it('rounds what is left to the currency: fils for KWD, whole yen for JPY', () => {
+    expect(creditLimitState({ ...card(-1200.1234), currency: 'KWD' })?.available).toBe(3799.877);
+    expect(creditLimitState({ ...card(-1200), currency: 'JPY' })?.available).toBe(3800);
+  });
 });

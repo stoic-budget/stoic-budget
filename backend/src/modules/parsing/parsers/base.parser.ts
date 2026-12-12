@@ -102,7 +102,7 @@ export abstract class BaseParser implements IParser {
     // account digit run, another balance) got silently appended into this
     // one, corrupting it.
     const regex = new RegExp(
-      `${escapedLabel}[\\s:]*(-?\\d{1,3}(?:[ .,]\\d{3})*(?:[.,]\\d{1,2})?)`,
+      `${escapedLabel}[\\s:]*(?:\\d{2}\\.\\d{2}\\.\\d{4}[\\s:]*)?(-?(?:\\d{1,3}(?:[ .,]\\d{3})+|\\d+)(?:[.,]\\d{1,2})?)`,
       'i',
     );
     const match = text.match(regex);

@@ -70,7 +70,7 @@ export const HIGH_AREAS = [
     area: 'money',
     label: LABELS.accepted,
     pattern:
-      /^(backend\/src\/common\/utils\/(counted-transactions|currency|money|receipt-amount)\.util\.ts$|backend\/src\/modules\/(exchange-rates|balance|ledger|net-worth|tax|income-tax|tax-pack|datev)\/|frontend\/app\/lib\/(currency|format-money|useCurrencyConversion)\.ts$)/,
+      /^(backend\/src\/common\/utils\/(counted-transactions|currency|money|receipt-amount)\.util\.ts$|backend\/src\/modules\/(exchange-rates|balance|ledger|net-worth|tax|income-tax|tax-pack|datev)\/|frontend\/app\/lib\/(currency|format-money|useCurrencyConversion)\.ts$|(packages\/contracts\/src|backend\/src\/contracts|frontend\/app\/lib\/contracts)\/(money\/|common\/currency-minor-units\.ts$)|backend\/@tests\/(unit\/money\/|e2e\/(money-convergence\.e2e-spec\.ts$|helpers\/money-fixture\.ts$)))/,
   },
 ];
 

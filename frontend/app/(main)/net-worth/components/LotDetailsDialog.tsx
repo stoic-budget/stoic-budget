@@ -14,6 +14,7 @@ import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
+import { moneyText, readTypedMoney } from '@/app/lib/typed-money';
 import type { LotDetailsInput, MetalLot } from '../hooks/useMetals';
 
 interface LotDetailsDialogProps {
@@ -62,12 +63,13 @@ export function LotDetailsDialog({
   useEffect(() => {
     if (!lot) return;
     setStorage(lot.storageLocation ?? '');
-    setInsured(lot.insuredValue === null ? '' : String(lot.insuredValue));
+    setInsured(lot.insuredValue === null ? '' : moneyText(lot.insuredValue, currency));
     setReceiptId(lot.receipt?.id ?? '');
     setOwnerUserId(lot.ownerUserId ?? '');
   }, [lot]);
 
   if (!lot) return null;
+  const insuredValue = insured.trim() ? readTypedMoney(insured, currency) : undefined;
 
   const options = [
     { value: '', label: t.noReceipt.value },
@@ -97,14 +99,14 @@ export function LotDetailsDialog({
           onConfirm={() =>
             onSave(lot, {
               storageLocation: storage.trim(),
-              insuredValue: insured.trim() ? Number(insured) : undefined,
+              insuredValue: insuredValue ?? undefined,
               receiptId: receiptId || null,
               ownerUserId: ownerUserId || null,
             })
           }
           confirmText={t.save.value}
           isConfirmLoading={saving}
-          isConfirmDisabled={saving}
+          isConfirmDisabled={saving || insuredValue === null}
         />
       }
     >
@@ -187,6 +189,7 @@ export function LotDetailsDialog({
           size="small"
           label={`${t.insuredValue.value} (${currency})`}
           value={insured}
+          error={insuredValue === null}
           onChange={event => setInsured(event.target.value)}
           helperText={
             <>

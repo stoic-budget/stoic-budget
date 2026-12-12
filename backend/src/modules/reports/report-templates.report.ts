@@ -210,9 +210,8 @@ export class ReportTemplateGenerator {
   }
 
   /**
-   * Said once, at the top and before the template's own caveats: totals below
-   * are short by whatever could not be converted, and the reader can see which
-   * currencies those were.
+   * Said once, at the top and before the template's own caveats: the figures that
+   * need a missing rate are dashes below, and these are the currencies to rate.
    */
   private withRateNote(
     document: ReportDocument,

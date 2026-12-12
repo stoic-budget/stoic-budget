@@ -9,7 +9,7 @@ import { TaxRate } from '@/entities/tax-rate.entity';
 import { LedgerPostingError, LedgerPostingService } from '@/modules/ledger/ledger-posting.service';
 import { InvoiceXRechnungService } from '@/modules/invoices/invoice-xrechnung.service';
 import { InvoicesService } from '@/modules/invoices/invoices.service';
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
@@ -257,9 +257,9 @@ describe('InvoicesService', () => {
         new LedgerPostingError('FX_RATE_MISSING', 'no rate'),
       );
 
-      await expect(service.send('invoice-1', 'workspace-1', 'user-1')).rejects.toMatchObject({
-        code: 'FX_RATE_MISSING',
-      });
+      await expect(service.send('invoice-1', 'workspace-1', 'user-1')).rejects.toBeInstanceOf(
+        UnprocessableEntityException,
+      );
     });
 
     it('refuses to send an invoice with no line items', async () => {

@@ -117,6 +117,7 @@ describe('TransactionsService', () => {
           provide: ExchangeRatesService,
           useValue: {
             bulkConvert: vi.fn().mockResolvedValue([]),
+            workspaceCurrency: vi.fn().mockResolvedValue('USD'),
           },
         },
         {

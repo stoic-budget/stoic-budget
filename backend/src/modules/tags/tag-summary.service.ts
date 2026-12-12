@@ -2,14 +2,17 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { netFlowAmountSql, refundSql } from '../../common/utils/counted-transactions.util';
 import { canSeeTag } from '../../common/utils/tag-privacy.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { TagSummary } from '../../contracts';
 import { Category } from '../../entities/category.entity';
 import { Payee } from '../../entities/payee.entity';
 import { Tag } from '../../entities/tag.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { convertRows, loadDayConverter, wasLeftOut } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { buildRateMap, convertWith, normalizeCurrency } from '../goals/goal-money.util';
+import { normalizeCurrency } from '../goals/goal-money.util';
 import { countedFlowsQuery, perTag } from '../reports/tag-flows.util';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { summarizeTag } from './tag-summary.util';
@@ -22,6 +25,7 @@ interface RawRow {
   categoryId: string | null;
   payeeId: string | null;
   count: string;
+  purchases: string;
   amount: string;
 }
 
@@ -61,40 +65,47 @@ export class TagSummaryService {
         types: [TransactionType.INCOME, TransactionType.EXPENSE],
       })
       .select(`to_char(t.transaction_date, 'YYYY-MM-DD')`, 'day')
-      .addSelect('t.transaction_type', 'type')
+      .addSelect(
+        `(CASE WHEN ${refundSql('t')} THEN 'expense' ELSE t.transaction_type::text END)`,
+        'type',
+      )
       .addSelect('t.currency', 'currency')
       .addSelect('t.category_id', 'categoryId')
       .addSelect('t.payee_id', 'payeeId')
-      .addSelect('COUNT(*)', 'count')
-      // The amount Reports' By tag sums.
-      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'amount')
+      .addSelect('COUNT(*)', 'count') // The amount Reports' By tag sums; rows sharing one are a bucket, each converted on its own.
+      .addSelect(netFlowAmountSql('t'), 'amount')
+      .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('t')})`, 'purchases')
       .groupBy('1')
       .addGroupBy('2')
       .addGroupBy('3')
       .addGroupBy('4')
       .addGroupBy('5')
+      .addGroupBy('7')
       .getRawMany<RawRow>();
 
     const target = normalizeCurrency(await this.workspaceCurrency.resolve(workspaceId));
-    const rates = await buildRateMap(
+    // Each row at its own day's rate, as Reports' By tag does.
+    const convert = await loadDayConverter(
       this.exchangeRates,
-      raw.map(row => normalizeCurrency(row.currency ?? target)),
       target,
+      raw.map(row => ({ currency: normalizeCurrency(row.currency ?? target), day: row.day })),
       workspaceId,
     );
-    const missingRates = new Set<string>();
     const rows = raw.map(row => {
       const currency = normalizeCurrency(row.currency ?? target);
-      if (!rates.has(currency)) {
-        missingRates.add(currency);
-      }
+      const amount = convertRows(
+        convert,
+        { amount: row.amount, count: row.count, currency, day: row.day },
+        target,
+      );
       return {
         day: row.day,
         type: row.type === TransactionType.INCOME ? ('income' as const) : ('expense' as const),
         categoryId: row.categoryId,
         payeeId: row.payeeId,
-        count: Number(row.count),
-        amount: convertWith(rates, row.amount, currency),
+        count: Number(row.purchases),
+        amount,
+        unrated: wasLeftOut(convert, { amount: row.amount, currency }, amount),
       };
     });
 
@@ -115,14 +126,21 @@ export class TagSummaryService {
         : [],
     ]);
 
+    const figures = summarizeTag(
+      rows,
+      {
+        categories: new Map(categories.map(category => [category.id, category.name])),
+        payees: new Map(payees.map(payee => [payee.id, payee.name])),
+      },
+      await clockToday(this.tagRepository, workspaceId),
+      target,
+    );
+    // No rate, no total: `summarizeTag` leaves null each figure that holds an unrated row.
     return {
       tag: tagView(tag),
       currency: target,
-      ...summarizeTag(rows, {
-        categories: new Map(categories.map(category => [category.id, category.name])),
-        payees: new Map(payees.map(payee => [payee.id, payee.name])),
-      }),
-      missingRates: [...missingRates].sort(),
+      ...figures,
+      missingRates: [...convert.missing].sort(),
     };
   }
 }

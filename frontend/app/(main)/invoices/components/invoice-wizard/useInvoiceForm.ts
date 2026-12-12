@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
+import { formatDay } from '@/app/lib/contracts/money/day';
+import { pricingDecimalsOf, WHOLE_UNIT_PRICING_VERSION } from '@/app/lib/contracts/money/pricing';
 import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import {
   type Client,
@@ -17,14 +19,9 @@ import {
 } from '@/app/lib/invoices-api';
 import { localToday } from '@/app/lib/local-today';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
+import { computeTotals, type TaxRateOption } from './invoice-totals';
 
-export interface TaxRateOption {
-  id: string;
-  name: string;
-  rate: number;
-  /** A reverse-charge rate: the buyer accounts for the tax, the invoice charges none. */
-  isReverseCharge?: boolean;
-}
+export { computeTotals, lineAmount, type TaxRateOption } from './invoice-totals';
 
 const emptyLine = (): InvoiceLineItemInput => ({
   description: '',
@@ -38,74 +35,8 @@ const todayIso = (): string => localToday();
 const addDays = (iso: string, days: number): string => {
   const date = new Date(`${iso}T00:00:00.000Z`);
   date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
+  return formatDay(date);
 };
-
-const round2 = (value: number) => Math.round(value * 100) / 100;
-/** The server's `roundHalfAwayFromZero`, on minor units. */
-const halfAway = (value: number) => (value < 0 ? -Math.round(-value) : Math.round(value));
-
-/** Quantity × unit price after the line's discount or surcharge, as the backend prices it. */
-export function lineAmount(item: InvoiceLineItemInput): number {
-  const base = round2(Number(item.quantity || 0) * Number(item.unitPrice || 0));
-  const percent = Number(item.adjustmentPercent || 0);
-  return round2(base + (percent ? round2((base * percent) / 100) : 0));
-}
-
-/** The net whose tax, rounded once, adds back up to `gross`; null when none does. */
-function inclusiveNet(gross: number, pct: number): number | null {
-  const guess = Math.round((gross * 100) / (100 + pct));
-  for (const step of [0, -1, 1, -2, 2]) {
-    const net = guess + step;
-    if (net + Math.round((net * pct) / 100) === gross) return net;
-  }
-  return null;
-}
-
-/**
- * The same split the backend does, so the form and the saved invoice agree:
- * a tax-inclusive price has its tax extracted, an exclusive one has it added.
- */
-export function computeTotals(
-  lineItems: InvoiceLineItemInput[],
-  taxRates: TaxRateOption[],
-  pricesIncludeTax: boolean,
-) {
-  // As the server's computeTax (#684): a reverse-charge rate charges nothing,
-  // and each line's tax is worked out in whole cents, rounded half away from
-  // zero, with the net or gross derived from it by subtraction. Then, as its
-  // roundByRateGroup, the tax of each rate is rounded once on the summed lines;
-  // a tax-inclusive total stays, and where no net reaches it the lines' own
-  // rounding does.
-  const rateById = new Map(taxRates.map(rate => [rate.id, rate.isReverseCharge ? 0 : rate.rate]));
-  const groups = new Map<number, { amount: number; net: number; tax: number }>();
-  for (const item of lineItems) {
-    const amountMinor = halfAway(lineAmount(item) * 100);
-    const pct = item.taxRateId ? (rateById.get(item.taxRateId) ?? 0) : 0;
-    const inclusive = pricesIncludeTax && pct > 0;
-    const tax = halfAway(inclusive ? (amountMinor * pct) / (100 + pct) : (amountMinor * pct) / 100);
-    const group = groups.get(pct) ?? { amount: 0, net: 0, tax: 0 };
-    group.amount += amountMinor;
-    group.net += inclusive ? amountMinor - tax : amountMinor;
-    group.tax += tax;
-    groups.set(pct, group);
-  }
-  let subtotalMinor = 0;
-  let taxMinor = 0;
-  for (const [pct, group] of groups) {
-    const net =
-      pct === 0 ? group.net : pricesIncludeTax ? inclusiveNet(group.amount, pct) : group.amount;
-    const tax = net === null ? group.tax : Math.round((net * pct) / 100);
-    subtotalMinor += net ?? group.net;
-    taxMinor += tax;
-  }
-  return {
-    subtotal: subtotalMinor / 100,
-    taxTotal: taxMinor / 100,
-    total: (subtotalMinor + taxMinor) / 100,
-  };
-}
-
 /** A line is ready once it says what it is for and has a price that is not negative. */
 export const isLineComplete = (line: InvoiceLineItemInput): boolean =>
   line.description.trim().length > 0 && line.unitPrice >= 0;
@@ -123,6 +54,9 @@ export function useInvoiceForm(isNew: boolean) {
   const [issueDate, setIssueDate] = useState(todayIso());
   const [dueDate, setDueDate] = useState(addDays(todayIso(), 14));
   const [currency, setCurrency] = useState(FALLBACK_CURRENCY);
+  // A new invoice is priced by the newest rules; a saved one keeps the version it was made with.
+  const [pricingVersion, setPricingVersion] = useState(isNew ? WHOLE_UNIT_PRICING_VERSION : 1);
+  const decimals = pricingDecimalsOf(currency, pricingVersion);
   const [notes, setNotes] = useState('');
   const [buyerReference, setBuyerReference] = useState('');
   const [deliveryDate, setDeliveryDate] = useState('');
@@ -148,6 +82,7 @@ export function useInvoiceForm(isNew: boolean) {
     setIssueDate(data.issueDate.slice(0, 10));
     setDueDate(data.dueDate.slice(0, 10));
     setCurrency(data.currency);
+    setPricingVersion(data.pricingVersion);
     setNotes(data.notes || '');
     setBuyerReference(data.buyerReference || '');
     setDeliveryDate(data.deliveryDate ? data.deliveryDate.slice(0, 10) : '');
@@ -167,8 +102,8 @@ export function useInvoiceForm(isNew: boolean) {
   }, []);
 
   const totals = useMemo(
-    () => computeTotals(lineItems, taxRates, pricesIncludeTax),
-    [lineItems, taxRates, pricesIncludeTax],
+    () => computeTotals(lineItems, taxRates, pricesIncludeTax, pricingVersion, decimals),
+    [lineItems, taxRates, pricesIncludeTax, pricingVersion, decimals],
   );
 
   const updateLine = (index: number, patch: Partial<InvoiceLineItemInput>): void => {
@@ -307,6 +242,7 @@ export function useInvoiceForm(isNew: boolean) {
     recurrenceInterval,
     setRecurrenceInterval,
     totals,
+    decimals,
     canSave,
     fillFrom,
     updateLine,

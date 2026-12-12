@@ -5,6 +5,7 @@ import { format, isValid, parseISO } from 'date-fns';
 import { useEffect, useRef, useState } from 'react';
 import { Checkbox } from '@/app/components/ui/checkbox';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
+import { inputDay } from '@/app/lib/date-input';
 import { usePrivacyMode } from '@/app/lib/privacy-mode';
 import { resolvePickerFormat } from '@/app/lib/user-format';
 import { useUserFormat } from '@/app/lib/user-format-store';
@@ -60,11 +61,7 @@ const toDateInput = (value: CustomTableCellValue): string => {
   if (typeof value !== 'string' || !value) {
     return '';
   }
-  if (DATE_RE.test(value)) {
-    return value;
-  }
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0, 10);
+  return DATE_RE.test(value) ? value : inputDay(value);
 };
 
 const saveQuietly = (promise: Promise<void>) =>
@@ -84,6 +81,11 @@ function TextEditor({ column, row, onUpdate, done }: EditorProps) {
   }, []);
 
   const commit = async () => {
+    // Left as it was: reading the printed number back would turn 12.345 into 12345.
+    if (value === initial) {
+      done();
+      return;
+    }
     const trimmed = value.trim();
     const next: CustomTableCellValue =
       trimmed === '' ? null : numeric ? parseLocalizedNumber(trimmed) : value;

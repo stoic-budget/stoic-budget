@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, MoreThanOrEqual, type Repository } from 'typeorm';
+import { toDay } from '../../common/recurrence/date-only';
 import { notInVersionWorkspace } from '../../common/workspaces/version-workspaces';
 import type { PriceHealth } from '../../contracts';
 import { InvestmentHolding } from '../../entities/investment-holding.entity';
@@ -192,5 +193,5 @@ function toClose(
 
 /** A `date` column as `YYYY-MM-DD`, whether the driver gave a string or a Date. */
 function dateOnly(value: string | Date): string {
-  return typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+  return toDay(value);
 }

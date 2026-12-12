@@ -523,6 +523,16 @@ describe('API contracts: documents (e2e)', () => {
         applications: [{ invoiceId: id, amount: 20 }],
       }).expect(201);
       const noteId = matches(CreditNoteWritten, note).id;
+      // A new invoice is priced with the current rules, and its credit note the same way.
+      const [{ version }] = await dataSource.query(
+        'SELECT pricing_version AS version FROM invoices WHERE id = $1',
+        [id],
+      );
+      const [{ version: noteVersion }] = await dataSource.query(
+        'SELECT pricing_version AS version FROM credit_notes WHERE id = $1',
+        [noteId],
+      );
+      expect([version, noteVersion]).toEqual([3, 3]);
       expect(matches(CreditNoteListPage, await call('get', '/credit-notes').expect(200)).total).toBe(1);
       const detail = matches(CreditNoteDetail, await call('get', `/credit-notes/${noteId}`).expect(200));
       expect(detail.applications).toHaveLength(1);

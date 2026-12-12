@@ -141,6 +141,7 @@ describe('Tag summary (e2e)', () => {
     ids.food = await category('Food', 'expense');
     ids.trip = await tag('Example Trip');
     ids.work = await tag('Example Project');
+    ids.gap = await tag('Example Gap');
     ids.quiet = await tag('Quiet');
 
     // Counted on the trip: 100 + 40 + 20 ZZQ at 0.5 + 60 (also on the project) + 25.
@@ -182,7 +183,10 @@ describe('Tag summary (e2e)', () => {
       untagged: await book(ids.food, 12800, `${monthOf(1)}-09`, 'Example Cafe'),
     };
     for (const [key, row] of Object.entries(excluded)) {
-      if (key !== 'untagged') {
+      if (key === 'unrated') {
+        // On a tag of its own: a figure with no rate is a dash, and the trip's stay numbers.
+        await tagRow(row.id, [ids.gap]);
+      } else if (key !== 'untagged') {
         await tagRow(row.id, [ids.trip]);
       }
     }
@@ -226,14 +230,28 @@ describe('Tag summary (e2e)', () => {
     expect(body.tag).toMatchObject({ id: ids.trip, name: 'Example Trip' });
     expect(body).toMatchObject({
       currency: 'USD',
-      spent: 235,
-      received: 15,
+      spent: 220,
+      received: 0,
       net: -220,
       direction: 'expense',
       firstDate: `${monthOf(5)}-10`,
       lastDate: `${monthOf(1)}-08`,
     });
-    expect(body.missingRates).toEqual([UNRATED]);
+    expect(body.missingRates).toEqual([]);
+  });
+
+  it('shows no total for a tag with a row that has no rate, until a rate covers its day', async () => {
+    const before = await summary(ids.gap);
+    // No income row is waiting, so what came in is a known zero.
+    expect(before).toMatchObject({ spent: null, received: 0, net: null });
+    expect(before.missingRates).toEqual([UNRATED]);
+
+    await as(owner, request(server()).post('/exchange-rates/manual'))
+      .send({ from: UNRATED, to: 'USD', rate: 0.5, date: `${monthOf(1)}-08` })
+      .expect(201);
+    const after = await summary(ids.gap);
+    expect(after).toMatchObject({ spent: 1500, received: 0, net: -1500 });
+    expect(after.missingRates).toEqual([]);
   });
 
   it('draws one bar a month over the tag’s own span, a quiet month as zero', async () => {
@@ -243,22 +261,22 @@ describe('Tag summary (e2e)', () => {
       { month: monthOf(4), amount: 0 },
       { month: monthOf(3), amount: 50 },
       { month: monthOf(2), amount: 0 },
-      { month: monthOf(1), amount: 85 },
+      { month: monthOf(1), amount: 70 },
     ]);
   });
 
   it('breaks the spending down by category and payee', async () => {
     const body = await summary(ids.trip);
     expect(body.categories).toEqual([
-      { id: ids.food, name: `Food ${stamp}`, amount: 110 },
+      { id: ids.food, name: `Food ${stamp}`, amount: 95 },
       { id: ids.lodging, name: `Lodging ${stamp}`, amount: 125 },
     ].sort((a, b) => b.amount - a.amount));
     expect(body.topPayees.map((payee: { name: string }) => payee.name)).toEqual([
-      'Example Cafe',
       'Example Hotel',
+      'Example Cafe',
       'Example Hostel',
     ]);
-    expect(body.topPayees[0]).toMatchObject({ amount: 110, count: 3 });
+    expect(body.topPayees[1]).toMatchObject({ amount: 95, count: 3 });
   });
 
   it('counts a row with two tags fully on each tag’s page, as Reports does', async () => {
@@ -295,12 +313,11 @@ describe('Tag summary (e2e)', () => {
     );
   });
 
-  it('keeps money back on a trip received, as Reports’ By tag does: it has no refund switch', async () => {
-    // By tag has no refund switch: money back is income there, so it is received here.
+  it('takes money back on a trip off what it cost, as Reports’ By tag does', async () => {
     const body = await summary(ids.trip);
-    expect(body.received).toBe(15);
-    expect(body.categories.find((entry: { id: string }) => entry.id === ids.food).amount).toBe(110);
-    expect(await reportOf(ids.trip, 'income')).toBe(15);
+    expect(body.received).toBe(0);
+    expect(body.categories.find((entry: { id: string }) => entry.id === ids.food).amount).toBe(95);
+    expect(await reportOf(ids.trip, 'income')).toBe(0);
   });
 
   it('gives an unused tag zeros, no span and no bars', async () => {

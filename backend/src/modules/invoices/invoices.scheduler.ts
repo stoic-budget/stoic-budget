@@ -3,7 +3,9 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, LessThanOrEqual, Not, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
+import { addDays, formatDay } from '../../contracts/money/day';
 import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
 import { InvoiceLineItem } from '../../entities/invoice-line-item.entity';
 import { advanceIssueDate } from './invoice-recurrence.util';
@@ -23,20 +25,26 @@ export class InvoicesScheduler {
 
   @Cron(CronExpression.EVERY_DAY_AT_8AM)
   async generateRecurringInvoices(): Promise<void> {
-    const today = new Date().toISOString().slice(0, 10);
+    // Each workspace is due on its own day: fetch up to the furthest-ahead day anywhere, then
+    // keep the templates whose workspace has reached theirs.
+    const widest = addDays(formatDay(new Date()), 1);
     // A past version keeps its copied recurring templates but never issues from them.
     const templates = await this.invoiceRepository.find({
       where: {
         isRecurring: true,
         // A void invoice is no template, whatever its recurrence still says.
         status: Not(InvoiceStatus.VOID),
-        nextIssueDate: LessThanOrEqual(today),
+        nextIssueDate: LessThanOrEqual(widest),
         deletedAt: IsNull(),
         workspace: STANDARD_WORKSPACE,
       },
     });
 
     for (const template of templates) {
+      const today = await clockToday(this.invoiceRepository, template.workspaceId);
+      if (!template.nextIssueDate || template.nextIssueDate > today) {
+        continue;
+      }
       if (template.recurrenceEndDate && template.recurrenceEndDate < today) {
         continue;
       }

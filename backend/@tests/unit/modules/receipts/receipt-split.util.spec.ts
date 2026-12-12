@@ -10,6 +10,7 @@ describe('groupLineItemsIntoParts', () => {
       ],
       10,
       'misc',
+      'EUR',
     );
     expect(parts).toEqual([
       { categoryId: 'food', amount: 5.56, items: ['Milk', 'Bread'] },
@@ -25,6 +26,7 @@ describe('groupLineItemsIntoParts', () => {
       ],
       100,
       null,
+      'EUR',
     );
     expect(parts.map(part => part.amount)).toEqual([50, 50]);
   });
@@ -38,12 +40,13 @@ describe('groupLineItemsIntoParts', () => {
       ],
       10,
       'fallback',
+      'EUR',
     );
     expect(parts.reduce((sum, part) => sum + part.amount, 0)).toBeCloseTo(10, 2);
     expect(parts.find(part => part.categoryId === 'fallback')?.items).toEqual(['B']);
   });
 
   it('drops empty and non-positive lines', () => {
-    expect(groupLineItemsIntoParts([{ description: 'x', amount: 0, categoryId: 'a' }], 10, null)).toEqual([]);
+    expect(groupLineItemsIntoParts([{ description: 'x', amount: 0, categoryId: 'a' }], 10, null, 'EUR')).toEqual([]);
   });
 });

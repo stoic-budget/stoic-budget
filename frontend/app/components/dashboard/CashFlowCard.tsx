@@ -12,6 +12,7 @@ import {
   useCashFlowEntries,
 } from '@/app/hooks/useDashboard';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { knownFlow } from '@/app/lib/known-flow';
 import { AccountBalancesView } from './AccountBalancesView';
 import { CashFlowCalendar } from './CashFlowCalendar';
 import { CashFlowFlow } from './CashFlowFlow';
@@ -24,6 +25,8 @@ interface CashFlowCardProps {
   activeMonth: string;
   /** That month's days, from the dashboard answer (zero-filled, one point a day). */
   days: DashboardCashFlowPoint[];
+  /** Some row of the month has no rate: `days` were added up without it, so none of it is a figure. */
+  unknown?: boolean;
 }
 
 /** The app's phone layout (no sidebar). */
@@ -68,14 +71,20 @@ export function reportsHref(month: string): string {
 export function CashFlowCard({
   formatAmount,
   activeMonth,
-  days,
+  days: answered,
+  unknown: withheld = false,
 }: CashFlowCardProps): React.JSX.Element {
+  const days = knownFlow(answered);
+  const unknown = withheld || days.length < answered.length;
   const t = useIntlayer('cashFlowCard');
   const overview = useIntlayer('overviewTab');
   const { locale } = useLocale();
   const income = days.reduce((sum, day) => sum + day.income, 0);
   const expense = days.reduce((sum, day) => sum + day.expense, 0);
-  const budgeted = days.reduce((sum, day) => sum + day.budgeted, 0);
+  const budgeted = days.reduce<number | null>(
+    (sum, day) => (sum === null || day.budgeted === null ? null : sum + day.budgeted),
+    0,
+  );
   const hasMoney = days.some(day => day.income !== 0 || day.expense !== 0);
   // The chart first, as the server drew it; the real view before the first paint, so hydration matches.
   const [view, setView] = useState<CashFlowView>('chart');
@@ -124,6 +133,9 @@ export function CashFlowCard({
     >
       {view === 'chart' ? (
         <AccountBalancesView month={activeMonth} formatAmount={formatAmount} />
+      ) : unknown ? (
+        // The banner over the dashboard names the currency; its dash is the whole answer here.
+        <Figure className="seneca-chart__total">—</Figure>
       ) : (
         <>
           <Figure className={`seneca-chart__total ${PRIVATE_CLASS}`}>
@@ -136,9 +148,10 @@ export function CashFlowCard({
             <span className="seneca-chart__breakdown-series seneca-chart__breakdown-series--expense">
               {t.expense.value} <PrivateAmount>{formatAmount(expense)}</PrivateAmount>
             </span>
-            {budgeted > 0 && (
+            {(budgeted === null || budgeted > 0) && (
               <span className="seneca-chart__breakdown-series seneca-chart__breakdown-series--budgeted">
-                {t.budgeted.value} <PrivateAmount>{formatAmount(budgeted)}</PrivateAmount>
+                {t.budgeted.value}{' '}
+                <PrivateAmount>{budgeted === null ? '—' : formatAmount(budgeted)}</PrivateAmount>
               </span>
             )}
           </div>

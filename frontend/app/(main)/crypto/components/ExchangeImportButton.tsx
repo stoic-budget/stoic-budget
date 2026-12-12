@@ -6,7 +6,9 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
 import { useRef, useState } from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { Spinner } from '@/app/components/ui/spinner';
+import { useIntlayer } from '@/app/i18n';
 import type { ExchangeImportResult } from '../hooks/useCrypto';
 
 type ExchangeImportButtonProps = {
@@ -28,6 +30,7 @@ export function ExchangeImportButton({
   const input = useRef<HTMLInputElement>(null);
   const [result, setResult] = useState<ExchangeImportResult | null>(null);
   const [failed, setFailed] = useState(false);
+  const header = useIntlayer('dashboardHeader');
 
   const pick = async (event: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
     const file = event.target.files?.[0];
@@ -56,6 +59,16 @@ export function ExchangeImportButton({
           sx={{ color: failed ? 'var(--ff-dash-critical)' : 'text.secondary', maxWidth: 320 }}
         >
           {failed ? labels.failed : `${result?.exchange} — ${labels.done}: ${result?.imported}`}
+          {result?.missingRates && (
+            <>
+              {' · '}
+              {header.notCountedRates.value.replace(
+                '{{currencies}}',
+                result.missingRates.join(', '),
+              )}{' '}
+              <SetRateLink gaps={result.missing} />
+            </>
+          )}
         </Typography>
       )}
       <Tooltip title={labels.hint}>

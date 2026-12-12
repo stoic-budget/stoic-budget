@@ -12,7 +12,17 @@ vi.mock('next/navigation', () => ({ useRouter: () => router }));
 const resolveDocumentsHref = vi.hoisted(() => vi.fn());
 vi.mock('@/app/(main)/statements/components/documents-for-rows', () => ({ resolveDocumentsHref }));
 const appLocale = vi.hoisted(() => ({ current: 'en' }));
-vi.mock('@/app/i18n', () => ({ useLocale: () => ({ locale: appLocale.current }) }));
+vi.mock('@/app/i18n', () => ({
+  useLocale: () => ({ locale: appLocale.current }),
+  useIntlayer: () => ({
+    labels: { cfRatesNeeded: { value: 'No rate for {{currencies}}' } },
+    missingRatesAction: { value: 'Add a rate' },
+    setRateForDay: { value: 'Add a rate for {{day}}' },
+  }),
+}));
+vi.mock('next/link', () => ({
+  default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
+}));
 vi.mock('@/app/components/ui/EmptyStateIllustration', () => ({ EmptyStateIllustration: () => null }));
 // The stub stands in for the echarts instance: the card only ever reaches it
 // through `onChartReady`.
@@ -64,6 +74,7 @@ const props = {
 
 const flow = {
   total: 10,
+  missing: [],
   currency: 'EUR',
   type: 'expense',
   dateFrom: '2026-09-01',
@@ -170,6 +181,17 @@ describe('SpendFlowChart', () => {
     expect(dispatchAction).not.toHaveBeenCalled();
   });
 
+  it('names the currency with no rate and keeps the total a dash', () => {
+    useSpendFlow.mockReturnValue({
+      data: { ...flow, total: null, missing: [{ currency: 'ZZM', firstDay: '2026-09-02' }] },
+      isError: false,
+    });
+    render(<SpendFlowChart {...props} />);
+    expect(screen.getByText(/No rate for ZZM/)).toBeInTheDocument();
+    // The bands would be drawn without the unrated rows.
+    expect(screen.queryByTestId('sankey')).toBeNull();
+  });
+
   it('draws the sankey when there is a flow', () => {
     useSpendFlow.mockReturnValue({ data: flow, isError: false });
     render(<SpendFlowChart {...props} />);
@@ -197,6 +219,22 @@ describe('SpendFlowChart', () => {
     render(<SpendFlowChart {...props} />);
     expect(screen.getByText(/Nothing spent in .*2026 yet/)).toBeInTheDocument();
     expect(screen.getByText('Upload a statement')).toBeInTheDocument();
+  });
+
+  it('does not say "nothing spent" when every row of the month lacks a rate', () => {
+    useSpendFlow.mockReturnValue({
+      data: {
+        ...flow,
+        total: null,
+        nodes: [],
+        links: [],
+        missing: [{ currency: 'ZZM', firstDay: '2026-09-02' }],
+      },
+      isError: false,
+    });
+    render(<SpendFlowChart {...props} />);
+    expect(screen.getByText(/No rate for ZZM/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing spent in/)).not.toBeInTheDocument();
   });
 
   it('shows a sankey-shaped skeleton while loading', () => {

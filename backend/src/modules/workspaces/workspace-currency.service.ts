@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { loadWorkspaceTimeZone } from '../../common/utils/workspace-time-zone.util';
 import { Workspace } from '../../entities/workspace.entity';
 
 /**
@@ -26,6 +27,11 @@ export class WorkspaceCurrencyService {
       },
     });
     return currencyCodeOrDefault(workspace?.currency);
+  }
+
+  /** The zone the workspace's days are cut in (its setting, its owner's, else UTC). */
+  timeZone(workspaceId: string): Promise<string> {
+    return loadWorkspaceTimeZone(this.workspaceRepository, workspaceId);
   }
 
   /**

@@ -118,8 +118,8 @@ export class GeocodingService {
       return [];
     }
 
-    const lat = Math.round(search.lat * 1e3) / 1e3;
-    const lng = Math.round(search.lng * 1e3) / 1e3;
+    const lat = Math.round(search.lat * 1e3) / 1e3; // not money: a map coordinate
+    const lng = Math.round(search.lng * 1e3) / 1e3; // not money: a map coordinate
     const radiusM = Math.round(search.radiusM);
     const params: Record<string, string> = {
       viewbox: this.viewbox(lat, lng, radiusM),
@@ -156,7 +156,7 @@ export class GeocodingService {
   private viewbox(lat: number, lng: number, radiusM: number): string {
     const dLat = radiusM / METRES_PER_DEGREE;
     const dLng = radiusM / (METRES_PER_DEGREE * Math.max(Math.cos((lat * Math.PI) / 180), 0.01));
-    const round = (value: number) => value.toFixed(5);
+    const round = (value: number) => value.toFixed(5); // not money: a map coordinate
     return [lng - dLng, lat + dLat, lng + dLng, lat - dLat].map(round).join(',');
   }
 

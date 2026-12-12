@@ -7,8 +7,14 @@ import { workspaceRoleAllows } from '../../common/authz/workspace-permissions';
 import { toEnum } from '../../common/effect/to-enum';
 import { Permission } from '../../common/enums/permissions.enum';
 import { appError } from '../../common/errors/app-error';
+import {
+  resolveTimeZone,
+  zonedParts,
+  zonedTime,
+} from '../../common/utils/workspace-time-zone.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import type { CreateReportScheduleBody, GenerateReportBody } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import { ReportSchedule, ReportScheduleCadence } from '../../entities/report-schedule.entity';
 import { User } from '../../entities/user.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
@@ -26,67 +32,7 @@ export interface SchedulePeriod {
 }
 
 function toIsoDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-
-/** How far ahead of UTC `timeZone` is at that instant, in milliseconds. */
-function zoneOffset(at: Date, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hourCycle: 'h23',
-  }).formatToParts(at);
-  const value = (type: Intl.DateTimeFormatPartTypes): number =>
-    Number(parts.find(part => part.type === type)?.value ?? '0');
-  const asUtc = Date.UTC(
-    value('year'),
-    value('month') - 1,
-    value('day'),
-    value('hour'),
-    value('minute'),
-    value('second'),
-  );
-  return asUtc - at.getTime();
-}
-
-/**
- * The instant at which a wall clock in `timeZone` reads the given date and hour.
- *
- * The offset depends on the instant we are looking for, so the first guess is
- * corrected once and then checked again — enough to land on the right side of a
- * daylight-saving change.
- */
-function zonedTime(year: number, month: number, day: number, hour: number, timeZone: string): Date {
-  const wallClock = Date.UTC(year, month, day, hour);
-  // Each pass measures the offset again at the instant found so far, but always
-  // corrects the same wall-clock target — subtracting twice would walk away.
-  let utc = wallClock - zoneOffset(new Date(wallClock), timeZone);
-  utc = wallClock - zoneOffset(new Date(utc), timeZone);
-  return new Date(utc);
-}
-
-/** The calendar parts a wall clock in `timeZone` shows at that instant. */
-function zonedParts(at: Date, timeZone: string): { year: number; month: number; day: number } {
-  const iso = new Date(at.getTime() + zoneOffset(at, timeZone));
-  return { year: iso.getUTCFullYear(), month: iso.getUTCMonth(), day: iso.getUTCDate() };
-}
-
-/** A schedule falls back to UTC only when its owner never set a time zone. */
-function resolveTimeZone(timeZone: string | null | undefined): string {
-  if (!timeZone) {
-    return 'UTC';
-  }
-  try {
-    new Intl.DateTimeFormat('en-CA', { timeZone });
-    return timeZone;
-  } catch {
-    return 'UTC';
-  }
+  return formatDay(date);
 }
 
 /** Reports go out at 06:00 on the owner's clock, not on the server's. */

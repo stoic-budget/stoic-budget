@@ -3,23 +3,18 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
-import { redactPrivate } from '../../common/utils/transaction-privacy.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { Severity } from '../../entities/audit-event.entity';
-import {
-  TaxReturn,
-  type TaxReturnSnapshotLine,
-  TaxReturnStatus,
-} from '../../entities/tax-return.entity';
+import { TaxReturn, TaxReturnStatus } from '../../entities/tax-return.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import type { TaxDeadlineResolvedEvent } from '../notifications/events/notification-events';
-import { type ReturnGaps, returnGaps } from './awaiting-review';
 import { assertFilable, filingTime, idsToUnlock, withNotInFiledReturn } from './filed-periods';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
-import { JurisdictionsService, toDateOnly } from './jurisdictions.service';
-import { returnRows } from './return-rows';
+import { JurisdictionsService } from './jurisdictions.service';
+import { figuresOf, recordFiguresOf } from './return-figures';
+import { computeReturnTotals, type ReturnTotals } from './return-totals';
 import { recordStatusChange } from './tax-return-audit';
 import {
   buildFileName,
@@ -28,20 +23,9 @@ import {
   buildTaxReturnXlsx,
   type TaxReturnDocumentInput,
 } from './tax-return-document';
-import { vatRowsOf } from './vat-parts';
+import { refreshInvoiceRows } from './waiting-invoice-rows';
 
-export interface ReturnTotals extends ReturnGaps {
-  outputTax: number;
-  inputTax: number;
-  netPayable: number;
-  currency: string;
-  lines: TaxReturnSnapshotLine[];
-  /**
-   * Rows left out because no exchange rate exists for their day. A return
-   * with any of these is incomplete and cannot be filed.
-   */
-  missingRates: Array<{ transactionId: string; date: string; currency: string }>;
-}
+export type { ReturnTotals };
 
 /**
  * Builds and files a period's tax return.
@@ -53,6 +37,8 @@ export interface ReturnTotals extends ReturnGaps {
  * Reverse-charge rows report their notional figure on both sides, where the
  * two entries cancel and leave the net unchanged.
  */
+const figure = (value: number | string | null) => (value === null ? null : Number(value));
+
 @Injectable()
 export class TaxReturnsService {
   private readonly logger = new Logger(TaxReturnsService.name);
@@ -80,105 +66,52 @@ export class TaxReturnsService {
     workspaceId: string,
     periodStart: string,
     periodEnd: string,
+    options?: { asStored: boolean },
   ): Promise<ReturnTotals> {
     const jurisdiction = await this.adoptionService.getCurrentJurisdiction(workspaceId);
     if (!jurisdiction) {
       throw new BadRequestException(appError('TAX_RETURN_NO_JURISDICTION'));
     }
 
-    const transactions = await returnRows(
+    return computeReturnTotals(
       this.transactionRepository,
-      workspaceId,
-      periodStart,
-      periodEnd,
+      this.exchangeRatesService,
+      jurisdiction.currency,
+      { workspaceId, periodStart, periodEnd },
+      options,
     );
-
-    const currency = jurisdiction.currency;
-    let outputMinor = 0;
-    let inputMinor = 0;
-    const lines: TaxReturnSnapshotLine[] = [];
-    // By row: a row split by rate is one row missing its rate, not one per part.
-    const missingRates = new Map<string, ReturnTotals['missingRates'][number]>();
-
-    // Under reverse charge nothing was charged, so the figure the return
-    // reports is the notional one — on both sides, where the two entries
-    // cancel and leave the net unchanged. The category's type decides the
-    // side, and a refund takes from the side it undoes. A row paying invoices
-    // at several rates is one line per rate.
-    const manager = this.transactionRepository.manager;
-    for (const { transaction, figures } of await vatRowsOf(manager, transactions)) {
-      // A return is the workspace's document, frozen into a snapshot on filing:
-      // a private row's tax counts, its counterparty is nobody's to read there.
-      // Redacted once its side is known: redaction drops the category it had.
-      redactPrivate(transaction, null);
-
-      if (!Number.isFinite(figures.tax) || figures.tax === 0) {
-        continue;
-      }
-
-      const from = (transaction.currency || currency).toUpperCase();
-      // Never `getRate`: it answers 1 when it has no rate, which would put a
-      // dollar figure into a tenge return as if it were tenge.
-      const rate =
-        from === currency
-          ? 1
-          : await this.exchangeRatesService.getRateOrNull(
-              from,
-              currency,
-              new Date(transaction.transactionDate),
-              workspaceId,
-            );
-      if (rate === null) {
-        missingRates.set(transaction.id, {
-          transactionId: transaction.id,
-          date: toDateOnly(transaction.transactionDate),
-          currency: from,
-        });
-        continue;
-      }
-
-      // Rounded once, on the converted figure, so the line and the total agree.
-      const convertedMinor = convertMinor(toMinor(figures.tax, from), from, currency, rate);
-
-      if (figures.reverseCharge) {
-        outputMinor += convertedMinor;
-        inputMinor += convertedMinor;
-      } else if (figures.sale) {
-        outputMinor += convertedMinor;
-      } else {
-        inputMinor += convertedMinor;
-      }
-
-      lines.push({
-        transactionId: transaction.id,
-        date: toDateOnly(transaction.transactionDate),
-        counterparty: transaction.counterpartyName,
-        direction: figures.reverseCharge ? 'reverse_charge' : figures.sale ? 'output' : 'input',
-        currency: from,
-        taxAmount: figures.tax,
-        netAmount: figures.net,
-        ratePercent: figures.ratePercent,
-        exchangeRate: rate,
-        taxAmountConverted: fromMinor(convertedMinor, currency),
-      });
-    }
-
-    return {
-      outputTax: fromMinor(outputMinor, currency),
-      inputTax: fromMinor(inputMinor, currency),
-      netPayable: fromMinor(outputMinor - inputMinor, currency),
-      currency,
-      lines,
-      missingRates: [...missingRates.values()],
-      ...(await returnGaps(this.transactionRepository, workspaceId, periodStart, periodEnd)),
-    };
   }
 
-  async findAll(workspaceId: string): Promise<TaxReturn[]> {
-    return this.returnRepository.find({
+  /** The period computed live, as the page reads it. */
+  async preview(workspaceId: string, periodStart: string, periodEnd: string) {
+    const totals = await this.computeTotals(workspaceId, periodStart, periodEnd);
+    return { ...totals, ...figuresOf(totals) };
+  }
+
+  private async withLiveFigures(workspaceId: string, row: TaxReturn) {
+    // No jurisdiction now: nothing to compute from, so the stored figures are not vouched for.
+    const live = await this.computeTotals(workspaceId, row.periodStart, row.periodEnd)
+      .then(recordFiguresOf)
+      .catch((error: unknown) => {
+        if (error instanceof BadRequestException) {
+          return { outputTax: null, inputTax: null, netPayable: null };
+        }
+        throw error;
+      });
+    return { ...row, ...live };
+  }
+
+  async findAll(workspaceId: string) {
+    const returns = await this.returnRepository.find({
       where: { workspaceId },
       order: { periodStart: 'DESC' },
     });
+    // A draft's stored figures are only what converted when it was last read.
+    return Promise.all(
+      returns.map(async row =>
+        row.status === TaxReturnStatus.FILED ? row : this.withLiveFigures(workspaceId, row),
+      ),
+    );
   }
 
   /**
@@ -188,11 +121,7 @@ export class TaxReturnsService {
    * would show figures that differ from the ones sent to the tax authority.
    * It carries the rows of its period it does not hold, filed or not since (#669).
    */
-  async getForPeriod(
-    workspaceId: string,
-    periodStart: string,
-    periodEnd: string,
-  ): Promise<TaxReturn> {
+  async getForPeriod(workspaceId: string, periodStart: string, periodEnd: string) {
     if (periodEnd < periodStart) {
       throw new BadRequestException(appError('TAX_RETURN_PERIOD_INVALID'));
     }
@@ -208,22 +137,18 @@ export class TaxReturnsService {
     const totals = await this.computeTotals(workspaceId, periodStart, periodEnd);
     const jurisdiction = await this.adoptionService.getCurrentJurisdiction(workspaceId);
 
-    const draft = await this.returnRepository.save({
-      ...(existing ?? {}),
+    // A read writes nothing: a viewer or a past version can reach it. Filing creates the row.
+    return {
+      ...(existing ?? { id: '', createdAt: new Date(), filedAt: null, snapshot: null }),
       workspaceId,
       // biome-ignore lint/style/noNonNullAssertion: computeTotals already threw if absent.
       jurisdictionId: jurisdiction!.id,
       periodStart,
       periodEnd,
       status: TaxReturnStatus.DRAFT,
-      outputTax: totals.outputTax,
-      inputTax: totals.inputTax,
-      netPayable: totals.netPayable,
       currency: totals.currency,
-      filedAt: null,
-      snapshot: null,
-    });
-    return this.returnRepository.findOneByOrFail({ id: draft.id });
+      ...recordFiguresOf(totals),
+    } as unknown as TaxReturn;
   }
 
   /**
@@ -243,12 +168,20 @@ export class TaxReturnsService {
       where: { workspaceId, periodStart, periodEnd },
     });
 
-    const totals = await this.computeTotals(workspaceId, periodStart, periodEnd);
+    // A provider's rate may have arrived since: filing takes the figures it gives.
+    await refreshInvoiceRows(this.transactionRepository.manager, workspaceId);
+    const totals = await this.computeTotals(workspaceId, periodStart, periodEnd, {
+      asStored: true,
+    });
     if (totals.missingRates.length > 0) {
-      const currencies = [...new Set(totals.missingRates.map(row => row.currency))].join(', ');
+      const currencies = [
+        ...new Set(
+          totals.missingRates.map(row => (row.to ? `${row.currency} → ${row.to}` : row.currency)),
+        ),
+      ].join(', ');
       throw new BadRequestException({
         ...appError('TAX_RETURN_MISSING_RATES', {
-          count: totals.missingRates.length,
+          count: new Set(totals.missingRates.map(row => row.transactionId)).size,
           currencies,
         }),
         missingRates: totals.missingRates,
@@ -379,9 +312,9 @@ export class TaxReturnsService {
       ? await this.jurisdictionsService.findById(record.jurisdictionId)
       : await this.adoptionService.getCurrentJurisdiction(workspaceId);
 
-    const lines = isFiled
-      ? (record.snapshot ?? [])
-      : (await this.computeTotals(workspaceId, periodStart, periodEnd)).lines;
+    const { lines, missingRates } = isFiled
+      ? { lines: record.snapshot ?? [], missingRates: [] }
+      : await this.computeTotals(workspaceId, periodStart, periodEnd);
 
     return {
       jurisdictionName: jurisdiction?.name ?? '—',
@@ -389,12 +322,15 @@ export class TaxReturnsService {
       periodStart,
       periodEnd,
       status: isFiled ? 'filed' : 'draft',
-      filedAt: record.filedAt ? new Date(record.filedAt).toISOString().slice(0, 10) : null,
+      filedAt: record.filedAt
+        ? await clockToday(this.returnRepository, workspaceId, new Date(record.filedAt))
+        : null,
       currency: record.currency,
-      outputTax: Number(record.outputTax),
-      inputTax: Number(record.inputTax),
-      netPayable: Number(record.netPayable),
+      outputTax: figure(record.outputTax),
+      inputTax: figure(record.inputTax),
+      netPayable: figure(record.netPayable),
       lines,
+      missingRates,
     };
   }
 

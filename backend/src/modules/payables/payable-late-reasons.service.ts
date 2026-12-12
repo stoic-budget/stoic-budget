@@ -2,11 +2,12 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { addDays, formatDay } from '../../common/recurrence/date-only';
+import { addDays } from '../../common/recurrence/date-only';
 import { assertFound } from '../../common/utils/assert-found.util';
+import { clockToday, clockZone } from '../../common/utils/workspace-clock.util';
 import type { LatePaymentsSummary, LateReason, SetPayableLateReasonBody } from '../../contracts';
 import { Payable, PayableDirection } from '../../entities/payable.entity';
-import { LATE_SQL } from './late-sql';
+import { lateSql } from './late-sql';
 import { PayablesService } from './payables.service';
 
 /** The summary looks back this far, by due date. */
@@ -36,8 +37,13 @@ export class PayableLateReasonsService {
         throw new BadRequestException(appError('PAYABLE_LATE_REASON_PAYABLES_ONLY'));
       }
       const [late]: Array<{ late: boolean }> = await this.payables.query(
-        `SELECT (${LATE_SQL}) AS "late" FROM "payables" p WHERE p."id" = $1 AND p."workspace_id" = $2`,
-        [id, workspaceId],
+        `SELECT (${lateSql('$3::date', '$4::text')}) AS "late" FROM "payables" p WHERE p."id" = $1 AND p."workspace_id" = $2`,
+        [
+          id,
+          workspaceId,
+          await clockToday(this.payables, workspaceId),
+          await clockZone(this.payables, workspaceId),
+        ],
       );
       if (!late?.late) {
         throw new BadRequestException(appError('PAYABLE_NOT_LATE'));
@@ -51,15 +57,16 @@ export class PayableLateReasonsService {
     return this.payablesService.findOne(id, workspaceId);
   }
 
-  async summary(workspaceId: string, today = formatDay(new Date())): Promise<LatePaymentsSummary> {
+  async summary(workspaceId: string, asOf?: string): Promise<LatePaymentsSummary> {
+    const today = asOf ?? (await clockToday(this.payables, workspaceId));
     const since = addDays(today, -SUMMARY_DAYS);
     const rows: Array<{ reason: LateReason | null; count: string }> = await this.payables.query(
       `SELECT p."late_reason" AS "reason", count(*)::text AS "count"
          FROM "payables" p
         WHERE p."workspace_id" = $1 AND p."deleted_at" IS NULL
-          AND p."due_date" >= $2::date AND p."due_date" < $3::date AND ${LATE_SQL}
+          AND p."due_date" >= $2::date AND p."due_date" < $3::date AND ${lateSql('$3::date', '$4::text')}
         GROUP BY p."late_reason"`,
-      [workspaceId, since, today],
+      [workspaceId, since, today, await clockZone(this.payables, workspaceId)],
     );
     const byReason = rows
       .filter((row): row is { reason: LateReason; count: string } => row.reason !== null)

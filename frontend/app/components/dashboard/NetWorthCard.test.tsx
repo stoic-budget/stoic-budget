@@ -73,6 +73,7 @@ function netWorth(overrides: Partial<NetWorthData> = {}): NetWorthData {
     riskyPercent: 0,
     assetLines: [],
     missingRates: [],
+    missing: [],
     excluded: [],
     accountsLeftOut: 0,
     attribution: { byAccount: [], byKind: [] },
@@ -147,6 +148,29 @@ describe('NetWorthCard', () => {
         expect.objectContaining({ params: { range: 'ytd' } }),
       ),
     );
+  });
+
+  it('draws no line, high or asset class while a rate is missing', async () => {
+    apiGet.mockResolvedValue({
+      data: netWorth({
+        current: null,
+        assetsTotal: null,
+        liabilitiesTotal: null,
+        allTimeHigh: { value: 1500, date: '2026-08-01' },
+        byAssetClass: [{ key: 'etf', amount: 600, percent: 50 }],
+        missingRates: ['XTS'],
+      }),
+    });
+    renderWithQuery(
+      <SectionSpanProvider value={12}>
+        <NetWorthCard month={THIS_MONTH} monthLabel="This month" />
+      </SectionSpanProvider>,
+    );
+
+    await waitFor(() => expect(screen.getAllByText('—').length).toBeGreaterThan(0));
+    expect(screen.queryByTestId('net-worth-area')).not.toBeInTheDocument();
+    expect(screen.queryByText(/All-time high/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\$600/)).not.toBeInTheDocument();
   });
 
   it('points at the balance sheet when there is nothing on it yet', async () => {

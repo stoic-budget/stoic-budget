@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { toDay } from '../../common/recurrence/date-only';
 import type {
   ImportClosesResult,
   ImportSecurityClosesBody,
@@ -260,7 +261,7 @@ function latestDay(): string {
 }
 
 function dateOnly(value: string | Date): string {
-  return typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+  return toDay(value);
 }
 
 function toView(row: WorkspaceSecurityPrice): SecurityCloseView {

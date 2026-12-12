@@ -72,9 +72,15 @@ export function DashboardContent({
   return (
     <div className="seneca-dashboard__content">
       {header}
+      {/* No rate, no figure: every currency without one is left out and shown as a dash. */}
       <MissingRatesBanner
-        currencies={data.snapshot?.missingRates ?? []}
-        notCounted={data.snapshot?.notCountedRates}
+        missing={data.snapshot?.missing}
+        notCounted={[
+          ...new Set([
+            ...(data.snapshot?.missingRates ?? []),
+            ...(data.snapshot?.notCountedRates ?? []),
+          ]),
+        ]}
       />
       <div className="seneca-dashboard__attention">
         <AlertBanner placement="page" />

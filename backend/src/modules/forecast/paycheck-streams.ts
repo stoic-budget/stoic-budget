@@ -17,6 +17,8 @@ export interface DetectedInput {
   income: RecurringIncome;
   /** The payer's paydays in history, `YYYY-MM-DD`. */
   paydays: string[];
+  /** One of the payer's rows has no rate: what a payday brings is unknown. */
+  unrated?: boolean;
 }
 
 export interface AssembledStream {
@@ -24,8 +26,8 @@ export interface AssembledStream {
   paydays: PlanPayday[];
   /** The latest payday in history; null for a declared stream. */
   lastDate: string | null;
-  /** What it brings per month, to pick the main one. */
-  monthly: number;
+  /** What it brings per month, to pick the main one; null without a rate. */
+  monthly: number | null;
 }
 
 const DAYS_PER_MONTH = 365.25 / 12;
@@ -36,7 +38,7 @@ export function assembleStreams(
   today: string,
   horizonEnd: string,
 ): { streams: AssembledStream[]; extras: PlanPayday[] } {
-  const streams = detected.map(({ income, paydays }) => {
+  const streams = detected.map(({ income, paydays, unrated }) => {
     const schedule = scheduleOf(income, paydays);
     const id = `detected:${streamKey(income.label)}`;
     const projected = projectPaydays(schedule, income.lastDate, today, horizonEnd);
@@ -51,7 +53,7 @@ export function assembleStreams(
         id,
         label: income.label,
         kind: 'detected' as const,
-        amount: income.amount,
+        amount: unrated ? null : income.amount,
         cadence: schedule.cadence,
         nextDate: projected[0]?.date ?? null,
       },
@@ -64,7 +66,7 @@ export function assembleStreams(
         isLate: payday.isLate,
       })),
       lastDate: income.lastDate,
-      monthly: income.amount * perMonth,
+      monthly: unrated ? null : income.amount * perMonth,
       wobble: Math.max(3, income.intervalDays * 0.25),
     };
   });
@@ -90,7 +92,7 @@ export function assembleStreams(
         id,
         label: receivable.label,
         kind: 'declared' as const,
-        amount: receivable.amount,
+        amount: receivable.unrated ? null : receivable.amount,
         cadence: 'other' as const,
         nextDate: receivable.date,
       },
@@ -111,7 +113,8 @@ export function assembleStreams(
 
 /**
  * The streams that start the periods: the ones asked for, or by default the
- * detected payer bringing the most per month; with none detected, declared
+ * detected payer bringing the most per month among those with a rate (none when
+ * every one is unknown for want of a rate); with none detected, declared
  * payers with more than one receivable ahead (a repeating one, not a one-off).
  */
 export function chooseStreams(
@@ -123,7 +126,12 @@ export function chooseStreams(
   }
   const detected = streams.filter(item => item.stream.kind === 'detected');
   if (detected.length > 0) {
-    const main = detected.reduce((best, item) => (item.monthly > best.monthly ? item : best));
+    // A payer with no rate cannot be ranked, and does not unseat one that can.
+    const rated = detected.filter(item => item.monthly !== null);
+    if (rated.length === 0) return new Set();
+    const main = rated.reduce((best, item) =>
+      (item.monthly as number) > (best.monthly as number) ? item : best,
+    );
     return new Set([main.stream.id]);
   }
   return new Set(streams.filter(item => item.paydays.length > 1).map(item => item.stream.id));

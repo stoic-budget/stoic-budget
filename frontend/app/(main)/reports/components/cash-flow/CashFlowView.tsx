@@ -14,15 +14,12 @@ import { AnalyticsPeriodContext } from '@/app/(main)/statements/components/analy
 import { resolveDocumentsHref } from '@/app/(main)/statements/components/documents-for-rows';
 import { FromFilterDropdown } from '@/app/(main)/statements/components/filters/FromFilterDropdown';
 import CustomDatePicker from '@/app/components/CustomDatePicker';
-import { DashboardCard } from '@/app/components/dashboard/ui';
 import { ChevronDown } from '@/app/components/icons';
 import { useWorkspaceMembers } from '@/app/components/transactions/hooks/useWorkspaceMembers';
 import { OwnerFilterDropdown } from '@/app/components/transactions/OwnerFilterDropdown';
-import { EmptyState } from '@/app/components/ui/EmptyState';
-import { LazyECharts } from '@/app/components/ui/lazy-echarts';
 import { LoadError } from '@/app/components/ui/load-error';
-import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
 import { TextTabs } from '@/app/components/ui/text-tabs';
+import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
@@ -31,11 +28,12 @@ import { formatMoney } from '@/app/lib/format-money';
 import { usePrivacyMode } from '@/app/lib/privacy-mode';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import { presetRangeValues, QUICK_PERIOD_PRESETS } from '../report-period-presets';
+import { CashFlowCards } from './CashFlowCards';
 import { CashFlowSkeleton } from './CashFlowSkeleton';
 import { CashFlowTab } from './CashFlowTab';
 import { CashFlowTile } from './CashFlowTile';
-import { CashFlowTreemap, CategoryNameLink } from './CashFlowTreemap';
-import { buildCashFlowSankey, cashFlowChartHeight } from './cash-flow.chart';
+import { buildCashFlowSankey } from './cash-flow.chart';
+import { MissingRatesNote } from './MissingRatesNote';
 import { useCashFlowMap } from './useCashFlowMap';
 
 type Text = (key: string, fallback: string) => string;
@@ -48,122 +46,13 @@ const QUIET_BUTTON_SX = {
   '&:hover': { color: 'var(--foreground)', bgcolor: 'var(--surface-soft)' },
 } as const;
 
-/** A change in spending, in grey: more spending is not an alarm. */
-function Delta({
-  amount,
-  previous,
-  formatAmount,
-}: {
-  amount: number;
-  previous: number | null;
-  formatAmount: (value: number) => string;
-}): React.JSX.Element | null {
-  if (previous === null) return null;
-  const delta = amount - previous;
-  if (Math.round(delta * 100) === 0) return <span>—</span>;
-  return (
-    <PrivateAmount>
-      {delta > 0 ? '+' : '−'}
-      {formatAmount(Math.abs(delta))}
-    </PrivateAmount>
-  );
-}
-
 /**
  * The share of what came in that was not spent. Nothing earned leaves nothing
  * to save a share of, so 0; spending more than came in is a negative rate.
  */
-function savingsRate(income: number, expense: number): number {
+function savingsRate(income: number | null, expense: number | null): number | null {
+  if (income === null || expense === null) return null;
   return income > 0 ? ((income - expense) / income) * 100 : 0;
-}
-
-type CashFlowData = NonNullable<ReturnType<typeof useCashFlowMap>['data']>;
-
-/**
- * The categories as numbers: amounts right-aligned in tabular figures, the
- * earlier period named by its dates, the change in grey.
- */
-function CategoryTable({
-  data,
-  previousLabel,
-  text,
-  formatTile,
-}: {
-  data: CashFlowData;
-  previousLabel: string;
-  text: Text;
-  formatTile: (value: number) => string;
-}): React.JSX.Element {
-  const categoryName = useCategoryName();
-  const compare = data.previous !== null;
-  const row = (
-    key: string,
-    name: string,
-    amount: number,
-    previous: number | null,
-    child: boolean,
-  ) => (
-    <tr key={key}>
-      <td style={child ? { paddingLeft: 24, color: 'var(--text-muted)' } : { fontWeight: 500 }}>
-        <CategoryNameLink id={key.split(':').at(-1) ?? key} name={name} />
-      </td>
-      <td className={`num ${PRIVATE_CLASS}`}>{formatTile(amount)}</td>
-      {compare && <td className={`num muted ${PRIVATE_CLASS}`}>{formatTile(previous ?? 0)}</td>}
-      {compare && (
-        <td className="num muted">
-          <Delta amount={amount} previous={previous} formatAmount={formatTile} />
-        </td>
-      )}
-    </tr>
-  );
-  return (
-    <Box
-      component="table"
-      sx={{
-        width: '100%',
-        borderCollapse: 'collapse',
-        '& th': {
-          textAlign: 'left',
-          py: 1,
-          fontSize: 13,
-          fontWeight: 500,
-          color: 'var(--text-muted)',
-        },
-        '& td': { py: 1, borderTop: 1, borderColor: 'divider', fontSize: 14 },
-        '& .num': { textAlign: 'right', fontVariantNumeric: 'tabular-nums', fontWeight: 500 },
-        '& .muted': { color: 'var(--text-muted)', fontWeight: 400 },
-      }}
-    >
-      <thead>
-        <tr>
-          <th>{text('cfCategory', 'Category')}</th>
-          <th className="num">{text('cfThisPeriod', 'This period')}</th>
-          {compare && <th className="num">{previousLabel}</th>}
-          {compare && <th className="num">{text('cfChange', 'Change')}</th>}
-        </tr>
-      </thead>
-      <tbody>
-        {data.expense.categories.flatMap(category => [
-          row(
-            category.id,
-            categoryName(category.name),
-            category.amount,
-            category.previousAmount,
-            false,
-          ),
-          ...category.children.map(child =>
-            row(
-              `${category.id}:${child.id}`,
-              categoryName(child.name),
-              child.amount,
-              child.previousAmount,
-              true,
-            ),
-          ),
-        ])}
-      </tbody>
-    </Box>
-  );
 }
 
 /** "Aug" for a whole month (with the year when it is not this one), else "Jul 2 – Aug 1". */
@@ -207,6 +96,7 @@ export function CashFlowView({
   /** Hears the period shown, as "Aug" or "Jul 2 – Aug 1", for the page heading. */
   onPeriodChange?: (label: string) => void;
 }): React.JSX.Element {
+  const { workspaceCurrency } = useCurrencyDisplay();
   const t = useIntlayer('reportsPage');
   const labels = t.labels as Record<string, { value?: string } | undefined>;
   const text: Text = (key, fallback) => labels[key]?.value ?? fallback;
@@ -219,10 +109,9 @@ export function CashFlowView({
   const [exporting, setExporting] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [optionsAnchor, setOptionsAnchor] = useState<HTMLElement | null>(null);
-  const [categoriesView, setCategoriesView] = useState<'map' | 'table'>('map');
   const [draftCategories, setDraftCategories] = useState<string[]>([]);
 
-  const currency = data?.currency ?? 'KZT';
+  const currency = data?.currency ?? workspaceCurrency;
   const formatAmount = (value: number) => formatMoney(value, currency, locale);
   // Whole units from 100 up, where cents are noise; below that rounding would lie
   // ($0.78 is not "$1"). The exact amount is in the tooltip either way.
@@ -412,10 +301,6 @@ export function CashFlowView({
                   </MenuItem>
                 );
               })}
-              <MenuItem onClick={() => update({ netRefunds: !filters.netRefunds })}>
-                <Checkbox size="small" checked={filters.netRefunds} sx={{ p: 0.5, mr: 1 }} />
-                {text('cfNetRefunds', 'Refunds reduce their category')}
-              </MenuItem>
               <MenuItem onClick={() => update({ includeTransfers: !filters.includeTransfers })}>
                 <Checkbox size="small" checked={filters.includeTransfers} sx={{ p: 0.5, mr: 1 }} />
                 {text('cfIncludeTransfers', 'Include transfers and investments')}
@@ -458,14 +343,13 @@ export function CashFlowView({
             ? ` · ${text('cfComparedWith', 'compared with {{period}}').replace('{{period}}', previousLabel)}`
             : ''}
         </Typography>
-        {data?.missingRates.length ? (
-          <Typography sx={{ fontSize: 14, color: 'var(--attention)' }}>
-            {text(
-              'cfMissingRates',
-              'No exchange rate for {{currencies}} — those amounts are not in the totals',
-            ).replace('{{currencies}}', data.missingRates.join(', '))}
-          </Typography>
-        ) : null}
+        <MissingRatesNote
+          missing={data?.missing ?? []}
+          message={text(
+            'cfRatesNeeded',
+            'No exchange rate for {{currencies}} — totals stay hidden until you add one',
+          )}
+        />
       </Box>
 
       {isPending && <CashFlowSkeleton text={text} filters={filters} />}
@@ -552,72 +436,21 @@ export function CashFlowView({
             ))}
           </Box>
 
-          <DashboardCard title={text('cfSankeyTitle', 'Where the money went')}>
-            {data.sankey.links.length > 0 && option ? (
-              <LazyECharts
-                option={option}
-                style={{ height: cashFlowChartHeight(data), width: '100%' }}
-                notMerge
-                onEvents={sankeyEvents}
-              />
-            ) : (
-              <EmptyState
-                illustration="cash-bundle"
-                description={text('cfEmpty', 'No money moved in this period')}
-                compact
-              />
-            )}
-          </DashboardCard>
-
-          {/* One card for the categories: the map by size, or the same numbers as a table. */}
-          <DashboardCard
-            title={text('cfComparisonTitle', 'By category')}
-            subtitle={
-              categoriesView === 'map' && data.treemap.length > 1
-                ? text('cfTreemapHint', 'Click a category to see its subcategories')
-                : undefined
-            }
-            action={
-              data.treemap.length > 1 ? (
-                <TextTabs
-                  value={categoriesView}
-                  onChange={setCategoriesView}
-                  ariaLabel={text('cfComparisonTitle', 'By category')}
-                  options={[
-                    { value: 'map', label: text('cfViewMap', 'Map') },
-                    { value: 'table', label: text('cfViewTable', 'Table') },
-                  ]}
-                />
-              ) : undefined
-            }
-          >
-            {data.treemap.length === 0 ? (
-              <EmptyState
-                illustration="cash-bundle"
-                description={text('cfEmpty', 'No money moved in this period')}
-                compact
-              />
-            ) : categoriesView === 'map' && data.treemap.length > 1 ? (
-              <CashFlowTreemap
-                items={data.treemap}
-                formatAmount={formatAmount}
-                onOpen={categoryId => void openCategory(categoryId)}
-                backLabel={text('filterAllCategories', 'All categories')}
-              />
-            ) : (
-              <CategoryTable
-                data={data}
-                previousLabel={previousLabel || text('cfPreviousPeriod', 'Period before')}
-                text={text}
-                formatTile={formatWhole}
-              />
-            )}
-          </DashboardCard>
+          <CashFlowCards
+            data={data}
+            option={option}
+            sankeyEvents={sankeyEvents}
+            onOpenCategory={categoryId => void openCategory(categoryId)}
+            previousLabel={previousLabel}
+            text={text}
+            formatAmount={formatAmount}
+            formatWhole={formatWhole}
+          />
         </Box>
       )}
 
       {/* The leaderboards follow the same period; with nothing moved, the card above already says so. */}
-      {data && (data.income.total !== 0 || data.expense.total !== 0) ? (
+      {data && (data.income.total !== 0 || data.expense.total !== 0 || data.missing.length > 0) ? (
         <AnalyticsPeriodContext.Provider value={analyticsPeriod}>
           <CashFlowTab focusId={focusId} />
         </AnalyticsPeriodContext.Provider>

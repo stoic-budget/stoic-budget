@@ -4,8 +4,11 @@ import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { fromMinor, toMinor } from '../../common/utils/money.util';
 import { normalizePagination } from '../../common/utils/pagination.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import { LedgerAccount, LedgerAccountType } from '../../entities';
+import { ledgerFreshness } from './ledger-freshness';
+import { LedgerPostingService } from './ledger-posting.service';
 import type {
   AccountLedger,
   AccountNode,
@@ -24,7 +27,6 @@ const decimalIn =
   (currency: string) =>
   (minor: number): string =>
     fromMinor(minor, currency).toFixed(amountScaleOf(currency));
-const today = (): string => new Date().toISOString().slice(0, 10);
 const startOfYear = (date: string): string => `${date.slice(0, 4)}-01-01`;
 
 export type {
@@ -54,6 +56,7 @@ export class LedgerReportsService {
     @InjectRepository(LedgerAccount)
     private readonly accountRepository: Repository<LedgerAccount>,
     private readonly syncService: LedgerSyncService,
+    private readonly postingService: LedgerPostingService,
   ) {}
 
   /**
@@ -69,16 +72,13 @@ export class LedgerReportsService {
     if (!integrity.baseCurrency) {
       throw new ConflictException(appError('LEDGER_DISABLED'));
     }
-    const failing: Array<{ n: string }> = await this.accountRepository.query(
-      `SELECT count(*) AS n FROM "transactions"
-        WHERE "workspace_id" = $1 AND "ledger_dirty" AND "ledger_error" IS NOT NULL`,
-      [workspaceId],
+    const freshness = await ledgerFreshness(
+      this.accountRepository,
+      this.postingService,
+      workspaceId,
+      integrity.baseCurrency,
+      integrity.pendingTransactions,
     );
-    const freshness: ReportFreshness = {
-      upToDate: integrity.pendingTransactions === 0,
-      pendingTransactions: integrity.pendingTransactions,
-      failingTransactions: Number(failing[0]?.n ?? 0),
-    };
     if (!(freshness.upToDate || options.allowStale)) {
       throw new ConflictException(
         appError('LEDGER_NOT_UP_TO_DATE', { pending: freshness.pendingTransactions }),
@@ -148,7 +148,7 @@ export class LedgerReportsService {
   ): Promise<TrialBalance> {
     const { baseCurrency, freshness } = await this.prepare(workspaceId, options);
     const decimal = decimalIn(baseCurrency);
-    const dateTo = range.dateTo ?? today();
+    const dateTo = range.dateTo ?? (await clockToday(this.accountRepository, workspaceId));
     const dateFrom = range.dateFrom ?? startOfYear(dateTo);
 
     const rows: Array<{ account_id: string; opening: string; debit: string; credit: string }> =
@@ -311,7 +311,7 @@ export class LedgerReportsService {
     options: ReportOptions = {},
   ): Promise<ProfitAndLoss> {
     const { baseCurrency, freshness } = await this.prepare(workspaceId, options);
-    const dateTo = range.dateTo ?? today();
+    const dateTo = range.dateTo ?? (await clockToday(this.accountRepository, workspaceId));
     const dateFrom = range.dateFrom ?? startOfYear(dateTo);
     const [accounts, signed] = await Promise.all([
       this.accounts(workspaceId),
@@ -341,7 +341,7 @@ export class LedgerReportsService {
     options: ReportOptions = {},
   ): Promise<BalanceSheet> {
     const { baseCurrency, freshness } = await this.prepare(workspaceId, options);
-    const date = at.date ?? today();
+    const date = at.date ?? (await clockToday(this.accountRepository, workspaceId));
     const [accounts, signed] = await Promise.all([
       this.accounts(workspaceId),
       this.signedBalances(workspaceId, null, date, baseCurrency),
@@ -404,7 +404,7 @@ export class LedgerReportsService {
       throw new NotFoundException(appError('LEDGER_ACCOUNT_NOT_FOUND'));
     }
     const decimal = decimalIn(baseCurrency);
-    const dateTo = query.dateTo ?? today();
+    const dateTo = query.dateTo ?? (await clockToday(this.accountRepository, workspaceId));
     const dateFrom = query.dateFrom ?? startOfYear(dateTo);
     const { page, limit, skip } = normalizePagination(query, { defaultLimit: 100, maxLimit: 500 });
     // Shown in the account's normal direction: a bank account and an income account both read positive.
@@ -469,7 +469,8 @@ export class LedgerReportsService {
       openingBalance: decimal(direction * openingMinor),
       closingBalance: decimal(direction * toMinor(closing.balance, baseCurrency)),
       lines: lines.map(line => {
-        const isDebit = toMinor(line.debit, line.currency) > 0;
+        // A revaluation line has no document amount: its base amount gives the side.
+        const isDebit = Number(line.debit) > 0 || Number(line.base_debit) > 0;
         return {
           entryId: line.entry_id,
           lineNo: Number(line.line_no),

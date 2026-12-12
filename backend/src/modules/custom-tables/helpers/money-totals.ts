@@ -179,6 +179,8 @@ export interface TableMoney {
   /** Money columns, each with the source money column it is in. */
   keys: ReadonlyMap<string, string>;
   currency: string;
+  /** The workspace day these rates were read on; a recalc stamps it, a later day finds it stale. */
+  convertedOn?: string;
   /** `value`, a cell of `key` in `row`, in the display currency; null (left out) without a rate. */
   convert(row: Record<string, unknown>, key: string, value: number): number | null;
   /** Currencies left out so far, sorted. */
@@ -250,7 +252,8 @@ export function combinePartials(
     else rated.push({ ...partial, rate });
   }
   const left = [...missing].sort();
-  if (!rated.length) return { value: null, missing: left };
+  // One currency without a rate and the total is unknown: never the sum of the rest.
+  if (!rated.length || left.length) return { value: null, missing: left };
   const sum = rated.reduce((total, part) => total + part.sum * part.rate, 0);
   const count = rated.reduce((total, part) => total + part.count, 0);
   const ends = (pick: 'min' | 'max') =>
@@ -317,12 +320,12 @@ export function partialOf(raw: Record<string, unknown>, index: number): MoneyPar
  * out for want of a rate are named once for all of them.
  */
 export function labelConvertedSummaries<
-  T extends { expression: string; resultType: string; value: unknown },
+  T extends { expression: string; resultType: string; value: unknown; error?: string | null },
 >(
   money: TableMoney | null,
   answer: { items: T[] },
 ): {
-  items: Array<T & { currency?: string; convertedAtTodayRate?: boolean }>;
+  items: Array<T & { currency?: string; convertedAtTodayRate?: boolean; missingRates?: string[] }>;
   missingRates?: string[];
 } {
   if (!money) return answer;
@@ -336,11 +339,17 @@ export function labelConvertedSummaries<
       return false;
     }
   };
-  const items = answer.items.map(item =>
-    item.resultType === 'number' && typeof item.value === 'number' && overMoney(item.expression)
-      ? { ...item, currency: money.currency, convertedAtTodayRate: true }
-      : item,
-  );
+  // The evaluator gives no figure while a currency has no rate; the item over money says which.
+  const items = answer.items.map(item => {
+    if (item.resultType !== 'number' || !overMoney(item.expression)) return item;
+    if (typeof item.value === 'number') {
+      return { ...item, currency: money.currency, convertedAtTodayRate: true };
+    }
+    // An errored formula is blamed on its error, not on a rate that is missing elsewhere.
+    return item.value === null && !item.error && money.missing.length
+      ? { ...item, missingRates: money.missing }
+      : item;
+  });
   return { items, ...(money.missing.length ? { missingRates: money.missing } : {}) };
 }
 

@@ -1,6 +1,7 @@
 'use client';
 
 import type React from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { type NetWorthRange, useNetWorthPreset } from '@/app/(main)/net-worth/hooks/useNetWorth';
 import { Wallet } from '@/app/components/icons';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
@@ -91,6 +92,7 @@ export function BalancesCard({ month, monthLabel }: BalancesCardProps): React.JS
         </>
       }
     >
+      <MissingRatesBanner missing={data.missing} />
       {data.groups.length === 0 ? (
         <CardEmpty icon={Wallet}>{t.empty}</CardEmpty>
       ) : (
@@ -105,7 +107,7 @@ export function BalancesCard({ month, monthLabel }: BalancesCardProps): React.JS
               <section key={side} className="seneca-dashboard__balances-side">
                 <div className="seneca-dashboard__balances-head">
                   <span>{label}</span>
-                  <span>{whole(total)}</span>
+                  <span>{total === null ? '—' : whole(total)}</span>
                 </div>
                 <ul className="seneca-dashboard__balances-list">
                   {groups.map(group => (

@@ -24,34 +24,10 @@ const baseProps: ComponentProps<typeof TopMerchantsDrillDown> = {
   drillDownRecords: [
     {
       id: 'receipt-1',
-      source: 'scan',
-      fileName: 'GitHub receipt',
-      subject: 'GitHub',
-      sender: 'noreply@github.com',
-      status: 'processed',
-      fileType: 'receipt',
-      createdAt: '2026-03-16T00:00:00.000Z',
-      statementDateFrom: '2026-03-16',
-      statementDateTo: null,
-      bankName: 'receipt',
-      totalDebit: 39,
-      totalCredit: null,
-      currency: 'USD',
-      exported: null,
-      paid: null,
-      parsingDetails: null,
-      user: null,
-      receivedAt: '2026-03-16T00:00:00.000Z',
-      parsedData: { vendor: 'GitHub', date: '2026-03-16' },
-      sourceType: 'receipt',
       sourceChannel: 'receipt',
-      flowType: 'spend',
-      merchant: 'GitHub',
       amount: 39,
       currencyValue: 'USD',
       dateValue: '2026-03-16',
-      paymentPurpose: null,
-      workspaceId: 'ws-1',
       workspaceName: 'Admin workspace',
     },
   ],
@@ -60,6 +36,7 @@ const baseProps: ComponentProps<typeof TopMerchantsDrillDown> = {
   sourceLabels: {
     sourceBank: 'Bank',
     sourceCrypto: 'Crypto',
+    sourceManual: 'Manual',
     sourceReceipt: 'Receipt',
   },
   labels: {
@@ -105,5 +82,19 @@ describe('TopMerchantsDrillDown', () => {
 
     fireEvent.click(dialog.parentElement as HTMLElement);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a busy placeholder, not "no operations", while the operations load', () => {
+    render(<TopMerchantsDrillDown {...baseProps} drillDownRecords={[]} loading />);
+
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(screen.queryByText('No operations')).toBeNull();
+  });
+
+  it('says there are no operations only once they have loaded empty', () => {
+    render(<TopMerchantsDrillDown {...baseProps} drillDownRecords={[]} />);
+
+    expect(screen.getByText('No operations')).toBeTruthy();
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
   });
 });

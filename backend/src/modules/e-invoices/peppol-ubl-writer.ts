@@ -79,8 +79,8 @@ function el(name: string, value: string | null | undefined, attributes = ''): st
     : `<${name}${attributes}>${escapeXml(value.trim())}</${name}>`;
 }
 
-function amount(name: string, centsValue: number, currency: string): string {
-  return `<${name} currencyID="${escapeXml(currency)}">${money(centsValue)}</${name}>`;
+function amount(name: string, centsValue: number, currency: string, digits: 0 | 2): string {
+  return `<${name} currencyID="${escapeXml(currency)}">${money(centsValue, digits)}</${name}>`;
 }
 
 function postalAddress(party: XRechnungParty, tag = 'cac:PostalAddress'): string {
@@ -173,15 +173,15 @@ function classifiedTaxCategory(category: string, rate: number): string {
   return `<cac:ClassifiedTaxCategory><cbc:ID>${category}</cbc:ID><cbc:Percent>${percent(rate)}</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:ClassifiedTaxCategory>`;
 }
 
-function taxSubtotal(group: Breakdown, currency: string): string {
+function taxSubtotal(group: Breakdown, currency: string, digits: 0 | 2): string {
   const reason =
     group.category === 'S'
       ? ''
       : `${el('cbc:TaxExemptionReasonCode', EXEMPTION_CODES[group.category])}${el('cbc:TaxExemptionReason', group.exemptionReason)}`;
   return [
     '<cac:TaxSubtotal>',
-    amount('cbc:TaxableAmount', group.baseCents, currency),
-    amount('cbc:TaxAmount', group.taxCents, currency),
+    amount('cbc:TaxableAmount', group.baseCents, currency, digits),
+    amount('cbc:TaxAmount', group.taxCents, currency, digits),
     `<cac:TaxCategory><cbc:ID>${group.category}</cbc:ID><cbc:Percent>${percent(group.rate)}</cbc:Percent>${reason}<cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory>`,
     '</cac:TaxSubtotal>',
   ].join('');
@@ -192,6 +192,7 @@ function line(
   index: number,
   currency: string,
   creditNote: boolean,
+  digits: 0 | 2,
 ): string {
   const netCents = cents(item.net);
   const adjustmentCents = item.adjustment ? cents(item.adjustment.amount) : 0;
@@ -205,7 +206,7 @@ function line(
     `<cac:${tag}>`,
     `<cbc:ID>${index + 1}</cbc:ID>`,
     `<cbc:${quantityTag} unitCode="${escapeXml(item.unitCode)}">${decimal(item.quantity)}</cbc:${quantityTag}>`,
-    amount('cbc:LineExtensionAmount', netCents, currency),
+    amount('cbc:LineExtensionAmount', netCents, currency, digits),
     item.adjustment && adjustmentCents !== 0
       ? [
           '<cac:AllowanceCharge>',
@@ -213,8 +214,8 @@ function line(
           charge ? '' : '<cbc:AllowanceChargeReasonCode>95</cbc:AllowanceChargeReasonCode>',
           `<cbc:AllowanceChargeReason>${charge ? 'Surcharge' : 'Discount'}</cbc:AllowanceChargeReason>`,
           `<cbc:MultiplierFactorNumeric>${percent(Math.abs(item.adjustment.percent))}</cbc:MultiplierFactorNumeric>`,
-          amount('cbc:Amount', Math.abs(adjustmentCents), currency),
-          amount('cbc:BaseAmount', baseCents, currency),
+          amount('cbc:Amount', Math.abs(adjustmentCents), currency, digits),
+          amount('cbc:BaseAmount', baseCents, currency, digits),
           '</cac:AllowanceCharge>',
         ].join('')
       : '',
@@ -233,6 +234,7 @@ export function writePeppolUbl(input: XRechnungInput): string {
   const creditNote = input.typeCode === '381';
   const root = creditNote ? 'CreditNote' : 'Invoice';
   const currency = input.currency.toUpperCase();
+  const digits = input.amountDecimals ?? 2;
   const { breakdown, baseCents, taxCents, totalCents, roundingCents, payableCents } =
     documentTotals(input);
   const preceding = input.precedingInvoice;
@@ -263,17 +265,17 @@ export function writePeppolUbl(input: XRechnungInput): string {
     paymentMeans(input),
     `<cac:PaymentTerms>${el('cbc:Note', paymentTermsText(input))}</cac:PaymentTerms>`,
     '<cac:TaxTotal>',
-    amount('cbc:TaxAmount', taxCents, currency),
-    ...breakdown.map(group => taxSubtotal(group, currency)),
+    amount('cbc:TaxAmount', taxCents, currency, digits),
+    ...breakdown.map(group => taxSubtotal(group, currency, digits)),
     '</cac:TaxTotal>',
     '<cac:LegalMonetaryTotal>',
-    amount('cbc:LineExtensionAmount', baseCents, currency),
-    amount('cbc:TaxExclusiveAmount', baseCents, currency),
-    amount('cbc:TaxInclusiveAmount', totalCents, currency),
-    roundingCents ? amount('cbc:PayableRoundingAmount', roundingCents, currency) : '',
-    amount('cbc:PayableAmount', payableCents, currency),
+    amount('cbc:LineExtensionAmount', baseCents, currency, digits),
+    amount('cbc:TaxExclusiveAmount', baseCents, currency, digits),
+    amount('cbc:TaxInclusiveAmount', totalCents, currency, digits),
+    roundingCents ? amount('cbc:PayableRoundingAmount', roundingCents, currency, digits) : '',
+    amount('cbc:PayableAmount', payableCents, currency, digits),
     '</cac:LegalMonetaryTotal>',
-    ...input.lines.map((item, index) => line(item, index, currency, creditNote)),
+    ...input.lines.map((item, index) => line(item, index, currency, creditNote, digits)),
     `</${root}>`,
     '',
   ].join('\n');

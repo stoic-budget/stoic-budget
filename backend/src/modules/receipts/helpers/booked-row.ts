@@ -1,5 +1,6 @@
 import type { EventEmitter2 } from '@nestjs/event-emitter';
 import type { QueryDeepPartialEntity, Repository } from 'typeorm';
+import { roundToScale } from '../../../common/utils/money.util';
 import { type Transaction, TransactionType } from '../../../entities/transaction.entity';
 import type { TransactionsPostedEvent } from '../../notifications/events/notification-events';
 import { bookedRowUpdate } from '../booked-row-update';
@@ -56,7 +57,7 @@ export function withLedgerSides<T extends Partial<Transaction>>(fields: T): T {
   if (fields.amount === null || fields.amount === undefined) {
     return fields;
   }
-  const amount = Math.round(Math.abs(Number(fields.amount)) * 100) / 100;
+  const amount = roundToScale(Math.abs(Number(fields.amount)), fields.currency);
   if (!Number.isFinite(amount)) {
     return fields;
   }

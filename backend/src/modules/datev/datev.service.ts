@@ -1,12 +1,12 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { APP_NAME } from '../../common/brand';
 import { appError } from '../../common/errors/app-error';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
+import { currencyCodeOrDefault, currencyOrOwn } from '../../common/utils/currency.util';
 import { toMinor } from '../../common/utils/money.util';
 import {
-  canReadPrivate,
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
 } from '../../common/utils/transaction-privacy.util';
@@ -20,70 +20,21 @@ import {
 } from '../../entities/workspace-service-settings.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { toDateOnly } from '../tax/jurisdictions.service';
-import {
-  accountFor,
-  DATEV_CONCEPTS,
-  type DatevChart,
-  type DatevConceptKey,
-  suggestedConcept,
-} from './datev-accounts';
+import type { Built, DatevMapping, DatevPreview, DatevSettings } from './datev.types';
+import { accountFor, DATEV_CONCEPTS, type DatevChart, suggestedConcept } from './datev-accounts';
 import { assertBankAccounts, bankForChart } from './datev-bank';
+import { inEuros, rateGaps } from './datev-euros';
 import { type DatevBooking, datevFileContent, encodeWindows1252 } from './datev-format';
+import { datevRows } from './datev-rows';
 import { type DatevIssue, datevBookings } from './datev-split';
 
+export type { DatevMapping, DatevMappingRow, DatevPreview, DatevSettings } from './datev.types';
 export type { DatevIssue };
 
 /** DATEV is a German (and Austrian) adviser system; elsewhere the export is not offered. */
 const DATEV_COUNTRIES: ReadonlySet<string> = new Set(['DE', 'AT']);
 const ACCOUNT_PATTERN = /^[0-9]{1,9}$/;
 const MAX_BOOKINGS = 99_999;
-
-export interface DatevSettings {
-  /** The export makes sense here: a business in Germany or Austria. */
-  available: boolean;
-  chart: DatevChart;
-  consultantNumber: number | null;
-  clientNumber: number | null;
-  bankAccount: string;
-  accounts: Record<string, string>;
-  /** Statement account number (IBAN) → DATEV account, for a business with several bank accounts. */
-  bankAccounts: Record<string, string>;
-}
-
-export interface DatevMapping {
-  categories: DatevMappingRow[];
-  /** The bank accounts the year's statements came from, and the DATEV account each books to. */
-  bankAccounts: Array<{ accountNumber: string; transactionCount: number; account: string | null }>;
-}
-
-export interface DatevMappingRow {
-  categoryId: string;
-  name: string;
-  type: 'income' | 'expense';
-  transactionCount: number;
-  account: string | null;
-  suggestion: { concept: DatevConceptKey; account: string; name: string } | null;
-}
-
-export interface DatevPreview {
-  bookings: number;
-  skipped: {
-    uncategorized: number;
-    unmapped: Array<{ categoryId: string; name: string; count: number }>;
-    /** Rows in another currency with no exchange rate for their day. */
-    foreignCurrency: number;
-  };
-  /** Rows in another currency, converted to euros at the rate of their day. */
-  converted: number;
-  issues: DatevIssue[];
-  /** What is missing before a file can be made: the numbers DATEV matches a file to a client by. */
-  missingSettings: Array<'consultantNumber' | 'clientNumber'>;
-}
-
-interface Built {
-  bookings: DatevBooking[];
-  preview: DatevPreview;
-}
 
 /**
  * Books the period's transactions as a DATEV Buchungsstapel for the user's
@@ -287,6 +238,16 @@ export class DatevService {
     if (preview.missingSettings.length > 0) {
       throw new BadRequestException(appError('DATEV_SETTINGS_MISSING'));
     }
+    // A row without a rate cannot be booked in euros, and a file that quietly
+    // omits it would not match the books: refuse and name the currencies.
+    if (preview.skipped.foreignCurrencies.length > 0) {
+      throw new UnprocessableEntityException(
+        appError('TAX_RETURN_MISSING_RATES', {
+          count: preview.skipped.foreignCurrency,
+          currencies: preview.skipped.foreignCurrencies.join(', '),
+        }),
+      );
+    }
     const content = datevFileContent(
       {
         createdAt: new Date(),
@@ -327,24 +288,12 @@ export class DatevService {
     ]);
     const vatRegistered = workspace.vatStatus === VatStatus.REGISTERED;
 
-    const rows = (
-      await onlyCounted(
-        this.transactionRepository
-          .createQueryBuilder('t')
-          .leftJoinAndSelect('t.category', 'c')
-          .leftJoinAndSelect('t.privateCategory', 'pc')
-          .leftJoinAndSelect('t.taxRate', 'r')
-          .leftJoinAndSelect('t.statement', 'st')
-          .where('t.workspaceId = :workspaceId', { workspaceId })
-          // A transfer between the business's own accounts is not a booking against a category.
-          .andWhere('t.transferPairId IS NULL')
-          .andWhere('t.transactionDate BETWEEN :from AND :to', { from, to }),
-        't',
-      )
-        .orderBy('t.transactionDate', 'ASC')
-        .addOrderBy('t.id', 'ASC')
-        .getMany()
-    ).filter(row => canReadPrivate(row, viewerMemberId));
+    const noRate = new Map<string, string>();
+    const { rows, waiting } = await datevRows(
+      this.transactionRepository,
+      { workspaceId, from, to, viewerMemberId, vatRegistered, rates: this.exchangeRatesService },
+      noRate,
+    );
 
     const bookings: DatevBooking[] = [];
     const unmapped = new Map<string, { categoryId: string; name: string; count: number }>();
@@ -352,6 +301,8 @@ export class DatevService {
     let uncategorized = 0;
     let foreignCurrency = 0;
     let converted = 0;
+    // A row with no currency is in the workspace's.
+    const ownCurrency = currencyCodeOrDefault(workspace.currency);
 
     for (const row of rows) {
       const raw =
@@ -362,25 +313,22 @@ export class DatevService {
       }
       // The batch is in euros: a row in another currency is booked at the
       // euro value of its own day, and says what it was in the text.
-      const currency = (row.currency || 'EUR').toUpperCase();
+      const currency = currencyOrOwn(row.currency, ownCurrency);
       const date = toDateOnly(row.transactionDate);
-      let amountMinor = originalMinor;
-      let suffix = '';
-      if (currency !== 'EUR') {
-        const rate = await this.exchangeRatesService.getRateOrNull(
-          currency,
-          'EUR',
-          date,
-          workspaceId,
-        );
-        if (rate === null) {
-          foreignCurrency++;
-          continue;
-        }
-        amountMinor = Math.round(originalMinor * rate);
-        suffix = ` (${currency} ${(originalMinor / 100).toFixed(2)})`;
-        converted++;
+      const euros = await inEuros(
+        this.exchangeRatesService,
+        currency,
+        originalMinor,
+        date,
+        workspaceId,
+        noRate,
+        ownCurrency === 'EUR' ? undefined : 'EUR',
+      );
+      if (!euros || waiting.has(row.id)) {
+        foreignCurrency++;
+        continue;
       }
+      const { amountMinor, suffix } = euros;
       if (!row.categoryId) {
         uncategorized++;
         continue;
@@ -397,6 +345,7 @@ export class DatevService {
         continue;
       }
 
+      if (suffix) converted++;
       bookings.push(
         ...(await datevBookings(this.transactionRepository.manager, row, {
           amounts: { amountMinor, originalMinor, suffix },
@@ -417,7 +366,12 @@ export class DatevService {
       bookings,
       preview: {
         bookings: bookings.length,
-        skipped: { uncategorized, unmapped: [...unmapped.values()], foreignCurrency },
+        skipped: {
+          uncategorized,
+          unmapped: [...unmapped.values()],
+          foreignCurrency,
+          ...rateGaps(noRate),
+        },
         converted,
         issues,
         missingSettings: [

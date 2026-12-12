@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Category } from '../../entities/category.entity';
 import { TaxFilingPeriod } from '../../entities/tax-jurisdiction.entity';
@@ -84,7 +85,10 @@ export class WorkspaceTaxSettingsService {
       throw new NotFoundException(appError('WORKSPACE_NOT_FOUND'));
     }
     // The status switches now: a day still to come would apply it early to today's rows.
-    if (effectiveFrom && effectiveFrom > new Date().toISOString().slice(0, 10)) {
+    if (
+      effectiveFrom &&
+      effectiveFrom > (await clockToday(this.workspaceRepository, workspaceId))
+    ) {
       throw new BadRequestException(appError('REQUEST_INVALID'));
     }
     const previous = workspace.vatStatus;

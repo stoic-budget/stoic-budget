@@ -184,8 +184,9 @@ export const StatementListItem = Schema.Struct({
   stage: StatementStage,
   errorMessage: Schema.NullOr(Schema.String),
   totalTransactions: Schema.Number,
-  totalDebit: DecimalString,
-  totalCredit: DecimalString,
+  /** Null, with `totalCredit`, when the rows are in more than one currency. */
+  totalDebit: Schema.NullOr(DecimalString),
+  totalCredit: Schema.NullOr(DecimalString),
   balanceStart: Schema.NullOr(DecimalString),
   balanceEnd: Schema.NullOr(DecimalString),
   currency: Schema.String,

@@ -79,6 +79,7 @@ const summary: PayeeSummary = {
   spentLastYear: 50,
   receivedLastYear: 0,
   count: 3,
+  spentCount: 2,
   averageSpent: 25,
   firstSeen: '2026-05-01',
   lastSeen: '2026-05-10',
@@ -99,6 +100,7 @@ const peers = (lines: PayeePeers['series']): PayeePeers => ({
   months,
   series: lines,
   missingRates: [],
+  missing: [],
 });
 const line = (payeeId: string, name: string, isSelf = false) => ({
   payeeId,

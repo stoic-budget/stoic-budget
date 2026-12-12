@@ -1,7 +1,11 @@
 import { Between, type FindOperator, type Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
+import { rateGaps } from '../../common/utils/rate-gaps';
 import type { PayPeriodContext, SubscriptionMonthStatus } from '../../contracts';
+import type { MissingRate } from '../../contracts/money/rated';
 import type { SubscriptionCharge } from '../../entities/subscription-charge.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import {
   type DateRange,
   dayKey,
@@ -24,30 +28,31 @@ export interface WorkspaceMoney {
   currency: string | null;
   convert: ConvertAt;
   /** The currencies `convert` found no rate for, to name on the page (#787); nothing when none. */
-  missing: () => { missingRates?: string[] };
+  missing: () => { missingRates?: string[]; missing?: MissingRate[] };
+  /** This currency had no rate for a day `convert` was asked about. */
+  isMissing: (currency: string) => boolean;
+  /** A figure that added a currency without a rate is null, never a left-out or face-value sum. */
+  known: <T>(value: T) => T | null;
 }
 
 export function workspaceMoney(
   rates: Pick<ExchangeRatesService, 'getRateOrNull'>,
   workspaceId: string,
   workspaceCurrency: string | null | undefined,
-  /** Count a charge with no rate as it is (the month under way, like the summary) rather than leave it out. */
-  { faceValue = false } = {},
 ): WorkspaceMoney {
   const currency = workspaceCurrency?.toUpperCase() ?? null;
-  const unrated = new Set<string>();
-  // Each charge at its own day's rate; a currency with no rate that day is left out, as in Reports.
+  const gaps = rateGaps();
+  // Each charge at its own day's rate; a currency with no rate that day is named, and what adds it is null.
   const convert: ConvertAt = async (amount, from, day) => {
     if (!currency) {
       return amount;
     }
-    const rate = await rates.getRateOrNull(from, currency, day, workspaceId);
+    const rate = await rateOrNull(rates, from, currency, workspaceId, day);
     if (rate !== null) return amount * rate;
-    unrated.add(from.toUpperCase());
-    return faceValue ? amount : 0;
+    gaps.note(from, day);
+    return 0;
   };
-  const missing = () => (unrated.size > 0 ? { missingRates: [...unrated].sort() } : {});
-  return { currency, convert, missing };
+  return { currency, convert, missing: gaps.report, isMissing: gaps.isMissing, known: gaps.known };
 }
 
 const localDay = dayKey;
@@ -107,7 +112,7 @@ export async function chargesInMonth(
  */
 export async function pastMonthStatus(
   charges: Repository<SubscriptionCharge>,
-  { currency, convert, missing }: WorkspaceMoney,
+  { currency, convert, missing, isMissing, known }: WorkspaceMoney,
   workspaceId: string,
   month: string,
   payPeriod?: PayPeriodContext | null,
@@ -140,7 +145,7 @@ export async function pastMonthStatus(
       subscriptionId: charge.subscriptionId,
       vendorName: charge.subscription.vendorName,
       vendorDomain: charge.subscription.vendorDomain ?? null,
-      amount: Math.round(((item?.amount ?? 0) + converted) * 100) / 100,
+      amount: isMissing(charge.currency) ? null : roundToScale((item?.amount ?? 0) + converted),
       paid: true,
       nextChargeDate: dayText,
     });
@@ -149,9 +154,9 @@ export async function pastMonthStatus(
   return {
     currency,
     month,
-    paidAmount: Math.round(paidAmount * 100) / 100,
+    paidAmount: known(roundToScale(paidAmount)),
     paidCount: rows.length,
-    unpaidAmount: 0,
+    unpaidAmount: known(0),
     unpaidCount: 0,
     paidByCurrency: paidByCurrency.list(),
     unpaidByCurrency: [],

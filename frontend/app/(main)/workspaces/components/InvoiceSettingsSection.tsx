@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { SnapshotSkeleton } from '@/app/components/ui/snapshot-skeleton/SnapshotSkeleton';
 import { useIntlayer } from '@/app/i18n';
 import { type InvoiceSettings, invoicesApi } from '@/app/lib/invoices-api';
+import { readLateFee } from './late-fee';
 import { SettingsSection } from './SettingsSection';
 
 /** "−3, 0, 7, 14" → [-3, 0, 7, 14]; the minus sign may be typographic. */
@@ -82,7 +83,7 @@ export function InvoiceSettingsSection(): React.ReactElement {
           remindersEnabled,
           reminderOffsets: parseOffsets(offsetsText),
           paymentTermsDays: Number(termsDays) || 0,
-          lateFeePercent: Number(lateFee.replace(',', '.')) || 0,
+          lateFeePercent: readLateFee(lateFee),
         }),
       );
       setSaved(true);

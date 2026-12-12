@@ -4,15 +4,28 @@ import type { CustomReport } from '../interfaces/custom-report.interface';
 import type { DailyReport } from '../interfaces/daily-report.interface';
 import type { MonthlyReport } from '../interfaces/monthly-report.interface';
 import { renderReportLabels } from '../report-export.translations';
+import { fillLabel, renderTemplateLabels } from '../report-template.translations';
 
 interface CustomReportExportRow {
   group: string;
   date: string | null;
   counterparty: string;
-  amount: number;
+  amount: number | string;
   category: string;
   branch: string;
   wallet: string;
+}
+
+/** Names the currencies the dashes in the file wait for; null when every row had a rate. */
+function rateNote(
+  report: DailyReport | MonthlyReport | CustomReport,
+  locale: string | undefined,
+): string | null {
+  if (!report.missingRates?.length) return null;
+  return fillLabel(renderTemplateLabels(locale).missingRateNote, {
+    currencies: report.missingRates.join(', '),
+    currency: report.currency,
+  });
 }
 
 export async function exportToExcel(
@@ -23,21 +36,23 @@ export async function exportToExcel(
   const workbook = xlsx.utils.book_new();
 
   const L = renderReportLabels(locale);
+  const note = rateNote(reportData, locale);
+  const sheet = (rows: unknown[][]) => xlsx.utils.aoa_to_sheet(note ? [...rows, [note]] : rows);
 
   if ('date' in reportData) {
     // Daily report
     const dailyData = reportData as DailyReport;
-    const ws = xlsx.utils.aoa_to_sheet([
+    const ws = sheet([
       [L.type, L.amount, L.count],
-      [L.income, dailyData.income.totalAmount, dailyData.income.transactionCount],
-      [L.expense, dailyData.expense.totalAmount, dailyData.expense.transactionCount],
-      [L.difference, dailyData.summary.difference],
+      [L.income, dailyData.income.totalAmount ?? '—', dailyData.income.transactionCount],
+      [L.expense, dailyData.expense.totalAmount ?? '—', dailyData.expense.transactionCount],
+      [L.difference, dailyData.summary.difference ?? '—'],
     ]);
     xlsx.utils.book_append_sheet(workbook, ws, L.sheetReport);
   } else if ('month' in reportData) {
     // Monthly report
     const monthlyData = reportData as MonthlyReport;
-    const ws = xlsx.utils.aoa_to_sheet([
+    const ws = sheet([
       [L.date, L.income, L.expense],
       ...monthlyData.dailyTrends.map(trend => [trend.date, trend.income, trend.expense]),
     ]);
@@ -52,14 +67,14 @@ export async function exportToExcel(
           group: group.label,
           date: t.date,
           counterparty: t.counterparty,
-          amount: t.amount,
+          amount: t.amount ?? '—',
           category: t.category || '',
           branch: t.branch || '',
           wallet: t.wallet || '',
         });
       });
     });
-    const ws = xlsx.utils.aoa_to_sheet([
+    const ws = sheet([
       [L.group, L.date, L.counterparty, L.amount, L.category, L.branch, L.wallet],
       ...rows.map(r => [r.group, r.date, r.counterparty, r.amount, r.category, r.branch, r.wallet]),
     ]);
@@ -81,9 +96,9 @@ export async function exportToCSV(
     // Daily report
     const dailyData = reportData as DailyReport;
     csvContent = `${L.type},${L.amount},${L.count}\n`;
-    csvContent += `${L.income},${dailyData.income.totalAmount},${dailyData.income.transactionCount}\n`;
-    csvContent += `${L.expense},${dailyData.expense.totalAmount},${dailyData.expense.transactionCount}\n`;
-    csvContent += `${L.difference},${dailyData.summary.difference},\n`;
+    csvContent += `${L.income},${dailyData.income.totalAmount ?? '—'},${dailyData.income.transactionCount}\n`;
+    csvContent += `${L.expense},${dailyData.expense.totalAmount ?? '—'},${dailyData.expense.transactionCount}\n`;
+    csvContent += `${L.difference},${dailyData.summary.difference ?? '—'},\n`;
   } else if ('month' in reportData) {
     // Monthly report
     const monthlyData = reportData as MonthlyReport;
@@ -97,10 +112,13 @@ export async function exportToCSV(
     csvContent = `${L.group},${L.date},${L.counterparty},${L.amount},${L.category},${L.branch},${L.wallet}\n`;
     customData.groups.forEach(group => {
       group.transactions.forEach(t => {
-        csvContent += `${group.label},${t.date},${t.counterparty},${t.amount},${t.category || ''},${t.branch || ''},${t.wallet || ''}\n`;
+        csvContent += `${group.label},${t.date},${t.counterparty},${t.amount ?? '—'},${t.category || ''},${t.branch || ''},${t.wallet || ''}\n`;
       });
     });
   }
+
+  const note = rateNote(reportData, locale);
+  if (note) csvContent += `"${note.replace(/"/g, '""')}"\n`;
 
   fs.writeFileSync(filePath, csvContent, 'utf-8');
 }

@@ -68,6 +68,10 @@ export class CreditNote {
   @Column({ name: 'prices_include_tax', type: 'boolean', default: false })
   pricesIncludeTax: boolean;
 
+  /** Copied from the invoice it credits, so the lines round the same way. */
+  @Column({ name: 'pricing_version', type: 'smallint', default: 1 })
+  pricingVersion: number;
+
   @Column({ type: 'decimal', precision: 15, scale: 2, default: 0 })
   subtotal: number;
 

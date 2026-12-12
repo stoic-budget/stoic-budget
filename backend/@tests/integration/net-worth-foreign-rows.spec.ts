@@ -170,7 +170,7 @@ describe('net worth values a foreign row at its own day (real Postgres)', () => 
         isVerified: true,
       }),
     );
-    // No pound rate on any day: left out of every figure, and listed.
+    // No pound rate on any day: no total while this row is there, and the pound is listed.
     await txRepo.save(
       txRepo.create({
         workspaceId,
@@ -197,19 +197,37 @@ describe('net worth values a foreign row at its own day (real Postgres)', () => 
     await admin.end();
   });
 
-  it("is the account's balance at today's rate, not the row at today's rate", async () => {
+  it('gives no total while the pound has no rate, and lists it', async () => {
     const result = await netWorth.getNetWorth(workspaceId, { range: '30d' });
-
-    expect(result.currency).toBe('USD');
-    expect(result.current).toBeCloseTo(BALANCE_EUR * USD_PER_EUR_TODAY, 2);
-    expect(result.missingRates).toEqual(['GBP']);
-  });
-
-  it('the balance sheet reads the same cash and lists the pound', async () => {
     const sheet = await balance.getBalanceSheet(workspaceId);
 
-    expect(sheet.currency).toBe('USD');
-    expect(sheet.assets.total).toBeCloseTo(BALANCE_EUR * USD_PER_EUR_TODAY, 2);
+    expect(result.current).toBeNull();
+    expect(result.assetsTotal).toBeNull();
+    expect(result.missingRates).toEqual(['GBP']);
+    expect(sheet.assets.total).toBeNull();
     expect(sheet.missingRates).toEqual(['GBP']);
+  });
+
+  // The pound row goes first: the two figures below need an account every row of which has a rate.
+  describe('once the pound row is gone', () => {
+    beforeAll(async () => {
+      await dataSource.getRepository(Transaction).delete({ workspaceId, currency: 'GBP' });
+    });
+
+    it("is the account's balance at today's rate, not the row at today's rate", async () => {
+      const result = await netWorth.getNetWorth(workspaceId, { range: '30d' });
+
+      expect(result.currency).toBe('USD');
+      expect(result.current).toBeCloseTo(BALANCE_EUR * USD_PER_EUR_TODAY, 2);
+      expect(result.missingRates).toEqual([]);
+    });
+
+    it('the balance sheet reads the same cash', async () => {
+      const sheet = await balance.getBalanceSheet(workspaceId);
+
+      expect(sheet.currency).toBe('USD');
+      expect(sheet.assets.total).toBeCloseTo(BALANCE_EUR * USD_PER_EUR_TODAY, 2);
+      expect(sheet.missingRates).toEqual([]);
+    });
   });
 });

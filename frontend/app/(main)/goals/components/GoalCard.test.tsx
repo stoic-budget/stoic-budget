@@ -52,4 +52,13 @@ describe('GoalCard', () => {
     // The server rounds to two digits, so 199,995 of 200,000 arrives as 100.
     expect(show({ percent: 100 })).not.toContain('100%');
   });
+
+  it('shows dashes, not zeros, when the followed account has no rate', () => {
+    const text = show({ currentAmount: null, remaining: null, percent: null });
+
+    expect(text).not.toContain('€0');
+    expect(text).not.toContain('0%');
+    expect(text).toContain('—');
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
 });

@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import { BankName, FileType } from '../../../entities/statement.entity';
+import { CURRENCY_CODES } from '../helpers/statement-currency-codes.helper';
 import type {
   ParsedStatement,
   ParsedStatementMetadata,
@@ -287,9 +288,13 @@ export class HapoalimParser extends BaseParser {
       ? Math.abs(normalizeNumber(foreignAmountMatch[1]) ?? 0) || undefined
       : undefined;
 
-    // Detect currency from symbol
-    const currencySymbol = foreignAmountMatch?.[0]?.slice(-1);
-    const foreignCurrency = currencySymbol === '€' ? 'EUR' : currencySymbol === '£' ? 'GBP' : 'USD';
+    // A sign alone ("$") names no currency (USD, CAD, AUD...): only an ISO code
+    // printed beside the amount does; otherwise the currency stays unknown.
+    const codeMatch = line
+      .match(/-?[\d,.]+\s*([A-Z]{3})\b/g)
+      ?.map(part => part.match(/([A-Z]{3})$/)?.[1])
+      .find(code => code && CURRENCY_CODES.has(code));
+    const foreignCurrency = codeMatch ?? undefined;
 
     // Extract exchange rate (decimal number like 3.1820). Parsed with
     // Number.parseFloat rather than normalizeNumber: the capture group
@@ -328,6 +333,8 @@ export class HapoalimParser extends BaseParser {
       paymentPurpose: counterpartyName || 'Foreign purchase',
       currency: 'ILS',
       amountForeign,
+      ...(amountForeign !== undefined &&
+        foreignCurrency && { amountForeignCurrency: foreignCurrency }),
       exchangeRate,
     };
   }

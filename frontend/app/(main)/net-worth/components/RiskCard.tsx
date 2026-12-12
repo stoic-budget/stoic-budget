@@ -29,7 +29,8 @@ interface RiskCardLabels {
 }
 
 interface RiskCardProps {
-  riskyPercent: number;
+  /** Null while an asset has no exchange rate. */
+  riskyPercent: number | null;
   lines: NetWorthAssetLine[];
   currency: string;
   locale: string;
@@ -181,7 +182,9 @@ export function RiskCard({
   onClassify,
 }: RiskCardProps) {
   // An empty line has nothing at risk; rating it can wait until it holds something.
-  const held = lines.filter(line => line.amount !== 0).sort((a, b) => b.amount - a.amount);
+  const held = lines
+    .filter(line => line.amount !== 0)
+    .sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0));
   if (held.length === 0) {
     return null;
   }
@@ -199,7 +202,9 @@ export function RiskCard({
     // The breakdown card is its frame and its tab is its title. One column:
     // the verdict, then each line with its two choices under its name.
     <Box data-attention="card:risk" sx={{ maxWidth: 720 }}>
-      <RiskLimitBar percent={riskyPercent} label={labels.riskyShare} hint={labels.riskyHint} />
+      {riskyPercent !== null && (
+        <RiskLimitBar percent={riskyPercent} label={labels.riskyShare} hint={labels.riskyHint} />
+      )}
 
       {held.map(line => (
         <Box

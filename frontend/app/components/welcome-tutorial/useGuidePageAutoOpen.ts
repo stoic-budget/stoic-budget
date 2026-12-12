@@ -69,7 +69,7 @@ export function useGuidePageAutoOpen(): void {
     let cancelled = false;
     loadGuideDialog()
       .then(() => {
-        if (!cancelled && !isPageCovered() && !isWindowRequested()) {
+        if (!(cancelled || isPageCovered() || isWindowRequested())) {
           openGuidePage(page);
         }
       })

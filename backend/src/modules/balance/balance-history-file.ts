@@ -38,11 +38,17 @@ export function readBalanceHistoryFile(buffer: Buffer): BalanceHistoryRow[] {
     throw new BadRequestException(appError('BALANCE_HISTORY_COLUMNS_MISSING'));
   }
   const currencyKey = matchHeader(headers, CURRENCY_HEADERS);
+  // Amounts are read a second time, unparsed: in a CSV the library takes the
+  // comma of "1234,56" for grouping. Dates stay on the first read.
+  const raw = xlsx.read(buffer, { type: 'buffer', raw: true, codepage: 65001 });
+  const amounts = xlsx.utils.sheet_to_json<Record<string, unknown>>(raw.Sheets[raw.SheetNames[0]], {
+    defval: null,
+  });
 
   const points: BalanceHistoryRow[] = [];
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     const date = toDate(row[dateKey]);
-    const amount = normalizeNumber(String(row[amountKey] ?? ''));
+    const amount = toAmount(amounts[index]?.[amountKey]);
     if (!date || amount === null) {
       continue;
     }
@@ -66,6 +72,16 @@ function toDate(value: unknown): Date | null {
     return Number.isNaN(value.getTime()) ? null : value;
   }
   return normalizeDate(String(value ?? ''));
+}
+
+/** A number cell as the number it is; typed text is read as a statement figure. */
+function toAmount(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return value;
+  }
+  const text = String(value ?? '').trim();
+  // A CSV cell the library left as text: a number written with an exponent is still a number.
+  return /^[+-]?\d+(?:\.\d+)?e[+-]?\d+$/i.test(text) ? Number(text) : normalizeNumber(text);
 }
 
 function matchHeader(headers: string[], accepted: string[]): string | null {

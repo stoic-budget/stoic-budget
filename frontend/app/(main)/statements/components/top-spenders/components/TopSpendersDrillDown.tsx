@@ -2,12 +2,13 @@
 
 import Modal from '@mui/material/Modal';
 import { AnalyticsSourceBadge } from '@/app/(main)/statements/components/analytics/AnalyticsSourceBadge';
+import { DrillDownLoading } from '@/app/(main)/statements/components/analytics/DrillDownLoading';
 import { useAnalyticsMoney } from '@/app/(main)/statements/components/analytics/useAnalyticsMoney';
 import type {
   TopSpenderAggregateRow,
-  TopSpenderRecord,
   TopSpenderSourceChannel,
 } from '@/app/(main)/statements/components/top-spenders/top-spenders.types';
+import type { TopDrillRecord } from '@/app/(main)/statements/hooks/useTopBoard';
 import { X } from '@/app/components/icons';
 import { closeOnBackdropClick } from '@/app/components/ui/backdrop-click';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
@@ -17,17 +18,21 @@ import { tokens } from '@/lib/theme-tokens';
 type SourceLabels = {
   sourceBank: string;
   sourceReceipt: string;
+  sourceManual: string;
   sourceCrypto: string;
 };
 
 type Props = {
   selectedRow: TopSpenderAggregateRow;
-  drillDownRecords: TopSpenderRecord[];
+  drillDownRecords: TopDrillRecord[];
+  /** The operations are still on their way: a placeholder, not "no operations". */
+  loading?: boolean;
   onClose: () => void;
   currency: string;
   sourceLabels: SourceLabels;
   labels: {
     drillDown: string;
+    manualRows: string;
     close: string;
     noOperations: string;
     lastOperation: string;
@@ -40,7 +45,7 @@ type Props = {
 type HeaderProps = {
   selectedRow: TopSpenderAggregateRow;
   sourceLabels: SourceLabels;
-  labels: Pick<Props['labels'], 'drillDown' | 'close'>;
+  labels: Pick<Props['labels'], 'drillDown' | 'manualRows' | 'close'>;
   onClose: () => void;
 };
 
@@ -62,7 +67,7 @@ function DrillDownHeader({
     >
       <div>
         <h4 style={{ fontSize: 14, fontWeight: 500, color: 'var(--foreground)' }}>
-          {selectedRow.company} - {labels.drillDown}
+          {selectedRow.company || labels.manualRows} - {labels.drillDown}
         </h4>
         <p style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
           <AnalyticsSourceBadge
@@ -93,6 +98,7 @@ function DrillDownHeader({
 export function TopSpendersDrillDown({
   selectedRow,
   drillDownRecords,
+  loading = false,
   onClose,
   currency,
   sourceLabels,
@@ -120,7 +126,7 @@ export function TopSpendersDrillDown({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`${selectedRow.company} - ${labels.drillDown}`}
+          aria-label={`${selectedRow.company || labels.manualRows} - ${labels.drillDown}`}
           style={{
             maxHeight: '85vh',
             width: '100%',
@@ -138,7 +144,9 @@ export function TopSpendersDrillDown({
             onClose={onClose}
           />
           <div style={{ maxHeight: '65vh', overflowY: 'auto', padding: '16px 20px' }}>
-            {drillDownRecords.length === 0 ? (
+            {loading ? (
+              <DrillDownLoading />
+            ) : drillDownRecords.length === 0 ? (
               <div
                 style={{
                   border: '1px dashed var(--border-color)',
@@ -167,7 +175,7 @@ export function TopSpendersDrillDown({
 }
 
 type TableProps = {
-  records: TopSpenderRecord[];
+  records: TopDrillRecord[];
   currency: string;
   sourceLabels: SourceLabels;
   labels: Pick<Props['labels'], 'lastOperation' | 'source' | 'workspace' | 'amount'>;

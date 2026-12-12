@@ -5,11 +5,11 @@ export interface CryptoHolding {
   /** Amount held, as a decimal string. */
   amount: string;
   /** Current price of one unit, in the workspace currency. */
-  price: number;
+  price: number | null;
   /** The day of that price when CoinGecko gave none today and the last stored one stands in. */
   priceAsOf?: string;
   /** Current value in the workspace currency. */
-  value: number;
+  value: number | null;
   /** What one coin cost on average (FIFO), or null when nothing is known. */
   avgCost: number | null;
   /** What the coins held cost, at that average. */
@@ -17,8 +17,8 @@ export interface CryptoHolding {
   /** Value minus cost: profit not taken yet. */
   unrealized: number | null;
   unrealizedPercent: number | null;
-  /** Profit already taken on this asset, over the whole history we hold. */
-  realized: number;
+  /** Profit already taken on this asset, over the whole history we hold; null while a row waits. */
+  realized: number | null;
   /** A disposal had no purchase behind it, so the basis is only part of the story. */
   basisIncomplete: boolean;
 }
@@ -33,8 +33,11 @@ export interface CryptoHoldingsResult {
    */
   unpriced: { asset: string; amount: string }[];
   /** Gains realised on coins no priced holding carries: sold out, or held unpriced (#655). */
-  realizedClosed: number;
+  realizedClosed: number | null;
   closedBasisIncomplete: boolean;
-  /** ['USD'] when there is no USD rate to the workspace currency: values are then in USD at face value (#787). */
+  /** What movements not stored for want of a rate lack: until then the gains are unknown. */
+  waiting?: Array<{ currency: string; firstDay: string }>;
+  /** ['USD'] when there is no USD rate to the workspace currency: prices and values are then null (#787). */
   missingRates?: string[];
+  missing?: Array<{ currency: string; firstDay: string }>;
 }

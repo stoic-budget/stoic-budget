@@ -6,6 +6,7 @@ import {
   type CurrencyAmounts,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
+import { toDateOnly } from '../wallets/wallet-ledger';
 
 /** Cash over time for the balance sheet and net worth: from accounts, and from bank statements. */
 
@@ -19,8 +20,6 @@ const toNumber = (value: unknown): number => {
   const parsed = typeof value === 'string' ? Number.parseFloat(value) : value;
   return typeof parsed === 'number' && Number.isFinite(parsed) ? parsed : 0;
 };
-
-const toDateOnly = (value: string | Date): string => new Date(value).toISOString().split('T')[0];
 
 /** Both series added up, date by date. */
 export function sumSeries(
@@ -149,7 +148,7 @@ export async function statementCashSeries(
   const series = new Map<string, CurrencyAmounts>();
   let index = 0;
   for (const date of dates) {
-    while (index < rows.length && toDateOnly(rows[index].date) <= date) {
+    while (index < rows.length && (toDateOnly(rows[index].date) as string) <= date) {
       const row = rows[index];
       const currency = normalizeCurrencyCode(row.currency);
       latestByAccount.set(`${row.bankName ?? ''}|${row.accountNumber ?? ''}|${currency}`, {

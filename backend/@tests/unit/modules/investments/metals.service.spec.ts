@@ -94,7 +94,11 @@ function build(
       }
       return options.quote ?? { rate: SPOT_EUR, rateDate: '2026-10-04', stale: false };
     }),
-    getRateOrNull: vi.fn(async (_from: string, _to: string, date?: string) => {
+    getRateOrNull: vi.fn(async (from: string, to: string, date?: string) => {
+      // The service answers both from one lookup: a metal's price is its quote's rate.
+      if (from.startsWith('X')) {
+        return (await exchangeRatesService.getRateQuote(from, to, date))?.rate ?? null;
+      }
       if (options.ratesByDate) {
         return options.ratesByDate[date ?? 'today'] ?? null;
       }
@@ -194,14 +198,16 @@ describe('MetalsService', () => {
     expect(investmentsService.writeSnapshot).toHaveBeenCalledWith(USER, WORKSPACE, 'acc-1');
   });
 
-  it('counts a lot bought in a currency with no rate as unpriced, not free (#655)', async () => {
+  it('gives no cost or gain for a lot bought in a currency with no rate, not free (#655)', async () => {
     const bought = krugerrands({ costTotal: '30000', costCurrency: 'USD' });
     const { service } = build({ lots: [bought], ratesByDate: { today: 1 } });
 
     const summary = await service.getSummary(WORKSPACE);
 
     expect(summary.lots[0].cost).toBeNull();
-    expect(summary).toMatchObject({ gain: 0, unpricedLots: 1 });
+    // It has a purchase price, so it is not one of the lots without one: the totals are unknown.
+    expect(summary).toMatchObject({ cost: null, gain: null, unpricedLots: 0 });
+    expect(summary.missing).toEqual([{ currency: 'USD', firstDay: bought.acquiredOn }]);
   });
 
   it('names a lot after its metal and weight when no name is given', async () => {
@@ -635,7 +641,7 @@ describe('MetalsService', () => {
       rate: null,
     });
     const summary = await service.getSummary(WORKSPACE);
-    expect(summary.value).toBe(0);
+    expect([summary.value, summary.byMetal[0].value, summary.dealerValue]).toEqual([null, null, null]);
     // The lot says so, rather than reading as worth nothing (#1218).
     expect(summary.lots[0].noRate).toBe(true);
   });

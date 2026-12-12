@@ -7,14 +7,14 @@ import { TransactionPayeeSection } from '@/app/components/payees/TransactionPaye
 import { useOfferPayeeQueue } from '@/app/components/payees/useOfferPayeeQueue';
 import { RuleFromRowAction } from '@/app/components/rules/RuleFromRowAction';
 import { RuleReasonLink } from '@/app/components/rules/RuleReasonLink';
-import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { Select } from '@/app/components/ui/select';
+import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
+import { rowCurrency } from '@/app/lib/currency';
 import { isPrivateCategory, pickableCategories } from '@/app/lib/private-category';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { usePayeeName } from '@/app/lib/use-payee-name';
-import { formatAmount, formatDate, isLinkedRow } from './helpers/transactionFormatters';
+import { formatDate, isLinkedRow } from './helpers/transactionFormatters';
 import { useBulkUpdateOwner } from './hooks/useBulkUpdateOwner';
 import { useContributionLink } from './hooks/useContributionLink';
 import { useTransactionSplit } from './hooks/useTransactionSplit';
@@ -30,6 +30,7 @@ import { OwnTransferActions } from './OwnTransferActions';
 import { PairBadge } from './PairBadge';
 import { SplitTransactionDialog } from './SplitTransactionDialog';
 import { ActionRow } from './TransactionActionRow';
+import { TransferCandidateButton } from './TransferCandidateButton';
 import type { Category, Transaction } from './types';
 
 interface TransactionDetailsTabProps {
@@ -48,6 +49,7 @@ export function TransactionDetailsTab({
   onMarkIgnored,
   onSplitDone,
 }: TransactionDetailsTabProps) {
+  const { workspaceCurrency } = useCurrencyDisplay();
   const { locale } = useLocale();
   const t = useIntlayer('transactionsDrawer');
   const tOwner = useIntlayer('transactionOwner');
@@ -356,28 +358,20 @@ export function TransactionDetailsTab({
             </div>
           ) : (
             transferCandidates.map(candidate => (
-              <button
+              <TransferCandidateButton
                 key={candidate.id}
-                type="button"
-                onClick={() =>
+                candidate={candidate}
+                currency={rowCurrency(
+                  candidate.currency || transaction.currency,
+                  workspaceCurrency,
+                )}
+                disabled={transferSaving}
+                onPick={() =>
                   linkMode === 'reimbursement'
                     ? linkReimbursement(transaction.id, candidate.id)
                     : linkTransfer(transaction.id, candidate.id)
                 }
-                disabled={transferSaving}
-                className="seneca-tx-detail__ignore-btn"
-                style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 6 }}
-              >
-                {formatDate(candidate.transactionDate, locale)} ·{' '}
-                {payeeName(candidate.counterpartyName)} ·{' '}
-                <PrivateAmount>
-                  {formatAmount(
-                    Math.abs(candidate.amount),
-                    candidate.currency ?? transaction.currency ?? 'KZT',
-                    locale,
-                  )}
-                </PrivateAmount>
-              </button>
+              />
             ))
           )}
           <button
@@ -396,7 +390,7 @@ export function TransactionDetailsTab({
           open={splitOpen}
           transactionId={transaction.id}
           totalAmount={splitTotal}
-          currency={transaction.currency ?? FALLBACK_CURRENCY}
+          currency={rowCurrency(transaction.currency, workspaceCurrency)}
           categories={splitCategories}
           saving={splitSaving}
           onClose={() => setSplitOpen(false)}

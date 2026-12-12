@@ -134,6 +134,27 @@ describe('HapoalimParser', () => {
     });
   });
 
+  describe('parseForeignTransactionLine foreign currency', () => {
+    it.each(['$', '€', '£'])('keeps the amount but names no currency for a bare %s sign', sign => {
+      const parser = new HapoalimParser();
+      const line = `13/12/25  DEMO CLOUD DUBLIN  5.00 ${sign}  14/12/25  3.612  18.06`;
+
+      const tx = (parser as any).parseForeignTransactionLine(line);
+
+      expect(tx.amountForeign).toBe(5);
+      expect(tx.amountForeignCurrency).toBeUndefined();
+    });
+
+    it('names the currency when the line prints its ISO code beside the amount', () => {
+      const parser = new HapoalimParser();
+      const line = '13/12/25  DEMO CLOUD DUBLIN  5.00 $ 5.00 CAD  14/12/25  3.612  18.06';
+
+      const tx = (parser as any).parseForeignTransactionLine(line);
+
+      expect(tx.amountForeignCurrency).toBe('CAD');
+    });
+  });
+
   describe('parseDomesticTransactionLine sign handling', () => {
     it('parses a positive amount as a debit', () => {
       const parser = new HapoalimParser();

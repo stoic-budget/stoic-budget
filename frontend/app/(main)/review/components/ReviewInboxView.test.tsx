@@ -6,6 +6,10 @@ import { renderWithQuery } from '@/app/test/query-wrapper';
 import type { UseReviewInboxResult } from '../hooks/useReviewInbox';
 import { ReviewInboxView } from './ReviewInboxView';
 
+vi.mock('@/app/contexts/CurrencyDisplayContext', () => ({
+  useCurrencyDisplay: () => ({ showConverted: false, workspaceCurrency: 'EUR' }),
+}));
+
 const appLocale = vi.hoisted(() => ({ current: 'en' }));
 vi.mock('@/app/i18n', async importOriginal => ({
   ...(await importOriginal<typeof import('@/app/i18n')>()),
@@ -113,6 +117,22 @@ describe('ReviewInboxView', () => {
     appLocale.current = 'en';
     routerPush.mockReset();
     confirmStatement.mockReset();
+  });
+
+  it.each([
+    [12.3456, 'KWD', '12.346 KWD'],
+    [1500.5, 'JPY', '1,501 JPY'],
+    [12.5, 'EUR', '12.50 EUR'],
+    [7, 'usdt', '7.00 USDT'],
+  ])('prints %s %s in the currency’s own digits, a code that is not a currency as itself', (amount, currency, shown) => {
+    const only = [row({ amount, currency })];
+    const { container } = renderWithQuery(
+      <ReviewInboxView
+        state={state({ items: only, page: { ...state().page, items: only } as never })}
+      />,
+    );
+    const figure = container.querySelector('[data-testid="review-row"] .seneca-stmt-list-item__amount');
+    expect(figure?.textContent).toBe(shown);
   });
 
   it('sets the currency code apart from the figure', () => {

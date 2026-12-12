@@ -1,3 +1,4 @@
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { PayableStatus } from '../../entities/payable.entity';
 
 /**
@@ -8,7 +9,7 @@ import { PayableStatus } from '../../entities/payable.entity';
  * For a query over payables aliased `p`.
  */
 const LEFT = 'GREATEST(p.amount - COALESCE(p.paid_amount, 0), 0)';
-const OVERDUE = 'COALESCE(p.due_date < CURRENT_DATE, false)';
+const OVERDUE = 'COALESCE(p.due_date < :owedToday, false)';
 
 export const OWED_COLUMNS = [
   `COALESCE(SUM(CASE WHEN NOT ${OVERDUE} THEN ${LEFT} ELSE 0 END), 0) AS "totalPayable"`,
@@ -17,6 +18,11 @@ export const OWED_COLUMNS = [
 
 export const OPEN_BILL_SQL = 'p.status NOT IN (:...owedClosed)';
 
-export const OPEN_BILL_PARAMS = {
+/** The closed statuses and the workspace's own today, which "overdue" is counted against. */
+export const openBillParams = async (
+  repository: Parameters<typeof clockToday>[0],
+  workspaceId: string,
+) => ({
   owedClosed: [PayableStatus.PAID, PayableStatus.ARCHIVED],
-};
+  owedToday: await clockToday(repository, workspaceId),
+});

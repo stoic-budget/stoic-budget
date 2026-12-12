@@ -25,6 +25,7 @@ import { InvestmentTradesService } from './investment-trades.service';
 import { InvestmentsController } from './investments.controller';
 import { InvestmentsScheduler } from './investments.scheduler';
 import { InvestmentsService } from './investments.service';
+import { ManualRateListener } from './manual-rate.listener';
 import { MetalsController } from './metals.controller';
 import { MetalsService } from './metals.service';
 import { PriceHistoryController } from './price-history.controller';
@@ -68,6 +69,7 @@ import { StockPriceService } from './stock-price.service';
     InvestmentTradesService,
     InvestmentsService,
     InvestmentsScheduler,
+    ManualRateListener,
     MetalsService,
     SecurityClosesService,
     SecurityPricesService,

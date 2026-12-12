@@ -1,3 +1,5 @@
+import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
+import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { categoryItem } from '@/app/test/fixtures/contracts';
@@ -50,6 +52,31 @@ const row = (value: CustomTableGridRow['data'][string]): CustomTableGridRow => (
 });
 
 describe('EditableCell', () => {
+  it('opens a date written with no zone on the day it names, east of Greenwich', () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'Europe/Berlin';
+    try {
+      render(
+        <LocalizationProvider dateAdapter={AdapterDateFns}>
+        <EditableCell
+          column={column({ type: 'date', title: 'Paid on' })}
+          row={row('March 5, 2026')}
+          fallbackCurrency="EUR"
+          missingRequired={false}
+          onUpdate={vi.fn()}
+          labels={labels}
+        />
+        </LocalizationProvider>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Edit: Paid on' }));
+      expect(document.querySelector('[role="gridcell"][aria-selected="true"]')?.textContent).toBe(
+        '5',
+      );
+    } finally {
+      process.env.TZ = zone;
+    }
+  });
+
   it('saves a parsed number on Enter and reverts on Escape', () => {
     const onUpdate = vi.fn().mockResolvedValue(undefined);
     render(
@@ -67,6 +94,24 @@ describe('EditableCell', () => {
     fireEvent.change(input, { target: { value: '1 234,5' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onUpdate).toHaveBeenCalledWith('r1', 'c', 1234.5);
+  });
+
+  it('saves nothing when a number cell is opened and left as it was', () => {
+    const onUpdate = vi.fn().mockResolvedValue(undefined);
+    render(
+      <EditableCell
+        column={column({ type: 'number' })}
+        row={row(12.345)}
+        fallbackCurrency="KWD"
+        missingRequired={false}
+        onUpdate={onUpdate}
+        labels={labels}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit: Amount' }));
+    fireEvent.blur(screen.getByRole('textbox'));
+
+    expect(onUpdate).not.toHaveBeenCalled();
   });
 
   it('toggles booleans without entering edit mode', () => {

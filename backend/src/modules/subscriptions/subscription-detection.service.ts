@@ -3,7 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { billingDayOfCharges } from '../../common/utils/billing-day.util';
 import { countedSql } from '../../common/utils/counted-transactions.util';
-import { roundToScale } from '../../common/utils/money.util';
+import { currencyCodeOrDefault, currencyOrOwn } from '../../common/utils/currency.util';
+import { formatDecimal, roundToScale } from '../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
@@ -24,7 +25,7 @@ import { Workspace } from '../../entities/workspace.entity';
 import { NotificationsService } from '../notifications/notifications.service';
 import { nextChargeAfter } from './charge-calendar.util';
 import { dismissedVendorsOf, subscriptionVendorKey } from './subscription-dismissals';
-import { describePriceChange, type PriceChange } from './subscription-insights.util';
+import { describePriceChange, type PriceChange, pricedIn } from './subscription-insights.util';
 import { vendorsWaitingInReview } from './subscription-waiting-vendors';
 
 @Injectable()
@@ -89,7 +90,7 @@ export class SubscriptionDetectionService {
     for (const [key, txs] of groups) {
       if (txs.length < 2 || waiting.has(key)) continue;
 
-      const result = this.analyzeGroup(txs);
+      const result = this.analyzeGroup(txs, workspace?.currency);
       if (!result) continue;
 
       const existing = await this.subscriptionRepository.findOne({
@@ -121,7 +122,8 @@ export class SubscriptionDetectionService {
           // The latest charges settled on a new price: record it, flag it,
           // and say what it costs over a year — the number people ask for.
           const settled = (result.detectionMeta as { settledAmount?: number | null }).settledAmount;
-          const current = typeof settled === 'number' ? settled : Number(existing.amount);
+          const priced = typeof settled === 'number' && pricedIn(txs, existing.currency);
+          const current = priced ? settled : Number(existing.amount);
           const change = describePriceChange(Number(existing.amount), current, existing.frequency);
           if (
             change &&
@@ -185,11 +187,11 @@ export class SubscriptionDetectionService {
         messageKey: 'subscription.price_changed',
         messageParams: {
           vendor: subscription.vendorName,
-          previous: change.previous.toFixed(2),
-          current: change.current.toFixed(2),
+          previous: formatDecimal(change.previous, subscription.currency),
+          current: formatDecimal(change.current, subscription.currency),
           currency: subscription.currency,
-          delta: `${sign}${change.delta.toFixed(2)}`,
-          yearly: `${sign}${change.yearlyDelta.toFixed(2)}`,
+          delta: `${sign}${formatDecimal(change.delta, subscription.currency)}`,
+          yearly: `${sign}${formatDecimal(change.yearlyDelta, subscription.currency)}`,
         },
         entityType: 'subscription',
         entityId: subscription.id,
@@ -200,7 +202,10 @@ export class SubscriptionDetectionService {
     return detected;
   }
 
-  private analyzeGroup(txs: Transaction[]): Partial<Subscription> | null {
+  private analyzeGroup(
+    txs: Transaction[],
+    workspaceCurrency?: string | null,
+  ): Partial<Subscription> | null {
     const amounts = txs.map(t => Math.abs(Number(t.amount)));
     const avgAmount = amounts.reduce((a, b) => a + b, 0) / amounts.length;
     if (avgAmount === 0) return null;
@@ -237,7 +242,8 @@ export class SubscriptionDetectionService {
       vendorName: txs[0].vendorNormalized ?? txs[0].counterpartyName,
       vendorRaw: txs[0].counterpartyName,
       amount: roundToScale(avgAmount, txs[0].currency),
-      currency: txs[0].currency ?? 'USD',
+      // A charge with no currency is in the workspace's.
+      currency: currencyOrOwn(txs[0].currency, currencyCodeOrDefault(workspaceCurrency)),
       frequency,
       confidence,
       lastChargeDate: lastDate,
@@ -248,7 +254,7 @@ export class SubscriptionDetectionService {
         occurrenceCount: txs.length,
         // The price the last two charges agree on; null while the latest charge stands alone.
         settledAmount: this.settledAmount(amounts, txs[0].currency),
-        amountVariance: Math.round(maxVariance * 100) / 100,
+        amountVariance: roundToScale(maxVariance),
         medianIntervalDays: Math.round(medianInterval),
         transactionIds: txs.map(t => t.id).slice(-5),
       },

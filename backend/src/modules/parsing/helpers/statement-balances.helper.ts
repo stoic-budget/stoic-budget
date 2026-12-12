@@ -1,3 +1,4 @@
+import { withoutDebtSigns } from './statement-amount.helper';
 import {
   amountsWithoutDates,
   balanceLineEnd,
@@ -248,4 +249,14 @@ export function findStatementTotals(
     return null;
   };
   return { credits: total(TOTAL_CREDITS), debits: total(TOTAL_DEBITS) };
+}
+
+/** A credit card's labelled balances: what it prints is owed, so below zero. */
+export function findCardBalances(
+  text: string,
+  order: NumericDateOrder,
+): { start: number | null; end: number | null } {
+  const printed = findStatementBalances(withoutDebtSigns(text), order);
+  const owed = (value: number | null) => (value === null ? null : -value);
+  return { start: owed(printed.start), end: owed(printed.end) };
 }

@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Controller, Get, HttpCode, Post, UseInterceptors } from '@nestjs/common';
 import { ApiOperation } from '@nestjs/swagger';
 import { WorkspaceId } from '../../common/decorators/workspace.decorator';
 import { WorkspaceAuth } from '../../common/decorators/workspace-auth.decorator';
@@ -19,6 +19,7 @@ import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { LayoutShareService } from '../parsing/services/layout-share.service';
 import { LayoutTemplateService } from '../parsing/services/layout-template.service';
+import { MixedTotalsInterceptor } from './mixed-totals.interceptor';
 import { StatementsService } from './statements.service';
 
 /**
@@ -27,6 +28,7 @@ import { StatementsService } from './statements.service';
  * workspace's layout before the statement is read again.
  */
 @Controller('statements')
+@UseInterceptors(MixedTotalsInterceptor)
 export class StatementTeachController {
   constructor(
     private readonly layoutTemplates: LayoutTemplateService,

@@ -1,4 +1,5 @@
 import type { EntityManager } from 'typeorm';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 
 /**
  * The day a payment was made: the one given, else the day of the bank row it
@@ -20,5 +21,5 @@ export async function paymentDayOf(
     );
     if (row?.day) return row.day;
   }
-  return new Date().toISOString().slice(0, 10);
+  return clockToday({ manager }, workspaceId);
 }

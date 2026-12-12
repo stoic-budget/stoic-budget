@@ -2,7 +2,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as xlsx from 'xlsx';
-import { currencyCodeOrDefault } from '@/common/utils/currency.util';
 import { UNCATEGORIZED_CATEGORY_NAME } from '@/modules/categories/uncategorized-category';
 import { ExportFormat } from '@/modules/reports/dto/export-report.dto';
 import { WorkspaceExportFormat } from '@/modules/reports/dto/workspace-export.dto';
@@ -224,7 +223,11 @@ describe('ReportsService — exportWorkspaceTransactions files', () => {
     };
     const auditService = { createEvent: vi.fn() };
     const service = buildReportsService({
-      transactionRepository: { createQueryBuilder: vi.fn().mockReturnValue(qb) },
+      transactionRepository: {
+        createQueryBuilder: vi.fn().mockReturnValue(qb),
+        // The workspace keeps its books in KZT: an empty currency in the file says so.
+        manager: { getRepository: () => ({ findOne: async () => ({ currency: 'KZT' }) }) },
+      },
       auditService,
     });
     return { service, auditService };
@@ -247,9 +250,9 @@ describe('ReportsService — exportWorkspaceTransactions files', () => {
     );
     // The purpose spans two physical lines inside its quotes.
     expect(lines[2]).toBe(`2,2025-03-02,Расход,"'=HYPERLINK(""example.com"")",,"Line one`);
-    // A row without a currency falls back to the app default.
+    // A row without a currency is in the workspace's own.
     expect(lines[3]).toBe(
-      `line two",40,,40,${currencyCodeOrDefault(null)},${UNCATEGORIZED_CATEGORY_NAME},,,,'+note`,
+      `line two",40,,40,KZT,${UNCATEGORIZED_CATEGORY_NAME},,,,'+note`,
     );
     expect(auditService.createEvent).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -290,9 +293,12 @@ describe('ReportsService — exportWorkspaceTransactions files', () => {
       ['Всего транзакций', 2],
       ['Приходы', 1],
       ['Расходы', 1],
-      ['Сумма приходов', 1000.5],
-      ['Сумма расходов', 40],
-      ['Баланс', 960.5],
+      ['Сумма приходов (EUR)', 1000.5],
+      ['Сумма расходов (EUR)', 0],
+      ['Баланс (EUR)', 1000.5],
+      ['Сумма приходов (KZT)', 0],
+      ['Сумма расходов (KZT)', 40],
+      ['Баланс (KZT)', -40],
     ]);
   });
 

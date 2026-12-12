@@ -1,7 +1,8 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { currencyOrOwn } from '../../common/utils/currency.util';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import {
   type PaycheckPlanQuery,
   type PaycheckPlanResponse,
@@ -21,6 +22,7 @@ import { addDays, detectRecurringIncome, formatDateOnly } from './forecast.engin
 import { ForecastService } from './forecast.service';
 import { toPlanCommitments } from './paycheck-commitments';
 import {
+  planAccount,
   readCommitmentCurrencies,
   readIncomeRows,
   readSpendingAccounts,
@@ -33,6 +35,7 @@ import {
   planPeriods,
 } from './paycheck-planner';
 import { assembleStreams, chooseStreams } from './paycheck-streams';
+import { hasUnratedCurrency } from './paycheck-unrated';
 
 /** The current period and the next three. */
 const PERIOD_COUNT = 4;
@@ -67,8 +70,7 @@ export class PaycheckPlannerService {
     query: PaycheckPlanQuery,
     viewerMemberId: string | null,
   ): Promise<PaycheckPlanResponse> {
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
+    const now = await clockDate(this.transactionRepository, workspaceId);
     const today = formatDateOnly(now);
     const horizonEnd = addDays(today, PROJECTION_DAYS - 1);
     const since = formatDateOnly(
@@ -77,11 +79,11 @@ export class PaycheckPlannerService {
     const currency = await this.dashboardService.getWorkspaceCurrency(workspaceId);
     const quotes = new Map<string, Promise<PaycheckRate>>();
     const rateOf = (code: string | null | undefined): Promise<PaycheckRate> => {
-      const from = currencyCodeOrDefault(code, currency);
+      const from = currencyOrOwn(code, currency);
       const cached = quotes.get(from);
       if (cached) return cached;
       const quote = this.exchangeRatesService
-        .getRateQuote(from, currency, now, { workspaceId })
+        .getRateQuote(from, currency, now, { workspaceId }) // not money: the plan states the quote's own day (`rateDate`)
         .then(found => ({
           currency: from,
           rate: found?.rate ?? null,
@@ -90,10 +92,12 @@ export class PaycheckPlannerService {
       quotes.set(from, quote);
       return quote;
     };
-    // As the dashboard converts: no known rate counts 1:1 (and the answer says so).
+    // No known rate: the plan is unknown (`hasUnratedCurrency`); 1 only keeps the sums finite.
     const convert = async (amount: number, code: string | null | undefined) =>
       amount * ((await rateOf(code)).rate ?? 1);
 
+    // Receivables and goal instalments convert inside the forecast: what it left unrated is noted here.
+    this.forecastService.forecastRates.begin();
     const asked = query.walletIds ? new Set(query.walletIds) : null;
     const reading = readSpendingAccounts(
       this.transactionRepository,
@@ -122,14 +126,21 @@ export class PaycheckPlannerService {
         counterpartyName: row.counterpartyName,
         transactionDate: row.transactionDate,
         amount: await convert(Number.parseFloat(row.amount) || 0, row.currency),
+        unrated:
+          hasUnratedCurrency([await rateOf(row.currency)]) &&
+          currencyOrOwn(row.currency, currency) !== currency,
       })),
     );
     const detected = detectRecurringIncome(incomes, today).map(income => {
       const payer = income.label.toLowerCase();
-      const paydays = incomes
-        .filter(row => (row.counterpartyName ?? '').trim().toLowerCase() === payer)
-        .map(row => row.transactionDate);
-      return { income, paydays };
+      const own = incomes.filter(
+        row => (row.counterpartyName ?? '').trim().toLowerCase() === payer,
+      );
+      return {
+        income,
+        paydays: own.map(row => row.transactionDate),
+        unrated: own.some(row => row.unrated),
+      };
     });
     const { streams, extras } = assembleStreams(detected, receivables, today, horizonEnd);
     const selected = chooseStreams(streams, query.streams);
@@ -149,13 +160,19 @@ export class PaycheckPlannerService {
     const periods = fromPaydays.length > 0 ? fromPaydays : monthPeriods(context, today);
 
     const picked = asked ? accounts.filter(account => asked.has(account.id)) : [];
-    let cash = commitments.openingBalance;
+    let cash = commitments.openingBalance ?? 0;
     if (picked.length > 0) {
       cash = 0;
       for (const account of picked) {
         cash += await convert(Number.parseFloat(account.balance) || 0, account.currency);
       }
     }
+
+    // Starting cash is unknown when the default sum (null) or a picked account lacks a rate.
+    const unknownCash =
+      picked.length > 0
+        ? picked.some(account => account.unconverted.length > 0)
+        : commitments.openingBalance === null;
 
     const subscriptionIds = [
       ...new Set(
@@ -177,7 +194,10 @@ export class PaycheckPlannerService {
         isOverdue: false,
       })),
     ];
-    const taxReserve = await this.taxReserve(workspaceId, now, currency);
+    const reserve = await this.taxReserve(workspaceId, now);
+    const taxReserve = reserve.total === null ? 0 : await convert(reserve.total, reserve.currency);
+    // An unknown reserve (a row with no rate) leaves the plan unknown, not too generous.
+    const reserveUnknown = reserve.total === null;
     if (taxReserve > 0) {
       owed.push({
         date: today,
@@ -190,19 +210,35 @@ export class PaycheckPlannerService {
     }
 
     const buffer = query.buffer ?? 0;
+    // Receivables and goals the forecast found no rate for, and a reserve with an unrated row.
+    const unrated = this.forecastService.forecastRates.finish().missingRates ?? [];
+    const noRate = new Set([
+      ...unrated,
+      ...(reserve.total === null ? reserve.missingRateCurrencies : []),
+    ]);
     const usedCurrencies = new Set([
       ...(picked.length > 0 ? picked : accounts).map(account => account.currency),
       ...incomeRows.map(row => row.currency),
       ...otherCurrencies,
+      // Commitments, receivables and goals left out for want of a rate are named here too.
+      ...(commitments.missingRates ?? []),
+      ...unrated,
+      ...(reserve.total && reserve.total > 0 ? [reserve.currency] : []),
+      // A reserve that is unknown names the currencies it lacks a rate for.
+      ...(reserve.total === null ? reserve.missingRateCurrencies : []),
     ]);
     const rates = (
       await Promise.all(
         [...usedCurrencies]
-          .map(code => currencyCodeOrDefault(code, currency))
+          .map(code => currencyOrOwn(code, currency))
           .filter((code, index, all) => code !== currency && all.indexOf(code) === index)
           .map(rateOf),
       )
-    ).sort((a, b) => a.currency.localeCompare(b.currency));
+    )
+      // These stay unrated even when today has a quote (a goal or a reserve row lacked one on its
+      // own day), so the plan is unknown and names them.
+      .map(rate => (noRate.has(rate.currency) ? { ...rate, rate: null, rateDate: null } : rate))
+      .sort((a, b) => a.currency.localeCompare(b.currency));
 
     return {
       currency,
@@ -211,30 +247,35 @@ export class PaycheckPlannerService {
       incomeStatus: detected.length > 0 ? 'regular' : incomeRows.length > 0 ? 'irregular' : 'none',
       buffer,
       streams: streams.map(item => ({ ...item.stream, selected: selected.has(item.stream.id) })),
-      accounts: accounts.map(account => ({
-        id: account.id,
-        name: account.name,
-        currency: account.currency,
-        balance: Number.parseFloat(account.balance) || 0,
-        selected: picked.length > 0 ? picked.includes(account) : true,
-      })),
+      accounts: accounts.map(account =>
+        planAccount(account, picked.length > 0 ? picked.includes(account) : true),
+      ),
       rates,
-      periods: planPeriods({
-        today,
-        cash,
-        buffer,
-        periods,
-        paydays: [...streams.flatMap(item => item.paydays), ...extras],
-        commitments: owed,
-      }),
+      periods:
+        hasUnratedCurrency(rates) || unknownCash || reserveUnknown
+          ? []
+          : planPeriods({
+              today,
+              cash,
+              buffer,
+              periods,
+              paydays: [...streams.flatMap(item => item.paydays), ...extras],
+              commitments: owed,
+            }),
     };
   }
 
-  /** What the forecast takes out of safe-to-spend for tax: the reserve in the workspace currency. */
-  private async taxReserve(workspaceId: string, now: Date, currency: string): Promise<number> {
-    if (!this.taxReserveService) return 0;
-    const reserve = await this.taxReserveService.getReserve(workspaceId, now);
-    return reserve.currency === currency ? reserve.total : 0;
+  /** What the forecast takes out of safe-to-spend for tax, in the reserve's own currency. */
+  private async taxReserve(
+    workspaceId: string,
+    now: Date,
+  ): Promise<{ total: number | null; currency: string; missingRateCurrencies: string[] }> {
+    if (!this.taxReserveService) return { total: 0, currency: '', missingRateCurrencies: [] };
+    const { total, currency, missingRateCurrencies } = await this.taxReserveService.getReserve(
+      workspaceId,
+      now,
+    );
+    return { total, currency, missingRateCurrencies };
   }
 }
 

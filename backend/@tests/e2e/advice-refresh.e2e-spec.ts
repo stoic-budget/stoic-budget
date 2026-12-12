@@ -150,9 +150,11 @@ describe('Advice on real rows (e2e)', () => {
 
     const reserve = await ctx.app
       .get(StoicBehaviorService)
-      .reserve(ctx.owner.workspaceId, 'USD', -1);
+      .reserve(ctx.owner.workspaceId, 'USD');
 
-    expect(reserve).toBe(6100);
+    // 100 + 5000 + 1000 in the accounts, less the 35 an earlier test spent from no account
+    // (two rows at the merchant, 35 in all): rows no account holds count in the reserve too.
+    expect(reserve).toBe(6100 - 35);
   });
 
   it('finds a broken rule and a disputed one in the database', async () => {

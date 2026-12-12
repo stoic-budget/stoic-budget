@@ -28,6 +28,7 @@ function response(nodes: GoalFlowNode[]): GoalFlowResponse {
     plannedTotal: 500,
     actualTotal: 620,
     variance: 120,
+    missing: [],
     nodes,
     links: [{ source: 'goal:g1', target: 'budget:b1', value: 620 }],
     budgets: [],
@@ -124,5 +125,38 @@ describe('buildGoalFlowSankey', () => {
   it('keeps the canvas transparent so the card background shows through', () => {
     const option = buildGoalFlowSankey(response([budgetNode(500, 620)]), 'light', labels, money);
     expect(option.backgroundColor).toBe('transparent');
+  });
+
+  it('shows no figure and no verdict for a node that misses an exchange rate', () => {
+    const option = buildGoalFlowSankey(
+      response([{ ...budgetNode(500, 120), incomplete: true }]),
+      'light',
+      labels,
+      money,
+    );
+    const tooltip = (
+      option.tooltip as { formatter: (params: { name: string }) => string }
+    ).formatter({ name: 'budget:b1' });
+
+    expect(tooltip).toContain('Actual: —');
+    expect(tooltip).not.toContain('Over');
+    expect(tooltip).not.toContain('Under');
+    expect(tooltip).not.toContain('120');
+  });
+});
+
+describe('a goal flow with a figure nobody can tell', () => {
+  const node = { ...budgetNode(500, 0), actual: null, incomplete: true };
+  const data = { ...response([node]), links: [{ source: 'goal:g1', target: 'budget:b1', value: null }] };
+
+  it('prints a dash for the link into it and still draws a band', () => {
+    const option = buildGoalFlowSankey(data, 'light', labels, money);
+    const tooltip = (option.tooltip as { formatter: (params: unknown) => string }).formatter;
+    const links = series(option).links as Array<{ value: number }>;
+
+    expect(
+      tooltip({ dataType: 'edge', value: links[0].value, data: { source: 'goal:g1', target: 'budget:b1' } }),
+    ).toBe('—');
+    expect(links[0].value).toBeGreaterThan(0);
   });
 });

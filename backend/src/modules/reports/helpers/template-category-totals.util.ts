@@ -1,6 +1,6 @@
 import type { ReportCell } from '../report-document.util';
 import type { TemplateReportRow } from '../report-template.types';
-import { round2 } from './report-values.util';
+import { moneyCell } from './template-money.util';
 
 /**
  * Where a category sorts: under its group, or — for a top-level category,
@@ -63,6 +63,10 @@ export function sumTotals(entries: CategoryTotal[]): number {
   return entries.reduce((sum, entry) => sum + entry.total, 0);
 }
 
-export function toAmountRows(entries: CategoryTotal[]): ReportCell[][] {
-  return entries.map(entry => [entry.groupName, entry.categoryName, round2(entry.total)]);
+export function toAmountRows(entries: CategoryTotal[], unknown: boolean): ReportCell[][] {
+  return entries.map(entry => [
+    entry.groupName,
+    entry.categoryName,
+    moneyCell(entry.total, unknown),
+  ]);
 }

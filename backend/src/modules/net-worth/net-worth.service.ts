@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { roundOrNull } from '../../common/utils/money.util';
 import type {
   NetWorthAssetLine,
   NetWorthAttribution,
@@ -14,7 +15,6 @@ import type {
 } from '../../contracts';
 import {
   BalanceAccount,
-  BalanceAccountKind,
   BalanceAccountType,
   BalanceSnapshot,
   RiskLevel,
@@ -36,15 +36,20 @@ import {
   shiftDays,
 } from '../balance/snapshot-series';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
+import { todayFor } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { InvestmentFlowsService } from '../investments/investment-flows.service';
 import { InvestmentsService } from '../investments/investments.service';
 import { computedCurrencyCodes, loadComputedLines } from './computed-lines';
 import type { NetWorthRange } from './dto/net-worth-query.dto';
+import { buildAssetClasses } from './net-worth-asset-classes';
 import { buildAttribution, buildSavings } from './net-worth-attribution';
+import { denominate as toMetal } from './net-worth-denominated';
+import { netWorthGaps } from './net-worth-gaps';
 import { buildBreakdown, buildGroups, findLeaves } from './net-worth-groups';
-import { round2, round4 } from './net-worth-math';
+import { EMPTY_WORKSPACE_DAYS, round2 } from './net-worth-math';
 import { buildProperties, linkedWalletIds } from './net-worth-properties';
+import { dailyPoints } from './net-worth-series';
 import { groupBy, highestPoint } from './net-worth-summary';
 import { valueReaders } from './net-worth-values';
 
@@ -80,9 +85,6 @@ const MAX_SERIES_POINTS = 200;
  * over the last 25 years rather than over everything.
  */
 const MAX_HISTORY_DAYS = 365 * 25;
-
-/** Nothing to chart yet: `all` on an empty workspace falls back to a year. */
-const EMPTY_WORKSPACE_DAYS = 365;
 
 /**
  * Net worth over time — what the workspace owns minus what it owes.
@@ -122,7 +124,7 @@ export class NetWorthService {
     await this.balanceService.seedDefaultAccounts(workspaceId);
 
     const range = query.range ?? '90d';
-    const today = isoDate(new Date());
+    const today = await todayFor(this.exchangeRatesService, workspaceId);
     // A window the user picked wins over the preset; it never runs past today,
     // because there is nothing to the right of today to chart. A `to` alone is
     // net worth as it stood at the end of that past day.
@@ -170,49 +172,28 @@ export class NetWorthService {
     );
     const converter = flows.withFirstQuoteCarriedBack();
 
+    const holdings = this.investmentsService
+      ? await this.investmentsService.valueByAssetClass(workspaceId, excluded)
+      : { totals: new Map<string, number>(), unratedFrom: new Map(), missing: [] };
+
     const { valuation, valueAt, nativeAt } = valueReaders({
       accounts,
       snapshotsByAccount: groupSnapshots(snapshots),
       computedByCode: computed.lines,
       converter,
       currency,
+      unratedFrom: new Map([...computed.unratedFrom, ...holdings.unratedFrom]),
     });
 
-    const daily = dates.map(date => {
-      let assets = 0;
-      let liabilities = 0;
-      for (const leaf of leaves) {
-        if (leaf.accountType === BalanceAccountType.ASSET) {
-          assets += valueAt(leaf.id, leaf.code, date);
-        } else if (leaf.accountType === BalanceAccountType.LIABILITY) {
-          liabilities += valueAt(leaf.id, leaf.code, date);
-        }
-      }
-      return {
-        date,
-        value: round2(assets - liabilities),
-        assets: round2(assets),
-        liabilities: round2(liabilities),
-      };
-    });
-
+    const daily = dailyPoints(dates, leaves, valueAt);
     const window = daily.filter(point => point.date >= windowFrom);
     const series = decimate(window, MAX_SERIES_POINTS);
 
-    const assetsTotal = round2(
-      leaves
-        .filter(leaf => leaf.accountType === BalanceAccountType.ASSET)
-        .reduce((sum, leaf) => sum + valueAt(leaf.id, leaf.code, to), 0),
-    );
-    const liabilitiesTotal = round2(
-      leaves
-        .filter(leaf => leaf.accountType === BalanceAccountType.LIABILITY)
-        .reduce((sum, leaf) => sum + valueAt(leaf.id, leaf.code, to), 0),
-    );
-
-    const current = window[window.length - 1]?.value ?? 0;
-    const previous = window[0]?.value ?? 0;
-    const change = round2(current - previous);
+    const closing = daily[daily.length - 1];
+    const assetsTotal = closing?.assets ?? null;
+    const current = window[window.length - 1]?.value ?? null;
+    const previous = window[0]?.value ?? null;
+    const change = current === null || previous === null ? null : round2(current - previous);
 
     const attribution = buildAttribution({
       contributions: this.investmentFlowsService
@@ -224,8 +205,11 @@ export class NetWorthService {
       from: windowFrom,
       to,
       change,
+      valueAt,
       locale,
     });
+
+    const money = attribution.byKind.find(row => row.kind === 'money');
 
     const savings = await buildSavings({
       transactionRepository: this.transactionRepository,
@@ -233,7 +217,8 @@ export class NetWorthService {
       converter: flows,
       from: windowFrom,
       to,
-      kept: attribution.byKind.find(row => row.kind === 'money')?.amount ?? 0,
+      // A kind that did not move is left out of the list: that is a known zero.
+      kept: money ? money.amount : 0,
       leftOut,
     });
 
@@ -242,8 +227,8 @@ export class NetWorthService {
     // The split by asset class prices holdings as they are now, which says
     // nothing true about a past day; it is left out rather than made up.
     const byAssetClass =
-      to === today
-        ? await this.buildAssetClasses(workspaceId, leaves, valueAt, to, assetsTotal, excluded)
+      to === today && assetsTotal !== null
+        ? buildAssetClasses(holdings.totals, leaves, valueAt, to, assetsTotal)
         : [];
 
     const assetLines = leaves
@@ -252,16 +237,19 @@ export class NetWorthService {
         id: leaf.id,
         code: leaf.code,
         name: balanceAccountName(leaf, locale),
-        amount: round2(valueAt(leaf.id, leaf.code, to)),
+        amount: roundOrNull(valueAt(leaf.id, leaf.code, to)),
         // Cash answers for itself: always low risk, never the user's call.
         capitalRole: leaf.capitalRole,
         riskLevel: leaf.code === CASH_ACCOUNT_CODE ? RiskLevel.LOW : leaf.riskLevel,
         isClassifiable: leaf.code !== CASH_ACCOUNT_CODE,
       }))
-      .sort((a, b) => b.amount - a.amount);
+      .sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0));
 
-    const byRisk = groupBy(assetLines, line => line.riskLevel, assetsTotal);
-    const byRole = groupBy(assetLines, line => line.capitalRole, assetsTotal);
+    // A share of a total that is unknown is no share at all.
+    const byRisk =
+      assetsTotal === null ? [] : groupBy(assetLines, line => line.riskLevel, assetsTotal);
+    const byRole =
+      assetsTotal === null ? [] : groupBy(assetLines, line => line.capitalRole, assetsTotal);
 
     return {
       range,
@@ -273,30 +261,39 @@ export class NetWorthService {
       change,
       // A percentage of zero says nothing, and a percentage of a negative
       // starting point says something misleading — omit it in both cases.
-      changePercent: previous > 0 ? round2((change / previous) * 100) : null,
+      changePercent:
+        change !== null && previous !== null && previous > 0
+          ? round2((change / previous) * 100)
+          : null,
       assetsTotal,
-      liabilitiesTotal,
+      liabilitiesTotal: closing?.liabilities ?? null,
       series,
-      breakdown: buildBreakdown(accounts, leaves, valueAt, to, assetsTotal, locale),
+      breakdown:
+        assetsTotal === null
+          ? []
+          : buildBreakdown(accounts, leaves, valueAt, to, assetsTotal, locale),
       byRisk,
       byRole,
       // Deliberately a share of *all* assets, not just the classified ones:
       // counting unlabelled capital as risky would raise alarms about data
       // nobody has looked at yet. The figure can only understate the risk,
       // which is the safe direction for it to be wrong in.
-      riskyPercent: round2(
-        byRisk
-          .filter(item => item.key === RiskLevel.MEDIUM || item.key === RiskLevel.HIGH)
-          .reduce((sum, item) => sum + item.percent, 0),
-      ),
+      riskyPercent:
+        assetsTotal === null
+          ? null
+          : round2(
+              byRisk
+                .filter(item => item.key === RiskLevel.MEDIUM || item.key === RiskLevel.HIGH)
+                .reduce((sum, item) => sum + item.percent, 0),
+            ),
       assetLines,
-      missingRates: [...new Set([...converter.missing, ...computed.missing])].sort(),
+      ...netWorthGaps(converter, computed.missing, holdings.missing),
       excluded: [...excluded],
       accountsLeftOut: leftOut.length,
       attribution,
       savings,
       denominated: denominate
-        ? await this.denominate(workspaceId, denominate, currency, series)
+        ? await toMetal(this.exchangeRatesService, workspaceId, denominate, currency, series)
         : null,
       allTimeHigh,
       byAssetClass,
@@ -323,91 +320,6 @@ export class NetWorthService {
         locale,
       }),
     };
-  }
-
-  /**
-   * The series in troy ounces of a metal, each point at the spot price of its
-   * own day. A day without a quote has no honest answer, so it is left out
-   * rather than filled with today's price; with no quotes at all there is no
-   * denominated view.
-   */
-  private async denominate(
-    workspaceId: string,
-    metal: InvestmentMetal,
-    currency: string,
-    series: NetWorthPoint[],
-  ): Promise<NetWorthDenominated | null> {
-    const points: NetWorthPoint[] = [];
-    for (const point of series) {
-      const quote = await this.exchangeRatesService.getRateQuote(metal, currency, point.date, {
-        workspaceId,
-      });
-      if (!(quote && quote.rate > 0)) continue;
-      points.push({
-        date: point.date,
-        value: round4(point.value / quote.rate),
-        assets: round4(point.assets / quote.rate),
-        liabilities: round4(point.liabilities / quote.rate),
-      });
-    }
-    if (points.length === 0) return null;
-    const current = points[points.length - 1]?.value ?? 0;
-    const previous = points[0]?.value ?? 0;
-    const change = round4(current - previous);
-    return {
-      metal,
-      unit: 'ozt',
-      current,
-      previous,
-      change,
-      changePercent: previous > 0 ? round2((change / previous) * 100) : null,
-      series: points,
-    };
-  }
-
-  /**
-   * Assets by class: investment holdings by their own class, the crypto account
-   * as crypto, the cash line as cash, everything else on the sheet as "other".
-   * The investment accounts' own snapshot lines are left out so their holdings
-   * are not counted twice.
-   */
-  private async buildAssetClasses(
-    workspaceId: string,
-    leaves: BalanceAccount[],
-    valueAt: (accountId: string, code: string, date: string) => number,
-    to: string,
-    assetsTotal: number,
-    excluded: Set<string>,
-  ): Promise<NetWorthClassificationItem[]> {
-    const totals = new Map<string, number>();
-    const add = (key: string, amount: number) => totals.set(key, (totals.get(key) ?? 0) + amount);
-    const holdings = this.investmentsService
-      ? await this.investmentsService.valueByAssetClass(workspaceId, excluded)
-      : new Map<string, number>();
-    for (const [assetClass, amount] of holdings) {
-      add(assetClass, amount);
-    }
-    for (const leaf of leaves) {
-      if (leaf.accountType !== BalanceAccountType.ASSET) continue;
-      // The crypto line is one account holding many coins; its class is known
-      // without asking the investments table, which no longer keeps crypto.
-      if (leaf.accountKind === BalanceAccountKind.CRYPTO) {
-        add('crypto', valueAt(leaf.id, leaf.code, to));
-        continue;
-      }
-      if (leaf.accountKind) continue;
-      const amount = valueAt(leaf.id, leaf.code, to);
-      if (amount === 0) continue;
-      add(leaf.code === CASH_ACCOUNT_CODE ? 'cash' : 'other', amount);
-    }
-    return [...totals.entries()]
-      .map(([key, amount]) => ({
-        key,
-        amount: round2(amount),
-        percent: assetsTotal > 0 ? round2((amount / assetsTotal) * 100) : 0,
-      }))
-      .filter(item => item.amount !== 0)
-      .sort((a, b) => b.amount - a.amount);
   }
 
   private async resolveCurrency(workspaceId: string): Promise<string> {

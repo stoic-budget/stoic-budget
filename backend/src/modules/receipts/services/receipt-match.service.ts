@@ -1,9 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
+import { appDefaultCurrency, currencyAsScanned } from '../../../common/utils/currency.util';
 import { redactPrivateRows } from '../../../common/utils/transaction-privacy.util';
+import { loadCurrency } from '../../../common/utils/workspace-time-zone.util';
 import { Receipt } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
+import { Workspace } from '../../../entities/workspace.entity';
 import { isFullyPrepaid, PREPAID_LOOKBACK_DAYS } from '../../e-invoices/einvoice-summary';
 import {
   type MatchCandidate,
@@ -62,6 +65,7 @@ export class ReceiptMatchService {
     input: ReceiptMatchInput,
     windowDays: number,
     viewerMemberId?: string | null,
+    strict = false,
   ): Promise<MatchCandidate[]> {
     const at = new Date(input.date as string).getTime();
     const query = this.transactionRepository
@@ -91,11 +95,18 @@ export class ReceiptMatchService {
     if (viewerMemberId !== undefined) {
       redactPrivateRows(rows, viewerMemberId);
     }
+    // A row with no currency is in the workspace's own, so the picker never shows an empty code.
+    // A suggestion is stored on the receipt, so it reads the currency strictly: when the workspace
+    // cannot be read the suggestion fails instead of guessing the installation default.
+    const workspaces = this.transactionRepository.manager?.getRepository(Workspace);
+    const own = strict
+      ? ((await loadCurrency(workspaces, receipt.workspaceId, true)) ?? '')
+      : ((await loadCurrency(workspaces, receipt.workspaceId)) ?? appDefaultCurrency());
     return rows.map(row => ({
       id: row.id,
       transactionDate: row.transactionDate,
       amount: Math.abs(Number(row.amount) || Number(row.debit) || Number(row.credit) || 0),
-      currency: row.currency,
+      currency: currencyAsScanned(row.currency, own),
       counterpartyName: row.counterpartyName,
       vendorNormalized: row.vendorNormalized,
       transactionType: row.transactionType,
@@ -113,6 +124,8 @@ export class ReceiptMatchService {
           receipt,
           input,
           prepaid ? PREPAID_LOOKBACK_DAYS : RECEIPT_MULTI_DATE_WINDOW_DAYS,
+          undefined,
+          true,
         );
         match = prepaid
           ? matchPrepaidReceipt(input, candidates)

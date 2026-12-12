@@ -1,11 +1,12 @@
+import { roundOrNull, roundToScale } from '../../common/utils/money.util';
 import type { NetWorthBreakdownItem, NetWorthGroup, NetWorthGroupKey } from '../../contracts';
 import { type BalanceAccount, BalanceAccountKind, BalanceAccountType } from '../../entities';
 import { CASH_ACCOUNT_CODE, DEBTS_ACCOUNT_CODE } from '../balance/balance.service';
 import { balanceAccountName } from '../balance/balance-account-name';
 import { CARD_DEBTS_CODE } from './computed-lines';
-import { round2 } from './net-worth-math';
+import { sumKnown } from './net-worth-math';
 
-type ValueAt = (accountId: string, code: string, date: string) => number;
+type ValueAt = (accountId: string, code: string, date: string) => number | null;
 
 export function findRoot(
   account: BalanceAccount,
@@ -45,13 +46,14 @@ export function buildBreakdown(
   for (const leaf of leaves) {
     if (leaf.accountType !== BalanceAccountType.ASSET) continue;
     const root = findRoot(leaf, byId);
-    totals.set(root.id, (totals.get(root.id) ?? 0) + valueAt(leaf.id, leaf.code, date));
+    // Only called with every asset known: `assetsTotal` is their sum.
+    totals.set(root.id, (totals.get(root.id) ?? 0) + (valueAt(leaf.id, leaf.code, date) ?? 0));
   }
 
   const sections = [...totals.entries()]
     .map(([accountId, amount]) => ({
       account: byId.get(accountId) as BalanceAccount,
-      amount: round2(amount),
+      amount: roundToScale(amount),
     }))
     .filter(section => section.amount !== 0)
     .sort((a, b) => b.amount - a.amount || a.account.position - b.account.position);
@@ -60,9 +62,11 @@ export function buildBreakdown(
     code: section.account.code,
     name: balanceAccountName(section.account, locale),
     amount: section.amount,
-    percent: assetsTotal > 0 ? round2((section.amount / assetsTotal) * 100) : 0,
+    percent: assetsTotal > 0 ? roundToScale((section.amount / assetsTotal) * 100) : 0,
   }));
 }
+
+const negated = (value: number | null) => (value === null ? null : -value);
 
 /** Display order, and which side each group sits on. */
 const GROUP_ORDER: readonly NetWorthGroupKey[] = [
@@ -106,7 +110,7 @@ interface Part {
   id: string;
   code: string;
   name: string;
-  at: (date: string) => number;
+  at: (date: string) => number | null;
 }
 
 /**
@@ -125,7 +129,13 @@ function partsOf(
     const cards = (date: string) => valueAt(leaf.id, CARD_DEBTS_CODE, date);
     return [
       { key: 'credit_cards', id: `${leaf.id}:cards`, code: leaf.code, name, at: cards },
-      { key: 'loans', id: leaf.id, code: leaf.code, name, at: date => own(date) - cards(date) },
+      {
+        key: 'loans',
+        id: leaf.id,
+        code: leaf.code,
+        name,
+        at: date => sumKnown([own(date), negated(cards(date))]),
+      },
     ];
   }
   const isLiability = leaf.accountType === BalanceAccountType.LIABILITY;
@@ -158,19 +168,25 @@ export function buildGroups(
 
   return GROUP_ORDER.map(key => {
     const inGroup = parts.filter(part => part.key === key);
-    const series = dates.map(date => round2(inGroup.reduce((sum, part) => sum + part.at(date), 0)));
+    const series = dates.map(date => roundOrNull(sumKnown(inGroup.map(part => part.at(date)))));
     const lines = inGroup
-      .map(part => ({ id: part.id, code: part.code, name: part.name, amount: round2(part.at(to)) }))
+      .map(part => ({
+        id: part.id,
+        code: part.code,
+        name: part.name,
+        amount: roundOrNull(part.at(to)),
+      }))
       .filter(line => line.amount !== 0)
-      .sort((a, b) => b.amount - a.amount);
-    const amount = round2(lines.reduce((sum, line) => sum + line.amount, 0));
+      .sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0));
+    const amount = roundOrNull(sumKnown(lines.map(line => line.amount)));
     const first = series[0] ?? 0;
     return {
       key,
       side: LIABILITY_GROUPS.has(key) ? 'liability' : 'asset',
       amount,
       // Same rule as the total: no percentage of zero or of a negative start.
-      changePercent: first > 0 ? round2(((amount - first) / first) * 100) : null,
+      changePercent:
+        amount !== null && first > 0 ? roundToScale(((amount - first) / first) * 100) : null,
       series,
       lines,
     } satisfies NetWorthGroup;

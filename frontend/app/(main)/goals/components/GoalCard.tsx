@@ -32,8 +32,14 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
   const money = (value: number) => formatGoalMoney(value, goal.currency, locale);
   // In whole units what is saved rounds down and what is left up: together they still make the goal.
   const inCents = goal.targetAmount < CENTS_BELOW;
-  const saved = inCents ? goal.currentAmount : Math.floor(goal.currentAmount);
-  const left = inCents ? goal.remaining : Math.ceil(goal.remaining);
+  const saved =
+    goal.currentAmount === null
+      ? null
+      : inCents
+        ? goal.currentAmount
+        : Math.floor(goal.currentAmount);
+  const left =
+    goal.remaining === null ? null : inCents ? goal.remaining : Math.ceil(goal.remaining);
   // On the dashboard the goal opens on the month in view, as the card shows it.
   const shown = useOverviewMonth();
   const href = useOverviewHrefMarker()(
@@ -81,21 +87,26 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
             fontWeight: 500,
           }}
         >
-          <PrivateAmount>{money(saved)}</PrivateAmount>{' '}
+          <PrivateAmount>{saved === null ? '—' : money(saved)}</PrivateAmount>{' '}
           <Typography component="span" variant="body2" sx={{ color: 'text.secondary' }}>
             / <PrivateAmount>{money(goal.targetAmount)}</PrivateAmount>
           </Typography>
         </Typography>
       </Box>
 
-      <LinearProgress
-        variant="determinate"
-        // The bar stops at full even when the goal is overshot; the numbers
-        // above it still show the real amount.
-        value={Math.min(goal.percent, 100)}
-        color={goal.isReached ? 'success' : 'primary'}
-        sx={{ height: 8, borderRadius: tokens.radius.full, my: 1.5 }}
-      />
+      {/* Unknown progress has no bar: an empty one would read as nothing saved. */}
+      {goal.percent === null ? (
+        <Box sx={{ height: 8, my: 1.5 }} />
+      ) : (
+        <LinearProgress
+          variant="determinate"
+          // The bar stops at full even when the goal is overshot; the numbers
+          // above it still show the real amount.
+          value={Math.min(goal.percent, 100)}
+          color={goal.isReached ? 'success' : 'primary'}
+          sx={{ height: 8, borderRadius: tokens.radius.full, my: 1.5 }}
+        />
+      )}
 
       <Box
         sx={{
@@ -115,9 +126,9 @@ export function GoalCard({ goal, locale, labels, note, actions }: GoalCardProps)
               labels.reached
             ) : (
               <>
-                <PrivateAmount>{money(left)}</PrivateAmount> {labels.remaining} ·{' '}
-                {/* Down, not to the nearest: 99.9% is not a reached goal. */}
-                {Math.min(99, Math.floor(goal.percent))}%
+                <PrivateAmount>{left === null ? '—' : money(left)}</PrivateAmount>{' '}
+                {labels.remaining} · {/* Down, not to the nearest: 99.9% is not a reached goal. */}
+                {goal.percent === null ? '—' : `${Math.min(99, Math.floor(goal.percent))}%`}
               </>
             )}
           </Typography>

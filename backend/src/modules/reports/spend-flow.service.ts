@@ -1,17 +1,25 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository, SelectQueryBuilder } from 'typeorm';
+import {
+  incomeSideSql,
+  netFlowAmountSql,
+  spendingSideSql,
+} from '../../common/utils/counted-transactions.util';
 import { applyOwnerFilter, parseOwnerFilter } from '../../common/utils/transaction-owner.util';
 import { redactedSql } from '../../common/utils/transaction-privacy.util';
 import type { SpendFlowQuery } from '../../contracts';
+import { type MissingRate, rated } from '../../contracts/money/rated';
 import { Category } from '../../entities/category.entity';
 import { FileType } from '../../entities/statement.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
-import { DAY_SQL, loadDayConverter } from '../exchange-rates/day-converter';
+import { convertRows, DAY_SQL, loadDayConverter } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { normalizeCurrency } from '../goals/goal-money.util';
-import { buildSpendFlow, buildTagFlow, type SpendFlow } from './spend-flow.util';
+import type { RatedSpendFlow } from './spend-flow.types';
+import { buildSpendFlow, buildTagFlow } from './spend-flow.util';
+import { markIncompleteNodes, markIncompleteTags } from './spend-flow-incomplete';
 import { countedFlowsQuery, perTag } from './tag-flows.util';
 
 const DEFAULT_MERCHANTS_PER_CATEGORY = 3;
@@ -26,6 +34,7 @@ interface MerchantTotalRow {
   currency: string | null;
   day: string;
   total: string;
+  count: string;
 }
 
 interface TagTotalRow {
@@ -34,9 +43,13 @@ interface TagTotalRow {
   currency: string | null;
   day: string;
   total: string;
+  count: string;
 }
 
-export interface SpendFlowResponse extends SpendFlow {
+export interface SpendFlowResponse extends Omit<RatedSpendFlow, 'total'> {
+  /** Null while a currency has no rate: see `missing`. */
+  total: number | null;
+  missing: MissingRate[];
   currency: string;
   type: 'income' | 'expense';
   dateFrom: string | null;
@@ -88,9 +101,9 @@ export class SpendFlowService {
     type: 'income' | 'expense',
     selfMemberId: string | null,
   ): SelectQueryBuilder<Transaction> {
+    // Money back into an expense category lowers spending: it is on the expense side, not income.
     const qb = countedFlowsQuery(this.transactionRepository, workspaceId, selfMemberId).andWhere(
-      't.transaction_type = :type',
-      { type: type === 'income' ? TransactionType.INCOME : TransactionType.EXPENSE },
+      type === 'income' ? incomeSideSql('t') : spendingSideSql('t'),
     );
     applyOwnerFilter(qb, 't', parseOwnerFilter(query.owner, selfMemberId));
 
@@ -126,7 +139,7 @@ export class SpendFlowService {
     type: 'income' | 'expense',
     selfMemberId: string | null,
     currency: string,
-  ): Promise<SpendFlow> {
+  ): Promise<Omit<SpendFlowResponse, 'currency' | 'type' | 'dateFrom' | 'dateTo'>> {
     // Same merchant key as goal flow and subscription detection. Another
     // member's private rows count under the placeholder, key and label alike.
     const merchant = redactedSql(
@@ -143,7 +156,8 @@ export class SpendFlowService {
       )
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total');
+      .addSelect(netFlowAmountSql('t'), 'total')
+      .addSelect('COUNT(*)', 'count');
 
     const [rows, categories] = await Promise.all([
       qb
@@ -151,6 +165,7 @@ export class SpendFlowService {
         .addGroupBy(merchant)
         .addGroupBy('t.currency')
         .addGroupBy(DAY_SQL)
+        .addGroupBy(netFlowAmountSql('t'))
         .getRawMany<MerchantTotalRow>(),
       this.categoryRepository.find({
         where: { workspaceId },
@@ -165,12 +180,12 @@ export class SpendFlowService {
 
     // Each day at its own rate, as the cash-flow map beside it.
     const convert = await this.dayConverter(rows, currency, workspaceId);
-    return buildSpendFlow(
+    const flow = buildSpendFlow(
       rows.map(row => ({
         categoryId: row.categoryId,
         merchantKey: row.merchantKey,
         merchantName: row.merchantName,
-        amount: convert(row.total, row.currency ?? currency, row.day),
+        amount: convertRows(convert, { ...row, amount: row.total }, currency),
       })),
       categories.map(category => ({
         id: category.id,
@@ -186,6 +201,7 @@ export class SpendFlowService {
         minMerchantShare: MIN_MERCHANT_SHARE,
       },
     );
+    return this.withRates(markIncompleteNodes(flow, rows, convert, currency, categories), convert);
   }
 
   /**
@@ -198,25 +214,27 @@ export class SpendFlowService {
     type: 'income' | 'expense',
     selfMemberId: string | null,
     currency: string,
-  ): Promise<SpendFlow> {
+  ): Promise<Omit<SpendFlowResponse, 'currency' | 'type' | 'dateFrom' | 'dateTo'>> {
     const rows = await perTag(this.countedTransactions(workspaceId, query, type, selfMemberId))
       .innerJoin('tags', 'tag', 'tag.id = tp.tag_id')
       .select('tp.tag_id', 'tagId')
       .addSelect('MAX(tag.name)', 'name')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+      .addSelect(netFlowAmountSql('t'), 'total')
+      .addSelect('COUNT(*)', 'count')
       .groupBy('tp.tag_id')
       .addGroupBy('t.currency')
       .addGroupBy(DAY_SQL)
+      .addGroupBy(netFlowAmountSql('t'))
       .getRawMany<TagTotalRow>();
 
     const convert = await this.dayConverter(rows, currency, workspaceId);
-    return buildTagFlow(
+    const flow = buildTagFlow(
       rows.map(row => ({
         tagId: row.tagId,
         name: row.name,
-        amount: convert(row.total, row.currency ?? currency, row.day),
+        amount: convertRows(convert, { ...row, amount: row.total }, currency),
       })),
       {
         groupBy: 'tag',
@@ -226,6 +244,13 @@ export class SpendFlowService {
         minMerchantShare: MIN_MERCHANT_SHARE,
       },
     );
+    return this.withRates(markIncompleteTags(flow, rows, convert, currency), convert);
+  }
+
+  /** The flow with the total a dash while a currency has no rate; the rated parts stay as they are. */
+  private withRates(flow: RatedSpendFlow, convert: { missingFrom: MissingRate[] }) {
+    const { known, missing } = rated(convert.missingFrom);
+    return { ...flow, total: known(flow.total), missing };
   }
 
   /** A row without a currency is in the workspace's. */

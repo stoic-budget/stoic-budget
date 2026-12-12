@@ -3,6 +3,7 @@
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import { useState } from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { Plus } from '@/app/components/icons';
 import { useQuickActions } from '@/app/components/mobile/quick-actions-store';
 import { EmptyState } from '@/app/components/ui/EmptyState';
@@ -68,14 +69,24 @@ function Summary({
         <span style={{ color: 'var(--text-muted)' }}>
           {t.summaryAssets}{' '}
           <PrivateAmount>
-            <span style={figure}>{money(summary.assets)}</span>
+            <span style={figure}>{summary.assets === null ? '—' : money(summary.assets)}</span>
           </PrivateAmount>
         </span>
-        {summary.debts > 0 && (
+        {summary.outsideAccounts !== 0 && (
+          <span style={{ color: 'var(--text-muted)' }}>
+            {t.summaryOutside}{' '}
+            <PrivateAmount>
+              <span style={figure}>
+                {summary.outsideAccounts === null ? '—' : money(summary.outsideAccounts)}
+              </span>
+            </PrivateAmount>
+          </span>
+        )}
+        {(summary.debts === null || summary.debts > 0) && (
           <span style={{ color: 'var(--text-muted)' }}>
             {t.summaryDebts}{' '}
             <PrivateAmount>
-              <span style={figure}>{money(summary.debts)}</span>
+              <span style={figure}>{summary.debts === null ? '—' : money(summary.debts)}</span>
             </PrivateAmount>
           </span>
         )}
@@ -85,7 +96,8 @@ function Summary({
           {t.unconvertedNote.value.replace(
             '{{list}}',
             summary.unconverted.map(entry => entry.currency).join(', '),
-          )}
+          )}{' '}
+          <SetRateLink gaps={summary.missing} />
         </span>
       )}
     </div>

@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
 import type { Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
@@ -56,7 +57,9 @@ export class MonthlyReportGenerator {
       .andWhere('transaction.transactionDate <= :end', { end: endDate })
       .getMany();
     redactPrivateRows(transactions, viewerMemberId);
-    const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, transactions);
+    const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, transactions, {
+      netRefunds: true,
+    });
 
     // Calculate daily trends
     const dailyMap = new Map<string, { income: number; expense: number }>();
@@ -72,7 +75,11 @@ export class MonthlyReportGenerator {
     });
 
     const dailyTrends = Array.from(dailyMap.entries())
-      .map(([date, data]) => ({ date, ...data }))
+      .map(([date, data]) => ({
+        date,
+        income: roundToScale(data.income, money.currency),
+        expense: roundToScale(data.expense, money.currency),
+      }))
       .sort((a, b) => a.date.localeCompare(b.date));
 
     // Calculate category distribution
@@ -131,7 +138,11 @@ export class MonthlyReportGenerator {
       .andWhere('transaction.transactionDate <= :end', { end: previousEndDate })
       .getMany();
     // The comparison's own unrated currencies are named too, not only this month's.
-    const previous = await this.rowsLoader.toWorkspaceCurrency(workspaceId, previousTransactions);
+    const previous = await this.rowsLoader.toWorkspaceCurrency(workspaceId, previousTransactions, {
+      netRefunds: true,
+    });
+    const monthUnrated = money.missingRates.length > 0;
+    const previousUnrated = previous.missingRates.length > 0;
     money.missingRates = [...new Set([...money.missingRates, ...previous.missingRates])].sort();
 
     const currentIncome = transactions
@@ -154,38 +165,49 @@ export class MonthlyReportGenerator {
     const expenseChange = currentExpense - previousExpense;
     const differenceChange = currentDifference - previousDifference;
 
+    // No rate, no total: every money figure of the comparison waits for the rate.
+    // The month's own figures wait for the month's rates; the month before and the change need both.
+    const known = (value: number): number | null => (monthUnrated ? null : value);
+    const knownBefore = (value: number): number | null =>
+      monthUnrated || previousUnrated ? null : value;
     const report: MonthlyReport = {
       month: month.toString(),
       year,
       ...money,
-      dailyTrends,
-      categoryDistribution,
-      counterpartyDistribution,
+      // Sums and shares without the unrated rows would read as the whole month's.
+      dailyTrends: monthUnrated ? [] : dailyTrends,
+      categoryDistribution: monthUnrated ? [] : categoryDistribution,
+      counterpartyDistribution: monthUnrated ? [] : counterpartyDistribution,
       comparison: {
         currentPeriod: {
-          income: currentIncome,
-          expense: currentExpense,
-          difference: currentDifference,
+          income: known(currentIncome),
+          expense: known(currentExpense),
+          difference: known(currentDifference),
         },
         previousPeriod: {
-          income: previousIncome,
-          expense: previousExpense,
-          difference: previousDifference,
+          income: previousUnrated ? null : previousIncome,
+          expense: previousUnrated ? null : previousExpense,
+          difference: previousUnrated ? null : previousDifference,
         },
         change: {
-          incomeChange,
-          expenseChange,
-          differenceChange,
-          incomeChangePercent: previousIncome > 0 ? (incomeChange / previousIncome) * 100 : 0,
-          expenseChangePercent: previousExpense > 0 ? (expenseChange / previousExpense) * 100 : 0,
-          differenceChangePercent:
+          incomeChange: knownBefore(incomeChange),
+          expenseChange: knownBefore(expenseChange),
+          differenceChange: knownBefore(differenceChange),
+          incomeChangePercent: knownBefore(
+            previousIncome > 0 ? (incomeChange / previousIncome) * 100 : 0,
+          ),
+          expenseChangePercent: knownBefore(
+            previousExpense > 0 ? (expenseChange / previousExpense) * 100 : 0,
+          ),
+          differenceChangePercent: knownBefore(
             previousDifference !== 0 ? (differenceChange / Math.abs(previousDifference)) * 100 : 0,
+          ),
         },
       },
       summary: {
-        totalIncome: currentIncome,
-        totalExpense: currentExpense,
-        difference: currentDifference,
+        totalIncome: known(currentIncome),
+        totalExpense: known(currentExpense),
+        difference: known(currentDifference),
         transactionCount: transactions.length,
       },
     };

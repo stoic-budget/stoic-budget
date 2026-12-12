@@ -60,6 +60,7 @@ const items: GoalItemsResponse = {
     outstanding: 300,
     targetAmount: 1000,
     unallocated: 700,
+    missing: [],
   },
 };
 

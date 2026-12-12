@@ -71,7 +71,10 @@ function createService({
     findOne: vi.fn(async () => contribution),
     manager,
   } as any;
-  const exchangeRates = { getRateOrNull: vi.fn(async () => rate) } as any;
+  const exchangeRates = {
+    getRateOrNull: vi.fn(async () => rate),
+    workspaceCurrency: vi.fn(async () => 'KZT'),
+  } as any;
   const auditService = { createEvent: vi.fn(async () => ({})) } as any;
   const progressService = {
     assertCountsContributions: vi.fn(async (_workspaceId: string, target: Goal) => {
@@ -146,6 +149,24 @@ describe('GoalTransactionLinkService', () => {
 
     expect(link.amount).toBe(-2.67);
     expect(exchangeRates.getRateOrNull).toHaveBeenCalledWith('USD', 'EUR', '2026-10-29', WORKSPACE_ID);
+  });
+
+  it('reads a transaction with no currency as the workspace currency, not the installation default', async () => {
+    const before = process.env.DEFAULT_CURRENCY;
+    process.env.DEFAULT_CURRENCY = 'JPY';
+    try {
+      const { service, exchangeRates } = createService({
+        transactions: [transaction({ currency: '' as never, debit: 400 })],
+        rate: 0.002,
+      });
+
+      await service.set(WORKSPACE_ID, USER_ID, 'tx-1', 'goal-1');
+
+      expect(exchangeRates.getRateOrNull).toHaveBeenCalledWith('KZT', 'EUR', '2026-10-29', WORKSPACE_ID);
+    } finally {
+      if (before === undefined) delete process.env.DEFAULT_CURRENCY;
+      else process.env.DEFAULT_CURRENCY = before;
+    }
   });
 
   it('refuses a currency with no rate rather than counting it one to one', async () => {

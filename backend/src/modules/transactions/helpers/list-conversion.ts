@@ -1,4 +1,4 @@
-import { currencyCodeOrDefault } from '../../../common/utils/currency.util';
+import { currencyOrOwn } from '../../../common/utils/currency.util';
 import type { Transaction } from '../../../entities/transaction.entity';
 import type { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 
@@ -18,13 +18,15 @@ export async function withConversions(
   convertTo: string,
   workspaceId: string,
 ): Promise<TransactionWithConversion[]> {
+  // A row with no currency is in the workspace's, not the display currency asked for.
   const targetCurrency = convertTo.toUpperCase();
+  const workspaceCurrency = (await exchangeRates.workspaceCurrency(workspaceId)) ?? targetCurrency;
   const items = rows.map(tx => ({
     amount: Number(tx.amount) || Number(tx.debit) || Number(tx.credit) || 0,
-    currency: currencyCodeOrDefault(tx.currency),
+    currency: currencyOrOwn(tx.currency, workspaceCurrency),
     date: tx.transactionDate,
   }));
-  const conversions = await exchangeRates.bulkConvert(items, targetCurrency, workspaceId);
+  const conversions = await exchangeRates.bulkConvert(items, targetCurrency, workspaceId); // not money: the shared batch converter of the exchange rates
   return rows.map((tx, i) => {
     const { converted, rate } = conversions[i];
     const conversion =

@@ -7,9 +7,9 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTestQueryClient } from '@/app/test/query-wrapper';
 import { TopCategoriesSection } from '../TopCategoriesSection';
-import { analyticsResponse } from './top-categories.fixtures';
+import { leaderboardResponse, UNRATED_ANSWER } from './top-categories.fixtures';
 
-// The analytics behind the section load through React Query.
+// The table behind the section loads through React Query.
 function renderSection(root: ReturnType<typeof createRoot>): void {
   root.render(
     <QueryClientProvider client={createTestQueryClient()}>
@@ -55,7 +55,7 @@ vi.mock('@/app/lib/api', () => ({
   },
 }));
 
-// A stable identity: useAnalyticsData reloads whenever `user` changes.
+// A stable identity: an effect reloads whenever `user` changes.
 const authValue = vi.hoisted(() => ({
   user: { id: 'user-1', name: 'Test User', email: 'test@example.com' },
 }));
@@ -207,7 +207,7 @@ describe('TopCategoriesSection', () => {
       },
     );
 
-    apiMocks.get.mockImplementation(analyticsResponse);
+    apiMocks.get.mockImplementation(leaderboardResponse);
   });
 
   afterEach(() => {
@@ -219,13 +219,21 @@ describe('TopCategoriesSection', () => {
     apiMocks.get.mockReset();
   });
 
-  it('renders aggregated categories from transactions and non-duplicated receipts', async () => {
+  it('renders the categories the server counted, and nothing it left out', async () => {
     await openTable(container, root);
 
     expect(container.textContent).toContain('Top categories');
     expect(container.textContent).toContain('Software');
     expect(container.textContent).toContain('Travel');
-    expect(container.textContent).not.toContain('Duplicate software receipt');
+    expect(container.textContent).toContain('365');
+    expect(apiMocks.get).toHaveBeenCalledWith(
+      '/reports/top-leaderboard',
+      expect.objectContaining({
+        params: expect.objectContaining({ groupBy: 'category', type: 'expense', dateFrom: '2026-02-01', dateTo: '2026-02-28' }),
+      }),
+    );
+    // The page loads no statements, transactions or receipts of its own to add up.
+    expect(apiMocks.get).not.toHaveBeenCalledWith('/transactions', expect.anything());
   });
 
   it('opens a drilldown modal for a selected category row', async () => {
@@ -243,6 +251,27 @@ describe('TopCategoriesSection', () => {
 
     // en statementsPage › topCategoriesAnalytics.drillDown
     expect(document.body.textContent).toContain('Software - Drill-down');
-    expect(document.body.textContent).toContain('Main workspace');
+    // The operations behind the row come from the server a moment later.
+    await waitFor(() => expect(document.body.textContent).toContain('Main workspace'));
+  });
+
+  it('names the currency to rate and shows no figures while the server has no total', async () => {
+    apiMocks.get.mockImplementation(async () => ({ data: UNRATED_ANSWER }));
+    await act(async () => {
+      renderSection(root);
+    });
+    const tableToggle = () =>
+      Array.from(container.querySelectorAll('button')).find(
+        button => button.textContent === 'Table',
+      );
+    await waitFor(() => expect(tableToggle()).toBeTruthy());
+    await act(async () => {
+      tableToggle()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    await waitFor(() => expect(container.querySelector('[role="status"]')).toBeTruthy());
+    expect(container.querySelector('[role="status"]')?.textContent).toContain('ZZM');
+    expect(container.textContent).not.toContain('Software');
+    expect(container.textContent).not.toContain('365');
   });
 });

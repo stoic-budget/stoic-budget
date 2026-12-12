@@ -1,4 +1,16 @@
-import type { InsightCandidate } from './analyzers/analyzer.interface';
+import { clockToday } from '../../common/utils/workspace-clock.util';
+import type { AnalysisContext, InsightCandidate } from './analyzers/analyzer.interface';
+
+export { skipWhenUnrated } from './analyzers/unrated-rows';
+
+/** What every analyzer of one refresh is given: the workspace's day, read once so they judge the same one. */
+export async function analysisContext(
+  repository: Parameters<typeof clockToday>[0],
+  userId: string,
+  workspaceId: string,
+): Promise<AnalysisContext> {
+  return { userId, workspaceId, today: await clockToday(repository, workspaceId) };
+}
 
 /** The page is advice, not a report: this many cards, however much the data supports. */
 export const MAX_ADVICE_CARDS = 7;

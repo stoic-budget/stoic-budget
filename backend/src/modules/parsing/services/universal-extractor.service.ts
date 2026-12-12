@@ -14,6 +14,13 @@ import {
   extractAmountFragments as extractSharedAmountFragments,
   lineItemsReconcile,
 } from '../../../common/utils/receipt-extraction.util';
+import {
+  isTotalLine,
+  NUMBER_PATTERN,
+  readSubtotalFigure,
+  readTaxFigure,
+  TOTAL_KEYWORD_REGEX,
+} from '../../../common/utils/receipt-figures.util';
 import type {
   DocumentType,
   LineItem,
@@ -38,12 +45,6 @@ type AmountCandidate = {
   score: number;
 };
 
-// Letter/digit lookarounds instead of \b: JS \b is ASCII-only, so it never matched the Cyrillic keywords.
-const TOTAL_KEYWORD_REGEX =
-  /(?<![\p{L}\p{N}_])(grand\s*total|total\s*amount|amount\s*(due|charged|paid|to\s*pay)|total|итого|сумма|всего|к\s*оплате|оплата|celkem)(?![\p{L}\p{N}_])/iu;
-
-const NUMBER_PATTERN = '-?\\d{1,3}(?:[\\s.,]\\d{3})*(?:[.,]\\d{1,2})?|-?\\d+(?:[.,]\\d{1,2})?';
-
 // Where "07/08/2026" means July 8: a document in dollars or with a US address.
 const US_DOCUMENT_PATTERN = /\b(?:united\s+states|usa)\b/i;
 
@@ -52,13 +53,6 @@ const TAX_PATTERNS = [
   /vat[:\s]+(\d+[\s,.]?\d*)/i,
   /НДС[:\s]+(\d+[\s,.]?\d*)/i,
   /налог[:\s]+(\d+[\s,.]?\d*)/i,
-];
-
-const SUBTOTAL_PATTERNS = [
-  /subtotal[:\s]+(\d+[\s,.]?\d*)/i,
-  /sub\s*-?\s*total[:\s]+(\d+[\s,.]?\d*)/i,
-  /подитог[:\s]+(\d+[\s,.]?\d*)/i,
-  /промежуточный\s*итог[:\s]+(\d+[\s,.]?\d*)/i,
 ];
 
 @Injectable()
@@ -153,8 +147,8 @@ export class UniversalExtractorService {
     const date = documentDate?.date;
     const vendor = this.extractVendor(lines, context.sender, text);
     const merchantAddress = extractMerchantAddress(lines);
-    const tax = this.extractNumberByPatterns(text, TAX_PATTERNS);
-    const subtotal = this.extractNumberByPatterns(text, SUBTOTAL_PATTERNS);
+    const tax = readTaxFigure(text);
+    const subtotal = readSubtotalFigure(text);
     const lineItems = await this.extractLineItems(lines);
 
     const transactionType = this.typeDetector.detect({
@@ -214,7 +208,7 @@ export class UniversalExtractorService {
         extractSharedAmountFragments(line, includeNumbersWithoutCurrency, currencyTokenPattern),
       parseAmountFragment: fragment => this.amountHelpers.parseAmountFragment(fragment),
       getCurrencyTokenPattern: () => this.getCurrencyTokenPattern(),
-      hasTotalKeyword: line => TOTAL_KEYWORD_REGEX.test(line),
+      hasTotalKeyword: isTotalLine,
     });
   }
 
@@ -354,23 +348,6 @@ export class UniversalExtractorService {
     const displayName = sender.split('<')[0]?.trim().replace(/^"|"$/g, '');
     if (displayName && !displayName.includes('@')) {
       return displayName.slice(0, 100);
-    }
-
-    return undefined;
-  }
-
-  private extractNumberByPatterns(text: string, patterns: RegExp[]): number | undefined {
-    for (const pattern of patterns) {
-      const match = text.match(pattern);
-      if (!match?.[1]) {
-        continue;
-      }
-
-      const cleaned = match[1].replace(/[\s,]/g, '');
-      const parsed = Number.parseFloat(cleaned);
-      if (!Number.isNaN(parsed)) {
-        return parsed;
-      }
     }
 
     return undefined;

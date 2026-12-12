@@ -8,6 +8,7 @@ import {
   awaitingCategorySql,
   UNCATEGORIZED_SQL_PARAMS,
 } from '../categories/uncategorized-category';
+import { mixedCurrenciesSql } from './helpers/mixed-totals';
 
 /** What the documents list says about a statement's rows. */
 export type StatementTransactionSummary = {
@@ -17,6 +18,8 @@ export type StatementTransactionSummary = {
   cardLabel: string | null;
   /** Rows still waiting for a category; transfers and duplicates need none. */
   uncategorizedCount: number;
+  /** Rows in more than one currency: the statement's stored totals add them up as one. */
+  mixedCurrencies: boolean;
 };
 
 type StatementTransactionSummaryRow = {
@@ -26,6 +29,7 @@ type StatementTransactionSummaryRow = {
   exchangeRateCount: string;
   cardLabel: string | null;
   uncategorizedCount: string;
+  mixedCurrencies: boolean;
 };
 
 export const EMPTY_TRANSACTION_SUMMARY: StatementTransactionSummary = {
@@ -34,6 +38,7 @@ export const EMPTY_TRANSACTION_SUMMARY: StatementTransactionSummary = {
   exchangeRateMixed: false,
   cardLabel: null,
   uncategorizedCount: 0,
+  mixedCurrencies: false,
 };
 
 /** A row waiting for a category, by the rule Review's month close counts with. */
@@ -85,6 +90,7 @@ export async function loadTransactionSummaries(
       `COUNT(*) FILTER (WHERE ${UNCATEGORIZED_ROW} AND ${readablePrivateSql('transaction')})`,
       'uncategorizedCount',
     )
+    .addSelect(mixedCurrenciesSql('transaction'), 'mixedCurrencies')
     .where('transaction.workspaceId = :workspaceId', { workspaceId })
     .andWhere('transaction.statementId IN (:...statementIds)', { statementIds })
     .groupBy('transaction.statementId')
@@ -101,6 +107,7 @@ export async function loadTransactionSummaries(
         exchangeRateMixed: Number(row.exchangeRateCount || 0) > 1,
         cardLabel: row.cardLabel ?? null,
         uncategorizedCount: Number(row.uncategorizedCount || 0),
+        mixedCurrencies: row.mixedCurrencies === true,
       },
     ]),
   );

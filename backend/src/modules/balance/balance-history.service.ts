@@ -3,7 +3,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { roundToScale } from '../../common/utils/money.util';
 import type { BalanceHistoryPoint } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import {
   ActorType,
   AuditAction,
@@ -13,6 +15,7 @@ import {
   Workspace,
 } from '../../entities';
 import { AuditService } from '../audit/audit.service';
+import { resolveDate } from './snapshot-series';
 
 /** A row read from an imported file; the currency falls back to the workspace's. */
 export type BalanceHistoryRow = { date: string; amount: number; currency?: string };
@@ -129,7 +132,7 @@ export class BalanceHistoryService {
           where: { workspaceId, accountId: account.id, snapshotDate },
         });
         const values = {
-          amount: round2(row.amount),
+          amount: roundToScale(row.amount, row.currency || fallbackCurrency),
           currency: row.currency || fallbackCurrency,
           createdBy: userId,
         };
@@ -185,22 +188,10 @@ export class BalanceHistoryService {
 }
 
 function toDateOnly(value: string | Date): string {
-  return new Date(value).toISOString().split('T')[0];
-}
-
-function resolveDate(date: string): string {
-  const asDate = new Date(date);
-  if (Number.isNaN(asDate.getTime())) {
-    throw new BadRequestException(appError('BALANCE_DATE_INVALID'));
-  }
-  return asDate.toISOString().split('T')[0];
+  return formatDay(new Date(value));
 }
 
 function toNumber(value: unknown): number {
   const parsed = typeof value === 'number' ? value : Number.parseFloat(String(value ?? ''));
   return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

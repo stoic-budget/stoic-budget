@@ -101,17 +101,21 @@ export function NetWorthCard({ month, monthLabel }: NetWorthCardProps): React.JS
 
   const money = (value: number): string => formatMoney(value, data.currency, locale);
   // On the overview a large sum reads in whole units; the cents wait in the tooltip.
-  const whole = (value: number): React.ReactNode => (
-    <PrivateAmount title={money(value)}>
-      {formatMoney(value, data.currency, locale, { fractionDigits: 0 })}
-    </PrivateAmount>
-  );
+  // Null while a currency has no rate: a dash, never a partial sum.
+  const whole = (value: number | null): React.ReactNode =>
+    value === null ? (
+      '—'
+    ) : (
+      <PrivateAmount title={money(value)}>
+        {formatMoney(value, data.currency, locale, { fractionDigits: 0 })}
+      </PrivateAmount>
+    );
   const shortDate = (date: string): string =>
     formatStoredDateWithOptions(date, { day: 'numeric', month: 'short' });
   const tick = (value: number): string =>
     formatMoney(value, data.currency, locale, { notation: 'compact' });
   const start = data.series[0]?.date;
-  const isPositive = data.change >= 0;
+  const isPositive = (data.change ?? 0) >= 0;
   const hasData = data.assetsTotal !== 0 || data.liabilitiesTotal !== 0;
 
   return (
@@ -128,7 +132,11 @@ export function NetWorthCard({ month, monthLabel }: NetWorthCardProps): React.JS
               isPositive ? 'seneca-chart__breakdown-income' : 'seneca-chart__breakdown-expense'
             }
           >
-            <PrivateAmount>{formatSignedAmount(data.change, money)}</PrivateAmount>
+            {data.change === null ? (
+              '—'
+            ) : (
+              <PrivateAmount>{formatSignedAmount(data.change, money)}</PrivateAmount>
+            )}
             {data.changePercent != null &&
               ` (${isPositive ? '+' : '−'}${Math.abs(data.changePercent)}%)`}
           </span>{' '}
@@ -137,7 +145,8 @@ export function NetWorthCard({ month, monthLabel }: NetWorthCardProps): React.JS
             ? String(t.netWorthVsDate.value).replace('{{date}}', shortDate(start))
             : netWorthText.overPeriod}
         </div>
-        {hasData && wide ? (
+        {/* No rate: the line, the high and the classes were added up without those accounts. */}
+        {data.current === null ? null : hasData && wide ? (
           // With the row to itself: what the total is made of, beside the line.
           <div className="seneca-dashboard__chart-aside">
             <div className="seneca-dashboard__chart-aside-main">

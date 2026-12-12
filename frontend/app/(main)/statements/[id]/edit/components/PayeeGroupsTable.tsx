@@ -9,6 +9,7 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { RowButton } from '@/app/components/ui/row-button';
+import { signedSums } from '../helpers/currency-sums';
 import type { PayeeGroup } from '../helpers/payee-groups';
 import { CategoryChip } from './CategoryChip';
 
@@ -33,7 +34,7 @@ export type PayeeGroupsLabels = {
 type PayeeGroupsTableProps = {
   groups: PayeeGroup[];
   locale: string;
-  formatNumber: (n?: number | null) => string;
+  formatNumber: (n?: number | null, own?: string | null) => string;
   labels: PayeeGroupsLabels;
   onPick: (group: PayeeGroup) => void;
 };
@@ -94,14 +95,16 @@ export function PayeeGroupsTable({
                   fontWeight: 500,
                   fontVariantNumeric: 'tabular-nums',
                   whiteSpace: 'nowrap',
-                  color: group.total > 0 ? 'var(--money-up)' : 'var(--foreground)',
+                  color: group.totals.every(sum => sum.amount > 0)
+                    ? 'var(--money-up)'
+                    : 'var(--foreground)',
                 }}
               >
-                {group.total > 0
-                  ? `+${formatNumber(group.total)}`
-                  : group.total < 0
-                    ? `−${formatNumber(-group.total)}`
-                    : '—'}
+                {group.totals.every(sum => sum.amount === 0)
+                  ? '—'
+                  : signedSums(group.totals, formatNumber).map(text => (
+                      <div key={text}>{text}</div>
+                    ))}
               </TableCell>
               <TableCell sx={{ minWidth: 150 }}>
                 <CategoryChip

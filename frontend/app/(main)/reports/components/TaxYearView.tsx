@@ -19,6 +19,7 @@ import Link from 'next/link';
 import type React from 'react';
 import { Fragment, useState } from 'react';
 import toast from 'react-hot-toast';
+import { earliestDay, RatesAlert } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { CategoryIconBadge } from '@/app/components/dashboard/CategoryIconBadge';
 import { ChevronDown, ChevronRight } from '@/app/components/icons';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
@@ -38,6 +39,7 @@ import { DatevExportCard } from './DatevExportCard';
 import { ReserveFigures } from './ReserveFigures';
 import { TaxCategoryGroups } from './TaxCategoryGroups';
 import { TaxThresholdCard } from './TaxThresholdCard';
+import { taxMoney } from './tax-money';
 import { saveBlob } from './tax-return.helpers';
 
 type Category = CategoryItem;
@@ -48,26 +50,6 @@ const NARROW_HIDDEN = { display: { xs: 'none', sm: 'table-cell' } } as const;
 
 function fill(template: string, params: Record<string, string | number>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(params[key] ?? ''));
-}
-
-/**
- * One money format for the whole page: "$0", "−$20.04" — the symbol first, a
- * typographic minus, cents only when there are any.
- */
-export function taxMoney(value: number, currency: string, locale: string): string {
-  const whole = Math.round(value * 100) % 100 === 0;
-  try {
-    return new Intl.NumberFormat(locale, {
-      style: 'currency',
-      currency: currency || 'USD',
-      minimumFractionDigits: whole ? 0 : 2,
-      maximumFractionDigits: whole ? 0 : 2,
-    })
-      .format(value === 0 ? 0 : value)
-      .replace('-', '−');
-  } catch {
-    return `${value.toFixed(whole ? 0 : 2)} ${currency}`;
-  }
 }
 
 const SECTION_TITLE_SX = { fontSize: 15, fontWeight: 500, color: 'text.primary' } as const;
@@ -208,11 +190,12 @@ export function TaxYearView(): React.ReactElement {
           <Typography sx={{ ...HINT_SX, mt: 2 }}>{t.reserveExplain.value}</Typography>
         ) : null}
         {reserveData && reserveData.missingRateCurrencies.length > 0 ? (
-          <Alert severity="warning" sx={{ mt: 1.5 }}>
-            {fill(t.missingRates.value, {
-              currencies: reserveData.missingRateCurrencies.join(', '),
-            })}
-          </Alert>
+          <RatesAlert
+            template={t.missingRates.value}
+            currencies={reserveData.missingRateCurrencies}
+            day={earliestDay(reserveData.missing)}
+            gaps={reserveData.missing}
+          />
         ) : null}
       </Box>
 
@@ -299,7 +282,7 @@ export function TaxYearView(): React.ReactElement {
                           {category.documentCount}
                         </TableCell>
                         <TableCell align="right" className={PRIVATE_CLASS} sx={{ fontWeight: 500 }}>
-                          {money(category.total, currency)}
+                          {category.total === null ? '—' : money(category.total, currency)}
                         </TableCell>
                       </TableRow>
                       {expanded
@@ -345,9 +328,12 @@ export function TaxYearView(): React.ReactElement {
               </TableBody>
             </Table>
             {data.missingRateCurrencies.length > 0 ? (
-              <Alert severity="warning" sx={{ mt: 1.5 }}>
-                {fill(t.missingRates.value, { currencies: data.missingRateCurrencies.join(', ') })}
-              </Alert>
+              <RatesAlert
+                template={t.missingRates.value}
+                currencies={data.missingRateCurrencies}
+                day={earliestDay(data.missing)}
+                gaps={data.missing}
+              />
             ) : null}
           </Box>
         ) : selectedCount > 0 ? (

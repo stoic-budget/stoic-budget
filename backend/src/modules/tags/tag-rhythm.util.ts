@@ -4,6 +4,9 @@
  * if that is longer) and what it came to each calendar year.
  */
 
+import { localDay } from '../../common/recurrence/date-only';
+import { roundToScale } from '../../common/utils/money.util';
+
 const DAY_MS = 86_400_000;
 
 /** Whole days from one `YYYY-MM-DD` to another. */
@@ -13,7 +16,7 @@ export function daysBetween(from: string, to: string): number {
 
 /** Today as `YYYY-MM-DD` in UTC, the way the rows' days are stored. */
 export function todayUtc(): string {
-  return new Date().toISOString().slice(0, 10);
+  return localDay(new Date());
 }
 
 /**
@@ -39,6 +42,7 @@ export function tagRhythm(
 /** Amounts and uses by calendar year, oldest first. */
 export function byYear(
   rows: ReadonlyArray<{ day: string; amount: number; count: number }>,
+  currency?: string,
 ): Array<{ year: number; amount: number; count: number }> {
   const years = new Map<number, { amount: number; count: number }>();
   for (const row of rows) {
@@ -52,7 +56,7 @@ export function byYear(
     .sort(([a], [b]) => a - b)
     .map(([year, total]) => ({
       year,
-      amount: Math.round(total.amount * 100) / 100,
+      amount: roundToScale(total.amount, currency),
       count: total.count,
     }));
 }

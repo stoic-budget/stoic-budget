@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, type Wire } from '../common/wire';
 import { Metal } from './metals';
 import { PropertyLine } from './properties';
 
@@ -22,12 +22,13 @@ export type CapitalRole = Wire<typeof CapitalRole>;
 export const RiskLevel = Schema.Literals(['low', 'medium', 'high']);
 export type RiskLevel = Wire<typeof RiskLevel>;
 
+/** A null figure is a day that holds an amount with no exchange rate: a gap, never a smaller sum. */
 export const NetWorthPoint = Schema.Struct({
   date: DateOnly,
-  value: Schema.Number,
+  value: Schema.NullOr(Schema.Number),
   /** The two sides of the day, so the chart can show what the net hides. */
-  assets: Schema.Number,
-  liabilities: Schema.Number,
+  assets: Schema.NullOr(Schema.Number),
+  liabilities: Schema.NullOr(Schema.Number),
 });
 export type NetWorthPoint = Wire<typeof NetWorthPoint>;
 
@@ -52,7 +53,7 @@ export const NetWorthAssetLine = Schema.Struct({
   id: Schema.String,
   code: Schema.String,
   name: Schema.String,
-  amount: Schema.Number,
+  amount: Schema.NullOr(Schema.Number),
   capitalRole: Schema.NullOr(CapitalRole),
   riskLevel: Schema.NullOr(RiskLevel),
   /** False for cash, whose risk is fixed rather than chosen. */
@@ -65,7 +66,7 @@ export const NetWorthAttributionRow = Schema.Struct({
   id: Schema.String,
   code: Schema.String,
   name: Schema.String,
-  amount: Schema.Number,
+  amount: Schema.NullOr(Schema.Number),
 });
 export type NetWorthAttributionRow = Wire<typeof NetWorthAttributionRow>;
 
@@ -79,7 +80,9 @@ export type NetWorthChangeKind = Wire<typeof NetWorthChangeKind>;
  */
 export const NetWorthAttribution = Schema.Struct({
   byAccount: Schema.Array(NetWorthAttributionRow),
-  byKind: Schema.Array(Schema.Struct({ kind: NetWorthChangeKind, amount: Schema.Number })),
+  byKind: Schema.Array(
+    Schema.Struct({ kind: NetWorthChangeKind, amount: Schema.NullOr(Schema.Number) }),
+  ),
 });
 export type NetWorthAttribution = Wire<typeof NetWorthAttribution>;
 
@@ -88,8 +91,8 @@ export type NetWorthAttribution = Wire<typeof NetWorthAttribution>;
  * when nothing came in: a share of nothing is not zero, it is nothing to say.
  */
 export const NetWorthSavings = Schema.Struct({
-  income: Schema.Number,
-  kept: Schema.Number,
+  income: Schema.NullOr(Schema.Number),
+  kept: Schema.NullOr(Schema.Number),
   rate: Schema.NullOr(Schema.Number),
 });
 export type NetWorthSavings = Wire<typeof NetWorthSavings>;
@@ -101,9 +104,9 @@ export type NetWorthSavings = Wire<typeof NetWorthSavings>;
 export const NetWorthDenominated = Schema.Struct({
   metal: Metal,
   unit: Schema.Literal('ozt'),
-  current: Schema.Number,
-  previous: Schema.Number,
-  change: Schema.Number,
+  current: Schema.NullOr(Schema.Number),
+  previous: Schema.NullOr(Schema.Number),
+  change: Schema.NullOr(Schema.Number),
   changePercent: Schema.NullOr(Schema.Number),
   series: Schema.Array(NetWorthPoint),
 });
@@ -132,15 +135,15 @@ export type NetWorthGroupKey = Wire<typeof NetWorthGroupKey>;
 export const NetWorthGroup = Schema.Struct({
   key: NetWorthGroupKey,
   side: Schema.Literals(['asset', 'liability']),
-  amount: Schema.Number,
+  amount: Schema.NullOr(Schema.Number),
   changePercent: Schema.NullOr(Schema.Number),
-  series: Schema.Array(Schema.Number),
+  series: Schema.Array(Schema.NullOr(Schema.Number)),
   lines: Schema.Array(
     Schema.Struct({
       id: Schema.String,
       code: Schema.String,
       name: Schema.String,
-      amount: Schema.Number,
+      amount: Schema.NullOr(Schema.Number),
     }),
   ),
 });
@@ -153,21 +156,24 @@ export const NetWorthResponse = Schema.Struct({
   from: DateOnly,
   to: DateOnly,
   currency: Schema.String,
-  current: Schema.Number,
-  previous: Schema.Number,
-  change: Schema.Number,
+  /** The headline figures are null while a currency has no rate at all: see `missingRates`. */
+  current: Schema.NullOr(Schema.Number),
+  previous: Schema.NullOr(Schema.Number),
+  change: Schema.NullOr(Schema.Number),
   changePercent: Schema.NullOr(Schema.Number),
-  assetsTotal: Schema.Number,
-  liabilitiesTotal: Schema.Number,
+  assetsTotal: Schema.NullOr(Schema.Number),
+  liabilitiesTotal: Schema.NullOr(Schema.Number),
   series: Schema.Array(NetWorthPoint),
   breakdown: Schema.Array(NetWorthBreakdownItem),
   byRisk: Schema.Array(NetWorthClassificationItem),
   byRole: Schema.Array(NetWorthClassificationItem),
   /** Share of assets sitting in medium or high risk. */
-  riskyPercent: Schema.Number,
+  riskyPercent: Schema.NullOr(Schema.Number),
   assetLines: Schema.Array(NetWorthAssetLine),
   /** Currencies left out of the figures because no rate to `currency` was found. */
   missingRates: Schema.Array(Schema.String),
+  /** Those that blank a figure, each with the first day a rate is missing from. */
+  missing: Schema.Array(MissingRate),
   /** The account ids left out, echoed back so the page can show what is hidden. */
   excluded: Schema.Array(Schema.String),
   /** Active accounts set not to count in net worth: left out of every figure here. */

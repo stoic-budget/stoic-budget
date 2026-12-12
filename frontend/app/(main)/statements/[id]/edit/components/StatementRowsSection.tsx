@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import type { Transaction } from '../editHelpers';
+import { signedSums, sumByCurrency } from '../helpers/currency-sums';
 import { groupByPayee, needsCategory, unnamedRows } from '../helpers/payee-groups';
 import { useRowFixes } from '../hooks/useRowFixes';
 import { EditTransactionsTable, type EditTransactionsTableProps } from './EditTransactionsTable';
@@ -76,9 +77,9 @@ export function StatementRowsSection({
   const unfiled = transactions.filter(needsCategory);
   const unnamed = unnamedRows(transactions);
   const hint = useSuggestionsHint();
-  const unfiledTotal = unfiled.reduce(
-    (sum, row) => sum + (Number(row.credit) || 0) - (Number(row.debit) || 0),
-    0,
+  const unfiledTotals = sumByCurrency(
+    unfiled,
+    row => (Number(row.credit) || 0) - (Number(row.debit) || 0),
   );
 
   return (
@@ -228,9 +229,7 @@ export function StatementRowsSection({
             )}
             {' · '}
             <span className={PRIVATE_CLASS}>
-              {unfiledTotal < 0
-                ? `−${formatNumber(-unfiledTotal)}`
-                : `+${formatNumber(unfiledTotal)}`}
+              {signedSums(unfiledTotals, formatNumber).join(' · ')}
             </span>
           </Typography>
           <Button

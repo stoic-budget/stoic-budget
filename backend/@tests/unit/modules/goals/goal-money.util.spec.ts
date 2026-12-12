@@ -2,6 +2,8 @@ import {
   addMissingRates,
   buildRateMap,
   convertWith,
+  normalizeCurrency,
+  ratesMissing,
 } from '@/modules/goals/goal-money.util';
 
 /** UAH has a rate to USD; XYZ has none anywhere. */
@@ -30,5 +32,12 @@ describe('goal money helpers', () => {
     await addMissingRates(rates, map, ['UAH'], 'USD', 'ws-1');
 
     expect(convertWith(map, 500, 'UAH')).toBeCloseTo(12);
+  });
+});
+
+describe('goal currencies that are not currencies', () => {
+  it('keeps a code that is not a currency, so it has no rate and is named', () => {
+    expect(normalizeCurrency('usdt')).toBe('USDT');
+    expect(ratesMissing(new Map([['USD', 1]]), ['USDT', 'usd'])).toEqual(['USDT']);
   });
 });

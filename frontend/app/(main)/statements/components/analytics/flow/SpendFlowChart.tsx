@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MissingRatesNote } from '@/app/(main)/reports/components/cash-flow/MissingRatesNote';
 import { AnalyticsMonthEmpty } from '@/app/(main)/statements/components/analytics/flow/AnalyticsMonthEmpty';
 import { SpendFlowSkeleton } from '@/app/(main)/statements/components/analytics/flow/SpendFlowSkeleton';
 import {
@@ -19,7 +20,7 @@ import {
 } from '@/app/(main)/statements/components/analytics/flow/useSpendFlow';
 import { resolveDocumentsHref } from '@/app/(main)/statements/components/documents-for-rows';
 import { LazyECharts } from '@/app/components/ui/lazy-echarts';
-import { useLocale } from '@/app/i18n';
+import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { usePrivacyMode } from '@/app/lib/privacy-mode';
 import { useCategoryName } from '@/app/lib/use-category-name';
@@ -123,6 +124,7 @@ export function SpendFlowChart({
 }: Props): React.JSX.Element {
   const query = useSpendFlow(groupBy, type, month);
   const { locale } = useLocale();
+  const rates = useIntlayer('reportsPage');
   const categoryName = useCategoryName();
   const privacy = usePrivacyMode();
   // Fetch the echarts chunk alongside the data: otherwise LazyECharts' own
@@ -243,7 +245,7 @@ export function SpendFlowChart({
     [flashNode],
   );
 
-  const renderBody = (): React.JSX.Element => {
+  const renderBody = (): React.JSX.Element | null => {
     if (query.isError) {
       return <Message text={errorLabel} />;
     }
@@ -252,6 +254,9 @@ export function SpendFlowChart({
     if (!(data && option) || data.type !== type) {
       return <SpendFlowSkeleton columns={groupBy === 'merchant' || groupBy === 'tag' ? 2 : 3} />;
     }
+    // No rate, no figure: bands drawn without the unrated rows would read as the whole.
+    // The note above says which rate is missing.
+    if (data.missing.length > 0) return null;
     if (data.links.length === 0) {
       return (
         <AnalyticsMonthEmpty month={month} isIncome={type === 'income'} labels={emptyLabels} />
@@ -278,6 +283,15 @@ export function SpendFlowChart({
           <h3 style={{ fontSize: 15, fontWeight: 500, color: 'var(--foreground)' }}>{title}</h3>
           <p style={{ marginTop: 2, fontSize: 14, color: 'var(--text-muted)' }}>{subtitle}</p>
         </div>
+      ) : null}
+      {data && data.type === type && data.missing.length > 0 ? (
+        <MissingRatesNote
+          missing={data.missing}
+          message={
+            (rates.labels as Record<string, { value?: string } | undefined>).cfRatesNeeded?.value ??
+            ''
+          }
+        />
       ) : null}
       {renderBody()}
     </section>

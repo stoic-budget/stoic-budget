@@ -8,8 +8,10 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { localDay } from '../../common/recurrence/date-only';
 import { flowsSql } from '../../common/utils/counted-transactions.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
+import { clockDate, clockToday } from '../../common/utils/workspace-clock.util';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Client } from '../../entities/client.entity';
 import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
@@ -20,6 +22,7 @@ import type { User } from '../../entities/user.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { AuditService } from '../audit/audit.service';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { convertOrNull } from '../exchange-rates/rate-lookup';
 import { MailerService } from '../mailer/mailer.service';
 import { PayablesService } from '../payables/payables.service';
 import { OPEN_STATUSES, settleWithRow } from './open-bills';
@@ -32,8 +35,9 @@ import {
   matchOpenItems,
   type OpenItem,
   type ReconciliationMatch,
+  unratedCurrencies,
 } from './reconciliation.util';
-import { amountToRemind, openSentence } from './reminder-amount';
+import { amountToRemind, openSentence, reminderFigure } from './reminder-amount';
 
 const LOOKBACK_DAYS = 120;
 
@@ -44,6 +48,8 @@ export interface ReconciliationResponse {
   unmatchedRowCount: number;
   duplicates: DuplicateGroup[];
   ageing: AgeingRow[];
+  /** Currencies of the open items with no rate: why an ageing figure is null. */
+  missingRates: string[];
 }
 
 const REMINDER_TEXT: Record<string, { subject: string; body: string }> = {
@@ -106,7 +112,8 @@ export class SmbService {
       unmatchedItems: items.filter(item => !matchedItems.has(item.id)),
       unmatchedRowCount: rows.filter(row => !matchedRows.has(row.id)).length,
       duplicates: findDuplicateOpenItems(items),
-      ageing: ageing(items, today()),
+      ageing: ageing(items, await clockToday(this.payableRepository, workspaceId)),
+      missingRates: unratedCurrencies(items),
     };
   }
 
@@ -121,10 +128,16 @@ export class SmbService {
     return settleWithRow(this.payableRepository, this.payablesService, target);
   }
 
-  async getAgeing(workspaceId: string): Promise<{ currency: string; ageing: AgeingRow[] }> {
+  async getAgeing(
+    workspaceId: string,
+  ): Promise<{ currency: string; ageing: AgeingRow[]; missingRates: string[] }> {
     const currency = await this.workspaceCurrency(workspaceId);
     const items = await this.openItems(workspaceId, currency);
-    return { currency, ageing: ageing(items, today()) };
+    return {
+      currency,
+      ageing: ageing(items, await clockToday(this.payableRepository, workspaceId)),
+      missingRates: unratedCurrencies(items),
+    };
   }
 
   async getDuplicates(workspaceId: string): Promise<DuplicateGroup[]> {
@@ -158,7 +171,7 @@ export class SmbService {
 
     const locale = (user.locale ?? 'en').slice(0, 2);
     const text = REMINDER_TEXT[locale] ?? REMINDER_TEXT.en;
-    const overdue = invoice.dueDate < today();
+    const overdue = invoice.dueDate < (await clockToday(this.invoiceRepository, workspaceId));
     const state =
       locale === 'ru'
         ? overdue
@@ -170,7 +183,7 @@ export class SmbService {
     const fill = (template: string) =>
       template
         .replaceAll('{{number}}', invoice.invoiceNumber ?? invoice.id.slice(0, 8))
-        .replaceAll('{{total}}', `${Number(invoice.total).toFixed(2)} ${invoice.currency}`)
+        .replaceAll('{{total}}', reminderFigure(Number(invoice.total), invoice.currency))
         .replaceAll('{{open}}', openSentence(locale, due, invoice))
         .replaceAll('{{due}}', String(invoice.dueDate).slice(0, 10))
         .replaceAll('{{state}}', state)
@@ -235,7 +248,7 @@ export class SmbService {
 
   /** Recent statement rows not yet linked to any bill. */
   private async bankRows(workspaceId: string, viewerMemberId: string | null): Promise<BankRow[]> {
-    const since = new Date();
+    const since = await clockDate(this.transactionRepository, workspaceId);
     since.setDate(since.getDate() - LOOKBACK_DAYS);
     const rows = await this.transactionRepository
       .createQueryBuilder('t')
@@ -290,10 +303,7 @@ export class SmbService {
           ? Number.parseFloat(row.credit ?? '0')
           : Number.parseFloat(row.debit ?? '0'),
       currency: row.currency,
-      date:
-        row.date instanceof Date
-          ? row.date.toISOString().slice(0, 10)
-          : String(row.date).slice(0, 10),
+      date: row.date instanceof Date ? localDay(row.date) : String(row.date).slice(0, 10),
       counterpartyName: row.counterpartyName,
       paymentPurpose: row.paymentPurpose,
     }));
@@ -317,16 +327,7 @@ export class SmbService {
     from: string,
     to: string,
     workspaceId: string,
-  ): Promise<number> {
-    if (!Number.isFinite(amount) || amount === 0) return 0;
-    const source = (from || to).toUpperCase();
-    if (source === to) return amount;
-    const rate = await this.exchangeRatesService.getRateOrNull(source, to, undefined, workspaceId);
-    return rate === null ? 0 : amount * rate;
+  ): Promise<number | null> {
+    return convertOrNull(this.exchangeRatesService, amount, from, to, workspaceId);
   }
-}
-
-function today(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }

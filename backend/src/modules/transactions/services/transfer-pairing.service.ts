@@ -18,6 +18,7 @@ import {
 } from '../../../entities/transaction.entity';
 import { TransferPairRejection } from '../../../entities/transfer-pair-rejection.entity';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../../exchange-rates/rate-lookup';
 import { assertUnlinkAllowed } from '../helpers/pair-guards';
 import { LONE_MOVE_WHERE, linkToLoneMove, offerable } from './transfer-pair-lone-move';
 import { forgetRejection, rejectedPairKeys, unlinkAndRemember } from './transfer-pair-rejections';
@@ -58,7 +59,7 @@ export class TransferPairingService {
   ) {}
 
   private lookupRateIn(workspaceId: string): RateLookup {
-    return (from, to, date) => this.exchangeRatesService.getRateOrNull(from, to, date, workspaceId);
+    return (from, to, date) => rateOrNull(this.exchangeRatesService, from, to, workspaceId, date);
   }
 
   /**

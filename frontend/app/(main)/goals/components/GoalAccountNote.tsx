@@ -1,6 +1,7 @@
 'use client';
 
 import Typography from '@mui/material/Typography';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { useIntlayer } from '@/app/i18n';
 import type { GoalAccount } from '@/app/lib/contracts';
 import { fillSlots } from '../lib/goal-account';
@@ -28,7 +29,18 @@ export function GoalAccountNote({ account, goalCurrency }: GoalAccountNoteProps)
       data-testid="goal-account-note"
       sx={{ display: 'block', fontSize: 13, color: 'var(--text-muted)' }}
     >
-      {fillSlots(template, { account: account.name, from: account.currency, to: goalCurrency })}
+      {fillSlots(template, {
+        account: account.name,
+        // A row with no rate is the account's own: its currency into the account's, not the goal's.
+        from: account.unconvertedCurrencies?.[0] ?? account.currency,
+        to: account.unconvertedCurrencies?.length ? account.currency : goalCurrency,
+      })}
+      {account.status === 'no_rate' && (
+        <>
+          {' '}
+          <SetRateLink gaps={account.missing} />
+        </>
+      )}
     </Typography>
   );
 }

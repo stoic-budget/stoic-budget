@@ -77,7 +77,9 @@ export function PayeesTable({
                   className="seneca-all-tx__num seneca-all-tx__figure"
                   data-label={t.columnAmount.value}
                 >
-                  <PrivateAmount>{formatMoney(row.amount, currency, locale)}</PrivateAmount>
+                  <PrivateAmount>
+                    {row.amount === null ? '—' : formatMoney(row.amount, currency, locale)}
+                  </PrivateAmount>
                 </td>
               </tr>
             ))}

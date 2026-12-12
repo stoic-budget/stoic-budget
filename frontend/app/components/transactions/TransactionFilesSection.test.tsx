@@ -44,7 +44,7 @@ const invoice: TransactionAttachment = {
   fileName: invoiceName,
   mimeType: 'application/pdf',
   fileSize: String(120 * 1024),
-  createdAt: '2026-10-14T09:30:00.000Z',
+  createdAt: '2026-10-14T12:00:00',
 };
 const listUrl = `/transactions/${TX}/attachments`;
 /** The member's role and rights in the open workspace; each test sets its own. */

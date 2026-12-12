@@ -10,7 +10,7 @@ import { CardTitle, cardSx, plainLineName } from './net-worth-ui';
 interface AttributionCardProps {
   attribution: NetWorthAttribution;
   /** Null when nothing came in: a share of nothing is nothing to say. */
-  savings: { income: number; rate: number | null } | null;
+  savings: { income: number | null; rate: number | null } | null;
   formatMoney: (value: number) => string;
   labels: {
     title: string;
@@ -45,10 +45,17 @@ export function AttributionCard({
   // Colour only for a real move; a zero stays ink.
   // A move too small to print is no move: no sign and no colour on a zero.
   const shows = (amount: number) => formatMoney(Math.abs(amount)) !== formatMoney(0);
-  const tone = (amount: number) =>
-    !shows(amount) ? 'text.primary' : amount > 0 ? 'var(--money-up)' : 'var(--money-down)';
-  const signed = (amount: number) =>
-    `${!shows(amount) ? '' : amount > 0 ? '+' : '−'}${formatMoney(Math.abs(amount))}`;
+  // Null: no exchange rate, so a dash in plain ink.
+  const tone = (amount: number | null) =>
+    amount === null || !shows(amount)
+      ? 'text.primary'
+      : amount > 0
+        ? 'var(--money-up)'
+        : 'var(--money-down)';
+  const signed = (amount: number | null) =>
+    amount === null
+      ? '—'
+      : `${!shows(amount) ? '' : amount > 0 ? '+' : '−'}${formatMoney(Math.abs(amount))}`;
   const figureSx = { fontWeight: 500, fontVariantNumeric: 'tabular-nums' } as const;
 
   if (embedded) {
@@ -65,7 +72,7 @@ export function AttributionCard({
         {labels.hint}
       </Typography>
 
-      {savings !== null && savings.rate !== null && (
+      {savings !== null && savings.rate !== null && savings.income !== null && (
         <Typography variant="body2" sx={{ ...figureSx, mb: 2 }}>
           {fillTemplateNodes(labels.savings.replace('{{rate}}', String(savings.rate)), {
             income: formatMoney(savings.income),
@@ -100,8 +107,8 @@ function AttributionLines({
   tone,
 }: {
   rows: NetWorthAttribution['byAccount'];
-  signed: (amount: number) => string;
-  tone: (amount: number) => string;
+  signed: (amount: number | null) => string;
+  tone: (amount: number | null) => string;
 }): React.JSX.Element {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>

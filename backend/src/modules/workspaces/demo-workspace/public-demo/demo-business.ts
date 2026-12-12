@@ -1,4 +1,5 @@
 import type { DataSource } from 'typeorm';
+import { toDay } from '../../../../common/recurrence/date-only';
 import { TaxRate } from '../../../../entities/tax-rate.entity';
 import { Transaction, TransactionType } from '../../../../entities/transaction.entity';
 import type { BusinessProfileService } from '../../../business-profile/business-profile.service';
@@ -149,7 +150,7 @@ async function seedBills(deps: DemoBusinessDeps, ids: Ids, anchor: string): Prom
 
 /** A `date` column comes back as a string, though the entity says Date. */
 function dayOf(value: Date | string): string {
-  return typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+  return toDay(value);
 }
 
 /** The workspace's 19 % rate, the one German sales usually carry. */

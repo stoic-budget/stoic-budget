@@ -480,7 +480,8 @@ describe('Account balance check (e2e)', () => {
     await book('2026-09-04', -30, { currency: 'XTS' }, abroad.body.id);
 
     const res = await check(70, day, owner, abroad.body.id).expect(200);
-    expect(res.body).toMatchObject({ ourBalance: 100, difference: -30, matches: false });
+    // Our balance is unknown, not the smaller 100 that leaves the row out.
+    expect(res.body).toMatchObject({ ourBalance: null, difference: null, matches: false });
     expect(res.body.reasons).toContainEqual({ kind: 'unconverted', currencies: ['XTS'] });
 
     const refused = await as(

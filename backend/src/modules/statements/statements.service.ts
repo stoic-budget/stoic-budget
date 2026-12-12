@@ -2,14 +2,16 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { appDefaultCurrency, fillOwnCurrency } from '../../common/utils/currency.util';
 import { validateFile } from '../../common/utils/file-validator.util';
+import { loadCurrency } from '../../common/utils/workspace-time-zone.util';
 import type {
   ConvertDroppedSampleBody,
   CreateManualExpenseBody,
   StatementsQuery,
   UpdateStatementBody,
 } from '../../contracts';
-import { WorkspaceMember } from '../../entities';
+import { Workspace, WorkspaceMember } from '../../entities';
 import { ActorType, AuditAction, EntityType, Severity } from '../../entities/audit-event.entity';
 import { Statement, StatementStatus } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
@@ -124,6 +126,18 @@ export class StatementsService {
 
   async findOne(id: string, workspaceId: string): Promise<Statement> {
     return this.list.findOne(id, workspaceId);
+  }
+
+  /** `findOne` for an answer: a row with no currency is in the workspace's, not the installation's. */
+  async findOneForAnswer(id: string, workspaceId: string): Promise<Statement> {
+    const statement = await this.findOne(id, workspaceId);
+    const own =
+      (await loadCurrency(
+        this.statementRepository.manager.getRepository(Workspace),
+        workspaceId,
+      )) ?? appDefaultCurrency();
+    fillOwnCurrency(statement.transactions ?? [], own);
+    return statement;
   }
 
   async updateMetadata(

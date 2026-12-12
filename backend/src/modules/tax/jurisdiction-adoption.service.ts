@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { EntityManager } from 'typeorm';
 import { Repository } from 'typeorm';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { TaxRateKind } from '../../entities/tax-jurisdiction-rate.entity';
 import { TaxRate } from '../../entities/tax-rate.entity';
@@ -58,9 +59,10 @@ export class JurisdictionAdoptionService {
   async adopt(
     workspaceId: string,
     jurisdictionCode: string,
-    effectiveFrom: string = toDateOnly(new Date()),
+    from?: string,
     userId?: string,
   ): Promise<AdoptionResult> {
+    const effectiveFrom = from ?? (await clockToday(this.workspaceRepository, workspaceId));
     const jurisdiction = await this.jurisdictionsService.findByCode(jurisdictionCode);
     const reference = await this.jurisdictionsService.findAllRates(jurisdiction.id);
     const previous = await this.getCurrentJurisdiction(workspaceId);

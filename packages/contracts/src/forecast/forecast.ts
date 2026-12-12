@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, type Wire } from '../common/wire';
 
 /**
  * `pending`: a row the bank still holds as pending, as money already gone (or
@@ -60,35 +60,35 @@ export const ForecastResponse = Schema.Struct({
   /** The business profile reads the runway, the home one safe-to-spend. */
   profile: Schema.Literals(['home', 'business']),
   horizonDays: Schema.Number,
-  openingBalance: Schema.Number,
-  closingBalance: Schema.Number,
-  totalInflow: Schema.Number,
-  totalOutflow: Schema.Number,
-  totalEveryday: Schema.Number,
-  totalIrregularIncome: Schema.Number,
+  openingBalance: Schema.NullOr(Schema.Number),
+  closingBalance: Schema.NullOr(Schema.Number),
+  totalInflow: Schema.NullOr(Schema.Number),
+  totalOutflow: Schema.NullOr(Schema.Number),
+  totalEveryday: Schema.NullOr(Schema.Number),
+  totalIrregularIncome: Schema.NullOr(Schema.Number),
   days: Schema.Array(ForecastDay),
   events: Schema.Array(ForecastEvent),
-  lowestBalance: Schema.Number,
+  lowestBalance: Schema.NullOr(Schema.Number),
   lowestBalanceDate: DateOnly,
   /** First day the projected balance goes negative, or null. */
   shortfallDate: Schema.NullOr(DateOnly),
   /** Committed items and paydays only, until the next payday (or the horizon). */
   safeToSpend: Schema.Struct({
-    amount: Schema.Number,
+    amount: Schema.NullOr(Schema.Number),
     untilDate: DateOnly,
     nextIncomeDate: Schema.NullOr(DateOnly),
   }),
   /** Months the opening balance lasts at the pace of the year ahead; null when not burning. */
   runwayMonths: Schema.NullOr(Schema.Number),
   /** The balance's change over the span the runway reads, and that span in days. */
-  runwayChange: Schema.Number,
+  runwayChange: Schema.NullOr(Schema.Number),
   runwayDays: Schema.Number,
   /** What the everyday average was built from. */
-  everydayMonthly: Schema.Number,
+  everydayMonthly: Schema.NullOr(Schema.Number),
   /** Income per month beyond the detected paydays, from the same history. */
-  irregularIncomeMonthly: Schema.Number,
-  monthlyIncome: Schema.Number,
-  monthlyExpense: Schema.Number,
+  irregularIncomeMonthly: Schema.NullOr(Schema.Number),
+  monthlyIncome: Schema.NullOr(Schema.Number),
+  monthlyExpense: Schema.NullOr(Schema.Number),
   monthsObserved: Schema.Number,
   /**
    * Why the projection may be off: fewer full months of history than the
@@ -98,13 +98,18 @@ export const ForecastResponse = Schema.Struct({
   caveats: Schema.Array(Schema.Literals(['shortHistory', 'noEverydaySpending', 'derivedBalance'])),
   recurringIncome: Schema.Array(ForecastRecurringIncome),
   /** Payables without a due date: owed, but not placeable on the curve. */
-  unscheduledCommitted: Schema.Number,
+  unscheduledCommitted: Schema.NullOr(Schema.Number),
   /**
    * Money held for tax by the workspace's own rule (VAT collected, a share of
-   * earnings, minus tax already paid). Already taken out of safe-to-spend.
+   * earnings, minus tax already paid). Already taken out of safe-to-spend. Null while a row it is
+   * worked out from has no rate (named in `missingRates`).
    */
-  taxReserve: Schema.optional(Schema.Number),
-  /** Currencies with no rate to the workspace's: counted at face value. Only when there are any (#787). */
+  taxReserve: Schema.optional(Schema.NullOr(Schema.Number)),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
+  /**
+   * Currencies with no rate to the workspace's. Only when there are any (#787). Then the projection is
+   * unknown, not partial: the figures above are null and `days` and `events` are empty.
+   */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type ForecastResponse = Wire<typeof ForecastResponse>;

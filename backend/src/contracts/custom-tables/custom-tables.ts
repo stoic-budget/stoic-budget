@@ -2,7 +2,7 @@
 
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { Timestamp, type Wire } from '../common/wire';
+import { MissingRate, Timestamp, type Wire } from '../common/wire';
 
 export const CustomTableColumnType = Schema.Literals([
   'text',
@@ -106,6 +106,7 @@ export const CustomTableAggregate = Schema.Struct({
   currency: Schema.optionalKey(Schema.String),
   /** Rows in several currencies, each converted to `currency` at today's rate before adding (#648). */
   convertedAtTodayRate: Schema.optionalKey(Schema.Boolean),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Currencies with no rate today, left out of the converted total (#648). */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
@@ -124,7 +125,8 @@ export const CustomTableMoneyTotal = Schema.Struct({
   currency: Schema.String,
   total: Schema.NullOr(Schema.Number),
   /** Currencies left out of the total for want of a rate. */
-  missing: Schema.Array(Schema.String),
+  missingRates: Schema.Array(Schema.String),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Formula columns whose cells add money of several currencies up, at today's rate (#648). */
   convertedColumns: Schema.optionalKey(Schema.Array(Schema.String)),
   /** The currency those cells are in: the one the last recalc converted them into. */
@@ -160,8 +162,12 @@ export const CustomTableSummaries = Schema.Struct({
       /** A number over money in several currencies: in this currency, converted at today's rate (#648). */
       currency: Schema.optionalKey(Schema.String),
       convertedAtTodayRate: Schema.optionalKey(Schema.Boolean),
+      missing: Schema.optionalKey(Schema.Array(MissingRate)),
+      /** A total over money that is unknown: the currencies with no rate today. */
+      missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
     }),
   ),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Currencies with no rate today, left out of the converted figures (#648). */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });

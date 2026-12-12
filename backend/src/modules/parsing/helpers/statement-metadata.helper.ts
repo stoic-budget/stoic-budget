@@ -3,6 +3,7 @@ import { CURRENCY_SIGNS, printedCurrency } from './statement-heading-currency.he
 
 export {
   findBalanceRowPeriod,
+  findCardBalances,
   findStatementBalances,
   findStatementTotals,
   isBalanceLabel,

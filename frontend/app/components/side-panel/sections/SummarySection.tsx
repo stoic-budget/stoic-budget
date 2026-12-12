@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import { ArrowDown, ArrowUp, Minus } from '@/app/components/icons';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { FALLBACK_CURRENCY } from '@/app/lib/currency';
+import { formatMoneyUpToCents } from '@/app/lib/format-money';
 import { resolveLocaleTag } from '@/app/lib/user-format';
 import { readStoredFormatPreferences } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
@@ -18,11 +19,11 @@ export function SummaryItemComponent({ item }: { item: SummaryItem }) {
     let formatted: string;
     switch (item.format) {
       case 'currency':
-        formatted = new Intl.NumberFormat(resolveLocaleTag(readStoredFormatPreferences().locale), {
-          style: 'currency',
-          currency: FALLBACK_CURRENCY,
-          minimumFractionDigits: 0,
-        }).format(item.value);
+        formatted = formatMoneyUpToCents(
+          item.value,
+          FALLBACK_CURRENCY,
+          resolveLocaleTag(readStoredFormatPreferences().locale),
+        );
         break;
       case 'percentage':
         formatted = `${item.value}%`;

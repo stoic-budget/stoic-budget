@@ -1,3 +1,4 @@
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import type { PayeeSummary } from '@/app/lib/contracts';
@@ -18,18 +19,23 @@ export function PayeeFigures({
   money: (value: number) => string;
 }): React.JSX.Element {
   const t = useIntlayer('payeesPage');
+  const rates = useIntlayer('categoryPage');
   const { locale } = useLocale();
   return (
     <div className="seneca-payees__figures seneca-payees__figures--pairs">
-      {summary.spentLastYear > 0 && (
+      {summary.spentCount > 0 && (
         <div>
           <span className="seneca-payees__figure-label">{t.spentYear}</span>
           <span className="seneca-payees__figure-value">
-            <PrivateAmount>{money(summary.spentLastYear)}</PrivateAmount>
+            {summary.spentLastYear === null ? (
+              '—'
+            ) : (
+              <PrivateAmount>{money(summary.spentLastYear)}</PrivateAmount>
+            )}
           </span>
         </div>
       )}
-      {summary.receivedLastYear > 0 && (
+      {summary.receivedLastYear !== null && summary.receivedLastYear > 0 && (
         <div>
           <span className="seneca-payees__figure-label">{t.receivedYear}</span>
           <span className="seneca-payees__figure-value">
@@ -54,6 +60,13 @@ export function PayeeFigures({
           <span className="seneca-payees__figure-label">{t.lastSeen}</span>
           <span className="seneca-payees__figure-value">{formatDay(summary.lastSeen, locale)}</span>
         </div>
+      )}
+      {/* Why a figure is a dash, and where its rate is set. */}
+      {summary.missingRates.length > 0 && (
+        <p className="seneca-all-tx__muted" role="status" style={{ gridColumn: '1 / -1' }}>
+          {rates.missingRates.value.replace('{{currencies}}', summary.missingRates.join(', '))}{' '}
+          <SetRateLink gaps={summary.missing} />
+        </p>
       )}
     </div>
   );

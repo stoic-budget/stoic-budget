@@ -117,6 +117,14 @@ describe('Household insights (e2e)', () => {
     await expense(groceries.id, 50_000, firstOf(0), { transferPairId: randomUUID() });
 
     // 90 000 held since the start, and a payment two days ago takes net worth past 100 000.
+    // The rows above are booked to no account and net worth counts them, so the payment makes up
+    // with what they spent added to the payment.
+    const [{ spent }] = await ctx.dataSource.query(
+      `SELECT COALESCE(SUM(COALESCE(debit, 0) - COALESCE(credit, 0)), 0)::float AS spent
+         FROM transactions t WHERE t.workspace_id = $1 AND t.wallet_id IS NULL
+          AND is_verified AND NOT is_duplicate AND NOT is_pending`,
+      [ctx.owner.workspaceId],
+    );
     wallet = await ctx.dataSource.getRepository(Wallet).save({
       workspaceId: ctx.owner.workspaceId,
       userId: ctx.owner.userId,
@@ -129,8 +137,8 @@ describe('Household insights (e2e)', () => {
     await save({
       walletId: wallet.id,
       transactionType: TransactionType.INCOME,
-      amount: 12_000,
-      credit: 12_000,
+      amount: 12_000 + spent,
+      credit: 12_000 + spent,
       debit: null,
       transactionDate: daysAgo(2),
     });

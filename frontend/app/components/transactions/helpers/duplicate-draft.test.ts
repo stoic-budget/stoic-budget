@@ -42,6 +42,8 @@ describe('canDuplicate', () => {
   });
 });
 
+const OWN = 'EUR';
+
 describe('duplicateDraft', () => {
   it('fills in what the manual expense form holds, and nothing else', () => {
     const tx = row({
@@ -54,7 +56,7 @@ describe('duplicateDraft', () => {
       payee: { id: 'payee-1', name: MERCHANT },
     } as Partial<Transaction>);
 
-    const draft = duplicateDraft(tx, [GROCERIES], [ACCOUNT]);
+    const draft = duplicateDraft(tx, [GROCERIES], [ACCOUNT], OWN);
 
     expect(draft).toEqual({
       amount: '49.90',
@@ -82,11 +84,11 @@ describe('duplicateDraft', () => {
     [0.005, 'EUR', '0.005'],
     [0, 'EUR', ''],
   ])('writes %s %s as the form would show it typed: %s', (debit, currency, expected) => {
-    expect(duplicateDraft(row({ debit, currency }), [], []).amount).toBe(expected);
+    expect(duplicateDraft(row({ debit, currency }), [], [], OWN).amount).toBe(expected);
   });
 
   it('leaves the description empty when the purpose only repeats the merchant', () => {
-    expect(duplicateDraft(row({ paymentPurpose: MERCHANT }), [], []).description).toBe('');
+    expect(duplicateDraft(row({ paymentPurpose: MERCHANT }), [], [], OWN).description).toBe('');
   });
 
   it.each([
@@ -94,21 +96,28 @@ describe('duplicateDraft', () => {
     ['an income category', { ...GROCERIES, type: 'income' as const }],
     ['the private bucket', { ...GROCERIES, name: 'Private' }],
   ])('leaves the category to pick when it is %s', (_case, category) => {
-    expect(duplicateDraft(row(), [category], []).categoryId).toBe('');
+    expect(duplicateDraft(row(), [category], [], OWN).categoryId).toBe('');
   });
 
   it('leaves the category to pick when it is gone', () => {
-    expect(duplicateDraft(row(), [], []).categoryId).toBe('');
+    expect(duplicateDraft(row(), [], [], OWN).categoryId).toBe('');
   });
 
   it.each([
     ['closed', { ...ACCOUNT, isActive: false }],
     ['in another currency', { ...ACCOUNT, currency: 'USD' }],
   ])('keeps no account that is %s', (_case, account) => {
-    expect(duplicateDraft(row(), [], [account]).walletId).toBeUndefined();
+    expect(duplicateDraft(row(), [], [account], OWN).walletId).toBeUndefined();
   });
 
   it('keeps no account that is gone', () => {
-    expect(duplicateDraft(row(), [], []).walletId).toBeUndefined();
+    expect(duplicateDraft(row(), [], [], OWN).walletId).toBeUndefined();
+  });
+});
+
+describe('duplicateDraft with a code that is not a currency', () => {
+  it('keeps the code instead of filling the form with another currency', () => {
+    expect(duplicateDraft(row({ debit: 5, currency: 'usdt' }), [], [], OWN).currency).toBe('USDT');
+    expect(duplicateDraft(row({ debit: 5, currency: '' }), [], [], 'kwd').currency).toBe('KWD');
   });
 });

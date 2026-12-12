@@ -232,6 +232,26 @@ jobs:
             node scripts/check-component-requests.mjs --base "origin/$BASE_REF"
           fi
 
+      # Same rule as the pre-commit hook: money arithmetic stays in the core.
+      - name: Money arithmetic
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          node --test scripts/check-money-math.test.mjs
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            node scripts/check-money-math.mjs --base "origin/$BASE_REF"
+          fi
+
+      # A day or a sum must not depend on where the server stands: UTC, UTC+14, UTC-11, and two
+      # zones that change their clocks.
+      - name: Money core in three time zones
+        working-directory: backend
+        run: |
+          for zone in UTC Pacific/Kiritimati Pacific/Pago_Pago Europe/Berlin America/New_York; do
+            TEST_TZ="$zone" npx vitest run --project 'unit*' @tests/unit/money
+          done
+
       # The rules review-gate.yml applies: which paths are which risk tier.
       - name: Review gate rules
         run: node --test scripts/review-gate.test.mjs

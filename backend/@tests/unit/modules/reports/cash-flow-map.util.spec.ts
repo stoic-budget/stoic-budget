@@ -293,3 +293,14 @@ describe('refunds', () => {
     expect(map.sankey.links.some(link => link.target === 'cat:clothes')).toBe(false);
   });
 });
+
+describe('buildCashFlowMap in a three-digit currency', () => {
+  it('keeps the third digit of a dinar report and still rounds a euro one to cents', () => {
+    const rows = [row({ amount: 1.2344 }), row({ amount: 2.0001 })];
+    const dinar = buildCashFlowMap(rows, null, categories, { labels, currency: 'KWD' });
+    expect(dinar.expense.total).toBe(3.235);
+    const euro = buildCashFlowMap(rows, null, categories, { labels, currency: 'EUR' });
+    expect(euro.expense.total).toBe(3.23);
+  });
+});
+

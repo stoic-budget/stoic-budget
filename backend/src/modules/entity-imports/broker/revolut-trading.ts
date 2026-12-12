@@ -67,9 +67,13 @@ const MONEY = /(-?)(?:US\$|€|£|\$)(\d[\d,]*(?:\.\d+)?)/g;
 export const moneyIn = (text: string): number[] =>
   [...text.matchAll(MONEY)].map(match => (match[1] ? -1 : 1) * Number(match[2].replace(/,/g, '')));
 
+/** "1,200.5" units. */
+const count = (printed: string): number => Number(printed.replace(/,/g, ''));
+
 const SECTION = /^(USD|EUR|GBP)\s+(Account summary|Portfolio breakdown|Transactions)\b/i;
 /** "ACMX ACME Corp US0000000011 8 US$120.00 US$960.00 78.05%". */
-const HOLDING = /^(\S+)\s+(.+?)\s+([A-Z]{2}[A-Z0-9]{9}\d)\s+(\d+(?:\.\d+)?)\s+\S+\s+\S+\s+[\d.]+%$/;
+const HOLDING =
+  /^(\S+)\s+(.+?)\s+([A-Z]{2}[A-Z0-9]{9}\d)\s+((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s+\S+\s+\S+\s+[\d.]+%$/;
 const ROW = /^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+\d{2}:\d{2}:\d{2}\s+GMT\s*(.*)$/;
 const TYPES: [RegExp, BrokerRowKind | 'trade'][] = [
   [/Trade - (?:Market|Limit|Stop)/, 'trade'],
@@ -94,7 +98,7 @@ export function brokerRow(line: string): BrokerRow | null {
     }
     const symbol = match[4].slice(0, found.index).trim();
     const rest = match[4].slice((found.index ?? 0) + found[0].length).trim();
-    const quantity = rest.match(/^(-?\d+(?:\.\d+)?)(?![\d,]*\.?\d*%)/);
+    const quantity = rest.match(/^(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?![\d,]*\.?\d*%)/);
     const figures = moneyIn(rest);
     if (kind === 'trade') {
       const [price, value, fee = 0, commission = 0] = figures.map(Math.abs);
@@ -106,7 +110,7 @@ export function brokerRow(line: string): BrokerRow | null {
         date,
         kind: /\bSell/.test(rest) ? 'sell' : 'buy',
         symbol,
-        quantity: Math.abs(Number(quantity[1])),
+        quantity: Math.abs(count(quantity[1])),
         price: price ?? null,
         value,
         fee: Math.round((fee + commission) * 1e6) / 1e6,
@@ -114,7 +118,7 @@ export function brokerRow(line: string): BrokerRow | null {
     }
     if (kind === 'split') {
       return quantity
-        ? { date, kind, symbol, quantity: Number(quantity[1]), price: null, value: null, fee: 0 }
+        ? { date, kind, symbol, quantity: count(quantity[1]), price: null, value: null, fee: 0 }
         : null;
     }
     const value = figures[0];
@@ -161,7 +165,7 @@ export function readRevolutTrading(text: string): BrokerSection[] {
         symbol: holding[1],
         name: holding[2],
         isin: holding[3],
-        quantity: Number(holding[4]),
+        quantity: count(holding[4]),
       });
     }
     const row = part === 'transactions' ? brokerRow(line) : null;

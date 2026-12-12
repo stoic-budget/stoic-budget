@@ -139,6 +139,10 @@ describe('API contracts: tax, ledger and reports (e2e)', () => {
     const reopened = await call('post', '/tax/returns/reopen', january).expect(201);
     matches(TaxReturnRecord, reopened.body);
     expect(reopened.body.status).toBe('draft');
+    // A draft in the list is computed live, and answers the same decimal strings.
+    const withDraft = await get('/tax/returns');
+    matches(TaxReturnRecordList, withDraft.body);
+    expect(Number(withDraft.body[0].outputTax)).toBe(Number(filed.body.outputTax));
 
     matches(
       OfficialRatesCheck,

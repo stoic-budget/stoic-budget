@@ -154,8 +154,9 @@ describe('ReportsService — generateDailyReport', () => {
     const result = await service.generateDailyReport(WS_ID, '2025-01-10');
 
     expect(result.currency).toBe('EUR');
-    expect(result.expense.totalAmount).toBeCloseTo(190, 2);
-    expect(result.expense.topCategories[0].amount).toBeCloseTo(190, 2);
+    // XAU has no rate: the total is a dash, not the 190 that left it out.
+    expect(result.expense.totalAmount).toBeNull();
+    expect(result.expense.topCategories).toEqual([]);
     expect(result.missingRates).toEqual(['XAU']);
   });
 
@@ -208,6 +209,31 @@ describe('ReportsService — generateDailyReport', () => {
 
     expect(monthly.missingRates).toEqual(['QQZ']);
     expect(monthly.summary.totalExpense).toBe(11.11);
+  });
+
+  it('draws no monthly trends or shares while a row of the month has no rate', async () => {
+    const row = (id: string, currency: string) => ({
+      id, amount: 100, currency, transactionType: TransactionType.EXPENSE,
+      transactionDate: new Date('2025-01-10'), counterpartyName: 'ACME Store', category: null,
+      categoryId: null,
+    });
+    const service = buildReportsService({
+      transactionRepository: {
+        createQueryBuilder: vi.fn(() =>
+          createQbMock(async () => [row('1', 'EUR'), row('2', 'XTS')]),
+        ),
+      },
+      cacheManager: { get: vi.fn().mockResolvedValue(null), set: vi.fn() },
+      exchangeRatesService: { getRateOrNull: vi.fn(async () => null) },
+    });
+
+    const monthly = await service.generateMonthlyReport(WS_ID, 2025, 1);
+
+    expect([
+      monthly.dailyTrends,
+      monthly.categoryDistribution,
+      monthly.counterpartyDistribution,
+    ]).toEqual([[], [], []]);
   });
 
   it('returns correct income/expense totals for a given day', async () => {

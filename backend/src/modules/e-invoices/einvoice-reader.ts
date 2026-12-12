@@ -1,5 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 import { decodePDFRawStream, PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
+import { isCreditNoteType, meetsEn16931 } from './einvoice-types';
 
 /**
  * Reads a structured e-invoice: an EN 16931 invoice in either syntax the
@@ -149,10 +150,6 @@ function joinAddress(parts: Array<string | null>): string | null {
   return joined || null;
 }
 
-function meetsEn16931(profile: string | null): boolean {
-  return !(profile && /(minimum|basicwl|basic-wl)/i.test(profile));
-}
-
 function ublParty(party: unknown): EInvoiceParty {
   const schemes = children(party, 'PartyTaxScheme');
   const vatScheme = schemes.find(scheme => text(scheme, 'TaxScheme', 'ID') === 'VAT');
@@ -184,7 +181,7 @@ function parseUbl(root: Node, isCreditNote: boolean): EInvoice {
     profile,
     meetsEn16931: meetsEn16931(profile),
     typeCode: text(root, isCreditNote ? 'CreditNoteTypeCode' : 'InvoiceTypeCode'),
-    isCreditNote,
+    isCreditNote: isCreditNote || isCreditNoteType(text(root, 'InvoiceTypeCode')),
     number: text(root, 'ID'),
     issueDate: text(root, 'IssueDate'),
     dueDate: text(root, 'DueDate') ?? text(root, 'PaymentMeans', 'PaymentDueDate'),
@@ -263,7 +260,7 @@ function parseCii(root: Node): EInvoice {
     profile,
     meetsEn16931: meetsEn16931(profile),
     typeCode,
-    isCreditNote: typeCode === '381',
+    isCreditNote: isCreditNoteType(typeCode),
     number: text(root, 'ExchangedDocument', 'ID'),
     issueDate: ciiDate(root, 'ExchangedDocument', 'IssueDateTime', 'DateTimeString'),
     dueDate: ciiDate(settlement, 'SpecifiedTradePaymentTerms', 'DueDateDateTime', 'DateTimeString'),

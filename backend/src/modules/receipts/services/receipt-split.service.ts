@@ -2,10 +2,12 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
+import { currencyOrOwn } from '../../../common/utils/currency.util';
 import { Category } from '../../../entities/category.entity';
 import { Receipt } from '../../../entities/receipt.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { TransactionsService } from '../../transactions/transactions.service';
+import { WorkspaceCurrencyService } from '../../workspaces/workspace-currency.service';
 import { ReceiptCategoryService } from './receipt-category.service';
 import { groupLineItemsIntoParts, type SplitLineItem, type SplitPart } from './receipt-split.util';
 
@@ -46,6 +48,7 @@ export class ReceiptSplitService {
     private readonly categoryRepository: Repository<Category>,
     private readonly categoryService: ReceiptCategoryService,
     private readonly transactionsService: TransactionsService,
+    private readonly workspaceCurrency: WorkspaceCurrencyService,
   ) {}
 
   async suggest(receiptId: string, workspaceId: string): Promise<ReceiptSplitSuggestion> {
@@ -115,12 +118,16 @@ export class ReceiptSplitService {
     const total = Math.abs(
       Number(transaction.amount) || Number(transaction.debit) || Number(transaction.credit) || 0,
     );
+    const currency = currencyOrOwn(
+      transaction.currency,
+      await this.workspaceCurrency.resolve(workspaceId),
+    );
     if (transaction.splitGroupId) {
       // Checked before categorising: nothing to suggest.
       return {
         transactionId: transaction.id,
         total,
-        currency: transaction.currency,
+        currency,
         parts: [],
         splittable: false,
         items: [],
@@ -141,13 +148,13 @@ export class ReceiptSplitService {
       ? this.checkReviewed(lines, reviewed, enabled)
       : this.categorise(lines, enabled);
     const fallback = receipt.parsedData?.categoryId ?? transaction.categoryId ?? null;
-    const parts = groupLineItemsIntoParts(items, total, fallback);
+    const parts = groupLineItemsIntoParts(items, total, fallback, currency);
     const nameOf = new Map(categories.map(category => [category.id, category.name]));
 
     return {
       transactionId: transaction.id,
       total,
-      currency: transaction.currency,
+      currency,
       parts: parts.map(part => ({
         ...part,
         categoryName: part.categoryId ? (nameOf.get(part.categoryId) ?? null) : null,

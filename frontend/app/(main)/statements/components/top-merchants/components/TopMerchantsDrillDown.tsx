@@ -2,12 +2,13 @@
 
 import Modal from '@mui/material/Modal';
 import { AnalyticsSourceBadge } from '@/app/(main)/statements/components/analytics/AnalyticsSourceBadge';
+import { DrillDownLoading } from '@/app/(main)/statements/components/analytics/DrillDownLoading';
 import { useAnalyticsMoney } from '@/app/(main)/statements/components/analytics/useAnalyticsMoney';
 import type {
   TopMerchantAggregateRow,
-  TopMerchantRecord,
   TopMerchantSourceChannel,
 } from '@/app/(main)/statements/components/top-merchants/top-merchants.types';
+import type { TopDrillRecord } from '@/app/(main)/statements/hooks/useTopBoard';
 import { X } from '@/app/components/icons';
 import { closeOnBackdropClick } from '@/app/components/ui/backdrop-click';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
@@ -17,12 +18,15 @@ import { tokens } from '@/lib/theme-tokens';
 type SourceLabels = {
   sourceBank: string;
   sourceReceipt: string;
+  sourceManual: string;
   sourceCrypto: string;
 };
 
 type Props = {
   selectedRow: TopMerchantAggregateRow;
-  drillDownRecords: TopMerchantRecord[];
+  drillDownRecords: TopDrillRecord[];
+  /** The operations are still on their way: a placeholder, not "no operations". */
+  loading?: boolean;
   onClose: () => void;
   currency: string;
   sourceLabels: SourceLabels;
@@ -91,7 +95,7 @@ function DrillDownHeader({
 }
 
 type TableProps = {
-  records: TopMerchantRecord[];
+  records: TopDrillRecord[];
   currency: string;
   sourceLabels: SourceLabels;
   labels: Pick<Props['labels'], 'lastOperation' | 'source' | 'workspace' | 'amount'>;
@@ -162,6 +166,7 @@ function DrillDownTable({
 export function TopMerchantsDrillDown({
   selectedRow,
   drillDownRecords,
+  loading = false,
   onClose,
   currency,
   sourceLabels,
@@ -207,7 +212,9 @@ export function TopMerchantsDrillDown({
             onClose={onClose}
           />
           <div style={{ maxHeight: '65vh', overflowY: 'auto', padding: '16px 20px' }}>
-            {drillDownRecords.length === 0 ? (
+            {loading ? (
+              <DrillDownLoading />
+            ) : drillDownRecords.length === 0 ? (
               <div
                 style={{
                   border: '1px dashed var(--border-color)',

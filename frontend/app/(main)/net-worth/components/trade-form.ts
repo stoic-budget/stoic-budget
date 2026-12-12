@@ -1,3 +1,4 @@
+import { COMMA_EITHER_WAY, moneyText, readTypedMoney } from '@/app/lib/typed-money';
 import type {
   InvestmentTrade,
   InvestmentTradeKind,
@@ -64,8 +65,8 @@ export function formFromTrade(trade: InvestmentTrade): TradeFormState {
     date: trade.date,
     quantity: text(trade.quantity),
     price: text(trade.price),
-    fee: text(trade.fee),
-    amount: text(trade.amount),
+    fee: moneyText(text(trade.fee), trade.currency),
+    amount: moneyText(text(trade.amount), trade.currency),
     acquiredOn: trade.acquiredOn ?? '',
     currency: trade.currency,
     note: trade.note ?? '',
@@ -74,9 +75,14 @@ export function formFromTrade(trade: InvestmentTrade): TradeFormState {
 
 /** "1 234,5" and "1234.5" both; blank is null; anything else NaN. */
 export function parseDecimal(raw: string): number | null {
-  const text = raw.trim().replace(/\s/g, '').replace(',', '.');
+  const text = raw.trim().replace(/\s/g, '').replace(',', '.'); // not money: a quantity; a unit price goes through parsePrice, which refuses the ambiguous comma
   if (!text) return null;
   return /^\d*\.?\d+$/.test(text) ? Number(text) : Number.NaN;
+}
+
+/** A price per unit: `parseDecimal`, but "1,500" could be thousands, so it is refused. */
+export function parsePrice(raw: string): number | null {
+  return COMMA_EITHER_WAY.test(raw.trim()) ? Number.NaN : parseDecimal(raw);
 }
 
 /**
@@ -87,20 +93,21 @@ export function parseDecimal(raw: string): number | null {
 export function buildTrade(form: TradeFormState): TradeInput | { error: TradeFormError } {
   if (!DATE.test(form.date)) return { error: 'invalidDate' };
   const shown = fieldsOf(form.kind);
-  const fee = parseDecimal(form.fee) ?? 0;
+  // Fee and dividend are money; units and the price per unit are not.
+  const fee = form.fee.trim() ? (readTypedMoney(form.fee, form.currency) ?? Number.NaN) : 0;
   if (!(fee >= 0)) return { error: 'invalidNumber' };
   const currency = form.currency.trim().toUpperCase();
   if (currency.length < 3 || currency.length > 10) return { error: 'invalidCurrency' };
   if (form.note.length > NOTE_MAX) return { error: 'noteTooLong' };
   const base = { kind: form.kind, date: form.date, fee, currency, note: form.note.trim() || null };
   if (shown.amount) {
-    const amount = parseDecimal(form.amount);
+    const amount = readTypedMoney(form.amount, form.currency);
     if (amount === null || !(amount > 0)) return { error: 'invalidAmount' };
     return { ...base, amount };
   }
   const quantity = parseDecimal(form.quantity);
   if (quantity === null || !(quantity > 0)) return { error: 'invalidQuantity' };
-  const price = parseDecimal(form.price) ?? 0;
+  const price = parsePrice(form.price) ?? 0;
   if (!(price >= 0)) return { error: 'invalidNumber' };
   if (shown.acquiredOn && form.acquiredOn && !DATE.test(form.acquiredOn)) {
     return { error: 'invalidDate' };

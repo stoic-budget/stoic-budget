@@ -12,6 +12,7 @@ import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import type React from 'react';
 import { useState } from 'react';
+import { RatesAlert } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { SnapshotSkeleton } from '@/app/components/ui/snapshot-skeleton/SnapshotSkeleton';
 import { useIntlayer } from '@/app/i18n';
@@ -41,6 +42,7 @@ export function TrialBalanceTab({
   onOpenAccount,
 }: TrialBalanceTabProps): React.ReactElement {
   const t = useIntlayer('ledgerPage');
+  const header = useIntlayer('dashboardHeader');
   const [period, setPeriod] = useState(defaultPeriod);
   const [allowStale, setAllowStale] = useState(false);
   const report = useTrialBalance({ ...period, allowStale }, period.dateFrom <= period.dateTo);
@@ -83,6 +85,13 @@ export function TrialBalanceTab({
                 <Chip size="small" color="warning" label={t.staleShown} />
               )}
             </Stack>
+            {report.data.freshness.missingRates ? (
+              <RatesAlert
+                gaps={report.data.freshness.missing}
+                template={header.notCountedRates.value}
+                currencies={report.data.freshness.missingRates}
+              />
+            ) : null}
             <Paper variant="outlined" sx={{ overflowX: 'auto' }}>
               <Table size="small">
                 <TableHead>

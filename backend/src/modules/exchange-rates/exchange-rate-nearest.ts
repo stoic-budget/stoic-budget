@@ -1,4 +1,5 @@
 import { LessThanOrEqual } from 'typeorm';
+import { toDay } from '../../contracts/money/day';
 import type { RateQuote } from './exchange-rates.service';
 
 /** A stored rate row, provider's or hand-entered. */
@@ -37,7 +38,7 @@ export async function nearestStoredQuote(
   return closestQuote([asQuote(direct, false), asQuote(reverse, true)]);
 }
 
-/** The latest of the quotes found on or before the day. */
+/** The latest of the quotes found on or before the day; of two on one day, the one given first. */
 export function closestQuote(quotes: Array<RateQuote | null>): RateQuote | null {
   const found = quotes.filter((quote): quote is RateQuote => quote !== null);
   found.sort((a, b) => b.rateDate.localeCompare(a.rateDate));
@@ -47,9 +48,5 @@ export function closestQuote(quotes: Array<RateQuote | null>): RateQuote | null 
 function asQuote(row: RateRow | null, invert: boolean): RateQuote | null {
   const rate = Number(row?.rate);
   if (!(row && Number.isFinite(rate) && rate > 0)) return null;
-  const rateDate =
-    row.rateDate instanceof Date
-      ? row.rateDate.toISOString().slice(0, 10)
-      : String(row.rateDate).slice(0, 10);
-  return { rate: invert ? 1 / rate : rate, rateDate, stale: true };
+  return { rate: invert ? 1 / rate : rate, rateDate: toDay(row.rateDate), stale: true };
 }

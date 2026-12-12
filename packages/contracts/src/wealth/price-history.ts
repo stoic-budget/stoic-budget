@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, type Wire } from '../common/wire';
 
 /**
  * How the daily closes of a symbol are doing, as one workspace sees them:
@@ -83,5 +83,8 @@ export const HoldingPriceHistory = Schema.Struct({
   health: Schema.NullOr(PriceHealth),
   firstCloseOn: Schema.NullOr(DateOnly),
   points: Schema.Array(HoldingHistoryPoint),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
+  /** Currencies with no rate: the points that needed them are null, not 0. */
+  missingRates: Schema.Array(Schema.String),
 });
 export type HoldingPriceHistory = Wire<typeof HoldingPriceHistory>;

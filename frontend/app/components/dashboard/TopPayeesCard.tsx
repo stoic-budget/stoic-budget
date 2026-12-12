@@ -2,6 +2,7 @@
 
 import clsx from 'clsx';
 import type React from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { Store } from '@/app/components/icons';
 import { usePayeesOverview } from '@/app/components/payees/usePayees';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
@@ -22,6 +23,7 @@ interface TopPayeesCardProps {
 
 /** A payee's share of the month's spending, in whole percent; a sliver reads "<1%". */
 function shareOf(amount: number, total: number, percent: Intl.NumberFormat): string {
+  // The share is a figure too: with either side unknown it is a dash.
   const share = total > 0 ? amount / total : 0;
   return share > 0 && share < 0.005 ? `<${percent.format(0.01)}` : percent.format(share);
 }
@@ -70,9 +72,13 @@ export function TopPayeesCard({ month, formatAmount }: TopPayeesCardProps): Reac
             trailing={
               <>
                 <span className={clsx('seneca-dashboard__muted', PRIVATE_CLASS)}>
-                  {shareOf(payee.amount, data.totalAmount, percent)}
+                  {payee.amount === null || data.totalAmount === null
+                    ? '—'
+                    : shareOf(payee.amount, data.totalAmount, percent)}
                 </span>
-                <span className={PRIVATE_CLASS}>{formatAmount(payee.amount)}</span>
+                <span className={PRIVATE_CLASS}>
+                  {payee.amount === null ? '—' : formatAmount(payee.amount)}
+                </span>
               </>
             }
           />
@@ -80,7 +86,8 @@ export function TopPayeesCard({ month, formatAmount }: TopPayeesCardProps): Reac
       </div>
       {data.missingRates.length > 0 && (
         <p className="seneca-dashboard__card-note" style={{ color: 'var(--attention)' }}>
-          {t.missingRates.value.replace('{{currencies}}', data.missingRates.join(', '))}
+          {t.missingRates.value.replace('{{currencies}}', data.missingRates.join(', '))}{' '}
+          <SetRateLink gaps={data.missing} />
         </p>
       )}
     </>

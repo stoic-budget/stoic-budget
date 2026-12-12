@@ -1,9 +1,11 @@
 'use client';
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { Pencil } from '@/app/components/icons';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
+import type { MissingRate } from '@/app/lib/contracts';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import { formatStoredDate } from '@/app/lib/user-format-store';
 import type { TableMoneyTotal } from '../hooks/useTableMoneyTotal';
@@ -41,22 +43,28 @@ function TableBalance({
   total,
   currency,
   missing,
+  gaps,
   missingLabel,
 }: {
-  total: number;
+  total: number | null;
   currency: string;
   missing: readonly string[];
+  gaps: readonly MissingRate[] | undefined;
   missingLabel: string;
 }) {
   return (
     <p className="seneca-ct__balance">
-      <span className={`${PRIVATE_CLASS}${balanceTone(total)}`}>
-        {/* A typographic minus, as in the grid's cells. */}
-        {formatCellNumber(total, { currency, precision: 2 }).replace('-', '−')}
-      </span>
+      {total === null ? (
+        <span>—</span>
+      ) : (
+        <span className={`${PRIVATE_CLASS}${balanceTone(total)}`}>
+          {/* A typographic minus, as in the grid's cells. */}
+          {formatCellNumber(total, { currency, precision: 2 }).replace('-', '−')}
+        </span>
+      )}
       {missing.length ? (
         <span className="seneca-ct__balance-note">
-          {missingLabel.replace('{{currencies}}', missing.join(', '))}
+          {missingLabel.replace('{{currencies}}', missing.join(', '))} <SetRateLink gaps={gaps} />
         </span>
       ) : null}
     </p>
@@ -138,11 +146,12 @@ export function TablePageHeader({
             </button>
           </h1>
         )}
-        {moneyTotal && moneyTotal.total !== null ? (
+        {moneyTotal && (moneyTotal.total !== null || moneyTotal.missingRates.length > 0) ? (
           <TableBalance
             total={moneyTotal.total}
             currency={moneyTotal.currency}
-            missing={moneyTotal.missing}
+            missing={moneyTotal.missingRates}
+            gaps={moneyTotal.missing}
             missingLabel={labels.balanceMissingRates}
           />
         ) : null}

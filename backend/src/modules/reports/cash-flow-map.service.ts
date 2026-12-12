@@ -1,19 +1,23 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
-import { onlyFlows } from '../../common/utils/counted-transactions.util';
+import { flowAmountSql, onlyFlows } from '../../common/utils/counted-transactions.util';
+import { roundConvertedRow } from '../../common/utils/money.util';
 import {
   applyOwnerFilter,
   type OwnerFilter,
   parseOwnerFilter,
 } from '../../common/utils/transaction-owner.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { CashFlowMapQuery } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import { Category, CategoryType } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { CurrencyConverter } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { markIncomplete, type ShownCategory, withheld } from './cash-flow-incomplete';
 import {
   buildCashFlowMap,
   type CashFlowMap,
@@ -32,7 +36,14 @@ interface RawCashFlowRow extends CashFlowRow {
   date: string;
 }
 
-export interface CashFlowMapResponse extends CashFlowMap {
+/** The totals, null while a currency has no rate: a partial sum is not shown as a total. */
+export interface CashFlowMapResponse
+  extends Omit<CashFlowMap, 'income' | 'expense' | 'net' | 'previous' | 'transfers'> {
+  income: Omit<CashFlowMap['income'], 'total'> & { total: number | null };
+  expense: { total: number | null; categories: ShownCategory[] };
+  transfers: number | null;
+  net: number | null;
+  previous: { income: number | null; expense: number | null; net: number | null } | null;
   currency: string;
   period: { from: string; to: string };
   previousPeriod: { from: string; to: string } | null;
@@ -41,6 +52,8 @@ export interface CashFlowMapResponse extends CashFlowMap {
   netRefunds: boolean;
   /** Currencies left out of every figure because no rate was found for their day. */
   missingRates: string[];
+  /** The same, each with the earliest day a manual rate must cover. */
+  missing: Array<{ currency: string; firstDay: string }>;
   /** Every expense category of the workspace, for the filter chips. */
   availableCategories: CategoryNode[];
 }
@@ -86,11 +99,12 @@ export class CashFlowMapService {
     locale?: string,
     selfMemberId: string | null = null,
   ): Promise<CashFlowMapResponse> {
-    const to = query.dateTo ?? today();
+    const to = query.dateTo ?? (await clockToday(this.transactionRepository, workspaceId));
     const from = query.dateFrom ?? shiftDays(to, -29);
     const previous = query.compare ? comparisonPeriod(from, to, query.compareTo) : null;
     const includeTransfers = query.includeTransfers === true;
-    const netRefunds = query.netRefunds === true;
+    // Refunds lower their category on every screen; the old switch is ignored.
+    const netRefunds = true;
 
     const [workspace, categories] = await Promise.all([
       this.workspaceRepository.findOne({
@@ -151,7 +165,7 @@ export class CashFlowMapService {
       raw
         .map(({ currency: rowCurrency, date, ...row }) => ({
           ...row,
-          amount: converter.convert(row.amount, rowCurrency, date),
+          amount: roundConvertedRow(converter.convert(row.amount, rowCurrency, date), currency),
         }))
         .filter(row => row.amount !== 0);
 
@@ -163,16 +177,29 @@ export class CashFlowMapService {
       {
         labels,
         netRefunds,
+        currency,
       },
+    );
+    const categoriesOut = markIncomplete(
+      map.expense.categories,
+      rawRows,
+      nodes,
+      converter,
+      labels.uncategorised,
     );
     return {
       ...map,
+      // No rate, no figure: see `withheld`.
+      ...(rated(converter.missingFrom).unrated
+        ? withheld(map, categoriesOut)
+        : { expense: { ...map.expense, categories: categoriesOut } }),
       currency,
       period: { from, to },
       previousPeriod: previous,
       includeTransfers,
       netRefunds,
       missingRates: converter.missing,
+      missing: converter.missingFrom,
       availableCategories: nodes
         .filter(node => {
           const category = categories.find(item => item.id === node.id);
@@ -211,8 +238,7 @@ export class CashFlowMapService {
       .select([
         't.transactionType AS "type"',
         't.currency AS currency',
-        't.credit AS credit',
-        't.debit AS debit',
+        `${flowAmountSql('t')} AS amount`,
         't.transactionDate AS "transactionDate"',
         't.categoryId AS "categoryId"',
         // Another member's private rows count under the placeholder, not their merchant.
@@ -234,8 +260,7 @@ export class CashFlowMapService {
     const raw = await qb.getRawMany<{
       type: TransactionType;
       currency: string;
-      credit: string | null;
-      debit: string | null;
+      amount: string;
       transactionDate: Date | string;
       categoryId: string | null;
       counterpartyName: string | null;
@@ -243,13 +268,10 @@ export class CashFlowMapService {
     }>();
     const rows: RawCashFlowRow[] = [];
     for (const row of raw) {
-      const amount =
-        row.type === TransactionType.INCOME
-          ? Number.parseFloat(row.credit ?? '0')
-          : Number.parseFloat(row.debit ?? '0');
+      const amount = Number.parseFloat(row.amount);
       if (!Number.isFinite(amount) || amount === 0) continue;
       rows.push({
-        amount: Math.abs(amount),
+        amount,
         type: row.type === TransactionType.INCOME ? 'income' : 'expense',
         categoryId: row.categoryId,
         counterpartyName: row.counterpartyName,
@@ -275,10 +297,6 @@ function normalizeCurrency(currency: string | null | undefined): string {
     .trim()
     .toUpperCase();
   return /^[A-Z]{3}$/.test(normalized) ? normalized : 'KZT';
-}
-
-function today(): string {
-  return shiftDays(new Date().toISOString().slice(0, 10), 0);
 }
 
 function shiftDays(date: string, days: number): string {

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { appDefaultCurrency } from '../../common/utils/currency.util';
+import { roundToScale } from '../../common/utils/money.util';
 import {
   CustomTableColumn,
   CustomTableColumnType,
@@ -10,6 +11,7 @@ import {
   CurrencyConverter,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
+import { todayFor } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { CustomTablesService } from './custom-tables.service';
@@ -27,7 +29,7 @@ export interface CustomTableMoneyTotal {
   currency: string;
   total: number | null;
   /** Currencies left out of the total for want of a rate, sorted. */
-  missing: string[];
+  missingRates: string[];
   /** Formula columns whose cells add money of several currencies up, at today's rate (#648). */
   convertedColumns?: string[];
   /** The currency those cells are in: the one the last recalc converted them into. */
@@ -46,7 +48,7 @@ const sourceField = (column: CustomTableColumn): unknown =>
  * Rows of one table can be in different currencies (a transactions table
  * keeps each row's code in its Currency column), so the column is summed per
  * code and converted at today's rate. A code without a rate is listed in
- * `missing` rather than counted 1:1.
+ * `missingRates` rather than counted 1:1.
  */
 @Injectable()
 export class CustomTableMoneyTotalService {
@@ -63,7 +65,7 @@ export class CustomTableMoneyTotalService {
     );
     const money = table.columns.find(c => c.type === CustomTableColumnType.CURRENCY);
     if (!money) {
-      return { column: null, currency: target, total: null, missing: [] };
+      return { column: null, currency: target, total: null, missingRates: [] };
     }
     const columnCurrency =
       normalizeCurrencyCode(
@@ -93,7 +95,7 @@ export class CustomTableMoneyTotalService {
       addAmount(amounts, columnCurrency, Number(items[0]?.value ?? 0) || 0);
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = await todayFor(this.exchangeRates, workspaceId);
     const converter = await CurrencyConverter.load(
       this.exchangeRates,
       target,
@@ -104,8 +106,9 @@ export class CustomTableMoneyTotalService {
     return {
       column: money.key,
       currency: target,
-      total: Math.round(total * 100) / 100,
-      missing: converter.missing,
+      // No rate, no total: `missingRates` says which currency to rate.
+      total: converter.missing.length > 0 ? null : roundToScale(total),
+      missingRates: converter.missing,
       ...convertedCells(table.columns, table.viewSettings),
     };
   }

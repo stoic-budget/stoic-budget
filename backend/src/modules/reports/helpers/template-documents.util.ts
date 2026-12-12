@@ -1,7 +1,8 @@
+import { roundToScale } from '../../../common/utils/money.util';
 import type { GenerateReportBody } from '../../../contracts';
+import { formatDay } from '../../../contracts/money/day';
 import type { ReportDocument } from '../report-document.util';
 import type { TemplateLabels, TemplateReportRow } from '../report-template.types';
-import { round2 } from './report-values.util';
 import { buildCategoryByMonthDocument, monthKeys } from './template-category-by-month.util';
 import {
   byGroupThenAmount,
@@ -9,6 +10,7 @@ import {
   sumTotals,
   toAmountRows,
 } from './template-category-totals.util';
+import { anyUnrated, moneyCell } from './template-money.util';
 import { buildTransactionRegisterDocument } from './template-register.util';
 
 export function buildTemplateBody(
@@ -47,6 +49,7 @@ export function buildPnLDocument(
   const totalRevenue = sumTotals(income);
   const totalExpenses = sumTotals(expense);
   const columns = [text.group, text.category, text.amount];
+  const unknown = anyUnrated(rows);
 
   return {
     title: text.titlePnl,
@@ -55,17 +58,17 @@ export function buildPnLDocument(
       {
         title: text.revenue,
         columns,
-        rows: toAmountRows(income),
-        total: [text.totalRevenue, '', round2(totalRevenue)],
+        rows: toAmountRows(income, unknown),
+        total: [text.totalRevenue, '', moneyCell(totalRevenue, unknown)],
       },
       {
         title: text.expenses,
         columns,
-        rows: toAmountRows(expense),
-        total: [text.totalExpenses, '', round2(totalExpenses)],
+        rows: toAmountRows(expense, unknown),
+        total: [text.totalExpenses, '', moneyCell(totalExpenses, unknown)],
       },
     ],
-    footer: [[text.netIncome, round2(totalRevenue - totalExpenses)]],
+    footer: [[text.netIncome, moneyCell(totalRevenue - totalExpenses, unknown)]],
   };
 }
 
@@ -84,7 +87,7 @@ export function toPeriodKey(dateKey: string, groupBy: 'day' | 'week' | 'month'):
   const date = new Date(`${dateKey}T00:00:00.000Z`);
   const dayOfWeek = (date.getUTCDay() + 6) % 7; // Monday = 0
   date.setUTCDate(date.getUTCDate() - dayOfWeek);
-  return date.toISOString().slice(0, 10);
+  return formatDay(date);
 }
 
 export function buildCashFlowDocument(
@@ -109,6 +112,7 @@ export function buildCashFlowDocument(
   const sorted = Array.from(buckets.entries()).sort(([a], [b]) => a.localeCompare(b));
   const totalIncome = sorted.reduce((sum, [, bucket]) => sum + bucket.income, 0);
   const totalExpense = sorted.reduce((sum, [, bucket]) => sum + bucket.expense, 0);
+  const unknown = anyUnrated(rows);
 
   return {
     title: text.titleCashFlow,
@@ -123,15 +127,15 @@ export function buildCashFlowDocument(
         ],
         rows: sorted.map(([date, bucket]) => [
           date,
-          round2(bucket.income),
-          round2(bucket.expense),
-          round2(bucket.income - bucket.expense),
+          moneyCell(bucket.income, unknown),
+          moneyCell(bucket.expense, unknown),
+          moneyCell(bucket.income - bucket.expense, unknown),
         ]),
         total: [
           text.total,
-          round2(totalIncome),
-          round2(totalExpense),
-          round2(totalIncome - totalExpense),
+          moneyCell(totalIncome, unknown),
+          moneyCell(totalExpense, unknown),
+          moneyCell(totalIncome - totalExpense, unknown),
         ],
       },
     ],
@@ -146,13 +150,14 @@ export function buildExpenseByCategoryDocument(
   const byCategory = byGroupThenAmount(sumByCategory(rows.filter(row => !row.isIncome)));
   const totalExpenses = sumTotals(byCategory);
   const totalCount = byCategory.reduce((sum, entry) => sum + entry.count, 0);
+  const unknown = anyUnrated(rows);
 
   const categoryRows = byCategory.map(entry => [
     entry.groupName,
     entry.categoryName,
-    round2(entry.total),
+    moneyCell(entry.total, unknown),
     entry.count,
-    totalExpenses > 0 ? round2((entry.total / totalExpenses) * 100) : 0,
+    moneyCell(totalExpenses > 0 ? (entry.total / totalExpenses) * 100 : 0, unknown),
   ]);
 
   return {
@@ -168,7 +173,13 @@ export function buildExpenseByCategoryDocument(
           text.percentOfTotal,
         ],
         rows: categoryRows,
-        total: [text.total, '', round2(totalExpenses), totalCount, categoryRows.length ? 100 : 0],
+        total: [
+          text.total,
+          '',
+          moneyCell(totalExpenses, unknown),
+          totalCount,
+          moneyCell(categoryRows.length ? 100 : 0, unknown),
+        ],
       },
     ],
   };
@@ -185,10 +196,15 @@ export function buildMonthlySummaryDocument(
   const totalIncome = income.reduce((sum, row) => sum + row.amount, 0);
   const totalExpense = expense.reduce((sum, row) => sum + row.amount, 0);
 
-  const topCategories = sumByCategory(expense)
-    .sort((a, b) => b.total - a.total)
-    .slice(0, 10)
-    .map(entry => [entry.categoryName, round2(entry.total)]);
+  const unknown = anyUnrated(rows);
+
+  // Nothing is ranked while a rate is missing: the order itself would rest on partial sums.
+  const topCategories = unknown
+    ? []
+    : sumByCategory(expense)
+        .sort((a, b) => b.total - a.total)
+        .slice(0, 10)
+        .map(entry => [entry.categoryName, roundToScale(entry.total)]);
 
   return {
     title: text.titleMonthlySummary,
@@ -198,12 +214,15 @@ export function buildMonthlySummaryDocument(
         title: text.totals,
         columns: [text.metric, text.value],
         rows: [
-          [text.income, round2(totalIncome)],
-          [text.expenses, round2(totalExpense)],
+          [text.income, moneyCell(totalIncome, unknown)],
+          [text.expenses, moneyCell(totalExpense, unknown)],
           [text.transactions, rows.length],
           [
             text.savingsRate,
-            totalIncome > 0 ? round2(((totalIncome - totalExpense) / totalIncome) * 100) : 0,
+            moneyCell(
+              totalIncome > 0 ? ((totalIncome - totalExpense) / totalIncome) * 100 : 0,
+              unknown,
+            ),
           ],
         ],
       },
@@ -213,6 +232,6 @@ export function buildMonthlySummaryDocument(
         rows: topCategories,
       },
     ],
-    footer: [[text.netTotal, round2(totalIncome - totalExpense)]],
+    footer: [[text.netTotal, moneyCell(totalIncome - totalExpense, unknown)]],
   };
 }

@@ -31,6 +31,7 @@ import {
   TICKER_BY_CONTRACT,
   TRON_TOKENS,
 } from './crypto.constants';
+import { type AwaitingRow, awaitingTransfer, writeAwaiting } from './crypto-awaiting-rate';
 import { CryptoBalanceService } from './crypto-balance.service';
 import { pairExchangeMoves } from './crypto-exchange-moves';
 import {
@@ -48,7 +49,8 @@ import {
   mapWalletBalances,
   withInternalTransfers,
 } from './crypto-transfer.mapper';
-import { type PricedFee, type TransferPrice, transferRow } from './crypto-transfer-row';
+import { NO_RATE, priceTransfer } from './crypto-transfer-price';
+import { transferRow } from './crypto-transfer-row';
 import { ownAddressesOf } from './own-addresses';
 import { fetchJsonWithRetry } from './retry.util';
 import { SolanaRpcClient } from './solana-rpc.client';
@@ -88,6 +90,8 @@ type AddressedWallet = CryptoWallet & { address: string };
 export interface WalletSyncResult {
   imported: number;
   skipped: number;
+  /** Currencies without a rate: the skipped rows that wait for one, not for a price. */
+  missingRates?: string[];
 }
 
 @Injectable()
@@ -183,12 +187,14 @@ export class CryptoSyncService {
 
     const importedIds: string[] = [];
     let skipped = 0;
+    const noRate = new Set<string>();
+    const awaiting: AwaitingRow[] = [];
     let priceError: PriceUnavailableError | null = null;
 
     // Newest first (#692): when the price source runs out of budget, what is left
     // for the next sync is the old history, not the rows of last week.
     for (const transfer of [...transfers].reverse()) {
-      let insertedId: string | null;
+      let insertedId: string | null | typeof NO_RATE;
       try {
         insertedId = await this.persistTransfer(wallet, transfer, currency);
       } catch (error) {
@@ -198,12 +204,18 @@ export class CryptoSyncService {
         priceError = error;
         break;
       }
-      if (insertedId) {
+      if (typeof insertedId === 'string') {
         importedIds.push(insertedId);
       } else {
         skipped += 1;
+        // The rate wanted is the one every price is turned by.
+        if (insertedId === NO_RATE) {
+          noRate.add('USD');
+          awaiting.push(awaitingTransfer(transfer));
+        }
       }
     }
+    await writeAwaiting(this.walletRepo, wallet, awaiting);
     const imported = importedIds.length;
     if (imported > 0) {
       this.eventEmitter?.emit('transactions.imported', {
@@ -229,7 +241,7 @@ export class CryptoSyncService {
       throw priceError;
     }
 
-    return { imported, skipped };
+    return { imported, skipped, ...(noRate.size > 0 ? { missingRates: [...noRate] } : {}) };
   }
 
   private readChain(wallet: CryptoWallet): Promise<ChainRead> {
@@ -442,37 +454,22 @@ export class CryptoSyncService {
    * Returns the new row's id, or null when nothing was written. A transfer we
    * already hold, a token no price source knows (spam), or a day with no rate to
    * the workspace currency is skipped rather than booked at zero or at a made-up
-   * 1:1 rate; the next sync tries it again. A known coin on a day the price source
+   * 1:1 rate; the next sync reads it again. A known coin on a day the price source
    * does not serve is written without an amount (#692), see `transferRow`.
    */
   private async persistTransfer(
     wallet: CryptoWallet,
     transfer: ChainTransfer,
     currency: string,
-  ): Promise<string | null> {
-    const date = new Date(transfer.timestamp * 1000);
-    const usdPrice = await this.priceService.getUsdPrice(transfer.asset, date);
-    // No price: a token no source knows (spam), or a day the source has not priced
-    // yet, is skipped and asked about again next sync. Only a day older than the
-    // free tier serves, which will never get a price, is written without one (#692).
-    if (usdPrice === null && !this.priceService.neverPriced(transfer.asset, date)) {
-      return null;
-    }
-    let price: TransferPrice | null = null;
-    if (usdPrice !== null) {
-      const usdRate = await this.exchangeRatesService.getRateOrNull(
-        'USD',
-        currency,
-        date,
-        wallet.workspaceId,
-      );
-      if (usdRate === null) {
-        return null;
-      }
-      // A fee we cannot price is dropped from the row rather than taking the whole
-      // transfer down with it: the transfer itself is the fact worth keeping.
-      price = { usdPrice, usdRate, fee: await this.priceFee(transfer, date, wallet.workspaceId) };
-    }
+  ): Promise<string | null | typeof NO_RATE> {
+    const deps = {
+      prices: this.priceService,
+      rates: this.exchangeRatesService,
+      logger: this.logger,
+    };
+    const price = await priceTransfer(deps, transfer, currency, wallet.workspaceId);
+    if (price === undefined) return null;
+    if (price === NO_RATE) return NO_RATE;
 
     const result = await this.transactionRepo
       .createQueryBuilder()
@@ -487,31 +484,6 @@ export class CryptoSyncService {
     return Array.isArray(result.raw)
       ? ((result.raw[0] as { id?: string } | undefined)?.id ?? null)
       : null;
-  }
-
-  /** The fee folded onto a transfer, priced; null when there is none or no price. */
-  private async priceFee(
-    transfer: ChainTransfer,
-    date: Date,
-    workspaceId: string,
-  ): Promise<PricedFee | null> {
-    if (!transfer.fee) {
-      return null;
-    }
-    const usdPrice = await this.priceService
-      .getUsdPrice(transfer.fee.asset, date)
-      .catch(() => null);
-    if (usdPrice === null) {
-      this.logger.warn(
-        `No price for fee asset ${transfer.fee.asset} in workspace ${workspaceId}; booking the transfer without it`,
-      );
-      return null;
-    }
-    return {
-      asset: transfer.fee.asset,
-      amount: transfer.fee.amount,
-      usdValue: Number(transfer.fee.amount) * usdPrice,
-    };
   }
 
   /** Every address the workspace watches on this chain — the internal-transfer filter. */

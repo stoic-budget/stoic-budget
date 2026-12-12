@@ -172,7 +172,7 @@ describe('TaxReturnView', () => {
       counterparty: 'ACME Store - Wireless Buds',
       taxAmount: 19,
       currency: 'EUR',
-      confirmedAt: '2026-04-20T09:00:00.000Z',
+      confirmedAt: '2026-04-20T12:00:00',
     };
     const noRate = {
       ...late,
@@ -282,6 +282,7 @@ describe('TaxReturnView', () => {
         periodEnd: '2026-06-15',
         window: 'r2026-06-15',
         missingRateCurrencies: [],
+        missing: [],
       },
     });
     renderWithQuery(<TaxReturnView />);
@@ -304,6 +305,7 @@ describe('TaxReturnView', () => {
         periodEnd: '2026-12-31',
         window: '2026',
         missingRateCurrencies: [],
+        missing: [],
       },
     });
     renderWithQuery(<TaxReturnView />);
@@ -324,8 +326,8 @@ describe('TaxReturnView', () => {
       totals: {
         ...TOTALS,
         missingRates: [
-          { transactionId: 'c', date: '2026-02-12', currency: 'USD' },
-          { transactionId: 'd', date: '2026-02-13', currency: 'USD' },
+          { transactionId: 'c', date: '2026-02-12', currency: 'USD', counterparty: 'ACME Store' },
+          { transactionId: 'd', date: '2026-02-13', currency: 'USD', counterparty: 'ACME Store' },
         ],
       },
     });
@@ -496,5 +498,23 @@ describe('TaxReturnView', () => {
 
       await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalled());
     });
+  });
+
+  it('prints dashes for the headline figures while a row has no rate, and names the currency', async () => {
+    mockApi({
+      totals: {
+        ...TOTALS,
+        outputTax: null,
+        inputTax: null,
+        netPayable: null,
+        missingRates: [{ transactionId: 'c', date: '2026-02-12', currency: 'XTS', counterparty: 'ACME Store' }],
+      },
+    });
+    renderWithQuery(<TaxReturnView />);
+
+    expect(await screen.findByText(/XTS/)).toBeInTheDocument();
+    for (const label of ['Output tax', 'Input tax', 'Payable']) {
+      expect(screen.getByText(label).nextElementSibling).toHaveTextContent(/^—$/);
+    }
   });
 });

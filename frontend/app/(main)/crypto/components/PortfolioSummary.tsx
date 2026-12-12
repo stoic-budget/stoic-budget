@@ -67,7 +67,10 @@ export function PortfolioSummary({
 }: PortfolioSummaryProps): React.JSX.Element {
   const change = summary.portfolioChangeSinceYesterday;
   const rising = (change ?? 0) >= 0;
-  const points = history?.series ?? [];
+  // A day whose snapshot lacks a rate is a gap, not a point.
+  const points = (history?.series ?? []).flatMap(point =>
+    point.value === null ? [] : [{ date: point.date, value: point.value }],
+  );
   const hasChart = points.length > 1;
   // The chart's snapshots can lack a rate too (an old day written in USD).
   const missingRates = [
@@ -96,7 +99,7 @@ export function PortfolioSummary({
       {missingRates.length ? (
         // Across the whole card, in line with its padding: not a cell of the grid.
         <Box sx={{ gridColumn: '1 / -1', '& .seneca-dashboard__rates-banner': { m: 0 } }}>
-          <MissingRatesBanner currencies={missingRates.sort()} />
+          <MissingRatesBanner notCounted={missingRates.sort()} missing={summary.missing} />
         </Box>
       ) : null}
       <Box>
@@ -110,7 +113,7 @@ export function PortfolioSummary({
             lineHeight: 1.05,
           }}
         >
-          {money(summary.portfolioValue)}
+          {summary.portfolioValue === null ? '—' : money(summary.portfolioValue)}
         </Typography>
 
         {change !== null && (
@@ -230,8 +233,11 @@ function Stats({
           )
         }
       />
-      <Stat label={labels.income} value={money(summary.income)} />
-      <Stat label={labels.expense} value={money(summary.expense)} />
+      <Stat label={labels.income} value={summary.income === null ? '—' : money(summary.income)} />
+      <Stat
+        label={labels.expense}
+        value={summary.expense === null ? '—' : money(summary.expense)}
+      />
     </Box>
   );
 }

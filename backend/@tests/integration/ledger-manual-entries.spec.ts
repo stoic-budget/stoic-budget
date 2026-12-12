@@ -259,7 +259,7 @@ describe('manual journal entries (real Postgres)', () => {
       lines: [line(usdCash, 'debit', '100.00'), line(eurCash, 'credit', '92.00')],
     });
     expect(draft.totals.difference).toBe('-0.63');
-    expect(draft.lines[0]).toMatchObject({ currency: 'USD', baseAmount: '91.37', fxRate: '0.91370000' });
+    expect(draft.lines[0]).toMatchObject({ currency: 'USD', baseAmount: '91.37', fxRate: '0.913700000000' });
     expect(await httpError(entries.post(workspaceId, draft.id, userId))).toMatchObject({ status: 422 });
 
     await entries.updateDraft(workspaceId, draft.id, {

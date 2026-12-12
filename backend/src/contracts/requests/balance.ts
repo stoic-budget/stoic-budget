@@ -4,6 +4,7 @@ import * as Schema from 'effect/Schema';
 import {
   DateOnlyInput,
   IsoDateString,
+  isAtMostThreeDecimals,
   isAtMostTwoDecimals,
   NumericInput,
   optionalNullable,
@@ -15,7 +16,7 @@ const Uuid = Schema.String.check(Schema.isUUID());
 
 export const UpdateBalanceSnapshotBody = Schema.Struct({
   accountId: Schema.String.check(Schema.isUUID()),
-  amount: NumericInput.check(isAtMostTwoDecimals),
+  amount: NumericInput.check(isAtMostThreeDecimals),
   date: optionalNullable(IsoDateString),
   currency: optionalNullable(Schema.String),
 });

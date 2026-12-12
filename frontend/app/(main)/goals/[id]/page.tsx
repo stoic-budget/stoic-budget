@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type React from 'react';
 import { useCallback, useMemo, useState } from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { LoadError } from '@/app/components/ui/load-error';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
@@ -102,6 +103,7 @@ export default function GoalDetailPage(): React.JSX.Element {
       {data && (
         <>
           <GoalProgressHeader
+            missing={data.missing}
             goal={data.goal}
             labels={{
               reached: goalsT.reached.value,
@@ -113,14 +115,23 @@ export default function GoalDetailPage(): React.JSX.Element {
 
           {/* With no budget attached every month is the same zero, so the totals
               and the month strip only appear once there is something to show. */}
+          {/* The totals, the tree and the budgets below are dashes without these rates. */}
+          <MissingRatesBanner missing={data.missing} />
+
           <GoalFlowSankey
             data={data}
             title={t.flowTitle}
             subtitle={
               hasBudgets ? (
                 <>
-                  {t.planned.value} <PrivateAmount>{money(data.plannedTotal)}</PrivateAmount> ·{' '}
-                  {t.actual.value} <PrivateAmount>{money(data.actualTotal)}</PrivateAmount>
+                  {t.planned.value}{' '}
+                  <PrivateAmount>
+                    {data.plannedTotal === null ? '—' : money(data.plannedTotal)}
+                  </PrivateAmount>{' '}
+                  · {t.actual.value}{' '}
+                  <PrivateAmount>
+                    {data.actualTotal === null ? '—' : money(data.actualTotal)}
+                  </PrivateAmount>
                 </>
               ) : undefined
             }
@@ -156,9 +167,11 @@ export default function GoalDetailPage(): React.JSX.Element {
 
           {/* Cash carries no category, so it can never appear on the tree. The
               total would otherwise read low with nothing to explain it. */}
-          {data.excluded.cashAmount > 0 && (
+          {data.excluded.cashAmount !== 0 && (
             <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 1 }}>
-              {fillTemplateNodes(t.cashNote.value, { amount: money(data.excluded.cashAmount) })}
+              {fillTemplateNodes(t.cashNote.value, {
+                amount: data.excluded.cashAmount === null ? '—' : money(data.excluded.cashAmount),
+              })}
             </Typography>
           )}
 

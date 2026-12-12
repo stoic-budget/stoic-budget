@@ -47,6 +47,7 @@ const dashboard = (overrides: Record<string, unknown> = {}) => ({
     currency: CURRENCY,
     missingRates: [] as string[],
     notCountedRates: [] as string[],
+    missing: [] as Array<{ currency: string; firstDay: string }>,
   },
   actions: [],
   cashFlow: [
@@ -115,6 +116,7 @@ const trends = {
   counterparties: [{ name: 'ACME Payroll', amount: 3000, count: 1 }],
   sources: { statements: { income: 3000, expense: 1200, rows: 20 } },
   notCountedRates: [],
+  missing: [],
 };
 
 const forecast = (overrides: Record<string, unknown> = {}) => ({
@@ -204,6 +206,7 @@ const netWorth = (assetsTotal: number) => ({
   riskyPercent: 0,
   assetLines: [],
   missingRates: [],
+  missing: [],
   excluded: [],
   accountsLeftOut: 0,
   attribution: { byAccount: [], byKind: [] },
@@ -503,6 +506,7 @@ describe('AI assistant prompts', () => {
       total: { income: 50000, expense: 9600 },
       carriedOver: 0,
       missingRateCurrencies: [],
+      missing: [],
     };
     responses.set(`/tax/year-report?year=${year}`, report);
     responses.set(`/tax/year-report?year=${year - 1}`, {
@@ -563,6 +567,27 @@ describe('AI assistant prompts', () => {
     expect(prompt).not.toContain('upcoming returns');
     expect(prompt).toContain('Tax residence: not set in the app');
     expect(prompt).toContain('Status: not VAT registered.');
+  });
+
+  it('names the currency a followed account has no rate for', async () => {
+    responses.set('/goals', [
+      {
+        ...goal('g1', 'Emergency fund'),
+        currentAmount: null,
+        remaining: null,
+        percent: null,
+        account: {
+          id: 'w1',
+          name: 'Daily',
+          currency: 'EUR',
+          balance: null,
+          unconvertedCurrencies: ['XTS'],
+          status: 'no_rate',
+        },
+      },
+    ]);
+
+    expect(await build('goals-runway')).toContain('no exchange rate for XTS');
   });
 
   it('weighs goals by their real pace against the forecast and what it may be missing', async () => {
@@ -716,17 +741,19 @@ describe('AI assistant prompts', () => {
       }),
     );
     expect(await build('expense-summary')).toMatch(
-      /amounts in USD, GBP have no exchange rate and are counted at face value/,
+      /amounts in USD, GBP have no exchange rate: a total that includes them is unknown, never a guess/,
     );
   });
 
   it('notes currencies counted at face value in the forecast, subscriptions and receivables only when there are some', async () => {
-    const note = /amounts in XTS have no exchange rate and are counted at face value/;
+    const note = /amounts in XTS have no exchange rate: a total that includes them is unknown, never a guess/;
 
     expect(await build('cash-flow')).not.toMatch(note);
+    // A forecast that met a currency without a rate is unknown: no figures, no face-value guess.
     responses.set('/forecast', forecast({ missingRates: ['XTS'] }));
-    expect(await build('cash-flow')).toMatch(note);
-    expect(await build('goals-runway')).toMatch(note);
+    expect(await build('cash-flow')).toMatch(/Forecast: unknown, no exchange rate for XTS/);
+    expect(await build('goals-runway')).toMatch(/Forecast: unknown, no exchange rate for XTS/);
+    responses.set('/forecast', forecast());
 
     const summary = {
       totalMonthlyCost: 10,
@@ -767,6 +794,23 @@ describe('AI assistant prompts', () => {
     expect(await build('tax-preparation')).not.toMatch(note);
     responses.set('/payables/summary', { ...receivables(200, 700), missingRates: ['XTS'] });
     expect(await build('tax-preparation')).toMatch(note);
+  });
+
+  it('says unknown and names the currency while trends have no rate, never "no rows"', async () => {
+    responses.set('/dashboard/trends', {
+      ...trends,
+      dailyTrend: [],
+      categories: [],
+      counterparties: [],
+      sources: { statements: { income: null, expense: null, rows: 20 } },
+      notCountedRates: ['XTS'],
+    });
+    const unknown = 'Unknown, no exchange rate for XTS.';
+
+    expect(await build('top-counterparties')).toContain(`(top income sources):\n${unknown}`);
+    const anomaly = await build('anomaly-detection');
+    expect(anomaly).toContain(`Daily totals:\n${unknown}`);
+    expect(anomaly).toContain(`Category breakdown:\n${unknown}`);
   });
 
   it('tells income sources from the merchants I pay, at most five of those', async () => {

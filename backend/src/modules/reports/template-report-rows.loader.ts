@@ -1,9 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { flowAmountOf } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { roundConvertedRow } from '../../common/utils/money.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import type { GenerateReportBody } from '../../contracts';
+import type { MissingRate } from '../../contracts/money/rated';
+import { CategoryType } from '../../entities/category.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
@@ -15,7 +19,7 @@ import {
 } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { countedTransactions } from './helpers/report-query.util';
-import { round2, toDateKey } from './helpers/report-values.util';
+import { toDateKey } from './helpers/report-values.util';
 import type { TemplateReportRow } from './report-template.types';
 
 /** The rows a template report reads, converted into the workspace currency. */
@@ -52,15 +56,29 @@ export class TemplateReportRowsLoader {
   async toWorkspaceCurrency(
     workspaceId: string,
     rows: Transaction[],
-  ): Promise<{ currency: string; missingRates: string[] }> {
+    options: { netRefunds?: boolean } = {},
+  ): Promise<{ currency: string; missingRates: string[]; missing: MissingRate[] }> {
     const { currency, convert } = await this.dayConverter(
       workspaceId,
       rows.map(row => ({ currency: row.currency, day: toDateKey(row.transactionDate) })),
     );
     for (const row of rows) {
-      row.amount = round2(convert(row.amount, row.currency, toDateKey(row.transactionDate)));
+      row.amount = roundConvertedRow(
+        convert(flowAmountOf(row), row.currency, toDateKey(row.transactionDate)),
+        currency,
+      );
+      // Money back into a category that spending goes to lowers that category: it is a negative
+      // expense, not income (the copy only; nothing is saved).
+      if (
+        options.netRefunds &&
+        row.transactionType === TransactionType.INCOME &&
+        row.category?.type === CategoryType.EXPENSE
+      ) {
+        row.transactionType = TransactionType.EXPENSE;
+        row.amount = -row.amount;
+      }
     }
-    return { currency, missingRates: convert.missing };
+    return { currency, missingRates: convert.missing, missing: convert.missingFrom };
   }
 
   /** Converts sums read per currency and day into the workspace's currency. */
@@ -119,6 +137,9 @@ export class TemplateReportRowsLoader {
     // 1,000 KZT in a document someone sends to their accountant.
     const rows: TemplateReportRow[] = transactions.map(transaction => {
       const categoryName = transaction.category?.name || UNCATEGORIZED_CATEGORY_NAME;
+      const refund =
+        transaction.transactionType === TransactionType.INCOME &&
+        transaction.category?.type === CategoryType.EXPENSE;
       return {
         id: transaction.id,
         date: toDateKey(transaction.transactionDate),
@@ -132,9 +153,10 @@ export class TemplateReportRowsLoader {
         tags: canReadPrivate(transaction, null)
           ? (transaction.tags ?? []).map(tag => tag.name)
           : [],
-        isIncome: transaction.transactionType === TransactionType.INCOME,
+        // Money back into an expense category lowers it: a negative expense, not income.
+        isIncome: transaction.transactionType === TransactionType.INCOME && !refund,
         amount: 0,
-        originalAmount: Math.abs(Number(transaction.amount || 0)),
+        originalAmount: (refund ? -1 : 1) * flowAmountOf(transaction),
         originalCurrency: normalizeCurrencyCode(transaction.currency),
       };
     });
@@ -146,6 +168,7 @@ export class TemplateReportRowsLoader {
       workspaceId,
     );
     for (const row of rows) {
+      row.unrated = row.originalAmount !== 0 && !converter.hasRate(row.originalCurrency, row.date);
       row.amount = converter.convert(row.originalAmount, row.originalCurrency, row.date);
     }
 

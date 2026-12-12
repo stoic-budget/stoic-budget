@@ -71,6 +71,10 @@ describe('BalanceService', () => {
     workspaceRepository.findOne.mockResolvedValue({ currency: 'KZT' });
     // No credit card or loan unless a test says so.
     walletRepository.find.mockResolvedValue([]);
+    // No bank statements unless a test says so.
+    statementRepository.createQueryBuilder.mockReturnValue(queryBuilderReturning([]));
+    // No rows booked to no account unless a test says so.
+    (transactionRepository as any).query = vi.fn().mockResolvedValue([]);
 
     service = new BalanceService(
       balanceAccountRepository,
@@ -368,19 +372,19 @@ describe('BalanceService', () => {
 
       const result = await service.getBalanceSheet('ws-1', '2026-02-15');
 
-      expect(result.assets.total).toBe(1000);
+      expect(result.assets.total).toBeNull();
       expect(result.missingRates).toEqual(['CHF']);
     });
 
     it('lists the currencies of account rows left out of cash or debts for want of their day rate', async () => {
       vi.spyOn(service as any, 'getLatestSnapshotMap').mockResolvedValue(new Map());
       vi.spyOn(service, 'getCashSeries').mockImplementation(async (_ws, dates, _scope, missing) => {
-        missing?.add('JPY');
+        missing?.set('JPY', '2026-01-10');
         return new Map(dates.map(date => [date, new Map([['KZT', 1000]])]));
       });
       vi.spyOn(service, 'getDebtSeries').mockImplementation(
         async (_ws, dates, _scope, missing) => {
-          missing?.add('GBP');
+          missing?.set('GBP', '2026-01-10');
           const owed = new Map(dates.map(date => [date, new Map<string, number>()]));
           return { total: owed, cards: owed };
         },
@@ -388,7 +392,7 @@ describe('BalanceService', () => {
 
       const result = await service.getBalanceSheet('ws-1', '2026-02-15');
 
-      expect(result.assets.total).toBe(1000);
+      expect(result.assets.total).toBeNull();
       expect(result.missingRates).toEqual(['GBP', 'JPY']);
     });
   });
@@ -534,13 +538,13 @@ describe('BalanceService', () => {
         .mockReturnValue(queryBuilderReturning([]));
       statementRepository.createQueryBuilder.mockReturnValue(queryBuilderReturning([]));
 
-      const missing = new Set<string>();
+      const missing = new Map<string, string>();
       const series = await service.getCashSeries('ws-1', ['2026-01-31'], {}, missing);
 
       expect(series.get('2026-01-31')?.get('EUR')).toBeCloseTo(opened - spentUsd / usdPerEur, 6);
       expect([...(series.get('2026-01-31')?.keys() ?? [])]).toEqual(['EUR']);
       // Left out, but said so: the page lists the currency it had no rate for.
-      expect([...missing]).toEqual(['JPY']);
+      expect([...missing.keys()]).toEqual(['JPY']);
       expect(exchangeRatesService.getRateOrNull).toHaveBeenCalledWith('USD', 'EUR', '2026-01-10', 'ws-1');
     });
 

@@ -76,10 +76,16 @@ function repeatedEntries(entries: readonly Entry[], currency: string): string {
     .join('\n');
 }
 
+/** An emptied trends list is not "nothing happened": it is unknown, for these currencies. */
+const unratedTrends = (trends: TrendsResponse): string =>
+  `Unknown, no exchange rate for ${trends.notCountedRates.join(', ')}.`;
+
 /** Trends lists only the top categories; the rest is named so the list still adds up. */
 function trendCategories(trends: TrendsResponse, currency: string): string {
+  const total = trends.sources.statements.expense;
+  if (total === null) return unratedTrends(trends);
   const listed = trends.categories.reduce((sum, category) => sum + category.amount, 0);
-  const rest = trends.sources.statements.expense - listed;
+  const rest = total - listed;
   const others = rest >= 0.01 ? `\nAll other categories: ${money(rest, currency)}` : '';
   return `${formatCategories(trends.categories, currency)}${others}`;
 }
@@ -152,7 +158,9 @@ Please:
       const currency = dashboard.snapshot.currency;
       const period = periodOf(dashboard, context, 30);
       // The trends list holds only who paid me; who I paid comes from the dashboard.
-      const incomeSources = formatNamedTotals(trends.counterparties, currency, 10);
+      const incomeSources = trends.notCountedRates.length
+        ? unratedTrends(trends)
+        : formatNamedTotals(trends.counterparties, currency, 10);
       const merchants = formatNamedTotals(dashboard.topMerchants, currency, 5);
       return `You are a financial analyst. ${todayLine()} Here is who I did business with over ${period.text}.
 
@@ -181,15 +189,18 @@ Please:
       const currency = dashboard.snapshot.currency;
       const period = periodOf(trends, context, 30);
       const entries = await periodEntries(period);
-      const largest = [...entries]
-        .sort((left, right) => right.amount - left.amount)
-        .slice(0, LARGEST_ROWS)
-        .map(entry => entryLine(entry, currency));
+      // A row with no rate has no amount to rank by: no "largest" while there is one.
+      const largest = entries.some(entry => entry.amount === null)
+        ? ['unknown: some rows have no exchange rate']
+        : [...entries]
+            .sort((left, right) => Number(right.amount) - Number(left.amount))
+            .slice(0, LARGEST_ROWS)
+            .map(entry => entryLine(entry, currency));
       const repeated = repeatedEntries(entries, currency);
       return `You are a financial fraud and anomaly detection specialist. ${todayLine()} Here is my transaction data for ${period.text}.
 
 Daily totals:
-${formatDays(trends.dailyTrend, currency)}
+${trends.notCountedRates.length ? unratedTrends(trends) : formatDays(trends.dailyTrend, currency)}
 
 The largest transactions (${largest.length} of ${entries.length}):
 ${largest.join('\n') || '- no transactions in this period'}

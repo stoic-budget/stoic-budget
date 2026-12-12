@@ -3,6 +3,7 @@ import type { StatementsQuery } from '../../contracts';
 import { BankName, type Statement, StatementStatus } from '../../entities/statement.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import { reviewHoldsStatementRows } from '../review-inbox/review-queue.queries';
+import { statementIsMixedSql } from './helpers/mixed-totals';
 import { getDatePresetRange } from './statement-date-presets.util';
 import { buildStatementSearchClause } from './statement-search.util';
 
@@ -15,9 +16,12 @@ import { buildStatementSearchClause } from './statement-search.util';
 /** The date a document is listed and grouped by: the end of its period, else when it came in. */
 export const STATEMENT_DATE_SQL =
   'DATE(COALESCE(statement.statementDateTo, statement.statementDateFrom, statement.createdAt))';
-/** The larger of its spending and its income. */
-export const STATEMENT_AMOUNT_SQL =
-  'GREATEST(COALESCE(statement.totalDebit, 0), COALESCE(statement.totalCredit, 0))';
+/**
+ * The larger of its spending and its income; null for a mixed-currency statement, which has no
+ * total: no amount filter finds it, and an ascending sort puts it last.
+ */
+export const STATEMENT_AMOUNT_SQL = `(CASE WHEN ${statementIsMixedSql('statement')} THEN NULL
+  ELSE GREATEST(COALESCE(statement.totalDebit, 0), COALESCE(statement.totalCredit, 0)) END)`;
 
 const APPROVED_STATUSES = [
   StatementStatus.VALIDATED,
@@ -79,9 +83,9 @@ function applyReferenceFilter(
   qb.andWhere(`(${conditions.join(' OR ')})`, params);
 }
 
-function applyDateFilter(qb: StatementQuery, filters: StatementsQuery) {
+function applyDateFilter(qb: StatementQuery, filters: StatementsQuery, today: Date) {
   if (filters.datePreset) {
-    const { dateFrom, dateTo } = getDatePresetRange(filters.datePreset, new Date());
+    const { dateFrom, dateTo } = getDatePresetRange(filters.datePreset, today);
     qb.andWhere(`${STATEMENT_DATE_SQL} BETWEEN :dateFrom AND :dateTo`, {
       dateFrom,
       dateTo,
@@ -186,7 +190,12 @@ function applyHasFilter(qb: StatementQuery, has: string[] | undefined) {
 }
 
 /** The filters that read only the statement itself. */
-export function applyStatementFilters(qb: StatementQuery, filters: StatementsQuery): void {
+/** `today`: the workspace's day as local midnight (see `clockDate`), what the period presets count from. */
+export function applyStatementFilters(
+  qb: StatementQuery,
+  filters: StatementsQuery,
+  today: Date,
+): void {
   const search = filters.search ? buildStatementSearchClause(filters.search) : null;
   if (search) {
     qb.andWhere(search.clause, search.params);
@@ -207,7 +216,7 @@ export function applyStatementFilters(qb: StatementQuery, filters: StatementsQue
   }
 
   applyAmountFilter(qb, filters);
-  applyDateFilter(qb, filters);
+  applyDateFilter(qb, filters, today);
   applyReferenceFilter(qb, filters.from, 'from');
   applyReferenceFilter(qb, filters.to, 'to');
 
@@ -321,6 +330,7 @@ const GROUP_ORDER: Record<string, string> = {
 export function orderStatementList(qb: StatementQuery, groupBy: string | undefined): void {
   const order = groupBy ? GROUP_ORDER[groupBy] : undefined;
   if (order) {
-    qb.orderBy(order, 'ASC');
+    // By a selected alias: with pages TypeORM reads an order expression as `alias.column` and fails.
+    qb.addSelect(order, 'group_order').orderBy('group_order', 'ASC');
   }
 }

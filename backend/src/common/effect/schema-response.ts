@@ -8,8 +8,9 @@ import {
 } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
 import { Exit, Schema, SchemaAST } from 'effect';
-import { map, type Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { appError } from '../errors/app-error';
+import { fillMissing, gapsWithoutDays, withGapLog } from '../utils/gap-log';
 import { describeSchemaFailure } from './schema-issues';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -76,6 +77,12 @@ export const projectToContract = (ast: SchemaAST.AST, value: unknown): unknown =
 const toWire = (value: unknown): unknown =>
   value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 
+/**
+ * Answers whose `missingRates` also names currencies read at their first quote: the figure is
+ * shown, so there is no day it is missing from, and `missing` lists only those that blank one.
+ */
+const NAMES_CARRIED_RATES = new Set(['NetWorthController.getNetWorth']);
+
 type ResponseSchema<S extends Schema.Top> = S & Schema.Codec<S['Type'], S['Encoded'], never, never>;
 
 export class ContractResponseInterceptor<S extends Schema.Top> implements NestInterceptor {
@@ -89,17 +96,31 @@ export class ContractResponseInterceptor<S extends Schema.Top> implements NestIn
   }
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
-    return next.handle().pipe(map(value => this.answer(context, value)));
+    // The handler runs on subscribe: inside the log, so its rate lookups are noted.
+    return new Observable(subscriber =>
+      withGapLog(() =>
+        next
+          .handle()
+          .pipe(map(value => this.answer(context, value)))
+          .subscribe(subscriber),
+      ),
+    );
   }
 
   private answer(context: ExecutionContext, value: unknown): unknown {
     const wire = toWire(value);
     if (wire === undefined) return value;
-    const projected = projectToContract(this.ast, wire);
+    const projected = projectToContract(this.ast, fillMissing(wire));
     const exit = this.check(projected);
-    if (Exit.isFailure(exit)) {
-      const handler = `${context.getClass().name}.${context.getHandler().name}`;
-      const issues = describeSchemaFailure(exit.cause);
+    // A day a rate is missing from is part of the contract, which its types cannot say.
+    const name = `${context.getClass().name}.${context.getHandler().name}`;
+    const dayless = NAMES_CARRIED_RATES.has(name) ? [] : gapsWithoutDays(projected);
+    if (Exit.isFailure(exit) || dayless.length > 0) {
+      const handler = name;
+      const issues = [
+        ...(Exit.isFailure(exit) ? describeSchemaFailure(exit.cause) : []),
+        ...dayless,
+      ];
       this.logger.error(`${handler} answered outside its contract: ${issues.join('; ')}`);
       // Outside production a drifted answer fails loudly, so e2e catches it;
       // in production it is logged and still leaves with only declared keys.

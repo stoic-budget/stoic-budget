@@ -5,6 +5,7 @@ import type React from 'react';
 import {
   CalendarRange,
   DollarSign,
+  Globe,
   Home,
   Link2,
   MapPin,
@@ -21,6 +22,7 @@ import { ProcessingSection } from '@/app/settings/profile/components/ProcessingS
 import { ReceiptLocationCaptureSection } from '@/app/settings/profile/components/ReceiptLocationCaptureSection';
 import { SettingsAccordion } from '@/app/settings/profile/components/SettingsAccordion';
 import { WorkspaceProfileSection } from '@/app/settings/profile/components/WorkspaceProfileSection';
+import { WorkspaceTimeZoneSection } from '@/app/settings/profile/components/WorkspaceTimeZoneSection';
 import { resolveOpenSection } from '@/app/settings/profile/helpers/settings-url-state';
 import { useProcessing } from '@/app/settings/profile/hooks/useProcessing';
 import { useSettingsText } from '@/app/settings/profile/hooks/useSettingsText';
@@ -32,6 +34,7 @@ export function DataTab({ section, user, logout }: SettingsTabProps): React.JSX.
   const { tx } = useSettingsText();
   const receiptLocationText = useIntlayer('receiptLocationConsent');
   const monthStartText = useIntlayer('monthStartSection');
+  const timeZoneText = useIntlayer('workspaceTimeZoneSection');
   const openSection = resolveOpenSection('data', section);
 
   const processing = useProcessing(!!user, currentWorkspace?.id, {
@@ -71,6 +74,16 @@ export function DataTab({ section, user, logout }: SettingsTabProps): React.JSX.
         defaultExpanded={openSection === 'month-start'}
       >
         <MonthStartSection />
+      </SettingsAccordion>
+
+      <SettingsAccordion
+        id="time-zone"
+        title={timeZoneText.title.value}
+        description={timeZoneText.description.value}
+        icon={Globe}
+        defaultExpanded={openSection === 'time-zone'}
+      >
+        <WorkspaceTimeZoneSection />
       </SettingsAccordion>
 
       <SettingsAccordion

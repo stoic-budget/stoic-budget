@@ -5,7 +5,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { type EntityManager, In, IsNull, Not, type Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
+import { appDefaultCurrency, currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { fileStillNamed, resolveUploadsDir } from '../../common/utils/uploads.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
+import { dayInZone, loadWorkspaceTimeZone } from '../../common/utils/workspace-time-zone.util';
 import type {
   MetalLot as MetalLotView,
   MetalReceipt as MetalReceiptView,
@@ -33,11 +37,13 @@ import {
   WorkspaceServiceSettingsKey,
 } from '../../entities/workspace-service-settings.entity';
 import { BalanceService } from '../balance/balance.service';
+import { todayFor } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { convertOrNull, rateOrNull } from '../exchange-rates/rate-lookup';
 import { InvestmentsService, type PriceRefreshCount } from './investments.service';
 import { applyLotEdit, assignQuotedSpot, assignSpot, spotTarget } from './metal-lot-edit';
-import { round8, splitLotForSale } from './metal-sale';
-import { metalTotals } from './metal-totals';
+import { oneYearOn, round8, splitLotForSale } from './metal-sale';
+import { metalTotals, realizedOf } from './metal-totals';
 import { fineTroyOunces } from './metal-weight.util';
 
 const INVESTMENTS_SECTION_CODE = 'ASSET_INVESTMENTS';
@@ -119,21 +125,11 @@ export class MetalsService {
       },
     });
 
-    const { byMetal, value, cost, gain, unpricedLots } = metalTotals(
-      lots,
-      sales,
-      context.discounts,
-    );
+    const today = await todayFor(this.exchangeRatesService, workspaceId);
     return {
       currency,
-      value,
-      cost,
-      gain,
-      unpricedLots,
-      dealerValue: round2(lots.reduce((sum, lot) => sum + lot.dealerValue, 0)),
-      realized: round2(sales.reduce((sum, sale) => sum + (sale.realized ?? 0), 0)),
-      insured: round2(lots.reduce((sum, lot) => sum + (lot.insured ?? 0), 0)),
-      byMetal,
+      ...metalTotals(lots, sales, context.discounts, { currency, today }),
+      realized: realizedOf(sales),
       lots,
       sales,
       dealerDiscount: context.discounts,
@@ -263,7 +259,12 @@ export class MetalsService {
     const { sale, left, accountId, photo } = await this.holdingRepository.manager.transaction(
       async manager => {
         const lot = await this.requireLot(workspaceId, lotId, manager);
-        const split = splitLotForSale(lot, dto, currency);
+        const split = splitLotForSale(
+          lot,
+          dto,
+          currency,
+          await clockToday(this.holdingRepository, workspaceId),
+        );
         const saved = await manager.save(MetalSale, manager.create(MetalSale, split.sale));
         if (split.remaining <= 0) {
           await manager.remove(lot);
@@ -391,7 +392,7 @@ export class MetalsService {
   }
 
   private spotQuote(metal: string, currency: string, workspaceId: string) {
-    return this.exchangeRatesService.getRateQuote(metal, currency, undefined, { workspaceId });
+    return this.exchangeRatesService.getRateQuote(metal, currency, undefined, { workspaceId }); // not money: needs the quote's own day, kept as the lot's `pricedAt`
   }
 
   /**
@@ -418,7 +419,7 @@ export class MetalsService {
       currency,
       lot.workspaceId,
     );
-    const value = round2(melt ?? 0);
+    const value = roundToScale(melt ?? 0);
     // No rate for the purchase day: the cost is unknown, and the lot counts as
     // unpriced rather than bought for nothing (#655).
     const converted =
@@ -431,10 +432,10 @@ export class MetalsService {
             lot.workspaceId,
             acquiredOn,
           );
-    const cost = converted === null ? null : round2(converted);
+    const cost = converted === null ? null : roundToScale(converted);
     const discount = context.discounts[metal] ?? 0;
     const premium = await this.premiumAtPurchase(lot, cost, fineOunces, acquiredOn, context);
-    const dealerValue = round2(value * (1 - discount / 100));
+    const dealerValue = roundToScale(value * (1 - discount / 100));
     return {
       id: lot.id,
       metal,
@@ -455,13 +456,15 @@ export class MetalsService {
       costTotal: lot.costTotal === null ? null : Number(lot.costTotal),
       costCurrency: lot.costCurrency,
       cost,
-      gain: cost === null || melt === null ? null : round2(value - cost),
-      costPerOunce: cost !== null && fineOunces > 0 ? round2(cost / fineOunces) : null,
+      gain: cost === null || melt === null ? null : roundToScale(value - cost),
+      costPerOunce: cost !== null && fineOunces > 0 ? roundToScale(cost / fineOunces) : null,
       premium: premium?.amount ?? null,
       premiumPercent: premium?.percent ?? null,
       dealerValue,
       roi:
-        melt !== null && cost !== null && cost > 0 ? round2((dealerValue / cost - 1) * 100) : null,
+        melt !== null && cost !== null && cost > 0
+          ? roundToScale((dealerValue / cost - 1) * 100)
+          : null,
       taxFreeFrom:
         acquiredOn && context.jurisdiction && HOLDING_PERIOD_JURISDICTIONS.has(context.jurisdiction)
           ? oneYearOn(acquiredOn)
@@ -478,7 +481,7 @@ export class MetalsService {
               lot.insuredCurrency ?? currency,
               currency,
               lot.workspaceId,
-            ).then(converted => (converted === null ? null : round2(converted))),
+            ).then(converted => (converted === null ? null : roundToScale(converted))),
       receipt: lot.receiptId ? (context.receipts.get(lot.receiptId) ?? null) : null,
       ownerUserId: lot.ownerUserId,
     };
@@ -507,7 +510,10 @@ export class MetalsService {
     if (spot === null) return null;
     const melt = fineOunces * spot;
     if (!(melt > 0)) return null;
-    return { amount: round2(cost - melt), percent: round2(((cost - melt) / melt) * 100) };
+    return {
+      amount: roundToScale(cost - melt),
+      percent: roundToScale(((cost - melt) / melt) * 100),
+    };
   }
 
   /** A dated rate, asked for once per metal, currency and day. */
@@ -521,10 +527,8 @@ export class MetalsService {
     const key = `${metal}:${currency}:${date}`;
     const cached = context.rates.get(key);
     if (cached !== undefined) return cached;
-    const quote = await this.exchangeRatesService.getRateQuote(metal, currency, date, {
-      workspaceId,
-    });
-    const rate = quote && quote.rate > 0 ? quote.rate : null;
+    const found = await rateOrNull(this.exchangeRatesService, metal, currency, workspaceId, date);
+    const rate = found !== null && found > 0 ? found : null;
     context.rates.set(key, rate);
     return rate;
   }
@@ -533,17 +537,16 @@ export class MetalsService {
     const { currency } = context;
     const soldOn = String(sale.soldOn).slice(0, 10);
     const acquiredOn = sale.acquiredOn ? String(sale.acquiredOn).slice(0, 10) : null;
-    // A sale's proceeds with no rate stay 0: a known gap, the sale's own figure has no flag yet.
-    const proceeds = round2(
-      (await this.convertOrNull(
-        Number(sale.proceeds),
-        sale.proceedsCurrency,
-        currency,
-        sale.workspaceId,
-        soldOn,
-      )) ?? 0,
+    // No rate on the day sold: the proceeds are unknown, never 0 (which would read as a total loss).
+    const converted = await this.convertOrNull(
+      Number(sale.proceeds),
+      sale.proceedsCurrency,
+      currency,
+      sale.workspaceId,
+      soldOn,
     );
-    const costBasis =
+    const proceeds = converted === null ? null : roundToScale(converted);
+    const costConverted =
       sale.costBasis === null
         ? null
         : await this.convertOrNull(
@@ -552,7 +555,10 @@ export class MetalsService {
             currency,
             sale.workspaceId,
             acquiredOn ?? soldOn,
-          ).then(converted => (converted === null ? null : round2(converted)));
+          );
+    const costBasis = costConverted === null ? null : roundToScale(costConverted);
+    // A cost that was entered but cannot be converted is unknown; one never entered is just left out.
+    const costNoRate = sale.costBasis !== null && costConverted === null;
     return {
       id: sale.id,
       metal: sale.metal,
@@ -562,7 +568,8 @@ export class MetalsService {
       proceeds,
       proceedsCurrency: sale.proceedsCurrency,
       costBasis,
-      realized: costBasis === null ? null : round2(proceeds - costBasis),
+      ...(costNoRate ? { costNoRate, costCurrency: sale.costCurrency ?? currency } : {}),
+      realized: costBasis === null || proceeds === null ? null : roundToScale(proceeds - costBasis),
       soldOn,
       acquiredOn,
       counterparty: sale.counterparty,
@@ -603,7 +610,8 @@ export class MetalsService {
       order: { receivedAt: 'DESC' },
       take: Math.min(Math.max(limit, 1), 200),
     });
-    return receipts.map(receipt => receiptView(receipt));
+    const timeZone = await loadWorkspaceTimeZone(this.workspaceRepository, workspaceId);
+    return receipts.map(receipt => receiptView(receipt, timeZone));
   }
 
   private async loadReceipts(workspaceId: string): Promise<Map<string, MetalReceiptView>> {
@@ -616,7 +624,8 @@ export class MetalsService {
     const ids = [...new Set(lots.map(lot => lot.receiptId as string))];
     if (ids.length === 0) return new Map();
     const receipts = await this.receiptRepository.find({ where: { workspaceId, id: In(ids) } });
-    return new Map(receipts.map(receipt => [receipt.id, receiptView(receipt)]));
+    const timeZone = await loadWorkspaceTimeZone(this.workspaceRepository, workspaceId);
+    return new Map(receipts.map(receipt => [receipt.id, receiptView(receipt, timeZone)]));
   }
 
   /** A receipt id is only accepted when it belongs to this workspace. */
@@ -717,10 +726,8 @@ export class MetalsService {
   }
 
   private currencyOf(workspace: Workspace | null): string {
-    const normalized = String(workspace?.currency || '')
-      .trim()
-      .toUpperCase();
-    return /^[A-Z]{3}$/.test(normalized) ? normalized : 'KZT';
+    const normalized = currencyCodeOrDefault(workspace?.currency, '');
+    return /^[A-Z]{3}$/.test(normalized) ? normalized : appDefaultCurrency();
   }
 
   /**
@@ -736,26 +743,17 @@ export class MetalsService {
     workspaceId: string,
     on?: string | null,
   ): Promise<number | null> {
-    if (!Number.isFinite(amount) || amount === 0) return 0;
-    const source = (from || to).toUpperCase();
-    if (source === to) return amount;
-    const rate = await this.exchangeRatesService.getRateOrNull(
-      source,
-      to,
-      on ?? undefined,
-      workspaceId,
-    );
-    return rate === null ? null : amount * rate;
+    return convertOrNull(this.exchangeRatesService, amount, from, to, workspaceId, on);
   }
 }
 
-function receiptView(receipt: Receipt): MetalReceiptView {
+function receiptView(receipt: Receipt, timeZone: string): MetalReceiptView {
   const parsed = receipt.parsedData ?? {};
   return {
     id: receipt.id,
     vendor: parsed.vendor ?? receipt.subject ?? null,
-    date:
-      parsed.date ?? (receipt.receivedAt ? receipt.receivedAt.toISOString().slice(0, 10) : null),
+    // Received at an instant: the day it was on the workspace's clock.
+    date: parsed.date ?? (receipt.receivedAt ? dayInZone(receipt.receivedAt, timeZone) : null),
     amount: parsed.amount ?? null,
     currency: parsed.currency ?? null,
   };
@@ -768,15 +766,4 @@ function defaultLotName(
   unit: MetalWeightUnit,
 ): string {
   return `${quantity} × ${unitWeight} ${unit} ${metal}`;
-}
-
-/** The same day a year on; 29 February lands on 1 March, as the calendar does. */
-function oneYearOn(date: string): string {
-  const parsed = new Date(`${date}T00:00:00.000Z`);
-  parsed.setUTCFullYear(parsed.getUTCFullYear() + 1);
-  return parsed.toISOString().slice(0, 10);
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

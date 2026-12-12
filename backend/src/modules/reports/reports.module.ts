@@ -20,6 +20,7 @@ import { CryptoModule } from '../crypto/crypto.module';
 import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
 import { InvestmentsModule } from '../investments/investments.module';
 import { PayPeriodModule } from '../pay-period/pay-period.module';
+import { TagsModule } from '../tags/tags.module';
 import { BudgetVsActualReport } from './budget-vs-actual.report';
 import { CashFlowMapService } from './cash-flow-map.service';
 import { CustomReportGenerator } from './custom-report.report';
@@ -42,6 +43,8 @@ import { SpendOverTimeReport } from './spend-over-time.report';
 import { StatementsSummaryReport } from './statements-summary.report';
 import { TemplateReportRowsLoader } from './template-report-rows.loader';
 import { TopCategoriesReport } from './top-categories.report';
+import { TopLeaderboardController } from './top-leaderboard.controller';
+import { TopLeaderboardReport } from './top-leaderboard.report';
 import { WorkspaceExportReport } from './workspace-export.report';
 
 @Module({
@@ -68,8 +71,9 @@ import { WorkspaceExportReport } from './workspace-export.report';
     ExchangeRatesModule,
     InvestmentsModule,
     PayPeriodModule,
+    TagsModule,
   ],
-  controllers: [ReportsController, ReportSchedulesController],
+  controllers: [ReportsController, ReportSchedulesController, TopLeaderboardController],
   providers: [
     ReportsService,
     ReportSchedulesService,
@@ -89,6 +93,7 @@ import { WorkspaceExportReport } from './workspace-export.report';
     ReportHistoryService,
     WorkspaceExportReport,
     TopCategoriesReport,
+    TopLeaderboardReport,
     SpendOverTimeReport,
     TemplateReportRowsLoader,
     ReportTemplateGenerator,

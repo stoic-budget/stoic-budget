@@ -22,19 +22,20 @@ const row: TopSpenderAggregateRow = {
   currency: 'EUR',
 } as TopSpenderAggregateRow;
 
-const renderWith = (sortKey: 'amount' | 'average' | 'operations') =>
+const renderWith = (sortKey: 'amount' | 'average' | 'operations', rows = [row]) =>
   render(
     <TopSpendersLeaderboard
-      rows={[row]}
+      rows={rows}
       sortKey={sortKey}
       onSortChange={() => {}}
       onRowClick={() => {}}
       title="List"
       currency="EUR"
-      sourceLabels={{ sourceBank: 'Bank', sourceReceipt: 'Receipt', sourceCrypto: 'Crypto' }}
+      sourceLabels={{ sourceBank: 'Bank', sourceReceipt: 'Receipt', sourceCrypto: 'Crypto', sourceManual: 'Manual' }}
       sortLabels={{ sortByAmount: 'By amount', sortByAverage: 'By average', sortByOperations: 'By operations' }}
       columnLabels={{
         company: 'Company',
+        manualRows: 'Entered by hand',
         source: 'Source',
         operations: 'Operations',
         average: 'Average',
@@ -46,6 +47,12 @@ const renderWith = (sortKey: 'amount' | 'average' | 'operations') =>
   );
 
 describe('TopSpendersLeaderboard', () => {
+  it('heads the rows typed in by hand with the reader\'s wording, not an empty cell', () => {
+    renderWith('amount', [{ ...row, id: 'manual', company: '' }]);
+
+    expect(screen.getByRole('button', { name: 'Entered by hand' })).toBeTruthy();
+  });
+
   it('marks the sorted column, not always the amount', () => {
     renderWith('average');
 

@@ -1,4 +1,10 @@
+import type { DataSource } from 'typeorm';
+import { localDay } from '../../../common/recurrence/date-only';
+import { appDefaultCurrency, currencyOrOwn } from '../../../common/utils/currency.util';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
+import { loadCurrency } from '../../../common/utils/workspace-time-zone.util';
+import { formatDay } from '../../../contracts/money/day';
+import { Workspace } from '../../../entities/workspace.entity';
 
 const CURRENCY_SYMBOLS: Record<string, string> = {
   $: 'USD',
@@ -39,6 +45,22 @@ export function parseImportNumber(raw: string): { value: number | null; currency
   return { value: normalizeNumber(cleaned, { loneDotIsDecimal: true }), currency };
 }
 
+/**
+ * The currency a row states itself, never a fallback: its currency column, else a
+ * code or an unshared symbol in the amount cell ("$" and "¥" are several currencies).
+ */
+export function statedCurrency(column: string, amountCell: string): string | null {
+  const written = normalizeCurrencyCode(column);
+  if (written || /[$¥]/.test(amountCell)) {
+    return knownCurrency(written);
+  }
+  return knownCurrency(parseImportNumber(amountCell).currency);
+}
+
+/** Any three letters read as a code; only a real one may re-denominate a record. */
+const knownCurrency = (code: string | null): string | null =>
+  code && Intl.supportedValuesOf('currency').includes(code) ? code : null;
+
 /** Order of day and month in numeric dates such as `03/04/2026`. */
 export type DateOrder = 'dmy' | 'mdy';
 
@@ -74,9 +96,7 @@ function numericDateIso(match: RegExpExecArray, order: DateOrder): string | null
       ? (Number(match[3]) < 70 ? 2000 : 1900) + Number(match[3])
       : Number(match[3]);
   const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-    ? date.toISOString().slice(0, 10)
-    : null;
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? formatDay(date) : null;
 }
 
 /**
@@ -98,10 +118,11 @@ export function parseImportDate(raw: string, order?: DateOrder | null): string |
   }
   const serial = Number(text);
   if (Number.isFinite(serial) && serial > 15_000 && serial < 80_000) {
-    return new Date(Date.UTC(1899, 11, 30) + serial * 86_400_000).toISOString().slice(0, 10);
+    return formatDay(new Date(Date.UTC(1899, 11, 30) + serial * 86_400_000));
   }
   const date = normalizeDate(text);
-  return date && !Number.isNaN(date.getTime()) ? date.toISOString().slice(0, 10) : null;
+  // `normalizeDate` builds local midnight: its day is read with local parts, not as a UTC instant.
+  return date && !Number.isNaN(date.getTime()) ? localDay(date) : null;
 }
 
 const TRUE_WORDS = ['true', 'yes', 'y', '1', 'да', '+', '✓', '✔', 'x'];
@@ -147,4 +168,19 @@ export function importPeriod(
     return null;
   }
   return from && to && from > to ? { from: to, to: from } : { from, to };
+}
+
+/**
+ * The currency an import's rows are in when the file does not say: the workspace's own, and the
+ * installation default only when the workspace's cannot be read.
+ */
+export async function importCurrency(
+  dataSource: DataSource,
+  workspaceId: string,
+  given: string | null | undefined,
+): Promise<string> {
+  const own = currencyOrOwn(given, '');
+  if (own) return own;
+  const workspace = await loadCurrency(dataSource.getRepository(Workspace), workspaceId, true);
+  return workspace ?? appDefaultCurrency();
 }

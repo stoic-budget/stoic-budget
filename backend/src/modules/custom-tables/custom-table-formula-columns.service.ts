@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { PreviewFormulaBody } from '../../contracts';
 import {
   CustomTableColumn,
@@ -170,6 +171,7 @@ export class CustomTableFormulaColumnsService {
         applyFormulaColumns(
           [row],
           columns.filter(col => col.key !== dto.columnKey),
+          await clockToday(this.customTableRowRepository, workspaceId),
         );
         sample = evaluateFormula(expression, toRowDataRecord(row.data));
       }

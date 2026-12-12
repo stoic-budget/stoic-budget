@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, DecimalString, MissingRate, Timestamp, type Wire } from '../common/wire';
 
 export const LedgerAccountType = Schema.Literals([
   'asset',
@@ -145,6 +145,9 @@ const Freshness = Schema.Struct({
   upToDate: Schema.Boolean,
   pendingTransactions: Schema.Number,
   failingTransactions: Schema.Number,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
+  /** Currencies without a rate that something could not be booked for. */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 
 /** `GET /ledger/reports/accounts/:id`: one account's lines with a running balance. */
@@ -227,7 +230,8 @@ const OpenItem = Schema.Struct({
   dueDate: Schema.NullOr(Schema.String),
   createdAt: Schema.String,
   status: Schema.String,
-  amountInWorkspace: Schema.Number,
+  /** Null when `currency` has no rate to the workspace's: what adds it is unknown. */
+  amountInWorkspace: Schema.NullOr(Schema.Number),
 });
 
 const AgeingBucket = Schema.Literals(['current', 'd1_30', 'd31_60', 'd61_90', 'd90_plus']);
@@ -267,17 +271,24 @@ export const ReconciliationResponse = Schema.Struct({
     Schema.Struct({
       direction: Schema.Literals(['payable', 'receivable']),
       buckets: Schema.Struct({
-        current: Schema.Number,
-        d1_30: Schema.Number,
-        d31_60: Schema.Number,
-        d61_90: Schema.Number,
-        d90_plus: Schema.Number,
+        current: Schema.NullOr(Schema.Number),
+        d1_30: Schema.NullOr(Schema.Number),
+        d31_60: Schema.NullOr(Schema.Number),
+        d61_90: Schema.NullOr(Schema.Number),
+        d90_plus: Schema.NullOr(Schema.Number),
       }),
-      total: Schema.Number,
+      total: Schema.NullOr(Schema.Number),
       top: Schema.Array(
-        Schema.Struct({ vendor: Schema.String, amount: Schema.Number, bucket: AgeingBucket }),
+        Schema.Struct({
+          vendor: Schema.String,
+          amount: Schema.NullOr(Schema.Number),
+          bucket: AgeingBucket,
+        }),
       ),
     }),
   ),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
+  /** Currencies of the open items with no rate: why an ageing figure is null. */
+  missingRates: Schema.Array(Schema.String),
 });
 export type ReconciliationResponse = Wire<typeof ReconciliationResponse>;

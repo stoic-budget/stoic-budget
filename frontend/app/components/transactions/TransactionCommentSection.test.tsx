@@ -56,7 +56,8 @@ describe('TransactionCommentSection', () => {
   });
 
   describe('who edited it last', () => {
-    const at = '2026-05-12T09:30:00.000Z';
+    // Local noon: the line shows the reader's day, whatever zone the test runs in.
+    const at = '2026-05-12T12:00:00';
     const answer = (edit: { by: 'you' | 'member'; name: string | null } | null) =>
       get.mockResolvedValue(apiResponse({ edit: edit && { at, ...edit } }));
     const line = () => screen.findByText(/^Edited/);

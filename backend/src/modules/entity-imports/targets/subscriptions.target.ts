@@ -1,4 +1,5 @@
 import { billingDayAfter } from '../../../common/utils/billing-day.util';
+import { formatDay } from '../../../contracts/money/day';
 import {
   Subscription,
   SubscriptionFrequency,
@@ -10,8 +11,9 @@ import {
   normalizeCurrencyCode,
   parseImportDate,
   parseImportNumber,
+  statedCurrency,
 } from '../helpers/import-values';
-import { resolveEnumAlias } from '../target-aliases';
+import { isUnsupportedFrequency, resolveWording } from '../money-wording';
 import type { ImportContext, ImportTarget, RowResult } from './target.types';
 
 /**
@@ -38,6 +40,10 @@ export class SubscriptionsTarget implements ImportTarget {
         results.push({ index, status: 'error', reason: 'amount' });
         continue;
       }
+      if (isUnsupportedFrequency(ctx.cell(row, 'frequency'))) {
+        results.push({ index, status: 'error', reason: 'frequency' });
+        continue;
+      }
       const key = nameKey(vendorName);
       if (seenInFile.has(key)) {
         results.push({ index, status: 'skipped', reason: 'duplicate' });
@@ -46,8 +52,8 @@ export class SubscriptionsTarget implements ImportTarget {
       seenInFile.add(key);
       const amount = Math.abs(value);
       const frequency =
-        (resolveEnumAlias(
-          'frequency',
+        (resolveWording(
+          'subscriptionFrequency',
           ctx.cell(row, 'frequency'),
         ) as SubscriptionFrequency | null) ?? SubscriptionFrequency.MONTHLY;
       const nextChargeDate = parseImportDate(ctx.cell(row, 'nextChargeDate'));
@@ -55,12 +61,14 @@ export class SubscriptionsTarget implements ImportTarget {
         normalizeCurrencyCode(ctx.cell(row, 'currency')) ?? cellCurrency ?? ctx.currency;
       const current = byVendor.get(key);
       if (current) {
+        const stated = statedCurrency(ctx.cell(row, 'currency'), ctx.cell(row, 'amount'));
         const unchanged =
           Number(current.amount) === amount &&
           current.frequency === frequency &&
+          (stated === null || stated === current.currency?.toUpperCase()) &&
           (nextChargeDate === null ||
             (current.nextChargeDate &&
-              new Date(current.nextChargeDate).toISOString().slice(0, 10) === nextChargeDate));
+              formatDay(new Date(current.nextChargeDate)) === nextChargeDate));
         if (unchanged) {
           results.push({ index, status: 'skipped', reason: 'unchanged', id: current.id });
           continue;
@@ -81,7 +89,8 @@ export class SubscriptionsTarget implements ImportTarget {
           await repo.update(current.id, {
             amount,
             frequency,
-            currency,
+            // Only a currency the row states changes it; a row that moves the price keeps it.
+            currency: stated ?? current.currency,
             // A plain update runs no entity hook: the billing day is set here.
             ...(nextChargeDate
               ? {

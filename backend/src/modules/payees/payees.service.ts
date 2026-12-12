@@ -33,7 +33,7 @@ import { ClassificationService } from '../classification/services/classification
 import { VIES_COUNTRIES, ViesService } from '../reference-data/vies.service';
 import { applyRememberedHabits } from '../tags/habit-memory';
 import { TaxAssignmentService } from '../tax/tax-assignment.service';
-import { findOrCreatePayeeByName, type PayeeChange } from './payee-resolution';
+import { columnDay, findOrCreatePayeeByName, type PayeeChange } from './payee-resolution';
 import { movePayeesInto } from './payee-truncation';
 import { UNDECIDED_CATEGORY_SOURCES } from './payee-undecided';
 
@@ -230,7 +230,7 @@ export class PayeesService {
         vatIdCheckedAt: row.vatIdCheckedAt ? new Date(row.vatIdCheckedAt).toISOString() : null,
         supplyType: row.supplyType,
         transactionCount: Number(row.transactionCount),
-        lastSeen: row.lastSeen ? new Date(row.lastSeen).toISOString().slice(0, 10) : null,
+        lastSeen: row.lastSeen ? columnDay(row.lastSeen) : null,
       };
     });
 

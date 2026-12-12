@@ -14,24 +14,28 @@ import type {
   WalletSeries,
   WalletSummary,
 } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import { Statement, StatementStatus } from '../../entities/statement.entity';
 import { Transaction } from '../../entities/transaction.entity';
 import { DEBT_WALLET_TYPES, SPENDABLE_WALLET_TYPES, Wallet } from '../../entities/wallet.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
+import { unassignedBalances } from '../balance/unassigned-rows';
+import { banksWithoutAccount } from '../dashboard/opening-balance';
 import {
   addAmount,
   type CurrencyAmounts,
   CurrencyConverter,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
+import { todayFor } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
-import { balanceCheckOf, reconciliationsFrom } from './wallet-balance-check';
-import { balanceDays, monthDates } from './wallet-balance-days';
+import { reconciliationsFrom } from './wallet-balance-check';
+import { balanceDays, monthDates, unknownFromDay } from './wallet-balance-days';
 import { saveWalletChange } from './wallet-change';
 import { creditLimitPatch } from './wallet-credit-limit';
+import { walletItem } from './wallet-item';
 import { type WalletLedger, walletLedgers } from './wallet-ledger';
-import { walletStoredFields } from './wallet-stored-fields';
 
 /** Statements whose rows are read and real; the same set the balance sheet trusts. */
 const LIVE_STATEMENT_STATUSES = [
@@ -39,8 +43,6 @@ const LIVE_STATEMENT_STATUSES = [
   StatementStatus.VALIDATED,
   StatementStatus.COMPLETED,
 ];
-
-const round2 = (value: number) => Math.round(value * 100) / 100;
 
 @Injectable()
 export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
@@ -114,16 +116,33 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
 
     const assets: CurrencyAmounts = new Map();
     const debts: CurrencyAmounts = new Map();
+    // An account with a row in a currency that has no rate has no balance: the totals wait for it.
+    const noBalance = new Set<string>();
     for (const wallet of active) {
       const currency = normalizeCurrencyCode(wallet.currency);
-      if (DEBT_WALLET_TYPES.includes(wallet.type)) {
+      if (wallet.balance === null) {
+        for (const code of wallet.unconvertedCurrencies) noBalance.add(code);
+      } else if (DEBT_WALLET_TYPES.includes(wallet.type)) {
         addAmount(debts, currency, -wallet.balance);
       } else {
         addAmount(assets, currency, wallet.balance);
       }
     }
 
-    const today = new Date().toISOString().slice(0, 10);
+    // Money the accounts do not hold: the closing balance of each bank no account holds yet and
+    // the rows booked to no account, which net worth and the dashboard count as assets too.
+    const [banks, unassigned] = await Promise.all([
+      banksWithoutAccount(this.transactionRepository, workspaceId),
+      unassignedBalances(this.transactionRepository, workspaceId),
+    ]);
+    const outside: CurrencyAmounts = new Map();
+    for (const row of [...banks, ...unassigned]) {
+      const currency = normalizeCurrencyCode(row.currency);
+      addAmount(assets, currency, Number(row.balance) || 0);
+      addAmount(outside, currency, Number(row.balance) || 0);
+    }
+
+    const today = await todayFor(this.exchangeRates, workspaceId);
     const currencies = new Set([...assets.keys(), ...debts.keys()]);
     const converter = await CurrencyConverter.load(
       this.exchangeRates,
@@ -132,17 +151,21 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
       workspaceId,
     );
     const assetsTotal = converter.convertAll(assets, today);
+    const outsideTotal = converter.convertAll(outside, today);
     const debtsTotal = converter.convertAll(debts, today);
-    const unconverted = converter.missing.map(currency => ({
+    const unconverted = [...new Set([...converter.leftOut, ...noBalance])].map(currency => ({
       currency,
       assets: roundToScale(assets.get(currency) ?? 0, currency),
       debts: roundToScale(debts.get(currency) ?? 0, currency),
     }));
 
+    // No rate, no total: the currencies without one are listed, and the totals wait for a rate.
+    const { known } = rated(converter.missingFrom, [...noBalance]);
     return {
       currency: target,
-      assets: round2(assetsTotal),
-      debts: round2(debtsTotal),
+      assets: known(roundToScale(assetsTotal, target)),
+      debts: known(roundToScale(debtsTotal, target)),
+      outsideAccounts: known(roundToScale(outsideTotal, target)),
       unconverted,
     };
   }
@@ -158,10 +181,14 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
     );
 
     let balance = Number(wallet.initialBalance) || 0;
-    return (ledgers.get(wallet.id)?.days ?? []).map(day => {
-      balance += day.net;
-      return { date: day.date, balance: round2(balance) };
-    });
+    // The days before a row without a rate: from it on the balance is unknown, not a smaller sum.
+    const until = ledgers.get(wallet.id)?.firstUnrated ?? '9999-12-31';
+    return (ledgers.get(wallet.id)?.days ?? [])
+      .filter(day => day.date < until)
+      .map(day => {
+        balance += day.net;
+        return { date: day.date, balance: roundToScale(balance, wallet.currency) };
+      });
   }
 
   /**
@@ -181,7 +208,7 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
       wallets,
     );
     // Rates exist up to today; a later day of this month takes today's, never a fetch for the future.
-    const today = new Date().toISOString().slice(0, 10);
+    const today = await todayFor(this.exchangeRates, workspaceId);
     const rateDates = dates.some(date => date <= today)
       ? dates.filter(date => date <= today)
       : dates;
@@ -201,14 +228,18 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
         ledgers.get(wallet.id)?.days ?? [],
         dates,
       );
-      return balances.map((balance, index) => {
+      // From the first row with no rate on its day the account's balance is unknown.
+      const unknownFrom = ledgers.get(wallet.id)?.firstUnrated ?? null;
+      const known = unknownFromDay(balances, dates, unknownFrom);
+      return known.map((balance, index) => {
+        if (balance === null) return null;
         // A rate is never 0, so one unit converting to 0 means the day has none.
         const rate = converter.convert(
           1,
           own,
           dates[index] > lastRateDate ? lastRateDate : dates[index],
         );
-        return rate === 0 ? null : round2(balance * rate);
+        return rate === 0 ? null : roundToScale(balance * rate, currency);
       });
     });
 
@@ -247,22 +278,9 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
     ]);
     const reconciliations = await this.reconciliations(workspaceId, wallets, ledgers);
 
-    return wallets.map(wallet => {
-      const ledger = ledgers.get(wallet.id);
-      return {
-        ...walletStoredFields(wallet),
-        balance: roundToScale(
-          (Number(wallet.initialBalance) || 0) + (ledger?.net ?? 0),
-          wallet.currency,
-        ),
-        unconvertedCurrencies: ledger?.unconverted ?? [],
-        transactionCount: ledger?.count ?? 0,
-        pendingReviewCount: pending.get(wallet.id) ?? 0,
-        lastActivityAt: ledger?.lastDate ?? null,
-        reconciliation: reconciliations.get(wallet.id) ?? null,
-        balanceCheck: balanceCheckOf(wallet, ledger?.days ?? []),
-      };
-    });
+    return wallets.map(wallet =>
+      walletItem(wallet, ledgers.get(wallet.id), pending.get(wallet.id) ?? 0, reconciliations),
+    );
   }
 
   /** Rows of each account still in Review, so the page can say why a balance lags the bank. */

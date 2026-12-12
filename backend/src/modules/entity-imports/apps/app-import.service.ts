@@ -5,6 +5,7 @@ import { Exit, Schema } from 'effect';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
 import type { PermissionSubject } from '../../../common/authz/request-permissions';
 import { appError } from '../../../common/errors/app-error';
+import { clockToday } from '../../../common/utils/workspace-clock.util';
 import {
   AppImportAccountChoices,
   type AppImportForm,
@@ -25,6 +26,7 @@ import { ClassificationService } from '../../classification/services/classificat
 import { budgetOutcome, budgetsByCategory, upsertBudget } from '../helpers/budget-upsert';
 import { announceImported, categorizeImported } from '../helpers/import-follow-up';
 import { APP_IMPORT_TARGET } from '../helpers/import-undo';
+import { importCurrency } from '../helpers/import-values';
 import {
   type AppWriteContext,
   createAccounts,
@@ -80,7 +82,7 @@ export class AppImportService {
     await ensureAppImportPermission(this.members, userId, workspaceId, apiKey, withBudgets);
     const dryRun = form.dryRun === true;
     const choices = {
-      currency: (form.currency ?? 'USD').toUpperCase(),
+      currency: await importCurrency(this.dataSource, workspaceId, form.currency),
       accounts: this.accountChoices(form.accounts),
     };
     const walk = (manager: EntityManager) =>
@@ -187,7 +189,7 @@ export class AppImportService {
     const plan = planTransactions(txns, known, names, ref);
     const budgetPlan = planBudgets(
       files.flatMap(file => file.budgets),
-      new Date().toISOString().slice(0, 10),
+      await clockToday(ctx, workspaceId),
     );
     const budgetRows = files
       .flatMap(file => file.budgets)

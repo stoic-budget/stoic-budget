@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type {
   ReturnsFlag,
   ReturnsPoint,
@@ -8,12 +9,12 @@ import type {
 import { decimate, everyDay, shiftDays } from '../balance/snapshot-series';
 import type { ValuedInvestmentFlow } from './investment-flows.service';
 import { type CashFlow, cumulativeNet, modifiedDietz, xirr } from './returns-math';
-import { round2, type TrackedSource } from './returns-sources';
+import { type TrackedSource } from './returns-sources';
 
 const MAX_SERIES_POINTS = 200;
 const YEAR_DAYS = 365;
 
-type Flow = Pick<ValuedInvestmentFlow, 'date' | 'value' | 'kind'>;
+type Flow = Pick<ValuedInvestmentFlow, 'date' | 'value' | 'kind' | 'unrated'>;
 
 /** A flow from the portfolio's side: money in positive, money out negative. */
 function portfolioFlow(flow: Flow): CashFlow {
@@ -51,7 +52,7 @@ export function openingValue(
   range: ReturnsRange,
   from: string,
   histories: Map<string, Array<{ date: string }>>,
-  valueAt: (source: TrackedSource, date: string) => number,
+  valueAt: (source: TrackedSource, date: string) => number | null,
   pricedAt: (source: TrackedSource, date: string) => number | null = () => null,
 ): number | null {
   if (range === 'all') {
@@ -93,16 +94,22 @@ function tradesSpentTheMoney(source: TrackedSource, from: string): boolean {
 
 export function periodRow(
   source: TrackedSource,
-  startValue: number,
+  startValue: number | null,
   from: string,
   to: string,
 ): Omit<ReturnsSource, 'includedInReturn' | 'flags'> {
   const inWindow = source.flows.filter(flow => flow.date > from && flow.date <= to);
+  // A flow with no rate: what moved is unknown, and so is the gain over it.
+  const unrated = source.flows.some(flow => flow.unrated);
   const total = (kind: Flow['kind']) =>
-    round2(inWindow.filter(flow => flow.kind === kind).reduce((sum, flow) => sum + flow.value, 0));
+    unrated
+      ? null
+      : roundToScale(
+          inWindow.filter(flow => flow.kind === kind).reduce((sum, flow) => sum + flow.value, 0),
+        );
   const { gain, percent } = modifiedDietz({
-    startValue,
-    endValue: source.liveValue,
+    startValue: startValue ?? 0,
+    endValue: source.liveValue ?? 0,
     from,
     to,
     flows: inWindow.map(portfolioFlow),
@@ -112,15 +119,30 @@ export function periodRow(
     id: source.id,
     name: source.name,
     scope: 'period',
-    startValue: round2(startValue),
-    endValue: round2(source.liveValue),
+    startValue: startValue === null ? null : roundToScale(startValue),
+    endValue: source.liveValue === null ? null : roundToScale(source.liveValue),
     contributions: total('contribution'),
     withdrawals: total('withdrawal'),
     income: total('income'),
-    gain,
-    returnPercent: percent === null ? null : round2(percent),
+    gain: source.liveValue === null || unrated || startValue === null ? null : gain,
+    returnPercent: percent === null || startValue === null ? null : roundToScale(percent),
   };
 }
+
+/** Every figure of the summary while a rate is missing. */
+export const UNKNOWN_SUMMARY: ReturnsSummary = {
+  startValue: null,
+  endValue: null,
+  contributions: null,
+  withdrawals: null,
+  income: null,
+  gain: null,
+  netInvested: null,
+  returnPercent: null,
+  method: 'modified_dietz',
+  annualizedPercent: null,
+  annualizedMethod: null,
+};
 
 export function summarize(
   included: Array<{ source: TrackedSource; startValue: number }>,
@@ -129,7 +151,7 @@ export function summarize(
   flags: ReturnsFlag[],
 ): ReturnsSummary {
   const startValue = included.reduce((sum, entry) => sum + entry.startValue, 0);
-  const endValue = included.reduce((sum, entry) => sum + entry.source.liveValue, 0);
+  const endValue = included.reduce((sum, entry) => sum + (entry.source.liveValue ?? 0), 0);
   const all = included.flatMap(entry => entry.source.flows);
   const inWindow = all.filter(flow => flow.date > from && flow.date <= to);
   const total = (kind: Flow['kind']) =>
@@ -156,21 +178,21 @@ export function summarize(
     if (rate === null) {
       flags.push({ code: 'xirr_no_solution' });
     } else {
-      annualizedPercent = round2(rate * 100);
+      annualizedPercent = roundToScale(rate * 100);
     }
   }
 
   return {
-    startValue: round2(startValue),
-    endValue: round2(endValue),
-    contributions: round2(total('contribution')),
-    withdrawals: round2(total('withdrawal')),
-    income: round2(total('income')),
+    startValue: roundToScale(startValue),
+    endValue: roundToScale(endValue),
+    contributions: roundToScale(total('contribution')),
+    withdrawals: roundToScale(total('withdrawal')),
+    income: roundToScale(total('income')),
     gain,
-    netInvested: round2(
+    netInvested: roundToScale(
       all.reduce((sum, flow) => sum + (flow.kind === 'income' ? 0 : portfolioFlow(flow).amount), 0),
     ),
-    returnPercent: percent === null ? null : round2(percent),
+    returnPercent: percent === null ? null : roundToScale(percent),
     method: 'modified_dietz',
     annualizedPercent,
     annualizedMethod: annualizedPercent === null ? null : 'xirr',
@@ -181,7 +203,7 @@ export function summarize(
 export function buildSeries(
   included: TrackedSource[],
   days: string[],
-  valueAt: (source: TrackedSource, date: string) => number,
+  valueAt: (source: TrackedSource, date: string) => number | null,
 ): ReturnsPoint[] {
   const net = cumulativeNet(
     days,
@@ -191,7 +213,7 @@ export function buildSeries(
   );
   const points = days.map((date, index) => ({
     date,
-    value: round2(included.reduce((sum, source) => sum + valueAt(source, date), 0)),
+    value: roundToScale(included.reduce((sum, source) => sum + (valueAt(source, date) ?? 0), 0)),
     netContributed: net[index],
   }));
   return decimate(points, MAX_SERIES_POINTS);

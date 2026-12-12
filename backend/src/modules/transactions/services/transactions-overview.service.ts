@@ -1,13 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
-import { onlyFlows } from '../../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  netFlowAmountSql,
+  onlyFlows,
+} from '../../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../../common/utils/currency.util';
+import { roundToScale } from '../../../common/utils/money.util';
 import { applyOwnerFilter, type OwnerFilter } from '../../../common/utils/transaction-owner.util';
 import { PRIVATE_PLACEHOLDER } from '../../../common/utils/transaction-privacy.util';
+import { loadWorkspaceTimeZone, todayInZone } from '../../../common/utils/workspace-time-zone.util';
 import type { TransactionsOverview } from '../../../contracts';
+import { formatDay, parseDay } from '../../../contracts/money/day';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Wallet } from '../../../entities/wallet.entity';
+import { Workspace } from '../../../entities/workspace.entity';
 import { daySql, loadDayConverter } from '../../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { runningBalances } from '../../wallets/wallet-ledger';
@@ -36,6 +44,7 @@ interface FlowGroup {
   currency: string;
   day: string;
   total: string;
+  net: string;
 }
 
 interface Filters {
@@ -61,6 +70,8 @@ export class TransactionsOverviewService {
     @InjectRepository(Wallet)
     private readonly walletRepository: Repository<Wallet>,
     private readonly exchangeRatesService: ExchangeRatesService,
+    @InjectRepository(Workspace)
+    private readonly workspaceRepository: Repository<Workspace>,
   ) {}
 
   async getOverview(
@@ -68,10 +79,14 @@ export class TransactionsOverviewService {
     filters: Filters,
     viewerMemberId: string | null,
   ): Promise<TransactionsOverview> {
-    const currency = currencyCodeOrDefault(filters.convertTo);
+    // No display currency asked for: the workspace's own.
+    const currency = filters.convertTo
+      ? currencyCodeOrDefault(filters.convertTo)
+      : currencyCodeOrDefault(await this.exchangeRatesService.workspaceCurrency(workspaceId));
+    const timeZone = await loadWorkspaceTimeZone(this.workspaceRepository, workspaceId);
     const [groups, months] = await Promise.all([
       this.flowGroups(workspaceId, filters, viewerMemberId),
-      this.monthCounts(workspaceId, filters),
+      this.monthCounts(workspaceId, filters, timeZone),
     ]);
     const walletNames = await this.walletNames(
       workspaceId,
@@ -83,6 +98,7 @@ export class TransactionsOverviewService {
       currency,
       groups,
       workspaceId,
+      timeZone,
     );
 
     const categories = new Slices();
@@ -95,7 +111,8 @@ export class TransactionsOverviewService {
       }
       const value = convert(group.total, group.currency, group.day);
       if (!group.transfer) {
-        categories.add(group.categoryId ?? UNCATEGORIZED_SLICE, group.categoryName ?? '', value);
+        const net = convert(group.net, group.currency, group.day);
+        categories.add(group.categoryId ?? UNCATEGORIZED_SLICE, group.categoryName ?? '', net);
       }
       const own = walletSide(group.walletId, walletNames);
       const other =
@@ -109,9 +126,11 @@ export class TransactionsOverviewService {
 
     return {
       currency,
-      categories: categories.list(),
-      sources: sources.list(),
-      destinations: destinations.list(),
+      missing: convert.missingFrom,
+      // No rate, no slices: ones summed without the unrated rows would read as the whole.
+      categories: convert.missingFrom.length > 0 ? [] : categories.list(),
+      sources: convert.missingFrom.length > 0 ? [] : sources.list(),
+      destinations: convert.missingFrom.length > 0 ? [] : destinations.list(),
       months,
     };
   }
@@ -192,10 +211,9 @@ export class TransactionsOverviewService {
       )
       .addSelect('transaction.currency', 'currency')
       .addSelect(daySql('transaction'), 'day')
-      .addSelect(
-        'SUM(ABS(COALESCE(transaction.amount, COALESCE(transaction.credit, 0) - COALESCE(transaction.debit, 0))))',
-        'total',
-      )
+      // What moved, for the two money-movement pies; net of refunds for the category pie.
+      .addSelect(`SUM(${flowAmountSql('transaction')})`, 'total')
+      .addSelect(`SUM(${netFlowAmountSql('transaction')})`, 'net')
       .where('transaction.workspaceId = :workspaceId', { workspaceId })
       .setParameters({ viewer: viewerMemberId, placeholder: PRIVATE_PLACEHOLDER });
     onlyFlows(query, 'transaction');
@@ -209,12 +227,14 @@ export class TransactionsOverviewService {
   private async monthCounts(
     workspaceId: string,
     filters: Filters,
+    timeZone: string,
   ): Promise<Array<{ month: string; count: number }>> {
-    const end = filters.dateTo ?? new Date();
+    // Without a period end it is today, on the workspace's clock.
+    const end = filters.dateTo ?? parseDay(todayInZone(timeZone));
     const months: string[] = [];
     for (let back = 0; back < MONTHS_LISTED; back += 1) {
       const day = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - back, 1));
-      months.push(day.toISOString().slice(0, 7));
+      months.push(formatDay(day).slice(0, 7));
     }
     const first = `${months[months.length - 1]}-01`;
     const query = this.transactionRepository
@@ -278,7 +298,7 @@ class Slices {
 
   list(): Array<{ key: string; name: string; value: number }> {
     return [...this.byKey.values()]
-      .map(slice => ({ ...slice, value: Math.round(slice.value * 100) / 100 }))
+      .map(slice => ({ ...slice, value: roundToScale(slice.value) }))
       .filter(slice => slice.value > 0)
       .sort((a, b) => b.value - a.value);
   }

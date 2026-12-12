@@ -40,19 +40,36 @@ export function buildGoalFlowSankey(
   };
 
   const byId = new Map(data.nodes.map(node => [node.id, node]));
+  // A link into a node with no figure is still drawn, as a thin band, and never printed.
+  const known = data.links.map(link => link.value ?? 0);
+  const thin = Math.max(...known, 0) * 0.03 || 1;
+  const unknownLinks = new Set(
+    data.links.filter(link => link.value === null).map(link => `${link.source}>${link.target}`),
+  );
 
   return {
     backgroundColor: 'transparent',
     tooltip: {
       trigger: 'item',
       triggerOn: 'mousemove',
-      formatter: (params: { dataType?: string; name?: string; value?: unknown }) => {
+      formatter: (params: {
+        dataType?: string;
+        name?: string;
+        value?: unknown;
+        data?: { source?: string; target?: string };
+      }) => {
         if (params.dataType === 'edge') {
-          return formatAmount(Number(params.value ?? 0));
+          return unknownLinks.has(`${params.data?.source}>${params.data?.target}`)
+            ? '—'
+            : formatAmount(Number(params.value ?? 0));
         }
         const node = byId.get(String(params.name ?? ''));
         if (!node) {
           return '';
+        }
+        // Spending (or a limit) with no exchange rate is missing: no figure, no verdict.
+        if (node.incomplete || node.actual === null) {
+          return `${label(node)}<br/>${labels.actual}: —`;
         }
         const actual = `${labels.actual}: ${formatAmount(node.actual)}`;
         if (node.planned === null) {
@@ -100,7 +117,7 @@ export function buildGoalFlowSankey(
           name: node.id,
           itemStyle: { color: nodeColor(node, color) },
         })),
-        links: data.links,
+        links: data.links.map(link => ({ ...link, value: link.value ?? thin })),
       },
     ],
   };
@@ -113,7 +130,10 @@ function nodeColor(node: GoalFlowNode, color: ThemeColor): string {
     case 'budget':
       // The one place the chart states a verdict rather than a quantity: a
       // budget past its declared limit reads as danger at a glance.
-      return node.planned !== null && node.actual > node.planned ? color.danger : color.success;
+      if (node.incomplete) return color.catOther;
+      return node.planned !== null && (node.actual ?? 0) > node.planned
+        ? color.danger
+        : color.success;
     case 'other':
       return color.catOther;
     default:

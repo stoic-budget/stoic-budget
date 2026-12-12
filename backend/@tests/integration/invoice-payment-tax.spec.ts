@@ -37,13 +37,16 @@ import {
   Statement,
   StatementStatus,
   TaxRate,
+  TaxReturn,
   TaxSource,
   Transaction,
   TransactionType,
   User,
   Wallet,
   Workspace,
+  WorkspaceServiceSettings,
 } from '../../src/entities';
+import { DatevService } from '../../src/modules/datev/datev.service';
 import { AuditService } from '../../src/modules/audit/audit.service';
 import { ExchangeRatesService } from '../../src/modules/exchange-rates/exchange-rates.service';
 import { NotificationsService } from '../../src/modules/notifications/notifications.service';
@@ -52,10 +55,17 @@ import { PayableRecurrenceService } from '../../src/modules/payables/payable-rec
 import { PayablesService } from '../../src/modules/payables/payables.service';
 import { PayablesExportService } from '../../src/modules/payables/payables-export.service';
 import { UnbookedPaymentsService } from '../../src/modules/payables/unbooked-payments.service';
+import { TaxReserveService } from '../../src/modules/tax/tax-reserve.service';
+import { TaxThresholdService } from '../../src/modules/tax/tax-threshold.service';
 import { TaxAssignmentService } from '../../src/modules/tax/tax-assignment.service';
 import { TaxRatesService } from '../../src/modules/tax/tax-rates.service';
+import { fillMissing, gapsWithoutDays, withGapLog } from '../../src/common/utils/gap-log';
+import { notInFiledReturn } from '../../src/modules/tax/filed-periods';
+import { applyArrivedRates } from '../../src/modules/tax/rated-invoice-rows';
+import { InvoiceRateListener } from '../../src/modules/tax/invoice-rate.listener';
 import { TaxReturnsService } from '../../src/modules/tax/tax-returns.service';
 import { buildUstva, type UstvaRow } from '../../src/modules/tax/ustva/ustva-form';
+import type { UstvaResult } from '../../src/contracts';
 import { UstvaService } from '../../src/modules/tax/ustva/ustva.service';
 import { vatRowsOf } from '../../src/modules/tax/vat-parts';
 import { TransactionTaxSubscriber } from '../../src/modules/tax/transaction-tax.subscriber';
@@ -128,7 +138,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
         vendor: 'Client One GmbH',
         amount: total,
         currency,
-        dueDate: new Date('2026-03-15'),
+        dueDate: new Date('2026-03-15T00:00:00'),
         status: PayableStatus.TO_PAY,
         source: PayableSource.INVOICE,
         comment: 'INV-1',
@@ -175,7 +185,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
         vendor: 'Client Two',
         amount,
         currency: 'EUR',
-        dueDate: new Date('2026-03-15'),
+        dueDate: new Date('2026-03-15T00:00:00'),
         status: PayableStatus.TO_PAY,
         source: PayableSource.MANUAL,
       }),
@@ -187,7 +197,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
       txRepo.create({
         workspaceId,
         statementId,
-        transactionDate: new Date('2026-03-10'),
+        transactionDate: new Date('2026-03-10T00:00:00'),
         counterpartyName: 'CLIENT ONE GMBH',
         paymentPurpose: 'INV-1',
         currency,
@@ -280,21 +290,27 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   /** The rate service failing, as a network error or a crash would leave it. */
   let rateFails = false;
 
-  /** The UStVA rows and form of March, every row in euros. */
-  async function ustvaOf() {
+  /** What the UStVA of March reads, every row in euros. */
+  async function ustvaRows() {
     const service = new UstvaService(
       {} as never,
       txRepo,
       { getRateOrNull: async () => 1 } as never,
       {} as never,
     );
-    const { rows } = await (
+    return (
       service as unknown as {
-        rowsOf: (id: string, from: string, to: string) => Promise<{ rows: UstvaRow[] }>;
+        rowsOf: (
+          id: string,
+          from: string,
+          to: string,
+          currency: string,
+        ) => Promise<{ rows: UstvaRow[]; missingRates: UstvaResult['missingRates'] }>;
       }
-    ).rowsOf(workspaceId, '2026-03-01', '2026-03-31');
-    return buildUstva(2026, rows);
+    ).rowsOf(workspaceId, '2026-03-01', '2026-03-31', 'EUR');
   }
+
+  const ustvaOf = async () => buildUstva(2026, (await ustvaRows()).rows);
 
   const returnOf = (usdRate: number | null = 1) =>
     new TaxReturnsService(
@@ -584,12 +600,12 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
   it('gives the row back when it comes to pay a second bill, and takes it again when that one leaves', async () => {
     const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
     const other = await plainBill(50);
-    const row = await bankRow(107);
+    const row = await bankRow(157);
     await link(invoice, row, 107);
     await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 7 });
 
     await link(other, row, 50);
-    await settlesTo(row.id, engine(107));
+    await settlesTo(row.id, engine(157));
 
     const [payment] = await payables.listPayments(other.id, workspaceId);
     await payables.removePayment(other.id, payment.id, workspaceId);
@@ -881,6 +897,328 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 20.9, taxNetAmount: 110 });
   });
 
+  it('leaves the row unassessed while the day has no rate, and fills it once one is entered', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    dayRate = null;
+    try {
+      await payables.markAsPaid(invoice.id, workspaceId, userId, {
+        paidOn: '2026-03-10',
+        linkedTransactionId: row.id,
+      } as never);
+
+      // Not the category's 19 %: nothing, until the invoice's own VAT can be stated.
+      await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxRateId: null });
+      expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({
+        taxAmount: null,
+        taxNetAmount: null,
+      });
+      const totals = await returnOf();
+      expect(totals.missingRates).toMatchObject([{ transactionId: row.id, currency: 'EUR' }]);
+      expect(totals.invoiceVatPending).toBe(1);
+      // The advance return gives no figures either: it is short of this row.
+      expect((await ustvaRows()).missingRates).toMatchObject([
+        { transactionId: row.id, currency: 'EUR', date: '2026-03-10' },
+      ]);
+      // Booked without its VAT key the file would be wrong: DATEV leaves the row out and says so.
+      const datev = new DatevService(
+        txRepo,
+        dataSource.getRepository(Category),
+        dataSource.getRepository(Workspace),
+        dataSource.getRepository(WorkspaceServiceSettings),
+        { getRateOrNull: async () => 1 } as never,
+      );
+      const preview = await datev.preview(workspaceId, '2026-03-01', '2026-03-31', null);
+      expect(preview.skipped).toMatchObject({
+        foreignCurrency: 1,
+        missing: [{ currency: 'EUR', firstDay: '2026-03-10' }],
+      });
+    } finally {
+      dayRate = 1.12;
+    }
+
+    await new InvoiceRateListener(dataSource).rerun({ workspaceId });
+
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 7.7, taxNetAmount: 110 });
+  });
+
+  /** DATEV, the tax reserve's earnings and the registration threshold, as their pages read March. */
+  async function otherFigures() {
+    const rates = { getRateOrNull: async () => 1, workspaceCurrency: async () => 'EUR' } as never;
+    const datev = new DatevService(
+      txRepo,
+      dataSource.getRepository(Category),
+      dataSource.getRepository(Workspace),
+      dataSource.getRepository(WorkspaceServiceSettings),
+      rates,
+    );
+    const reserve = new TaxReserveService(
+      txRepo,
+      dataSource.getRepository(Workspace),
+      dataSource.getRepository(Category),
+      {} as never,
+      {
+        getReserveSettings: async () => ({ percent: 10, paymentsCategoryId: null }),
+        reserveSetUpOn: async () => null,
+      } as never,
+      rates,
+    );
+    const threshold = new TaxThresholdService(
+      { findOne: async () => ({ id: workspaceId, vatStatus: 'not_registered' }) } as never,
+      txRepo,
+      {
+        getCurrentJurisdiction: async () => ({
+          currency: 'EUR',
+          code: 'DE',
+          registrationThreshold: 1_000_000,
+          thresholdPeriod: 'calendar_year',
+        }),
+      } as never,
+      rates,
+      {} as never,
+    );
+    await datev.saveSettings(workspaceId, {
+      chart: '03',
+      consultantNumber: 1001,
+      clientNumber: 1,
+      bankAccount: null,
+      accounts: { [salesId]: '8400' },
+    });
+    const preview = await datev.preview(workspaceId, '2026-03-01', '2026-03-31', null);
+    return {
+      datev: preview.skipped,
+      bookings: preview.bookings,
+      file: () => datev.exportFile(workspaceId, '2026-03-01', '2026-03-31', null),
+      reserve: await reserve.getReserve(workspaceId, new Date('2026-03-31T12:00:00Z')),
+      threshold: await threshold.getStatus(workspaceId, new Date('2026-03-31T12:00:00Z')),
+    };
+  }
+
+  it('puts a waiting row on the return once the rate arrives without anyone entering it', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    dayRate = null;
+    await payables.markAsPaid(invoice.id, workspaceId, userId, {
+      paidOn: '2026-03-10',
+      linkedTransactionId: row.id,
+    } as never);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 0 });
+
+    rateFails = true;
+    try {
+      expect((await returnOf()).missingRates).toMatchObject([{ transactionId: row.id }]);
+      const short = await otherFigures();
+      expect(short.datev).toMatchObject({ foreignCurrency: 1 });
+      await expect(short.file()).rejects.toThrow();
+      expect(short.reserve.incomeTax).toMatchObject({ earnings: null, amount: null });
+      expect(short.threshold).toMatchObject({ turnover: null });
+    } finally {
+      rateFails = false;
+      // The feed has it now: no event fires.
+      dayRate = 1.12;
+    }
+    // The return and the advance return state what the rate gives at once, and write nothing.
+    const read = await returnOf();
+    expect(read.missingRates).toEqual([]);
+    expect(read.lines).toMatchObject([{ transactionId: row.id, taxAmount: 7.7 }]);
+    expect(read.invoiceVatPending).toBe(0);
+    const advance = await ustvaRows();
+    expect(advance.missingRates).toEqual([]);
+    expect(advance.rows).toHaveLength(1);
+    expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({ taxAmount: null });
+
+    // So do DATEV, the reserve and the threshold, and still nothing is written.
+    const before = await txRepo.findOneByOrFail({ id: row.id });
+    const shown = await otherFigures();
+    expect(shown.datev).toMatchObject({ foreignCurrency: 0, missing: [] });
+    expect(shown.bookings).toBeGreaterThan(0);
+    expect((await shown.file()).buffer.toString('latin1')).toContain('117,70;"S"');
+    expect(shown.reserve.missing).toEqual([]);
+    expect(shown.reserve.incomeTax?.earnings).toBeGreaterThanOrEqual(110);
+    expect(shown.threshold?.missing).toEqual([]);
+    expect(shown.threshold?.turnover).toBeGreaterThanOrEqual(110);
+    expect(await txRepo.findOneByOrFail({ id: row.id })).toEqual(before);
+
+    await new InvoiceRateListener(dataSource).sweep();
+    const totals = await returnOf();
+
+    expect(totals.missingRates).toEqual([]);
+    expect(totals.lines).toMatchObject([{ transactionId: row.id, taxAmount: 7.7 }]);
+  });
+
+  /** The returns service as it files: real rows and returns, the March period. */
+  async function filingService() {
+    const [{ id }] = await dataSource.query('SELECT id FROM tax_jurisdictions LIMIT 1');
+    return new TaxReturnsService(
+      dataSource.getRepository(TaxReturn),
+      txRepo,
+      { getCurrentJurisdiction: async () => ({ id, currency: 'EUR' }) } as never,
+      { getRateOrNull: async () => 1 } as never,
+      {} as never,
+      { createEvent: vi.fn() } as never,
+      { emit: vi.fn() } as never,
+    );
+  }
+
+  it('files the figures of a row whose rate has arrived, and stores them on the row', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    dayRate = null;
+    await link(invoice, row, 107);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 0 });
+    dayRate = 1.12;
+    const service = await filingService();
+
+    const filed = await service.file(workspaceId, '2026-03-01', '2026-03-31');
+
+    expect(Number(filed.outputTax)).toBe(7.7);
+    expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({ taxLocked: true });
+    expect(await stored(row.id)).toMatchObject({ taxAmount: 7.7, taxNetAmount: 110 });
+    await dataSource.getRepository(TaxReturn).delete({ workspaceId });
+  });
+
+  it('refuses to file a row whose figures could not be stored, though a read has them', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    dayRate = null;
+    await link(invoice, row, 107);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 0 });
+    dayRate = 1.12;
+    const service = await filingService();
+    // The write of the figures fails; only the read can work them out.
+    const failing = vi
+      .spyOn(dataSource.manager, 'query')
+      .mockImplementationOnce(async () => [] as never);
+
+    await expect(service.file(workspaceId, '2026-03-01', '2026-03-31')).rejects.toMatchObject({
+      response: { missingRates: [expect.objectContaining({ transactionId: row.id })] },
+    });
+
+    failing.mockRestore();
+    expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({
+      taxAmount: null,
+      taxLocked: false,
+    });
+  });
+
+  it('leaves a past version as it was copied: the schedule does not fill its rows', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    dayRate = null;
+    await link(invoice, row, 107);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 0 });
+    dayRate = 1.12;
+    await dataSource.query(`UPDATE workspaces SET kind = 'version' WHERE id = $1`, [workspaceId]);
+    try {
+      await new InvoiceRateListener(dataSource).sweep();
+      expect(await txRepo.findOneByOrFail({ id: row.id })).toMatchObject({ taxAmount: null });
+      // Nor does reading its return work them out.
+      expect((await returnOf()).missingRates).toMatchObject([{ transactionId: row.id }]);
+      // It still says from which day the rate was missing: the contract asks for it.
+      expect(await daylessGaps(returnOf)).toEqual([]);
+      expect(await daylessGaps(ustvaRows)).toEqual([]);
+    } finally {
+      await dataSource.query(`UPDATE workspaces SET kind = 'standard' WHERE id = $1`, [workspaceId]);
+    }
+  });
+
+  it('redoes an unfiled converted row when the entered rate changes, never a filed one', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const second = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    // A mistyped first rate, under the bank's 1.10, so the day rate binds.
+    dayRate = 1.01;
+    const open = await bankRow(117.7, 'USD');
+    const filed = await bankRow(117.7, 'USD');
+    try {
+      await link(invoice, open, 107);
+      await link(second, filed, 107);
+      await settlesTo(open.id, { taxSource: TaxSource.PARSED, taxAmount: 7.07 });
+      await settlesTo(filed.id, { taxSource: TaxSource.PARSED, taxAmount: 7.07 });
+      await txRepo.update({ id: filed.id }, { taxLocked: true });
+
+      dayRate = 1.05;
+      await new InvoiceRateListener(dataSource).rerun({ workspaceId });
+
+      await settlesTo(open.id, { taxSource: TaxSource.PARSED, taxAmount: 7.35 });
+      expect(await stored(filed.id)).toMatchObject({ taxAmount: 7.07 });
+    } finally {
+      dayRate = 1.12;
+    }
+  });
+
+  /** A paid row left waiting for a rate, which the feed has since delivered. */
+  async function waitingRowWithArrivedRate() {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    dayRate = null;
+    await link(invoice, row, 107);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 0 });
+    dayRate = 1.12;
+    return txRepo.findOneByOrFail({ id: row.id });
+  }
+
+  /** What the response interceptor would refuse: currencies named without a day. */
+  const daylessGaps = (read: () => Promise<{ missingRates: unknown[] }>) =>
+    withGapLog(async () => gapsWithoutDays(fillMissing(await read())));
+
+  it('lists a late row whose rate has arrived with its tax, not as missing a rate', async () => {
+    const row = await waitingRowWithArrivedRate();
+
+    const listed = await notInFiledReturn(
+      txRepo,
+      { getRateOrNull: async () => 1, workspaceCurrency: async () => 'EUR' } as never,
+      {
+        workspaceId,
+        periodStart: '2026-03-01',
+        periodEnd: '2026-03-31',
+        filedAt: new Date(),
+        snapshot: [],
+        currency: 'EUR',
+      },
+    );
+
+    expect(listed).toMatchObject([
+      { transactionId: row.id, reason: 'changed_late', taxAmount: 7.7, currency: 'USD' },
+    ]);
+    expect(await txRepo.findOneByOrFail({ id: row.id })).toEqual(row);
+  });
+
+  it('lists a payment waiting for a rate on the filed return of its period', async () => {
+    const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
+    const row = await bankRow(117.7, 'USD');
+    await txRepo.update({ id: row.id }, { isVerified: true });
+    dayRate = null;
+    try {
+      await link(invoice, row, 107);
+      await settlesTo(row.id, { taxSource: TaxSource.PARSED });
+
+      const listed = await notInFiledReturn(
+        txRepo,
+        { getRateOrNull: async () => 1, workspaceCurrency: async () => 'EUR' } as never,
+        {
+          workspaceId,
+          periodStart: '2026-03-01',
+          periodEnd: '2026-03-31',
+          filedAt: new Date(),
+          snapshot: [],
+          currency: 'EUR',
+        },
+      );
+
+      expect(listed).toMatchObject([
+        { transactionId: row.id, reason: 'no_rate', taxAmount: null, currency: 'EUR', to: 'USD' },
+      ]);
+    } finally {
+      dayRate = 1.12;
+    }
+  });
+
   it('boxes a mixed row by rate on the UStVA', async () => {
     const first = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
     const second = await sentInvoice([{ unitPrice: 100, rate: 'standard' }], 119, 19);
@@ -1016,7 +1354,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     expect(await stored(row.id)).toMatchObject(byHand);
   });
 
-  it("names on the return a payment in another currency still on the engine's VAT", async () => {
+  it('names on the return a payment in another currency still waiting for its VAT', async () => {
     const invoice = await sentInvoice([{ unitPrice: 100, rate: 'reduced' }], 107, 7);
     // No rate stored for the day: the invoice's VAT cannot be worked out yet.
     dayRate = null;
@@ -1033,7 +1371,7 @@ describe('the VAT on an invoice payment (real Postgres)', () => {
     await link(other, plain, 107);
     await settlesTo(plain.id, { taxSource: TaxSource.PARSED, taxAmount: 7 });
     await new Promise(resolve => setTimeout(resolve, 300));
-    expect((await stored(row.id)).taxSource).toBe(TaxSource.DEFAULT);
+    await settlesTo(row.id, { taxSource: TaxSource.PARSED, taxAmount: 0 });
 
     expect((await returnOf(1)).invoiceVatPending).toBe(1);
   });

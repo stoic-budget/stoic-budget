@@ -5,6 +5,7 @@ import * as path from 'path';
 import * as xlsx from 'xlsx';
 import { neutralizeSpreadsheetFormulaCell } from '../../common/utils/spreadsheet-formula.util';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
+import { formatDay } from '../../contracts/money/day';
 import { Payable } from '../../entities/payable.entity';
 import { ExportFormat } from './dto/filter-payables.dto';
 
@@ -67,6 +68,6 @@ export class PayablesExportService {
       return value.split('T')[0];
     }
 
-    return value.toISOString().split('T')[0];
+    return formatDay(value);
   }
 }

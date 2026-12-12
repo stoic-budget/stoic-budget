@@ -115,7 +115,7 @@ export class ReportsController {
         'Content-Disposition',
         `attachment; filename="cash-flow-${map.period.from}-${map.period.to}.csv"`,
       );
-      return cashFlowMapToCsv(map, map.currency);
+      return cashFlowMapToCsv(map, map.currency, user.locale);
     }
     return map;
   }
@@ -215,7 +215,7 @@ export class ReportsController {
         ? await this.reportsService.getLatestTransactionDate(workspaceId)
         : date ||
           (await this.reportsService.getLatestTransactionDate(workspaceId)) ||
-          new Date().toISOString().split('T')[0];
+          (await this.reportsService.today(workspaceId));
     return this.reportsService.generateDailyReport(
       workspaceId,
       reportDate ?? '',
@@ -233,9 +233,9 @@ export class ReportsController {
     @WorkspaceMemberId() selfMemberId?: string | null,
   ) {
     const latest = await this.reportsService.getLatestTransactionPeriod(workspaceId);
-    const currentDate = new Date();
-    const reportYear = year ?? (latest.year || currentDate.getFullYear());
-    const reportMonth = month ?? (latest.month || currentDate.getMonth() + 1);
+    const today = await this.reportsService.today(workspaceId);
+    const reportYear = year ?? (latest.year || Number(today.slice(0, 4)));
+    const reportMonth = month ?? (latest.month || Number(today.slice(5, 7)));
     return this.reportsService.generateMonthlyReport(
       workspaceId,
       reportYear,
@@ -286,10 +286,9 @@ export class ReportsController {
       );
     } else {
       // Daily report for today
-      const today = new Date().toISOString().split('T')[0];
       reportData = await this.reportsService.generateDailyReport(
         workspaceId,
-        today,
+        await this.reportsService.today(workspaceId),
         selfMemberId ?? null,
       );
     }

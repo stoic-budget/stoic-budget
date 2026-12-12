@@ -47,4 +47,5 @@ export interface CustomTableAggregateResult {
   convertedAtTodayRate?: boolean;
   /** Currencies with no rate today, left out of the converted total (#648). */
   missingRates?: string[];
+  missing?: Array<{ currency: string; firstDay: string }>;
 }

@@ -168,6 +168,7 @@ import {
   StatementDetail,
   StoicBalance,
   StorageFileDetails,
+  TopLeaderboard,
   StorageFileList,
   StorageFolder,
   StorageFolderList,
@@ -2228,7 +2229,7 @@ describe('API contracts (e2e)', () => {
       expect(total.body).toMatchObject({
         column: money.body.key,
         total: amounts.reduce((a, b) => a + b, 0),
-        missing: [],
+        missingRates: [],
       });
     });
 
@@ -2637,6 +2638,35 @@ describe('API contracts (e2e)', () => {
       const byTag = await get('/reports/spend-flow?type=expense&groupBy=tag');
       matches(SpendFlow, byTag.body);
       expect(byTag.body.nodes.some((node: { kind: string }) => node.kind === 'tag')).toBe(true);
+    });
+
+    it('GET the Top tables, with rows, a drill-down and a comparison', async () => {
+      const range = `dateFrom=2000-01-01&dateTo=2100-01-01`;
+      for (const groupBy of ['category', 'payee', 'statement']) {
+        const table = await get(`/reports/top-leaderboard?groupBy=${groupBy}&type=expense&${range}`);
+        matches(TopLeaderboard, table.body);
+        expect(table.body.rows.length).toBeGreaterThan(0);
+        expect(table.body.totals.total).toBeGreaterThan(0);
+      }
+      // By tag: the rows the spend-flow By tag test above finds tagged.
+      const byTag = await get(`/reports/top-leaderboard?groupBy=tag&type=expense&${range}`);
+      matches(TopLeaderboard, byTag.body);
+      expect(byTag.body.groupBy).toBe('tag');
+      expect(byTag.body.rows.length).toBeGreaterThan(0);
+      const first = (
+        await get(`/reports/top-leaderboard?groupBy=payee&type=expense&${range}`)
+      ).body.rows[0];
+      const drill = await get(
+        `/reports/top-leaderboard?groupBy=payee&type=expense&${range}&rowId=${encodeURIComponent(first.id)}`,
+      );
+      matches(TopLeaderboard, drill.body);
+      expect(drill.body.records.length).toBeGreaterThan(0);
+      // A period with spending in it and one before it: the answer carries the change.
+      const month = await get('/reports/top-leaderboard?groupBy=category&type=expense&dateFrom=2000-01-01&dateTo=2100-01-01');
+      expect(month.body.comparison).not.toBeNull();
+      const none = await get('/reports/top-leaderboard?groupBy=category&type=income&dateFrom=1990-01-01&dateTo=1990-01-31');
+      matches(TopLeaderboard, none.body);
+      expect(none.body.count).toBe(0);
     });
 
     it('GET /search and /search/recent', async () => {

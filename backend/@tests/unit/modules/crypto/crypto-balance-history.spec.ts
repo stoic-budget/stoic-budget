@@ -21,7 +21,10 @@ function build(
     find: vi.fn(async () => rows),
     findOne: vi.fn(async () => rows[rows.length - 1] ?? null),
   };
-  const holdingsService = { getWorkspaceCurrency: vi.fn(async () => 'EUR') };
+  const holdingsService = {
+    getWorkspaceCurrency: vi.fn(async () => 'EUR'),
+    getWorkspaceTimeZone: vi.fn(async () => 'UTC'),
+  };
   const exchangeRatesService = {
     getRateCurve: vi.fn(async () => curve),
     getRateOrNull: vi.fn(async () => null),
@@ -68,16 +71,16 @@ describe('CryptoBalanceService history and a snapshot in another currency (#787)
     expect(exchangeRatesService.getRateOrNull).not.toHaveBeenCalled();
   });
 
-  it('keeps a snapshot without any rate at face value and names its currency', async () => {
+  it('leaves a snapshot without any rate null and names its currency', async () => {
     const { service } = build([{ date: '2026-03-02', amount: '200', currency: 'USD' }], []);
 
     await expect(service.getHistory(WORKSPACE, 90)).resolves.toEqual({
       currency: 'EUR',
-      series: [{ date: '2026-03-02', value: 200 }],
+      series: [{ date: '2026-03-02', value: null }],
       missingRates: ['USD'],
     });
     await expect(service.portfolioBefore(WORKSPACE, '2026-04-01')).resolves.toEqual({
-      portfolioValue: 200,
+      portfolioValue: null,
       missingRates: ['USD'],
     });
   });

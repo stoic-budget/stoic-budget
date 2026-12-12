@@ -115,6 +115,18 @@ describe('Goal following an account (e2e)', () => {
     await app.close();
   });
 
+  it('tells no plan for a goal that follows an account in a currency with no rate', async () => {
+    const odd = await wallet(owner, { name: 'ACME Odd Currency', currency: 'ZZP', initialBalance: 400 });
+    const created = await goal();
+    await as(owner, request(server()).put(`/goals/${created.id}`)).send({ walletId: odd }).expect(200);
+
+    const plan = (await as(owner, request(server()).get(`/goals/${created.id}/plan`)).expect(200)).body;
+
+    expect(plan.status).toBe('unknown');
+    expect(plan.saved).toBeNull();
+    expect(plan.missing).toEqual([expect.objectContaining({ currency: 'ZZP' })]);
+  });
+
   it("counts the account's balance, takes no contributions, and gives them back on unlink", async () => {
     const savings = await wallet(owner, { name: 'ACME Savings', type: 'savings', initialBalance: 400 });
     const created = await goal();

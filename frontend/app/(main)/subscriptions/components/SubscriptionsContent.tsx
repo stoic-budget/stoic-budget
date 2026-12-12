@@ -43,6 +43,7 @@ import type {
   SubscriptionSummary,
   SubscriptionWorkspaceMember,
 } from '../hooks/useSubscriptionsPage';
+import { visibleChargeCalendar } from './charge-calendar.utils';
 import { attentionGroups, RISK_LABELS, STATUS_LABELS, SubscriptionCard } from './SubscriptionCard';
 import { SubscriptionDetailsDrawer } from './SubscriptionDetailsDrawer';
 import { SubscriptionFormDrawer } from './SubscriptionFormDrawer';
@@ -174,17 +175,10 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
   const matrixView = showCalendar && view === 'matrix';
   // The toolbar filters both views, so the matrix keeps only visible
   // subscriptions and totals what is left.
-  const visibleCalendar = useMemo(() => {
-    const visibleIds = new Set(visibleSubscriptions.map(item => item.id));
-    const rows = props.chargeCalendar.rows.filter(row => visibleIds.has(row.subscriptionId));
-    return {
-      ...props.chargeCalendar,
-      rows,
-      monthTotals: props.chargeCalendar.months.map((_, index) =>
-        rows.reduce((sum, row) => sum + (row.amounts[index] ?? 0), 0),
-      ),
-    };
-  }, [props.chargeCalendar, visibleSubscriptions]);
+  const visibleCalendar = useMemo(
+    () => visibleChargeCalendar(props.chargeCalendar, visibleSubscriptions),
+    [props.chargeCalendar, visibleSubscriptions],
+  );
 
   const titleSummary = subscriptionsTitleSummary(t, {
     status: props.statusFilter,
@@ -298,7 +292,9 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
             label: t.kpiMonthlyCost.value,
             value: (
               <PrivateAmount>
-                {formatAmount(props.summary.totalMonthlyCost, props.workspaceCurrency)}
+                {props.summary.totalMonthlyCost === null
+                  ? '—'
+                  : formatAmount(props.summary.totalMonthlyCost, props.workspaceCurrency)}
               </PrivateAmount>
             ),
           },
@@ -307,7 +303,9 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
             // The money that leaves first; how many charges that is, under it.
             value: (
               <PrivateAmount>
-                {formatAmount(props.summary.upcoming30DaysAmount, props.workspaceCurrency)}
+                {props.summary.upcoming30DaysAmount === null
+                  ? '—'
+                  : formatAmount(props.summary.upcoming30DaysAmount, props.workspaceCurrency)}
               </PrivateAmount>
             ),
             detail: props.isPending ? (
@@ -350,7 +348,9 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
             label: t.realizedAnnualSavings.value,
             value: (
               <PrivateAmount>
-                {formatAmount(props.summary.realizedAnnualSavings, props.workspaceCurrency)}
+                {props.summary.realizedAnnualSavings === null
+                  ? '—'
+                  : formatAmount(props.summary.realizedAnnualSavings, props.workspaceCurrency)}
               </PrivateAmount>
             ),
           },

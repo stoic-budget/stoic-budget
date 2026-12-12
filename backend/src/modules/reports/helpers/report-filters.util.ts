@@ -1,8 +1,9 @@
 import type { SelectQueryBuilder } from 'typeorm';
+import { incomeSideSql, spendingSideSql } from '../../../common/utils/counted-transactions.util';
 import { applyOwnerFilter, parseOwnerFilter } from '../../../common/utils/transaction-owner.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../../common/utils/transaction-privacy.util';
 import type { ReportFiltersQuery } from '../../../contracts';
-import { type Transaction, TransactionType } from '../../../entities/transaction.entity';
+import { type Transaction } from '../../../entities/transaction.entity';
 
 /**
  * The filters top categories and spend over time share, as conditions on a
@@ -14,14 +15,11 @@ export function applyReportFilters(
   query: ReportFiltersQuery,
   selfMemberId: string | null,
 ): void {
+  // Money back into an expense category is on the spending side, not income.
   if (query.type === 'income') {
-    qb.andWhere('transaction.transactionType = :transactionType', {
-      transactionType: TransactionType.INCOME,
-    });
+    qb.andWhere(incomeSideSql('transaction'));
   } else if (query.type === 'expense') {
-    qb.andWhere('transaction.transactionType = :transactionType', {
-      transactionType: TransactionType.EXPENSE,
-    });
+    qb.andWhere(spendingSideSql('transaction'));
   }
 
   if (query.bankName) {

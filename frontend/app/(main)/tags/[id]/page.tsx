@@ -4,6 +4,7 @@ import Skeleton from '@mui/material/Skeleton';
 import { parseISO } from 'date-fns';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { categoryTones } from '@/app/components/charts/chart-theme';
 import {
   MonthBars,
@@ -39,7 +40,7 @@ export default function TagPage(): React.JSX.Element {
 
   const info = summary.data;
   const tag = info?.tag;
-  const money = (value: number) => formatMoney(value, info?.currency ?? 'EUR', locale);
+  const money = (value: number) => formatMoney(value, info?.currency ?? '', locale);
 
   return (
     <div className="seneca-all-tx">
@@ -85,12 +86,13 @@ export default function TagPage(): React.JSX.Element {
             <p className="seneca-all-tx__muted" role="status">
               {tCategory.missingRates.value.replace('{{currencies}}', () =>
                 info.missingRates.join(', '),
-              )}
+              )}{' '}
+              <SetRateLink gaps={info.missing} />
             </p>
           )}
 
           {info.months.length === 0 ? (
-            <p className="seneca-all-tx__muted">{t.nothingCounted}</p>
+            info.direction && <p className="seneca-all-tx__muted">{t.nothingCounted}</p>
           ) : (
             <div className="seneca-all-tx__body" style={{ alignItems: 'stretch' }}>
               <section

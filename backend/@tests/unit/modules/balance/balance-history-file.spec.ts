@@ -1,5 +1,6 @@
 import { readBalanceHistoryFile } from '@/modules/balance/balance-history-file';
 import { BadRequestException } from '@nestjs/common';
+import * as xlsx from 'xlsx';
 
 const csv = (text: string) => Buffer.from(text, 'utf8');
 
@@ -21,6 +22,12 @@ describe('readBalanceHistoryFile', () => {
     expect(rows).toEqual([{ date: '2026-01-10', amount: 1234.56, currency: 'EUR' }]);
   });
 
+  it('reads a number written with an exponent as that number', () => {
+    const rows = readBalanceHistoryFile(csv('Date,Balance\n2026-01-10,1e3\n2026-02-10,1.5E+3\n'));
+
+    expect(rows.map(row => row.amount)).toEqual([1000, 1500]);
+  });
+
   it('skips the note at the bottom instead of refusing the whole file', () => {
     const rows = readBalanceHistoryFile(
       csv('Date,Amount\n2026-01-10,1000\nExported from Mint,\n'),
@@ -39,5 +46,45 @@ describe('readBalanceHistoryFile', () => {
     expect(() => readBalanceHistoryFile(csv('Date,Amount\nnot a date,not a number\n'))).toThrow(
       BadRequestException,
     );
+  });
+
+  it('keeps a comma decimal in a CSV instead of reading it as grouping', () => {
+    const rows = readBalanceHistoryFile(
+      csv('Date;Amount\n2026-01-31;1234,56\n2026-02-28;-0,75\n2026-03-31;1.234,56\n'),
+    );
+
+    expect(rows.map(row => row.amount)).toEqual([1234.56, -0.75, 1234.56]);
+  });
+
+  it('takes a spreadsheet number cell as the number it is', () => {
+    const book = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(
+      book,
+      xlsx.utils.aoa_to_sheet([
+        ['Date', 'Amount'],
+        ['2026-01-31', 1.125],
+        ['2026-02-28', 2345.678],
+      ]),
+      'Sheet1',
+    );
+    const rows = readBalanceHistoryFile(xlsx.write(book, { type: 'buffer', bookType: 'xlsx' }));
+
+    expect(rows.map(row => row.amount)).toEqual([1.125, 2345.678]);
+  });
+
+  it('keeps an ISO day west of UTC', () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'America/Sao_Paulo';
+    try {
+      expect(readBalanceHistoryFile(csv('Date,Amount\n2026-01-31,10\n'))[0].date).toBe(
+        '2026-01-31',
+      );
+    } finally {
+      if (zone === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = zone;
+      }
+    }
   });
 });

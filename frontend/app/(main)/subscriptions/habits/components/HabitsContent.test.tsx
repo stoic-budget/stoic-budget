@@ -73,6 +73,14 @@ describe('HabitsContent', () => {
     );
   });
 
+  it('prefills the earliest day a habit lacks a rate', async () => {
+    serve([{ ...smoking, thisMonth: null, missing: [{ currency: 'XTS', firstDay: '2026-03-09' }, { currency: 'XTT', firstDay: '2026-03-04' }] }]);
+    renderWithQuery(<HabitsContent />);
+
+    await screen.findByRole('article', { name: 'Example Habit' });
+    expect(screen.getByRole('status').querySelector('a')).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
+  });
+
   it('stops marking a place when asked, and offers to undo it', async () => {
     serve([smoking]);
     renderWithQuery(<HabitsContent />);

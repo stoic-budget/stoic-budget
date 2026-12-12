@@ -595,6 +595,26 @@ describe('ImportSessionService', () => {
       expect(queryRunner.release).toHaveBeenCalled();
     });
 
+    it('saves a row with no currency in the workspace currency, not the installation default', async () => {
+      importSessionRepository.findOne.mockResolvedValue({ ...mockSession, statement: null } as never);
+      workspaceRepository.findOne.mockResolvedValue({ id: 'workspace-1', currency: 'KZT' } as never);
+      fingerprintService.generateFingerprint.mockReturnValue('fingerprint-1');
+      queryRunner.manager.create.mockReturnValue({ id: 'tx-1' } as Transaction);
+      queryRunner.manager.save.mockResolvedValue({ id: 'tx-1' } as Transaction);
+      importSessionRepository.update.mockResolvedValue({ affected: 1 } as any);
+
+      await service.processImport(
+        'session-1',
+        [{ ...mockParsedTransaction, currency: '' }],
+        ImportSessionMode.COMMIT,
+      );
+
+      expect(queryRunner.manager.create).toHaveBeenCalledWith(
+        Transaction,
+        expect.objectContaining({ currency: 'KZT' }),
+      );
+    });
+
     it('keeps a committed import successful when saving the session afterwards fails', async () => {
       importSessionRepository.findOne.mockResolvedValue(mockSession);
       fingerprintService.generateFingerprint.mockReturnValue('fingerprint-1');

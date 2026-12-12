@@ -1,4 +1,6 @@
+import { roundToScale, storedDecimal } from '../../../common/utils/money.util';
 import { neutralizeSpreadsheetFormulaCell } from '../../../common/utils/spreadsheet-formula.util';
+import { formatDay } from '../../../contracts/money/day';
 import { CustomTableColumn } from '../../../entities/custom-table-column.entity';
 import { getRowDataValue, type RowDataRecord } from './row-data';
 import { columnSourceConfig } from './source-columns';
@@ -113,11 +115,11 @@ export function parsePositiveAmount(value: unknown): number | null {
   if (!Number.isFinite(normalized) || normalized <= 0) {
     return null;
   }
-  return Number(normalized.toFixed(2));
+  return roundToScale(normalized);
 }
 
 export function toDateOnly(value: Date): string {
-  return value.toISOString().slice(0, 10);
+  return formatDay(value);
 }
 
 export function escapeCsvValue(value: string): string {
@@ -140,7 +142,7 @@ export function buildConvertedCsv(rows: ConvertedTransactionInput[]): Buffer {
         escapeCsvValue(row.merchant),
         escapeCsvValue(row.purpose),
         escapeCsvValue(row.article || ''),
-        row.amount.toFixed(2),
+        storedDecimal(row.amount, row.currency),
         row.currency,
       ].join(','),
     ),

@@ -1,3 +1,7 @@
+import { BadRequestException } from '@nestjs/common';
+import { appError } from '../../common/errors/app-error';
+import { formatDay } from '../../contracts/money/day';
+
 /**
  * Daily series over balance snapshots, shared by every page that charts a
  * line's value over time (net worth, investment returns). A snapshot is a
@@ -92,7 +96,7 @@ export function everyDay(from: string, to: string): string[] {
  * each bucket means a spike survives at every zoom level, which is the whole
  * reason to look at the chart.
  */
-export function decimate<T extends { date: string; value: number }>(
+export function decimate<T extends { date: string; value: number | null }>(
   points: T[],
   limit: number,
 ): T[] {
@@ -118,22 +122,22 @@ export function decimate<T extends { date: string; value: number }>(
   return kept;
 }
 
-/** The lowest and the highest point of a slice, in the order they happened. */
-function extremes<T extends { date: string; value: number }>(points: T[]): T[] {
-  if (points.length === 0) {
-    return [];
-  }
-  let lowest = points[0];
-  let highest = points[0];
+/**
+ * The lowest and the highest point of a slice, in the order they happened. A
+ * slice with an unknown day keeps its first one too, so the gap is not drawn over.
+ */
+function extremes<T extends { date: string; value: number | null }>(points: T[]): T[] {
+  let lowest: T | undefined;
+  let highest: T | undefined;
   for (const point of points) {
-    if (point.value < lowest.value) {
-      lowest = point;
-    }
-    if (point.value > highest.value) {
-      highest = point;
-    }
+    if (point.value === null) continue;
+    if (!lowest || point.value < (lowest.value as number)) lowest = point;
+    if (!highest || point.value > (highest.value as number)) highest = point;
   }
-  return lowest.date <= highest.date ? [lowest, highest] : [highest, lowest];
+  const gap = points.find(point => point.value === null);
+  return [lowest, highest, gap]
+    .filter((point): point is T => point !== undefined)
+    .sort((a, b) => a.date.localeCompare(b.date));
 }
 
 export function minDate(left: string, right: string): string {
@@ -145,7 +149,16 @@ export function maxDate(left: string, right: string): string {
 }
 
 export function isoDate(date: Date): string {
-  return date.toISOString().split('T')[0];
+  return formatDay(date);
+}
+
+/** The day a request names, `YYYY-MM-DD`; a date that does not parse is refused. */
+export function resolveDate(date: string): string {
+  const asDate = new Date(date);
+  if (Number.isNaN(asDate.getTime())) {
+    throw new BadRequestException(appError('BALANCE_DATE_INVALID'));
+  }
+  return formatDay(asDate);
 }
 
 export function shiftDays(date: string, days: number): string {

@@ -1,6 +1,6 @@
+import { roundToScale } from '../../common/utils/money.util';
+import { type AwaitingRow, gaps } from './crypto-awaiting-rate';
 import type { AssetBasis } from './crypto-lots';
-
-const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 /**
  * Gains realised on assets no priced holding carries: coins sold to the last
@@ -12,10 +12,20 @@ const round2 = (value: number): number => Math.round(value * 100) / 100;
 export function closedGains(
   basis: ReadonlyMap<string, AssetBasis>,
   shown: ReadonlySet<string>,
-): { realizedClosed: number; closedBasisIncomplete: boolean } {
+  waiting: AwaitingRow[] = [],
+): {
+  realizedClosed: number | null;
+  closedBasisIncomplete: boolean;
+  waiting?: ReturnType<typeof gaps>;
+} {
   const closed = [...basis.values()].filter(asset => !shown.has(asset.asset));
   return {
-    realizedClosed: round2(closed.reduce((sum, asset) => sum + (asset.realized ?? 0), 0)),
+    // Unknown while a row of a coin no holding shows waits for a rate.
+    realizedClosed: waiting.some(row => !shown.has(row.asset))
+      ? null
+      : roundToScale(closed.reduce((sum, asset) => sum + (asset.realized ?? 0), 0)),
     closedBasisIncomplete: closed.some(asset => asset.incomplete && asset.realized !== 0),
+    // The currencies and first days the waiting rows lack, for the page to name.
+    ...(waiting.length > 0 ? { waiting: gaps(waiting) } : {}),
   };
 }

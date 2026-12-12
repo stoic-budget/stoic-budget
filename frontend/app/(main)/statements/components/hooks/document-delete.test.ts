@@ -8,7 +8,8 @@ vi.mock('@/app/lib/api', () => ({ default: { delete: del } }));
 
 /** An e-mailed receipt from ACME Store, approved. */
 const receipt = (id: string, fields: { transactionId?: string; createdTransaction?: boolean | null }) =>
-  mapReceiptToStatement({
+  mapReceiptToStatement(
+  {
     id,
     source: 'imap',
     subject: 'ACME Store - Wireless Buds',
@@ -17,7 +18,9 @@ const receipt = (id: string, fields: { transactionId?: string; createdTransactio
     status: 'approved',
     parsedData: { amount: 25, currency: 'EUR', vendor: 'ACME Store', date: '2026-11-10' },
     ...fields,
-  })!;
+  },
+  'EUR',
+  )!;
 
 const booked = receipt('r-booked', { transactionId: 'tx-1', createdTransaction: true });
 const attached = receipt('r-attached', { transactionId: 'tx-2', createdTransaction: false });

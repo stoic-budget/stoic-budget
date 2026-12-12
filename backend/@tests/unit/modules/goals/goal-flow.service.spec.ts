@@ -16,6 +16,8 @@ interface Rows {
     total: string;
   }>;
   cash?: Array<{ currency: string; total: string; count: string }>;
+  /** Category rows of every window after the month's, where they differ from it. */
+  native?: Array<{ categoryId: string; currency: string; total: string }>;
 }
 
 /**
@@ -27,6 +29,8 @@ function createTransactionRepo(rows: Rows) {
   const calls: string[][] = [];
   /** Every condition each transaction query was given, one list per query. */
   const conditions: string[][] = [];
+
+  let categoryQueries = 0;
 
   const createQueryBuilder = vi.fn(() => {
     const aliases: string[] = [];
@@ -47,9 +51,11 @@ function createTransactionRepo(rows: Rows) {
       groupBy: vi.fn(() => builder),
       addGroupBy: vi.fn(() => builder),
       setParameter: vi.fn(() => builder),
-      getRawMany: vi.fn(async () =>
-        aliases.includes('merchant') ? (rows.merchants ?? []) : (rows.categories ?? []),
-      ),
+      getRawMany: vi.fn(async () => {
+        if (aliases.includes('merchant')) return rows.merchants ?? [];
+        categoryQueries += 1;
+        return (categoryQueries > 1 && rows.native) || (rows.categories ?? []);
+      }),
     };
     return builder;
   });
@@ -63,6 +69,9 @@ function createService(options: {
   categories?: Array<{ id: string; name: string; parentId: string | null }>;
   rows?: Rows;
   contributed?: string;
+  /** The followed account's status, when the goal follows one. */
+  accountStatus?: 'following' | 'no_rate';
+  accountCurrency?: string;
   workspaceCurrency?: string | null;
   rate?: number;
 }) {
@@ -82,7 +91,18 @@ function createService(options: {
   const progressService = {
     progress: vi.fn(
       async () =>
-        new Map([[GOAL_ID, { amount: Number(options.contributed ?? 0), account: null, since: null }]]),
+        new Map([
+          [
+            GOAL_ID,
+            {
+              amount: Number(options.contributed ?? 0),
+              account: options.accountStatus
+                ? { status: options.accountStatus, currency: options.accountCurrency ?? 'KZT' }
+                : null,
+              since: null,
+            },
+          ],
+        ]),
     ),
   } as never;
 
@@ -114,7 +134,8 @@ function createService(options: {
   } as never;
 
   const exchangeRatesService = {
-    getRateOrNull: vi.fn(async () => options.rate ?? 1),
+    // ZZQ is the currency nobody has a rate for.
+    getRateOrNull: vi.fn(async (from: string) => (from === 'ZZQ' ? null : (options.rate ?? 1))),
   } as never;
 
   return {
@@ -164,6 +185,22 @@ describe('GoalFlowService', () => {
     await expect(service.getFlow(GOAL_ID, WORKSPACE_ID, undefined, anchor)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('has no progress, not 0, for a goal following an account with no rate', async () => {
+    const { service } = createService({ goal, accountStatus: 'no_rate' });
+
+    const result = await service.getFlow(GOAL_ID, WORKSPACE_ID, undefined, anchor);
+
+    expect(result.goal).toMatchObject({ currentAmount: null, remaining: null });
+  });
+
+  it('reads the progress of a followed account that has a rate', async () => {
+    const { service } = createService({ goal, accountStatus: 'following', contributed: '400' });
+
+    const result = await service.getFlow(GOAL_ID, WORKSPACE_ID, undefined, anchor);
+
+    expect(result.goal).toMatchObject({ currentAmount: 400, remaining: 600 });
   });
 
   it('counts spending filed under a subcategory against the parent budget', async () => {
@@ -347,5 +384,97 @@ describe('GoalFlowService', () => {
       value: 0,
     });
     expect(result.variance).toBe(-500);
+  });
+});
+
+describe('GoalFlowService without a rate', () => {
+  const anchor = new Date(2026, 4, 8);
+  const spend = (categoryId: string, currency: string, total: string, merchant?: string) => ({
+    categoryId,
+    currency,
+    total,
+    ...(merchant ? { merchant } : {}),
+  });
+  const flow = (rows: Rows, extra: Partial<Parameters<typeof createService>[0]> = {}) =>
+    createService({
+      goal,
+      budgets: [budget()],
+      categories: [
+        { id: 'category-1', name: 'Home', parentId: null },
+        { id: 'child', name: 'Paint', parentId: 'category-1' },
+      ],
+      rows,
+      ...extra,
+    }).service.getFlow(GOAL_ID, WORKSPACE_ID, undefined, anchor);
+
+  const rows: Rows = {
+    categories: [spend('category-1', 'KZT', '100'), spend('child', 'ZZQ', '40')],
+    merchants: [
+      { categoryId: 'category-1', merchant: 'acme', currency: 'KZT', total: '100' },
+      { categoryId: 'child', merchant: 'kiosk', currency: 'ZZQ', total: '40' },
+    ],
+  };
+
+  it('keeps a category made only of unrated rows, with no figure for it or its merchant', async () => {
+    const result = await flow(rows);
+    const node = (id: string) => result.nodes.find(item => item.id === id);
+
+    expect(node('category:child')).toMatchObject({ actual: null, incomplete: true });
+    expect(node('merchant:child:kiosk')).toMatchObject({ actual: null, incomplete: true });
+    expect(node('budget:budget-1')).toMatchObject({ actual: null, incomplete: true });
+    expect(node(`goal:${GOAL_ID}`)).toMatchObject({ actual: null, incomplete: true });
+    expect(node('category:category-1')).toMatchObject({ actual: 100 });
+    expect(result.links.map(link => [link.target, link.value])).toEqual(
+      expect.arrayContaining([
+        ['budget:budget-1', null],
+        ['category:child', null],
+        ['merchant:child:kiosk', null],
+        ['category:category-1', 100],
+      ]),
+    );
+  });
+
+  it('never rolls an unrated merchant into a figure of the "other" node', async () => {
+    const many = Array.from({ length: 6 }, (_, index) =>
+      spend('category-1', 'KZT', String(100 - index), `shop-${index}`),
+    );
+    const result = await flow({
+      categories: [spend('category-1', 'KZT', '585'), spend('category-1', 'ZZQ', '40')],
+      merchants: [...many, spend('category-1', 'ZZQ', '40', 'kiosk')] as Rows['merchants'],
+    });
+
+    expect(result.nodes.find(item => item.id === 'merchant:category-1:kiosk')).toMatchObject({
+      actual: null,
+    });
+  });
+
+  it('has no cash figure while a cash entry has no rate, and names its currency', async () => {
+    const result = await flow({
+      cash: [
+        { currency: 'KZT', total: '10', count: '1' },
+        { currency: 'ZZQ', total: '5', count: '1' },
+      ],
+    });
+
+    expect(result.excluded).toEqual({ cashAmount: null, cashEntryCount: 2 });
+    expect(result.missing.map(gap => gap.currency)).toEqual(['ZZQ']);
+  });
+
+  it("names the followed account's currency when it has no rate to the goal's", async () => {
+    const result = await flow({}, { accountStatus: 'no_rate', accountCurrency: 'zzm' });
+
+    expect(result.missing.map(gap => gap.currency)).toEqual(['ZZM']);
+  });
+
+  it("names a currency found only in a budget's own, longer window", async () => {
+    const result = await createService({
+      goal,
+      budgets: [budget({ periodType: BudgetPeriodType.QUARTERLY })],
+      categories: [{ id: 'category-1', name: 'Home', parentId: null }],
+      rows: { categories: [], native: [spend('category-1', 'ZZQ', '40')] },
+    }).service.getFlow(GOAL_ID, WORKSPACE_ID, '2026-02', anchor);
+
+    expect(result.budgets[0].nativePeriod.actual).toBeNull();
+    expect(result.missing.map(gap => gap.currency)).toEqual(['ZZQ']);
   });
 });

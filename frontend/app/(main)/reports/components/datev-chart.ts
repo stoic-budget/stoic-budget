@@ -23,3 +23,7 @@ export function periodOf(year: number, month: string): { from: string; to: strin
   const mm = String(m).padStart(2, '0');
   return { from: `${year}-${mm}-01`, to: `${year}-${mm}-${last}` };
 }
+
+export function fill(template: string, params: Record<string, string | number>): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(params[key] ?? ''));
+}

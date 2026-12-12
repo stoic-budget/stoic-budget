@@ -3,7 +3,6 @@ import type {
   EditableReceiptParsedData,
 } from '@/app/components/receipts/receipt-types';
 import type { ReceiptRecord } from '@/app/lib/api';
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { normalizeReceiptLineItems } from '@/app/lib/financial-document';
 import { formatStoredDate } from '@/app/lib/user-format-store';
 
@@ -38,11 +37,15 @@ export function buildReceiptDisplayTitle(receipt: ReceiptRecord, titleTemplate: 
   return titleTemplate.replace('{vendor}', vendor).replace('{date}', formatStoredDate(date));
 }
 
-export function buildInitialForm(receipt: ReceiptRecord | null): EditableReceiptParsedData {
+/** `ownCurrency` is the workspace's: a receipt with no currency of its own is in it. */
+export function buildInitialForm(
+  receipt: ReceiptRecord | null,
+  ownCurrency: string,
+): EditableReceiptParsedData {
   return {
     vendor: receipt?.parsedData?.vendor ?? '',
     amount: receipt?.parsedData?.amount ?? '',
-    currency: receipt?.parsedData?.currency ?? FALLBACK_CURRENCY,
+    currency: receipt?.parsedData?.currency || ownCurrency,
     date: receipt?.parsedData?.date?.split('T')[0] ?? '',
     tax: receipt?.parsedData?.tax ?? '',
     paymentMethod: receipt?.parsedData?.paymentMethod ?? '',

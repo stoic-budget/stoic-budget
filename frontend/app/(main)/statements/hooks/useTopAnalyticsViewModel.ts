@@ -16,10 +16,12 @@ type WorkspaceLike = { id: string; name?: string | null };
 type SourceLabels = {
   sourceBank: string;
   sourceReceipt: string;
+  sourceManual: string;
   sourceCrypto: string;
 };
 type DrillLabels = {
   drillDown: string;
+  manualRows: string;
   close: string;
   noOperations: string;
   lastOperation: string;
@@ -92,6 +94,7 @@ export function useTopAnalyticsViewModel<TState, TData>(
     () => ({
       sourceBank: labels.sourceBank,
       sourceReceipt: labels.sourceReceipt,
+      sourceManual: labels.sourceManual,
       sourceCrypto: labels.sourceCrypto,
     }),
     [labels],
@@ -99,6 +102,7 @@ export function useTopAnalyticsViewModel<TState, TData>(
   const drillLabels = useMemo(
     () => ({
       drillDown: labels.drillDown,
+      manualRows: labels.manualRows,
       close: labels.close,
       noOperations: labels.noOperations,
       lastOperation: labels.lastOperation,

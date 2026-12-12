@@ -73,8 +73,9 @@ const row = (id: string, fields: Record<string, unknown> = {}) => ({
   currency: 'EUR',
   date: '2026-11-10',
   receivedAt: '2026-11-10T10:00:00.000Z',
-  deletedAt: '2026-12-01T12:00:00.000Z',
-  purgesAt: '2026-12-31T12:00:00.000Z',
+  // Local noon: both are shown as the viewer's day, whatever zone the test runs in.
+  deletedAt: '2026-12-01T12:00:00',
+  purgesAt: '2026-12-31T12:00:00',
   hadExpense: true,
   ...fields,
 });

@@ -177,3 +177,31 @@ describe('CurrencyConverter.load and loadRange before the first rate', () => {
     expect(range.missing).toEqual(['XTA']);
   });
 });
+
+describe('CurrencyConverter.missingFrom', () => {
+  it('names each left-out currency with the earliest day that needed a rate', async () => {
+    const exchangeRates = {
+      getRateOrNull: vi.fn(async () => null),
+    } as any;
+    const converter = await CurrencyConverter.load(
+      exchangeRates,
+      'EUR',
+      [
+        { currency: 'ZZQ', date: '2026-03-09' },
+        { currency: 'ZZQ', date: '2026-03-02' },
+        { currency: 'ZZP', date: '2026-03-05' },
+      ],
+      'ws-1',
+    );
+
+    converter.convert(5, 'ZZQ', '2026-03-09');
+    converter.convert(5, 'ZZQ', '2026-03-02');
+    converter.convert(5, 'ZZP', '2026-03-05');
+
+    expect(converter.missingFrom).toEqual([
+      { currency: 'ZZP', firstDay: '2026-03-05' },
+      { currency: 'ZZQ', firstDay: '2026-03-02' },
+    ]);
+    expect(converter.missing).toEqual(['ZZP', 'ZZQ']);
+  });
+});

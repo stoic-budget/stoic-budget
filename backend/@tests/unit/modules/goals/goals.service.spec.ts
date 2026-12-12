@@ -5,6 +5,7 @@ import { GoalProgressService } from '@/modules/goals/goal-progress.service';
 import { GoalsService } from '@/modules/goals/goals.service';
 import { workspaceCurrencyStub } from '../../../helpers/workspace-currency-stub';
 
+import { walletLedgers } from '@/modules/wallets/wallet-ledger';
 vi.mock('@/modules/wallets/wallet-ledger', () => ({ walletLedgers: vi.fn(async () => new Map()) }));
 
 const WORKSPACE_ID = 'workspace-1';
@@ -102,6 +103,7 @@ function createService(options: {
     find: vi.fn(async () => contributions),
     findOne: vi.fn(async () => contributions[0] ?? null),
     remove: vi.fn(async (data: GoalContribution) => data),
+    exists: vi.fn(async () => contributions.length > 0),
     createQueryBuilder: vi.fn(() => (options.ledger ? ledgerBuilder() : queryBuilder)),
   } as any;
 
@@ -119,7 +121,7 @@ function createService(options: {
     contributionRepository,
     walletRepository,
     { createQueryBuilder: vi.fn() } as never,
-    { getRateOrNull: vi.fn(async () => null) } as never,
+    { getRateOrNull: vi.fn(async () => null), workspaceCurrency: vi.fn(async () => 'EUR') } as never,
   );
 
   return {
@@ -183,6 +185,22 @@ describe('GoalsService', () => {
     expect(results.map(item => item.id)).toEqual(['goal-2']);
     expect(results[0]).toMatchObject({ currentAmount: 900, contributedInMonth: 400 });
     expect(contributionRepository.createQueryBuilder).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps a goal in the month list when its account’s movement cannot be told', async () => {
+    const ledger = new Map([['wallet-1', { days: [{ date: '2026-02-03', net: 300 }] }]]);
+    vi.mocked(walletLedgers).mockResolvedValue(ledger as never);
+    const { service } = createService({
+      goals: [goal({ walletId: 'wallet-1' })],
+      wallets: [
+        { id: 'wallet-1', name: 'Jar', currency: 'ZZQ', isActive: true, initialBalance: 0 },
+      ],
+    });
+
+    const results = await service.findAll(WORKSPACE_ID, '2026-02');
+    vi.mocked(walletLedgers).mockResolvedValue(new Map());
+
+    expect(results.map(item => [item.id, item.contributedInMonth])).toEqual([['goal-1', null]]);
   });
 
   it('bounds the month half-open so December rolls into the next year', async () => {
@@ -289,7 +307,7 @@ describe('GoalsService', () => {
     expect(contributionRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({
         amount: 100,
-        contributionDate: new Date().toISOString().split('T')[0],
+        contributionDate: new Date().toISOString().slice(0, 10),
         workspaceId: WORKSPACE_ID,
         createdById: USER_ID,
       }),
@@ -328,6 +346,42 @@ describe('GoalsService', () => {
     expect(goalRepository.save).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Отпуск', targetAmount: 5000, targetDate: '2026-12-31' }),
     );
+  });
+
+  describe('the currency', () => {
+    it('cannot change while contributions would be read in the new one', async () => {
+      const { service, goalRepository } = createService({
+        goals: [goal()],
+        contributions: [contribution(100)],
+      });
+
+      await expect(
+        service.update('goal-1', WORKSPACE_ID, USER_ID, { currency: 'EUR' }),
+      ).rejects.toMatchObject({ response: { code: 'GOAL_CURRENCY_HAS_CONTRIBUTIONS' } });
+      expect(goalRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('says why when only contributions the page does not list hold it', async () => {
+      const { service, contributionRepository } = createService({ goals: [goal()] });
+      // One exists, but none of a counted row: its statement is in the trash.
+      vi.mocked(contributionRepository.exists).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+      await expect(
+        service.update('goal-1', WORKSPACE_ID, USER_ID, { currency: 'EUR' }),
+      ).rejects.toMatchObject({ response: { code: 'GOAL_CURRENCY_HAS_HIDDEN_CONTRIBUTIONS' } });
+    });
+
+    it('can be sent unchanged, or changed while there are none', async () => {
+      const kept = createService({ goals: [goal()], contributions: [contribution(100)] });
+      const empty = createService({ goals: [goal()] });
+
+      await kept.service.update('goal-1', WORKSPACE_ID, USER_ID, { currency: 'KZT' });
+      await empty.service.update('goal-1', WORKSPACE_ID, USER_ID, { currency: 'EUR' });
+
+      expect(empty.goalRepository.save).toHaveBeenCalledWith(
+        expect.objectContaining({ currency: 'EUR' }),
+      );
+    });
   });
 
   describe('following an account', () => {

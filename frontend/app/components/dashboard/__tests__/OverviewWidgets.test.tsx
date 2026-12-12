@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expectRateLink } from '@/app/test/rate-link';
 import { screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ForecastResponse, Insight } from '@/app/lib/contracts';
@@ -183,6 +184,14 @@ describe('SafeToSpendTile', () => {
     expect(await screen.findByText('safeToSpend')).toBeInTheDocument();
   });
 
+  it('leads to the rates page while a currency has no rate', async () => {
+    serve({ '/forecast': forecast({ missingRates: ['XTS'] }) });
+    renderWithQuery(<SafeToSpendTile formatAmount={money} />);
+
+    await screen.findByText('—');
+    expectRateLink();
+  });
+
   it('draws nothing when there is nothing to forecast from', async () => {
     serve({
       '/forecast': forecast({ events: [], everydayMonthly: 0, openingBalance: 0 }),
@@ -263,6 +272,7 @@ describe('TaxesCard', () => {
         total: 400,
         carriedOver: 0,
         missingRateCurrencies: [],
+        missing: [],
       },
       '/tax/settings/threshold': null,
       '/tax/deadlines': [
@@ -298,6 +308,40 @@ describe('TaxesCard', () => {
     expect(due.closest('a')).toHaveAttribute('href', '/tax-declaration');
     expect(screen.getByText('reserveCaption')).toBeInTheDocument();
     expect(screen.queryByText('Filed Q3')).toBeNull();
+  });
+
+  it('leads from each unknown figure to the rate of its first missing day', async () => {
+    serve({
+      '/tax/settings/reserve/amount': {
+        currency: 'EUR',
+        year: 2026,
+        asOf: '2026-09-30',
+        vat: null,
+        incomeTax: { percent: 20, earnings: null, amount: null },
+        payments: { categoryId: null, amount: null, count: 0 },
+        total: null,
+        carriedOver: null,
+        missingRateCurrencies: ['XTS'],
+        missing: [{ currency: 'XTS', firstDay: '2026-03-04' }],
+      },
+      '/tax/settings/threshold': {
+        threshold: 22000,
+        turnover: null,
+        currency: 'EUR',
+        percentUsed: null,
+        periodStart: '2026-01-01',
+        periodEnd: '2026-12-31',
+        window: 'calendar_year',
+        missingRateCurrencies: ['XTS'],
+        missing: [{ currency: 'XTS', firstDay: '2026-03-04' }],
+      },
+      '/tax/deadlines': [],
+    });
+    renderWithQuery(<TaxesCard />);
+
+    await screen.findByText('registrationThreshold');
+    await waitFor(() => expect(screen.getAllByRole('link')).toHaveLength(2));
+    expectRateLink('2026-03-04');
   });
 
   it('draws nothing for a workspace with no tax setup', async () => {

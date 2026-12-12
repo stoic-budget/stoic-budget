@@ -1,4 +1,5 @@
 import {
+  AfterUpdate,
   Column,
   CreateDateColumn,
   Entity,
@@ -9,6 +10,8 @@ import {
   type Relation,
   UpdateDateColumn,
 } from 'typeorm';
+import { toDay } from '../common/recurrence/date-only';
+import { resetWorkspaceZoneCache } from '../common/utils/workspace-time-zone.util';
 import { TaxJurisdiction } from './tax-jurisdiction.entity';
 import { User } from './user.entity';
 import { WorkspaceMember } from './workspace-member.entity';
@@ -33,7 +36,7 @@ export function vatStatusOn(
   workspace: Pick<Workspace, 'vatStatus' | 'vatStatusHistory'>,
   date: Date | string,
 ): VatStatus {
-  const day = typeof date === 'string' ? date.slice(0, 10) : date.toISOString().slice(0, 10);
+  const day = toDay(date);
   const span = [...(workspace.vatStatusHistory ?? [])]
     .sort((a, b) => a.until.localeCompare(b.until))
     .find(earlier => earlier.until > day);
@@ -166,4 +169,9 @@ export class Workspace {
 
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
+  /** The cached time zone may be this one's: the next read looks it up again. */
+  @AfterUpdate()
+  forgetCachedTimeZone(): void {
+    resetWorkspaceZoneCache();
+  }
 }

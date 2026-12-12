@@ -4,17 +4,18 @@ export interface StatementsSummaryResponse {
   /** Currencies with no rate to it: their rows are left out, not counted one to one. */
   missingRates: string[];
   totals: {
-    income: number;
-    expense: number;
-    net: number;
+    income: number | null;
+    expense: number | null;
+    net: number | null;
     rows: number;
   };
-  timeseries: Array<{ date: string; income: number; expense: number }>;
-  categories: Array<{ name: string; amount: number; rows: number }>;
-  counterparties: Array<{ name: string; amount: number; rows: number }>;
+  /** Null on a figure that holds a row with no rate. */
+  timeseries: Array<{ date: string; income: number | null; expense: number | null }>;
+  categories: Array<{ name: string; amount: number | null; rows: number }>;
+  counterparties: Array<{ name: string; amount: number | null; rows: number }>;
   recent: Array<{
     id: string;
-    amount: number;
+    amount: number | null;
     category: string | null;
     counterparty: string | null;
     updatedAt: string;

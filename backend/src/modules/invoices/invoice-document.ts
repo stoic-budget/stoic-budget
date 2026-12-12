@@ -4,6 +4,7 @@ import type { Invoice } from '../../entities/invoice.entity';
 import type { WorkspaceBusinessProfile } from '../../entities/workspace-business-profile.entity';
 import { loadPdfMake } from '../reports/report-document.util';
 import { type InvoiceLabelMap, renderInvoiceLabels } from './invoice-document.translations';
+import { money, type Printing, printingOf, unitMoney } from './invoice-money-print';
 
 /**
  * The invoice as a document.
@@ -57,10 +58,6 @@ type Content = Record<string, unknown>;
 const MUTED = '#6b7280';
 const RULE = '#e5e7eb';
 
-function money(amount: number | string, currency: string): string {
-  return `${Number(amount).toFixed(2)} ${currency}`;
-}
-
 function quantity(value: number): string {
   // 2 and 2.5 both read better than 2.00 and 2.50 in a quantity column.
   return Number.isInteger(value) ? String(value) : String(Number(value));
@@ -81,7 +78,7 @@ function labelled(label: string, value: string | null | undefined): string | nul
 function taxRows(
   lines: InvoiceDocumentLine[],
   labels: InvoiceLabelMap,
-  currency: string,
+  currency: Printing,
 ): Array<[Cell, Cell]> {
   const byRate = new Map<string, { label: string; tax: number }>();
   for (const line of lines) {
@@ -130,7 +127,7 @@ const STYLES = {
 function linesTable(
   lines: InvoiceDocumentLine[],
   labels: InvoiceLabelMap,
-  currency: string,
+  currency: Printing,
   pricesIncludeTax: boolean,
 ): Content {
   return {
@@ -160,7 +157,7 @@ function linesTable(
             style: 'cell',
           },
           { text: quantity(line.quantity), style: 'cellRight' },
-          { text: money(line.unitPrice, currency), style: 'cellRight' },
+          { text: unitMoney(line.unitPrice, currency), style: 'cellRight' },
           {
             text:
               line.taxRatePercent === null
@@ -192,7 +189,7 @@ function linesTable(
 function totalsBlock(
   lines: InvoiceDocumentLine[],
   labels: InvoiceLabelMap,
-  currency: string,
+  currency: Printing,
   document: { subtotal: number | string; total: number | string; pricesIncludeTax: boolean },
 ): Content {
   return {
@@ -247,7 +244,7 @@ export async function buildInvoicePdf(input: InvoiceDocumentInput): Promise<Buff
   const buyerReference = invoice.buyerReference || client.buyerReference;
   const labels = renderInvoiceLabels(client.locale);
   const pdfMake = await loadPdfMake();
-  const currency = invoice.currency;
+  const currency = printingOf(invoice);
 
   const issuerBlock: Content[] = [
     { text: labels.issuer, style: 'blockLabel' },
@@ -374,7 +371,7 @@ export async function buildCreditNotePdf(input: CreditNoteDocumentInput): Promis
   const { creditNote, client, profile, lines, creditedInvoices, logo } = input;
   const labels = renderInvoiceLabels(client.locale);
   const pdfMake = await loadPdfMake();
-  const currency = creditNote.currency;
+  const currency = printingOf(creditNote);
 
   const docDefinition = {
     pageSize: 'A4',

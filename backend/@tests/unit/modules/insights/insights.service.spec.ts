@@ -105,6 +105,7 @@ describe('InsightsService', () => {
     expect(latePaymentsAnalyzer.analyze).toHaveBeenCalledWith({
       userId: 'user-1',
       workspaceId: 'workspace-1',
+      today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
     expect(result.newInsights.map(item => item.messageKey)).toEqual(['stoic.late_forgot']);
     expect(result.newInsights[0].message).toContain('3 bills');
@@ -268,6 +269,7 @@ describe('InsightsService', () => {
     expect(wealthAnalyzer.analyze).toHaveBeenCalledWith({
       userId: 'user-1',
       workspaceId: 'workspace-1',
+      today: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
     });
     expect(result.newInsights.map(item => item.messageKey)).toEqual([
       'trend.category_anomaly',

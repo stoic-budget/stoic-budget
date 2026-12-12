@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type React from 'react';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
+import { gapNames, SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { useUpdatePayee } from '@/app/components/payees/usePayees';
 import {
   fillTemplateNodes,
@@ -15,6 +16,7 @@ import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import type { UstvaResult } from '@/app/lib/contracts';
+import { formatDecimal } from '@/app/lib/contracts/money/minor';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import type { TaxReturnLine } from './tax-return.helpers';
@@ -27,8 +29,14 @@ type UstvaOpenItem = UstvaForm['open'][number];
 
 /** As ELSTER takes it: whole euros for a base, euros with a decimal comma for tax. */
 export function elsterAmount(amount: number, kind: 'base' | 'tax'): string {
-  return kind === 'base' ? String(Math.trunc(amount)) : amount.toFixed(2).replace('.', ',');
+  return kind === 'base'
+    ? String(Math.trunc(amount))
+    : formatDecimal(amount, 'EUR').replace('.', ',');
 }
+
+/** `elsterAmount`, or null for an amount a missing exchange rate leaves unknown. */
+const known = (amount: number | null, kind: 'base' | 'tax') =>
+  amount === null ? null : elsterAmount(amount, kind);
 
 function fill(template: string, params: Record<string, string | number>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(params[key] ?? ''));
@@ -75,6 +83,7 @@ export function UstvaCard({
   for (const line of lines) {
     lineOf.set(line.transactionId, [...(lineOf.get(line.transactionId) ?? []), line]);
   }
+  const kz83 = known(data.form?.kz83 ?? null, 'tax');
   const copy = (value: string) => {
     void navigator.clipboard
       ?.writeText(value)
@@ -132,11 +141,13 @@ export function UstvaCard({
                 className={PRIVATE_CLASS}
                 sx={{ fontSize: 16, fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}
               >
-                {elsterAmount(data.form.kz83, 'tax')} €
+                {kz83 ?? '—'} €
               </Typography>
-              <Button size="small" onClick={() => copy(elsterAmount(data.form?.kz83 ?? 0, 'tax'))}>
-                {t.copy.value}
-              </Button>
+              {kz83 === null ? null : (
+                <Button size="small" onClick={() => copy(kz83)}>
+                  {t.copy.value}
+                </Button>
+              )}
             </Box>
           </Stack>
 
@@ -164,7 +175,14 @@ export function UstvaCard({
           ) : null}
           {data.missingRates.length > 0 ? (
             <Alert severity="warning">
-              {fill(t.missingRates.value, { count: data.missingRates.length })}
+              {fill(t.missingRates.value, {
+                count: new Set(data.missingRates.map(row => row.transactionId)).size,
+                currencies: gapNames([], data.missingRates).join(', '),
+              })}{' '}
+              <SetRateLink
+                day={data.missingRates.map(row => row.date).sort()[0]}
+                gaps={data.missingRates}
+              />
             </Alert>
           ) : null}
 
@@ -208,7 +226,7 @@ function FieldRow({
 }): React.ReactElement {
   const t = useIntlayer('ustvaCard');
   const key = `${field.kz}-${field.line}`;
-  const value = elsterAmount(field.amount, field.kind);
+  const value = known(field.amount, field.kind);
   return (
     <Box
       component="li"
@@ -225,11 +243,13 @@ function FieldRow({
           className={PRIVATE_CLASS}
           sx={{ fontSize: 14, fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}
         >
-          {value} €
+          {value ?? '—'} €
         </Typography>
-        <Button size="small" onClick={() => onCopy(value)}>
-          {t.copy.value}
-        </Button>
+        {value === null ? null : (
+          <Button size="small" onClick={() => onCopy(value)}>
+            {t.copy.value}
+          </Button>
+        )}
         <Button size="small" onClick={() => onToggle(key)} aria-expanded={expanded}>
           {fill(t.transactionsCount.value, { count: field.transactionIds.length })}
         </Button>
@@ -243,7 +263,7 @@ function FieldRow({
                 {line ? (
                   <>
                     {`${line.date} · ${line.counterparty} · `}
-                    <PrivateAmount>{line.taxAmountConverted.toFixed(2)}</PrivateAmount>
+                    <PrivateAmount>{formatDecimal(line.taxAmountConverted, 'EUR')}</PrivateAmount>
                   </>
                 ) : (
                   id
@@ -281,8 +301,8 @@ function OpenItemRow({
     <Box>
       <Typography sx={{ fontSize: 13 }}>
         {fillTemplateNodes(template.replaceAll('{{payee}}', item.payeeName ?? '—'), {
-          net: elsterAmount(item.net, 'tax'),
-          tax: elsterAmount(item.tax, 'tax'),
+          net: known(item.net, 'tax') ?? '—',
+          tax: known(item.tax, 'tax') ?? '—',
         })}
       </Typography>
       {payeeId ? (

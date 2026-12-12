@@ -513,6 +513,24 @@ describe('partial payments (real Postgres)', () => {
     ).not.toContain(wire.id);
   });
 
+  it('counts what a payment took from the row without the fee the processor kept', async () => {
+    // 1000 left the account; the bill got 1000 of which 29 was a fee, so 29 is still free.
+    const wire = await transaction({ amount: 1000, debit: 1000 });
+    const first = await bill({ amount: 1000 });
+    await payables.addPayment(first.id, workspaceId, userId, {
+      amount: 1000,
+      feeAmount: 29,
+      linkedTransactionId: wire.id,
+    });
+
+    const second = await bill({ amount: 29 });
+
+    expect((await payables.suggestAllocation(workspaceId, wire.id)).available).toBe(29);
+    expect(
+      (await payables.findPaymentCandidates(second.id, workspaceId)).map(row => row.id),
+    ).toContain(wire.id);
+  });
+
   it('suggests a transaction smaller than the bill, closest amount first', async () => {
     const payable = await bill({ amount: 1000 });
     const near = await transaction({ amount: 950, debit: 950 });

@@ -8,7 +8,8 @@ import { formatMoney } from '@/app/lib/format-money';
 export interface MonthBar {
   /** `YYYY-MM`. */
   month: string;
-  value: number;
+  /** Null for a month with a row that had no exchange rate: a gap, not a zero. */
+  value: number | null;
 }
 
 /**
@@ -30,7 +31,7 @@ export function MonthBars({
   onSelect?: (month: string | null) => void;
 }): React.JSX.Element {
   const { locale } = useLocale();
-  const highest = Math.max(...months.map(month => month.value), 0);
+  const highest = Math.max(...months.map(month => month.value ?? 0), 0);
   const monthName = new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' });
   const longName = new Intl.DateTimeFormat(locale, {
     month: 'long',
@@ -52,12 +53,15 @@ export function MonthBars({
           <>
             <span
               className="seneca-month-bars__fill"
-              style={{ height: highest > 0 ? `${(value / highest) * 90}%` : 0, background: tone }}
+              style={{
+                height: highest > 0 && value !== null ? `${(value / highest) * 90}%` : 0,
+                background: tone,
+              }}
             />
             <span className="seneca-month-bars__label">{monthName.format(date)}</span>
           </>
         );
-        const amount = formatMoney(value, currency, locale);
+        const amount = value === null ? '—' : formatMoney(value, currency, locale);
         const title = `${longName.format(date)}: ${amount}`;
         const bar = onSelect ? (
           <button

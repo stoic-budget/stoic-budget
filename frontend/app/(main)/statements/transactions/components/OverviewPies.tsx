@@ -2,6 +2,7 @@
 
 import Skeleton from '@mui/material/Skeleton';
 import { useMemo } from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import type { DonutSlice } from '@/app/components/charts/CategoryDonut';
 import { categoryTones } from '@/app/components/charts/chart-theme';
 import { LazyCategoryDonut } from '@/app/components/charts/lazy-charts';
@@ -99,6 +100,8 @@ export function OverviewPies({
     other: t.other.value,
   };
 
+  // No rate, no figure: a pie of the rows that did convert would read as the whole.
+  const unrated = (overview?.missing.length ?? 0) > 0;
   const pies = useMemo(() => {
     const category = (slice: OverviewSlice) =>
       slice.key === UNCATEGORIZED_SLICE || !slice.name
@@ -106,36 +109,42 @@ export function OverviewPies({
         : categoryName(slice.name);
     const account = (slice: OverviewSlice) =>
       slice.key === NO_ACCOUNT_SLICE || !slice.name ? labels.noAccount : slice.name;
+    if (unrated) {
+      return { categories: [], sources: [], destinations: [] };
+    }
     return {
       categories: toDonut(overview?.categories ?? [], category, labels.other),
       sources: toDonut(overview?.sources ?? [], account, labels.other),
       destinations: toDonut(overview?.destinations ?? [], account, labels.other),
     };
-  }, [overview, categoryName, labels.uncategorized, labels.noAccount, labels.other]);
+  }, [overview, unrated, categoryName, labels.uncategorized, labels.noAccount, labels.other]);
 
   return (
-    <div className="seneca-all-tx__pies">
-      <PieCard
-        loading={loading}
-        title={t.categories.value}
-        slices={pies.categories}
-        formatAmount={formatAmount}
-        emptyLabel={t.noData.value}
-      />
-      <PieCard
-        loading={loading}
-        title={t.sourceAccounts.value}
-        slices={pies.sources}
-        formatAmount={formatAmount}
-        emptyLabel={t.noData.value}
-      />
-      <PieCard
-        loading={loading}
-        title={t.destinationAccounts.value}
-        slices={pies.destinations}
-        formatAmount={formatAmount}
-        emptyLabel={t.noData.value}
-      />
-    </div>
+    <>
+      <MissingRatesBanner missing={overview?.missing} />
+      <div className="seneca-all-tx__pies">
+        <PieCard
+          loading={loading}
+          title={t.categories.value}
+          slices={pies.categories}
+          formatAmount={formatAmount}
+          emptyLabel={unrated ? '—' : t.noData.value}
+        />
+        <PieCard
+          loading={loading}
+          title={t.sourceAccounts.value}
+          slices={pies.sources}
+          formatAmount={formatAmount}
+          emptyLabel={unrated ? '—' : t.noData.value}
+        />
+        <PieCard
+          loading={loading}
+          title={t.destinationAccounts.value}
+          slices={pies.destinations}
+          formatAmount={formatAmount}
+          emptyLabel={unrated ? '—' : t.noData.value}
+        />
+      </div>
+    </>
   );
 }

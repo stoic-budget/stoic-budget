@@ -88,7 +88,8 @@ describe('a budget counts spending in its own currency (real Postgres)', () => {
     txRepo.save(
       txRepo.create({
         workspaceId,
-        transactionDate: new Date(day),
+        // Local midnight: a `date` column is written from the local parts.
+        transactionDate: new Date(`${day}T00:00:00`),
         counterpartyName: 'LiqPay',
         paymentPurpose: 'Donation',
         currency,
@@ -205,7 +206,7 @@ describe('a budget counts spending in its own currency (real Postgres)', () => {
     expect((await budgets.findOne(id, workspaceId)).spentAmount).toBe(17);
   });
 
-  it('leaves a row with no rate out of the figure and says so', async () => {
+  it('gives no figure while a row has no rate, and says which currency', async () => {
     const { id } = await budget();
     await expense(5, 'USD');
     await expense(100, 'XYZ');
@@ -213,7 +214,9 @@ describe('a budget counts spending in its own currency (real Postgres)', () => {
 
     const measured = await budgets.findOne(id, workspaceId);
 
-    expect(measured.spentAmount).toBe(5);
+    expect(measured.spentAmount).toBeNull();
+    expect(measured.percentUsed).toBeNull();
+    expect(measured.missing).toEqual([{ currency: 'XYZ', firstDay: THIS_MONTH }]);
     expect(measured.unconvertedSpending).toEqual([{ currency: 'XYZ', amount: 150 }]);
   });
 

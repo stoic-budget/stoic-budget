@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { CategorySummary } from '../../contracts';
 
 /** A category as the summary needs it. */
@@ -19,9 +20,7 @@ export interface SummaryRow {
   amount: number;
 }
 
-const TOP_PAYEES = 5;
-
-export const round2 = (value: number) => Math.round(value * 100) / 100;
+export const TOP_PAYEES = 5;
 
 /**
  * The branch each category of `rootId`'s tree belongs to: the root itself for
@@ -93,16 +92,20 @@ export function summarize(
   const hasChildren = categories.some(category => category.parentId === root.id);
 
   return {
-    months: months.map(month => ({ month, amount: round2(byMonth.get(month) ?? 0) })),
-    thisMonth: round2(byMonth.get(current) ?? 0),
+    months: months.map(month => ({ month, amount: roundToScale(byMonth.get(month) ?? 0) })),
+    thisMonth: roundToScale(byMonth.get(current) ?? 0),
     averagePerMonth:
       withData.length > 0
-        ? round2(withData.reduce((sum, amount) => sum + amount, 0) / withData.length)
+        ? roundToScale(withData.reduce((sum, amount) => sum + amount, 0) / withData.length)
         : null,
-    lastYearTotal: round2([...byMonth.values()].reduce((sum, amount) => sum + amount, 0)),
+    lastYearTotal: roundToScale([...byMonth.values()].reduce((sum, amount) => sum + amount, 0)),
     subcategories: hasChildren
       ? [...byBranch]
-          .map(([id, amount]) => ({ id, name: names.get(id) ?? root.name, amount: round2(amount) }))
+          .map(([id, amount]) => ({
+            id,
+            name: names.get(id) ?? root.name,
+            amount: roundToScale(amount),
+          }))
           .filter(entry => entry.amount !== 0)
           .sort((a, b) => b.amount - a.amount)
       : [],
@@ -117,13 +120,15 @@ export function summarize(
 export function rankPayees(
   byPayee: Map<string, { amount: number; count: number }>,
   payeeNames: Map<string, string>,
+  /** Rounds in this currency's own digits; two decimals when it is not given. */
+  currency?: string,
 ): Array<{ id: string; name: string; amount: number; count: number }> {
   return [...byPayee]
     .filter(([id, totals]) => payeeNames.has(id) && totals.amount !== 0)
     .map(([id, totals]) => ({
       id,
       name: payeeNames.get(id) as string,
-      amount: round2(totals.amount),
+      amount: currency ? roundToScale(totals.amount, currency) : roundToScale(totals.amount),
       count: totals.count,
     }))
     .sort((a, b) => b.amount - a.amount || b.count - a.count)

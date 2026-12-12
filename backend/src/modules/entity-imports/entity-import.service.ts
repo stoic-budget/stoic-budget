@@ -27,7 +27,7 @@ import { ensureAppImportPermission } from './apps/app-import-permission';
 import { importCategoryResolver } from './helpers/import-category';
 import { announceImported, categorizeImported } from './helpers/import-follow-up';
 import { APP_IMPORT_TARGET, removeImportBatch } from './helpers/import-undo';
-import { importPeriod } from './helpers/import-values';
+import { importCurrency, importPeriod } from './helpers/import-values';
 import { type ImportTargetKind, TARGET_FIELDS } from './target-aliases';
 import { BudgetsTarget } from './targets/budgets.target';
 import { InvoicesTarget } from './targets/invoices.target';
@@ -136,7 +136,7 @@ export class EntityImportService {
     const width = Math.max(0, ...rows.map(row => row.length));
     this.assertMapping(dto.target, dto.mapping, width);
     const dryRun = dto.dryRun === true;
-    const currency = (dto.options?.currency ?? 'USD').toUpperCase();
+    const currency = await importCurrency(this.dataSource, workspaceId, dto.options?.currency);
 
     const execute = async (manager: ImportContext['manager']) => {
       const created: ImportCreatedRef[] = [];

@@ -1,7 +1,9 @@
 import type { Repository } from 'typeorm';
+import { convertedBucket, roundToScale } from '../../common/utils/money.util';
 import { type Budget, BudgetRolloverMode } from '../../entities/budget.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
+import { wasLeftOut } from '../exchange-rates/day-converter';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { pastPeriods } from './budget-limit-history';
 import { localDay, parseDateOnly } from './budget-period.util';
@@ -12,11 +14,14 @@ import { spendingRows } from './spending-rows';
 export interface PeriodFigure {
   start: Date;
   end: Date;
-  spent: number;
+  /** Null when a row in it has no rate. */
+  spent: number | null;
   limit: number;
-  /** What it had once the carry of the periods before it is settled. */
-  available: number;
-  percentUsed: number;
+  /** What it had once the carry of the periods before it is settled; null when an earlier period was unrated. */
+  available: number | null;
+  percentUsed: number | null;
+  /** Currencies the converter had no rate for: why `spent` or `available` is null. */
+  missing: string[];
 }
 
 /** A budget, the categories it covers, and its periods to measure, oldest first, not overlapping. */
@@ -82,27 +87,40 @@ export async function measurePeriods(
     const values = rows
       .filter(row => covered.has(row.categoryId ?? ''))
       .map(row => {
-        const amount = Number.parseFloat(row.amount);
+        const each = Number.parseFloat(row.each);
+        const count = Number.parseFloat(row.count);
         const currency = normalizeCurrencyCode(row.currency) || target;
         const day = localDay(parseDateOnly(row.date));
-        if (currency === target) return { date: day, value: amount };
-        return { date: day, value: converter ? converter.convert(amount, currency, day) : null };
+        if (currency === target) return { date: day, value: convertedBucket(each, count, target) };
+        if (!converter) return { date: day, value: null };
+        const converted = converter.convert(each, currency, day);
+        // A row the converter left out is a gap, not a zero: the period it falls in is unknown.
+        if (wasLeftOut(converter, { amount: each, currency }, converted)) {
+          return { date: day, value: null };
+        }
+        return { date: day, value: convertedBucket(converted, count, target) };
       });
     const mode = budget.rolloverMode ?? BudgetRolloverMode.NONE;
-    let carried = 0;
+    let carried: number | null = 0;
     figures.set(
       budget.id,
       pastPeriods(budget, periods, values).map((period, index) => {
-        const available = resolveAvailable(period.limit, mode, [], carried).availableAmount;
-        if (mode !== BudgetRolloverMode.NONE) carried = carryAfter(mode, carried, period);
-        const spent = Math.round(period.spent * 100) / 100;
+        const available =
+          carried === null
+            ? null
+            : resolveAvailable(period.limit, mode, [], carried).availableAmount;
+        if (mode !== BudgetRolloverMode.NONE) {
+          carried = carried === null || period.unrated ? null : carryAfter(mode, carried, period);
+        }
+        const spent = period.unrated ? null : roundToScale(period.spent);
         return {
           start: periods[index].start,
           end: period.end,
           spent,
           limit: period.limit,
           available,
-          percentUsed: percentOf(period.spent, available),
+          percentUsed: percentOf(spent, available),
+          missing: [...(converter?.missing ?? [])],
         };
       }),
     );

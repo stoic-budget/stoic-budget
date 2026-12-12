@@ -17,10 +17,10 @@ export interface SpendOverTimeResult {
   dateTo: string;
   points: SpendOverTimePoint[];
   totals: {
-    income: number;
-    expense: number;
-    net: number;
+    income: number | null;
+    expense: number | null;
+    net: number | null;
     count: number;
-    avgPerPeriod: number;
+    avgPerPeriod: number | null;
   };
 }

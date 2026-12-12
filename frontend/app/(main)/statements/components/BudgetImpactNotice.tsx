@@ -3,16 +3,19 @@
 import type React from 'react';
 import { useEffect, useState } from 'react';
 import { fillTemplateNodes } from '@/app/components/ui/private-amount';
-import { useIntlayer } from '@/app/i18n';
+import { useIntlayer, useLocale } from '@/app/i18n';
+import { formatMoney } from '@/app/lib/format-money';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
+import { readTypedMoney } from '@/app/lib/typed-money';
 
 export interface BudgetImpact {
   budgets: Array<{
     id: string;
     name: string;
     currency: string;
-    remainingAfter: number;
-    exceeds: boolean;
+    /** Null while a row has no rate: nothing is claimed about the budget then. */
+    remainingAfter: number | null;
+    exceeds: boolean | null;
   }>;
   account: {
     walletId: string;
@@ -32,8 +35,8 @@ interface Props {
   walletId?: string;
 }
 
-const formatAmount = (value: number, currency: string): string =>
-  `${new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value)} ${currency}`;
+const formatAmount = (value: number, currency: string, locale: string): string =>
+  formatMoney(value, currency, locale);
 
 /** Names go in as words; the money (`amount`/`balance`) stays redactable. */
 const fill = (template: string, name: [string, string], money: Record<string, string>) =>
@@ -46,11 +49,12 @@ const fill = (template: string, name: [string, string], money: Record<string, st
  */
 export function BudgetImpactNotice({ categoryId, amount, currency, date, walletId }: Props) {
   const t = useIntlayer('statementsCreateExpenseDrawer');
+  const { locale } = useLocale();
   const [impact, setImpact] = useState<BudgetImpact | null>(null);
-  const parsedAmount = Number(amount.replace(',', '.'));
+  const parsedAmount = readTypedMoney(amount, currency) ?? 0;
 
   useEffect(() => {
-    if (!(categoryId && Number.isFinite(parsedAmount)) || parsedAmount <= 0) {
+    if (!categoryId || parsedAmount <= 0) {
       setImpact(null);
       return;
     }
@@ -79,21 +83,24 @@ export function BudgetImpactNotice({ categoryId, amount, currency, date, walletI
   }, [categoryId, parsedAmount, currency, date, walletId]);
 
   if (!impact) return null;
-  const lines: Array<{ key: string; text: React.ReactNode; warn: boolean }> = impact.budgets.map(
-    budget => ({
-      key: budget.id,
-      warn: budget.exceeds,
-      text: fill((budget.exceeds ? t.budgetOver : t.budgetLeft).value, ['budget', budget.name], {
-        amount: formatAmount(Math.abs(budget.remainingAfter), budget.currency),
-      }),
-    }),
+  const known = impact.budgets.flatMap(budget =>
+    budget.remainingAfter === null || budget.exceeds === null
+      ? []
+      : [{ ...budget, remainingAfter: budget.remainingAfter, exceeds: budget.exceeds }],
   );
+  const lines: Array<{ key: string; text: React.ReactNode; warn: boolean }> = known.map(budget => ({
+    key: budget.id,
+    warn: budget.exceeds,
+    text: fill((budget.exceeds ? t.budgetOver : t.budgetLeft).value, ['budget', budget.name], {
+      amount: formatAmount(Math.abs(budget.remainingAfter), budget.currency, locale),
+    }),
+  }));
   if (impact.account?.overdraws) {
     lines.push({
       key: impact.account.walletId,
       warn: true,
       text: fill(t.accountOverdraw.value, ['account', impact.account.name], {
-        balance: formatAmount(impact.account.balanceAfter, impact.account.currency),
+        balance: formatAmount(impact.account.balanceAfter, impact.account.currency, locale),
       }),
     });
   }

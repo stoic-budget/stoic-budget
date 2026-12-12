@@ -90,7 +90,9 @@ function PerformanceSkeleton() {
 function PerformanceBody({ data }: { data: ReturnsData }) {
   const t = useIntlayer('roiPage');
   const { locale } = useLocale();
-  const money = (value: number): string => formatMoney(value, data.currency, locale);
+  // Null: a rate is missing, and the warnings below say which.
+  const money = (value: number | null): string =>
+    value === null ? '—' : formatMoney(value, data.currency, locale);
   const sourceName = (source: ReturnsSource): string =>
     source.kind === 'metals'
       ? t.metalsName.value
@@ -113,7 +115,7 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
   }
 
   const { summary } = data;
-  const positive = summary.gain >= 0;
+  const positive = (summary.gain ?? 0) >= 0;
   const annual =
     data.days >= YEAR_DAYS && summary.annualizedPercent !== null
       ? t.annualizedCaption.value.replace(
@@ -139,9 +141,9 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
         <KpiCard
           label={t.gainPeriod.value}
           value={money(summary.gain)}
-          tone={positive ? 'positive' : 'negative'}
+          tone={summary.gain === null ? 'neutral' : positive ? 'positive' : 'negative'}
           caption={
-            summary.income > 0
+            summary.income !== null && summary.income > 0
               ? t.gainIncomeCaption.value.replace('{{income}}', money(summary.income))
               : undefined
           }
@@ -170,7 +172,12 @@ function PerformanceBody({ data }: { data: ReturnsData }) {
         </div>
       </DashboardCard>
 
-      <ReturnsFlags flags={data.flags} sources={data.sources} sourceName={sourceName} />
+      <ReturnsFlags
+        flags={data.flags}
+        missing={data.missing}
+        sources={data.sources}
+        sourceName={sourceName}
+      />
 
       <DashboardCard title={t.sourcesTitle}>
         <SourcesTable sources={data.sources} formatMoney={money} sourceName={sourceName} />

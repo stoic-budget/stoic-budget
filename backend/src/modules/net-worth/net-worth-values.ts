@@ -34,8 +34,10 @@ export function valueReaders(input: {
   computedByCode: ComputedLines;
   converter: CurrencyConverter;
   currency: string;
+  /** Per line (account id of a snapshot line, code of a computed one), the day it is unknown from. */
+  unratedFrom: Map<string, string>;
 }) {
-  const { snapshotsByAccount, computedByCode, converter, currency } = input;
+  const { snapshotsByAccount, computedByCode, converter, currency, unratedFrom } = input;
   const rates = new Map(
     input.accounts
       .filter(account => Number(account.depreciationRate) > 0)
@@ -56,12 +58,17 @@ export function valueReaders(input: {
     };
   };
 
-  /** A line's value on `date` in the workspace currency. */
-  const valueAt = (accountId: string, code: string, date: string): number => {
+  const unknownOn = (line: string, date: string) => (unratedFrom.get(line) ?? '9999') <= date;
+
+  /** A line's value on `date` in the workspace currency; null while part of it has no rate. */
+  const valueAt = (accountId: string, code: string, date: string): number | null => {
     const computed = computedValue(computedByCode, converter, code, date);
-    if (computed !== null) return computed;
+    if (computed !== undefined) return unknownOn(code, date) ? null : computed;
+    if (unknownOn(accountId, date)) return null;
     const value = valuation(accountId, date);
-    return value ? converter.convert(value.amount, value.currency, date) : 0;
+    if (!value) return 0;
+    const converted = converter.convert(value.amount, value.currency, date);
+    return value.amount === 0 || converter.hasRate(value.currency, date) ? converted : null;
   };
 
   /** What the line holds on a day, in the currency it is held in. */

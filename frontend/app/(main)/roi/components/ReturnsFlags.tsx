@@ -3,8 +3,9 @@
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Link from 'next/link';
+import { earliestDay, SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { useIntlayer } from '@/app/i18n';
-import type { ReturnsFlag, ReturnsFlagCode, ReturnsSource } from '../hooks/useReturns';
+import type { ReturnsData, ReturnsFlag, ReturnsFlagCode, ReturnsSource } from '../hooks/useReturns';
 import { flagSubject } from '../returns-display';
 
 /** Flags that keep something out of the figures, as opposed to ones that only qualify them. */
@@ -25,14 +26,22 @@ const FIXED_ON_HOLDINGS: ReadonlySet<ReturnsFlagCode> = new Set([
   'no_contributions',
 ]);
 
+/** The day to rate for a `missing_fx` flag: the first one a currency it names needs. */
+const dayFor = (flag: ReturnsFlag, missing: ReturnsData['missing']): string | undefined => {
+  const named = flag.detail?.split(', ') ?? [];
+  const own = missing.filter(gap => named.includes(gap.currency));
+  return earliestDay(own.length > 0 ? own : missing);
+};
+
 interface ReturnsFlagsProps {
   flags: ReturnsFlag[];
+  missing: ReturnsData['missing'];
   sources: ReturnsSource[];
   sourceName: (source: ReturnsSource) => string;
 }
 
 /** What the figures stand on, said plainly, with where to fix it. */
-export function ReturnsFlags({ flags, sources, sourceName }: ReturnsFlagsProps) {
+export function ReturnsFlags({ flags, missing, sources, sourceName }: ReturnsFlagsProps) {
   const t = useIntlayer('roiPage');
   if (flags.length === 0) {
     return null;
@@ -72,6 +81,12 @@ export function ReturnsFlags({ flags, sources, sourceName }: ReturnsFlagsProps) 
           }
         >
           {texts[flag.code].replace('{{detail}}', flagSubject(flag, sources, sourceName))}
+          {flag.code === 'missing_fx' && (
+            <>
+              {' '}
+              <SetRateLink day={dayFor(flag, missing)} gaps={missing} />
+            </>
+          )}
         </Alert>
       ))}
     </Box>

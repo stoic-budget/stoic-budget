@@ -70,8 +70,9 @@ export const TeachLayoutPreview = Schema.Struct({
   /** Tag groups still to mark before a reading is possible ("debit|credit|amount"). */
   missing: Schema.Array(Schema.String),
   transactions: Schema.Number,
-  totalDebit: Schema.Number,
-  totalCredit: Schema.Number,
+  /** Null, with `totalCredit`, when the rows read are in more than one currency. */
+  totalDebit: Schema.NullOr(Schema.Number),
+  totalCredit: Schema.NullOr(Schema.Number),
   /**
    * The statement waits for review, so its page takes rows typed by hand: the
    * way out when no marking reads a row.

@@ -1,6 +1,7 @@
 import { appDefaultCurrency } from '../../../common/utils/currency.util';
 import { normalizeDate, normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
+import { MONEY_CODE_CELL, tableFigure, tableRowCurrency } from './pdf-table-money.helper';
 
 type TableColumnKey =
   | 'date'
@@ -410,7 +411,7 @@ function buildColumnStats(dataRows: string[][]): Array<{
       if (/[A-Z]{6}[A-Z0-9]{2,5}/.test(cell)) {
         bankMatches += 1;
       }
-      if (/\b(USD|EUR|KZT|RUB)\b/i.test(cell)) {
+      if (MONEY_CODE_CELL.test(cell)) {
         currencyMatches += 1;
       }
       if (/\b\d{5,}\b/.test(cell) && !DATE_REGEX.test(cell)) {
@@ -459,18 +460,17 @@ function buildTransactionFromRow(
   columnMap: Partial<Record<TableColumnKey, number>>,
   options?: TableParsingOptions,
 ): ParsedTransaction {
-  let debit =
-    columnMap.debit !== undefined
-      ? (normalizeNumber(row[columnMap.debit]) ?? undefined)
-      : undefined;
-  let credit =
-    columnMap.credit !== undefined
-      ? (normalizeNumber(row[columnMap.credit]) ?? undefined)
-      : undefined;
+  // An empty default is a file that states no currency: left to the wallet, then the workspace (#675).
+  const currency =
+    tableRowCurrency(row, columnMap.currency) || (options?.defaultCurrency ?? appDefaultCurrency());
+  const figure = (index?: number) =>
+    index === undefined ? undefined : (tableFigure(row[index], currency) ?? undefined);
+  let debit = figure(columnMap.debit);
+  let credit = figure(columnMap.credit);
 
   // If only one amount was detected, try to infer debit/credit based on sign
   if (debit === undefined && credit === undefined) {
-    const amounts = row.map(cell => normalizeNumber(cell)).filter(v => typeof v === 'number');
+    const amounts = row.map(cell => tableFigure(cell, currency)).filter(v => v !== null);
     if (amounts.length === 1) {
       const value = amounts[0];
       if (value !== 0) {
@@ -488,10 +488,6 @@ function buildTransactionFromRow(
   const account = extractAccount([accountCell ?? '']) || accountCell || extractAccount(row);
   const bank = valueAt(row, columnMap.bank) || extractBank(row);
   const knp = valueAt(row, columnMap.knp);
-  // An empty default is a file that states no currency: left to the wallet, then the workspace (#675).
-  const currency =
-    detectCurrency(row, columnMap) || (options?.defaultCurrency ?? appDefaultCurrency());
-
   const counterpartyName =
     valueAt(row, columnMap.counterparty) || collectName(row, columnMap) || '';
 
@@ -613,22 +609,6 @@ function extractBank(row: string[]): string | undefined {
   const text = row.join(' ');
   const match = text.match(/[A-Z]{6}[A-Z0-9]{2,5}/);
   return match ? match[0] : undefined;
-}
-
-function detectCurrency(
-  row: string[],
-  columnMap: Partial<Record<TableColumnKey, number>>,
-): string | undefined {
-  if (columnMap.currency !== undefined) {
-    const value = row[columnMap.currency];
-    if (value) {
-      return value.toUpperCase();
-    }
-  }
-
-  const text = row.join(' ').toUpperCase();
-  const match = text.match(/\b(USD|EUR|KZT|RUB)\b/);
-  return match ? match[1] : undefined;
 }
 
 function isAmount(value: string): boolean {

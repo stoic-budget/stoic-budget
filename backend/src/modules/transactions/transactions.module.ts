@@ -9,6 +9,7 @@ import { Transaction } from '../../entities/transaction.entity';
 import { TransactionAttachment } from '../../entities/transaction-attachment.entity';
 import { TransferPairRejection } from '../../entities/transfer-pair-rejection.entity';
 import { Wallet } from '../../entities/wallet.entity';
+import { Workspace } from '../../entities/workspace.entity';
 import { AuditModule } from '../audit/audit.module';
 import { ClassificationModule } from '../classification/classification.module';
 import { ExchangeRatesModule } from '../exchange-rates/exchange-rates.module';
@@ -52,6 +53,7 @@ import { TransactionsService } from './transactions.service';
       Wallet,
       Payee,
       TransferPairRejection,
+      Workspace,
     ]),
     AuditModule,
     ClassificationModule,

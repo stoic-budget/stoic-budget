@@ -7,6 +7,22 @@ const form = (overrides: Partial<TradeFormState>): TradeFormState => ({
 });
 
 describe('buildTrade', () => {
+  it('refuses a dinar fee or dividend that may be thousands, and reads it with a dot', () => {
+    const dinar = { currency: 'KWD' };
+    expect(buildTrade(form({ ...dinar, quantity: '1', fee: '1,500' }))).toEqual({ error: 'invalidNumber' });
+    expect(buildTrade(form({ ...dinar, kind: 'dividend', amount: '1,500' }))).toEqual({ error: 'invalidAmount' });
+    expect(buildTrade(form({ ...dinar, kind: 'dividend', amount: '1.500' }))).toMatchObject({ amount: 1.5 });
+  });
+
+  it('refuses a price that may be thousands or a fraction, and keeps the other readings', () => {
+    expect(buildTrade(form({ quantity: '1', price: '1,500' }))).toEqual({ error: 'invalidNumber' });
+    for (const [typed, price] of [['1.500', 1.5], ['0,125', 0.125], ['1,2345', 1.2345], ['1 500,250', 1500.25]] as const) {
+      expect(buildTrade(form({ quantity: '1', price: typed }))).toMatchObject({ price });
+    }
+    // Units keep their own reading.
+    expect(buildTrade(form({ quantity: '1,500', price: '2' }))).toMatchObject({ quantity: 1.5 });
+  });
+
   it('sends a buy with its quantity, price and fee, and nothing a buy does not show', () => {
     expect(buildTrade(form({ quantity: '10', price: '101,5', fee: '1', amount: '99' }))).toEqual({
       kind: 'buy',
@@ -81,5 +97,18 @@ describe('formFromTrade', () => {
       createdAt: '2025-06-30T10:00:00Z',
     });
     expect(filled).toMatchObject({ kind: 'dividend', quantity: '', amount: '12', fee: '2' });
+  });
+});
+
+describe('a trade fee and a dividend as typed', () => {
+  it('refuses "1,000" instead of sending 1', () => {
+    const buy = form({ quantity: '2', price: '10', fee: '1,000' });
+    expect(buildTrade(buy)).toEqual({ error: 'invalidNumber' });
+    expect(buildTrade(form({ kind: 'dividend', amount: '1,000' }))).toEqual({
+      error: 'invalidAmount',
+    });
+    expect(buildTrade(form({ kind: 'dividend', amount: '1.000,50' }))).toMatchObject({
+      amount: 1000.5,
+    });
   });
 });

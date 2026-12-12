@@ -33,7 +33,7 @@ async function sumInAccountCurrency(
   exchangeRates: ExchangeRatesService,
   { workspaceId, wallet }: Scope,
   rows: Array<{ currency: string; date: string | Date; net: string; count: string }>,
-): Promise<{ count: number; amount: number }> {
+): Promise<{ count: number; amount: number | null }> {
   const target = normalizeCurrencyCode(wallet.currency);
   const own = rows.map(row => ({
     currency: normalizeCurrencyCode(row.currency),
@@ -47,12 +47,14 @@ async function sumInAccountCurrency(
     own.filter(row => row.currency !== target),
     workspaceId,
   );
+  const amount = own.reduce(
+    (sum, row) => sum + converter.convert(row.net, row.currency, row.date),
+    0,
+  );
+  const unrated = own.some(row => row.net !== 0 && !converter.hasRate(row.currency, row.date));
   return {
     count: own.reduce((sum, row) => sum + row.count, 0),
-    amount: round2(
-      own.reduce((sum, row) => sum + converter.convert(row.net, row.currency, row.date), 0),
-      target,
-    ),
+    amount: unrated ? null : round2(amount, target),
   };
 }
 
@@ -66,7 +68,7 @@ export async function uncountedUpTo(
   exchangeRates: ExchangeRatesService,
   scope: Scope,
   state: 'in_review' | 'duplicates',
-): Promise<{ count: number; amount: number }> {
+): Promise<{ count: number; amount: number | null }> {
   const query = transactions
     .createQueryBuilder('t')
     .select('t.currency', 'currency')
@@ -185,7 +187,10 @@ export async function rowsJustAfter(
     id: row.id,
     date: row.date,
     payee: row.payee ?? '',
-    amount: round2(converter.convert(Number(row.net) || 0, row.currency, row.date), target),
+    amount:
+      Number(row.net) !== 0 && !converter.hasRate(row.currency, row.date)
+        ? null
+        : round2(converter.convert(Number(row.net) || 0, row.currency, row.date), target),
   }));
 }
 

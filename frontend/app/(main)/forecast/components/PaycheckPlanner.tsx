@@ -6,6 +6,7 @@ import Skeleton from '@mui/material/Skeleton';
 import Typography from '@mui/material/Typography';
 import NextLink from 'next/link';
 import { useState } from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { LoadError } from '@/app/components/ui/load-error';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
@@ -41,6 +42,7 @@ export function PaycheckPlanner() {
       locale,
       Number.isInteger(value) ? { fractionDigits: 0 } : {},
     );
+  const unrated = (data?.rates ?? []).filter(rate => rate.rate === null).map(rate => rate.currency);
   const opened = openStart === undefined ? data?.periods[0]?.start : openStart;
 
   return (
@@ -74,6 +76,8 @@ export function PaycheckPlanner() {
             onBuffer={plan.setBuffer}
           />
           <BasisNote data={data} />
+          {/* A currency with no rate makes the plan unknown: named, no periods, never 1:1. */}
+          <MissingRatesBanner notCounted={unrated} missing={data.missing} />
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
             {data.periods.map((period, index) => (
               <PaycheckPeriodRow
@@ -89,8 +93,8 @@ export function PaycheckPlanner() {
           </Box>
           <Typography sx={{ fontSize: 13, color: 'text.secondary', mt: 1 }}>
             {t.projectionNote}
-            {data.rates.length > 0 &&
-              ` ${fill(t.ratesNote.value, { rates: ratesText(data, locale, t.noRate.value) })}`}
+            {data.rates.some(rate => rate.rate !== null) &&
+              ` ${fill(t.ratesNote.value, { rates: ratesText(data, locale) })}`}
           </Typography>
         </>
       )}
@@ -118,13 +122,13 @@ function BasisNote({ data }: { data: PaycheckPlanResponse }) {
   );
 }
 
-/** "1 EUR = 1.08 USD (9 Nov)" for each rate used; a missing one says it was counted 1:1. */
-function ratesText(data: PaycheckPlanResponse, locale: string, noRate: string): string {
+/** "1 EUR = 1.08 USD (9 Nov)" for each rate used; one with no rate is named by the banner instead. */
+function ratesText(data: PaycheckPlanResponse, locale: string): string {
   const number = new Intl.NumberFormat(resolveLocaleTag(locale), { maximumFractionDigits: 6 });
   return data.rates
-    .map(rate =>
+    .flatMap(rate =>
       rate.rate === null
-        ? fill(noRate, { currency: rate.currency })
+        ? []
         : `1 ${rate.currency} = ${number.format(rate.rate)} ${data.currency}${
             rate.rateDate && rate.rateDate !== data.today ? ` (${rate.rateDate})` : ''
           }`,

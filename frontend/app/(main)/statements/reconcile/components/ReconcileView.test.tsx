@@ -3,11 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReconciliationData } from '../useReconciliation';
 import { ReconcileView } from './ReconcileView';
 
+vi.mock('@/app/contexts/CurrencyDisplayContext', () => ({
+  useCurrencyDisplay: () => ({ showConverted: false, workspaceCurrency: 'EUR' }),
+}));
+
 const hookMock = vi.hoisted(() => ({ state: {} as Record<string, unknown>, confirm: vi.fn() }));
 vi.mock('../useReconciliation', () => ({ useReconciliation: () => hookMock.state }));
 
 const data: ReconciliationData = {
   currency: 'USD',
+  missingRates: [],
   matches: [
     {
       itemId: 'p1',

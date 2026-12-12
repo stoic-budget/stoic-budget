@@ -197,12 +197,9 @@ describe('ReportsService custom tables report', () => {
       sortBy: 'amount',
     } as any);
 
-    expect(result.totals).toEqual({
-      total: 235,
-      manualTotal: 235,
-      operations: 4,
-    });
-    expect(result.sourceSplit).toEqual({ manual: 235 });
+    // USD and KZT rows have no sum between them.
+    expect(result.totals).toEqual({ total: null, manualTotal: null, operations: 4 });
+    expect(result.sourceSplit).toEqual({ manual: null });
     expect(result.aggregatedRows).toHaveLength(4);
     expect(result.aggregatedRows[0]).toMatchObject({
       counterparty: 'Vendor A',
@@ -223,11 +220,7 @@ describe('ReportsService custom tables report', () => {
         }),
       ]),
     );
-    expect(result.timeseries).toEqual([
-      { date: '2026-03-10', amount: 110 },
-      { date: '2026-03-11', amount: 50 },
-      { date: '2026-03-12', amount: 75 },
-    ]);
+    expect(result.timeseries).toEqual([]);
   });
 
   it('returns drill-down items for a specific counterparty', async () => {

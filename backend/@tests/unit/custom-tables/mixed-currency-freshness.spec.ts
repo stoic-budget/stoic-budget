@@ -8,6 +8,7 @@ import { FormulaRecalcService } from '../../../src/modules/custom-tables/formula
  * the day's rate (#648). Reads never write: a daily job and a change of the
  * workspace currency bring them up to date, and the label names the day.
  */
+// The workspace has no zone here, so its day is the UTC one, not the machine's.
 const TODAY = new Date().toISOString().slice(0, 10);
 const YESTERDAY = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 const columns = [
@@ -200,6 +201,68 @@ describe('CustomTableRateRecalcScheduler (#648)', () => {
     // Its own lease: a daily run elsewhere does not swallow the change.
     expect(locks).toEqual(['try:rate-recalc:ws']);
     expect(recalcTable).toHaveBeenCalledWith('stale', { rateOnly: true });
+  });
+
+  it('recalculates the tables stamped today when a rate is entered: their cells may be waiting for it', async () => {
+    const { job, recalcTable, bumpRows } = scheduler([{ id: 'today', workspaceId: 'ws', stale: false }]);
+
+    await job.onManualRateSet({ workspaceId: 'ws' });
+
+    expect(recalcTable).toHaveBeenCalledWith('today', { rateOnly: true });
+    expect(bumpRows).toHaveBeenCalledWith('ws', 'today');
+  });
+});
+
+describe('a cell waiting for a rate', () => {
+  it('is stored empty and stamped today, and filled once the rate is entered', async () => {
+    let rate: number | null = null;
+    let stamp: unknown;
+    let cells: unknown;
+    const tables = {
+      findOne: vi.fn(async () => ({
+        id: 't',
+        workspaceId: 'ws',
+        viewSettings: stamp ? { convertedAt: stamp } : {},
+      })),
+    };
+    const money = new CustomTableMixedMoneyService(
+      tables as never,
+      { find: vi.fn(async () => columns) } as never,
+      { getRateOrNull: vi.fn(async () => rate) } as never,
+      { resolve: vi.fn(async () => 'EUR') } as never,
+    );
+    const rowRepository = {
+      count: vi.fn(async () => rows.length),
+      find: vi.fn(async () => rows),
+      query: vi.fn(async (sql: string, params: string[]) => {
+        if (/FROM custom_tables t/.test(sql)) return [{ id: 't', workspaceId: 'ws' }];
+        if (/SET computed/.test(sql)) cells = [JSON.parse(params[1] ?? ''), JSON.parse(params[3] ?? '')];
+        if (/convertedAt/.test(sql)) stamp = JSON.parse(params[0] ?? '');
+        return undefined;
+      }),
+    };
+    const recalc = new FormulaRecalcService(
+      rowRepository as never,
+      { find: vi.fn(async () => columns) } as never,
+      undefined,
+      money,
+    );
+    const job = new CustomTableRateRecalcScheduler(
+      rowRepository as never,
+      recalc,
+      money,
+      { bumpRows: vi.fn(async () => undefined), bumpTable: vi.fn(async () => undefined) } as never,
+    );
+
+    await job.recalcStaleTables();
+
+    expect(cells).toEqual([{ running: null }, { running: null }]);
+    expect((await money.conversionStale('t'))?.stale).toBe(false);
+
+    rate = 0.5;
+    await job.onManualRateSet({ workspaceId: 'ws' } as never);
+
+    expect(cells).toEqual([{ running: 50 }, { running: 60 }]);
   });
 });
 

@@ -4,7 +4,9 @@ import Box from '@mui/material/Box';
 import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
+import type { MissingRate } from '@/app/lib/contracts';
 import type { GoalFlowResponse } from '@/app/lib/goals-api';
 import { tokens } from '@/lib/theme-tokens';
 import { formatGoalDate } from './goal-dates';
@@ -14,6 +16,8 @@ export interface GoalProgressHeaderProps {
   labels: { reached: string; remaining: string };
   locale: string;
   formatAmount: (value: number) => string;
+  /** The response's `missing`: the day a rate is needed from. */
+  missing?: readonly MissingRate[];
 }
 
 export function GoalProgressHeader({
@@ -21,8 +25,10 @@ export function GoalProgressHeader({
   labels,
   locale,
   formatAmount,
+  missing,
 }: GoalProgressHeaderProps): React.JSX.Element {
   const isReached = goal.remaining === 0;
+  const unknown = goal.currentAmount === null || goal.remaining === null;
 
   return (
     <Box sx={{ mb: 3 }}>
@@ -49,36 +55,47 @@ export function GoalProgressHeader({
             fontVariantNumeric: 'tabular-nums',
           }}
         >
-          <PrivateAmount>{formatAmount(goal.currentAmount)}</PrivateAmount>{' '}
+          <PrivateAmount>
+            {goal.currentAmount === null ? '—' : formatAmount(goal.currentAmount)}
+          </PrivateAmount>{' '}
           <Typography component="span" variant="body2" sx={{ color: 'text.secondary' }}>
             / <PrivateAmount>{formatAmount(goal.targetAmount)}</PrivateAmount>
           </Typography>
         </Typography>
       </Box>
 
-      <LinearProgress
-        variant="determinate"
-        // The bar stops at full even when the goal is overshot; the numbers
-        // above it still show the real amount.
-        value={progressPercent(goal.currentAmount, goal.targetAmount)}
-        sx={{
-          height: 6,
-          borderRadius: tokens.radius.full,
-          my: 1.5,
-          bgcolor: 'var(--icon-badge-bg)',
-          '& .MuiLinearProgress-bar': {
+      {/* Unknown progress has no bar: an empty one would read as nothing saved. */}
+      {unknown ? (
+        <Box sx={{ height: 6, my: 1.5 }} />
+      ) : (
+        <LinearProgress
+          variant="determinate"
+          // The bar stops at full even when the goal is overshot; the numbers
+          // above it still show the real amount.
+          value={progressPercent(goal.currentAmount as number, goal.targetAmount)}
+          sx={{
+            height: 6,
             borderRadius: tokens.radius.full,
-            bgcolor: isReached ? 'var(--money-up)' : 'var(--primary)',
-          },
-        }}
-      />
+            my: 1.5,
+            bgcolor: 'var(--icon-badge-bg)',
+            '& .MuiLinearProgress-bar': {
+              borderRadius: tokens.radius.full,
+              bgcolor: isReached ? 'var(--money-up)' : 'var(--primary)',
+            },
+          }}
+        />
+      )}
 
       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-        {isReached ? (
+        {unknown ? (
+          <>
+            — <SetRateLink gaps={missing} />
+          </>
+        ) : isReached ? (
           labels.reached
         ) : (
           <>
-            <PrivateAmount>{formatAmount(goal.remaining)}</PrivateAmount> {labels.remaining}
+            <PrivateAmount>{formatAmount(goal.remaining ?? 0)}</PrivateAmount> {labels.remaining}
           </>
         )}
         {goal.targetDate ? ` · ${formatGoalDate(goal.targetDate, locale)}` : ''}

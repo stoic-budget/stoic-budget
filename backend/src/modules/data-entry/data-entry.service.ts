@@ -4,6 +4,7 @@ import { IsNull, QueryFailedError, type Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
 import { ensureCanEdit } from '../../common/utils/ensure-can-edit.util';
+import { roundToScale } from '../../common/utils/money.util';
 import type {
   CreateDataEntryBody,
   CreateDataEntryCustomFieldBody,
@@ -84,14 +85,16 @@ export class DataEntryService {
       customTabId = customTab.id;
     }
 
+    const currency = await this.workspaceCurrency.resolveFor(workspaceId, dto.currency);
     const entry = this.dataEntryRepository.create({
       userId,
       workspaceId,
       type: toEnum(DataEntryType, dto.type),
       date: dto.date,
-      amount: dto.amount,
+      // The column keeps four decimals; the entry keeps what its currency has (cents, fils).
+      amount: roundToScale(dto.amount, currency),
       note: dto.note || null,
-      currency: await this.workspaceCurrency.resolveFor(workspaceId, dto.currency),
+      currency,
       customFieldName,
       customFieldIcon,
       customFieldValue,

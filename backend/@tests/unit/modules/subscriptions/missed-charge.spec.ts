@@ -45,7 +45,7 @@ describe('advancePastDue', () => {
 
     await advancePastDue(sub, charged('2026-10-12'));
 
-    expect(sub.nextChargeDate).toEqual(new Date('2026-12-10'));
+    expect(sub.nextChargeDate).toEqual(new Date(2026, 11, 10));
     expect(sub.riskStatus).toBe(SubscriptionRiskStatus.NONE);
   });
 

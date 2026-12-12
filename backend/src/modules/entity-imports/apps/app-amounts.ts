@@ -1,3 +1,4 @@
+import { roundToScale } from '../../../common/utils/money.util';
 import { type DateOrder, detectDateOrder, parseImportDate } from '../helpers/import-values';
 
 /** Which mark separates the cents: `1,234.56` or `1.234,56`. */
@@ -47,7 +48,7 @@ export function parseAppAmount(raw: string, mark: DecimalMark): number | null {
     return null;
   }
   // Cents, not float noise: 0.1 + 0.2 must not reach a decimal(15,2) column as 0.30000000000000004.
-  const rounded = Math.round(value * 100) / 100;
+  const rounded = roundToScale(value);
   return negative ? -rounded : rounded;
 }
 

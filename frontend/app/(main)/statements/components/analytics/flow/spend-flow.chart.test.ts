@@ -22,6 +22,7 @@ const format = (value: number): string => `${value.toFixed(2)} €`;
 
 const data: SpendFlowData = {
   total: 100,
+  missing: [],
   currency: 'EUR',
   type: 'expense',
   dateFrom: null,
@@ -59,6 +60,14 @@ describe('buildSpendFlowSankey', () => {
     expect(series.lineStyle.color).toBe('gradient');
     expect(series.label.formatter({ name: 'cat:food' })).toBe('{n|Food}\n{v|60.00 € · 60%}');
     expect(series.label.formatter({ name: 'total' })).toBe('{n|Total spend}\n{v|100.00 € · 100%}');
+  });
+
+  it('shows a dash for the total and no shares while a row has no rate', () => {
+    const unrated = { ...data, total: null, missing: [{ currency: 'ZZM', firstDay: '2026-04-10' }] };
+    const series = seriesOf(buildSpendFlowSankey(unrated, 'light', labels, format, { compact: false, isIncome: false }));
+
+    expect(series.label.formatter({ name: 'total' })).toBe('{n|Total spend}\n{v|—}');
+    expect(series.label.formatter({ name: 'cat:food' })).toBe('{n|Food}\n{v|60.00 €}');
   });
 
   it('localizes the nodes the server leaves unnamed', () => {
@@ -197,5 +206,28 @@ describe('spendFlowTarget', () => {
     expect(spendFlowTarget('other:food', 'category-merchant')).toBeNull();
     expect(spendFlowTarget('other:merchants', 'merchant')).toBeNull();
     expect(spendFlowTarget('m:__none__', 'merchant')).toBeNull();
+  });
+});
+
+describe('a flow with a figure nobody can tell', () => {
+  const unrated: SpendFlowData = {
+    ...data,
+    total: null,
+    missing: [{ currency: 'ZZM', firstDay: '2026-04-10' }],
+    nodes: data.nodes.map(node =>
+      node.id === 'm:food:rewe' ? { ...node, amount: null, share: null, incomplete: true } : { ...node, share: null },
+    ),
+    links: data.links.map(link => (link.target === 'm:food:rewe' ? { ...link, value: null } : link)),
+  };
+
+  it('prints a dash, never a number, for the link into it, and still draws a band', () => {
+    const option = buildSpendFlowSankey(unrated, 'light', labels, format, { compact: false, isIncome: false });
+    const tooltip = (option.tooltip as { formatter: (params: unknown) => string }).formatter;
+    const links = seriesOf(option).links as Array<{ target: string; value: number }>;
+
+    expect(tooltip({ dataType: 'edge', data: { source: 'cat:food', target: 'm:food:rewe' } })).toBe(
+      'Food → Rewe<br/>—',
+    );
+    expect(links.find(link => link.target === 'm:food:rewe')?.value).toBeGreaterThan(0);
   });
 });

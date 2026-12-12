@@ -2,14 +2,16 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { roundToScale } from '../../common/utils/money.util';
 import type { GoalAccount } from '../../contracts';
 import { type Goal, GoalContribution } from '../../entities';
 import { Transaction } from '../../entities/transaction.entity';
 import { Wallet } from '../../entities/wallet.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { walletLedgers } from '../wallets/wallet-ledger';
 import { countedLinkSql } from './counted-contribution';
-import { normalizeCurrency, round2, toNumber } from './goal-money.util';
+import { normalizeCurrency, toNumber } from './goal-money.util';
 
 export type ProgressGoal = Pick<Goal, 'id' | 'currency' | 'walletId'>;
 
@@ -30,6 +32,8 @@ interface Followed {
   wallet: Wallet;
   days: Array<{ date: string; net: number }>;
   rate: number | null;
+  /** Currencies of rows with no rate on their day: the account's balance is unknown. */
+  unconverted: string[];
 }
 
 /**
@@ -70,8 +74,13 @@ export class GoalProgressService {
         const balance = balanceAt(account, before);
         result.set(goal.id, {
           // An overdrawn account has saved nothing toward the goal, not less than nothing.
-          amount: account.rate === null ? 0 : round2(Math.max(balance * account.rate, 0)),
-          account: view(account.wallet, balance, account.rate === null ? 'no_rate' : 'following'),
+          amount: account.rate === null ? 0 : roundToScale(Math.max(balance * account.rate, 0)),
+          account: view(
+            account.wallet,
+            account.unconverted.length > 0 ? null : balance,
+            account.rate === null ? 'no_rate' : 'following',
+            account.unconverted,
+          ),
           since: firstDay(account),
         });
         continue;
@@ -89,26 +98,37 @@ export class GoalProgressService {
   /**
    * What each goal moved by in [`from`, `before`): its contributions, or the
    * change of the followed account's balance. A goal that did not move at all
-   * is left out of the map, which makes the map a filter too.
+   * is left out of the map, which makes the map a filter too. One that follows an
+   * account whose movement cannot be told (no rate) is kept, with null.
    */
   async movedBetween(
     workspaceId: string,
     goals: ProgressGoal[],
     from: string,
     before: string,
-  ): Promise<Map<string, number>> {
+  ): Promise<Map<string, number | null>> {
     const { followed } = await this.loadAccounts(workspaceId, goals);
     const counted = goals.filter(goal => !followed.has(goal.id));
-    const moved = await this.sumContributions(workspaceId, counted, from, before);
+    const moved: Map<string, number | null> = await this.sumContributions(
+      workspaceId,
+      counted,
+      from,
+      before,
+    );
 
     for (const [goalId, account] of followed) {
       const active = account.days.some(day => day.date >= from && day.date < before);
-      // Without a rate the movement cannot be put in the goal's currency at all.
-      if (!active || account.rate === null) {
+      // Without a rate the movement cannot be put in the goal's currency at all; an account
+      // with unconverted rows may have moved on a day the ledger could not count.
+      if (account.rate === null) {
+        if (active || account.unconverted.length > 0) moved.set(goalId, null);
+        continue;
+      }
+      if (!active) {
         continue;
       }
       const change = balanceAt(account, before) - balanceAt(account, from);
-      moved.set(goalId, round2(change * account.rate));
+      moved.set(goalId, roundToScale(change * account.rate));
     }
     return moved;
   }
@@ -173,13 +193,19 @@ export class GoalProgressService {
       }
       const days = ledgers.get(wallet.id)?.days ?? [];
       if (!wallet.isActive) {
-        archived.set(goal.id, { wallet, days, rate: null });
+        archived.set(goal.id, { wallet, days, rate: null, unconverted: [] });
         continue;
       }
+      // An account with a row that has no rate has no saved amount: the goal is unknown, as with no rate.
+      const unconverted = ledgers.get(wallet.id)?.unconverted ?? [];
       followed.set(goal.id, {
         wallet,
         days,
-        rate: await this.rate(rates, wallet.currency, goal.currency, workspaceId),
+        unconverted,
+        rate:
+          unconverted.length > 0
+            ? null
+            : await this.rate(rates, wallet.currency, goal.currency, workspaceId),
       });
     }
     return { followed, archived };
@@ -192,16 +218,18 @@ export class GoalProgressService {
     to: string,
     workspaceId: string,
   ): Promise<number | null> {
-    const source = normalizeCurrency(from);
-    const target = normalizeCurrency(to);
+    // A wallet or goal with no currency is in the workspace's.
+    const own = () => this.exchangeRates.workspaceCurrency(workspaceId);
+    const source = normalizeCurrency(from || (await own()));
+    const target = normalizeCurrency(to || (await own()));
     if (source === target) {
       return 1;
     }
     const key = `${source}:${target}`;
     if (!cache.has(key)) {
-      const rate = await this.exchangeRates
-        .getRateOrNull(source, target, undefined, workspaceId)
-        .catch(() => null);
+      const rate = await rateOrNull(this.exchangeRates, source, target, workspaceId).catch(
+        () => null,
+      );
       cache.set(key, rate);
     }
     return cache.get(key) ?? null;
@@ -253,12 +281,18 @@ function firstDay(account: Followed): Date {
   return first && first < created ? first : created;
 }
 
-function view(wallet: Wallet, balance: number, status: GoalAccount['status']): GoalAccount {
+function view(
+  wallet: Wallet,
+  balance: number | null,
+  status: GoalAccount['status'],
+  unconverted: string[] = [],
+): GoalAccount {
   return {
     id: wallet.id,
     name: wallet.name,
     currency: wallet.currency,
-    balance: round2(balance),
+    balance: balance === null ? null : roundToScale(balance),
+    ...(unconverted.length > 0 ? { unconvertedCurrencies: unconverted } : {}),
     status,
   };
 }

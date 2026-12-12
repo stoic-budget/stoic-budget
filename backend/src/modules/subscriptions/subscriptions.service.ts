@@ -12,8 +12,11 @@ import { type EntityManager, In, LessThanOrEqual, Repository } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
+import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { roundToScale } from '../../common/utils/money.util';
+import { rankKnown } from '../../common/utils/rank.util';
 import { canReadPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
-import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import type {
   CreateSubscriptionBody,
   LinkSubscriptionChargeBody,
@@ -28,6 +31,7 @@ import type {
   SubscriptionSummary,
   UpdateSubscriptionBody,
 } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { Budget } from '../../entities/budget.entity';
 import { Category } from '../../entities/category.entity';
@@ -83,6 +87,7 @@ import {
 } from './month-status-history';
 import { payeeMatchesVendor } from './payee-match.util';
 import type { BusinessSubscriptionsReport } from './subscription-business-report';
+import { toChargeRow, toDay } from './subscription-charge-row';
 import { rememberDismissedVendors } from './subscription-dismissals';
 import { dueRows } from './subscription-due-rows';
 import {
@@ -93,7 +98,8 @@ import {
   monthlySetAside,
 } from './subscription-insights.util';
 import { forgetPayeeRule, NOT_REJECTED_FOR_SUBSCRIPTION, rejectedRows } from './subscription-links';
-import { summaryConverter } from './summary-currency';
+import { chargeDayReached, chargingSoon } from './subscription-sweep';
+import { ownCurrency, summaryConverter } from './summary-currency';
 
 const DEFAULT_CALENDAR_MONTHS = 6;
 /** How far back a bank row can still be picked as a payment. */
@@ -106,7 +112,7 @@ export interface ChargeCalendarRow {
   subscriptionId: string;
   vendorName: string;
   vendorDomain: string | null;
-  amounts: number[];
+  amounts: (number | null)[];
   kind: 'subscription' | 'payable' | 'invoice';
 }
 
@@ -168,7 +174,7 @@ export class SubscriptionsService {
       vendorName: dto.vendorName,
       amount: dto.amount,
       frequency: toEnum(SubscriptionFrequency, dto.frequency),
-      currency: dto.currency ?? 'USD',
+      currency: await ownCurrency(this.exchangeRatesService, workspaceId, dto.currency, true),
       categoryId: dto.categoryId ?? null,
       budgetId: dto.budgetId ?? null,
       nextChargeDate: dto.nextChargeDate ? new Date(dto.nextChargeDate) : null,
@@ -292,7 +298,7 @@ export class SubscriptionsService {
     if (dto.frequency != null)
       subscription.frequency = toEnum(SubscriptionFrequency, dto.frequency);
     if (dto.status != null) subscription.status = toEnum(SubscriptionStatus, dto.status);
-    if (dto.currency != null) subscription.currency = dto.currency;
+    if (dto.currency != null) subscription.currency = dto.currency.toUpperCase();
     if (dto.categoryId !== undefined) {
       await this.assertCategoryInWorkspace(dto.categoryId, workspaceId);
       subscription.categoryId = dto.categoryId;
@@ -527,7 +533,7 @@ export class SubscriptionsService {
     );
     const totalMonthlyCost = normalizedMonthlyCosts.reduce((sum, amount) => sum + amount, 0);
 
-    const now = new Date();
+    const now = await clockDate(this.workspaceRepository, workspaceId);
     const weekAhead = new Date(now);
     weekAhead.setDate(weekAhead.getDate() + 7);
     const monthAhead = new Date(now);
@@ -549,7 +555,7 @@ export class SubscriptionsService {
         if (!sub.nextChargeDate) return { count: 0, amount: 0 };
         let count = 0;
         for (
-          let charge = new Date(sub.nextChargeDate);
+          let charge = calendar.columnDay(new Date(sub.nextChargeDate));
           charge <= monthAhead;
           charge = this.addInterval(charge, sub)
         ) {
@@ -562,8 +568,9 @@ export class SubscriptionsService {
       }),
     );
     const upcoming30DaysCount = upcoming30Days.reduce((sum, next) => sum + next.count, 0);
-    const upcoming30DaysAmount =
-      Math.round(upcoming30Days.reduce((sum, next) => sum + next.amount, 0) * 100) / 100;
+    const upcoming30DaysAmount = roundToScale(
+      upcoming30Days.reduce((sum, next) => sum + next.amount, 0),
+    );
 
     const priceChanged = active.filter(sub => sub.riskStatus === 'price_changed');
     const priceChangeCount = priceChanged.length;
@@ -573,28 +580,33 @@ export class SubscriptionsService {
         return toWorkspace.convert(Number(change?.yearlyDelta ?? 0), sub.currency);
       }),
     );
-    const priceChangeYearlyEffect =
-      Math.round(yearlyEffects.reduce((sum, value) => sum + value, 0) * 100) / 100;
+    const priceChangeYearlyEffect = roundToScale(
+      yearlyEffects.reduce((sum, value) => sum + value, 0),
+    );
     const duplicateCount = findDuplicateGroups([...active, ...detected]).length;
     const overdueReviewCount = active.filter(
       sub => sub.reviewAt && new Date(sub.reviewAt) < now,
     ).length;
-    const realizedAnnualSavings = active.reduce(
-      (sum, sub) => sum + Number(sub.realizedAnnualSavings ?? 0),
-      0,
-    );
+    // Each saving is in its own subscription's currency.
+    const realizedAnnualSavings = (
+      await Promise.all(
+        active.map(sub =>
+          toWorkspace.convert(Number(sub.realizedAnnualSavings ?? 0), sub.currency),
+        ),
+      )
+    ).reduce((sum, value) => sum + value, 0);
 
     return {
-      totalMonthlyCost: Math.round(totalMonthlyCost * 100) / 100,
+      totalMonthlyCost: toWorkspace.known(roundToScale(totalMonthlyCost)),
       activeCount: active.length,
       upcomingCount,
       upcoming30DaysCount,
-      upcoming30DaysAmount,
+      upcoming30DaysAmount: toWorkspace.known(upcoming30DaysAmount),
       priceChangeCount,
-      priceChangeYearlyEffect,
+      priceChangeYearlyEffect: toWorkspace.known(priceChangeYearlyEffect),
       duplicateCount,
       overdueReviewCount,
-      realizedAnnualSavings: Math.round(realizedAnnualSavings * 100) / 100,
+      realizedAnnualSavings: toWorkspace.known(roundToScale(realizedAnnualSavings)),
       ...toWorkspace.missingRates(),
     };
   }
@@ -625,7 +637,7 @@ export class SubscriptionsService {
       workspaceCurrency ?? undefined,
       workspaceId,
     );
-    const from = new Date();
+    const from = await clockDate(this.workspaceRepository, workspaceId);
     const monthLabels = Array.from({ length: horizon }, (_, index) => {
       const date = new Date(from.getFullYear(), from.getMonth() + index, 1);
       return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
@@ -646,7 +658,9 @@ export class SubscriptionsService {
           subscriptionId: sub.id,
           vendorName: sub.vendorName,
           vendorDomain: sub.vendorDomain ?? null,
-          amounts: occurrences.map(count => Math.round(amount * count * 100) / 100),
+          amounts: occurrences.map(count =>
+            count > 0 && toWorkspace.isMissing(sub.currency) ? null : roundToScale(amount * count),
+          ),
           kind: 'subscription',
         };
       }),
@@ -658,26 +672,30 @@ export class SubscriptionsService {
         from,
         horizon,
         toWorkspace.convert,
+        toWorkspace.isMissing,
       )),
     );
 
-    const visibleRows = rows
-      .filter(row => row.amounts.some(value => value > 0))
-      .sort(
-        (a, b) =>
-          b.amounts.reduce((sum, value) => sum + value, 0) -
-          a.amounts.reduce((sum, value) => sum + value, 0),
-      );
+    const visibleRows = rankKnown(
+      rows.filter(row => row.amounts.some(value => value === null || value > 0)),
+      row =>
+        row.amounts.reduce<number | null>(
+          (sum, v) => (v === null ? null : sum === null ? null : sum + v),
+          0,
+        ),
+      (a, b) => a.vendorName.localeCompare(b.vendorName),
+    );
 
     // Money going out; invoices are money coming in and stay out of the totals.
-    const monthTotals = monthLabels.map(
-      (_, index) =>
-        Math.round(
-          visibleRows
-            .filter(row => row.kind !== 'invoice')
-            .reduce((sum, row) => sum + row.amounts[index], 0) * 100,
-        ) / 100,
-    );
+    const monthTotals = monthLabels.map((_, index) => {
+      const cells = visibleRows
+        .filter(row => row.kind !== 'invoice')
+        .map(row => row.amounts[index]);
+      // A month that holds a charge nobody can price has no total.
+      return cells.includes(null)
+        ? null
+        : roundToScale(cells.reduce<number>((sum, value) => sum + (value ?? 0), 0));
+    });
 
     return {
       currency: workspaceCurrency,
@@ -694,7 +712,8 @@ export class SubscriptionsService {
    */
   async getMonthStatus(workspaceId: string, month?: string): Promise<SubscriptionMonthStatus> {
     const payPeriod = await this.payPeriods?.contextFor(workspaceId);
-    if (isPastMonth(month, new Date(), payPeriod)) {
+    const now = await clockDate(this.workspaceRepository, workspaceId);
+    if (isPastMonth(month, now, payPeriod)) {
       const workspace = await this.workspaceRepository.findOne({ where: { id: workspaceId } });
       const money = workspaceMoney(this.exchangeRatesService, workspaceId, workspace?.currency);
       return pastMonthStatus(this.chargeRepository, money, workspaceId, month, payPeriod);
@@ -706,11 +725,9 @@ export class SubscriptionsService {
       this.workspaceRepository.findOne({ where: { id: workspaceId } }),
     ]);
 
-    const money = workspaceMoney(this.exchangeRatesService, workspaceId, workspace?.currency, {
-      faceValue: true,
-    });
+    const money = workspaceMoney(this.exchangeRatesService, workspaceId, workspace?.currency);
     const workspaceCurrency = money.currency;
-    const { key, period, today } = monthInView(month, new Date(), payPeriod);
+    const { key, period, today } = monthInView(month, now, payPeriod);
     const recordedThisMonth = await chargesInMonth(this.chargeRepository, workspaceId, period);
     const status = { paidAmount: 0, paidCount: 0, unpaidAmount: 0, unpaidCount: 0 };
     const paidByCurrency = new CurrencyTotals();
@@ -732,7 +749,7 @@ export class SubscriptionsService {
       paidByCurrency.add(sub.currency, Number(sub.amount) * paid);
       unpaidByCurrency.add(sub.currency, Number(sub.amount) * unpaid);
 
-      // At today's rate; a currency with none counts at face value, as in the summary, and is named (#787).
+      // At today's rate; a currency with none is named (#787) and what adds it is null.
       const amount =
         workspaceCurrency && sub.currency.toUpperCase() !== workspaceCurrency
           ? await money.convert(Number(sub.amount), sub.currency, today)
@@ -746,7 +763,7 @@ export class SubscriptionsService {
         subscriptionId: sub.id,
         vendorName: sub.vendorName,
         vendorDomain: sub.vendorDomain ?? null,
-        amount: Math.round(amount * (paid + unpaid) * 100) / 100,
+        amount: money.isMissing(sub.currency) ? null : roundToScale(amount * (paid + unpaid)),
         paid: unpaid === 0,
         nextChargeDate: toDay(sub.nextChargeDate),
       });
@@ -761,8 +778,8 @@ export class SubscriptionsService {
       currency: workspaceCurrency,
       month: key,
       ...status,
-      paidAmount: Math.round(status.paidAmount * 100) / 100,
-      unpaidAmount: Math.round(status.unpaidAmount * 100) / 100,
+      paidAmount: money.known(roundToScale(status.paidAmount)),
+      unpaidAmount: money.known(roundToScale(status.unpaidAmount)),
       paidByCurrency: paidByCurrency.list(),
       unpaidByCurrency: unpaidByCurrency.list(),
       items,
@@ -778,7 +795,7 @@ export class SubscriptionsService {
    */
   async getBusinessReport(workspaceId: string): Promise<BusinessSubscriptionsReport> {
     const workspace = await this.workspaceRepository.findOne({ where: { id: workspaceId } });
-    const currency = workspace?.currency?.toUpperCase() ?? 'KZT';
+    const currency = currencyCodeOrDefault(workspace?.currency);
     const subs = await this.subscriptionRepository.find({
       where: { workspaceId, status: SubscriptionStatus.ACTIVE },
       relations: {
@@ -787,7 +804,7 @@ export class SubscriptionsService {
       order: { vendorName: 'ASC' },
     });
     const rows: BusinessSubscriptionsReport['rows'] = [];
-    // Today's rate; a currency without one counts at face value and is named (#787).
+    // Today's rate; a currency without one has no monthly cost and is named (#787).
     const toWorkspace = summaryConverter(this.exchangeRatesService, currency, workspaceId);
     for (const sub of subs) {
       const monthly = await toWorkspace.convert(
@@ -799,7 +816,7 @@ export class SubscriptionsService {
         vendorName: sub.vendorName,
         owner: sub.owner?.name || sub.owner?.email || null,
         ownerId: sub.ownerId ?? null,
-        monthlyCost: Math.round(monthly * 100) / 100,
+        monthlyCost: toWorkspace.isMissing(sub.currency) ? null : roundToScale(monthly),
         frequency: sub.frequency,
         amount: Number(sub.amount),
         subscriptionCurrency: sub.currency,
@@ -814,18 +831,27 @@ export class SubscriptionsService {
       const current = byOwnerMap.get(key) ?? {
         owner: row.owner,
         ownerId: row.ownerId,
-        monthlyCost: 0,
+        monthlyCost: 0 as number | null,
         count: 0,
       };
-      current.monthlyCost = Math.round((current.monthlyCost + row.monthlyCost) * 100) / 100;
+      current.monthlyCost =
+        current.monthlyCost === null || row.monthlyCost === null
+          ? null
+          : roundToScale(current.monthlyCost + row.monthlyCost);
       current.count += 1;
       byOwnerMap.set(key, current);
     }
     return {
       currency,
       rows,
-      byOwner: [...byOwnerMap.values()].sort((a, b) => b.monthlyCost - a.monthlyCost),
-      totalMonthlyCost: Math.round(rows.reduce((sum, row) => sum + row.monthlyCost, 0) * 100) / 100,
+      byOwner: rankKnown(
+        byOwnerMap.values(),
+        owner => owner.monthlyCost,
+        (a, b) => (a.owner ?? '').localeCompare(b.owner ?? ''),
+      ),
+      totalMonthlyCost: toWorkspace.known(
+        roundToScale(rows.reduce((sum, row) => sum + (row.monthlyCost ?? 0), 0)),
+      ),
       ...toWorkspace.missingRates(),
     };
   }
@@ -902,7 +928,7 @@ export class SubscriptionsService {
       targetAmount: Number(subscription.amount),
       currency: subscription.currency,
       targetDate: subscription.nextChargeDate
-        ? new Date(subscription.nextChargeDate).toISOString().slice(0, 10)
+        ? formatDay(new Date(subscription.nextChargeDate))
         : undefined,
     });
     subscription.sinkingGoalId = goal.id;
@@ -940,7 +966,7 @@ export class SubscriptionsService {
   }
 
   async getUpcoming(workspaceId: string, days = 7): Promise<Subscription[]> {
-    const until = new Date();
+    const until = await clockDate(this.workspaceRepository, workspaceId);
     until.setDate(until.getDate() + days);
 
     return this.subscriptionRepository.find({
@@ -958,23 +984,10 @@ export class SubscriptionsService {
 
   @Cron(CronExpression.EVERY_DAY_AT_6AM)
   async checkUpcomingCharges(): Promise<void> {
-    const threeDaysAhead = new Date();
-    threeDaysAhead.setDate(threeDaysAhead.getDate() + 3);
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const upcoming = await this.subscriptionRepository.find({
-      where: {
-        status: SubscriptionStatus.ACTIVE,
-        nextChargeDate: LessThanOrEqual(threeDaysAhead),
-        workspace: STANDARD_WORKSPACE,
-      },
-    });
+    const upcoming = await chargingSoon(this.subscriptionRepository, 3);
 
     const byWorkspace = new Map<string, Subscription[]>();
     for (const sub of upcoming) {
-      if (!sub.nextChargeDate || new Date(sub.nextChargeDate) < today) continue;
       const list = byWorkspace.get(sub.workspaceId) ?? [];
       list.push(sub);
       byWorkspace.set(sub.workspaceId, list);
@@ -987,10 +1000,7 @@ export class SubscriptionsService {
         amount: Number(s.amount),
         currency: s.currency,
         // A `date` column arrives as a string despite the Date type.
-        chargeDate:
-          typeof s.nextChargeDate === 'string'
-            ? (s.nextChargeDate as string).slice(0, 10)
-            : (s.nextChargeDate as Date).toISOString().slice(0, 10),
+        chargeDate: toDay(s.nextChargeDate),
       }));
       // One running notification per workspace, rewritten when the set of
       // charges changes rather than added again every morning.
@@ -1023,24 +1033,16 @@ export class SubscriptionsService {
 
   @Cron(CronExpression.EVERY_DAY_AT_6AM)
   async updatePastDueNextDates(): Promise<void> {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
     // A past version keeps the charge dates it was copied with.
-    const pastDue = await this.subscriptionRepository.find({
-      where: {
-        status: SubscriptionStatus.ACTIVE,
-        nextChargeDate: LessThanOrEqual(today),
-        workspace: STANDARD_WORKSPACE,
-      },
-    });
+    const pastDue = await chargeDayReached(this.subscriptionRepository);
 
     // Flags a charge missing only once its due date has had a cycle to arrive.
     await rollForward(
       pastDue,
       this.subscriptionRepository,
       this.chargeRepository,
-      today,
+      // Only the stop for a long catch-up: which subscriptions are due was decided by their workspace's day.
+      new Date(),
       this.logger,
     );
   }
@@ -1054,7 +1056,7 @@ export class SubscriptionsService {
     query: SubscriptionChargeCandidatesQuery,
     viewerMemberId: string | null,
   ): Promise<SubscriptionChargeCandidates> {
-    const since = new Date();
+    const since = await clockDate(this.workspaceRepository, workspaceId);
     since.setDate(since.getDate() - CANDIDATE_LOOKBACK_DAYS);
     const builder = this.transactionRepository
       .createQueryBuilder('tx')
@@ -1442,11 +1444,11 @@ export class SubscriptionsService {
     }
     const next = toDay(subscription.nextChargeDate);
     if (next && next > chargeDay) return;
-    let date = new Date(chargeDay);
+    let date = calendar.columnDay(new Date(chargeDay));
     do {
       date = this.addInterval(date, subscription);
-    } while ((toDay(date) ?? '') <= chargeDay);
-    subscription.nextChargeDate = toDay(date) as unknown as Date;
+    } while (localDay(date) <= chargeDay);
+    subscription.nextChargeDate = localDay(date) as unknown as Date;
   }
 
   private normalizeToMonthly(amount: number, frequency: SubscriptionFrequency): number {
@@ -1512,14 +1514,6 @@ export class SubscriptionsService {
   }
 }
 
-/** A `date` column comes back from Postgres as a string but is assigned as a Date; both read as a day here. */
-function toDay(value: Date | string | null | undefined): string | null {
-  if (!value) {
-    return null;
-  }
-  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
-}
-
 /** A day in local time, as a `date` column stores it. */
 function localDay(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
@@ -1582,21 +1576,6 @@ async function learnPayeeRule(
      ON CONFLICT (subscription_id, payee_id) DO NOTHING`,
     [subscription.workspaceId, subscription.id, transaction.payeeId],
   );
-}
-
-/** A charge as `SubscriptionChargeRow`: decimals as strings, days as YYYY-MM-DD. */
-function toChargeRow(charge: SubscriptionCharge): SubscriptionChargeRow {
-  return {
-    id: charge.id,
-    transactionId: charge.transactionId ?? null,
-    amount: Number(charge.amount).toFixed(2),
-    currency: charge.currency,
-    chargeDate: toDay(charge.chargeDate) ?? '',
-    expectedAmount: Number(charge.expectedAmount).toFixed(2),
-    expectedDate: toDay(charge.expectedDate),
-    matchStatus: charge.matchStatus,
-    createdAt: new Date(charge.createdAt).toISOString(),
-  };
 }
 
 /** The charge in the audit trail. */

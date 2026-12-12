@@ -56,6 +56,21 @@ export const WorkspacePluginsInput = Schema.Struct({
 });
 export type WorkspacePluginsInput = Wire<typeof WorkspacePluginsInput>;
 
+const isTimeZoneName = Schema.makeFilter<string>(value => {
+  try {
+    // The runtime also takes offsets ("+01:00") and legacy abbreviations ("EST"): neither is an
+    // IANA region, and an offset would not follow daylight saving. Only "UTC" is bare.
+    if (value !== 'UTC' && !value.includes('/')) throw new Error('not an IANA region');
+    new Intl.DateTimeFormat('en-CA', { timeZone: value });
+    return true;
+  } catch {
+    return 'Expected an IANA time zone such as Europe/Berlin';
+  }
+});
+
+/** An IANA zone name (`Europe/Berlin`), as the runtime knows it. */
+export const TimeZoneName = Schema.String.check(Schema.isMaxLength(64), isTimeZoneName);
+
 export const UpdateWorkspaceBody = CreateWorkspaceBody.mapFields(
   Struct.map(optionalNullable),
 ).mapFields(
@@ -67,6 +82,8 @@ export const UpdateWorkspaceBody = CreateWorkspaceBody.mapFields(
     plugins: optionalNullable(WorkspacePluginsInput),
     /** The day the workspace's month starts on. */
     monthStart: optionalNullable(MonthStartSetting),
+    /** The zone the workspace's calendar days are cut in (`settings.timeZone`). */
+    timeZone: optionalNullable(TimeZoneName),
   }),
 );
 export type UpdateWorkspaceBody = Wire<typeof UpdateWorkspaceBody>;

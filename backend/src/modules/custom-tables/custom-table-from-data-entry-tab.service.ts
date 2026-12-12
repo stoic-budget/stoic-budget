@@ -1,8 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { appDefaultCurrency, currencyOrOwn } from '../../common/utils/currency.util';
 import type { CreateCustomTableFromDataEntryCustomTabBody } from '../../contracts';
 import { AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { CustomTable, CustomTableSource } from '../../entities/custom-table.entity';
@@ -13,6 +13,7 @@ import {
 import { CustomTableRow } from '../../entities/custom-table-row.entity';
 import { DataEntry } from '../../entities/data-entry.entity';
 import { DataEntryCustomField } from '../../entities/data-entry-custom-field.entity';
+import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { CustomTableSupportService } from './custom-table-support.service';
 import { type ColumnDefinitionConfig, type RowInsertData } from './helpers/row-data';
 import { throwHelpfulSchemaError } from './helpers/schema-error';
@@ -32,6 +33,7 @@ export class CustomTableFromDataEntryTabService {
     @InjectRepository(DataEntryCustomField)
     private readonly dataEntryCustomFieldRepository: Repository<DataEntryCustomField>,
     private readonly support: CustomTableSupportService,
+    @Optional() private readonly workspaceCurrency?: WorkspaceCurrencyService,
   ) {}
 
   async createFromDataEntryCustomTab(
@@ -204,11 +206,14 @@ export class CustomTableFromDataEntryTabService {
       throw new BadRequestException(appError('TABLE_COLUMNS_BUILD_FAILED'));
     }
 
+    // An entry with no currency is in the workspace's.
+    const ownCurrency =
+      (await this.workspaceCurrency?.resolve(workspaceId)) ?? appDefaultCurrency();
     const rowsToInsert = entries.map((entry, idx) => {
       const data: RowInsertData = {};
       data[dateKey] = entry.date;
       data[amountKey] = entry.amount;
-      data[currencyKey] = currencyCodeOrDefault(entry.currency);
+      data[currencyKey] = currencyOrOwn(entry.currency, ownCurrency);
       data[noteKey] = entry.note || null;
       return this.customTableRowRepository.create({
         tableId: table.id,

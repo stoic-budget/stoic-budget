@@ -21,3 +21,29 @@ export const MONEY_SCALE = {
   scale: 4,
   transformer: moneyScaleTransformer,
 } as const;
+
+/**
+ * Reads a widened column back the way it looked before it was widened: padded to
+ * `minDecimals` and no further, with extra decimals only when the value has them.
+ */
+const padTransformer = (minDecimals: number): ValueTransformer => ({
+  to: value => value,
+  from: value =>
+    typeof value === 'string'
+      ? value.replace(new RegExp(`(\\.\\d{${minDecimals}}\\d*?)0+$`), '$1')
+      : value,
+});
+
+/** A tax rate in percent: 7.55 and 8.255 are kept exactly; a stored 12.00 still reads "12.00". */
+export const TAX_RATE_SCALE = {
+  precision: 9,
+  scale: 4,
+  transformer: padTransformer(2),
+} as const;
+
+/** An exchange rate: 0.000012345 is kept exactly; a stored 1.08500000 still reads "1.08500000". */
+export const EXCHANGE_RATE_SCALE = {
+  precision: 22,
+  scale: 12,
+  transformer: padTransformer(8),
+} as const;

@@ -53,8 +53,8 @@ export class ReceiptDuplicateService {
             OR (COALESCE(receipt.parsed_data->>'date', '') !~ '^\\d{4}-\\d{2}-\\d{2}'
                 AND receipt.receivedAt BETWEEN :dateFrom AND :dateTo))`,
           {
-            dayFrom: dateFrom.toISOString().slice(0, 10),
-            dayTo: dateTo.toISOString().slice(0, 10),
+            dayFrom: dateFrom.toISOString().slice(0, 10), // not money: a window around the receipt day, matched against the text of its date
+            dayTo: dateTo.toISOString().slice(0, 10), // not money: a window around the receipt day, matched against the text of its date
             dateFrom,
             dateTo,
           },

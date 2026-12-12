@@ -52,10 +52,10 @@ describe('LeftToSpendService', () => {
   ];
   // Summed per day, currency and category, as the spending query answers.
   const spending = [
-    { date: '2026-11-05', currency: 'USD', categoryId: 'groceries', amount: '200' },
-    { date: '2026-11-07', currency: 'USD', categoryId: 'insurance', amount: '100' },
-    { date: '2026-11-20', currency: 'USD', categoryId: 'transport', amount: '50' },
-    { date: '2026-11-21', currency: 'USD', categoryId: 'fun', amount: '999' },
+    { date: '2026-11-05', currency: 'USD', categoryId: 'groceries', each: '200', count: '1' },
+    { date: '2026-11-07', currency: 'USD', categoryId: 'insurance', each: '100', count: '1' },
+    { date: '2026-11-20', currency: 'USD', categoryId: 'transport', each: '50', count: '1' },
+    { date: '2026-11-21', currency: 'USD', categoryId: 'fun', each: '999', count: '1' },
   ];
 
   const budgetRepository = { find: vi.fn() };
@@ -207,10 +207,10 @@ describe('LeftToSpendService', () => {
     // The history since October (150 spent of 100), then November's rows.
     rows
       .mockResolvedValueOnce([
-        { date: '2026-10-12', currency: 'USD', categoryId: 'groceries', amount: '150' },
-        { date: '2026-11-05', currency: 'USD', categoryId: 'groceries', amount: '20' },
+        { date: '2026-10-12', currency: 'USD', categoryId: 'groceries', each: '150', count: '1' },
+        { date: '2026-11-05', currency: 'USD', categoryId: 'groceries', each: '20', count: '1' },
       ])
-      .mockResolvedValueOnce([{ date: '2026-11-05', currency: 'USD', categoryId: 'groceries', amount: '20' }]);
+      .mockResolvedValueOnce([{ date: '2026-11-05', currency: 'USD', categoryId: 'groceries', each: '20', count: '1' }]);
 
     const result = await service().forMonth('ws-1', '2026-11', now);
 
@@ -263,7 +263,14 @@ describe('LeftToSpendService', () => {
     const result = await service().forMonth('ws-1', '2026-11', now);
 
     // Two currencies: the workspace's. EUR has no rate to it here.
-    expect(result).toMatchObject({ currency: 'USD', allowed: 800, unconverted: ['EUR'] });
+    // With a currency left out, the three figures are unknown, not smaller.
+    expect(result).toMatchObject({
+      currency: 'USD',
+      allowed: null,
+      spent: null,
+      left: null,
+      unconverted: ['EUR'],
+    });
   });
 
   it('says when no budget governs the month', async () => {

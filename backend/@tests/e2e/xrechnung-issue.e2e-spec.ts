@@ -302,4 +302,27 @@ describe('Issuing XRechnung (e2e)', () => {
     const check = await auth(api().get(`/invoices/${invoice.body.id}/xrechnung/check`)).expect(200);
     expect(check.body.missing).toEqual(['line_tax_rate']);
   });
+  it('writes a new yen invoice in whole yen and an older one with two decimals (EN 16931 allows both)', async () => {
+    const client = await auth(api().post('/clients'))
+      .send({ name: 'ACME Store Yen', email: 'billing@example.com', street: 'Weg 3', postalCode: '10115', city: 'Berlin', countryCode: 'DE', buyerReference: 'PO-3', currency: 'JPY' })
+      .expect(201);
+    const issued = async (version: number) => {
+      const invoice = await auth(api().post('/invoices'))
+        .send({
+          clientId: client.body.id,
+          issueDate: '2026-10-11',
+          currency: 'JPY',
+          lineItems: [{ description: 'Wireless Buds', quantity: 1, unitPrice: 1000, taxRateId: await rateId('DE_STANDARD') }],
+        })
+        .expect(201);
+      await dataSource.query('UPDATE invoices SET pricing_version = $1 WHERE id = $2', [version, invoice.body.id]);
+      await auth(api().put(`/invoices/${invoice.body.id}/send`)).expect(200);
+      return (await auth(api().get(`/invoices/${invoice.body.id}/xrechnung`)).expect(200)).text;
+    };
+
+    const whole = await issued(3);
+    expect(whole).toContain('<ram:GrandTotalAmount>1190</ram:GrandTotalAmount>');
+    expect(parseEInvoiceXml(whole)).toMatchObject({ netTotal: 1000, taxTotal: 190, payable: 1190 });
+    expect(await issued(2)).toContain('<ram:GrandTotalAmount>1190.00</ram:GrandTotalAmount>');
+  });
 });

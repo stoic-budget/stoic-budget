@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository, type SelectQueryBuilder } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { CustomTableCellStyle } from '../../entities/custom-table-cell-style.entity';
 import { CustomTableColumnType } from '../../entities/custom-table-column.entity';
 import { CustomTableRow } from '../../entities/custom-table-row.entity';
@@ -309,7 +310,8 @@ export class CustomTableRowQueryService {
       }
 
       const tableColumns = await this.support.loadColumnsWithConfig(tableId);
-      applyFormulaColumns(rows, tableColumns);
+      const today = await clockToday(this.customTableRowRepository, workspaceId);
+      applyFormulaColumns(rows, tableColumns, today);
       await this.relations.applyRelationLabels(rows, tableColumns);
 
       return { items: rows, total };

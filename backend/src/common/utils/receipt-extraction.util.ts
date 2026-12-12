@@ -1,4 +1,4 @@
-const NUMBER_PATTERN = '-?\\d{1,3}(?:[\\s.,]\\d{3})*(?:[.,]\\d{1,2})?|-?\\d+(?:[.,]\\d{1,2})?';
+import { NUMBER_PATTERN, withoutDatesAndIds } from './receipt-figures.util';
 
 const MONTH_DATE_RANGE_REGEX =
   /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2},?\s*\d{4}\s*[-–]\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}(?:,?\s*\d{4})?\b/i;
@@ -155,7 +155,7 @@ export const extractAmountFragments = (
 
   if (includeNumbersWithoutCurrency) {
     const numberRegex = new RegExp(NUMBER_PATTERN, 'g');
-    for (const match of line.matchAll(numberRegex)) {
+    for (const match of withoutDatesAndIds(line).matchAll(numberRegex)) {
       const value = match[0]?.trim();
       if (value && /\d/.test(value)) {
         fragments.add(value);

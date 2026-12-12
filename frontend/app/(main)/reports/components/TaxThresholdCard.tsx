@@ -3,6 +3,7 @@
 import { Alert, Box, LinearProgress, Typography } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
 import type React from 'react';
+import { earliestDay, SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { fillTemplateNodes } from '@/app/components/ui/private-amount';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
@@ -46,25 +47,29 @@ export function TaxThresholdCard(): React.ReactElement | null {
       </Typography>
       <Typography sx={{ fontSize: 13, color: 'text.secondary', mt: 0.5 }}>
         {fillTemplateNodes(t.thresholdProgress.value, {
-          turnover: formatMoney(status.turnover, status.currency),
+          // Unknown while a sale has no rate: a dash, never a partial figure.
+          turnover: status.turnover === null ? '—' : formatMoney(status.turnover, status.currency),
           threshold: formatMoney(status.threshold, status.currency),
-          percent: String(Math.round(status.percentUsed)),
+          percent: status.percentUsed === null ? '—' : String(Math.round(status.percentUsed)),
         })}
       </Typography>
-      <LinearProgress
-        variant="determinate"
-        value={Math.min(100, status.percentUsed)}
-        color={
-          status.percentUsed >= 100 ? 'error' : status.percentUsed >= 80 ? 'warning' : 'primary'
-        }
-        sx={{ mt: 1, borderRadius: 999, height: 6 }}
-      />
+      {status.percentUsed === null ? null : (
+        <LinearProgress
+          variant="determinate"
+          value={Math.min(100, status.percentUsed)}
+          color={
+            status.percentUsed >= 100 ? 'error' : status.percentUsed >= 80 ? 'warning' : 'primary'
+          }
+          sx={{ mt: 1, borderRadius: 999, height: 6 }}
+        />
+      )}
       {status.missingRateCurrencies && status.missingRateCurrencies.length > 0 ? (
         <Alert severity="warning" sx={{ mt: 1.5 }}>
           {t.thresholdMissingRates.value.replace(
             '{currencies}',
             status.missingRateCurrencies.join(', '),
-          )}
+          )}{' '}
+          <SetRateLink day={earliestDay(status.missing)} gaps={status.missing} />
         </Alert>
       ) : null}
     </Box>

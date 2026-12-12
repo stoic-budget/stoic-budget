@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { AssetBasis } from './crypto-lots';
 
 /** The cost side of one holding, as the crypto page and the returns page read it. */
@@ -30,7 +31,7 @@ const COVER_TOLERANCE = 0.001;
 export function holdingGain(
   basis: AssetBasis | undefined,
   amount: number,
-  value: number,
+  value: number | null,
 ): HoldingGain {
   const avgCost = basis?.avgCost ?? null;
   const realized = basis?.realized ?? 0;
@@ -46,14 +47,17 @@ export function holdingGain(
     };
   }
   const exactCost = avgCost * amount;
-  const cost = round2(exactCost);
+  const cost = roundToScale(exactCost);
   return {
     avgCost: roundPrice(avgCost),
     cost,
-    unrealized: round2(value - cost),
+    unrealized: value === null ? null : roundToScale(value - cost),
     // From the unrounded figures: on a few dollars, dividing two cent-rounded
     // numbers moved ETH's +24.0% to +23.6%.
-    unrealizedPercent: exactCost > 0 ? round2(((value - exactCost) / exactCost) * 100) : null,
+    unrealizedPercent:
+      value !== null && exactCost > 0
+        ? roundToScale(((value - exactCost) / exactCost) * 100)
+        : null,
     realized,
     basisIncomplete: basis.incomplete,
   };
@@ -61,10 +65,9 @@ export function holdingGain(
 
 /**
  * A unit price kept to six decimals: cents hide what matters for a stablecoin
- * ($0.9991, not $1.00) or a coin worth a fraction of a cent.
+ * ($0.9991, not $1.00) or a coin worth a fraction of a cent. Below a tenth of a
+ * cent, where six decimals leave one or two digits, five digits are kept.
  */
-export const roundPrice = (value: number): number => Math.round(value * 1e6) / 1e6;
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
-}
+// not money: a coin's unit price keeps six decimals
+export const roundPrice = (value: number): number =>
+  Math.abs(value) < 0.001 ? Number(value.toPrecision(5)) : Math.round(value * 1e6) / 1e6;

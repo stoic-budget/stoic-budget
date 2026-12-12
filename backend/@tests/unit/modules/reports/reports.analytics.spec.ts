@@ -169,23 +169,22 @@ describe('ReportsService — reports in the workspace currency (#598)', () => {
   const rates = { getRateOrNull: vi.fn(async (from: string) => (from === 'USD' ? 0.9 : null)) };
 
   it('converts spend over time per currency and day before adding a period up', async () => {
-    const service = spendService(
-      [
-        { period: '2025-01', income: '0', expense: '100', count: '1', currency: 'USD', day: '2025-01-10' },
-        { period: '2025-01', income: '0', expense: '100', count: '1', currency: 'EUR', day: '2025-01-11' },
-        { period: '2025-01', income: '0', expense: '50', count: '1', currency: 'XAU', day: '2025-01-12' },
-      ],
-      rates,
+    const rows = [
+      { period: '2025-01', income: '0', expense: '100', count: '1', currency: 'USD', day: '2025-01-10' },
+      { period: '2025-01', income: '0', expense: '100', count: '1', currency: 'EUR', day: '2025-01-11' },
+    ];
+    const unrated = { period: '2025-01', income: '0', expense: '50', count: '1', currency: 'XAU', day: '2025-01-12' };
+    const month = { groupBy: 'month', dateFrom: '2025-01-01', dateTo: '2025-01-31' };
+
+    const known = await spendService(rows, rates).getSpendOverTimeReport(WS_ID, month as any);
+    const result = await spendService([...rows, unrated], rates).getSpendOverTimeReport(
+      WS_ID,
+      month as any,
     );
 
-    const result = await service.getSpendOverTimeReport(WS_ID, {
-      groupBy: 'month',
-      dateFrom: '2025-01-01',
-      dateTo: '2025-01-31',
-    } as any);
-
-    expect(result.points[0].expense).toBe(190);
-    expect(result.points[0].count).toBe(3);
+    expect(known.points[0]).toMatchObject({ expense: 190, count: 2 });
+    // No rate, no periods: 190 would read as everything January cost.
+    expect([result.points, result.totals.expense, result.totals.count]).toEqual([[], null, 3]);
     expect([result.currency, result.missingRates]).toEqual(['EUR', ['XAU']]);
   });
 

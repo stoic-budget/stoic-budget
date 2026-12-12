@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import type { CustomTablesReportDrillDownBody } from '../../contracts';
 import { CustomTable } from '../../entities/custom-table.entity';
 import { CustomTableColumn } from '../../entities/custom-table-column.entity';
@@ -37,9 +38,8 @@ export class CustomTablesDrillDownReport {
         ? Math.min(dto.limit as number, 200)
         : 120;
 
-    const since = new Date();
+    const since = await clockDate(this.customTableRepository, workspaceId);
     since.setDate(since.getDate() - safeDays);
-    since.setHours(0, 0, 0, 0);
 
     const requestedIds = (dto.tableIds || []).filter(id => typeof id === 'string' && id.length);
     const tables = await this.customTableRepository.find({

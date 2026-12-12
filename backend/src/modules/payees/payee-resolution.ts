@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { type PayeeKeyInput, payeeKeyOf, payeeNameOf } from '../../common/utils/payee-key.util';
+import { localDay, toDay } from '../../contracts/money/day';
 import { Payee } from '../../entities/payee.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import { truncatedTwinId } from './payee-truncation';
@@ -102,3 +103,7 @@ export async function findOrCreatePayeeByName(
 export type PayeeChange = Partial<
   Pick<Transaction, 'payeeId' | 'payeeSource' | 'categoryId' | 'categorySource' | 'categoryReason'>
 >;
+
+/** The day of a `date` column read raw: node-pg hands it over as local midnight. */
+export const columnDay = (value: Date | string): string =>
+  typeof value === 'string' ? toDay(value) : localDay(value);

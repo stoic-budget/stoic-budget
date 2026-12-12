@@ -4,6 +4,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { LazyNetWorthArea } from '@/app/components/charts/lazy-charts';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
 import { LoadError } from '@/app/components/ui/load-error';
@@ -61,7 +62,7 @@ export default function AccountPage(): React.JSX.Element {
       setFormOpen(false);
     }
   };
-  const money = (value: number) => formatMoney(value, account?.currency ?? 'EUR', locale);
+  const money = (value: number) => formatMoney(value, account?.currency ?? '', locale);
 
   return (
     <Box
@@ -127,7 +128,8 @@ export default function AccountPage(): React.JSX.Element {
                 {t.unconvertedNote.value.replace(
                   '{{list}}',
                   account.unconvertedCurrencies.join(', '),
-                )}
+                )}{' '}
+                <SetRateLink gaps={account.missing} />
               </span>
             )}
             {!account.isActive && (

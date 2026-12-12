@@ -1,36 +1,51 @@
 import { In, type Repository } from 'typeorm';
-import { onlyFlows } from '../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  incomeSideSql,
+  netFlowAmountSql,
+  onlyFlows,
+  spendingSideSql,
+} from '../../common/utils/counted-transactions.util';
 import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
 } from '../../common/utils/transaction-privacy.util';
+import { formatDay } from '../../contracts/money/day';
 import type { Category } from '../../entities/category.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import { daySql } from '../exchange-rates/day-converter';
+import { toDateOnly } from '../wallets/wallet-ledger';
 
 const MONTHS_LISTED = 12;
 
 /** The money of a row, whichever side it is on. */
-export const AMOUNT_SQL =
-  'ABS(COALESCE(transaction.amount, COALESCE(transaction.credit, 0) - COALESCE(transaction.debit, 0)))';
+export const AMOUNT_SQL = flowAmountSql('transaction');
+
+/** The same, a refund counting negative on the spending side. */
+export const NET_AMOUNT_SQL = netFlowAmountSql('transaction');
+
+/** The row's side as `income` / `expense`: money back into an expense category is spending. */
+export const SIDE_SQL = `(CASE WHEN ${spendingSideSql('transaction')} THEN 'expense' ELSE 'income' END)`;
+
+/** The rows of one side (`direction`): a refund is on the spending side, not income. */
+export const onSide = (direction: 'income' | 'expense'): string =>
+  direction === 'income' ? incomeSideSql('transaction') : spendingSideSql('transaction');
 
 /** A row's day, the date its amount converts at (each day at its own rate, as Reports). */
 export const TX_DAY = daySql('transaction');
-
-export const round2 = (value: number) => Math.round(value * 100) / 100;
-export const toDateOnly = (value: string | Date | null) =>
-  value ? new Date(value).toISOString().slice(0, 10) : null;
+/** A `date` column's day: a raw query hands it back as local midnight. */
+export { toDateOnly };
 
 /** The twelve `YYYY-MM` months ending with `end`'s, newest first. */
 export function monthsTo(end: Date): string[] {
   return Array.from({ length: MONTHS_LISTED }, (_, back) =>
-    new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - back, 1)).toISOString().slice(0, 7),
+    formatDay(new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - back, 1))).slice(0, 7),
   );
 }
 
 export function lastDayOf(month: string): string {
   const [year, index] = month.split('-').map(Number);
-  return new Date(Date.UTC(year, index, 0)).toISOString().slice(0, 10);
+  return formatDay(new Date(Date.UTC(year, index, 0)));
 }
 
 /**

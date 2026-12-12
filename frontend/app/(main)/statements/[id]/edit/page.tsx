@@ -27,6 +27,7 @@ import { formatStoredDate } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import { BalanceReviewAlert, balanceReviewLabels } from './components/BalanceReviewAlert';
 import { BulkSelectionBar } from './components/BulkSelectionBar';
+import { checkClosingBalance } from './components/balance-check';
 import { EditStatementSkeleton } from './components/EditStatementSkeleton';
 import { ParsingFacts } from './components/ParsingFacts';
 import { StatementDetailsFields } from './components/StatementDetailsFields';
@@ -34,6 +35,7 @@ import { StatementNotice } from './components/StatementNotice';
 import { StatementRowsSection } from './components/StatementRowsSection';
 import { StatementSummaryCards } from './components/StatementSummaryCards';
 import { filterEnabledCategories, numberFormatter, resolveLocale } from './editHelpers';
+import { rowTotals } from './helpers/currency-sums';
 import { confirmButtonLabel, needsCategory, sharedCategoryId } from './helpers/payee-groups';
 import { spreadMessages } from './hooks/category-target';
 import { useConfirmStatement } from './hooks/useConfirmStatement';
@@ -131,15 +133,7 @@ export default function EditStatementPage(): React.JSX.Element {
     transaction => needsCategory(transaction) || transaction.category?.isEnabled === false,
   ).length;
 
-  const totalIncome = transactions.reduce((sum, t) => {
-    const credit = Number(t.credit);
-    return sum + (Number.isNaN(credit) ? 0 : credit);
-  }, 0);
-
-  const totalExpense = transactions.reduce((sum, t) => {
-    const debit = Number(t.debit);
-    return sum + (Number.isNaN(debit) ? 0 : debit);
-  }, 0);
+  const totals = rowTotals(transactions);
 
   const parsingErrorCount = statement?.parsingDetails?.errors?.length || 0;
   const parsingWarningCount = statement?.parsingDetails?.warnings?.length || 0;
@@ -200,17 +194,14 @@ export default function EditStatementPage(): React.JSX.Element {
       ? null
       : Number(value);
   const openingBalance = toAmount(statement?.balanceStart);
-  const safeExpense = !Number.isNaN(totalExpense) && totalExpense >= 0 ? totalExpense : 0;
-  const safeIncome = !Number.isNaN(totalIncome) && totalIncome >= 0 ? totalIncome : 0;
-  const closingBalance =
-    openingBalance === null
-      ? null
-      : Math.round((openingBalance - safeExpense + safeIncome) * 100) / 100;
   const bankClosing = toAmount(statement?.balanceEnd);
-  const closingMatches =
-    closingBalance !== null &&
-    bankClosing !== null &&
-    Math.abs(closingBalance - bankClosing) < 0.01;
+  const { closing: closingBalance, matches: closingMatches } = checkClosingBalance({
+    opening: totals.mixed ? null : openingBalance,
+    expense: totals.expense,
+    income: totals.income,
+    bank: bankClosing,
+    currency: statementCurrency,
+  });
 
   return (
     <Container
@@ -359,8 +350,8 @@ export default function EditStatementPage(): React.JSX.Element {
 
       <StatementSummaryCards
         opening={openingBalance}
-        expense={safeExpense}
-        income={safeIncome}
+        expense={totals.mixed ? totals.expenses : totals.expense}
+        income={totals.mixed ? totals.incomes : totals.income}
         closing={closingBalance}
         bankClosing={bankClosing}
         closingMatches={closingMatches}

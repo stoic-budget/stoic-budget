@@ -1,4 +1,5 @@
 import type { Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
 import {
   HOLDING_REGIONS,
   HOLDING_SECTORS,
@@ -84,7 +85,7 @@ function readWeights(dimension: LookThroughDimension, stored: HoldingLookThrough
     const weight = Number(row?.weight);
     if (!(Number.isFinite(weight) && weight > 0)) continue;
     const key = KNOWN[dimension].has(row.key) ? row.key : OTHER_SHARE;
-    weights.set(key, Math.round(((weights.get(key) ?? 0) + weight) * 100) / 100);
+    weights.set(key, roundToScale((weights.get(key) ?? 0) + weight));
   }
   const named = [...weights.keys()].some(key => key !== OTHER_SHARE);
   return named ? [...weights].map(([key, weight]) => ({ key, weight })) : null;

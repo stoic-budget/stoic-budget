@@ -170,7 +170,14 @@ describe('credit notes (real Postgres)', () => {
         PayablesExportService,
         LedgerPostingService,
         LedgerAccountsService,
-        { provide: ExchangeRatesService, useValue: { getRateQuote: vi.fn(), getRate: vi.fn() } },
+        {
+          provide: ExchangeRatesService,
+          // Foreign-currency (yen) invoices post at this invented rate; euro ones never ask.
+          useValue: {
+            getRateQuote: vi.fn().mockResolvedValue({ rate: 0.0065, rateDate: '2026-03-01', stale: false }),
+            getRate: vi.fn(),
+          },
+        },
         { provide: NotificationsService, useValue: { createForWorkspaceMembers: vi.fn() } },
         { provide: EventEmitter2, useValue: eventEmitter },
         ...ENTITIES.map(entity => ({
@@ -559,6 +566,51 @@ describe('credit notes (real Postgres)', () => {
         applications: [{ invoiceId: gross.id }, { invoiceId: net.id }],
       }),
     )).toEqual({ status: 400, code: 'CREDIT_NOTE_MIXED_TAX_MODES' });
+  });
+
+  it('refuses one note over yen invoices of whole and of hundredth units', async () => {
+    const yen = async (): Promise<Invoice> => {
+      const draft = await invoices.create(workspaceId, {
+        clientId,
+        issueDate: '2026-03-01',
+        dueDate: '2026-03-15',
+        currency: 'JPY',
+        lineItems: [{ description: 'Wireless Buds', quantity: 1, unitPrice: 1000 }],
+      });
+      return invoices.send(draft.id, workspaceId, userId);
+    };
+    const whole = await yen();
+    const older = await yen();
+    await dataSource.query('UPDATE invoices SET pricing_version = 2 WHERE id = $1', [older.id]);
+
+    expect(await errorOf(
+      creditNotes.create(workspaceId, userId, {
+        applications: [{ invoiceId: whole.id }, { invoiceId: older.id }],
+      }),
+    )).toEqual({ status: 400, code: 'CREDIT_NOTE_MIXED_PRICING' });
+  });
+
+  it('never credits a whole-yen invoice above the amount asked, with many small lines', async () => {
+    const draft = await invoices.create(workspaceId, {
+      clientId,
+      issueDate: '2026-03-01',
+      dueDate: '2026-03-15',
+      currency: 'JPY',
+      lineItems: [3, 7, 11, 13].map(price => ({
+        description: 'Wireless Buds',
+        quantity: 1,
+        unitPrice: price * 100 + 5,
+      })),
+    });
+    const sent = await invoices.send(draft.id, workspaceId, userId);
+    const asked = 1000;
+
+    const note = await creditNotes.create(workspaceId, userId, {
+      applications: [{ invoiceId: sent.id, amount: asked }],
+    });
+
+    expect(Number(note.total)).toBeLessThanOrEqual(asked);
+    expect(Number(note.total)).toBeGreaterThanOrEqual(asked - 4);
   });
 
   it('refuses a draft invoice and a mix of clients', async () => {

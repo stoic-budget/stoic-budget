@@ -9,6 +9,7 @@ import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { duplicateDraft } from '../helpers/duplicate-draft';
 import type { Transaction } from '../types';
+import { useWorkspaceCurrency } from './useRowCurrency';
 
 type Categories = Parameters<typeof duplicateDraft>[1];
 
@@ -25,6 +26,7 @@ export function useDuplicateTransaction(categories: Categories) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const workspaceId = useWorkspaceId();
+  const ownCurrency = useWorkspaceCurrency();
   const mounted = useRef(true);
   const busy = useRef(false);
 
@@ -52,7 +54,7 @@ export function useDuplicateTransaction(categories: Categories) {
     if (!mounted.current || window.location.href !== askedFrom) {
       return false;
     }
-    stashManualPrefill(duplicateDraft(tx, categories, accounts));
+    stashManualPrefill(duplicateDraft(tx, categories, accounts, ownCurrency));
     router.push(DUPLICATE_EXPENSE_HREF);
     return true;
   };

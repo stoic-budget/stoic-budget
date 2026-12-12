@@ -46,6 +46,7 @@ const summary: MetalsSummary = {
   dealerValue: 32057.85,
   realized: 0,
   sales: [],
+  missing: [],
   dealerDiscount: { XAU: 5, XAG: 0, XPT: 0, XPD: 0 },
   insured: 0,
   accountId: 'acc-1',
@@ -113,6 +114,19 @@ describe('MetalsCard', () => {
     hookMock.setDealerDiscount.mockClear();
     hookMock.updateLot.mockClear();
     hookMock.uploadPhoto.mockClear();
+  });
+
+  it('names the currency behind a cost with no rate, with the way to set one', () => {
+    hookMock.summary = {
+      ...summary,
+      cost: null,
+      gain: null,
+      missing: [{ currency: 'XTS', firstDay: '2026-03-04' }],
+    };
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('XTS');
+    expect(screen.getByRole('link', { name: /Set a rate/ })).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
   });
 
   it('says there is no metal and hides the price refresh until there is', () => {
@@ -277,6 +291,16 @@ describe('MetalsCard', () => {
     expect(hookMock.sellLot.mock.calls[0]?.[1]).toMatchObject({ quantity: 4, proceeds: 15000 });
   });
 
+  it.each(['1,500', '1.500', 'about 10'])('does not sell for proceeds typed "%s"', typed => {
+    hookMock.summary = summary;
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Sell' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Proceeds (EUR)'), { target: { value: typed } });
+
+    expect(dialog.getByRole('button', { name: 'Sell' })).toBeDisabled();
+  });
+
   it('shows no weight or result for a count the lot cannot cover', async () => {
     hookMock.summary = summary;
     renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
@@ -299,6 +323,84 @@ describe('MetalsCard', () => {
     fireEvent.change(field, { target: { value: '7' } });
     fireEvent.blur(field);
     expect(hookMock.setDealerDiscount).toHaveBeenCalledWith('XAU', 7);
+  });
+
+  const typePaid = (paid: string) => {
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add metal' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Weight of one'), { target: { value: '1' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'More details' }));
+    fireEvent.change(dialog.getByLabelText('Paid (EUR)'), { target: { value: paid } });
+    return dialog.getByRole('button', { name: 'Add lot' });
+  };
+
+  it.each([
+    ['1850,50', 1850.5, 'EUR'],
+    ['1850.5', 1850.5, 'EUR'],
+    // Spaces group digits, as in every money field.
+    ['1 850', 1850, 'EUR'],
+    ['', undefined, undefined],
+  ])('saves a lot paid "%s" as %s', async (typed, costTotal, costCurrency) => {
+    fireEvent.click(typePaid(typed));
+
+    await waitFor(() => expect(hookMock.addLot).toHaveBeenCalled());
+    expect(hookMock.addLot).toHaveBeenCalledWith(
+      expect.objectContaining({ costTotal, costCurrency }),
+    );
+  });
+
+  it('saves a lot whose weight is typed with a decimal comma', async () => {
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add metal' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Weight of one'), { target: { value: '31,1' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Add lot' }));
+
+    await waitFor(() => expect(hookMock.addLot).toHaveBeenCalled());
+    expect(hookMock.addLot).toHaveBeenCalledWith(expect.objectContaining({ unitWeight: 31.1 }));
+  });
+
+  it.each(['1,850', '1.850', 'about 10'])('does not save a lot paid "%s"', typed => {
+    expect(typePaid(typed)).toBeDisabled();
+  });
+
+  it('reads a dealer discount typed with a decimal comma', () => {
+    hookMock.summary = summary;
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+
+    const field = screen.getByLabelText('Dealer discount, %');
+    fireEvent.change(field, { target: { value: '2,5' } });
+    fireEvent.blur(field);
+    expect(hookMock.setDealerDiscount).toHaveBeenCalledWith('XAU', 2.5);
+  });
+
+  const openLot = async () => {
+    hookMock.summary = summary;
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Krugerrand' }));
+    return within(await screen.findByRole('dialog'));
+  };
+
+  it.each([
+    ['2500,50', 2500.5],
+    ['2500.5', 2500.5],
+    ['2 500', 2500],
+    ['', undefined],
+  ])('saves an insured value typed "%s" as %s', async (typed, insuredValue) => {
+    const dialog = await openLot();
+    fireEvent.change(dialog.getByLabelText('Insured for (EUR)'), { target: { value: typed } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(hookMock.updateLot).toHaveBeenCalled());
+    expect(hookMock.updateLot.mock.calls[0]?.[1]?.insuredValue).toBe(insuredValue);
+  });
+
+  it.each(['2.500', '1,500', 'about 10'])('saves nothing over an insured value typed "%s"', async typed => {
+    const dialog = await openLot();
+    fireEvent.change(dialog.getByLabelText('Insured for (EUR)'), { target: { value: typed } });
+
+    expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
   it('opens the lot details from its name and saves where it is kept', async () => {
@@ -365,6 +467,40 @@ describe('MetalsCard', () => {
     expect(screen.getAllByText('+€3,000.00').length).toBeGreaterThan(0);
   });
 
+  it('shows a dash, not a result, for a sale in a currency with no rate', () => {
+    hookMock.summary = {
+      ...summary,
+      realized: null,
+      byMetal: summary.byMetal.map(totals => ({ ...totals, realized: null })),
+      sales: [
+        {
+          id: 'sale-2',
+          metal: 'XAU',
+          lotName: 'Krugerrand',
+          quantity: 1,
+          fineOunces: 1,
+          proceeds: null,
+          proceedsCurrency: 'XTS',
+          costBasis: 12000,
+          realized: null,
+          soldOn: '2026-10-01',
+          acquiredOn: '2026-03-14',
+          counterparty: null,
+          ownerUserId: null,
+        },
+      ],
+    };
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+
+    const sales = within(screen.getByTestId('metal-sales'));
+    expect(screen.getByTestId('metal-realized-total')).toHaveTextContent('Realized: —');
+    // The metal's own line is a dash too, not a result left over from the sales that did have a rate.
+    expect(screen.getByTestId('metal-realized-XAU')).toHaveTextContent('Realized: —');
+    const cells = within(sales.getByText('Krugerrand').closest('tr') as HTMLElement).getAllByRole('cell');
+    expect(cells.map(cell => cell.textContent)).toContain('—');
+    expect(sales.queryByText(/NaN|null|€0\.00/)).toBeNull();
+  });
+
   it('refuses a fineness entered as 999 instead of 0.999', () => {
     renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
     fireEvent.click(screen.getByRole('button', { name: 'Add metal' }));
@@ -375,5 +511,18 @@ describe('MetalsCard', () => {
     fireEvent.change(dialog.getByLabelText('Purity'), { target: { value: '999' } });
 
     expect(dialog.getByRole('button', { name: 'Add lot' })).toBeDisabled();
+  });
+
+  it('prints a dash for a metal whose value and gain have no exchange rate, never zero', () => {
+    hookMock.summary = {
+      ...summary,
+      byMetal: summary.byMetal.map(totals => ({ ...totals, value: null, gain: null })),
+    };
+    renderWithQuery(<MetalsCard currency="EUR" locale="en" />);
+
+    const total = within(screen.getByTestId('metal-total-XAU'));
+    // The value and the gain.
+    expect(total.getAllByText('—')).toHaveLength(2);
+    expect(total.queryByText(/€0\.00/)).toBeNull();
   });
 });

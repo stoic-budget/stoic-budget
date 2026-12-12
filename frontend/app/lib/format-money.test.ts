@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
+import { FALLBACK_CURRENCY } from './currency';
 import { formatMoney } from './format-money';
 import { formatWholeNumber } from './user-format-store';
 
@@ -58,5 +59,15 @@ describe("formatMoney in the currency's minor units (#1139)", () => {
 
     expect(plain(formatMoney(12.345, 'KWD', 'en', { fractionDigits: 0 }))).toBe('KWD 12.345');
     expect(formatMoney(1500, 'JPY', 'en', { fractionDigits: 0 })).toBe('¥1,500');
+  });
+});
+
+describe('formatMoney with a code that is not a currency', () => {
+  it('prints the figure and the code, not another currency’s symbol; an empty code is the fallback', () => {
+    expect(formatMoney(7, 'usdt', 'en')).toBe('7.00 USDT');
+    expect(formatMoney(7, '', 'en')).toBe(formatMoney(7, FALLBACK_CURRENCY, 'en'));
+    expect(formatMoney(1500000, 'USDT', 'en', { notation: 'compact' })).toBe('1.5M USDT');
+    expect(formatMoney(1500, 'USDT', 'en', { fractionDigits: 0 })).toBe('1,500 USDT');
+    expect(formatMoney(0.00001234, 'USDT', 'en')).toBe('0.00001234 USDT');
   });
 });

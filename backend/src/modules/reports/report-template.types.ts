@@ -22,4 +22,6 @@ export interface TemplateReportRow {
   /** As recorded on the transaction, kept so the register can show both. */
   originalAmount: number;
   originalCurrency: string;
+  /** No rate on its day: `amount` is then 0 and stands for nothing. */
+  unrated?: boolean;
 }

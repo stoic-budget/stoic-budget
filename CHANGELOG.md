@@ -7,7 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A row or receipt with no currency code is in the workspace currency everywhere.** Duplicating a row, the transactions table and the row drawer, a receipt's form, and rounding an edited row used the app's default currency (USD), or two decimals, in a workspace of another currency.
+- **Typed amounts are read one way in every form.** Account balances and limits, loans, the paycheck buffer, ledger lines, trade fees and dividends, paid, insured and sale figures of metal lots, new expenses, amount filters and the ROI calculator share one reading: "1 234,50", "1,234.50" and "1.234,50" are the same number. A lone "1,000" or "1.000" in a two-decimal currency is no longer read as 1 or sent as typed; the field refuses it, except where it has always meant a thousand (opening and bank balances, amount filters, ROI). In a three-decimal currency "5.250" is five and a quarter, no longer 5250 in account balances, and "1,500" (a lone comma and three digits after a non-zero whole part) is refused in every money field there, since it could be either; "1.500" and "0,125" are still read. A price per unit (trades, own closes) written "1,500" is refused in every currency. A refused amount is marked on its field, and an account whose stored figure is finer than its currency can be saved again without that figure being rewritten.
+- **One definition of income and spending on the figures outside the reports.** The forecast's averages and paydays, the paycheck plan, the salary that starts a pay period, the cash-flow map, generated report documents, the statements summary, the All transactions category pie, the dashboard's day tooltips and recent rows, net worth's savings income and investment dividends now read a row as the reports do: a refund lowers spending instead of counting as income, and a row with no debit or credit side counts its amount.
+- **API shapes around a missing exchange rate.** `missing` entries (and the rates coverage, tax return and German VAT return rows) may carry `to`: the currency the figure needs the rate into, absent when that is the workspace currency. A tax return's `notInFiledReturn[].taxAmount` is `null` for an invoice payment still waiting for a rate. The tag summary's category, payee and year amounts, and the statements summary's days, categories and counterparties, are `null` where an unrated row counts (they were emptied before); `direction` is the side the months show. `GET /statements` answers `totalDebit` and `totalCredit` as `null` for a statement in several currencies, and statement coverage answers `counted` and `pending` as `null` for it. The custom-table summary names `currencies` and answers its totals per currency (`null` where they cannot be summed).
+- **A rate that is asked for is the one that helps.** "Set a rate" and the exchange-rates page offer the pair and day a figure lacks, including a pair that does not lead into the workspace currency.
+- **Invoice VAT on payment rows** is written when a rate is entered, hourly for a provider's rate and before a return is filed, no longer by reading a return. Changing a hand-entered rate redoes unfiled rows; a filed row is never touched.
+- **Custom-table money totals** name unrated currencies in `missingRates` (formerly `missing`); `missing` is now the list with the day each rate is needed from.
+- **A statement in several currencies shows no total** on its page, in writes and in storage; the documents list sorts it last and amount filters skip it.
+- **A late invoice payment whose rate has arrived** is listed on a filed return as `changed_late` with its tax (unless already confirmed late); the filed figures do not change.
+- **The server runs in UTC whatever the machine's zone is.** Outside Docker, on a machine west of UTC, some dates were stored a day early. If you run the server outside Docker with another `TZ`, scheduled jobs now run on UTC hours and timestamps stored before the upgrade read shifted by that offset; workspace days still follow the workspace's time zone. Database sessions run in UTC as well, whatever zone the database is set to, so due times and defaults filled by `now()` agree with the server; values the database filled in another zone before the upgrade keep that offset. A connection pooler in between has to accept the `options` startup parameter: PgBouncer does since 1.20; an older one refuses the connection, or drops the setting if `ignore_startup_parameters` lists `options`.
+- **Reading a tax return period saves nothing.** `GET /tax/returns/period` no longer stores a draft; a period without a stored return answers an empty `id`, and `GET /tax/returns` lists only returns that were filed (and those reopened).
+- **Crypto movements left out for want of a rate** make income, expense and cost basis unknown instead of smaller, and are booked once the rate is entered (database migration: `crypto_wallets.awaiting_rate`).
+
+- **API-key and MCP clients get null totals and empty lists when an exchange rate is missing.** A figure that needs the rate is `null` (a chart or list built from it is empty), where it used to be the sum of what converted. Check for `null` before reading a total; `missingRates` names the currencies. The net worth, balance sheet, payee comparison, metals, investment returns, investment account and allocation responses also carry `missing: [{ currency, firstDay }]`, the day a rate has to cover. An asset with no price is still left out and listed; it blanks nothing.
+- **A holding with no rate blanks the balance sheet's asset total** and the Excel export's, and metal cost with no rate gives no cost or gain.
+- **The screens that showed only a dash now name the currency and link to "Set a rate"** with that day filled in: Holdings, Returns, the dashboard balances card, the German VAT return and custom-table totals. The rates page also lists the currencies of metal costs and sales, trades and custom-table money.
+- **A draft tax return's CSV names the rows left out** for want of a rate.
+- **A past month's crypto summary answers `realized: null`**, not 0: gains of a past month are not kept.
+- **A goal with contributions refuses a currency change**, including contributions the page no longer lists (from a trashed statement).
+
 ### Added
+
+- **No partial totals anywhere a rate is missing.** A figure that needs a missing exchange rate is unknown (null in the API, a dash or a gap on the page) with the currencies named, never the sum of what did convert: the net worth page's chart, "What changed it", Money and Revaluation; the monthly and daily cash flow, spend over time, payee comparison, transactions overview and daily/monthly reports; investment contributions and returns, metals, custom-table money totals, balance check, crypto shares, VAT return preview, drafts, documents and the German VAT advance return. A balance-sheet field with no rate shows what was typed, in its own currency, and saves only an edit.
+- **No partial totals in report documents, the balance sheet export and trends**: a generated template report and the balance sheet XLSX/PDF print a dash for every figure that needs a missing rate and name the currencies; `GET /dashboard/trends` (read by the assistant's prompts and MCP `get_trends`) answers null totals and empty lists.
+- **Dashboard without a rate**: Recent transactions shows a dash instead of 0 for an unrated row, the balances card dashes its group figures, and the net worth card draws no line, high or asset classes.
+- **Exchange rates in Settings** also list currencies held only in accounts, balance values, bills, subscriptions, budgets, goals, holdings or crypto (USD), so each can be given a rate there.
+- **Settings → Data → Time zone**: pick the zone your workspace's days are cut in (a searchable list with each zone's offset), or leave it on the owner's. "Today", the end of the month and the day a rate is taken from follow it. Owners and admins change it; a zone that is not an IANA region (an offset such as `+01:00`, an abbreviation such as `EST`) is refused, and `timeZone: null` on `PATCH /workspaces/:id` clears it.
+- **Habits count "today" on the workspace calendar**, not the server's: a workspace ahead of UTC no longer shows the previous month for the first hours of a new one.
+- **Unknown-total messages say what to do.** Every note that names the currencies with no rate (tax threshold, tax year, VAT return, DATEV, balance sheet, holdings and metals) now carries a "Set a rate" link to the exchange-rate settings; the VAT return and cash-flow notes name the earliest day the rate must cover. A refused DATEV download (HTTP 422) now shows its message with the currencies instead of "Request failed with status code 422".
+- **A credit note over invoices priced in different units** (whole yen against hundredths) now says so (`CREDIT_NOTE_MIXED_PRICING`) instead of repeating the "one currency" message. In all 35 languages.
+- **Top spenders:** rows typed in by hand are headed "Entered by hand" in the reader's language, not the English "Unknown". In all 35 languages.
+- **Storage precision (plan D)**: tax rates keep four decimals (8.255 % is stored as typed); exchange rates, manual ones included, and the rate on a statement row keep twelve (0.000012345); balance-sheet values and data entries in a three-decimal currency (KWD, BHD, OMR) are kept to the fils instead of cents; a transaction now records the currency of its foreign amount when the statement names it (Fio, Czech Raiffeisenbank and UniCredit, Hapoalim) and reads as unknown (empty) otherwise. Five migrations, none rewrites a stored amount; invoices stay at two decimals. The ledger now converts a foreign line at the same unrounded rate as the reports and records it to twelve decimals (`journal_lines.fx_rate` widened to match; booked lines are not touched by the upgrade), so a rate such as 0.000012345678 no longer gives a base amount that disagrees with the reports; splitting and merging a transaction keep the foreign amount to its own currency's decimals (a KWD amount keeps its fils). Upgrade note: the retypes take ACCESS EXCLUSIVE locks (reads and writes wait): `transactions` is rewritten once (exchange rate and crypto fee together), `journal_lines` once (on generated tables of 2 million rows, on a busy machine: 47 seconds for `transactions` and 26 for `journal_lines`; not measured on real data); the down of the exchange-rate migration fails loudly, changing nothing, on a stored transaction rate of 1,000,000 or more, and the down of the ledger one on a booked rate under 5e-9.
+- **The workspace's day, in more places**: a filed VAT return's document dates the filing, and `TODAY()` in a custom table answers, on the workspace's calendar instead of UTC's.
+- **Days written without a time zone keep their day**: date fields of a statement and a table cell, the "last seen" day of a payee, a scanned receipt's date and the default start of the top-categories range are no longer a day off on a server or browser away from UTC.
+- **Days on a server that is not on UTC**: a picked dashboard date, the 90-day cash-flow weeks, Excel date cells stored as serial numbers, a subscription's next charge date and the date a failed statement check names are no longer a day (or a week) off.
+- **A currency sign names no currency on a statement**: Hapoalim's printed `$`, `€` or `£` no longer becomes USD, EUR or GBP; a foreign amount is stored with its currency only when the file prints the ISO code (as the Czech Fio, Raiffeisenbank and UniCredit parsers already did), and reads as unknown otherwise.
+- **Rates for "today" follow the workspace's time zone**: goal limits, subscriptions and other rate lookups without a date ask for the workspace's day, not UTC's; a day the provider has not published yet uses the last rate and makes no request.
+- **Top tags are summed by the server too** (`groupBy=tag`): a row with two tags is in both tag rows and counted once in the total; a row with no tag is left out. A currency with no rate blocks the table only when a tagged row is in it.
+- **Top categories, payees and spenders are summed by the server** (`GET /reports/top-leaderboard`): the rows the reports count, each at its own day's rate, refunds subtracted, private rows left out. A currency with no rate gives no total and names the currency instead of a partial sum.
+- **Top tables: the change against the previous period** now compares with the period of the same length right before it (as the reports do), and shows nothing when that period has no rate for one of its currencies. While a table loads it shows nothing, never the previous month's, tab's or type's figures.
 
 #### Bank sync through your own SimpleFIN account (2026-10-01)
 
@@ -225,10 +266,210 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **With rounding off, the dashboard prints a dinar amount (KWD, BHD, OMR) with its three decimals**, as the other pages do.
+- **A holdings report prints each price's day on the workspace calendar**, not UTC's: a price taken late in the evening ahead of UTC now shows the day the workspace had.
+- **A tax return in a three-decimal currency (KWD, BHD, OMR) prints its figures with all three decimals**; they were cut to two.
+- **Turning a custom table into a statement rounds half a cent up** (0.015 becomes 0.02), as the rest of the app does.
+
+- New invoices and credit notes in a zero-decimal currency (JPY, KRW, VND and the like) are priced,
+  totalled and printed in whole units (pricing version 3, #1216): the PDF, the e-mail, the public
+  page and the invoice form show the figure that was counted. Invoices and credit notes issued
+  before this keep their numbers and print as they did; nothing stored is rewritten.
+  One credit note cannot cover yen invoices of whole and of hundredth units; it is refused with the
+  "one currency" message.
+- A transaction with no currency is now answered in the workspace's currency by the transactions
+  list, the single-row answer and the statement page (API keys and MCP see the code filled in; other
+  endpoints still return it empty, and the stored row is unchanged).
+- A scanned receipt keeps the currency code it was scanned with, even when it is not a currency
+  (such a row shows as unknown, with no total). Before, it was saved in the workspace's currency.
+
 - Cross-statement duplicate detection no longer matches rows from two different accounts: the same
   coffee on two cards is two coffees. Overlapping re-imports of one account are still caught.
 - The AI result is applied only where rules, keywords and your corrections found nothing; the
   statement import and the custom-table conversion now agree on that order.
+
+#### One counting rule for money on every screen (2026-12-07)
+
+- **Subscriptions: the rest.** Month status (`paidAmount`, `unpaidAmount`, each item's `amount`), the charge calendar
+  (`monthTotals`, each cell of `amounts`) and the business report (`monthlyCost`, `totalMonthlyCost`) are `null` where a
+  currency has no rate (they counted it at face value, or a past month left it out). The summary, month status and
+  calendar also answer `missing: [{ currency, firstDay }]`. The summary's `realizedAnnualSavings` is now converted from
+  the subscription's currency. The business-report CSV still prints the face value with its own code.
+- **Bills and invoices summary.** `GET /payables/summary` figures (`toPay`, `overdue`, `dueThisWeek`, `paidThisMonth`,
+  `paidTotal`, `unbookedTotal`) are `null` when a bill is in a currency with no rate (they counted it at face value) and the
+  answer adds `missing: [{ currency, firstDay }]`. The cards show a dash.
+- **Forecast.** When a currency has no rate, `GET /forecast` is unknown instead of counted at face value: the opening and
+  closing balance, totals, lowest balance, safe to spend and monthly figures are `null`, `days` and `events` are empty, and
+  `missingRates` names the currencies. The dashboard tile shows a dash.
+- **Habits.** A habit's `thisMonth`, `averageMonth` and each entry of `months` are `null` when a row in that month (or in the
+  twelve behind the average) is in a currency with no rate; they left it out and summed the rest. Cards show a dash.
+- **Crypto without a USD rate.** With no USD rate to the workspace currency, `GET /crypto/summary` no longer shows USD
+  prices as if they were in it: each holding's `price` and `value` and the `portfolioValue` are `null` (so are `unrealized`
+  and its percent), and `missing` names USD. The daily portfolio snapshot is skipped, history days from a USD snapshot with
+  no rate are `null`, and the returns page leaves the crypto line out with a `missing_fx` flag (`crypto_face_value` is no
+  longer sent).
+- **All transactions overview.** `GET /transactions/overview` answers `missing`: currencies with no rate on a row's day,
+  whose rows are left out of the pies; the page names them above the pies.
+- **Commitments.** `GET /dashboard/commitments` leaves a bill or subscription in a currency with no rate out of its figures
+  (it counted them at face value) and answers `missingRates`.
+- **Paycheck plan.** `GET /forecast/paychecks` answers no `periods` when a currency it converted has no rate (it counted
+  it 1:1); `rates` names it with `rate: null`.
+- **Investment accounts and reconciliation.** An investment account's `value` is `null` while a holding has no rate (the gain
+  already was). `GET /reconciliation` ageing buckets, totals and top vendors, and each open item's `amountInWorkspace`, are
+  `null` where a bill's currency has no rate (they counted it as 0).
+- **Insights.** An advice card that would add a figure in a currency with no rate is left out (a category with such a
+  row gives no trend) instead of counting it as 0.
+- **Exchange-rate endpoints.** `GET /exchange-rates` and `POST /exchange-rates/convert` answer `rate: null` (and
+  `converted: null`) with `missing: true` when a pair has no rate, instead of `1`. API-key and MCP clients that read `rate`
+  without checking `missing` must handle null.
+- **Returns sources.** `GET /investments/returns` rows of an account with an unrated holding have `endValue` and `gain`
+  `null` (they showed 0 and a loss).
+- **Goals that follow an account with no rate.** `GET /goals` answers `currentAmount`, `remaining` and `percent` `null`
+  (and `isReached: false`) when the followed account's currency has no rate to the goal's, instead of 0. Forecast skips
+  such a goal; the bot and assistant say the progress is unknown.
+- **Commitments.** `GET /dashboard/commitments` answers `openingBalance`, `totalCommitted`, `unscheduledCommitted`, `lowestBalance`,
+  `lowestBalanceDate` `null` and an empty `days` while `missingRates` names a currency; `items` lists what could be converted.
+- **Accounts, top lists and the payee comparison.** An account with a row in a currency that has no rate has no balance (a dash,
+  naming the currency) instead of a smaller figure; the accounts summary, the dashboard balance, the balance chart and the
+  running balance follow. The Top categories, merchants and spenders tabs and the payee comparison show only the currencies to
+  rate while the period on screen has a row without a rate.
+- **`POST /exchange-rates/convert` rounds.** `converted` is now rounded once per row in the target currency's digits (it was the
+  raw product). A client that sends an amount of 1 to read a rate should read `rate`, not `converted`.
+- **Top spenders also subtract refunds**, and a day with only refunds shows as negative spending. The Top bar charts compare rows
+  in the workspace currency (they sorted by face value across currencies) and show no bars while a currency has no rate.
+- **Top spenders counts the same rows as Top categories.** Rows typed in by hand (no statement) now count, under a heading of
+  their own, and a row with an approved receipt counts from the bank row, not from the receipt.
+- **One money formatter** in the transaction table, its detail drawer helpers and the analytics helpers: amounts show the currency's
+  own decimals (yen without cents, dinar with three) where the analytics helpers showed two for every currency.
+- **Top tables sort by what a row is worth in the workspace currency**, not by its face value across currencies, and an
+  unlinked receipt that is money in counts as income in payees and spenders too, as in categories.
+- **A metal sale whose cost was entered in a currency with no rate** makes the realized result unknown (a cost that
+  was never entered is still left out), and the pay-period plan names the currency a tax reserve lacks.
+- **The tax reserve is a dash while a row has no rate.** VAT, the share of earnings, what was carried over, payments
+  and the total to hold back are all unknown (not the part that could be converted), the page names the currency,
+  and the forecast's safe-to-spend and the pay-period plan are unknown too instead of too generous.
+- **Custom-table totals, `SUM`/`SUMIF`/`AVERAGEIF` and `RUNNING_SUM` over money are a dash while one currency has no
+  rate**, and name it, instead of the sum of the rest; the export writes "no rate for X" in the cell. Known gap: a
+  formula that adds such an unknown total to another term still reads it as 0.
+- **The balance sheet prints the currency's own digits**: a dinar balance shows its third digit (12.346) in the sheet,
+  the totals, the spreadsheet, the PDF and the input, and a yen balance none (the input keeps a yen's stored hundredths).
+  A saved snapshot still keeps two decimals until the column is widened.
+- **A row with no currency is in the workspace's currency everywhere**: the transaction list, the overview, goals,
+  the forecast, subscriptions, investments, imports, data-entry tables, the VAT return, the DATEV export and the tax pack no longer
+  read it as a fixed USD, EUR or KZT, or as the installation default. A subscription created through the API
+  without a currency now gets the workspace currency, not USD.
+  Only an empty currency is read that way: a code that is not a currency (such as "USDT") stays itself, has no rate, and
+  shows as a dash, and the DATEV export refuses it.
+- **Amounts print in their own currency's digits** in the Top charts, the payables list and the table preview: a dinar
+  keeps its third digit and a yen has none. The converted CSV and the pay-period balances keep the stored digits
+  (a dinar's third digit, a yen's hundredths) so a file read back adds up. A bank-sync balance drift in a dinar
+  account is kept to three digits.
+- **The net-worth milestone date is counted on the reader's own calendar day**, not Greenwich's.
+- **Metal sales with no rate leave the realized result unknown** on the card and the summary (a dash), and
+  investment returns say a rate is missing instead of blaming the cost; a custom-table total with one unrated
+  currency is a dash that names it, in summaries too.
+- **No rate, no chart either.** While a row has no rate, "Where the money went", the spend-flow and dashboard flow charts,
+  the cash-flow calendar, the account-balance total, the balance-sheet lines, and a category's or tag's breakdowns show
+  unknown instead of figures worked out without that row. `GET /reports/cash-flow-map` answers `transfers: null` and an
+  empty `sankey` and `treemap`; `GET /tags/:id/summary` answers a `null` amount for such a month.
+- **"Set a rate" lands on the day that lacks one.** The link carries the day, and the manual-rate form has a date field:
+  the linked day, else the earliest day without a rate, else today. `GET /exchange-rates/coverage` answers `today` and each
+  currency's `firstMissingDay`, and lists a currency with only old rows while one of them has no rate.
+- **An expense added by hand is headed "Entered by hand"** in Top spenders, not "other", and its source reads "Manual"
+  unless a file is attached. `GET /reports/top-leaderboard` can answer `sourceChannel: manual`.
+- **The time zone picked in the dark theme is readable** in the Settings drawer.
+- **No rate, no total, in three more places.** A metal sale in a currency with no rate on the day sold shows its
+  proceeds as unknown (not 0, which read as a loss of the whole cost); a custom-table column that mixes currencies
+  gives no converted total while one of them has no rate, and names it; sending an invoice or a credit note into a
+  currency with no ledger rate answers a clear 422 instead of a server error.
+- **Typed amounts have one reading.** `1,5` and `1.234,56` are read the same on every form that adopted the parser (the row
+  editor, the budget notice). `5,000` and `1,234` are refused as ambiguous and the field is marked, instead of being read as 5 or 1.234.
+- **The invoice form's totals come from the server's pricing function** (the money core). A half cent of tax on a negative line
+  now rounds away from zero in the preview, as the saved invoice does.
+- **Top categories and payees subtract refunds.** Money back on a spending category lowers it (a negative spending row) instead
+  of showing as income, as the reports count it. `GET /transactions` names the `type` of a row's category.
+- **Top tabs.** Top categories, merchants and spenders no longer multiply amounts by rates in the browser: the server converts
+  and rounds each row once, as the reports do, and the tabs add the answers up.
+- **Planner, pre-spend check, balance check, loans and goals.** The paycheck plan has no periods, the pre-spend check shows no
+  balance, the balance check cannot match, a loan has no actual line and a goal account is unknown while an account has a row
+  in a currency with no rate on its day.
+- **Stoic habits.** Income-drop, savings and generosity reflections are skipped while the month's income or spending left a
+  currency with no rate out.
+- **Stoic balance and reflections.** `GET /budgets/stoic-balance` answers `missing` (currencies with no rate); the page shows the
+  currencies to rate instead of shares built from a part of the money, and the Stoic reflections, the reserve, the
+  subscriptions share and the idle-cash advice stay silent until the rate is set.
+- **Goal detail.** `GET /goals/:id/flow` answers `goal.currentAmount` and `goal.remaining` `null` for a goal following an
+  account with no rate. The paycheck plan is unknown too when a receivable, a goal instalment or the tax reserve is in a
+  currency with no rate.
+- **Goal plans follow a followed account.** A goal that follows an account in a currency with no rate to the goal's gets
+  status `unknown`.
+- **Spend flow nodes follow.** A category or merchant node holding spending in a currency with no rate carries
+  `incomplete: true` and the chart shows a dash for it.
+- **Cash flow map categories follow.** A category or subcategory holding spending in a currency with no rate comes back with
+  `incomplete: true` (a category made only of such rows is listed with 0), and the table shows a dash instead of the part
+  that has a rate.
+- **Top categories rows follow.** In `/reports/top-categories` a category, bank or counterparty entry holding spending in a
+  currency with no rate has `amount: null`, and every `percentage` is `null` while the total is unknown.
+- **Goal flow follows.** A goal's flow answers `null` for a budget's actual, planned and share, and for the three totals,
+  while spending or a limit is in a currency with no rate; `missing` names it. The goal page shows dashes, the same as
+  the budget card.
+- **Subscriptions follow.** The summary's monthly cost, 30-day amount and yearly price effect are `null` while a currency
+  has no rate (they used to count it at face value); `missingRates` still names it.
+- **Goal plans follow.** With a currency that has no rate (the goal's, a budget's, an income day) the plan's status is
+  `unknown` and its money figures are `null`, with `missing` naming what to add; the Stoic advice skips such a goal.
+- **Goal cost lines follow.** A goal's cost-line totals (estimate, committed, paid, outstanding, unallocated) and the
+  plan's estimated figures are `null` while a line is in a currency with no rate; `missing` names it.
+- **Budgets follow.** A budget with a row that has no rate shows a dash for spent, used and left (and the carry from
+  a past period with such a row is unknown); `missing` names the currency and the day a manual rate must cover.
+  No alert fires and none is claimed for it, so once a rate is added the next budget check (a new or confirmed row) can still fire it. The dashboard's "left to
+  spend", the impact notice on a new expense and the custom-table budgets source say unknown too.
+- **Spend flow follows.** Its total is `null` while a row has no rate, and the answer lists `missing`
+  (currency and the day a rate must start).
+- **Payees follow.** A payee with a row that has no rate shows a dash for its amount on the Payees page; the page
+  total, the payee card's year and average, and the dashboard's top payees show a dash too, and a month with such a
+  row is a gap in its bars.
+- **Category and tag pages follow.** A category page shows a gap for a month that holds a row with no rate, and
+  a dash for this month, the average and the year when those figures need it; a tag page shows a dash for spent,
+  received and net. A manual rate for the row's day brings them back.
+- **Reports follow too.** The monthly report (its month, the month before and the change between them), the
+  statements summary and the top-categories report return `null` money totals while a currency in their rows has
+  no rate, and the Telegram monthly message shows a dash. Row counts stay.
+- **Balances follow: no rate, no total.** Net worth (current, change, assets, liabilities), the balance sheet's
+  totals and difference, the accounts summary and the dashboard's balance show a dash while an account's currency
+  has no rate, instead of a total that left it out; the accounts still list each currency to fix. Exports and the
+  Telegram net-worth line say the same. In the API those fields are `null`. A balance still counts at a first
+  quote carried back to earlier days.
+- **Dashboard flows follow the same rule.** The month's income, spending, net and the bills still to pay show a dash
+  while a currency in them has no rate, instead of a total that left it out. In the API, `income30d`, `expense30d`,
+  `netFlow30d`, `totalPayable` and `totalOverdue` can be `null`; `totalBalance` follows with the balance sheet.
+- **No rate, no total (cash-flow map first).** When a currency has no exchange rate for one of its days,
+  the cash-flow map used to add up what it could and name the currency below. It now shows a dash for
+  income, spending and net instead of a partial sum, names the currencies, and links to where a rate is
+  added. In the API, `income.total`, `expense.total`, `net` and `previous.*` are `null` and `missing`
+  lists each currency with the earliest day a manual rate must cover. Other screens follow one by one.
+- **A refund lowers spending everywhere.** Money back into an expense category (a returned jacket) used to
+  count as income unless you ticked "Refunds reduce their category" in Reports. It now lowers its category
+  on every screen (reports, dashboard, category and payee pages, goals, budgets, habits, tags, insights)
+  and the switch is gone, so Food reads the same on each. The `netRefunds` query parameter is still
+  accepted and ignored. Past months with refunds now show less spending and less income.
+- **Past figures can move by a cent or two.** The reports, the dashboard, the category page, the payee pages, goals, the insights, budgets, habits and tags now
+  convert each transaction at its own day's rate, round it half away from zero in its currency's own
+  units, and only then add the rows up. A month that read 18.55 on one screen and 18.54
+  on another now reads 18.57 on both; a refund mirrors its charge. Issued invoices and filed tax returns
+  do not change.
+- **Invoices and credit notes remember how they were priced** (`pricing_version`). Everything issued so
+  far stays version 1 and prints exactly as before; documents made from now on round a half cent of
+  tax away from zero. Today an invoice cannot net below zero (prices and quantities are not
+  negative), so the two versions agree on every document that can be made; the version is there so a
+  later change cannot reprice an issued one.
+- **Tag pages and habits** counted a foreign-currency day at today's rate; they now use each
+  transaction's own day rate, as Reports' By tag does, so past figures in a non-base currency can move by
+  more than a cent.
+- Income and spending figures read one amount for a row: its credit (income) or debit (anything else),
+  the `amount` column only when the row has no such side. A row with no `amount` is no longer left out,
+  and one whose `amount` differs from its debit counts its debit.
+- The cash flow map, spend flow, the top categories report, the dashboard and the category page agree
+  for the same period; a refund into a spending category shows as income under that category.
 
 ### Removed
 
@@ -245,6 +486,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Invoices keep the figures typed.** A recurring invoice made before whole-yen pricing keeps its older pricing in every copy it generates (3 x 333.33 stays 999.99, not 1000). A line price with more than two decimals (KWD 1.234, USD 1.2345) is refused instead of being cut to 1.23. The time-zone pickers always offer UTC.
+- A row with no currency is answered in the workspace's currency by the receipt match picker and by the MCP `get_statement` tool (it was an empty code); a code that is not a currency stays as it is. The received e-invoice panel on a receipt prints its amounts with the shared money formatter in the document's currency, so a yen invoice shows no decimals.
+- The tax page prints each currency in its own digits: a Kuwaiti dinar amount shows its thousandths, a yen amount no decimals. Issued documents (the invoice PDF and the public invoice page) keep two decimals for every currency, so they read the same as the file already sent; the received e-invoice panel on a receipt prints each currency in its own digits.
+- A saved statement row with no currency is in the workspace's currency (it was the installation default); a code that is not a currency stays as it is. The workspace export file says the same.
+- The suggestion of the bank row a receipt documents (and the category it lends a statement row) reads the workspace's currency strictly: when the workspace cannot be read, the receipt gets no suggestion instead of one made in the installation default currency. The manual picker still shows every candidate. A receipt with no currency is shown in the workspace's currency on its page,, and the picker and the suggestion show a code that is not a currency exactly as it was scanned, as the row answers do.
+- A new yen invoice, written as an XRechnung or a Peppol document, states its amounts in whole yen (`1100`); EN 16931 allows up to two decimals, so both are valid, and invoices issued earlier keep `1100.00`.
+- A new yen invoice refuses a line whose quantity times price is not a whole yen (3 x 333.33), naming the line, instead of rounding it behind the figures typed; the same check runs when a draft is switched to yen. One credit note refuses invoices issued under different rounding (before and after the money core, or whole yen against hundredths) instead of pricing all of them by the first one. The credit note dialog rounds a typed yen amount the way a new yen note is priced.
+- The "Receipts" tile of the Top tables shows the part of the total that a receipt documents (it was always 0), at the same rates as the total.
+- A Top drill-down shows a busy placeholder while its operations load, not "No operations".
+
+- "Today" on the server follows the workspace time zone, not UTC, everywhere a money figure or a due date depends on it: dashboard, budgets, goals, forecast, subscriptions, payables (overdue and due-soon sweeps judge each workspace on its own day), invoices (ageing, reminders, recurring issue, credit-note date), loans, tax thresholds, reports, insights, crypto, net worth and the day converter fallback. The zone is `settings.timeZone` (an IANA name, set through `PATCH /workspaces/:id` as `timeZone`), falling back to the owner's profile zone, then UTC. An e-mail receipt takes the day from the `Date:` header as the sender wrote it.
+- Custom-table formulas treat a total with no figure (a money column where a row has no exchange rate) as unknown, not zero: arithmetic, comparisons, `IF` conditions, nested functions, `IFERROR` and sums over a formula column that holds such a cell all give no figure, with the missing currencies named, instead of reading it as 0 or taking a branch.
+- The VAT registration threshold is unknown, not partial, while a counted sale has no exchange rate: turnover and percent show a dash with the currencies named, no alert is raised or cleared from a partial figure, and the DATEV export refuses (422, `TAX_RETURN_MISSING_RATES`) instead of silently leaving those rows out.
 - Changing a transaction's category through `PUT /transactions/:id` or `bulk-update` answered with
   the new category but wrote the old one back to the database (TypeORM preferred the loaded
   relation over the changed id). Category, branch and wallet changes now persist.

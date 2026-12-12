@@ -191,7 +191,7 @@ describe('Category summary (e2e)', () => {
       excluded.processing.statementId,
     ]);
     // A currency without a rate is named, never counted 1:1.
-    await book(ids.food, 3000, `${lastMonth}-16`, 'Left Out', UNRATED);
+    ids.unratedRow = (await book(ids.food, 3000, `${lastMonth}-16`, 'Left Out', UNRATED)).id;
     // Money coming back into a spending category is income, as in the reports,
     // unless refunds are netted; from a payee that has spending here too.
     await refund(ids.food, 7, `${lastMonth}-17`, 'ACME Store');
@@ -231,27 +231,26 @@ describe('Category summary (e2e)', () => {
     expect(body.direction).toBe('expense');
     expect(body.months).toHaveLength(12);
     expect(body.months.at(-1)).toEqual({ month: thisMonth, amount: 5 });
-    // 40 + 6 + 10 + 20 ZZQ at 0.5 + 50 private.
-    expect(body.months.at(-2)).toEqual({ month: lastMonth, amount: 116 });
+    // 40 + 6 + 10 + 20 ZZQ at 0.5 + 50 private, less the 7 refunded.
+    // No rate for the 3000 ZZM of last month: that month is a gap and the twelve-month figures
+    // are dashes, not the 109 and 144 that left the row out. The recovery test brings them back.
+    expect(body.months.at(-2)).toEqual({ month: lastMonth, amount: null });
     expect(body.thisMonth).toBe(5);
-    expect(body.lastYearTotal).toBe(151);
+    expect(body.lastYearTotal).toBeNull();
     expect(body.missingRates).toEqual([UNRATED]);
-    // The refund is income, not spending: named apart, kept out of the figures.
-    expect(body.otherDirection).toEqual({ amount: 7 });
+    // The refund lowers the category: it is not named apart.
+    expect(body.otherDirection).toBeNull();
   });
 
   it('averages the full months that had rows, not the empty ones', async () => {
     const body = await summary(ids.food);
     // Last month and three months ago; the months between them are a gap, not zero.
-    expect(body.averagePerMonth).toBe((116 + 30) / 2);
+    expect(body.averagePerMonth).toBeNull();
   });
 
   it('breaks a parent down by subcategory, a deeper one inside its branch', async () => {
-    const body = await summary(ids.food);
-    expect(body.subcategories).toEqual([
-      { id: ids.food, name: `Food ${stamp}`, amount: 75 },
-      { id: ids.groceries, name: `Groceries ${stamp}`, amount: 76 },
-    ].sort((a, b) => b.amount - a.amount));
+    // No breakdown computed without the unrated row; the recovery test shows it.
+    expect((await summary(ids.food)).subcategories).toEqual([]);
 
     const groceries = await summary(ids.groceries);
     expect(groceries.lastYearTotal).toBe(76);
@@ -261,19 +260,46 @@ describe('Category summary (e2e)', () => {
     ]);
   });
 
-  it('names the top payees, but not from another member’s private row', async () => {
-    const mine = await summary(ids.food);
-    expect(mine.topPayees.map((payee: { name: string }) => payee.name)).toEqual([
-      'ACME Store',
-      'Example Bakery',
-    ]);
-    expect(mine.topPayees[0]).toMatchObject({ amount: 76, count: 3 });
+  it('names no top payees while a row lacks a rate', async () => {
+    expect((await summary(ids.food)).topPayees).toEqual([]);
+  });
 
-    const theirs = await summary(ids.food, partner);
-    expect(theirs.lastYearTotal).toBe(mine.lastYearTotal);
-    expect(theirs.topPayees.map((payee: { name: string }) => payee.name)).toContain(
-      'Example Jeweller',
-    );
+  it('shows a tag’s rows with no figure while one of its rows lacks a rate', async () => {
+    const tag = await as(owner, request(server()).post('/tags'))
+      .send({ name: `trip-${stamp}` })
+      .expect(201);
+    await as(owner, request(server()).put(`/transactions/${ids.unratedRow}/tags`))
+      .send({ tagIds: [tag.body.id] })
+      .expect(200);
+
+    const body = (
+      await as(owner, request(server()).get(`/tags/${tag.body.id}/summary`)).expect(200)
+    ).body;
+
+    expect(body.months).toContainEqual({ month: lastMonth, amount: null });
+    // The rows stay in sight; only the figures that hold the unrated one are unknown.
+    for (const list of [body.categories, body.topPayees, body.years]) {
+      expect(list).toHaveLength(1);
+    }
+    expect(body.categories[0].amount).toBeNull();
+    expect(body.topPayees[0].amount).toBeNull();
+    expect(body.years[0].amount).toBeNull();
+  });
+
+  it('heads an expense added by hand as typed in, not as a bank called "other"', async () => {
+    const from = `${monthOf(3)}-01`;
+    const body = (
+      await as(
+        owner,
+        request(server()).get(
+          `/reports/top-leaderboard?type=expense&groupBy=statement&dateFrom=${from}&dateTo=${lastDay(monthOf(3))}`,
+        ),
+      ).expect(200)
+    ).body;
+
+    expect(body.rows).toEqual([
+      expect.objectContaining({ label: '', sourceChannel: 'manual', total: 30 }),
+    ]);
   });
 
   it('agrees with the reports for the same month and data, refunds netted or not', async () => {
@@ -288,31 +314,25 @@ describe('Category summary (e2e)', () => {
         for (const id of [ids.food, ids.clothes]) {
           const row = report.body.expense.categories.find((item: { id: string }) => item.id === id);
           const body = await summary(id, owner, net ? '?netRefunds=true' : '');
+          // Food has the row without a rate in last month: that month is a gap there.
           expect(
             body.months.find((entry: { month: string }) => entry.month === month).amount,
-          ).toBe(row?.amount ?? 0);
+          ).toBe(id === ids.food && month === lastMonth ? null : (row?.amount ?? 0));
         }
       }
     }
   });
 
-  it('nets a refund only when the Reports switch asks, and names it apart otherwise', async () => {
-    const plain = await summary(ids.clothes);
-    expect(plain.lastYearTotal).toBe(100);
-    expect(plain.otherDirection).toEqual({ amount: 30 });
-    expect(plain.topPayees).toEqual([
-      expect.objectContaining({ name: 'Example Outfitters', amount: 100, count: 1 }),
-    ]);
-
-    const netted = await summary(ids.clothes, owner, '?netRefunds=true');
+  it('nets a refund on every read, with no switch', async () => {
+    const netted = await summary(ids.clothes);
     expect(netted.lastYearTotal).toBe(70);
     expect(netted.otherDirection).toBeNull();
     expect(netted.topPayees).toEqual([
-      expect.objectContaining({ name: 'Example Outfitters', amount: 70, count: 2 }),
+      expect.objectContaining({ name: 'Example Outfitters', amount: 70 }),
     ]);
 
-    const food = await summary(ids.food, owner, '?netRefunds=true');
-    expect(food.lastYearTotal).toBe(151 - 7);
+    const food = await summary(ids.food);
+    expect(food.lastYearTotal).toBeNull();
   });
 
   it('shows an income category its income', async () => {
@@ -380,5 +400,34 @@ describe('Category summary (e2e)', () => {
       request(server()).get(`/transactions?categoryId=${theirs.body[0].id}&subcategories=1`),
     ).expect(200);
     expect(res.body.total).toBe(0);
+  });
+
+  it('brings the figures back once a rate covers the day of the row without one', async () => {
+    await as(owner, request(server()).post('/exchange-rates/manual'))
+      .send({ from: UNRATED, to: 'USD', rate: 0.5, date: `${lastMonth}-16` })
+      .expect(201);
+    const body = await summary(ids.food);
+
+    expect(body.missingRates).toEqual([]);
+    // 3000 ZZM at 0.5 is 1500 more in last month and in the year.
+    expect(body.months.at(-2)).toEqual({ month: lastMonth, amount: 109 + 1500 });
+    expect(body.lastYearTotal).toBe(144 + 1500);
+    expect(body.averagePerMonth).toBe((109 + 1500 + 30) / 2);
+    expect(body.subcategories).toEqual([
+      { id: ids.food, name: `Food ${stamp}`, amount: 68 + 1500 },
+      { id: ids.groceries, name: `Groceries ${stamp}`, amount: 76 },
+    ]);
+    // Another member's private payee is named to them alone.
+    expect(body.topPayees.map((payee: { name: string }) => payee.name)).toEqual([
+      'Left Out',
+      'ACME Store',
+      'Example Bakery',
+    ]);
+    expect(body.topPayees[1]).toMatchObject({ amount: 69, count: 3 });
+    const theirs = await summary(ids.food, partner);
+    expect(theirs.lastYearTotal).toBe(body.lastYearTotal);
+    expect(theirs.topPayees.map((payee: { name: string }) => payee.name)).toContain(
+      'Example Jeweller',
+    );
   });
 });

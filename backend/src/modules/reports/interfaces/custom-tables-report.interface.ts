@@ -1,8 +1,10 @@
 export interface CustomTablesSummaryResponse {
+  /** The currencies the counted rows are in: with more than one, nothing sums them. */
+  currencies: string[];
   totals: {
-    income: number;
-    expense: number;
-    net: number;
+    income: number | null;
+    expense: number | null;
+    net: number | null;
     rows: number;
   };
   timeseries: Array<{ date: string; income: number; expense: number }>;
@@ -14,6 +16,7 @@ export interface CustomTablesSummaryResponse {
     tableName: string;
     rowNumber: number;
     amount: number;
+    currency: string;
     category: string | null;
     counterparty: string | null;
     updatedAt: string;
@@ -21,9 +24,9 @@ export interface CustomTablesSummaryResponse {
   tables: Array<{
     id: string;
     name: string;
-    income: number;
-    expense: number;
-    net: number;
+    income: number | null;
+    expense: number | null;
+    net: number | null;
     rows: number;
   }>;
 }
@@ -41,30 +44,32 @@ export interface CustomTablesReportRow {
 }
 
 export interface CustomTablesReportResponse {
+  /** The currencies of both periods' rows: with more than one, nothing sums them. */
+  currencies: string[];
   totals: {
-    total: number;
-    manualTotal: number;
+    total: number | null;
+    manualTotal: number | null;
     operations: number;
   };
   comparison: {
-    totalDelta: number;
-    totalPercentage: number;
-    totalTrend: 'up' | 'down' | 'flat';
-    manualDelta: number;
-    manualPercentage: number;
-    manualTrend: 'up' | 'down' | 'flat';
+    totalDelta: number | null;
+    totalPercentage: number | null;
+    totalTrend: 'up' | 'down' | 'flat' | null;
+    manualDelta: number | null;
+    manualPercentage: number | null;
+    manualTrend: 'up' | 'down' | 'flat' | null;
     operationsDelta: number;
     operationsPercentage: number;
     operationsTrend: 'up' | 'down' | 'flat';
   };
   timeseries: Array<{ date: string; amount: number }>;
-  sourceSplit: { manual: number };
+  sourceSplit: { manual: number | null };
   aggregatedRows: CustomTablesReportRow[];
   tables: Array<{
     id: string;
     name: string;
     source: 'manual';
-    total: number;
+    total: number | null;
     rows: number;
   }>;
 }

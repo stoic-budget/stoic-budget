@@ -1,6 +1,6 @@
 export type ComparisonTrend = 'up' | 'down' | 'flat';
 export type SourceType = 'statement' | 'receipt';
-export type SourceChannel = 'bank' | 'receipt' | 'crypto';
+export type SourceChannel = 'bank' | 'receipt' | 'crypto' | 'manual';
 export type AggregateSortKey = 'amount' | 'average' | 'operations';
 export type AnalyticsFromOption = {
   id: string;
@@ -30,6 +30,8 @@ type ResolveAmountFlowInput<TExpenseFlowType extends string> = {
   transactionType?: 'income' | 'expense' | 'transfer' | 'unknown' | null;
   expenseFlowType: TExpenseFlowType;
   receiptUsesTransactionType?: boolean;
+  /** Money back on an expense category: it takes spending off, as the reports count it. */
+  refund?: boolean;
 };
 
 const RECEIPT_FILE_TYPES = new Set(['pdf', 'image', 'jpg', 'jpeg', 'png', 'csv', 'xlsx']);
@@ -115,12 +117,13 @@ export const getComparisonDelta = (
 
   return {
     delta,
-    percentage: Number(((delta / previous) * 100).toFixed(1)),
+    // Against the size of the earlier period: a negative base (only refunds) does not flip the sign.
+    percentage: Number(((delta / Math.abs(previous)) * 100).toFixed(1)),
     trend,
   };
 };
 
-export const resolveAmountFlow = <TExpenseFlowType extends string>(
+const flowOfSides = <TExpenseFlowType extends string>(
   input: ResolveAmountFlowInput<TExpenseFlowType>,
 ): { flowType: 'income' | TExpenseFlowType; amount: number } => {
   if (input.sourceType === 'receipt') {
@@ -159,9 +162,58 @@ export const resolveAmountFlow = <TExpenseFlowType extends string>(
   };
 };
 
+export const resolveAmountFlow = <TExpenseFlowType extends string>(
+  input: ResolveAmountFlowInput<TExpenseFlowType>,
+): { flowType: 'income' | TExpenseFlowType; amount: number } => {
+  const flow = flowOfSides(input);
+  // A refund is spending taken off, not income: negative, in the spending tab.
+  return input.refund && input.transactionType === 'income' && flow.flowType === 'income'
+    ? { flowType: input.expenseFlowType, amount: -flow.amount }
+    : flow;
+};
+
 export const formatDateISO = (date: Date): string => {
   const year = date.getFullYear();
   const month = `${date.getMonth() + 1}`.padStart(2, '0');
   const day = `${date.getDate()}`.padStart(2, '0');
   return `${year}-${month}-${day}`;
+};
+
+/**
+ * The rows of a Top bar chart: the converted records put under the workspace
+ * currency so one bar is one payee or category whatever its currencies were,
+ * and none while a currency has no rate (no rate, no figure).
+ */
+export const chartRowsOf = <TRecord extends { currencyValue: string }, TRow>(
+  converted: TRecord[],
+  unrated: string[],
+  workspaceCurrency: string,
+  aggregate: (records: TRecord[]) => TRow[],
+): TRow[] =>
+  unrated.length > 0
+    ? []
+    : aggregate(converted.map(record => ({ ...record, currencyValue: workspaceCurrency })));
+
+/**
+ * Table rows stay in their own currency, but their order follows what each is
+ * worth in the workspace currency: a row in yen never outranks one in euros by
+ * its face value. `converted` holds the same rows (same ids) with converted totals.
+ */
+export const sortRowsByConverted = <
+  TRow extends { id: string; total: number; average: number },
+  TKey,
+>(
+  rows: TRow[],
+  converted: TRow[],
+  sort: (rows: TRow[], key: TKey) => TRow[],
+  key: TKey,
+): TRow[] => {
+  const worth = new Map(converted.map(row => [row.id, row]));
+  const own = new Map(rows.map(row => [row.id, row]));
+  const swapped = rows.map(row => ({
+    ...row,
+    total: worth.get(row.id)?.total ?? row.total,
+    average: worth.get(row.id)?.average ?? row.average,
+  }));
+  return sort(swapped, key).map(row => own.get(row.id) as TRow);
 };

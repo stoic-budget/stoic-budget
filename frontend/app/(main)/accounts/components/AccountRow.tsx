@@ -31,6 +31,10 @@ export function AccountBalance({
     fontVariantNumeric: 'tabular-nums',
     color: 'var(--foreground)',
   } as const;
+  if (account.balance === null) {
+    // A row in a currency with no rate on its day: the account page names it.
+    return <span style={style}>—</span>;
+  }
   if (isDebtType(account.type) && account.balance < 0) {
     return (
       <span style={style}>

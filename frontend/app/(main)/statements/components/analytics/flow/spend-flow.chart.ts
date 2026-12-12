@@ -116,7 +116,14 @@ export function buildSpendFlowSankey(
   const color = isDark ? tokens.dark.color : tokens.color;
   const { nodes, links } = visibleSpendFlow(data, options.compact);
   const byId = new Map(nodes.map(node => [node.id, node]));
-  const band = withMinBand(links);
+  // A link into a node with no figure still has to be drawn: as the thinnest band, never printed.
+  const nothingKnown = links.every(link => link.value === null);
+  const band = withMinBand(
+    links.map(link => ({ ...link, value: link.value ?? (nothingKnown ? 1 : 0) })),
+  );
+  const unknownLinks = new Set(
+    links.filter(link => link.value === null).map(link => `${link.source}\u0000${link.target}`),
+  );
 
   const categoryName = options.categoryName ?? ((name: string) => name);
   const nameOf = (node: SpendFlowNode, name: string): string =>
@@ -140,6 +147,15 @@ export function buildSpendFlowSankey(
     return node.kind === 'subcategory' ? labels.noSubcategory : labels.unknownMerchant;
   };
   const percent = (share: number): string => `${Math.round(share * 100)}%`;
+  // While a row has no rate the total is unknown, so is every share of it.
+  const unrated = data.total === null;
+  const figure = (node: SpendFlowNode): string => {
+    // A node that holds spending with no rate shows a dash, never the part that has one.
+    if (node.incomplete || node.amount === null) return '—';
+    if (!unrated && node.share !== null)
+      return `${formatAmount(node.amount)} · ${percent(node.share)}`;
+    return node.kind === 'total' ? '—' : formatAmount(node.amount);
+  };
 
   // The earthy tones of every other chart, held by name (so Travel here is the
   // Travel of the donut). Second-column nodes pick; the third column inherits
@@ -189,12 +205,15 @@ export function buildSpendFlowSankey(
           const source = byId.get(params.data?.source ?? '');
           const target = byId.get(params.data?.target ?? '');
           const route = source && target ? `${labelOf(source)} → ${labelOf(target)}<br/>` : '';
-          return `${route}${formatAmount(band.linkValue(params.data?.source ?? '', params.data?.target ?? ''))}`;
+          const from = params.data?.source ?? '';
+          const to = params.data?.target ?? '';
+          const value = unknownLinks.has(`${from}\u0000${to}`)
+            ? '—'
+            : formatAmount(band.linkValue(from, to));
+          return `${route}${value}`;
         }
         const node = byId.get(String(params.name ?? ''));
-        return node
-          ? `${labelOf(node)}<br/>${formatAmount(node.amount)} · ${percent(node.share)}`
-          : '';
+        return node ? `${labelOf(node)}<br/>${figure(node)}` : '';
       },
     },
     series: [
@@ -232,7 +251,7 @@ export function buildSpendFlowSankey(
               return `{n|${labelOf(node)}}`;
             }
             // The name in ink, the amount and share under it in grey: 13px, no bold.
-            return `{n|${labelOf(node)}}\n{v|${formatAmount(node.amount)} · ${percent(node.share)}}`;
+            return `{n|${labelOf(node)}}\n{v|${figure(node)}}`;
           },
           rich: {
             n: { fontSize: 13, lineHeight: LINE_HEIGHT, color: color.textPrimary },

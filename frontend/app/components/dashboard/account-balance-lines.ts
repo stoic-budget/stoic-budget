@@ -21,8 +21,9 @@ export function todayKey(now: Date = new Date()): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
-/** The sum of the balances it has, or null when it has none. */
+/** The sum of the balances it has; null when it has none, or one is unknown for want of a rate. */
 function sumKnown(values: Array<number | null | undefined>): number | null {
+  if (values.includes(null)) return null;
   const known = values.filter((value): value is number => value !== null && value !== undefined);
   return known.length ? known.reduce((sum, value) => sum + value, 0) : null;
 }
@@ -90,4 +91,22 @@ export function balanceLines(
       accountIds: rest.flatMap(line => line.accountIds),
     },
   ];
+}
+
+/** The accounts of this line whose balance is unknown on the last day up to `today` (no rate). */
+export function isUnknownNow(
+  line: BalanceLine,
+  days: WalletBalanceDays['days'],
+  today: string,
+): boolean {
+  const last = days.findLast(day => day.date <= today);
+  return line.accountIds.some(id => last?.balances[id] === null);
+}
+
+/** The day's total over every line; null while one has no balance, never the sum of the rest. */
+export function dayTotal(row: BalanceRow, keys: readonly string[]): number | null {
+  const values = keys.map(key => row[key]);
+  return values.every((value): value is number => typeof value === 'number')
+    ? values.reduce((sum, value) => sum + value, 0)
+    : null;
 }

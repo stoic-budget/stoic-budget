@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type {
   CoverageChainBreak,
   CoverageDuplicateKind,
@@ -9,6 +10,8 @@ import type {
   CoverageSource,
   StatementCoverage,
 } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
+import { slackOf } from './balance-check-reasons';
 
 /** One statement of an account with what its rows add up to, as the service reads it. */
 export interface CoverageInput {
@@ -40,12 +43,9 @@ export interface CoverageInput {
 }
 
 const DAY_MS = 86_400_000;
-/** Below half a cent two amounts are the same. */
-const CENT = 0.005;
 
 const dayOf = (date: string): number => Math.round(Date.parse(`${date}T00:00:00Z`) / DAY_MS);
-const dateOf = (day: number): string => new Date(day * DAY_MS).toISOString().slice(0, 10);
-const cents = (value: number): number => Math.round(value * 100) / 100;
+const dateOf = (day: number): string => formatDay(new Date(day * DAY_MS));
 const range = (from: number, to: number): CoverageRange => ({
   from: dateOf(from),
   to: dateOf(to),
@@ -71,8 +71,8 @@ function dated(input: CoverageInput): Dated | null {
 }
 
 /** Both print the balance and the two differ: not the same month twice, whatever the dates say. */
-const balanceDiffers = (a: number | null, b: number | null): boolean =>
-  a !== null && b !== null && Math.abs(a - b) >= CENT;
+const balanceDiffers = (a: number | null, b: number | null, slack: number): boolean =>
+  a !== null && b !== null && Math.abs(a - b) >= slack;
 
 /**
  * A later statement is a copy of an earlier one when it is the same file of the
@@ -82,7 +82,7 @@ const balanceDiffers = (a: number | null, b: number | null): boolean =>
  * when it prints the very same period and the same balances. Two bank feed
  * pulls of one day share a period honestly.
  */
-function duplicateKind(earlier: Dated, later: Dated): CoverageDuplicateKind | null {
+function duplicateKind(earlier: Dated, later: Dated, slack: number): CoverageDuplicateKind | null {
   const [a, b] = [earlier.input, later.input];
   if (a.fileHash === b.fileHash && a.sourceAccountIndex === b.sourceAccountIndex) {
     return 'same_file';
@@ -94,7 +94,8 @@ function duplicateKind(earlier: Dated, later: Dated): CoverageDuplicateKind | nu
   }
   const bothFeed = a.source === 'bank_sync' && b.source === 'bank_sync';
   const sameBalances = !(
-    balanceDiffers(a.balanceStart, b.balanceStart) || balanceDiffers(a.balanceEnd, b.balanceEnd)
+    balanceDiffers(a.balanceStart, b.balanceStart, slack) ||
+    balanceDiffers(a.balanceEnd, b.balanceEnd, slack)
   );
   return !bothFeed && sameBalances && earlier.from === later.from && earlier.to === later.to
     ? 'same_range'
@@ -102,11 +103,11 @@ function duplicateKind(earlier: Dated, later: Dated): CoverageDuplicateKind | nu
 }
 
 /** A copy points at the original, also when what it copies is itself a copy. */
-function markDuplicates(periods: Dated[]): void {
+function markDuplicates(periods: Dated[], slack: number): void {
   const byAge = [...periods].sort((a, b) => a.input.createdAt.localeCompare(b.input.createdAt));
   for (const [index, later] of byAge.entries()) {
     for (const earlier of byAge.slice(0, index)) {
-      const kind = duplicateKind(earlier, later);
+      const kind = duplicateKind(earlier, later, slack);
       if (kind) {
         later.duplicateOf = {
           statementId: earlier.duplicateOf?.statementId ?? earlier.input.id,
@@ -159,7 +160,7 @@ function overlapsOf(live: Dated[]): CoverageOverlap[] {
  * Each statement against the one that reaches furthest before it: a short
  * statement inside a longer one is not the predecessor of what follows both.
  */
-function chainBreaksOf(live: Dated[]): CoverageChainBreak[] {
+function chainBreaksOf(live: Dated[], currency: string): CoverageChainBreak[] {
   const breaks: CoverageChainBreak[] = [];
   let reach: Dated | undefined;
   for (const b of live) {
@@ -173,8 +174,8 @@ function chainBreaksOf(live: Dated[]): CoverageChainBreak[] {
     if (!a || b.from <= a.to || closing === null || opening === null) {
       continue;
     }
-    const difference = cents(opening - closing);
-    if (Math.abs(difference) >= CENT) {
+    const difference = roundToScale(opening - closing, currency);
+    if (Math.abs(difference) >= slackOf(currency)) {
       breaks.push({
         fromStatementId: a.input.id,
         toStatementId: b.input.id,
@@ -195,14 +196,14 @@ function chainBreaksOf(live: Dated[]): CoverageChainBreak[] {
  * already booked, are the statement's rows all the same, so they explain their
  * share; only what no row explains is a mismatch.
  */
-function movementMismatchesOf(live: Dated[]): CoverageMovementMismatch[] {
+function movementMismatchesOf(live: Dated[], currency: string): CoverageMovementMismatch[] {
   return live.flatMap(({ input, from, to }) => {
     const { balanceStart: opening, balanceEnd: closing, counted, pending, copies } = input;
     if (opening === null || closing === null) {
       return [];
     }
-    const difference = cents(closing - opening - counted - pending - copies);
-    return Math.abs(difference) < CENT
+    const difference = roundToScale(closing - opening - counted - pending - copies, currency);
+    return Math.abs(difference) < slackOf(currency)
       ? []
       : [
           {
@@ -211,8 +212,8 @@ function movementMismatchesOf(live: Dated[]): CoverageMovementMismatch[] {
             to: dateOf(to),
             opening,
             closing,
-            counted: cents(counted),
-            pending: cents(pending),
+            counted: roundToScale(counted, currency),
+            pending: roundToScale(pending, currency),
             difference,
           },
         ];
@@ -276,15 +277,16 @@ export function computeCoverage(
       (a, b) =>
         a.from - b.from || a.to - b.to || a.input.createdAt.localeCompare(b.input.createdAt),
     );
-  markDuplicates(periods);
+  const cents = (value: number): number => roundToScale(value, currency);
+  markDuplicates(periods, slackOf(currency));
   const live = periods.filter(period => !period.duplicateOf);
   const runs = coveredRuns(live);
   const first = runs[0]?.[0] ?? null;
   const last = runs[runs.length - 1]?.[1] ?? null;
   const todayDay = dayOf(today);
   const overlaps = overlapsOf(live);
-  const chainBreaks = chainBreaksOf(live);
-  const movementMismatches = movementMismatchesOf(live);
+  const chainBreaks = chainBreaksOf(live, currency);
+  const movementMismatches = movementMismatchesOf(live, currency);
   const unexplained = cents(
     chainBreaks.reduce((sum, item) => sum + item.difference, 0) +
       movementMismatches.reduce((sum, item) => sum + item.difference, 0),

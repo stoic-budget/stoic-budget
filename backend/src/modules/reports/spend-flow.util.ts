@@ -1,3 +1,7 @@
+import { roundToScale } from '../../common/utils/money.util';
+import { netRefunds } from '../../common/utils/net-refunds.util';
+import { netAcrossRoots, netOf } from './spend-flow-net';
+
 /**
  * The analytics sankey as a pure function over already-converted rows, in
  * one of four shapes:
@@ -11,63 +15,24 @@
  * tail becomes one "other" node.
  */
 
-export type SpendFlowGroupBy = 'category-merchant' | 'category-subcategory' | 'merchant' | 'tag';
+export type {
+  SpendFlow,
+  SpendFlowCategory,
+  SpendFlowGroupBy,
+  SpendFlowNode,
+  SpendFlowNodeKind,
+  SpendFlowOptions,
+  SpendFlowRow,
+} from './spend-flow.types';
 
-export interface SpendFlowRow {
-  categoryId: string | null;
-  /** Lower-cased merchant key; null when the row has no counterparty. */
-  merchantKey: string | null;
-  merchantName: string | null;
-  /** Positive, already in the workspace currency. */
-  amount: number;
-}
-
-export interface SpendFlowCategory {
-  id: string;
-  name: string;
-  parentId: string | null;
-  color: string | null;
-}
-
-export type SpendFlowNodeKind = 'total' | 'category' | 'subcategory' | 'merchant' | 'tag' | 'other';
-
-export interface SpendFlowNode {
-  /** Unique: sankey links address nodes by name. */
-  id: string;
-  kind: SpendFlowNodeKind;
-  /**
-   * Null where the client supplies a localized label: the total, the
-   * uncategorised bucket, a merchant without a name, spending booked on a
-   * category itself rather than a subcategory, and rolled-up nodes.
-   */
-  name: string | null;
-  amount: number;
-  /** Fraction of the total, 0..1. */
-  share: number;
-  color: string | null;
-  /** Set on rolled-up nodes only: how many merchants or categories they stand for. */
-  mergedCount?: number;
-}
-
-export interface SpendFlow {
-  total: number;
-  nodes: SpendFlowNode[];
-  links: Array<{ source: string; target: string; value: number }>;
-}
-
-export interface SpendFlowOptions {
-  groupBy: SpendFlowGroupBy;
-  /** Second-column nodes per category (merchants or subcategories). */
-  merchantsPerCategory: number;
-  maxCategories: number;
-  /** Merchant nodes in the `merchant` shape. */
-  maxMerchants: number;
-  /**
-   * Merchants below this fraction of the total join the category's "other"
-   * node: a sliver of a node still needs a full two-line label's height.
-   */
-  minMerchantShare: number;
-}
+import type {
+  SpendFlow,
+  SpendFlowCategory,
+  SpendFlowNode,
+  SpendFlowNodeKind,
+  SpendFlowOptions,
+  SpendFlowRow,
+} from './spend-flow.types';
 
 const NONE = '__none__';
 
@@ -111,7 +76,7 @@ function groupByRoot(
 ): RootBucket[] {
   const byRoot = new Map<string, Map<string, Child>>();
   for (const row of rows) {
-    if (!(row.amount > 0)) {
+    if (!row.amount) {
       continue;
     }
     const path = pathOf(row.categoryId);
@@ -125,11 +90,16 @@ function groupByRoot(
   }
 
   return sortByAmount(
-    [...byRoot.entries()].map(([rootId, children]) => ({
-      rootId,
-      children: sortByAmount([...children.values()]),
-      amount: [...children.values()].reduce((sum, child) => sum + child.amount, 0),
-    })),
+    [...byRoot.entries()]
+      .map(([rootId, children]) => {
+        const kept = netRefunds([...children.values()]);
+        return {
+          rootId,
+          children: kept,
+          amount: kept.reduce((sum, child) => sum + child.amount, 0),
+        };
+      })
+      .filter(root => root.amount > 0),
   );
 }
 
@@ -169,21 +139,24 @@ export function buildSpendFlow(
           key: row.merchantKey?.trim() || NONE,
           name: row.merchantName?.trim() || null,
         });
-  return buildCategoryFlow(groupByRoot(rows, tree.pathOf, childOf), tree.byId, options);
+  const net = netOf(rows);
+  const roots = netAcrossRoots(groupByRoot(rows, tree.pathOf, childOf), net);
+  return buildCategoryFlow(roots, tree.byId, options, net);
 }
 
-function emptyFlow(): SpendFlow {
-  return { total: 0, nodes: [], links: [] };
+/** Nothing to draw: spending is zero, or refunds outweigh it (the total then stays negative). */
+function emptyFlow(net = 0): SpendFlow {
+  return { total: Math.min(net, 0), nodes: [], links: [] };
 }
 
 function shareOf(total: number) {
-  return (amount: number) => Math.round((amount / total) * 10000) / 10000;
+  return (amount: number) => Math.round((amount / total) * 10000) / 10000; // not money: a share of the total (a ratio)
 }
 
 function buildMerchantFlow(rows: SpendFlowRow[], options: SpendFlowOptions): SpendFlow {
   const byKey = new Map<string, Child>();
   for (const row of rows) {
-    if (!(row.amount > 0)) {
+    if (!row.amount) {
       continue;
     }
     const key = row.merchantKey?.trim() || NONE;
@@ -191,7 +164,12 @@ function buildMerchantFlow(rows: SpendFlowRow[], options: SpendFlowOptions): Spe
     entry.amount += row.amount;
     byKey.set(key, entry);
   }
-  return buildFlatFlow([...byKey.values()], { kind: 'merchant', prefix: 'm' }, options);
+  return buildFlatFlow(
+    netRefunds([...byKey.values()]),
+    { kind: 'merchant', prefix: 'm' },
+    options,
+    netOf(rows),
+  );
 }
 
 export interface SpendFlowTagRow {
@@ -208,14 +186,19 @@ export interface SpendFlowTagRow {
 export function buildTagFlow(rows: SpendFlowTagRow[], options: SpendFlowOptions): SpendFlow {
   const byTag = new Map<string, Child>();
   for (const row of rows) {
-    if (!(row.amount > 0)) {
+    if (!row.amount) {
       continue;
     }
     const entry = byTag.get(row.tagId) ?? { key: row.tagId, name: row.name, amount: 0 };
     entry.amount += row.amount;
     byTag.set(row.tagId, entry);
   }
-  return buildFlatFlow([...byTag.values()], { kind: 'tag', prefix: 'tag' }, options);
+  return buildFlatFlow(
+    netRefunds([...byTag.values()]),
+    { kind: 'tag', prefix: 'tag' },
+    options,
+    netOf(rows),
+  );
 }
 
 /** Total → one column of nodes, the largest kept and the tail rolled into "other". */
@@ -223,11 +206,12 @@ function buildFlatFlow(
   items: Child[],
   shape: { kind: 'merchant' | 'tag'; prefix: string },
   options: SpendFlowOptions,
+  net: number,
 ): SpendFlow {
   const sorted = sortByAmount(items);
-  const total = round2(sorted.reduce((sum, item) => sum + item.amount, 0));
+  const total = roundToScale(sorted.reduce((sum, item) => sum + item.amount, 0));
   if (total <= 0) {
-    return emptyFlow();
+    return emptyFlow(net);
   }
   const share = shareOf(total);
   const nodes: SpendFlowNode[] = [
@@ -237,7 +221,7 @@ function buildFlatFlow(
   const { top, rest } = splitTop(sorted, options.maxMerchants, total * options.minMerchantShare);
   for (const item of top) {
     const id = `${shape.prefix}:${item.key}`;
-    const amount = round2(item.amount);
+    const amount = roundToScale(item.amount);
     nodes.push({
       id,
       kind: shape.kind,
@@ -250,7 +234,7 @@ function buildFlatFlow(
   }
   if (rest.length > 0) {
     const otherId = `other:${shape.kind}s`;
-    const amount = round2(rest.reduce((sum, item) => sum + item.amount, 0));
+    const amount = roundToScale(rest.reduce((sum, item) => sum + item.amount, 0));
     nodes.push({
       id: otherId,
       kind: 'other',
@@ -269,10 +253,11 @@ function buildCategoryFlow(
   roots: RootBucket[],
   byId: Map<string, SpendFlowCategory>,
   options: SpendFlowOptions,
+  net: number,
 ): SpendFlow {
-  const total = round2(roots.reduce((sum, root) => sum + root.amount, 0));
+  const total = roundToScale(roots.reduce((sum, root) => sum + root.amount, 0));
   if (total <= 0) {
-    return emptyFlow();
+    return emptyFlow(net);
   }
 
   const share = shareOf(total);
@@ -290,7 +275,7 @@ function buildCategoryFlow(
   for (const root of kept) {
     const category = byId.get(root.rootId);
     const categoryNodeId = `cat:${root.rootId}`;
-    const amount = round2(root.amount);
+    const amount = roundToScale(root.amount);
     nodes.push({
       id: categoryNodeId,
       kind: 'category',
@@ -314,7 +299,7 @@ function buildCategoryFlow(
     );
     for (const child of top) {
       const childNodeId = `${childPrefix}:${root.rootId}:${child.key}`;
-      const childAmount = round2(child.amount);
+      const childAmount = roundToScale(child.amount);
       nodes.push({
         id: childNodeId,
         kind: childKind,
@@ -326,7 +311,7 @@ function buildCategoryFlow(
       links.push({ source: categoryNodeId, target: childNodeId, value: childAmount });
     }
     if (rest.length > 0) {
-      const restAmount = round2(rest.reduce((sum, child) => sum + child.amount, 0));
+      const restAmount = roundToScale(rest.reduce((sum, child) => sum + child.amount, 0));
       const otherId = `other:${root.rootId}`;
       nodes.push({
         id: otherId,
@@ -344,7 +329,7 @@ function buildCategoryFlow(
   // The category tail stops at the category column: a second column under
   // "other categories" would mix children of unrelated categories.
   if (tail.length > 0) {
-    const tailAmount = round2(tail.reduce((sum, root) => sum + root.amount, 0));
+    const tailAmount = roundToScale(tail.reduce((sum, root) => sum + root.amount, 0));
     nodes.push({
       id: 'cat:__other__',
       kind: 'other',
@@ -358,8 +343,4 @@ function buildCategoryFlow(
   }
 
   return { total, nodes, links };
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

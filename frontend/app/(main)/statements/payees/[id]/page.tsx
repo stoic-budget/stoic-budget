@@ -116,7 +116,7 @@ export default function PayeePage(): React.JSX.Element {
 
   const data = payee.data;
   const info = summary.data;
-  const money = (value: number) => formatMoney(value, info?.currency ?? 'EUR', locale);
+  const money = (value: number) => formatMoney(value, info?.currency ?? '', locale);
 
   return (
     <div className="seneca-all-tx">

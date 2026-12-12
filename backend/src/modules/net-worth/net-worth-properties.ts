@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { PropertyLine } from '../../contracts';
 import type { BalanceAccount } from '../../entities';
 import { balanceAccountName } from '../balance/balance-account-name';
@@ -5,7 +6,6 @@ import type { LinkedWalletDebt } from '../balance/property/balance-property.serv
 import { propertyKindOf } from '../balance/property/property-kind';
 import { propertyEquity } from '../balance/property/property-math';
 import type { CurrencyConverter } from '../exchange-rates/currency-converter';
-import { round2 } from './net-worth-math';
 import type { Valuation } from './net-worth-values';
 
 /** The loan accounts the properties among `leaves` are linked to. */
@@ -28,7 +28,7 @@ export function linkedWalletIds(accounts: BalanceAccount[], leaves: BalanceAccou
 export function buildProperties(input: {
   accounts: BalanceAccount[];
   leaves: BalanceAccount[];
-  valueAt: (accountId: string, code: string, date: string) => number;
+  valueAt: (accountId: string, code: string, date: string) => number | null;
   valuation: (accountId: string, date: string) => Valuation | null;
   walletDebts: Map<string, LinkedWalletDebt>;
   converter: CurrencyConverter;
@@ -43,7 +43,8 @@ export function buildProperties(input: {
   for (const leaf of leaves) {
     const kind = propertyKindOf(leaf, accounts);
     if (!kind) continue;
-    const value = round2(valueAt(leaf.id, leaf.code, to));
+    const own = valueAt(leaf.id, leaf.code, to);
+    const value = own === null ? null : roundToScale(own);
     const valued = valuation(leaf.id, to);
     const debt = debtOf(leaf, byId, walletDebts, valueAt, converter, to, locale);
     lines.push({
@@ -56,17 +57,19 @@ export function buildProperties(input: {
       depreciationRate: leaf.depreciationRate === null ? null : Number(leaf.depreciationRate),
       attributes: leaf.attributes as PropertyLine['attributes'],
       debt,
-      ...propertyEquity(value, debt ? debt.amount : null),
+      ...(value === null || debt?.amount === null
+        ? { equity: null, ltv: null }
+        : propertyEquity(value, debt ? debt.amount : null)),
     });
   }
-  return lines.sort((a, b) => b.value - a.value);
+  return lines.sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
 }
 
 function debtOf(
   leaf: BalanceAccount,
   byId: Map<string, BalanceAccount>,
   walletDebts: Map<string, LinkedWalletDebt>,
-  valueAt: (accountId: string, code: string, date: string) => number,
+  valueAt: (accountId: string, code: string, date: string) => number | null,
   converter: CurrencyConverter,
   to: string,
   locale?: string,
@@ -74,7 +77,7 @@ function debtOf(
   if (leaf.debtWalletId) {
     const wallet = walletDebts.get(leaf.debtWalletId);
     if (!wallet) return null;
-    const owed = wallet.owed ? converter.convertAll(wallet.owed, to) : 0;
+    const owed = wallet.owed ? converter.convertAllOrNull(wallet.owed, to) : 0;
     return { kind: 'wallet', id: leaf.debtWalletId, name: wallet.name, amount: owe(owed) };
   }
   const line = leaf.debtAccountId ? byId.get(leaf.debtAccountId) : undefined;
@@ -87,4 +90,5 @@ function debtOf(
   };
 }
 
-const owe = (amount: number): number => Math.max(0, round2(amount));
+const owe = (amount: number | null): number | null =>
+  amount === null ? null : Math.max(0, roundToScale(amount));

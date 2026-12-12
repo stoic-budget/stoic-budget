@@ -12,12 +12,14 @@ export function LabeledField({
   onChange,
   type = 'text',
   decimal = false,
+  error = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   type?: string;
   decimal?: boolean;
+  error?: boolean;
 }) {
   const id = useId();
   return (
@@ -34,6 +36,7 @@ export function LabeledField({
         id={id}
         size="small"
         type={type}
+        error={error}
         value={value}
         onChange={event => onChange(event.target.value)}
         slotProps={{ htmlInput: decimal ? { inputMode: 'decimal' } : undefined }}

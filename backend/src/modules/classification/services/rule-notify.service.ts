@@ -165,7 +165,7 @@ export class RuleNotifyService {
       transactionId: row.id,
       statementId: row.statementId ?? null,
       payee: row.payee?.name || row.counterpartyName,
-      amount: Number(row.debit || row.credit || row.amount || 0),
+      amount: Number(row.debit) || Number(row.credit) || Number(row.amount) || 0,
       currency: row.currency,
       account: row.wallet?.name ?? null,
     };

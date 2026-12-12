@@ -94,4 +94,20 @@ describe('ConnectedWalletsCard', () => {
 
     expect(screen.getByText(/never synced/)).toBeInTheDocument();
   });
+
+  it('names the currency the last sync left rows out for', () => {
+    render(
+      <ConnectedWalletsCard
+        wallets={[wallet()]}
+        locale="en"
+        busyWalletId={null}
+        labels={labels}
+        notCounted={['USD']}
+        onSync={vi.fn()}
+        onRemove={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('USD');
+  });
 });

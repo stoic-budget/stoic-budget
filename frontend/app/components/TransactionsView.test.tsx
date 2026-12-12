@@ -4,7 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import TransactionsView, { type Transaction } from './TransactionsView';
 
 const appLocale = vi.hoisted(() => ({ current: 'en' }));
+const workspace = vi.hoisted(() => ({ currency: 'EUR' }));
 
+vi.mock('@/app/contexts/WorkspaceContext', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/app/contexts/WorkspaceContext')>()),
+  useWorkspace: () => ({ currentWorkspace: { currency: workspace.currency } }),
+}));
 vi.mock('@/app/i18n', async importOriginal => ({
   ...(await importOriginal<typeof import('@/app/i18n')>()),
   useLocale: () => ({ locale: appLocale.current }),
@@ -24,6 +29,7 @@ const row = (isEnabled = true) =>
 describe('TransactionsView', () => {
   beforeEach(() => {
     appLocale.current = 'en';
+    workspace.currency = 'EUR';
   });
 
   it("names a system category in the reader's language", () => {
@@ -45,5 +51,15 @@ describe('TransactionsView', () => {
     render(<TransactionsView transactions={[row()]} />);
 
     expect(screen.getByText('Advertising')).toBeInTheDocument();
+  });
+
+  it('shows a row with no currency code in the workspace currency, not the app default', () => {
+    workspace.currency = 'KWD';
+    const noCode = { ...row(), currency: '', debit: '12.345' } as unknown as Transaction;
+    render(<TransactionsView transactions={[noCode]} />);
+
+    expect(screen.getByText(/12\.345/)).toBeInTheDocument();
+    expect(screen.getAllByText(/KWD|KD/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/USD|\$/)).toBeNull();
   });
 });

@@ -2,11 +2,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { InsightCategory, InsightSeverity } from '../../../entities/insight.entity';
 import { computeMonthRange } from '../../budgets/budget-period.util';
-import { StoicLedgerService } from '../../budgets/stoic/stoic-ledger.service';
+import { type StoicBalance, StoicLedgerService } from '../../budgets/stoic/stoic-ledger.service';
 import { RuleHealthService } from '../../classification/services/rule-health.service';
 import { ForecastService } from '../../forecast/forecast.service';
 import { GoalPlanService } from '../../goals/goal-plan.service';
 import { GoalsService } from '../../goals/goals.service';
+import { localMidnight } from '../../pay-period/pay-period-dates';
 import { collectReflectionSignals } from '../stoic/reflection-signals';
 import { StoicBehaviorService } from '../stoic/stoic-behavior.service';
 import {
@@ -58,13 +59,20 @@ export class StoicAnalyzer implements InsightAnalyzer {
     private readonly ruleHealthService: RuleHealthService,
   ) {}
 
-  async analyze(context: AnalysisContext, now = new Date()): Promise<InsightCandidate[]> {
+  async analyze(
+    context: AnalysisContext,
+    now = context.today ? localMidnight(context.today) : new Date(),
+  ): Promise<InsightCandidate[]> {
     const workspaceId = context.workspaceId;
     if (!workspaceId) {
       return [];
     }
 
-    const balance = await this.stoicLedgerService.monthlyBalance(workspaceId, 6, now);
+    const read = await this.stoicLedgerService.monthlyBalance(workspaceId, 6, now);
+    // A budget or a spending day with no rate leaves money out of every share: no reflection at all.
+    if (read.missing.length > 0) return [];
+    // With nothing missing no figure is null.
+    const balance = read as StoicBalance;
     const judgesPreviousMonth = now.getDate() < JUDGE_CURRENT_FROM_DAY;
     const referenceStart = new Date(
       now.getFullYear(),
@@ -89,7 +97,9 @@ export class StoicAnalyzer implements InsightAnalyzer {
       ),
     ]);
 
-    const stoicContext = { now, balance, behavior, goals: goals ?? [], outlook, rules };
+    // Income or spending left out for want of a rate would fake a drop or a savings rate: judge no habit.
+    const habits = behavior && behavior.missing.length === 0 ? behavior : null;
+    const stoicContext = { now, balance, behavior: habits, goals: goals ?? [], outlook, rules };
     const signals = collectSignals(stoicContext);
     // Praise for a month with rows still in Review would judge a month not yet read.
     const chosen = this.select(signals, rotation(workspaceId, referenceStart), {
@@ -157,7 +167,7 @@ export class StoicAnalyzer implements InsightAnalyzer {
 
   private async loadGoals(workspaceId: string, now: Date): Promise<StoicGoalView[]> {
     const open = (await this.goalsService.findAll(workspaceId)).filter(goal => !goal.isReached);
-    return Promise.all(
+    const views = await Promise.all(
       [
         ...open.filter(goal => goal.targetDate).slice(0, MAX_DATED_GOALS),
         ...open
@@ -169,6 +179,8 @@ export class StoicAnalyzer implements InsightAnalyzer {
           .slice(0, MAX_UNDATED_GOALS),
       ].map(async goal => {
         const plan = await this.goalPlanService.getPlan(goal.id, workspaceId, now);
+        // A plan with a currency that has no rate says nothing: no advice from an unknown status.
+        if (plan.status === 'unknown') return null;
         return {
           id: goal.id,
           name: goal.name,
@@ -181,21 +193,21 @@ export class StoicAnalyzer implements InsightAnalyzer {
         };
       }),
     );
+    return views.filter((view): view is StoicGoalView => view !== null);
   }
 
   /** The Forecast page's own numbers, income included, so the two never disagree. */
-  private async loadOutlook(workspaceId: string, currency: string): Promise<StoicOutlook> {
+  private async loadOutlook(workspaceId: string, currency: string): Promise<StoicOutlook | null> {
     const forecast = await this.moduleRef
       .get(ForecastService, { strict: false })
       .getForecast(workspaceId, { days: OUTLOOK_HORIZON_DAYS });
+    const reserve = await this.stoicBehaviorService.reserve(workspaceId, currency);
+    // A forecast or a reserve with a currency that has no rate is unknown, not zero.
+    if (forecast.lowestBalance === null || reserve === null) return null;
     return {
       shortfallDate: forecast.shortfallDate,
       lowestBalance: forecast.lowestBalance,
-      reserve: await this.stoicBehaviorService.reserve(
-        workspaceId,
-        currency,
-        forecast.openingBalance,
-      ),
+      reserve,
     };
   }
 

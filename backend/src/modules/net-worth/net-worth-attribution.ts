@@ -1,5 +1,10 @@
 import type { Repository } from 'typeorm';
-import { onlyCounted } from '../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  incomeSideSql,
+  onlyCounted,
+} from '../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../common/utils/money.util';
 import type { NetWorthAttribution, NetWorthAttributionRow, NetWorthSavings } from '../../contracts';
 import { type BalanceAccount, BalanceAccountType, type Transaction } from '../../entities';
 import { CASH_ACCOUNT_CODE, DEBTS_ACCOUNT_CODE } from '../balance/balance.service';
@@ -9,7 +14,8 @@ import {
   type CurrencyConverter,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
-import { round2, toNumber } from './net-worth-math';
+import { wasLeftOut } from '../exchange-rates/day-converter';
+import { sumKnown, toNumber } from './net-worth-math';
 
 /**
  * Where the change over the window came from.
@@ -36,10 +42,14 @@ export function buildAttribution(input: {
   converter: CurrencyConverter;
   from: string;
   to: string;
-  change: number;
+  /** Null when either end of the window is unknown: then no split of it is. */
+  change: number | null;
+  /** The lines' values, null where one holds an amount without a rate. */
+  valueAt: (accountId: string, code: string, date: string) => number | null;
   locale?: string;
 }): NetWorthAttribution {
-  const { contributions, leaves, nativeAt, converter, from, to, change, locale } = input;
+  const { contributions, leaves, nativeAt, converter, from, to, change, valueAt, locale } = input;
+  let splitUnknown = change === null;
 
   const rate = (code: string, date: string): number => converter.convert(1, code, date);
   const byAccount: NetWorthAttributionRow[] = [];
@@ -79,7 +89,10 @@ export function buildAttribution(input: {
         // The line simply was not valuable here before, or is not now.
         own += after * closed - before * opened;
       }
-      contributed += (paidIn.get(code) ?? 0) * (opened > 0 ? opened : closed);
+      const paid = paidIn.get(code) ?? 0;
+      // What was paid in without a rate is part of the split, not of the line's value.
+      splitUnknown ||= paid !== 0 && !(opened > 0 || closed > 0);
+      contributed += paid * (opened > 0 ? opened : closed);
     }
 
     // Cash and card or loan debts move with the user's own rows: all of it is money moved.
@@ -92,29 +105,39 @@ export function buildAttribution(input: {
       id: leaf.id,
       code: leaf.code,
       name: balanceAccountName(leaf, locale),
-      amount: sign * (own + rates),
+      amount:
+        valueAt(leaf.id, leaf.code, from) === null || valueAt(leaf.id, leaf.code, to) === null
+          ? null
+          : sign * (own + rates),
     });
   }
 
   const rows = byAccount
-    .map(row => ({ ...row, amount: round2(row.amount) }))
+    .map(row => ({ ...row, amount: row.amount === null ? null : roundToScale(row.amount) }))
     .filter(row => row.amount !== 0)
-    .sort((left, right) => Math.abs(right.amount) - Math.abs(left.amount));
+    .sort((left, right) => Math.abs(right.amount ?? 0) - Math.abs(left.amount ?? 0));
 
   // A table that does not add up to the figure above it is worse than no
   // table: the pennies lost to rounding go to the largest line, and the last
   // kind absorbs them the same way.
-  const residual = round2(change - rows.reduce((sum, row) => sum + row.amount, 0));
-  if (residual !== 0 && rows.length > 0) {
-    rows[0] = { ...rows[0], amount: round2(rows[0].amount + residual) };
+  const total = sumKnown(rows.map(row => row.amount));
+  if (change !== null && total !== null && rows.length > 0) {
+    const residual = roundToScale(change - total);
+    const largest = rows[0].amount ?? 0;
+    if (residual !== 0) rows[0] = { ...rows[0], amount: roundToScale(largest + residual) };
   }
 
-  const movedTotal = round2(money);
-  const revaluedTotal = round2(revaluation);
+  if (change === null || splitUnknown) {
+    const kinds = ['money', 'revaluation', 'fx'] as const;
+    return { byAccount: rows, byKind: kinds.map(kind => ({ kind, amount: null })) };
+  }
+
+  const movedTotal = roundToScale(money);
+  const revaluedTotal = roundToScale(revaluation);
   const byKind = [
     { kind: 'money' as const, amount: movedTotal },
     { kind: 'revaluation' as const, amount: revaluedTotal },
-    { kind: 'fx' as const, amount: round2(change - movedTotal - revaluedTotal) },
+    { kind: 'fx' as const, amount: roundToScale(change - movedTotal - revaluedTotal) },
   ].filter(row => row.amount !== 0);
 
   return { byAccount: rows, byKind };
@@ -143,7 +166,7 @@ export async function buildSavings(input: {
   converter: CurrencyConverter;
   from: string;
   to: string;
-  kept: number;
+  kept: number | null;
   /** Ids of the accounts set not to count in net worth. */
   leftOut: readonly string[];
 }): Promise<NetWorthSavings> {
@@ -155,7 +178,11 @@ export async function buildSavings(input: {
       .leftJoin('transaction.statement', 'statement')
       .select('transaction.transactionDate', 'date')
       .addSelect('transaction.currency', 'currency')
-      .addSelect('COALESCE(SUM(transaction.credit), 0)', 'credit')
+      // A refund is not income, as on the reports.
+      .addSelect(
+        `SUM(CASE WHEN ${incomeSideSql('transaction')} THEN ${flowAmountSql('transaction')} ELSE 0 END)`,
+        'credit',
+      )
       .where('transaction.workspaceId = :workspaceId', { workspaceId }),
     'transaction',
   )
@@ -185,24 +212,23 @@ export async function buildSavings(input: {
     .getRawMany<{ date: string; currency: string; credit: string }>();
 
   let income = 0;
-  // Income left out for want of a rate would make the rate a share of part
-  // of what came in: both figures still show, the rate does not.
+  // Income left out for want of a rate leaves the income unknown, and with it the rate.
   let incomplete = false;
   for (const row of rows) {
     const credit = toNumber(row.credit);
-    const converted = converter.convert(
-      credit,
-      normalizeCurrencyCode(row.currency || converter.target),
-      isoDate(new Date(row.date)),
-    );
-    incomplete ||= converted === 0 && credit !== 0;
+    const own = normalizeCurrencyCode(row.currency || converter.target);
+    const converted = converter.convert(credit, own, isoDate(new Date(row.date)));
+    incomplete ||= wasLeftOut(converter, { amount: credit, currency: own }, converted);
     income += converted;
   }
 
-  const rounded = round2(income);
+  const rounded = incomplete ? null : roundToScale(income);
   return {
     income: rounded,
     kept,
-    rate: rounded > 0 && !incomplete ? round2((kept / rounded) * 100) : null,
+    rate:
+      rounded !== null && rounded > 0 && kept !== null
+        ? roundToScale((kept / rounded) * 100)
+        : null,
   };
 }

@@ -47,6 +47,19 @@ const readWith = (parsed: ParsedStatement, templateId: string): ParsedStatement 
 const sum = (values: (number | undefined)[]) =>
   Number(values.reduce<number>((total, value) => total + (value ?? 0), 0).toFixed(2));
 
+/** What the rows read add up to; rows in more than one currency add up to nothing. */
+export function previewTotals(
+  rows: ReadonlyArray<{ debit?: number; credit?: number; currency?: string | null }>,
+  own: string,
+) {
+  const codes = new Set(rows.map(row => (row.currency || own || '').toUpperCase()));
+  if (codes.size > 1) return { totalDebit: null, totalCredit: null };
+  return {
+    totalDebit: sum(rows.map(row => row.debit)),
+    totalCredit: sum(rows.map(row => row.credit)),
+  };
+}
+
 /**
  * Layouts a workspace taught by marking statements its parser could not read
  * (layout-template.helper): saved per workspace, and tried on that
@@ -224,8 +237,7 @@ export class LayoutTemplateService {
       return {
         missing,
         transactions: parsed.transactions.length,
-        totalDebit: sum(parsed.transactions.map(row => row.debit)),
-        totalCredit: sum(parsed.transactions.map(row => row.credit)),
+        ...previewTotals(parsed.transactions, statement.currency),
         rowsByHand,
         checks,
         rows: read.flatMap((row, index) =>

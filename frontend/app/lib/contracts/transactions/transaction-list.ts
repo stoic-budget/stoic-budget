@@ -2,7 +2,7 @@
 
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, DecimalString, MissingRate, Timestamp, type Wire } from '../common/wire';
 import { PayeeRef } from '../payees/payees';
 import { PaymentType } from './payment-type';
 
@@ -55,6 +55,8 @@ export const TransactionListItem = Schema.Struct({
   currency: Schema.String,
   exchangeRate: Schema.NullOr(DecimalString),
   amountForeign: Schema.NullOr(DecimalString),
+  /** The currency of `amountForeign`; null is unknown (never the row's or the workspace's). */
+  amountForeignCurrency: Schema.NullOr(Schema.String),
   categoryId: Schema.NullOr(Schema.String),
   branchId: Schema.NullOr(Schema.String),
   walletId: Schema.NullOr(Schema.String),
@@ -67,6 +69,8 @@ export const TransactionListItem = Schema.Struct({
       isEnabled: Schema.Boolean,
       isSystem: Schema.Boolean,
       source: Schema.Literals(['system', 'user', 'parsing']),
+      /** `expense` for a spending category: money in on it is a refund. */
+      type: Schema.optionalKey(Schema.Literals(['income', 'expense'])),
     }),
   ),
   branch: Schema.NullOr(Named),
@@ -144,6 +148,7 @@ export type ListedTransactions = Wire<typeof ListedTransactions>;
 
 /** `GET /transactions` as a page, envelope and all. `items` repeats `data` for older clients. */
 export const TransactionListPage = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   data: Schema.Array(ListedTransaction),
   items: Schema.Array(ListedTransaction),
   total: Schema.Number,

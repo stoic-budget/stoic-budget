@@ -148,3 +148,48 @@ function whilePaymentCounts(link: string, paymentCheck: (alias: string) => strin
 function settlesIfCrypto(cryptoWallet: string, id: string): string {
   return `(${cryptoWallet} IS NULL OR EXISTS (SELECT 1 FROM payable_payments settled WHERE settled.transaction_id = ${id}) OR EXISTS (SELECT 1 FROM payables settled_bill WHERE settled_bill.linked_transaction_id = ${id} AND settled_bill.deleted_at IS NULL))`;
 }
+
+/**
+ * What a counted row moved, in its own currency: the credit of an income row, the debit of any
+ * other; the `amount` column only for a row that has no such side (it can be unlike either). One
+ * expression for every income and spending figure, so a screen cannot read another column.
+ */
+export function flowAmountSql(alias: string): string {
+  return `ABS(COALESCE(CASE WHEN ${alias}.transaction_type = 'income' THEN ${alias}.credit ELSE ${alias}.debit END, ${alias}.amount, 0))`;
+}
+
+/**
+ * Money coming back into a category that spending goes to (a returned jacket): income booked to an
+ * expense category. It lowers that category's spending instead of counting as income, on every
+ * screen. Raw SQL by column name; the caller keeps transfers out as for any flow.
+ */
+export function refundSql(alias: string): string {
+  return `(${alias}.transaction_type = 'income' AND EXISTS (SELECT 1 FROM categories refund_cat WHERE refund_cat.id = ${alias}.category_id AND refund_cat.type = 'expense'))`;
+}
+
+/** Spending: an expense row, or a refund (which counts negative, see `netFlowAmountSql`). */
+export function spendingSideSql(alias: string): string {
+  return `(${alias}.transaction_type = 'expense' OR ${refundSql(alias)})`;
+}
+
+/** Income: an income row that is not a refund. */
+export function incomeSideSql(alias: string): string {
+  return `(${alias}.transaction_type = 'income' AND NOT ${refundSql(alias)})`;
+}
+
+/** What a row adds to its direction: `flowAmountSql`, negative for a refund (it takes spending off). */
+export function netFlowAmountSql(alias: string): string {
+  return `(CASE WHEN ${refundSql(alias)} THEN -${flowAmountSql(alias)} ELSE ${flowAmountSql(alias)} END)`;
+}
+
+/** `flowAmountSql` for a loaded row. */
+export function flowAmountOf(row: {
+  transactionType: string;
+  credit?: number | string | null;
+  debit?: number | string | null;
+  amount?: number | string | null;
+}): number {
+  const side = row.transactionType === 'income' ? row.credit : row.debit;
+  const value = Number(side ?? row.amount ?? 0);
+  return Number.isFinite(value) ? Math.abs(value) : 0;
+}

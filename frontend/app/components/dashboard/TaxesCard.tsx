@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type React from 'react';
+import { earliestDay, ratesHref } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import {
   formatMoney as formatTaxMoney,
   type TaxDeadline,
@@ -87,30 +88,48 @@ export function TaxesCard(): React.JSX.Element | null {
       <div className="seneca-dashboard__list">
         {held && (
           <ListRow
-            href="/reports?tab=tax-year"
+            href={
+              held.total === null
+                ? ratesHref(earliestDay(held.missing), held.missing)
+                : '/reports?tab=tax-year'
+            }
             primary={fill(t.reserveCaption.value, { year: String(held.year) })}
             trailing={
-              <PrivateAmount>{formatMoney(held.total, held.currency, locale)}</PrivateAmount>
+              <PrivateAmount>
+                {held.total === null ? '—' : formatMoney(held.total, held.currency, locale)}
+              </PrivateAmount>
             }
           />
         )}
         {status && (
           <ListRow
-            href="/reports?tab=tax"
+            href={
+              status.percentUsed === null
+                ? ratesHref(earliestDay(status.missing), status.missing)
+                : '/reports?tab=tax'
+            }
             primary={taxText.registrationThreshold.value}
             // The share of a known threshold gives the turnover away: it is redacted too.
-            secondary={fillTemplateNodes(taxText.thresholdProgress.value, {
-              turnover: formatTaxMoney(status.turnover, status.currency),
-              threshold: formatTaxMoney(status.threshold ?? 0, status.currency),
-              percent: String(Math.round(status.percentUsed)),
-            })}
+            secondary={
+              status.turnover === null || status.percentUsed === null
+                ? // Unknown: a sale has no exchange rate, so no figure, and the currencies are named.
+                  taxText.thresholdMissingRates.value.replace(
+                    '{currencies}',
+                    status.missingRateCurrencies.join(', '),
+                  )
+                : fillTemplateNodes(taxText.thresholdProgress.value, {
+                    turnover: formatTaxMoney(status.turnover, status.currency),
+                    threshold: formatTaxMoney(status.threshold ?? 0, status.currency),
+                    percent: String(Math.round(status.percentUsed)),
+                  })
+            }
             trailing={
               <PrivateAmount
                 className={
-                  status.percentUsed >= 80 ? 'seneca-dashboard__amount--negative' : undefined
+                  (status.percentUsed ?? 0) >= 80 ? 'seneca-dashboard__amount--negative' : undefined
                 }
               >
-                {Math.round(status.percentUsed)}%
+                {status.percentUsed === null ? '—' : `${Math.round(status.percentUsed)}%`}
               </PrivateAmount>
             }
           />

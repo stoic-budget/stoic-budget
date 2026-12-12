@@ -27,7 +27,7 @@ export type UpdateCategoryBody = Wire<typeof UpdateCategoryBody>;
 export const CategoryParams = Schema.Struct({ id: Schema.String.check(Schema.isUUID()) });
 export type CategoryParams = Wire<typeof CategoryParams>;
 
-/** `GET /categories/:id/summary`: the Reports switch that nets refunds, so both agree. */
+/** `GET /categories/:id/summary`. `netRefunds` is accepted and ignored: refunds are always netted. */
 export const CategorySummaryQuery = Schema.Struct({
   netRefunds: Schema.optional(BooleanInput),
 });

@@ -15,7 +15,7 @@ export function MetalGain({
   known,
   money,
 }: {
-  gain: number;
+  gain: number | null;
   unpricedLots: number;
   /** False when no lot has a price: there is no gain to show, not a zero one. */
   known: boolean;
@@ -24,7 +24,7 @@ export function MetalGain({
   const t = useIntlayer('netWorthPage');
   return (
     <>
-      {known ? (
+      {known && gain !== null ? (
         <Typography
           variant="body2"
           sx={{ color: gain >= 0 ? 'var(--money-up)' : 'var(--money-down)' }}

@@ -1,11 +1,11 @@
 import { In, type Repository } from 'typeorm';
+import { toDay } from '../../common/recurrence/date-only';
 import { toMinor } from '../../common/utils/money.util';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { type PaymentPlan, planPayments } from './engine/loan-payment-planner';
 import { buildSchedule, type LoanPlanInput } from './engine/loan-plan';
 
-export const toDay = (value: string | Date): string =>
-  typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+export { toDay };
 
 /** The money of a row, wherever it is kept. */
 export const amountOf = (row: Pick<Transaction, 'amount' | 'debit' | 'credit'>): number =>

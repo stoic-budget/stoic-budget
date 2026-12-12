@@ -27,6 +27,7 @@ const linked = (accountId: string, type: 'expense' | 'income', pairKind: string 
   pairKind,
   debit: type === 'expense' ? '500' : '0',
   credit: type === 'income' ? '20' : '0',
+  earned: type === 'income' ? '20' : '0',
 });
 
 const trade = (accountId: string, kind: string, gross: string, fee = '0', amount = null as string | null) => ({
@@ -39,11 +40,11 @@ const trade = (accountId: string, kind: string, gross: string, fee = '0', amount
   amount,
 });
 
-function service(transactions: unknown[], trades: unknown[]) {
+function service(transactions: unknown[], trades: unknown[], workspaceCurrency: string | null = null) {
   return new InvestmentFlowsService(
     {} as never,
     { createQueryBuilder: vi.fn(() => queryBuilder(transactions)) } as never,
-    {} as never,
+    { workspaceCurrency: async () => workspaceCurrency } as never,
     { createQueryBuilder: vi.fn(() => queryBuilder(trades)) } as never,
   );
 }
@@ -109,5 +110,51 @@ describe('InvestmentFlowsService with trades', () => {
       ['income', false],
       ['contribution', true],
     ]);
+  });
+
+  it('reads a row with no currency as the workspace currency, not the installation default', async () => {
+    const before = process.env.DEFAULT_CURRENCY;
+    process.env.DEFAULT_CURRENCY = 'JPY';
+    try {
+      const noCurrency = { ...linked('acc-a', 'income', null), currency: null };
+      const noTradeCurrency = { ...trade('acc-b', 'buy', '100'), currency: null };
+      const flows = await service([noCurrency], [noTradeCurrency], 'KZT').loadFlows('ws-1', [
+        'acc-a',
+        'acc-b',
+      ]);
+      expect(flows.map(flow => flow.currency)).toEqual(['KZT', 'KZT']);
+    } finally {
+      if (before === undefined) delete process.env.DEFAULT_CURRENCY;
+      else process.env.DEFAULT_CURRENCY = before;
+    }
+  });
+});
+
+describe('InvestmentFlowsService.valueFlows without a rate', () => {
+  it('marks the flow that has no rate, and names its currency', async () => {
+    const rates = {
+      getRateCurve: async (from: string) =>
+        from === 'USD' ? [{ date: '2025-01-01', rate: 2 }] : [],
+    };
+    const flows = new InvestmentFlowsService({} as never, {} as never, rates as never, {} as never);
+    const flow = { accountId: 'acc-a', date: '2025-01-05', kind: 'contribution' as const };
+
+    const valued = await flows.valueFlows(
+      'ws-1',
+      [
+        { ...flow, amount: 100, currency: 'USD' },
+        { ...flow, amount: 500, currency: 'XTS' },
+        { ...flow, amount: 0, currency: 'XTS' },
+      ],
+      'EUR',
+    );
+
+    expect(valued.flows.map(item => [item.value, item.unrated])).toEqual([
+      [200, false],
+      [0, true],
+      // Nothing moved: there is nothing to convert.
+      [0, false],
+    ]);
+    expect(valued.missing).toEqual(['XTS']);
   });
 });

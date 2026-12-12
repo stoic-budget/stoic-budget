@@ -48,7 +48,7 @@ function today(): string {
 
 function nextDay(date: string): string {
   const next = new Date(date);
-  next.setDate(next.getDate() + 1);
+  next.setUTCDate(next.getUTCDate() + 1);
   return next.toISOString().split('T')[0];
 }
 
@@ -162,6 +162,12 @@ function createService(options: {
         typeof options.metalRate === 'function' ? options.metalRate(date) : (options.metalRate ?? null);
       return spot ? { rate: spot, rateDate: date, stale: false } : null;
     }),
+    // The same lookup, rate only: what the ounce series asks.
+    getRateOrNull: vi.fn(async (_from: string, _to: string, date: string) => {
+      const spot =
+        typeof options.metalRate === 'function' ? options.metalRate(date) : (options.metalRate ?? null);
+      return spot || null;
+    }),
   } as any;
 
   const investments = {
@@ -174,7 +180,11 @@ function createService(options: {
           ]),
         ),
     ),
-    valueByAssetClass: vi.fn(async () => new Map()),
+    valueByAssetClass: vi.fn(async () => ({
+      totals: new Map(),
+      unratedFrom: new Map(),
+      missing: [],
+    })),
   } as any;
 
   const propertyService = {
@@ -364,7 +374,7 @@ describe('NetWorthService', () => {
 
     const result = await service.getNetWorth(WORKSPACE_ID, { range: '30d' });
 
-    expect(result.current).toBe(100);
+    expect(result.current).toBeNull();
     expect(result.missingRates).toEqual(['CHF']);
   });
 
@@ -716,7 +726,7 @@ describe('NetWorthService', () => {
       expect(result.current).toBe(6000);
     });
 
-    it('still leaves income before the first rate unconverted and names its currency', async () => {
+    it('gives no income while some came in before its first rate, and names the currency', async () => {
       const { service } = createService({
         cash: { EUR: 20000 },
         income: { [daysAgo(20)]: { amount: 100, currency: 'EUR' } },
@@ -725,7 +735,7 @@ describe('NetWorthService', () => {
 
       const result = await service.getNetWorth(WORKSPACE_ID, { range: '90d' });
 
-      expect(result.savings.income).toBe(0);
+      expect(result.savings.income).toBeNull();
       expect(result.missingRates).toEqual(['EUR']);
     });
 
@@ -742,7 +752,8 @@ describe('NetWorthService', () => {
 
       const result = await service.getNetWorth(WORKSPACE_ID, { range: '90d' });
 
-      expect(result.savings.income).toBe(1000);
+      // 1000 alone would read as everything that came in.
+      expect(result.savings.income).toBeNull();
       expect(result.savings.kept).toBe(600);
       expect(result.savings.rate).toBeNull();
     });

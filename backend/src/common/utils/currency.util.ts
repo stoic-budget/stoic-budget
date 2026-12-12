@@ -35,6 +35,43 @@ export function currencyCodeOrDefault(
   return normalize(value) ?? fallback;
 }
 
+/**
+ * The code a row carries, as it is (trimmed, upper case), or `own` when it carries none. A code that
+ * is not a real currency stays itself: it has no rate, so a total shows a dash instead of silently
+ * counting the row in another currency.
+ */
+export function currencyOrOwn(value: string | null | undefined, own: string): string {
+  return (
+    String(value ?? '')
+      .trim()
+      .toUpperCase() || own
+  );
+}
+
+/**
+ * The code a row carries exactly as it was scanned (no trimming, no case change), or `own` when it
+ * carries none. What `fillOwnCurrency` leaves in an answer, for the callers that build candidates
+ * from rows (the receipt matcher): a code that is not a currency shows as scanned, and the matcher
+ * compares codes without case anyway.
+ */
+export function currencyAsScanned(value: string | null | undefined, own: string): string {
+  return String(value ?? '').trim() ? String(value) : own;
+}
+
+/**
+ * Rows answered to a client: one with no currency is in the workspace's, so the page never reads an
+ * empty code and falls back to another currency. Only answers use this, never a row that is saved.
+ */
+export function fillOwnCurrency<T extends { currency?: string | null }>(
+  rows: T[],
+  own: string,
+): T[] {
+  for (const row of rows) {
+    row.currency = currencyAsScanned(row.currency, own);
+  }
+  return rows;
+}
+
 function normalize(value: string | null | undefined): string | null {
   const normalized = String(value ?? '')
     .trim()
@@ -58,6 +95,11 @@ const missingRatesStore = new AsyncLocalStorage<{ faceValue: Set<string>; leftOu
 
 export function beginMissingRates(): void {
   missingRatesStore.enterWith({ faceValue: new Set(), leftOut: new Set() });
+}
+
+/** Starts a record unless the caller already has one (a forecast asking for commitments). */
+export function ensureMissingRates(): void {
+  if (!missingRatesStore.getStore()) beginMissingRates();
 }
 
 export function noteMissingRate(currency: string): number {

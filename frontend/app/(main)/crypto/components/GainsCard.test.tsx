@@ -90,6 +90,35 @@ describe('GainsCard', () => {
     expect(screen.getByRole('button', { name: labels.exportCsv })).toBeDisabled();
   });
 
+  it('shows a dash and names the currency while a row waits for a rate', () => {
+    const waiting = { ...gains.disposals[0], cost: null, gain: null };
+    render(
+      <GainsCard
+        gains={{
+          ...gains,
+          disposals: [waiting],
+          proceeds: null,
+          cost: null,
+          gain: null,
+          missingRates: ['NOK'],
+          missing: [{ currency: 'NOK', firstDay: '2026-02-01' }],
+        }}
+        year={null}
+        years={[2026]}
+        labels={labels}
+        locale="en"
+        money={money}
+        onYearChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('gains-totals')).toHaveTextContent(
+      'Total realized — · Proceeds — · Cost —',
+    );
+    expect(screen.getByRole('status')).toHaveTextContent('NOK');
+    expect(screen.queryByText('€0')).not.toBeInTheDocument();
+  });
+
   it('asks for another year when one is picked', () => {
     const onYearChange = vi.fn();
     render(
@@ -335,5 +364,55 @@ describe('GainsCard', () => {
 
     expect(screen.getByText('No price')).toBeInTheDocument();
     expect(screen.queryByText('€0')).not.toBeInTheDocument();
+  });
+});
+
+describe('GainsCard while a row waits for a rate', () => {
+  it('shows dashes, names the currency and links to the day it is needed', () => {
+    const waiting: CryptoGains = {
+      ...gains,
+      disposals: [{ ...gains.disposals[0], cost: null, gain: null, costIncomplete: true }],
+      proceeds: null,
+      cost: null,
+      gain: null,
+      missingRates: ['XTS'],
+      missing: [{ currency: 'XTS', firstDay: '2026-02-10' }],
+    };
+    render(
+      <GainsCard
+        gains={waiting}
+        year={null}
+        years={[2026]}
+        labels={labels}
+        locale="en"
+        money={money}
+        onYearChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('XTS');
+    expect(screen.getByRole('link', { name: /Set a rate/ })).toHaveAttribute(
+      'href',
+      '/settings/profile?tab=data&section=exchange-rates&day=2026-02-10',
+    );
+    expect(screen.getByTestId('gains-totals')).toHaveTextContent('Total realized —');
+    expect(screen.queryByText('€0')).toBeNull();
+  });
+
+  it('does not say there were no sales while the only one waits', () => {
+    render(
+      <GainsCard
+        gains={{ ...gains, disposals: [], proceeds: null, cost: null, gain: null, missingRates: ['XTS'] }}
+        year={null}
+        years={[2026]}
+        labels={labels}
+        locale="en"
+        money={money}
+        onYearChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('XTS');
+    expect(screen.queryByText(labels.empty)).toBeNull();
   });
 });

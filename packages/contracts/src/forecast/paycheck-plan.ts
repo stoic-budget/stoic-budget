@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 import { NumericInput, StringListInput } from '../common/requests';
-import { DateOnly, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, type Wire } from '../common/wire';
 
 /** `GET /forecast/paychecks`. */
 export const PaycheckPlanQuery = Schema.Struct({
@@ -30,8 +30,8 @@ export const PaycheckStream = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
   kind: Schema.Literals(['detected', 'declared']),
-  /** What one payday brings, workspace currency. */
-  amount: Schema.Number,
+  /** What one payday brings, workspace currency; null while it has no rate. */
+  amount: Schema.NullOr(Schema.Number),
   cadence: PaycheckCadence,
   nextDate: Schema.NullOr(DateOnly),
   /** Whether its paydays start the periods in this answer. */
@@ -88,8 +88,11 @@ export const PaycheckAccount = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   currency: Schema.String,
-  /** Today's counted balance in the account's own currency. */
-  balance: Schema.Number,
+  /** Today's counted balance in the account's own currency; null while a row has no rate. */
+  balance: Schema.NullOr(Schema.Number),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
+  /** The currencies of the account's rows with no rate on their day. */
+  unconvertedCurrencies: Schema.optionalKey(Schema.Array(Schema.String)),
   selected: Schema.Boolean,
 });
 export type PaycheckAccount = Wire<typeof PaycheckAccount>;
@@ -104,6 +107,7 @@ export type PaycheckRate = Wire<typeof PaycheckRate>;
 
 /** `GET /forecast/paychecks`: payday to payday, what is due and what is safe to spend. */
 export const PaycheckPlanResponse = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   currency: Schema.String,
   today: DateOnly,
   /** `paydays` when a chosen stream starts the periods, else the workspace month. */

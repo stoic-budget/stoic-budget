@@ -1,3 +1,4 @@
+import { normalizeNumber } from '../../../common/utils/number-normalizer.util';
 import { decodeEntities } from '../helpers/markup-entities.helper';
 import { joinStatementBlocks, type StatementBlock } from '../helpers/statement-blocks.helper';
 import type { ParsedStatement, ParsedTransaction } from '../interfaces/parsed-statement.interface';
@@ -54,6 +55,14 @@ function ofxTag(block: string, tag: string): string | undefined {
  */
 const PENDING_MARK = /<BANKSYNC\.PENDING>\s*Y/i;
 
+/** A lone comma is the decimal mark; with both marks the last one is, the other groups thousands. */
+function ofxFigure(value = ''): number {
+  const grouped = value.includes(',') && value.includes('.');
+  return grouped
+    ? (normalizeNumber(value) ?? Number.NaN)
+    : Number.parseFloat(value.replace(',', '.'));
+}
+
 /** Every account statement (`STMTRS`, `CCSTMTRS`) of the file, each with its own currency. */
 export function parseOfx(text: string): ParsedStatement {
   const institution = ofxTag(text, 'ORG');
@@ -69,7 +78,7 @@ function parseOfxBlock(text: string, institution: string | undefined): Statement
     text.match(/<STMTTRN>[\s\S]*?(?=<STMTTRN>|<\/BANKTRANLIST>|<\/CCSTMTRS>|<\/STMTRS>|$)/gi) ?? [];
   for (const block of blocks) {
     const date = ofxDate(ofxTag(block, 'DTPOSTED')) ?? ofxDate(ofxTag(block, 'DTUSER'));
-    const amount = Number.parseFloat((ofxTag(block, 'TRNAMT') ?? '').replace(',', '.'));
+    const amount = ofxFigure(ofxTag(block, 'TRNAMT'));
     if (!(date && Number.isFinite(amount))) continue;
     const name = ofxTag(block, 'NAME') ?? ofxTag(block, 'PAYEE') ?? '';
     const memo = ofxTag(block, 'MEMO') ?? '';
@@ -83,7 +92,7 @@ function parseOfxBlock(text: string, institution: string | undefined): Statement
       ...(PENDING_MARK.test(block) ? { pending: true } : {}),
     });
   }
-  const balanceEnd = Number.parseFloat(ofxTag(text, 'BALAMT') ?? '');
+  const balanceEnd = ofxFigure(ofxTag(text, 'BALAMT'));
   const dateFrom = ofxDate(ofxTag(text, 'DTSTART'));
   const dateTo = ofxDate(ofxTag(text, 'DTEND'));
   return {

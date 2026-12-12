@@ -75,6 +75,9 @@ describe('TransactionsService', () => {
       statement: { userId: 'u1' },
     }));
     transactionRepository.save = vi.fn(async (tx: any) => tx);
+    (transactionRepository as any).manager = {
+      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }) }),
+    };
 
     const updated = await service.update('t1', 'w1', 'u1', { debit: 100 } as any);
 
@@ -99,6 +102,9 @@ describe('TransactionsService', () => {
       statement: { userId: 'u1' },
     }));
     transactionRepository.save = vi.fn(async (tx: any) => tx);
+    (transactionRepository as any).manager = {
+      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }) }),
+    };
 
     const updated = await service.update('t1', 'w1', 'u1', {
       amountForeign: 10,
@@ -115,6 +121,9 @@ describe('TransactionsService', () => {
       permissions: null,
     }));
     transactionRepository.save = vi.fn(async (tx: any) => tx);
+    (transactionRepository as any).manager = {
+      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }) }),
+    };
     const edit = async (currency: string, body: Record<string, number>) => {
       transactionRepository.findOne = vi.fn(async () => ({
         id: 't1',
@@ -141,6 +150,9 @@ describe('TransactionsService', () => {
       permissions: null,
     }));
     transactionRepository.save = vi.fn(async (tx: any) => tx);
+    (transactionRepository as any).manager = {
+      getRepository: () => ({ findOne: async () => ({ currency: 'EUR' }) }),
+    };
     transactionRepository.findOne = vi.fn(async () => ({
       id: 't1',
       currency: 'KWD',

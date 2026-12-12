@@ -60,4 +60,19 @@ describe('ForecastRates', () => {
     expect(second).toEqual({ missingRates: ['XTS'] });
     expect(third).toEqual({});
   });
+
+  it('reads an empty currency as the one converted to, and names a code that is not a currency', async () => {
+    const getRateOrNull = vi.fn(async (from: string) => (from === 'USDT' ? null : 2));
+    const forecast = new ForecastRates({ getRateOrNull });
+    const result = await (async () => {
+      forecast.begin();
+      const empty = await forecast.convert(10, '', 'EUR', 'ws-1');
+      const odd = await forecast.convert(3, 'usdt', 'EUR', 'ws-1');
+      return { empty, odd, ...forecast.finish() };
+    })();
+
+    // Empty is in the workspace's own currency: no lookup, no rate gap; USDT is named.
+    expect(result).toEqual({ empty: 10, odd: 3, missingRates: ['USDT'] });
+    expect(getRateOrNull).toHaveBeenCalledTimes(1);
+  });
 });

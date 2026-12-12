@@ -54,10 +54,10 @@ describe('BudgetImpactNotice', () => {
 
     render(<BudgetImpactNotice categoryId="c1" amount="30" currency="USD" date="2026-10-01" />);
 
-    expect(await screen.findByText(line('Takes “Food” over its limit by 10 USD'))).toBeInTheDocument();
-    expect(screen.getByText(line('Leaves 40 USD in “Everything”'))).toBeInTheDocument();
-    expect(screen.getByText(line('Would overdraw “Cash”: balance -20 USD'))).toBeInTheDocument();
-    expect(screen.getByText('10 USD')).toHaveClass('seneca-private');
+    expect(await screen.findByText(line('Takes “Food” over its limit by $10.00'))).toBeInTheDocument();
+    expect(screen.getByText(line('Leaves $40.00 in “Everything”'))).toBeInTheDocument();
+    expect(screen.getByText(line('Would overdraw “Cash”: balance -$20.00'))).toBeInTheDocument();
+    expect(screen.getByText('$10.00')).toHaveClass('seneca-private');
     expect(getMock).toHaveBeenCalledWith(
       '/budgets/impact',
       expect.objectContaining({

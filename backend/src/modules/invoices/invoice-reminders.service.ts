@@ -2,12 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
+import { dayInZone, loadWorkspaceTimeZone } from '../../common/utils/workspace-time-zone.util';
 import { Client } from '../../entities/client.entity';
 import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
 import { InvoiceDelivery } from '../../entities/invoice-delivery.entity';
 import { InvoiceSettings } from '../../entities/invoice-settings.entity';
 import { Payable, PayableStatus } from '../../entities/payable.entity';
 import type { User } from '../../entities/user.entity';
+import { Workspace } from '../../entities/workspace.entity';
 import { InvoiceDeliveryService } from './invoice-delivery.service';
 import { InvoiceSettingsService, normalizeOffsets } from './invoice-settings.service';
 
@@ -35,6 +37,8 @@ export class InvoiceRemindersService {
     private readonly payableRepository: Repository<Payable>,
     private readonly deliveryService: InvoiceDeliveryService,
     private readonly settingsService: InvoiceSettingsService,
+    @InjectRepository(Workspace)
+    private readonly workspaceRepository: Repository<Workspace>,
   ) {}
 
   @Cron(CronExpression.EVERY_DAY_AT_9AM)
@@ -63,11 +67,12 @@ export class InvoiceRemindersService {
       return [];
     }
 
+    const zone = await loadWorkspaceTimeZone(this.workspaceRepository, settings.workspaceId);
     const open = await this.openInvoices(settings.workspaceId);
     const sent: InvoiceDelivery[] = [];
 
     for (const invoice of open) {
-      const offset = this.offsetFor(invoice, offsets, today);
+      const offset = this.offsetFor(invoice, offsets, dayInZone(today, zone));
       if (offset === null) {
         continue;
       }
@@ -103,9 +108,9 @@ export class InvoiceRemindersService {
   }
 
   /** Which reminder is due today, if any. */
-  private offsetFor(invoice: Invoice, offsets: number[], today: Date): number | null {
+  private offsetFor(invoice: Invoice, offsets: number[], today: string): number | null {
     const due = Date.parse(`${invoice.dueDate}T00:00:00.000Z`);
-    const now = Date.parse(`${today.toISOString().slice(0, 10)}T00:00:00.000Z`);
+    const now = Date.parse(`${today}T00:00:00.000Z`);
     const days = Math.round((now - due) / 86_400_000);
     return offsets.includes(days) ? days : null;
   }

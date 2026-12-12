@@ -3,11 +3,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, type Repository } from 'typeorm';
 import { onlyFlows } from '../../common/utils/counted-transactions.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import { readWorkspaceProfile } from '../../common/utils/workspace-profile.util';
 import type { ForecastQuery, ForecastResponse } from '../../contracts';
 import { Invoice, InvoiceStatus } from '../../entities/invoice.entity';
 import { Payable, PayableDirection, PayableStatus } from '../../entities/payable.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import { DashboardService } from '../dashboard/dashboard.service';
 import { hasActiveAccounts } from '../dashboard/opening-balance';
@@ -26,13 +27,21 @@ import {
 } from './forecast.engine';
 import { firstOfNextMonth, monthsUntil } from './forecast-calendar';
 import { forecastCaveats } from './forecast-caveats';
-import { ForecastRates, normalizeCurrency, round } from './forecast-currency';
+import { ForecastRates, normalizeCurrency, round, unknownWhenUnrated } from './forecast-currency';
+import { goalTarget, reserveToHold } from './forecast-reserve';
 import {
   everydayWithoutSubscriptions,
   HISTORY_MONTHS,
   historyWindow,
 } from './forecast-subscriptions';
-import { inCurrency, incomeHistory, pendingEvents, withAmount } from './forecast-transactions';
+import {
+  EXPENSE_SUM,
+  INCOME_SUM,
+  inCurrency,
+  incomeHistory,
+  pendingEvents,
+  withAmount,
+} from './forecast-transactions';
 import { withoutInvoicedIncome } from './invoiced-income';
 
 export type { ForecastResponse };
@@ -70,7 +79,8 @@ export class ForecastService {
   ) {}
 
   private ratesHelper?: ForecastRates;
-  private get forecastRates(): ForecastRates {
+  /** The planner reads this call's face-value notes from the same helper. */
+  get forecastRates(): ForecastRates {
     this.ratesHelper ??= new ForecastRates(this.exchangeRatesService);
     return this.ratesHelper;
   }
@@ -81,8 +91,7 @@ export class ForecastService {
     viewerMemberId: string | null = null,
   ): Promise<ForecastResponse> {
     const horizonDays = query.days ?? 90;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    const today = await clockDate(this.workspaceRepository, workspaceId);
     const todayKey = formatDateOnly(today);
     const projectionDays = Math.max(horizonDays, PROJECTION_DAYS);
     const projectionEnd = addDays(todayKey, projectionDays - 1);
@@ -135,7 +144,7 @@ export class ForecastService {
       history,
       commitments.items,
     );
-    // Income beyond the paydays (one-off clients, refunds) is averaged like
+    // Income beyond the paydays (one-off clients) is averaged like
     // spending; leaving it out would project only the costs of a freelancer.
     const incomeParties = history.incomeByParty.filter(
       party => !recurring.some(income => sameParty(income.label, party.party)),
@@ -145,7 +154,8 @@ export class ForecastService {
     const result = computeForecast({
       today: todayKey,
       horizonDays,
-      openingBalance: commitments.openingBalance,
+      // Null only with a currency left out, which makes the whole forecast unknown below.
+      openingBalance: commitments.openingBalance ?? 0,
       events: [...pending, ...committed, ...receivables, ...invoices, ...goals, ...incomeEvents],
       everydayMonthly,
       irregularIncomeMonthly,
@@ -157,22 +167,17 @@ export class ForecastService {
       },
     });
 
-    // What the tax office is owed is in the balance but not spendable. Only
-    // the reserve in the workspace currency is subtracted; the reserve is
-    // computed in that currency.
-    const reserve = this.taxReserveService
-      ? await this.taxReserveService.getReserve(workspaceId, today)
-      : null;
-    const taxReserve = reserve && reserve.currency === currency ? reserve.total : 0;
+    const held = { workspaceId, today, currency };
+    const taxReserve = await reserveToHold(this.taxReserveService, this.forecastRates, held);
     const safeToSpend =
-      taxReserve > 0
+      taxReserve && taxReserve > 0
         ? {
             ...result.safeToSpend,
-            amount: Math.max(0, Math.round((result.safeToSpend.amount - taxReserve) * 100) / 100),
+            amount: Math.max(0, round(result.safeToSpend.amount - taxReserve)),
           }
         : result.safeToSpend;
 
-    return {
+    return unknownWhenUnrated({
       ...result,
       safeToSpend,
       taxReserve,
@@ -187,7 +192,7 @@ export class ForecastService {
       recurringIncome: recurring,
       unscheduledCommitted: commitments.unscheduledCommitted,
       ...this.forecastRates.finish(),
-    };
+    });
   }
 
   /**
@@ -233,6 +238,8 @@ export class ForecastService {
         kind: 'invoice',
         sourceId: receivable.id,
         isOverdue: due < today,
+        // Face value for want of a rate: the planner gives its payer no amount.
+        unrated: this.forecastRates.noted(receivable.currency),
       });
     }
     return events;
@@ -293,9 +300,8 @@ export class ForecastService {
     const goals = await this.goalsService.findAll(workspaceId);
     const events: ForecastEvent[] = [];
     for (const goal of goals) {
-      if (!goal.targetDate || goal.isReached) continue;
-      const target = String(goal.targetDate).slice(0, 10);
-      if (target <= today) continue;
+      const target = goalTarget(this.forecastRates, goal, { today, currency });
+      if (target === null) continue;
       const months = Math.max(1, monthsUntil(today, target));
       const monthly = await this.convert(
         Number(goal.remaining) / months,
@@ -342,25 +348,15 @@ export class ForecastService {
       .createQueryBuilder('t')
       .select('t.currency', 'currency')
       .addSelect(party, 'party')
-      .addSelect(
-        'COALESCE(SUM(CASE WHEN t.transactionType = :income THEN t.credit ELSE 0 END), 0)',
-        'income',
-      )
-      .addSelect(
-        'COALESCE(SUM(CASE WHEN t.transactionType = :expense THEN t.debit ELSE 0 END), 0)',
-        'expense',
-      )
+      .addSelect(INCOME_SUM, 'income')
+      .addSelect(EXPENSE_SUM, 'expense')
       .where('t.workspaceId = :workspaceId', { workspaceId });
     const rows = await onlyFlows(historyQuery, 't')
       .andWhere('t.isDuplicate = false')
       .andWhere('t.transferPairId IS NULL')
       .andWhere('t.transactionDate >= :since', { since })
       .andWhere('t.transactionDate <= :until', { until })
-      .setParameters({
-        income: TransactionType.INCOME,
-        expense: TransactionType.EXPENSE,
-        [PRIVACY_VIEWER_PARAM]: viewerMemberId,
-      })
+      .setParameters({ [PRIVACY_VIEWER_PARAM]: viewerMemberId })
       .groupBy('t.currency')
       .addGroupBy(party)
       .getRawMany<{ currency: string; party: string | null; income: string; expense: string }>();

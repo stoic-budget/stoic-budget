@@ -3,6 +3,7 @@
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { formatDayLabel } from '@/app/components/charts/chart-format';
 import { ArrowDownRight, ArrowUpRight } from '@/app/components/icons';
 import { EmptyState } from '@/app/components/ui/EmptyState';
@@ -58,14 +59,18 @@ export function NetWorthHeadline({
   const tick = (value: number) =>
     inMetal ? formatOunces(value) : formatMoney(value, currency, locale, { notation: 'compact' });
   const headline = inMetal ?? data;
-  const isPositive = headline.change >= 0;
+  // Null while a currency has no rate: the figures show a dash, the chart a gap.
+  const change = headline.change;
+  const isPositive = (change ?? 0) >= 0;
   // Money is printed in whole units, so a move below half of one is no move.
-  const unchanged = (inMetal ? headline.change : Math.round(headline.change)) === 0;
+  const unchanged = change === null || (inMetal ? change : Math.round(change)) === 0;
   const hasData = data.assetsTotal !== 0 || data.liabilitiesTotal !== 0;
+  const unknown = data.current === null || data.series.some(point => point.value === null);
   // The next round number, and when this window's pace would reach it.
-  const milestone = inMetal
-    ? null
-    : nextMilestone(data.current, data.change, daysBetween(data.from, data.to));
+  const milestone =
+    inMetal || data.current === null || data.change === null
+      ? null
+      : nextMilestone(data.current, data.change, daysBetween(data.from, data.to));
 
   return (
     <Box sx={cardSx}>
@@ -81,7 +86,9 @@ export function NetWorthHeadline({
         }}
       >
         {inMetal ? (
-          <PrivateAmount>{formatOunces(headline.current)}</PrivateAmount>
+          <PrivateAmount>
+            {headline.current === null ? '—' : formatOunces(headline.current)}
+          </PrivateAmount>
         ) : (
           <WholeMoney value={headline.current} currency={currency} locale={locale} />
         )}
@@ -109,7 +116,7 @@ export function NetWorthHeadline({
         >
           <PrivateAmount>
             {unchanged ? '' : isPositive ? '+' : '−'}
-            {show(Math.abs(headline.change))}
+            {change === null ? '—' : show(Math.abs(change))}
           </PrivateAmount>
           {!unchanged &&
             headline.changePercent != null &&
@@ -155,9 +162,10 @@ export function NetWorthHeadline({
 
       <LeftOutAccountsNote count={data.accountsLeftOut} />
 
-      {/* Said, not shouted: the total is still right for what it counts. The
-          count is enough on the page; the codes wait in the tooltip. */}
-      {data.missingRates.length > 0 && (
+      {/* A dash or a gap on the page names its currencies in full. With every figure
+          known (a rate carried back) the count is enough and the codes wait in the tooltip. */}
+      {unknown && <MissingRatesBanner notCounted={data.missingRates} missing={data.missing} />}
+      {!unknown && data.missingRates.length > 0 && (
         <Typography
           variant="body2"
           title={`${t.missingRates.value}: ${data.missingRates.join(', ')}`}

@@ -1,3 +1,4 @@
+import { formatDay } from '../../contracts/money/day';
 import type { Budget } from '../../entities/budget.entity';
 
 /** An inclusive span of days, `YYYY-MM-DD`. */
@@ -61,7 +62,7 @@ function eachDay(span: DaySpan): string[] {
   const days: string[] = [];
   const [year, month, date] = span.from.split('-').map(Number);
   for (let d = new Date(Date.UTC(year, month - 1, date)); ; d.setUTCDate(d.getUTCDate() + 1)) {
-    const day = d.toISOString().slice(0, 10);
+    const day = formatDay(d);
     if (day > span.to) return days;
     days.push(day);
   }

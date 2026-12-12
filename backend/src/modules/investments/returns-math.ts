@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 /**
  * Return arithmetic for the returns page, kept free of the database so every
  * figure on that page can be checked by hand.
@@ -38,7 +39,7 @@ export function modifiedDietz(input: {
   flows: CashFlow[];
 }): { gain: number; percent: number | null } {
   const netIn = input.flows.reduce((sum, flow) => sum + flow.amount, 0);
-  const gain = round2(input.endValue - input.startValue - netIn);
+  const gain = roundToScale(input.endValue - input.startValue - netIn);
 
   const length = daysBetween(input.from, input.to);
   if (length <= 0) {
@@ -138,11 +139,7 @@ export function cumulativeNet(dates: string[], flows: CashFlow[]): number[] {
       running += sorted[index].amount;
       index += 1;
     }
-    totals.push(round2(running));
+    totals.push(roundToScale(running));
   }
   return totals;
-}
-
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
 }

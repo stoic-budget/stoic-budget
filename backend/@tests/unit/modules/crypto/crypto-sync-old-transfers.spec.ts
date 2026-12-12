@@ -3,6 +3,7 @@ import { EffectRuntime } from '@/common/effect/effect-runtime';
 import { CryptoPriceService, PriceUnavailableError } from '@/modules/crypto/crypto-price.service';
 import { CryptoSyncService } from '@/modules/crypto/crypto-sync.service';
 import type { ChainTransfer } from '@/modules/crypto/crypto-transfer.mapper';
+import { withLockedWallet } from '../../../helpers/locked-wallet-mock';
 
 /**
  * #692: the free price source serves 365 days of history. Old transfers must
@@ -44,6 +45,8 @@ function priceRepo(cached: Map<string, number>) {
 function setup(transfers: ChainTransfer[], cached = new Map<string, number>()) {
   const written: Array<Record<string, unknown>> = [];
   const transactionRepo = {
+    // None of the waiting movements is stored.
+    query: vi.fn(async () => []),
     find: vi.fn().mockResolvedValue([]),
     update: vi.fn(),
     createQueryBuilder: vi.fn(() => ({
@@ -58,7 +61,7 @@ function setup(transfers: ChainTransfer[], cached = new Map<string, number>()) {
       }),
     })),
   };
-  const walletRepo = { update: vi.fn() };
+  const walletRepo = withLockedWallet({ update: vi.fn() }, transactionRepo);
   const workspaceRepo = { findOne: vi.fn().mockResolvedValue({ id: 'ws-1', currency: 'USD' }) };
   const exchangeRates = { getRateOrNull: vi.fn().mockResolvedValue(1) };
   const balanceService = { writePortfolioSnapshot: vi.fn().mockResolvedValue(undefined) };
@@ -88,7 +91,7 @@ function setup(transfers: ChainTransfer[], cached = new Map<string, number>()) {
     address: WALLET_ADDRESS,
     connectedByUserId: 'user-1',
   };
-  return { service, wallet, written, walletRepo, balanceService, pairing };
+  return { service, wallet, written, walletRepo, balanceService, pairing, exchangeRates };
 }
 
 describe('CryptoSyncService with history older than the free price window (#692)', () => {
@@ -97,6 +100,21 @@ describe('CryptoSyncService with history older than the free price window (#692)
   beforeEach(() => {
     fetchMock = vi.fn();
     global.fetch = fetchMock as unknown as typeof fetch;
+  });
+
+  it('names the currency of a transfer left out for want of a rate', async () => {
+    const recent = received('0xrecent', daysAgo(30), '0.1');
+    const cached = new Map([[dateOnly(recent.timestamp), RECENT_PRICE]]);
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ prices: [] })));
+    const { service, wallet, written, exchangeRates } = setup([recent], cached);
+    exchangeRates.getRateOrNull.mockResolvedValue(null);
+    (service as unknown as { workspaceRepo: { findOne: Mock } }).workspaceRepo.findOne
+      .mockResolvedValue({ id: 'ws-1', currency: 'XTS' });
+
+    const result = await service.syncWallet(wallet as never);
+
+    expect(written).toEqual([]);
+    expect(result).toEqual({ imported: 0, skipped: 1, missingRates: ['USD'] });
   });
 
   it('books an old purchase without an amount instead of dropping it, and primes only the served window', async () => {

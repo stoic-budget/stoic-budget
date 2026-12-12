@@ -15,11 +15,12 @@ import apiClient, {
   type ReceiptSplitSuggestion,
   receiptsApi,
 } from '@/app/lib/api';
+import { formatMoney } from '@/app/lib/format-money';
 import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { usePayeeName } from '@/app/lib/use-payee-name';
 import { tokens } from '@/lib/theme-tokens';
-import { groupSplitItems } from './helpers/receipt-split-groups';
+import { previewParts } from './helpers/receipt-split-groups';
 import type { ReceiptCategoryOption } from './receipt-types';
 
 interface Props {
@@ -32,9 +33,6 @@ interface Props {
   /** Reloads the receipt after a split. */
   onChanged: () => Promise<void>;
 }
-
-const formatMoney = (amount: number, currency: string, locale: string): string =>
-  new Intl.NumberFormat(locale, { style: 'currency', currency }).format(amount);
 
 /**
  * The bank row a parsed receipt documents, with the two ways to approve it,
@@ -83,10 +81,7 @@ export function ReceiptTransactionMatch({
     };
   }, [receipt.id, approved, match]);
 
-  const parts = useMemo(
-    () => (suggestion ? groupSplitItems(items, suggestion.total) : []),
-    [items, suggestion],
-  );
+  const parts = useMemo(() => previewParts(items, suggestion), [items, suggestion]);
   const categoryName = (id: string | null): string => {
     const category = id ? categories.find(option => option.id === id) : undefined;
     return category ? getCategoryDisplayName(category, appLocale) : t.uncategorised.value;

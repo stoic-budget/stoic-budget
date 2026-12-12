@@ -2,8 +2,14 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertFound } from '../../common/utils/assert-found.util';
-import { flowsSql } from '../../common/utils/counted-transactions.util';
+import {
+  flowsSql,
+  netFlowAmountSql,
+  spendingSideSql,
+} from '../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { PRIVACY_VIEWER_PARAM, redactedSql } from '../../common/utils/transaction-privacy.util';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import type {
   GoalFlowBudget,
   GoalFlowLink,
@@ -11,11 +17,12 @@ import type {
   GoalFlowNodeKind,
   GoalFlowResponse,
 } from '../../contracts';
+import { type MissingRate, rated } from '../../contracts/money/rated';
 import { Goal } from '../../entities';
 import { Budget } from '../../entities/budget.entity';
 import type { Category } from '../../entities/category.entity';
 import { DataEntry, DataEntryType } from '../../entities/data-entry.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import {
   clampToWindow,
@@ -26,33 +33,37 @@ import {
 } from '../budgets/budget-period.util';
 import { CategoriesService } from '../categories/categories.service';
 import {
+  convertRows,
   DAY_SQL,
-  type DayConvert,
   type DayRow,
   loadDayConverter,
 } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { earliestMissing } from '../exchange-rates/missing-days';
 import { PayPeriodService, type ResolvedPayPeriod } from '../pay-period/pay-period.service';
+import { buildCategoryNodes, cashTotal, spendLeftOut } from './goal-flow-nodes';
 import {
+  accountGaps,
   buildRateMap,
   convertWith,
   normalizeCurrency,
-  round2,
+  ratesMissing,
   toDateOnly,
   toNumber,
 } from './goal-money.util';
 import { GoalProgressService } from './goal-progress.service';
 
-/**
- * How many merchants a category shows before the tail is rolled up. A sankey
- * stops being readable well before the long tail ends.
- */
-const MERCHANTS_PER_CATEGORY = 5;
-
 export type { GoalFlowBudget, GoalFlowLink, GoalFlowNode, GoalFlowNodeKind, GoalFlowResponse };
 
-type CategoryTotalRow = DayRow<'categoryId' | 'total'>;
-type MerchantTotalRow = DayRow<'categoryId' | 'total'> & { merchant: string | null };
+type NativeActual = {
+  start: Date;
+  end: Date;
+  actual: number;
+  leftOut: boolean;
+  missing: MissingRate[];
+};
+type CategoryTotalRow = DayRow<'categoryId' | 'total' | 'count'>;
+type MerchantTotalRow = DayRow<'categoryId' | 'total' | 'count'> & { merchant: string | null };
 
 /**
  * Reads a goal as a plan-versus-actual tree: the goal, the budgets declared for
@@ -94,9 +105,10 @@ export class GoalFlowService {
     goalId: string,
     workspaceId: string,
     month: string | undefined,
-    now = new Date(),
+    at?: Date,
     viewerMemberId: string | null = null,
   ): Promise<GoalFlowResponse> {
+    const now = at ?? (await clockDate(this.workspaceRepository, workspaceId));
     const goal = await this.goalRepository.findOne({ where: { id: goalId, workspaceId } });
     assertFound(goal, 'Goal');
 
@@ -115,6 +127,8 @@ export class GoalFlowService {
       this.progressService.progress(workspaceId, [goal]),
     ]);
     const contributed = progress.get(goal.id)?.amount ?? 0;
+    // A followed account with no rate to the goal's currency: its progress is unknown, not 0.
+    const unknownProgress = progress.get(goal.id)?.account?.status === 'no_rate';
 
     // A budget that had ended before this month, or has not started yet, is not
     // part of the month's plan — drawing its limit would inflate `plannedTotal`
@@ -165,6 +179,10 @@ export class GoalFlowService {
     const goalNodeId = `goal:${goal.id}`;
     let plannedTotal = 0;
     let actualTotal = 0;
+    const unratedLimits = ratesMissing(
+      rates,
+      budgets.map(budget => budget.currency),
+    );
 
     for (const budget of budgets) {
       const categoryIds = descendants.get(budget.categoryId) ?? [budget.categoryId];
@@ -173,15 +191,19 @@ export class GoalFlowService {
         budget.periodType,
       );
 
-      const categoryNodes = this.buildCategoryNodes(
+      const categoryNodes = buildCategoryNodes(
         budget,
         categoryIds,
         categoryNames,
         categoryRows,
         merchantRows,
         spent,
+        currency,
       );
-      const budgetActual = categoryNodes.reduce((sum, entry) => sum + entry.node.actual, 0);
+      const budgetActual = categoryNodes.reduce((sum, entry) => sum + (entry.node.actual ?? 0), 0);
+      // Spending in a currency with no rate was left out above: this budget's figure is unknown.
+      const leftOut = spendLeftOut(spent, categoryIds, [...categoryRows, ...merchantRows]);
+      const limitUnrated = unratedLimits.includes(normalizeCurrency(budget.currency));
 
       plannedTotal += plannedMonthly;
       actualTotal += budgetActual;
@@ -191,13 +213,15 @@ export class GoalFlowService {
         id: budgetNodeId,
         kind: 'budget',
         name: budget.name,
-        planned: round2(plannedMonthly),
-        actual: round2(budgetActual),
+        planned: limitUnrated ? null : roundToScale(plannedMonthly),
+        actual: leftOut ? null : roundToScale(budgetActual),
         color: budget.category?.color ?? null,
+        ...(leftOut || limitUnrated ? { incomplete: true } : {}),
       });
       // A budget with no spending still gets an edge, otherwise an untouched
       // limit vanishes from the picture instead of reading as unused.
-      links.push({ source: goalNodeId, target: budgetNodeId, value: round2(budgetActual) });
+      const spentValue = leftOut ? null : roundToScale(budgetActual);
+      links.push({ source: goalNodeId, target: budgetNodeId, value: spentValue });
 
       for (const entry of categoryNodes) {
         nodes.push(entry.node);
@@ -220,14 +244,19 @@ export class GoalFlowService {
         periodType: budget.periodType,
         limitAmount,
         limitCurrency: budget.currency,
-        plannedMonthly: round2(plannedMonthly),
-        actualMonthly: round2(budgetActual),
+        plannedMonthly: limitUnrated ? null : roundToScale(plannedMonthly),
+        actualMonthly: leftOut ? null : roundToScale(budgetActual),
         nativePeriod: {
           start: toDateOnly(native?.start ?? window.start),
           end: toDateOnly(native?.end ?? window.end),
-          actual: round2(native?.actual ?? 0),
+          actual: native?.leftOut ? null : roundToScale(native?.actual ?? 0),
         },
-        percentUsed: plannedMonthly > 0 ? round2((budgetActual / plannedMonthly) * 100) : 0,
+        percentUsed:
+          leftOut || limitUnrated
+            ? null
+            : plannedMonthly > 0
+              ? roundToScale((budgetActual / plannedMonthly) * 100)
+              : 0,
         category: budget.category
           ? {
               id: budget.category.id,
@@ -239,133 +268,56 @@ export class GoalFlowService {
       });
     }
 
+    const spentUnknown = flowBudgets.some(item => item.actualMonthly === null);
+    const limitUnknown = flowBudgets.some(item => item.plannedMonthly === null);
     nodes.unshift({
       id: goalNodeId,
       kind: 'goal',
       name: goal.name,
-      planned: round2(plannedTotal),
-      actual: round2(actualTotal),
+      planned: limitUnknown ? null : roundToScale(plannedTotal),
+      actual: spentUnknown ? null : roundToScale(actualTotal),
       color: null,
+      ...(spentUnknown || limitUnknown ? { incomplete: true } : {}),
     });
 
+    // Converted before `missing` is read: the converter names what it is asked to convert.
+    const cashAmount = cashTotal(spent, cash.rows);
+    const { known, missing } = rated(
+      earliestMissing([
+        ...unratedLimits.map(code => ({ currency: code, firstDay: toDateOnly(window.start) })),
+        ...spent.missingFrom,
+        ...[...nativeActuals.values()].flatMap(native => native.missing),
+        ...accountGaps(
+          progress.get(goal.id)?.account,
+          toDateOnly(now),
+          normalizeCurrency(goal.currency),
+          currency,
+        ),
+      ]),
+    );
     return {
       goal: {
         id: goal.id,
         name: goal.name,
         targetAmount,
-        currentAmount: round2(contributed),
-        remaining: round2(Math.max(targetAmount - contributed, 0)),
+        currentAmount: unknownProgress ? null : roundToScale(contributed),
+        remaining: unknownProgress ? null : roundToScale(Math.max(targetAmount - contributed, 0)),
         targetDate: goal.targetDate,
       },
       month: key,
       currency,
-      plannedTotal: round2(plannedTotal),
-      actualTotal: round2(actualTotal),
-      variance: round2(actualTotal - plannedTotal),
+      plannedTotal: known(roundToScale(plannedTotal)),
+      actualTotal: known(roundToScale(actualTotal)),
+      variance: known(roundToScale(actualTotal - plannedTotal)),
+      missing,
       nodes,
       links,
       budgets: flowBudgets,
       excluded: {
-        cashAmount: round2(
-          cash.rows.reduce((sum, row) => sum + spent(row.total, row.currency, row.day), 0),
-        ),
+        cashAmount,
         cashEntryCount: cash.count,
       },
     };
-  }
-
-  /**
-   * Splits one budget's spending into category nodes and their merchant leaves.
-   * The tail past MERCHANTS_PER_CATEGORY collapses into a single "other" node so
-   * the total still adds up.
-   */
-  private buildCategoryNodes(
-    budget: Budget,
-    categoryIds: string[],
-    categoryNames: Map<string, string>,
-    categoryRows: CategoryTotalRow[],
-    merchantRows: MerchantTotalRow[],
-    convert: DayConvert,
-  ): Array<{ node: GoalFlowNode; merchants: GoalFlowNode[] }> {
-    const wanted = new Set(categoryIds);
-    const totals = new Map<string, number>();
-    for (const row of categoryRows) {
-      if (!wanted.has(row.categoryId)) {
-        continue;
-      }
-      totals.set(
-        row.categoryId,
-        (totals.get(row.categoryId) ?? 0) + convert(row.total, row.currency, row.day),
-      );
-    }
-
-    const merchantsByCategory = new Map<string, Map<string, number>>();
-    for (const row of merchantRows) {
-      if (!(wanted.has(row.categoryId) && row.merchant)) {
-        continue;
-      }
-      const bucket = merchantsByCategory.get(row.categoryId) ?? new Map<string, number>();
-      const amount = convert(row.total, row.currency, row.day);
-      bucket.set(row.merchant, (bucket.get(row.merchant) ?? 0) + amount);
-      merchantsByCategory.set(row.categoryId, bucket);
-    }
-
-    return [...totals.entries()]
-      .filter(([, amount]) => amount > 0)
-      .sort(([, a], [, b]) => b - a)
-      .map(([categoryId, amount]) => {
-        const nodeId = `category:${categoryId}`;
-        const isBudgetCategory = categoryId === budget.categoryId;
-        return {
-          node: {
-            id: nodeId,
-            kind: 'category' as const,
-            name: categoryNames.get(categoryId) ?? budget.category?.name ?? budget.name,
-            planned: null,
-            actual: round2(amount),
-            color: isBudgetCategory ? (budget.category?.color ?? null) : null,
-          },
-          merchants: this.buildMerchantNodes(
-            categoryId,
-            merchantsByCategory.get(categoryId) ?? new Map(),
-          ),
-        };
-      });
-  }
-
-  private buildMerchantNodes(categoryId: string, totals: Map<string, number>): GoalFlowNode[] {
-    const sorted = [...totals.entries()]
-      .filter(([, amount]) => amount > 0)
-      .sort(([, a], [, b]) => b - a);
-
-    const head = sorted.slice(0, MERCHANTS_PER_CATEGORY).map(([merchant, amount]) => ({
-      id: `merchant:${categoryId}:${merchant}`,
-      kind: 'merchant' as const,
-      name: merchant,
-      planned: null,
-      actual: round2(amount),
-      color: null,
-    }));
-
-    const tail = sorted.slice(MERCHANTS_PER_CATEGORY);
-    if (tail.length === 0) {
-      return head;
-    }
-
-    return [
-      ...head,
-      {
-        id: `other:${categoryId}`,
-        kind: 'other' as const,
-        // Deliberately unnamed: the client labels the rollup in its own locale,
-        // the way the dashboard's `isOther` category does.
-        name: '',
-        planned: null,
-        actual: round2(tail.reduce((sum, [, amount]) => sum + amount, 0)),
-        color: null,
-        mergedCount: tail.length,
-      },
-    ];
   }
 
   /**
@@ -428,15 +380,20 @@ export class GoalFlowService {
       return [];
     }
 
-    return this.expenseQuery(workspaceId, categoryIds, window)
-      .select('t.category_id', 'categoryId')
-      .addSelect('t.currency', 'currency')
-      .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
-      .groupBy('t.category_id')
-      .addGroupBy('t.currency')
-      .addGroupBy(DAY_SQL)
-      .getRawMany<CategoryTotalRow>();
+    return (
+      this.expenseQuery(workspaceId, categoryIds, window)
+        .select('t.category_id', 'categoryId')
+        .addSelect('t.currency', 'currency')
+        .addSelect(DAY_SQL, 'day')
+        // Rows sharing an amount are one bucket with a count: each converts and rounds on its own.
+        .addSelect(netFlowAmountSql('t'), 'total')
+        .addSelect('COUNT(*)', 'count')
+        .groupBy('t.category_id')
+        .addGroupBy('t.currency')
+        .addGroupBy(DAY_SQL)
+        .addGroupBy(netFlowAmountSql('t'))
+        .getRawMany<CategoryTotalRow>()
+    );
   }
 
   private async loadMerchantTotals(
@@ -462,11 +419,13 @@ export class GoalFlowService {
       .addSelect(merchant, 'merchant')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+      .addSelect(netFlowAmountSql('t'), 'total')
+      .addSelect('COUNT(*)', 'count')
       .groupBy('t.category_id')
       .addGroupBy(merchant)
       .addGroupBy('t.currency')
       .addGroupBy(DAY_SQL)
+      .addGroupBy(netFlowAmountSql('t'))
       .setParameter(PRIVACY_VIEWER_PARAM, viewerMemberId)
       .getRawMany<MerchantTotalRow>();
   }
@@ -485,8 +444,8 @@ export class GoalFlowService {
     descendants: Map<string, string[]>,
     { anchor, payPeriod: pay }: { anchor: Date; payPeriod?: ResolvedPayPeriod },
     currency: string,
-  ): Promise<Map<string, { start: Date; end: Date; actual: number }>> {
-    const result = new Map<string, { start: Date; end: Date; actual: number }>();
+  ): Promise<Map<string, NativeActual>> {
+    const result = new Map<string, NativeActual>();
 
     // Grouped by period *and* window, not period alone: two budgets of the same
     // period type but different lifetimes cover different ranges, and one shared
@@ -522,8 +481,16 @@ export class GoalFlowService {
           const wanted = new Set(descendants.get(budget.categoryId) ?? [budget.categoryId]);
           const actual = rows
             .filter(row => wanted.has(row.categoryId))
-            .reduce((sum, row) => sum + convert(row.total, row.currency, row.day), 0);
-          result.set(budget.id, { ...period, actual });
+            .reduce(
+              (sum, row) => sum + convertRows(convert, { ...row, amount: row.total }, currency),
+              0,
+            );
+          result.set(budget.id, {
+            ...period,
+            actual,
+            leftOut: spendLeftOut(convert, [...wanted], rows),
+            missing: convert.missingFrom,
+          });
         }
       }),
     );
@@ -564,7 +531,7 @@ export class GoalFlowService {
       .createQueryBuilder('t')
       .where('t.workspace_id = :workspaceId', { workspaceId })
       .andWhere('t.category_id IN (:...categoryIds)', { categoryIds })
-      .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
+      .andWhere(spendingSideSql('t'))
       .andWhere('t.transaction_date >= :start', { start: window.start })
       .andWhere('t.transaction_date <= :end', { end: window.end })
       .andWhere('t.is_duplicate = false')

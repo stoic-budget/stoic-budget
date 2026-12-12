@@ -15,7 +15,7 @@ export function dashboardTools(dashboard: DashboardService, insights: InsightsSe
     defineTool({
       name: 'get_dashboard',
       description:
-        'The dashboard snapshot: income, spending and net flow for the period, balances, top categories and merchants, recent transactions. Amounts are in the workspace currency; `missingRates` lists currencies counted at face value for lack of a rate, `notCountedRates` those left out because their day had no rate.',
+        'The dashboard snapshot: income, spending and net flow for the period, balances, top categories and merchants, recent transactions. Amounts are in the workspace currency; `missingRates` lists currencies that have no rate today and `notCountedRates` those with no rate on the day of a row; a total that would need either is null, never a partial sum.',
       input: Schema.Struct({
         range: Schema.optionalKey(
           described(
@@ -41,7 +41,7 @@ export function dashboardTools(dashboard: DashboardService, insights: InsightsSe
     defineTool({
       name: 'get_trends',
       description:
-        'Daily income and spending, spending by category and the top income sources over the last days or one month. Amounts in the workspace currency.',
+        'Daily income and spending, spending by category and the top income sources over the last days or one month. Amounts in the workspace currency. While `notCountedRates` names a currency the totals are null and the lists empty: unknown, never zero.',
       input: Schema.Struct({
         days: Schema.optionalKey(
           described(

@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import type { CustomTablesReportBody } from '../../contracts';
 import { CustomTable } from '../../entities/custom-table.entity';
 import { CustomTableColumn } from '../../entities/custom-table-column.entity';
@@ -14,6 +15,7 @@ import {
 } from './dto/custom-tables-report.dto';
 import { loadTableColumns } from './helpers/custom-table-columns.loader';
 import { rowCurrency } from './helpers/custom-table-columns.util';
+import { workspaceCurrencyOf } from './helpers/custom-table-currencies';
 import {
   aggregateCustomTablesReport,
   type CustomTableReportRecord,
@@ -62,9 +64,8 @@ export class CustomTablesReport {
         : 60;
     const search = normalizeText(dto.search)?.toLowerCase() || null;
 
-    const since = new Date();
+    const since = await clockDate(this.customTableRepository, workspaceId);
     since.setDate(since.getDate() - safeDays);
-    since.setHours(0, 0, 0, 0);
 
     const previousSince = new Date(since);
     previousSince.setDate(previousSince.getDate() - safeDays);
@@ -167,7 +168,14 @@ export class CustomTablesReport {
     const records = currentRows.map(toRecord).filter(Boolean) as CustomTableReportRecord[];
     const previousRecords = previousRows.map(toRecord).filter(Boolean) as CustomTableReportRecord[];
 
-    const response = aggregateCustomTablesReport(tables, records, previousRecords, sortBy, limit);
+    const response = aggregateCustomTablesReport(
+      tables,
+      records,
+      previousRecords,
+      sortBy,
+      limit,
+      await workspaceCurrencyOf(this.customTableRepository, workspaceId),
+    );
 
     await this.cacheManager.set(cacheKey, response, 300000);
     return response;

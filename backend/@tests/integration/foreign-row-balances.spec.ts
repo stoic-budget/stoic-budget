@@ -117,7 +117,7 @@ describe('a foreign-currency row on an account (real Postgres)', () => {
       transactions.create({
         workspaceId,
         walletId,
-        transactionDate: new Date(ROW_DAY),
+        transactionDate: new Date(`${ROW_DAY}T00:00:00`),
         counterpartyName: 'ACME Store - Wireless Buds',
         paymentPurpose: 'Receipt',
         currency: 'JPY',
@@ -157,7 +157,6 @@ describe('a foreign-currency row on an account (real Postgres)', () => {
       workspaceId,
       {
         convert: async amount => Number(amount),
-        allTime: async () => Number.NaN,
       },
     );
 

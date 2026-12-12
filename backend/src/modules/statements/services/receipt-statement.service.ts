@@ -15,6 +15,7 @@ import type { CaptureLocation } from '../../../common/utils/capture-location.uti
 import { calculateFileHash } from '../../../common/utils/file-hash.util';
 import { getFileTypeFromMime } from '../../../common/utils/file-validator.util';
 import { normalizeFilename } from '../../../common/utils/filename.util';
+import { todayInZone } from '../../../common/utils/workspace-time-zone.util';
 import { Category, WorkspaceMember } from '../../../entities';
 import { ActorType, AuditAction, EntityType, Severity } from '../../../entities/audit-event.entity';
 import { ReceiptStatus } from '../../../entities/receipt.entity';
@@ -24,11 +25,13 @@ import { Transaction, TransactionType } from '../../../entities/transaction.enti
 import { User } from '../../../entities/user.entity';
 import { AuditService } from '../../audit/audit.service';
 import { bookedAmountOf, type EInvoiceSummary } from '../../e-invoices/einvoice-summary';
+import { toDateOnly } from '../../exchange-rates/exchange-rate-day';
 import { transactionCreatedEvent } from '../../notifications/events/notification-events';
 import { ReceiptsService } from '../../receipts/receipts.service';
 import { partyOf } from '../../tax/assignment-party';
 import { assignmentAmount, TaxAssignmentService } from '../../tax/tax-assignment.service';
 import { WorkspaceCurrencyService } from '../../workspaces/workspace-currency.service';
+import { normalizePositiveAmount } from './receipt-amount.util';
 
 @Injectable()
 export class ReceiptStatementService {
@@ -130,15 +133,6 @@ export class ReceiptStatementService {
       const filed = await this.findFiledStatement(statements, workspaceId, fileHash);
       return filed ? { filed } : { created: (await statements.save(statement)) as Statement };
     });
-  }
-
-  private normalizePositiveAmount(value: number | string | null | undefined): number | null {
-    if (value === null || value === undefined || value === '') {
-      return null;
-    }
-
-    const parsed = Number(value);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
   }
 
   private static readonly VENDOR_TO_BANK: { pattern: RegExp; bank: BankName }[] = [
@@ -248,15 +242,17 @@ export class ReceiptStatementService {
     }
 
     const parsed = receipt.parsedData ?? {};
-    const amountValue = this.normalizePositiveAmount(bookedAmountOf(parsed));
+    const amountValue = normalizePositiveAmount(bookedAmountOf(parsed));
 
     const merchant =
       String(parsed.vendor || receipt.subject || fileName).trim() || 'Unknown merchant';
     const detectedBankName = ReceiptStatementService.detectBankFromVendor(merchant);
     // No currency on the receipt: the workspace's, not the installation's (#685).
     const currency = await this.workspaceCurrency.resolveFor(workspaceId, parsed.currency);
-    const parsedDate = parsed.date ? new Date(parsed.date) : new Date();
-    const transactionDate = new Date(parsedDate.toISOString().slice(0, 10));
+    // A scan without a date is today on the workspace's clock, not the server's.
+    const today = todayInZone(await this.workspaceCurrency.timeZone(workspaceId));
+    const day = Date.parse(parsed.date ?? '') ? toDateOnly(parsed.date as string) : today;
+    const transactionDate = new Date(day);
 
     const category = parsed.categoryId
       ? await this.categoryRepository.findOne({
@@ -311,8 +307,8 @@ export class ReceiptStatementService {
         transactionsFound: hasAmount ? 1 : 0,
         transactionsCreated: hasAmount ? 1 : 0,
         metadataExtracted: {
-          dateFrom: transactionDate.toISOString().slice(0, 10),
-          dateTo: transactionDate.toISOString().slice(0, 10),
+          dateFrom: day,
+          dateTo: day,
           currency,
         },
         validation: {

@@ -87,7 +87,10 @@ describe('ReceiptStatementService', () => {
         {
           provide: WorkspaceCurrencyService,
           // The workspace keeps its books in EUR; a receipt's own currency wins.
-          useValue: { resolveFor: vi.fn(async (_workspace: string, own?: string | null) => own || 'EUR') },
+          useValue: {
+            resolveFor: vi.fn(async (_workspace: string, own?: string | null) => own || 'EUR'),
+            timeZone: vi.fn(async () => 'UTC'),
+          },
         },
         {
           provide: AuditService,
@@ -158,6 +161,86 @@ describe('ReceiptStatementService', () => {
 
   afterAll(async () => {
     await testingModule.close();
+  });
+
+  it("books a date with no zone on the day it names, whatever the server's zone", async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'Pacific/Kiritimati';
+    try {
+      vi.spyOn(statementRepository, 'create').mockImplementation((input: any) => input);
+      vi
+        .spyOn(statementRepository, 'save')
+        .mockImplementation(async (input: any) => ({ id: 'stmt-1', ...input }));
+      vi.spyOn(statementRepository, 'update').mockResolvedValue({ affected: 1 } as any);
+      vi.spyOn(transactionRepository, 'create').mockImplementation((input: any) => input);
+      vi
+        .spyOn(transactionRepository, 'save')
+        .mockImplementation(async (input: any) => ({ id: 'tx-1', ...input }));
+      vi.spyOn(receiptsService, 'createFromScan').mockResolvedValue({
+        id: 'receipt-1',
+        status: ReceiptStatus.DRAFT,
+        subject: 'receipt.jpg',
+        parsedData: { amount: 10, currency: 'EUR', vendor: 'ACME Store', date: 'March 27, 2026' },
+        metadata: {},
+      } as any);
+
+      await service.createFromReceiptScan({
+        user: mockUser as User,
+        workspaceId: 'ws-1',
+        files: [
+          { path: '/tmp/receipt.jpg', originalname: 'receipt.jpg', mimetype: 'image/jpeg', size: 1 },
+        ] as Express.Multer.File[],
+        language: 'en',
+      });
+
+      expect(transactionRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ transactionDate: new Date('2026-03-27') }),
+      );
+    } finally {
+      process.env.TZ = zone;
+    }
+  });
+
+  it("books an unreadable date as today on the workspace's clock", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // 22:00 UTC on 31 March is already 1 April at UTC+14.
+    vi.setSystemTime(new Date('2026-03-31T22:00:00Z'));
+    vi.mocked(testingModule.get(WorkspaceCurrencyService).timeZone).mockResolvedValueOnce(
+      'Pacific/Kiritimati',
+    );
+    try {
+      vi.spyOn(statementRepository, 'create').mockImplementation((input: any) => input);
+      vi
+        .spyOn(statementRepository, 'save')
+        .mockImplementation(async (input: any) => ({ id: 'stmt-1', ...input }));
+      vi.spyOn(statementRepository, 'update').mockResolvedValue({ affected: 1 } as any);
+      vi.spyOn(transactionRepository, 'create').mockImplementation((input: any) => input);
+      vi
+        .spyOn(transactionRepository, 'save')
+        .mockImplementation(async (input: any) => ({ id: 'tx-1', ...input }));
+      vi.spyOn(receiptsService, 'createFromScan').mockResolvedValue({
+        id: 'receipt-1',
+        status: ReceiptStatus.DRAFT,
+        subject: 'receipt.jpg',
+        parsedData: { amount: 10, currency: 'EUR', vendor: 'ACME Store', date: 'unknown' },
+        metadata: {},
+      } as any);
+
+      await service.createFromReceiptScan({
+        user: mockUser as User,
+        workspaceId: 'ws-1',
+        files: [
+          { path: '/tmp/receipt.jpg', originalname: 'receipt.jpg', mimetype: 'image/jpeg', size: 1 },
+        ] as Express.Multer.File[],
+        language: 'en',
+      });
+
+      expect(transactionRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ transactionDate: new Date('2026-04-01') }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('creates a completed statement and verified transaction from receipt OCR data', async () => {

@@ -1,12 +1,13 @@
 import * as Schema from 'effect/Schema';
-import { Timestamp, type Wire } from '../common/wire';
+import { MissingRate, Timestamp, type Wire } from '../common/wire';
 
 const Flow = Schema.Literals(['income', 'expense']);
 
-const SummaryTotals = Schema.Struct({
-  income: Schema.Number,
-  expense: Schema.Number,
-  net: Schema.Number,
+/** Money totals are null while a currency in the rows has no rate: see `missingRates`. */
+const RatedSummaryTotals = Schema.Struct({
+  income: Schema.NullOr(Schema.Number),
+  expense: Schema.NullOr(Schema.Number),
+  net: Schema.NullOr(Schema.Number),
   rows: Schema.Number,
 });
 const SummaryDay = Schema.Struct({
@@ -20,19 +21,33 @@ const SummaryShare = Schema.Struct({
   rows: Schema.Number,
 });
 
+/** Null on a figure that holds a row with no rate. */
+const RatedSummaryDay = Schema.Struct({
+  date: Schema.String,
+  income: Schema.NullOr(Schema.Number),
+  expense: Schema.NullOr(Schema.Number),
+});
+const RatedSummaryShare = Schema.Struct({
+  name: Schema.String,
+  amount: Schema.NullOr(Schema.Number),
+  rows: Schema.Number,
+});
+
 /** `GET /reports/statements/summary`: the last `days` of counted rows. */
 export const StatementsSummary = Schema.Struct({
   /** The workspace's currency every amount is in; currencies with no rate are left out and named. */
   currency: Schema.String,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),
-  totals: SummaryTotals,
-  timeseries: Schema.Array(SummaryDay),
-  categories: Schema.Array(SummaryShare),
-  counterparties: Schema.Array(SummaryShare),
+  totals: RatedSummaryTotals,
+  timeseries: Schema.Array(RatedSummaryDay),
+  categories: Schema.Array(RatedSummaryShare),
+  counterparties: Schema.Array(RatedSummaryShare),
   recent: Schema.Array(
     Schema.Struct({
       id: Schema.String,
-      amount: Schema.Number,
+      /** Null when the row's currency has no rate. */
+      amount: Schema.NullOr(Schema.Number),
       category: Schema.NullOr(Schema.String),
       counterparty: Schema.NullOr(Schema.String),
       updatedAt: Timestamp,
@@ -43,7 +58,9 @@ export type StatementsSummary = Wire<typeof StatementsSummary>;
 
 /** `POST /reports/custom-tables/summary`: the same figures over custom table rows. */
 export const CustomTablesSummary = Schema.Struct({
-  totals: SummaryTotals,
+  /** The currencies of the counted rows: with more than one, nothing sums them. */
+  currencies: Schema.Array(Schema.String),
+  totals: RatedSummaryTotals,
   timeseries: Schema.Array(SummaryDay),
   categories: Schema.Array(SummaryShare),
   counterparties: Schema.Array(SummaryShare),
@@ -54,6 +71,7 @@ export const CustomTablesSummary = Schema.Struct({
       tableName: Schema.String,
       rowNumber: Schema.Number,
       amount: Schema.Number,
+      currency: Schema.String,
       category: Schema.NullOr(Schema.String),
       counterparty: Schema.NullOr(Schema.String),
       updatedAt: Timestamp,
@@ -63,9 +81,9 @@ export const CustomTablesSummary = Schema.Struct({
     Schema.Struct({
       id: Schema.String,
       name: Schema.String,
-      income: Schema.Number,
-      expense: Schema.Number,
-      net: Schema.Number,
+      income: Schema.NullOr(Schema.Number),
+      expense: Schema.NullOr(Schema.Number),
+      net: Schema.NullOr(Schema.Number),
       rows: Schema.Number,
     }),
   ),
@@ -76,20 +94,22 @@ export type CustomTablesSummary = Wire<typeof CustomTablesSummary>;
 export const TopCategoriesReport = Schema.Struct({
   /** The workspace's currency every amount is in; currencies with no rate are left out and named. */
   currency: Schema.String,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),
   period: Schema.Struct({ from: Schema.String, to: Schema.String }),
   totals: Schema.Struct({
-    income: Schema.Number,
-    expense: Schema.Number,
-    net: Schema.Number,
+    income: Schema.NullOr(Schema.Number),
+    expense: Schema.NullOr(Schema.Number),
+    net: Schema.NullOr(Schema.Number),
     transactions: Schema.Number,
   }),
   categories: Schema.Array(
     Schema.Struct({
       id: Schema.NullOr(Schema.String),
       name: Schema.String,
-      amount: Schema.Number,
-      percentage: Schema.Number,
+      /** Null when a row of this entry is in a currency with no rate: never a smaller sum. */
+      amount: Schema.NullOr(Schema.Number),
+      percentage: Schema.NullOr(Schema.Number),
       transactions: Schema.Number,
       type: Flow,
       color: Schema.optionalKey(Schema.NullOr(Schema.String)),
@@ -99,16 +119,18 @@ export const TopCategoriesReport = Schema.Struct({
   banks: Schema.Array(
     Schema.Struct({
       bankName: Schema.String,
-      amount: Schema.Number,
-      percentage: Schema.Number,
+      /** Null when a row of this entry is in a currency with no rate: never a smaller sum. */
+      amount: Schema.NullOr(Schema.Number),
+      percentage: Schema.NullOr(Schema.Number),
       statements: Schema.Number,
     }),
   ),
   counterparties: Schema.Array(
     Schema.Struct({
       name: Schema.String,
-      amount: Schema.Number,
-      percentage: Schema.Number,
+      /** Null when a row of this entry is in a currency with no rate: never a smaller sum. */
+      amount: Schema.NullOr(Schema.Number),
+      percentage: Schema.NullOr(Schema.Number),
       transactions: Schema.Number,
       type: Flow,
     }),
@@ -121,6 +143,7 @@ export const SpendOverTimeReport = Schema.Struct({
   groupBy: Schema.String,
   /** The workspace's currency every amount is in; currencies with no rate are left out and named. */
   currency: Schema.String,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),
   dateFrom: Schema.String,
   dateTo: Schema.String,
@@ -134,12 +157,13 @@ export const SpendOverTimeReport = Schema.Struct({
       count: Schema.Number,
     }),
   ),
+  /** The money totals are null while a currency has no rate (see `missingRates`). */
   totals: Schema.Struct({
-    income: Schema.Number,
-    expense: Schema.Number,
-    net: Schema.Number,
+    income: Schema.NullOr(Schema.Number),
+    expense: Schema.NullOr(Schema.Number),
+    net: Schema.NullOr(Schema.Number),
     count: Schema.Number,
-    avgPerPeriod: Schema.Number,
+    avgPerPeriod: Schema.NullOr(Schema.Number),
   }),
 });
 export type SpendOverTimeReport = Wire<typeof SpendOverTimeReport>;
@@ -149,16 +173,18 @@ export const DailyReport = Schema.Struct({
   date: Schema.String,
   /** The workspace's currency every amount is in; currencies with no rate are left out and named. */
   currency: Schema.String,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),
   income: Schema.Struct({
-    totalAmount: Schema.Number,
+    /** Null while a currency has no rate (see `missingRates`), as every money total here. */
+    totalAmount: Schema.NullOr(Schema.Number),
     transactionCount: Schema.Number,
     topCounterparties: Schema.Array(
       Schema.Struct({ name: Schema.String, amount: Schema.Number, count: Schema.Number }),
     ),
   }),
   expense: Schema.Struct({
-    totalAmount: Schema.Number,
+    totalAmount: Schema.NullOr(Schema.Number),
     transactionCount: Schema.Number,
     topCategories: Schema.Array(
       Schema.Struct({
@@ -170,24 +196,24 @@ export const DailyReport = Schema.Struct({
     ),
   }),
   summary: Schema.Struct({
-    incomeTotal: Schema.Number,
-    expenseTotal: Schema.Number,
-    difference: Schema.Number,
+    incomeTotal: Schema.NullOr(Schema.Number),
+    expenseTotal: Schema.NullOr(Schema.Number),
+    difference: Schema.NullOr(Schema.Number),
     balance: Schema.optionalKey(Schema.Number),
   }),
 });
 export type DailyReport = Wire<typeof DailyReport>;
 
 const PeriodFigures = Schema.Struct({
-  income: Schema.Number,
-  expense: Schema.Number,
-  difference: Schema.Number,
+  income: Schema.NullOr(Schema.Number),
+  expense: Schema.NullOr(Schema.Number),
+  difference: Schema.NullOr(Schema.Number),
 });
 
 const ReportSummary = Schema.Struct({
-  totalIncome: Schema.Number,
-  totalExpense: Schema.Number,
-  difference: Schema.Number,
+  totalIncome: Schema.NullOr(Schema.Number),
+  totalExpense: Schema.NullOr(Schema.Number),
+  difference: Schema.NullOr(Schema.Number),
   transactionCount: Schema.Number,
 });
 
@@ -197,6 +223,7 @@ export const MonthlyReport = Schema.Struct({
   year: Schema.Number,
   /** The workspace's currency every amount is in; currencies with no rate are left out and named. */
   currency: Schema.String,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),
   dailyTrends: Schema.Array(
     Schema.Struct({ date: Schema.String, income: Schema.Number, expense: Schema.Number }),
@@ -222,12 +249,12 @@ export const MonthlyReport = Schema.Struct({
     currentPeriod: PeriodFigures,
     previousPeriod: PeriodFigures,
     change: Schema.Struct({
-      incomeChange: Schema.Number,
-      expenseChange: Schema.Number,
-      differenceChange: Schema.Number,
-      incomeChangePercent: Schema.Number,
-      expenseChangePercent: Schema.Number,
-      differenceChangePercent: Schema.Number,
+      incomeChange: Schema.NullOr(Schema.Number),
+      expenseChange: Schema.NullOr(Schema.Number),
+      differenceChange: Schema.NullOr(Schema.Number),
+      incomeChangePercent: Schema.NullOr(Schema.Number),
+      expenseChangePercent: Schema.NullOr(Schema.Number),
+      differenceChangePercent: Schema.NullOr(Schema.Number),
     }),
   }),
   summary: ReportSummary,
@@ -241,19 +268,21 @@ export const CustomReport = Schema.Struct({
   groupBy: Schema.String,
   /** The workspace's currency every amount is in; currencies with no rate are left out and named. */
   currency: Schema.String,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   missingRates: Schema.Array(Schema.String),
   groups: Schema.Array(
     Schema.Struct({
       key: Schema.String,
       label: Schema.String,
-      totalAmount: Schema.Number,
+      /** Null when a row of the group is in a currency with no rate. */
+      totalAmount: Schema.NullOr(Schema.Number),
       transactionCount: Schema.Number,
       transactions: Schema.Array(
         Schema.Struct({
           id: Schema.String,
           date: Schema.String,
           counterparty: Schema.String,
-          amount: Schema.Number,
+          amount: Schema.NullOr(Schema.Number),
           category: Schema.optionalKey(Schema.String),
           branch: Schema.optionalKey(Schema.String),
           wallet: Schema.optionalKey(Schema.String),

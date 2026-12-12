@@ -1,6 +1,7 @@
 'use client';
 
 import Button from '@mui/material/Button';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { ReadOnlyHint } from '@/app/components/versions/ReadOnlyHint';
 import { useIntlayer } from '@/app/i18n';
 import type { LoanSchedule, LoanTermsItem } from '@/app/lib/contracts';
@@ -112,7 +113,8 @@ export function LoanTermsCard({
       )}
       {unconverted.length > 0 && (
         <span style={mutedStyle}>
-          {t.unconvertedNote.value.replace('{{list}}', unconverted.join(', '))}
+          {t.unconvertedNote.value.replace('{{list}}', unconverted.join(', '))}{' '}
+          <SetRateLink gaps={schedule?.missing} />
         </span>
       )}
     </section>

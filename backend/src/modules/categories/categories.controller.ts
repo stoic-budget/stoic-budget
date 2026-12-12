@@ -84,7 +84,7 @@ export class CategoriesController {
     @WorkspaceId() workspaceId: string,
     @WorkspaceMemberId() selfMemberId: string | null,
   ) {
-    return this.summaryService.summary(workspaceId, id, selfMemberId, query.netRefunds === true);
+    return this.summaryService.summary(workspaceId, id, selfMemberId);
   }
 
   @Get(':id')

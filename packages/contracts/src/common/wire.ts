@@ -11,6 +11,16 @@ export const DecimalString = Schema.String.check(
 export const DateOnly = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/, { message: 'Expected YYYY-MM-DD' }),
 );
+/**
+ * A currency with no exchange rate, and the earliest day a rate is needed from (`YYYY-MM-DD`).
+ * `to` is the currency the rate has to lead into; absent when that is the workspace currency.
+ */
+export const MissingRate = Schema.Struct({
+  currency: Schema.String,
+  firstDay: Schema.String,
+  to: Schema.optionalKey(Schema.String),
+});
+export type MissingRate = Wire<typeof MissingRate>;
 /** ISO timestamp, as JSON.stringify writes a Date. */
 export const Timestamp = Schema.String;
 

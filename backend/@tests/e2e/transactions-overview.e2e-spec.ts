@@ -105,8 +105,14 @@ describe('Transactions overview (e2e)', () => {
     await book(owner, '40', merchant, '2026-09-20');
 
     await rows().update([ids.coffee, ids.gadget, ids.out], { walletId: checkingId });
+    const incomeCategories = await as(
+      owner,
+      request(server()).get('/categories?type=income'),
+    ).expect(200);
     await rows().update(ids.salary, {
       walletId: checkingId,
+      // In an expense category it would be a refund, not a salary.
+      categoryId: incomeCategories.body[0].id,
       transactionType: TransactionType.INCOME,
       debit: null,
       credit: 2000,
@@ -140,6 +146,7 @@ describe('Transactions overview (e2e)', () => {
   it('sums the period by source and destination, a transfer once', async () => {
     const res = await as(owner, request(server()).get(october)).expect(200);
     Schema.decodeUnknownSync(TransactionsOverview)(res.body);
+    expect(res.body.missing).toEqual([]);
     expect(byName(res.body.sources)).toEqual({ [checking]: 400, [employer]: 2000 });
     expect(byName(res.body.destinations)).toEqual({
       [merchant]: 100,
@@ -152,6 +159,19 @@ describe('Transactions overview (e2e)', () => {
     const res = await as(owner, request(server()).get(october)).expect(200);
     const total = res.body.categories.reduce((sum: number, s: Slice) => sum + s.value, 0);
     expect(total).toBe(2100);
+  });
+
+  it('names a currency with no rate and draws no slices', async () => {
+    await rows().update(ids.coffee, { currency: 'XTS' });
+    try {
+      const res = await as(owner, request(server()).get(october)).expect(200);
+      Schema.decodeUnknownSync(TransactionsOverview)(res.body);
+      expect(res.body.missing).toEqual([{ currency: 'XTS', firstDay: '2026-10-03' }]);
+      // No rate, no slices: 95 alone would read as everything the merchant took.
+      expect([res.body.categories, res.body.sources, res.body.destinations]).toEqual([[], [], []]);
+    } finally {
+      await rows().update(ids.coffee, { currency: 'EUR' });
+    }
   });
 
   it('counts the rows of the twelve months to the period end', async () => {

@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 /**
  * Bank rows against open bills and receivables, ageing buckets and duplicate
  * bills — pure functions over already-loaded rows, so the rules can be read
@@ -15,7 +16,8 @@ export interface OpenItem {
   createdAt: string;
   status: string;
   /** Converted to the workspace currency. */
-  amountInWorkspace: number;
+  /** Null when its currency has no rate: the figures that add it are unknown. */
+  amountInWorkspace: number | null;
 }
 
 export interface BankRow {
@@ -78,7 +80,7 @@ export function matchOpenItems(items: OpenItem[], rows: BankRow[]): Reconciliati
       candidates.push({
         itemId: item.id,
         transactionId: row.id,
-        confidence: Math.round(confidence * 100) / 100,
+        confidence: roundToScale(confidence),
         reasons,
       });
     }
@@ -101,10 +103,10 @@ export const AGEING_BUCKETS: AgeingBucket[] = ['current', 'd1_30', 'd31_60', 'd6
 
 export interface AgeingRow {
   direction: 'payable' | 'receivable';
-  buckets: Record<AgeingBucket, number>;
-  total: number;
+  buckets: Record<AgeingBucket, number | null>;
+  total: number | null;
   /** Largest counterparties by open amount, with their worst bucket. */
-  top: Array<{ vendor: string; amount: number; bucket: AgeingBucket }>;
+  top: Array<{ vendor: string; amount: number | null; bucket: AgeingBucket }>;
 }
 
 export function bucketFor(dueDate: string | null, today: string): AgeingBucket {
@@ -117,37 +119,53 @@ export function bucketFor(dueDate: string | null, today: string): AgeingBucket {
   return 'd90_plus';
 }
 
+/** A running sum that stays unknown once a part is. */
+function addKnown(sum: number | null, part: number | null): number | null {
+  return sum === null || part === null ? null : roundToScale(sum + part);
+}
+
 /** Open amounts by how long past due, for each direction. */
 export function ageing(items: OpenItem[], today: string, topN = 5): AgeingRow[] {
   return (['payable', 'receivable'] as const).map(direction => {
-    const buckets: Record<AgeingBucket, number> = {
+    const buckets: Record<AgeingBucket, number | null> = {
       current: 0,
       d1_30: 0,
       d31_60: 0,
       d61_90: 0,
       d90_plus: 0,
     };
-    const byVendor = new Map<string, { amount: number; bucket: AgeingBucket }>();
+    const byVendor = new Map<string, { amount: number | null; bucket: AgeingBucket }>();
     for (const item of items) {
       if (item.direction !== direction) continue;
       const bucket = bucketFor(item.dueDate, today);
-      buckets[bucket] = round(buckets[bucket] + item.amountInWorkspace);
+      buckets[bucket] = addKnown(buckets[bucket], item.amountInWorkspace);
       const current = byVendor.get(item.vendor) ?? { amount: 0, bucket: 'current' as AgeingBucket };
       byVendor.set(item.vendor, {
-        amount: round(current.amount + item.amountInWorkspace),
+        amount: addKnown(current.amount, item.amountInWorkspace),
         bucket:
           AGEING_BUCKETS.indexOf(bucket) > AGEING_BUCKETS.indexOf(current.bucket)
             ? bucket
             : current.bucket,
       });
     }
-    const total = round(Object.values(buckets).reduce((sum, value) => sum + value, 0));
+    const parts = Object.values(buckets);
+    const total = parts.some(value => value === null)
+      ? null
+      : roundToScale(parts.reduce<number>((sum, value) => sum + (value ?? 0), 0));
     const top = [...byVendor.entries()]
       .map(([vendor, value]) => ({ vendor, ...value }))
-      .sort((a, b) => b.amount - a.amount)
+      .sort(
+        (a, b) => (b.amount ?? Number.POSITIVE_INFINITY) - (a.amount ?? Number.POSITIVE_INFINITY),
+      )
       .slice(0, topN);
     return { direction, buckets, total, top };
   });
+}
+
+/** The currencies behind the unknown figures above: those of the items with no rate. */
+export function unratedCurrencies(items: OpenItem[]): string[] {
+  const left = items.filter(item => item.amountInWorkspace === null);
+  return [...new Set(left.map(item => item.currency.toUpperCase()))].sort();
 }
 
 export interface DuplicateGroup {
@@ -203,8 +221,4 @@ function daysBetween(from: string, to: string): number {
   const [fy, fm, fd] = from.slice(0, 10).split('-').map(Number);
   const [ty, tm, td] = to.slice(0, 10).split('-').map(Number);
   return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
-}
-
-function round(value: number): number {
-  return Math.round(value * 100) / 100;
 }

@@ -180,6 +180,23 @@ describe('rule preview', () => {
   });
 });
 
+describe('the amount a rule preview names', () => {
+  it('is the side that carries money, though the empty one is stored as 0.00', async () => {
+    const { rulesService } = build([
+      row('in', { debit: '0.00', credit: '100.00' } as unknown as Partial<Transaction>),
+      row('out', { debit: '45.90', credit: '0.00' } as unknown as Partial<Transaction>),
+    ]);
+
+    const preview = await rulesService.previewRule({
+      workspaceId: WORKSPACE,
+      viewerMemberId: ME,
+      conditions: storeRule.conditions,
+    });
+
+    expect(preview.matches.map(match => match.amount)).toEqual(['100.00', '45.90']);
+  });
+});
+
 describe('rule preview against the rules ranked above', () => {
   const bakeryFirst = {
     id: 'rule-top',

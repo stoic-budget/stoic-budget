@@ -26,6 +26,7 @@ import {
 import { TransactionFingerprintService } from '../../transactions/services/transaction-fingerprint.service';
 import { ImportConfigService } from '../config/import.config';
 import { classifyError, ImportConflictError, ImportValidationError } from '../errors/import-errors';
+import { foreignAmountOf, rowCurrency } from '../helpers/row-currency';
 import { recordCommit } from './record-commit';
 
 /**
@@ -492,7 +493,7 @@ export class ImportSessionService {
       const tolerance = Math.abs(amount) * (amountTolerancePercent / 100);
       const minAmount = amount - tolerance;
       const maxAmount = amount + tolerance;
-      const key = `${minAmount.toFixed(2)}:${maxAmount.toFixed(2)}`;
+      const key = `${minAmount.toFixed(2)}:${maxAmount.toFixed(2)}`; // not money: a dedupe key, not shown
       if (!amountRangesMap.has(key)) {
         amountRangesMap.set(key, { min: minAmount, max: maxAmount });
       }
@@ -828,7 +829,6 @@ export class ImportSessionService {
     );
 
     // Determine transaction type
-    const isIncome = (parsed.credit || 0) > 0;
 
     return queryRunner.manager.create(Transaction, {
       workspaceId: session.workspaceId,
@@ -843,12 +843,12 @@ export class ImportSessionService {
       debit: parsed.debit || null,
       credit: parsed.credit || null,
       amount: parsed.debit || parsed.credit || null,
-      currency: currencyCodeOrDefault(parsed.currency || session.statement?.currency),
+      currency: await rowCurrency(this.workspaceRepository, session, parsed),
       exchangeRate: parsed.exchangeRate || null,
-      amountForeign: parsed.amountForeign || null,
+      ...foreignAmountOf(parsed),
       paymentPurpose: parsed.paymentPurpose,
       paymentType: parsed.paymentType,
-      transactionType: isIncome ? TransactionType.INCOME : TransactionType.EXPENSE,
+      transactionType: (parsed.credit || 0) > 0 ? TransactionType.INCOME : TransactionType.EXPENSE,
       fingerprint,
       isDuplicate: false,
       isVerified: false,

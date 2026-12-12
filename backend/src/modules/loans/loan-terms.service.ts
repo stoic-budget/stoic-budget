@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { toDay } from '../../common/recurrence/date-only';
 import { assertFound } from '../../common/utils/assert-found.util';
 import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
 import type { LoanTermsBody, LoanTermsItem, LoanTermsState } from '../../contracts';
@@ -10,9 +11,6 @@ import { DEBT_WALLET_TYPES, Wallet } from '../../entities/wallet.entity';
 import { type LoanPlanInput, paymentDates, roundsWithinTerm } from './engine/loan-plan';
 import { planInputOf } from './loan-plan-input';
 import { LoanRemindersService } from './loan-reminders.service';
-
-const toDay = (value: string | Date): string =>
-  typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
 
 /** The terms of a debt account: read, replaced as a whole, removed. */
 @Injectable()

@@ -6,7 +6,8 @@ export type AmountLine = {
   name: React.ReactNode;
   /** Its own page; null for a line that has none. */
   href: string | null;
-  amount: number;
+  /** Null while a row in it has no exchange rate. */
+  amount: number | null;
 };
 
 /**
@@ -36,7 +37,7 @@ export function AmountList({
               <span className="seneca-all-tx__muted">{line.name}</span>
             )}
             <PrivateAmount className="seneca-category-page__amount">
-              {money(line.amount)}
+              {line.amount === null ? '—' : money(line.amount)}
             </PrivateAmount>
           </li>
         ))}

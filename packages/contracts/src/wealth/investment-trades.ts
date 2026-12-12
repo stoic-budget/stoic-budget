@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, Timestamp, type Wire } from '../common/wire';
 
 export const InvestmentTradeKind = Schema.Literals([
   'buy',
@@ -48,6 +48,7 @@ export type InvestmentTradeList = Wire<typeof InvestmentTradeList>;
  * in `currency`, the currency the trades were entered in; `null` with no trades.
  */
 export const HoldingLots = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   holdingId: Schema.String,
   method: CostBasisMethod,
   currency: Schema.NullOr(Schema.String),

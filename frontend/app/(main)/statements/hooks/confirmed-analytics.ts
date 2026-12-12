@@ -56,11 +56,14 @@ export function keepConfirmed(data: {
     isRead(row) &&
     !(row.loanInterestOfId && !paymentCounts(byId.get(row.loanInterestOfId)));
   // A receipt of a row that does not count stays out with its row: its original is counted already.
-  const leftOut = new Set(data.transactions.filter(row => !isCounted(row)).map(row => row.id));
+  const confirmed = (row: Transaction): boolean =>
+    row.isVerified === true && row.isPending !== true;
+  const leftOut = new Set(
+    data.transactions.filter(row => !(confirmed(row) && isCounted(row))).map(row => row.id),
+  );
   return {
     transactions: data.transactions.filter(
-      transaction =>
-        transaction.isVerified === true && transaction.isPending !== true && isCounted(transaction),
+      transaction => confirmed(transaction) && isCounted(transaction),
     ),
     receipts: data.receipts.filter(
       receipt =>

@@ -39,7 +39,9 @@ export function LoanSection({
   // The form starts from the terms as they are when it opens, never a copy kept from before.
   const open = () =>
     setDrawer(
-      terms ? termsToForm(terms) : emptyLoanForm(Math.max(0, -account.balance), localToday()),
+      terms
+        ? termsToForm(terms, account.currency)
+        : emptyLoanForm(Math.max(0, -(account.balance ?? 0)), localToday(), account.currency),
     );
   const close = () => setDrawer(null);
 

@@ -99,6 +99,21 @@ describe('CashFlowCard', () => {
     expect(screen.queryByText('No cash flow data yet')).toBeNull();
   });
 
+  it('shows no figure, calendar or flow while a row of the month has no rate', () => {
+    window.localStorage.setItem('seneca.cashFlowView', 'calendar');
+    const { container } = render(
+      <CashFlowCard
+        formatAmount={String}
+        activeMonth="2026-07"
+        days={[day('2026-07-01', 900, 100)]}
+        unknown
+      />,
+    );
+
+    expect(container.querySelector('.seneca-chart__total')?.textContent).toBe('—');
+    expect(screen.queryByText(/900|800/)).toBeNull();
+  });
+
   it('offers no period switch, only the accounts, calendar and flow views', () => {
     render(
       <CashFlowCard
@@ -136,6 +151,15 @@ describe('CashFlowCard', () => {
 
       expect(screen.getByText(wholeLine('Expense $150'))).toBeInTheDocument();
       expect(screen.getByText(wholeLine('Budgeted $100'))).toBeInTheDocument();
+    });
+
+    it('keeps income and expense when only the budgeted share has no rate', () => {
+      const days = [day('2026-10-03', 0, 60, 60), { ...day('2026-10-09', 0, 70), budgeted: null }];
+
+      render(<CashFlowCard formatAmount={v => `$${v}`} activeMonth="2026-10" days={days} />);
+
+      expect(screen.getByText(wholeLine('Expense $130'))).toBeInTheDocument();
+      expect(screen.getByText(wholeLine('Budgeted —'))).toBeInTheDocument();
     });
 
     it('leaves Budgeted out when no budget covered any spending', () => {

@@ -1,11 +1,13 @@
 import * as Schema from 'effect/Schema';
-import type { Wire } from '../common/wire';
+import { MissingRate, type Wire } from '../common/wire';
 import { ReconciliationResponse } from './ledger';
 
 /** `GET /reconciliation/ageing`: the ageing part of `GET /reconciliation`, in the workspace currency. */
 export const ReconciliationAgeing = Schema.Struct({
   currency: Schema.String,
   ageing: ReconciliationResponse.fields.ageing,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
+  missingRates: ReconciliationResponse.fields.missingRates,
 });
 export type ReconciliationAgeing = Wire<typeof ReconciliationAgeing>;
 

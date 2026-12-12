@@ -1,5 +1,6 @@
-import { currencyCodeOrDefault } from '../../../common/utils/currency.util';
+import { appDefaultCurrency, currencyOrOwn } from '../../../common/utils/currency.util';
 import { formatMoney } from '../../../common/utils/format-money.util';
+import { addMoney } from '../../../common/utils/money.util';
 import { neutralizeSpreadsheetFormulaCell } from '../../../common/utils/spreadsheet-formula.util';
 import { type Transaction, TransactionType } from '../../../entities/transaction.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../../categories/uncategorized-category';
@@ -46,7 +47,7 @@ export function mapWorkspaceTransactionRows(
     debit: transaction.debit != null ? Number(transaction.debit) : null,
     credit: transaction.credit != null ? Number(transaction.credit) : null,
     amount: transaction.amount != null ? Number(transaction.amount) : null,
-    currency: currencyCodeOrDefault(transaction.currency),
+    currency: currencyOrOwn(transaction.currency, appDefaultCurrency()),
     category: neutralize(transaction.category?.name) || UNCATEGORIZED_CATEGORY_NAME,
     branch: neutralize(transaction.branch?.name),
     wallet: neutralize(transaction.wallet?.name),
@@ -55,19 +56,26 @@ export function mapWorkspaceTransactionRows(
   }));
 }
 
+/** Totals per currency: the export converts nothing, so amounts of two currencies never add up. */
 export function buildWorkspaceSummaryRows(rows: WorkspaceTransactionExportRow[]) {
-  const totalIncome = rows.reduce((sum, row) => sum + (row.credit || 0), 0);
-  const totalExpense = rows.reduce((sum, row) => sum + (row.debit || 0), 0);
   const incomeCount = rows.filter(row => row.transactionType === 'Приход').length;
   const expenseCount = rows.filter(row => row.transactionType === 'Расход').length;
+  const totals = [...new Set(rows.map(row => row.currency))].sort().flatMap(currency => {
+    const own = rows.filter(row => row.currency === currency);
+    const income = own.reduce((sum, row) => addMoney(sum, row.credit || 0, currency), 0);
+    const expense = own.reduce((sum, row) => addMoney(sum, row.debit || 0, currency), 0);
+    return [
+      { Показатель: `Сумма приходов (${currency})`, Значение: income },
+      { Показатель: `Сумма расходов (${currency})`, Значение: expense },
+      { Показатель: `Баланс (${currency})`, Значение: addMoney(income, -expense, currency) },
+    ];
+  });
 
   return [
     { Показатель: 'Всего транзакций', Значение: rows.length },
     { Показатель: 'Приходы', Значение: incomeCount },
     { Показатель: 'Расходы', Значение: expenseCount },
-    { Показатель: 'Сумма приходов', Значение: totalIncome },
-    { Показатель: 'Сумма расходов', Значение: totalExpense },
-    { Показатель: 'Баланс', Значение: totalIncome - totalExpense },
+    ...totals,
   ];
 }
 

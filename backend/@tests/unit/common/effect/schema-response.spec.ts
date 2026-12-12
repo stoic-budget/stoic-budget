@@ -107,6 +107,32 @@ describe('ContractResponseInterceptor', () => {
   });
 });
 
+describe('a currency named without the day its rate is missing from', () => {
+  const Total = Schema.Struct({
+    missingRates: Schema.Array(Schema.String),
+    missing: Schema.optional(
+      Schema.Array(Schema.Struct({ currency: Schema.String, firstDay: Schema.String })),
+    ),
+  });
+  const context = {
+    getClass: () => ({ name: 'TestController' }),
+    getHandler: () => ({ name: 'total' }),
+  } as never;
+  const answer = (value: unknown) =>
+    lastValueFrom(new ContractResponseInterceptor(Total).intercept(context, { handle: () => of(value) }));
+
+  it('is a contract drift, though the answer decodes', async () => {
+    await expect(answer({ missingRates: ['USD'] })).rejects.toMatchObject({
+      response: { code: 'CONTRACT_RESPONSE_DRIFT', params: { issues: '.missingRates: no day for USD' } },
+    });
+  });
+
+  it('passes once the day is named', async () => {
+    const dated = { missingRates: ['USD'], missing: [{ currency: 'USD', firstDay: '2026-03-10' }] };
+    await expect(answer(dated)).resolves.toEqual(dated);
+  });
+});
+
 /** A stored row as the list query loads it, before the answer is cut to its contract. */
 const transactionRow = {
   id: 'tx-1',

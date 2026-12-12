@@ -66,32 +66,49 @@ describe('TablePageHeader', () => {
     expect(screen.getByText('Advertising')).toBeInTheDocument();
   });
 
+  it('offers to set a rate under a balance that has none', () => {
+    renderHeader({ column: 'amount', currency: 'USD', total: null, missingRates: ['XTS'] });
+
+    expect(screen.getByRole('link', { name: 'Set a rate' })).toHaveAttribute(
+      'href',
+      '/settings/profile?tab=data&section=exchange-rates',
+    );
+  });
+
   it("shows the table's balance under the title, with a typographic minus", () => {
-    renderHeader({ column: 'amount', currency: 'USD', total: -1250.5, missing: [] });
+    renderHeader({ column: 'amount', currency: 'USD', total: -1250.5, missingRates: [] });
 
     expect(screen.getByText('−$1,250.50')).toHaveClass('seneca-ct__balance-value--down');
   });
 
   it('marks a positive balance as up and leaves zero neutral', () => {
-    const { unmount } = renderHeader({ column: 'amount', currency: 'USD', total: 80, missing: [] });
+    const { unmount } = renderHeader({ column: 'amount', currency: 'USD', total: 80, missingRates: [] });
     expect(screen.getByText('$80.00')).toHaveClass('seneca-ct__balance-value--up');
     unmount();
 
-    renderHeader({ column: 'amount', currency: 'USD', total: 0, missing: [] });
+    renderHeader({ column: 'amount', currency: 'USD', total: 0, missingRates: [] });
     const zero = screen.getByText('$0.00');
     expect(zero).not.toHaveClass('seneca-ct__balance-value--up');
     expect(zero).not.toHaveClass('seneca-ct__balance-value--down');
   });
 
   it('names the currencies left out of the balance', () => {
-    renderHeader({ column: 'amount', currency: 'USD', total: 10, missing: ['ABC', 'XYZ'] });
+    renderHeader({ column: 'amount', currency: 'USD', total: 10, missingRates: ['ABC', 'XYZ'] });
 
     expect(screen.getByText('Without ABC, XYZ: no exchange rate')).toBeInTheDocument();
   });
 
   it('draws no balance for a table without a money column', () => {
-    const { container } = renderHeader({ column: null, currency: 'USD', total: null, missing: [] });
+    const { container } = renderHeader({ column: null, currency: 'USD', total: null, missingRates: [] });
 
     expect(container.querySelector('.seneca-ct__balance')).toBeNull();
+  });
+
+  it('shows a dash for a balance with no rate, and names the currency', () => {
+    renderHeader({ column: 'amount', currency: 'USD', total: null, missingRates: ['XTS'] });
+
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.getByText('Without XTS: no exchange rate')).toBeInTheDocument();
+    expect(screen.queryByText('$0.00')).toBeNull();
   });
 });

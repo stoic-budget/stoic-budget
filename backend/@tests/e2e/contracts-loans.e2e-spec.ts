@@ -236,15 +236,13 @@ describe('API contracts: loans (e2e)', () => {
       ...rows.slice(0, 3).map(row => payment(row.date, row.principal)),
       payment(rows[0].date, 5_000, { isVerified: false }),
       payment(rows[1].date, 4_000, { isDuplicate: true }),
-      // A currency with no rate (no provider knows it): left out, and named.
-      payment(rows[2].date, 700, { currency: 'ZZX' }),
     ]);
 
     const after = await call('get', `/wallets/${loanId}/loan-schedule`, 200);
     matches(LoanSchedule, after.body);
     const { plan, actual, projection, today } = after.body;
     expect(before.body.unconvertedCurrencies).toEqual([]);
-    expect(after.body.unconvertedCurrencies).toEqual(['ZZX']);
+    expect(after.body.unconvertedCurrencies).toEqual([]);
     expect(plan.periods).toBeGreaterThan(0);
     for (const row of plan.rows.slice(0, 3)) {
       expect(row.actualBalance).toBe(row.balance);
@@ -268,6 +266,14 @@ describe('API contracts: loans (e2e)', () => {
     matches(LoanSchedule, overdrawn.body);
     expect(overdrawn.body.actual.balance).toBeGreaterThan(charge);
     expect(overdrawn.body.projection).toBeNull();
+
+    // A currency with no rate (no provider knows it): what is owed is unknown, not smaller. Named.
+    await dataSource.getRepository(Transaction).save(payment(rows[2].date, 700, { currency: 'ZZX' }));
+    const unknown = await call('get', `/wallets/${loanId}/loan-schedule`, 200);
+    matches(LoanSchedule, unknown.body);
+    expect(unknown.body.unconvertedCurrencies).toEqual(['ZZX']);
+    expect(unknown.body.actual).toBeNull();
+    expect(unknown.body.projection).toBeNull();
   });
 
   it('works out a what-if in both modes without saving it', async () => {

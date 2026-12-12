@@ -3,6 +3,7 @@
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
+import { MissingRatesNote } from '@/app/(main)/reports/components/cash-flow/MissingRatesNote';
 import {
   fillTemplateNodes,
   PRIVATE_CLASS,
@@ -30,8 +31,36 @@ export interface GoalPlanCardProps {
  */
 export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps): React.JSX.Element {
   const t = useIntlayer('goalDetailPage');
+  const rates = useIntlayer('reportsPage');
 
-  const statusLabels: Record<GoalPlanStatus, string> = {
+  // A currency with no rate leaves every figure of the plan unknown: say which, and stop there.
+  if (plan.status === 'unknown') {
+    return (
+      <Box
+        sx={{
+          border: '1px solid',
+          borderColor: 'divider',
+          borderRadius: tokens.radius.md,
+          bgcolor: 'background.paper',
+          p: 2.5,
+          mt: 3,
+        }}
+      >
+        <Typography sx={{ fontSize: 15, fontWeight: 500, color: 'var(--foreground)', mb: 1 }}>
+          {t.planTitle}
+        </Typography>
+        <MissingRatesNote
+          missing={plan.missing}
+          message={
+            (rates.labels as Record<string, { value?: string } | undefined>).cfRatesNeeded?.value ??
+            ''
+          }
+        />
+      </Box>
+    );
+  }
+
+  const statusLabels: Record<Exclude<GoalPlanStatus, 'unknown'>, string> = {
     reached: t.statusReached.value,
     on_track: t.statusOnTrack.value,
     tight: t.statusTight.value,
@@ -55,7 +84,7 @@ export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps):
         ? t.planPaceNone.value
         : undefined;
 
-  const free = plan.capacity.free;
+  const free = plan.capacity.free ?? 0;
 
   return (
     <Box
@@ -130,7 +159,7 @@ export function GoalPlanCard({ plan, locale, formatAmount }: GoalPlanCardProps):
         <Stat
           label={t.planPace}
           value={
-            plan.pace.monthsObserved === 0 ? (
+            plan.pace.monthsObserved === 0 || plan.pace.perMonth === null ? (
               '—'
             ) : (
               <PrivateAmount>{formatAmount(plan.pace.perMonth)}</PrivateAmount>
@@ -220,7 +249,7 @@ function Stat({
 }
 
 /** Sage for good news, ochre for attention, terracotta for a plan that does not fit. */
-function statusTone(status: GoalPlanStatus): string {
+function statusTone(status: Exclude<GoalPlanStatus, 'unknown'>): string {
   switch (status) {
     case 'reached':
     case 'on_track':

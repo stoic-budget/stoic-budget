@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import type { CreateManualExpenseBody } from '../../contracts';
+import { formatDay } from '../../contracts/money/day';
 import type { Category } from '../../entities';
 import { CategoryType } from '../../entities/category.entity';
 import type { TaxRate } from '../../entities/tax-rate.entity';
@@ -94,7 +95,7 @@ export async function readManualExpenseInput(
     });
   }
 
-  const transactionDate = new Date(parsedDate.toISOString().slice(0, 10));
+  const transactionDate = new Date(formatDay(parsedDate));
 
   return {
     amountValue,

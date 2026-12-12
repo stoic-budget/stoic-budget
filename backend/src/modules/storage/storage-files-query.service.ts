@@ -6,6 +6,7 @@ import { FileStorageService } from '../../common/services/file-storage.service';
 import { visibleTags } from '../../common/utils/tag-privacy.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import { FilePermission, SharedLink, Statement, Tag, Transaction } from '../../entities';
+import { hideMixedTotals } from '../statements/helpers/mixed-totals';
 import type { StorageViewFilters } from './interfaces/storage-view-filters.interface';
 import { StorageAccessService } from './storage-access.service';
 import { fileAccessOf } from './storage-file-role.util';
@@ -141,6 +142,8 @@ export class StorageFilesQueryService {
         }),
       );
 
+      await hideMixedTotals(this.statementRepository.manager, workspaceId, enrichedStatements);
+
       let filtered = enrichedStatements;
       const deletedFilter = filters?.deleted ?? 'exclude';
       if (deletedFilter === 'only') {
@@ -270,6 +273,7 @@ export class StorageFilesQueryService {
     redactPrivateRows(transactions, membership?.id ?? null);
     // And another member's private tags are not shown at all.
     statement.tags = visibleTags(statement.tags, membership?.id ?? null);
+    await hideMixedTotals(this.statementRepository.manager, statement.workspaceId, [statement]);
 
     const fileAvailability = await this.fileStorageService.getFileAvailability(statement);
     const access = fileAccessOf({ isUploader: isOwner, membership, grant: userPermission });

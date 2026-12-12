@@ -82,7 +82,9 @@ describe('buildMonthCloseModel', () => {
     const waiting = dashboard({ statementsPendingReview: 2, unapprovedCash: -40 });
     const confirmed = dashboard({ statementsPendingReview: 0, unapprovedCash: 0 });
 
-    expect(buildMonthCloseModel(waiting, OCTOBER).notCounted).toBe(-40);
+    expect(buildMonthCloseModel(waiting, OCTOBER).notCounted).toEqual({ amount: -40 });
     expect(buildMonthCloseModel(confirmed, OCTOBER).notCounted).toBeNull();
+    const unrated = dashboard({ statementsPendingReview: 2, unapprovedCash: null });
+    expect(buildMonthCloseModel(unrated, OCTOBER).notCounted).toEqual({ amount: null });
   });
 });

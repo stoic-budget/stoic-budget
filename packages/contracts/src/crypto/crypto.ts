@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, Timestamp, type Wire } from '../common/wire';
 import { SupportedChainId } from '../requests/crypto';
 
 /** Coin amounts stay decimal strings: 18-decimal tokens overflow a JS number. */
@@ -42,18 +42,18 @@ export type CryptoWalletList = Wire<typeof CryptoWalletList>;
 export const CryptoHolding = Schema.Struct({
   asset: Schema.String,
   amount: CoinAmount,
-  /** Current price of one unit, in the summary currency. */
-  price: Schema.Number,
+  /** Current price of one unit, in the summary currency; null without a USD rate to it. */
+  price: Schema.NullOr(Schema.Number),
   /** The day of the last stored price, when CoinGecko gave none today; absent for today's price (#696). */
   priceAsOf: Schema.optionalKey(DateOnly),
-  value: Schema.Number,
+  value: Schema.NullOr(Schema.Number),
   /** What one coin cost on average (FIFO); null when no purchase is on record. */
   avgCost: Schema.NullOr(Schema.Number),
   cost: Schema.NullOr(Schema.Number),
   unrealized: Schema.NullOr(Schema.Number),
   unrealizedPercent: Schema.NullOr(Schema.Number),
-  /** Profit already taken on this asset, over the whole history we hold. */
-  realized: Schema.Number,
+  /** Profit already taken on this asset, over the whole history; null while a row waits for a rate. */
+  realized: Schema.NullOr(Schema.Number),
   /** A disposal had no purchase behind it, so the basis is only part of the story. */
   basisIncomplete: Schema.Boolean,
 });
@@ -67,20 +67,22 @@ export const CryptoSummary = Schema.Struct({
    * `month` already over: the portfolio as the last sync before its end valued
    * it, with `holdings` empty, since which coins were held then is not kept.
    */
-  portfolioValue: Schema.Number,
-  /** Booked value of incoming transfers over the window. */
-  income: Schema.Number,
-  /** Booked value of outgoing transfers, including gas, over the window. */
-  expense: Schema.Number,
+  portfolioValue: Schema.NullOr(Schema.Number),
+  /** Booked value of incoming transfers over the window; null while one has no rate. */
+  income: Schema.NullOr(Schema.Number),
+  /** Booked value of outgoing transfers, including gas, over the window; null likewise. */
+  expense: Schema.NullOr(Schema.Number),
   walletCount: Schema.Number,
   holdings: Schema.Array(CryptoHolding),
   /** Held but unpriceable, so deliberately outside `portfolioValue`. */
   unpriced: Schema.Array(Schema.Struct({ asset: Schema.String, amount: CoinAmount })),
-  /** ['USD'] when no USD rate to the workspace currency is known: values are USD at face value (#787). */
+  /** ['USD'] when no USD rate to the workspace currency is known: prices, values and gains are null (#787). */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   cost: Schema.NullOr(Schema.Number),
   unrealized: Schema.NullOr(Schema.Number),
-  realized: Schema.Number,
+  /** Null while a row waits for a rate, as `cost` is. */
+  realized: Schema.NullOr(Schema.Number),
   /** Percent move against yesterday's prices; null when a price is missing. */
   portfolioChangeSinceYesterday: Schema.NullOr(Schema.Number),
 });
@@ -111,8 +113,10 @@ export type CryptoTransactionList = Wire<typeof CryptoTransactionList>;
 /** `GET /crypto/history`: the portfolio's value on the days a sync recorded it. */
 export const CryptoHistory = Schema.Struct({
   currency: Schema.String,
-  series: Schema.Array(Schema.Struct({ date: Schema.String, value: Schema.Number })),
-  /** Currencies of snapshots with no rate to `currency`, counted at face value (#787). */
+  /** A day's value is null when its snapshot is in a currency with no rate to `currency` (#787). */
+  series: Schema.Array(Schema.Struct({ date: Schema.String, value: Schema.NullOr(Schema.Number) })),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
+  /** Currencies of snapshots with no rate to `currency`. */
   missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type CryptoHistory = Wire<typeof CryptoHistory>;
@@ -125,9 +129,10 @@ export const CryptoDisposal = Schema.Struct({
   date: Schema.String,
   /** Coins sold, as far as a purchase backs them. */
   amount: Schema.Number,
-  proceeds: Schema.Number,
-  cost: Schema.Number,
-  gain: Schema.Number,
+  /** Proceeds, cost and gain are null while a row of the coin waiting for a rate could change them. */
+  proceeds: Schema.NullOr(Schema.Number),
+  cost: Schema.NullOr(Schema.Number),
+  gain: Schema.NullOr(Schema.Number),
   /** When the oldest consumed purchase was made; null when none did. */
   acquiredOn: Schema.NullOr(Schema.String),
   heldDays: Schema.NullOr(Schema.Number),
@@ -145,11 +150,15 @@ export type CryptoDisposal = Wire<typeof CryptoDisposal>;
 export const CryptoGains = Schema.Struct({
   currency: Schema.String,
   disposals: Schema.Array(CryptoDisposal),
-  proceeds: Schema.Number,
-  cost: Schema.Number,
-  gain: Schema.Number,
+  /** Null while a row waiting for a rate leaves the total unknown. */
+  proceeds: Schema.NullOr(Schema.Number),
+  cost: Schema.NullOr(Schema.Number),
+  gain: Schema.NullOr(Schema.Number),
   /** Sales with coins no purchase backs; their gain is not a finished number. */
   incompleteCount: Schema.Number,
+  /** Currencies without a rate that the report waits for. */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
 });
 export type CryptoGains = Wire<typeof CryptoGains>;
 
@@ -177,6 +186,8 @@ export const CryptoGainsByOwner = Schema.Struct({
       disposals: Schema.Array(CryptoDisposal),
     }),
   ),
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
 });
 export type CryptoGainsByOwner = Wire<typeof CryptoGainsByOwner>;
 
@@ -184,6 +195,9 @@ export type CryptoGainsByOwner = Wire<typeof CryptoGainsByOwner>;
 export const CryptoSyncResult = Schema.Struct({
   imported: Schema.Number,
   skipped: Schema.Number,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
+  /** Currencies without a rate that rows were left out for. */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type CryptoSyncResult = Wire<typeof CryptoSyncResult>;
 

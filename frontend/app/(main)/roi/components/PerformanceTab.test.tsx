@@ -59,6 +59,7 @@ function returns(overrides: Partial<ReturnsData> = {}): ReturnsData {
       },
     ],
     flags: [],
+    missing: [],
     ...overrides,
   };
 }
@@ -138,6 +139,23 @@ describe('PerformanceTab', () => {
     expect(table.getByText('all time · not in the return')).toBeInTheDocument();
   });
 
+  it('names the currency with no rate and links to the first day it is needed', () => {
+    hook.data = returns({
+      flags: [{ code: 'missing_fx', detail: 'XTS' }],
+      missing: [
+        { currency: 'XTS', firstDay: '2026-03-04' },
+        { currency: 'XXX', firstDay: '2026-01-01' },
+      ],
+    });
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    const alert = within(screen.getByTestId('returns-flags')).getByRole('alert');
+    expect(alert).toHaveTextContent('No exchange rate for XTS');
+    expect(alert).not.toHaveTextContent(/left out/);
+    expect(within(alert).getByRole('link', { name: /Set a rate/ })).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
+  });
+
   it('says crypto is counted at face value when there is no rate, as a warning', () => {
     hook.data = returns({ flags: [{ code: 'crypto_face_value', detail: 'USD' }] });
 
@@ -180,5 +198,58 @@ describe('PerformanceTab', () => {
 
     expect(hook.range).toBe('1y');
     expect(onRangeChange).toHaveBeenCalledWith('5y');
+  });
+
+  /** A flow of the account has no rate: nothing summed from the flows is known. */
+  const unrated = () =>
+    returns({
+      summary: {
+        ...returns().summary,
+        endValue: null,
+        contributions: null,
+        withdrawals: null,
+        income: null,
+        gain: null,
+        netInvested: null,
+        returnPercent: null,
+        annualizedPercent: null,
+      },
+      sources: [
+        {
+          ...returns().sources[0],
+          endValue: null,
+          contributions: null,
+          withdrawals: null,
+          income: null,
+          gain: null,
+          returnPercent: null,
+          includedInReturn: false,
+          flags: ['missing_fx'],
+        },
+      ],
+      flags: [{ code: 'missing_fx', detail: 'XTS' }],
+    });
+
+  it('prints dashes for the headline figures with no rate, and names the currency', () => {
+    hook.data = unrated();
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    const kpis = within(screen.getByTestId('returns-kpis'));
+    // Money in, value now, the gain and the percentage.
+    expect(kpis.getAllByText('—')).toHaveLength(4);
+    expect(kpis.queryByText('€0.00')).toBeNull();
+    expect(screen.getByTestId('returns-flags')).toHaveTextContent('XTS');
+  });
+
+  it('prints dashes in the row of a source with no rate', () => {
+    hook.data = unrated();
+
+    render(<PerformanceTab range="1y" onRangeChange={vi.fn()} />);
+
+    const table = within(screen.getByTestId('returns-sources'));
+    // Value, net in, income, gain and return.
+    expect(table.getAllByText('—')).toHaveLength(5);
+    expect(table.queryByText('€0.00')).toBeNull();
   });
 });

@@ -27,15 +27,16 @@ interface BalanceGroupRowProps {
   formatIn: (value: number, currency: string) => string;
 }
 
-/** How much the group moved over the window. */
-function changeOf(group: NetWorthGroup): number {
-  return group.amount - (group.series[0] ?? group.amount);
+/** How much the group moved over the window; null when either end has no exchange rate. */
+function changeOf(group: NetWorthGroup): number | null {
+  const first = group.series.length > 0 ? group.series[0] : group.amount;
+  return group.amount === null || first === null ? null : group.amount - first;
 }
 
 /** Up is good for what is owned and bad for what is owed; no change says nothing. */
 function tone(group: NetWorthGroup): 'up' | 'down' | 'flat' {
   const change = changeOf(group);
-  if (change === 0) {
+  if (!change) {
     return 'flat';
   }
   return change > 0 === (group.side === 'asset') ? 'up' : 'down';
@@ -77,8 +78,11 @@ export function BalanceGroupRow({
           : !isDebtType(wallet.type)),
     );
   const change = changeOf(group);
-
   const rowTone = tone(group);
+  const figure = (value: number | null): React.ReactNode =>
+    value === null ? '—' : formatWhole(value);
+  // A line drawn across a day with no rate would be a figure nobody added up.
+  const points = group.series.filter((value): value is number => value !== null);
 
   return (
     <li className="seneca-dashboard__balance">
@@ -104,11 +108,11 @@ export function BalanceGroupRow({
             `seneca-dashboard__balance-trend--${rowTone}`,
           )}
         >
-          <Sparkline points={group.series} h={28} w={160} />
+          {points.length === group.series.length && <Sparkline points={points} h={28} w={160} />}
         </span>
         <span className="seneca-dashboard__balance-figures">
-          <span className="seneca-dashboard__balance-amount">{formatWhole(group.amount)}</span>
-          {change !== 0 && (
+          <span className="seneca-dashboard__balance-amount">{figure(group.amount)}</span>
+          {change !== null && change !== 0 && (
             <span
               className={clsx(
                 'seneca-dashboard__balance-trend',
@@ -138,7 +142,7 @@ export function BalanceGroupRow({
                 <li key={line.id}>
                   <Link href="/net-worth" className="seneca-dashboard__balance-line">
                     <span>{line.name}</span>
-                    <span>{formatWhole(line.amount)}</span>
+                    <span>{figure(line.amount)}</span>
                   </Link>
                 </li>,
               ];
@@ -148,7 +152,9 @@ export function BalanceGroupRow({
                 <Link href={`/accounts/${account.id}`} className="seneca-dashboard__balance-line">
                   <span>{account.name}</span>
                   <PrivateAmount>
-                    {formatIn(Math.abs(account.balance), account.currency)}
+                    {account.balance === null
+                      ? '—'
+                      : formatIn(Math.abs(account.balance), account.currency)}
                   </PrivateAmount>
                 </Link>
               </li>

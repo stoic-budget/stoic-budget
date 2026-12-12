@@ -1,4 +1,5 @@
 import type { Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
 import { type Payable, PayableStatus } from '../../entities/payable.entity';
 import type { PayablesService } from '../payables/payables.service';
 
@@ -26,7 +27,7 @@ export async function settleWithRow(
   const left = payable ? Number(payable.amount) - paid : 0;
   if (paid > 0 && left > 0) {
     return payablesService.addPayment(payableId, workspaceId, userId, {
-      amount: Math.round(left * 100) / 100,
+      amount: roundToScale(left),
       linkedTransactionId: transactionId,
     });
   }

@@ -1,6 +1,8 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { InvestmentHolding as HoldingView, PriceHealth } from '../../contracts';
 import type { InvestmentHolding } from '../../entities';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { convertOrNull } from '../exchange-rates/rate-lookup';
 import { readClassification } from './holding-classification';
 import { pricedUnits } from './metal-weight.util';
 
@@ -12,11 +14,7 @@ export async function holdingValueIn(
 ): Promise<number | null> {
   // A metal lot is priced per fine troy ounce, not per piece.
   const amount = pricedUnits(holding) * Number(holding.price);
-  if (!Number.isFinite(amount) || amount === 0) return 0;
-  const source = (holding.priceCurrency || to).toUpperCase();
-  if (source === to) return amount;
-  const rate = await rates.getRateOrNull(source, to, undefined, holding.workspaceId);
-  return rate === null ? null : amount * rate;
+  return convertOrNull(rates, amount, holding.priceCurrency, to, holding.workspaceId);
 }
 
 /** A holding as the investments page reads it, valued in `currency`. */
@@ -40,10 +38,20 @@ export async function holdingView(
     priceCurrency: holding.priceCurrency,
     priceSource: holding.priceSource,
     pricedAt: holding.pricedAt?.toISOString() ?? null,
-    value: Math.round(value * 100) / 100,
+    value: roundToScale(value),
     noRate: converted === null,
     hasTrades,
     priceHealth: holding.symbol ? priceHealth : null,
     ...readClassification(holding),
   };
 }
+
+/** What an account's holdings are worth together, or null while one of them has no rate. */
+export const accountValue = (rows: Array<Pick<HoldingView, 'value' | 'noRate'>>): number | null =>
+  rows.some(row => row.noRate) ? null : roundToScale(rows.reduce((sum, row) => sum + row.value, 0));
+
+/** The holdings with no rate, as gaps of `day`: a holding is valued at that day's rate. */
+export const unratedHoldingGaps = (
+  rows: Array<Pick<HoldingView, 'priceCurrency' | 'noRate'>>,
+  day: string,
+) => rows.filter(row => row.noRate).map(row => ({ currency: row.priceCurrency, firstDay: day }));

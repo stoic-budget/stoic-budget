@@ -65,6 +65,13 @@ export const wholeUnitDigits = (): {
   return { minimumFractionDigits: digits, maximumFractionDigits: digits };
 };
 
+/** A number with exactly `digits` decimals, in the stored locale: `5.000` for a dinar, `1 501` for a yen. */
+export const formatStoredFixed = (value: number, digits: number): string =>
+  new Intl.NumberFormat(resolveLocaleTag(readStoredFormatPreferences().locale), {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(value);
+
 /** A plain whole-units number in the stored locale: `1 235`, or `1 234,56` with rounding off. */
 export const formatWholeNumber = (value: number): string =>
   new Intl.NumberFormat(

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { hasReceiptAmount, mapReceiptsToStatements } from './receipt-document-mapping';
 
+const mapAll = (receipts: Parameters<typeof mapReceiptsToStatements>[0]) =>
+  mapReceiptsToStatements(receipts, 'EUR');
+
 describe('mapReceiptsToStatements', () => {
   it('skips receipts without amount', () => {
-    const result = mapReceiptsToStatements([
+    const result = mapAll([
       {
         id: 'r-1',
         subject: 'Payment 1',
@@ -33,7 +36,7 @@ describe('mapReceiptsToStatements', () => {
   });
 
   it('keeps the original receipt source next to the receipt row source', () => {
-    const result = mapReceiptsToStatements([
+    const result = mapAll([
       {
         id: 'scan-1',
         source: 'scan',
@@ -74,7 +77,7 @@ describe('mapReceiptsToStatements', () => {
   });
 
   it('includes scan receipts with linked statement even without amount', () => {
-    const result = mapReceiptsToStatements([
+    const result = mapAll([
       {
         id: 'scan-bank-1',
         source: 'scan',
@@ -123,7 +126,7 @@ describe('mapReceiptsToStatements', () => {
   });
 
   it('maps uploaded store receipts to receipt rows', () => {
-    const result = mapReceiptsToStatements([
+    const result = mapAll([
       {
         id: 'upload-1',
         source: 'upload',
@@ -147,7 +150,7 @@ describe('mapReceiptsToStatements', () => {
 
   it('keeps the receipt tags so the Tag column can show them', () => {
     const tag = { id: 'tag-1', name: 'Team Trip', color: null };
-    const [mapped] = mapReceiptsToStatements([
+    const [mapped] = mapAll([
       {
         id: 'scan-tagged',
         source: 'scan',

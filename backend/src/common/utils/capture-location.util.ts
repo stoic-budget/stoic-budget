@@ -5,7 +5,7 @@ export type CaptureLocation = {
 };
 
 /** ~1 m. More digits add nothing for a receipt and only sharpen a user's position. */
-export const roundCoordinate = (value: number): number => Math.round(value * 1e5) / 1e5;
+export const roundCoordinate = (value: number): number => Math.round(value * 1e5) / 1e5; // not money: a map coordinate
 
 export const isValidCoordinatePair = (lat: unknown, lng: unknown): lat is number =>
   typeof lat === 'number' &&

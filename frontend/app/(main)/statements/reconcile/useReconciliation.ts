@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
+import type { MissingRate } from '@/app/lib/contracts';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 
@@ -19,7 +20,7 @@ export interface OpenItem {
   dueDate: string | null;
   createdAt: string;
   status: string;
-  amountInWorkspace: number;
+  amountInWorkspace: number | null;
 }
 
 export interface BankRow {
@@ -34,6 +35,7 @@ export interface BankRow {
 
 export interface ReconciliationData {
   currency: string;
+  missing?: MissingRate[];
   matches: Array<{
     itemId: string;
     transactionId: string;
@@ -45,11 +47,13 @@ export interface ReconciliationData {
   unmatchedItems: OpenItem[];
   unmatchedRowCount: number;
   duplicates: Array<{ vendor: string; amount: number; currency: string; itemIds: string[] }>;
+  /** Currencies of the open items with no rate: why an ageing figure is null. */
+  missingRates: string[];
   ageing: Array<{
     direction: 'payable' | 'receivable';
-    buckets: Record<AgeingBucket, number>;
-    total: number;
-    top: Array<{ vendor: string; amount: number; bucket: AgeingBucket }>;
+    buckets: Record<AgeingBucket, number | null>;
+    total: number | null;
+    top: Array<{ vendor: string; amount: number | null; bucket: AgeingBucket }>;
   }>;
 }
 

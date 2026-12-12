@@ -46,8 +46,10 @@ const createQueryBuilderMock = (result: unknown) => ({
   getMany: vi.fn().mockResolvedValue(result),
 });
 
+// The workspace's days are UTC here, whatever zone the machine is in: its window is local midnight
+// of the UTC day the date falls on.
 const createExpectedWindow = (days: number, targetDate: string | Date) => {
-  const endDate = new Date(targetDate);
+  const endDate = new Date(`${new Date(targetDate).toISOString().slice(0, 10)}T00:00:00`);
   endDate.setHours(23, 59, 59, 999);
 
   const since = new Date(endDate);
@@ -76,6 +78,12 @@ describe('DashboardService', () => {
   const transactionRepo = createRepoMock();
   // Raw queries: the account count for the opening balance (none unless a test says so).
   (transactionRepo as any).query = vi.fn(async () => [{ count: 0 }]);
+  // The rows booked to no account, what the all-accounts balance adds to the accounts' own.
+  const mockHeld = (unassigned: Array<{ currency: string; balance: string }>) =>
+    (transactionRepo as any).query.mockImplementation(async (sql: string) => {
+      if (/t\.wallet_id IS NULL/.test(sql)) return unassigned;
+      return /COUNT\(\*\)/.test(sql) ? [{ count: 0 }] : [];
+    });
   const statementRepo = createRepoMock();
   const payableRepo = createRepoMock();
   // Raw queries: the newest bill of each repeating series (none unless a test says so).
@@ -100,7 +108,7 @@ describe('DashboardService', () => {
     workspaceRepo.findOne.mockResolvedValue({ currency: 'KZT' });
     exchangeRatesService.getRate.mockResolvedValue(1);
     exchangeRatesService.getRateOrNull.mockResolvedValue(1);
-    (transactionRepo as any).query.mockResolvedValue([{ count: 0 }]);
+    mockHeld([]);
     budgetsService.withinLimitSpending.mockResolvedValue([]);
     service = new DashboardService(
       transactionRepo,
@@ -400,7 +408,8 @@ describe('DashboardService', () => {
       expense30d: 50,
       netFlow30d: 150,
     };
-    const latestTransactionDate = new Date('2026-02-10T08:30:00Z');
+    // As the driver reads a `date` column: local midnight.
+    const latestTransactionDate = new Date('2026-02-10T00:00:00');
     const cashFlow = [{ date: '2026-02-10', income: 200, expense: 50 }];
     const topMerchants = [{ name: 'Kaspi', amount: 50000, count: 10 }];
     const topCategories = [{ id: 'cat-1', name: 'Utilities', amount: 30000, count: 5 }];
@@ -430,7 +439,7 @@ describe('DashboardService', () => {
     const result = await service.getDashboard('user-1', 'ws-1', '30d');
 
     const requestedWindow = createExpectedWindow(30, '2026-03-19T12:00:00Z');
-    const adjustedWindow = createExpectedWindow(30, latestTransactionDate);
+    const adjustedWindow = createExpectedWindow(30, '2026-02-10T12:00:00Z');
 
     expect((service as any).getSnapshot).toHaveBeenNthCalledWith(
       1,
@@ -490,7 +499,7 @@ describe('DashboardService', () => {
     vi.spyOn(service as any, 'getSnapshot').mockResolvedValue(emptySnapshot);
     vi
       .spyOn(service as any, 'getLatestTransactionDate')
-      .mockResolvedValue(new Date('2026-02-10T08:30:00Z'));
+      .mockResolvedValue(new Date('2026-02-10T00:00:00'));
     vi.spyOn(service as any, 'getActions').mockResolvedValue([]);
     vi.spyOn(service as any, 'getCashFlow').mockResolvedValue([]);
     vi.spyOn(service as any, 'getTopMerchants').mockResolvedValue([]);
@@ -512,12 +521,12 @@ describe('DashboardService', () => {
     const txQb = createQueryBuilderMock([
       { currency: 'USD', income: '1200', expense: '200', unapprovedCash: '0' },
     ]);
-    const balanceQb = createQueryBuilderMock([{ currency: 'USD', balance: '1500.5' }]);
+    mockHeld([{ currency: 'USD', balance: '1500.5' }]);
     const payableQb = createQueryBuilderMock([
       { currency: 'USD', totalPayable: '300', totalOverdue: '50' },
     ]);
 
-    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb).mockReturnValueOnce(balanceQb);
+    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb);
     payableRepo.createQueryBuilder.mockReturnValue(payableQb);
     workspaceRepo.findOne.mockResolvedValue({ currency: 'USD' });
 
@@ -538,6 +547,7 @@ describe('DashboardService', () => {
       currency: 'USD',
       missingRates: [],
       notCountedRates: [],
+      missing: [],
     });
     // walletRepo should NOT be used for balance computation
     expect(walletRepo.createQueryBuilder).not.toHaveBeenCalled();
@@ -547,8 +557,7 @@ describe('DashboardService', () => {
     const txQb = createQueryBuilderMock([
       { currency: 'USD', income: '0', expense: '0', unapprovedCash: '0' },
     ]);
-    const balanceQb = createQueryBuilderMock([{ currency: 'USD', balance: '0' }]);
-    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb).mockReturnValueOnce(balanceQb);
+    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb);
     payableRepo.createQueryBuilder.mockReturnValue(createQueryBuilderMock([]));
     workspaceRepo.findOne.mockResolvedValue({ currency: 'USD' });
 
@@ -560,7 +569,11 @@ describe('DashboardService', () => {
     expect(column('AS expense')).toContain('t.is_verified = true');
     // Unapproved cash measures what still waits, so it keeps the unconfirmed rows.
     expect(column('AS "unapprovedCash"')).not.toContain('is_verified');
-    expect(balanceQb.andWhere).toHaveBeenCalledWith('t.isVerified = true');
+    // The balance counts rows as an account does: confirmed, not duplicate, not pending.
+    const heldSql = (transactionRepo as any).query.mock.calls
+      .map(([sql]: [string]) => sql)
+      .find((sql: string) => /t\.wallet_id IS NULL/.test(sql));
+    expect(heldSql).toContain('is_verified = true');
   });
 
   it('counts uncategorised rows for data health whether or not they are confirmed', async () => {
@@ -593,7 +606,7 @@ describe('DashboardService', () => {
       { currency: 'USD', income: '10', expense: '2', unapprovedCash: '1' },
       { currency: 'KZT', income: '1000', expense: '500', unapprovedCash: '0' },
     ]);
-    const balanceQb = createQueryBuilderMock([
+    mockHeld([
       { currency: 'USD', balance: '3' },
       { currency: 'KZT', balance: '700' },
     ]);
@@ -602,7 +615,7 @@ describe('DashboardService', () => {
       { currency: 'KZT', totalPayable: '200', totalOverdue: '50' },
     ]);
 
-    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb).mockReturnValueOnce(balanceQb);
+    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb);
     payableRepo.createQueryBuilder.mockReturnValue(payableQb);
     workspaceRepo.findOne.mockResolvedValue({ currency: 'KZT' });
     exchangeRatesService.getRate.mockResolvedValue(500);
@@ -659,8 +672,32 @@ describe('DashboardService', () => {
     );
 
     // No transaction in XTS, so only the bill can tell the banner.
-    expect(result.totalPayable).toBe(40);
+    expect(result.totalPayable).toBeNull();
+    expect(result.totalOverdue).toBeNull();
     expect(result.missingRates).toEqual(['XTS']);
+    // The bill does not touch the flows: they are numbers.
+    expect(result.income30d).toBe(0);
+    expect(result.expense30d).toBe(0);
+  });
+
+  it('getSnapshot keeps the bills a number when they are all in the workspace currency', async () => {
+    transactionRepo.createQueryBuilder
+      .mockReturnValueOnce(createQueryBuilderMock([]))
+      .mockReturnValueOnce(createQueryBuilderMock([]));
+    payableRepo.createQueryBuilder.mockReturnValue(
+      createQueryBuilderMock([{ currency: 'KZT', totalPayable: '40', totalOverdue: '0' }]),
+    );
+    workspaceRepo.findOne.mockResolvedValue({ currency: 'KZT' });
+    exchangeRatesService.getRateOrNull.mockResolvedValue(null);
+
+    const result = await (service as any).getSnapshot(
+      'ws-1',
+      new Date('2026-02-01'),
+      new Date('2026-03-01'),
+    );
+
+    expect(result.totalPayable).toBe(40);
+    expect(result.income30d).toBe(0);
   });
 
   it("getSnapshot converts each day's income and spending at that day's rate", async () => {
@@ -696,8 +733,8 @@ describe('DashboardService', () => {
     const merchant = { name: 'ACME Store', currency: 'USD' };
     transactionRepo.createQueryBuilder.mockReturnValueOnce(
       createQueryBuilderMock([
-        { ...merchant, day: '2026-02-03', amount: '10', count: '1' },
-        { ...merchant, day: '2026-02-20', amount: '20', count: '1' },
+        { ...merchant, day: '2026-02-03', amount: '10', count: '1', purchases: '1' },
+        { ...merchant, day: '2026-02-20', amount: '20', count: '1', purchases: '1' },
       ]),
     );
     const [top] = await (service as any).getTopMerchants(
@@ -712,15 +749,14 @@ describe('DashboardService', () => {
     const row = {
       transactionType: TransactionType.EXPENSE,
       currency: 'USD',
-      credit: null,
       statementId: 'statement-1',
       statementStatus: 'completed',
       parsingDetails: null,
     };
     transactionRepo.createQueryBuilder.mockReturnValueOnce(
       createQueryBuilderMock([
-        { ...row, id: 'tx-1', date: '2026-02-20', debit: '20' },
-        { ...row, id: 'tx-2', date: '2026-02-03', debit: '10' },
+        { ...row, id: 'tx-1', date: '2026-02-20', moved: '20' },
+        { ...row, id: 'tx-2', date: '2026-02-03', moved: '10' },
       ]),
     );
     const recent = await (service as any).getRecentTransactions(
@@ -740,8 +776,8 @@ describe('DashboardService', () => {
     const row = { id: 'cat-1', name: 'Groceries', color: null, icon: null, currency: 'USD' };
     transactionRepo.createQueryBuilder.mockReturnValueOnce(
       createQueryBuilderMock([
-        { ...row, day: '2026-02-03', amount: '10', count: '1' },
-        { ...row, day: '2026-02-20', amount: '20', count: '2' },
+        { ...row, day: '2026-02-03', amount: '10', count: '1', purchases: '1' },
+        { ...row, day: '2026-02-20', amount: '10', count: '2', purchases: '2' },
       ]),
     );
     exchangeRatesService.getRateOrNull.mockImplementation(
@@ -756,7 +792,7 @@ describe('DashboardService', () => {
 
     expect(category).toMatchObject({
       id: row.id,
-      amount: 10 * rateOn['2026-02-03'] + 20 * rateOn['2026-02-20'],
+      amount: 10 * rateOn['2026-02-03'] + 2 * 10 * rateOn['2026-02-20'],
       count: 3,
     });
   });
@@ -765,12 +801,12 @@ describe('DashboardService', () => {
     const txQb = createQueryBuilderMock([
       { currency: 'USD', income: '1200', expense: '200', unapprovedCash: '0' },
     ]);
-    const balanceQb = createQueryBuilderMock([{ currency: 'USD', balance: '1500.5' }]);
+    mockHeld([{ currency: 'USD', balance: '1500.5' }]);
     const payableQb = createQueryBuilderMock([
       { currency: 'USD', totalPayable: '300', totalOverdue: '50' },
     ]);
 
-    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb).mockReturnValueOnce(balanceQb);
+    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb);
     payableRepo.createQueryBuilder.mockReturnValue(payableQb);
     workspaceRepo.findOne.mockResolvedValue({ currency: 'USD' });
 
@@ -787,19 +823,23 @@ describe('DashboardService', () => {
     const txQb = createQueryBuilderMock([
       { currency: 'USD', income: '1200', expense: '200', unapprovedCash: '0' },
     ]);
-    const balanceQb = createQueryBuilderMock([{ currency: 'USD', balance: '1500.5' }]);
+    mockHeld([{ currency: 'USD', balance: '1500.5' }]);
     const payableQb = createQueryBuilderMock([
       { currency: 'USD', totalPayable: '300', totalOverdue: '50' },
     ]);
 
-    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb).mockReturnValueOnce(balanceQb);
+    transactionRepo.createQueryBuilder.mockReturnValueOnce(txQb);
     payableRepo.createQueryBuilder.mockReturnValue(payableQb);
     workspaceRepo.findOne.mockResolvedValue({ currency: 'USD' });
 
     await (service as any).getSnapshot('ws-1', new Date('2026-02-01'), new Date('2026-03-01'));
 
     expect(txQb.andWhere).toHaveBeenCalledWith('t.isDuplicate = false');
-    expect(balanceQb.andWhere).toHaveBeenCalledWith('t.isDuplicate = false');
+    // The balance counts rows as an account does: confirmed, not duplicate, not pending.
+    const heldSql = (transactionRepo as any).query.mock.calls
+      .map(([sql]: [string]) => sql)
+      .find((sql: string) => /t\.wallet_id IS NULL/.test(sql));
+    expect(heldSql).toContain('is_duplicate = false');
   });
 
   it('applyActiveStatementTransactionFilters applies the shared workspace and date filters', () => {
@@ -876,8 +916,8 @@ describe('DashboardService', () => {
 
     const result = await (service as any).getCashFlow(
       'ws-1',
-      new Date('2026-02-01'),
-      new Date('2026-02-03'),
+      new Date(2026, 1, 1),
+      new Date(2026, 1, 3),
       30,
     );
 
@@ -900,8 +940,8 @@ describe('DashboardService', () => {
 
     const result = await (service as any).getCashFlow(
       'ws-1',
-      new Date('2026-01-27'),
-      new Date('2026-02-09'),
+      new Date(2026, 0, 27),
+      new Date(2026, 1, 9),
       90,
     );
 
@@ -954,8 +994,7 @@ describe('DashboardService', () => {
       counterpartyName: `ACME ${id}`,
       fileName: null,
       transactionType,
-      debit: transactionType === TransactionType.EXPENSE ? amount : null,
-      credit: transactionType === TransactionType.INCOME ? amount : null,
+      moved: amount,
       currency: 'KZT',
       isPrivate: false,
       ownerMemberId: null,
@@ -995,8 +1034,7 @@ describe('DashboardService', () => {
       counterpartyName: `ACME ${id}`,
       fileName: null,
       transactionType: TransactionType.EXPENSE,
-      debit: '10',
-      credit: null,
+      moved: '10',
       currency: 'KZT',
       isPrivate,
       ownerMemberId: isPrivate ? 'member-2' : null,
@@ -1041,8 +1079,8 @@ describe('DashboardService', () => {
 
   it('getTopMerchants returns top 5 expense merchants sorted by amount', async () => {
     const rows = [
-      { name: 'Kaspi', currency: 'KZT', amount: '50000', count: '10' },
-      { name: 'Halyk', currency: 'KZT', amount: '30000', count: '5' },
+      { name: 'Kaspi', currency: 'KZT', amount: '5000', count: '10', purchases: '10' },
+      { name: 'Halyk', currency: 'KZT', amount: '6000', count: '5', purchases: '5' },
     ];
     const qb = createQueryBuilderMock(rows);
     transactionRepo.createQueryBuilder.mockReturnValue(qb);
@@ -1070,10 +1108,11 @@ describe('DashboardService', () => {
         color: '#0584C7',
         icon: '/uploads/utilities.png',
         currency: 'KZT',
-        amount: '40000',
+        amount: '5000',
         count: '8',
+        purchases: '8',
       },
-      { id: null, name: null, color: null, icon: null, currency: 'KZT', amount: '15000', count: '3' },
+      { id: null, name: null, color: null, icon: null, currency: 'KZT', amount: '5000', count: '3', purchases: '3' },
     ];
     const qb = createQueryBuilderMock(rows);
     transactionRepo.createQueryBuilder.mockReturnValue(qb);
@@ -1133,6 +1172,7 @@ describe('DashboardService', () => {
       currency: 'KZT',
       amount: String(900 - i * 100),
       count: '1',
+        purchases: '1',
     }));
     const qb = createQueryBuilderMock(rows);
     transactionRepo.createQueryBuilder.mockReturnValue(qb);
@@ -1161,7 +1201,8 @@ describe('DashboardService', () => {
   });
 
   it('getLatestTransactionDate returns the latest valid transaction date', async () => {
-    const latestTransactionDate = new Date('2026-02-10T08:30:00Z');
+    // As the driver reads a `date` column: local midnight.
+    const latestTransactionDate = new Date('2026-02-10T00:00:00');
     const qb = createQueryBuilderMock({ latestTransactionDate });
     transactionRepo.createQueryBuilder.mockReturnValue(qb);
 
@@ -1177,8 +1218,7 @@ describe('DashboardService', () => {
       {
         id: 'tx-income',
         description: 'Salary',
-        debit: null,
-        credit: '150000',
+        moved: '150000',
         transactionType: TransactionType.INCOME,
         currency: 'KZT',
         date: '2026-02-10',
@@ -1195,8 +1235,7 @@ describe('DashboardService', () => {
       {
         id: 'tx-expense',
         description: 'Grocery Store',
-        debit: '5000',
-        credit: null,
+        moved: '5000',
         transactionType: TransactionType.EXPENSE,
         currency: 'KZT',
         date: '2026-02-09',
@@ -1261,8 +1300,7 @@ describe('DashboardService', () => {
       {
         id: 'tx-manual',
         description: 'Sold Mac Mini M4',
-        debit: null,
-        credit: '1132',
+        moved: '1132',
         transactionType: TransactionType.INCOME,
         currency: 'USD',
         date: '2026-10-16',
@@ -1318,7 +1356,7 @@ describe('DashboardService', () => {
 
     vi
       .spyOn(service as any, 'getLatestTransactionDate')
-      .mockResolvedValue(new Date('2026-02-10T08:30:00Z'));
+      .mockResolvedValue(new Date('2026-02-10T00:00:00'));
 
     transactionRepo.createQueryBuilder
       .mockReturnValueOnce(createQueryBuilderMock([]))
@@ -1435,17 +1473,12 @@ describe('DashboardService', () => {
   });
   describe('getCommitments', () => {
     const commitmentDay = (offset: number) => {
-      const date = new Date();
-      date.setHours(0, 0, 0, 0);
-      date.setDate(date.getDate() + offset);
-      return date;
+      const now = new Date();
+      return new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset);
     };
 
-    const primeBalance = (balance: string) => {
-      transactionRepo.createQueryBuilder.mockReturnValue(
-        createQueryBuilderMock([{ currency: 'KZT', balance }]),
-      );
-    };
+    // No account yet: the money there is is what the rows booked to no account add up to.
+    const primeBalance = (balance: string) => mockHeld([{ currency: 'KZT', balance }]);
 
     it('starts from the everyday accounts and the banks no account holds, once there are accounts', async () => {
       const query = (transactionRepo as any).query as Mock;
@@ -1457,7 +1490,9 @@ describe('DashboardService', () => {
                 { id: 'wallet-1', name: 'Checking', currency: 'KZT', initial_balance: '700' },
                 { id: 'wallet-2', name: 'Card', currency: 'KZT', initial_balance: '-250' },
               ]
-            : [{ currency: 'KZT', balance: '150' }],
+            : /t\.wallet_id IS NULL/.test(sql)
+              ? []
+              : [{ currency: 'KZT', balance: '150' }],
       );
       // The card's rows, read as the Accounts page reads them.
       transactionRepo.createQueryBuilder.mockReturnValue(
@@ -1473,6 +1508,26 @@ describe('DashboardService', () => {
       expect(result.openingBalance).toBe(650);
       const wallets = query.mock.calls.find(([sql]) => String(sql).includes('initial_balance'));
       expect(wallets?.[1]).toEqual(['ws-1', ['checking', 'cash', 'credit_card']]);
+    });
+
+    it('has no opening balance, and no totals, while money is in a currency with no rate', async () => {
+      mockHeld([
+        { currency: 'KZT', balance: '100' },
+        { currency: 'XTS', balance: '50' },
+      ]);
+      exchangeRatesService.getRateOrNull.mockImplementation(async (from: string) =>
+        from === 'XTS' ? null : 1,
+      );
+      payableRepo.find.mockResolvedValue([]);
+      subscriptionRepo.find.mockResolvedValue([]);
+
+      const result = await service.getCommitments('ws-1', 10);
+
+      expect(result.openingBalance).toBeNull();
+      expect(result.totalCommitted).toBeNull();
+      expect(result.lowestBalance).toBeNull();
+      expect(result.days).toEqual([]);
+      expect(result.missingRates).toEqual(['XTS']);
     });
 
     it('pulls overdue payables to today and keeps undated ones off the curve', async () => {
@@ -1504,7 +1559,7 @@ describe('DashboardService', () => {
     });
 
     it('projects the occurrences of a repeating bill not made yet, at the series amount', async () => {
-      vi.useFakeTimers().setSystemTime(new Date(2026, 0, 15));
+      vi.useFakeTimers().setSystemTime(new Date(Date.UTC(2026, 0, 15)));
       try {
         primeBalance('5000');
         // The January bill exists (changed to 900 for that month alone); February does not yet.
@@ -1538,7 +1593,7 @@ describe('DashboardService', () => {
     });
 
     it('places the bill an upgraded series missed on today, then goes on from it', async () => {
-      vi.useFakeTimers().setSystemTime(new Date(2026, 10, 16));
+      vi.useFakeTimers().setSystemTime(new Date(Date.UTC(2026, 10, 16)));
       try {
         primeBalance('5000');
         // Brought over from an old flag: its last bill was paid on 7 October.
@@ -1572,7 +1627,7 @@ describe('DashboardService', () => {
     });
 
     it('goes on after a deleted newest occurrence, as the job does', async () => {
-      vi.useFakeTimers().setSystemTime(new Date(2026, 10, 16));
+      vi.useFakeTimers().setSystemTime(new Date(Date.UTC(2026, 10, 16)));
       try {
         primeBalance('5000');
         const deleted = {
@@ -1605,7 +1660,7 @@ describe('DashboardService', () => {
     });
 
     it("projects a loan's bills at its schedule's amounts, the last with the whole balance (#1123)", async () => {
-      vi.useFakeTimers().setSystemTime(new Date(2026, 11, 1));
+      vi.useFakeTimers().setSystemTime(new Date(Date.UTC(2026, 11, 1)));
       try {
         primeBalance('200000');
         // Interest-only, 100,000 at 6% for 8 months: 500 a month, then 100,500.
@@ -1728,7 +1783,7 @@ describe('DashboardService', () => {
         items.filter(item => item.sourceId === id);
 
       beforeEach(() => {
-        vi.useFakeTimers().setSystemTime(new Date(2026, 0, 15));
+        vi.useFakeTimers().setSystemTime(new Date(Date.UTC(2026, 0, 15)));
       });
       afterEach(() => {
         vi.useRealTimers();
@@ -1833,7 +1888,7 @@ describe('DashboardService', () => {
     });
 
     it('projects monthly subscriptions with month-end clamping and flags the shortfall', async () => {
-      vi.useFakeTimers().setSystemTime(new Date(2026, 0, 15));
+      vi.useFakeTimers().setSystemTime(new Date(Date.UTC(2026, 0, 15)));
       try {
         primeBalance('250');
         payableRepo.find.mockResolvedValue([]);
@@ -1865,7 +1920,7 @@ describe('DashboardService', () => {
     });
 
     it("leaves out a charge already paid ahead, but not one a past period's payment was recorded against (#601)", async () => {
-      vi.useFakeTimers().setSystemTime(new Date(2026, 10, 5));
+      vi.useFakeTimers().setSystemTime(new Date(Date.UTC(2026, 10, 5)));
       try {
         primeBalance('1000');
         payableRepo.find.mockResolvedValue([]);
@@ -1918,7 +1973,7 @@ describe('DashboardService', () => {
 
   describe('getMonthlyCashFlow', () => {
     beforeEach(() => {
-      vi.useFakeTimers({ now: new Date('2026-03-15T12:00:00'), doNotFake: ['nextTick'] });
+      vi.useFakeTimers({ now: new Date('2026-03-15T12:00:00Z'), doNotFake: ['nextTick'] });
     });
 
     afterEach(() => {
@@ -2118,10 +2173,11 @@ describe('DashboardService', () => {
       categories: [{ name: 'Utilities', color: null, icon: null, amount: 40, count: 1 }],
       counterparties: [],
       totals: { income: 100, expense: 40, rows: 2 },
+      notCountedRates: [],
     };
 
     beforeEach(() => {
-      vi.useFakeTimers({ now: new Date('2026-03-19T12:00:00'), doNotFake: ['nextTick'] });
+      vi.useFakeTimers({ now: new Date('2026-03-19T12:00:00Z'), doNotFake: ['nextTick'] });
     });
 
     afterEach(() => {
@@ -2221,7 +2277,7 @@ describe('DashboardService', () => {
         new Date('2023-05-31'),
       );
 
-      expect(result.income30d).toBe(0);
+      expect(result.income30d).toBeNull();
       // Left out, not counted at face value: the two lists stay apart.
       expect(result.notCountedRates).toEqual([salary.currency]);
       expect(result.missingRates).toEqual([]);
@@ -2258,7 +2314,7 @@ describe('DashboardService', () => {
 
       const result = await service.getMonthlyCashFlow('ws-1', '12m', '2023-05');
 
-      expect(result.totals.income).toBe(0);
+      expect(result.totals.income).toBeNull();
       expect(result.notCountedRates).toEqual([salary.currency]);
     });
 
@@ -2274,6 +2330,29 @@ describe('DashboardService', () => {
       expect(result.notCountedRates).toEqual([]);
     });
 
+    it('getRecentTransactions answers an unrated row with no amount, never 0', async () => {
+      transactionRepo.createQueryBuilder.mockReturnValue(
+        createQueryBuilderMock([
+          {
+            ...salary,
+            id: 'tx-1',
+            transactionType: 'expense',
+            moved: '120',
+            statementId: 'st-1',
+          },
+        ]),
+      );
+
+      const [row] = await (service as any).getRecentTransactions(
+        'ws-1',
+        new Date('2023-05-01'),
+        new Date('2023-05-31'),
+        null,
+      );
+
+      expect(row.amount).toBeNull();
+    });
+
     it('getTrends returns the currencies it left out', async () => {
       transactionRepo.createQueryBuilder.mockReturnValue(
         createQueryBuilderMock([{ ...salary, income: '12000', expense: '0', amount: '12000', count: '1' }]),
@@ -2281,7 +2360,7 @@ describe('DashboardService', () => {
 
       const result = await service.getTrends('ws-1', 30, '2023-05');
 
-      expect(result.sources.statements.income).toBe(0);
+      expect(result.sources.statements.income).toBeNull();
       expect(result.notCountedRates).toEqual([salary.currency]);
     });
 

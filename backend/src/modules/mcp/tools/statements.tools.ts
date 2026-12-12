@@ -74,7 +74,7 @@ export function statementTools(
       output: StatementDetail,
       readOnly: true,
       run: async (ctx, args) => {
-        const statement = await statements.findOne(args.id, ctx.workspaceId);
+        const statement = await statements.findOneForAnswer(args.id, ctx.workspaceId);
         redactPrivateRows(statement.transactions ?? [], ctx.memberId);
         return statement;
       },

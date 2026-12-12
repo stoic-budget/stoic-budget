@@ -50,7 +50,7 @@ export function CalculatorTab() {
     [result, investmentValue],
   );
   const currencySymbol =
-    new Intl.NumberFormat(locale, { style: 'currency', currency })
+    new Intl.NumberFormat(locale, { style: 'currency', currency }) // not money: only the currency symbol, no amount
       .formatToParts(0)
       .find(part => part.type === 'currency')?.value ?? currency;
 

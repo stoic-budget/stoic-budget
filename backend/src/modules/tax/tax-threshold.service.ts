@@ -5,28 +5,38 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, IsNull, Not, Raw, Repository } from 'typeorm';
 import { countedWhere } from '../../common/utils/counted-transactions.util';
 import { convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { readWorkspaceProfile } from '../../common/utils/workspace-profile.util';
+import type { MissingRate } from '../../contracts';
+import { parseDay } from '../../contracts/money/day';
 import { TaxThresholdPeriod } from '../../entities/tax-jurisdiction.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { VatStatus, Workspace, WorkspaceKind } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { missingCodes, missingFromDays, noteMissing } from '../exchange-rates/missing-days';
+import { foreignTarget, rateOrNull } from '../exchange-rates/rate-lookup';
 import type { TaxThresholdReachedEvent } from '../notifications/events/notification-events';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
 import { toDateOnly } from './jurisdictions.service';
+import { applyArrivedRates } from './rated-invoice-rows';
 import { salesCategorySql } from './sales-categories';
+import { waitingRowGaps } from './unrated-invoice-rows';
 
 export interface ThresholdStatus {
   /** Null when the jurisdiction publishes no threshold we track. */
   threshold: number | null;
-  turnover: number;
+  /** Null while a counted sale has no exchange rate: a partial sum is not turnover. */
+  turnover: number | null;
   currency: string;
-  percentUsed: number;
+  /** Null together with `turnover`. */
+  percentUsed: number | null;
   periodStart: string;
   periodEnd: string;
   /** Identifies the measuring window, so an alert can be tied to it. */
   window: string;
   /** Currencies of sales left out for want of an exchange rate on their day. */
   missingRateCurrencies: string[];
+  missing: MissingRate[];
 }
 
 /** Income that is not a sale: moving money, borrowing, wages, tax refunds. */
@@ -93,7 +103,9 @@ export class TaxThresholdService {
    * Turnover is the net of what was sold, not the tax on it, and only income
    * counts — purchases do not make you liable to register.
    */
-  async getStatus(workspaceId: string, now: Date = new Date()): Promise<ThresholdStatus | null> {
+  async getStatus(workspaceId: string, at?: Date): Promise<ThresholdStatus | null> {
+    // The turnover window ends on the workspace's own day (a UTC-midnight date, read by UTC parts).
+    const now = at ?? parseDay(await clockToday(this.workspaceRepository, workspaceId));
     // The threshold is what obliges a business to register for VAT. One that
     // is registered is past it, and a household never has to register.
     const workspace = await this.workspaceRepository.findOne({
@@ -139,8 +151,23 @@ export class TaxThresholdService {
     });
 
     let turnoverMinor = 0;
-    const missing = new Set<string>();
+    const to = await foreignTarget(this.exchangeRatesService, jurisdiction.currency, workspaceId);
+    const missing = new Map<string, string>();
+    const waiting = await waitingRowGaps(
+      this.transactionRepository,
+      workspaceId,
+      periodStart,
+      periodEnd,
+      { rates: this.exchangeRatesService, currency: jurisdiction.currency },
+    );
+    const rated = await applyArrivedRates(this.transactionRepository, workspaceId, sales);
+    for (const row of rated) waiting.delete(row.id);
     for (const sale of sales) {
+      const gaps = waiting.get(sale.id);
+      if (gaps) {
+        for (const gap of gaps) noteMissing(missing, gap.currency, gap.date, gap.to);
+        continue;
+      }
       if (sale.transactionNature && NOT_TURNOVER.has(sale.transactionNature)) {
         continue;
       }
@@ -160,31 +187,38 @@ export class TaxThresholdService {
       const rate =
         from === jurisdiction.currency
           ? 1
-          : await this.exchangeRatesService.getRateOrNull(
+          : await rateOrNull(
+              this.exchangeRatesService,
               from,
               jurisdiction.currency,
-              new Date(sale.transactionDate),
               workspaceId,
+              new Date(sale.transactionDate),
             );
       if (rate === null) {
-        missing.add(from);
+        noteMissing(missing, from, toDateOnly(sale.transactionDate), to);
         continue;
       }
 
       turnoverMinor += convertMinor(toMinor(net, from), from, jurisdiction.currency, rate);
     }
 
-    const turnover = fromMinor(turnoverMinor, jurisdiction.currency);
+    // Unknown, not partial: the sale with no rate may be the one that crosses
+    // the threshold, and a negative net row can pull the known part down, so
+    // the sum of what is priced is no lower bound either.
+    const known = missing.size === 0;
+    const turnover = known ? fromMinor(turnoverMinor, jurisdiction.currency) : null;
 
     return {
       threshold,
       turnover,
       currency: jurisdiction.currency,
-      percentUsed: threshold && threshold > 0 ? (turnover / threshold) * 100 : 0,
+      percentUsed:
+        turnover === null ? null : threshold && threshold > 0 ? (turnover / threshold) * 100 : 0,
       periodStart,
       periodEnd,
       window,
-      missingRateCurrencies: [...missing],
+      missingRateCurrencies: missingCodes(missing),
+      missing: missingFromDays(missing),
     };
   }
 
@@ -195,12 +229,16 @@ export class TaxThresholdService {
    * re-arms both alerts without a job to reset them, and re-running this on
    * the same day sends nothing the second time.
    */
-  async checkWorkspace(
-    workspaceId: string,
-    now: Date = new Date(),
-  ): Promise<ThresholdStatus | null> {
+  async checkWorkspace(workspaceId: string, now?: Date): Promise<ThresholdStatus | null> {
     const status = await this.getStatus(workspaceId, now);
     if (!(status?.threshold && status.threshold > 0)) {
+      return status;
+    }
+    // Unknown turnover neither raises an alert nor clears one: the stored level
+    // stays as it was until every sale in the window has a rate.
+    const percentUsed = status.percentUsed;
+    const turnover = status.turnover;
+    if (percentUsed === null || turnover === null) {
       return status;
     }
 
@@ -214,17 +252,14 @@ export class TaxThresholdService {
     const sentLevel =
       workspace.taxThresholdAlertWindow === status.window ? workspace.taxThresholdAlertLevel : 0;
 
-    const reachedLevel = status.percentUsed >= 100 ? 100 : status.percentUsed >= 80 ? 80 : 0;
+    const reachedLevel = percentUsed >= 100 ? 100 : percentUsed >= 80 ? 80 : 0;
     // A rolling window moves: turnover that fell clearly back (five points below
     // the level, every sale priced) re-arms it, so a later rise alerts again. A
     // calendar year re-arms only with the next year.
     const fellBack =
-      status.window.startsWith('rolling') &&
-      status.missingRateCurrencies.length === 0 &&
-      sentLevel > 0 &&
-      status.percentUsed < sentLevel - 5;
+      status.window.startsWith('rolling') && sentLevel > 0 && percentUsed < sentLevel - 5;
     if (fellBack) {
-      const level = status.percentUsed >= 80 ? 80 : 0;
+      const level = percentUsed >= 80 ? 80 : 0;
       await this.workspaceRepository.update(
         { id: workspaceId },
         { taxThresholdAlertLevel: level, taxThresholdAlertWindow: status.window },
@@ -242,16 +277,16 @@ export class TaxThresholdService {
     this.eventEmitter.emit('tax.threshold.reached', {
       workspaceId,
       level: reachedLevel,
-      turnover: status.turnover,
+      turnover,
       threshold: status.threshold,
       currency: status.currency,
-      percentUsed: Math.round(status.percentUsed),
+      percentUsed: Math.round(percentUsed),
       periodStart: status.periodStart,
       periodEnd: status.periodEnd,
     } satisfies TaxThresholdReachedEvent);
 
     this.logger.log(
-      `Workspace ${workspaceId} reached ${Math.round(status.percentUsed)}% of its ` +
+      `Workspace ${workspaceId} reached ${Math.round(percentUsed)}% of its ` +
         `${status.currency} ${status.threshold} registration threshold`,
     );
 

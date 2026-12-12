@@ -7,14 +7,20 @@ import { Effect, type Schema } from 'effect';
 import { Repository } from 'typeorm';
 import { EffectRuntime } from '../../common/effect/effect-runtime';
 import { describeHttpFailure, getJson } from '../../common/effect/http-json';
+import { clockToday } from '../../common/utils/workspace-clock.util';
+import { loadCurrency, loadWorkspaceTimeZone } from '../../common/utils/workspace-time-zone.util';
 import { ExchangeRate } from '../../entities/exchange-rate.entity';
 import { Transaction } from '../../entities/transaction.entity';
+import { Workspace } from '../../entities/workspace.entity';
 import { WorkspaceExchangeRate } from '../../entities/workspace-exchange-rate.entity';
 import { rateTtlMs } from './exchange-rate-cache-ttl';
 import { type CurrencyCoverage, currencyCoverage } from './exchange-rate-coverage';
 import { collectRateQuotes, foldRateCurve, type RatePoint } from './exchange-rate-curve';
+import { toDateOnly, workspaceRateDay } from './exchange-rate-day';
 import { closestQuote, nearestStoredQuote } from './exchange-rate-nearest';
 import { LatestRatesResponse, PublicRatesResponse } from './exchange-rates.http';
+import { baseCurrencyOfPublicUrl, publicCurrencyApiUrls } from './public-rate-urls';
+import { noRate } from './rate-lookup';
 
 /**
  * A rate and the day it was quoted for. `stale` marks a rate borrowed from an
@@ -61,9 +67,21 @@ export class ExchangeRatesService {
     @Optional()
     @InjectRepository(WorkspaceExchangeRate)
     private readonly workspaceRateRepository?: Repository<WorkspaceExchangeRate>,
+    @Optional()
+    @InjectRepository(Workspace)
+    private readonly workspaceRepository?: Repository<Workspace>,
   ) {
     this.apiKey = this.configService.get<string>('EXCHANGE_RATE_API_KEY');
   }
+
+  /** The workspace's time zone, so "today" is the day its people see; UTC when it cannot be read. */
+  async workspaceTimeZone(workspaceId: string): Promise<string> {
+    if (!this.workspaceRepository) return 'UTC';
+    return loadWorkspaceTimeZone(this.workspaceRepository, workspaceId).catch(() => 'UTC');
+  }
+
+  workspaceCurrency = (id: string, hard = false) =>
+    loadCurrency(this.workspaceRepository, id, hard);
 
   /**
    * The rate, or NULL when the pair has none on any day. There is no 1:1
@@ -95,7 +113,9 @@ export class ExchangeRatesService {
   ): Promise<RateQuote | null> {
     const normalizedFrom = this.normalizeCurrencyCode(from);
     const normalizedTo = this.normalizeCurrencyCode(to);
-    const rateDate = this.toDateOnly(date ?? new Date());
+    const rateDate =
+      (await workspaceRateDay(date, options.workspaceId, id => this.workspaceTimeZone(id))) ??
+      toDateOnly(date ?? new Date());
 
     if (normalizedFrom === normalizedTo) {
       return { rate: 1, rateDate, stale: false };
@@ -128,9 +148,11 @@ export class ExchangeRatesService {
       normalizedTo,
       rateDate,
     );
-    const fetched = cachedFallback
-      ? null
-      : await this.fetchRate(normalizedFrom, normalizedTo, rateDate);
+    // No provider has published a day that has not begun in UTC: no request, the last rate stands in.
+    const fetched =
+      cachedFallback || rateDate > toDateOnly(new Date())
+        ? null
+        : await this.fetchRate(normalizedFrom, normalizedTo, rateDate);
     if (fetched !== null) {
       return { rate: fetched, rateDate, stale: false };
     }
@@ -141,10 +163,8 @@ export class ExchangeRatesService {
       ? await this.findEarlierManualRate(manualWorkspace, normalizedFrom, normalizedTo, rateDate)
       : null;
     // The closer of the two to the requested day.
-    const quote = closestQuote([providerQuote, manualQuote]);
-    if (!quote) {
-      return null;
-    }
+    const quote = closestQuote([manualQuote, providerQuote]);
+    if (!quote) return noRate(this, normalizedFrom, normalizedTo, rateDate, options.workspaceId);
     const ageDays = Math.round(
       (new Date(rateDate).getTime() - new Date(quote.rateDate).getTime()) / DAY_MS,
     );
@@ -203,9 +223,7 @@ export class ExchangeRatesService {
 
     // 1. Cache
     const cached = await this.cacheManager.get<number>(cacheKey);
-    if (cached !== null && cached !== undefined) {
-      return cached;
-    }
+    if (Number(cached) > 0) return cached as number;
 
     // 2. Database
     const dbRate = await this.exchangeRateRepository.findOne({
@@ -215,9 +233,11 @@ export class ExchangeRatesService {
         rateDate: new Date(rateDate),
       },
     });
-    if (dbRate) {
-      await this.cacheManager.set(cacheKey, Number(dbRate.rate), rateTtlMs(this.isToday(rateDate)));
-      return Number(dbRate.rate);
+    // A rate too small for its column is stored as zero, and zero would turn money into nothing.
+    const stored = Number(dbRate?.rate);
+    if (stored > 0) {
+      await this.cacheManager.set(cacheKey, stored, rateTtlMs(this.isToday(rateDate)));
+      return stored;
     }
 
     const reverseDbRate = await this.exchangeRateRepository.findOne({
@@ -336,7 +356,7 @@ export class ExchangeRatesService {
     }
     const normalizedFrom = this.normalizeCurrencyCode(from);
     const normalizedTo = this.normalizeCurrencyCode(to);
-    const rateDate = this.toDateOnly(date ?? new Date());
+    const rateDate = toDateOnly(date ?? new Date());
     await this.workspaceRateRepository.delete({
       workspaceId,
       baseCurrency: normalizedTo,
@@ -354,6 +374,8 @@ export class ExchangeRatesService {
       ['workspaceId', 'baseCurrency', 'targetCurrency', 'rateDate'],
     );
     await this.cacheManager.del(this.manualCountCacheKey(workspaceId));
+    // Cached reports hold the figures (or the dash) from before this rate: start them over.
+    await this.cacheManager.set(`reports:version:${workspaceId}`, Date.now().toString(), 0);
     return { from: normalizedFrom, to: normalizedTo, rate, rateDate };
   }
 
@@ -421,8 +443,7 @@ export class ExchangeRatesService {
 
   /**
    * Every currency the workspace's rows carry, with whether a rate to the
-   * workspace currency exists. The dashboard and reports convert at 1.0 when
-   * none does; this is where that becomes visible instead of silent.
+   * workspace currency exists. Totals that include a currency with none stay unknown.
    */
   async coverageForWorkspace(
     workspaceId: string,
@@ -434,6 +455,7 @@ export class ExchangeRatesService {
       workspaceId,
       target: this.normalizeCurrencyCode(workspaceCurrency),
       sinceDays,
+      today: await clockToday(this.transactionRepository, workspaceId),
       normalize: code => this.normalizeCurrencyCode(code),
     });
   }
@@ -483,7 +505,7 @@ export class ExchangeRatesService {
         return;
       }
 
-      const today = this.toDateOnly(new Date());
+      const today = toDateOnly(new Date());
 
       for (const [target, rate] of Object.entries(data.conversion_rates)) {
         await this.saveRate(base, target, rate, today, 'exchangerate-api');
@@ -528,23 +550,13 @@ export class ExchangeRatesService {
     to: string,
     rateDate: string,
   ): Promise<number | null> {
-    for (const url of this.buildPublicCurrencyApiUrls(from, rateDate)) {
+    for (const url of publicCurrencyApiUrls(from, rateDate, this.isToday(rateDate))) {
       const rate = await this.fetchPublicCurrencyRate(url, to);
       if (rate) {
         return rate;
       }
     }
     return null;
-  }
-
-  private buildPublicCurrencyApiUrls(from: string, rateDate: string): string[] {
-    const datePath = this.isToday(rateDate) ? 'latest' : rateDate;
-    const fromCode = from.toLowerCase();
-    const endpoint = `v1/currencies/${fromCode}.json`;
-    return [
-      `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${datePath}/${endpoint}`,
-      `https://${datePath}.currency-api.pages.dev/${endpoint}`,
-    ];
   }
 
   private async fetchPublicCurrencyRate(url: string, to: string): Promise<number | null> {
@@ -554,7 +566,7 @@ export class ExchangeRatesService {
         return null;
       }
       const targetKey = to.toLowerCase();
-      const baseKey = this.extractBaseCurrencyFromPublicCurrencyUrl(url);
+      const baseKey = baseCurrencyOfPublicUrl(url);
       const rates = baseKey ? data[baseKey] : undefined;
       const rate =
         rates && typeof rates === 'object' && !Array.isArray(rates)
@@ -590,11 +602,6 @@ export class ExchangeRatesService {
     );
   }
 
-  private extractBaseCurrencyFromPublicCurrencyUrl(url: string): string | null {
-    const match = url.match(/\/currencies\/([a-z]{3})\.json$/i);
-    return match ? match[1].toLowerCase() : null;
-  }
-
   private async saveRate(
     from: string,
     to: string,
@@ -602,7 +609,7 @@ export class ExchangeRatesService {
     rateDate: string | Date,
     source: string,
   ): Promise<void> {
-    const dateStr = typeof rateDate === 'string' ? rateDate : this.toDateOnly(rateDate);
+    const dateStr = typeof rateDate === 'string' ? rateDate : toDateOnly(rateDate);
     await this.exchangeRateRepository
       .createQueryBuilder()
       .insert()
@@ -627,20 +634,6 @@ export class ExchangeRatesService {
    * on that string threw, and the whole transactions list came back 500 as soon
    * as a currency conversion was requested.
    */
-  private toDateOnly(date: Date | string): string {
-    if (typeof date === 'string') {
-      const dateOnly = /^\d{4}-\d{2}-\d{2}/.exec(date);
-      if (dateOnly) {
-        return dateOnly[0];
-      }
-      const parsed = new Date(date);
-      return Number.isNaN(parsed.getTime())
-        ? new Date().toISOString().split('T')[0]
-        : parsed.toISOString().split('T')[0];
-    }
-    return date.toISOString().split('T')[0];
-  }
-
   private normalizeCurrencyCode(currency: string): string {
     const normalized = currency.toUpperCase().trim();
     if (normalized === 'NIS' || normalized === '\u20aa') {
@@ -650,6 +643,6 @@ export class ExchangeRatesService {
   }
 
   private isToday(dateStr: string): boolean {
-    return dateStr === this.toDateOnly(new Date());
+    return dateStr === toDateOnly(new Date());
   }
 }

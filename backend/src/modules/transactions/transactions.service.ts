@@ -18,7 +18,6 @@ import {
   applyOwnerFilter,
   assertOwnerMemberInWorkspace,
 } from '../../common/utils/transaction-owner.util';
-import { redactPrivate, redactPrivateRows } from '../../common/utils/transaction-privacy.util';
 import { assertWorkspaceOwned, assertWorkspaceRefs } from '../../common/utils/workspace-refs.util';
 import type {
   BulkUpdateItemInput,
@@ -47,10 +46,11 @@ import {
   NOTHING_REPOINTED,
   repointSplitParts,
 } from './helpers/repoint-split-parts';
-import { allocateParts } from './helpers/split-allocation';
+import { rowForAnswer, rowsForAnswer } from './helpers/rows-for-answer';
+import { allocateParts, mergedForeignTotal } from './helpers/split-allocation';
 import { gatherSplitFingerprint } from './helpers/split-fingerprint';
 import { lockSplitGroup } from './helpers/split-group-lock';
-import { assertMayReshape, assertSplittable, memberIdOf } from './helpers/split-guards';
+import { assertMayReshape, checkSplittable, memberIdOf, rowCurrency } from './helpers/split-guards';
 import { assertTaxEditable } from './helpers/tax-edit-guard';
 import { applyPartCategory, cloneForSplit } from './helpers/transaction-split-clone';
 import { applyListFilters, type TransactionListFilters } from './transaction-list-filters';
@@ -128,7 +128,7 @@ export class TransactionsService {
       .take(limit);
 
     const [rows, total] = await query.getManyAndCount();
-    const rawData = redactPrivateRows(rows, viewerMemberId);
+    const rawData = await rowsForAnswer(this.exchangeRatesService, rows, viewerMemberId);
 
     if (!filters.convertTo) {
       return { data: rawData, total, page, limit };
@@ -167,7 +167,7 @@ export class TransactionsService {
     workspaceId: string,
     viewerMemberId: string | null,
   ): Promise<Transaction> {
-    return redactPrivate(await this.findOne(id, workspaceId), viewerMemberId);
+    return rowForAnswer(this.exchangeRatesService, this.findOne(id, workspaceId), viewerMemberId);
   }
 
   async update(
@@ -228,7 +228,7 @@ export class TransactionsService {
     }
 
     Object.assign(transaction, updateDto);
-    roundEditedAmounts(transaction, updateDto);
+    await roundEditedAmounts(this.transactionRepository.manager, transaction, updateDto);
 
     // `findOne` loaded the relation objects. On save TypeORM takes a loaded
     // relation over the foreign-key column, so a changed id would silently be
@@ -323,10 +323,6 @@ export class TransactionsService {
     return { updated, postedIds };
   }
 
-  private round2(value: number): number {
-    return Math.round(value * 100) / 100;
-  }
-
   /** Every workspace-scoped reference an update body can carry. */
   private assertWorkspaceOwnedRefs(
     updateDto: Pick<
@@ -369,7 +365,7 @@ export class TransactionsService {
     );
     // Fast path only: reject an obviously invalid request before opening a DB
     // transaction and taking a row lock. The authoritative check is the one below.
-    assertSplittable(original, dto, viewerMemberId);
+    await checkSplittable(this.transactionRepository.manager, original, dto, viewerMemberId);
 
     const before = { ...original };
     const splitGroupId = randomUUID();
@@ -389,14 +385,15 @@ export class TransactionsService {
         throw new NotFoundException(appError('TRANSACTION_NOT_FOUND'));
       }
 
-      const total = assertSplittable(locked, dto, viewerMemberId);
+      const { total, currency } = await checkSplittable(manager, locked, dto, viewerMemberId);
       const isExpense = locked.transactionType === TransactionType.EXPENSE;
       const rawForeign = locked.amountForeign ?? null;
       const { amounts, foreignAmounts } = allocateParts(
         total,
         rawForeign === null ? null : Number(rawForeign),
         dto.parts,
-        locked.currency,
+        currency,
+        locked.amountForeignCurrency,
       );
 
       const template = cloneForSplit(locked);
@@ -541,16 +538,9 @@ export class TransactionsService {
       // where a part's money lives.
       const total = roundToCurrency(
         parts.reduce((sum, part) => sum + Number(part.amount ?? part.debit ?? part.credit ?? 0), 0),
-        survivor.currency,
+        await rowCurrency(manager, survivor),
       );
-      // Null only when no part carries a foreign amount at all. A group whose
-      // foreign amounts genuinely total 0 keeps the 0, mirroring split(), which
-      // passes a present-but-zero amountForeign through as a number rather than
-      // treating it as absent.
-      const hasForeign = parts.some(part => (part.amountForeign ?? null) !== null);
-      const foreignTotal = hasForeign
-        ? this.round2(parts.reduce((sum, part) => sum + Number(part.amountForeign ?? 0), 0))
-        : null;
+      const foreignTotal = mergedForeignTotal(parts, survivor.amountForeignCurrency);
       const isExpense = survivor.transactionType === TransactionType.EXPENSE;
 
       survivor.amount = total;

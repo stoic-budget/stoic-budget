@@ -525,4 +525,29 @@ describe('split() preserves every money aggregate (real Postgres)', () => {
     expect(after.reportTotals).toEqual(before.reportTotals);
     expect(after.balanceSheet).toEqual(before.balanceSheet);
   });
+
+  it("splits and rejoins a row with no currency in the workspace's three digits", async () => {
+    await dataSource.getRepository(Workspace).update({ id: workspaceId }, { currency: 'KWD' });
+    const { id: _id, ...base } = await txRepo.findOneByOrFail({ id: targetTransactionId });
+    const row = await txRepo.save(
+      txRepo.create({
+        ...base,
+        currency: '',
+        amount: 3.345,
+        debit: 3.345,
+        splitGroupId: null,
+        splitIndex: null,
+        fingerprint: null,
+      }),
+    );
+
+    await transactionsService.split(row.id, workspaceId, userId, {
+      parts: [{ amount: 2.111 }, { amount: 1.234 }],
+    });
+    const parts = await transactionsService.getSplitParts(row.id, workspaceId);
+    expect(parts.map(part => num(part.amount))).toEqual([2.111, 1.234]);
+
+    await transactionsService.unsplit(row.id, workspaceId, userId);
+    expect(num((await txRepo.findOneByOrFail({ id: row.id })).amount)).toBe(3.345);
+  });
 });

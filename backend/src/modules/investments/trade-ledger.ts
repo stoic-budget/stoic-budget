@@ -9,6 +9,7 @@ import {
   splitLots,
   takeFromLots,
 } from '../../common/lots/lot-book';
+import { roundToScale } from '../../common/utils/money.util';
 
 /**
  * A holding's trades replayed into lots: what is held, what it cost, and what
@@ -171,10 +172,10 @@ export function replayTrades(trades: TradeEvent[], method: LotMethod): TradeLedg
           tradeId: trade.id,
           date: trade.date,
           quantity: round(trade.quantity, 8),
-          proceeds: round(proceeds, 2),
-          fee: round(trade.fee, 2),
-          cost: round(taken.cost, 2),
-          gain: round(gain, 2),
+          proceeds: roundToScale(proceeds),
+          fee: roundToScale(trade.fee),
+          cost: roundToScale(taken.cost),
+          gain: roundToScale(gain),
           acquiredOn: taken.oldest,
           heldDays: taken.oldest ? daysBetween(taken.oldest, trade.date) : null,
         });
@@ -200,25 +201,25 @@ export function replayTrades(trades: TradeEvent[], method: LotMethod): TradeLedg
   return {
     method,
     quantity: round(quantity, 8),
-    costBasis: round(cost, 2),
+    costBasis: roundToScale(cost),
     averageCost: quantity > LOT_EPSILON ? round(cost / quantity, 6) : null,
     openLots: lots.map(lot => ({
       tradeId: lot.ref ?? '',
       acquiredOn: lot.date,
       quantity: round(lot.quantity, 8),
       unitCost: round(lot.unitCost, 6),
-      cost: round(lot.quantity * lot.unitCost, 2),
+      cost: roundToScale(lot.quantity * lot.unitCost),
     })),
     sales,
-    realizedGain: round(realized, 2),
-    dividends: round(dividends, 2),
-    fees: round(fees, 2),
+    realizedGain: roundToScale(realized),
+    dividends: roundToScale(dividends),
+    fees: roundToScale(fees),
     years: [...years.values()]
       .sort((a, b) => a.year - b.year)
       .map(entry => ({
         year: entry.year,
-        realizedGain: round(entry.realizedGain, 2),
-        dividends: round(entry.dividends, 2),
+        realizedGain: roundToScale(entry.realizedGain),
+        dividends: roundToScale(entry.dividends),
       })),
   };
 }
@@ -239,6 +240,7 @@ export function splitFactorSince(trades: TradeEvent[], pricedOn: string | null):
     );
 }
 
+// not money: quantities and unit prices keep 6 to 8 decimals
 function round(value: number, decimals: number): number {
   const factor = 10 ** decimals;
   return Math.round(value * factor) / factor;

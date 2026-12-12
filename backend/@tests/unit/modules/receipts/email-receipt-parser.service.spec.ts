@@ -306,3 +306,10 @@ describe('EmailReceiptParserService.extractDate', () => {
     expect(extract('code 12.12.9999\nDate 05.03.2026')).toBe('05.03.2026');
   });
 });
+
+describe('normalizeDateHeader sender day', () => {
+  it('reads the day on the sender clock, not the UTC one', () => {
+    expect(normalizeDateHeader('Tue, 1 Dec 2026 23:30:00 -0500')).toBe('2026-12-01');
+    expect(normalizeDateHeader('Wed, 2 Dec 2026 00:30:00 +0100')).toBe('2026-12-02');
+  });
+});

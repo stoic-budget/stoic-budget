@@ -1,4 +1,6 @@
 import type { Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import type { Invoice } from '../../entities/invoice.entity';
 import { type Payable, PayableStatus } from '../../entities/payable.entity';
 
@@ -23,8 +25,12 @@ export async function amountToRemind(
   if (owed.status === PayableStatus.PAID || owed.status === PayableStatus.ARCHIVED) {
     return null;
   }
-  return Math.round((Number(owed.amount) - Number(owed.paidAmount ?? 0)) * 100) / 100;
+  return roundToScale(Number(owed.amount) - Number(owed.paidAmount ?? 0), owed.currency);
 }
+
+/** An amount as a reminder prints it: three digits for a three-decimal currency, else two. */
+export const reminderFigure = (amount: number, currency: string): string =>
+  `${amount.toFixed(amountScaleOf(currency))} ${currency}`;
 
 /**
  * The reminder's line for a partly paid invoice: the total stays the
@@ -34,7 +40,7 @@ export function openSentence(locale: string, due: number, invoice: Invoice): str
   if (!(due < Number(invoice.total))) {
     return '';
   }
-  const amount = `${due.toFixed(2)} ${invoice.currency}`;
+  const amount = reminderFigure(due, invoice.currency);
   return locale === 'ru'
     ? ` Из этой суммы осталось оплатить ${amount}.`
     : ` Of this, ${amount} is still open.`;

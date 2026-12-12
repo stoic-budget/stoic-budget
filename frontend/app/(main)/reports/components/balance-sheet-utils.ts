@@ -25,22 +25,6 @@ export const toDateInputValue = (date: Date): string => {
   return `${year}-${month}-${day}`;
 };
 
-export const buildEditableValues = (sections: BalanceAccountNode[]): Record<string, string> => {
-  const result: Record<string, string> = {};
-  const collect = (accounts: BalanceAccountNode[]): void => {
-    for (const account of accounts) {
-      if (account.isEditable) {
-        result[account.id] = account.amount.toFixed(2);
-      }
-      if (account.children.length > 0) {
-        collect(account.children);
-      }
-    }
-  };
-  collect(sections);
-  return result;
-};
-
 export const buildExpandableDefaults = (
   sections: BalanceAccountNode[],
 ): Record<string, boolean> => {

@@ -4,8 +4,11 @@ import { randomUUID } from 'crypto';
 import * as path from 'path';
 import type { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
+import { appDefaultCurrency, currencyOrOwn } from '../../common/utils/currency.util';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
+import { loadCurrency } from '../../common/utils/workspace-time-zone.util';
 import { Transaction } from '../../entities/transaction.entity';
+import { Workspace } from '../../entities/workspace.entity';
 import { AuditService } from '../audit/audit.service';
 import { WorkspaceExportFormat } from './dto/workspace-export.dto';
 import { logReportGeneration } from './helpers/report-query.util';
@@ -49,6 +52,15 @@ export class WorkspaceExportReport {
       .addOrderBy('transaction.createdAt', 'DESC')
       .getMany();
     redactPrivateRows(transactions, viewerMemberId);
+    // A row with no currency is in the workspace's: the file says so instead of naming the installation default.
+    const own =
+      (await loadCurrency(
+        this.transactionRepository.manager.getRepository(Workspace),
+        workspaceId,
+      )) ?? appDefaultCurrency();
+    for (const transaction of transactions) {
+      transaction.currency = currencyOrOwn(transaction.currency, own);
+    }
 
     const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
     const extensionMap: Record<WorkspaceExportFormat, string> = {

@@ -5,12 +5,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const apiGet = vi.hoisted(() => vi.fn());
 const apiPost = vi.hoisted(() => vi.fn());
+const apiPut = vi.hoisted(() => vi.fn());
 const uiLocale = vi.hoisted(() => ({ value: 'kk' }));
 
 vi.mock('../../../lib/api', () => ({
   default: {
     get: apiGet,
     post: apiPost,
+    put: apiPut,
   },
 }));
 
@@ -32,6 +34,7 @@ vi.mock('@/app/i18n', () => ({
       noData: { value: 'Pas de donnees' },
       refresh: { value: 'Actualiser' },
     },
+    missingRatesAction: { value: 'Set a rate' },
     errors: {
       loadReport: { value: 'Erreur de chargement' },
     },
@@ -51,6 +54,7 @@ describe('BalanceSheet', () => {
   beforeEach(() => {
     apiGet.mockReset();
     apiPost.mockReset();
+    apiPut.mockReset();
     uiLocale.value = 'kk';
   });
 
@@ -66,6 +70,7 @@ describe('BalanceSheet', () => {
         difference: 0,
         isBalanced: true,
         missingRates: [],
+        missing: [],
         personalLayoutAvailable: false,
         profile: 'business',
       },
@@ -91,6 +96,7 @@ describe('BalanceSheet', () => {
         difference: 0,
         isBalanced: true,
         missingRates: [],
+        missing: [],
         personalLayoutAvailable: false,
         profile: 'business',
       },
@@ -144,5 +150,99 @@ describe('BalanceSheet', () => {
         { responseType: 'blob' },
       );
     });
+  });
+
+  it('shows a dash for a computed line the server could not add up', async () => {
+    uiLocale.value = 'en';
+    const cash = {
+      id: 'cash',
+      code: 'ASSET_CASH',
+      name: 'Cash',
+      nameEn: 'Cash',
+      nameKk: null,
+      accountType: 'asset',
+      isEditable: false,
+      isAutoComputed: true,
+      isExpandable: false,
+      amount: null,
+      entered: null,
+      children: [],
+      position: 1,
+    };
+    apiGet.mockResolvedValue({
+      data: {
+        date: '2026-04-02',
+        currency: 'EUR',
+        assets: { total: null, sections: [cash, { ...cash, id: 'bank', amount: 40 }] },
+        liabilities: { total: null, sections: [] },
+        difference: null,
+        isBalanced: true,
+        missingRates: ['CHF'],
+        missing: [],
+        personalLayoutAvailable: false,
+        profile: 'home',
+      },
+    });
+
+    renderWithQuery(<BalanceSheet />);
+
+    expect(await screen.findByText(/CHF/)).toBeTruthy();
+    // The line with every rate keeps its figure; the other is a dash.
+    expect(screen.getByText(/40/)).toBeTruthy();
+    expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+  });
+
+  it('shows a typed value with no rate in its own currency, and saves only an edit, in it', async () => {
+    uiLocale.value = 'en';
+    const typed = {
+      id: 'car',
+      code: 'ASSET_FIXED',
+      name: 'Fixed assets',
+      nameEn: 'Fixed assets',
+      nameKk: null,
+      accountType: 'asset',
+      isEditable: true,
+      isAutoComputed: false,
+      isExpandable: false,
+      amount: null,
+      entered: { amount: 500, currency: 'XTS' },
+      children: [],
+      position: 1,
+    };
+    apiGet.mockResolvedValue({
+      data: {
+        date: '2026-04-02',
+        currency: 'EUR',
+        assets: { total: null, sections: [typed] },
+        liabilities: { total: null, sections: [] },
+        difference: null,
+        isBalanced: true,
+        missingRates: ['XTS'],
+        missing: [],
+        personalLayoutAvailable: false,
+        profile: 'home',
+      },
+    });
+    apiPut.mockResolvedValue({ data: {} });
+    const errors = vi.spyOn(console, 'error');
+
+    renderWithQuery(<BalanceSheet />);
+
+    const field = (await screen.findByLabelText('Fixed assets (XTS)')) as HTMLInputElement;
+    await waitFor(() => expect(field.value).toBe('500.00'));
+    expect(errors).not.toHaveBeenCalled();
+    fireEvent.blur(field);
+    expect(apiPut).not.toHaveBeenCalled();
+
+    fireEvent.change(field, { target: { value: '600' } });
+    fireEvent.blur(field);
+    await waitFor(() =>
+      expect(apiPut).toHaveBeenCalledWith('/reports/balance/snapshot', {
+        accountId: 'car',
+        amount: 600,
+        date: undefined,
+        currency: 'XTS',
+      }),
+    );
   });
 });

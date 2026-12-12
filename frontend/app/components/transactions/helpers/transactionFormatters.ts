@@ -1,4 +1,5 @@
-import { FALLBACK_CURRENCY, minorUnitsOf } from '@/app/lib/currency';
+import { FALLBACK_CURRENCY } from '@/app/lib/currency';
+import { formatMoney } from '@/app/lib/format-money';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { resolveLocaleTag } from '@/app/lib/user-format';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
@@ -18,13 +19,7 @@ export function formatDate(dateString: string, locale: string): string {
 
 export function formatAmount(amount: number, currency: string, locale: string): string {
   if (Number.isNaN(amount)) return '—';
-  return new Intl.NumberFormat(resolveLocale(locale), {
-    style: 'currency',
-    currency,
-    // The currency's own minor units: 12.345 KWD, ¥1,500, €12.50 (#1139).
-    minimumFractionDigits: minorUnitsOf(currency),
-    maximumFractionDigits: minorUnitsOf(currency),
-  }).format(amount);
+  return formatMoney(amount, currency, locale);
 }
 
 export function truncateText(text: string, maxLength = 60): string {

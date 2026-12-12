@@ -31,6 +31,7 @@ function createService(options: {
   /** Net movement per day of the savings account, in its own currency. */
   days?: Array<{ date: string; net: number }>;
   rate?: number | null;
+  unconverted?: string[];
   /** What the contribution sum answers, per goal. */
   contributed?: Array<{ goalId: string; total: string }>;
 }) {
@@ -68,13 +69,14 @@ function createService(options: {
           net: days.reduce((sum, day) => sum + day.net, 0),
           count: days.length,
           lastDate: null,
-          unconverted: [],
+          unconverted: options.unconverted ?? [],
         },
       ]),
     ),
   );
   const exchangeRates = {
     getRateOrNull: vi.fn(async () => (options.rate === undefined ? 0.5 : options.rate)),
+    workspaceCurrency: vi.fn(async () => 'KZT'),
   };
   return {
     service: new GoalProgressService(
@@ -108,6 +110,25 @@ describe('GoalProgressService', () => {
       status: 'following',
     });
     expect(exchangeRates.getRateOrNull).toHaveBeenCalledWith('USD', 'EUR', undefined, WORKSPACE_ID);
+  });
+
+  it("reads an account with no currency as the workspace currency, not the installation default", async () => {
+    const before = process.env.DEFAULT_CURRENCY;
+    process.env.DEFAULT_CURRENCY = 'JPY';
+    try {
+      const { service, exchangeRates } = createService({
+        wallets: [wallet({ currency: '' })],
+        days: [{ date: '2026-02-01', net: 900 }],
+        rate: 0.5,
+      });
+
+      await service.progress(WORKSPACE_ID, [goal()]);
+
+      expect(exchangeRates.getRateOrNull).toHaveBeenCalledWith('KZT', 'EUR', undefined, WORKSPACE_ID);
+    } finally {
+      if (before === undefined) delete process.env.DEFAULT_CURRENCY;
+      else process.env.DEFAULT_CURRENCY = before;
+    }
   });
 
   it('leaves the contributions of a following goal out of the sum', async () => {
@@ -145,6 +166,19 @@ describe('GoalProgressService', () => {
 
     expect(progress?.amount).toBe(0);
     expect(progress?.account).toMatchObject({ status: 'no_rate', balance: 100, currency: 'KZT' });
+  });
+
+  it('has no balance while a row of the account has no rate, and names its currency', async () => {
+    const { service } = createService({ unconverted: ['XTS'] });
+
+    const progress = (await service.progress(WORKSPACE_ID, [goal()])).get('goal-1');
+
+    expect(progress?.amount).toBe(0);
+    expect(progress?.account).toMatchObject({
+      status: 'no_rate',
+      balance: null,
+      unconvertedCurrencies: ['XTS'],
+    });
   });
 
   it('falls back to the contributions while the account is archived, and says so', async () => {
@@ -205,6 +239,20 @@ describe('GoalProgressService', () => {
       const moved = await service.movedBetween(WORKSPACE_ID, [goal()], '2026-02-01', '2026-03-01');
 
       expect(moved.get('goal-1')).toBe(100);
+    });
+
+    it('keeps an account whose movement cannot be told, with no figure', async () => {
+      const noRate = createService({
+        wallets: [wallet({ currency: 'KZT' })],
+        days: [{ date: '2026-02-03', net: 300 }],
+        rate: null,
+      });
+      const unconverted = createService({ unconverted: ['XTS'] });
+
+      for (const { service } of [noRate, unconverted]) {
+        const moved = await service.movedBetween(WORKSPACE_ID, [goal()], '2026-02-01', '2026-03-01');
+        expect([...moved]).toEqual([['goal-1', null]]);
+      }
     });
 
     it('leaves out an account that did not move in the window', async () => {

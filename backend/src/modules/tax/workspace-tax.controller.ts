@@ -165,7 +165,7 @@ export class WorkspaceTaxController {
     @WorkspaceId() workspaceId: string,
     @SchemaQuery(TaxRatesOnDateQuery) query: TaxRatesOnDateQuery,
   ) {
-    return this.taxRatesService.findEnabledForDate(workspaceId, query.date ?? new Date());
+    return this.taxRatesService.findEnabledForDate(workspaceId, query.date);
   }
 
   /**

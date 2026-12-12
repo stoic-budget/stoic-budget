@@ -26,7 +26,7 @@ const createQueryBuilderMock = (total: string) => ({
   andWhere: vi.fn().mockReturnThis(),
   groupBy: vi.fn().mockReturnThis(),
   addGroupBy: vi.fn().mockReturnThis(),
-  getRawMany: vi.fn().mockResolvedValue([{ date: '2026-05-01', currency: null, amount: total }]),
+  getRawMany: vi.fn().mockResolvedValue([{ date: '2026-05-01', currency: null, each: total, count: '1' }]),
 });
 
 describe('BudgetsService', () => {
@@ -742,8 +742,8 @@ describe('BudgetsService', () => {
         addGroupBy: vi.fn().mockReturnThis(),
         // February (budget created on the 10th), March, April: 100 − 30, 100 − 0, 100 − 120.
         getRawMany: vi.fn().mockResolvedValue([
-          { date: '2026-02-20', amount: '30' },
-          { date: '2026-04-15', amount: '120' },
+          { date: '2026-02-20', each: '30', count: '1' },
+          { date: '2026-04-15', each: '120', count: '1' },
         ]),
       };
       transactionRepository.createQueryBuilder
@@ -789,7 +789,8 @@ describe('BudgetsService', () => {
         getRawMany: vi.fn().mockResolvedValue(
           weeks.map((monday, index) => ({
             date: new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 1),
-            amount: index === 0 ? first : rest,
+            each: index === 0 ? first : rest,
+            count: '1',
           })),
         ),
       };
@@ -912,6 +913,24 @@ describe('BudgetsService', () => {
       expect(impact.account).toEqual(
         expect.objectContaining({ balance: 1935, balanceAfter: 1835, overdraws: false }),
       );
+    });
+
+    it('keeps a budget the entry has no rate into, with nothing claimed about it', async () => {
+      categoryRepository.findOne.mockResolvedValueOnce({ id: 'food', parentId: null });
+      budgetRepository.find.mockResolvedValue([monthly({ category: { name: 'Food' } })]);
+      categoryRepository.find.mockResolvedValue([]);
+      transactionRepository.createQueryBuilder.mockReturnValueOnce(createQueryBuilderMock('80'));
+
+      const impact = await withTree().getImpact('workspace-1', {
+        categoryId: 'food',
+        amount: 30,
+        currency: 'XTS',
+      });
+
+      expect(impact.budgets).toEqual([
+        expect.objectContaining({ id: 'budget-1', remainingAfter: null, exceeds: null }),
+      ]);
+      expect(impact.missingRates).toEqual(['XTS']);
     });
 
     it('touches no account when the expense names none', async () => {
@@ -1091,7 +1110,7 @@ describe('BudgetsService', () => {
           frequency: SubscriptionFrequency.MONTHLY,
           nextChargeDate: '2026-05-20',
         }),
-        // No rate from GBP: left out rather than counted one to one.
+        // No rate from GBP: the reserve is unknown, never the other two alone.
         subscription({ id: 'sub-gbp', vendorName: 'Example Radio', currency: 'GBP' }),
         // Paid from another budget.
         subscription({ id: 'sub-other', budgetId: 'budget-other', vendorName: 'Example Tools' }),
@@ -1111,12 +1130,14 @@ describe('BudgetsService', () => {
         }),
       );
       expect(fun.subscriptionReserve).toEqual({
-        amount: 26,
+        amount: null,
         items: [
           { subscriptionId: 'sub-music', vendorName: 'ACME Music', amount: 15 },
           { subscriptionId: 'sub-cloud', vendorName: 'Example Cloud', amount: 11 },
+          { subscriptionId: 'sub-gbp', vendorName: 'Example Radio', amount: null },
         ],
       });
+      expect(fun.missing).toEqual([{ currency: 'GBP', firstDay: '2026-05-08' }]);
       expect(other.subscriptionReserve).toEqual({
         amount: 15,
         items: [{ subscriptionId: 'sub-other', vendorName: 'Example Tools', amount: 15 }],

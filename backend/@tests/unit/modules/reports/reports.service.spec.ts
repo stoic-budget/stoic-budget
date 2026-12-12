@@ -679,10 +679,10 @@ describe('generateFromTemplate', () => {
       format: 'csv',
     } as any);
 
-    // Never 1:1: the XYZ thousand is not in the total, and the note names the currency.
-    expect(preview.footer).toEqual([['NET INCOME', 200]]);
+    // Never 1:1 and never partial: the total is unknown, and the note names the currency.
+    expect(preview.footer).toEqual([['NET INCOME', '—']]);
     expect(preview.notes).toEqual([
-      'No exchange rate for XYZ: those amounts are not included in the EUR totals.',
+      'No exchange rate for XYZ: figures that need it are unknown (—), so no partial total in EUR is shown.',
     ]);
   });
 
@@ -843,7 +843,7 @@ describe('generateFromTemplate', () => {
     expect(mockHoldingsSnapshot.build).toHaveBeenCalledWith('ws1', expect.anything(), 'EUR');
     expect(mockTransactionRepository.find).not.toHaveBeenCalled();
     expect(preview.notes).toEqual([
-      'No exchange rate for XYZ: those amounts are not included in the EUR totals.',
+      'No exchange rate for XYZ: figures that need it are unknown (—), so no partial total in EUR is shown.',
     ]);
   });
 
@@ -1008,6 +1008,7 @@ describe('exportWorkspaceTransactions', () => {
     };
     const transactionRepository = {
       createQueryBuilder: vi.fn(() => qb),
+      manager: { getRepository: () => ({ findOne: async () => ({ currency: "EUR" }) }) },
     };
     const service = buildReportsService({ transactionRepository });
     // The file itself is pinned in reports.exports.spec.ts; here it only has to land.

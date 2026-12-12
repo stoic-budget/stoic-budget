@@ -109,6 +109,19 @@ describe('ExchangeRatesService', () => {
       );
     });
 
+    it('never answers a rate stored as zero, which would turn money into nothing', async () => {
+      repo.findOne.mockResolvedValueOnce({ rate: '0.00000000' }).mockResolvedValue(null);
+
+      await expect(service.getRateOrNull('USD', 'ILS', '2025-03-10')).resolves.toBeNull();
+    });
+
+    it('looks past a zero left in the cache', async () => {
+      cache.get.mockResolvedValue(0);
+      repo.findOne.mockResolvedValue({ rate: '3.65' });
+
+      await expect(service.getRateOrNull('USD', 'ILS', '2025-03-10')).resolves.toBe(3.65);
+    });
+
     it('returns cached rate when available', async () => {
       cache.get.mockResolvedValue(3.67);
       const rate = await service.getRateOrNull('USD', 'ILS');
@@ -646,6 +659,28 @@ describe('ExchangeRatesService', () => {
 
       await expect(scoped.getRateOrNull('ZZX', 'USD', '2025-03-10', 'ws-a')).resolves.toBe(0.25);
       await expect(scoped.getRateOrNull('ZZX', 'USD', '2025-03-10', 'ws-b')).resolves.toBe(0.3);
+    });
+
+    it('wins over a provider rate of the same earlier day lent to a later one', async () => {
+      repo.findOne.mockImplementation(async ({ where, order }: any) =>
+        order && where.baseCurrency === 'ZZX'
+          ? { rate: '0.30', rateDate: '2025-03-10', baseCurrency: 'ZZX', targetCurrency: 'USD' }
+          : null,
+      );
+      await scoped.setManualRate('ws-a', 'ZZX', 'USD', 0.25, '2025-03-10');
+
+      await expect(scoped.getRateOrNull('ZZX', 'USD', '2025-03-11', 'ws-a')).resolves.toBe(0.25);
+    });
+
+    it('yields to a provider rate newer than the manual one', async () => {
+      repo.findOne.mockImplementation(async ({ where, order }: any) =>
+        order && where.baseCurrency === 'ZZX'
+          ? { rate: '0.30', rateDate: '2025-03-09', baseCurrency: 'ZZX', targetCurrency: 'USD' }
+          : null,
+      );
+      await scoped.setManualRate('ws-a', 'ZZX', 'USD', 0.25, '2025-03-01');
+
+      await expect(scoped.getRateOrNull('ZZX', 'USD', '2025-03-11', 'ws-a')).resolves.toBe(0.3);
     });
 
     it('answers the reverse pair with the inverse rate', async () => {

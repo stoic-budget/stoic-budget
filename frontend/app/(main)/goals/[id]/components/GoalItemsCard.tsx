@@ -6,6 +6,7 @@ import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { Trash2 } from '@/app/components/icons';
 import { EmptyState } from '@/app/components/ui/EmptyState';
 import { InvoiceLineIcon } from '@/app/components/ui/empty-state-icons';
@@ -185,17 +186,28 @@ export function GoalItemsCard({
             }}
           >
             <Typography variant="caption">
-              {t.itemsEstimate}: <PrivateAmount>{money(summary.estimatedTotal)}</PrivateAmount>
+              {t.itemsEstimate}:{' '}
+              <PrivateAmount>
+                {summary.estimatedTotal === null ? '—' : money(summary.estimatedTotal)}
+              </PrivateAmount>
             </Typography>
             <Typography variant="caption">
-              {t.itemsPaid}: <PrivateAmount>{money(summary.paidTotal)}</PrivateAmount>
+              {t.itemsPaid}:{' '}
+              <PrivateAmount>
+                {summary.paidTotal === null ? '—' : money(summary.paidTotal)}
+              </PrivateAmount>
             </Typography>
             <Typography variant="caption">
-              {t.itemsOutstanding}: <PrivateAmount>{money(summary.outstanding)}</PrivateAmount>
+              {t.itemsOutstanding}:{' '}
+              <PrivateAmount>
+                {summary.outstanding === null ? '—' : money(summary.outstanding)}
+              </PrivateAmount>
             </Typography>
           </Box>
 
-          {summary.unallocated < 0 ? (
+          <MissingRatesBanner missing={summary.missing} />
+
+          {summary.unallocated === null ? null : summary.unallocated < 0 ? (
             <Typography variant="body2" color="error" sx={{ mt: 1, fontWeight: 500 }}>
               {fillTemplateNodes(t.itemsOverTarget.value, { amount: money(-summary.unallocated) })}
             </Typography>

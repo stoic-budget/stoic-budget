@@ -9,8 +9,9 @@ import { ReceiptLinks } from '@/app/components/receipts/ReceiptLinks';
 import { ReceiptParsedDataForm } from '@/app/components/receipts/ReceiptParsedDataForm';
 import { ReceiptTransactionMatch } from '@/app/components/receipts/ReceiptTransactionMatch';
 import { Breadcrumbs } from '@/app/components/ui/breadcrumbs';
+import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer } from '@/app/i18n';
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
+import { rowCurrency } from '@/app/lib/currency';
 import { formatStoredDate } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import { useReceiptActions } from './hooks/useReceiptActions';
@@ -30,6 +31,7 @@ export default function ReceiptDocumentPage() {
   const { resolvedTheme } = useTheme();
   const c = resolvedTheme === 'dark' ? tokens.dark.color : tokens.color;
   const t = useIntlayer('receiptDocumentPage');
+  const { workspaceCurrency } = useCurrencyDisplay();
 
   const { receipt, setReceipt, categories, formValue, setFormValue, loading, error, loadData } =
     useReceiptDocument(receiptId);
@@ -241,7 +243,7 @@ export default function ReceiptDocumentPage() {
               <EInvoicePanel
                 einvoice={receipt.parsedData.einvoice}
                 issues={receipt.parsedData.validationIssues ?? []}
-                currency={receipt.parsedData.currency ?? FALLBACK_CURRENCY}
+                currency={rowCurrency(receipt.parsedData.currency, workspaceCurrency)}
               />
             ) : null}
 

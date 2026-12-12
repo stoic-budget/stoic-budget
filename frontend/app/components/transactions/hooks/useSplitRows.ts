@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { checkSplit, distributeEvenAmounts } from '@/app/lib/contracts/money/split';
 import { minorUnitsOf } from '@/app/lib/currency';
 import type { SplitPartInput } from './useTransactionSplit';
 
@@ -28,19 +29,9 @@ export interface UseSplitRowsResult {
 
 const emptyRow = (): SplitPartRow => ({ amount: '', categoryId: '' });
 const emptyRows = (): SplitPartRow[] => [emptyRow(), emptyRow()];
-/** To `digits` decimals, without the float tail (12.345 * 1000 is 12344.999…). */
-const roundTo = (value: number, digits: number): number =>
-  Math.round(Number((value * 10 ** digits).toPrecision(15))) / 10 ** digits;
 const parseAmount = (value: string): number => Number.parseFloat(value) || 0;
 
-/** Even split in the currency's minor units, the remainder absorbed by the last row. */
-export function distributeEvenAmounts(total: number, count: number, digits = 2): string[] {
-  const scale = 10 ** digits;
-  const base = Math.floor(Number(((total * scale) / count).toPrecision(15))) / scale;
-  const values = Array.from({ length: count }, () => base.toFixed(digits));
-  values[count - 1] = roundTo(total - base * (count - 1), digits).toFixed(digits);
-  return values;
-}
+export { distributeEvenAmounts };
 
 export function useSplitRows(
   open: boolean,
@@ -57,9 +48,8 @@ export function useSplitRows(
   }, [open]);
 
   const amounts = useMemo(() => rows.map(row => parseAmount(row.amount)), [rows]);
-  const remaining = roundTo(totalAmount - amounts.reduce((sum, value) => sum + value, 0), digits);
-  // Within one minor unit, as the server checks it: a cent, a fils (#1139).
-  const balanced = Math.abs(remaining) <= 10 ** -digits;
+  // The server's own check, from the money core: within one minor unit of the currency.
+  const { remaining, balanced } = checkSplit(totalAmount, amounts, currency);
 
   const updateRow = useCallback((index: number, field: keyof SplitPartRow, value: string) => {
     setRows(prev => prev.map((row, i) => (i === index ? { ...row, [field]: value } : row)));

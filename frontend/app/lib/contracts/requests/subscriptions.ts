@@ -63,6 +63,7 @@ export const RecordSubscriptionDecisionBody = Schema.Struct({
   decision: Schema.Literals(['owner_assigned', 'keep', 'review', 'cancelled', 'price_reduced']),
   note: optionalNullable(Schema.String),
   reviewAt: optionalNullable(Schema.String),
+  /** What a year now costs less, in the subscription's own currency (the summary converts it). */
   realizedAnnualSavings: optionalNullable(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
 });
 export type RecordSubscriptionDecisionBody = Wire<typeof RecordSubscriptionDecisionBody>;

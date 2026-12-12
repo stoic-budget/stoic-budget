@@ -2,6 +2,7 @@
 
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
+import { RatesAlert } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { formatDayLabel } from '@/app/components/charts/chart-format';
 import { LazyNetWorthArea, LazyReturnsArea } from '@/app/components/charts/lazy-charts';
 import { useIntlayer } from '@/app/i18n';
@@ -62,6 +63,7 @@ export function HoldingPriceHistory({
   locale: string;
 }) {
   const p = useIntlayer('priceHistory');
+  const header = useIntlayer('dashboardHeader');
   const data = usePriceHistory(holding.id, Boolean(holding.symbol));
   const history = data.history;
   const currency = history?.currency ?? holding.priceCurrency;
@@ -89,6 +91,13 @@ export function HoldingPriceHistory({
           </Typography>
         )}
       </Box>
+      {history && history.missingRates.length > 0 && (
+        <RatesAlert
+          gaps={history.missing}
+          template={header.notCountedRates.value}
+          currencies={history.missingRates}
+        />
+      )}
       {history?.basis === 'trades' && valued.length > 1 && (
         <Box sx={{ height: 220 }} data-testid="holding-value-chart">
           <LazyReturnsArea

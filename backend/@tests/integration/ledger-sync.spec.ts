@@ -101,7 +101,7 @@ describe('ledger sync (real Postgres)', () => {
     const saved = await txRepo.save(
       txRepo.create({
         workspaceId,
-        transactionDate: new Date('2026-05-10'),
+        transactionDate: new Date('2026-05-10T00:00:00'),
         counterpartyName: 'Shop',
         paymentPurpose: 'Purchase',
         currency: 'EUR',
@@ -187,8 +187,8 @@ describe('ledger sync (real Postgres)', () => {
           currency: 'EUR',
           balanceStart: 1000,
           balanceEnd: 1000 - 100 - 25.5,
-          statementDateFrom: new Date('2026-05-01'),
-          statementDateTo: new Date('2026-05-31'),
+          statementDateFrom: new Date('2026-05-01T00:00:00'),
+          statementDateTo: new Date('2026-05-31T00:00:00'),
         }),
       )
     ).id;
@@ -485,7 +485,7 @@ describe('ledger sync (real Postgres)', () => {
         debit: 40,
         statementId: null,
         walletId,
-        transactionDate: new Date('2026-04-02'),
+        transactionDate: new Date('2026-04-02T00:00:00'),
       });
 
       const report = await sync.syncWorkspace(workspaceId);

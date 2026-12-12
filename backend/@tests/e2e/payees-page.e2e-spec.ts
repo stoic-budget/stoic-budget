@@ -327,6 +327,37 @@ describe('Payees page (e2e)', () => {
     await as(other, request(server()).get(`/payees/${cafe.payeeId}/peers`)).expect(404);
   });
 
+  it('shows no amount for a payee with a row that has no rate, until a rate covers its day', async () => {
+    const aprilDay = '2026-04-10';
+    await book('Example Kiosk', 40, {
+      transactionDate: new Date(aprilDay),
+      currency: 'ZZM',
+    });
+    const before = await overview('month=2026-04');
+    expect(before.totalAmount).toBeNull();
+    expect(before.missingRates).toEqual(['ZZM']);
+    expect(before.rows).toEqual([expect.objectContaining({ name: 'Example Kiosk', amount: null })]);
+
+    await as(owner, request(server()).post('/exchange-rates/manual'))
+      .send({ from: 'ZZM', to: currency, rate: 0.5, date: aprilDay })
+      .expect(201);
+    const after = await overview('month=2026-04');
+    expect(after.totalAmount).toBe(20);
+    expect(after.rows).toEqual([expect.objectContaining({ name: 'Example Kiosk', amount: 20 })]);
+  });
+
+  it('keeps a figure for a rated row that merely rounds to nothing', async () => {
+    const day = '2026-03-10';
+    await as(owner, request(server()).post('/exchange-rates/manual'))
+      .send({ from: 'ZZN', to: currency, rate: 0.0001, date: day })
+      .expect(201);
+    await book('Example Penny Shop', 1, { transactionDate: new Date(day), currency: 'ZZN' });
+    const result = await overview('month=2026-03');
+    expect(result.missingRates).toEqual([]);
+    expect(result.rows).toEqual([expect.objectContaining({ name: 'Example Penny Shop', amount: 0 })]);
+    expect(result.totalAmount).toBe(0);
+  });
+
   it('shows another workspace none of it', async () => {
     const [storeRow] = (await overview(`month=${month}`)).rows;
     const othersView = (

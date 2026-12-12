@@ -135,7 +135,7 @@ describe('loan form amounts in the account\'s currency (#1216)', () => {
   it('takes fils for a KWD loan, extra payment and monthly extra', () => {
     const body = formToBody(
       filled({
-        principal: '1000,125',
+        principal: '1000.125',
         extraPayments: [{ date: '2026-09-15', amount: '0.001' }],
         monthlyExtra: '25.5',
         monthlyExtraFrom: '2026-06-30',
@@ -159,5 +159,18 @@ describe('loan form amounts in the account\'s currency (#1216)', () => {
     expect(formToBody(filled({ principal: '120000.55' }), 'JPY')?.principal).toBe(120000.55);
     expect(formToBody(filled({ principal: '120000.555' }), 'JPY')).toBeNull();
     expect(formToBody(filled({ principal: '120000' }), 'JPY')?.principal).toBe(120000);
+  });
+});
+
+describe('loan amounts as typed', () => {
+  it('reads grouped amounts as every money field does', () => {
+    expect(formToBody(filled({ principal: '1 234,50' }), 'EUR')?.principal).toBe(1234.5);
+    expect(formToBody(filled({ principal: '1.234,50' }), 'EUR')?.principal).toBe(1234.5);
+  });
+
+  it('refuses "1,000" in a two-decimal currency instead of reading it as 1', () => {
+    expect(formToBody(filled({ principal: '1,000' }), 'EUR')).toBeNull();
+    expect(formToBody(filled({ principal: '1,000' }), 'KWD')).toBeNull();
+    expect(formToBody(filled({ principal: '1.000' }), 'KWD')?.principal).toBe(1);
   });
 });

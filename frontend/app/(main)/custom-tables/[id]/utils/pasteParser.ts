@@ -165,7 +165,8 @@ export const parseDateCell = (raw: string): ParsedCell<string> => {
 
 const normalizeSingleSeparator = (stripped: string, sepIndex: number): string => {
   const digitsAfter = stripped.length - sepIndex - 1;
-  if (digitsAfter === 3) {
+  // A lone zero before the mark groups no thousands: "0.125" is a fraction.
+  if (digitsAfter === 3 && !/^-?0$/.test(stripped.slice(0, sepIndex))) {
     return stripped.replace(/[.,]/g, '');
   }
   return stripped.replace(/[.,]/g, (_match, offset: number) => (offset === sepIndex ? '.' : ''));

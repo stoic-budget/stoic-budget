@@ -112,6 +112,13 @@ describe('ledger helpers', () => {
     expect(canPostEntry({ savedDifference: '0.01', savedLines: 2, dirty: false })).toBe(false);
     expect(canPostEntry({ savedDifference: '0.00', savedLines: 1, dirty: false })).toBe(false);
     expect(canPostEntry({ savedDifference: null, savedLines: 0, dirty: false })).toBe(false);
+    // The server prints the difference in the base currency's own digits.
+    expect(canPostEntry({ savedDifference: '0.000', savedLines: 2, dirty: false })).toBe(true);
+    expect(canPostEntry({ savedDifference: '0', savedLines: 2, dirty: false })).toBe(true);
+    expect(canPostEntry({ savedDifference: '0.001', savedLines: 2, dirty: false })).toBe(false);
+    // An unknown difference is not a balanced one.
+    expect(canPostEntry({ savedDifference: null, savedLines: 2, dirty: false })).toBe(false);
+    expect(canPostEntry({ savedDifference: '', savedLines: 2, dirty: false })).toBe(false);
   });
 
   it('names system accounts in the UI language and custom ones as typed', () => {
@@ -136,5 +143,14 @@ describe('ledger helpers', () => {
     expect(isDraftSavable('bad', [line({ amount: '5' })])).toBe(false);
     expect(isDraftSavable('2026-09-01', [line({ amount: '5' }), line({ accountId: '', amount: '5' })])).toBe(false);
     expect(isDraftSavable('2026-09-01', [line({ amount: 'x' })])).toBe(false);
+  });
+});
+
+describe('ledger amounts as typed', () => {
+  it('reads grouped amounts as every money field does', () => {
+    expect(amountToMinor('1,234.50')).toBe(123450);
+    expect(amountToMinor('1 000')).toBe(100000);
+    expect(amountToMinor('1,000')).toBeNull();
+    expect(amountToMinor('1,234.505')).toBeNull();
   });
 });

@@ -20,6 +20,7 @@ import {
 } from '../e-invoices/xrechnung-writer';
 import { embedXRechnung } from '../e-invoices/zugferd';
 import { creditedRuns, eInvoiceLines } from './einvoice-lines';
+import { docDecimals } from './invoice-pricing';
 
 /** Missing fields, plus what the writer cannot know: a line of a VAT-registered business without a rate. */
 export type XRechnungGap = ReturnType<typeof missingForXRechnung>[number] | 'line_tax_rate';
@@ -159,6 +160,9 @@ export class InvoiceXRechnungService {
       lineItems,
       client,
       workspace?.vatStatus ?? VatStatus.REGISTERED,
+      undefined,
+      invoice.pricingVersion,
+      docDecimals(invoice),
     );
     const input: XRechnungInput = {
       number: invoice.invoiceNumber,
@@ -166,6 +170,7 @@ export class InvoiceXRechnungService {
       dueDate: invoice.dueDate ? String(invoice.dueDate).slice(0, 10) : null,
       deliveryDate: invoice.deliveryDate ? String(invoice.deliveryDate).slice(0, 10) : null,
       currency: invoice.currency,
+      amountDecimals: docDecimals(invoice),
       buyerReference: invoice.buyerReference || client?.buyerReference || null,
       note: invoice.notes,
       seller: sellerOf(profile),
@@ -229,6 +234,8 @@ export class InvoiceXRechnungService {
         lineItems,
         applications.map(application => application.invoice),
       ),
+      note.pricingVersion,
+      docDecimals(note),
     );
     const input: XRechnungInput = {
       typeCode: '381',
@@ -240,6 +247,7 @@ export class InvoiceXRechnungService {
       dueDate: null,
       deliveryDate: credited?.deliveryDate ? String(credited.deliveryDate).slice(0, 10) : null,
       currency: note.currency,
+      amountDecimals: docDecimals(note),
       buyerReference: credited?.buyerReference || client?.buyerReference || null,
       note: note.reason,
       seller: sellerOf(profile),

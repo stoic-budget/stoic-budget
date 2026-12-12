@@ -7,7 +7,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { formatDay, toDay } from '../../common/recurrence/date-only';
+import { toDay } from '../../common/recurrence/date-only';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { PayableOccurrenceBody } from '../../contracts';
 import { amountScaleOf } from '../../contracts/common/currency-minor-units';
 import { Payable, PayableStatus } from '../../entities/payable.entity';
@@ -78,14 +79,14 @@ export class PayableOccurrencesService {
       ) {
         throw new ConflictException(appError('PAYABLE_OCCURRENCE_SETTLED'));
       }
-      this.change(locked, body);
+      this.change(locked, body, await clockToday({ manager }, workspaceId));
       return payables.save(locked);
     });
     if (body.action === 'skip') await this.recurrence.ensureSeriesOf(payable);
     return this.asStored(await this.load(id, workspaceId));
   }
 
-  private change(payable: Payable, body: PayableOccurrenceBody): void {
+  private change(payable: Payable, body: PayableOccurrenceBody, today: string): void {
     switch (body.action) {
       case 'skip':
         payable.status = PayableStatus.ARCHIVED;
@@ -97,8 +98,7 @@ export class PayableOccurrencesService {
         // A new day earns a new reminder.
         payable.dueSoonNotifiedAt = null;
         if (payable.status !== PayableStatus.SCHEDULED) {
-          payable.status =
-            dueDate < formatDay(new Date()) ? PayableStatus.OVERDUE : PayableStatus.TO_PAY;
+          payable.status = dueDate < today ? PayableStatus.OVERDUE : PayableStatus.TO_PAY;
         }
         break;
       }

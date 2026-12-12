@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { localDay } from '../../common/recurrence/date-only';
 import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
 import { payeeKeyOf } from '../../common/utils/payee-key.util';
 import type {
@@ -43,6 +44,7 @@ import {
   slackOf,
   statementGaps,
 } from './balance-check-reasons';
+import { balanceVerdict } from './wallet-balance-check';
 import { walletLedgers } from './wallet-ledger';
 
 /**
@@ -208,17 +210,27 @@ export class WalletBalanceCheckService {
       workspaceId,
       body.date,
     );
-    const difference = round2(bankBalance - ourBalance, wallet.currency);
-    const matches = Math.abs(difference) < slackOf(wallet.currency);
+    // A row with no rate is not in ourBalance: it cannot match, and the reasons name the currency.
+    const unrated = await unconvertedUpTo(this.transactionRepository, this.exchangeRates, {
+      workspaceId,
+      wallet,
+      date: body.date,
+    });
+    const { difference, matches, ...ours } = balanceVerdict({
+      bankBalance,
+      ourBalance,
+      unknown: unrated.length > 0,
+      currency: wallet.currency,
+    });
     return {
       date: body.date,
       bankBalance,
-      ourBalance,
+      ...ours,
       difference,
       matches,
       reasons: matches
         ? []
-        : await this.reasons(wallet, workspaceId, body.date, difference, viewerMemberId),
+        : await this.reasons(wallet, workspaceId, body.date, difference ?? 0, viewerMemberId),
     };
   }
 
@@ -305,7 +317,7 @@ export class WalletBalanceCheckService {
 
 /** The bank cannot show tomorrow's balance; a day of slack for time zones ahead of UTC. */
 function assertNotFuture(date: string): void {
-  if (date > addDays(new Date().toISOString().slice(0, 10), 1)) {
+  if (date > addDays(localDay(new Date()), 1)) {
     throw new BadRequestException(appError('BALANCE_CHECK_FUTURE_DATE'));
   }
 }

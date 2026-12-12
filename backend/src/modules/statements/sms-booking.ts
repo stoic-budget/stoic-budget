@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { BadRequestException } from '@nestjs/common';
 import { appError } from '../../common/errors/app-error';
+import { storedDecimal } from '../../common/utils/money.util';
 import type { SmsSkipReason } from '../../contracts';
 import {
   BankName,
@@ -98,7 +99,7 @@ export function smsFile({ sms }: SmsBooking): Buffer {
     sms.date,
     csvValue(sms.merchant ?? ''),
     sms.direction,
-    sms.amount.toFixed(2),
+    storedDecimal(sms.amount, sms.currency),
     sms.currency,
   ];
   return Buffer.from(['date,merchant,direction,amount,currency', row.join(',')].join('\n'), 'utf8');

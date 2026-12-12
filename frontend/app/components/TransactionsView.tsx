@@ -14,12 +14,13 @@ import {
 } from '@mui/material';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Search as SearchIcon } from '@/app/components/icons';
+import { useRowCurrency } from '@/app/components/transactions/hooks/useRowCurrency';
 import { AppPagination } from '@/app/components/ui/pagination';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { Select } from '@/app/components/ui/select';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import type { StatementTransaction } from '@/app/lib/contracts';
-import { FALLBACK_CURRENCY, minorUnitsOf } from '@/app/lib/currency';
+import { formatMoney, formatStoredRate } from '@/app/lib/format-money';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import { resolveLocaleTag } from '@/app/lib/user-format';
 import { formatStoredDate } from '@/app/lib/user-format-store';
@@ -48,7 +49,7 @@ type ColumnDef = {
 export default function TransactionsView({ transactions }: TransactionsViewProps) {
   const t = useIntlayer('transactionsView');
   const { locale } = useLocale();
-  const categoryName = useCategoryName();
+  const catName = useCategoryName();
   const [searchQuery, setSearchQuery] = useState('');
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(25);
@@ -61,16 +62,10 @@ export default function TransactionsView({ transactions }: TransactionsViewProps
     [locale],
   );
 
+  const rc = useRowCurrency();
   const formatAmount = useCallback(
-    (amount: number, currency?: string): string => {
-      return new Intl.NumberFormat(resolveLocaleTag(locale), {
-        style: 'currency',
-        currency: currency || FALLBACK_CURRENCY,
-        // The currency's own minor units: 12.345 KWD, ¥1,500 (#1139).
-        minimumFractionDigits: minorUnitsOf(currency || FALLBACK_CURRENCY),
-      }).format(amount);
-    },
-    [locale],
+    (amount: number, currency?: string): string => formatMoney(amount, rc(currency), locale),
+    [locale, rc],
   );
 
   const getTypeColor = useCallback((type: string) => {
@@ -178,13 +173,8 @@ export default function TransactionsView({ transactions }: TransactionsViewProps
         ) : (
           t.dash
         ),
-      currency: tx => tx.currency || FALLBACK_CURRENCY,
-      exchangeRate: tx =>
-        tx.exchangeRate
-          ? Number(tx.exchangeRate).toLocaleString(resolveLocaleTag(locale), {
-              minimumFractionDigits: 2,
-            })
-          : t.dash,
+      currency: tx => rc(tx.currency),
+      exchangeRate: tx => (tx.exchangeRate ? formatStoredRate(tx.exchangeRate, locale) : t.dash),
       transactionType: tx => (
         <Chip
           label={getTypeLabel(tx.transactionType)}
@@ -197,8 +187,8 @@ export default function TransactionsView({ transactions }: TransactionsViewProps
           <Chip
             label={
               tx.category.isEnabled === false
-                ? `${categoryName(tx.category.name)} — select category`
-                : categoryName(tx.category.name)
+                ? `${catName(tx.category.name)} — select category`
+                : catName(tx.category.name)
             }
             size="small"
             variant="outlined"
@@ -260,7 +250,7 @@ export default function TransactionsView({ transactions }: TransactionsViewProps
     });
 
     return columns;
-  }, [transactions, locale, t, formatDate, formatAmount, getTypeColor, getTypeLabel, categoryName]);
+  }, [transactions, locale, t, formatDate, formatAmount, rc, getTypeColor, getTypeLabel, catName]);
 
   return (
     <Box>

@@ -19,24 +19,25 @@ export interface CounterpartyDistribution {
   transactionCount: number;
 }
 
+/** Money figures are null while a currency has no rate (see `missingRates`): never a partial sum. */
 export interface PeriodComparison {
   currentPeriod: {
-    income: number;
-    expense: number;
-    difference: number;
+    income: number | null;
+    expense: number | null;
+    difference: number | null;
   };
   previousPeriod: {
-    income: number;
-    expense: number;
-    difference: number;
+    income: number | null;
+    expense: number | null;
+    difference: number | null;
   };
   change: {
-    incomeChange: number;
-    expenseChange: number;
-    differenceChange: number;
-    incomeChangePercent: number;
-    expenseChangePercent: number;
-    differenceChangePercent: number;
+    incomeChange: number | null;
+    expenseChange: number | null;
+    differenceChange: number | null;
+    incomeChangePercent: number | null;
+    expenseChangePercent: number | null;
+    differenceChangePercent: number | null;
   };
 }
 
@@ -52,9 +53,9 @@ export interface MonthlyReport {
   counterpartyDistribution: CounterpartyDistribution[];
   comparison: PeriodComparison;
   summary: {
-    totalIncome: number;
-    totalExpense: number;
-    difference: number;
+    totalIncome: number | null;
+    totalExpense: number | null;
+    difference: number | null;
     transactionCount: number;
   };
 }

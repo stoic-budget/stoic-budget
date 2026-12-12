@@ -184,4 +184,21 @@ describe('parseBuffer', () => {
     expect(parseBuffer('-1')).toBeNull();
     expect(parseBuffer('abc')).toBeNull();
   });
+
+  it('names a currency with no rate and draws no periods, never a 1:1 guess', () => {
+    setPlan({ rates: [{ currency: 'XTS', rate: null, rateDate: null }], periods: [] });
+    render(<PaycheckPlanner />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('XTS');
+    expect(screen.queryByText(RENT)).toBeNull();
+  });
+});
+
+describe('parseBuffer with the plan currency', () => {
+  it('refuses "1,000" in a two-decimal currency instead of reading it as 1', () => {
+    expect(parseBuffer('1,000', 'EUR')).toBeNull();
+    expect(parseBuffer('1,000', 'KWD')).toBeNull();
+    expect(parseBuffer('1.000', 'KWD')).toBe(1);
+    expect(parseBuffer('1.000,00', 'EUR')).toBe(1000);
+  });
 });

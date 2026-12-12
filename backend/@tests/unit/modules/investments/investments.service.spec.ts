@@ -12,6 +12,7 @@ type Row = {
   pairKind: 'investment' | 'transfer' | null;
   debit: string;
   credit: string;
+  earned: string;
 };
 
 function queryBuilder(rows: Row[] = []) {
@@ -45,6 +46,7 @@ function createService(
   const exchangeRates = {
     getRateCurve: vi.fn(async (from: string) => options.rates?.[from] ?? []),
     getRateOrNull: vi.fn(async () => null),
+    workspaceCurrency: vi.fn(async () => null),
   };
   const accountRepository = {
     find: vi.fn(async () =>
@@ -80,6 +82,7 @@ const row = (overrides: Partial<Row>): Row => ({
   pairKind: 'investment',
   debit: '0',
   credit: '0',
+  earned: overrides.credit ?? '0',
   ...overrides,
 });
 
@@ -182,6 +185,8 @@ describe('InvestmentsService account gain with a holding that has no rate (#1218
     const [account] = await service.listAccounts('ws-1');
 
     expect(account.holdings[0].noRate).toBe(true);
+    // The others would be a part of the account, not its value.
+    expect(account.value).toBeNull();
     expect(account.gain).toBeNull();
     expect(account.contributed).toBe(1000);
   });
@@ -456,5 +461,30 @@ describe('InvestmentFlowsService links', () => {
     });
 
     await expect(service.unlinkContribution('ws', 'tx-1')).rejects.toThrow('not a contribution');
+  });
+});
+
+describe('InvestmentsService addHolding currency', () => {
+  it('prices a holding with no price currency in the workspace currency, not the installation default', async () => {
+    const before = process.env.DEFAULT_CURRENCY;
+    process.env.DEFAULT_CURRENCY = 'JPY';
+    try {
+      const create = vi.fn((row: object) => row);
+      const service = Object.assign(Object.create(InvestmentsService.prototype), {
+        requireAccount: async () => undefined,
+        holdingRepository: { create, save: async (row: object) => ({ ...row, id: 'h-1' }) },
+        workspaceCurrency: async () => 'KZT',
+        writeSnapshot: async () => undefined,
+        requireHolding: async (_ws: string, id: string) => ({ id }),
+        view: () => ({}),
+      }) as InvestmentsService;
+
+      await service.addHolding('user-1', 'ws-1', 'account-1', { name: 'ACME Fund', price: 5 } as never);
+
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ priceCurrency: 'KZT' }));
+    } finally {
+      if (before === undefined) delete process.env.DEFAULT_CURRENCY;
+      else process.env.DEFAULT_CURRENCY = before;
+    }
   });
 });

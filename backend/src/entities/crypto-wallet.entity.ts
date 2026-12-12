@@ -9,6 +9,7 @@ import {
   Unique,
   UpdateDateColumn,
 } from 'typeorm';
+import type { AwaitingRow } from '../modules/crypto/crypto-awaiting-rate';
 import { User } from './user.entity';
 import { Workspace } from './workspace.entity';
 
@@ -90,6 +91,10 @@ export class CryptoWallet {
    */
   @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
   balances: CryptoWalletBalance[];
+
+  /** Movements not stored for want of an exchange rate (`crypto-awaiting-rate.ts`); null when none. */
+  @Column({ name: 'awaiting_rate', type: 'jsonb', nullable: true })
+  awaitingRate: AwaitingRow[] | null;
 
   @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'connected_by_user_id' })

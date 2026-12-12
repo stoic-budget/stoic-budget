@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expectRateLink } from '@/app/test/rate-link';
 import { render, screen } from '@testing-library/react';
 import type React from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -100,8 +101,9 @@ describe('LoanTermsCard', () => {
   it('names the currencies left out of the real balance', () => {
     card(schedule({ unconvertedCurrencies: ['ZZX', 'ZZY'] }));
     expect(
-      screen.getByText('Not in the real balance, no exchange rate: ZZX, ZZY'),
+      screen.getByText(/Not in the real balance, no exchange rate: ZZX, ZZY/),
     ).toBeInTheDocument();
+    expectRateLink();
   });
 
   it('has no standing, and no hint, without a real balance', () => {

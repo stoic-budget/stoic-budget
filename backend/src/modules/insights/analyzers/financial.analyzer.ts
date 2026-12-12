@@ -1,19 +1,26 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { flowsSql } from '../../../common/utils/counted-transactions.util';
+import {
+  flowsSql,
+  netFlowAmountSql,
+  spendingSideSql,
+} from '../../../common/utils/counted-transactions.util';
 import { Budget } from '../../../entities/budget.entity';
 import { InsightCategory, InsightSeverity, InsightType } from '../../../entities/insight.entity';
-import { Transaction, TransactionType } from '../../../entities/transaction.entity';
+import { Transaction } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../../categories/uncategorized-category';
 import { DAY_SQL, type DayRow } from '../../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
 import { NetWorthService } from '../../net-worth/net-worth.service';
 import { PayPeriodService, type ResolvedPayPeriod } from '../../pay-period/pay-period.service';
+import { localMidnight } from '../../pay-period/pay-period-dates';
 import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analyzer.interface';
-import { dayOfRow, endOfMonth, monthBounds, monthKey, monthsBetween, round2 } from './month-bounds';
+import { type CategoryMonthTotal, foldCategoryMonths } from './category-month-totals';
+import { endOfMonth, monthBounds, monthKey, round2 } from './month-bounds';
 import { monthlyTotalsByCurrency } from './monthly-totals';
+import { convertOrNull, nullWhenUnrated } from './unrated-rows';
 import { workspaceMoney } from './workspace-money';
 
 /** How many fully-elapsed months a category is compared against. */
@@ -35,13 +42,6 @@ const SAVINGS_RATE_THRESHOLD_POINTS = 5;
  * start needing their own numbers, all four should move together.
  */
 const RISKY_ALLOCATION_THRESHOLD_PERCENT = 20;
-
-interface CategoryMonthTotal {
-  categoryId: string;
-  categoryName: string;
-  monthIndex: number;
-  total: number;
-}
 
 /**
  * Financial early-warning signals, computed from data the workspace already
@@ -92,18 +92,18 @@ export class FinancialAnalyzer implements InsightAnalyzer {
       return [];
     }
 
-    const now = new Date();
+    const now = context.today ? localMidnight(context.today) : new Date();
     // Months are the workspace's own when it starts them on another day than the 1st.
     const payPeriod = await this.payPeriods?.contextFor(context.workspaceId);
     const [categoryTotals, savingsRate, riskyAllocation] = await Promise.all([
       this.loadCategoryTotals(context.workspaceId, now, payPeriod),
-      this.savingsRateAdvice(context.workspaceId, now, payPeriod),
-      this.riskyAllocationAdvice(context.workspaceId),
+      nullWhenUnrated(this.savingsRateAdvice(context.workspaceId, now, payPeriod)),
+      this.riskyAllocationAdvice(context.workspaceId, now),
     ]);
 
     const candidates = await Promise.all([
-      this.risingCategoryAdvice(context.workspaceId, categoryTotals, monthKey(now, payPeriod)),
-      this.unbudgetedTopCategoryAdvice(context.workspaceId, categoryTotals),
+      this.risingCategoryAdvice(context.workspaceId, categoryTotals, monthKey(now, payPeriod), now),
+      this.unbudgetedTopCategoryAdvice(context.workspaceId, categoryTotals, now),
     ]);
 
     return [...candidates, savingsRate, riskyAllocation].filter(
@@ -119,10 +119,15 @@ export class FinancialAnalyzer implements InsightAnalyzer {
    * only counts risk the user has actually assigned, which means the warning
    * can arrive late but never out of nowhere.
    */
-  private async riskyAllocationAdvice(workspaceId: string): Promise<InsightCandidate | null> {
+  private async riskyAllocationAdvice(
+    workspaceId: string,
+    now: Date,
+  ): Promise<InsightCandidate | null> {
     const netWorth = await this.netWorthService.getNetWorth(workspaceId, { range: '30d' });
 
-    if (netWorth.riskyPercent <= RISKY_ALLOCATION_THRESHOLD_PERCENT) {
+    // Unknown while an asset has no rate: no share, so nothing to warn about.
+    const risky = netWorth.riskyPercent ?? 0;
+    if (risky <= RISKY_ALLOCATION_THRESHOLD_PERCENT) {
       return null;
     }
 
@@ -132,18 +137,18 @@ export class FinancialAnalyzer implements InsightAnalyzer {
       severity: InsightSeverity.WARN,
       messageKey: 'pattern.risky_allocation',
       messageParams: {
-        percent: Math.round(netWorth.riskyPercent),
+        percent: Math.round(risky),
         threshold: RISKY_ALLOCATION_THRESHOLD_PERCENT,
       },
       deduplicationKey: `financial:risky_allocation:${workspaceId}`,
       data: {
         priority: 62,
-        riskyPercent: netWorth.riskyPercent,
+        riskyPercent: risky,
         threshold: RISKY_ALLOCATION_THRESHOLD_PERCENT,
         assetsTotal: netWorth.assetsTotal,
       },
       actions: [{ type: 'VIEW_REPORT', payload: { workspaceId } }],
-      expiresAt: endOfMonth(new Date()),
+      expiresAt: endOfMonth(now),
     };
   }
 
@@ -169,9 +174,10 @@ export class FinancialAnalyzer implements InsightAnalyzer {
       .addSelect("TO_CHAR(t.transaction_date, 'YYYY-MM-DD')", 'month')
       .addSelect('t.currency', 'currency')
       .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
+      .addSelect(netFlowAmountSql('t'), 'total')
+      .addSelect('COUNT(*)', 'count')
       .where('t.workspace_id = :workspaceId', { workspaceId })
-      .andWhere('t.transaction_type = :type', { type: TransactionType.EXPENSE })
+      .andWhere(spendingSideSql('t'))
       .andWhere('t.transaction_date >= :start', { start })
       .andWhere('t.transaction_date <= :end', { end })
       .andWhere('t.is_duplicate = false')
@@ -186,23 +192,11 @@ export class FinancialAnalyzer implements InsightAnalyzer {
       .addGroupBy('t.transaction_date')
       .addGroupBy('t.currency')
       .addGroupBy(DAY_SQL)
-      .getRawMany<DayRow<'categoryId' | 'categoryName' | 'month' | 'total'>>();
+      .addGroupBy(netFlowAmountSql('t'))
+      .getRawMany<DayRow<'categoryId' | 'categoryName' | 'month' | 'total' | 'count'>>();
 
     const convert = await this.inWorkspaceCurrency(workspaceId, rows);
-    const totals = new Map<string, CategoryMonthTotal>();
-    for (const row of rows) {
-      const monthIndex = monthsBetween(dayOfRow(row.month), now, payPeriod);
-      const key = `${row.categoryId}:${monthIndex}`;
-      const entry = totals.get(key) ?? {
-        categoryId: row.categoryId,
-        categoryName: row.categoryName,
-        monthIndex,
-        total: 0,
-      };
-      entry.total += convert(row, row.total);
-      totals.set(key, entry);
-    }
-    return [...totals.values()];
+    return foldCategoryMonths(rows, convert, now, payPeriod);
   }
 
   /**
@@ -214,9 +208,14 @@ export class FinancialAnalyzer implements InsightAnalyzer {
     workspaceId: string,
     totals: CategoryMonthTotal[],
     month: string,
+    now: Date,
   ): Promise<InsightCandidate | null> {
     const trailingByCategory = new Map<string, number>();
-    for (const row of totals.filter(item => item.monthIndex !== 0)) {
+    // A category with an unknown month has no trend to compare with.
+    const unknownCategories = new Set(totals.filter(i => i.unknown).map(i => i.categoryId));
+    for (const row of totals.filter(
+      item => item.monthIndex !== 0 && !unknownCategories.has(item.categoryId),
+    )) {
       trailingByCategory.set(
         row.categoryId,
         (trailingByCategory.get(row.categoryId) ?? 0) + row.total,
@@ -225,7 +224,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
 
     const minIncrease = await this.risingCategoryMinIncrease(workspaceId);
     const rises = totals
-      .filter(row => row.monthIndex === 0)
+      .filter(row => row.monthIndex === 0 && !unknownCategories.has(row.categoryId))
       .map(row => ({
         row,
         average: (trailingByCategory.get(row.categoryId) ?? 0) / TRAILING_MONTHS,
@@ -236,7 +235,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
         increasePercent: ((item.row.total - item.average) / item.average) * 100,
       }))
       .filter(item => item.increasePercent >= RISING_CATEGORY_THRESHOLD_PERCENT)
-      .filter(item => item.row.total - item.average >= minIncrease)
+      .filter(item => minIncrease !== null && item.row.total - item.average >= minIncrease)
       .sort((a, b) => b.increasePercent - a.increasePercent);
 
     const best = rises[0] ?? null;
@@ -272,32 +271,32 @@ export class FinancialAnalyzer implements InsightAnalyzer {
           payload: { workspaceId, categoryId: best.row.categoryId },
         },
       ],
-      expiresAt: endOfMonth(new Date()),
+      expiresAt: endOfMonth(now),
     };
   }
 
   /**
-   * The money floor for a rising category, in the workspace currency. With no
-   * rate for the floor's currency it falls back to the same number of
-   * workspace units: a lower floor, but still one.
+   * The money floor for a rising category, in the workspace currency. Null with
+   * no rate for the floor's currency: the same number of workspace units is a
+   * different floor, so no rise is judged against it.
    */
-  private async risingCategoryMinIncrease(workspaceId: string): Promise<number> {
+  private async risingCategoryMinIncrease(workspaceId: string): Promise<number | null> {
     const floor = { currency: RISING_CATEGORY_MIN_INCREASE.currency };
     const convert = await this.inWorkspaceCurrency(workspaceId, [floor]);
-    return (
-      convert(floor, RISING_CATEGORY_MIN_INCREASE.amount) || RISING_CATEGORY_MIN_INCREASE.amount
-    );
+    return convertOrNull(convert, floor, RISING_CATEGORY_MIN_INCREASE.amount);
   }
 
   /** This month's largest expense category that no budget is watching. */
   private async unbudgetedTopCategoryAdvice(
     workspaceId: string,
     totals: CategoryMonthTotal[],
+    now: Date,
   ): Promise<InsightCandidate | null> {
     const currentMonth = totals
       .filter(row => row.monthIndex === 0)
       .sort((a, b) => b.total - a.total);
-    if (currentMonth.length === 0) {
+    // An unknown category may be the largest: no ranking is better than a wrong one.
+    if (currentMonth.length === 0 || currentMonth.some(row => row.unknown)) {
       return null;
     }
 
@@ -327,7 +326,7 @@ export class FinancialAnalyzer implements InsightAnalyzer {
         categoryName: top.categoryName,
         amount: round2(top.total),
       },
-      expiresAt: endOfMonth(new Date()),
+      expiresAt: endOfMonth(now),
     };
   }
 

@@ -62,6 +62,7 @@ describe('TransactionDetailsTab — investment income', () => {
           netInvested: 0,
           gain: 0,
           holdings: [],
+          missing: [],
         },
       ]),
     );

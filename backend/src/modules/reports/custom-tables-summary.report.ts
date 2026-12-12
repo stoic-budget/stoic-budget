@@ -4,12 +4,15 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
 import { In, MoreThanOrEqual, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import type { CustomTablesSummaryBody } from '../../contracts';
 import { CustomTable } from '../../entities/custom-table.entity';
 import { CustomTableColumn } from '../../entities/custom-table-column.entity';
 import { CustomTableRow } from '../../entities/custom-table-row.entity';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
 import { loadTableColumns } from './helpers/custom-table-columns.loader';
+import { rowCurrency } from './helpers/custom-table-columns.util';
+import { codeOf, currenciesOf, workspaceCurrencyOf } from './helpers/custom-table-currencies';
 import { getReportsVersion } from './helpers/report-query.util';
 import { normalizeText, parseDate, parseNumber, toDateKey } from './helpers/report-values.util';
 import type {
@@ -45,9 +48,8 @@ export class CustomTablesSummaryReport {
       Number.isFinite(dto.days) && (dto.days as number) > 0
         ? Math.min(dto.days as number, 3650)
         : 30;
-    const since = new Date();
+    const since = await clockDate(this.customTableRepository, workspaceId);
     since.setDate(since.getDate() - safeDays);
-    since.setHours(0, 0, 0, 0);
 
     const requestedIds = (dto.tableIds || []).filter(id => typeof id === 'string' && id.length);
 
@@ -66,6 +68,7 @@ export class CustomTablesSummaryReport {
 
     if (!tables.length) {
       return {
+        currencies: [],
         totals: { income: 0, expense: 0, net: 0, rows: 0 },
         timeseries: [],
         categories: [],
@@ -81,12 +84,18 @@ export class CustomTablesSummaryReport {
     }
     const tableIds = tables.map(t => t.id);
 
-    const { mappingByTableId } = await loadTableColumns(this.customTableColumnRepository, tableIds);
+    const { columnsByTableId, mappingByTableId } = await loadTableColumns(
+      this.customTableColumnRepository,
+      tableIds,
+    );
 
     const rows = await this.customTableRowRepository.find({
       where: { tableId: In(tableIds), updatedAt: MoreThanOrEqual(since) },
       order: { updatedAt: 'DESC' },
     });
+
+    const own = await workspaceCurrencyOf(this.customTableRepository, workspaceId);
+    const codes: Array<[string, string]> = [];
 
     const totals = { income: 0, expense: 0, net: 0, rows: 0 };
     const timeseriesMap = new Map<string, { income: number; expense: number }>();
@@ -126,6 +135,8 @@ export class CustomTablesSummaryReport {
       }
       timeseriesMap.set(dateKey, ts);
       totals.rows += 1;
+      const currency = codeOf(rowCurrency(columnsByTableId.get(row.tableId) ?? [], row), own);
+      codes.push([row.tableId, currency]);
 
       const perTable = perTableMap.get(row.tableId) || { income: 0, expense: 0, rows: 0 };
       if (isIncome) {
@@ -161,6 +172,7 @@ export class CustomTablesSummaryReport {
           tableName: table.name,
           rowNumber: row.rowNumber,
           amount: isIncome ? abs : -abs,
+          currency,
           category: categoryName,
           counterparty: counterpartyName,
           updatedAt: (row.updatedAt || row.createdAt).toISOString(),
@@ -187,22 +199,27 @@ export class CustomTablesSummaryReport {
     const tablesBreakdown = tables
       .map(t => {
         const metrics = perTableMap.get(t.id) || { income: 0, expense: 0, rows: 0 };
+        const mixed =
+          currenciesOf(codes.filter(([id]) => id === t.id).map(([, c]) => c)).length > 1;
         return {
           id: t.id,
           name: t.name,
-          income: metrics.income,
-          expense: metrics.expense,
-          net: metrics.income - metrics.expense,
+          income: mixed ? null : metrics.income,
+          expense: mixed ? null : metrics.expense,
+          net: mixed ? null : metrics.income - metrics.expense,
           rows: metrics.rows,
         };
       })
       .sort((a, b) => b.rows - a.rows);
 
+    const currencies = currenciesOf(codes.map(([, currency]) => currency));
+    const mixed = currencies.length > 1;
     const response: CustomTablesSummaryResponse = {
-      totals,
-      timeseries,
-      categories,
-      counterparties,
+      currencies,
+      totals: mixed ? { income: null, expense: null, net: null, rows: totals.rows } : totals,
+      timeseries: mixed ? [] : timeseries,
+      categories: mixed ? [] : categories,
+      counterparties: mixed ? [] : counterparties,
       recent,
       tables: tablesBreakdown,
     };

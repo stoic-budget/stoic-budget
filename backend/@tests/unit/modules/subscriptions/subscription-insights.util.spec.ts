@@ -20,6 +20,13 @@ describe('subscription insights', () => {
     expect(describePriceChange(120, 100, SubscriptionFrequency.ANNUAL)?.yearlyDelta).toBe(-20);
   });
 
+  it.each([
+    [SubscriptionFrequency.BIWEEKLY, 520],
+    [SubscriptionFrequency.SEMIANNUAL, 40],
+  ])('counts a %s plan its own number of times a year', (frequency, yearlyDelta) => {
+    expect(describePriceChange(100, 120, frequency)?.yearlyDelta).toBe(yearlyDelta);
+  });
+
   it('computes a cost per use from what was paid since the counter started', () => {
     const since = new Date('2026-01-01');
     const now = new Date('2026-04-01');

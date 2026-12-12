@@ -4,7 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, type Repository } from 'typeorm';
 import { Insight } from '../../entities/insight.entity';
 import { User } from '../../entities/user.entity';
-import { chooseAdviceCards } from './advice-cards';
+import { analysisContext, chooseAdviceCards, skipWhenUnrated } from './advice-cards';
 import type { InsightCandidate } from './analyzers/analyzer.interface';
 import { FinancialAnalyzer } from './analyzers/financial.analyzer';
 import { LatePaymentsAnalyzer } from './analyzers/late-payments.analyzer';
@@ -56,12 +56,12 @@ export class InsightsService {
     workspaceId: string,
     options: { locale?: string } = {},
   ): Promise<{ created: number; updated: number; total: number; newInsights: Insight[] }> {
-    const context = { userId, workspaceId };
+    const context = await analysisContext(this.insightRepository, userId, workspaceId);
     const [operational, financial, stoic, wealth, late] = await Promise.all([
       this.operationalAnalyzer.analyze(context),
-      this.financialAnalyzer.analyze(context),
-      this.stoicAnalyzer.analyze(context),
-      this.wealthAnalyzer.analyze(context),
+      skipWhenUnrated(this.financialAnalyzer.analyze(context)),
+      skipWhenUnrated(this.stoicAnalyzer.analyze(context)),
+      skipWhenUnrated(this.wealthAnalyzer.analyze(context)),
       this.latePaymentsAnalyzer.analyze(context),
     ]);
     const advice = chooseAdviceCards([...financial, ...wealth, ...late], stoic);

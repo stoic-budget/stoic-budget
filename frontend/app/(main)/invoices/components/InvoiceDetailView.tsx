@@ -19,7 +19,7 @@ import {
   type CreditNote,
   creditNotesApi,
 } from '@/app/lib/credit-notes-api';
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
+import { FALLBACK_CURRENCY, roundToScale } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
 import {
   type Invoice,
@@ -561,7 +561,7 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
                         data-label={t.detail.amount.value}
                       >
                         <PrivateAmount>
-                          {formatMoney(lineAmount(line), currency, locale)}
+                          {formatMoney(lineAmount(line, form.decimals), currency, locale)}
                         </PrivateAmount>
                       </td>
                     </tr>
@@ -733,10 +733,9 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
 
       <CreditNoteDialog
         invoice={creditingInvoice}
-        creditable={
-          Math.round((Number(invoice?.total ?? 0) - Number(invoice?.amountCredited ?? 0)) * 100) /
-          100
-        }
+        creditable={roundToScale(
+          Number(invoice?.total ?? 0) - Number(invoice?.amountCredited ?? 0),
+        )}
         submitting={acting}
         onClose={() => setCreditingInvoice(null)}
         onConfirm={payload => void createCreditNote(payload)}

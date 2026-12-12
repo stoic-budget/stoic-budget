@@ -40,6 +40,7 @@ const pension: InvestmentAccount = {
   income: 0,
   netInvested: 1000,
   gain: 205,
+  missing: [],
   holdings: [
     {
       id: 'h1',
@@ -68,6 +69,22 @@ describe('InvestmentsCard', () => {
     hookMock.createAccount.mockClear();
     hookMock.addHolding.mockClear();
     hookMock.refreshPrices.mockClear();
+  });
+
+  it('names the currencies behind its dashes, with the way to set a rate', () => {
+    hookMock.accounts = [
+      {
+        ...pension,
+        value: null,
+        contributed: null,
+        missing: [{ currency: 'XTS', firstDay: '2026-03-04' }],
+        holdings: [{ ...pension.holdings[0], noRate: true, priceCurrency: 'XXX' }],
+      },
+    ];
+    render(<InvestmentsCard currency="USD" locale="en" />);
+
+    expect(screen.getByRole('status')).toHaveTextContent(/XXX, XTS/);
+    expect(screen.getByRole('link', { name: /Set a rate/ })).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
   });
 
   it('creates an account from a dialog, not a form on the page', () => {
@@ -99,6 +116,32 @@ describe('InvestmentsCard', () => {
       'acc-1',
       expect.objectContaining({ symbol: 'aapl', quantity: 3, priceCurrency: 'USD' }),
     );
+  });
+
+  const addWithPrice = (price: string) => {
+    hookMock.accounts = [pension];
+    render(<InvestmentsCard currency="USD" locale="en" />);
+    fireEvent.change(screen.getByLabelText('Ticker'), { target: { value: 'ACMX' } });
+    fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText('Price (USD)'), { target: { value: price } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add holding' }));
+  };
+
+  it.each([
+    ['152,30', 152.3],
+    ['1.234', 1.234],
+    ['0.125', 0.125],
+    ['', undefined],
+  ])('adds a holding priced "%s" at %s', (typed, price) => {
+    addWithPrice(typed);
+
+    expect(hookMock.addHolding).toHaveBeenCalledWith('acc-1', expect.objectContaining({ price }));
+  });
+
+  it.each(['1,234.5', '1,500', 'about 10', '-5'])('adds nothing at a price it cannot read: "%s"', price => {
+    addWithPrice(price);
+
+    expect(hookMock.addHolding).not.toHaveBeenCalled();
   });
 
   it('says since when the price feed has stopped for a holding', () => {
@@ -142,5 +185,14 @@ describe('InvestmentsCard', () => {
     expect(within(row).getByText('No price')).toBeInTheDocument();
     expect(within(row).queryByText('$0.00')).toBeNull();
     expect(within(row).getByText('—')).toBeInTheDocument();
+  });
+
+  it('prints a dash for what was paid in while a contribution has no exchange rate', () => {
+    hookMock.accounts = [{ ...pension, contributed: null, gain: null }];
+    render(<InvestmentsCard currency="USD" locale="en" />);
+
+    const line = screen.getByText(/Contributed:/);
+    expect(line).toHaveTextContent('Contributed: —');
+    expect(line).not.toHaveTextContent('$0');
   });
 });

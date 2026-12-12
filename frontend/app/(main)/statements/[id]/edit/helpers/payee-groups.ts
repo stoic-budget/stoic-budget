@@ -1,6 +1,7 @@
 import { hasChosenCategory } from '@/app/components/categories/NoCategoryBadge';
 import { isSuggestion } from '@/app/lib/category-suggestion';
 import type { Transaction } from '../editHelpers';
+import { type CurrencySum, sumByCurrency } from './currency-sums';
 
 /** A row still waiting for a category: none at all, or the workspace's fallback. */
 export function needsCategory(tx: Transaction): boolean {
@@ -65,8 +66,8 @@ export type PayeeGroup = {
   key: string;
   name: string;
   rows: Transaction[];
-  /** Signed: income adds, spending subtracts. */
-  total: number;
+  /** Signed: income adds, spending subtracts. One sum per currency of the rows. */
+  totals: CurrencySum[];
   /** How many of the rows still wait for a category. */
   unfiled: number;
   /** How many carry a suggested category nobody accepted yet. */
@@ -77,6 +78,11 @@ export type PayeeGroup = {
 
 function signedAmount(tx: Transaction): number {
   return (Number(tx.credit) || 0) - (Number(tx.debit) || 0);
+}
+
+/** Sums in two currencies have no size to compare. */
+function magnitude({ totals }: PayeeGroup): number {
+  return totals.length === 1 ? Math.abs(totals[0]?.amount ?? 0) : 0;
 }
 
 /**
@@ -96,18 +102,18 @@ export function groupByPayee(transactions: Transaction[]): PayeeGroup[] {
       key,
       name: tx.payee?.name ?? tx.counterpartyName,
       rows: [],
-      total: 0,
+      totals: [],
       unfiled: 0,
       suggested: 0,
       category: null,
     };
     group.rows.push(tx);
-    group.total += signedAmount(tx);
     group.unfiled += needsCategory(tx) ? 1 : 0;
     group.suggested += !needsCategory(tx) && isSuggestion(tx) ? 1 : 0;
     groups.set(key, group);
   }
   for (const group of groups.values()) {
+    group.totals = sumByCurrency(group.rows, signedAmount);
     const first = group.rows[0]?.category;
     const shared = group.unfiled === 0 && group.rows.every(row => row.category?.id === first?.id);
     group.category = shared ? (first ?? null) : null;
@@ -117,6 +123,6 @@ export function groupByPayee(transactions: Transaction[]): PayeeGroup[] {
       Number(b.unfiled > 0) - Number(a.unfiled > 0) ||
       Number(b.suggested > 0) - Number(a.suggested > 0) ||
       b.rows.length - a.rows.length ||
-      Math.abs(b.total) - Math.abs(a.total),
+      magnitude(b) - magnitude(a),
   );
 }

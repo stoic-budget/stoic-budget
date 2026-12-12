@@ -28,7 +28,8 @@ export function CashFlowTile({
   formatAmount,
 }: {
   label: string;
-  value: number;
+  /** Null while a currency has no rate: the tile shows a dash, not a partial sum. */
+  value: number | null;
   previous: number | null;
   nothing: string | null;
   showDelta: boolean;
@@ -37,10 +38,13 @@ export function CashFlowTile({
   formatWhole: (value: number) => string;
   formatAmount: (value: number) => string;
 }): React.JSX.Element {
+  const unknown = value === null;
   const bothZero = value === 0 && (previous === null || previous === 0);
-  const delta = previous === null ? 0 : value - previous;
+  const delta = previous === null || value === null ? 0 : value - previous;
   let caption: React.ReactNode = null;
-  if (bothZero) {
+  if (unknown) {
+    caption = null;
+  } else if (bothZero) {
     // Nothing either time: say so where there are words for it, else stay quiet.
     caption = nothing;
   } else if (previous !== null && previousLabel) {
@@ -83,7 +87,11 @@ export function CashFlowTile({
           color: 'var(--foreground)',
         }}
       >
-        <PrivateAmount title={formatAmount(value)}>{formatWhole(value)}</PrivateAmount>
+        {value === null ? (
+          <span>—</span>
+        ) : (
+          <PrivateAmount title={formatAmount(value)}>{formatWhole(value)}</PrivateAmount>
+        )}
       </Typography>
       {caption ? (
         <Typography sx={{ mt: 0.75, fontSize: 14, color: 'var(--text-muted)' }}>

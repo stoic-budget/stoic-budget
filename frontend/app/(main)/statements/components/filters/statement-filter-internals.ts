@@ -25,6 +25,10 @@ export const resolveStatementAmount = (
   view: StatementAmountView | null = null,
 ): number => statementAmountFor(statement, view);
 
+/** A statement in several currencies has no total: no amount filter finds it, and it sorts last. */
+export const hasNoTotal = (statement: StatementFilterItem): boolean =>
+  statement.source !== 'scan' && statement.totalDebit === null && statement.totalCredit === null;
+
 const isReceiptDateSource = (source?: string | null): boolean => source === 'scan';
 
 const resolveReceiptDate = (s: StatementFilterItem): string =>
@@ -168,7 +172,7 @@ const GROUP_SORT_RESOLVERS: Record<
   type: s => (s.fileType || '').toLowerCase(),
   bank: s => (s.bankName || '').toLowerCase(),
   user: s => (s.user?.name || s.user?.email || '').toLowerCase(),
-  amount: (s, view) => resolveStatementAmount(s, view),
+  amount: (s, view) => (hasNoTotal(s) ? Number.POSITIVE_INFINITY : resolveStatementAmount(s, view)),
 };
 
 export const resolveGroupSortValue = (
@@ -279,6 +283,7 @@ export const applyAmountRangeFilter = <T extends StatementFilterItem>(
   view: StatementAmountView | null = null,
 ): T[] =>
   result.filter(s => {
+    if (hasNoTotal(s)) return false;
     const amount = resolveStatementAmount(s, view);
     if (amountMin !== null && amount < amountMin) {
       return false;

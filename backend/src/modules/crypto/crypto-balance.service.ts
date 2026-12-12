@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, MoreThanOrEqual, type Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
+import { todayInZone } from '../../common/utils/workspace-time-zone.util';
+import { addDays } from '../../contracts/money/day';
 import { BalanceAccount, BalanceAccountKind } from '../../entities/balance-account.entity';
 import { BalanceSnapshot } from '../../entities/balance-snapshot.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
@@ -59,6 +62,7 @@ export class CryptoBalanceService {
   async writePortfolioSnapshot(workspaceId: string, userId?: string | null): Promise<void> {
     try {
       const { currency, value } = await this.holdingsService.portfolioValue(workspaceId);
+      if (value === null) return;
       const actorId = userId ?? (await this.anyMemberId(workspaceId));
       if (!actorId) {
         return;
@@ -85,7 +89,7 @@ export class CryptoBalanceService {
     days: number,
   ): Promise<{
     currency: string;
-    series: { date: string; value: number }[];
+    series: { date: string; value: number | null }[];
     missingRates?: string[];
   }> {
     const currency = await this.holdingsService.getWorkspaceCurrency(workspaceId);
@@ -96,13 +100,13 @@ export class CryptoBalanceService {
       return { currency, series: [] };
     }
 
-    const since = new Date();
-    since.setDate(since.getDate() - days);
+    const timeZone = await this.holdingsService.getWorkspaceTimeZone(workspaceId);
+    const since = addDays(todayInZone(timeZone), -days);
     const snapshots = await this.snapshotRepo.find({
       where: {
         workspaceId,
         accountId: account.id,
-        snapshotDate: MoreThanOrEqual(since.toISOString().slice(0, 10)),
+        snapshotDate: MoreThanOrEqual(since),
       },
       order: { snapshotDate: 'ASC' },
     });
@@ -123,7 +127,7 @@ export class CryptoBalanceService {
   async portfolioBefore(
     workspaceId: string,
     until: string,
-  ): Promise<{ portfolioValue: number; missingRates?: string[] }> {
+  ): Promise<{ portfolioValue: number | null; missingRates?: string[] }> {
     const account = await this.accountRepo.findOne({
       where: { workspaceId, accountKind: BalanceAccountKind.CRYPTO },
     });
@@ -139,20 +143,23 @@ export class CryptoBalanceService {
     }
     const currency = await this.holdingsService.getWorkspaceCurrency(workspaceId);
     const { values, missing } = await this.inCurrency([snapshot], currency, workspaceId);
-    return { portfolioValue: Math.round(values[0] * 100) / 100, ...missingRates(missing) };
+    return {
+      portfolioValue: values[0] === null ? null : roundToScale(values[0]),
+      ...missingRates(missing),
+    };
   }
 
   /**
    * Snapshots in the workspace currency. One written in another (USD, when no
    * rate was known that day) converts at its own day's rate, from one rate
    * curve per currency rather than a lookup per snapshot; without a rate it
-   * stays at face value and its currency joins `missing` (#787).
+   * is null and its currency joins `missing` (#787).
    */
   private async inCurrency(
     snapshots: BalanceSnapshot[],
     currency: string,
     workspaceId: string,
-  ): Promise<{ values: number[]; missing: Set<string> }> {
+  ): Promise<{ values: Array<number | null>; missing: Set<string> }> {
     const target = currency.toUpperCase();
     const codeOf = (snapshot: BalanceSnapshot) => (snapshot.currency || target).toUpperCase();
     const others = snapshots.filter(snapshot => codeOf(snapshot) !== target);
@@ -173,7 +180,7 @@ export class CryptoBalanceService {
       const rate = converter.convert(1, from, dayOf(snapshot));
       if (rate !== 0) return amount * rate;
       missing.add(from);
-      return amount;
+      return null;
     });
     return { values, missing };
   }

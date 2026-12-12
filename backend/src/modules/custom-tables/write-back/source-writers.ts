@@ -9,6 +9,7 @@ import {
   type UpdateSubscriptionBody,
   type UpdateTransactionBody,
 } from '../../../contracts';
+import { formatDay } from '../../../contracts/money/day';
 import type { SourceValue } from '../sources/source.types';
 
 /** What a writer knows about the record it changes. */
@@ -153,11 +154,7 @@ const asDate = (value: unknown, field: string, nullable: boolean): string | null
   }
   const day = text.slice(0, 10);
   const parsed = new Date(`${day}T00:00:00Z`);
-  if (
-    !DATE_RE.test(day) ||
-    Number.isNaN(parsed.getTime()) ||
-    parsed.toISOString().slice(0, 10) !== day
-  ) {
+  if (!DATE_RE.test(day) || Number.isNaN(parsed.getTime()) || formatDay(parsed) !== day) {
     throw invalid(field);
   }
   return day;

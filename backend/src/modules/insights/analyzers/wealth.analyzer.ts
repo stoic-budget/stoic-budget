@@ -1,17 +1,20 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
+import { roundToScale } from '../../../common/utils/money.util';
 import { InsightCategory, InsightSeverity, InsightType } from '../../../entities/insight.entity';
 import { Transaction } from '../../../entities/transaction.entity';
 import { Workspace } from '../../../entities/workspace.entity';
-import { isoDate, shiftDays } from '../../balance/snapshot-series';
+import { shiftDays } from '../../balance/snapshot-series';
 import { hasActiveAccounts, spendableBalance } from '../../dashboard/opening-balance';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
-import { buildRateMap, convertWith } from '../../goals/goal-money.util';
+import { buildRateMap } from '../../goals/goal-money.util';
 import { NetWorthService } from '../../net-worth/net-worth.service';
+import { dayKey, localMidnight } from '../../pay-period/pay-period-dates';
 import type { AnalysisContext, InsightAnalyzer, InsightCandidate } from './analyzer.interface';
-import { endOfMonth, monthKey, round2 } from './month-bounds';
+import { endOfMonth, monthKey } from './month-bounds';
 import { loadSpendingHistory, type SpendingHistory } from './spending-history';
+import { convertStrict, nullWhenUnrated } from './unrated-rows';
 import {
   type CategoryAnomaly,
   crossedMilestone,
@@ -49,7 +52,10 @@ export class WealthAnalyzer implements InsightAnalyzer {
     private readonly exchangeRatesService: ExchangeRatesService,
   ) {}
 
-  async analyze(context: AnalysisContext, now = new Date()): Promise<InsightCandidate[]> {
+  async analyze(
+    context: AnalysisContext,
+    now = context.today ? localMidnight(context.today) : new Date(),
+  ): Promise<InsightCandidate[]> {
     const workspaceId = context.workspaceId;
     if (!workspaceId) {
       return [];
@@ -71,7 +77,7 @@ export class WealthAnalyzer implements InsightAnalyzer {
 
     const [idleCash, milestone] = await Promise.all([
       this.idleCashAdvice(workspaceId, history, monthlySpending, now),
-      monthlySpending > 0 ? this.milestoneAdvice(workspaceId, monthlySpending) : null,
+      monthlySpending > 0 ? this.milestoneAdvice(workspaceId, monthlySpending, now) : null,
     ]);
     const anomalies = findCategoryAnomalies(history).map(anomaly =>
       this.anomalyAdvice(workspaceId, history.currency, anomaly, now),
@@ -98,20 +104,23 @@ export class WealthAnalyzer implements InsightAnalyzer {
       return null;
     }
     const { currency } = history;
-    const cash = await spendableBalance(
-      this.transactionRepository,
-      this.exchangeRatesService,
-      workspaceId,
-      {
-        convert: async (amount, from) =>
-          convertWith(
-            await buildRateMap(this.exchangeRatesService, [from], currency, workspaceId),
-            amount,
-            from,
-          ),
-        allTime: async () => 0,
-      },
+    const cash = await nullWhenUnrated(
+      spendableBalance(this.transactionRepository, this.exchangeRatesService, workspaceId, {
+        convert: async (amount, from) => {
+          const rates = await buildRateMap(
+            this.exchangeRatesService,
+            [from],
+            currency,
+            workspaceId,
+          );
+          return convertStrict(rates, amount, from);
+        },
+      }),
     );
+    // Cash in a currency with no rate is not zero: say nothing rather than a smaller sum.
+    if (cash === null) {
+      return null;
+    }
     const months = idleCashMonths({
       cash,
       monthlySpending,
@@ -134,8 +143,8 @@ export class WealthAnalyzer implements InsightAnalyzer {
       deduplicationKey: `financial:idle_cash:${workspaceId}`,
       data: {
         priority: 32,
-        cash: round2(cash),
-        monthlySpending: round2(monthlySpending),
+        cash: roundToScale(cash),
+        monthlySpending: roundToScale(monthlySpending),
         months,
         threshold: IDLE_CASH_MONTHS,
       },
@@ -152,9 +161,10 @@ export class WealthAnalyzer implements InsightAnalyzer {
   private async milestoneAdvice(
     workspaceId: string,
     monthlySpending: number,
+    now: Date,
   ): Promise<InsightCandidate | null> {
     const netWorth = await this.netWorthService.getNetWorth(workspaceId, { range: '30d' });
-    const windowStart = shiftDays(isoDate(new Date()), -(MILESTONE_WINDOW_DAYS - 1));
+    const windowStart = shiftDays(dayKey(now), -(MILESTONE_WINDOW_DAYS - 1));
     const high = netWorth.allTimeHigh;
     if (!high || high.date < windowStart) {
       return null;
@@ -164,7 +174,10 @@ export class WealthAnalyzer implements InsightAnalyzer {
       to: shiftDays(windowStart, -1),
     });
     const crossed = crossedMilestone({
-      recent: netWorth.series.filter(point => point.date >= windowStart),
+      // A known all-time high means every day is known; the guard says so to the compiler.
+      recent: netWorth.series.flatMap(({ date, value }) =>
+        date >= windowStart && value !== null ? [{ date, value }] : [],
+      ),
       peakBefore: before.allTimeHigh?.value ?? 0,
       floor: monthlySpending,
     });
@@ -221,9 +234,9 @@ export class WealthAnalyzer implements InsightAnalyzer {
         month,
         categoryId: anomaly.categoryId,
         categoryName: anomaly.categoryName,
-        current: round2(anomaly.current),
-        usual: round2(anomaly.usual),
-        ratio: round2(anomaly.ratio),
+        current: roundToScale(anomaly.current),
+        usual: roundToScale(anomaly.usual),
+        ratio: roundToScale(anomaly.ratio),
       },
       actions: [{ type: 'VIEW_REPORT', payload: { workspaceId, categoryId: anomaly.categoryId } }],
       expiresAt: endOfMonth(now),

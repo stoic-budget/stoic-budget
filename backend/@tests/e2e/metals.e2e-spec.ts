@@ -67,6 +67,11 @@ describe('Precious metals (e2e)', () => {
       .send({ from: 'XAU', to: 'USD', rate: 4000 })
       .expect(201);
 
+    // Money to buy with: the purchase below is booked to no account, and net worth counts it.
+    await as(owner, request(server()).post('/wallets'))
+      .send({ name: 'Example Account', currency: 'USD', initialBalance: 100000, type: 'checking' })
+      .expect(201);
+
     // An expense to mark as the purchase later on.
     const categories = await as(owner, request(server()).get('/categories?type=expense')).expect(
       200,
@@ -447,5 +452,29 @@ describe('Precious metals (e2e)', () => {
     expect(netWorth.body.byAssetClass).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ key: 'metal' })]),
     );
+  });
+
+  it('shows cash below zero as it is, with no percent made of it', async () => {
+    await as(owner, request(server()).post('/metals/lots'))
+      .send({ metal: 'XAU', quantity: 1, unitWeight: 1, weightUnit: 'ozt', purity: 1, price: 2000 })
+      .expect(201);
+    const cats = await as(owner, request(server()).get('/categories?type=expense')).expect(200);
+    await as(owner, request(server()).post('/statements/manual-expense'))
+      .field('categoryId', cats.body[0].id)
+      .field('amount', '90000')
+      .field('currency', 'USD')
+      .field('merchant', 'Example Payee')
+      .field('date', new Date().toISOString().slice(0, 10))
+      .expect(201);
+    const nw = await as(owner, request(server()).get('/reports/net-worth?range=30d')).expect(200);
+    // 100 000 held, 30 000 and 90 000 spent from no account, 2 000 of gold: cash is -20 000.
+    expect(nw.body.current).toBe(-18000);
+    expect(nw.body.byAssetClass).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'cash', amount: -20000, percent: 0 }),
+        expect.objectContaining({ key: 'metal', amount: 2000, percent: 0 }),
+      ]),
+    );
+    expect(nw.body.riskyPercent).toBe(0);
   });
 });

@@ -1,11 +1,12 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { appDefaultCurrency, currencyOrOwn } from '../../common/utils/currency.util';
 import { CustomTable } from '../../entities/custom-table.entity';
 import { CustomTableRow } from '../../entities/custom-table-row.entity';
 import { DataEntry, DataEntryType } from '../../entities/data-entry.entity';
+import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { CustomTableSupportService } from './custom-table-support.service';
 import { DataEntryToCustomTableScope } from './dto/create-custom-table-from-data-entry.dto';
 import { type DataEntryFieldKey, getDataEntryColumnMapping } from './helpers/data-entry-columns';
@@ -20,6 +21,7 @@ export class CustomTableDataEntrySyncService {
     @InjectRepository(DataEntry)
     private readonly dataEntryRepository: Repository<DataEntry>,
     private readonly support: CustomTableSupportService,
+    @Optional() private readonly workspaceCurrency?: WorkspaceCurrencyService,
   ) {}
 
   async syncFromDataEntry(
@@ -101,6 +103,9 @@ export class CustomTableDataEntrySyncService {
       [DataEntryType.CREDIT]: 'Кредит',
     };
 
+    // An entry with no currency is in the workspace's.
+    const ownCurrency =
+      (await this.workspaceCurrency?.resolve(workspaceId)) ?? appDefaultCurrency();
     const rowsToInsert = entries.map((entry, idx) => {
       const data: RowInsertData = {};
       const dateKey = fieldKeyByName.date;
@@ -116,7 +121,7 @@ export class CustomTableDataEntrySyncService {
         data[amountKey] = entry.amount;
       }
       if (currencyKey) {
-        data[currencyKey] = currencyCodeOrDefault(entry.currency);
+        data[currencyKey] = currencyOrOwn(entry.currency, ownCurrency);
       }
       if (noteKey) {
         data[noteKey] = entry.note || null;

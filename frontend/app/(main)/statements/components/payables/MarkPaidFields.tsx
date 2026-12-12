@@ -16,10 +16,12 @@ import type { Category } from '@/app/components/transactions/types';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { Select } from '@/app/components/ui/select';
 import { useIntlayer } from '@/app/i18n';
+import { amountScaleOf } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
 import { localToday } from '@/app/lib/local-today';
 import type { PayablePayment, PaymentCandidate } from '@/app/lib/payables-api';
 import { usePayeeName } from '@/app/lib/use-payee-name';
+import { halfUnitOf } from './payables-utils';
 import { RejectButton } from './RejectButton';
 
 export type WalletOption = { id: string; name: string; currency: string; isActive?: boolean };
@@ -206,8 +208,10 @@ export function AmountFields(props: {
   const t = useIntlayer('payableMarkPaid');
   const { value, onChange } = props;
   const amount = Number(value.amount);
-  const tooMuch = Number.isFinite(amount) && amount > props.outstanding + 0.005;
-  const partial = Number.isFinite(amount) && amount > 0 && amount < props.outstanding - 0.005;
+  const slack = halfUnitOf(props.currency);
+  const step = 1 / 10 ** amountScaleOf(props.currency);
+  const tooMuch = Number.isFinite(amount) && amount > props.outstanding + slack;
+  const partial = Number.isFinite(amount) && amount > 0 && amount < props.outstanding - slack;
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
@@ -234,7 +238,7 @@ export function AmountFields(props: {
           onChange={event => onChange({ ...value, amount: event.target.value })}
           sx={{ flex: '1 1 140px' }}
           slotProps={{
-            htmlInput: { min: 0, step: 0.01, 'aria-label': String(t.amount.value) },
+            htmlInput: { min: 0, step, 'aria-label': String(t.amount.value) },
           }}
         />
         <TextField
@@ -245,7 +249,7 @@ export function AmountFields(props: {
           onChange={event => onChange({ ...value, feeAmount: event.target.value })}
           sx={{ flex: '1 1 140px' }}
           slotProps={{
-            htmlInput: { min: 0, step: 0.01, 'aria-label': String(t.feeAmount.value) },
+            htmlInput: { min: 0, step, 'aria-label': String(t.feeAmount.value) },
           }}
         />
       </Box>

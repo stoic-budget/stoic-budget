@@ -138,6 +138,37 @@ describe('Tax engine: defects and user expectations (e2e)', () => {
     expect(Number(figures.tax_net_amount)).toBe(100);
   });
 
+  it('keeps a row on the VAT advance return after its tax rate is deleted', async () => {
+    const period = 'periodStart=2026-07-01&periodEnd=2026-07-31';
+    const custom = await auth(api().post('/tax-rates'))
+      .send({ name: 'Example Rate', rate: 19 })
+      .expect(201);
+    const created = await auth(api().post('/statements/manual-expense'))
+      .field('amount', '119')
+      .field('currency', 'EUR')
+      .field('merchant', 'ACME Supplies')
+      .field('categoryId', office)
+      .field('date', '2026-07-10')
+      .expect(201);
+    await dataSource.query(
+      'UPDATE transactions SET tax_rate_id = $1, tax_amount = 19, tax_net_amount = 100 WHERE statement_id = $2',
+      [custom.body.id, created.body.id],
+    );
+
+    await auth(api().delete(`/tax-rates/${custom.body.id}`)).expect(res => {
+      expect(res.status).toBeLessThan(300);
+    });
+
+    // The tax stays on the row with no rate: the VAT return counts it, so does UStVA.
+    const ustva = await auth(api().get(`/tax/returns/ustva?${period}`)).expect(200);
+    expect(ustva.body.form.fields).toContainEqual(
+      expect.objectContaining({ kz: '66', amount: 19 }),
+    );
+    expect(ustva.body.form.kz83).toBe(-19);
+
+    await dataSource.query('DELETE FROM transactions WHERE statement_id = $1', [created.body.id]);
+  });
+
   it('re-assesses when the category changes', async () => {
     await auth(api().post('/tax/rules'))
       .send({ categoryId: office, taxRateCode: 'DE_REDUCED', direction: 'expense' })

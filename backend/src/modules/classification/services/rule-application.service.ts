@@ -172,7 +172,7 @@ export class RuleApplicationService {
       matches: matches.slice(0, RULE_PREVIEW_MATCHES).map(({ row, state, wonBy }) => ({
         id: row.id,
         date: row.transactionDate ? String(row.transactionDate) : null,
-        amount: row.debit || row.credit || row.amount,
+        amount: Number(row.debit) ? row.debit : Number(row.credit) ? row.credit : row.amount,
         counterparty: row.counterpartyName,
         purpose: row.paymentPurpose,
         matchReason: explainMatch(row, input.conditions, input.matchMode, state),

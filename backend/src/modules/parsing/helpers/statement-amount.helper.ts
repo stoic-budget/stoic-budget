@@ -94,12 +94,31 @@ export function isAmountPart(word: string): boolean {
  * first: "1 janvier 2025 10 750,00 $" would otherwise read "2025 10".
  */
 export function findStatementAmounts(text: string): number[] {
-  // A minus after the figure ("$3.22-") is its sign; not a hyphen into a word ("12.50-ACME").
-  const pattern = new RegExp(
-    `[-+]?(?:${LETTER_SIGN.source})?(?:\\d{1,2}(?:,\\d{2})+,\\d{3}|\\d{1,3}(?:[ .,  '’]\\d{3})+|\\d+)[.,]\\d{2}(?!\\d)(?:\\s?\\([+-]\\)|-(?![\\w-]))?`,
-    'g',
-  );
+  const mark = `[A-Z]{0,3}[${CURRENCY_SYMBOLS}]`;
+  const figure = `(?:${LETTER_SIGN.source})?(?:\\d{1,2}(?:,\\d{2})+,\\d{3}|\\d{1,3}(?:[ .,\u00A0\u202F'’]\\d{3})+|\\d+)[.,]\\d{2}(?!\\d)`;
+  // Before the figure: a sign, also in front of the currency mark ("-£250.00",
+  // "- $12.89"); a spaced dash with no mark behind it only separates.
+  const sign = `(?:[-+−]\\s?${mark}\\s?|[-+−])?`;
+  // After it: "(-)", "DR"/"CR" (not a title, as in "45.00 Dr Smith"), or a minus ("$3.22-")
+  // that is not a hyphen into a word ("12.50-ACME").
+  const side =
+    '(?:\\s?\\([+-]\\)|\\s?\\((?:DR|Dr|dr|CR|Cr|cr)\\.?\\)|\\s?(?:DR|Dr|dr|CR|Cr|cr)\\.?(?![A-Za-z]|\\.?\\s?[A-Za-z])|-(?![\\w-]))?';
+  // "($100.00)" and "(100.00)" are money out.
+  const pattern = new RegExp(`\\((?:${mark})?${figure}\\)|${sign}${figure}${side}`, 'g');
   return Array.from(text.matchAll(pattern), match => parseStatementAmount(match[0])).filter(
     (value): value is number => value !== null,
   );
+}
+
+/**
+ * A line with the signs only a money figure's reader knows taken off: "250.00
+ * DR", "-£250.00", "($250.00)", "−250.00". A card states what is owed with them.
+ */
+export function withoutDebtSigns(text: string): string {
+  const mark = `[A-Z]{0,3}[${CURRENCY_SYMBOLS}]`;
+  return text
+    .replace(/(?<=\d[.,]\d{2})\s?\(?(?:DR|Dr|dr)\.?\)?(?![A-Za-z])/g, '')
+    .replace(new RegExp(`[-−]\\s?(?=${mark})`, 'g'), '')
+    .replace(/−(?=\d)/g, '')
+    .replace(new RegExp(`\\(((?:${mark})?\\d[\\d .,'’]*[.,]\\d{2})\\)`, 'g'), ' $1 ');
 }

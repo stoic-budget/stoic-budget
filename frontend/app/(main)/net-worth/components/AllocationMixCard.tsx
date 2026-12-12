@@ -3,6 +3,7 @@
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import { useState } from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { categoryTones } from '@/app/components/charts/chart-theme';
 import { LazyNestedDonut } from '@/app/components/charts/lazy-charts';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
@@ -103,6 +104,7 @@ export function AllocationMixCard({ locale, excluded }: { locale: string; exclud
         {t.hint}
         {data.unvalued > 0 && ` ${t.unvalued.value.replaceAll('{{count}}', String(data.unvalued))}`}
       </Typography>
+      <MissingRatesBanner missing={data.missing} />
 
       {!valued ? null : cut === 'class' ? (
         <Box

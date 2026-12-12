@@ -4,6 +4,7 @@ import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
 import { budgetTone } from '@/app/(main)/dashboard/components/BudgetSummaryWidget';
+import { MissingRatesNote } from '@/app/(main)/reports/components/cash-flow/MissingRatesNote';
 import { Pencil, Trash2 } from '@/app/components/icons';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -63,21 +64,28 @@ export function BudgetCard({
   onDelete,
 }: BudgetCardProps) {
   const t = useIntlayer('budgetsPage');
+  const rates = useIntlayer('reportsPage');
   const ui = useIntlayer('uiShell');
   const { locale } = useLocale();
   const formatAmount = (amount: number, currency: string) =>
     formatMoney(amount, currency, locale, { fractionDigits: 0 });
-  const tone = budgetTone(budget.percentUsed);
-  const progressValue = Math.min(budget.percentUsed, 100);
-  const availableAmount = budget.availableAmount ?? budget.limitAmount;
+  // A row with no rate makes the figures a dash; the bar rests empty rather than showing a smaller sum.
+  const spentAmount = budget.spentAmount;
+  const percentUsed = budget.percentUsed;
+  const availableAmount =
+    budget.availableAmount === undefined ? budget.limitAmount : budget.availableAmount;
+  const tone = budgetTone(percentUsed ?? 0);
+  const progressValue = Math.min(percentUsed ?? 0, 100);
   const carriedAmount = budget.carriedAmount ?? 0;
   const formatDay = (date: string): string =>
     formatStoredDateWithOptions(`${date}T00:00:00`, { day: 'numeric', month: 'short' }, locale);
   // Only for the period we are in, on the reader's own calendar; none when over.
   const perDay =
     showPerDay &&
+    spentAmount !== null &&
+    availableAmount !== null &&
     leftPerDay({
-      remaining: availableAmount - budget.spentAmount,
+      remaining: availableAmount - spentAmount,
       currency: budget.currency,
       periodStart: budget.periodStart,
       periodEnd: budget.periodEnd,
@@ -146,29 +154,32 @@ export function BudgetCard({
         </Box>
       </Box>
 
-      <Box
-        role="progressbar"
-        aria-valuenow={Math.round(budget.percentUsed)}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        sx={{
-          height: 6,
-          mb: 1,
-          borderRadius: 3,
-          overflow: 'hidden',
-          bgcolor: 'var(--icon-badge-bg)',
-        }}
-      >
+      {/* Unknown spending has no bar: an empty one would read as room. */}
+      {percentUsed === null ? null : (
         <Box
+          role="progressbar"
+          aria-valuenow={Math.round(percentUsed)}
+          aria-valuemin={0}
+          aria-valuemax={100}
           sx={{
-            width: `${progressValue}%`,
-            height: '100%',
+            height: 6,
+            mb: 1,
             borderRadius: 3,
-            bgcolor: TONE_FILL[tone],
-            transition: 'width 300ms ease',
+            overflow: 'hidden',
+            bgcolor: 'var(--icon-badge-bg)',
           }}
-        />
-      </Box>
+        >
+          <Box
+            sx={{
+              width: `${progressValue}%`,
+              height: '100%',
+              borderRadius: 3,
+              bgcolor: TONE_FILL[tone],
+              transition: 'width 300ms ease',
+            }}
+          />
+        </Box>
+      )}
 
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Typography
@@ -177,8 +188,13 @@ export function BudgetCard({
             color: 'text.secondary',
           }}
         >
-          <PrivateAmount>{formatAmount(budget.spentAmount, budget.currency)}</PrivateAmount> /{' '}
-          <PrivateAmount>{formatAmount(availableAmount, budget.currency)}</PrivateAmount>
+          <PrivateAmount>
+            {spentAmount === null ? '—' : formatAmount(spentAmount, budget.currency)}
+          </PrivateAmount>{' '}
+          /{' '}
+          <PrivateAmount>
+            {availableAmount === null ? '—' : formatAmount(availableAmount, budget.currency)}
+          </PrivateAmount>
         </Typography>
         {/* The share stays neutral; only an overspent budget says so in colour. */}
         <Typography
@@ -189,7 +205,7 @@ export function BudgetCard({
             color: tone === 'over' ? 'var(--money-down)' : 'text.primary',
           }}
         >
-          {Math.round(budget.percentUsed)}%
+          {percentUsed === null ? '—' : `${Math.round(percentUsed)}%`}
         </Typography>
       </Box>
       {perDay && (
@@ -221,6 +237,16 @@ export function BudgetCard({
           })}
         </Typography>
       )}
+      {/* Why the figures are dashes, and where the manual rate that brings them back goes. */}
+      {(budget.missing ?? []).length > 0 && (
+        <MissingRatesNote
+          missing={budget.missing ?? []}
+          message={
+            (rates.labels as Record<string, { value?: string } | undefined>).cfRatesNeeded?.value ??
+            ''
+          }
+        />
+      )}
       {/* Spending in a currency with no rate is left out of the figure, not counted one to one. */}
       {(budget.unconvertedSpending ?? []).map(entry => (
         <Typography
@@ -234,14 +260,17 @@ export function BudgetCard({
         </Typography>
       ))}
       {/* Subscriptions paid from this budget, still to come this period. */}
-      {(budget.subscriptionReserve?.amount ?? 0) > 0 && budget.subscriptionReserve && (
+      {budget.subscriptionReserve && budget.subscriptionReserve.amount !== 0 && (
         <Typography
           variant="caption"
           title={budget.subscriptionReserve.items.map(item => item.vendorName).join(', ')}
           sx={{ display: 'block', mt: 0.5, color: 'text.secondary' }}
         >
           {fillTemplateNodes(t.subscriptionReserve.value, {
-            amount: formatAmount(budget.subscriptionReserve.amount, budget.currency),
+            amount:
+              budget.subscriptionReserve.amount === null
+                ? '—'
+                : formatAmount(budget.subscriptionReserve.amount, budget.currency),
           })}
         </Typography>
       )}

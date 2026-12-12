@@ -22,8 +22,9 @@ vi.mock('@/app/i18n', () => ({
     worth: 'Value',
     unrealized: 'Profit',
     // The dashboard's missing-rate notice (#787).
-    missingRates: { value: 'No rate for {{currencies}}: counted at face value.' },
-    missingRatesAction: 'Set a rate',
+    notCountedRates: { value: 'Not counted: no exchange rate for {{currencies}}' },
+    missingRatesAction: { value: 'Set a rate' },
+    setRateForDay: { value: 'Set a rate for {{day}}' },
   }),
   useLocale: () => ({ locale: 'en' }),
 }));
@@ -64,12 +65,29 @@ describe('CryptoPortfolioCard', () => {
     );
   });
 
-  it('says when the figures are USD at face value for want of a rate (#787)', async () => {
+  it('says which rate is missing, with a dash for the value (#787)', async () => {
     apiGet.mockResolvedValue({ data: { ...summaryFor(0, 0).data, missingRates: ['USD'] } });
 
     renderWithQuery(<CryptoPortfolioCard formatAmount={format} month="2026-08" monthLabel="August 2026" />);
 
     expect(await screen.findByRole('status')).toHaveTextContent('USD');
+  });
+
+  it('prefills the earliest day a rate is missing for', async () => {
+    apiGet.mockResolvedValue({
+      data: {
+        ...summaryFor(0, 0).data,
+        missingRates: ['USD'],
+        missing: [{ currency: 'USD', firstDay: '2026-03-04' }],
+      },
+    });
+
+    renderWithQuery(<CryptoPortfolioCard formatAmount={format} month="2026-08" monthLabel="August 2026" />);
+
+    expect((await screen.findByRole('status')).querySelector('a')).toHaveAttribute(
+      'href',
+      '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04',
+    );
   });
 
   it('says nothing about rates while the rate is known', async () => {

@@ -29,9 +29,9 @@ describe('measurePeriods', () => {
 
   it('measures every budget from one query, carrying an overspend into the next period', async () => {
     const transactions = query([
-      { date: '2026-03-10', currency: 'USD', categoryId: 'food', amount: '150' },
-      { date: '2026-04-02', currency: 'USD', categoryId: 'food', amount: '20' },
-      { date: '2026-04-03', currency: 'USD', categoryId: 'fuel', amount: '120' },
+      { date: '2026-03-10', currency: 'USD', categoryId: 'food', each: '150', count: '1' },
+      { date: '2026-04-02', currency: 'USD', categoryId: 'food', each: '20', count: '1' },
+      { date: '2026-04-03', currency: 'USD', categoryId: 'fuel', each: '120', count: '1' },
     ]);
 
     const figures = await measurePeriods({ transactions: transactions as never }, 'ws-1', [
@@ -49,7 +49,7 @@ describe('measurePeriods', () => {
   });
 
   it('leaves out a row in a currency with no rate instead of counting it one to one', async () => {
-    const transactions = query([{ date: '2026-04-02', currency: 'EUR', categoryId: 'fuel', amount: '80' }]);
+    const transactions = query([{ date: '2026-04-02', currency: 'EUR', categoryId: 'fuel', each: '80', count: '1' }]);
     const exchangeRates = { getRateCurve: vi.fn(async () => []) };
 
     const figures = await measurePeriods(
@@ -59,6 +59,8 @@ describe('measurePeriods', () => {
     );
 
     expect(exchangeRates.getRateCurve).toHaveBeenCalledTimes(1);
-    expect(figures.get('plain')?.[0].spent).toBe(0);
+    // A row with no rate makes the period unknown, not zero.
+    expect(figures.get('plain')?.[0].spent).toBeNull();
+    expect(figures.get('plain')?.[0].percentUsed).toBeNull();
   });
 });

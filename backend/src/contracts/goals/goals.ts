@@ -2,7 +2,7 @@
 
 import * as Schema from 'effect/Schema';
 import { BudgetPeriodType } from '../budgets/budgets';
-import { Timestamp, type Wire } from '../common/wire';
+import { MissingRate, Timestamp, type Wire } from '../common/wire';
 
 /**
  * How the client draws the goal's picture. `preset` is a bundled tile; `photo`
@@ -24,7 +24,7 @@ export type GoalCover = Wire<typeof GoalCover>;
  * account's balance in the goal's currency (never below zero). `archived`: the
  * account was archived, so the goal counts its contributions again.
  * `no_rate`: no exchange rate from the account's currency to the goal's, so the
- * balance cannot count and the progress reads zero rather than 1:1.
+ * balance cannot count and the progress is unknown (null), never zero or 1:1.
  */
 export const GoalAccountStatus = Schema.Literals(['following', 'archived', 'no_rate']);
 export type GoalAccountStatus = Wire<typeof GoalAccountStatus>;
@@ -33,22 +33,27 @@ export const GoalAccount = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   currency: Schema.String,
-  /** The account's balance in its own currency, on the date the progress is read for. */
-  balance: Schema.Number,
+  /** The account's balance in its own currency, on the date the progress is read for; null while a row has no rate. */
+  balance: Schema.NullOr(Schema.Number),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
+  /** The currencies of the account's rows with no rate on their day, when that is why the balance is unknown. */
+  unconvertedCurrencies: Schema.optionalKey(Schema.Array(Schema.String)),
   status: GoalAccountStatus,
 });
 export type GoalAccount = Wire<typeof GoalAccount>;
 
 /** One goal of `GET /goals` (and `?month=`). */
 export const GoalWithProgress = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   id: Schema.String,
   name: Schema.String,
   targetAmount: Schema.Number,
   currency: Schema.String,
   targetDate: Schema.NullOr(Schema.String),
-  currentAmount: Schema.Number,
-  remaining: Schema.Number,
-  percent: Schema.Number,
+  /** Null with `remaining` and `percent` when the followed account has no rate to `currency` (`no_rate`). */
+  currentAmount: Schema.NullOr(Schema.Number),
+  remaining: Schema.NullOr(Schema.Number),
+  percent: Schema.NullOr(Schema.Number),
   isReached: Schema.Boolean,
   createdAt: Timestamp,
   cover: Schema.NullOr(GoalCover),
@@ -58,7 +63,7 @@ export const GoalWithProgress = Schema.Struct({
    */
   account: Schema.NullOr(GoalAccount),
   /** Only set when the list was asked for one month: what was put aside in it. */
-  contributedInMonth: Schema.optional(Schema.Number),
+  contributedInMonth: Schema.optional(Schema.NullOr(Schema.Number)),
 });
 export type GoalWithProgress = Wire<typeof GoalWithProgress>;
 
@@ -91,6 +96,7 @@ export type GoalDetail = Wire<typeof GoalDetail>;
  * what it moved there, in the goal's currency (negative for an expense).
  */
 export const TransactionGoalLink = Schema.Struct({
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   goal: Schema.NullOr(
     Schema.Struct({ id: Schema.String, name: Schema.String, currency: Schema.String }),
   ),
@@ -109,7 +115,7 @@ export type GoalList = Wire<typeof GoalList>;
  */
 export const MonthGoal = Schema.Struct({
   ...GoalWithProgress.fields,
-  contributedInMonth: Schema.Number,
+  contributedInMonth: Schema.NullOr(Schema.Number),
 });
 export type MonthGoal = Wire<typeof MonthGoal>;
 
@@ -137,17 +143,21 @@ export const GoalFlowNode = Schema.Struct({
   name: Schema.String,
   /** Declared intent. Null below the budget level, where nothing was declared. */
   planned: Schema.NullOr(Schema.Number),
-  actual: Schema.Number,
+  /** Null when `incomplete` by a row with no rate. */
+  actual: Schema.NullOr(Schema.Number),
   color: Schema.NullOr(Schema.String),
   /** Set on the rolled-up tail only: how many merchants it stands for. */
   mergedCount: Schema.optional(Schema.Number),
+  /** True when spending (or a limit) in a currency with no rate leaves a figure unknown. */
+  incomplete: Schema.optional(Schema.Boolean),
 });
 export type GoalFlowNode = Wire<typeof GoalFlowNode>;
 
 export const GoalFlowLink = Schema.Struct({
   source: Schema.String,
   target: Schema.String,
-  value: Schema.Number,
+  /** Null into a node with no figure. */
+  value: Schema.NullOr(Schema.Number),
 });
 export type GoalFlowLink = Wire<typeof GoalFlowLink>;
 
@@ -159,11 +169,17 @@ export const GoalFlowBudget = Schema.Struct({
   limitAmount: Schema.Number,
   limitCurrency: Schema.String,
   /** That limit converted and scaled to one month, which is what the tree sums. */
-  plannedMonthly: Schema.Number,
-  actualMonthly: Schema.Number,
+  /** Null when the limit's currency has no rate. */
+  plannedMonthly: Schema.NullOr(Schema.Number),
+  /** Null when spending in a currency with no rate was left out, as on the budgets page. */
+  actualMonthly: Schema.NullOr(Schema.Number),
   /** The budget's native window, so these figures reconcile with the budgets page. */
-  nativePeriod: Schema.Struct({ start: Schema.String, end: Schema.String, actual: Schema.Number }),
-  percentUsed: Schema.Number,
+  nativePeriod: Schema.Struct({
+    start: Schema.String,
+    end: Schema.String,
+    actual: Schema.NullOr(Schema.Number),
+  }),
+  percentUsed: Schema.NullOr(Schema.Number),
   category: Schema.NullOr(
     Schema.Struct({
       id: Schema.String,
@@ -181,22 +197,30 @@ export const GoalFlowResponse = Schema.Struct({
     id: Schema.String,
     name: Schema.String,
     targetAmount: Schema.Number,
-    currentAmount: Schema.Number,
-    remaining: Schema.Number,
+    /** Null with `remaining` while the followed account has no rate to the goal's currency. */
+    currentAmount: Schema.NullOr(Schema.Number),
+    remaining: Schema.NullOr(Schema.Number),
     targetDate: Schema.NullOr(Schema.String),
   }),
   month: Schema.String,
   /** Workspace currency. Every amount below is already converted into it. */
   currency: Schema.String,
-  plannedTotal: Schema.Number,
-  actualTotal: Schema.Number,
+  /** The three totals are null while any budget's figure is unknown (see `missing`). */
+  plannedTotal: Schema.NullOr(Schema.Number),
+  actualTotal: Schema.NullOr(Schema.Number),
   /** Positive means overspending against the declared plan. */
-  variance: Schema.Number,
+  variance: Schema.NullOr(Schema.Number),
+  /** Currencies with no rate, each with the first day a manual rate must cover. */
+  missing: Schema.Array(MissingRate),
   nodes: Schema.Array(GoalFlowNode),
   links: Schema.Array(GoalFlowLink),
   budgets: Schema.Array(GoalFlowBudget),
   /** Spending the tree cannot place: cash entries carry no category. */
-  excluded: Schema.Struct({ cashAmount: Schema.Number, cashEntryCount: Schema.Number }),
+  excluded: Schema.Struct({
+    /** Null while an entry's currency has no rate. */
+    cashAmount: Schema.NullOr(Schema.Number),
+    cashEntryCount: Schema.Number,
+  }),
 });
 export type GoalFlowResponse = Wire<typeof GoalFlowResponse>;
 
@@ -206,6 +230,8 @@ export const GoalPlanStatus = Schema.Literals([
   'on_track',
   'tight',
   'not_feasible',
+  /** A currency has no rate, so no figure of the plan can be told: see `missing`. */
+  'unknown',
 ]);
 export type GoalPlanStatus = Wire<typeof GoalPlanStatus>;
 
@@ -216,21 +242,24 @@ export const GoalPlanResponse = Schema.Struct({
   currency: Schema.String,
   target: Schema.Struct({
     /** What the user declared the goal costs. */
-    declared: Schema.Number,
+    declared: Schema.NullOr(Schema.Number),
     /** What its cost lines add up to. Zero when nothing has been itemised. */
-    estimated: Schema.Number,
+    /** Null while a cost line's currency has no rate. */
+    estimated: Schema.NullOr(Schema.Number),
     /** Declared minus estimated: negative means the estimate has outgrown the goal. */
-    unallocated: Schema.Number,
+    unallocated: Schema.NullOr(Schema.Number),
   }),
-  saved: Schema.Number,
-  remaining: Schema.Number,
+  saved: Schema.NullOr(Schema.Number),
+  remaining: Schema.NullOr(Schema.Number),
+  /** Currencies with no rate, each with the day a manual rate must cover. While any is listed the money figures are null. */
+  missing: Schema.Array(MissingRate),
   targetDate: Schema.NullOr(Schema.String),
   /** Months left including the current one. Zero when the date has passed. */
   monthsLeft: Schema.NullOr(Schema.Number),
   /** What must be set aside each of those months. Null without a target date. */
   requiredPerMonth: Schema.NullOr(Schema.Number),
   /** What is actually being set aside, averaged over the observed history. */
-  pace: Schema.Struct({ perMonth: Schema.Number, monthsObserved: Schema.Number }),
+  pace: Schema.Struct({ perMonth: Schema.NullOr(Schema.Number), monthsObserved: Schema.Number }),
   /** When the goal arrives at the current pace; `month` null when nothing is contributed. */
   forecast: Schema.Struct({
     month: Schema.NullOr(Schema.String),
@@ -238,9 +267,9 @@ export const GoalPlanResponse = Schema.Struct({
   }),
   /** Room in the monthly budget: what comes in, what is already committed. */
   capacity: Schema.Struct({
-    income: Schema.Number,
-    committed: Schema.Number,
-    free: Schema.Number,
+    income: Schema.NullOr(Schema.Number),
+    committed: Schema.NullOr(Schema.Number),
+    free: Schema.NullOr(Schema.Number),
   }),
   /** Required minus free. Positive is the shortfall to close. */
   gap: Schema.NullOr(Schema.Number),

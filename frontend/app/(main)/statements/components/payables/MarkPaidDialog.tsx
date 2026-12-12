@@ -12,6 +12,7 @@ import { ModalShell } from '@/app/components/ui/modal-shell';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { amountScaleOf } from '@/app/lib/currency';
 import { formatMoney } from '@/app/lib/format-money';
 import type { LateReason } from '@/app/lib/late-reasons-api';
 import { type Payable, type PayablePayment, payablesApi } from '@/app/lib/payables-api';
@@ -36,6 +37,7 @@ import {
   type MarkPaidResult,
   type Mode,
 } from './mark-paid-result';
+import { halfUnitOf, outstandingOf, toBillScale } from './payables-utils';
 
 export type { MarkPaidResult } from './mark-paid-result';
 
@@ -108,17 +110,22 @@ function MarkPaidForm({
   const [lateReason, setLateReason] = useState<LateReason | null>(null);
 
   const total = Number(payable.amount);
-  const paidSoFar = Math.round(Number(payable.paidAmount ?? 0) * 100) / 100;
-  const outstanding = Math.round((total - paidSoFar) * 100) / 100;
+  const paidSoFar = toBillScale(Number(payable.paidAmount ?? 0), payable.currency);
+  const outstanding = outstandingOf(payable);
   // The form opens on the rest of the bill; the amount follows it until typed in.
-  const amountState = amount ?? { amount: outstanding.toFixed(2), feeAmount: '' };
+  const amountState = amount ?? {
+    amount: outstanding.toFixed(amountScaleOf(payable.currency)),
+    feeAmount: '',
+  };
 
   // Until the user picks, open on the bank match when there is one to pick,
   // with the first candidate and the first wallet preselected.
   // Nothing left to pay, but a payment has no money in an account yet: the
   // dialog asks where that money went instead of for another payment.
   const unbooked =
-    outstanding <= 0.005 ? options.payments.find(payment => !payment.transactionId) : undefined;
+    outstanding <= halfUnitOf(payable.currency)
+      ? options.payments.find(payment => !payment.transactionId)
+      : undefined;
   const fallbackMode: Mode = options.candidates.length > 0 ? 'match' : unbooked ? 'cash' : 'plain';
   const mode: Mode =
     unbooked && chosenMode === 'plain' ? fallbackMode : (chosenMode ?? fallbackMode);
@@ -153,6 +160,7 @@ function MarkPaidForm({
         cash: selectedCash,
         amount: amountState,
         outstanding,
+        currency: payable.currency,
       });
 
   return (

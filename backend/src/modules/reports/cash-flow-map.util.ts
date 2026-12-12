@@ -4,6 +4,10 @@
  * tree, and a per-category comparison with the previous period.
  */
 
+import { roundToScale } from '../../common/utils/money.util';
+
+export { cashFlowMapToCsv } from './cash-flow-map-csv';
+
 import { isNettedRefund } from './refund.util';
 
 export interface CashFlowRow {
@@ -68,6 +72,8 @@ export interface CashFlowMapOptions {
   };
   /** How many income payers get their own node before the rest is rolled up. */
   maxSources?: number;
+  /** The report's currency: sets how many digits its figures keep. */
+  currency?: string;
   /**
    * Count money coming back into an expense category (a returned jacket) as a
    * refund that lowers that category, not as income. Off unless asked for, so
@@ -82,6 +88,8 @@ export function buildCashFlowMap(
   categories: CategoryNode[],
   options: CashFlowMapOptions,
 ): CashFlowMap {
+  /** To the digits the report's currency is stored with (three for a dinar). */
+  const round = (value: number): number => roundToScale(value, options.currency); // not money: wraps roundToScale with the report's currency
   const byId = new Map(categories.map(category => [category.id, category]));
   const rootOf = (id: string | null): string | null => {
     let current = id ? byId.get(id) : undefined;
@@ -315,29 +323,6 @@ export function previousPeriod(from: string, to: string): { from: string; to: st
   return { from: format(prevStart), to: format(prevEnd) };
 }
 
-/** CSV of the comparison table, one row per category and subcategory. */
-export function cashFlowMapToCsv(map: CashFlowMap, currency: string): string {
-  const lines = [
-    ['category', 'subcategory', `amount_${currency}`, `previous_${currency}`, 'delta'].join(','),
-  ];
-  const cell = (value: string) => `"${value.replace(/"/g, '""')}"`;
-  const row = (category: string, sub: string, amount: number, previous: number | null) =>
-    [
-      cell(category),
-      cell(sub),
-      amount.toFixed(2),
-      previous === null ? '' : previous.toFixed(2),
-      previous === null ? '' : (amount - previous).toFixed(2),
-    ].join(',');
-  for (const category of map.expense.categories) {
-    lines.push(row(category.name, '', category.amount, category.previousAmount));
-    for (const child of category.children) {
-      lines.push(row(category.name, child.name, child.amount, child.previousAmount));
-    }
-  }
-  return `${lines.join('\n')}\n`;
-}
-
 function parse(date: string): Date {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(y, m - 1, d);
@@ -345,8 +330,4 @@ function parse(date: string): Date {
 
 function format(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-function round(value: number): number {
-  return Math.round(value * 100) / 100;
 }

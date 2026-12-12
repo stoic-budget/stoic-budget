@@ -6,6 +6,7 @@ import type {
   EditableReceiptParsedData,
   ReceiptCategoryOption,
 } from '@/app/components/receipts/receipt-types';
+import { useWorkspaceCurrency } from '@/app/components/transactions/hooks/useRowCurrency';
 import { useIntlayer } from '@/app/i18n';
 import type { ReceiptRecord } from '@/app/lib/api';
 import { apiQueryDecoded } from '@/app/lib/query-fn-schema';
@@ -14,9 +15,12 @@ import { buildInitialForm } from '../receipt-form';
 /** The receipt, its categories and the form filled from them. */
 export function useReceiptDocument(receiptId: string) {
   const t = useIntlayer('receiptDocumentPage');
+  const ownCurrency = useWorkspaceCurrency();
   const [receipt, setReceipt] = useState<ReceiptRecord | null>(null);
   const [categories, setCategories] = useState<ReceiptCategoryOption[]>([]);
-  const [formValue, setFormValue] = useState<EditableReceiptParsedData>(buildInitialForm(null));
+  const [formValue, setFormValue] = useState<EditableReceiptParsedData>(
+    buildInitialForm(null, ownCurrency),
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,7 +35,7 @@ export function useReceiptDocument(receiptId: string) {
       ]);
 
       setReceipt(nextReceipt);
-      setFormValue(buildInitialForm(nextReceipt));
+      setFormValue(buildInitialForm(nextReceipt, ownCurrency));
       setCategories(nextCategories);
     })()
       .catch(async loadError => {
@@ -42,7 +46,7 @@ export function useReceiptDocument(receiptId: string) {
       .finally(async () => {
         setLoading(false);
       });
-  }, [receiptId, t]);
+  }, [receiptId, t, ownCurrency]);
 
   useEffect(() => {
     void loadData();

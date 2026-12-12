@@ -183,7 +183,11 @@ function toPdfSection(section: ReportSection): unknown[] {
   // Numbers line up on the right, words on the left; a header follows its
   // column, judged by the first row.
   const numericColumn = section.columns.map(
-    (_column, index) => typeof (section.rows[0] ?? section.total ?? [])[index] === 'number',
+    // A dash stands for a withheld number and keeps its column's side.
+    (_column, index) => {
+      const first = (section.rows[0] ?? section.total ?? [])[index];
+      return typeof first === 'number' || first === '—';
+    },
   );
   const alignment = (cell: ReportCell, index: number) =>
     typeof cell === 'number' ? 'right' : index === 0 || !numericColumn[index] ? 'left' : 'right';

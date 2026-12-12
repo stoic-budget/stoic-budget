@@ -132,4 +132,19 @@ describe('HoldingsTable', () => {
     // −0.07% is noise: the figure keeps the text colour.
     expect(screen.getByText('€-0.1')).not.toHaveStyle({ color: tokenColor('--money-down') });
   });
+
+  it('gives no shares while one holding has no value: the rest are not the whole', () => {
+    render(
+      <HoldingsTable
+        holdings={[holding({ asset: 'ETH', value: 25 }), holding({ asset: 'XTS', value: null })]}
+        labels={labels}
+        locale="en"
+        currency="USD"
+        money={money}
+        onAddHolding={() => undefined}
+      />,
+    );
+
+    expect(screen.queryByText('100%')).not.toBeInTheDocument();
+  });
 });

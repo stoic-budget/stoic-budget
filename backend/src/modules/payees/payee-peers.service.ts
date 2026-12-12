@@ -2,16 +2,27 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { roundToScale } from '../../common/utils/money.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { PayeePeers } from '../../contracts';
+import { parseDay } from '../../contracts/money/day';
 import { Category } from '../../entities/category.entity';
 import { Payee } from '../../entities/payee.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { ClassificationService } from '../classification/services/classification.service';
 import { normalizeCurrencyCode } from '../exchange-rates/currency-converter';
-import { type DayRow, loadDayConverter } from '../exchange-rates/day-converter';
+import { convertRows, type DayRow, loadDayConverter } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
-import { AMOUNT_SQL, categoryNamesOf, monthsTo, payeeFlows, round2, TX_DAY } from './payee-flows';
+import {
+  categoryNamesOf,
+  monthsTo,
+  NET_AMOUNT_SQL,
+  onSide,
+  payeeFlows,
+  SIDE_SQL,
+  TX_DAY,
+} from './payee-flows';
 
 /** Other payees drawn against this one: enough to compare, few enough to read. */
 const PEERS_SHOWN = 5;
@@ -45,12 +56,14 @@ export class PayeePeersService {
     if (!payee) {
       throw new NotFoundException(appError('PAYEE_NOT_FOUND'));
     }
-    const months = monthsTo(new Date()).reverse();
+    const months = monthsTo(
+      parseDay(await clockToday(this.transactionRepository, workspaceId)),
+    ).reverse();
     const first = `${months[0]}-01`;
     const target = normalizeCurrencyCode(await this.workspaceCurrency.resolve(workspaceId));
 
     const ownRows = await payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
-      .select('transaction.transactionType', 'type')
+      .select(SIDE_SQL, 'type')
       .addSelect('transaction.categoryId', 'categoryId')
       .addSelect('COUNT(*)', 'count')
       .andWhere('transaction.payeeId = :payeeId', { payeeId })
@@ -79,8 +92,9 @@ export class PayeePeersService {
         .addSelect(`to_char(transaction.transactionDate, 'YYYY-MM')`, 'month')
         .addSelect('transaction.currency', 'currency')
         .addSelect(TX_DAY, 'day')
-        .addSelect(`SUM(${AMOUNT_SQL})`, 'amount')
-        .andWhere('transaction.transactionType = :direction', { direction })
+        .addSelect(NET_AMOUNT_SQL, 'amount')
+        .addSelect('COUNT(*)', 'count')
+        .andWhere(onSide(direction === TransactionType.INCOME ? 'income' : 'expense'))
         .andWhere('transaction.transactionDate >= :first', { first });
       if (scope === 'self') {
         query.andWhere('transaction.payeeId = :payeeId', { payeeId });
@@ -94,7 +108,8 @@ export class PayeePeersService {
         .addGroupBy('2')
         .addGroupBy('3')
         .addGroupBy(TX_DAY)
-        .getRawMany<DayRow<'payeeId' | 'month' | 'amount'>>();
+        .addGroupBy('5')
+        .getRawMany<DayRow<'payeeId' | 'month' | 'amount' | 'count'>>();
     };
     const [own, others] = await Promise.all([
       monthly('self'),
@@ -111,7 +126,7 @@ export class PayeePeersService {
         continue;
       }
       const values = valuesOf.get(row.payeeId) ?? months.map(() => 0);
-      values[index] += convert(row.amount, row.currency, row.day);
+      values[index] += convertRows(convert, row, target);
       valuesOf.set(row.payeeId, values);
     }
     const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
@@ -130,8 +145,9 @@ export class PayeePeersService {
       categoryNamesOf(this.categoryRepository, workspaceId, categoryId ? [categoryId] : []),
     ]);
     const nameOf = new Map(names.map(peer => [peer.id, peer.name]));
+    // not money: wraps roundToScale over a list
     const round = (values: number[] | undefined) =>
-      (values ?? months.map(() => 0)).map(value => round2(value));
+      (values ?? months.map(() => 0)).map(value => roundToScale(value));
 
     return {
       currency: target,
@@ -141,22 +157,27 @@ export class PayeePeersService {
           ? { id: categoryId, name: categoryNames.get(categoryId) as string }
           : null,
       months,
-      series: [
-        { payeeId, name: payee.name, values: round(valuesOf.get(payeeId)), isSelf: true },
-        ...peerIds.flatMap(id =>
-          nameOf.has(id)
-            ? [
-                {
-                  payeeId: id,
-                  name: nameOf.get(id) as string,
-                  values: round(valuesOf.get(id)),
-                  isSelf: false,
-                },
-              ]
-            : [],
-        ),
-      ],
+      // No rate, no lines: ones drawn without the unrated rows would read as the whole.
+      series:
+        convert.missing.length > 0
+          ? []
+          : [
+              { payeeId, name: payee.name, values: round(valuesOf.get(payeeId)), isSelf: true },
+              ...peerIds.flatMap(id =>
+                nameOf.has(id)
+                  ? [
+                      {
+                        payeeId: id,
+                        name: nameOf.get(id) as string,
+                        values: round(valuesOf.get(id)),
+                        isSelf: false,
+                      },
+                    ]
+                  : [],
+              ),
+            ],
       missingRates: convert.missing,
+      missing: convert.missingFrom,
     };
   }
 }

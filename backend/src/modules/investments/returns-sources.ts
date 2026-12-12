@@ -1,3 +1,4 @@
+import { roundToScale } from '../../common/utils/money.util';
 import type { ReturnsFlag, ReturnsFlagCode, ReturnsSource } from '../../contracts';
 import { InvestmentPriceSource } from '../../entities/investment-holding.entity';
 import { isoDate, shiftDays } from '../balance/snapshot-series';
@@ -11,8 +12,9 @@ export interface TrackedSource {
   id: string;
   name: string;
   accountId: string | null;
-  liveValue: number;
-  flows: Array<Pick<ValuedInvestmentFlow, 'date' | 'value' | 'kind'>>;
+  /** Null while a holding has no rate. */
+  liveValue: number | null;
+  flows: Array<Pick<ValuedInvestmentFlow, 'date' | 'value' | 'kind' | 'unrated'>>;
   /**
    * The money the holdings' trades moved, when `flows` are linked bank rows
    * instead (the trades then are not flows of their own); absent otherwise.
@@ -47,9 +49,18 @@ export function metalsSource(
   const id = metals.accountId ?? 'metals';
   const metalFlows: TrackedSource['flows'] = [];
   const missingCost: string[] = [];
+  let missingRate = false;
+  // What was paid or got back has no rate (a lot with no rate for its value alone is not that).
+  let unratedMoves = false;
   for (const lot of metals.lots) {
-    // Its value is left out of liveValue: its cost must not count as money put in.
-    if (lot.noRate) continue;
+    // No rate: what the metals are worth is unknown, and so is their return. A cost that
+    // has its rate still went in, even when only the value lacks one.
+    const costUnrated = lot.costTotal != null && lot.cost === null;
+    unratedMoves ||= costUnrated;
+    missingRate ||= lot.noRate || costUnrated;
+    if (costUnrated) {
+      continue;
+    }
     if (lot.cost === null || !lot.acquiredOn) {
       missingCost.push(lot.name);
     } else {
@@ -58,14 +69,32 @@ export function metalsSource(
   }
   for (const sale of metals.sales) {
     // The pieces sold were bought once too: their cost went in when they did.
-    if (sale.costBasis === null || !sale.acquiredOn) {
+    if (sale.costNoRate) {
+      missingRate = true;
+      unratedMoves = true;
+    } else if (sale.costBasis === null || !sale.acquiredOn) {
       missingCost.push(sale.lotName);
     } else {
       metalFlows.push({ date: sale.acquiredOn, value: sale.costBasis, kind: 'contribution' });
     }
+    if (sale.proceeds === null) {
+      missingRate = true;
+      unratedMoves = true;
+      continue;
+    }
     metalFlows.push({ date: sale.soldOn, value: sale.proceeds, kind: 'withdrawal' });
   }
+  if (unratedMoves) {
+    // What was moved is unknown, so the line shows no money in and no gain.
+    metalFlows.push({ date: today, value: 0, kind: 'contribution', unrated: true });
+  }
   const blockers: ReturnsFlagCode[] = [];
+  if (missingRate) {
+    // A lot or a sale's proceeds with no rate: the return cannot be measured, the fix is a rate.
+    blockers.push('missing_fx');
+    const currencies = metals.missing?.map(gap => gap.currency).join(', ');
+    flags.push({ code: 'missing_fx', sourceId: id, detail: currencies || 'metals' });
+  }
   if (missingCost.length > 0) {
     blockers.push('metal_cost_missing');
     flags.push({
@@ -98,16 +127,30 @@ export function cryptoSource({
   realizedClosed = 0,
   closedBasisIncomplete = false,
   missingRates = [],
-}: CryptoHoldings): { row: ReturnsSource; flags: ReturnsFlag[] } | null {
-  if (holdings.length === 0 && unpriced.length === 0 && !realizedClosed) {
+  waiting = [],
+}: CryptoHoldings): { row: ReturnsSource | null; flags: ReturnsFlag[] } | null {
+  // `null` is a gain still waiting for a rate: the line stays, as a dash.
+  if (holdings.length === 0 && unpriced.length === 0 && realizedClosed === 0) {
     return null;
   }
+  // No USD rate to the workspace currency: the row has no value, so none is shown, and the
+  // page says which rate is missing (#787).
+  if (missingRates.length > 0) {
+    return {
+      row: null,
+      flags: missingRates.map(detail => ({ code: 'missing_fx' as const, detail })),
+    };
+  }
 
-  const value = round2(holdings.reduce((sum, holding) => sum + holding.value, 0));
+  const value = roundToScale(holdings.reduce((sum, holding) => sum + (holding.value ?? 0), 0));
   const costHeld = holdings.reduce((sum, holding) => sum + (holding.cost ?? 0), 0);
   // A coin sold to the last unit is no holding, but its gain was made (#655).
-  const realized = holdings.reduce((sum, holding) => sum + holding.realized, realizedClosed);
-  const netInvested = round2(costHeld - realized);
+  // While a row waits for a rate, what was taken out is unknown, and so is what stays invested.
+  const realized =
+    realizedClosed === null || holdings.some(holding => holding.realized === null)
+      ? null
+      : holdings.reduce((sum, holding) => sum + (holding.realized ?? 0), realizedClosed);
+  const netInvested = realized === null ? null : roundToScale(costHeld - realized);
 
   const codes: ReturnsFlagCode[] = ['crypto_not_in_return'];
   if (
@@ -131,7 +174,7 @@ export function cryptoSource({
       contributions: netInvested,
       withdrawals: 0,
       income: 0,
-      gain: round2(value - netInvested),
+      gain: netInvested === null ? null : roundToScale(value - netInvested),
       returnPercent: null,
       includedInReturn: false,
       flags: codes,
@@ -142,9 +185,12 @@ export function cryptoSource({
           ? { code, sourceId: 'crypto', detail: unpriced.map(entry => entry.asset).join(', ') }
           : { code, sourceId: 'crypto' },
       ),
-      // No rate to the workspace currency: the crypto figures are USD at face value (#787).
-      // Page-level only: missing_fx would say the amounts are left out, and they are not.
-      ...missingRates.map(detail => ({ code: 'crypto_face_value' as const, detail })),
+      // A movement not stored yet: what was paid in and gained is unknown until it has a rate.
+      ...waiting.map(gap => ({
+        code: 'missing_fx' as const,
+        sourceId: 'crypto',
+        detail: gap.currency,
+      })),
     ],
   };
 }
@@ -187,6 +233,5 @@ export function dedupe(flags: ReturnsFlag[]): ReturnsFlag[] {
   });
 }
 
-export function round2(value: number): number {
-  return Math.round(value * 100) / 100;
-}
+/** The money core's rounding, under the name this module's callers use. */
+export { roundToScale as round2 } from '../../common/utils/money.util';

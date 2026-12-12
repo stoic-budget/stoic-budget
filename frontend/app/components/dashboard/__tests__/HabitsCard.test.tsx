@@ -49,6 +49,14 @@ describe('HabitsCard', () => {
     );
   });
 
+  it('prefills the earliest day a habit lacks a rate', async () => {
+    api.get.mockResolvedValue(apiResponse([{ ...habit, thisMonth: null, missing: [{ currency: 'XTS', firstDay: '2026-03-09' }, { currency: 'XTT', firstDay: '2026-03-04' }] }]));
+    renderWithQuery(<HabitsCard />);
+
+    await screen.findByText('Example Habit');
+    expect(screen.getByRole('status').querySelector('a')).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
+  });
+
   it('draws nothing for someone without habits', async () => {
     api.get.mockResolvedValue(apiResponse([]));
     const { container } = renderWithQuery(<HabitsCard />);

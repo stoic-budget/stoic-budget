@@ -12,6 +12,8 @@
  * with if the person spends exactly what was safe to spend there (the buffer
  * plus anything that arrived too late to spend, or the shortfall carried on).
  */
+
+import { roundToScale } from '../../common/utils/money.util';
 import type { PaycheckItem, PaycheckItemKind, PaycheckPeriod } from '../../contracts';
 import { addDays } from './forecast.engine';
 
@@ -107,19 +109,19 @@ export function planPeriods(input: {
       if (items[position + 1]?.date !== item.date) lowest = Math.min(lowest, running);
     }
     if (items.length === 0) lowest = cash;
-    const safeToSpend = round(lowest - input.buffer);
+    const safeToSpend = roundToScale(lowest - input.buffer);
     const daysLeft = daysBetween(from, period.end) + 1;
     result.push({
       start: period.start,
       end: period.end,
       nextPayday: period.nextPayday,
       daysLeft,
-      startingCash: round(cash),
+      startingCash: roundToScale(cash),
       startingCashProjected: index > 0,
-      income: round(income),
-      commitments: round(commitments),
+      income: roundToScale(income),
+      commitments: roundToScale(commitments),
       safeToSpend,
-      safeToSpendPerDay: safeToSpend > 0 ? round(safeToSpend / daysLeft) : 0,
+      safeToSpendPerDay: safeToSpend > 0 ? roundToScale(safeToSpend / daysLeft) : 0,
       items,
     });
     cash = running - Math.max(0, safeToSpend);
@@ -131,7 +133,7 @@ function incomeItem(payday: PlanPayday): PaycheckItem {
   return {
     date: payday.date,
     label: payday.label,
-    amount: round(payday.amount),
+    amount: roundToScale(payday.amount),
     kind: 'income',
     sourceId: payday.sourceId,
     isOverdue: payday.isLate,
@@ -143,7 +145,7 @@ function commitmentItem(item: PlanCommitment): PaycheckItem {
   return {
     date: item.date,
     label: item.label,
-    amount: -round(item.amount),
+    amount: -roundToScale(item.amount),
     kind: item.kind,
     sourceId: item.sourceId,
     isOverdue: item.isOverdue,
@@ -160,8 +162,4 @@ function daysBetween(from: string, to: string): number {
   const [fy, fm, fd] = from.split('-').map(Number);
   const [ty, tm, td] = to.split('-').map(Number);
   return Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd)) / 86_400_000);
-}
-
-function round(value: number): number {
-  return Math.round(value * 100) / 100;
 }

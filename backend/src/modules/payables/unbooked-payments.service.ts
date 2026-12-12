@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { EntityManager, Repository } from 'typeorm';
+import { amountScaleOf } from '../../contracts/common/currency-minor-units';
+import type { Payable } from '../../entities/payable.entity';
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import { syncInvoiceTax } from './invoice-payment-tax';
 import { notRejectedSql } from './payable-payments.util';
@@ -164,5 +166,21 @@ export class UnbookedPaymentsService {
         [workspaceId, payableIds ?? null],
       );
     return new Map(rows.map(row => [row.id, Number(row.unbooked)]));
+  }
+}
+
+/** Sets what each bill says came in without the money being in an account, in its own digits. */
+export async function stampUnbooked(
+  service: UnbookedPaymentsService | undefined,
+  workspaceId: string,
+  bills: Payable[],
+): Promise<void> {
+  const unbooked =
+    (await service?.unbookedByPayable(
+      workspaceId,
+      bills.map(bill => bill.id),
+    )) ?? new Map<string, number>();
+  for (const bill of bills) {
+    bill.unbookedAmount = (unbooked.get(bill.id) ?? 0).toFixed(amountScaleOf(bill.currency));
   }
 }

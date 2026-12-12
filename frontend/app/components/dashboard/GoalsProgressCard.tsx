@@ -87,7 +87,9 @@ export function GoalsProgressCard({
               note={
                 <>
                   <PrivateAmount>
-                    +{formatGoalMoney(goal.contributedInMonth, goal.currency, locale)}
+                    {goal.contributedInMonth === null
+                      ? '—'
+                      : `+${formatGoalMoney(goal.contributedInMonth, goal.currency, locale)}`}
                   </PrivateAmount>{' '}
                   {t.goalsSavedInMonth.value}
                 </>

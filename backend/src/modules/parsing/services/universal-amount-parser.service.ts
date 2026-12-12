@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { currencyInText, THREE_DECIMAL_CURRENCIES } from './receipt-currencies';
 
 export interface AmountParseResult {
   amount: number;
@@ -461,6 +462,7 @@ export class UniversalAmountParser {
         thousandsSeparator: ',',
       },
     ],
+    ...THREE_DECIMAL_CURRENCIES,
   ]);
 
   async parseAmount(amountString: string): Promise<AmountParseResult | null> {
@@ -670,20 +672,7 @@ export class UniversalAmountParser {
   }
 
   detectCurrencyFromContext(text: string): string | null {
-    for (const [currencyCode, currencyInfo] of this.currencies.entries()) {
-      const patterns = [
-        new RegExp(`\\b${currencyCode}\\b`, 'i'),
-        new RegExp(`\\b${this.escapeRegex(currencyInfo.symbol)}\\b`),
-      ];
-
-      for (const pattern of patterns) {
-        if (pattern.test(text)) {
-          return currencyCode;
-        }
-      }
-    }
-
-    return null;
+    return currencyInText(text, this.currencies);
   }
 
   addCurrency(code: string, info: CurrencyInfo): void {

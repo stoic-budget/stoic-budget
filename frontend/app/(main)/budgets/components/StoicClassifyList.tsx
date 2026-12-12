@@ -98,7 +98,8 @@ function CategoryRow({
 
 /**
  * Where the user judges each expense category. Undecided ones come first —
- * they are what the Stoic advice asks about — then the rest by spending.
+ * they are what the Stoic advice asks about — then the rest by spending (by name
+ * while a figure is unknown).
  * Categories with nothing spent in the window stay folded away.
  */
 export function StoicClassifyList({
@@ -113,12 +114,14 @@ export function StoicClassifyList({
   const { t } = useClassText();
   const [showInactive, setShowInactive] = useState(false);
 
+  // With one figure unknown (no rate) none is ranked by spending: it would read as nothing spent.
+  const ranked = categories.every(category => category.spent !== null);
   const visible = categories
     .filter(category => showInactive || category.active)
     .sort(
       (a, b) =>
         Number(a.stoicClass !== null) - Number(b.stoicClass !== null) ||
-        b.spent - a.spent ||
+        (ranked ? Number(b.spent) - Number(a.spent) : 0) ||
         a.name.localeCompare(b.name),
     );
   const hiddenCount = categories.filter(category => !category.active).length;

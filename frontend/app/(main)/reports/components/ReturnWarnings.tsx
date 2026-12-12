@@ -12,6 +12,11 @@ import {
 } from '@mui/material';
 import type React from 'react';
 import { useState } from 'react';
+import {
+  gapName,
+  gapNames,
+  SetRateLink,
+} from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import type { TaxReturnPreview, TaxReturnRecord } from '@/app/lib/contracts';
@@ -37,14 +42,19 @@ export function ReturnWarnings({
 }): React.ReactElement | null {
   const t = useIntlayer('taxReturnView');
   if (!totals) return null;
-  const currencies = [...new Set(totals.missingRates.map(row => row.currency))].join(', ');
+  const currencies = gapNames([], totals.missingRates).join(', ');
+  const rows = new Set(totals.missingRates.map(row => row.transactionId)).size;
   return (
     <>
       {totals.missingRates.length > 0 ? (
         <Alert severity="warning">
           {t.missingRates.value
-            .replace('{count}', String(totals.missingRates.length))
-            .replace('{currencies}', currencies)}
+            .replace('{count}', String(rows))
+            .replace('{currencies}', currencies)}{' '}
+          <SetRateLink
+            day={totals.missingRates.map(row => row.date).sort()[0]}
+            gaps={totals.missingRates}
+          />
         </Alert>
       ) : null}
       {totals.awaitingReview > 0 ? (
@@ -133,12 +143,14 @@ export function FiledNotice({
                       <TableCell>{row.date}</TableCell>
                       <TableCell>{row.counterparty}</TableCell>
                       <TableCell align="right" className={PRIVATE_CLASS}>
-                        {formatMoney(row.taxAmount, row.currency)}
+                        {row.taxAmount === null ? '—' : formatMoney(row.taxAmount, row.currency)}
                       </TableCell>
                       <TableCell>
                         {/* The reader's own calendar day, as the period pickers use. */}
                         {row.reason === 'no_rate'
-                          ? t.reasonNoRate
+                          ? row.taxAmount === null
+                            ? `${t.reasonNoRate.value} (${gapName(row)})`
+                            : t.reasonNoRate
                           : row.confirmedAt
                             ? toDateInput(new Date(row.confirmedAt))
                             : '—'}

@@ -18,17 +18,19 @@ import { useIntlayer, useLocale } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import { localizeBalanceAccountName } from '@/app/lib/balance-account-names';
 import type { BalanceAccountNode } from '@/app/lib/contracts';
-import { FALLBACK_CURRENCY } from '@/app/lib/currency';
-import { formatMoney } from '@/app/lib/format-money';
+import { FALLBACK_CURRENCY, minorUnitsOf } from '@/app/lib/currency';
+import { formatMoney, moneyOrDash } from '@/app/lib/format-money';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { tokens } from '@/lib/theme-tokens';
 import apiClient from '../../../lib/api';
 import { blobOf } from '../../../lib/blob-of';
 import { BalanceHistoryDialog } from './BalanceHistoryDialog';
+import { BalanceInput } from './BalanceInput';
+import { BalanceRatesNote, WarningNote } from './BalanceWarnings';
 import {
-  collectEditableValues,
   collectExpandableDefaults,
+  editableValuesOf,
   parseContentDispositionFileName,
   toDateInputValue,
 } from './balance-sheet-tree';
@@ -39,38 +41,6 @@ type BalanceExportFormat = 'excel' | 'pdf';
 /** Reports are written in Russian, English or Kazakh; any other interface language gets English. */
 const reportLocaleOf = (locale: string): 'ru' | 'en' | 'kk' =>
   locale === 'ru' || locale === 'kk' ? locale : 'en';
-
-// Banner-free notice: a soft strip with an ochre dot, no frame and no icon.
-function WarningNote({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return (
-    <Box
-      role="alert"
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 1.25,
-        borderRadius: tokens.radius.md,
-        bgcolor: 'var(--surface-soft)',
-        px: 2,
-        py: 1,
-        fontSize: 14,
-        color: 'var(--text-muted)',
-      }}
-    >
-      <span
-        aria-hidden
-        style={{
-          width: 8,
-          height: 8,
-          borderRadius: '50%',
-          background: 'var(--attention)',
-          flexShrink: 0,
-        }}
-      />
-      <span>{children}</span>
-    </Box>
-  );
-}
 
 // "III. Cash": the article numeral stays, small and grey, in front of the name.
 const ARTICLE_PREFIX = /^([IVXLC]+\.)\s+(.*)$/;
@@ -131,6 +101,12 @@ function BalanceSheet(): React.JSX.Element {
   });
 
   const sheet = sheetQuery.data ?? null;
+  // What each field showed when the sheet loaded: a blur without an edit saves nothing, so a
+  // converted or computed line is not rewritten at the column's two decimals.
+  const loadedValues = useMemo(
+    () => (sheetQuery.data ? editableValuesOf(sheetQuery.data) : {}),
+    [sheetQuery.data],
+  );
 
   const loadSheet = useCallback((): void => {
     void queryClient.invalidateQueries({ queryKey: ['balance-sheet', workspaceId] });
@@ -143,10 +119,7 @@ function BalanceSheet(): React.JSX.Element {
     if (!sheetQuery.data) return;
     const payload = sheetQuery.data;
 
-    const nextEditableValues: Record<string, string> = {};
-    collectEditableValues(payload.assets.sections, nextEditableValues);
-    collectEditableValues(payload.liabilities.sections, nextEditableValues);
-    setEditableValues(nextEditableValues);
+    setEditableValues(editableValuesOf(payload));
 
     setExpanded(prevExpanded => {
       const defaults: Record<string, boolean> = {};
@@ -167,13 +140,13 @@ function BalanceSheet(): React.JSX.Element {
 
   // Whole units on group and total lines, cents on the lines under them.
   const formatCurrency = useCallback(
-    (value: number, fractionDigits = 2) =>
+    (value: number, fractionDigits = minorUnitsOf(currencyCode)) =>
       formatMoney(value, currencyCode, locale, { fractionDigits }),
     [locale, currencyCode],
   );
   // A zero is a dash: most lines of a fresh workspace are empty.
   const formatAmount = useCallback(
-    (value: number, fractionDigits = 2) =>
+    (value: number, fractionDigits?: number) =>
       value === 0 ? '—' : formatCurrency(value, fractionDigits),
     [formatCurrency],
   );
@@ -181,17 +154,15 @@ function BalanceSheet(): React.JSX.Element {
   const [historyAccount, setHistoryAccount] = useState<{ id: string; name: string } | null>(null);
 
   const saveSnapshot = useCallback(
-    async (accountId: string): Promise<void> => {
+    // `typedIn` is the currency of a value with no rate: it is saved back as it was typed.
+    async (accountId: string, typedIn?: string): Promise<void> => {
       const rawValue = editableValues[accountId];
-      if (rawValue === undefined) return;
+      if (rawValue === undefined || rawValue === loadedValues[accountId]) return;
 
-      const normalized = rawValue.replace(',', '.').trim();
+      const normalized = rawValue.replace(',', '.').trim(); // not money: a money field behind a native number input, which hands back a dot decimal
       // An emptied field is the dash for zero.
       const parsed = normalized === '' ? 0 : Number.parseFloat(normalized);
-      if (!Number.isFinite(parsed)) {
-        setSaveHint(t.errors.loadReport.value);
-        return;
-      }
+      if (!Number.isFinite(parsed)) return setSaveHint(t.errors.loadReport.value);
 
       setSavingAccountId(accountId);
       setSaveHint(text('savingBalance', 'Saving...'));
@@ -202,7 +173,7 @@ function BalanceSheet(): React.JSX.Element {
           accountId,
           amount: parsed,
           date: effectiveDate,
-          currency: sheet?.currency || FALLBACK_CURRENCY,
+          currency: typedIn ?? (sheet?.currency || FALLBACK_CURRENCY),
         } satisfies ContractInput<'UpdateBalanceSnapshotBody'>);
 
         setSaveHint(text('balanceSaved', 'Balance saved'));
@@ -216,7 +187,7 @@ function BalanceSheet(): React.JSX.Element {
           setSavingAccountId(null);
         });
     },
-    [editableValues, effectiveDate, loadSheet, sheet?.currency, t, text],
+    [editableValues, effectiveDate, loadSheet, loadedValues, sheet?.currency, t, text],
   );
 
   const downloadExport = useCallback(
@@ -361,41 +332,14 @@ function BalanceSheet(): React.JSX.Element {
           <Box sx={{ flexShrink: 0 }}>
             {account.isEditable ? (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <input
-                  type="number"
-                  step="0.01"
-                  placeholder="—"
-                  style={{
-                    width: 112,
-                    border: 'none',
-                    borderRadius: 0,
-                    background: 'transparent',
-                    padding: '4px 0',
-                    textAlign: 'right',
-                    fontFamily: 'inherit',
-                    fontVariantNumeric: 'tabular-nums',
-                    fontSize: 14,
-                    color: 'var(--foreground)',
-                  }}
-                  value={
-                    (editableValues[account.id] ?? '0.00') === '0.00'
-                      ? ''
-                      : editableValues[account.id]
-                  }
-                  onChange={event =>
-                    setEditableValues(prev => ({
-                      ...prev,
-                      [account.id]: event.target.value,
-                    }))
-                  }
-                  onBlur={() => saveSnapshot(account.id)}
-                  onKeyDown={event => {
-                    if (event.key === 'Enter') {
-                      event.currentTarget.blur();
-                    }
-                  }}
+                <BalanceInput
+                  label={name}
+                  value={editableValues[account.id]}
+                  loaded={loadedValues[account.id]}
+                  currency={account.entered?.currency}
                   disabled={savingAccountId === account.id}
-                  aria-label={name}
+                  onChange={value => setEditableValues(prev => ({ ...prev, [account.id]: value }))}
+                  onCommit={() => saveSnapshot(account.id, account.entered?.currency)}
                 />
                 {savingAccountId === account.id && (
                   <CircularProgress size={16} sx={{ color: 'var(--primary)' }} />
@@ -418,7 +362,10 @@ function BalanceSheet(): React.JSX.Element {
                   color: isSection ? 'var(--foreground)' : 'var(--text-muted)',
                 }}
               >
-                {formatAmount(account.amount, isSection ? 0 : 2)}
+                {/* No rate for something in the line: a dash, never the smaller sum. */}
+                {account.amount === null
+                  ? '—'
+                  : formatAmount(account.amount, isSection ? 0 : undefined)}
               </span>
             )}
           </Box>
@@ -442,7 +389,7 @@ function BalanceSheet(): React.JSX.Element {
     return (
       <>
         {text('balanceDifference', 'Balance difference')}:{' '}
-        <PrivateAmount>{formatCurrency(sheet.difference, 0)}</PrivateAmount>
+        <PrivateAmount>{moneyOrDash(sheet.difference, formatCurrency, 0)}</PrivateAmount>
       </>
     );
   }, [formatCurrency, sheet, text]);
@@ -564,11 +511,10 @@ function BalanceSheet(): React.JSX.Element {
 
       {balanceWarning && <WarningNote>{balanceWarning}</WarningNote>}
 
-      {sheet?.missingRates && sheet.missingRates.length > 0 && (
-        <WarningNote>
-          {`${text('missingRates', 'No exchange rate, left out of the totals')}: ${sheet.missingRates.join(', ')}`}
-        </WarningNote>
-      )}
+      <BalanceRatesNote
+        sheet={sheet}
+        label={text('missingRates', 'No exchange rate, left out of the totals')}
+      />
 
       {sheetQuery.isPending ? (
         <SnapshotSkeleton id="reports-balance-sheet" loading fallback="cards" />
@@ -634,7 +580,7 @@ function BalanceSheet(): React.JSX.Element {
                 >
                   <PrivateAmount>
                     <span style={{ fontVariantNumeric: 'tabular-nums' }}>
-                      {formatCurrency(side.total, 0)}
+                      {moneyOrDash(side.total, formatCurrency, 0)}
                     </span>
                   </PrivateAmount>
                 </Box>

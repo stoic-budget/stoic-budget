@@ -106,7 +106,7 @@ describe('dashboard trends in the workspace currency (real Postgres)', () => {
     txRepo.save(
       txRepo.create({
         workspaceId,
-        transactionDate: new Date(DAY_ONE),
+        transactionDate: new Date(`${DAY_ONE}T00:00:00`),
         counterpartyName: 'Someone',
         paymentPurpose: 'Payment',
         currency: 'USD',
@@ -138,7 +138,11 @@ describe('dashboard trends in the workspace currency (real Postgres)', () => {
       from === to ? 1 : from === 'ILS' && to === 'USD' ? ILS_TO_USD : Number.NaN;
     const rates = {
       getRate: vi.fn(async (from: string, to: string) => rateOf(from, to)),
-      getRateOrNull: vi.fn(async (from: string, to: string) => rateOf(from, to)),
+      // Null, as the real service answers a pair it has no rate for.
+      getRateOrNull: vi.fn(async (from: string, to: string) => {
+        const rate = rateOf(from, to);
+        return Number.isNaN(rate) ? null : rate;
+      }),
       convert: vi.fn(async (amount: number, from: string, to: string) => amount * rateOf(from, to)),
       coverageForWorkspace: vi.fn(async () => []),
     };
@@ -192,7 +196,7 @@ describe('dashboard trends in the workspace currency (real Postgres)', () => {
     await row({ amount: 25, debit: 25, credit: null, categoryId: servicesId });
     // Shekels: a sale paid in hand and a receipt in the same category.
     await row({
-      transactionDate: new Date(DAY_TWO),
+      transactionDate: new Date(`${DAY_TWO}T00:00:00`),
       transactionType: TransactionType.INCOME,
       currency: 'ILS',
       amount: 3500,
@@ -247,5 +251,17 @@ describe('dashboard trends in the workspace currency (real Postgres)', () => {
     expect(trends.counterparties).toHaveLength(1);
     expect(trends.counterparties[0]).toMatchObject({ name: 'Client', count: 2 });
     expect(trends.counterparties[0].amount).toBeCloseTo(INCOME, 2);
+  });
+
+  // Last: the row below stays in the month.
+  it('answers unknown, not a partial total, while a row has no rate', async () => {
+    await row({ currency: 'XTS', amount: 50, debit: 50, credit: null, categoryId: servicesId });
+
+    const trends = await dashboard.getTrends(workspaceId, 30, MONTH);
+
+    expect(trends.sources.statements).toMatchObject({ income: null, expense: null });
+    expect(trends.categories).toEqual([]);
+    expect(trends.dailyTrend).toEqual([]);
+    expect(trends.notCountedRates).toEqual(['XTS']);
   });
 });

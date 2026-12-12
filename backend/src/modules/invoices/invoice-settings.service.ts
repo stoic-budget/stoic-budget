@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { roundToScale } from '../../common/utils/money.util';
 import { STANDARD_WORKSPACE } from '../../common/workspaces/version-workspaces';
 import {
   DEFAULT_PAYMENT_TERMS_DAYS,
@@ -84,6 +85,6 @@ export class InvoiceSettingsService {
 
   private clampPercent(percent: number): number {
     const value = Number(percent);
-    return Number.isFinite(value) ? Math.min(Math.max(Math.round(value * 100) / 100, 0), 100) : 0;
+    return Number.isFinite(value) ? Math.min(Math.max(roundToScale(value), 0), 100) : 0;
   }
 }

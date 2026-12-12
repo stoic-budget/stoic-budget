@@ -8,6 +8,7 @@ import {
   moneyKeysOf,
 } from '../../../src/modules/custom-tables/helpers/money-totals';
 import { TableEvaluator } from '../../../src/modules/custom-tables/helpers/table-evaluator';
+import { UnknownValueError } from '../../../src/modules/custom-tables/helpers/unknown-value';
 
 /**
  * Sums over money in several currencies convert each value at today's rate
@@ -19,7 +20,7 @@ const RATES: Record<string, number> = { EUR: 1, UAH: 0.02, USD: 0.5 };
 const rates = { currency: DISPLAY, rateOf: (code: string) => RATES[code] ?? null };
 const rowCurrency = { codeKey: 'code', money: new Set(['amount']) };
 
-type Row = { amount: number; code: string };
+type Row = { amount: number; code: string; kind?: string };
 const inDisplay = (rows: Row[]) =>
   rows.reduce((sum, row) => sum + (RATES[row.code] === undefined ? 0 : row.amount * RATES[row.code]), 0);
 
@@ -38,6 +39,9 @@ const MIXED: Row[] = [
   { amount: 40, code: 'USD' },
   { amount: -60, code: 'UAH' },
 ];
+
+/** A currency without a rate today is named with today as the day one is needed from. */
+const gap = (currency: string) => ({ currency, firstDay: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) });
 
 describe('custom table sums over several currencies (#648)', () => {
   it('a mixed SUM equals the sum of each value converted at today\'s rate', () => {
@@ -80,25 +84,39 @@ describe('custom table sums over several currencies (#648)', () => {
     }
   });
 
-  it('never adds a currency without a rate 1:1: it is left out and named', () => {
+  it('never adds a currency without a rate 1:1: the total is unknown and the currency named', () => {
     const rows: Row[] = [...MIXED, { amount: 1000, code: 'XTS' }];
-    const { money, summary } = evaluate(rows);
+    const { evaluator, money, summary } = evaluate(rows);
 
-    expect(summary.aggregate('sum', 'amount')).toBeCloseTo(inDisplay(MIXED), 10);
-    expect(summary.runningSum('amount')).toBeCloseTo(inDisplay(MIXED), 10);
+    // One row without a rate: every total over the column is unknown, never the rest added up.
+    expect(evaluator.aggregate('sum', 'amount')).toBeNull();
+    expect(evaluator.aggregate('max', 'amount')).toBeNull();
+    // Read inside a formula it is unknown, not null: the formula stops (see unknown-values.spec.ts).
+    expect(() => summary.aggregate('sum', 'amount')).toThrow(UnknownValueError);
+    expect(() => summary.runningSum('amount')).toThrow(UnknownValueError);
     expect(money?.missing).toEqual(['XTS']);
+  });
+
+  it('gives no SUMIF or AVERAGEIF figure over rows when one of them has no rate', () => {
+    const rows: Row[] = [...MIXED.map(row => ({ ...row, kind: 'a' })), { amount: 5, code: 'XTS', kind: 'a' }];
+    const { summary } = evaluate(rows);
+
+    expect(() => summary.conditional('sumif', 'amount', 'kind', 'a')).toThrow(UnknownValueError);
+    expect(() => summary.conditional('averageif', 'amount', 'kind', 'a')).toThrow(UnknownValueError);
+    // The rated rows alone still sum, so the null above is the unrated one, not the criterion.
+    expect(summary.conditional('sumif', 'amount', 'code', 'EUR')).toBeCloseTo(300, 10);
   });
 
   it('ends RUNNING_SUM on the same figure as SUM, in any row order', () => {
     for (const rows of [MIXED, [...MIXED].reverse(), [...MIXED, { amount: 9, code: 'XTS' }]]) {
-      const { evaluator, summary } = evaluate(rows, [
+      const { evaluator } = evaluate(rows, [
         { key: 'running', expression: 'RUNNING_SUM([amount])' },
         { key: 'total', expression: 'SUM([amount])' },
       ]);
       const last = evaluator.rows[evaluator.rows.length - 1];
 
       expect(last.running).toBeCloseTo(last.total as number, 10);
-      expect(last.running).toBeCloseTo(summary.aggregate('sum', 'amount') as number, 10);
+      expect(last.running ?? null).toEqual(evaluator.aggregate('sum', 'amount'));
     }
   });
 
@@ -109,23 +127,46 @@ describe('custom table sums over several currencies (#648)', () => {
   });
 
   it('says which summaries over money are converted, and what was left out', () => {
-    const { money } = evaluate([...MIXED, { amount: 1, code: 'XTS' }]);
-    new TableEvaluator([...MIXED, { amount: 1, code: 'XTS' }], money).summaryContext().aggregate('sum', 'amount');
+    const { evaluator, money } = evaluate([...MIXED, { amount: 1, code: 'XTS' }]);
+    evaluator.aggregate('sum', 'amount');
 
     const answer = labelConvertedSummaries(money, {
       items: [
-        { expression: 'SUM([amount])', resultType: 'number', value: 10 },
+        { expression: 'SUM([amount])', resultType: 'number', value: null },
         { expression: 'COUNTA([code])', resultType: 'number', value: 5 },
+        { expression: '1/0', resultType: 'number', value: null },
       ],
     });
 
+    // Only the total over money is marked: another null (an error) is not blamed on a rate.
     expect(answer).toEqual({
       items: [
-        { expression: 'SUM([amount])', resultType: 'number', value: 10, currency: 'EUR', convertedAtTodayRate: true },
+        { expression: 'SUM([amount])', resultType: 'number', value: null, missingRates: ['XTS'] },
         { expression: 'COUNTA([code])', resultType: 'number', value: 5 },
+        { expression: '1/0', resultType: 'number', value: null },
       ],
       missingRates: ['XTS'],
     });
+  });
+
+  it('does not blame a missing rate for a summary over money that failed for its own reason', () => {
+    const { evaluator, money } = evaluate([...MIXED, { amount: 1, code: 'XTS' }]);
+    evaluator.aggregate('sum', 'amount');
+
+    const answer = labelConvertedSummaries(money, {
+      items: [{ expression: 'SUM([amount])', resultType: 'number', value: null, error: 'bad formula' }],
+    });
+
+    expect(answer.items[0]).not.toHaveProperty('missingRates');
+  });
+
+  it('keeps a converted figure and its label when every currency has a rate', () => {
+    const { money } = evaluate(MIXED);
+    const answer = labelConvertedSummaries(money, {
+      items: [{ expression: 'SUM([amount])', resultType: 'number', value: 10 }],
+    });
+    expect(answer.items[0]).toMatchObject({ currency: 'EUR', convertedAtTodayRate: true });
+    expect(answer.missingRates).toBeUndefined();
   });
 });
 
@@ -136,11 +177,18 @@ describe('database totals per currency (#648)', () => {
     { code: 'XTS', sum: 1000, count: 1, min: 1000, max: 1000 },
   ];
 
-  it('converts each currency\'s share, leaves out and names the one without a rate', () => {
-    expect(combinePartials('sum', partials, rates.rateOf)).toEqual({ value: 440 * 0.02 + 300, missing: ['XTS'] });
-    expect(combinePartials('avg', partials, rates.rateOf).value).toBeCloseTo((440 * 0.02 + 300) / 3, 10);
-    expect(combinePartials('min', partials, rates.rateOf).value).toBeCloseTo(-60 * 0.02, 10);
-    expect(combinePartials('max', partials, rates.rateOf).value).toBe(300);
+  it('converts each currency\'s share when every one has a rate', () => {
+    const rated = partials.slice(0, 2);
+    expect(combinePartials('sum', rated, rates.rateOf)).toEqual({ value: 440 * 0.02 + 300, missing: [] });
+    expect(combinePartials('avg', rated, rates.rateOf).value).toBeCloseTo((440 * 0.02 + 300) / 3, 10);
+    expect(combinePartials('min', rated, rates.rateOf).value).toBeCloseTo(-60 * 0.02, 10);
+    expect(combinePartials('max', rated, rates.rateOf).value).toBe(300);
+  });
+
+  it('gives no total, and names the currency, when one share has no rate', () => {
+    for (const fn of ['sum', 'avg', 'min', 'max'] as const) {
+      expect(combinePartials(fn, partials, rates.rateOf)).toEqual({ value: null, missing: ['XTS'] });
+    }
   });
 
   it('gives no figure when no currency has a rate', () => {
@@ -183,10 +231,10 @@ describe('database totals per currency (#648)', () => {
       {
         col: 'amount',
         fn: 'sum',
-        value: 440 * 0.02 + 7,
-        currency: 'EUR',
-        convertedAtTodayRate: true,
+        value: null,
+        mixedCurrencies: true,
         missingRates: ['XTS'],
+        missing: [gap('XTS')],
       },
       { col: 'amount', fn: 'count', value: 4 },
     ]);
@@ -297,7 +345,7 @@ describe('review fixes (#648)', () => {
     const totals = await service.totals('ws', 't', async () => query as never);
     const [footer] = await totals.flat([{ col: 'amount', fn: 'sum', value: 15 }], { currency_codes: '2', currency_code: 'XTB' });
 
-    expect(footer).toEqual({ col: 'amount', fn: 'sum', value: null, mixedCurrencies: true, missingRates: ['XTB', 'XTS'] });
+    expect(footer).toEqual({ col: 'amount', fn: 'sum', value: null, mixedCurrencies: true, missingRates: ['XTB', 'XTS'], missing: ['XTB', 'XTS'].map(gap) });
   });
 });
 

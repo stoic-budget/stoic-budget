@@ -4,22 +4,26 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { ZipArchive } from 'archiver';
 import { In, Repository } from 'typeorm';
-import { APP_NAME } from '../../common/brand';
 import { appError } from '../../common/errors/app-error';
 import { FileStorageService } from '../../common/services/file-storage.service';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { toCsv } from '../../common/utils/csv.util';
+import { currencyCodeOrDefault } from '../../common/utils/currency.util';
 import { sanitizeArchiveEntryName } from '../../common/utils/filename.util';
-import { addMoney, convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
+import { convertMinor, fromMinor, toMinor } from '../../common/utils/money.util';
 import { canReadPrivate } from '../../common/utils/transaction-privacy.util';
 import { resolveUploadsDir } from '../../common/utils/uploads.util';
+import type { MissingRate } from '../../contracts';
 import { Receipt } from '../../entities/receipt.entity';
 import { FileType, Statement } from '../../entities/statement.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { TransactionAttachment } from '../../entities/transaction-attachment.entity';
-import { Workspace } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { missingFromDays, noteMissing } from '../exchange-rates/missing-days';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from '../tax/jurisdictions.service';
+import { readme } from './tax-pack-readme';
+import { addConverted, byTotal } from './tax-pack-totals';
 
 export type TaxPackScope = 'relevant' | 'all';
 
@@ -36,7 +40,8 @@ export interface TaxYearCategory {
   name: string;
   type: 'income' | 'expense';
   count: number;
-  total: number;
+  /** Null while one of its rows has no rate. */
+  total: number | null;
   documentCount: number;
 }
 
@@ -61,8 +66,9 @@ export interface TaxYearReport {
   currency: string;
   categories: TaxYearCategory[];
   rows: TaxYearRow[];
-  total: { income: number; expense: number };
+  total: { income: number | null; expense: number | null };
   missingRateCurrencies: string[];
+  missing: MissingRate[];
 }
 
 interface PackDocument {
@@ -93,8 +99,6 @@ export class TaxPackService {
     private readonly receiptRepository: Repository<Receipt>,
     @InjectRepository(Statement)
     private readonly statementRepository: Repository<Statement>,
-    @InjectRepository(Workspace)
-    private readonly workspaceRepository: Repository<Workspace>,
     private readonly fileStorageService: FileStorageService,
     private readonly exchangeRatesService: ExchangeRatesService,
   ) {}
@@ -114,13 +118,12 @@ export class TaxPackService {
     );
     const documents = await this.collectDocuments(workspaceId, rows);
     const documentCount = countBy(documents.map(doc => doc.transactionId));
-    const missing = new Set<string>();
+    const missing = new Map<string, string>();
     const convert = this.converter(workspaceId, currency, missing);
 
     const reportRows: TaxYearRow[] = [];
     const byCategory = new Map<string, TaxYearCategory>();
-    let incomeSum = 0;
-    let expenseSum = 0;
+    const total: TaxYearReport['total'] = { income: 0, expense: 0 };
 
     for (const row of rows) {
       const amount = rowAmount(row);
@@ -152,24 +155,19 @@ export class TaxPackService {
       };
       entry.count++;
       entry.documentCount += docs;
-      if (converted !== null) {
-        entry.total = addMoney(entry.total, converted, currency);
-        if (type === 'income') {
-          incomeSum += toMinor(converted, currency);
-        } else {
-          expenseSum += toMinor(converted, currency);
-        }
-      }
+      entry.total = addConverted(entry.total, converted, currency);
+      total[type] = addConverted(total[type], converted, currency);
       byCategory.set(key, entry);
     }
 
     return {
       year,
       currency,
-      categories: [...byCategory.values()].sort((a, b) => b.total - a.total),
+      categories: [...byCategory.values()].sort(byTotal),
       rows: reportRows,
-      total: { income: fromMinor(incomeSum, currency), expense: fromMinor(expenseSum, currency) },
-      missingRateCurrencies: [...missing],
+      total,
+      missingRateCurrencies: [...missing.keys()],
+      missing: missingFromDays(missing),
     };
   }
 
@@ -192,7 +190,7 @@ export class TaxPackService {
     const currency = await this.workspaceCurrency(workspaceId);
     const rows = await this.loadRows(workspaceId, from, to, scope, viewerMemberId);
     const documents = await this.collectDocuments(workspaceId, rows);
-    const missing = new Set<string>();
+    const missing = new Map<string, string>();
     const convert = this.converter(workspaceId, currency, missing);
 
     const namesByTransaction = new Map<string, string[]>();
@@ -225,7 +223,7 @@ export class TaxPackService {
     const lines: Array<Array<string | number | null>> = [header];
     const summary = new Map<
       string,
-      { category: string; type: string; count: number; total: number }
+      { category: string; type: string; count: number; total: number | null }
     >();
 
     for (const row of rows) {
@@ -263,7 +261,7 @@ export class TaxPackService {
         total: 0,
       };
       entry.count++;
-      entry.total = addMoney(entry.total, converted ?? 0, currency);
+      entry.total = addConverted(entry.total, converted, currency);
       summary.set(key, entry);
     }
 
@@ -276,13 +274,21 @@ export class TaxPackService {
       toCsv([
         ['Category', 'Type', 'Transactions', `Total (${currency})`],
         ...[...summary.values()]
-          .sort((a, b) => a.type.localeCompare(b.type) || b.total - a.total)
+          .sort((a, b) => a.type.localeCompare(b.type) || byTotal(a, b))
           .map(entry => [entry.category, entry.type, entry.count, entry.total]),
       ]),
       { name: 'summary.csv' },
     );
     archive.append(
-      readme({ from, to, scope, currency, rows: rows.length, documents, missing: [...missing] }),
+      readme({
+        from,
+        to,
+        scope,
+        currency,
+        rows: rows.length,
+        documents,
+        missing: [...missing.keys()],
+      }),
       { name: 'README.txt' },
     );
 
@@ -451,14 +457,10 @@ export class TaxPackService {
   }
 
   private async workspaceCurrency(workspaceId: string): Promise<string> {
-    const workspace = await this.workspaceRepository.findOne({
-      where: { id: workspaceId },
-      select: { id: true, currency: true },
-    });
-    return (workspace?.currency ?? 'EUR').toUpperCase();
+    return currencyCodeOrDefault(await this.exchangeRatesService.workspaceCurrency(workspaceId));
   }
 
-  private converter(workspaceId: string, to: string, missing: Set<string>) {
+  private converter(workspaceId: string, to: string, missing: Map<string, string>) {
     const cache = new Map<string, number | null>();
     return async (amount: number, from: string, date: string): Promise<number | null> => {
       const source = (from || to).toUpperCase();
@@ -467,14 +469,11 @@ export class TaxPackService {
       }
       const key = `${source}:${date}`;
       if (!cache.has(key)) {
-        cache.set(
-          key,
-          await this.exchangeRatesService.getRateOrNull(source, to, date, workspaceId),
-        );
+        cache.set(key, await rateOrNull(this.exchangeRatesService, source, to, workspaceId, date));
       }
       const rate = cache.get(key) ?? null;
       if (rate === null) {
-        missing.add(source);
+        noteMissing(missing, source, date);
         return null;
       }
       return fromMinor(convertMinor(toMinor(amount, source), source, to, rate), to);
@@ -494,6 +493,7 @@ function extensionOf(name: string): string {
   return /^\.[a-z0-9]{1,5}$/.test(ext) ? ext : '';
 }
 
+// not money: an exchange rate, six decimals
 function round6(value: number): number {
   return Math.round(value * 1e6) / 1e6;
 }
@@ -514,48 +514,4 @@ function chunks<T>(items: T[], size: number): T[][] {
     out.push(items.slice(i, i + size));
   }
   return out;
-}
-
-function readme(input: {
-  from: string;
-  to: string;
-  scope: TaxPackScope;
-  currency: string;
-  rows: number;
-  documents: PackDocument[];
-  missing: string[];
-}): string {
-  const lines = [
-    `${APP_NAME} tax pack`,
-    '==============',
-    '',
-    `Period: ${input.from} to ${input.to}`,
-    `Contents: ${input.scope === 'relevant' ? 'transactions marked as tax relevant' : 'all transactions'}`,
-    `Transactions: ${input.rows}`,
-    `Documents: ${input.documents.length}`,
-    `Generated: ${new Date().toISOString()}`,
-    '',
-    'transactions.csv  every transaction, with the VAT figures the app assessed and',
-    '                  the documents that belong to it',
-    'summary.csv       totals per category, in the workspace currency',
-    'documents/        receipts, invoices and scans, named date_counterparty_amount',
-    'statements/       statement PDFs that cover more than one transaction',
-    '',
-    `Amounts in ${input.currency} are converted at the exchange rate of each transaction's own day.`,
-    'Only transactions confirmed in Review are included; duplicates and trashed statements are not.',
-    'Bank CSV/XLSX exports are not repeated here: their rows are in transactions.csv.',
-  ];
-  if (input.missing.length > 0) {
-    lines.push(
-      '',
-      `No exchange rate was available for some rows in ${input.missing.join(', ')}; their converted amount is empty.`,
-    );
-  }
-  lines.push(
-    '',
-    'This pack is prepared from your own records. It is not a tax return and has not been',
-    'filed anywhere. Check it, or hand it to your tax adviser.',
-    '',
-  );
-  return lines.join('\n');
 }

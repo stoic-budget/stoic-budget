@@ -3,12 +3,17 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Between, IsNull, Not, Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { countedWhere } from '../../../common/utils/counted-transactions.util';
+import { currencyCodeOrDefault, currencyOrOwn } from '../../../common/utils/currency.util';
+import { roundToScale } from '../../../common/utils/money.util';
 import { canReadPrivate } from '../../../common/utils/transaction-privacy.util';
 import { TaxFilingPeriod } from '../../../entities/tax-jurisdiction.entity';
-import { TaxSource, Transaction } from '../../../entities/transaction.entity';
+import { Transaction } from '../../../entities/transaction.entity';
 import { VatStatus, vatStatusOn, Workspace } from '../../../entities/workspace.entity';
 import { ExchangeRatesService } from '../../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../../exchange-rates/rate-lookup';
 import { toDateOnly } from '../jurisdictions.service';
+import { ratedInvoiceRows, withRated } from '../rated-invoice-rows';
+import { unratedInvoiceRows } from '../unrated-invoice-rows';
 import { vatFiguresOf } from '../vat-figures';
 import { type VatPart, vatRowsOf } from '../vat-parts';
 import { WorkspaceTaxSettingsService } from '../workspace-tax-settings.service';
@@ -23,7 +28,7 @@ export type UstvaUnsupportedReason =
 export interface UstvaResult {
   /** NULL when the form can be filled; otherwise why not. */
   unsupported: UstvaUnsupportedReason | null;
-  form: UstvaForm | null;
+  form: UstvaForm | ReturnType<typeof withoutAmounts> | null;
   /** Rows left out for want of an exchange rate; the form is incomplete while any are. */
   missingRates: Array<{ transactionId: string; date: string; currency: string }>;
   /**
@@ -40,6 +45,16 @@ export interface UstvaResult {
  * transfer between own accounts, assessed at a rate — and converts each at
  * its own date's rate, as the return does.
  */
+/** The form with its boxes and rows to place, and no sum among them. */
+function withoutAmounts(form: UstvaForm) {
+  return {
+    ...form,
+    fields: form.fields.map(field => ({ ...field, amount: null })),
+    kz83: null,
+    open: form.open.map(item => ({ ...item, net: null, tax: null })),
+  };
+}
+
 @Injectable()
 export class UstvaService {
   constructor(
@@ -82,7 +97,12 @@ export class UstvaService {
       return result('period_spans_years');
     }
 
-    const { rows, missingRates } = await this.rowsOf(workspaceId, periodStart, periodEnd);
+    const { rows, missingRates } = await this.rowsOf(
+      workspaceId,
+      periodStart,
+      periodEnd,
+      currencyCodeOrDefault(workspace.currency),
+    );
     const form = buildUstva(year, rows);
     if (!form) {
       return result('form_year_unknown');
@@ -91,7 +111,8 @@ export class UstvaService {
     const filing = await this.taxSettingsService.getVatFiling(workspaceId);
     return {
       unsupported: null,
-      form,
+      // No rate, no figure: a Kennzahl short of a row must not be typed into ELSTER.
+      form: missingRates.length > 0 ? withoutAmounts(form) : form,
       missingRates,
       sondervorauszahlungDue:
         filing.extension &&
@@ -100,21 +121,46 @@ export class UstvaService {
     };
   }
 
-  private async rowsOf(workspaceId: string, periodStart: string, periodEnd: string) {
+  private async rowsOf(
+    workspaceId: string,
+    periodStart: string,
+    periodEnd: string,
+    ownCurrency: string,
+  ) {
     const period = {
       workspaceId,
       transferPairId: IsNull(),
       transactionDate: Between(new Date(periodStart), new Date(periodEnd)),
     };
-    // Assessed at a rate, or paying invoices at several rates (no rate, see vat-parts).
-    const transactions = await this.transactionRepository.find({
+    // A row paying an invoice with no rate for its day has no figures at all: it is missing too.
+    const waiting = await unratedInvoiceRows(
+      this.transactionRepository,
+      workspaceId,
+      periodStart,
+      periodEnd,
+      { rates: this.exchangeRatesService, currency: 'EUR' },
+    );
+    const to = ownCurrency === 'EUR' ? undefined : 'EUR';
+
+    // Assessed at a rate, or carrying tax with none (invoices at several rates, see vat-parts; a
+    // tax rate since deleted): the same rows the VAT return takes by their tax.
+    const stored = await this.transactionRepository.find({
       where: [
         ...countedWhere({ ...period, taxRateId: Not(IsNull()) }),
-        ...countedWhere({ ...period, taxSource: TaxSource.PARSED, taxAmount: Not(IsNull()) }),
+        ...countedWhere({ ...period, taxAmount: Not(IsNull()) }),
       ],
       relations: { taxRate: true, category: true, privateCategory: true },
       order: { transactionDate: 'ASC' },
     });
+    // Rows whose rate has arrived since they were left waiting; this read writes nothing.
+    const rated = await ratedInvoiceRows(
+      this.transactionRepository,
+      workspaceId,
+      periodStart,
+      periodEnd,
+    );
+    const ratedIds = new Set(rated.map(row => row.id));
+    const transactions = withRated(stored, rated);
 
     const payeeIds = [...new Set(transactions.map(row => row.payeeId).filter(Boolean))];
     const payees: Array<{ id: string; name: string; supply_type: SupplyType | null }> =
@@ -129,6 +175,10 @@ export class UstvaService {
     const rows: UstvaRow[] = [];
     // By row: a row split by rate is one row missing its rate, not one per part.
     const missingRates = new Map<string, UstvaResult['missingRates'][number]>();
+    for (const { counterparty: _, confirmedAt: __, ...gap } of waiting.missing) {
+      if (ratedIds.has(gap.transactionId)) continue;
+      missingRates.set(`${gap.transactionId}:${gap.currency}`, gap);
+    }
     for (const { transaction, figures } of await vatRowsOf(
       this.transactionRepository.manager,
       transactions,
@@ -136,13 +186,14 @@ export class UstvaService {
       // Lines an invoice charged no VAT on are not on the form. A row with tax
       // and no rate (its split no longer adds up) goes on as an open item.
       if (figures.ratePercent === null && figures.tax === 0) continue;
-      const currency = (transaction.currency || 'EUR').toUpperCase();
+      const currency = currencyOrOwn(transaction.currency, ownCurrency);
       const rate = await this.rateToEuro(currency, transaction, workspaceId);
       if (rate === null) {
-        missingRates.set(transaction.id, {
+        missingRates.set(`${transaction.id}:${currency}`, {
           transactionId: transaction.id,
           date: toDateOnly(transaction.transactionDate),
           currency,
+          ...(to && to !== currency ? { to } : {}),
         });
         continue;
       }
@@ -160,11 +211,12 @@ export class UstvaService {
     if (currency === 'EUR') {
       return Promise.resolve(1);
     }
-    return this.exchangeRatesService.getRateOrNull(
+    return rateOrNull(
+      this.exchangeRatesService,
       currency,
       'EUR',
-      new Date(transaction.transactionDate),
       workspaceId,
+      new Date(transaction.transactionDate),
     );
   }
 }
@@ -193,8 +245,8 @@ export function rowOf(
       figures.ratePercent === undefined
         ? Number(transaction.taxRate?.rate ?? 0)
         : figures.ratePercent,
-    net: Math.round(net * rate * 100) / 100,
-    tax: Math.round(tax * rate * 100) / 100,
+    net: roundToScale(net * rate),
+    tax: roundToScale(tax * rate),
     payeeId: named ? (payee?.id ?? null) : null,
     payeeName: named ? (payee?.name ?? null) : null,
     supplyType: payee?.supply_type ?? null,

@@ -4,6 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Cache } from 'cache-manager';
 import type { Repository } from 'typeorm';
 import { redactPrivateRows } from '../../common/utils/transaction-privacy.util';
+import { clockDate, clockToday } from '../../common/utils/workspace-clock.util';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { AuditService } from '../audit/audit.service';
 import { UNCATEGORIZED_CATEGORY_NAME } from '../categories/uncategorized-category';
@@ -41,7 +42,9 @@ export class DailyReportGenerator {
     }
 
     const resolvedDate = date || (await this.getLatestTransactionDate(workspaceId));
-    const reportDate = resolvedDate ? new Date(resolvedDate) : new Date();
+    const reportDate = resolvedDate
+      ? new Date(resolvedDate)
+      : await clockDate(this.transactionRepository, workspaceId);
     const startOfDay = new Date(reportDate);
     startOfDay.setHours(0, 0, 0, 0);
     const endOfDay = new Date(reportDate);
@@ -51,6 +54,7 @@ export class DailyReportGenerator {
     const incomeTransactions = await countedTransactions(this.transactionRepository, workspaceId)
       .leftJoinAndSelect('transaction.category', 'category')
       .andWhere('transaction.transactionType = :type', { type: TransactionType.INCOME })
+      .andWhere("(category.id IS NULL OR category.type <> 'expense')")
       .andWhere('transaction.transactionDate >= :start', { start: startOfDay })
       .andWhere('transaction.transactionDate <= :end', { end: endOfDay })
       .getMany();
@@ -58,16 +62,21 @@ export class DailyReportGenerator {
     // Get expense transactions
     const expenseTransactions = await countedTransactions(this.transactionRepository, workspaceId)
       .leftJoinAndSelect('transaction.category', 'category')
-      .andWhere('transaction.transactionType = :type', { type: TransactionType.EXPENSE })
+      // A refund (income booked to an expense category) lowers spending: it is listed here.
+      .andWhere(
+        "(transaction.transactionType = :type OR (transaction.transactionType = 'income' AND category.type = 'expense'))",
+        { type: TransactionType.EXPENSE },
+      )
       .andWhere('transaction.transactionDate >= :start', { start: startOfDay })
       .andWhere('transaction.transactionDate <= :end', { end: endOfDay })
       .getMany();
     redactPrivateRows(incomeTransactions, viewerMemberId);
     redactPrivateRows(expenseTransactions, viewerMemberId);
-    const money = await this.rowsLoader.toWorkspaceCurrency(workspaceId, [
-      ...incomeTransactions,
-      ...expenseTransactions,
-    ]);
+    const money = await this.rowsLoader.toWorkspaceCurrency(
+      workspaceId,
+      [...incomeTransactions, ...expenseTransactions],
+      { netRefunds: true },
+    );
 
     // Calculate income block
     const incomeTotal = incomeTransactions.reduce((sum, t) => sum + Number(t.amount ?? 0), 0);
@@ -109,23 +118,26 @@ export class DailyReportGenerator {
       .sort((a, b) => b.amount - a.amount)
       .slice(0, 10);
 
+    // No rate, no total: the money totals wait for the rate, the counts stay.
+    const unrated = money.missingRates.length > 0;
+    const known = (value: number): number | null => (unrated ? null : value);
     const report: DailyReport = {
       date: date,
       ...money,
       income: {
-        totalAmount: incomeTotal,
+        totalAmount: known(incomeTotal),
         transactionCount: incomeTransactions.length,
-        topCounterparties,
+        topCounterparties: unrated ? [] : topCounterparties,
       },
       expense: {
-        totalAmount: expenseTotal,
+        totalAmount: known(expenseTotal),
         transactionCount: expenseTransactions.length,
-        topCategories,
+        topCategories: unrated ? [] : topCategories,
       },
       summary: {
-        incomeTotal,
-        expenseTotal,
-        difference: incomeTotal - expenseTotal,
+        incomeTotal: known(incomeTotal),
+        expenseTotal: known(expenseTotal),
+        difference: known(incomeTotal - expenseTotal),
       },
     };
 
@@ -156,6 +168,11 @@ export class DailyReportGenerator {
   /**
    * Latest transaction date in ISO (YYYY-MM-DD) or null
    */
+  /** Today on the workspace's calendar: the day a report asked for "now" is about. */
+  today(workspaceId: string): Promise<string> {
+    return clockToday(this.transactionRepository, workspaceId);
+  }
+
   async getLatestTransactionDate(workspaceId: string): Promise<string | null> {
     const latest = await countedTransactions(this.transactionRepository, workspaceId)
       .orderBy('transaction.transactionDate', 'DESC')

@@ -43,7 +43,7 @@ export function TopMerchantsSection({ focusId }: Props): React.JSX.Element {
         viewMode={viewMode}
         attentionId={focusId?.startsWith('merchant:') ? focusId : null}
         loading={vm.loading}
-        isEmpty={vm.flowFilteredRecords.length === 0}
+        isEmpty={vm.isEmpty}
         isIncome={vm.activeFlowType === 'income'}
         month={month}
         emptyLabels={{
@@ -58,6 +58,7 @@ export function TopMerchantsSection({ focusId }: Props): React.JSX.Element {
         <TopMerchantsDrillDown
           selectedRow={vm.selectedRow}
           drillDownRecords={vm.drillDownRecords}
+          loading={vm.drillLoading}
           onClose={() => vm.setSelectedRowId(null)}
           currency={vm.workspaceCurrency}
           sourceLabels={vm.sourceLabels}

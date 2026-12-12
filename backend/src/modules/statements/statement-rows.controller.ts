@@ -16,6 +16,7 @@ import {
 } from '../../contracts';
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { MixedTotalsInterceptor } from './mixed-totals.interceptor';
 import { StatementRowsService } from './statement-rows.service';
 import { StatementsService } from './statements.service';
 
@@ -28,7 +29,7 @@ export class StatementRowsController {
   ) {}
 
   @Post(':id/reprocess')
-  @UseInterceptors(HideInternalColumnsInterceptor)
+  @UseInterceptors(HideInternalColumnsInterceptor, MixedTotalsInterceptor)
   @WorkspaceAuth(Permission.STATEMENT_EDIT)
   @SchemaResponse(StatementWritten)
   async reprocess(

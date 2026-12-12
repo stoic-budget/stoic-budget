@@ -1,122 +1,72 @@
-import type { StatementListItem, TransactionListPage } from '@/app/lib/contracts';
-import { receiptRecord, transactionItem } from '@/app/test/fixtures/contracts';
+import type { TopLeaderboard } from '@/app/lib/contracts';
 
 /*
- * What the analytics loader fetches for February 2026: one statement, one
- * confirmed transaction and two approved receipts, one of them the
- * transaction's own. Statements, transactions and receipts are shaped like their
- * StatementListPage, TransactionListPage and ReceiptDocumentsPage contracts,
- * which the loader checks.
+ * What the server answers for the Top categories table of February 2026: a software row (one
+ * counted transaction of 320, whose own receipt is not counted again) and a travel row (one
+ * transaction of 45), as the reports count them. The page does no summing of its own.
  */
 
-const STATEMENTS: StatementListItem[] = [
-  {
-    id: 'statement-1',
-    fileName: 'statement-february.pdf',
-    fileType: 'pdf',
-    bankName: 'Example Bank',
-    status: 'completed',
-    stage: 'submit',
-    errorMessage: null,
-    totalTransactions: 1,
-    totalDebit: '320',
-    totalCredit: '0',
-    balanceStart: null,
-    balanceEnd: null,
-    currency: 'USD',
-    statementDateFrom: '2026-02-01',
-    statementDateTo: '2026-02-10',
-    createdAt: '2026-02-10T00:00:00.000Z',
-    updatedAt: '2026-02-10T00:00:00.000Z',
-    processedAt: null,
-    categoryId: null,
-    category: null,
-    tags: [],
-    user: null,
-    parsingDetails: null,
-    transactionSummary: {
-      description: null,
-      exchangeRate: null,
-      exchangeRateMixed: false,
-      cardLabel: null,
-    },
-  },
-];
+const row = (id: string, label: string, total: number, lastDate: string) => ({
+  id,
+  label,
+  color: null,
+  icon: null,
+  sourceChannel: 'bank' as const,
+  count: 1,
+  total,
+  average: total,
+  lastDate,
+});
 
-// The list adds the reimbursed row's id to the transaction's own fields.
-const TRANSACTIONS: TransactionListPage['data'] = [
-  {
-    reimbursementOf: null,
-    ...transactionItem({
-      id: 'tx-1',
-      statementId: 'statement-1',
-      transactionDate: '2026-02-10',
-      debit: '320',
-      amount: '-320',
-      counterpartyName: 'ACME Software',
-      paymentPurpose: 'ACME Software - Team plan',
-      isVerified: true,
-      categoryId: 'cat-1',
-      category: { id: 'cat-1', name: 'Software', isEnabled: true, isSystem: false, source: 'user' },
-    }),
-  },
-];
+const ANSWER: TopLeaderboard = {
+  currency: 'USD',
+  type: 'expense',
+  groupBy: 'category',
+  dateFrom: '2026-02-01',
+  dateTo: '2026-02-28',
+  count: 2,
+  missing: [],
+  totals: { total: 365, statementTotal: 365, receiptTotal: 0, operations: 2 },
+  comparison: null,
+  rows: [
+    row('bank:software', 'Software', 320, '2026-02-10'),
+    row('bank:travel', 'Travel', 45, '2026-02-12'),
+  ],
+  records: [],
+};
 
-const RECEIPTS = [
-  receiptRecord({
-    id: 'receipt-1',
-    subject: 'Travel receipt',
-    sender: 'Metro Cab <noreply@example.com>',
-    receivedAt: '2026-02-12T00:00:00.000Z',
-    status: 'approved',
-    transactionId: null,
-    parsedData: {
-      amount: 45,
-      currency: 'USD',
-      vendor: 'Metro Cab',
-      date: '2026-02-12',
-      category: 'Travel',
-      categoryId: 'cat-2',
-      transactionType: 'expense',
-    },
-  }),
-  receiptRecord({
-    id: 'receipt-2',
-    subject: 'Duplicate software receipt',
-    sender: 'ACME Software <billing@example.com>',
-    receivedAt: '2026-02-13T00:00:00.000Z',
-    status: 'approved',
-    transactionId: 'tx-1',
-    parsedData: {
-      amount: 320,
-      currency: 'USD',
-      vendor: 'ACME Software',
-      date: '2026-02-13',
-      category: 'Software',
-      categoryId: 'cat-1',
-      transactionType: 'expense',
-    },
-  }),
-];
+/** The same period when a currency has no rate: no total, no rows, and what to fix. */
+export const UNRATED_ANSWER: TopLeaderboard = {
+  ...ANSWER,
+  count: 1,
+  totals: null,
+  rows: [],
+  missing: [{ currency: 'ZZM', firstDay: '2026-02-16' }],
+};
 
-type Page<T> = { data: T[]; items: T[]; total: number; page: number; limit: number };
-
-function page<T>(items: T[]): Page<T> {
-  return { data: items, items, total: items.length, page: 1, limit: 500 };
-}
-
-/** The mocked `apiClient.get` for the loader's three endpoints. */
-export function analyticsResponse(url: string): Promise<unknown> {
-  if (url === '/statements') {
-    return Promise.resolve({ data: page(STATEMENTS) });
+/** The mocked `apiClient.get`: the one endpoint the Top categories table reads. */
+export function leaderboardResponse(
+  url: string,
+  config?: { params?: { rowId?: string } },
+): Promise<unknown> {
+  if (url !== '/reports/top-leaderboard') {
+    return Promise.reject(new Error(`Unhandled request: ${url}`));
   }
-  if (url === '/transactions') {
-    return Promise.resolve({ data: page(TRANSACTIONS) });
-  }
-  if (url === '/receipts/documents') {
-    return Promise.resolve({
-      data: { receipts: RECEIPTS, total: RECEIPTS.length, limit: 100, offset: 0 },
-    });
-  }
-  return Promise.reject(new Error(`Unhandled request: ${url}`));
+  const rowId = config?.params?.rowId;
+  return Promise.resolve({
+    data: {
+      ...ANSWER,
+      records: rowId
+        ? [
+            {
+              id: 'tx-1',
+              date: '2026-02-10',
+              sourceChannel: 'bank',
+              amount: 320,
+              currency: 'USD',
+            },
+          ]
+        : [],
+    },
+  });
 }

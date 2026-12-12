@@ -73,8 +73,12 @@ export function normalizeNumber(
     normalized = normalized.slice(1);
   }
 
-  // Remove any non-digit characters except dot and comma
-  normalized = normalized.replace(/[^\d.,]/g, '');
+  if (/^\d+(\.\d+)?e[+-]?\d+$/i.test(normalized)) {
+    return negative ? -Number(normalized) : Number(normalized);
+  }
+
+  // A dot closing a word ("Rs.500", "руб.") is no decimal mark. Then only digits, dots and commas stay.
+  normalized = normalized.replace(/\p{L}+\./gu, '').replace(/[^\d.,]/g, '');
 
   if (!normalized) {
     return null;

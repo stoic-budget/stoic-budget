@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expectRateLink } from '@/app/test/rate-link';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { aggregateValuesOf, MIXED_CURRENCIES } from '../hooks/useTableAggregates';
@@ -183,6 +184,8 @@ describe('money totals over several currencies (#648)', () => {
     expect(screen.getByText('no rate for XTB, XTS')).toBeTruthy();
     expect(screen.getByText(/no rate for XTS/)).toBeTruthy();
     expect(screen.queryByText(mixed)).toBeNull();
+    expect(screen.getAllByRole('link', { name: 'Set a rate' })).toHaveLength(2);
+    expectRateLink();
   });
 
   it('shows a converted formula cell with "≈", the currency and the day of its rate', () => {
@@ -203,4 +206,98 @@ describe('money totals over several currencies (#648)', () => {
     expect(withConvertedFormulas([total], null, 'at the rate of {{date}}')[0]).toBe(total);
   });
 
+});
+
+describe('a total with one currency unrated is a dash, with the currency named', () => {
+  it('in a summary, a group and the footer', () => {
+    render(
+      <AggregateFooter
+        column={amount}
+        fallbackCurrency="USD"
+        aggregates={{ amount: 'sum' }}
+        aggregateValues={aggregateValuesOf([
+          { col: 'amount', value: null, mixedCurrencies: true, missingRates: ['XTS'] },
+        ])}
+        onAggregateChange={vi.fn()}
+        labels={footerLabels}
+      />,
+    );
+    expect(screen.getByText(/no rate for XTS/)).toBeTruthy();
+
+    render(
+      <SummariesBar
+        tableId="table-1"
+        columns={[amount]}
+        items={[
+          {
+            id: 's1',
+            title: 'Total',
+            expression: 'SUM([amount])',
+            resultType: 'number',
+            value: null,
+            error: null,
+            missingRates: ['XTS'],
+          },
+        ]}
+        saving={false}
+        onUpsert={vi.fn()}
+        onRemove={vi.fn()}
+        draft={null}
+        onDraftChange={vi.fn()}
+        labels={{ title: 'Summaries', edit: 'Edit', remove: 'Remove', ...converted } as never}
+      />,
+    );
+    expect(screen.getByText('—')).toBeTruthy();
+    expect(screen.getAllByText(/no rate for XTS/).length).toBeGreaterThan(1);
+
+    render(
+      <GroupSummary
+        groupColumn={{ ...amount, key: 'shop', title: 'Shop', type: 'text' } as CustomTableColumn}
+        columns={[amount]}
+        groups={[
+          {
+            key: 'ACME Store',
+            count: 2,
+            aggregates: [{ col: 'amount', fn: 'sum', value: null, mixedCurrencies: true, missingRates: ['XTS'] }],
+          },
+        ]}
+        loading={false}
+        fallbackCurrency="USD"
+        onPick={vi.fn()}
+        labels={groupLabels}
+      />,
+    );
+    expect(screen.getAllByText(/no rate for XTS/).length).toBeGreaterThan(1);
+  });
+});
+
+
+describe('a formula over a currency with no rate', () => {
+  it('offers to set the rate', () => {
+    render(
+      <SummariesBar
+        tableId="table-1"
+        columns={[amount]}
+        items={[
+          {
+            id: 's1',
+            title: 'Total',
+            expression: 'SUM([amount])',
+            resultType: 'number',
+            value: null,
+            error: null,
+            missingRates: ['XTS'],
+          },
+        ]}
+        saving={false}
+        onUpsert={vi.fn()}
+        onRemove={vi.fn()}
+        draft={null}
+        onDraftChange={vi.fn()}
+        labels={{ title: 'Summaries', edit: 'Edit', remove: 'Remove', ...converted } as never}
+      />,
+    );
+
+    expectRateLink();
+  });
 });

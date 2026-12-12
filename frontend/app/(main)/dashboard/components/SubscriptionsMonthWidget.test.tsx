@@ -160,30 +160,37 @@ describe('SubscriptionsMonthWidget', () => {
     expect(row).toHaveAttribute('href', `/subscriptions?focus=${encodeURIComponent('subscription:sub-2')}`);
   });
 
-  it('names the currencies without a rate, how they were counted, and the way to set one (#787)', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 9, 25, 12));
-    serve(status({ missingRates: ['XTS'] }), summary());
-    const { unmount } = renderWithQuery(
-      <OverviewMonthProvider value={MONTH}>
-        <SubscriptionsMonthWidget formatAmount={money} />
-      </OverviewMonthProvider>,
+  it('names the currencies without a rate and the way to set one, with dashes for what adds them (#787)', async () => {
+    serve(
+      status({
+        missingRates: ['XTS'],
+        paidAmount: null,
+        unpaidAmount: null,
+        items: [item({ amount: null })],
+      }),
+      summary(),
     );
-
-    // The month under way counts it as it is, like the total under the card.
-    const line = await screen.findByRole('link', { name: 'At face value: XTS' });
-    expect(line).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates');
-
-    unmount();
-    vi.setSystemTime(new Date(2026, 10, 25, 12));
     renderWithQuery(
       <OverviewMonthProvider value={MONTH}>
         <SubscriptionsMonthWidget formatAmount={money} />
       </OverviewMonthProvider>,
     );
-    // A past month left it out.
-    expect(await screen.findByRole('link', { name: 'Not counted: XTS' })).toBeInTheDocument();
-    vi.useRealTimers();
+
+    const line = await screen.findByRole('link', { name: 'Not counted: XTS' });
+    expect(line).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates');
+    expect(screen.getAllByText('—').length).toBeGreaterThan(0);
+  });
+
+  it('prefills the earliest day a charge lacks a rate', async () => {
+    serve(status({ missingRates: ['XTS', 'XTT'], missing: [{ currency: 'XTS', firstDay: '2026-03-09' }, { currency: 'XTT', firstDay: '2026-03-04' }] }), summary());
+    renderWithQuery(
+      <OverviewMonthProvider value={MONTH}>
+        <SubscriptionsMonthWidget formatAmount={money} />
+      </OverviewMonthProvider>,
+    );
+
+    const line = await screen.findByRole('link', { name: 'Not counted: XTS, XTT' });
+    expect(line).toHaveAttribute('href', '/settings/profile?tab=data&section=exchange-rates&day=2026-03-04');
   });
 
   it('adds no rate line when every currency has a rate', async () => {

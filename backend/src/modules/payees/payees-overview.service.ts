@@ -2,13 +2,17 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { refundSql } from '../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { readablePrivateSql } from '../../common/utils/transaction-privacy.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type {
   PayeeDuplicateGroups,
   PayeeSummary,
   PayeesOverview,
   PayeesOverviewQuery,
 } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import { Category } from '../../entities/category.entity';
 import { Payee } from '../../entities/payee.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
@@ -18,21 +22,28 @@ import {
   type CurrencyAmounts,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
-import { type DayRow, loadDayConverter } from '../exchange-rates/day-converter';
+import {
+  convertRows,
+  type DayRow,
+  loadDayConverter,
+  wasLeftOut,
+} from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import { payeeDomains } from './payee-domains';
 import { likelyDuplicateGroups } from './payee-duplicate-groups';
 import {
-  AMOUNT_SQL,
   categoryNamesOf,
   lastDayOf,
   monthsTo,
+  NET_AMOUNT_SQL,
+  onSide,
   payeeFlows,
-  round2,
+  SIDE_SQL,
   TX_DAY,
   toDateOnly,
 } from './payee-flows';
+import { rankedPayees } from './payee-totals';
 import { UNDECIDED_CATEGORY_SOURCES } from './payee-undecided';
 
 const DEFAULT_LIMIT = 50;
@@ -67,7 +78,9 @@ export class PayeesOverviewService {
     const page = query.page ?? 1;
     const limit = query.limit ?? DEFAULT_LIMIT;
     const search = query.search?.trim() ?? '';
-    const end = query.month ? lastDayOf(query.month) : new Date().toISOString().slice(0, 10);
+    const end = query.month
+      ? lastDayOf(query.month)
+      : await clockToday(this.transactionRepository, workspaceId);
     const target = normalizeCurrencyCode(await this.workspaceCurrency.resolve(workspaceId));
 
     const grouped = payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
@@ -75,10 +88,11 @@ export class PayeesOverviewService {
       .select('transaction.payeeId', 'payeeId')
       .addSelect('transaction.currency', 'currency')
       .addSelect(TX_DAY, 'day')
-      .addSelect('COUNT(*)', 'count')
-      .addSelect(`SUM(${AMOUNT_SQL})`, 'amount')
+      .addSelect('COUNT(*)', 'count') // One bucket per distinct amount: each row converts and rounds on its own.
+      .addSelect(NET_AMOUNT_SQL, 'amount')
+      .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('transaction')})`, 'purchases')
       .addSelect('MAX(transaction.transactionDate)', 'lastSeen')
-      .andWhere('transaction.transactionType = :direction', { direction });
+      .andWhere(onSide(direction));
     if (query.month) {
       grouped
         .andWhere('transaction.transactionDate >= :from', { from: `${query.month}-01` })
@@ -93,7 +107,7 @@ export class PayeesOverviewService {
     const monthQuery = payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
       .select(`to_char(transaction.transactionDate, 'YYYY-MM')`, 'month')
       .addSelect('COUNT(*)', 'count')
-      .andWhere('transaction.transactionType = :direction', { direction })
+      .andWhere(onSide(direction))
       .andWhere('transaction.transactionDate >= :first', {
         first: `${monthsTo(new Date(end)).at(-1)}-01`,
       })
@@ -104,26 +118,18 @@ export class PayeesOverviewService {
         .groupBy('transaction.payeeId')
         .addGroupBy('transaction.currency')
         .addGroupBy(TX_DAY)
-        .getRawMany<DayRow<'payeeId' | 'count' | 'amount'> & { lastSeen: string | Date }>(),
+        .addGroupBy(NET_AMOUNT_SQL)
+        .getRawMany<
+          DayRow<'payeeId' | 'count' | 'purchases' | 'amount'> & { lastSeen: string | Date }
+        >(),
       monthQuery.groupBy('1').getRawMany<{ month: string; count: string }>(),
     ]);
 
     // Each day at its own rate, as Reports and the dashboard count a payee.
     const convert = await loadDayConverter(this.exchangeRates, target, rows, workspaceId);
 
-    const byPayee = new Map<string, { count: number; amount: number; lastSeen: string | null }>();
-    for (const row of rows) {
-      const entry = byPayee.get(row.payeeId) ?? { count: 0, amount: 0, lastSeen: null };
-      entry.count += Number(row.count);
-      entry.amount += convert(row.amount, row.currency, row.day);
-      const seen = toDateOnly(row.lastSeen);
-      if (seen && (!entry.lastSeen || seen > entry.lastSeen)) {
-        entry.lastSeen = seen;
-      }
-      byPayee.set(row.payeeId, entry);
-    }
-
-    const ranked = [...byPayee].sort(([, a], [, b]) => b.amount - a.amount || b.count - a.count);
+    const ranked = rankedPayees(rows, convert, target);
+    const byPayee = new Map(ranked);
     const pageIds = ranked.slice((page - 1) * limit, page * limit).map(([id]) => id);
     const [payees, defaults] = await Promise.all([
       pageIds.length
@@ -160,13 +166,15 @@ export class PayeesOverviewService {
                 : null,
             vendorDomain: domains.get(id) ?? null,
             count: totals.count,
-            amount: round2(totals.amount),
+            amount: totals.unrated ? null : roundToScale(totals.amount),
             lastSeen: totals.lastSeen,
           },
         ];
       }),
       totalPayees: byPayee.size,
-      totalAmount: round2(ranked.reduce((sum, [, totals]) => sum + totals.amount, 0)),
+      totalAmount: rated(convert.missingFrom).known(
+        roundToScale(ranked.reduce((sum, [, totals]) => sum + totals.amount, 0)),
+      ),
       months: monthsTo(new Date(end)).map(month => ({ month, count: counts.get(month) ?? 0 })),
       missingRates: convert.missing,
     };
@@ -181,25 +189,29 @@ export class PayeesOverviewService {
     if (!payee) {
       throw new NotFoundException(appError('PAYEE_NOT_FOUND'));
     }
-    const today = new Date().toISOString().slice(0, 10);
+    const today = await clockToday(this.transactionRepository, workspaceId);
     const months = monthsTo(new Date(today)).reverse();
     const target = normalizeCurrencyCode(await this.workspaceCurrency.resolve(workspaceId));
 
     const [byMonth, span, aliases, subscriptions, undecided, domains] = await Promise.all([
       payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
         .select(`to_char(transaction.transactionDate, 'YYYY-MM')`, 'month')
-        .addSelect('transaction.transactionType', 'type')
+        .addSelect(SIDE_SQL, 'type')
         .addSelect('transaction.currency', 'currency')
         .addSelect(TX_DAY, 'day')
         .addSelect('COUNT(*)', 'count')
-        .addSelect(`SUM(${AMOUNT_SQL})`, 'amount')
+        .addSelect(NET_AMOUNT_SQL, 'amount')
+        .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('transaction')})`, 'purchases')
         .andWhere('transaction.payeeId = :payeeId', { payeeId })
         .andWhere('transaction.transactionDate >= :first', { first: `${months[0]}-01` })
         .groupBy('1')
         .addGroupBy('2')
         .addGroupBy('3')
         .addGroupBy('4')
-        .getRawMany<DayRow<'month' | 'count' | 'amount'> & { type: TransactionType }>(),
+        .addGroupBy('6')
+        .getRawMany<
+          DayRow<'month' | 'count' | 'purchases' | 'amount'> & { type: TransactionType }
+        >(),
       payeeFlows(this.transactionRepository, workspaceId, viewerMemberId)
         .select('COUNT(*)', 'count')
         .addSelect('MIN(transaction.transactionDate)', 'firstSeen')
@@ -242,29 +254,35 @@ export class PayeesOverviewService {
     const convert = await loadDayConverter(this.exchangeRates, target, byMonth, workspaceId);
     const spent: CurrencyAmounts = new Map();
     const received: CurrencyAmounts = new Map();
+    const unratedMonths = new Set<string>();
     let spentCount = 0;
     for (const row of byMonth) {
-      const value = convert(row.amount, row.currency, row.day);
+      const value = convertRows(convert, row, target);
+      if (wasLeftOut(convert, row, value)) unratedMonths.add(row.month);
       if (row.type === TransactionType.EXPENSE) {
         addAmount(spent, row.month, value);
-        spentCount += Number(row.count);
+        spentCount += Number(row.purchases);
       } else {
         addAmount(received, row.month, value);
       }
     }
+    const { known } = rated(convert.missingFrom);
     const spentLastYear = [...spent.values()].reduce((sum, value) => sum + value, 0);
 
     return {
       currency: target,
       months: months.map(month => ({
         month,
-        spent: round2(spent.get(month) ?? 0),
-        received: round2(received.get(month) ?? 0),
+        spent: unratedMonths.has(month) ? null : roundToScale(spent.get(month) ?? 0),
+        received: unratedMonths.has(month) ? null : roundToScale(received.get(month) ?? 0),
       })),
-      spentLastYear: round2(spentLastYear),
-      receivedLastYear: round2([...received.values()].reduce((sum, value) => sum + value, 0)),
+      spentLastYear: known(roundToScale(spentLastYear)),
+      receivedLastYear: known(
+        roundToScale([...received.values()].reduce((sum, value) => sum + value, 0)),
+      ),
       count: Number(span?.count ?? 0),
-      averageSpent: spentCount > 0 ? round2(spentLastYear / spentCount) : null,
+      spentCount,
+      averageSpent: spentCount > 0 ? known(roundToScale(spentLastYear / spentCount)) : null,
       firstSeen: toDateOnly(span?.firstSeen ?? null),
       lastSeen: toDateOnly(span?.lastSeen ?? null),
       aliases,

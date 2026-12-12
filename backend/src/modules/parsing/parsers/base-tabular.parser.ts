@@ -7,7 +7,7 @@ import {
   sideFigure,
   tabularAmount,
 } from '../helpers/tabular-amount.helper';
-import { SUMMARY_LINE } from '../helpers/tabular-columns.helper';
+import { NOT_A_SIDE_HEADER, SUMMARY_LINE } from '../helpers/tabular-columns.helper';
 import type { ParsedTransaction } from '../interfaces/parsed-statement.interface';
 import { BaseParser } from './base.parser';
 
@@ -55,8 +55,10 @@ export abstract class BaseTabularParser extends BaseParser {
       return Number.isNaN(value.getTime()) ? null : value;
     }
     if (typeof value === 'number' && value >= 15000 && value <= 80000) {
-      // Excel serial date: days since 1899-12-30 (range ≈ 1941..2119)
-      const date = new Date(Date.UTC(1899, 11, 30) + value * 86400000);
+      // Excel serial date: days since 1899-12-30 (range ≈ 1941..2119), read as the local day
+      // every other parsed date is: a UTC midnight is the day before west of Greenwich.
+      const whole = Math.floor(value);
+      const date = new Date(1899, 11, 30 + whole, 0, 0, Math.round((value - whole) * 86400));
       return Number.isNaN(date.getTime()) ? null : date;
     }
     const date = compactDate(value) ?? this.normalizeDate(String(value ?? ''));
@@ -163,7 +165,7 @@ export abstract class BaseTabularParser extends BaseParser {
         mapping.bank ??= index;
       }
       if (
-        !looksLikeIdOrDate &&
+        !(looksLikeIdOrDate || NOT_A_SIDE_HEADER.test(lowerHeader)) &&
         (lowerHeader.includes('дебет') ||
           lowerHeader.includes('debit') ||
           lowerHeader.includes('debe') ||
@@ -177,7 +179,7 @@ export abstract class BaseTabularParser extends BaseParser {
         mapping.debit ??= index;
       }
       if (
-        !looksLikeIdOrDate &&
+        !(looksLikeIdOrDate || NOT_A_SIDE_HEADER.test(lowerHeader)) &&
         (lowerHeader.includes('кредит') ||
           lowerHeader.includes('credit') ||
           lowerHeader.includes('haber') ||

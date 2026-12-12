@@ -2,7 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { countedSql } from '../../common/utils/counted-transactions.util';
+import { toDay } from '../../common/recurrence/date-only';
+import { countedSql, flowAmountSql } from '../../common/utils/counted-transactions.util';
 import type { LinkContributionBody } from '../../contracts';
 import { BalanceAccount } from '../../entities/balance-account.entity';
 import { InvestmentTrade } from '../../entities/investment-trade.entity';
@@ -14,31 +15,15 @@ import {
 } from '../../entities/transaction.entity';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { ownCurrency } from '../exchange-rates/own-currency';
 
-/**
- * How a transaction linked to an investment account moved money:
- * - `contribution`: an expense paid into the account (a one-leg transfer);
- * - `withdrawal`: income taken out of it (also a one-leg transfer);
- * - `income`: a dividend or interest it paid out — real income, so it is
- *   not paired and stays in every income figure.
- */
-export type InvestmentFlowKind = 'contribution' | 'withdrawal' | 'income';
+import type {
+  InvestmentFlow,
+  InvestmentFlowKind,
+  ValuedInvestmentFlow,
+} from './investment-flow.types';
 
-export interface InvestmentFlow {
-  accountId: string;
-  date: string;
-  /** Always positive, in `currency`; the kind says which way it went. */
-  amount: number;
-  currency: string;
-  kind: InvestmentFlowKind;
-  /** Read from the holdings' trades rather than from a linked bank row. */
-  fromTrades?: boolean;
-}
-
-/** A flow with its amount in the workspace currency, at the rate of its own day. */
-export interface ValuedInvestmentFlow extends InvestmentFlow {
-  value: number;
-}
+export type { InvestmentFlow, InvestmentFlowKind, ValuedInvestmentFlow };
 
 /**
  * Money that moved between the user's cash and an investment account: the
@@ -193,6 +178,7 @@ export class InvestmentFlowsService {
     if (accountIds.length === 0) {
       return [];
     }
+    const own = await ownCurrency(this.exchangeRatesService, workspaceId);
     const rows = await this.transactionRepository
       .createQueryBuilder('t')
       .select('t.investment_account_id', 'accountId')
@@ -202,6 +188,8 @@ export class InvestmentFlowsService {
       .addSelect('t.transfer_pair_kind', 'pairKind')
       .addSelect('COALESCE(t.debit, 0)', 'debit')
       .addSelect('COALESCE(t.credit, 0)', 'credit')
+      // Dividends and interest are income: read as every income figure is.
+      .addSelect(flowAmountSql('t'), 'earned')
       .where('t.workspace_id = :workspaceId', { workspaceId })
       .andWhere('t.investment_account_id IN (:...accountIds)', { accountIds })
       .andWhere(countedSql('t'))
@@ -214,6 +202,7 @@ export class InvestmentFlowsService {
         pairKind: TransferPairKind | null;
         debit: string;
         credit: string;
+        earned: string;
       }>();
 
     const flows: InvestmentFlow[] = [];
@@ -222,9 +211,8 @@ export class InvestmentFlowsService {
       if (!kind) {
         continue;
       }
-      const amount = Math.abs(
-        Number.parseFloat(kind === 'contribution' ? row.debit : row.credit) || 0,
-      );
+      const side = kind === 'contribution' ? row.debit : row.credit;
+      const amount = Math.abs(Number.parseFloat(kind === 'income' ? row.earned : side) || 0);
       if (amount === 0) {
         continue;
       }
@@ -232,7 +220,7 @@ export class InvestmentFlowsService {
         accountId: row.accountId,
         date: toDateOnly(row.date),
         amount,
-        currency: normalizeCurrencyCode(row.currency) || 'USD',
+        currency: normalizeCurrencyCode(row.currency) || own,
         kind,
       });
     }
@@ -250,6 +238,7 @@ export class InvestmentFlowsService {
     if (!this.tradeRepository || accountIds?.length === 0) {
       return [];
     }
+    const own = await ownCurrency(this.exchangeRatesService, workspaceId);
     const query = this.tradeRepository
       .createQueryBuilder('trade')
       .innerJoin('trade.holding', 'holding')
@@ -295,7 +284,7 @@ export class InvestmentFlowsService {
         accountId: row.accountId,
         date: toDateOnly(row.date),
         amount,
-        currency: normalizeCurrencyCode(row.currency) || 'USD',
+        currency: normalizeCurrencyCode(row.currency) || own,
         kind,
         fromTrades: true,
       });
@@ -328,6 +317,7 @@ export class InvestmentFlowsService {
       flows: flows.map(flow => ({
         ...flow,
         value: converter.convert(flow.amount, flow.currency, flow.date),
+        unrated: flow.amount !== 0 && !converter.hasRate(flow.currency, flow.date),
       })),
       missing: converter.missing,
     };
@@ -365,5 +355,5 @@ function movement(kind: InvestmentFlowKind): 'moved' | 'income' {
 }
 
 function toDateOnly(value: string | Date): string {
-  return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
+  return toDay(value);
 }

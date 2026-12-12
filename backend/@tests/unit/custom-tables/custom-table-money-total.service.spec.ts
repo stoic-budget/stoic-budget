@@ -76,11 +76,11 @@ describe('CustomTableMoneyTotalService', () => {
       column: amountColumn.key,
       currency: 'USD',
       total: Math.round((usd + eur * eurToUsd) * 100) / 100,
-      missing: [],
+      missingRates: [],
     });
   });
 
-  it('leaves out a currency without a rate instead of counting it 1:1', async () => {
+  it('gives no total while a currency has no rate', async () => {
     const { service } = build({
       columns: [amountColumn, currencyColumn],
       groups: [
@@ -91,8 +91,8 @@ describe('CustomTableMoneyTotalService', () => {
 
     const result = await service.getTotal(WORKSPACE_ID, TABLE_ID);
 
-    expect(result.total).toBe(100);
-    expect(result.missing).toEqual(['XYZ']);
+    expect(result.total).toBeNull();
+    expect(result.missingRates).toEqual(['XYZ']);
   });
 
   it("reads rows without a code in the column's own currency", async () => {
@@ -122,7 +122,7 @@ describe('CustomTableMoneyTotalService', () => {
       column: null,
       currency: 'USD',
       total: null,
-      missing: [],
+      missingRates: [],
     });
     expect(tables.aggregateRows).not.toHaveBeenCalled();
   });

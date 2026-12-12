@@ -6,6 +6,7 @@ import type {
   LoanTermsItem,
 } from '@/app/lib/contracts';
 import { amountScaleOf } from '@/app/lib/currency';
+import { moneyText, readTypedMoney } from '@/app/lib/typed-money';
 
 /** The terms as the person types them: every field a string until it is sent. */
 export interface LoanForm {
@@ -34,7 +35,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A typed number, with a comma accepted as the decimal mark; null when it is not one. */
 export function parseNumber(value: string): number | null {
-  const trimmed = value.trim().replace(',', '.');
+  const trimmed = value.trim().replace(',', '.'); // not money: a rate in percent or a whole number of months
   if (trimmed === '') {
     return null;
   }
@@ -51,7 +52,7 @@ const hasDecimals = (number: number, places: number) =>
 /** An amount of at least one minor unit of the loan's currency, with no finer digits (#1216). */
 const money = (value: string, currency?: string) => {
   const places = amountScaleOf(currency);
-  const number = parseNumber(value);
+  const number = readTypedMoney(value, currency);
   return number !== null &&
     number >= 10 ** -places &&
     number < AMOUNT_LIMIT &&
@@ -73,9 +74,9 @@ const whole = (value: string, min: number, max: number) => {
 };
 
 /** A new loan starts from what the account owes, today, on today's day of the month. */
-export function emptyLoanForm(owed: number, today: string): LoanForm {
+export function emptyLoanForm(owed: number, today: string, currency?: string): LoanForm {
   return {
-    principal: owed > 0 ? String(owed) : '',
+    principal: owed > 0 ? moneyText(owed, currency) : '',
     startDate: today,
     termMonths: '',
     paymentDay: String(Number(today.slice(8, 10))),
@@ -93,9 +94,9 @@ export function emptyLoanForm(owed: number, today: string): LoanForm {
   };
 }
 
-export function termsToForm(terms: LoanTermsItem): LoanForm {
+export function termsToForm(terms: LoanTermsItem, currency?: string): LoanForm {
   return {
-    principal: String(Number(terms.principal)),
+    principal: moneyText(Number(terms.principal), currency),
     startDate: terms.startDate,
     termMonths: String(terms.termMonths),
     paymentDay: String(terms.paymentDay),
@@ -108,9 +109,9 @@ export function termsToForm(terms: LoanTermsItem): LoanForm {
     })),
     extraPayments: terms.extraPayments.map(extra => ({
       date: extra.date,
-      amount: String(extra.amount),
+      amount: moneyText(extra.amount, currency),
     })),
-    monthlyExtra: terms.recurringExtra ? String(terms.recurringExtra.amount) : '',
+    monthlyExtra: terms.recurringExtra ? moneyText(terms.recurringExtra.amount, currency) : '',
     monthlyExtraFrom: terms.recurringExtra?.from ?? '',
     extraMode: terms.extraMode,
     autoSplit: terms.autoSplit,

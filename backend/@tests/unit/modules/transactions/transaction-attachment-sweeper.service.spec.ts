@@ -1,6 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { localDay } from '@/common/recurrence/date-only';
 import { TransactionAttachmentSweeperService } from '@/modules/transactions/services/transaction-attachment-sweeper.service';
 
 describe('TransactionAttachmentSweeperService', () => {
@@ -29,7 +30,8 @@ describe('TransactionAttachmentSweeperService', () => {
     fs.utimesSync(file, at, at);
   };
   const left = () => fs.readdirSync(dir).sort();
-  const trashed = (day = '2026-11-13') =>
+  // The trash folder is named for the server's own day, whatever zone that is.
+  const trashed = (day = localDay(new Date(NOW))) =>
     fs.existsSync(path.join(trashRoot, day)) ? fs.readdirSync(path.join(trashRoot, day)).sort() : [];
 
   beforeEach(() => {

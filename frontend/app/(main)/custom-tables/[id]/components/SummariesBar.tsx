@@ -1,5 +1,6 @@
 'use client';
 
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { Pencil, Trash2 } from '@/app/components/icons';
 import { Button } from '@/app/components/ui/button';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
@@ -169,7 +170,12 @@ export function SummariesBar({
                   item.missingRates,
                 )}
               </span>
+            ) : item.missingRates?.length && item.value == null && labels.noRateFor ? (
+              <span className="seneca-ct__converted-note">
+                {labels.noRateFor.replace('{{codes}}', item.missingRates.join(', '))}
+              </span>
             ) : null}
+            {item.missingRates?.length ? <SetRateLink gaps={item.missing} /> : null}
             <span className="seneca-ct__summary-actions">
               <Button
                 variant="ghost"

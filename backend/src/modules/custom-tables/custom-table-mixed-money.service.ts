@@ -1,10 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, type SelectQueryBuilder } from 'typeorm';
+import { todayInZone } from '../../common/utils/workspace-time-zone.util';
 import { CustomTable } from '../../entities/custom-table.entity';
 import { CustomTableColumn } from '../../entities/custom-table-column.entity';
 import type { CustomTableRow } from '../../entities/custom-table-row.entity';
+import { todayFor } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
 import type { CustomTableAggregateResult } from './dto/list-custom-table-rows.dto';
 import {
@@ -56,9 +59,7 @@ export class CustomTableMixedMoneyService {
       const known = /^[A-Z]{3}$/.test(code);
       rates.set(
         code,
-        known
-          ? await this.exchangeRates.getRateOrNull(code, currency, undefined, workspaceId)
-          : null,
+        known ? await rateOrNull(this.exchangeRates, code, currency, workspaceId) : null,
       );
     }
     return { currency, rateOf: code => (code === currency ? 1 : (rates.get(code) ?? null)) };
@@ -78,7 +79,9 @@ export class CustomTableMixedMoneyService {
    */
   stampFor(columns: CustomTableColumn[], money: TableMoney | null): ConversionStamp | null {
     if (!this.convertedFormulas(columns).length) return null;
-    return money ? { mixed: true, currency: money.currency, date: today() } : { mixed: false };
+    return money
+      ? { mixed: true, currency: money.currency, date: money.convertedOn ?? todayInZone('UTC') }
+      : { mixed: false };
   }
 
   /**
@@ -100,7 +103,9 @@ export class CustomTableMixedMoneyService {
     const stamp = readConversionStamp(table.viewSettings);
     if (stamp && !stamp.mixed) return { stale: false, workspaceId: table.workspaceId };
     const currency = await this.workspaceCurrency.resolve(table.workspaceId);
-    const fresh = stamp?.currency === currency && stamp.date === today();
+    const fresh =
+      stamp?.currency === currency &&
+      stamp.date === (await todayFor(this.exchangeRates, table.workspaceId));
     return { stale: !fresh, workspaceId: table.workspaceId };
   }
 
@@ -127,7 +132,10 @@ export class CustomTableMixedMoneyService {
       ...[...rowCurrency.money].map(currencyOf),
     ]);
     const rates = await this.todayRates(table.workspaceId, codes);
-    return buildTableMoney(rowCurrency.codeKey, keys, rates, currencyOf);
+    const money = buildTableMoney(rowCurrency.codeKey, keys, rates, currencyOf);
+    // Set, not spread: `missing` is a live getter.
+    money.convertedOn = await todayFor(this.exchangeRates, table.workspaceId);
+    return money;
   }
 
   /**
@@ -175,6 +183,8 @@ export class CustomTableMixedMoneyService {
         ...raws.map(raw => String(raw.mm_code ?? '')),
         ...money.map(col => fallbackOf(col, workspace)),
       ]);
+      // The day travels with the total: these answers are cached, and a cached one looks no rate up.
+      const today = await todayFor(this.exchangeRates, workspaceId);
       return marked.map((items, index) =>
         items.map(item => {
           if (!item.mixedCurrencies || item.fn === 'count') return item;
@@ -183,7 +193,7 @@ export class CustomTableMixedMoneyService {
             .map(raw => partialOf(raw, money.indexOf(item.col)));
           const rateOf = (code: string) => rates.rateOf(code || fallbackOf(item.col, workspace));
           const { value, missing } = combinePartials(item.fn, partials, rateOf);
-          return withConversion(item, value, rates.currency, missing);
+          return withConversion(item, value, rates.currency, missing, today);
         }),
       );
     };
@@ -217,11 +227,12 @@ function withConversion(
   value: number | null,
   currency: string,
   missing: string[],
+  today: string,
 ): CustomTableAggregateResult {
-  const named = missing.length ? { missingRates: missing } : {};
+  const named = missing.length
+    ? { missingRates: missing, missing: missing.map(code => ({ currency: code, firstDay: today })) }
+    : {};
   if (value === null) return { ...item, ...named };
   const { mixedCurrencies: _mixed, ...rest } = item;
   return { ...rest, value, currency, convertedAtTodayRate: true, ...named };
 }
-
-const today = (): string => new Date().toISOString().slice(0, 10);

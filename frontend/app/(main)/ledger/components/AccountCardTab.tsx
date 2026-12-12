@@ -14,6 +14,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
 import { useState } from 'react';
+import { RatesAlert } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { AppPagination } from '@/app/components/ui/pagination';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { SnapshotSkeleton } from '@/app/components/ui/snapshot-skeleton/SnapshotSkeleton';
@@ -39,6 +40,7 @@ export function AccountCardTab({
   onChangeAccount,
 }: AccountCardTabProps): React.ReactElement {
   const t = useIntlayer('ledgerPage');
+  const header = useIntlayer('dashboardHeader');
   const [period, setPeriod] = useState(defaultPeriod);
   const [page, setPage] = useState(1);
   const [allowStale, setAllowStale] = useState(false);
@@ -99,6 +101,13 @@ export function AccountCardTab({
       {card.data ? (
         <SnapshotSkeleton id="ledger-account-card" loading={false}>
           <Stack spacing={2}>
+            {card.data.freshness.missingRates ? (
+              <RatesAlert
+                gaps={card.data.freshness.missing}
+                template={header.notCountedRates.value}
+                currencies={card.data.freshness.missingRates}
+              />
+            ) : null}
             <Typography variant="body2">
               {t.openingBalance}:{' '}
               <strong className={PRIVATE_CLASS}>{card.data.openingBalance}</strong> ·{' '}

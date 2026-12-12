@@ -236,7 +236,7 @@ describe('Spend flow (e2e)', () => {
 
   it('switches to the income side', async () => {
     await dataSource.query(
-      `UPDATE transactions SET transaction_type = 'income' WHERE statement_id = $1`,
+      `UPDATE transactions SET transaction_type = 'income', category_id = NULL WHERE statement_id = $1`,
       [statementIds[2]],
     );
     const income = await flow(owner, '?type=income').expect(200);
@@ -281,5 +281,37 @@ describe('Spend flow (e2e)', () => {
 
   it('refuses a workspace the caller is not a member of', () => {
     return as(other, request(server()).get('/reports/spend-flow'), owner.workspaceId).expect(403);
+  });
+
+  it("never lists another workspace's transaction, even one that carries this workspace's tag", async () => {
+    const tag = (
+      await as(owner, request(server()).post('/tags')).send({ name: 'Shared Name Probe' }).expect(201)
+    ).body.id;
+    const otherCategory = (
+      await as(other, request(server()).get('/categories?type=expense')).expect(200)
+    ).body[0].id;
+    const foreign = await as(other, request(server()).post('/statements/manual-expense'))
+      .field('amount', '30')
+      .field('currency', currency)
+      .field('merchant', 'Example Bakery')
+      .field('categoryId', otherCategory)
+      .field('date', '2026-01-20')
+      .expect(201);
+    const [{ id: foreignTransaction }] = await dataSource.query(
+      'SELECT id FROM transactions WHERE statement_id = $1',
+      [foreign.body.id],
+    );
+    // A link a bug or an old import could leave: this workspace's tag on a row of another one.
+    await dataSource.query('INSERT INTO transaction_tags (transaction_id, tag_id) VALUES ($1, $2)', [
+      foreignTransaction,
+      tag,
+    ]);
+
+    const links = await as(owner, request(server()).get('/tags/transaction-links')).expect(200);
+
+    expect(links.body.map((link: { transactionId: string }) => link.transactionId)).not.toContain(
+      foreignTransaction,
+    );
+    expect(links.body.length).toBeGreaterThan(0);
   });
 });

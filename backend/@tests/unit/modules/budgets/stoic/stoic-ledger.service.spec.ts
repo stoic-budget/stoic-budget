@@ -46,14 +46,14 @@ const exchangeRates = {
   getRateOrNull: vi.fn(async (from: string) => (from === 'USD' ? 0.5 : 1)),
 };
 
-function service(budgets: unknown[], rows: SpendingRow[]) {
+function service(budgets: unknown[], rows: SpendingRow[], rates: typeof exchangeRates = exchangeRates) {
   const transactions = transactionRepository(rows);
   const ledger = new StoicLedgerService(
     { find: vi.fn(async () => categories) } as any,
     { find: vi.fn(async () => budgets) } as any,
     transactions as any,
     { findOne: vi.fn(async () => ({ id: 'ws-1', currency: 'EUR' })) } as any,
-    exchangeRates as any,
+    rates as any,
   );
   return { ledger, transactions };
 }
@@ -183,6 +183,52 @@ describe('StoicLedgerService', () => {
     expect(balance.months[0].intended.leisure).toBe(200);
     expect(balance.months[0].spentByCategory).toEqual({ fun: 80 });
     expect(balance.months[0].limitByCategory).toEqual({ fun: 200 });
+  });
+
+  it('names the currencies with no rate instead of dropping them silently', async () => {
+    const { ledger } = service(
+      [budget({ categoryId: 'fun', limitAmount: '400', currency: 'XTS' })],
+      [{ categoryId: 'fun', month: '2026-09', total: '30', currency: 'EUR' }],
+      { getRateOrNull: vi.fn(async (from: string) => (from === 'XTS' ? null : 1)) },
+    );
+
+    const balance = await ledger.monthlyBalance('ws-1', 1, NOW);
+
+    expect(balance.missing).toEqual([{ currency: 'XTS', firstDay: '2026-09-20' }]);
+  });
+
+  it('gives no figure to a class or category holding a row or a limit with no rate', async () => {
+    const { ledger } = service(
+      [
+        budget({ currency: 'XTS' }),
+        budget({ categoryId: 'fun', limitAmount: '100' }),
+      ],
+      [
+        { categoryId: 'rent', month: '2026-09', total: '900' },
+        { categoryId: 'fun', month: '2026-09', total: '600' },
+        { categoryId: 'fun', month: '2026-09', total: '50', currency: 'XTS' },
+        { categoryId: 'misc', month: '2026-09', total: '20' },
+      ],
+      { getRateOrNull: vi.fn(async (from: string) => (from === 'XTS' ? null : 1)) },
+    );
+
+    const balance = await ledger.monthlyBalance('ws-1', 1, NOW);
+    const [month] = balance.months;
+
+    expect(month.actual).toMatchObject({ leisure: null, necessity: 900, unclassified: 20 });
+    expect(month.intended).toMatchObject({ necessity: null, leisure: 100 });
+    expect(month.spentByCategory).toEqual({ rent: 900, fun: null, misc: 20 });
+    expect(month.limitByCategory).toEqual({ rent: null, fun: 100 });
+    // Over its limit or not cannot be told for either.
+    expect(month.overBudgetCategoryIds).toEqual([]);
+    const fun = balance.categories.find(category => category.id === 'fun');
+    expect(fun).toMatchObject({ spent: null, active: true });
+  });
+
+  it('has nothing missing when every currency has a rate', async () => {
+    const { ledger } = service([budget({})], []);
+
+    expect((await ledger.monthlyBalance('ws-1', 1, NOW)).missing).toEqual([]);
   });
 
   it('marks money given to others by the user, or guesses it from the name', async () => {

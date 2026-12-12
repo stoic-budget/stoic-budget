@@ -63,6 +63,7 @@ export type Transaction = {
     name?: string | null;
     color?: string | null;
     icon?: string | null;
+    type?: string | null;
   } | null;
 };
 

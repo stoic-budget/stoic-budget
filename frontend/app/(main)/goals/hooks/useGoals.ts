@@ -28,9 +28,9 @@ export interface Goal {
   targetAmount: number;
   currency: string;
   targetDate: string | null;
-  currentAmount: number;
-  remaining: number;
-  percent: number;
+  currentAmount: number | null;
+  remaining: number | null;
+  percent: number | null;
   isReached: boolean;
   cover: GoalCover | null;
   /** The account whose balance is the goal's progress, if it follows one. */

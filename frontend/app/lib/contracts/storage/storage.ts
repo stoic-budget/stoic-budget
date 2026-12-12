@@ -107,8 +107,9 @@ export const StorageStatement = Schema.Struct({
   statementDateFrom: Schema.NullOr(DateOnly),
   statementDateTo: Schema.NullOr(DateOnly),
   status: StatementStatus,
-  totalDebit: DecimalString,
-  totalCredit: DecimalString,
+  /** Null, with `totalCredit`, when the rows are in more than one currency. */
+  totalDebit: Schema.NullOr(DecimalString),
+  totalCredit: Schema.NullOr(DecimalString),
   currency: Schema.String,
   createdAt: Timestamp,
   deletedAt: Schema.NullOr(Timestamp),

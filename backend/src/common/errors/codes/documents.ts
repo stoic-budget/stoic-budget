@@ -180,6 +180,10 @@ export const DOCUMENTS_ERRORS = {
     'A goal can follow only an active account of this workspace that is shared or yours',
   GOAL_FOLLOWS_ACCOUNT:
     "This goal follows an account: its progress is the account's balance, so it takes no contributions",
+  GOAL_CURRENCY_HAS_CONTRIBUTIONS:
+    'This goal has contributions, so its currency cannot change. Remove them first',
+  GOAL_CURRENCY_HAS_HIDDEN_CONTRIBUTIONS:
+    'This goal still has contributions from a trashed statement or a duplicate row. The page does not list them, and its currency cannot change while they exist. Restore the statement, then remove them',
   // ── balance sheet ───────────────────────────────────────────────────────
   BALANCE_DATE_INVALID: 'Invalid date format',
   BALANCE_ACCOUNT_NOT_FOUND: 'Balance account not found',

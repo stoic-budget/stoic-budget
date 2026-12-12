@@ -5,6 +5,7 @@ import * as xlsx from 'xlsx';
 import { appError } from '../../common/errors/app-error';
 import { normalizeFilename } from '../../common/utils/filename.util';
 import { neutralizeSpreadsheetFormulaCell } from '../../common/utils/spreadsheet-formula.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import { CustomTable } from '../../entities/custom-table.entity';
 import {
   CustomTableColumn,
@@ -20,6 +21,7 @@ import {
   type CustomTableRowSortDto,
 } from './dto/list-custom-table-rows.dto';
 import { FormulaRecalcService } from './formula-recalc.service';
+import type { ColumnAggregateFn } from './helpers/formula-evaluator';
 import {
   applyFormulaColumns,
   getViewSettingsColumns,
@@ -27,6 +29,9 @@ import {
   readSummaries,
 } from './helpers/row-data';
 import { exportCellValue, exportHeader } from './helpers/row-query';
+
+/** What an exported total says while a currency has no rate: which, not a blank. */
+export const unratedNote = (codes: readonly string[]): string => `no rate for ${codes.join(', ')}`;
 
 @Injectable()
 export class CustomTableExportService {
@@ -84,6 +89,7 @@ export class CustomTableExportService {
 
     // Тянем страницами, чтобы не поднимать всю таблицу в память одним запросом.
     const records: Record<string, unknown>[] = [];
+    const today = await clockToday(this.customTableColumnRepository, workspaceId);
     const batchSize = 500;
     for (let offset = 0; offset < total; offset += batchSize) {
       const batch = await query.clone().skip(offset).take(batchSize).getMany();
@@ -92,7 +98,7 @@ export class CustomTableExportService {
       }
       // Формулы и подписи связей считаем и для выгрузки: иначе колонки
       // уехали бы в файл пустыми или с идентификаторами вместо названий.
-      applyFormulaColumns(batch, allColumns);
+      applyFormulaColumns(batch, allColumns, today);
       await this.relations.applyRelationLabels(batch, allColumns);
       for (const row of batch) {
         const record: Record<string, unknown> = {};
@@ -173,9 +179,28 @@ export class CustomTableExportService {
         const value = evaluator
           ? evaluator.aggregate(aggregate === 'count' ? 'counta' : aggregate, col.key)
           : null;
+        // Over rows in several currencies the figure is converted (#648); a formula
+        // would add them raw again once the sheet recalculates.
+        const converted = aggregate !== 'count' && evaluator?.money?.keys.has(col.key);
+        const unknownFormula =
+          !converted &&
+          aggregate !== 'count' &&
+          evaluator?.isUnknown(aggregate as ColumnAggregateFn, col.key);
+        if ((converted && typeof value !== 'number') || unknownFormula) {
+          // Unknown while a currency has no rate: say which, never a blank or a smaller sum.
+          const unrated = evaluator?.money?.missing ?? [];
+          if (unrated.length || unknownFormula) {
+            worksheet[`${letter}${rowCount + 2}`] = {
+              t: 's',
+              v: unrated.length ? unratedNote(unrated) : '—',
+            };
+            wroteTotals = true;
+          }
+          return;
+        }
         worksheet[`${letter}${rowCount + 2}`] = {
           t: 'n',
-          f: `${fn}(${letter}2:${letter}${rowCount + 1})`,
+          ...(converted ? {} : { f: `${fn}(${letter}2:${letter}${rowCount + 1})` }),
           ...(typeof value === 'number' ? { v: value } : {}),
         };
         wroteTotals = true;
@@ -195,7 +220,13 @@ export class CustomTableExportService {
             ? { t: 'n', v: item.value }
             : {
                 t: 's',
-                v: neutralizeSpreadsheetFormulaCell(item.value === null ? '' : String(item.value)),
+                v: neutralizeSpreadsheetFormulaCell(
+                  item.value === null
+                    ? item.missingRates?.length
+                      ? unratedNote(item.missingRates)
+                      : ''
+                    : String(item.value),
+                ),
               };
       }
     }

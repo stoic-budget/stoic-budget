@@ -53,6 +53,7 @@ describe('ReportsController', () => {
         month: 1,
       })),
       generateMonthlyReport: vi.fn(),
+      today: vi.fn(async () => '2025-01-02'),
       generateCustomReport: vi.fn(async () => ({ ok: true })),
       exportReport: vi.fn(async () => ({
         filePath: '/tmp/report.csv',

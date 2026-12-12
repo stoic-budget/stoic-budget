@@ -33,12 +33,15 @@ export interface BudgetItem {
   limitAmountWorkspace?: number;
   /** User-entered spent amount for a budget cycle (API may return it as a decimal string). */
   manualSpentAmount?: number;
-  spentAmount: number;
-  percentUsed: number;
-  /** What the period has to spend once rollover is settled; equals the limit without rollover. */
-  availableAmount?: number;
+  /** Null while a row in the period has no rate (see `missing`). */
+  spentAmount: number | null;
+  percentUsed: number | null;
+  /** What the period has to spend once rollover is settled; equals the limit without rollover. Null when unknown. */
+  availableAmount?: number | null;
   /** Positive = leftover carried in, negative = overspend carried in. */
-  carriedAmount?: number;
+  carriedAmount?: number | null;
+  /** Currencies with no rate, each with the earliest day a manual rate must cover. */
+  missing?: Array<{ currency: string; firstDay: string }>;
   rolloverMode?: BudgetRolloverMode;
   currency: string;
   workspaceCurrency?: string;
@@ -59,8 +62,8 @@ export interface BudgetItem {
   beforeStartSpending?: Array<{ currency: string; amount: number }>;
   /** Charges of subscriptions paid from it still due this period, in its currency. */
   subscriptionReserve?: {
-    amount: number;
-    items: Array<{ subscriptionId: string; vendorName: string; amount: number }>;
+    amount: number | null;
+    items: Array<{ subscriptionId: string; vendorName: string; amount: number | null }>;
   };
   createdAt: string;
 }
@@ -131,8 +134,9 @@ export function normalizeBudgetItem(budget: BudgetRow): BudgetItem {
       budget.manualSpentAmount === undefined
         ? undefined
         : toNonNegativeNumber(budget.manualSpentAmount),
-    spentAmount: toNonNegativeNumber(budget.spentAmount),
-    percentUsed: toNonNegativeNumber(budget.percentUsed),
+    // Unknown stays unknown: a zero here would read as "nothing spent".
+    spentAmount: budget.spentAmount === null ? null : toNonNegativeNumber(budget.spentAmount),
+    percentUsed: budget.percentUsed === null ? null : toNonNegativeNumber(budget.percentUsed),
   };
 }
 

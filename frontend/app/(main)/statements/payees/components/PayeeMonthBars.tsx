@@ -9,7 +9,8 @@ export function PayeeMonthBars({
   summary: PayeeSummary;
   tone: string;
 }): React.JSX.Element {
-  const spends = summary.spentLastYear > 0;
+  // Which side leads comes from the payments counted, so a dash for the year does not flip it.
+  const spends = summary.spentCount > 0;
   return (
     <MonthBars
       months={summary.months.map(month => ({

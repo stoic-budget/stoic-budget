@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { Timestamp, type Wire } from '../common/wire';
+import { MissingRate, Timestamp, type Wire } from '../common/wire';
 import { HoldingCountry, HoldingLookThrough, HoldingRegion, HoldingSector } from './allocation';
 import { PriceHealth } from './price-history';
 
@@ -52,18 +52,22 @@ export const InvestmentAccount = Schema.Struct({
   name: Schema.String,
   kind: Schema.Literals(['investment', 'retirement']),
   currency: Schema.String,
-  value: Schema.Number,
+  /** Null while a holding has no rate: the others would be a part, not the account. */
+  value: Schema.NullOr(Schema.Number),
+  /** These four are null while a flow of the account is in a currency with no rate. */
   /** Sum of the expenses linked to this account as contributions. */
-  contributed: Schema.Number,
+  contributed: Schema.NullOr(Schema.Number),
   /** Money taken back out of the account to the user's own cash. */
-  withdrawn: Schema.Number,
+  withdrawn: Schema.NullOr(Schema.Number),
   /** Dividends and interest the account paid out. */
-  income: Schema.Number,
+  income: Schema.NullOr(Schema.Number),
   /** Contributed less withdrawn: what the user still has in it. */
-  netInvested: Schema.Number,
+  netInvested: Schema.NullOr(Schema.Number),
   /** Value less net invested, plus what it paid out; null while a holding has no rate, as the value leaves it out. */
   gain: Schema.NullOr(Schema.Number),
   holdings: Schema.Array(InvestmentHolding),
+  /** The currencies of flows and holdings with no rate, each with the first day one needs it. */
+  missing: Schema.Array(MissingRate),
 });
 export type InvestmentAccount = Wire<typeof InvestmentAccount>;
 

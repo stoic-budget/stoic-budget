@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { expectRateLink } from '@/app/test/rate-link';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -50,6 +51,8 @@ vi.mock('@/app/i18n', async () => {
         emptyTitle: value('Add your first account'),
         groupEveryday: value('Everyday'),
         groupDebts: value('Debts'),
+        summaryAssets: value('On accounts'),
+        summaryOutside: value('Outside accounts'),
         owed: value('{{amount}} owed'),
         mismatch: value('Differs from the statement by {{amount}}'),
         asOf: value('as of {{date}}'),
@@ -90,7 +93,7 @@ const statement = (overrides: Partial<AccountStatement> & Pick<AccountStatement,
 function serve(
   accounts: WalletItem[],
   unlinked: AccountStatement[] = [],
-  summary: WalletSummary = { currency: 'EUR', assets: 0, debts: 0, unconverted: [] },
+  summary: WalletSummary = { currency: 'EUR', assets: 0, debts: 0, outsideAccounts: 0, unconverted: [] },
 ) {
   api.get.mockImplementation((url: string) =>
     Promise.resolve({
@@ -154,7 +157,7 @@ describe('AccountsPage', () => {
         }),
       ],
       [],
-      { currency: 'EUR', assets: 150, debts: 40, unconverted: [] },
+      { currency: 'EUR', assets: 150, debts: 40, outsideAccounts: 0, unconverted: [] },
     );
 
     renderWithQuery(<AccountsPage />);
@@ -170,6 +173,39 @@ describe('AccountsPage', () => {
       '€40.00 owed',
     );
     expect(within(debts).getByText(/Differs from the statement by/)).toHaveTextContent('€10.00');
+  });
+
+  it('names what no account holds beside the total, only when there is any', async () => {
+    serve(
+      [walletItem({ id: 'w-everyday', name: 'Everyday', currency: 'EUR', balance: 150 })],
+      [],
+      { currency: 'EUR', assets: 110, debts: 0, outsideAccounts: -40, unconverted: [] },
+    );
+
+    renderWithQuery(<AccountsPage />);
+
+    expect(await screen.findByText(/Outside accounts/)).toHaveTextContent('€40');
+    expect(screen.getByText(/On accounts/)).toHaveTextContent('€110');
+  });
+
+  it('shows dashes, not nothing, for the totals a currency has no rate for', async () => {
+    serve(
+      [walletItem({ id: 'w-everyday', name: 'Everyday', currency: 'EUR', balance: 150 })],
+      [],
+      {
+        currency: 'EUR',
+        assets: null,
+        debts: null,
+        outsideAccounts: null,
+        unconverted: [{ currency: 'XTS', assets: 5, debts: 0 }],
+      },
+    );
+
+    renderWithQuery(<AccountsPage />);
+
+    expect(await screen.findByText(/Outside accounts/)).toHaveTextContent('—');
+    expect(screen.getByText(/summaryDebts/)).toHaveTextContent('—');
+    expectRateLink();
   });
 
   it('opens a new account filled in from statements found with an unknown number', async () => {

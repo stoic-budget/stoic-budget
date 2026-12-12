@@ -1,7 +1,8 @@
 import Link from 'next/link';
+import { earliestDay, ratesHref } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import type { BalanceCheckReason } from '@/app/lib/contracts';
+import type { BalanceCheckReason, MissingRate } from '@/app/lib/contracts';
 import { usePayeeName } from '@/app/lib/use-payee-name';
 import { figureStyle, formatDay, mutedStyle } from './account-detail-styles';
 
@@ -15,8 +16,11 @@ export function BalanceCheckReasons({
   reasons,
   date,
   money,
+  missing,
 }: {
   reasons: readonly BalanceCheckReason[];
+  /** The check's `missing`: the day a rate is needed from. */
+  missing?: readonly MissingRate[];
   /** The day checked. */
   date: string;
   /** An amount in the account's currency, as the person reads it. */
@@ -39,6 +43,7 @@ export function BalanceCheckReasons({
             reason={reason}
             date={date}
             money={money}
+            missing={missing}
           />
         ))}
       </ul>
@@ -50,10 +55,12 @@ function ReasonItem({
   reason,
   date,
   money,
+  missing,
 }: {
   reason: BalanceCheckReason;
   date: string;
   money: (value: number) => string;
+  missing?: readonly MissingRate[];
 }): React.JSX.Element {
   const t = useIntlayer('accountBalanceCheck');
   const { locale } = useLocale();
@@ -66,7 +73,7 @@ function ReasonItem({
           <span style={mutedStyle}>
             {fill(t.reasonUnconverted.value, { currencies: reason.currencies.join(', ') })}
           </span>
-          <Link href="/settings/profile" style={linkStyle}>
+          <Link href={ratesHref(earliestDay(missing), missing)} style={linkStyle}>
             {t.addRate}
           </Link>
         </li>
@@ -81,7 +88,7 @@ function ReasonItem({
                 reason.kind === 'in_review' ? t.reasonInReview.value : t.reasonDuplicates.value,
                 { count: String(reason.count) },
               ),
-              { amount: money(reason.amount) },
+              { amount: reason.amount === null ? '—' : money(reason.amount) },
             )}
           </span>
           <Link

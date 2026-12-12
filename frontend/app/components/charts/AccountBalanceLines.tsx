@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { dayTotal } from '@/app/components/dashboard/account-balance-lines';
 import { ChartTooltipCard, type ChartTooltipRow } from './ChartParts';
 import { formatDayLabel, formatNetAmount, formatShortDayLabel } from './chart-format';
 import { CHART_MARGIN, CHART_TICK, GRID_STROKE } from './chart-theme';
@@ -94,8 +95,11 @@ export function AccountBalanceLines({
               value: formatNetAmount(row[line.key] as number, formatAmount),
               color: line.tone,
             }));
-            if (known.length > 1) {
-              const total = known.reduce((sum, line) => sum + (row[line.key] as number), 0);
+            const total = dayTotal(
+              row,
+              lines.map(line => line.key),
+            );
+            if (known.length > 1 && total !== null) {
               rowsOf.push({
                 label: labels.total,
                 value: formatNetAmount(total, formatAmount),

@@ -9,8 +9,11 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
 import { useState } from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { MoreHorizontal, RefreshCcw } from '@/app/components/icons';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
+import { useIntlayer } from '@/app/i18n';
+import type { MissingRate } from '@/app/lib/contracts';
 import type { CryptoWallet } from '../hooks/useCrypto';
 import { shortenAddress } from './address';
 
@@ -39,6 +42,10 @@ type ConnectedWalletsCardProps = {
   locale: string;
   busyWalletId: string | null;
   labels: ConnectedWalletsLabels;
+  /** Currencies the last sync left rows out for. */
+  notCounted?: readonly string[];
+  /** The response's `missing`: the day a rate is needed from. */
+  missing?: readonly MissingRate[];
   onSync: (id: string) => void;
   onRemove: (id: string) => void;
 };
@@ -119,9 +126,12 @@ export function ConnectedWalletsCard({
   locale,
   busyWalletId,
   labels,
+  notCounted,
+  missing,
   onSync,
   onRemove,
 }: ConnectedWalletsCardProps): React.JSX.Element {
+  const header = useIntlayer('dashboardHeader');
   const [menu, setMenu] = useState<{ anchor: HTMLElement; wallet: CryptoWallet } | null>(null);
   const [confirming, setConfirming] = useState<CryptoWallet | null>(null);
 
@@ -135,6 +145,12 @@ export function ConnectedWalletsCard({
       >
         {labels.title}
       </Typography>
+      {notCounted && (
+        <Typography variant="caption" role="status" sx={{ color: 'text.secondary' }}>
+          {header.notCountedRates.value.replace('{{currencies}}', notCounted.join(', '))}{' '}
+          <SetRateLink gaps={missing} />
+        </Typography>
+      )}
 
       <Box sx={{ display: 'flex', flexDirection: 'column', mt: 1 }}>
         {wallets.map(wallet => {

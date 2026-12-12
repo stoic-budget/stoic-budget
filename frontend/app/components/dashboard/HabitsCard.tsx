@@ -1,6 +1,8 @@
 'use client';
 
 import type React from 'react';
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
+import { habitMissingRates } from '@/app/(main)/subscriptions/habits/habit-missing';
 import { useHabits } from '@/app/(main)/subscriptions/habits/hooks/useHabits';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -32,6 +34,7 @@ export function HabitsCard(): React.JSX.Element | null {
       subtitle={shown?.label}
       action={<CardLink href="/subscriptions/habits">{t.allHabits}</CardLink>}
     >
+      <MissingRatesBanner missing={habitMissingRates(list)} />
       {list.map(habit => {
         const Icon = iconComponentFor(iconName(habit.icon) ?? 'tag');
         const money = (amount: number) => formatMoney(amount, habit.currency, locale);
@@ -51,11 +54,17 @@ export function HabitsCard(): React.JSX.Element | null {
             primary={habit.name}
             secondary={
               <>
-                {fillTemplateNodes(habitsText.average.value, { amount: money(habit.averageMonth) })}
+                {fillTemplateNodes(habitsText.average.value, {
+                  amount: habit.averageMonth === null ? '—' : money(habit.averageMonth),
+                })}
                 {` · ${since}`}
               </>
             }
-            trailing={<PrivateAmount>{money(habit.thisMonth)}</PrivateAmount>}
+            trailing={
+              <PrivateAmount>
+                {habit.thisMonth === null ? '—' : money(habit.thisMonth)}
+              </PrivateAmount>
+            }
           />
         );
       })}

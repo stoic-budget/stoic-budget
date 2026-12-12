@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, DecimalString, MissingRate, Timestamp, type Wire } from '../common/wire';
 
 export const TaxRateKind = Schema.Literals(['standard', 'reduced', 'zero', 'exempt']);
 export type TaxRateKind = Wire<typeof TaxRateKind>;
@@ -73,14 +73,17 @@ export type WorkspaceTaxSettings = Wire<typeof WorkspaceTaxSettings>;
 export const TaxThresholdStatus = Schema.NullOr(
   Schema.Struct({
     threshold: Schema.NullOr(Schema.Number),
-    turnover: Schema.Number,
+    /** Null while a counted sale has no exchange rate: the figure would be partial. */
+    turnover: Schema.NullOr(Schema.Number),
     currency: Schema.String,
-    percentUsed: Schema.Number,
+    percentUsed: Schema.NullOr(Schema.Number),
     periodStart: Schema.String,
     periodEnd: Schema.String,
     window: Schema.String,
     /** Currencies of sales left out for want of an exchange rate on their day. */
     missingRateCurrencies: Schema.Array(Schema.String),
+    /** Each with the first day a rate is missing for. */
+    missing: Schema.Array(MissingRate),
   }),
 );
 export type TaxThresholdStatus = Wire<typeof TaxThresholdStatus>;
@@ -116,17 +119,26 @@ export type TaxReturnLine = Wire<typeof TaxReturnLine>;
 
 /** `GET /tax/returns/preview`: the period computed live. */
 export const TaxReturnPreview = Schema.Struct({
-  outputTax: Schema.Number,
-  inputTax: Schema.Number,
-  netPayable: Schema.Number,
+  /** The three totals are null while `missingRates` is not empty. */
+  outputTax: Schema.NullOr(Schema.Number),
+  inputTax: Schema.NullOr(Schema.Number),
+  netPayable: Schema.NullOr(Schema.Number),
   currency: Schema.String,
   lines: Schema.Array(TaxReturnLine),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /**
    * Rows left out because no exchange rate exists for their day. A return
    * with any of these is incomplete and cannot be filed.
    */
   missingRates: Schema.Array(
-    Schema.Struct({ transactionId: Schema.String, date: Schema.String, currency: Schema.String }),
+    Schema.Struct({
+      transactionId: Schema.String,
+      date: Schema.String,
+      currency: Schema.String,
+      /** The currency the rate has to lead into; absent when that is the workspace currency. */
+      to: Schema.optionalKey(Schema.String),
+      counterparty: Schema.String,
+    }),
   ),
   /** Rows of the period with tax still waiting in Review: not in the return until approved. */
   awaitingReview: Schema.Number,
@@ -147,9 +159,9 @@ export const TaxReturnRecord = Schema.Struct({
   periodStart: DateOnly,
   periodEnd: DateOnly,
   status: Schema.Literals(['draft', 'filed']),
-  outputTax: DecimalString,
-  inputTax: DecimalString,
-  netPayable: DecimalString,
+  outputTax: Schema.NullOr(DecimalString),
+  inputTax: Schema.NullOr(DecimalString),
+  netPayable: Schema.NullOr(DecimalString),
   currency: Schema.String,
   filedAt: Schema.NullOr(Timestamp),
   snapshot: Schema.NullOr(Schema.Array(TaxReturnLine)),
@@ -167,9 +179,10 @@ export const TaxReturnRecord = Schema.Struct({
         reason: Schema.Literals(['confirmed_late', 'changed_late', 'no_rate']),
         date: DateOnly,
         counterparty: Schema.String,
-        /** What the return reports: the notional figure under reverse charge. */
-        taxAmount: Schema.Number,
+        /** What the return reports: the notional figure under reverse charge. Null while waiting. */
+        taxAmount: Schema.NullOr(Schema.Number),
         currency: Schema.String,
+        to: Schema.optionalKey(Schema.String),
         /** When the row was confirmed; null when that is not known. */
         confirmedAt: Schema.NullOr(Timestamp),
       }),

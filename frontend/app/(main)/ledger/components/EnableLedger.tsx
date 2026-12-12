@@ -28,7 +28,7 @@ export function EnableLedger({
   onEnable,
 }: EnableLedgerProps): React.ReactElement {
   const t = useIntlayer('ledgerPage');
-  const [currency, setCurrency] = useState(settings.suggestedBaseCurrency ?? 'EUR');
+  const [currency, setCurrency] = useState(settings.suggestedBaseCurrency ?? '');
   const valid = /^[A-Za-z]{3}$/.test(currency);
 
   return (

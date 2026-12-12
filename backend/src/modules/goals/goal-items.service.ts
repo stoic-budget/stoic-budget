@@ -2,19 +2,30 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertFound } from '../../common/utils/assert-found.util';
+import { roundToScale } from '../../common/utils/money.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type {
   CreateGoalItemBody,
   GoalItemStatus as GoalItemStatusName,
   GoalItemsResponse,
   UpdateGoalItemBody,
 } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import { Goal } from '../../entities';
 import { ActorType, AuditAction, EntityType } from '../../entities/audit-event.entity';
 import { GoalItem, GoalItemStatus } from '../../entities/goal-item.entity';
 import { AuditService } from '../audit/audit.service';
 import type { CreateAuditEventDto } from '../audit/interfaces/audit-event.interface';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
-import { buildRateMap, convertWith, normalizeCurrency, round2, toNumber } from './goal-money.util';
+import { gapOf } from '../exchange-rates/missing-days';
+import { foreignTarget } from '../exchange-rates/rate-lookup';
+import {
+  buildRateMap,
+  convertWith,
+  normalizeCurrency,
+  ratesMissing,
+  toNumber,
+} from './goal-money.util';
 
 /** The contract's status names onto the column enum; a value missing on either side fails to compile. */
 const ITEM_STATUS: Record<GoalItemStatusName, GoalItemStatus> = {
@@ -199,7 +210,11 @@ export class GoalItemsService {
    * Returns 0 when nothing has been itemised, which reads as "no breakdown"
    * rather than "the move is free" — the caller compares it against the target.
    */
-  async estimatedTotal(goalId: string, workspaceId: string, currency: string): Promise<number> {
+  async estimatedTotal(
+    goalId: string,
+    workspaceId: string,
+    currency: string,
+  ): Promise<number | null> {
     const items = await this.itemRepository.find({ where: { goalId, workspaceId } });
     if (items.length === 0) {
       return 0;
@@ -212,7 +227,15 @@ export class GoalItemsService {
       workspaceId,
     );
 
-    return round2(
+    // A line with no rate makes the estimate unknown, not a smaller sum.
+    if (
+      ratesMissing(
+        rates,
+        items.map(item => item.currency),
+      ).length > 0
+    )
+      return null;
+    return roundToScale(
       items.reduce((sum, item) => sum + convertWith(rates, item.estimatedAmount, item.currency), 0),
     );
   }
@@ -228,6 +251,13 @@ export class GoalItemsService {
       goal.workspaceId,
     );
 
+    const today = await clockToday(this.itemRepository, goal.workspaceId);
+    const to = await foreignTarget(this.exchangeRatesService, currency, goal.workspaceId);
+    const missing = ratesMissing(
+      rates,
+      items.map(item => item.currency),
+    ).map(code => gapOf(code, today, to));
+    const { known } = rated(missing);
     let estimatedTotal = 0;
     let committedTotal = 0;
     let paidTotal = 0;
@@ -259,12 +289,13 @@ export class GoalItemsService {
         createdAt: item.createdAt.toISOString(),
       })),
       summary: {
-        estimatedTotal: round2(estimatedTotal),
-        committedTotal: round2(committedTotal),
-        paidTotal: round2(paidTotal),
-        outstanding: round2(Math.max(committedTotal - paidTotal, 0)),
+        estimatedTotal: known(roundToScale(estimatedTotal)),
+        committedTotal: known(roundToScale(committedTotal)),
+        paidTotal: known(roundToScale(paidTotal)),
+        outstanding: known(roundToScale(Math.max(committedTotal - paidTotal, 0))),
         targetAmount,
-        unallocated: round2(targetAmount - estimatedTotal),
+        unallocated: known(roundToScale(targetAmount - estimatedTotal)),
+        missing,
       },
     };
   }

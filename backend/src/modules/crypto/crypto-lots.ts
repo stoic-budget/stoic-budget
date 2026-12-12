@@ -22,6 +22,7 @@ import {
   type LotPiece,
   takeFromLots,
 } from '../../common/lots/lot-book';
+import { roundToScale } from '../../common/utils/money.util';
 
 /** Marks a lot bought at no known price: its coins count, its cost does not. */
 const UNPRICED = 'unpriced';
@@ -289,9 +290,9 @@ export function computeBasisWithDisposals(events: LotEvent[]): BasisResult {
     result.set(asset, {
       asset,
       quantity: round(quantity, 18),
-      cost: round(cost, 2),
+      cost: roundToScale(cost),
       avgCost: quantity > 0 ? cost / quantity : null,
-      realized: round(book.realized, 2),
+      realized: roundToScale(book.realized),
       incomplete: book.incomplete,
     });
   }
@@ -348,13 +349,13 @@ function applyEvent(book: Book, event: LotEvent, dust: number): void {
       asset,
       date: event.date,
       amount: round(matched, 18),
-      proceeds: round(proceeds, 2),
-      cost: round(cost, 2),
-      gain: round(proceeds - cost, 2),
+      proceeds: roundToScale(proceeds),
+      cost: roundToScale(cost),
+      gain: roundToScale(proceeds - cost),
       acquiredOn: oldest,
       heldDays: oldest ? daysBetween(oldest, event.date) : null,
       uncoveredAmount: round(uncovered, 18),
-      uncoveredProceeds: round(uncovered * proceedsPerUnit, 2),
+      uncoveredProceeds: roundToScale(uncovered * proceedsPerUnit),
       costIncomplete: uncovered > 0,
     });
   }
@@ -383,6 +384,7 @@ function sum(values: number[]): number {
   return values.reduce((total, value) => total + value, 0);
 }
 
+// not money: coin amounts keep up to 18 decimals
 function round(value: number, decimals: number): number {
   const factor = 10 ** decimals;
   return Math.round(value * factor) / factor;

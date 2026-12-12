@@ -206,6 +206,25 @@ describe('Investment returns (e2e)', () => {
       .expect(403);
   });
 
+  it('shows no value and no gain for an account holding something with no rate', async () => {
+    const unrated = await as(owner, request(server()).post('/investments/accounts'))
+      .send({ name: 'Abroad' })
+      .expect(201);
+    await as(owner, request(server()).post(`/investments/accounts/${unrated.body.id}/holdings`))
+      .send({ name: 'Local fund', assetClass: 'etf', quantity: 5, price: 20, priceCurrency: 'XTS' })
+      .expect(201);
+
+    const list = await as(owner, request(server()).get('/investments')).expect(200);
+    const abroad = list.body.find((account: { id: string }) => account.id === unrated.body.id);
+    expect(abroad).toMatchObject({ value: null, gain: null });
+
+    const returns = await as(owner, request(server()).get('/investments/returns?range=all')).expect(
+      200,
+    );
+    const source = returns.body.sources.find((item: { id: string }) => item.id === unrated.body.id);
+    expect(source).toMatchObject({ endValue: null, gain: null, includedInReturn: false });
+  });
+
   it('unlinks a dividend without turning it into anything else', async () => {
     const res = await as(
       owner,
@@ -217,5 +236,18 @@ describe('Investment returns (e2e)', () => {
       200,
     );
     expect(netWorth.body.savings.income).toBe(40);
+  });
+
+  it('counts a dividend with no credit side, as every income figure does', async () => {
+    const before = await as(owner, request(server()).get('/investments')).expect(200);
+    const row = await seedRow({ date: daysAgo(20), credit: 7 });
+    await dataSource.query('UPDATE transactions SET credit = NULL WHERE id = $1', [row]);
+    await as(owner, request(server()).post('/investments/contributions'))
+      .send({ transactionId: row, accountId, role: 'income' })
+      .expect(201);
+
+    const after = await as(owner, request(server()).get('/investments')).expect(200);
+
+    expect(after.body[0].income).toBe(before.body[0].income + 7);
   });
 });

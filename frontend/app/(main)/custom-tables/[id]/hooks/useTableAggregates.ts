@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import apiClient from '@/app/lib/api';
+import type { MissingRate } from '@/app/lib/contracts';
 import { checkContract } from '@/app/lib/query-fn-schema';
 import { isAbortError } from '../utils/pasteUtils';
 
@@ -21,6 +22,8 @@ const currencyKey = (col: string) => `${col}\u0000currency`;
 /** Where a converted total keeps the currencies it left out (#648), comma-joined. */
 const convertedKey = (col: string) => `${col}\u0000converted`;
 
+const gapsKey = (col: string) => `${col}\u0000gaps`;
+
 /** The totals as the footer reads them: a value, or several currencies, and the one currency. */
 export function aggregateValuesOf(
   items: ReadonlyArray<{
@@ -30,6 +33,7 @@ export function aggregateValuesOf(
     currency?: string;
     convertedAtTodayRate?: boolean;
     missingRates?: readonly string[];
+    missing?: ReadonlyArray<MissingRate>;
   }>,
 ): AggregateValues {
   const next: AggregateValues = {};
@@ -39,6 +43,8 @@ export function aggregateValuesOf(
     // Converted, or not at all for want of any rate: the currencies left out either way.
     if (item.convertedAtTodayRate || item.missingRates?.length)
       next[convertedKey(item.col)] = (item.missingRates ?? []).join(',');
+    // The days a rate is needed from, for the footer's link.
+    if (item.missing?.length) next[gapsKey(item.col)] = JSON.stringify(item.missing);
   }
   return next;
 }
@@ -47,6 +53,12 @@ export function aggregateValuesOf(
 export const aggregateConversion = (values: AggregateValues, col: string): string[] | undefined => {
   const missing = values[convertedKey(col)];
   return typeof missing === 'string' ? missing.split(',').filter(Boolean) : undefined;
+};
+
+/** The gaps of a column's total, as the response named them. */
+export const aggregateGaps = (values: AggregateValues, col: string): MissingRate[] | undefined => {
+  const gaps = values[gapsKey(col)];
+  return typeof gaps === 'string' ? (JSON.parse(gaps) as MissingRate[]) : undefined;
 };
 
 /** The currency a column's total is in, when its rows share one the column does not name. */

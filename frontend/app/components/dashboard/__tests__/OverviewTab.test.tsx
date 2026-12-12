@@ -86,6 +86,7 @@ const baseData: DashboardData = {
     currency: 'KZT',
     missingRates: [],
     notCountedRates: [],
+    missing: [],
   },
   actions: [],
   cashFlow: [],
@@ -147,6 +148,27 @@ describe('OverviewTab', () => {
     expect(document.body.textContent).not.toContain('KZT KZT 1,025,215');
     expect(screen.queryByRole('link', { name: /parse statement/i })).not.toBeInTheDocument();
     expect(screen.getByText('No transactions this period')).toBeInTheDocument();
+  });
+
+  it('shows a dash on income, spent and net while a currency has no rate, never a partial sum', () => {
+    renderTab(
+      {
+        ...baseData,
+        snapshot: {
+          ...baseData.snapshot,
+          income30d: null,
+          expense30d: null,
+          netFlow30d: null,
+          totalPayable: null,
+          totalOverdue: null,
+          notCountedRates: ['ZZM'],
+        },
+      },
+      () => 'KZT 1,025,215',
+    );
+
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3);
+    expect(document.body.textContent).not.toContain('KZT 1,025,215');
   });
 
   it("puts the month's top payees where the top categories were, opening Payees on that month", () => {

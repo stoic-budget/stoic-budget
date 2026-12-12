@@ -35,7 +35,7 @@ export function TopSpendersSection(): React.JSX.Element {
         }
         viewMode={viewMode}
         loading={vm.loading}
-        isEmpty={vm.flowFilteredRecords.length === 0}
+        isEmpty={vm.isEmpty}
         isIncome={vm.activeFlowType === 'income'}
         month={month}
         emptyLabels={{
@@ -50,6 +50,7 @@ export function TopSpendersSection(): React.JSX.Element {
         <TopSpendersDrillDown
           selectedRow={vm.selectedRow}
           drillDownRecords={vm.drillDownRecords}
+          loading={vm.drillLoading}
           onClose={() => vm.setSelectedRowId(null)}
           currency={vm.workspaceCurrency}
           sourceLabels={vm.sourceLabels}

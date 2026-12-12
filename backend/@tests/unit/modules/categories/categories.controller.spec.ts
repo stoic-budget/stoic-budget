@@ -34,9 +34,10 @@ describe('CategoriesController', () => {
     expect(await controller.summary({ id: 'c1' }, {}, workspaceId, 'm1')).toEqual({
       thisMonth: 5,
     });
-    expect(summaryService.summary).toHaveBeenCalledWith(workspaceId, 'c1', 'm1', false);
-    await controller.summary({ id: 'c1' }, { netRefunds: true }, workspaceId, 'm1');
-    expect(summaryService.summary).toHaveBeenLastCalledWith(workspaceId, 'c1', 'm1', true);
+    expect(summaryService.summary).toHaveBeenCalledWith(workspaceId, 'c1', 'm1');
+    // The old switch is accepted and ignored.
+    await controller.summary({ id: 'c1' }, { netRefunds: false }, workspaceId, 'm1');
+    expect(summaryService.summary).toHaveBeenLastCalledWith(workspaceId, 'c1', 'm1');
     expect(await controller.remove({ id: 'c1' }, user, workspaceId)).toEqual({
       message: 'Category deleted successfully',
     });

@@ -2,7 +2,13 @@ import { Injectable, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { assertFound } from '../../common/utils/assert-found.util';
-import { flowsSql } from '../../common/utils/counted-transactions.util';
+import {
+  flowAmountSql,
+  flowsSql,
+  incomeSideSql,
+} from '../../common/utils/counted-transactions.util';
+import { roundToScale } from '../../common/utils/money.util';
+import { clockDate } from '../../common/utils/workspace-clock.util';
 import {
   type GoalPlanResponse,
   type GoalPlanStatus,
@@ -11,25 +17,33 @@ import {
   periodOf,
   shiftMonth,
 } from '../../contracts';
+import { rated } from '../../contracts/money/rated';
 import { Goal } from '../../entities';
 import { Budget } from '../../entities/budget.entity';
-import { Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Transaction } from '../../entities/transaction.entity';
 import { Workspace } from '../../entities/workspace.entity';
 import {
   computeMonthRange,
   normalizeLimitToMonth,
   overlapsWindow,
 } from '../budgets/budget-period.util';
-import { DAY_SQL, type DayRow, loadDayConverter } from '../exchange-rates/day-converter';
+import {
+  convertRows,
+  DAY_SQL,
+  type DayRow,
+  loadDayConverter,
+} from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { earliestMissing } from '../exchange-rates/missing-days';
 import { PayPeriodService } from '../pay-period/pay-period.service';
 import { orCalendar, periodBefore, periodKeyAt } from '../pay-period/pay-period-dates';
 import { GoalItemsService } from './goal-items.service';
 import {
+  accountGaps,
   buildRateMap,
   convertWith,
   normalizeCurrency,
-  round2,
+  ratesMissing,
   toDateOnly,
   toNumber,
 } from './goal-money.util';
@@ -77,7 +91,8 @@ export class GoalPlanService {
     @Optional() private readonly payPeriods?: PayPeriodService,
   ) {}
 
-  async getPlan(goalId: string, workspaceId: string, now = new Date()): Promise<GoalPlanResponse> {
+  async getPlan(goalId: string, workspaceId: string, at?: Date): Promise<GoalPlanResponse> {
+    const now = at ?? (await clockDate(this.workspaceRepository, workspaceId));
     const goal = await this.goalRepository.findOne({ where: { id: goalId, workspaceId } });
     assertFound(goal, 'Goal');
 
@@ -95,6 +110,7 @@ export class GoalPlanService {
       this.loadIncome(workspaceId, history),
     ]);
     const saved = progress.get(goal.id)?.amount ?? 0;
+    const followed = progress.get(goal.id)?.account ?? null;
 
     const rates = await buildRateMap(
       this.exchangeRatesService,
@@ -105,7 +121,7 @@ export class GoalPlanService {
     const fromGoal = (amount: number): number => convertWith(rates, amount, goalCurrency);
 
     const declared = fromGoal(toNumber(goal.targetAmount));
-    const estimated = fromGoal(estimatedInGoalCurrency);
+    const estimated = estimatedInGoalCurrency === null ? null : fromGoal(estimatedInGoalCurrency);
     const savedTotal = fromGoal(saved);
     const remaining = Math.max(declared - savedTotal, 0);
 
@@ -128,7 +144,7 @@ export class GoalPlanService {
     );
     const contributedInHistory = moved.get(goal.id) ?? 0;
     const perMonth =
-      monthsObserved === 0 ? 0 : round2(fromGoal(contributedInHistory) / monthsObserved);
+      monthsObserved === 0 ? 0 : roundToScale(fromGoal(contributedInHistory) / monthsObserved);
 
     const monthsNeeded =
       remaining === 0 ? 0 : perMonth > 0 ? Math.ceil(remaining / perMonth) : null;
@@ -161,28 +177,47 @@ export class GoalPlanService {
       workspaceId,
     );
     const income =
-      incomeRows.reduce((sum, row) => sum + received(row.total, row.currency, row.day), 0) /
-      HISTORY_MONTHS;
+      incomeRows.reduce(
+        (sum, row) => sum + convertRows(received, { ...row, amount: row.total }, currency),
+        0,
+      ) / HISTORY_MONTHS;
     const free = income - committed;
+    // A currency left out anywhere (the goal's, a budget's, an income day) makes every figure unknown.
+    const today = toDateOnly(now);
+    const { known, unrated, missing } = rated(
+      earliestMissing([
+        ...ratesMissing(rates, [goalCurrency, ...budgets.map(budget => budget.currency)]).map(
+          code => ({ currency: code, firstDay: today }),
+        ),
+        ...received.missingFrom,
+        // A followed account in a currency with no rate to the goal's saves nothing we can tell.
+        ...accountGaps(followed, today, goalCurrency, currency),
+      ]),
+    );
 
     return {
       goalId: goal.id,
       currency,
       target: {
-        declared: round2(declared),
-        estimated: round2(estimated),
-        unallocated: round2(declared - estimated),
+        declared: known(roundToScale(declared)),
+        estimated: estimated === null ? null : known(roundToScale(estimated)),
+        unallocated: estimated === null ? null : known(roundToScale(declared - estimated)),
       },
-      saved: round2(savedTotal),
-      remaining: round2(remaining),
+      saved: known(roundToScale(savedTotal)),
+      remaining: known(roundToScale(remaining)),
+      missing,
       targetDate: goal.targetDate,
       monthsLeft,
-      requiredPerMonth: requiredPerMonth === null ? null : round2(requiredPerMonth),
-      pace: { perMonth, monthsObserved },
-      forecast: { month: forecastMonth, monthsLate },
-      capacity: { income: round2(income), committed: round2(committed), free: round2(free) },
-      gap: requiredPerMonth === null ? null : round2(requiredPerMonth - free),
-      status: resolveStatus(remaining, requiredPerMonth, free),
+      requiredPerMonth: requiredPerMonth === null ? null : known(roundToScale(requiredPerMonth)),
+      pace: { perMonth: known(perMonth), monthsObserved },
+      forecast: unrated ? { month: null, monthsLate: null } : { month: forecastMonth, monthsLate },
+      capacity: {
+        income: known(roundToScale(income)),
+        committed: known(roundToScale(committed)),
+        free: known(roundToScale(free)),
+      },
+      gap: requiredPerMonth === null ? null : known(roundToScale(requiredPerMonth - free)),
+      status: unrated ? 'unknown' : resolveStatus(remaining, requiredPerMonth, free),
     };
   }
 
@@ -194,22 +229,27 @@ export class GoalPlanService {
   private async loadIncome(
     workspaceId: string,
     window: { start: Date; end: Date },
-  ): Promise<DayRow<'total'>[]> {
-    return this.transactionRepository
-      .createQueryBuilder('t')
-      .select('t.currency', 'currency')
-      .addSelect(DAY_SQL, 'day')
-      .addSelect('COALESCE(SUM(ABS(t.amount)), 0)', 'total')
-      .where('t.workspace_id = :workspaceId', { workspaceId })
-      .andWhere('t.transaction_type = :type', { type: TransactionType.INCOME })
-      .andWhere('t.transaction_date >= :start', { start: window.start })
-      .andWhere('t.transaction_date <= :end', { end: window.end })
-      .andWhere('t.is_duplicate = false')
-      .andWhere('t.transfer_pair_id IS NULL')
-      .andWhere(flowsSql('t'))
-      .groupBy('t.currency')
-      .addGroupBy(DAY_SQL)
-      .getRawMany<DayRow<'total'>>();
+  ): Promise<DayRow<'total' | 'count'>[]> {
+    return (
+      this.transactionRepository
+        .createQueryBuilder('t')
+        .select('t.currency', 'currency')
+        .addSelect(DAY_SQL, 'day')
+        // Rows sharing an amount are a bucket: each converts and rounds on its own, then they add.
+        .addSelect(flowAmountSql('t'), 'total')
+        .addSelect('COUNT(*)', 'count')
+        .where('t.workspace_id = :workspaceId', { workspaceId })
+        .andWhere(incomeSideSql('t'))
+        .andWhere('t.transaction_date >= :start', { start: window.start })
+        .andWhere('t.transaction_date <= :end', { end: window.end })
+        .andWhere('t.is_duplicate = false')
+        .andWhere('t.transfer_pair_id IS NULL')
+        .andWhere(flowsSql('t'))
+        .groupBy('t.currency')
+        .addGroupBy(DAY_SQL)
+        .addGroupBy(flowAmountSql('t'))
+        .getRawMany<DayRow<'total' | 'count'>>()
+    );
   }
 
   private async getWorkspaceCurrency(workspaceId: string): Promise<string> {

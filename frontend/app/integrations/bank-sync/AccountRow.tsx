@@ -4,8 +4,9 @@ import { Box, Button, FormControlLabel, Switch, TextField, Typography } from '@m
 import type React from 'react';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
+import { minorUnitsOf } from '@/app/lib/currency';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
-import { formatStoredDate, formatStoredNumber } from '@/app/lib/user-format-store';
+import { formatStoredDate, formatStoredFixed } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import {
   type BankSyncAccount,
@@ -64,7 +65,8 @@ export function AccountRow({
             <>
               {t.balance.value}:{' '}
               <PrivateAmount>
-                {formatStoredNumber(account.balance)} {account.currency}
+                {formatStoredFixed(account.balance, minorUnitsOf(account.currency))}{' '}
+                {account.currency}
               </PrivateAmount>
             </>
           ) : (

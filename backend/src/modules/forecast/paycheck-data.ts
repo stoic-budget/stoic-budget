@@ -1,10 +1,16 @@
 import type { Repository } from 'typeorm';
-import { countedSql, onlyFlows } from '../../common/utils/counted-transactions.util';
+import {
+  countedSql,
+  flowAmountSql,
+  incomeSideSql,
+  onlyFlows,
+} from '../../common/utils/counted-transactions.util';
+import { storedDecimal } from '../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
 } from '../../common/utils/transaction-privacy.util';
-import { type Transaction, TransactionType } from '../../entities/transaction.entity';
+import type { Transaction } from '../../entities/transaction.entity';
 import { SPENDABLE_WALLET_TYPES } from '../../entities/wallet.entity';
 import { accountBalances } from '../dashboard/opening-balance';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
@@ -31,12 +37,12 @@ export function readIncomeRows(
   const query = repo
     .createQueryBuilder('t')
     .select('t.counterparty_name', 'counterpartyName')
-    .addSelect('t.credit', 'amount')
+    .addSelect(flowAmountSql('t'), 'amount')
     .addSelect('t.currency', 'currency')
     .addSelect("TO_CHAR(t.transaction_date, 'YYYY-MM-DD')", 'transactionDate')
     .where('t.workspace_id = :workspaceId', { workspaceId });
   return onlyFlows(query, 't')
-    .andWhere('t.transaction_type = :income', { income: TransactionType.INCOME })
+    .andWhere(incomeSideSql('t'))
     .andWhere('t.transfer_pair_id IS NULL')
     .andWhere(readablePrivateSql('t'))
     .andWhere('t.transaction_date >= :since', { since })
@@ -50,6 +56,8 @@ export interface AccountRow {
   name: string;
   currency: string;
   balance: string;
+  /** Currencies of rows with no rate on their day: the balance above leaves them out. */
+  unconverted: string[];
 }
 
 /** Active spending accounts with today's counted balance, as `spendableBalance` reads them. */
@@ -59,14 +67,17 @@ export async function readSpendingAccounts(
   workspaceId: string,
 ): Promise<AccountRow[]> {
   const accounts = await accountBalances(repo, exchangeRates, workspaceId, SPENDABLE_WALLET_TYPES);
-  return accounts.map(account => ({ ...account, balance: account.balance.toFixed(2) }));
+  return accounts.map(account => ({
+    ...account,
+    balance: storedDecimal(account.balance, account.currency),
+  }));
 }
 
 /**
  * Currencies the plan converts besides the accounts and the income: open
  * bills and receivables, active subscriptions, goals still ahead and, with
  * `withBalances`, what the default starting cash sums (as `spendableBalance`
- * does: banks no account holds yet, or every counted row without accounts).
+ * does: banks no account holds yet and the counted rows booked to no account).
  */
 export async function readCommitmentCurrencies(
   repo: Repository<Transaction>,
@@ -79,15 +90,13 @@ export async function readCommitmentCurrencies(
      SELECT DISTINCT s.currency FROM statements s
       WHERE s.workspace_id = $1 AND s.deleted_at IS NULL AND s.balance_end IS NOT NULL
         AND s.status IN ('parsed', 'validated', 'completed') AND s.wallet_id IS NULL
-        AND EXISTS (SELECT 1 FROM wallets w WHERE w.workspace_id = $1 AND w.is_active)
         AND NOT EXISTS (
           SELECT 1 FROM transactions held
            WHERE held.statement_id = s.id AND held.wallet_id IS NOT NULL
         )
      UNION
      SELECT DISTINCT t.currency FROM transactions t
-      WHERE t.workspace_id = $1 AND ${countedSql('t')}
-        AND NOT EXISTS (SELECT 1 FROM wallets w WHERE w.workspace_id = $1 AND w.is_active)`
+      WHERE t.workspace_id = $1 AND t.wallet_id IS NULL AND ${countedSql('t')}`
     : '';
   const rows: Array<{ currency: string | null }> = await repo.query(
     `SELECT DISTINCT currency FROM payables
@@ -125,4 +134,27 @@ export async function readSubscriptionPayments(
   return new Map(
     rows.map(row => [row.id, { paymentDates: row.dates ?? [], frequency: row.frequency }]),
   );
+}
+
+/** A spending account as the plan lists it: no balance while a row of it has no rate. */
+export function planAccount(
+  account: AccountRow,
+  selected: boolean,
+): {
+  id: string;
+  name: string;
+  currency: string;
+  balance: number | null;
+  unconvertedCurrencies?: string[];
+  selected: boolean;
+} {
+  const unknown = account.unconverted.length > 0;
+  return {
+    id: account.id,
+    name: account.name,
+    currency: account.currency,
+    balance: unknown ? null : Number.parseFloat(account.balance) || 0,
+    ...(unknown ? { unconvertedCurrencies: account.unconverted } : {}),
+    selected,
+  };
 }

@@ -32,6 +32,17 @@ describe('keepConfirmed', () => {
     expect(result.transactions.map(item => item.id)).toEqual(['booked']);
   });
 
+  it('keeps a receipt out with a row nobody confirmed or the bank still holds', () => {
+    const linked = (id: string, transactionId: string): ReceiptDocument =>
+      ({ ...receipt(id, 'approved'), transactionId }) as ReceiptDocument;
+    const result = keepConfirmed({
+      transactions: [transaction('open', false), { id: 'held', isVerified: true, isPending: true }],
+      receipts: [linked('r1', 'open'), linked('r2', 'held')],
+    });
+
+    expect(result.receipts).toEqual([]);
+  });
+
   it('leaves out what is no income or spending, as the tiles beside the tables do', () => {
     const result = keepConfirmed({
       transactions: [

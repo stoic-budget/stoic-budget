@@ -329,16 +329,15 @@ describe('Accounts (e2e)', () => {
 
     const item = (await as(owner, request(server()).get(`/wallets/${travel.body.id}`)).expect(200))
       .body;
-    expect(item.balance).toBe(expected);
+    // A row without a rate leaves the balance unknown, never the smaller sum.
+    expect(item.balance).toBeNull();
     expect(item.unconvertedCurrencies).toEqual([exotic]);
 
     const series = (
       await as(owner, request(server()).get(`/wallets/${travel.body.id}/series`)).expect(200)
     ).body;
-    expect(series).toEqual([
-      { date: day, balance: expected },
-      { date: '2026-10-17', balance: expected },
-    ]);
+    // The series stops before the day of the row without a rate.
+    expect(series).toEqual([{ date: day, balance: expected }]);
 
     const page = (
       await as(
@@ -353,7 +352,110 @@ describe('Accounts (e2e)', () => {
       ]),
     );
     expect(running[abroad.id]).toBe(expected.toFixed(2));
-    expect(running[unpriced.id]).toBe(expected.toFixed(2));
+    expect(running[unpriced.id]).toBeNull();
+
+    // Every screen agrees: the account's unknown balance makes each total a dash naming the code.
+    const get = async (path: string) => (await as(owner, request(server()).get(path)).expect(200)).body;
+    const summary = await get('/wallets/summary');
+    expect(summary.assets).toBeNull();
+    expect(summary.unconverted.map((row: { currency: string }) => row.currency)).toContain(exotic);
+    const worth = await get('/reports/net-worth');
+    expect(worth.current).toBeNull();
+    expect(worth.missingRates).toContain(exotic);
+    const sheet = await get('/reports/balance/sheet');
+    expect(sheet.assets.total).toBeNull();
+    expect(sheet.missingRates).toContain(exotic);
+    const home = await get('/dashboard');
+    expect(home.snapshot.totalBalance).toBeNull();
+    expect([...(home.snapshot.missingRates ?? []), ...(home.snapshot.notCountedRates ?? [])]).toContain(
+      exotic,
+    );
+
+    // Commitments start from the spendable accounts only: this is a savings account, so it is not in them.
+    // Recovery: a rate on the day of the row brings the balance back.
+    await as(
+      owner,
+      request(server())
+        .post('/exchange-rates/manual')
+        .send({ from: exotic, to: 'USD', rate: 1, date: '2026-10-17' }),
+    ).expect(201);
+    const after = (await as(owner, request(server()).get(`/wallets/${travel.body.id}`)).expect(200))
+      .body;
+    expect(after.balance).toBe(expected - 40);
+    expect(after.unconvertedCurrencies).toEqual([]);
+  });
+
+  it('an everyday account with a past row that had no rate that day makes every total unknown, though the rate exists today', async () => {
+    const pastDay = '2026-10-10';
+    const code = 'ZZY';
+    const account = await as(
+      owner,
+      request(server())
+        .post('/wallets')
+        .send({ name: 'Daily', type: 'checking', currency: 'USD', initialBalance: 300 }),
+    ).expect(201);
+    // Only today has a rate: the row's own day has none.
+    await as(
+      owner,
+      request(server())
+        .post('/exchange-rates/manual')
+        .send({ from: code, to: 'USD', rate: 2, date: new Date().toISOString().slice(0, 10) }),
+    ).expect(201);
+    await dataSource.getRepository(Transaction).save(
+      dataSource.getRepository(Transaction).create({
+        workspaceId: owner.workspaceId,
+        walletId: account.body.id,
+        transactionDate: new Date(pastDay),
+        counterpartyName: 'ACME Pay',
+        paymentPurpose: 'Purchase',
+        currency: code,
+        transactionType: TransactionType.EXPENSE,
+        amount: 40,
+        debit: 40,
+        credit: null,
+        isVerified: true,
+      }),
+    );
+    const get = async (path: string) =>
+      (await as(owner, request(server()).get(path)).expect(200)).body;
+
+    expect((await get(`/wallets/${account.body.id}`)).balance).toBeNull();
+    expect((await get('/wallets/summary')).assets).toBeNull();
+    expect((await get('/dashboard')).snapshot.totalBalance).toBeNull();
+    const commitments = await get('/dashboard/commitments?days=30');
+    expect(commitments.openingBalance).toBeNull();
+    expect(commitments.missingRates).toContain(code);
+    expect((await get('/forecast?days=30')).missingRates).toContain(code);
+    expect((await get('/forecast/paychecks')).periods).toEqual([]);
+    // The same plan from the account picked by hand, and the account named with no balance.
+    const picked = await get(`/forecast/paychecks?walletIds=${account.body.id}`);
+    expect(picked.periods).toEqual([]);
+    const pickedAccount = picked.accounts.find((item: { id: string }) => item.id === account.body.id);
+    expect(pickedAccount.balance).toBeNull();
+    expect(pickedAccount.unconvertedCurrencies).toEqual([code]);
+    // The month's daily balances stop at the first row with no rate.
+    const days = await get(`/wallets/balance-days?month=${pastDay.slice(0, 7)}`);
+    const dayOf = (date: string) => days.days.find((item: { date: string }) => item.date === date);
+    expect(dayOf(pastDay).balances[account.body.id]).toBeNull();
+    // A balance check cannot match or name a smaller figure.
+    const check = await as(
+      owner,
+      request(server())
+        .post(`/wallets/${account.body.id}/balance-check`)
+        .send({ balance: 220, date: new Date().toISOString().slice(0, 10) }),
+    ).expect(200);
+    expect(check.body.ourBalance).toBeNull();
+    expect(check.body.matches).toBe(false);
+
+    // Recovery: a rate on the row's own day brings every figure back.
+    await as(
+      owner,
+      request(server())
+        .post('/exchange-rates/manual')
+        .send({ from: code, to: 'USD', rate: 2, date: pastDay }),
+    ).expect(201);
+    expect((await get(`/wallets/${account.body.id}`)).balance).toBe(300 - 80);
+    expect((await get('/dashboard/commitments?days=30')).openingBalance).not.toBeNull();
   });
 
   it('counts a card as a debt in net worth and starts the forecast from the accounts', async () => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { Alert, Box, Button, Stack, TextField, Typography } from '@mui/material';
+import { Box, Button, Stack, TextField, Typography } from '@mui/material';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type React from 'react';
 import { useEffect, useMemo, useState } from 'react';
@@ -10,7 +10,7 @@ import { Select } from '@/app/components/ui/select';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
-import { getApiErrorMessage } from '@/app/lib/api-error';
+import { getApiErrorMessage, getBlobApiErrorMessage } from '@/app/lib/api-error';
 import { blobOf } from '@/app/lib/blob-of';
 import type { DatevSettings } from '@/app/lib/contracts';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
@@ -18,14 +18,11 @@ import { queryKeys } from '@/app/lib/query-keys';
 import { useCategoryName } from '@/app/lib/use-category-name';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
-import { periodOf, switchChart } from './datev-chart';
+import { DatevPreviewSummary } from './DatevPreviewSummary';
+import { fill, periodOf, switchChart } from './datev-chart';
 import { saveBlob } from './tax-return.helpers';
 
 const ACCOUNT = /^[0-9]{1,9}$/;
-
-function fill(template: string, params: Record<string, string | number>): string {
-  return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) => String(params[key] ?? ''));
-}
 
 const MONTH_NAME = { month: 'long', timeZone: 'UTC' } as const;
 /**
@@ -149,7 +146,7 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
           `EXTF_Buchungsstapel_${period.from.replace(/-/g, '')}_${period.to.replace(/-/g, '')}.csv`,
         ),
       )
-      .catch(error => toast.error(getApiErrorMessage(error, t.downloadError.value)))
+      .catch(async error => toast.error(await getBlobApiErrorMessage(error, t.downloadError.value)))
       .finally(() => setDownloading(false));
   };
 
@@ -346,7 +343,12 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
         <Button
           variant="contained"
           startIcon={<Download size={16} />}
-          disabled={downloading || numbersMissing || !preview.data?.bookings}
+          disabled={
+            downloading ||
+            numbersMissing ||
+            !preview.data?.bookings ||
+            (preview.data?.skipped.foreignCurrencies.length ?? 0) > 0
+          }
           onClick={() => void download()}
           sx={{ textTransform: 'none', fontWeight: 500 }}
         >
@@ -355,43 +357,7 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
       </Stack>
 
       {preview.data ? (
-        <Box sx={{ mt: 1.5 }} data-testid="datev-preview">
-          <Typography sx={{ fontSize: 13 }}>
-            {fill(t.bookings.value, { count: preview.data.bookings })}
-          </Typography>
-          {preview.data.converted > 0 ? (
-            <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
-              {fill(t.converted.value, { count: preview.data.converted })}
-            </Typography>
-          ) : null}
-          {numbersMissing ? (
-            <Alert severity="info" sx={{ mt: 1 }}>
-              {t.numbersMissing.value}
-            </Alert>
-          ) : null}
-          {preview.data.skipped.unmapped.length > 0 ? (
-            <Alert severity="warning" sx={{ mt: 1 }}>
-              {fill(t.unmapped.value, {
-                categories: preview.data.skipped.unmapped
-                  .map(item => `${categoryName(item.name)} (${item.count})`)
-                  .join(', '),
-              })}
-            </Alert>
-          ) : null}
-          {preview.data.skipped.foreignCurrency + preview.data.skipped.uncategorized > 0 ? (
-            <Alert severity="warning" sx={{ mt: 1 }}>
-              {fill(t.leftOut.value, {
-                foreign: preview.data.skipped.foreignCurrency,
-                uncategorized: preview.data.skipped.uncategorized,
-              })}
-            </Alert>
-          ) : null}
-          {preview.data.issues.length > 0 ? (
-            <Alert severity="warning" sx={{ mt: 1 }}>
-              {fill(t.issues.value, { count: preview.data.issues.length })}
-            </Alert>
-          ) : null}
-        </Box>
+        <DatevPreviewSummary preview={preview.data} numbersMissing={numbersMissing} />
       ) : null}
       <Typography sx={{ mt: 1.5, fontSize: 12, color: 'text.secondary', maxWidth: 640 }}>
         {t.footnote.value}

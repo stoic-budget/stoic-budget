@@ -39,17 +39,27 @@ const MAX_GOALS_WITH_PACE = 10;
 
 function budgetLine(budget: BudgetList[number]): string {
   const { currency } = budget;
-  const left = budget.availableAmount - budget.spentAmount;
+  // With a row that has no rate the figures are unknown: say so, never a smaller sum.
+  if (budget.spentAmount === null || budget.percentUsed === null) {
+    return `limit ${money(budget.limitAmount, currency)}; spending unknown (no exchange rate for ${budget.missing.map(item => item.currency).join(', ')})`;
+  }
+  const carried = budget.carriedAmount ?? 0;
+  const left = budget.availableAmount === null ? null : budget.availableAmount - budget.spentAmount;
   const parts = [
     `limit ${money(budget.limitAmount, currency)}`,
-    ...(budget.carriedAmount !== 0
+    ...(budget.carriedAmount === null
+      ? ['carry unknown (a past period has no exchange rate)']
+      : []),
+    ...(carried !== 0
       ? [
-          `${budget.carriedAmount > 0 ? 'carried in' : 'overspend carried in'} ${money(Math.abs(budget.carriedAmount), currency)}`,
+          `${carried > 0 ? 'carried in' : 'overspend carried in'} ${money(Math.abs(carried), currency)}`,
         ]
       : []),
     `spent ${money(budget.spentAmount, currency)} (${Math.round(budget.percentUsed)}%)`,
-    left >= 0 ? `left ${money(left, currency)}` : `over by ${money(-left, currency)}`,
-    ...(budget.subscriptionReserve.amount > 0
+    ...(left === null
+      ? []
+      : [left >= 0 ? `left ${money(left, currency)}` : `over by ${money(-left, currency)}`]),
+    ...(budget.subscriptionReserve.amount !== 0
       ? [
           `subscriptions still to charge this period ${money(budget.subscriptionReserve.amount, currency)}`,
         ]
@@ -125,10 +135,11 @@ function goalLine(
   detail: GoalDetail | null | undefined,
   forecast: ForecastResponse | null,
 ): string {
+  const unrated = goal.account?.unconvertedCurrencies?.[0] ?? goal.account?.currency;
   const planned = forecast?.events.find(
     event => event.kind === 'goal' && event.sourceId === goal.id,
   );
-  return `- ${goal.name}: ${money(goal.currentAmount, goal.currency)} of ${money(goal.targetAmount, goal.currency)} (${Math.round(goal.percent)}%)${goal.targetDate ? `, target date ${goal.targetDate}` : ''}${goal.isReached ? ', reached' : ''}${paceText(detail)}${planned && forecast ? `, needs ${money(Math.abs(planned.amount), forecast.currency)} a month to make the date` : ''}`;
+  return `- ${goal.name}: ${goal.currentAmount === null || goal.percent === null ? `unknown (the followed account has no exchange rate${unrated ? ` for ${unrated}` : ''})` : money(goal.currentAmount, goal.currency)} of ${money(goal.targetAmount, goal.currency)}${goal.percent === null ? '' : ` (${Math.round(goal.percent)}%)`}${goal.targetDate ? `, target date ${goal.targetDate}` : ''}${goal.isReached ? ', reached' : ''}${paceText(detail)}${planned && forecast ? `, needs ${money(Math.abs(planned.amount), forecast.currency)} a month to make the date` : ''}`;
 }
 
 /** With no account and no asset the figure is an empty ledger, not a net worth of zero. */
@@ -136,7 +147,7 @@ function netWorthLine(netWorth: NetWorthResponse | null): string {
   if (!netWorth || (netWorth.assetsTotal === 0 && netWorth.liabilitiesTotal === 0)) {
     return '';
   }
-  return `\nNet worth ${money(netWorth.current, netWorth.currency)} (assets ${money(netWorth.assetsTotal, netWorth.currency)}, liabilities ${money(netWorth.liabilitiesTotal, netWorth.currency)}), ${netWorth.change >= 0 ? 'up' : 'down'} ${money(Math.abs(netWorth.change), netWorth.currency)} over 90 days${missingRatesNote(netWorth.missingRates)}\n`;
+  return `\nNet worth ${money(netWorth.current, netWorth.currency)} (assets ${money(netWorth.assetsTotal, netWorth.currency)}, liabilities ${money(netWorth.liabilitiesTotal, netWorth.currency)}), ${netWorth.change === null ? `change over 90 days ${money(null, netWorth.currency)}` : `${netWorth.change >= 0 ? 'up' : 'down'} ${money(Math.abs(netWorth.change), netWorth.currency)} over 90 days`}${missingRatesNote(netWorth.missingRates)}\n`;
 }
 
 async function goalsPrompt() {
@@ -209,8 +220,12 @@ function subscriptionTotals(
     return '';
   }
   // The summary is in the workspace currency and does not name it; the month status does.
-  const inWorkspace = (amount: number) =>
-    month?.currency ? money(amount, month.currency) : `${amount} in my workspace currency`;
+  const inWorkspace = (amount: number | null) =>
+    amount === null
+      ? 'unknown (no exchange rate)'
+      : month?.currency
+        ? money(amount, month.currency)
+        : `${amount} in my workspace currency`;
   const missing = [...new Set([...(summary.missingRates ?? []), ...(month?.missingRates ?? [])])];
   return `\nActive subscriptions: ${summary.activeCount}, about ${inWorkspace(summary.totalMonthlyCost)} a month.
 Due in the next 30 days: ${summary.upcoming30DaysCount} charges, ${inWorkspace(summary.upcoming30DaysAmount)}.

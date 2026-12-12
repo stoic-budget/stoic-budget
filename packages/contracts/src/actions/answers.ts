@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { Timestamp, type Wire } from '../common/wire';
+import { MissingRate, Timestamp, type Wire } from '../common/wire';
 import { TransactionCategorySource } from '../transactions/transaction-list';
 
 /** A write that answers with a sentence for the person: email and password changes. */
@@ -24,6 +24,9 @@ export const ExchangeImportResult = Schema.Struct({
   imported: Schema.Number,
   skipped: Schema.Number,
   walletId: Schema.String,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
+  /** Currencies without a rate that rows were left out for. */
+  missingRates: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type ExchangeImportResult = Wire<typeof ExchangeImportResult>;
 

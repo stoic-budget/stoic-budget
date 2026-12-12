@@ -3,6 +3,7 @@
 import Skeleton from '@mui/material/Skeleton';
 import type React from 'react';
 import { useState } from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { formatNetAmount } from '@/app/components/charts/chart-format';
 import { categoryTones } from '@/app/components/charts/chart-theme';
 import { LazyAccountBalanceLines } from '@/app/components/charts/lazy-charts';
@@ -10,7 +11,13 @@ import { Wallet } from '@/app/components/icons';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useAccountBalanceDays } from '@/app/hooks/useDashboard';
 import { useIntlayer, useLocale } from '@/app/i18n';
-import { balanceLines, balanceRows, latestBalances, todayKey } from './account-balance-lines';
+import {
+  balanceLines,
+  balanceRows,
+  isUnknownNow,
+  latestBalances,
+  todayKey,
+} from './account-balance-lines';
 import { CardEmpty, Figure } from './ui';
 
 interface AccountBalancesViewProps {
@@ -62,7 +69,13 @@ export function AccountBalancesView({
   const rows = balanceRows(data.days, lines, today);
   const latest = latestBalances(rows, lines);
   const shown = lines.filter(line => !hidden.has(line.key));
-  const total = shown.reduce((sum, line) => sum + (latest.get(line.key) ?? 0), 0);
+  // An account with no rate leaves no current figure: not its last one, and no total without it.
+  for (const line of lines) {
+    if (isUnknownNow(line, data.days, today)) latest.delete(line.key);
+  }
+  const total = shown.every(line => latest.has(line.key))
+    ? shown.reduce((sum, line) => sum + (latest.get(line.key) ?? 0), 0)
+    : null;
   const toggle = (key: string) =>
     setHidden(previous => {
       const next = new Set(previous);
@@ -75,7 +88,7 @@ export function AccountBalancesView({
   return (
     <>
       <Figure className={`seneca-chart__total ${PRIVATE_CLASS}`}>
-        {formatNetAmount(total, formatAmount)}
+        {total === null ? '—' : formatNetAmount(total, formatAmount)}
       </Figure>
       {/* biome-ignore lint/a11y/useSemanticElements: a fieldset brings borders and is meant for form fields */}
       <div className="seneca-chart__legend" role="group" aria-label={t.viewChart.value}>
@@ -114,7 +127,8 @@ export function AccountBalancesView({
       </div>
       {data.unconverted.length > 0 && (
         <p className="seneca-dashboard__card-note" style={{ color: 'var(--attention)' }}>
-          {t.missingRates.value.replace('{{currencies}}', data.unconverted.join(', '))}
+          {t.missingRates.value.replace('{{currencies}}', data.unconverted.join(', '))}{' '}
+          <SetRateLink gaps={data.missing} />
         </p>
       )}
     </>

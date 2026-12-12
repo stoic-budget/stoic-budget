@@ -1,5 +1,6 @@
 'use client';
 
+import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { AnalyticsFlowSection } from '@/app/(main)/statements/components/analytics/flow/AnalyticsFlowSection';
 import type { AnalyticsViewMode } from '@/app/(main)/statements/components/analytics/flow/analytics-flow.types';
 import type { SpendFlowGroupBy } from '@/app/(main)/statements/components/analytics/flow/useSpendFlow';
@@ -27,6 +28,7 @@ function TopCategoriesLeaderboardSection({
   const sourceLabels = {
     sourceBank: labels.sourceBank,
     sourceReceipt: labels.sourceReceipt,
+    sourceManual: labels.sourceManual,
     sourceCrypto: labels.sourceCrypto,
   };
   const columnLabels = {
@@ -69,6 +71,21 @@ function TopCategoriesNumbers({
 }: Props): React.JSX.Element {
   const isIncomeView = vm.activeFlowType === 'income';
   const { labels, workspaceCurrency } = vm;
+  // No rate, no figure: cards and rows summing only the rows that converted would read as the whole.
+  if (vm.failed) {
+    return (
+      <p role="alert" style={{ color: 'var(--text-muted)', fontSize: 14 }}>
+        {labels.loadError}
+      </p>
+    );
+  }
+  // Nothing is counted yet: no banner about rates until the answer says one is missing.
+  if (vm.loading) {
+    return <div aria-busy="true" />;
+  }
+  if (vm.unrated.length > 0 || !vm.totals) {
+    return <MissingRatesBanner notCounted={vm.unrated} missing={vm.missing} />;
+  }
   return (
     <>
       <TopCategoriesStatCards
@@ -83,6 +100,13 @@ function TopCategoriesNumbers({
         noDataLabel={labels.comparisonNoData}
         vsPreviousPeriodLabel={labels.vsPreviousPeriod}
       />
+      {/* The period before has a currency with no rate: why no change is shown. */}
+      {vm.previousMissing?.length ? (
+        <MissingRatesBanner
+          notCounted={vm.previousMissing.map(gap => gap.currency)}
+          missing={vm.previousMissing}
+        />
+      ) : null}
       <TopCategoriesLeaderboardSection
         vm={vm}
         focusId={focusId}

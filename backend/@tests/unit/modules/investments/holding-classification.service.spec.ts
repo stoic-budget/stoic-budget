@@ -59,6 +59,9 @@ describe('HoldingClassificationService.allocation', () => {
     );
     const body = await service.allocation('ws-1');
     expect(body.unvalued).toBe(1);
+    expect(body.missing).toEqual([
+      { currency: 'ZZZ', firstDay: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) },
+    ]);
     expect(body.total).toBe(100);
     expect(body.sectors).toEqual([{ key: 'unclassified', amount: 100, percent: 100 }]);
   });

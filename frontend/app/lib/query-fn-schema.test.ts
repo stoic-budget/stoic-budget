@@ -24,6 +24,7 @@ const goalItems = {
     outstanding: 120,
     targetAmount: 1000,
     unallocated: 880,
+    missing: [],
   },
 };
 

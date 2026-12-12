@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, LessThanOrEqual, MoreThanOrEqual, Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
+import { formatDay } from '../../contracts/money/day';
 import { TaxJurisdiction } from '../../entities/tax-jurisdiction.entity';
 import { TaxJurisdictionRate } from '../../entities/tax-jurisdiction-rate.entity';
 
@@ -17,7 +18,7 @@ export function toDateOnly(value: Date | string): string {
   if (typeof value === 'string') {
     return value.slice(0, 10);
   }
-  return value.toISOString().slice(0, 10);
+  return formatDay(value);
 }
 
 /**

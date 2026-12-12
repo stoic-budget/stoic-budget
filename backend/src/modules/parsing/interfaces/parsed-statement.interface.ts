@@ -14,6 +14,8 @@ export interface ParsedTransaction {
   currency?: string;
   exchangeRate?: number;
   amountForeign?: number;
+  /** The currency `amountForeign` is in, only when the file names it; absent means unknown. */
+  amountForeignCurrency?: string;
   /**
    * The bank still holds the row as pending (a bank-sync feed says so). It is
    * stored, shown and counted nowhere until the booked version replaces it.

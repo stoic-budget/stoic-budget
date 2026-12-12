@@ -65,7 +65,7 @@ export function countUncategorized(
 
 /**
  * Counted income rows of the period that pay invoices in another currency and
- * still carry the engine's VAT, not the invoices' (#1127): the invoices' VAT
+ * still carry the engine's VAT, or none, not the invoices' (#1127): the invoices' VAT
  * needs the day's rate, looked up after the payment commits, and none was
  * stored yet (or that pass did not run). Read from the data itself, so a
  * crash cannot hide one. A row that also pays a bill with no invoice is the
@@ -76,25 +76,34 @@ export function countInvoiceVatPending(
   workspaceId: string,
   periodStart: string,
   periodEnd: string,
+  /** Waiting rows whose figures this read works out (`ratedInvoiceRows`). */
+  settled: readonly string[] = [],
 ): Promise<number> {
   return transactions.count({
     where: countedWhere({
       workspaceId,
       transferPairId: IsNull(),
       transactionType: TransactionType.INCOME,
-      taxSource: Or(IsNull(), Not(In([TaxSource.PARSED, TaxSource.MANUAL]))),
       transactionDate: Between(new Date(periodStart), new Date(periodEnd)),
-      id: Raw(column => {
-        // Raw hands over `Alias.id`, unquoted and by property name.
-        const alias = `"${column.split('.')[0].replace(/"/g, '')}"`;
-        const paid = (bill: string) =>
-          `SELECT 1 FROM payable_payments pp JOIN payables p ON p.id = pp.payable_id
+      id: Raw(
+        column => {
+          // Raw hands over `Alias.id`, unquoted and by property name.
+          const alias = `"${column.split('.')[0].replace(/"/g, '')}"`;
+          const paid = (bill: string) =>
+            `SELECT 1 FROM payable_payments pp JOIN payables p ON p.id = pp.payable_id
              AND p.workspace_id = pp.workspace_id AND p.deleted_at IS NULL
            WHERE pp.transaction_id = ${alias}."id" AND (${bill})`;
-        const invoice = `p.source = 'invoice' AND p.direction = 'receivable'`;
-        return `(EXISTS (${paid(`${invoice} AND upper(p.currency) <> upper(${alias}."currency")`)})
+          const invoice = `p.source = 'invoice' AND p.direction = 'receivable'`;
+          // Not yet the invoices' figures: the engine's, or none for want of a rate.
+          const unsettled = `${alias}."tax_source" IS NULL
+          OR ${alias}."tax_source" NOT IN ('${TaxSource.PARSED}', '${TaxSource.MANUAL}')
+          OR (${alias}."tax_source" = '${TaxSource.PARSED}' AND ${alias}."tax_amount" IS NULL)`;
+          const left = settled.length > 0 ? ` AND ${alias}."id" NOT IN (:...settled)` : '';
+          return `(${unsettled})${left} AND (EXISTS (${paid(`${invoice} AND upper(p.currency) <> upper(${alias}."currency")`)})
           AND NOT EXISTS (${paid(`NOT (${invoice})`)}))`;
-      }),
+        },
+        settled.length > 0 ? { settled: [...settled] } : {},
+      ),
     }),
   });
 }
@@ -115,11 +124,12 @@ export async function returnGaps(
   workspaceId: string,
   periodStart: string,
   periodEnd: string,
+  settled: readonly string[] = [],
 ): Promise<ReturnGaps> {
   const [awaitingReview, uncategorized, invoiceVatPending] = await Promise.all([
     countAwaitingReview(transactions, workspaceId, periodStart, periodEnd),
     countUncategorized(transactions, workspaceId, periodStart, periodEnd),
-    countInvoiceVatPending(transactions, workspaceId, periodStart, periodEnd),
+    countInvoiceVatPending(transactions, workspaceId, periodStart, periodEnd, settled),
   ]);
   return { awaitingReview, uncategorized, invoiceVatPending };
 }

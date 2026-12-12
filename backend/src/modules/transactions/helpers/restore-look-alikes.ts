@@ -1,4 +1,5 @@
 import type { EntityManager } from 'typeorm';
+import { roundToScale } from '../../../common/utils/money.util';
 import { Transaction } from '../../../entities/transaction.entity';
 import { CrossStatementDeduplicationService } from '../services/cross-statement-deduplication.service';
 import { lockCopies } from './set-aside-rows';
@@ -94,7 +95,7 @@ export async function flagRowsStoredMeanwhile(
         {
           isDuplicate: true,
           duplicateOfId: original.id,
-          duplicateConfidence: Math.round(other.similarity * 100) / 100,
+          duplicateConfidence: roundToScale(other.similarity),
           duplicateMatchType: other.matchType,
         },
       );

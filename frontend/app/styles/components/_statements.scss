@@ -5694,6 +5694,12 @@
   }
 }
 
+// "Set a rate", wherever a total is unknown.
+.seneca-rates-link {
+  color: var(--primary);
+  font-weight: 600;
+}
+
 // Statement page: parsing warnings as a quiet list. One ochre dot by the title
 // is the only colour; each line is a row number and its reason in ink, and a
 // line that can be fixed shows its sage "Fix" on hover, like Review's rows.

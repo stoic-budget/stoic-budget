@@ -9,6 +9,7 @@ import {
 } from '../../entities/custom-table-column.entity';
 import { CustomTableRow } from '../../entities/custom-table-row.entity';
 import { CustomTableMixedMoneyService } from './custom-table-mixed-money.service';
+import { tableToday } from './helpers/formula-context';
 import { type FormulaColumnLike, TableEvaluator } from './helpers/table-evaluator';
 import {
   CUSTOM_TABLE_RECALC_QUEUE,
@@ -117,7 +118,8 @@ export class FormulaRecalcService {
     const data = rows.map(row => ({ ...toRecord(row.data) }));
     // Rows in several currencies: money converts at today's rate before it is added (#648).
     const money = await this.mixedMoney?.forRows(tableId, allColumns, formulaColumns, data);
-    const evaluator = new TableEvaluator(data, money ?? null);
+    const today = await tableToday(this.rowRepository, tableId);
+    const evaluator = new TableEvaluator(data, money ?? null, today);
     evaluator.computeAll(formulaColumns);
     return { evaluator, rows, formulaColumns, columns: allColumns };
   }

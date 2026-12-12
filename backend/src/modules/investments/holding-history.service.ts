@@ -2,11 +2,12 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import type { HoldingPriceHistory } from '../../contracts';
+import type { HoldingPriceHistory, MissingRate } from '../../contracts';
 import { InvestmentHolding, InvestmentPriceSource } from '../../entities/investment-holding.entity';
 import { InvestmentTrade } from '../../entities/investment-trade.entity';
-import { decimate, everyDay, isoDate } from '../balance/snapshot-series';
+import { decimate, everyDay } from '../balance/snapshot-series';
 import { CurrencyConverter } from '../exchange-rates/currency-converter';
+import { todayFor, wasLeftOut } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { InvestmentSettingsService } from './investment-settings.service';
 import {
@@ -23,6 +24,11 @@ import { countsUnits } from './trade-ledger';
 import { ENTRY_ORDER, toTradeEvent } from './trade-rules';
 
 const MAX_POINTS = 250;
+
+/** What an account was worth on a day, and the rates that were wanted for it and not found. */
+export type AccountValuer = ((accountId: string, date: string) => number | null) & {
+  missing(): MissingRate[];
+};
 
 /**
  * A holding's value over time from its daily closes: with trades, what was
@@ -59,7 +65,7 @@ export class HoldingHistoryService {
     const health = symbol
       ? ((await this.prices.healthFor(workspaceId, [symbol])).get(symbol) ?? null)
       : null;
-    const today = isoDate(new Date());
+    const today = await todayFor(this.exchangeRatesService, workspaceId);
     const closes = withToday(stored, holding, today);
 
     const traded = countsUnits(trades);
@@ -69,9 +75,10 @@ export class HoldingHistoryService {
     const currency = traded ? trades[0].currency : holding.priceCurrency;
     const start = states?.[0]?.date ?? closes[0]?.date ?? today;
     const days = everyDay(start <= today ? start : today, today);
-    const convert = await this.converter(workspaceId, currency, closes, days);
+    const { convert, rates } = await this.converter(workspaceId, currency, closes, days);
     const points = holdingSeries({ days, closes, states, convert });
     return {
+      missingRates: rates.leftOut,
       holdingId,
       symbol,
       currency,
@@ -92,7 +99,7 @@ export class HoldingHistoryService {
     accountIds: string[],
     currency: string,
     days: string[],
-  ): Promise<(accountId: string, date: string) => number | null> {
+  ): Promise<AccountValuer> {
     const holdings = accountIds.length
       ? await this.holdingRepository.find({ where: { workspaceId, accountId: In(accountIds) } })
       : [];
@@ -126,11 +133,15 @@ export class HoldingHistoryService {
       // An account with no traded holding has nothing to replay: its past stays unknown.
       priced.set(accountId, known && lines.length > 0 ? lines : null);
     }
-    const convert = await this.converter(workspaceId, currency, [...closes.values()].flat(), days);
-    return (accountId, date) => {
-      const lines = priced.get(accountId);
-      return lines ? pricedValueOn(lines, date, convert) : null;
-    };
+    const all = [...closes.values()].flat();
+    const { convert, rates } = await this.converter(workspaceId, currency, all, days);
+    return Object.assign(
+      (accountId: string, date: string) => {
+        const lines = priced.get(accountId);
+        return lines ? pricedValueOn(lines, date, convert) : null;
+      },
+      { missing: () => rates.missingFrom },
+    );
   }
 
   /** The feed is asked once per symbol; a feed that is down leaves the stored closes. */
@@ -147,7 +158,7 @@ export class HoldingHistoryService {
     target: string,
     closes: DatedClose[],
     days: string[],
-  ): Promise<Convert> {
+  ): Promise<{ convert: Convert; rates: CurrencyConverter }> {
     const converter = await CurrencyConverter.loadRange(
       this.exchangeRatesService,
       target,
@@ -155,11 +166,12 @@ export class HoldingHistoryService {
       days,
       workspaceId,
     );
-    return (amount, currency, date) => {
+    const convert: Convert = (amount, currency, date) => {
       if (currency === target) return amount;
       const converted = converter.convert(amount, currency, date);
-      return converted === 0 && amount !== 0 ? null : converted;
+      return wasLeftOut(converter, { amount, currency }, converted) ? null : converted;
     };
+    return { convert, rates: converter };
   }
 }
 

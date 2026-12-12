@@ -1,3 +1,6 @@
+import { localDay, toDay } from '../../../common/recurrence/date-only';
+import { formatDay } from '../../../contracts/money/day';
+
 // Cell values, dates and periods as the reports read them: custom-table cells
 // are free text, so numbers and dates are parsed leniently.
 
@@ -135,26 +138,22 @@ export function toDateKey(value: unknown): string {
     return value.split('T')[0];
   }
   if (value instanceof Date) {
-    return value.toISOString().split('T')[0];
+    return formatDay(value);
   }
   try {
     const dateInput = toParsableDateInput(value);
     if (dateInput === null) {
-      return new Date().toISOString().split('T')[0];
+      return localDay(new Date());
     }
 
     const asDate = new Date(dateInput);
     if (!Number.isNaN(asDate.getTime())) {
-      return asDate.toISOString().split('T')[0];
+      return formatDay(asDate);
     }
   } catch {
     // ignore
   }
-  return new Date().toISOString().split('T')[0];
-}
-
-export function round2(value: number): number {
-  return Math.round(value * 100) / 100;
+  return localDay(new Date());
 }
 
 /**
@@ -163,5 +162,5 @@ export function round2(value: number): number {
  * calling Date methods on it throws.
  */
 export function dayOf(value: Date | string): string {
-  return typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+  return toDay(value);
 }

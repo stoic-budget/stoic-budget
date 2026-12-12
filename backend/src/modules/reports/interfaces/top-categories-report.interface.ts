@@ -10,16 +10,16 @@ export interface TopCategoriesReport {
     to: string;
   };
   totals: {
-    income: number;
-    expense: number;
-    net: number;
+    income: number | null;
+    expense: number | null;
+    net: number | null;
     transactions: number;
   };
   categories: Array<{
     id: string | null;
     name: string;
-    amount: number;
-    percentage: number;
+    amount: number | null;
+    percentage: number | null;
     transactions: number;
     type: TransactionType;
     color?: string | null;
@@ -27,14 +27,14 @@ export interface TopCategoriesReport {
   }>;
   banks: Array<{
     bankName: string;
-    amount: number;
-    percentage: number;
+    amount: number | null;
+    percentage: number | null;
     statements: number;
   }>;
   counterparties: Array<{
     name: string;
-    amount: number;
-    percentage: number;
+    amount: number | null;
+    percentage: number | null;
     transactions: number;
     type: TransactionType;
   }>;

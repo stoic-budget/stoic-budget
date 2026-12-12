@@ -53,6 +53,7 @@ describe('Account statement coverage (e2e)', () => {
     verified?: boolean;
     documentNumber?: string;
     duplicateOfId?: string;
+    currency?: string;
   };
 
   /** A statement saved as parsing leaves it, with its rows. */
@@ -91,7 +92,7 @@ describe('Account statement coverage (e2e)', () => {
           transactionDate: new Date(row.date),
           counterpartyName: 'ACME Store - Wireless Buds',
           paymentPurpose: 'Purchase',
-          currency,
+          currency: row.currency ?? currency,
           transactionType: row.amount > 0 ? TransactionType.INCOME : TransactionType.EXPENSE,
           amount: Math.abs(row.amount),
           credit: row.amount > 0 ? row.amount : null,
@@ -159,6 +160,30 @@ describe('Account statement coverage (e2e)', () => {
     await as(owner, request(server()).get(`/wallets/${otherWalletId}/statement-coverage`)).expect(
       404,
     );
+  });
+
+  it('does not check a movement it would have to add up across currencies', async () => {
+    const mixedWallet = await newWallet('Two currencies');
+    await seedStatement(
+      owner,
+      {
+        walletId: mixedWallet,
+        statementDateFrom: new Date('2026-05-01'),
+        statementDateTo: new Date('2026-05-31'),
+        balanceStart: 100,
+        balanceEnd: 150,
+      },
+      [
+        { date: '2026-05-10', amount: 80 },
+        { date: '2026-05-20', amount: -30, currency: 'XTS' },
+        { date: '2026-05-21', amount: -5 },
+      ],
+    );
+
+    const coverage = await coverageOf(owner, mixedWallet);
+
+    expect(coverage.movementMismatches).toEqual([]);
+    expect(coverage.unexplained).toBe(0);
   });
 
   it('finds gaps, copies, chain breaks and movement mismatches, and nothing else fills a gap', async () => {

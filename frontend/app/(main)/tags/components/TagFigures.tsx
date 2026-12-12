@@ -20,7 +20,8 @@ export function TagFigures({
   money: (value: number) => string;
 }): React.JSX.Element {
   const t = useIntlayer('tagPage');
-  const amount = (value: number) => <PrivateAmount>{money(value)}</PrivateAmount>;
+  const amount = (value: number | null) =>
+    value === null ? '—' : <PrivateAmount>{money(value)}</PrivateAmount>;
   const days = (count: number) => t.daysValue.value.replace('{count}', String(count));
   return (
     <Figures
@@ -35,7 +36,11 @@ export function TagFigures({
           ? []
           : [
               { key: 'since', label: t.daysSince, value: days(summary.daysSinceLast) },
-              { key: 'break', label: t.longestBreak, value: days(summary.longestGapDays ?? 0) },
+              {
+                key: 'break',
+                label: t.longestBreak,
+                value: summary.longestGapDays === null ? '—' : days(summary.longestGapDays),
+              },
             ]),
       ]}
     />

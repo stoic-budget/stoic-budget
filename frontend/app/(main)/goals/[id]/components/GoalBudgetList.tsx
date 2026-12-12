@@ -67,25 +67,40 @@ export function GoalBudgetList({
                 {budget.name}
               </Typography>
               <Typography variant="body2">
-                <PrivateAmount>{formatAmount(budget.actualMonthly)}</PrivateAmount>{' '}
+                <PrivateAmount>
+                  {budget.actualMonthly === null ? '—' : formatAmount(budget.actualMonthly)}
+                </PrivateAmount>{' '}
                 <Typography component="span" variant="body2" sx={{ color: 'text.secondary' }}>
-                  / <PrivateAmount>{formatAmount(budget.plannedMonthly)}</PrivateAmount>
+                  /{' '}
+                  <PrivateAmount>
+                    {budget.plannedMonthly === null ? '—' : formatAmount(budget.plannedMonthly)}
+                  </PrivateAmount>
                 </Typography>
               </Typography>
             </Box>
-            <LinearProgress
-              variant="determinate"
-              value={Math.min(budget.percentUsed, 100)}
-              color={progressColor(budget.percentUsed)}
-              sx={{ height: 6, borderRadius: tokens.radius.full, my: 1 }}
-            />
+            {/* Unknown spending has no bar: an empty green one would read as room. */}
+            {budget.percentUsed === null ? (
+              <Box sx={{ height: 6, my: 1 }} />
+            ) : (
+              <LinearProgress
+                variant="determinate"
+                value={Math.min(budget.percentUsed, 100)}
+                color={progressColor(budget.percentUsed)}
+                sx={{ height: 6, borderRadius: tokens.radius.full, my: 1 }}
+              />
+            )}
             {/* The chart puts every budget on a monthly axis; this line is the
                 budget's own window, which is what /budgets shows. Printing both
                 keeps the two screens reconcilable instead of leaving the monthly
                 figure looking like a discrepancy. */}
             <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               {nativePeriodLabel}:{' '}
-              <PrivateAmount>{formatAmount(budget.nativePeriod.actual)}</PrivateAmount> /{' '}
+              <PrivateAmount>
+                {budget.nativePeriod.actual === null
+                  ? '—'
+                  : formatAmount(budget.nativePeriod.actual)}
+              </PrivateAmount>{' '}
+              /{' '}
               <PrivateAmount>
                 {formatMoney(budget.limitAmount, budget.limitCurrency, locale)}
               </PrivateAmount>{' '}

@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, DecimalString, MissingRate, Timestamp, type Wire } from '../common/wire';
 
 export const LoanMethod = Schema.Literals(['annuity', 'linear', 'interest_only']);
 export type LoanMethod = Wire<typeof LoanMethod>;
@@ -97,6 +97,7 @@ export const LoanSchedule = Schema.Struct({
   startDate: DateOnly,
   principal: Schema.Number,
   today: DateOnly,
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /**
    * Currencies of the account's rows with no exchange rate on their day: left
    * out of the real balance, as in `GET /wallets/:id`.

@@ -4,6 +4,7 @@ import Skeleton from '@mui/material/Skeleton';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
+import { SetRateLink } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { categoryTones } from '@/app/components/charts/chart-theme';
 import {
   MonthBars,
@@ -39,7 +40,7 @@ export default function CategoryPage(): React.JSX.Element {
 
   const data = category.data;
   const info = summary.data;
-  const money = (value: number) => formatMoney(value, info?.currency ?? 'EUR', locale);
+  const money = (value: number) => formatMoney(value, info?.currency ?? '', locale);
   const name = data ? getCategoryDisplayName(data, locale) : undefined;
   const monthName = month ? monthLabel(month, locale) : '';
 
@@ -79,7 +80,8 @@ export default function CategoryPage(): React.JSX.Element {
           {info && <CategoryFigures summary={info} money={money} />}
           {info && info.missingRates.length > 0 && (
             <p className="seneca-all-tx__muted" role="status">
-              {t.missingRates.value.replace('{{currencies}}', () => info.missingRates.join(', '))}
+              {t.missingRates.value.replace('{{currencies}}', () => info.missingRates.join(', '))}{' '}
+              <SetRateLink gaps={info.missing} />
             </p>
           )}
           {info?.otherDirection && (

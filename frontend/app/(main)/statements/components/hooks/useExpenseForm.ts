@@ -194,8 +194,8 @@ export function useExpenseForm({
   }, [currencyItems, currencyQuery, manualDraft.currency]);
 
   const hasManualAmount = useMemo(
-    () => hasPositiveManualAmount(manualDraft.amount),
-    [manualDraft.amount],
+    () => hasPositiveManualAmount(manualDraft.amount, manualDraft.currency),
+    [manualDraft.amount, manualDraft.currency],
   );
 
   const manualValidation = useMemo(() => validateManualExpenseDraft(manualDraft), [manualDraft]);

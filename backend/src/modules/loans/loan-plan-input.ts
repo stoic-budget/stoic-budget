@@ -1,8 +1,6 @@
+import { toDay } from '../../common/recurrence/date-only';
 import type { LoanTerms } from '../../entities/loan-terms.entity';
 import type { LoanPlanInput } from './engine/loan-plan';
-
-const toDay = (value: string | Date): string =>
-  typeof value === 'string' ? value.slice(0, 10) : value.toISOString().slice(0, 10);
 
 /** Stored terms as the schedule engine takes them. */
 export function planInputOf(terms: LoanTerms, currency?: string): LoanPlanInput {

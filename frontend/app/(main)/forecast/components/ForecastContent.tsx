@@ -10,6 +10,7 @@ import { LoadError } from '@/app/components/ui/load-error';
 import { joinSummary, PageTitle } from '@/app/components/ui/page-title';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { TextTabs } from '@/app/components/ui/text-tabs';
+import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { formatMoney } from '@/app/lib/format-money';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
@@ -25,12 +26,14 @@ import { ForecastEvents } from './ForecastEvents';
 import { FORECAST_CARD_SX } from './ForecastKpi';
 import { ForecastSkeleton } from './ForecastSkeleton';
 import { ForecastUpcomingHeader, fill } from './ForecastUpcomingHeader';
+import { isKnownForecast } from './forecast-known';
 import { PaycheckPlanner } from './PaycheckPlanner';
 
 const formatDate = (date: string): string =>
   formatStoredDateWithOptions(date, { day: 'numeric', month: 'short' });
 
 export function ForecastContent() {
+  const { workspaceCurrency } = useCurrencyDisplay();
   const t = useIntlayer('forecastPage');
   const { locale } = useLocale();
   const {
@@ -54,7 +57,7 @@ export function ForecastContent() {
     }
   }
 
-  const currency = data?.currency ?? 'KZT';
+  const currency = data?.currency ?? workspaceCurrency;
   // Whole sums without ".00" (−€850, not −€850.00); cents only where there are some.
   const formatAmount = (value: number) =>
     formatMoney(value, currency, locale, Number.isInteger(value) ? { fractionDigits: 0 } : {});
@@ -135,125 +138,137 @@ export function ForecastContent() {
           }}
         >
           <ForecastCaveats caveats={data.caveats} monthsObserved={data.monthsObserved} />
-          {/* Amounts in a currency with no rate count at face value: say which (#787). */}
+          {/* A currency with no rate makes the forecast unknown, not a face-value guess: say which (#787). */}
           {data.missingRates?.length ? (
             <Box sx={{ '& .seneca-dashboard__rates-banner': { m: 0 } }}>
-              <MissingRatesBanner currencies={[...data.missingRates]} />
+              <MissingRatesBanner notCounted={[...data.missingRates]} missing={data.missing} />
             </Box>
           ) : null}
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-              gap: 2,
-            }}
-          >
-            {data.profile === 'business' ? (
-              // A growing balance has no runway in months; it gets the period's change
-              // as its figure, and stands in for an empty "no shortfall" card too.
-              <Kpi
-                label={t.runway.value}
-                value={
-                  data.runwayMonths === null
-                    ? t.runwayGrowing.value
-                    : fill(t.runwayMonths.value, {
-                        months: new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(
-                          data.runwayMonths,
-                        ),
-                      })
-                }
-                note={
-                  data.runwayMonths === null
-                    ? fillTemplateNodes(
-                        fill(t.changeOverDays.value, { days: String(data.runwayDays) }),
-                        { amount: signedWhole(data.runwayChange) },
-                      )
-                    : undefined
-                }
-                tone={data.runwayMonths !== null && data.runwayMonths < 3 ? 'error' : undefined}
-              />
-            ) : (
-              <Kpi
-                label={t.safeToSpend.value}
-                value={<PrivateAmount>{formatAmount(data.safeToSpend.amount)}</PrivateAmount>}
-                note={fill(
-                  (data.safeToSpend.nextIncomeDate ? t.safeUntilPayday : t.safeUntil).value,
-                  { date: formatDate(data.safeToSpend.untilDate) },
+          {isKnownForecast(data) && (
+            <>
+              <Box
+                sx={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                  gap: 2,
+                }}
+              >
+                {data.profile === 'business' ? (
+                  // A growing balance has no runway in months; it gets the period's change
+                  // as its figure, and stands in for an empty "no shortfall" card too.
+                  <Kpi
+                    label={t.runway.value}
+                    value={
+                      data.runwayMonths === null
+                        ? t.runwayGrowing.value
+                        : fill(t.runwayMonths.value, {
+                            months: new Intl.NumberFormat(locale, {
+                              maximumFractionDigits: 1,
+                            }).format(data.runwayMonths),
+                          })
+                    }
+                    note={
+                      data.runwayMonths === null
+                        ? fillTemplateNodes(
+                            fill(t.changeOverDays.value, { days: String(data.runwayDays) }),
+                            { amount: signedWhole(data.runwayChange) },
+                          )
+                        : undefined
+                    }
+                    tone={data.runwayMonths !== null && data.runwayMonths < 3 ? 'error' : undefined}
+                  />
+                ) : (
+                  <Kpi
+                    label={t.safeToSpend.value}
+                    value={<PrivateAmount>{formatAmount(data.safeToSpend.amount)}</PrivateAmount>}
+                    note={fill(
+                      (data.safeToSpend.nextIncomeDate ? t.safeUntilPayday : t.safeUntil).value,
+                      { date: formatDate(data.safeToSpend.untilDate) },
+                    )}
+                    tone={data.safeToSpend.amount > 0 ? 'success' : 'error'}
+                  />
                 )}
-                tone={data.safeToSpend.amount > 0 ? 'success' : 'error'}
-              />
-            )}
-            {data.taxReserve && data.taxReserve > 0 ? (
-              <Kpi
-                label={t.heldForTax.value}
-                value={<PrivateAmount>{formatAmount(data.taxReserve)}</PrivateAmount>}
-                note={(data.profile === 'business' ? t.heldForTaxBusiness : t.heldForTaxNote).value}
-              />
-            ) : null}
-            <Kpi
-              label={t.lowestBalance.value}
-              value={<PrivateAmount>{formatAmount(data.lowestBalance)}</PrivateAmount>}
-              note={fill(t.onDate.value, { date: formatDate(data.lowestBalanceDate) })}
-              tone={data.lowestBalance < 0 ? 'error' : undefined}
-            />
-            {/* No shortfall is the normal case, not news: said once, in neutral. */}
-            {data.shortfallDate ? (
-              <Kpi
-                label={t.shortfall.value}
-                value={fill(t.shortfallOn.value, { date: formatDate(data.shortfallDate) })}
-                tone="error"
-              />
-            ) : data.profile === 'business' && data.runwayMonths === null ? null : (
-              <Kpi label={t.shortfall.value} value={t.noShortfall.value} />
-            )}
-            <Kpi
-              label={fill(t.closingBalance.value, { days: String(data.horizonDays) })}
-              value={<PrivateAmount>{formatAmount(data.closingBalance)}</PrivateAmount>}
-            />
-          </Box>
+                {data.taxReserve === null || (data.taxReserve ?? 0) > 0 ? (
+                  <Kpi
+                    label={t.heldForTax.value}
+                    value={
+                      <PrivateAmount>
+                        {data.taxReserve == null ? '—' : formatAmount(data.taxReserve)}
+                      </PrivateAmount>
+                    }
+                    note={
+                      (data.profile === 'business' ? t.heldForTaxBusiness : t.heldForTaxNote).value
+                    }
+                  />
+                ) : null}
+                <Kpi
+                  label={t.lowestBalance.value}
+                  value={<PrivateAmount>{formatAmount(data.lowestBalance)}</PrivateAmount>}
+                  note={fill(t.onDate.value, { date: formatDate(data.lowestBalanceDate) })}
+                  tone={data.lowestBalance < 0 ? 'error' : undefined}
+                />
+                {/* No shortfall is the normal case, not news: said once, in neutral. */}
+                {data.shortfallDate ? (
+                  <Kpi
+                    label={t.shortfall.value}
+                    value={fill(t.shortfallOn.value, { date: formatDate(data.shortfallDate) })}
+                    tone="error"
+                  />
+                ) : data.profile === 'business' && data.runwayMonths === null ? null : (
+                  <Kpi label={t.shortfall.value} value={t.noShortfall.value} />
+                )}
+                <Kpi
+                  label={fill(t.closingBalance.value, { days: String(data.horizonDays) })}
+                  value={<PrivateAmount>{formatAmount(data.closingBalance)}</PrivateAmount>}
+                />
+              </Box>
 
-          <Box sx={FORECAST_CARD_SX}>
-            {/* What the curve assumes, above it and in two quiet lines: spending,
+              <Box sx={FORECAST_CARD_SX}>
+                {/* What the curve assumes, above it and in two quiet lines: spending,
                 then income and the overdue bills it treats as paid today. */}
-            <Box sx={{ mb: 2, display: 'grid', gap: 0.25 }}>
-              <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
-                {fillTemplateNodes(
-                  fill(t.everydayNote.value, { months: String(data.monthsObserved) }),
-                  { amount: formatAmount(data.everydayMonthly) },
-                )}
-              </Typography>
-              {(data.irregularIncomeMonthly > 0 || data.unscheduledCommitted > 0 || hasOverdue) && (
-                <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
-                  {[
-                    data.irregularIncomeMonthly > 0 &&
-                      fillTemplateNodes(t.irregularIncomeNote.value, {
-                        amount: formatAmount(data.irregularIncomeMonthly),
-                      }),
-                    data.unscheduledCommitted > 0 &&
-                      fillTemplateNodes(t.unscheduled.value, {
-                        amount: formatAmount(data.unscheduledCommitted),
-                      }),
-                    hasOverdue && t.overdueAssumed.value,
-                  ]
-                    .filter(Boolean)
-                    .map((part, index) => (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list of notes
-                      <span key={index}>
-                        {index > 0 && ' · '}
-                        {part}
-                      </span>
-                    ))}
-                </Typography>
-              )}
-            </Box>
-            <ForecastChart
-              days={data.days}
-              events={data.events}
-              lowest={{ date: data.lowestBalanceDate, value: data.lowestBalance }}
-              formatValue={formatAmount}
-              formatTick={formatTick}
-            />
-          </Box>
+                <Box sx={{ mb: 2, display: 'grid', gap: 0.25 }}>
+                  <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
+                    {fillTemplateNodes(
+                      fill(t.everydayNote.value, { months: String(data.monthsObserved) }),
+                      { amount: formatAmount(data.everydayMonthly) },
+                    )}
+                  </Typography>
+                  {(data.irregularIncomeMonthly > 0 ||
+                    data.unscheduledCommitted > 0 ||
+                    hasOverdue) && (
+                    <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
+                      {[
+                        data.irregularIncomeMonthly > 0 &&
+                          fillTemplateNodes(t.irregularIncomeNote.value, {
+                            amount: formatAmount(data.irregularIncomeMonthly),
+                          }),
+                        data.unscheduledCommitted > 0 &&
+                          fillTemplateNodes(t.unscheduled.value, {
+                            amount: formatAmount(data.unscheduledCommitted),
+                          }),
+                        hasOverdue && t.overdueAssumed.value,
+                      ]
+                        .filter(Boolean)
+                        .map((part, index) => (
+                          // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list of notes
+                          <span key={index}>
+                            {index > 0 && ' · '}
+                            {part}
+                          </span>
+                        ))}
+                    </Typography>
+                  )}
+                </Box>
+                <ForecastChart
+                  days={data.days}
+                  events={data.events}
+                  lowest={{ date: data.lowestBalanceDate, value: data.lowestBalance }}
+                  formatValue={formatAmount}
+                  formatTick={formatTick}
+                />
+              </Box>
+            </>
+          )}
 
           <PaycheckPlanner />
 

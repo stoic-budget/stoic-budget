@@ -344,6 +344,18 @@ describe('Stoic signals — behaviour', () => {
       )?.params,
     ).toEqual({ count: 6, percent: 14, monthlyAmount: 420 });
   });
+
+  it('says nothing of subscriptions whose total is unknown for want of a rate', () => {
+    expect(
+      find(
+        withBehavior({
+          cashFlow: flow([5000, 3000]),
+          subscriptions: { count: 6, monthlyTotal: null },
+        }),
+        'stoic.subscriptions_share',
+      ),
+    ).toBeUndefined();
+  });
 });
 
 describe('Stoic signals — generosity', () => {

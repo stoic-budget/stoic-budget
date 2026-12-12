@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, DecimalString, MissingRate, Timestamp, type Wire } from '../common/wire';
 
 export const CategoryType = Schema.Literals(['income', 'expense']);
 export type CategoryType = Wire<typeof CategoryType>;
@@ -113,10 +113,12 @@ export const WalletItem = Schema.Struct({
   creditLimit: Schema.NullOr(DecimalString),
   /**
    * Opening balance plus the counted rows booked to it, in the account's currency
-   * (a row in another one at the rate of its day); below zero for a debt.
+   * (a row in another one at the rate of its day); below zero for a debt. Null while a row
+   * is in a currency with no rate on its day (`unconvertedCurrencies`): never a smaller sum.
    */
-  balance: Schema.Number,
-  /** Currencies of rows in another currency left out of `balance`: no rate on their day. */
+  balance: Schema.NullOr(Schema.Number),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
+  /** Currencies of rows in another currency with no rate on their day: they make `balance` null. */
   unconvertedCurrencies: Schema.Array(Schema.String),
   transactionCount: Schema.Number,
   /** Rows of the account still waiting in Review: not in the balance until approved. */
@@ -141,8 +143,12 @@ export type WalletList = Wire<typeof WalletList>;
  */
 export const WalletSummary = Schema.Struct({
   currency: Schema.String,
-  assets: Schema.Number,
-  debts: Schema.Number,
+  /** The three totals are null while an account's currency has no rate: see `unconverted`. */
+  assets: Schema.NullOr(Schema.Number),
+  debts: Schema.NullOr(Schema.Number),
+  /** Part of `assets` that no account holds: banks without one, rows booked to none. */
+  outsideAccounts: Schema.NullOr(Schema.Number),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   unconverted: Schema.Array(
     Schema.Struct({ currency: Schema.String, assets: Schema.Number, debts: Schema.Number }),
   ),
@@ -203,6 +209,7 @@ export const WalletBalanceDays = Schema.Struct({
       balances: Schema.Record(Schema.String, Schema.NullOr(Schema.Number)),
     }),
   ),
+  missing: Schema.optionalKey(Schema.Array(MissingRate)),
   /** Account currencies with no rate on some day of the month. */
   unconverted: Schema.Array(Schema.String),
 });

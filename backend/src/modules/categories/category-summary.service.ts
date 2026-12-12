@@ -2,21 +2,24 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
-import { onlyFlows } from '../../common/utils/counted-transactions.util';
+import { flowAmountSql, onlyFlows, refundSql } from '../../common/utils/counted-transactions.util';
+import { convertedBucket, roundToScale } from '../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
   readablePrivateSql,
 } from '../../common/utils/transaction-privacy.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import type { CategorySummary } from '../../contracts';
 import { Category, CategoryType } from '../../entities/category.entity';
 import { Payee } from '../../entities/payee.entity';
 import { Transaction, TransactionType } from '../../entities/transaction.entity';
 import { CurrencyConverter, normalizeCurrencyCode } from '../exchange-rates/currency-converter';
+import { wasLeftOut } from '../exchange-rates/day-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { lastDayOf, monthsTo } from '../payees/payee-flows';
 import { isNettedRefund } from '../reports/refund.util';
 import { WorkspaceCurrencyService } from '../workspaces/workspace-currency.service';
-import { branchesOf, round2, type SummaryRow, summarize } from './category-summary.util';
+import { branchesOf, type SummaryRow, summarize } from './category-summary.util';
 
 /**
  * The category page: twelve months of one category and its subcategories,
@@ -42,9 +45,9 @@ export class CategorySummaryService {
     workspaceId: string,
     categoryId: string,
     viewerMemberId: string | null,
-    netRefunds = false,
-    today = new Date().toISOString().slice(0, 10),
+    asOf?: string,
   ): Promise<CategorySummary> {
+    const today = asOf ?? (await clockToday(this.categoryRepository, workspaceId));
     const categories = await this.categoryRepository.find({
       where: { workspaceId },
       select: { id: true, name: true, parentId: true, type: true },
@@ -76,11 +79,11 @@ export class CategorySummaryService {
         'payeeId',
       )
       .addSelect('COUNT(*)', 'count')
-      // The debit of an expense, the credit of an income, as the reports read them.
-      .addSelect(
-        'SUM(ABS(COALESCE(CASE WHEN transaction.transactionType = :income THEN transaction.credit ELSE transaction.debit END, 0)))',
-        'amount',
-      )
+      // "Times" counts what was bought, not the refunds that came back.
+      // What each row moved, as the reports read it; rows sharing an amount are one bucket with
+      // a count, so each converts and rounds on its own (convertedBucket).
+      .addSelect(flowAmountSql('transaction'), 'amount')
+      .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('transaction')})`, 'purchases')
       .where('transaction.workspaceId = :workspaceId', { workspaceId })
       .andWhere('transaction.categoryId IN (:...ids)', {
         ids: [...branchesOf(root.id, nodes).keys()],
@@ -96,6 +99,7 @@ export class CategorySummaryService {
       .addGroupBy('3')
       .addGroupBy('4')
       .addGroupBy('5')
+      .addGroupBy('7')
       .getRawMany<{
         day: string;
         type: TransactionType;
@@ -103,6 +107,7 @@ export class CategorySummaryService {
         categoryId: string;
         payeeId: string | null;
         count: string;
+        purchases: string;
         amount: string;
       }>();
 
@@ -116,27 +121,32 @@ export class CategorySummaryService {
     const direction = income ? TransactionType.INCOME : TransactionType.EXPENSE;
     const rows: SummaryRow[] = [];
     let otherDirection = 0;
+    // The months holding a row that had no rate: their figures are a dash, not a smaller sum.
+    const unratedMonths = new Set<string>();
     for (const row of raw) {
-      const amount = converter.convert(
+      const converted = converter.convert(
         Number(row.amount),
         normalizeCurrencyCode(row.currency),
         row.day,
       );
+      const amount = convertedBucket(converted, Number(row.count), target);
       const refund = isNettedRefund(
         {
           type: row.type === TransactionType.INCOME ? 'income' : 'expense',
           isTransfer: false,
           categoryId: row.categoryId,
         },
-        netRefunds,
+        true,
         id => expenseCategories.has(id),
       );
       if (row.type === direction || refund) {
+        // Only a row the page adds up can make its month a gap.
+        if (wasLeftOut(converter, row, converted)) unratedMonths.add(row.day.slice(0, 7));
         rows.push({
           day: row.day,
           categoryId: row.categoryId,
           payeeId: row.payeeId,
-          count: Number(row.count),
+          count: Number(row.purchases),
           amount: refund ? -amount : amount,
         });
       } else {
@@ -152,17 +162,31 @@ export class CategorySummaryService {
         })
       : [];
 
+    const figures = summarize(
+      nodes.find(node => node.id === root.id) as (typeof nodes)[number],
+      nodes,
+      rows,
+      months,
+      new Map(payees.map(payee => [payee.id, payee.name])),
+    );
+    const unrated = unratedMonths.size > 0;
     return {
       currency: target,
       direction: income ? 'income' : 'expense',
-      ...summarize(
-        nodes.find(node => node.id === root.id) as (typeof nodes)[number],
-        nodes,
-        rows,
-        months,
-        new Map(payees.map(payee => [payee.id, payee.name])),
-      ),
-      otherDirection: otherDirection > 0 ? { amount: round2(otherDirection) } : null,
+      ...figures,
+      months: figures.months.map(entry => ({
+        ...entry,
+        amount: unratedMonths.has(entry.month) ? null : entry.amount,
+      })),
+      thisMonth: unratedMonths.has(months[months.length - 1]) ? null : figures.thisMonth,
+      averagePerMonth: unrated ? null : figures.averagePerMonth,
+      lastYearTotal: unrated ? null : figures.lastYearTotal,
+      // A ranking or a split added up without the unrated rows would read as the whole.
+      ...(unrated ? { subcategories: [], topPayees: [] } : {}),
+      otherDirection:
+        otherDirection > 0 && converter.missing.length === 0
+          ? { amount: roundToScale(otherDirection) }
+          : null,
       missingRates: converter.missing,
     };
   }

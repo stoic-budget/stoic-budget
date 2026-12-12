@@ -4,8 +4,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { toEnum } from '../../common/effect/to-enum';
 import { appError } from '../../common/errors/app-error';
-import { onlyCounted } from '../../common/utils/counted-transactions.util';
 import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { fittedAmount } from '../../common/utils/currency-amount-fit.util';
+import { clockToday } from '../../common/utils/workspace-clock.util';
 import {
   readWorkspaceProfile,
   type WorkspaceProfile,
@@ -35,12 +36,12 @@ import {
 import { DEBT_WALLET_TYPES } from '../../entities/wallet.entity';
 import { AuditService } from '../audit/audit.service';
 import {
-  addAmount,
   type CurrencyAmounts,
   CurrencyConverter,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { earliestMissing, missingFromDays } from '../exchange-rates/missing-days';
 import { balanceAccountName } from './balance-account-name';
 import {
   cashWallets,
@@ -53,8 +54,16 @@ import {
 import { defaultAccountsFor } from './balance-default-accounts';
 import { exportBalanceAsExcel, exportBalanceAsPdf } from './balance-export';
 import { ACCOUNTING_ONLY_SECTIONS } from './balance-personal-accounts';
+import { fillAmounts } from './balance-sheet-nodes';
+import { sheetTotals } from './balance-sheet-totals';
+import type { LeftOutDays } from './balance-wallet-series';
 import { type CashSources, debtSeries, walletCashSeries } from './balance-wallet-series';
 import { BalanceExportFormat } from './dto/export-balance.dto';
+import { addOpeningBalancesLine, OPENING_BALANCES_CODE, openingBalances } from './opening-balances';
+import { retainedEarnings } from './retained-earnings';
+import { sheetHoldingGaps } from './sheet-holding-gaps';
+import { resolveDate as asSnapshotDay } from './snapshot-series';
+import { unassignedRowsSeries } from './unassigned-rows';
 
 /** The one line whose risk is fixed rather than chosen. */
 export const CASH_ACCOUNT_CODE = 'ASSET_CASH';
@@ -98,17 +107,12 @@ export class BalanceService {
     return this.normalizeCurrency(workspace?.currency);
   }
 
-  private resolveDate(date?: string): string {
+  private async resolveDate(workspaceId: string, date?: string): Promise<string> {
     if (!date) {
-      return new Date().toISOString().split('T')[0];
+      return clockToday(this.balanceAccountRepository, workspaceId);
     }
 
-    const asDate = new Date(date);
-    if (Number.isNaN(asDate.getTime())) {
-      throw new BadRequestException(appError('BALANCE_DATE_INVALID'));
-    }
-
-    return asDate.toISOString().split('T')[0];
+    return asSnapshotDay(date);
   }
 
   private toNumber(value: unknown): number {
@@ -120,10 +124,6 @@ export class BalanceService {
       return Number.isFinite(parsed) ? parsed : 0;
     }
     return 0;
-  }
-
-  private round(value: number): number {
-    return Math.round(value * 100) / 100;
   }
 
   private resolveAccountName(node: BalanceAccountNode, locale?: string): string {
@@ -171,35 +171,11 @@ export class BalanceService {
     return latestByAccount;
   }
 
-  private async getRetainedEarnings(workspaceId: string, date: string): Promise<CurrencyAmounts> {
-    const rows = await onlyCounted(
-      this.transactionRepository
-        .createQueryBuilder('transaction')
-        .leftJoin('transaction.statement', 'statement')
-        .select('transaction.currency', 'currency')
-        .addSelect('COALESCE(SUM(transaction.credit), 0)', 'totalCredit')
-        .addSelect('COALESCE(SUM(transaction.debit), 0)', 'totalDebit')
-        .where('transaction.workspaceId = :workspaceId', { workspaceId }),
-      'transaction',
-    )
-      .andWhere('transaction.transactionDate <= :date', { date })
-      // Rows of a statement in the trash are not part of the books.
-      .andWhere('(transaction.statementId IS NULL OR statement.deletedAt IS NULL)')
-      .groupBy('transaction.currency')
-      .getRawMany<{ currency: string; totalCredit: string; totalDebit: string }>();
-
-    const earnings: CurrencyAmounts = new Map();
-    for (const row of rows) {
-      addAmount(
-        earnings,
-        normalizeCurrencyCode(row.currency),
-        this.toNumber(row.totalCredit) - this.toNumber(row.totalDebit),
-      );
-    }
-    return earnings;
+  private getRetainedEarnings(workspaceId: string, date: string) {
+    return retainedEarnings(this.transactionRepository, workspaceId, date);
   }
 
-  private async getAutoComputedCashBalance(workspaceId: string, date: string, noRate: Set<string>) {
+  private async getAutoComputedCashBalance(workspaceId: string, date: string, noRate: LeftOutDays) {
     const series = await this.getCashSeries(workspaceId, [date], {}, noRate);
     return series.get(date) ?? new Map();
   }
@@ -212,9 +188,10 @@ export class BalanceService {
    * - every active account that is not a debt, whoever created it: its
    *   opening balance plus the movements booked to it;
    * - plus, for bank statements no account holds, the closing balance of the
-   *   latest statement of each bank account.
+   *   latest statement of each bank account;
+   * - plus the counted rows booked to no account that no such statement covers.
    *
-   * Both together, so creating the first account moves money between the two
+   * All together, so creating the first account moves money between the two
    * parts instead of dropping every other bank from the total. Debts (cards,
    * loans) are liabilities, not negative cash. Statements in the trash, and
    * their rows, are left out. Net worth asks with `NET_WORTH_SCOPE`, which
@@ -225,15 +202,16 @@ export class BalanceService {
     workspaceId: string,
     dates: string[],
     scope: WalletScope = {},
-    missing?: Set<string>,
+    missing?: LeftOutDays,
   ): Promise<Map<string, CurrencyAmounts>> {
     const wallets = await cashWallets(this.walletRepository, workspaceId, scope);
 
-    const [walletSeries, statementSeries] = await Promise.all([
+    const [walletSeries, statementSeries, unassignedSeries] = await Promise.all([
       walletCashSeries(this.cashSources, workspaceId, wallets, dates, missing),
       statementCashSeries(this.statementRepository, workspaceId, dates),
+      unassignedRowsSeries(this.transactionRepository, workspaceId, dates),
     ]);
-    return sumSeries(dates, walletSeries, statementSeries);
+    return sumSeries(dates, sumSeries(dates, walletSeries, statementSeries), unassignedSeries);
   }
 
   /** Ids of the accounts net worth would read but that are set not to count in it. */
@@ -250,7 +228,7 @@ export class BalanceService {
     workspaceId: string,
     dates: string[],
     scope: WalletScope = {},
-    missing?: Set<string>,
+    missing?: LeftOutDays,
   ) {
     const where = { type: In([...DEBT_WALLET_TYPES]) };
     const debts = await seriesWallets(this.walletRepository, workspaceId, where, scope);
@@ -494,10 +472,11 @@ export class BalanceService {
   ): Promise<BalanceSheetResponse> {
     await this.ensureSeeded(workspaceId);
 
-    const snapshotDate = this.resolveDate(date);
+    const snapshotDate = await this.resolveDate(workspaceId, date);
     // Account rows left out of cash or debts for want of a rate on their day.
-    const leftOutRates = new Set<string>();
-    const [accounts, snapshotsMap, cash, debts, retainedEarnings, currency, profile] =
+    const cashLeftOut: LeftOutDays = new Map();
+    const debtsLeftOut: LeftOutDays = new Map();
+    const [accounts, snapshotsMap, cash, debts, retained, openings, currency, profile] =
       await Promise.all([
         this.balanceAccountRepository.find({
           where: { workspaceId },
@@ -507,11 +486,18 @@ export class BalanceService {
           },
         }),
         this.getLatestSnapshotMap(workspaceId, snapshotDate),
-        this.getAutoComputedCashBalance(workspaceId, snapshotDate, leftOutRates),
-        this.getDebtSeries(workspaceId, [snapshotDate], {}, leftOutRates).then(
+        this.getAutoComputedCashBalance(workspaceId, snapshotDate, cashLeftOut),
+        this.getDebtSeries(workspaceId, [snapshotDate], {}, debtsLeftOut).then(
           ({ total }) => total.get(snapshotDate) ?? new Map<string, number>(),
         ),
         this.getRetainedEarnings(workspaceId, snapshotDate),
+        openingBalances(
+          this.walletRepository,
+          this.statementRepository,
+          this.transactionRepository,
+          workspaceId,
+          snapshotDate,
+        ),
         this.getWorkspaceCurrency(workspaceId),
         this.getWorkspaceProfile(workspaceId),
       ]);
@@ -524,17 +510,36 @@ export class BalanceService {
       [
         ...cash.keys(),
         ...debts.keys(),
-        ...retainedEarnings.keys(),
+        ...retained.keys(),
+        ...openings.keys(),
         ...[...snapshotsMap.values()].map(snapshotCurrency),
       ].map(code => ({ currency: code, date: snapshotDate })),
       workspaceId,
     );
 
-    const autoAmountsByCode = new Map<string, number>([
-      ['ASSET_CASH', converter.convertAll(cash, snapshotDate)],
-      [DEBTS_ACCOUNT_CODE, converter.convertAll(debts, snapshotDate)],
-      ['EQUITY_RETAINED_EARNINGS', converter.convertAll(retainedEarnings, snapshotDate)],
+    const computed = (amounts: CurrencyAmounts, leftOut?: LeftOutDays) => {
+      const total = converter.convertAllOrNull(amounts, snapshotDate);
+      return leftOut?.size ? null : total;
+    };
+    const autoAmountsByCode = new Map<string, number | null>([
+      ['ASSET_CASH', computed(cash, cashLeftOut)],
+      [DEBTS_ACCOUNT_CODE, computed(debts, debtsLeftOut)],
+      ['EQUITY_RETAINED_EARNINGS', computed(retained)],
+      [OPENING_BALANCES_CODE, computed(openings)],
     ]);
+    // A holding with no rate is missing from its account's stored balance.
+    const unrated = await sheetHoldingGaps(
+      this.balanceAccountRepository,
+      this.exchangeRatesService,
+      accounts,
+      currency,
+      snapshotDate,
+    );
+    const leftOut = earliestMissing(
+      missingFromDays(cashLeftOut),
+      missingFromDays(debtsLeftOut),
+      unrated.missing,
+    );
 
     const nodesById = new Map<string, BalanceAccountNode>();
     for (const account of accounts) {
@@ -549,10 +554,13 @@ export class BalanceService {
         isAutoComputed: account.isAutoComputed,
         isExpandable: account.isExpandable,
         amount: 0,
+        entered: null,
         children: [],
         position: account.position,
       });
     }
+
+    addOpeningBalancesLine(accounts, nodesById);
 
     const roots: BalanceAccountNode[] = [];
     for (const account of accounts) {
@@ -568,38 +576,14 @@ export class BalanceService {
       }
     }
 
-    const computeAmount = (node: BalanceAccountNode): number => {
-      const childrenTotal =
-        node.children.length > 0
-          ? node.children
-              .sort((a, b) => a.position - b.position)
-              .reduce((acc, child) => acc + computeAmount(child), 0)
-          : 0;
-
-      let amount = childrenTotal;
-
-      if (node.children.length === 0) {
-        if (node.isAutoComputed) {
-          amount = autoAmountsByCode.get(node.code) ?? 0;
-        } else {
-          const snapshot = snapshotsMap.get(node.id);
-          amount = snapshot
-            ? converter.convert(
-                this.toNumber(snapshot.amount),
-                snapshotCurrency(snapshot),
-                snapshotDate,
-              )
-            : 0;
-        }
-      }
-
-      node.amount = this.round(amount);
-      return node.amount;
-    };
-
-    for (const root of roots) {
-      computeAmount(root);
-    }
+    fillAmounts(roots, {
+      computed: autoAmountsByCode,
+      snapshots: snapshotsMap,
+      converter,
+      currency,
+      date: snapshotDate,
+      unknown: unrated.accountIds,
+    });
 
     const sortedRoots = roots.sort((a, b) => a.position - b.position);
     const assets = sortedRoots.filter(section => section.accountType === BalanceAccountType.ASSET);
@@ -612,26 +596,12 @@ export class BalanceService {
     this.localizeTree(assets, locale);
     this.localizeTree(liabilities, locale);
 
-    const assetsTotal = this.round(assets.reduce((acc, section) => acc + section.amount, 0));
-    const liabilitiesTotal = this.round(
-      liabilities.reduce((acc, section) => acc + section.amount, 0),
-    );
-    const difference = this.round(assetsTotal - liabilitiesTotal);
+    const totals = sheetTotals(assets, liabilities, converter, leftOut, currency);
 
     return {
       date: snapshotDate,
       currency,
-      assets: {
-        total: assetsTotal,
-        sections: assets,
-      },
-      liabilities: {
-        total: liabilitiesTotal,
-        sections: liabilities,
-      },
-      difference,
-      isBalanced: Math.abs(difference) < 0.01,
-      missingRates: [...new Set([...converter.missing, ...leftOutRates])].sort(),
+      ...totals,
       // A household still filed under the accounting chart can be moved onto
       // the one written in its own words; the page offers it, nothing forces it.
       personalLayoutAvailable:
@@ -665,7 +635,7 @@ export class BalanceService {
    * was not there.
    */
   async updateSnapshot(userId: string | null, workspaceId: string, dto: UpdateBalanceSnapshotBody) {
-    const snapshotDate = this.resolveDate(dto.date ?? undefined);
+    const snapshotDate = await this.resolveDate(workspaceId, dto.date ?? undefined);
     const account = await this.balanceAccountRepository.findOne({
       where: {
         id: dto.accountId,
@@ -681,8 +651,8 @@ export class BalanceService {
       throw new BadRequestException(appError('BALANCE_LINE_AUTO_CALCULATED'));
     }
 
-    const amount = this.round(dto.amount);
     const currency = dto.currency || (await this.getWorkspaceCurrency(workspaceId));
+    const amount = fittedAmount(dto.amount, currency, 'amount');
 
     const existingSnapshot = await this.balanceSnapshotRepository.findOne({
       where: {

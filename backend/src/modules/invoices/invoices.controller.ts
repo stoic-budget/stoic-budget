@@ -8,6 +8,7 @@ import { SchemaResponse } from '../../common/effect/schema-response';
 import { withoutNulls } from '../../common/effect/without-nulls';
 import { Permission } from '../../common/enums/permissions.enum';
 import { buildContentDisposition } from '../../common/utils/http-file.util';
+import { roundToScale } from '../../common/utils/money.util';
 import { deletedResponse } from '../../common/utils/responses.util';
 import {
   AgeingReport,
@@ -125,7 +126,7 @@ export class InvoicesController {
       amounts: overdue.map(row => ({
         currency: row.currency,
         overdue: row.amount,
-        fee: Math.round(((row.amount * lateFeePercent) / 100) * 100) / 100,
+        fee: roundToScale((row.amount * lateFeePercent) / 100),
       })),
     };
   }

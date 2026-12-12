@@ -1,3 +1,4 @@
+import { minorUnitsOf } from '@/app/lib/currency';
 import { resolveLocaleTag } from '@/app/lib/user-format';
 
 /** What a budget leaves for each of the days left in its period. */
@@ -21,18 +22,6 @@ export function dayKeyIn(now: Date, timeZone?: string): string {
   const part = (type: Intl.DateTimeFormatPartTypes): string =>
     parts.find(entry => entry.type === type)?.value ?? '';
   return `${part('year')}-${part('month')}-${part('day')}`;
-}
-
-function minorUnitDigits(currency: string): number {
-  try {
-    return (
-      new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
-        .maximumFractionDigits ?? 2
-    );
-  } catch {
-    // A code Intl does not know: cents, as most currencies have.
-    return 2;
-  }
 }
 
 const dayNumber = (day: string): number => {
@@ -59,10 +48,10 @@ export function leftPerDay({
   periodEnd?: string | null;
   today: string;
 }): LeftPerDay | null {
-  if (!periodStart || !periodEnd || today < periodStart || today > periodEnd) {
+  if (!(periodStart && periodEnd) || today < periodStart || today > periodEnd) {
     return null;
   }
-  const fractionDigits = minorUnitDigits(currency);
+  const fractionDigits = minorUnitsOf(currency);
   const scale = 10 ** fractionDigits;
   // Whole minor units first: 250.5 - 30.27 is 220.23000000000002 in floating point.
   const minorLeft = Math.round(remaining * scale);

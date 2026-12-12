@@ -29,19 +29,15 @@ import { formatDate } from '@/app/components/transactions/helpers/transactionFor
 import { Alert } from '@/app/components/ui/alert';
 import { Checkbox } from '@/app/components/ui/checkbox';
 import { EmptyState } from '@/app/components/ui/EmptyState';
-import {
-  CalendarLineIcon,
-  DuplicateLineIcon,
-  InboxLineIcon,
-  ReceiptLineIcon,
-} from '@/app/components/ui/empty-state-icons';
 import { sharedMuiTabsSx } from '@/app/components/ui/mui-tabs';
 import { PageTitle } from '@/app/components/ui/page-title';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
 import { Select } from '@/app/components/ui/select';
+import { useCurrencyDisplay } from '@/app/contexts/CurrencyDisplayContext';
 import { useKeyboardShortcuts } from '@/app/hooks/use-keyboard-shortcuts';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { minorUnitsOf } from '@/app/lib/currency';
 import { getNestedValue, resolveLabel } from '@/app/lib/side-panel-utils';
 import {
   getCategoryDisplayName,
@@ -69,15 +65,8 @@ import {
 import { ReviewDocumentGroup } from './ReviewDocumentGroup';
 import { ReviewRowsSkeleton } from './ReviewRowsSkeleton';
 import { ReviewRowThumb } from './ReviewRowThumb';
+import { EMPTY_ICONS } from './review-empty-icons';
 import { SwipeableRow } from './SwipeableRow';
-
-/** One line icon per tab, from the set every empty state uses. */
-const EMPTY_ICONS: Record<ReviewInboxKind, React.ReactNode> = {
-  transaction: <InboxLineIcon />,
-  receipt: <ReceiptLineIcon />,
-  duplicate: <DuplicateLineIcon />,
-  subscription: <CalendarLineIcon />,
-};
 
 /** The checkbox slot of a Documents row and of its header. */
 const SELECT_CELL_SX = {
@@ -123,6 +112,7 @@ const headerStyle = (column: ReviewColumn): React.CSSProperties => ({
 type Props = { state: UseReviewInboxResult };
 
 export function ReviewInboxView({ state }: Props) {
+  const { workspaceCurrency } = useCurrencyDisplay();
   const t = useIntlayer('reviewInbox');
   const payeeName = usePayeeName();
   const tOwner = useIntlayer('transactionOwner');
@@ -454,14 +444,17 @@ export function ReviewInboxView({ state }: Props) {
     const isSelected = selected.has(item.id);
     // The figure, then the currency code apart and quieter ("289.00 ILS"): a
     // bold ₪ or $ glued to the digits outweighed the payee's name.
+    // Only an empty currency is the workspace's; a code that is not a currency stays itself.
+    const itemCurrency =
+      ('currency' in item ? item.currency : null)?.trim().toUpperCase() || workspaceCurrency;
     const amount =
       'amount' in item && item.amount !== null
         ? {
             figure: new Intl.NumberFormat(locale, {
-              minimumFractionDigits: 2,
-              maximumFractionDigits: 2,
+              minimumFractionDigits: minorUnitsOf(itemCurrency),
+              maximumFractionDigits: minorUnitsOf(itemCurrency),
             }).format(item.amount),
-            currency: (('currency' in item && item.currency) || 'KZT').toUpperCase(),
+            currency: itemCurrency,
           }
         : null;
     const document = documentOf(item);

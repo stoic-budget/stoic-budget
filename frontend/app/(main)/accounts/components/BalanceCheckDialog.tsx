@@ -45,10 +45,13 @@ export function BalanceCheckDialog({
   const [touched, setTouched] = useState(false);
   const [result, setResult] = useState<BalanceCheckResult | null>(null);
 
-  const balance = parseBankBalance(text, debt);
+  const balance = parseBankBalance(text, debt, account.currency);
   // A debt reads as what is owed, as the person typed it.
-  const shown = (value: number) => formatMoney(debt ? -value : value, account.currency, locale);
-  const signed = (value: number) => formatMoney(value, account.currency, locale);
+  // An unknown balance (a row with no rate) is a dash, never a smaller figure.
+  const shown = (value: number | null) =>
+    value === null ? '—' : formatMoney(debt ? -value : value, account.currency, locale);
+  const signed = (value: number | null) =>
+    value === null ? '—' : formatMoney(value, account.currency, locale);
   const day = formatDay(result?.date ?? date, locale);
   // Rows without a rate, in Review or set aside as duplicates are not in our balance
   // yet: booking now would count them twice once they are. The server refuses it too.
@@ -131,7 +134,7 @@ export function BalanceCheckDialog({
       <div style={{ display: 'grid', gap: 4 }}>
         <strong style={{ fontSize: 15, fontWeight: 500, color: 'var(--attention)' }}>
           {fillTemplateNodes(t.mismatchTitle.value, {
-            amount: signed(Math.abs(result.difference)),
+            amount: signed(result.difference === null ? null : Math.abs(result.difference)),
           })}
         </strong>
         <span style={mutedStyle}>
@@ -143,9 +146,14 @@ export function BalanceCheckDialog({
           })}
         </span>
       </div>
-      <BalanceCheckReasons reasons={result.reasons} date={result.date} money={signed} />
+      <BalanceCheckReasons
+        reasons={result.reasons}
+        date={result.date}
+        money={signed}
+        missing={result.missing}
+      />
       {!canBook && <p style={{ ...mutedStyle, margin: 0 }}>{t.bookBlocked}</p>}
-      {canBook && (
+      {canBook && result.difference !== null && (
         <p style={{ ...mutedStyle, margin: 0 }}>
           {fillTemplateNodes(fill(t.bookHint.value, { payee: t.payee.value, date: day }), {
             amount: signed(result.difference),

@@ -53,7 +53,7 @@ export class TaxReturnsController {
     @WorkspaceId() workspaceId: string,
     @SchemaQuery(TaxReturnPeriodQuery) { periodStart, periodEnd }: TaxReturnPeriodQuery,
   ) {
-    return this.taxReturnsService.computeTotals(workspaceId, periodStart, periodEnd);
+    return this.taxReturnsService.preview(workspaceId, periodStart, periodEnd);
   }
 
   /**

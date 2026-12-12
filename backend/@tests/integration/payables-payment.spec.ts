@@ -70,8 +70,11 @@ function loadMigrations(): Function[] {
 
 const daysAgo = (days: number): string => {
   const date = new Date();
-  date.setUTCDate(date.getUTCDate() - days);
-  return date.toISOString().slice(0, 10);
+  date.setDate(date.getDate() - days);
+  // The server counts days in its own zone: local parts, not the UTC ones.
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+    .map(part => String(part).padStart(2, '0'))
+    .join('-');
 };
 
 describe('settling payables (real Postgres)', () => {
@@ -95,7 +98,7 @@ describe('settling payables (real Postgres)', () => {
     txRepo.save(
       txRepo.create({
         workspaceId,
-        transactionDate: new Date(daysAgo(3)),
+        transactionDate: new Date(`${daysAgo(3)}T00:00:00`),
         counterpartyName: 'Someone',
         paymentPurpose: 'Payment',
         currency: 'EUR',
@@ -116,7 +119,7 @@ describe('settling payables (real Postgres)', () => {
         vendor: 'Acme',
         amount: 120,
         currency: 'EUR',
-        dueDate: new Date(daysAgo(2)),
+        dueDate: new Date(`${daysAgo(2)}T00:00:00`),
         status: PayableStatus.TO_PAY,
         ...fields,
       }),
@@ -211,7 +214,7 @@ describe('settling payables (real Postgres)', () => {
         }),
       )
     ).id;
-  });
+  }, 180_000);
 
   afterAll(async () => {
     await dataSource?.destroy();
@@ -223,8 +226,8 @@ describe('settling payables (real Postgres)', () => {
 
   it('suggests matching payments, the ones naming the vendor first', async () => {
     const payable = await bill();
-    const named = await transaction({ counterpartyName: 'ACME GmbH', transactionDate: new Date(daysAgo(10)) });
-    const closest = await transaction({ transactionDate: new Date(daysAgo(2)) });
+    const named = await transaction({ counterpartyName: 'ACME GmbH', transactionDate: new Date(`${daysAgo(10)}T00:00:00`) });
+    const closest = await transaction({ transactionDate: new Date(`${daysAgo(2)}T00:00:00`) });
     // Offered too, but last: money of about the right size is a candidate since
     // partial payments exist — it just sorts behind the exact matches.
     const near = await transaction({ amount: 121, debit: 121 });
@@ -233,7 +236,7 @@ describe('settling payables (real Postgres)', () => {
     await transaction({ currency: 'USD' });
     await transaction({ transactionType: TransactionType.INCOME, debit: null, credit: 120 });
     await transaction({ isDuplicate: true });
-    await transaction({ transactionDate: new Date(daysAgo(40)) });
+    await transaction({ transactionDate: new Date(`${daysAgo(40)}T00:00:00`) });
     const trashed = await dataSource.getRepository(Statement).save(
       dataSource.getRepository(Statement).create({
         userId,
@@ -518,5 +521,74 @@ describe('settling payables (real Postgres)', () => {
       ),
     ).toEqual({ status: 400, code: 'PAYABLE_PAYMENT_SHORT' });
     expect((await payableRepo.findOneByOrFail({ id: payable.id })).status).toBe(PayableStatus.TO_PAY);
+  });
+
+  describe('addPayment on a linked bank row', () => {
+    it('refuses a payment bigger than what is left on the row', async () => {
+      const row = await transaction({ amount: 100, debit: 100 });
+      const first = await bill({ amount: 80 });
+      const second = await bill({ amount: 80 });
+      await payables.addPayment(first.id, workspaceId, userId, {
+        amount: 80,
+        linkedTransactionId: row.id,
+      });
+
+      expect(
+        await errorOf(
+          payables.addPayment(second.id, workspaceId, userId, {
+            amount: 80,
+            linkedTransactionId: row.id,
+          }),
+        ),
+      ).toEqual({ status: 400, code: 'PAYABLE_PAYMENT_SHORT' });
+    });
+
+    it('lets two bills share a row up to its amount', async () => {
+      const row = await transaction({ amount: 100, debit: 100 });
+      const first = await bill({ amount: 60 });
+      const second = await bill({ amount: 40 });
+      await payables.addPayment(first.id, workspaceId, userId, {
+        amount: 60,
+        linkedTransactionId: row.id,
+      });
+
+      expect(
+        await errorOf(
+          payables.addPayment(second.id, workspaceId, userId, {
+            amount: 40,
+            linkedTransactionId: row.id,
+          }),
+        ),
+      ).toBeNull();
+    });
+
+    it('counts what reached the row: the payment less the processor fee', async () => {
+      const row = await transaction({ amount: 98.5, debit: 98.5 });
+      const payable = await bill({ amount: 100 });
+
+      expect(
+        await errorOf(
+          payables.addPayment(payable.id, workspaceId, userId, {
+            amount: 100,
+            feeAmount: 1.5,
+            linkedTransactionId: row.id,
+          }),
+        ),
+      ).toBeNull();
+    });
+
+    it('does not compare a row in another currency', async () => {
+      const row = await transaction({ amount: 10, debit: 10, currency: 'USD' });
+      const payable = await bill({ amount: 80 });
+
+      expect(
+        await errorOf(
+          payables.addPayment(payable.id, workspaceId, userId, {
+            amount: 80,
+            linkedTransactionId: row.id,
+          }),
+        ),
+      ).toBeNull();
+    });
   });
 });

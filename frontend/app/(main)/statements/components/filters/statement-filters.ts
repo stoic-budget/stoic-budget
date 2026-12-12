@@ -73,6 +73,7 @@ import {
   applyDatePresetFilter,
   applyTypeFilter,
   compareGroupValues,
+  hasNoTotal,
   matchesHas,
   matchesKeywords,
   matchesToken,
@@ -164,6 +165,7 @@ const applyBasicFilters = <T extends StatementFilterItem>(
   }
   if (filters.billable !== null) {
     items = items.filter(s => {
+      if (hasNoTotal(s)) return false;
       const amount = resolveStatementAmount(s);
       return filters.billable ? amount > 0 : amount <= 0;
     });

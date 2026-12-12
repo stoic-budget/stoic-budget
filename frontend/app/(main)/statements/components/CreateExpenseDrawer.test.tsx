@@ -40,6 +40,43 @@ describe('CreateExpenseDrawer mobile uploads', () => {
     isMobileMock.mockReturnValue(false);
   });
 
+  it('marks an amount it will not read, instead of only greying Next', async () => {
+    const container = document.createElement('div');
+    document.body.innerHTML = '';
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    await act(async () => {
+      root.render(
+        <CreateExpenseDrawer
+          open
+          initialMode="manual"
+          categories={[]}
+          taxRates={[]}
+          onClose={() => undefined}
+          onSubmitScan={async () => undefined}
+          onSubmitManual={async () => undefined}
+        />,
+      );
+    });
+    const amount = document.getElementById('expense-manual-amount') as HTMLInputElement;
+    expect(amount.getAttribute('aria-invalid')).toBe('false');
+    await act(async () => {
+      fireEvent.change(amount, { target: { value: '1,500' } });
+    });
+    expect(amount.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('alert').textContent).not.toBe('');
+    await act(async () => {
+      fireEvent.change(amount, { target: { value: '1500' } });
+    });
+    expect(amount.getAttribute('aria-invalid')).toBe('false');
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    await act(async () => {
+      root.unmount();
+    });
+  });
+
   it('uses camera-friendly file input in scan mode', async () => {
     const container = document.createElement('div');
     document.body.innerHTML = '';

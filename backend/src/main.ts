@@ -1,3 +1,4 @@
+import './common/utils/utc-process';
 import * as fs from 'fs';
 import * as path from 'path';
 import './common/utils/node-crypto-polyfill';

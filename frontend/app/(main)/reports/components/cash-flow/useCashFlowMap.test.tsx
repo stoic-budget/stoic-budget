@@ -61,7 +61,7 @@ describe('useCashFlowMap: include transfers', () => {
     act(() => hook?.update({ includeTransfers: false }));
     await waitFor(() => expect(getByTestId('include').textContent).toBe('false'));
     expect(apiPut).toHaveBeenCalledWith('/view-preferences/reports', {
-      state: { includeTransfers: false, netRefunds: false },
+      state: { includeTransfers: false },
     });
 
     apiPut.mockClear();
@@ -81,26 +81,6 @@ describe('useCashFlowMap: refunds and the comparison window', () => {
 
   const lastMapParams = (): Record<string, unknown> =>
     apiGet.mock.calls.filter(([url]) => url === '/reports/cash-flow-map').at(-1)?.[1]?.params;
-
-  it('counts refunds as income until this person asks to net them, and remembers that', async () => {
-    serve(null);
-    renderWithQuery(<Probe />);
-    await waitFor(() => expect(lastMapParams()).toBeDefined());
-    expect(hook?.filters.netRefunds).toBe(false);
-    expect(lastMapParams()).not.toHaveProperty('netRefunds');
-
-    act(() => hook?.update({ netRefunds: true }));
-    await waitFor(() => expect(lastMapParams()).toMatchObject({ netRefunds: true }));
-    expect(apiPut).toHaveBeenCalledWith('/view-preferences/reports', {
-      state: { includeTransfers: true, netRefunds: true },
-    });
-  });
-
-  it('comes back netting refunds when that was saved', async () => {
-    serve({ netRefunds: true });
-    renderWithQuery(<Probe />);
-    await waitFor(() => expect(hook?.filters.netRefunds).toBe(true));
-  });
 
   it('asks for last year only while comparing', async () => {
     serve(null);

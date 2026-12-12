@@ -5,6 +5,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { CustomTable } from '../../entities/custom-table.entity';
 import { WorkspaceKind } from '../../entities/workspace.entity';
+import { MANUAL_RATE_SET, type ManualRateSetEvent } from '../exchange-rates/manual-rate.event';
 import type { WorkspaceUpdatedEvent } from '../notifications/events/notification-events';
 import { CustomTableMixedMoneyService } from './custom-table-mixed-money.service';
 import { CustomTablesCacheService } from './custom-tables-cache.service';
@@ -63,7 +64,8 @@ export class CustomTableRateRecalcScheduler implements OnApplicationBootstrap {
     );
   }
 
-  private async recalcTables(workspaceId?: string): Promise<void> {
+  /** `stampedToo`: also the tables recalculated today, for a rate that was not there then. */
+  private async recalcTables(workspaceId?: string, stampedToo = false): Promise<void> {
     const rows: Array<{ id: string; workspaceId: string }> = await this.tables.query(
       `SELECT t.id, t.workspace_id AS "workspaceId"
          FROM custom_tables t
@@ -89,7 +91,7 @@ export class CustomTableRateRecalcScheduler implements OnApplicationBootstrap {
           );
           continue;
         }
-        if (!check.stale) continue;
+        if (!(check.stale || stampedToo)) continue;
         await this.recalc.recalcTable(table.id, { rateOnly: true });
         await this.cache.bumpRows(table.workspaceId, table.id);
         await this.cache.bumpTable(table.workspaceId, table.id);
@@ -97,6 +99,12 @@ export class CustomTableRateRecalcScheduler implements OnApplicationBootstrap {
         this.logger.warn(`Rate recalc failed for table ${table.id}: ${String(error)}`);
       }
     }
+  }
+
+  /** A cell stored as null for want of a rate is stamped today, so staleness would skip it. */
+  @OnEvent(MANUAL_RATE_SET)
+  async onManualRateSet({ workspaceId }: ManualRateSetEvent): Promise<void> {
+    await this.recalcTables(workspaceId, true);
   }
 
   @OnEvent('workspace.updated')
