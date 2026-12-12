@@ -17,6 +17,7 @@ import { DemoNotice } from '@/app/components/demo/DemoNotice';
 import { useIntlayer } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
+import { formatStoredDate } from '@/app/lib/user-format-store';
 import {
   BANK_SYNC_BASE,
   type BankSyncConnection,
@@ -85,7 +86,7 @@ export function SwitchFeedDialog({
         return {
           tone: 'ok',
           text: syncFrom
-            ? t.switchDoneFrom.value.replace('{date}', new Date(syncFrom).toLocaleDateString())
+            ? t.switchDoneFrom.value.replace('{date}', formatStoredDate(syncFrom))
             : t.switchDone.value,
         };
       },

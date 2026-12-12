@@ -17,7 +17,6 @@ import {
 } from '@mui/material';
 import dynamic from 'next/dynamic';
 import { type Dispatch, type SetStateAction, useMemo, useState } from 'react';
-
 import { Pencil, Plus, Trash2 } from '@/app/components/icons';
 import { ImportFromFileButton } from '@/app/components/import-wizard/ImportFromFileButton';
 import { useQuickActions } from '@/app/components/mobile/quick-actions-store';
@@ -30,6 +29,7 @@ import {
   PRIVATE_CLASS,
   PrivateAmount,
 } from '@/app/components/ui/private-amount';
+import { RowButton } from '@/app/components/ui/row-button';
 import { VendorIcon } from '@/app/components/VendorIcon';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
@@ -564,11 +564,7 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
                           vendorDomain={subscription.vendorDomain}
                         />
                         <Box>
-                          <Typography
-                            sx={{
-                              fontWeight: 500,
-                            }}
-                          >
+                          <Typography component={RowButton} sx={{ fontWeight: 500 }}>
                             {subscription.vendorName}
                           </Typography>
                           <Typography

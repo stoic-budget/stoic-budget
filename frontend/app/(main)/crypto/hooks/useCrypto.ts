@@ -164,6 +164,9 @@ export function useCrypto(): UseCryptoState {
 
   // Общий префикс ключа: одна инвалидация сметает и кошельки, и сводку.
   const invalidateCrypto = useCallback((): Promise<void> => {
+    // Coins are part of net worth and the balance sheet.
+    void queryClient.invalidateQueries({ queryKey: ['net-worth'] });
+    void queryClient.invalidateQueries({ queryKey: ['balance-sheet'] });
     return queryClient.invalidateQueries({ queryKey: ['crypto'] });
   }, [queryClient]);
 

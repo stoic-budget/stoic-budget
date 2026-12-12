@@ -9,6 +9,7 @@ import { RowsToggle } from '@/app/(main)/statements/components/StatementsListIte
 import { StatementTransactionsPanel } from '@/app/(main)/statements/components/StatementTransactionsPanel';
 import { DocumentThumbnailPreview } from '@/app/components/DocumentThumbnailPreview';
 import { formatDate } from '@/app/components/transactions/helpers/transactionFormatters';
+import { RowButton } from '@/app/components/ui/row-button';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import type { ReviewInboxDocument, ReviewInboxItem } from '../lib/review-inbox-model';
 
@@ -138,7 +139,7 @@ export function ReviewDocumentGroup({
               }}
             >
               <Typography
-                component="span"
+                component={RowButton}
                 noWrap
                 title={document.fileName ?? undefined}
                 sx={{

@@ -264,7 +264,7 @@ export function NotificationsPanel() {
         <Divider />
         <div className="seneca-notification-panel__footer">
           <Link
-            href="/settings/notifications"
+            href="/settings/profile?tab=notifications"
             className="seneca-notification-panel__settings-link"
             onClick={() => handleClose()}
           >

@@ -48,6 +48,14 @@ describe('AiAssistantDrawer', () => {
     expect(screen.getAllByText('Open in ChatGPT')).toHaveLength(8);
   });
 
+  it('chooses a prompt from the keyboard: the card’s title is a button', async () => {
+    open();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expense Summary' }));
+
+    await waitFor(() => expect(openWindow).toHaveBeenCalled());
+  });
+
   it('opens a short prompt in the address, cut off from this page', async () => {
     const tab = { opener: window as unknown };
     openWindow.mockReturnValue(tab);

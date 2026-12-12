@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import type { StatusItem, StatusSection } from '../types';
 import { RenderIcon } from './components/RenderIcon';
@@ -10,8 +11,7 @@ import { STATUS_COLOR_MAP } from './helpers/section-constants';
 function StatusItemComponent({ item }: { item: StatusItem }) {
   const formattedTime = useMemo(() => {
     if (!item.timestamp) return null;
-    const date = typeof item.timestamp === 'string' ? new Date(item.timestamp) : item.timestamp;
-    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return formatStoredDateWithOptions(item.timestamp, { hour: '2-digit', minute: '2-digit' });
   }, [item.timestamp]);
 
   return (

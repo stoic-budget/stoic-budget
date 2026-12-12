@@ -30,4 +30,29 @@ describe('useTeachSession', () => {
     act(() => result.current.setActiveTag('credit'));
     expect(result.current).toMatchObject({ armed: true, activeTag: 'credit' });
   });
+
+  it('drops one statement’s marks when another statement is opened', () => {
+    const { result, rerender } = renderHookWithQuery(
+      ({ id }: { id: string | null }) => useTeachSession(id),
+      { initialProps: { id: 'statement-a' as string | null } },
+    );
+    act(() => result.current.setActiveTag('description'));
+    act(() => result.current.addRegion(area));
+    act(() => result.current.setPageWidth(1, 600));
+
+    // Closed and opened again on the same statement: the marks are still there.
+    rerender({ id: null });
+    rerender({ id: 'statement-a' });
+    expect(result.current.regions).toHaveLength(1);
+
+    rerender({ id: null });
+    rerender({ id: 'statement-b' });
+    expect(result.current).toMatchObject({
+      regions: [],
+      activeTag: 'date',
+      armed: false,
+      preview: null,
+      pageWidths: {},
+    });
+  });
 });

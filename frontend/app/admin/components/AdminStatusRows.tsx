@@ -9,13 +9,14 @@ import { parserHealthLevel } from '../lib/admin-summary';
 import { AdminGroup, AdminLinkRow } from './AdminGroup';
 
 /**
- * The server's two health pages as rows, each with its state in a word, so the
- * administrator sees at a glance whether either needs opening. Until a check
+ * The server's pages as rows. The two health pages carry their state in a word, so
+ * the administrator sees at a glance whether either needs opening. Until a check
  * answers, the row shows its name alone; a check that failed says so.
  */
 export function AdminStatusRows(): React.JSX.Element {
   const parsing = useIntlayer('adminParsingPage');
   const health = useIntlayer('adminHealthPage');
+  const users = useIntlayer('adminUsersPage');
   const parser = useParserHealth();
   const system = useSystemHealth();
   // A failed statement is worth a look, not the server "not working": that word stays for outages.
@@ -47,6 +48,7 @@ export function AdminStatusRows(): React.JSX.Element {
         level={systemLevel}
         status={systemLevel ? health.levels[systemLevel] : undefined}
       />
+      <AdminLinkRow href="/admin/users" label={users.title} />
     </AdminGroup>
   );
 }

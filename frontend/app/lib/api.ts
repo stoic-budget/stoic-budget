@@ -23,6 +23,7 @@ export { tabWorkspace } from './open-workspace';
 
 import { isPublicPath } from './public-paths';
 import { getQueryClient } from './query-client';
+import { isSessionRefused } from './session-refused';
 
 export const apiBaseUrl =
   process.env.NEXT_PUBLIC_API_URL ||
@@ -233,6 +234,8 @@ rawClient.interceptors.response.use(
       try {
         return await refreshAccessToken(originalRequest);
       } catch (refreshError) {
+        // No verdict on the session (server restarting, no network): keep it.
+        if (!isSessionRefused(refreshError)) return Promise.reject(refreshError);
         clearOpenWorkspaceId();
         // Обязательно: пока эта кука на месте, AuthProvider считает, что сессия
         // есть, снова зовёт /auth/me, снова получает 401 — и страница логина

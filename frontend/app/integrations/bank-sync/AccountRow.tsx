@@ -5,6 +5,7 @@ import type React from 'react';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
 import type { ContractInput } from '@/app/lib/query-fn-schema';
+import { formatStoredDate, formatStoredNumber } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import {
   type BankSyncAccount,
@@ -63,16 +64,14 @@ export function AccountRow({
             <>
               {t.balance.value}:{' '}
               <PrivateAmount>
-                {account.balance.toLocaleString(undefined, { maximumFractionDigits: 2 })}{' '}
-                {account.currency}
+                {formatStoredNumber(account.balance)} {account.currency}
               </PrivateAmount>
             </>
           ) : (
             account.currency
           )}
           {' · '}
-          {t.lastSync}:{' '}
-          {account.lastSyncAt ? new Date(account.lastSyncAt).toLocaleDateString() : t.never}
+          {t.lastSync}: {account.lastSyncAt ? formatStoredDate(account.lastSyncAt) : t.never}
         </Typography>
 
         {health ? (

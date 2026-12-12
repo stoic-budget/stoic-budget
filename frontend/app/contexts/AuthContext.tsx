@@ -1,8 +1,7 @@
 'use client';
 
 import { usePathname, useRouter } from 'next/navigation';
-import type React from 'react';
-import {
+import React, {
   createContext,
   useCallback,
   useContext,
@@ -14,9 +13,11 @@ import {
 import apiClient from '@/app/lib/api';
 import { clearCsrfCookie, hasSessionCookie } from '@/app/lib/csrf';
 import { readLocaleFromCookie, syncLocaleFromUser } from '@/app/lib/locale';
+import { clearOpenWorkspaceId } from '@/app/lib/open-workspace';
 import { isPublicPath } from '@/app/lib/public-paths';
 import { getQueryClient } from '@/app/lib/query-client';
 import { reportContractDrift } from '@/app/lib/query-fn-schema';
+import { isSessionRefused } from '@/app/lib/session-refused';
 import {
   DEFAULT_THEME_PREFERENCE,
   forgetStoredUser,
@@ -88,6 +89,8 @@ const clearStoredSession = (): void => {
   localStorage.removeItem('access_token');
   localStorage.removeItem('refresh_token');
   forgetStoredUser();
+  // The next person to sign in here must not ask for this one's workspace.
+  clearOpenWorkspaceId();
   // The CSRF cookie is readable, so it is ours to clear — and it must be, or
   // the next mount still believes there is a session.
   clearCsrfCookie();
@@ -95,6 +98,9 @@ const clearStoredSession = (): void => {
   // чистится вместе с токенами — и на логауте, и на невалидном /auth/me.
   getQueryClient().clear();
 };
+
+/** Wait before asking for the profile again: 1 s, doubling, then every 15 s. */
+const retryDelay = (failures: number): number => Math.min(1000 * 2 ** (failures - 1), 15_000);
 
 const needsOnboarding = (user: User, pathname: string): boolean =>
   user.onboardingCompletedAt == null &&
@@ -120,8 +126,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
   // alongside it. Re-checked on navigation so a logout in this tab is noticed
   // without a full reload.
   const loadedSessionRef = useRef(false);
+  // Requests in a row that got no verdict on the session; `attempt` asks again.
+  const failuresRef = useRef(0);
+  // The pending "ask again"; a navigation asks at once, so it must not leave a second chain behind.
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  // Bumped when the profile arrives after failures: what loaded beside it (the
+  // workspaces) failed too, so the app below mounts again.
+  const [generation, setGeneration] = useState(0);
 
   useEffect(() => {
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
     if (!hasSessionCookie()) {
       if (loadedSessionRef.current) {
         loadedSessionRef.current = false;
@@ -130,6 +148,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
       setLoading(false);
       return;
     }
+    // `attempt` is only here to run this again after a failed request.
+    void attempt;
     if (loadedSessionRef.current) {
       return;
     }
@@ -141,30 +161,51 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
       .then(response => reportContractDrift('CurrentUser', response.data, '/auth/me'))
       .then(user => {
         const nextUser = normalizeUser(user);
-        setUser(nextUser);
-        localStorage.setItem('user', JSON.stringify(nextUser));
-        notifyUserFormatChanged();
-        if (readLocaleFromCookie() == null) {
-          syncLocaleFromUser(nextUser);
+        if (failuresRef.current > 0 && !isPublicPath(window.location.pathname)) {
+          setGeneration(value => value + 1);
         }
-        window.dispatchEvent(new CustomEvent(THEME_STORAGE_EVENT));
-        if (needsOnboarding(nextUser, window.location.pathname)) {
-          router.push('/onboarding');
+        failuresRef.current = 0;
+        setUser(nextUser);
+        setLoading(false);
+        // The profile is in: a failure below (storage full or off) says nothing about
+        // the session, so it must not reach the catch, which asks /auth/me again.
+        try {
+          localStorage.setItem('user', JSON.stringify(nextUser));
+          notifyUserFormatChanged();
+          if (readLocaleFromCookie() == null) {
+            syncLocaleFromUser(nextUser);
+          }
+          window.dispatchEvent(new CustomEvent(THEME_STORAGE_EVENT));
+          if (needsOnboarding(nextUser, window.location.pathname)) {
+            router.push('/onboarding');
+          }
+        } catch (sideEffectError) {
+          console.warn('Could not finish loading the profile', sideEffectError);
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        loadedSessionRef.current = false;
+        const isPublic = isPublicPath(window.location.pathname);
+        if (!isSessionRefused(error)) {
+          // The session may well be fine: keep it, keep the loader and ask again.
+          // A page anyone may open does not wait.
+          failuresRef.current += 1;
+          if (isPublic) setLoading(false);
+          retryTimerRef.current = setTimeout(
+            () => setAttempt(value => value + 1),
+            retryDelay(failuresRef.current),
+          );
+          return;
+        }
         // Session invalid — drop the local copy and bounce to login, except
         // from a page anyone may open (the login page itself, a shared link).
-        loadedSessionRef.current = false;
         clearStoredSession();
-        if (!isPublicPath(window.location.pathname)) {
+        setLoading(false);
+        if (!isPublic) {
           router.push('/login');
         }
-      })
-      .finally(() => {
-        setLoading(false);
       });
-  }, [router, pathname]);
+  }, [router, pathname, attempt]);
 
   const logout = useCallback(async () => {
     // No try/finally: React Compiler skips components containing one.
@@ -182,7 +223,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }): React
     [user, loading, logout],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      <React.Fragment key={generation}>{children}</React.Fragment>
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuthContext(): AuthContextValue {

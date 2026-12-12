@@ -16,6 +16,7 @@ import { SnapshotSkeleton } from '@/app/components/ui/snapshot-skeleton/Snapshot
 import { Spinner } from '@/app/components/ui/spinner';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { getApiErrorMessage, getApiErrorStatus } from '@/app/lib/api-error';
+import { copyText } from '@/app/lib/copy-text';
 import { resolveLocaleTag } from '@/app/lib/user-format';
 import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
@@ -886,10 +887,9 @@ export default function FileDetailsPage() {
                           <Box
                             component="button"
                             type="button"
-                            onClick={() => {
-                              const shareUrl = `${window.location.origin}/shared/${link.token}`;
-                              navigator.clipboard.writeText(shareUrl).catch(() => undefined);
-                            }}
+                            onClick={() =>
+                              void copyText(`${window.location.origin}/shared/${link.token}`)
+                            }
                             sx={{
                               display: 'inline-flex',
                               alignItems: 'center',

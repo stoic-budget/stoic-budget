@@ -2,12 +2,12 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type React from 'react';
-
 import { DashboardCard } from '@/app/components/dashboard/ui/DashboardCard';
 import { useHouseholdMembers } from '@/app/components/transactions/hooks/useWorkspaceMembers';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
+import { queryKeys } from '@/app/lib/query-keys';
 import { formatStoredDateTime } from '@/app/lib/user-format-store';
 import { useOverviewMonth } from './overview-month';
 import { useIsWideSection } from './section-span';
@@ -37,7 +37,11 @@ export function WorkspaceActivityCard(): React.JSX.Element | null {
   const month = shown?.month;
 
   const { data } = useQuery({
-    queryKey: ['workspace-activity', workspaceId, ACTIVITY_LIMIT, month ?? null],
+    queryKey: queryKeys.workspaceActivity({
+      workspaceId,
+      limit: ACTIVITY_LIMIT,
+      month: month ?? null,
+    }),
     queryFn: ({ signal }) =>
       apiQueryDecoded({
         url: '/audit-events/activity',

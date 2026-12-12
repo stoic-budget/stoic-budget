@@ -13,7 +13,12 @@ vi.mock('@/app/lib/query-fn-schema', () => ({
     Promise.resolve(contract === 'UnreadCount' ? { count: 2 } : { items: [] }),
 }));
 vi.mock('@/app/lib/socket', () => ({
-  connectNotificationsSocket: () => ({ on: vi.fn(), off: vi.fn(), emit: vi.fn() }),
+  connectNotificationsSocket: () => ({
+    on: vi.fn(),
+    off: vi.fn(),
+    emit: vi.fn(),
+    io: { on: vi.fn(), off: vi.fn() },
+  }),
   disconnectNotificationsSocket: vi.fn(),
   getNotificationsSocket: () => null,
 }));
