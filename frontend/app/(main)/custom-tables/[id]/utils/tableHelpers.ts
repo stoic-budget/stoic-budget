@@ -19,15 +19,6 @@ export const getNestedValue = (value: unknown, path: string[]): unknown => {
   return current;
 };
 
-export const getTranslationValue = (root: unknown, path: string[], fallback = ''): string => {
-  const candidate = getNestedValue(root, path);
-  if (typeof candidate === 'string') {
-    return candidate;
-  }
-  const record = getRecord(candidate);
-  return typeof record?.value === 'string' ? record.value : fallback;
-};
-
 const isCellValue = (value: unknown): value is CustomTableCellValue =>
   value === null ||
   typeof value === 'string' ||

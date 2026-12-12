@@ -1,10 +1,9 @@
 'use client';
 
 import Box from '@mui/material/Box';
-import { alpha } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
-import { ChevronLeft, ChevronRight, Search } from '@/app/components/icons';
+import { ChevronLeft, Search } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
 import { tokens } from '@/lib/theme-tokens';
 
@@ -83,87 +82,6 @@ export function PanelSearchField({
           '&:focus-visible': { outline: 'none', borderBottomWidth: 2, pb: '7px' },
         }}
       />
-    </Box>
-  );
-}
-
-/** One selectable entry in a first-layer list. */
-export function PanelRow({
-  icon,
-  name,
-  description,
-  status,
-  onClick,
-  trailing,
-  dataAttributes,
-}: {
-  icon: React.ReactNode;
-  name: React.ReactNode;
-  description: React.ReactNode;
-  status?: React.ReactNode;
-  onClick: () => void;
-  /** Rendered instead of the chevron, for rows with their own control. */
-  trailing?: React.ReactNode;
-  dataAttributes?: Record<string, string>;
-}): React.JSX.Element {
-  return (
-    <Box
-      component="button"
-      type="button"
-      onClick={onClick}
-      {...dataAttributes}
-      sx={{
-        display: 'flex',
-        width: '100%',
-        alignItems: 'center',
-        gap: 1.5,
-        px: 1,
-        py: 1.25,
-        border: 'none',
-        borderRadius: tokens.radius.md,
-        bgcolor: 'transparent',
-        textAlign: 'left',
-        cursor: 'pointer',
-        color: 'text.primary',
-        // A faint neutral wash with a thin green edge; action.hover is brand green in this theme.
-        '&:hover': {
-          bgcolor: theme => alpha(theme.palette.text.primary, 0.05),
-          boxShadow: theme => `inset 2px 0 0 ${theme.palette.primary.main}`,
-        },
-        '&:focus-visible': { outline: '2px solid var(--color-primary)', outlineOffset: -2 },
-      }}
-    >
-      <Box
-        sx={{
-          display: 'grid',
-          placeItems: 'center',
-          flexShrink: 0,
-          // No tile behind the icon: it sits straight on the panel.
-          width: 28,
-          height: 36,
-          color: 'text.secondary',
-        }}
-      >
-        {icon}
-      </Box>
-      <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'text.primary' }}>
-          {name}
-        </Typography>
-        <Typography
-          sx={{
-            fontSize: 12,
-            color: 'text.secondary',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {description}
-        </Typography>
-      </Box>
-      {status}
-      {trailing ?? <ChevronRight size={16} style={{ flexShrink: 0, opacity: 0.5 }} />}
     </Box>
   );
 }

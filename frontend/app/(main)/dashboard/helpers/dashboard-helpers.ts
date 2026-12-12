@@ -42,5 +42,3 @@ export function parseDateOnly(value: string): Date {
   const [year, month, day] = value.split('-').map(Number);
   return new Date(year, (month || 1) - 1, day || 1);
 }
-
-export type GreetingState = 'empty' | 'pendingReview' | 'stale' | 'upToDate';

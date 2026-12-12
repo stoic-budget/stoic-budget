@@ -114,11 +114,3 @@ export function formatWholeOrCents(value: number, currency: string, locale: stri
     return `${value.toFixed(whole ? 0 : digits)} ${currency}`;
   }
 }
-
-/** Up to the currency's cents, none forced ("€12.5"): the side panel's summary figures. */
-export const formatMoneyUpToCents = (value: number, currency: string, locale: string): string =>
-  new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 0,
-  }).format(value);

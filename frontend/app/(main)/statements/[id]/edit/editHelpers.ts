@@ -7,7 +7,7 @@ import type {
 } from '@/app/lib/contracts';
 import { minorUnitsOf } from '@/app/lib/currency';
 import { inputDay } from '@/app/lib/date-input';
-import { resolveLocaleTag, toDate } from '@/app/lib/user-format';
+import { resolveLocaleTag } from '@/app/lib/user-format';
 import { formatStoredDate } from '@/app/lib/user-format-store';
 
 export interface CategoryOption {
@@ -212,73 +212,4 @@ export type MetadataHints = {
   closingBalance: string;
 };
 
-type BuildHintsParams = {
-  prefix?: string;
-  locale: string;
-  meta?: {
-    dateFrom?: string | null;
-    dateTo?: string | null;
-    balanceStart?: number | null;
-    balanceEnd?: number | null;
-  };
-  fmt: (n?: number | null) => string;
-  labels: Record<string, { value: string }>;
-};
-
-export function buildHints({ prefix, locale, meta, fmt, labels }: BuildHintsParams): MetadataHints {
-  const filePrefix = prefix ?? labels.fromFilePrefix.value;
-  const { dateFrom, dateTo, balanceStart, balanceEnd } = meta ?? {};
-  const dateHint = (value?: string | null): string =>
-    value
-      ? `${filePrefix}${(toDate(value) ?? new Date(value)).toLocaleDateString(resolveLocale(locale))}`
-      : '';
-  return {
-    startDate: dateHint(dateFrom),
-    endDate: dateHint(dateTo),
-    openingBalance:
-      balanceStart != null ? `${filePrefix}${fmt(balanceStart)}` : labels.enterOpeningBalance.value,
-    closingBalance:
-      balanceEnd != null ? `${filePrefix}${fmt(balanceEnd)}` : labels.enterManuallyHint.value,
-  };
-}
-
-export function ignoreEventArg<T>(handler: (value: T) => void): (event: unknown, value: T) => void {
-  return (_event, value) => handler(value);
-}
-
 export const countArray = (items?: readonly unknown[] | null): number => items?.length ?? 0;
-
-export const getParsingStats = (pd: {
-  errors?: readonly string[] | null;
-  warnings?: readonly string[] | null;
-  otherBankMentions?: readonly string[] | null;
-}): { errCount: number; warnCount: number; mentions: readonly string[] } => ({
-  errCount: countArray(pd.errors),
-  warnCount: countArray(pd.warnings),
-  mentions: pd.otherBankMentions ?? [],
-});
-
-export const toOptionalStr = (value?: number | string | null): string | undefined =>
-  value == null ? undefined : String(value);
-
-export const toUpperOrUndefined = (value?: string | null): string | undefined => {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed.toUpperCase() : undefined;
-};
-
-export const sumTransactionCredit = (transactions: Transaction[]): number =>
-  transactions.reduce((sum, tx) => {
-    const credit = Number(tx.credit);
-    return sum + (Number.isNaN(credit) ? 0 : credit);
-  }, 0);
-
-export const sumTransactionDebit = (transactions: Transaction[]): number =>
-  transactions.reduce((sum, tx) => {
-    const debit = Number(tx.debit);
-    return sum + (Number.isNaN(debit) ? 0 : debit);
-  }, 0);
-
-export const formatSummaryAmount = (
-  amount: number,
-  formatNumber: (n?: number | null) => string,
-): string => (Number.isNaN(amount) ? '0.00' : formatNumber(amount));
