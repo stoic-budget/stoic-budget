@@ -1,0 +1,47 @@
+// @vitest-environment jsdom
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { GoalFormDrawer } from './GoalFormDrawer';
+
+vi.mock('./GoalCoverPicker', () => ({
+  GoalCoverPicker: ({ open, name }: { open: boolean; name: string }) =>
+    open ? <p data-testid="picker">{name}</p> : null,
+}));
+vi.mock('./GoalSideDrawer', () => ({
+  GoalSideDrawer: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+vi.mock('./GoalAccountField', () => ({ GoalAccountField: () => null }));
+vi.mock('./GoalCoverThumb', () => ({ GoalCoverThumb: () => null }));
+vi.mock('@/app/components/CustomDatePicker', () => ({ default: () => null }));
+
+describe('GoalFormDrawer', () => {
+  it('gives the cover picker the name typed in the form', () => {
+    render(
+      <GoalFormDrawer
+        open
+        title="New goal"
+        form={{ name: 'Lisbon trip', targetAmount: 0, targetDate: '', walletId: null }}
+        saving={false}
+        currentCover={null}
+        accounts={[]}
+        labels={{
+          name: 'Name',
+          target: 'Target',
+          date: 'Date',
+          save: 'Save',
+          cancel: 'Cancel',
+          cover: 'Cover',
+          chooseCover: 'Choose',
+          picker: {} as React.ComponentProps<typeof GoalFormDrawer>['labels']['picker'],
+        }}
+        onChange={vi.fn()}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose' }));
+
+    expect(screen.getByTestId('picker')).toHaveTextContent('Lisbon trip');
+  });
+});

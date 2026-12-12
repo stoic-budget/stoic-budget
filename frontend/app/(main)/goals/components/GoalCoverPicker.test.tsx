@@ -122,7 +122,9 @@ describe('GoalCoverPicker', () => {
     expect(screen.getByText('Type a word')).toBeInTheDocument();
 
     fireEvent.change(field, { target: { value: 'tram' } });
-    expect(field).toHaveValue('tram');
+    rerender(<GoalCoverPicker {...props} open={false} name="Trip to Lisbon" />);
+    rerender(<GoalCoverPicker {...props} open name="Trip to Lisbon" />);
+    expect(screen.getByPlaceholderText('Search')).toHaveValue('tram');
 
     rerender(<GoalCoverPicker {...props} open={false} name="New bike" />);
     rerender(<GoalCoverPicker {...props} open name="New bike" />);

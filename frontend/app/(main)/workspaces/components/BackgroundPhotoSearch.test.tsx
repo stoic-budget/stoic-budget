@@ -11,10 +11,6 @@ vi.mock('@/app/lib/api', () => ({
   apiBaseUrl: '/api/v1',
 }));
 
-vi.mock('@/app/contexts/WorkspaceContext', () => ({
-  useWorkspace: () => ({ currentWorkspace: { name: 'Family budget' } }),
-}));
-
 const PHOTO = {
   id: '52d321f0-11e6-425b-992f-08b021c3120b',
   title: 'Mountains Fjord',
@@ -35,7 +31,7 @@ describe('BackgroundPhotoSearch', () => {
   });
 
   it('runs the first suggestion on open, so the tab is never empty', async () => {
-    renderWithQuery(<BackgroundPhotoSearch disabled={false} onPick={vi.fn()} />);
+    renderWithQuery(<BackgroundPhotoSearch name="Family budget" disabled={false} onPick={vi.fn()} />);
 
     expect(await screen.findByAltText('Mountains Fjord')).toBeTruthy();
     expect(getMock).toHaveBeenCalledWith('/workspaces/backgrounds/search', {
@@ -48,7 +44,7 @@ describe('BackgroundPhotoSearch', () => {
   });
 
   it('fills the search field with the workspace name without searching for it', async () => {
-    renderWithQuery(<BackgroundPhotoSearch disabled={false} onPick={vi.fn()} />);
+    renderWithQuery(<BackgroundPhotoSearch name="Family budget" disabled={false} onPick={vi.fn()} />);
     await screen.findByAltText('Mountains Fjord');
 
     expect(screen.getByRole('textbox')).toHaveProperty('value', 'Family budget');
@@ -56,7 +52,7 @@ describe('BackgroundPhotoSearch', () => {
   });
 
   it('searches in English when a translated suggestion is tapped', async () => {
-    renderWithQuery(<BackgroundPhotoSearch disabled={false} onPick={vi.fn()} />);
+    renderWithQuery(<BackgroundPhotoSearch name="Family budget" disabled={false} onPick={vi.fn()} />);
     await screen.findByAltText('Mountains Fjord');
 
     fireEvent.click(screen.getByText('Fjords'));
@@ -70,7 +66,7 @@ describe('BackgroundPhotoSearch', () => {
 
   it('hands the picked photo id to the caller', async () => {
     const onPick = vi.fn();
-    renderWithQuery(<BackgroundPhotoSearch disabled={false} onPick={onPick} />);
+    renderWithQuery(<BackgroundPhotoSearch name="Family budget" disabled={false} onPick={onPick} />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Mountains Fjord' }));
 
@@ -82,7 +78,7 @@ describe('BackgroundPhotoSearch', () => {
     getMock
       .mockResolvedValueOnce(page([PHOTO], true))
       .mockResolvedValueOnce({ data: { results: [PHOTO, second], page: 2, hasMore: false } });
-    renderWithQuery(<BackgroundPhotoSearch disabled={false} onPick={vi.fn()} />);
+    renderWithQuery(<BackgroundPhotoSearch name="Family budget" disabled={false} onPick={vi.fn()} />);
 
     fireEvent.click(await screen.findByText('Show more'));
 
@@ -95,7 +91,7 @@ describe('BackgroundPhotoSearch', () => {
     getMock.mockRejectedValueOnce({
       response: { data: { error: { message: 'The image search allowance is used up for now' } } },
     });
-    renderWithQuery(<BackgroundPhotoSearch disabled={false} onPick={vi.fn()} />);
+    renderWithQuery(<BackgroundPhotoSearch name="Family budget" disabled={false} onPick={vi.fn()} />);
 
     expect(await screen.findByText('The image search allowance is used up for now')).toBeTruthy();
   });
