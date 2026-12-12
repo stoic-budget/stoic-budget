@@ -93,9 +93,13 @@ export function useTableSummaries({
 
   const upsert = useCallback(
     (input: SummaryInput) =>
+      // Only what is stored goes back: the body is refused with the computed
+      // value, currency or error of a loaded summary in it.
       save(
         input.id && items.some(item => item.id === input.id)
-          ? items.map(item => (item.id === input.id ? { ...item, ...input } : item))
+          ? items.map(({ id, title, expression }) =>
+              id === input.id ? input : { id, title, expression },
+            )
           : [...items.map(({ id, title, expression }) => ({ id, title, expression })), input],
       ),
     [items, save],

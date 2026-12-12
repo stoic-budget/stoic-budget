@@ -90,6 +90,20 @@ describe('NotificationDeliveryService', () => {
     });
   });
 
+  describe('weekly digest', () => {
+    const weekly = preference({ digestMode: NotificationDigestMode.WEEKLY });
+    // Monday by the UTC calendar; for someone in Los Angeles it is Sunday, 16:10.
+    const mondayUtc = new Date('2026-06-01T00:10:00Z');
+    const isDue = (localHour: number, localWeekday: number): boolean =>
+      (service as any).isDigestDue(weekly, mondayUtc, localHour, localWeekday);
+
+    it('goes out on the user\'s Monday morning, whatever day it is in UTC', () => {
+      expect(isDue(16, 0)).toBe(false);
+      expect(isDue(9, 1)).toBe(true);
+      expect(isDue(8, 1)).toBe(false);
+    });
+  });
+
   describe('deliver', () => {
     it('sends over both channels and reports nothing failed', async () => {
       const failed = await service.deliver(notification, user, ['email', 'telegram']);
@@ -174,6 +188,20 @@ describe('NotificationDeliveryService', () => {
 
     it('does not mail a workspace again when only another one failed', async () => {
       mailerService.send.mockImplementation(async ({ workspaceId }) => workspaceId === 'ws-a');
+
+      await sendDigest([item('n1', 'ws-a'), item('n2', 'ws-b')]);
+
+      expect(notificationRepository.update).toHaveBeenCalledTimes(1);
+      expect(notificationRepository.update).toHaveBeenCalledWith(['n1'], { pendingChannels: [] });
+    });
+
+    it('keeps the workspaces already mailed when a later mail server throws', async () => {
+      mailerService.send.mockImplementation(async ({ workspaceId }) => {
+        if (workspaceId === 'ws-b') {
+          throw new Error('connection refused');
+        }
+        return true;
+      });
 
       await sendDigest([item('n1', 'ws-a'), item('n2', 'ws-b')]);
 

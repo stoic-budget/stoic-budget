@@ -17,9 +17,6 @@
     "backend/src/modules/import/errors/import-errors.ts": [
       "exports"
     ],
-    "backend/src/modules/statements/dto/convert-dropped-sample.dto.ts": [
-      "exports"
-    ],
     "backend/src/entities/receipt.entity.ts": [
       "enumMembers"
     ],

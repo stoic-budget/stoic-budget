@@ -65,7 +65,8 @@ function findMatchingBrace(content, openIdx) {
 
 function presentLocales(block) {
   const set = new Set();
-  const re = /(?:^|[{,\n])\s*(\w+)\s*:/gm;
+  // `ru: '…'` and the shorthand `ru,` (a helper passing its arguments through).
+  const re = /(?:^|[{,\n])\s*(\w+)\s*(?=[:,}])/gm;
   let match;
 
   while ((match = re.exec(block)) !== null) {

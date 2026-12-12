@@ -37,6 +37,24 @@ describe('SearchService', () => {
     expect(transactionRepo.createQueryBuilder).not.toHaveBeenCalled();
   });
 
+  it('searches for the typed text: LIKE wildcards in it are escaped', async () => {
+    const queryBuilder = createQueryBuilderMock([]);
+    const categoryRepo = { ...createRepoMock(), createQueryBuilder: vi.fn(() => queryBuilder) };
+    const service = new SearchService(
+      createRepoMock(),
+      createRepoMock(),
+      createRepoMock(),
+      categoryRepo,
+      createRepoMock(),
+    );
+
+    await service.search('ws-1', '100%_A\\b');
+
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith(expect.stringContaining('LIKE :needle'), {
+      needle: '%100\\%\\_a\\\\b%',
+    });
+  });
+
   it('labels receivables separately from payables and routes them to their own page', async () => {
     const payableRepo = createRepoMock([
       { id: 'p-1', vendor: 'Owes Us Ltd', comment: null, direction: PayableDirection.RECEIVABLE },

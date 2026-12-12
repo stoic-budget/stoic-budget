@@ -14,7 +14,7 @@ import { MailerService } from '../mailer/mailer.service';
 import { PushService } from '../push/push.service';
 import { TelegramService } from '../telegram/telegram.service';
 import { notificationUrl } from './notification-url';
-import { getLocalHour, isWithinQuietHours } from './quiet-hours.util';
+import { getLocalHour, getLocalWeekday, isWithinQuietHours } from './quiet-hours.util';
 
 /** Digests go out in the morning rather than at midnight, when nobody reads them. */
 const DIGEST_HOUR = 9;
@@ -165,7 +165,7 @@ export class NotificationDeliveryService {
       return;
     }
 
-    if (!this.isDigestDue(preference, now, localHour)) {
+    if (!this.isDigestDue(preference, now, localHour, getLocalWeekday(now, user.timeZone))) {
       return;
     }
 
@@ -188,7 +188,12 @@ export class NotificationDeliveryService {
   }
 
   /** Instant mode is always due; daily/weekly wait for their morning slot. */
-  private isDigestDue(preference: NotificationPreference, now: Date, localHour: number): boolean {
+  private isDigestDue(
+    preference: NotificationPreference,
+    now: Date,
+    localHour: number,
+    localWeekday: number,
+  ): boolean {
     if (preference.digestMode === NotificationDigestMode.INSTANT) {
       return true;
     }
@@ -201,7 +206,7 @@ export class NotificationDeliveryService {
     const hoursSinceLast = (now.getTime() - last) / (60 * 60 * 1000);
 
     if (preference.digestMode === NotificationDigestMode.WEEKLY) {
-      return now.getUTCDay() === WEEKLY_DIGEST_WEEKDAY && hoursSinceLast >= 24 * 6;
+      return localWeekday === WEEKLY_DIGEST_WEEKDAY && hoursSinceLast >= 24 * 6;
     }
 
     return hoursSinceLast >= 20;
@@ -231,14 +236,21 @@ export class NotificationDeliveryService {
         emailed.push(...items);
         continue;
       }
-      const sent = await this.mailerService.send({
-        to: user.email,
-        subject: `${APP_NAME}: ${items.length}`,
-        text: digestText(items),
-        workspaceId,
-      });
-      if (sent) {
-        emailed.push(...items);
+      // One workspace's mail server failing must not make the others mail again.
+      try {
+        const sent = await this.mailerService.send({
+          to: user.email,
+          subject: `${APP_NAME}: ${items.length}`,
+          text: digestText(items),
+          workspaceId,
+        });
+        if (sent) {
+          emailed.push(...items);
+        }
+      } catch (error) {
+        this.logger.warn(
+          `Digest mail for user ${user.id} in workspace ${workspaceId} failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
       }
     }
     return emailed;
