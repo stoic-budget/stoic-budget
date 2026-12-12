@@ -75,7 +75,7 @@ function SortMenu({
                 background: 'none',
                 border: 'none',
                 cursor: 'pointer',
-                fontWeight: sortOption === opt ? 600 : 400,
+                fontWeight: sortOption === opt ? 500 : 400,
                 color: sortOption === opt ? 'var(--primary)' : 'var(--foreground)',
               }}
             >

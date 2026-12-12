@@ -39,7 +39,7 @@ export function EndpointDefaultsFields({
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
       <Box>
-        <Typography sx={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', mb: 0.5 }}>
+        <Typography sx={{ fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)', mb: 0.5 }}>
           {t.defaultWallet}
         </Typography>
         <Select
@@ -55,7 +55,7 @@ export function EndpointDefaultsFields({
         />
       </Box>
       <Box>
-        <Typography sx={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', mb: 0.5 }}>
+        <Typography sx={{ fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)', mb: 0.5 }}>
           {t.defaultBranch}
         </Typography>
         <Select

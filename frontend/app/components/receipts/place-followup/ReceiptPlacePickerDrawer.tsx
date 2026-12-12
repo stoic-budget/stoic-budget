@@ -84,7 +84,7 @@ export function ReceiptPlacePickerDrawer({
       <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minHeight: 0, flex: 1 }}>
         <Box>
           {summary ? (
-            <Typography style={{ fontSize: 14, fontWeight: 600, color: c.ink900 }}>
+            <Typography style={{ fontSize: 14, fontWeight: 500, color: c.ink900 }}>
               {summary}
             </Typography>
           ) : null}
@@ -149,7 +149,7 @@ export function ReceiptPlacePickerDrawer({
                 }}
               >
                 <Box sx={{ minWidth: 0 }}>
-                  <Typography style={{ fontSize: 14, fontWeight: 600, color: c.ink900 }}>
+                  <Typography style={{ fontSize: 14, fontWeight: 500, color: c.ink900 }}>
                     {candidate.name}
                   </Typography>
                   {details ? (
@@ -157,7 +157,7 @@ export function ReceiptPlacePickerDrawer({
                   ) : null}
                   {candidate.matchesVendor ? (
                     <Typography
-                      style={{ marginTop: 2, fontSize: 12, fontWeight: 600, color: c.primary }}
+                      style={{ marginTop: 2, fontSize: 12, fontWeight: 500, color: c.primary }}
                     >
                       {t.matchesReceipt.value}
                     </Typography>

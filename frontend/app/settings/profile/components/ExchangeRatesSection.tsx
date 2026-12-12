@@ -88,7 +88,7 @@ export function ExchangeRatesSection({ tx }: { tx: Tx }) {
           <Typography
             variant="body2"
             sx={{
-              fontWeight: 600,
+              fontWeight: 500,
               width: 56,
             }}
           >

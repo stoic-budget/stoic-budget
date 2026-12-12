@@ -100,8 +100,6 @@ export default function ReceiptDocumentPage() {
                 style={{
                   fontSize: 12,
                   fontWeight: 500,
-                  textTransform: 'uppercase',
-                  letterSpacing: '0.2em',
                   color: c.ink500,
                 }}
               >
@@ -112,7 +110,7 @@ export default function ReceiptDocumentPage() {
                 style={{
                   marginTop: 4,
                   fontSize: 24,
-                  fontWeight: 600,
+                  fontWeight: 500,
                   letterSpacing: '-0.02em',
                   color: c.ink900,
                 }}
@@ -178,7 +176,7 @@ export default function ReceiptDocumentPage() {
               }}
             >
               <Box sx={{ borderBottom: `1px solid ${c.ink150}`, px: 2.5, py: 2 }}>
-                <Typography style={{ fontSize: 14, fontWeight: 600, color: c.ink900 }}>
+                <Typography style={{ fontSize: 14, fontWeight: 500, color: c.ink900 }}>
                   {t.originalDocument}
                 </Typography>
               </Box>
@@ -220,7 +218,7 @@ export default function ReceiptDocumentPage() {
               }}
             >
               <Box>
-                <Typography style={{ fontSize: 16, fontWeight: 600, color: c.ink900 }}>
+                <Typography style={{ fontSize: 16, fontWeight: 500, color: c.ink900 }}>
                   {t.parsedFields}
                 </Typography>
                 <Typography style={{ marginTop: 2, fontSize: 13, color: c.ink500 }}>

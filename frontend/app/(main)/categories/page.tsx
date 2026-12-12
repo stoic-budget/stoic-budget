@@ -99,6 +99,7 @@ export default function CategoriesPage() {
               caption={t.title.value}
               loading={categoriesQuery.isPending}
               skeletonRows={8}
+              fitPhone
               emptyState={<p className="seneca-categories__none">{t.noData}</p>}
             />
           )}

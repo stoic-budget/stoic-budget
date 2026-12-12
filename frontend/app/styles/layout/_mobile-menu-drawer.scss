@@ -71,7 +71,7 @@
 
   &__title {
     font-size: 16px;
-    font-weight: 700;
+    font-weight: 500;
     color: $seneca-color-text-primary;
 
     @include dark {
@@ -152,7 +152,7 @@
     &--active {
       background: $seneca-color-ink-100;
       color: $seneca-color-figure;
-      font-weight: 600;
+      font-weight: 500;
 
       @include dark {
         background: $seneca-color-primary-100-dk;

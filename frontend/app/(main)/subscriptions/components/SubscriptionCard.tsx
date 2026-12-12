@@ -114,7 +114,7 @@ export function SubscriptionCard({
                 variant="subtitle1"
                 noWrap
                 sx={{
-                  fontWeight: 600,
+                  fontWeight: 500,
                 }}
               >
                 {subscription.vendorName}
@@ -124,7 +124,7 @@ export function SubscriptionCard({
               variant="h6"
               color="primary"
               sx={{
-                fontWeight: 700,
+                fontWeight: 500,
               }}
             >
               <PrivateAmount>

@@ -248,7 +248,7 @@ export function ReceiptLocationSection({
           <Typography
             id="receipt-location-title"
             component="h2"
-            style={{ fontSize: flat ? 14 : 18, fontWeight: 600, color: c.ink900 }}
+            style={{ fontSize: flat ? 14 : 18, fontWeight: 500, color: c.ink900 }}
           >
             {t.title.value}
           </Typography>

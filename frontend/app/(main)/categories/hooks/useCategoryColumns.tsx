@@ -76,6 +76,7 @@ export function useCategoryColumns(options: {
         header: labels.lastActivity,
         sortFn: 'text',
         size: 200,
+        meta: { phoneWidth: 116 },
         cell: ({ row }) => {
           const counts = usage[row.original.id];
           const lastUsedAt = counts?.lastUsedAt;
@@ -95,7 +96,12 @@ export function useCategoryColumns(options: {
         size: 64,
         enableSorting: false,
         enableHiding: false,
-        meta: { align: 'end', label: labels.menu, skeleton: { shape: 'text', width: 18 } },
+        meta: {
+          align: 'end',
+          label: labels.menu,
+          skeleton: { shape: 'text', width: 18 },
+          phoneWidth: 48,
+        },
         cell: ({ row }) => (
           <CategoryActionsMenu
             category={row.original}

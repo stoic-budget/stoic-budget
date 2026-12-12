@@ -4,7 +4,18 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import type React from 'react';
 import { useEffect, useState } from 'react';
-import { Check, ChevronDown, ChevronRight } from '@/app/components/icons';
+import {
+  Check,
+  ChevronDown,
+  ChevronRight,
+  FileUp,
+  Flag,
+  Landmark,
+  type LucideIcon,
+  PiggyBank,
+  Send,
+  Tag,
+} from '@/app/components/icons';
 import { useViewPreference } from '@/app/components/transactions/hooks/useViewPreference';
 import { greetingName } from '@/app/components/welcome-window/greeting-name';
 import { useAuth } from '@/app/hooks/useAuth';
@@ -33,24 +44,24 @@ const STEPS: ReadonlyArray<{
   /** Listed only when this holds: connecting Telegram needs a bot to connect to. */
   shownWhen?: keyof SetupProgress;
   href: string;
-  emoji: string;
+  icon: LucideIcon;
 }> = [
-  { id: 'upload', doneWhen: 'hasUpload', href: '/statements?openExpenseDrawer=scan', emoji: '📄' },
-  { id: 'account', doneWhen: 'hasWallet', href: '/accounts', emoji: '🏦' },
+  { id: 'upload', doneWhen: 'hasUpload', href: '/statements?openExpenseDrawer=scan', icon: FileUp },
+  { id: 'account', doneWhen: 'hasWallet', href: '/accounts', icon: Landmark },
   {
     id: 'categories',
     doneWhen: 'hasCustomCategories',
     href: '/categories',
-    emoji: '✨',
+    icon: Tag,
   },
-  { id: 'budget', doneWhen: 'hasBudget', href: '/budgets', emoji: '💰' },
-  { id: 'goal', doneWhen: 'hasGoal', href: '/goals', emoji: '🎯' },
+  { id: 'budget', doneWhen: 'hasBudget', href: '/budgets', icon: PiggyBank },
+  { id: 'goal', doneWhen: 'hasGoal', href: '/goals', icon: Flag },
   {
     id: 'telegram',
     doneWhen: 'hasTelegram',
     shownWhen: 'telegramAvailable',
     href: '/settings/profile?tab=notifications&section=telegram',
-    emoji: '✈️',
+    icon: Send,
   },
 ];
 
@@ -114,8 +125,8 @@ function StepRow({ step, isNext }: StepRowProps): React.JSX.Element {
       </span>
       <span className="seneca-getting-started__step-body">
         <span className="seneca-getting-started__step-title">
+          <step.icon size={16} />
           {text[step.id].title}
-          <span aria-hidden="true">{step.emoji}</span>
           {isNext && <span className="seneca-getting-started__next">{t.next}</span>}
         </span>
         <span className="seneca-getting-started__step-sub">{text[step.id].subtitle}</span>

@@ -115,7 +115,7 @@ export function TrialBalanceTab({
                       <TableCell
                         sx={{
                           pl: 2 + row.depth * 2.5,
-                          fontWeight: row.isPostable ? 400 : 600,
+                          fontWeight: row.isPostable ? 400 : 500,
                           cursor: row.isPostable ? 'pointer' : 'default',
                         }}
                         onClick={row.isPostable ? () => onOpenAccount(row.accountId) : undefined}
@@ -127,7 +127,7 @@ export function TrialBalanceTab({
                           key={column}
                           align="right"
                           className={PRIVATE_CLASS}
-                          sx={{ fontWeight: row.isPostable ? 400 : 600 }}
+                          sx={{ fontWeight: row.isPostable ? 400 : 500 }}
                         >
                           {row[column] === '0.00' ? '' : row[column]}
                         </TableCell>
@@ -135,7 +135,7 @@ export function TrialBalanceTab({
                     </TableRow>
                   ))}
                   <TableRow>
-                    <TableCell sx={{ fontWeight: 700 }}>
+                    <TableCell sx={{ fontWeight: 500 }}>
                       {t.totalRow} ({report.data.baseCurrency})
                     </TableCell>
                     {AMOUNT_COLUMNS.map(column => (
@@ -143,7 +143,7 @@ export function TrialBalanceTab({
                         key={column}
                         align="right"
                         className={PRIVATE_CLASS}
-                        sx={{ fontWeight: 700 }}
+                        sx={{ fontWeight: 500 }}
                       >
                         {report.data.totals[column]}
                       </TableCell>

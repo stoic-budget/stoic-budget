@@ -286,8 +286,8 @@ export class BackupRestoreService {
    * The prepared tables in an order that inserts every row after the rows it
    * points at. Read from the database, not the entities: some foreign keys
    * exist only in migrations (categories.ledger_account_id). Ties keep
-   * RESTORE_ORDER; a table's references to itself are checked at the end of
-   * its one insert.
+   * RESTORE_ORDER; a table's references to itself are checked per statement,
+   * so insertInChunks sorts such a table parents-first.
    */
   private async inForeignKeyOrder<T extends { metadata: EntityMetadata }>(
     manager: EntityManager,

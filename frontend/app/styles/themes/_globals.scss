@@ -33,7 +33,7 @@
   --secondary-foreground: #{$color-secondary-foreground};
   --muted:              #{$color-muted};
   --muted-foreground:   #{$color-muted-foreground};
-  --muted-rgb:          242, 242, 244;
+  --muted-rgb:          236, 234, 230;
   --card:               #{$color-card-bg};
   --card-bg:            #{$color-card-bg};
   --card-foreground:    #{$color-card-foreground};
@@ -112,17 +112,17 @@
   --global-nav-height: #{$global-nav-height};
 
   /* ── Semantic soft status palette (light) ── */
-  --color-warning-soft-bg:     #fffbeb;
-  --color-warning-soft-border: #fde68a;
-  --color-warning-soft-text:   #b45309;
-  --color-success-soft-bg:     #f0fdf4;
-  --color-success-soft-border: #bbf7d0;
-  --color-success-soft-text:   #15803d;
+  --color-warning-soft-bg:     #f7f0e1;
+  --color-warning-soft-border: rgba(199, 154, 59, 0.4);
+  --color-warning-soft-text:   #7a5a12;
+  --color-success-soft-bg:     #ecf1ed;
+  --color-success-soft-border: rgba(63, 125, 92, 0.35);
+  --color-success-soft-text:   #2f5e45;
   --color-error-soft-bg:       #{$seneca-color-danger-soft};
   --color-error-soft-border:   rgba(180, 73, 63, 0.4);
-  --color-info-soft-bg:        #eff6ff;
-  --color-info-soft-border:    #bfdbfe;
-  --color-info-soft-text:      #1d4ed8;
+  --color-info-soft-bg:        #eef1f4;
+  --color-info-soft-border:    rgba(124, 147, 168, 0.4);
+  --color-info-soft-text:      #47596b;
 }
 
 .dark {
@@ -270,7 +270,7 @@ input[type='checkbox']:not(.PrivateSwitchBase-input) {
     appearance: none;
     cursor: pointer;
     vertical-align: middle;
-    background: #f5f5f5;
+    background: $seneca-color-icon-badge-bg;
     border: none;
     border-radius: $seneca-radius-xs;
 
@@ -299,18 +299,6 @@ input[type='checkbox']:not(.PrivateSwitchBase-input) {
 // ── Font helper classes ───────────────────────────────────────
 .ff-dashboard-sans { font-family: $seneca-font-family; }
 .ff-dashboard-mono { font-family: $seneca-font-family-mono; }
-
-.ff-logo {
-  font-family: var(--font-nunito), "Nunito", sans-serif;
-  font-size: 20px !important;
-  font-weight: 700 !important;
-  letter-spacing: 3.5px !important;
-  line-height: 50px !important;
-  text-transform: uppercase !important;
-  padding: 0;
-  display: flex;
-  align-items: center;
-}
 
 // ── Layout utility classes ────────────────────────────────────
 .container-shared { width: 100%; }

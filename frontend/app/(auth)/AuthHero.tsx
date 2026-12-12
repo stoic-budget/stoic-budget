@@ -1,129 +1,59 @@
-'use client';
+import { useIntlayer, useLocale } from '@/app/i18n';
+import { formatMoney } from '@/app/lib/format-money';
+import { useCategoryName } from '@/app/lib/use-category-name';
 
-import { Box, Typography } from '@mui/material';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import type { ReactNode } from 'react';
-import { useEffect, useState } from 'react';
-import { Check } from '@/app/components/icons';
-import { useIntlayer } from '@/app/i18n';
+const FILE_NAME = 'nordbank.pdf';
 
-/** Shown at once; the list rotates through groups of this size. */
-export const FEATURES_PER_GROUP = 3;
-const ROTATE_MS = 4000;
-
-const FEATURE_KEYS = [
-  'statements',
-  'receipts',
-  'categories',
-  'budgets',
-  'forecast',
-  'subscriptions',
-  'currencies',
-  'workspaces',
-  'reports',
+/** An invented statement: the line as a bank prints it, and what the app makes of it. */
+const ROWS = [
+  { line: 'KESTREL ANALYTICS GMBH GEHALT', category: 'Salary', amount: 4800, tone: 1 },
+  { line: 'SEPA LINDENHOF IMMOBILIEN MIETE', category: 'Rent', amount: -1450, tone: 4 },
+  { line: 'CARD 4418 GRUENMARKT 0093', category: 'Groceries', amount: -386.4, tone: 3 },
+  { line: 'VOLTWERK ABSCHLAG 11', category: 'Utilities', amount: -192.5, tone: 5 },
+  { line: 'CARD 4418 BLAUTRAM TICKETS', category: 'Transport', amount: -149, tone: 2 },
 ] as const;
 
-type AuthHeroProps = {
-  /** Left out where the logo beside it already names the product. */
-  title?: ReactNode;
-  tagline: ReactNode;
-};
+const SPENT = ROWS.filter(row => row.amount < 0);
 
-function FeatureItem({ children }: { children: ReactNode }): React.JSX.Element {
-  return (
-    <Box
-      component="li"
-      sx={{ display: 'flex', alignItems: 'flex-start', gap: 1.5, fontSize: 16, lineHeight: 1.6 }}
-    >
-      {/* A plain sage tick, no ring around it. */}
-      <Box
-        component="span"
-        aria-hidden
-        className="seneca-auth-hero__check"
-        sx={{ flexShrink: 0, display: 'inline-flex', pt: '3px' }}
-      >
-        <Check size={18} />
-      </Box>
-      <span>{children}</span>
-    </Box>
-  );
-}
+const toneOf = (tone: number): string => `var(--cat-tone-${tone})`;
 
 /**
- * The quiet right half of the auth pages: a large wordmark, one line of
- * tagline and the product's promises, three at a time, rotating. Colours
- * follow the theme through `.seneca-auth-hero` in _auth.scss. Rotation
- * pauses while the pointer or focus is on the list and stays off for people
- * who asked the system for reduced motion. The grid-and-glow backdrop comes
- * from the (auth) layout.
+ * The quiet right half of the auth pages: what the product does in one line,
+ * and a fragment of it doing that. Styles: `.seneca-auth-hero` in _auth.scss.
  */
-export function AuthHero({ title, tagline }: AuthHeroProps): React.JSX.Element {
-  const { features } = useIntlayer('authHero');
-  const reducedMotion = useReducedMotion();
-  const [group, setGroup] = useState(0);
-  const [paused, setPaused] = useState(false);
-  const groupCount = Math.ceil(FEATURE_KEYS.length / FEATURES_PER_GROUP);
-
-  useEffect(() => {
-    if (reducedMotion || paused) {
-      return;
-    }
-    const timer = window.setInterval(() => setGroup(prev => (prev + 1) % groupCount), ROTATE_MS);
-    return () => window.clearInterval(timer);
-  }, [reducedMotion, paused, groupCount]);
-
-  const visible = FEATURE_KEYS.slice(group * FEATURES_PER_GROUP, (group + 1) * FEATURES_PER_GROUP);
+export function AuthHero(): React.JSX.Element {
+  const { headline, formats } = useIntlayer('authHero');
+  const { locale } = useLocale();
+  const categoryName = useCategoryName();
 
   return (
-    <Box className="seneca-auth-hero" sx={{ textAlign: 'left', maxWidth: 440, mx: 'auto' }}>
-      {title ? (
-        <Typography
-          component="p"
-          sx={{
-            fontFamily: 'var(--font-nunito), "Nunito", sans-serif',
-            fontSize: { md: 48, lg: 56 },
-            fontWeight: 800,
-            letterSpacing: '-0.02em',
-            lineHeight: 1.05,
-          }}
-        >
-          {title}
-        </Typography>
-      ) : null}
-      {/* Without a title the tagline is the heading of the half. */}
-      <Typography
-        className={title ? 'seneca-auth-hero__tagline' : 'seneca-auth-hero__lead'}
-        sx={
-          title
-            ? { mt: 2, fontSize: 18, lineHeight: 1.6 }
-            : { fontSize: 28, fontWeight: 500, lineHeight: 1.3, letterSpacing: '-0.01em' }
-        }
-      >
-        {tagline}
-      </Typography>
-      {/* A fixed height for three rows, so the page never shifts as groups swap. */}
-      <Box
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={() => setPaused(false)}
-        onFocus={() => setPaused(true)}
-        onBlur={() => setPaused(false)}
-        sx={{ mt: 4, minHeight: FEATURES_PER_GROUP * 44 }}
-      >
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.ul
-            key={group}
-            initial={reducedMotion ? false : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reducedMotion ? undefined : { opacity: 0, y: -8 }}
-            transition={{ duration: 0.35 }}
-            style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 16 }}
-          >
-            {visible.map(key => (
-              <FeatureItem key={key}>{features[key]}</FeatureItem>
-            ))}
-          </motion.ul>
-        </AnimatePresence>
-      </Box>
-    </Box>
+    <div className="seneca-auth-hero">
+      <p className="seneca-auth-hero__headline">{headline}</p>
+      <p className="seneca-auth-hero__formats">{formats}</p>
+      {/* A picture of the product: nothing in it is for a screen reader. */}
+      <div className="seneca-auth-hero__statement" aria-hidden="true">
+        <div className="seneca-auth-hero__file">{FILE_NAME}</div>
+        {ROWS.map(row => (
+          <div key={row.category} className="seneca-auth-hero__row">
+            <div>
+              <div className="seneca-auth-hero__category">
+                <span className="seneca-auth-hero__dot" style={{ background: toneOf(row.tone) }} />
+                {categoryName(row.category)}
+              </div>
+              <div className="seneca-auth-hero__line">{row.line}</div>
+            </div>
+            <div className="seneca-auth-hero__amount">{formatMoney(row.amount, 'EUR', locale)}</div>
+          </div>
+        ))}
+        <div className="seneca-auth-hero__bar">
+          {SPENT.map(row => (
+            <span
+              key={row.category}
+              style={{ flexGrow: -row.amount, background: toneOf(row.tone) }}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
   );
 }

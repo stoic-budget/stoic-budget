@@ -121,7 +121,7 @@ export function ConnectionCard({
       <Stack spacing={1.5} data-testid={`bank-sync-connection-${connection.id}`}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap' }}>
           <Box sx={{ minWidth: 0 }}>
-            <Typography sx={{ fontSize: 15, fontWeight: 700, color: 'text.primary' }}>
+            <Typography sx={{ fontSize: 15, fontWeight: 500, color: 'text.primary' }}>
               {connection.label}
             </Typography>
             <Typography sx={{ fontSize: 12, color: 'text.secondary' }}>
@@ -134,8 +134,7 @@ export function ConnectionCard({
           <Typography
             sx={{
               fontSize: 13,
-              fontWeight: 700,
-              textTransform: 'uppercase',
+              fontWeight: 500,
               color: needsReauth ? 'warning.main' : 'success.main',
             }}
           >

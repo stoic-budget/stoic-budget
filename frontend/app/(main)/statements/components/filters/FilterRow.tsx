@@ -36,7 +36,7 @@ export function FilterRow({ label, value, onClick, style }: FilterRowProps) {
           {label}
         </div>
         {value ? (
-          <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--foreground)' }}>{value}</div>
+          <div style={{ fontSize: 16, fontWeight: 500, color: 'var(--foreground)' }}>{value}</div>
         ) : null}
       </div>
       <ChevronRight size={20} color="var(--muted-foreground)" />

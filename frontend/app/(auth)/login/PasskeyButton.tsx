@@ -1,8 +1,8 @@
 'use client';
 
-import FingerprintIcon from '@mui/icons-material/FingerprintOutlined';
 import Button from '@mui/material/Button';
 import type React from 'react';
+import { Fingerprint } from '@/app/components/icons';
 
 type Props = { label: string; disabled: boolean; onClick: () => void };
 
@@ -15,7 +15,7 @@ export function PasskeyButton({ label, disabled, onClick }: Props): React.JSX.El
       variant="outlined"
       size="large"
       className="seneca-auth-secondary"
-      startIcon={<FingerprintIcon />}
+      startIcon={<Fingerprint />}
       disabled={disabled}
       onClick={onClick}
     >

@@ -67,7 +67,7 @@ export function WorkspaceActivityCard(): React.JSX.Element | null {
               key={item.id}
               style={{ display: 'flex', alignItems: 'baseline', gap: 8, fontSize: 13 }}
             >
-              <span style={{ fontWeight: 600, color: 'var(--foreground)' }}>{item.actorName}</span>
+              <span style={{ fontWeight: 500, color: 'var(--foreground)' }}>{item.actorName}</span>
               <span style={{ flex: 1, minWidth: 0, color: 'var(--muted-foreground)' }}>
                 {item.description ?? `${item.action} ${item.entityType}`}
               </span>

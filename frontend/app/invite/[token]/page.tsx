@@ -183,7 +183,7 @@ export default function AcceptInvitePage() {
               <Typography
                 variant="h5"
                 sx={{
-                  fontWeight: 700,
+                  fontWeight: 500,
                 }}
               >
                 {t.title}

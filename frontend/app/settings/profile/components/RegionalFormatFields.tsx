@@ -41,7 +41,7 @@ export function RegionalFormatFields({
           htmlFor="profile-date-format"
           variant="body2"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {tx(['profileCard', 'dateFormatLabel'])}
@@ -70,7 +70,7 @@ export function RegionalFormatFields({
           htmlFor="profile-week-start"
           variant="body2"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {tx(['profileCard', 'firstDayOfWeekLabel'])}

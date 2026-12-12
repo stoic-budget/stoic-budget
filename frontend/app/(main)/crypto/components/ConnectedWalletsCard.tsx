@@ -130,7 +130,7 @@ export function ConnectedWalletsCard({
       <Typography
         variant="subtitle1"
         sx={{
-          fontWeight: 600,
+          fontWeight: 500,
         }}
       >
         {labels.title}

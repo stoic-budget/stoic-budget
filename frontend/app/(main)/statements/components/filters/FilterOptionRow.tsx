@@ -48,7 +48,7 @@ export function FilterOptionRow({
               (theme.palette.mode === 'dark' ? tokens.dark.color : tokens.color).primaryFill
             : theme.palette.mode === 'dark'
               ? 'rgba(232, 232, 240, 0.18)'
-              : theme.palette.grey[100],
+              : 'var(--icon-badge-bg)',
         color: selected ? 'primary.contrastText' : 'transparent',
         flexShrink: 0,
       }}
@@ -142,7 +142,7 @@ export function FilterOptionRow({
                 borderRadius: tokens.radius.full,
                 bgcolor: 'grey.100',
                 fontSize: 12,
-                fontWeight: 600,
+                fontWeight: 500,
                 color: 'text.secondary',
               }}
             >
@@ -150,7 +150,7 @@ export function FilterOptionRow({
             </Box>
           )}
           <Box>
-            <Box sx={{ fontSize: 16, fontWeight: 600, color: 'text.primary' }}>{label}</Box>
+            <Box sx={{ fontSize: 16, fontWeight: 500, color: 'text.primary' }}>{label}</Box>
             {description ? (
               <Box sx={{ fontSize: 14, color: 'text.secondary' }}>{description}</Box>
             ) : null}
@@ -175,7 +175,7 @@ export function FilterOptionRow({
         padding: '12px 8px',
         textAlign: 'left',
         fontSize: 16,
-        fontWeight: 600,
+        fontWeight: 500,
         color: 'var(--foreground)',
         background: 'none',
         border: 'none',

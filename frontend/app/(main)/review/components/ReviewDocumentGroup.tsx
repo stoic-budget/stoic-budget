@@ -142,7 +142,7 @@ export function ReviewDocumentGroup({
                 noWrap
                 title={document.fileName ?? undefined}
                 sx={{
-                  fontWeight: 600,
+                  fontWeight: 500,
                   fontSize: 15,
                   color: 'var(--foreground)',
                 }}

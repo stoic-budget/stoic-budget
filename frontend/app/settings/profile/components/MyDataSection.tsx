@@ -80,7 +80,7 @@ export function MyDataSection({ tx, onAccountDeleted }: Props) {
         <Typography
           variant="subtitle2"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {tx(['myDataCard', 'exportTitle'])}
@@ -104,7 +104,7 @@ export function MyDataSection({ tx, onAccountDeleted }: Props) {
         <Typography
           variant="subtitle2"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
             color: 'error.main',
           }}
         >

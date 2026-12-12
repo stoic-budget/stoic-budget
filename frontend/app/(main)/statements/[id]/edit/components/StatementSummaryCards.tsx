@@ -3,9 +3,7 @@
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
-import type { LucideIcon } from '@/app/components/icons';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
-import { Landmark, TrayArrowDown, Wallet, WalletArrowUp } from '@/app/lib/category-line-icons';
 
 type StatementSummaryCardsProps = {
   opening: number | null;
@@ -23,9 +21,7 @@ type StatementSummaryCardsProps = {
 /**
  * Summary: the figures in ink, the currency beside them, and the closing
  * balance they add up to, checked against the one the bank printed — the
- * plainest sign the statement was read right. Each card carries the faint
- * line icon of the dashboard's figure cards, the same one for the same
- * meaning (money in, money out), so the eye finds a card before reading it.
+ * plainest sign the statement was read right.
  */
 export function StatementSummaryCards({
   opening,
@@ -38,11 +34,11 @@ export function StatementSummaryCards({
   formatNumber,
   labels,
 }: StatementSummaryCardsProps): React.ReactElement {
-  const cards: Array<{ key: string; label?: string; value: number | null; icon: LucideIcon }> = [
-    { key: 'start', label: labels.balanceStart?.value, value: opening, icon: Wallet },
-    { key: 'expense', label: labels.expenses?.value, value: expense, icon: WalletArrowUp },
-    { key: 'income', label: labels.income?.value, value: income, icon: TrayArrowDown },
-    { key: 'end', label: labels.closingBalance?.value, value: closing, icon: Landmark },
+  const cards: Array<{ key: string; label?: string; value: number | null }> = [
+    { key: 'start', label: labels.balanceStart?.value, value: opening },
+    { key: 'expense', label: labels.expenses?.value, value: expense },
+    { key: 'income', label: labels.income?.value, value: income },
+    { key: 'end', label: labels.closingBalance?.value, value: closing },
   ];
   return (
     <Box
@@ -53,21 +49,16 @@ export function StatementSummaryCards({
         gap: 2,
       }}
     >
-      {cards.map(({ key, label, value, icon: Icon }) => (
+      {cards.map(({ key, label, value }) => (
         <Paper
           key={key}
           elevation={0}
-          // Its own stacking context and clipped edge, so the icon sits under the text.
           sx={{
-            position: 'relative',
-            overflow: 'hidden',
-            isolation: 'isolate',
             border: '1px solid',
             borderColor: 'divider',
             p: 2,
           }}
         >
-          <Icon className="seneca-dashboard__stat-icon" aria-hidden="true" />
           <Typography sx={{ fontSize: 13, color: 'var(--text-muted)' }}>{label}</Typography>
           <Typography
             sx={{ fontSize: 16, fontWeight: 500, mt: 0.5, fontVariantNumeric: 'tabular-nums' }}

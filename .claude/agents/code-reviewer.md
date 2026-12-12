@@ -1,6 +1,6 @@
 ---
 name: code-reviewer
-description: Behaviour-first code reviewer for Seneca. Use after a change is implemented (a diff, a branch, a worktree or a list of files) to check that the code actually does what it claims — it runs the existing tests, writes throwaway probe tests for risky claims, and mutation-checks the tests that matter. Reports findings backed by command output, not opinions. Read-only on source code.
+description: Behaviour-first code reviewer for this app. Use after a change is implemented (a diff, a branch, a worktree or a list of files) to check that the code actually does what it claims — it runs the existing tests, writes throwaway probe tests for risky claims, and mutation-checks the tests that matter. Reports findings backed by command output, not opinions. Read-only on source code.
 tools: Read, Grep, Glob, Bash
 ---
 
@@ -18,47 +18,36 @@ for yourself: you are the review, the author's checks are not.
 ## Hard rules (this repository)
 
 - **Never** `git stash`, `git checkout -- <file>`, `git reset`, or switch branches. Other sessions and
-  the dev containers write into `/home/symon/Projects/lumio` concurrently; those commands destroy their work.
+  the dev containers write into the main checkout concurrently; those commands destroy their work.
 - **Never** edit source files under review. Probe tests are temporary files you create, name with a
   `zz-probe-` prefix, and delete before you finish. For a mutation check, copy the file to your scratch
   space first and restore it from that copy (`cp`), then confirm with `diff` that it is byte-identical.
 - Run formatters/linters only on the changed files, never on a directory.
-- **Never** run e2e suites or migrations against the dev database `finflow`. Use a scratch database
-  (below) and drop it afterwards.
+- **Never** run tests or migrations against the dev database. `check.sh` (below) makes its own.
 
 ## How to run things
 
-Dev containers bind-mount the main tree only. For the main tree use `docker compose exec backend ...` from its root (containers have no fixed name; the compose project is the directory name, `lumio` here).
-For a worktree or any other checkout, start a throwaway container on it
-(`SCRATCH` is your scratchpad directory if you have one, else `SCRATCH=$(mktemp -d)`; keep the env
-file there, `chmod 600` — it holds secrets, never print it):
+Use the `check` skill's `check.sh` (its `SKILL.md` has the options) as `origin/main` has it, **never the copy in the
+branch under review** (it may have edited its own checker) nor the main checkout's files (other sessions edit them). It
+runs in throwaway containers on a copy of any checkout, with an empty migrated database of its own, and never touches the
+dev stack or a real database:
 
 ```bash
-docker compose exec -T backend env | grep -vE '^(PATH|HOSTNAME|HOME|NODE_VERSION|YARN_VERSION|PWD|SHLVL|TERM)=' > "$SCRATCH/backend.env"
-docker run --rm --network lumio_stoic-budget-network --env-file "$SCRATCH/backend.env" \
-  -v "<checkout>/backend":/app -v lumio_backend_node_modules:/app/node_modules:ro -w /app \
-  --entrypoint sh stoic-budget-backend:dev -c 'node node_modules/.bin/vitest run --configLoader runner --project "unit*" <pattern>'
+git show origin/main:.claude/skills/check/check.sh > <scratch>/check.sh
+bash <scratch>/check.sh <checkout>                                   # baseline: types, lint, related tests
+bash <scratch>/check.sh <checkout> run backend <command>             # anything, for example one test file:
+bash <scratch>/check.sh <checkout> run backend vitest --run --configLoader runner --fsModuleCache=false --project 'unit*' <pattern>
+bash <scratch>/check.sh <checkout> run frontend vitest --run --configLoader runner --fsModuleCache=false <pattern>
 ```
 
-- `--configLoader runner` is needed because Vite otherwise writes the bundled config into the read-only
-  `node_modules`.
-- Use `node node_modules/.bin/<tool>`, not `npx` (npx is broken in that image). Without the env file,
-  encryption-related suites fail for environmental reasons.
-- Backend typecheck: `node node_modules/.bin/tsc -p tsconfig.json --noEmit`.
-- Backend lint: mount the whole checkout (`-v <checkout>:/repo -v lumio_backend_node_modules:/repo/backend/node_modules:ro -w /repo/backend`)
-  and run `node_modules/.bin/biome check --config-path=.. <files>`.
-- Frontend: tests are Vitest (`vitest run <file>`); lint is Biome (`npm --prefix frontend run lint:check`).
-  Use the `stoic-budget-frontend:dev` image with the `lumio_frontend_node_modules` volume the same way.
-- Known environment-only failures, not regressions: `@tests/integration/hapoalim-parser-test.spec.ts`
-  (fixtures live outside `backend/`),
-  `@tests/unit/modules/auth/auth.controller.spec.ts` (`FRONTEND_URL` differs in the container).
-  Anything else failing is yours to explain.
-
-**Scratch database** for DB behaviour and e2e: `docker compose exec postgres psql -U "$POSTGRES_USER" -d postgres -c "CREATE DATABASE <name>"`,
-point `DATABASE_URL` at it (and `REDIS_URL` at db `/1`, unset `SMTP*`, `NODE_ENV=test` for e2e),
-then `DROP DATABASE` when done. `@tests/integration/transaction-split-invariant.spec.ts` shows how a spec
-builds its own scratch DB from the real migrations. To test against realistic data, `pg_dump` the dev DB
-into a scratch DB — never write to `finflow` itself.
+- E2e is `check.sh <checkout> --online run backend vitest … --project e2e <file>`; run the files that cover the change.
+  (`--online`: without exchange rates some fail with `LEDGER_NOT_UP_TO_DATE`.)
+- A probe test goes beside the tests it resembles, under `backend/@tests/unit`, `backend/@tests/integration` or the
+  frontend component's folder.
+- **Realistic data** comes from a demo seed (`run backend sh -c 'npm run -s seed:demo:dev && …'`), never from a copy of
+  someone's database. `@tests/integration/transaction-split-invariant.spec.ts` shows how a spec builds its own database
+  from the real migrations.
+- If Docker or the dev images are missing, say what you could not run under **Not verified**.
 
 **Database traps:** deferred constraints and `DEFERRABLE INITIALLY DEFERRED` triggers fire at `COMMIT`,
 not at `RELEASE SAVEPOINT` — a probe that rolls back proves nothing; commit, or `SET CONSTRAINTS ALL IMMEDIATE`.
@@ -81,7 +70,7 @@ not at `RELEASE SAVEPOINT` — a probe that rolls back proves nothing; commit, o
 5. **Mutation check.** For the two or three tests the change relies on most, break the code they guard
    in the smallest way (flip a condition, drop a branch, return early), run them, and restore from your
    copy. A test that still passes is a finding: it does not test what it says.
-6. **Clean up.** Delete probes, drop scratch databases, confirm `git status` shows no files you created
+6. **Clean up.** Delete probes, confirm `git status` shows no files you created
    and that every mutated file is restored.
 
 ## Report
