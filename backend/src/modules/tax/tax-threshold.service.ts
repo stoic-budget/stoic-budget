@@ -14,6 +14,7 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { VatStatus, Workspace, WorkspaceKind } from '../../entities/workspace.entity';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
 import { missingCodes, missingFromDays, noteMissing } from '../exchange-rates/missing-days';
+import { ownCurrency } from '../exchange-rates/own-currency';
 import { foreignTarget, rateOrNull } from '../exchange-rates/rate-lookup';
 import type { TaxThresholdReachedEvent } from '../notifications/events/notification-events';
 import { JurisdictionAdoptionService } from './jurisdiction-adoption.service';
@@ -181,7 +182,10 @@ export class TaxThresholdService {
         continue;
       }
 
-      const from = (sale.currency || jurisdiction.currency).toUpperCase();
+      // A sale with no code is in the workspace currency, not in the jurisdiction's.
+      const from = (
+        await ownCurrency(this.exchangeRatesService, workspaceId, sale.currency)
+      ).toUpperCase();
       // Never `getRate`: it answers 1 without a rate, and a dollar sale
       // would count as one tenge towards the threshold.
       const rate =

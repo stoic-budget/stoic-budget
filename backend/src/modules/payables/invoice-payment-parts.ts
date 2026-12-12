@@ -1,11 +1,14 @@
 import { type EntityManager, In } from 'typeorm';
 import { roundHalfAwayFromZero, toMinor } from '../../common/utils/money.util';
+import { loadCurrency } from '../../common/utils/workspace-time-zone.util';
 import { Invoice } from '../../entities/invoice.entity';
 import { InvoiceLineItem } from '../../entities/invoice-line-item.entity';
 import { Payable, PayableDirection, PayableSource } from '../../entities/payable.entity';
 import { PayablePayment } from '../../entities/payable-payment.entity';
 import { TaxRate } from '../../entities/tax-rate.entity';
 import { type Transaction, TransactionType } from '../../entities/transaction.entity';
+import { Workspace } from '../../entities/workspace.entity';
+import { ownCurrency } from '../exchange-rates/own-currency';
 import { docDecimals, priceLines } from '../invoices/invoice-pricing';
 
 /** One rate's part of what a row received for invoices, in the row's currency and minor units. */
@@ -160,7 +163,15 @@ export async function invoicePartsOf(
     onRow,
     payment => toMinor(Number(payment.amount)) - toMinor(Number(payment.feeAmount ?? 0)),
   );
-  const sameCurrency = currencies.has(row.currency.toUpperCase());
+  // A row with no code is in the workspace currency: it is no foreign row, and names no rate for "".
+  const rowCurrency = (
+    await ownCurrency(
+      { workspaceCurrency: (id, hard) => loadCurrency(manager.getRepository(Workspace), id, hard) },
+      workspaceId,
+      row.currency,
+    )
+  ).toUpperCase();
+  const sameCurrency = currencies.has(rowCurrency);
   if (receivedMinor <= 0 || (sameCurrency && rowMinor < receivedMinor)) return null;
   // The day's rate is read on connections of its own and may be fetched from
   // the network: never while this manager holds a transaction, whose locks
@@ -168,7 +179,7 @@ export async function invoicePartsOf(
   if (!sameCurrency && manager.queryRunner?.isTransactionActive) return AFTER_COMMIT;
   const factor = sameCurrency
     ? 1
-    : await factorOf(row, [...currencies][0], rowMinor / receivedMinor);
+    : await factorOf(row, rowCurrency, [...currencies][0], rowMinor / receivedMinor);
   if (factor === null) return { noRate: [...currencies][0] };
 
   const parts = new Map<string | null, Group & { netMinor: number }>();
@@ -238,12 +249,12 @@ export async function invoicePartsOf(
 }
 
 /** The bank's rate for the invoices' money on a row in another currency, capped at the day's rate. */
-async function factorOf(row: RowFacts, from: string, bank: number): Promise<number | null> {
-  const day = await dayRate?.(
-    from,
-    row.currency.toUpperCase(),
-    new Date(row.transactionDate),
-    row.workspaceId,
-  );
+async function factorOf(
+  row: RowFacts,
+  rowCurrency: string,
+  from: string,
+  bank: number,
+): Promise<number | null> {
+  const day = await dayRate?.(from, rowCurrency, new Date(row.transactionDate), row.workspaceId);
   return day ? Math.min(bank, day) : null;
 }

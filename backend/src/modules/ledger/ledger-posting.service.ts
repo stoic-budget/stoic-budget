@@ -484,7 +484,7 @@ export class LedgerPostingService {
     baseCurrency: string,
     openingAccountId: string,
   ): Promise<OpeningResult> {
-    const currency = statement.currency.toUpperCase();
+    const currency = await bookedCurrency(this.exchangeRatesService, statement);
     const cashAccountId = await this.accountsService.statementCashAccountId(
       workspaceId,
       statement.bankName,
@@ -531,10 +531,10 @@ export class LedgerPostingService {
       };
     }
 
-    const currency = wallet.currency.toUpperCase();
+    const currency = await bookedCurrency(this.exchangeRatesService, wallet);
     const cashAccountId = await this.accountsService.walletCashAccountId(
       workspaceId,
-      wallet,
+      { ...wallet, currency },
       currency,
     );
     if (!cashAccountId) {
