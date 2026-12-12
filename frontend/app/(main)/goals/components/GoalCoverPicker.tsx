@@ -13,6 +13,7 @@ import { Check, ChevronLeft, Search } from '@/app/components/icons';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
 import { useIntlayer } from '@/app/i18n';
 import { apiBaseUrl } from '@/app/lib/api';
+import { imageSearchTerm } from '@/app/lib/image-search-term';
 import { tokens } from '@/lib/theme-tokens';
 import { useCoverSearch } from '../hooks/useCoverSearch';
 import type { GoalCoverSelection } from '../hooks/useGoals';
@@ -34,6 +35,8 @@ export interface GoalCoverPickerLabels {
 
 interface GoalCoverPickerProps {
   open: boolean;
+  /** The goal's name, offered as the photo search term. */
+  name: string;
   selection: GoalCoverSelection | null;
   labels: GoalCoverPickerLabels;
   onSelect: (selection: GoalCoverSelection | null) => void;
@@ -62,6 +65,7 @@ const TILE_GRID = {
  */
 export function GoalCoverPicker({
   open,
+  name,
   selection,
   labels,
   onSelect,
@@ -70,7 +74,17 @@ export function GoalCoverPicker({
   const names = useIntlayer('goalCoverPresets');
   const [tab, setTab] = useState<'presets' | 'photos'>('presets');
   const [term, setTerm] = useState('');
-  const { results, isPending, error, hasSearched, runSearch } = useCoverSearch();
+  const { results, isPending, error, hasSearched, runSearch, reset } = useCoverSearch();
+
+  // The picker stays mounted while closed, so the field is filled on opening: once
+  // per name, so a term typed over it stays with its results. It only fills the
+  // field, a search still waits for the person.
+  const [filledFrom, setFilledFrom] = useState('');
+  if (open && name !== filledFrom) {
+    setFilledFrom(name);
+    setTerm(imageSearchTerm(name));
+    reset();
+  }
 
   const submitSearch = (event: React.FormEvent) => {
     event.preventDefault();

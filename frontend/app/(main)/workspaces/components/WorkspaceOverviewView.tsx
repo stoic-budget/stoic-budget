@@ -5,7 +5,7 @@ import Typography from '@mui/material/Typography';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ChevronDown, ChevronLeft, Save, Trash2 } from '@/app/components/icons';
+import { ChevronDown, Save, Trash2 } from '@/app/components/icons';
 import { CurrencyDrawer } from '@/app/components/receipts/components/CurrencyDrawer';
 import { DrawerShell } from '@/app/components/ui/drawer-shell';
 import { TextTabs } from '@/app/components/ui/text-tabs';
@@ -20,6 +20,7 @@ import {
 } from '@/app/lib/statement-expense-drawer';
 import { tokens } from '@/lib/theme-tokens';
 import { AVAILABLE_BACKGROUNDS } from '../constants';
+import { BackgroundDrawerTitle } from './BackgroundDrawerTitle';
 import { BackgroundPhotoSearch } from './BackgroundPhotoSearch';
 import { BackgroundPreviewCard } from './BackgroundPreviewCard';
 import { BackgroundSelector } from './BackgroundSelector';
@@ -435,34 +436,7 @@ export default function WorkspaceOverviewView() {
         position="right"
         width="lg"
         showCloseButton={false}
-        title={
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-            <button
-              type="button"
-              onClick={() => setShowBackgroundPicker(false)}
-              style={{
-                borderRadius: tokens.radius.full,
-                padding: 8,
-                color: 'var(--muted-foreground)',
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-              }}
-              aria-label={t.background.closeDrawer.value}
-            >
-              <ChevronLeft size={20} />
-            </button>
-            <Typography
-              variant="h6"
-              sx={{
-                fontWeight: 500,
-                color: 'var(--foreground)',
-              }}
-            >
-              {t.background.drawerTitle}
-            </Typography>
-          </Box>
-        }
+        title={<BackgroundDrawerTitle onClose={() => setShowBackgroundPicker(false)} />}
       >
         <Box sx={{ display: 'flex', height: '100%', flexDirection: 'column' }}>
           <Box className="seneca-thin-scroll" sx={{ flex: 1, overflowY: 'auto', pb: 2 }}>
@@ -500,6 +474,7 @@ export default function WorkspaceOverviewView() {
             ) : (
               <BackgroundPhotoSearch
                 disabled={savingBackground}
+                name={name}
                 onPick={handleBackgroundPhotoPick}
               />
             )}

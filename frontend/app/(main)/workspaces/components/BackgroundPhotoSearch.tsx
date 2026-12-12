@@ -11,11 +11,14 @@ import { Search } from '@/app/components/icons';
 import { FilterChipButton } from '@/app/components/ui/filter-chip-button';
 import { useIntlayer } from '@/app/i18n';
 import { apiBaseUrl } from '@/app/lib/api';
+import { imageSearchTerm } from '@/app/lib/image-search-term';
 import { tokens } from '@/lib/theme-tokens';
 import { useBackgroundSearch } from './hooks/useBackgroundSearch';
 
 interface BackgroundPhotoSearchProps {
   disabled: boolean;
+  /** The workspace name as typed, offered as the search term. */
+  name: string;
   onPick: (photoId: string) => void;
 }
 
@@ -45,10 +48,10 @@ const GRID = {
  * runs on open so the tab is never an empty box; the server caches each page
  * for a day, so this costs the shared allowance once, not once per visit.
  */
-export function BackgroundPhotoSearch({ disabled, onPick }: BackgroundPhotoSearchProps) {
+export function BackgroundPhotoSearch({ disabled, name, onPick }: BackgroundPhotoSearchProps) {
   const t = useIntlayer('workspaceOverview');
   const { results, term, isPending, error, hasMore, runSearch, loadMore } = useBackgroundSearch();
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(() => imageSearchTerm(name));
   // Plain strings (.value): indexing the dictionary node by a union key is
   // what trips TS2590 in this codebase.
   const suggestionLabels: Record<(typeof SUGGESTION_QUERIES)[number], string> = {

@@ -114,6 +114,7 @@ export function GoalFormDrawer({
 
       <GoalCoverPicker
         open={pickerOpen}
+        name={form.name}
         selection={form.cover ?? null}
         labels={labels.picker}
         onSelect={cover => onChange({ ...form, cover })}
