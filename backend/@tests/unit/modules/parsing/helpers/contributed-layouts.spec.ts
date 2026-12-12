@@ -12,11 +12,6 @@ import {
 } from '@/modules/parsing/helpers/contributed-layouts';
 import { GenericPdfParser } from '@/modules/parsing/parsers/generic-pdf.parser';
 
-vi.mock('@/common/utils/advanced-language-detector.util', () => ({
-  advancedLanguageDetector: {
-    detectLanguage: vi.fn().mockResolvedValue({ locale: 'unknown', confidence: 0, method: 'legacy', reason: 'mock' }),
-  },
-}));
 vi.mock('@/common/utils/pdf-parser.util', () => ({
   extractTextFromPdf: vi.fn(),
   extractTablesFromPdf: vi.fn(),

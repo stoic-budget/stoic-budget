@@ -10,7 +10,5 @@ export type { KpiCardProps, KpiTone } from './KpiCard';
 export { KpiCard } from './KpiCard';
 export type { ListRowProps } from './ListRow';
 export { ListRow } from './ListRow';
-export type { SectionHeaderProps } from './SectionHeader';
-export { SectionHeader } from './SectionHeader';
 export type { SparklineProps } from './Sparkline';
 export { Sparkline } from './Sparkline';

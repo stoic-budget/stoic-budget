@@ -35,7 +35,6 @@ $seneca-color-ink-200-dk: #3a3733;
 $seneca-color-ink-150-dk: #2e2c29;
 $seneca-color-ink-100-dk: #2b2926;
 $seneca-color-ink-50-dk:  #262523;
-$seneca-color-white-dk:   #2e2c29;
 
 // ── Semantic ─────────────────────────────────────────────────
 $seneca-color-success-dk:       #8fb39f;
@@ -68,38 +67,16 @@ $seneca-color-border-dk:        #2e2c29;
 $seneca-color-border-strong-dk: #3a3733;
 
 // ── Shadows (more visible on dark bg) ────────────────────────
-$seneca-shadow-xs-dk: 0 1px 0 0 rgba(0, 0, 0, 0.2);
-$seneca-shadow-sm-dk: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
 $seneca-shadow-md-dk: 0 4px 16px -4px rgba(0, 0, 0, 0.4);
-$seneca-shadow-lg-dk: 0 20px 40px -12px rgba(0, 0, 0, 0.5);
 
 // ── Theme tokens (dark) ───────────────────────────────────────
 $color-background-dk:            #1b1a18;
 $color-foreground-dk:            #ece7de;
 $color-primary-dk:               #8fb39f;
 $color-primary-hover-dk:         #a3c2b0;
-$color-secondary-dk:             #2e2c29;
-$color-secondary-foreground-dk:  #ece7de;
 $color-muted-dk:                 #1f1e1c;
 $color-muted-foreground-dk:      #a8a196;
 $color-card-bg-dk:               #232220;
 $color-card-foreground-dk:       #ece7de;
 $color-border-dk:                #2e2c29;
-$color-input-dk:                 #2e2c29;
-$color-ring-dk:                  #8fb39f;
 $color-destructive-dk:           #d9806f;
-$color-surface-glow-dk:          rgba(143, 179, 159, 0.24);
-$color-surface-success-glow-dk:  rgba(143, 179, 159, 0.2);
-
-// Dashboard palette (dark)
-$ff-dash-primary-dk:       #8fb39f;
-$ff-dash-primary-soft-dk:  #3f5e4e;
-$ff-dash-cta-dk:           #a3c2b0;
-$ff-dash-surface-dk:       #232220;
-$ff-dash-foreground-dk:    #ece7de;
-$ff-dash-muted-dk:         #1f1e1c;
-$ff-dash-border-dk:        #2e2c29;
-$ff-dash-critical-dk:      #d9806f;
-$ff-dash-warning-dk:       #d4a94f;
-$ff-dash-info-dk:          #8fa5b8;
-$ff-dash-success-dk:       #8fb39f;

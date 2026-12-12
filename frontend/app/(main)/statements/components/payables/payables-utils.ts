@@ -141,34 +141,6 @@ export const buildPayablesListParams = (
   sort: filters.sort,
 });
 
-const compareByAmount = (left: Payable, right: Payable): number =>
-  toNumber(right.amount) - toNumber(left.amount);
-
-const compareByVendor = (left: Payable, right: Payable): number =>
-  left.vendor.localeCompare(right.vendor);
-
-const compareByDueDate = (left: Payable, right: Payable, descending: boolean): number => {
-  const leftTime = parsePayableDate(left.dueDate)?.getTime() ?? Number.MAX_SAFE_INTEGER;
-  const rightTime = parsePayableDate(right.dueDate)?.getTime() ?? Number.MAX_SAFE_INTEGER;
-  return descending ? rightTime - leftTime : leftTime - rightTime;
-};
-
-export const sortPayables = (payables: Payable[], sort: PayablesSortOption): Payable[] => {
-  const copy = [...payables];
-
-  copy.sort((left, right) => {
-    if (sort === 'amountDesc') {
-      return compareByAmount(left, right);
-    }
-    if (sort === 'vendorAsc') {
-      return compareByVendor(left, right);
-    }
-    return compareByDueDate(left, right, sort === 'dueDateDesc');
-  });
-
-  return copy;
-};
-
 /** `value` is null while a currency without a rate is part of the figure. */
 type SummaryCardItem = { key: string; value: number | null; count: number };
 

@@ -58,10 +58,6 @@ vi.mock('@/app/contexts/WorkspaceContext', () => ({
   useReadOnlyWorkspace: () => ({ isReadOnly: false, version: null }),
 }));
 
-vi.mock('next-intlayer', () => ({
-  useIntlayer: () => ({}),
-}));
-
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: routerPushMock, replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),

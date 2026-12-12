@@ -180,18 +180,6 @@ export function ModalShell({
   );
 }
 
-/** Optional component for custom modal headers. */
-export function ModalHeader(props: {
-  children: React.ReactNode;
-  className?: string;
-}): React.JSX.Element {
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }} className={props.className}>
-      {props.children}
-    </div>
-  );
-}
-
 function ConfirmBtn(props: {
   onConfirm: () => void;
   text: string;

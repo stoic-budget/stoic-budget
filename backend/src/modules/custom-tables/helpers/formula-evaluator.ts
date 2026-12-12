@@ -5,7 +5,7 @@
  * пользователя и попадает в общий воркспейс, поэтому исполнять его как код
  * недопустимо. Здесь честный разбор: токенизация -> рекурсивный спуск в
  * дерево -> вычисление. Грамматика близка к Excel: арифметика, `^`, `&`,
- * сравнения, проценты, строки, TRUE/FALSE и набор функций из FORMULA_FUNCTIONS.
+ * сравнения, проценты, строки, TRUE/FALSE и набор функций.
  * Всё, что выходит за одну строку — итоги по колонке, предыдущая строка,
  * нарастающий итог — берётся из TableContext, который даёт пересчёт таблицы.
  */
@@ -613,46 +613,6 @@ const CONDITIONAL_ARITY: Record<string, { min: number; max: number }> = {
 
 const fieldKeyOf = (node: Node | undefined): string | null =>
   node && node.kind === 'field' ? node.key : null;
-
-/** Подсказки редактора: имя и сигнатура каждой функции. */
-export const FORMULA_FUNCTIONS: Array<{ name: string; signature: string }> = [
-  { name: 'SUM', signature: 'SUM(a, b, …)' },
-  { name: 'AVERAGE', signature: 'AVERAGE(a, b, …)' },
-  { name: 'MIN', signature: 'MIN(a, b, …)' },
-  { name: 'MAX', signature: 'MAX(a, b, …)' },
-  { name: 'COUNT', signature: 'COUNT(a, b, …)' },
-  { name: 'COUNTA', signature: 'COUNTA(a, b, …)' },
-  { name: 'ROUND', signature: 'ROUND(value, digits)' },
-  { name: 'ROUNDUP', signature: 'ROUNDUP(value, digits)' },
-  { name: 'ROUNDDOWN', signature: 'ROUNDDOWN(value, digits)' },
-  { name: 'ABS', signature: 'ABS(value)' },
-  { name: 'IF', signature: 'IF(condition, then, else)' },
-  { name: 'IFS', signature: 'IFS(condition1, value1, condition2, value2, …)' },
-  { name: 'AND', signature: 'AND(a, b, …)' },
-  { name: 'OR', signature: 'OR(a, b, …)' },
-  { name: 'NOT', signature: 'NOT(condition)' },
-  { name: 'IFERROR', signature: 'IFERROR(value, fallback)' },
-  { name: 'ISBLANK', signature: 'ISBLANK(value)' },
-  { name: 'CONCAT', signature: 'CONCAT(a, b, …)' },
-  { name: 'LEN', signature: 'LEN(text)' },
-  { name: 'LEFT', signature: 'LEFT(text, count)' },
-  { name: 'RIGHT', signature: 'RIGHT(text, count)' },
-  { name: 'UPPER', signature: 'UPPER(text)' },
-  { name: 'LOWER', signature: 'LOWER(text)' },
-  { name: 'TRIM', signature: 'TRIM(text)' },
-  { name: 'YEAR', signature: 'YEAR(date)' },
-  { name: 'MONTH', signature: 'MONTH(date)' },
-  { name: 'DAY', signature: 'DAY(date)' },
-  { name: 'TODAY', signature: 'TODAY()' },
-  { name: 'DAYS', signature: 'DAYS(end, start)' },
-  { name: 'EOMONTH', signature: 'EOMONTH(date, months)' },
-  { name: 'SUMIF', signature: 'SUMIF([column], [criteria column], criterion)' },
-  { name: 'COUNTIF', signature: 'COUNTIF([criteria column], criterion)' },
-  { name: 'AVERAGEIF', signature: 'AVERAGEIF([column], [criteria column], criterion)' },
-  { name: 'PREV', signature: 'PREV([column])' },
-  { name: 'RUNNING_SUM', signature: 'RUNNING_SUM([column])' },
-  { name: 'ROW', signature: 'ROW()' },
-];
 
 // ---------------------------------------------------------------------------
 // Evaluation

@@ -9,7 +9,7 @@ import {
 /**
  * GET a JSON body and decode it. Network errors, 429 and 5xx are retried twice
  * with jittered backoff, all within `timeout`. Any other non-2xx fails with an
- * HttpClientError whose `response.status` says which (see `hasStatus`).
+ * HttpClientError whose `response.status` says which.
  */
 export const getJson = <A>(
   url: string,
@@ -107,13 +107,6 @@ export const postForm = <A>(
 /** The media type of a response, without parameters (`image/png; q=1` → `image/png`). */
 export const contentTypeOf = (response: HttpClientResponse.HttpClientResponse): string =>
   (response.headers['content-type'] ?? '').split(';')[0].trim();
-
-/** True for an HttpClientError carrying a response with this status. */
-export const hasStatus =
-  (status: number) =>
-  (error: { readonly _tag: string }): error is HttpClientError.HttpClientError =>
-    error._tag === 'HttpClientError' &&
-    (error as HttpClientError.HttpClientError).response?.status === status;
 
 /**
  * Tag and status for a log line. Never the error message: it quotes the URL,

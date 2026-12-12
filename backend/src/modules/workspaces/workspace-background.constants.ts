@@ -7,9 +7,6 @@
 /** Results per search page — the drawer's two-column grid, nine rows deep. */
 export const BACKGROUND_SEARCH_PAGE_SIZE = 18;
 
-/** Openverse stops paginating well before this; the cap only bounds the input. */
-export const BACKGROUND_SEARCH_MAX_PAGE = 20;
-
 /**
  * A search page is cached for a day. Most people tap the same few suggested
  * terms, and the anonymous allowance is 200 searches a day for the whole

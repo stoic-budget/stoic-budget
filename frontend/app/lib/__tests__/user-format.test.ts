@@ -2,7 +2,6 @@ import {
   formatDate,
   formatDateTime,
   formatDateWithOptions,
-  getWeekStart,
   resolveFirstDayOfWeek,
   resolveLocaleTag,
 } from '@/app/lib/user-format';
@@ -115,14 +114,4 @@ describe('first day of week', () => {
     expect(resolveFirstDayOfWeek({ locale: 'en', firstDayOfWeek: 1 })).toBe(1);
   });
 
-  it('walks back to the configured first weekday', () => {
-    // 5 Aug 2026 is a Wednesday.
-    expect(getWeekStart(date, { firstDayOfWeek: 1 }).getDate()).toBe(3); // Monday
-    expect(getWeekStart(date, { firstDayOfWeek: 0 }).getDate()).toBe(2); // Sunday
-  });
-
-  it('keeps a date that already is the first weekday', () => {
-    const monday = new Date(2026, 7, 3);
-    expect(getWeekStart(monday, { firstDayOfWeek: 1 }).getDate()).toBe(3);
-  });
 });

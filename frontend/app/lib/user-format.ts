@@ -204,12 +204,3 @@ export const resolveFirstDayOfWeek = (preferences: UserFormatPreferences = {}): 
     ? localeDefaultFirstDay(preferences.locale)
     : configured;
 };
-
-/** Start of the week containing `date`, honouring the user's first weekday. */
-export const getWeekStart = (date: Date, preferences: UserFormatPreferences = {}): Date => {
-  const firstDay = resolveFirstDayOfWeek(preferences);
-  const diff = (date.getDay() - firstDay + 7) % 7;
-  const result = new Date(date);
-  result.setDate(date.getDate() - diff);
-  return new Date(result.getFullYear(), result.getMonth(), result.getDate());
-};

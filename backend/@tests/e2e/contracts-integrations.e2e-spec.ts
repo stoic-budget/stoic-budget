@@ -1,6 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
 // No mail leaves the test: the SMTP check verifies against a transport that always answers.
 vi.mock('nodemailer', () => {
   const mock = {

@@ -66,8 +66,6 @@ export const TEXT_OPERATORS: RuleOperator[] = [
 export const AMOUNT_OPERATORS: RuleOperator[] = ['greater_than', 'less_than', 'equals', 'between'];
 /** Checks that take no value: the field is blank, or it is not. */
 export const VALUELESS_OPERATORS: RuleOperator[] = ['is_empty', 'is_not_empty'];
-/** Fields whose value is a category, payee or tags of the workspace, by id. */
-export const REF_FIELDS: RuleField[] = ['category', 'payee', 'tags'];
 
 export function operatorsFor(field: RuleField): RuleOperator[] {
   if (field === 'category' || field === 'payee' || field === 'tags') {

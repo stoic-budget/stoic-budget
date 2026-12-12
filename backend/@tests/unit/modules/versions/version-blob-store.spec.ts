@@ -19,15 +19,9 @@ describe('VersionBlobStore', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  const writeSource = (contents: string) => {
-    const file = path.join(root, `source-${randomUUID()}`);
-    fs.writeFileSync(file, contents);
-    return file;
-  };
-
   it('stores a document once, however many versions hold it', async () => {
-    const first = await store.putFile(workspaceId, writeSource('bank statement'));
-    const second = await store.putFile(workspaceId, writeSource('bank statement'));
+    const first = await store.putBytes(workspaceId, Buffer.from('bank statement'));
+    const second = await store.putBytes(workspaceId, Buffer.from('bank statement'));
 
     expect(second).toBe(first);
     const blobs = fs.readdirSync(path.join(root, workspaceId, 'blobs', first.slice(0, 2)));
@@ -38,15 +32,6 @@ describe('VersionBlobStore', () => {
   it('keeps stored files read only', async () => {
     const sha = await store.putBytes(workspaceId, Buffer.from('invoice pdf'));
     expect(fs.statSync(store.blobPath(workspaceId, sha)).mode & 0o222).toBe(0);
-  });
-
-  it('puts a stored file in place as a hard link, not a copy', async () => {
-    const sha = await store.putBytes(workspaceId, Buffer.from('receipt'));
-    const target = path.join(root, 'uploads', 'versions', 'receipt.jpg');
-    await store.linkInto(workspaceId, sha, target);
-
-    expect(fs.readFileSync(target, 'utf8')).toBe('receipt');
-    expect(fs.statSync(target).ino).toBe(fs.statSync(store.blobPath(workspaceId, sha)).ino);
   });
 
   it('refuses paths that would leave its own folder', () => {

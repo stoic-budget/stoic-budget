@@ -3,22 +3,10 @@
 export {
   buildColumnMaps,
   buildMappedColumns,
-  inferFieldFromColumn,
-  inferNewColumnType,
   tryMapByHeaderMatch,
   tryMapByValueInference,
 } from './pasteMappingBuilder';
-export {
-  matchFieldByName,
-  normalizeToken,
-  parseClipboardRows,
-  parseCurrencyCell,
-  parseDateCell,
-  parseNumberCell,
-  parsePaidCell,
-  resolveCurrencyCode,
-  splitDelimitedRow,
-} from './pasteParser';
+export { parseClipboardRows } from './pasteParser';
 export { buildRowData } from './pasteRowBuilder';
 export type {
   ImportedFormula,
@@ -34,7 +22,6 @@ export type {
   PasteSourceColumn,
   PasteTotals,
 } from './pasteTypes';
-export { PASTE_FIELD_ALIASES } from './pasteTypes';
 
 // ---------------------------------------------------------------------------
 // Imports used in this file

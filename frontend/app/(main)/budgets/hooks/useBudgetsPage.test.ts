@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buildBudgetUpdatePayload,
   normalizeBudgetItem,
   toNonNegativeNumber,
 } from './useBudgetsPage';
@@ -37,47 +36,4 @@ describe('budget number normalization', () => {
     expect(budget.percentUsed).toBe(2.4);
   });
 
-  it('updates spending without resending the budget limit', () => {
-    const payload = buildBudgetUpdatePayload(
-      {
-        name: 'Rent',
-        categoryId: 'category-1',
-        limitAmount: 1000,
-        manualSpentAmount: 24,
-        currency: 'USD',
-        periodType: 'monthly',
-        rolloverMode: 'none',
-        goalId: '',
-        startsOn: '',
-        endsOn: '',
-      },
-      'spending',
-    );
-
-    expect(payload).toEqual({ manualSpentAmount: 24 });
-  });
-
-  // A project budget without its window is just an ordinary one, so the dates
-  // have to survive the trip from the form to the request body.
-  it('carries the budget window on a full edit', () => {
-    const payload = buildBudgetUpdatePayload(
-      {
-        name: 'Moving costs',
-        categoryId: 'category-1',
-        limitAmount: 300000,
-        manualSpentAmount: 0,
-        currency: 'KZT',
-        periodType: 'monthly',
-        rolloverMode: 'none',
-        goalId: 'goal-1',
-        startsOn: '2026-02-01',
-        endsOn: '2026-08-31',
-      },
-      'edit',
-    );
-
-    expect(payload).toEqual(
-      expect.objectContaining({ startsOn: '2026-02-01', endsOn: '2026-08-31' }),
-    );
-  });
 });

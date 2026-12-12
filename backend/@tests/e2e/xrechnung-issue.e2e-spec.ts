@@ -1,6 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';

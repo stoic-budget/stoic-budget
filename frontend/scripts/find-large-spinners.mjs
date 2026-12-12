@@ -37,7 +37,6 @@ export const ALLOWED = new Map([
   ],
   // Not rendered anywhere (dead code); replace if they come back into use.
   ['app/components/pdf-preview/components/PDFPreviewContent.tsx', 'unused PDFLoadingOverlay'],
-  ['app/components/side-panel/SidePanelParts.tsx', 'unused PanelContent'],
 ]);
 
 function* sourceFiles(dir) {

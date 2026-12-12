@@ -8,7 +8,6 @@ import type { StatementParsingDetails } from '@/app/lib/contracts';
 import { DroppedSampleForm } from './DroppedSampleForm';
 import {
   extractTxKey,
-  formatDroppedSampleText,
   isBalanceMismatchWarning,
   isRepairableWarning,
   toDroppedSample,
@@ -56,8 +55,6 @@ interface ParsingWarningsPanelProps {
 // ---------------------------------------------------------------------------
 // Re-exports for backward compatibility
 // ---------------------------------------------------------------------------
-
-export const formatDroppedSample = formatDroppedSampleText;
 
 // One array for every render: a fresh `[]` default re-derives the entries each
 // render, and the draft sync effect then re-renders forever.

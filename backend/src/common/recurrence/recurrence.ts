@@ -156,11 +156,6 @@ export function shiftOffNonWorkingDays(
   return cursor;
 }
 
-/** The monthly rule an old "recurring" flag stood for: every month on the due date's day. */
-export function monthlyRuleFrom(startDate: string): RecurrenceRule {
-  return { frequency: 'monthly', interval: 1, startDate };
-}
-
 /** The years an occurrence between two days can fall in, for a holiday lookup. */
 export function yearsBetween(from: string, to: string): number[] {
   const first = Number(from.slice(0, 4));

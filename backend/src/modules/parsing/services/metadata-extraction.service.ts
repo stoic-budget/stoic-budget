@@ -37,8 +37,6 @@ type PatternExtractionResult =
   | ExtractedMetadata['currency']
   | ExtractedMetadata['institution'];
 
-type StructuredDataRow = unknown[];
-
 interface HeaderInfo {
   title?: string;
   subtitle?: string;
@@ -565,29 +563,6 @@ export class MetadataExtractionService {
   addInstitutionProfile(profile: InstitutionProfile): void {
     this.institutionProfiles.push(profile);
     this.logger.log(`Added institution profile: ${profile.name}`);
-  }
-
-  // Method to extract metadata from structured data (like parsed PDF tables)
-  async extractMetadataFromStructuredData(
-    data: StructuredDataRow[],
-    _locale?: string,
-  ): Promise<Partial<ExtractedMetadata>> {
-    // Implementation for structured data extraction
-    // This would analyze headers, first rows, and summary rows
-    const metadata: Partial<ExtractedMetadata> = {
-      additionalInfo: {},
-    };
-
-    // Look for header rows
-    const headerRow = data.find(row =>
-      row.some(cell => /(?:дата|date|сумма|amount|назначение|purpose)/i.test(String(cell))),
-    );
-
-    if (headerRow) {
-      metadata.rawHeader = headerRow.join(' ');
-    }
-
-    return metadata;
   }
 
   private extractHeaderInfo(metadata: Partial<ExtractedMetadata>, locale?: string): HeaderInfo {

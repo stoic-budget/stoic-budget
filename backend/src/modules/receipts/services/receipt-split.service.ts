@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, type Repository } from 'typeorm';
+import { type Repository } from 'typeorm';
 import { appError } from '../../../common/errors/app-error';
 import { currencyOrOwn } from '../../../common/utils/currency.util';
 import { Category } from '../../../entities/category.entity';
@@ -216,10 +216,5 @@ export class ReceiptSplitService {
         this.categoryService.matchByKeywords(item.description, categories)?.id ?? null;
     }
     return items;
-  }
-
-  /** Loads the categories referenced by a receipt's split, for display. */
-  async categoriesFor(workspaceId: string, ids: string[]): Promise<Category[]> {
-    return ids.length ? this.categoryRepository.find({ where: { workspaceId, id: In(ids) } }) : [];
   }
 }

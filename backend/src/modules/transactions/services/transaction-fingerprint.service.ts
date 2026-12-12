@@ -1,7 +1,6 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, IsNull, Repository } from 'typeorm';
-import { appError } from '../../../common/errors/app-error';
+import { Brackets, Repository } from 'typeorm';
 import { generateTransactionFingerprint } from '../../../common/utils/fingerprint.util';
 import { Transaction, TransactionType } from '../../../entities/transaction.entity';
 
@@ -11,8 +10,6 @@ import { Transaction, TransactionType } from '../../../entities/transaction.enti
  */
 @Injectable()
 export class TransactionFingerprintService {
-  private readonly logger = new Logger(TransactionFingerprintService.name);
-
   constructor(
     @InjectRepository(Transaction)
     private readonly transactionRepository: Repository<Transaction>,
@@ -65,64 +62,6 @@ export class TransactionFingerprintService {
       direction,
       merchant: transaction.fingerprintMerchant || transaction.counterpartyName,
     });
-  }
-
-  /**
-   * Finds a transaction by its fingerprint within a workspace.
-   *
-   * @param workspaceId Workspace ID to search within
-   * @param fingerprint Transaction fingerprint to match
-   * @returns Transaction if found, null otherwise
-   */
-  async findByFingerprint(workspaceId: string, fingerprint: string): Promise<Transaction | null> {
-    return this.transactionRepository.findOne({
-      where: {
-        workspaceId,
-        fingerprint,
-      },
-    });
-  }
-
-  /**
-   * Generates fingerprints for multiple transactions in bulk.
-   * Returns a map of transaction ID to fingerprint for efficient lookups.
-   *
-   * @param transactions Array of transactions to process
-   * @param accountNumber Account number to use for all transactions
-   * @returns Map of transaction ID to fingerprint string
-   */
-  bulkGenerateFingerprints(
-    transactions: Array<
-      Partial<Transaction> & {
-        id?: string;
-        workspaceId: string | null;
-        transactionDate: Date;
-        amount: number | null;
-        debit?: number | null;
-        credit?: number | null;
-        currency: string;
-        transactionType?: TransactionType;
-        counterpartyName: string;
-      }
-    >,
-    accountNumber: string,
-  ): Map<string, string> {
-    this.logger.debug(`Generating ${transactions.length} fingerprints in bulk`);
-
-    const fingerprintMap = new Map<string, string>();
-
-    for (const transaction of transactions) {
-      const fingerprint = this.generateFingerprint(transaction, accountNumber);
-
-      // Use transaction ID as key if available, otherwise use a combination of fields
-      const key =
-        transaction.id ||
-        `${transaction.transactionDate.toISOString()}_${transaction.amount}_${transaction.counterpartyName}`;
-
-      fingerprintMap.set(key, fingerprint);
-    }
-
-    return fingerprintMap;
   }
 
   /**
@@ -192,83 +131,5 @@ export class TransactionFingerprintService {
         .take(limit)
         .getMany()
     );
-  }
-
-  /**
-   * Updates the fingerprint for an existing transaction.
-   * Useful for backfilling fingerprints on legacy transactions.
-   *
-   * @param workspaceId Workspace ID for isolation
-   * @param transactionId Transaction ID to update
-   * @param fingerprint New fingerprint value
-   * @returns Updated transaction
-   */
-  async updateFingerprint(
-    workspaceId: string,
-    transactionId: string,
-    fingerprint: string,
-  ): Promise<Transaction> {
-    const result = await this.transactionRepository.update(
-      { id: transactionId, workspaceId },
-      { fingerprint },
-    );
-
-    if (result.affected === 0) {
-      throw new NotFoundException(appError('TRANSACTION_NOT_FOUND_ID', { id: transactionId }));
-    }
-
-    const updated = await this.transactionRepository.findOne({
-      where: { id: transactionId, workspaceId },
-    });
-
-    if (!updated) {
-      throw new NotFoundException(appError('TRANSACTION_NOT_FOUND_ID', { id: transactionId }));
-    }
-
-    return updated;
-  }
-
-  /**
-   * Generates and saves fingerprints for transactions that don't have them.
-   * Useful for backfilling fingerprints on legacy data.
-   *
-   * @param workspaceId Workspace ID to process
-   * @param accountNumber Account number to use for fingerprints
-   * @param limit Maximum number of transactions to process in one batch
-   * @returns Number of transactions updated
-   */
-  async backfillFingerprints(
-    workspaceId: string,
-    accountNumber: string,
-    limit = 1000,
-  ): Promise<number> {
-    this.logger.log(`Backfilling fingerprints for workspace ${workspaceId}, limit: ${limit}`);
-
-    const transactions = await this.transactionRepository.find({
-      where: {
-        workspaceId,
-        fingerprint: IsNull(),
-      },
-      take: limit,
-    });
-
-    if (transactions.length === 0) {
-      this.logger.log(
-        `No transactions found requiring fingerprint backfill for workspace ${workspaceId}`,
-      );
-      return 0;
-    }
-
-    for (const transaction of transactions) {
-      const fingerprint = this.generateFingerprint(transaction, accountNumber);
-      transaction.fingerprint = fingerprint;
-    }
-
-    await this.transactionRepository.save(transactions);
-
-    this.logger.log(
-      `Backfilled ${transactions.length} transaction fingerprints for workspace ${workspaceId}`,
-    );
-    return transactions.length;
   }
 }

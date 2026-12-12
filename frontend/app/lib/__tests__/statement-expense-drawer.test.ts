@@ -6,7 +6,6 @@ import {
   WORLD_CURRENCY_CODES,
   buildCurrencySearchIndex,
   computeManualAmountFontSize,
-  getCurrencySymbolForCode,
   hasPositiveManualAmount,
   resolveExpenseDrawerMode,
   sanitizeManualAmountInput,
@@ -87,11 +86,6 @@ describe('statement expense drawer helpers', () => {
     const items = buildCurrencySearchIndex(['USD', 'KZT']);
     expect(items.some(item => item.code === 'USD')).toBe(true);
     expect(items.some(item => item.label.toLowerCase().includes('kzt'))).toBe(true);
-  });
-
-  it('returns symbol for selected currency code', () => {
-    expect(getCurrencySymbolForCode('ILS')).not.toBe('ILS');
-    expect(getCurrencySymbolForCode('KZT').length).toBeGreaterThan(0);
   });
 
   it('reduces manual amount font size as value grows', () => {

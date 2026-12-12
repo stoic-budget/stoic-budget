@@ -1,7 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 import { createHash, randomBytes } from 'node:crypto';
 import request from 'supertest';
 import {

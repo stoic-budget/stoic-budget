@@ -191,26 +191,11 @@
     }
   }
 
-  &__loading-body {
-    text-align: center;
-  }
-
   // Sits at the top of the page area like the document it stands in for.
   &__loading-overlay > .seneca-snapshot-skeleton {
     align-self: flex-start;
     max-width: calc(100% - 48px);
     margin: 24px;
-  }
-
-  &__loading-text {
-    font-size: 14px;
-    font-weight: 500;
-    color: #6b7280;
-    margin: 0;
-
-    @include dark {
-      color: #94a3b8;
-    }
   }
 
   &__error-overlay {

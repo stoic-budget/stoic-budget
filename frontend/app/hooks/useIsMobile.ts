@@ -75,7 +75,3 @@ export function useBreakpoint(): ViewportBreakpoint {
 export function useIsMobile(): boolean {
   return useBreakpoint() === 'mobile';
 }
-
-export function useIsTablet(): boolean {
-  return useBreakpoint() === 'tablet';
-}

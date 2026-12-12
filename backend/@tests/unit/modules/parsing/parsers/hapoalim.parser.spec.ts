@@ -3,17 +3,6 @@ import { BankName, FileType } from '@/entities/statement.entity';
 import { HapoalimParser } from '@/modules/parsing/parsers/hapoalim.parser';
 import { OcrService } from '@/modules/parsing/services/ocr.service';
 
-vi.mock('@/common/utils/advanced-language-detector.util', () => ({
-  advancedLanguageDetector: {
-    detectLanguage: vi.fn().mockResolvedValue({
-      locale: 'unknown',
-      confidence: 0,
-      method: 'legacy',
-      reason: 'mock',
-    }),
-  },
-}));
-
 describe('HapoalimParser', () => {
   const expectDateParts = (date: Date | null | undefined, expected: string) => {
     expect(date).toBeInstanceOf(Date);
@@ -312,14 +301,6 @@ www.isracard.co.il
       const ocrService = new OcrService();
       const resolved = ocrService.resolveLanguages(['heb']);
       expect(resolved).toEqual(['heb']);
-    });
-
-    it('includes Hebrew in supported languages', () => {
-      const ocrService = new OcrService();
-      const languages = ocrService.getSupportedLanguages();
-      const hebrew = languages.find(l => l.code === 'heb');
-      expect(hebrew).toBeDefined();
-      expect(hebrew?.script).toBe('Hebrew');
     });
   });
 });

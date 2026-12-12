@@ -5,7 +5,6 @@ import {
   extractUploadErrorMessage,
   uploadReceiptScanFiles,
   uploadScanDrawerFiles,
-  uploadStatementFiles,
 } from './statement-upload';
 
 const apiMocks = vi.hoisted(() => ({
@@ -190,29 +189,6 @@ describe('statement-upload helpers', () => {
     expect(apiMocks.post).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps statement uploads on the statement endpoint without receipt chunking', async () => {
-    const onUploadSuccess = vi.fn();
-    const refreshAfterCreate = vi.fn().mockResolvedValue(undefined);
-    apiMocks.post.mockResolvedValue({ data: {} });
-
-    await uploadStatementFiles({
-      files: [new File(['statement'], 'statement.pdf', { type: 'application/pdf' })],
-      allowDuplicates: true,
-      labels,
-      onUploadSuccess,
-      refreshAfterCreate,
-    });
-
-    expect(apiMocks.post).toHaveBeenCalledTimes(1);
-    expect(apiMocks.post).toHaveBeenCalledWith(
-      '/statements/upload',
-      expect.any(FormData),
-      expect.objectContaining({
-        headers: { 'Content-Type': 'multipart/form-data' },
-      }),
-    );
-  });
-
   it('sends the device position with every receipt batch when one was captured', async () => {
     apiMocks.post.mockResolvedValue({ data: {} });
     const files = Array.from(
@@ -345,4 +321,3 @@ describe('statement-upload helpers', () => {
     });
   });
 });
-

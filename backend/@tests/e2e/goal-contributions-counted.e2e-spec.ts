@@ -1,8 +1,4 @@
 import { EventEmitter2 } from '@nestjs/event-emitter';
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import request from 'supertest';

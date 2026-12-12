@@ -10,7 +10,6 @@ import DynamicPageTitle from './components/DynamicPageTitle';
 import MobileBottomBar from './components/mobile/MobileBottomBar';
 import { AppPanels } from './components/panels/AppPanels';
 import { ReceiptPlaceFollowupHost } from './components/receipts/place-followup/ReceiptPlaceFollowupHost';
-import { SidePanelProvider } from './components/side-panel/SidePanelContext';
 import { SmsPasteHost } from './components/sms-paste/SmsPasteHost';
 import { WelcomeTutorialHost } from './components/welcome-tutorial/WelcomeTutorialHost';
 import { WhatsNewHost } from './components/whats-new/WhatsNewHost';
@@ -98,34 +97,26 @@ export default async function RootLayout({
           >
             <Providers initialLocale={resolvedLocale} initialPaletteMode={initialPaletteMode}>
               <DynamicPageTitle />
-              <SidePanelProvider
-                defaultWidth="md"
-                defaultPosition="left"
-                defaultCollapsed={false}
-                persistState={true}
-                storageKey="seneca-side-panel"
-              >
-                <div className="seneca-shell">
-                  <AppChrome initialSidebarCollapsed={initialSidebarCollapsed} />
-                  <div className="seneca-shell__content">
-                    <main id="main-content" tabIndex={-1}>
-                      {children}
-                    </main>
-                    <MobileBottomBar />
-                    <AppPanels />
-                    <WelcomeTutorialHost />
-                    <WhatsNewHost />
-                    <ReceiptPlaceFollowupHost />
-                    <SmsPasteHost />
-                    <div
-                      id="fab-portal"
-                      style={{ position: 'fixed', inset: 0, zIndex: 300, pointerEvents: 'none' }}
-                    >
-                      <div style={{ position: 'relative', height: '100%', width: '100%' }} />
-                    </div>
+              <div className="seneca-shell">
+                <AppChrome initialSidebarCollapsed={initialSidebarCollapsed} />
+                <div className="seneca-shell__content">
+                  <main id="main-content" tabIndex={-1}>
+                    {children}
+                  </main>
+                  <MobileBottomBar />
+                  <AppPanels />
+                  <WelcomeTutorialHost />
+                  <WhatsNewHost />
+                  <ReceiptPlaceFollowupHost />
+                  <SmsPasteHost />
+                  <div
+                    id="fab-portal"
+                    style={{ position: 'fixed', inset: 0, zIndex: 300, pointerEvents: 'none' }}
+                  >
+                    <div style={{ position: 'relative', height: '100%', width: '100%' }} />
                   </div>
                 </div>
-              </SidePanelProvider>
+              </div>
             </Providers>
           </ThemeProvider>
         </IntlayerServerProvider>

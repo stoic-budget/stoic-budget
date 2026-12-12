@@ -5,7 +5,8 @@ import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ParsingWarningsPanel, formatDroppedSample } from './ParsingWarningsPanel';
+import { ParsingWarningsPanel } from './ParsingWarningsPanel';
+import { formatDroppedSampleText } from './helpers/warning-formatters';
 
 describe('ParsingWarningsPanel', () => {
   let container: HTMLDivElement;
@@ -70,7 +71,7 @@ describe('ParsingWarningsPanel', () => {
 
   it('formats structured dropped samples into readable text', () => {
     expect(
-      formatDroppedSample({
+      formatDroppedSampleText({
         reason: 'tx#14: skipped (invalid date)',
         transaction: {
           counterpartyName: 'Kaspi Pay',

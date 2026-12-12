@@ -92,27 +92,6 @@ export class ReceiptDuplicateService {
     }
   }
 
-  // Both lookups are scoped to the caller's workspace: without it, `originalId`
-  // was an unvalidated pointer to any receipt in the database, and the caller got
-  // the linked record echoed back through the `duplicateOf` relation.
-  async markAsDuplicate(receiptId: string, originalId: string, workspaceId: string): Promise<void> {
-    const receipt = await this.receiptRepository.findOne({ where: { id: receiptId, workspaceId } });
-    if (!receipt) {
-      throw new NotFoundException(appError('RECEIPT_NOT_FOUND'));
-    }
-
-    const original = await this.receiptRepository.findOne({
-      where: { id: originalId, workspaceId },
-    });
-    if (!original) {
-      throw new NotFoundException(appError('RECEIPT_ORIGINAL_NOT_FOUND'));
-    }
-
-    receipt.duplicateOfId = originalId;
-    receipt.isDuplicate = true;
-    await this.receiptRepository.save(receipt);
-  }
-
   async unmarkDuplicate(receiptId: string, workspaceId: string): Promise<void> {
     const receipt = await this.receiptRepository.findOne({ where: { id: receiptId, workspaceId } });
     if (!receipt) {

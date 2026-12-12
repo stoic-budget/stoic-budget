@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 
 // CSS class approach avoids interfering with MUI's inline-style scroll management.
 // MUI Dialog/Drawer saves and restores body.style.overflow directly; if we also
@@ -35,22 +35,4 @@ export const useLockBodyScroll = (locked: boolean, skipIfLocked = false) => {
     lockBodyScroll();
     return () => unlockBodyScroll();
   }, [locked, skipIfLocked]);
-};
-
-export const useIsAnyModalOpen = () => {
-  const [isAnyModalOpen, setIsAnyModalOpen] = useState(false);
-
-  useEffect(() => {
-    const checkModalState = () => {
-      setIsAnyModalOpen(lockCount > 0);
-    };
-
-    checkModalState();
-
-    const interval = setInterval(checkModalState, 100);
-
-    return () => clearInterval(interval);
-  }, []);
-
-  return isAnyModalOpen;
 };

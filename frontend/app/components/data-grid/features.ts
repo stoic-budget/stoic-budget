@@ -2,7 +2,6 @@ import {
   type ColumnDef,
   columnSizingFeature,
   columnVisibilityFeature,
-  createColumnHelper,
   createSortedRowModel,
   metaHelper,
   type RowData,
@@ -77,6 +76,3 @@ export type GridColumnDef<TData extends RowData, TValue = unknown> = ColumnDef<
   TData,
   TValue
 >;
-
-export const createGridColumnHelper = <TData extends RowData>() =>
-  createColumnHelper<GridFeatures, TData>();

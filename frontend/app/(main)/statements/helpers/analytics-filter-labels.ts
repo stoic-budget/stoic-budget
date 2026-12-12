@@ -125,5 +125,3 @@ export function buildAnalyticsFilterOptions(
 
   return { typeOptions, statusOptions, datePresets, dateModes, groupByOptions, hasOptions };
 }
-
-export const filterLinkClassName = 'seneca-view-page__filter-link';

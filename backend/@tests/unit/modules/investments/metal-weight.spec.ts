@@ -5,7 +5,6 @@ import {
 } from '@/entities/investment-holding.entity';
 import {
   fineTroyOunces,
-  fromTroyOunces,
   pricedUnits,
   toTroyOunces,
   TROY_OUNCE_GRAMS,
@@ -16,7 +15,6 @@ describe('metal weight', () => {
     expect(toTroyOunces(TROY_OUNCE_GRAMS, MetalWeightUnit.GRAM)).toBeCloseTo(1, 10);
     expect(toTroyOunces(1, MetalWeightUnit.TROY_OUNCE)).toBe(1);
     expect(toTroyOunces(1, MetalWeightUnit.KILOGRAM)).toBeCloseTo(32.1507466, 6);
-    expect(fromTroyOunces(1, MetalWeightUnit.GRAM)).toBeCloseTo(TROY_OUNCE_GRAMS, 10);
   });
 
   it('counts the fine metal in a lot, not its gross weight', () => {

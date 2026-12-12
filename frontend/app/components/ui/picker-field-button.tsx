@@ -2,7 +2,7 @@
 
 import { Box, type SxProps, type Theme } from '@mui/material';
 import { ChevronDown } from '@/app/components/icons';
-import { tokens } from '@/app/lib/theme-tokens';
+import { tokens } from '@/lib/theme-tokens';
 
 const HEIGHT = { small: 40, medium: 48, compact: 36 } as const;
 

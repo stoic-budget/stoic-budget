@@ -1,9 +1,5 @@
 import type { Mock } from 'vitest';
 import * as nodemailerMock from 'nodemailer';
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 // No mail leaves the test: the transport records the server it was built for,
 // the credentials it would log in with and every message it would send.
 vi.mock('nodemailer', () => {

@@ -103,9 +103,3 @@ export function contributionSnapshot(contribution: GoalContribution) {
     note: contribution.note ?? null,
   };
 }
-
-/** Half-open upper bound for a `YYYY-MM` month, so no day of it is missed. */
-export function firstDayOfNextMonth(month: string): string {
-  const [year, index] = month.split('-').map(Number);
-  return index === 12 ? `${year + 1}-01-01` : `${year}-${String(index + 1).padStart(2, '0')}-01`;
-}

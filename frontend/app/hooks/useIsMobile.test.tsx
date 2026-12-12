@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useBreakpoint, useIsMobile, useIsTablet } from './useIsMobile';
+import { useBreakpoint, useIsMobile } from './useIsMobile';
 
 type ChangeListener = (event: MediaQueryListEvent) => void;
 
@@ -35,14 +35,12 @@ const setViewportWidth = (width: number) => {
 function HookProbe() {
   const breakpoint = useBreakpoint();
   const isMobile = useIsMobile();
-  const isTablet = useIsTablet();
 
   return (
     <div
       data-testid="breakpoint"
       data-breakpoint={breakpoint}
       data-mobile={String(isMobile)}
-      data-tablet={String(isTablet)}
     />
   );
 }
@@ -108,7 +106,6 @@ describe('useIsMobile', () => {
     const probe = container.querySelector('[data-testid="breakpoint"]') as HTMLDivElement;
     expect(probe.dataset.breakpoint).toBe('mobile');
     expect(probe.dataset.mobile).toBe('true');
-    expect(probe.dataset.tablet).toBe('false');
 
     await act(async () => {
       setViewportWidth(900);
@@ -116,7 +113,6 @@ describe('useIsMobile', () => {
 
     expect(probe.dataset.breakpoint).toBe('tablet');
     expect(probe.dataset.mobile).toBe('false');
-    expect(probe.dataset.tablet).toBe('true');
 
     await act(async () => {
       setViewportWidth(1280);
@@ -124,7 +120,6 @@ describe('useIsMobile', () => {
 
     expect(probe.dataset.breakpoint).toBe('desktop');
     expect(probe.dataset.mobile).toBe('false');
-    expect(probe.dataset.tablet).toBe('false');
   });
 
   it('hydrates a phone with the markup the server rendered, then switches', async () => {

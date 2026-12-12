@@ -18,11 +18,6 @@ export function toTroyOunces(weight: number, unit: MetalWeightUnit): number {
   return (weight * GRAMS_PER_UNIT[unit]) / TROY_OUNCE_GRAMS;
 }
 
-export function fromTroyOunces(ounces: number, unit: MetalWeightUnit): number {
-  if (!Number.isFinite(ounces)) return 0;
-  return (ounces * TROY_OUNCE_GRAMS) / GRAMS_PER_UNIT[unit];
-}
-
 /**
  * The fine metal in a lot, in troy ounces: ten Krugerrands are ten gross
  * ounces but 9.167 ounces of gold, and the spot price is quoted on the fine

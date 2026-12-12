@@ -1,6 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import type { TestingModule } from '@nestjs/testing';
 import AdmZip from 'adm-zip';

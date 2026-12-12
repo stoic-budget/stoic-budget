@@ -23,18 +23,6 @@
     "backend/src/entities/shared-link.entity.ts": [
       "enumMembers"
     ],
-    "backend/src/common/utils/bank-profiles.util.ts": [
-      "types"
-    ],
-    "backend/src/common/utils/data-quality-framework.util.ts": [
-      "types"
-    ],
-    "backend/src/common/utils/feature-flags.util.ts": [
-      "types"
-    ],
-    "backend/src/common/utils/language-patterns.util.ts": [
-      "types"
-    ],
     "backend/src/common/services/file-storage.service.ts": [
       "types"
     ],
@@ -68,22 +56,7 @@
     "backend/src/modules/parsing/interfaces/enhanced-parsed-statement.interface.ts": [
       "types"
     ],
-    "backend/src/modules/parsing/services/checksum-auto-fix.service.ts": [
-      "types"
-    ],
-    "backend/src/modules/parsing/services/checksum-validation.service.ts": [
-      "types"
-    ],
-    "backend/src/modules/parsing/services/column-auto-fix.service.ts": [
-      "types"
-    ],
-    "backend/src/modules/parsing/services/column-validation.service.ts": [
-      "types"
-    ],
     "backend/src/modules/parsing/services/document-classifier.service.ts": [
-      "types"
-    ],
-    "backend/src/modules/parsing/services/feature-flag.service.ts": [
       "types"
     ],
     "backend/src/modules/parsing/services/intelligent-deduplication.service.ts": [
@@ -93,21 +66,6 @@
       "types"
     ],
     "backend/src/modules/parsing/services/ocr.service.ts": [
-      "types"
-    ],
-    "backend/src/modules/parsing/services/profile-config.service.ts": [
-      "types"
-    ],
-    "backend/src/modules/parsing/services/quality-logging.service.ts": [
-      "types"
-    ],
-    "backend/src/modules/parsing/services/quality-metrics.service.ts": [
-      "types"
-    ],
-    "backend/src/modules/parsing/services/text-cleaning.service.ts": [
-      "types"
-    ],
-    "backend/src/modules/parsing/services/transaction-normalizer.service.ts": [
       "types"
     ],
     "backend/src/modules/parsing/services/transaction-type-detector.service.ts": [

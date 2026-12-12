@@ -12,7 +12,7 @@
 }
 
 /* ── Statements route shell ───────────────────────────────
-   Wraps AlertBanner + the page view (see MainSidePanelLayout). Giving the
+   Wraps AlertBanner + the page view (see MainPageFrame). Giving the
    page view its own "height: 100%" only matches the wrapper's total height,
    not the space actually left after AlertBanner renders above it — that
    still overflowed the wrapper's overflow:hidden by AlertBanner's height.
@@ -4426,7 +4426,7 @@
 .seneca-stmt-list-view {
   display: flex;
   flex-direction: column;
-  // The parent MainSidePanelLayout wrapper already caps height to
+  // The parent MainPageFrame wrapper already caps height to
   // 100vh - nav on /statements/* routes; recomputing it here (instead of
   // filling that parent) made this box taller than the parent whenever a
   // sibling (e.g. AlertBanner) also took up space, clipping the bottom rows.

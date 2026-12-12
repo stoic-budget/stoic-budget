@@ -1,8 +1,4 @@
 import type { Mock } from 'vitest';
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 import { ConflictException } from '@nestjs/common';
 import * as fs from 'fs';
 import * as os from 'os';

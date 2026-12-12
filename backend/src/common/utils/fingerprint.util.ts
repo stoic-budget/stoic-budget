@@ -52,17 +52,6 @@ export function generateTransactionFingerprint(input: FingerprintInput): string 
 }
 
 /**
- * Normalizes a string for fingerprint generation.
- * Removes extra whitespace, converts to lowercase.
- *
- * @param str String to normalize
- * @returns Normalized string
- */
-export function normalizeForFingerprint(str: string): string {
-  return str.toLowerCase().replace(/\s+/g, ' ').trim();
-}
-
-/**
  * The fingerprint of the n-th identical row of one file (n from 2): two coffees
  * of 3.50 on the same day are two payments, not one printed twice. Uploading
  * the same file again yields the same numbers, so both are still recognised.

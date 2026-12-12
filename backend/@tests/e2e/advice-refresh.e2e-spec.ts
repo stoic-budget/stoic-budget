@@ -1,7 +1,3 @@
-vi.mock('franc', () => ({
-  franc: () => 'und',
-}));
-
 import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
 import { CategorizationRule } from '../../src/entities/categorization-rule.entity';

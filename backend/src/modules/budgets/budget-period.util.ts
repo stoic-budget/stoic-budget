@@ -95,19 +95,6 @@ export function computeMonthRange(
 }
 
 /**
- * Parses a `YYYY-MM` month key into a date inside that month, falling back to
- * `fallback` when the key is absent. The DTO already rejects malformed keys;
- * this only has to handle the absent case.
- */
-export function parseMonthKey(month: string | undefined, fallback: Date): Date {
-  if (!month) {
-    return fallback;
-  }
-  const [year, monthIndex] = month.split('-').map(Number);
-  return new Date(year, monthIndex - 1, 1);
-}
-
-/**
  * The month a `YYYY-MM` key names, or the month `now` falls in without one:
  * its name, its range, and the day the budgets' own periods are read at (the
  * first day for a named month, `now` otherwise). A key is a period's name,
