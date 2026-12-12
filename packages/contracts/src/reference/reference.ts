@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { MissingRate, DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, DecimalString, MissingRate, Timestamp, type Wire } from '../common/wire';
 
 export const CategoryType = Schema.Literals(['income', 'expense']);
 export type CategoryType = Wire<typeof CategoryType>;

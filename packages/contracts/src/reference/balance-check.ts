@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { MissingRate, DateOnly, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, type Wire } from '../common/wire';
 
 /**
  * Rows up to the day in a currency with no rate on their day: left out of our

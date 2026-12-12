@@ -1,6 +1,6 @@
 import * as Schema from 'effect/Schema';
 import * as Struct from 'effect/Struct';
-import { MissingRate, DateOnly, DecimalString, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, DecimalString, MissingRate, Timestamp, type Wire } from '../common/wire';
 import { PayeeRef } from '../payees/payees';
 import { PaymentType } from './payment-type';
 

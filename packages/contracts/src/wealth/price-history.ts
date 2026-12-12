@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { MissingRate, DateOnly, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, type Wire } from '../common/wire';
 
 /**
  * How the daily closes of a symbol are doing, as one workspace sees them:

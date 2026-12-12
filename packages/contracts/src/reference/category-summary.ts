@@ -1,6 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { MissingRate } from '../common/wire';
-import type { Wire } from '../common/wire';
+import { MissingRate, type Wire } from '../common/wire';
 
 /**
  * `GET /categories/:id/summary`: the category page. Counted like the reports

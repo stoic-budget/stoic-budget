@@ -8,8 +8,8 @@ import TableContainer from '@mui/material/TableContainer';
 import TableHead from '@mui/material/TableHead';
 import TableRow from '@mui/material/TableRow';
 import { PRIVATE_CLASS } from '@/app/components/ui/private-amount';
-import { signedSums } from '../helpers/currency-sums';
 import { RowButton } from '@/app/components/ui/row-button';
+import { signedSums } from '../helpers/currency-sums';
 import type { PayeeGroup } from '../helpers/payee-groups';
 import { CategoryChip } from './CategoryChip';
 

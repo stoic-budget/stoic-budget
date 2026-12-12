@@ -2,7 +2,7 @@
 
 import * as Schema from 'effect/Schema';
 import { NumericInput, StringListInput } from '../common/requests';
-import { MissingRate, DateOnly, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, type Wire } from '../common/wire';
 
 /** `GET /forecast/paychecks`. */
 export const PaycheckPlanQuery = Schema.Struct({

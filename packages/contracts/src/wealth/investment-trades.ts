@@ -1,5 +1,5 @@
 import * as Schema from 'effect/Schema';
-import { MissingRate, DateOnly, Timestamp, type Wire } from '../common/wire';
+import { DateOnly, MissingRate, Timestamp, type Wire } from '../common/wire';
 
 export const InvestmentTradeKind = Schema.Literals([
   'buy',
