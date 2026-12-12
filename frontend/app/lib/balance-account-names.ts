@@ -69,7 +69,7 @@ const dictionaryFor = (locale: string): Dictionary | null => {
   }
   let dictionary: Dictionary | null;
   try {
-    dictionary = getCachedIntlayer('balanceAccountNames', locale) as Dictionary;
+    dictionary = getCachedIntlayer('balanceAccountNames', locale) as unknown as Dictionary;
   } catch {
     dictionary = null;
   }

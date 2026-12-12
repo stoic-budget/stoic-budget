@@ -190,7 +190,7 @@ const getCategoryDictionary = (locale: string): CategoryDictionary | null => {
   }
   let dictionary: CategoryDictionary | null;
   try {
-    dictionary = getCachedIntlayer('systemCategories', locale) as CategoryDictionary;
+    dictionary = getCachedIntlayer('systemCategories', locale) as unknown as CategoryDictionary;
   } catch {
     dictionary = null;
   }
