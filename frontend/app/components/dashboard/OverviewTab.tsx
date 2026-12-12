@@ -1,6 +1,5 @@
 'use client';
 
-import UploadFileOutlined from '@mui/icons-material/UploadFileOutlined';
 import Skeleton from '@mui/material/Skeleton';
 import Link from 'next/link';
 import type React from 'react';
@@ -12,6 +11,7 @@ import { FileUp } from '@/app/components/icons';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import type { DashboardData } from '@/app/hooks/useDashboard';
 import { useIntlayer, useLocale } from '@/app/i18n';
+import { formatMoney } from '@/app/lib/format-money';
 import { AdviceCard } from './AdviceCard';
 import { CashFlowCard } from './CashFlowCard';
 import { CryptoPortfolioCard } from './CryptoPortfolioCard';
@@ -21,6 +21,7 @@ import { GoalsProgressCard } from './GoalsProgressCard';
 import { biggestDay, elapsedDays, sparkSeries } from './kpi-series';
 import { MoneyOwedCard } from './MoneyOwedCard';
 import { MonthCloseCard } from './MonthCloseCard';
+import { biggestDay, elapsedDays, runningTotals } from './month-days';
 import { OverviewLayout } from './OverviewLayout';
 import { optInSections } from './opt-in-sections';
 import type { KpiSectionId } from './overview-layout';
@@ -62,7 +63,7 @@ function OverviewEmptyState(): React.JSX.Element {
         className="seneca-dashboard__card-empty-icon seneca-dashboard__card-empty-icon--lg"
         aria-hidden="true"
       >
-        <UploadFileOutlined sx={{ fontSize: 48 }} />
+        <FileUp size={48} />
       </span>
       <h2 className="seneca-dashboard__empty-title">{t.emptyTitle}</h2>
       <p className="seneca-dashboard__empty-desc">{t.emptyDescription}</p>
@@ -85,6 +86,8 @@ interface KpiTilesProps {
   isLoading?: boolean;
   /** Formats a `YYYY-MM-DD` day as a short date in the reader's language. */
   formatDay: (day: string) => string;
+  /** An amount to the cent, as shown under the pointer. */
+  formatExact: (value: number) => string;
   labels: {
     income: string;
     spent: string;
@@ -107,6 +110,7 @@ function kpiTiles({
   monthInProgress,
   isLoading,
   formatDay,
+  formatExact,
   labels,
 }: KpiTilesProps): Record<KpiSectionId, React.ReactNode> {
   const { income30d, expense30d } = data.snapshot;
@@ -115,12 +119,22 @@ function kpiTiles({
   const [income, expense] = [income30d, expense30d];
   const net = computeNet(income, expense);
   const savingsRate = computeSavingsRate(income, expense);
-  const spark = sparkSeries(data);
   const spinner = isLoading ? <Skeleton variant="text" width={120} /> : null;
 
-  // What a tile with room adds: the whole month's line and how the total came about.
+  // How the total came about.
   const days = elapsedDays(data);
-  const month = days.length >= 2 ? days : null;
+  // The tile's line: the figure as it built up, with each day under the pointer.
+  const line = (pick: Parameters<typeof runningTotals>[1], format = formatExact) => {
+    const totals = runningTotals(days, pick);
+    return {
+      points: totals.map(day => day.total),
+      hints: totals.map(day => (
+        <>
+          {formatDay(day.date)} · <PrivateAmount>{format(day.total)}</PrivateAmount>
+        </>
+      )),
+    };
+  };
   const perDay = (total: number) => formatAmount(days.length > 0 ? total / days.length : 0);
   // The day stays readable in privacy mode; only its amount is redacted.
   const dayLine = (best: { date: string; amount: number } | null) =>
@@ -142,8 +156,7 @@ function kpiTiles({
         value={spinner || formatAmount(income)}
         tone={signTone(income)}
         caption={monthLabel}
-        spark={spark.income && { points: spark.income }}
-        wideSpark={month ? { points: month.map(p => p.income) } : undefined}
+        spark={line(p => p.income)}
         details={[
           { label: labels.avgPerDay, value: perDay(income) },
           {
@@ -165,8 +178,7 @@ function kpiTiles({
         // Spending is not an alarm: the card stays neutral whatever the amount.
         tone="neutral"
         caption={monthLabel}
-        spark={spark.expense && { points: spark.expense }}
-        wideSpark={month ? { points: month.map(p => p.expense) } : undefined}
+        spark={line(p => p.expense)}
         details={[
           { label: labels.avgPerDay, value: perDay(expense) },
           {
@@ -191,8 +203,10 @@ function kpiTiles({
         // Early in the month most spending is still ahead and the share reads near 100%.
         note={monthInProgress && savingsRate !== null ? labels.monthInProgress : undefined}
         attentionId="kpi:savings-rate"
-        spark={spark.net && { points: spark.net }}
-        wideSpark={month ? { points: month.map(p => p.income - p.expense) } : undefined}
+        spark={line(
+          p => p.income - p.expense,
+          total => signed(total, formatExact),
+        )}
         details={split}
       />
     ),
@@ -259,6 +273,7 @@ export function OverviewTab({
               biggestDay: wideText.biggestDay.value,
             },
             formatDay,
+            formatExact: value => formatMoney(value, data.snapshot.currency, locale),
           }),
           'safe-to-spend': <SafeToSpendTile formatAmount={formatAmount} />,
           'cash-flow': (

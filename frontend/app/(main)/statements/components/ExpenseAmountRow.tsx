@@ -23,7 +23,7 @@ export function ExpenseAmountRow({
   const t = useIntlayer('accountBalanceCheck');
   const { amount: value, currency } = draft;
   const unreadable = value.trim() !== '' && readTypedMoney(value, currency) === null;
-  const figure = { lineHeight: 1, fontWeight: 600, color: 'var(--foreground)', fontSize };
+  const figure = { lineHeight: 1, fontWeight: 500, color: 'var(--foreground)', fontSize };
   return (
     <>
       <label

@@ -1,11 +1,29 @@
 name: Makefile Targets
 
+# Only what the Makefile and the bootstrap script are made of: ci.yml already
+# builds both apps for every change to them.
 "on":
   pull_request:
+    paths:
+      - Makefile
+      - "scripts/**"
+      - "docker-compose*.yml"
+      - .env.example
+      - package.json
+      - package-lock.json
+      - .github/workflows/makefile.yml
   push:
     branches:
       - main
       - develop
+    paths:
+      - Makefile
+      - "scripts/**"
+      - "docker-compose*.yml"
+      - .env.example
+      - package.json
+      - package-lock.json
+      - .github/workflows/makefile.yml
 
 permissions:
   contents: read
@@ -28,7 +46,7 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: "1.4.4"
+          bun-version: "1.4.5"
 
       - name: Cache Bun downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6

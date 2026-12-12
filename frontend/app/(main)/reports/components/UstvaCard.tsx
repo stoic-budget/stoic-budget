@@ -101,7 +101,7 @@ export function UstvaCard({
       data-testid="ustva-card"
       sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, p: { xs: 2, sm: 3 } }}
     >
-      <Typography sx={{ fontSize: 16, fontWeight: 600 }}>
+      <Typography sx={{ fontSize: 16, fontWeight: 500 }}>
         {fill(t.title.value, { year })}
       </Typography>
       <Typography sx={{ mt: 0.5, mb: 2, fontSize: 13, color: 'text.secondary', maxWidth: 640 }}>
@@ -133,13 +133,13 @@ export function UstvaCard({
               <Typography sx={{ fontSize: 12, color: 'text.secondary', width: 64 }}>
                 {fill(t.lineLabel.value, { line: 50 })}
               </Typography>
-              <Typography sx={{ fontSize: 13, fontWeight: 700, width: 56 }}>Kz 83</Typography>
+              <Typography sx={{ fontSize: 13, fontWeight: 500, width: 56 }}>Kz 83</Typography>
               <Typography sx={{ fontSize: 13, flex: '1 1 220px', minWidth: 0 }}>
                 {t.kz83Label.value}
               </Typography>
               <Typography
                 className={PRIVATE_CLASS}
-                sx={{ fontSize: 16, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}
+                sx={{ fontSize: 16, fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}
               >
                 {kz83 ?? '—'} €
               </Typography>
@@ -153,7 +153,7 @@ export function UstvaCard({
 
           {data.form.open.length > 0 ? (
             <Alert severity="warning" data-testid="ustva-open">
-              <Typography sx={{ fontSize: 13, fontWeight: 600, mb: 0.5 }}>
+              <Typography sx={{ fontSize: 13, fontWeight: 500, mb: 0.5 }}>
                 {t.openTitle.value}
               </Typography>
               <Stack spacing={1}>
@@ -237,11 +237,11 @@ function FieldRow({
         <Typography sx={{ fontSize: 12, color: 'text.secondary', width: 64 }}>
           {fill(t.lineLabel.value, { line: field.line })}
         </Typography>
-        <Typography sx={{ fontSize: 13, fontWeight: 600, width: 56 }}>Kz {field.kz}</Typography>
+        <Typography sx={{ fontSize: 13, fontWeight: 500, width: 56 }}>Kz {field.kz}</Typography>
         <Typography sx={{ fontSize: 13, flex: '1 1 220px', minWidth: 0 }}>{field.label}</Typography>
         <Typography
           className={PRIVATE_CLASS}
-          sx={{ fontSize: 14, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}
+          sx={{ fontSize: 14, fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}
         >
           {value ?? '—'} €
         </Typography>

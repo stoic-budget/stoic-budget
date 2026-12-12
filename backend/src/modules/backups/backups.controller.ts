@@ -36,6 +36,7 @@ import { BackupDestinationKind, BackupRunTrigger } from '../../entities';
 import type { User } from '../../entities/user.entity';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { BackupImportService } from './backup-import.service';
+import { backupImportLimitBytes } from './backup-import-limit';
 import { BackupsService } from './backups.service';
 
 type MulterFile = Express.Multer.File;
@@ -43,7 +44,7 @@ type MulterFile = Express.Multer.File;
 // FileInterceptor defaults to memory storage with no cap, so the whole body was
 // buffered before any handler ran. Backups are larger than ordinary uploads
 // (which cap at 10MB via multerConfig) but still need a ceiling.
-const BACKUP_UPLOAD_OPTIONS = { limits: { fileSize: 200 * 1024 * 1024 } };
+const BACKUP_UPLOAD_OPTIONS = { limits: { fileSize: backupImportLimitBytes() } };
 // Opening an archive unpacks and decrypts it in memory, and any signed-in
 // account may upload one, workspace or not.
 const BACKUP_IMPORT_THROTTLE = { default: { limit: 5, ttl: 60000 } };

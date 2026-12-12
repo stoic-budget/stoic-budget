@@ -22,6 +22,7 @@ import {
 } from '../../entities/notification-preference.entity';
 import { User } from '../../entities/user.entity';
 import { WorkspaceMember } from '../../entities/workspace-member.entity';
+import { createPreferences } from './create-preferences';
 import { NotificationDeliveryService } from './notification-delivery.service';
 import type { NotificationParams } from './notification-params';
 import {
@@ -430,9 +431,7 @@ export class NotificationsService {
 
   async getPreferences(userId: string): Promise<NotificationPreference> {
     const existing = await this.preferenceRepository.findOne({ where: { userId } });
-    const preferences =
-      existing ??
-      (await this.preferenceRepository.save(this.preferenceRepository.create({ userId })));
+    const preferences = existing ?? (await createPreferences(this.preferenceRepository, userId));
 
     // Rows created after the migration start with an empty matrix. Fill it in once
     // so every consumer sees the same shape instead of reimplementing the fallback.

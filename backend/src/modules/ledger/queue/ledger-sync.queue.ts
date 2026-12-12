@@ -23,12 +23,20 @@ export class LedgerSyncQueue {
   ) {}
 
   async enqueue(workspaceId: string): Promise<void> {
+    const jobId = `sync-${workspaceId}`;
     try {
+      // A job that failed three times stays in Redis under this id (removeOnFail),
+      // and BullMQ ignores an add with an id it already holds: the workspace's
+      // ledger would never sync again. Same rule as the statement parsing queue.
+      const state = await this.queue.getJobState(jobId);
+      if (state === 'failed' || state === 'completed') {
+        await this.queue.remove(jobId);
+      }
       await this.queue.add(
         'sync',
         { workspaceId },
         {
-          jobId: `sync-${workspaceId}`,
+          jobId,
           attempts: 3,
           backoff: { type: 'exponential', delay: 30_000 },
           removeOnComplete: true,

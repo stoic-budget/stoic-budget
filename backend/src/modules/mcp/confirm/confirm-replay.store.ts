@@ -24,7 +24,8 @@ export class ConfirmReplayStore implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.connection?.quit();
+    // With Redis down the QUIT itself fails; shutdown goes on.
+    await this.connection?.quit().catch(() => undefined);
   }
 
   // Opened on first use: most MCP calls never confirm anything.

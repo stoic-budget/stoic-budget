@@ -155,9 +155,3 @@ test('make quick-dev delegates to the npm bootstrap entrypoint', async () => {
   assert.match(makefile, /quick-dev:[\s\S]*?\n\t@npm run setup:dev:docker/);
   assert.match(makefile, /setup:[\s\S]*?\n\t@npm run setup:env/);
 });
-
-test('legacy env generator delegates to the canonical setup script', async () => {
-  const generator = await readFile(path.join(rootDir, 'scripts/generate-env.sh'), 'utf8');
-
-  assert.match(generator, /node scripts\/setup-dev\.mjs --env-only "\$@"/);
-});

@@ -103,8 +103,8 @@ JWT_REFRESH_SECRET=<generated>
 INTEGRATIONS_ENCRYPTION_KEY=<generated>
 ```
 
-`backend/.env.all-options` lists every infrastructure setting — parsing timeouts, concurrency,
-storage paths and more. Treat it as a reference and copy single values, not the whole file.
+`backend/.env.example` lists every infrastructure setting (parsing timeouts, concurrency,
+storage paths and more), all commented out. Copy single values, not the whole file.
 
 ## The trash
 
@@ -125,6 +125,10 @@ env values with the same purpose are only temporary fallback defaults. See
 
 - `NEXT_PUBLIC_API_URL` — the API base URL seen by the browser
 - `NEXT_PUBLIC_SUPPORT_EMAIL` — where "report an error" in the tax screens sends people
+- `NEXT_PUBLIC_APP_NAME` — the product name; Docker Compose passes `APP_NAME`
+- `NEXT_PUBLIC_DEFAULT_CURRENCY` — currency shown when nothing names one (default `USD`)
+- `NEXT_PUBLIC_STORAGE_TRASH_TTL_DAYS` — days the trash screen counts down from; keep it equal to
+  `STORAGE_TRASH_TTL_DAYS`
 
 `NEXT_PUBLIC_*` values are compiled into the frontend at build time, so the prebuilt image needs a
 rebuild to change them. The frontend server proxies `/api/*` and `/uploads/*` to `API_PROXY_TARGET`

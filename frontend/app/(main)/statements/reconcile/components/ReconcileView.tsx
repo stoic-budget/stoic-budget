@@ -61,7 +61,7 @@ export function ReconcileView(): React.JSX.Element {
         <Typography
           variant="h5"
           sx={{
-            fontWeight: 700,
+            fontWeight: 500,
           }}
         >
           {t.title}
@@ -88,7 +88,7 @@ export function ReconcileView(): React.JSX.Element {
             <Typography
               variant="subtitle1"
               sx={{
-                fontWeight: 600,
+                fontWeight: 500,
                 mb: 1.5,
               }}
             >
@@ -126,7 +126,7 @@ export function ReconcileView(): React.JSX.Element {
                       <Typography
                         variant="body2"
                         sx={{
-                          fontWeight: 600,
+                          fontWeight: 500,
                         }}
                       >
                         {match.item.vendor}
@@ -192,7 +192,7 @@ export function ReconcileView(): React.JSX.Element {
               <Typography
                 variant="subtitle1"
                 sx={{
-                  fontWeight: 600,
+                  fontWeight: 500,
                   mb: 1.5,
                 }}
               >
@@ -210,7 +210,7 @@ export function ReconcileView(): React.JSX.Element {
               <Typography
                 variant="subtitle1"
                 sx={{
-                  fontWeight: 600,
+                  fontWeight: 500,
                   mb: 1.5,
                 }}
               >
@@ -243,7 +243,7 @@ export function ReconcileView(): React.JSX.Element {
               <Typography
                 variant="subtitle1"
                 sx={{
-                  fontWeight: 600,
+                  fontWeight: 500,
                   mb: 1.5,
                 }}
               >

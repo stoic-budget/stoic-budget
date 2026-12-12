@@ -119,13 +119,24 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       );
     };
 
+    const join = () => {
+      if (workspaceId) {
+        socket.emit('join-workspace', { workspaceId });
+      }
+    };
+    // Pushes sent while the socket was down are lost: read the list again.
+    const onReconnect = () => {
+      join();
+      void queryClient.invalidateQueries({ queryKey });
+    };
+
     socket.on('notification:new', onNotification);
-    if (workspaceId) {
-      socket.emit('join-workspace', { workspaceId });
-    }
+    socket.io.on('reconnect', onReconnect);
+    join();
 
     return () => {
       socket.off('notification:new', onNotification);
+      socket.io.off('reconnect', onReconnect);
       if (workspaceId) {
         socket.emit('leave-workspace', { workspaceId });
       }

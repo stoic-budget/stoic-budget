@@ -72,6 +72,12 @@ export const formatWholeNumber = (value: number): string =>
     wholeUnitDigits(),
   ).format(value);
 
+/** A number with the stored language's separators, `digits` decimals at most. */
+export const formatStoredNumber = (value: number, digits = 2): string =>
+  new Intl.NumberFormat(resolveLocaleTag(readStoredFormatPreferences().locale), {
+    maximumFractionDigits: digits,
+  }).format(value);
+
 type DateInput = Date | string | number | null | undefined;
 
 /**

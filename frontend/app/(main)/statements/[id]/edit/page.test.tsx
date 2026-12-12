@@ -9,6 +9,7 @@ import {
   receiptRecord,
   transactionItem,
 } from '@/app/test/fixtures/contracts';
+import { tokenColor } from '@/app/test/theme-tokens';
 import EditStatementPage from './page';
 
 const apiGet = vi.hoisted(() => vi.fn());
@@ -271,6 +272,11 @@ function listedRow(overrides: Parameters<typeof transactionItem>[0]) {
   };
 }
 
+/** The rows as `GET /transactions` answers them: one page that holds them all. */
+function rowsPage<T>(rows: T[]) {
+  return { data: { data: rows, items: rows, total: rows.length, page: 1, limit: 1000 } };
+}
+
 /** Two rows of one payee the import left uncategorised. */
 function courierRows() {
   return ['tx-2', 'tx-3'].map(id => ({
@@ -337,11 +343,8 @@ describe('EditStatementPage locale', () => {
         });
       }
 
-      if (url === '/transactions?statement_id=statement-1&limit=1000') {
-        return Promise.resolve({
-          // The wire format (packages/contracts ListedTransaction): decimals
-          // as strings, `date` columns as YYYY-MM-DD, absent values as null.
-          data: [
+      if (url === '/transactions?statement_id=statement-1&limit=1000&page=1') {
+        return Promise.resolve(rowsPage([
             listedRow({
               id: 'tx-1',
               transactionDate: '2026-03-17',
@@ -356,8 +359,7 @@ describe('EditStatementPage locale', () => {
               updatedAt: '2026-03-17T08:00:00.000Z',
             }),
             ...extraRows.value,
-          ],
-        });
+          ]));
       }
 
       if (url === '/categories') {
@@ -443,9 +445,8 @@ describe('EditStatementPage locale', () => {
   ])('shows the rows of a %s statement to its own digits (#1139)', async (currency, stored, shown) => {
     const before = apiGet.getMockImplementation() as (url: string) => Promise<unknown>;
     apiGet.mockImplementation((url: string) =>
-      url === '/transactions?statement_id=statement-1&limit=1000'
-        ? Promise.resolve({
-            data: [
+      url === '/transactions?statement_id=statement-1&limit=1000&page=1'
+        ? Promise.resolve(rowsPage([
               listedRow({
                 id: 'tx-1',
                 transactionDate: '2026-03-17',
@@ -459,8 +460,7 @@ describe('EditStatementPage locale', () => {
                 createdAt: '2026-03-17T08:00:00.000Z',
                 updatedAt: '2026-03-17T08:00:00.000Z',
               }),
-            ],
-          })
+            ]))
         : before(url),
     );
 
@@ -533,9 +533,11 @@ describe('EditStatementPage locale', () => {
     ) as HTMLElement | null;
 
     expect(parsingSummary?.textContent).toBe('Parsing details');
-    expect(getComputedStyle(parsingSummary as HTMLElement).color).toBe('var(--primary)');
+    const primary = tokenColor('--primary');
+    const muted = tokenColor('--text-muted');
+    expect(getComputedStyle(parsingSummary as HTMLElement).color).toBe(primary);
     expect(summaryLine?.textContent).toContain('1 transactions · KZT');
-    expect(getComputedStyle(summaryLine as HTMLElement).color).toBe('var(--text-muted)');
+    expect(getComputedStyle(summaryLine as HTMLElement).color).toBe(muted);
   });
 
   it('has no statement-wide category: no header button, nothing to fix for it', async () => {

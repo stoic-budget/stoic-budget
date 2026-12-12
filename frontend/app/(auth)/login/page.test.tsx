@@ -28,10 +28,8 @@ vi.mock('@/app/lib/api', () => ({
 vi.mock('@/app/i18n', () => ({
   useLocale: () => ({ locale: 'en' }),
   useIntlayer: () => ({
-    title: 'Welcome back',
     // AuthHero reads its own `authHero` dictionary through the same mock.
     features: {},
-    rightTagline: 'A platform for bank statement processing',
     emailLabel: 'Email localized',
     passwordLabel: 'Password',
     rememberMe: 'Remember me',

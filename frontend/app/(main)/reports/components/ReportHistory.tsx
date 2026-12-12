@@ -131,7 +131,7 @@ export function ReportHistory(): React.JSX.Element {
         <Typography
           variant="body2"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
             color: 'var(--muted-foreground)',
           }}
         >
@@ -191,7 +191,7 @@ export function ReportHistory(): React.JSX.Element {
                 size="small"
                 sx={{
                   fontSize: 10,
-                  fontWeight: 600,
+                  fontWeight: 500,
                   bgcolor: chipColors?.bg || 'var(--muted)',
                   color: chipColors?.color || 'var(--muted-foreground)',
                   height: 20,
@@ -257,7 +257,7 @@ export function ReportHistory(): React.JSX.Element {
                       size="small"
                       sx={{
                         fontSize: 10,
-                        fontWeight: 600,
+                        fontWeight: 500,
                         bgcolor: chipColors?.bg || 'var(--muted)',
                         color: chipColors?.color || 'var(--muted-foreground)',
                         height: 20,

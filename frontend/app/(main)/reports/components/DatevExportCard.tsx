@@ -16,6 +16,7 @@ import type { DatevSettings } from '@/app/lib/contracts';
 import { apiQueryDecoded, type ContractInput } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 import { useCategoryName } from '@/app/lib/use-category-name';
+import { formatStoredDateWithOptions } from '@/app/lib/user-format-store';
 import { tokens } from '@/lib/theme-tokens';
 import { DatevPreviewSummary } from './DatevPreviewSummary';
 import { fill, periodOf, switchChart } from './datev-chart';
@@ -23,6 +24,7 @@ import { saveBlob } from './tax-return.helpers';
 
 const ACCOUNT = /^[0-9]{1,9}$/;
 
+const MONTH_NAME = { month: 'long', timeZone: 'UTC' } as const;
 /**
  * The DATEV booking batch for the user's tax adviser: the adviser and client
  * numbers DATEV matches a file by, which account each category books to, and
@@ -151,10 +153,7 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
   const numbersMissing = (preview.data?.missingSettings.length ?? 0) > 0;
   const months = Array.from({ length: 12 }, (_, index) => ({
     value: String(index + 1),
-    label: new Date(Date.UTC(year, index, 1)).toLocaleDateString(undefined, {
-      month: 'long',
-      timeZone: 'UTC',
-    }),
+    label: formatStoredDateWithOptions(new Date(Date.UTC(year, index, 1)), MONTH_NAME),
   }));
 
   return (
@@ -167,7 +166,7 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
         p: { xs: 2, sm: 3 },
       }}
     >
-      <Typography sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>
+      <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'text.primary' }}>
         {t.title.value}
       </Typography>
       <Typography sx={{ mt: 0.5, mb: 2, fontSize: 13, color: 'text.secondary', maxWidth: 640 }}>
@@ -234,7 +233,7 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
         </Typography>
       ) : null}
 
-      <Typography sx={{ mt: 3, fontSize: 13, fontWeight: 600, color: 'text.primary' }}>
+      <Typography sx={{ mt: 3, fontSize: 13, fontWeight: 500, color: 'text.primary' }}>
         {fill(t.mappingTitle.value, { year })}
       </Typography>
       <Typography sx={{ mt: 0.5, mb: 1, fontSize: 12, color: 'text.secondary', maxWidth: 640 }}>
@@ -289,7 +288,7 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
 
       {(mapping.data?.bankAccounts ?? []).length > 0 ? (
         <Box sx={{ mt: 3 }} data-testid="datev-banks">
-          <Typography sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary' }}>
+          <Typography sx={{ fontSize: 13, fontWeight: 500, color: 'text.primary' }}>
             {t.bankAccountsTitle.value}
           </Typography>
           <Typography sx={{ mt: 0.5, mb: 1, fontSize: 12, color: 'text.secondary', maxWidth: 640 }}>
@@ -351,7 +350,7 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
             (preview.data?.skipped.foreignCurrencies.length ?? 0) > 0
           }
           onClick={() => void download()}
-          sx={{ textTransform: 'none', fontWeight: 600 }}
+          sx={{ textTransform: 'none', fontWeight: 500 }}
         >
           {downloading ? t.preparing.value : t.download.value}
         </Button>

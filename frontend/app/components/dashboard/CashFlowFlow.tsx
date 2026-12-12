@@ -1,6 +1,5 @@
 'use client';
 
-import BarChartOutlined from '@mui/icons-material/BarChartOutlined';
 import { useQuery } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
 import type React from 'react';
@@ -11,6 +10,7 @@ import {
   cashFlowChartHeight,
 } from '@/app/(main)/reports/components/cash-flow/cash-flow.chart';
 import { SpendFlowSkeleton } from '@/app/(main)/statements/components/analytics/flow/SpendFlowSkeleton';
+import { BarChart3 } from '@/app/components/icons';
 import { LazyECharts } from '@/app/components/ui/lazy-echarts';
 import { useIsMobile } from '@/app/hooks/useIsMobile';
 import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
@@ -109,7 +109,7 @@ export function CashFlowFlow({ month, formatAmount }: CashFlowFlowProps): React.
   }
   if (!(sankey && option) || sankey.links.length === 0) {
     return (
-      <CardEmpty icon={BarChartOutlined} fill>
+      <CardEmpty icon={BarChart3} fill>
         {t.empty}
       </CardEmpty>
     );

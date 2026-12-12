@@ -9,6 +9,8 @@ const VERSION = 'seneca-sw-v5';
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
 const OFFLINE_URL = '/offline';
+// The product name (APP_NAME): a static file cannot read the build's env, so it comes in the address.
+const APP_NAME = new URL(self.location.href).searchParams.get('app') || '';
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -74,9 +76,9 @@ self.addEventListener('push', event => {
   try {
     data = event.data ? event.data.json() : {};
   } catch {
-    data = { title: 'Stoic Budget', body: event.data ? event.data.text() : '' };
+    data = { body: event.data ? event.data.text() : '' };
   }
-  const title = data.title || 'Stoic Budget';
+  const title = data.title || APP_NAME || 'Notification';
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || '',

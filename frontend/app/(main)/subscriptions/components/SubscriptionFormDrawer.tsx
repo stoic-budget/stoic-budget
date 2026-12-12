@@ -17,6 +17,7 @@ import { SUBSCRIPTION_FREQUENCIES } from '../hooks/subscription-draft';
 import { useCurrencyPickerState } from '../hooks/useCurrencyPickerState';
 import type { SubscriptionFormData } from '../hooks/useSubscriptionsPage';
 import { MergeIntoSubscription } from './MergeIntoSubscription';
+import { newPaymentKey } from './payment-key';
 import { SubscriptionPayments } from './SubscriptionPayments';
 
 interface SubscriptionFormDrawerProps {
@@ -105,7 +106,7 @@ export function SubscriptionFormDrawer({
             >
               <ChevronLeft size={20} />
             </button>
-            <span style={{ fontSize: 18, fontWeight: 600, color: 'var(--foreground)' }}>
+            <span style={{ fontSize: 18, fontWeight: 500, color: 'var(--foreground)' }}>
               {isEditing ? t.editSubscription : t.addSubscription}
             </span>
           </div>
@@ -213,7 +214,7 @@ export function SubscriptionFormDrawer({
                     payments: [
                       ...current.payments,
                       {
-                        key: crypto.randomUUID(),
+                        key: newPaymentKey(),
                         date,
                         amount,
                         currency: current.currency,

@@ -4,6 +4,7 @@ import { toCsv } from '../../common/utils/csv.util';
 import { storedDecimal } from '../../common/utils/money.util';
 import { neutralizeSpreadsheetFormulaCell } from '../../common/utils/spreadsheet-formula.util';
 import type { TaxReturnSnapshotLine } from '../../entities/tax-return.entity';
+import { loadPdfMake } from '../reports/report-document.util';
 
 /**
  * Rendering a return as a document.
@@ -26,29 +27,6 @@ export interface TaxReturnDocumentInput {
   lines: TaxReturnSnapshotLine[];
   /** A draft's rows left out for want of a rate: why its figures are dashes. */
   missingRates?: ReadonlyArray<{ date: string; currency: string; counterparty: string }>;
-}
-
-interface PdfMakeLike {
-  vfs: unknown;
-  createPdf(definition: unknown): { getBuffer(callback: (buffer: Uint8Array) => void): void };
-}
-
-interface PdfFontsLike {
-  pdfMake?: { vfs?: unknown };
-  vfs?: unknown;
-}
-
-/**
- * pdfmake ships as CJS and ESM depending on the bundle, so the module may or
- * may not be wrapped in `default`. Same unwrapping as the reports module does;
- * duplicated rather than refactoring that file, which is unrelated to this.
- */
-function unwrap<T>(module: unknown): T {
-  const candidate =
-    typeof module === 'object' && module !== null && 'default' in module
-      ? (module as { default: unknown }).default
-      : module;
-  return candidate as T;
 }
 
 const DIRECTION_LABEL: Record<string, string> = {
@@ -157,9 +135,7 @@ export function buildTaxReturnCsv(input: TaxReturnDocumentInput): Buffer {
 }
 
 export async function buildTaxReturnPdf(input: TaxReturnDocumentInput): Promise<Buffer> {
-  const pdfMake = unwrap<PdfMakeLike>(await import('pdfmake/build/pdfmake'));
-  const pdfFonts = unwrap<PdfFontsLike>(await import('pdfmake/build/vfs_fonts'));
-  pdfMake.vfs = pdfFonts.pdfMake?.vfs || pdfFonts.vfs;
+  const pdfMake = await loadPdfMake();
 
   const rows = lineRows(input);
   const header = rows.length > 0 ? Object.keys(rows[0]) : [];
@@ -230,9 +206,5 @@ export async function buildTaxReturnPdf(input: TaxReturnDocumentInput): Promise<
     defaultStyle: { font: 'Roboto', fontSize: 8 },
   };
 
-  return new Promise<Buffer>(resolve => {
-    pdfMake.createPdf(docDefinition).getBuffer((buffer: Uint8Array) => {
-      resolve(Buffer.from(buffer));
-    });
-  });
+  return Buffer.from(await pdfMake.createPdf(docDefinition).getBuffer());
 }

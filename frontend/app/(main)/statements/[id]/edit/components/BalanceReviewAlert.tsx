@@ -294,7 +294,7 @@ export function BalanceReviewAlert({
         </Box>
       }
     >
-      <AlertTitle sx={{ fontWeight: 600 }}>
+      <AlertTitle sx={{ fontWeight: 500 }}>
         {heldByChecks ? labels.checksTitle : labels.title}
       </AlertTitle>
       <Typography variant="body2">{labels.description}</Typography>

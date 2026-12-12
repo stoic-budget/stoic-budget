@@ -63,15 +63,15 @@ export function usePayeeNames(ids: readonly string[]): (id: string) => string | 
  */
 function useInvalidatePayees() {
   const queryClient = useQueryClient();
-  return useCallback(
-    () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['payees'] }),
-        queryClient.invalidateQueries({ queryKey: ['review-inbox'] }),
-        queryClient.invalidateQueries({ queryKey: ['transactions'] }),
-      ]),
-    [queryClient],
-  );
+  return useCallback(() => {
+    // A rename or merge shows on statements, receipts and reports too.
+    invalidateFinancialData();
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['payees'] }),
+      queryClient.invalidateQueries({ queryKey: ['review-inbox'] }),
+      queryClient.invalidateQueries({ queryKey: ['transactions'] }),
+    ]);
+  }, [queryClient]);
 }
 
 export function useUpdatePayee() {

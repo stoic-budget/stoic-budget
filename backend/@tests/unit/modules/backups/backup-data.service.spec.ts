@@ -54,6 +54,36 @@ describe('BackupDataService', () => {
     expect(integrations.find).not.toHaveBeenCalled();
   });
 
+  it('hands each document to the caller before reading the next', async () => {
+    const events: string[] = [];
+    const statements = {
+      find: vi.fn().mockResolvedValue([
+        { id: 'statement-1', workspaceId: 'ws-1', fileName: 'a.csv' },
+        { id: 'statement-2', workspaceId: 'ws-1', fileName: 'b.csv' },
+      ]),
+    };
+    const service = new BackupDataService(
+      {
+        entityMetadatas: [metadata('statements', 'Statement', ['id', 'workspaceId', 'fileName'])],
+        getRepository: () => statements,
+        query: vi.fn(async () => []),
+      } as never,
+      {
+        getStatementFileStream: vi.fn(async (statement: { fileName: string }) => {
+          events.push(`read ${statement.fileName}`);
+          return { stream: Readable.from(Buffer.from('x')), fileName: statement.fileName };
+        }),
+      } as never,
+    );
+
+    await service.collect('ws-1', null, async file => {
+      events.push(`kept ${path.basename(file.path)}`);
+      return file;
+    });
+
+    expect(events).toEqual(['read a.csv', 'kept a.csv', 'read b.csv', 'kept b.csv']);
+  });
+
   it('adds original statement files and replaces local paths with portable backup paths', async () => {
     const statements = {
       find: vi.fn().mockResolvedValue([

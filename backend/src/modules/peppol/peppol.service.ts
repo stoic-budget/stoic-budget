@@ -1,6 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
-import * as path from 'node:path';
+import { rm } from 'node:fs/promises';
 import {
   BadRequestException,
   ConflictException,
@@ -34,6 +32,7 @@ import {
 } from '../e-invoices/xrechnung-writer';
 import { InvoiceXRechnungService } from '../invoices/invoice-xrechnung.service';
 import { ReceiptsService } from '../receipts/receipts.service';
+import { storeXml, takeEach } from './peppol-inbox';
 import { assertEveryLineRated, recipientOf } from './peppol-sendable';
 import {
   failureText,
@@ -505,15 +504,17 @@ export class PeppolService {
     if (!owner) {
       return { imported: 0 };
     }
-    let imported = 0;
     try {
       const entries = await this.recommand.inbox(credentials, connection.companyId);
-      for (const entry of entries) {
-        if (await this.takeIn(workspaceId, owner, credentials, entry)) {
-          imported += 1;
-        }
-      }
-      await this.connections.update({ workspaceId }, { lastPolledAt: new Date(), lastError: null });
+      const { imported, failure } = await takeEach(entries, entry =>
+        this.takeIn(workspaceId, owner, credentials, entry),
+      );
+      await this.connections.update(
+        { workspaceId },
+        { lastPolledAt: new Date(), lastError: failure?.message ?? null },
+      );
+      if (failure && imported === 0) throw failure;
+      return { imported };
     } catch (error) {
       await this.connections.update(
         { workspaceId },
@@ -521,7 +522,6 @@ export class PeppolService {
       );
       throw error;
     }
-    return { imported };
   }
 
   private async takeIn(
@@ -549,52 +549,33 @@ export class PeppolService {
       await this.recommand.markAsRead(credentials, entry.id);
       return false;
     }
+    let stored: string | null = null;
     try {
       const document = await this.recommand.document(credentials, entry.id);
       if (!document.xml) {
         throw new Error(`Peppol document ${entry.id} came without its XML`);
       }
+      const file = await storeXml(document.xml, entry.id);
+      stored = file.path;
       const receipt = await this.receipts.createFromScan({
         userId,
         workspaceId,
-        file: await this.storeXml(document.xml, entry.id),
+        file,
         source: ReceiptSource.PEPPOL,
       });
+      stored = null;
       await this.inbound.update(
         { workspaceId, providerDocumentId: entry.id },
         { receiptId: receipt.id },
       );
     } catch (error) {
-      // Released, so the next poll tries again.
+      // Released, so the next poll tries again; no receipt holds the file.
+      if (stored) await rm(stored, { force: true });
       await this.inbound.delete({ workspaceId, providerDocumentId: entry.id });
       throw error;
     }
     await this.recommand.markAsRead(credentials, entry.id);
     return true;
-  }
-
-  /** The XML as an uploaded file, where receipts keep theirs. */
-  private async storeXml(xml: string, providerDocumentId: string): Promise<Express.Multer.File> {
-    const directory = path.join(
-      process.env.UPLOADS_DIR || path.join(process.cwd(), 'uploads'),
-      'peppol',
-    );
-    await mkdir(directory, { recursive: true });
-    const filename = `${randomUUID()}.xml`;
-    const target = path.join(directory, filename);
-    const buffer = Buffer.from(xml, 'utf8');
-    await writeFile(target, buffer);
-    return {
-      fieldname: 'file',
-      originalname: `peppol-${providerDocumentId}.xml`,
-      encoding: '7bit',
-      mimetype: 'application/xml',
-      size: buffer.length,
-      destination: directory,
-      filename,
-      path: target,
-      buffer,
-    } as Express.Multer.File;
   }
 
   /** Every connected workspace's inbox, every ten minutes. */

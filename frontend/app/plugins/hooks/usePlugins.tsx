@@ -1,9 +1,7 @@
 'use client';
 
-import SmartToyIcon from '@mui/icons-material/SmartToy';
-import WebhookIcon from '@mui/icons-material/Webhook';
 import type React from 'react';
-import { Cpu } from '@/app/components/icons';
+import { Bot, Cpu, Webhook } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
 import type { PluginKey } from '../types';
 
@@ -27,14 +25,14 @@ export function usePlugins(): PluginItem[] {
       key: 'ai-assistant',
       name: t.cards.aiAssistant.name.value,
       description: t.cards.aiAssistant.description,
-      icon: <SmartToyIcon sx={{ fontSize: 22 }} />,
+      icon: <Bot size={22} />,
       configurable: true,
     },
     {
       key: 'webhooks',
       name: webhooksText.title.value,
       description: t.cards.webhooks.description,
-      icon: <WebhookIcon sx={{ fontSize: 22 }} />,
+      icon: <Webhook size={22} />,
       configurable: true,
     },
     {

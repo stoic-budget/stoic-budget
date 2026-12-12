@@ -23,7 +23,7 @@ type RecalcResult = { rows: number; updated: number };
 /** Up to this many rows the recalc runs inside the request; beyond it goes to the queue. */
 export const RECALC_SYNC_ROW_LIMIT = 5000;
 const UPDATE_CHUNK = 500;
-/** Jobs within one bucket collapse into one run; a new bucket starts while the previous is busy. */
+/** Waiting jobs within one bucket collapse into one run. */
 const JOB_BUCKET_MS = 5000;
 /** Longer than any recalc; it only matters when an instance dies holding the lease. */
 const RECALC_LEASE_MS = 10 * 60_000;
@@ -70,11 +70,14 @@ export class FormulaRecalcService {
       return 'sync';
     }
     try {
+      let jobId = `recalc-${tableId}-${Math.floor(Date.now() / JOB_BUCKET_MS)}`;
+      // BullMQ ignores an add under a running job's id, and that job may already have read the rows.
+      if ((await this.queue.getJobState(jobId)) === 'active') jobId = `${jobId}-next`;
       await this.queue.add(
         'recalc',
         { tableId, workspaceId },
         {
-          jobId: `recalc-${tableId}-${Math.floor(Date.now() / JOB_BUCKET_MS)}`,
+          jobId,
           attempts: 3,
           backoff: { type: 'exponential', delay: 5_000 },
           removeOnComplete: true,

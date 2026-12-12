@@ -50,6 +50,35 @@ export async function advancePastDue(
   return true;
 }
 
+/**
+ * Brings every past-due subscription up to date: one the job did not reach for
+ * several cycles moves past them all at once, and a row that fails does not
+ * keep the others from moving.
+ */
+export async function rollForward(
+  pastDue: Subscription[],
+  subscriptions: Pick<Repository<Subscription>, 'save'>,
+  charges: Repository<SubscriptionCharge>,
+  today: Date,
+  logger: { error: (message: string) => void; log?: (message: string) => void },
+): Promise<void> {
+  for (const subscription of pastDue) {
+    try {
+      let moved = false;
+      // Bounded, so an absurdly old date cannot hold up the rest; the next run goes on.
+      for (let step = 0; step < 600; step++) {
+        if (!(await advancePastDue(subscription, charges))) break;
+        moved = true;
+        if (new Date(subscription.nextChargeDate as Date) > today) break;
+      }
+      if (moved) await subscriptions.save(subscription);
+    } catch (error) {
+      logger.error(`Subscription ${subscription.id} not moved on: ${String(error)}`);
+    }
+  }
+  if (pastDue.length > 0) logger.log?.(`Moved on ${pastDue.length} past-due subscription(s)`);
+}
+
 /** A charge booked: whatever "missing" said, it came. */
 export function chargeArrived(subscription: Subscription): void {
   if (subscription.riskStatus === SubscriptionRiskStatus.MISSING_CHARGE) {

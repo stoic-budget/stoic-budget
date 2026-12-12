@@ -85,7 +85,7 @@ body:
       description: Please provide information about your environment
       value: |
         - OS: [e.g., macOS 14.0, Ubuntu 22.04, Windows 11]
-        - Node.js version: [e.g., 18.17.0]
+        - Node.js version: [e.g., 24.0.0]
         - Docker version: [e.g., 24.0.5]
         - Browser (if frontend): [e.g., Chrome 120, Safari 17]
         - Stoic Budget version/commit: [e.g., v1.0.0, commit abc123]
@@ -99,7 +99,7 @@ body:
       description: Please copy and paste any relevant log output or error messages
       render: shell
       placeholder: |
-        docker-compose logs backend
+        docker compose logs backend
         # or
         npm run backend:dev
 

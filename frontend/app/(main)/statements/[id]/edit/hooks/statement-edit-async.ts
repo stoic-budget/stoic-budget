@@ -2,6 +2,7 @@ import { toast } from 'react-hot-toast';
 import { isReceiptDerivedStatement } from '@/app/(main)/statements/components/StatementsListView.utils';
 import apiClient, { type UncheckedResponse } from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
+import { fetchAllPages } from '@/app/lib/fetch-all-pages';
 import { invalidateDocumentLists } from '@/app/lib/invalidate-document-lists';
 import { unwrapEnvelope } from '@/app/lib/query-fn';
 import { type ContractInput, checkBody, checkContract } from '@/app/lib/query-fn-schema';
@@ -30,13 +31,17 @@ export async function readStatement(statementId: string): Promise<Statement> {
   return checkContract('StatementDetail', payloadOf(response), '/statements/:id');
 }
 
-/** The statement's rows as the editor holds them. */
+const ROWS_PER_REQUEST = 1000;
+
+/** The statement's rows as the editor holds them: all of them, however long it is. */
 export async function readStatementRows(statementId: string): Promise<Transaction[]> {
-  const url = `/transactions?statement_id=${statementId}&limit=1000`;
-  const response = await apiClient.get(url);
-  return (await checkContract('ListedTransactions', payloadOf(response), url)).map(
-    toEditableTransaction,
-  );
+  const rows = await fetchAllPages(ROWS_PER_REQUEST, async page => {
+    const url = `/transactions?statement_id=${statementId}&limit=${ROWS_PER_REQUEST}&page=${page}`;
+    const response = await apiClient.get(url);
+    const list = await checkContract('TransactionListPage', response.data, url);
+    return { items: list.data, total: list.total };
+  });
+  return rows.map(toEditableTransaction);
 }
 
 function extractMeta(statementData: Statement | null): Record<string, unknown> {

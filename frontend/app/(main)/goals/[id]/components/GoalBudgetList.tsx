@@ -32,7 +32,7 @@ export function GoalBudgetList({
       <Typography
         variant="subtitle1"
         sx={{
-          fontWeight: 600,
+          fontWeight: 500,
           mb: 1.5,
         }}
       >
@@ -61,7 +61,7 @@ export function GoalBudgetList({
               <Typography
                 variant="body2"
                 sx={{
-                  fontWeight: 600,
+                  fontWeight: 500,
                 }}
               >
                 {budget.name}

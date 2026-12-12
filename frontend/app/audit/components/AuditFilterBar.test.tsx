@@ -6,8 +6,13 @@ import type { AuditEventFilter } from '@/lib/api/audit';
 import { AuditFilterBar } from './AuditFilterBar';
 
 // Late in the UTC day, when rounding a dateFrom that kept the hour used to tip 30 days over to 90.
-// Late in the viewer's own day, so the day is the same in every zone.
-const NOW = new Date(2026, 10, 28, 22, 30);
+const NOW = new Date('2026-11-28T22:30:00.000Z');
+// Thirty days before NOW on the machine's own calendar: east of UTC, NOW is already the 29th.
+const THIRTY_DAYS_AGO = (() => {
+  const day = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() - 30);
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+})();
 
 const renderBar = (filters: AuditEventFilter) => {
   const onFiltersChange = vi.fn();
@@ -31,12 +36,12 @@ describe('AuditFilterBar', () => {
     expect(screen.getByRole('button', { name: /All time/ })).toBeTruthy();
     cleanup();
 
-    renderBar({ dateFrom: '2026-10-29' });
+    renderBar({ dateFrom: THIRTY_DAYS_AGO });
     expect(screen.getByRole('button', { name: /Last 30 days/ })).toBeTruthy();
   });
 
   it('clears the dates on "All time", so the period picked before does not stay', async () => {
-    const onFiltersChange = renderBar({ dateFrom: '2026-10-29' });
+    const onFiltersChange = renderBar({ dateFrom: THIRTY_DAYS_AGO });
     const user = userEvent.setup();
 
     await user.click(screen.getByRole('button', { name: /Last 30 days/ }));
@@ -44,7 +49,7 @@ describe('AuditFilterBar', () => {
 
     const update = onFiltersChange.mock.calls.at(-1)?.[0] as Partial<AuditEventFilter>;
     expect(Object.keys(update)).toContain('dateFrom');
-    expect({ ...{ dateFrom: '2026-10-29' }, ...update }.dateFrom).toBeUndefined();
+    expect({ ...{ dateFrom: THIRTY_DAYS_AGO }, ...update }.dateFrom).toBeUndefined();
   });
 
   it('opens the filters as fields a keyboard reaches, each named by its label', async () => {

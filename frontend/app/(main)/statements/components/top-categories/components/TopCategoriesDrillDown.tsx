@@ -71,7 +71,7 @@ function DrillDownHeader({
     >
       <div>
         <h4
-          style={{ fontSize: 14, fontWeight: 600, color: selectedRow.color ?? 'var(--foreground)' }}
+          style={{ fontSize: 14, fontWeight: 500, color: selectedRow.color ?? 'var(--foreground)' }}
         >
           {selectedRow.icon ? `${selectedRow.icon} ` : ''}
           {name} - {labels.drillDown}
@@ -123,8 +123,6 @@ function DrillDownTable({
           style={{
             textAlign: 'left',
             fontSize: 12,
-            textTransform: 'uppercase',
-            letterSpacing: '0.05em',
             color: 'var(--muted-foreground)',
           }}
         >

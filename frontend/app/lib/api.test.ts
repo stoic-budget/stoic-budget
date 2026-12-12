@@ -132,7 +132,7 @@ describe('api single-flight refresh', () => {
 
   it('clears the in-flight lock when the refresh fails, so a later 401 retries', async () => {
     installAdapter();
-    const post = vi.spyOn(axios, 'post').mockRejectedValue(new Error('refresh rejected'));
+    const post = vi.spyOn(axios, 'post').mockRejectedValue({ response: { status: 401 } });
 
     const settled = await Promise.allSettled([
       apiClient.get('/dashboard'),
@@ -154,6 +154,40 @@ describe('api single-flight refresh', () => {
     const response = await apiClient.get('/insights');
     expect(post).toHaveBeenCalledTimes(2);
     expect(response.status).toBe(200);
+  });
+});
+
+describe('api when the refresh gets no verdict', () => {
+  beforeEach(() => {
+    setCsrfCookie('stale-csrf');
+    localStorage.setItem('currentWorkspaceId', 'ws-1');
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      writable: true,
+      value: { href: '', pathname: '/dashboard' } as Location,
+    });
+  });
+  afterEach(() => {
+    apiClient.defaults.adapter = originalAdapter;
+    clearCookies();
+    localStorage.clear();
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['a 502 while the server restarts', { response: { status: 502 } }],
+    ['a dropped network', new Error('Network Error')],
+    ['a rate limit', { response: { status: 429 } }],
+  ])('keeps the session on %s', async (_name, failure) => {
+    installAdapter();
+    vi.spyOn(axios, 'post').mockRejectedValue(failure);
+
+    await expect(apiClient.get('/dashboard')).rejects.toBe(failure);
+
+    expect(window.location.href).toBe('');
+    expect(document.cookie).toContain('csrf_token=stale-csrf');
+    expect(localStorage.getItem('currentWorkspaceId')).toBe('ws-1');
   });
 });
 

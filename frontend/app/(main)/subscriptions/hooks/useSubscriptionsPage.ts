@@ -22,6 +22,7 @@ import {
 } from './subscription-draft';
 import { useSubscriptionCalendar } from './useSubscriptionCalendar';
 import { useSubscriptionSummary } from './useSubscriptionSummary';
+import { useSubscriptionsRefresh } from './useSubscriptionsRefresh';
 
 export type SubscriptionChargeCalendar = ChargeCalendarContract;
 export type SubscriptionSummary = SummaryContract;
@@ -166,9 +167,7 @@ export function useSubscriptionsPage() {
   // the monthly-cost summary.
   const calendarQuery = useSubscriptionCalendar(workspaceId);
 
-  const invalidate = useCallback((): Promise<void> => {
-    return queryClient.invalidateQueries({ queryKey: ['subscriptions', workspaceId] });
-  }, [queryClient, workspaceId]);
+  const invalidate = useSubscriptionsRefresh(workspaceId);
 
   /**
    * Действия строки отличаются только запросом и текстом тоста, поэтому живут

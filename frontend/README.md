@@ -18,7 +18,7 @@ npm install
 npm run setup:env
 ```
 
-Основные переменные: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPPORT_EMAIL`. Запросы `/api/*` и `/uploads/*` проксируются на `API_PROXY_TARGET` (по умолчанию `http://127.0.0.1:3001`). В production-образе значения `NEXT_PUBLIC_*` фиксируются на этапе сборки.
+Основные переменные: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPPORT_EMAIL`. Запросы `/api/*` и `/uploads/*` проксируются на `API_PROXY_TARGET` (по умолчанию `http://127.0.0.1:3001`). В production-образе значения `NEXT_PUBLIC_*` фиксируются на этапе сборки.
 
 ## Запуск приложения
 
@@ -59,7 +59,6 @@ app/
 ├── hooks/           # Custom hooks
 ├── lib/             # API клиент (axios), CSRF-хелпер, утилиты
 ├── styles/          # Глобальные SCSS
-├── tours/           # Интерактивные туры (driver.js)
 ├── layout.tsx       # Root layout
 └── page.tsx         # Главная страница
 components/          # Общие компоненты вне app/

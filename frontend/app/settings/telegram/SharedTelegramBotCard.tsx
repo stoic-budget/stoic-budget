@@ -72,7 +72,7 @@ export function SharedTelegramBotCard({
     <Paper elevation={0} sx={{ p: 3, border: '1px solid', borderColor: 'divider' }}>
       <Stack spacing={3}>
         <Box>
-          <Typography variant="h6" sx={{ fontWeight: 600 }}>
+          <Typography variant="h6" sx={{ fontWeight: 500 }}>
             {t.sharedBot.title.value}
           </Typography>
           <Typography

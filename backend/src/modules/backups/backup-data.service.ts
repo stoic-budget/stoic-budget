@@ -104,6 +104,10 @@ export const RELATED_COLLECTIONS: ReadonlyArray<{ table: string; column: string;
 export const isWorkspaceScoped = (metadata: EntityMetadata): boolean =>
   metadata.columns.some(column => column.propertyName === 'workspaceId');
 
+export type BackupFile = { path: string; contents: Buffer };
+/** What a caller does with each document as soon as it is read, to not keep them all in memory. */
+export type KeepFile = (file: BackupFile) => Promise<BackupFile>;
+
 type BackupSnapshotData = {
   collections: Record<string, unknown[]>;
   files: Array<{ path: string; contents: Buffer }>;
@@ -132,7 +136,11 @@ export class BackupDataService {
   ) {}
 
   /** `backgroundImage`: the workspace's own, which the caller holds already. */
-  async collect(workspaceId: string, backgroundImage?: string | null): Promise<BackupSnapshotData> {
+  async collect(
+    workspaceId: string,
+    backgroundImage?: string | null,
+    keep: KeepFile = async file => file,
+  ): Promise<BackupSnapshotData> {
     const collections: Record<string, unknown[]> = {};
     const files: Array<{ path: string; contents: Buffer }> = [];
     const missingFiles: string[] = [];
@@ -153,20 +161,28 @@ export class BackupDataService {
       const records = rows.map(row => this.toBackupRecord(metadata, row));
       collections[metadata.tableName] = records;
       if (metadata.tableName === 'statements' && this.fileStorageService) {
-        await this.collectStatementFiles(rows as Statement[], records, files, missingFiles);
+        await this.collectStatementFiles(rows as Statement[], records, files, missingFiles, keep);
       }
       if (metadata.tableName === 'receipts') {
-        await this.collectReceiptAttachments(records, files, missingFiles);
+        await this.collectReceiptAttachments(records, files, missingFiles, keep);
       }
       if (metadata.tableName === 'transaction_attachments') {
-        collections[metadata.tableName] = await collectTransactionAttachmentFiles(records, files);
+        collections[metadata.tableName] = await collectTransactionAttachmentFiles(
+          records,
+          files,
+          keep,
+        );
       }
+      const first = files.length;
       if (FILE_COLUMNS.some(spec => spec.table === metadata.tableName)) {
         collections[metadata.tableName] = await collectColumnFiles(
           metadata.tableName,
           records,
           files,
         );
+      }
+      for (let index = first; index < files.length; index++) {
+        files[index] = await keep(files[index]);
       }
     }
     await this.collectRelatedCollections(collections);
@@ -233,6 +249,7 @@ export class BackupDataService {
     records: Record<string, unknown>[],
     files: Array<{ path: string; contents: Buffer }>,
     missingFiles: string[],
+    keep: KeepFile,
   ): Promise<void> {
     const recordsById = new Map(records.map(record => [record.id, record]));
     for (const statement of statements) {
@@ -254,7 +271,7 @@ export class BackupDataService {
       const backupPath = `statements/${statement.id}/${safeFileName}`;
       const record = recordsById.get(statement.id);
       if (record) record.filePath = backupPath;
-      files.push({ path: backupPath, contents });
+      files.push(await keep({ path: backupPath, contents }));
     }
   }
 
@@ -270,6 +287,7 @@ export class BackupDataService {
     records: Record<string, unknown>[],
     files: Array<{ path: string; contents: Buffer }>,
     missingFiles: string[],
+    keep: KeepFile,
   ): Promise<void> {
     for (const record of records) {
       const paths = Array.isArray(record.attachmentPaths) ? record.attachmentPaths : [];
@@ -285,7 +303,7 @@ export class BackupDataService {
           missingFiles.push(`receipt ${String(record.id)} (${safeName})`);
           continue;
         }
-        files.push({ path: backupPath, contents });
+        files.push(await keep({ path: backupPath, contents }));
         portablePaths.push(backupPath);
       }
       record.attachmentPaths = portablePaths;

@@ -64,6 +64,8 @@ export interface BulkChangeDeps {
 export class McpConfirmService {
   private key: Buffer | null = null;
 
+  private queue: Promise<unknown> = Promise.resolve();
+
   constructor(
     private readonly config: ConfigService,
     private readonly used: ConfirmReplayStore,
@@ -130,8 +132,18 @@ export class McpConfirmService {
     return { tool: call.tool, skipped: plan.skipped, examples: plan.examples };
   }
 
-  /** Runs `work` holding a lock per workspace; without a database (unit tests), as is. */
-  private async oneAtATime<T>(workspaceId: string, work: () => Promise<T>): Promise<T> {
+  /**
+   * Runs `work` holding a lock per workspace; without a database (unit tests), as is.
+   * The lock occupies a pool connection while `work` needs others, so this process
+   * takes one confirm at a time: waiting confirms hold none.
+   */
+  private oneAtATime<T>(workspaceId: string, work: () => Promise<T>): Promise<T> {
+    const turn = this.queue.then(() => this.locked(workspaceId, work));
+    this.queue = turn.catch(() => undefined);
+    return turn;
+  }
+
+  private async locked<T>(workspaceId: string, work: () => Promise<T>): Promise<T> {
     if (!this.dataSource) {
       return work();
     }

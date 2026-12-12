@@ -133,3 +133,57 @@ describe('WorkspaceProvider and past versions', () => {
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/dashboard'));
   });
 });
+
+describe('refreshing a loaded workspace', () => {
+  afterEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    vi.clearAllMocks();
+  });
+
+  it('keeps the page up instead of going back to the loader', async () => {
+    mocks.get.mockResolvedValue({ data: [HOME] });
+    let refresh: () => Promise<void> = async () => {};
+    function Watch() {
+      const { loading, refreshWorkspaces } = useWorkspace();
+      refresh = refreshWorkspaces;
+      return <span data-testid="loading">{String(loading)}</span>;
+    }
+    render(
+      <WorkspaceProvider>
+        <Watch />
+      </WorkspaceProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'));
+    // The refresh is still on its way.
+    mocks.get.mockReturnValue(new Promise(() => {}));
+    await act(async () => {
+      void refresh();
+    });
+
+    expect(screen.getByTestId('loading').textContent).toBe('false');
+  });
+
+  it('shows the loader again once the open workspace is cleared', async () => {
+    mocks.get.mockResolvedValue({ data: [HOME] });
+    let actions!: ReturnType<typeof useWorkspace>;
+    function Watch() {
+      actions = useWorkspace();
+      return <span data-testid="loading">{String(actions.loading)}</span>;
+    }
+    render(
+      <WorkspaceProvider>
+        <Watch />
+      </WorkspaceProvider>,
+    );
+    await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'));
+
+    mocks.get.mockReturnValue(new Promise(() => {}));
+    await act(async () => {
+      actions.clearWorkspace();
+      void actions.refreshWorkspaces();
+    });
+
+    expect(screen.getByTestId('loading').textContent).toBe('true');
+  });
+});

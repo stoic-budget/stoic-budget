@@ -1,9 +1,9 @@
 'use client';
 
-import AccountBalanceWalletOutlined from '@mui/icons-material/AccountBalanceWalletOutlined';
 import type React from 'react';
 import { MissingRatesBanner } from '@/app/(main)/dashboard/components/MissingRatesBanner';
 import { type NetWorthRange, useNetWorthPreset } from '@/app/(main)/net-worth/hooks/useNetWorth';
+import { Wallet } from '@/app/components/icons';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -94,7 +94,7 @@ export function BalancesCard({ month, monthLabel }: BalancesCardProps): React.JS
     >
       <MissingRatesBanner missing={data.missing} />
       {data.groups.length === 0 ? (
-        <CardEmpty icon={AccountBalanceWalletOutlined}>{t.empty}</CardEmpty>
+        <CardEmpty icon={Wallet}>{t.empty}</CardEmpty>
       ) : (
         <div
           className="seneca-dashboard__balances"

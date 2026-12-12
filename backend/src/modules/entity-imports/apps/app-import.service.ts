@@ -1,8 +1,6 @@
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import { BadRequestException, Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Cache } from 'cache-manager';
 import { Exit, Schema } from 'effect';
 import { DataSource, type EntityManager, type Repository } from 'typeorm';
 import type { PermissionSubject } from '../../../common/authz/request-permissions';
@@ -26,11 +24,7 @@ import { WorkspaceMember } from '../../../entities/workspace-member.entity';
 import { AuditService } from '../../audit/audit.service';
 import { ClassificationService } from '../../classification/services/classification.service';
 import { budgetOutcome, budgetsByCategory, upsertBudget } from '../helpers/budget-upsert';
-import {
-  announceImported,
-  categorizeImported,
-  invalidateCategoryCache,
-} from '../helpers/import-follow-up';
+import { announceImported, categorizeImported } from '../helpers/import-follow-up';
 import { APP_IMPORT_TARGET } from '../helpers/import-undo';
 import { importCurrency } from '../helpers/import-values';
 import {
@@ -70,7 +64,6 @@ export class AppImportService {
     private readonly auditService: AuditService,
     @Optional() private readonly classificationService?: ClassificationService,
     @Optional() private readonly eventEmitter?: EventEmitter2,
-    @Optional() @Inject(CACHE_MANAGER) private readonly cache?: Cache,
   ) {}
 
   async run(
@@ -135,9 +128,6 @@ export class AppImportService {
       );
     }
     await announceImported(this.dataSource, this.eventEmitter, workspaceId, statementIds);
-    if (this.cache) {
-      await invalidateCategoryCache(this.cache, workspaceId);
-    }
     return { ...summary, batchId: batch.id };
   }
 
@@ -205,7 +195,7 @@ export class AppImportService {
       .flatMap(file => file.budgets)
       .filter(row => row.month === budgetPlan.month && row.assigned > 0);
     const uses = categoryUses(
-      txns.filter(txn => !txn.opening && !transferKeyOf(txn, known)),
+      txns.filter(txn => !(txn.opening || transferKeyOf(txn, known))),
       budgetRows,
     );
     const { categories, groups } = planCategories(
@@ -273,7 +263,7 @@ export class AppImportService {
       budgetPlan,
       budgetStatuses,
     };
-    if (!dryRun && !writesAnything(outcome)) {
+    if (!(dryRun || writesAnything(outcome))) {
       throw new BadRequestException(appError('IMPORT_NO_VALID_ROWS'));
     }
     return { outcome, created, updated };

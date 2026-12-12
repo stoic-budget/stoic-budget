@@ -306,4 +306,10 @@ describe('SubscriptionsContent', () => {
     expect(screen.getAllByText('Claude')).not.toHaveLength(0);
     expect(screen.queryByText('Adobe')).toBeNull();
   });
+
+  it('opens a subscription’s details from the keyboard: its name is a button', () => {
+    renderContent();
+
+    expect(screen.getAllByRole('button', { name: 'Claude' }).length).toBeGreaterThan(0);
+  });
 });

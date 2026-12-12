@@ -182,7 +182,7 @@ export function TaxRulesSection(): React.ReactElement {
                       <Typography sx={{ fontSize: 13, color: 'text.secondary' }}>
                         {t.directions[rule.direction]}
                       </Typography>
-                      <Typography sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary' }}>
+                      <Typography sx={{ fontSize: 13, fontWeight: 500, color: 'text.primary' }}>
                         {rule.taxRateCode}
                       </Typography>
                       <IconButton
@@ -251,7 +251,7 @@ export function TaxRulesSection(): React.ReactElement {
                   variant="contained"
                   onClick={addRule}
                   disabled={busy || !draft.taxRateCode}
-                  sx={{ borderRadius: tokens.radius.md, textTransform: 'none', fontWeight: 600 }}
+                  sx={{ borderRadius: tokens.radius.md, textTransform: 'none', fontWeight: 500 }}
                 >
                   <Plus size={18} aria-hidden />
                   {t.addRule}

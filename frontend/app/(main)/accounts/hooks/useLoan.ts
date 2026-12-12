@@ -6,6 +6,7 @@ import { useWorkspaceId } from '@/app/hooks/useWorkspaceId';
 import apiClient from '@/app/lib/api';
 import { getApiErrorMessage } from '@/app/lib/api-error';
 import type { LoanTermsBody, LoanWhatIf } from '@/app/lib/contracts';
+import { invalidateFinancialData } from '@/app/lib/invalidate-document-lists';
 import { apiQueryDecoded, type ContractInput, checkContract } from '@/app/lib/query-fn-schema';
 import { queryKeys } from '@/app/lib/query-keys';
 
@@ -57,7 +58,11 @@ export function useLoanMutations(walletId: string, failedText: string) {
   const mutation = useMutation({
     mutationFn: (request: () => Promise<unknown>) => request(),
     onError: error => toast.error(getApiErrorMessage(error, failedText)),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: base }),
+    onSettled: () => {
+      // The terms make the bill series Forecast and Pay read.
+      invalidateFinancialData();
+      return queryClient.invalidateQueries({ queryKey: base });
+    },
   });
   const run = (request: () => Promise<unknown>) =>
     mutation

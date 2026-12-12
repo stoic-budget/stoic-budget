@@ -95,10 +95,19 @@ export class ApiKeysService {
 
     if (apiKey.expiresAt && apiKey.expiresAt < new Date()) return null;
 
-    // Update lastUsedAt without blocking the request
-    void this.apiKeyRepository.update(apiKey.id, { lastUsedAt: new Date() });
+    this.touch(apiKey);
 
     return apiKey;
+  }
+
+  /** Saved at most once a minute, off the request; a failed write must not end the process. */
+  private touch(apiKey: ApiKey): void {
+    if (apiKey.lastUsedAt && Date.now() - apiKey.lastUsedAt.getTime() < 60_000) return;
+    void this.apiKeyRepository
+      .update(apiKey.id, { lastUsedAt: new Date() })
+      .catch((error: unknown) => {
+        this.logger.warn(`lastUsedAt of API key ${apiKey.id} not saved: ${String(error)}`);
+      });
   }
 
   async list(workspaceId: string): Promise<ApiKey[]> {

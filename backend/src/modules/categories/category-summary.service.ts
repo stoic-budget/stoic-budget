@@ -79,7 +79,8 @@ export class CategorySummaryService {
         'payeeId',
       )
       .addSelect('COUNT(*)', 'count')
-      // "Times" counts what was bought, not the refunds that came back.      // What each row moved, as the reports read it; rows sharing an amount are one bucket with
+      // "Times" counts what was bought, not the refunds that came back.
+      // What each row moved, as the reports read it; rows sharing an amount are one bucket with
       // a count, so each converts and rounds on its own (convertedBucket).
       .addSelect(flowAmountSql('transaction'), 'amount')
       .addSelect(`COUNT(*) FILTER (WHERE NOT ${refundSql('transaction')})`, 'purchases')

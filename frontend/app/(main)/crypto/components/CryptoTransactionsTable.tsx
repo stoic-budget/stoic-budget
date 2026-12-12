@@ -170,7 +170,7 @@ export function CryptoTransactionsTable({
       <Typography
         variant="subtitle1"
         sx={{
-          fontWeight: 600,
+          fontWeight: 500,
           px: 2,
           pt: 2,
           pb: 1,

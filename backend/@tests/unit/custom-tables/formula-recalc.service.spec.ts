@@ -22,7 +22,8 @@ const build = (rows: Array<Record<string, unknown>>, withQueue = false) => {
     query: vi.fn().mockResolvedValue(undefined),
   };
   const columnRepository = { find: vi.fn().mockResolvedValue(columns) };
-  const queue = withQueue ? { add: vi.fn().mockResolvedValue(undefined) } : undefined;
+  const queue = withQueue ? { add: vi.fn().mockResolvedValue(undefined), getJobState: vi.fn().mockResolvedValue('unknown') }
+    : undefined;
   const service = new FormulaRecalcService(
     rowRepository as never,
     columnRepository as never,
@@ -71,6 +72,24 @@ describe('FormulaRecalcService', () => {
       { tableId: TABLE_ID, workspaceId: 'ws' },
       expect.objectContaining({ jobId: expect.stringContaining(`recalc-${TABLE_ID}`) }),
     );
+  });
+
+  it('queues a second run for a write that lands while the first job is already reading', async () => {
+    const rows = Array.from({ length: RECALC_SYNC_ROW_LIMIT + 1 }, (_, index) => ({
+      id: `r${index}`,
+      data: {},
+      computed: {},
+    }));
+    const { service, queue } = build(rows, true);
+    vi.useFakeTimers({ now: new Date('2026-01-02T00:00:00Z') });
+    await service.scheduleRecalc(TABLE_ID, 'ws');
+    const first = queue?.add.mock.calls[0][2].jobId;
+    queue?.getJobState.mockImplementation(async (id: string) => (id === first ? 'active' : 'unknown'));
+
+    await service.scheduleRecalc(TABLE_ID, 'ws');
+
+    expect(queue?.add.mock.calls[1][2].jobId).not.toBe(first);
+    vi.useRealTimers();
   });
 
   it('falls back to an inline recalc when the queue is unavailable', async () => {

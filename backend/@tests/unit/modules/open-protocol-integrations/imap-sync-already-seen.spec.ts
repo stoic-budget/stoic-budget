@@ -154,7 +154,7 @@ describe('OpenProtocolIntegrationsService.syncImap — already-seen messages', (
     );
   });
 
-  it('stops the cursor before a message that failed, and saves none when the first did', async () => {
+  it('goes past a message that failed and keeps it to be tried again', async () => {
     const user = { id: 'user-1', workspaceId: 'workspace-1' } as never;
     const settings = { id: 'settings-1', config: { host: 'imap.example.com', mailbox: 'INBOX' } };
     searchMock.mockResolvedValueOnce([4, 5, 6]);
@@ -167,7 +167,7 @@ describe('OpenProtocolIntegrationsService.syncImap — already-seen messages', (
 
     await createService().syncImap(user, 'workspace-1');
     expect(integrationRepository.manager.query.mock.calls[0][1][0]).toBe(
-      JSON.stringify({ uidValidity: '7', lastUid: 4 }),
+      JSON.stringify({ uidValidity: '7', lastUid: 6, retry: [5] }),
     );
 
     // A dropped connection fails every message: the cursor stays where it was.

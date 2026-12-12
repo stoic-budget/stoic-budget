@@ -35,6 +35,8 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    // A narrow phone: the button drops under the title instead of past the card.
+    flex-wrap: wrap;
     padding: 16px 20px;
     border-bottom: 1px solid var(--border);
   }

@@ -32,6 +32,15 @@ button {
   font-family: inherit;
 }
 
+// The app's two weights; a browser draws both of these at 700.
+strong, b {
+  font-weight: 600;
+}
+
+th {
+  font-weight: 500;
+}
+
 // ── Utility classes (u-* prefix) ──────────────────────────────
 .u-visually-hidden { @include visually-hidden; }
 .u-text-center  { text-align: center; }
@@ -47,3 +56,17 @@ button {
 .u-gap-4        { gap: $seneca-space-4; }
 .u-w-full       { width: 100%; }
 .u-h-full       { height: 100%; }
+
+// RowButton: text that is a button. Zero specificity, so the text's own styles win.
+:where(.seneca-row-button) {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  text-align: inherit;
+  cursor: inherit;
+}

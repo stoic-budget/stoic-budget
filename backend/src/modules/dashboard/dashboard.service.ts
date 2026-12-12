@@ -469,7 +469,7 @@ export class DashboardService {
         type: 'statements_pending_review',
         count: pendingReview,
         label: `${pendingReview} statement${pendingReview > 1 ? 's' : ''} need review`,
-        href: '/statements/approve',
+        href: '/review',
       });
     }
 

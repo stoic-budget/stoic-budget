@@ -134,4 +134,13 @@ describe('AdminPage', () => {
     );
     admin.unmount();
   });
+
+  it('links the server administrator to user management', async () => {
+    auth.user = { role: 'admin' };
+    const { container, unmount } = await renderPage();
+
+    expect(container.querySelector('a[href="/admin/users"]')).not.toBeNull();
+    await unmount();
+  });
+
 });

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FALLBACK_CURRENCY } from '@/app/lib/currency';
 import { fetchExchangeRate } from '@/app/lib/exchange-rate';
+import { formatStoredNumber } from '@/app/lib/user-format-store';
 import type { StatementColumn } from '../columns/statement-columns';
 import type { StatementsStatement as Statement } from './statementsViewTypes';
 
@@ -23,9 +24,7 @@ const resolveStatementCurrency = (statement: Statement): string | null =>
   );
 
 const formatCurrentExchangeRateLabel = (from: string, to: string, rate: number): string => {
-  const formattedRate = new Intl.NumberFormat('en-US', {
-    maximumFractionDigits: rate >= 10 ? 2 : 4,
-  }).format(rate);
+  const formattedRate = formatStoredNumber(rate, rate >= 10 ? 2 : 4);
   return `1 ${from} = ${formattedRate} ${to}`;
 };
 

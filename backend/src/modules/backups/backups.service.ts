@@ -27,7 +27,9 @@ import { recordSecurityEvent } from '../auth/security-audit.util';
 import { BACKUP_FILE_EXTENSION, BackupArchiveService } from './backup-archive.service';
 import { BackupDataService } from './backup-data.service';
 import { BackupDestinationService } from './backup-destination.service';
+import { warnIfOverImportLimit } from './backup-import-limit';
 import { BackupKeyService } from './backup-key.service';
+import { failAbandonedRuns, forgetRemovedArchives } from './backup-run-housekeeping';
 import { workspaceRecord } from './workspace-record';
 
 export type UpdateBackupConfiguration = Omit<UpdateBackupConfigurationBody, 'destinationKind'> & {
@@ -211,19 +213,27 @@ export class BackupsService {
         },
       });
       const fileName = `backup-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID()}${BACKUP_FILE_EXTENSION}`;
+      const removed: string[] = [];
       savedRun.destinationFile = await this.destinationService.store(
         configuration,
         fileName,
         archive,
+        files => removed.push(...files),
       );
       savedRun.payloadSha256 = crypto.createHash('sha256').update(archive).digest('hex');
       savedRun.sizeBytes = String(archive.length);
+      warnIfOverImportLimit(this.logger, archive.length);
       savedRun.status = BackupRunStatus.SUCCEEDED;
       savedRun.errorMessage = missingFilesNote(snapshot.missingFiles);
       savedRun.finishedAt = new Date();
       configuration.lastSuccessfulAt = savedRun.finishedAt;
       await this.configurationRepository.save(configuration);
-      return this.runRepository.save(savedRun);
+      const finished = await this.runRepository.save(savedRun);
+      // The backup is made by now: failing to tidy old runs must not mark it failed.
+      await forgetRemovedArchives(this.runRepository, configuration, removed).catch(error =>
+        this.logger.warn(`Removed archives still listed: ${String(error)}`),
+      );
+      return finished;
     } catch (error) {
       savedRun.status = BackupRunStatus.FAILED;
       savedRun.finishedAt = new Date();
@@ -231,6 +241,10 @@ export class BackupsService {
       await this.runRepository.save(savedRun);
       throw error;
     }
+  }
+
+  async failAbandonedRuns(now: Date): Promise<void> {
+    await failAbandonedRuns(this.runRepository, now);
   }
 
   /** Backups are the open workspace's, and only its owner manages them. */
