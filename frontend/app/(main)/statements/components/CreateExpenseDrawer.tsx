@@ -310,7 +310,7 @@ export default function CreateExpenseDrawer({
             >
               <ChevronLeft size={20} />
             </button>
-            <span style={{ fontSize: 18, fontWeight: 600, color: 'var(--foreground)' }}>
+            <span style={{ fontSize: 18, fontWeight: 500, color: 'var(--foreground)' }}>
               {mode === 'manual' && manualStep === 'details' ? t.confirmDetails : t.createExpense}
             </span>
           </div>
@@ -376,7 +376,7 @@ export default function CreateExpenseDrawer({
                           background: 'var(--primary-fill)',
                           padding: '16px 20px',
                           fontSize: 18,
-                          fontWeight: 700,
+                          fontWeight: 500,
                           color: '#fff',
                           cursor: 'pointer',
                         }}
@@ -399,7 +399,7 @@ export default function CreateExpenseDrawer({
                           background: 'var(--card-bg)',
                           padding: '16px 20px',
                           fontSize: 18,
-                          fontWeight: 700,
+                          fontWeight: 500,
                           color: 'var(--foreground)',
                           cursor: 'pointer',
                         }}
@@ -451,7 +451,7 @@ export default function CreateExpenseDrawer({
                     style={{
                       marginTop: 24,
                       fontSize: 30,
-                      fontWeight: 600,
+                      fontWeight: 500,
                       lineHeight: 1,
                       color: 'var(--foreground)',
                     }}
@@ -469,7 +469,7 @@ export default function CreateExpenseDrawer({
                       background: 'var(--primary-fill)',
                       padding: '10px 28px',
                       fontSize: 14,
-                      fontWeight: 600,
+                      fontWeight: 500,
                       color: '#fff',
                     }}
                   >
@@ -536,7 +536,7 @@ export default function CreateExpenseDrawer({
                         background: 'var(--muted)',
                         padding: '0 24px',
                         fontSize: 18,
-                        fontWeight: 600,
+                        fontWeight: 500,
                         color: 'var(--foreground)',
                         cursor: 'pointer',
                       }}
@@ -677,9 +677,7 @@ export default function CreateExpenseDrawer({
                 <p
                   style={{
                     fontSize: 12,
-                    fontWeight: 600,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.05em',
+                    fontWeight: 500,
                     color: 'var(--muted-foreground)',
                   }}
                 >
@@ -828,7 +826,7 @@ export default function CreateExpenseDrawer({
             >
               <ChevronLeft size={20} />
             </button>
-            <span style={{ fontSize: 18, fontWeight: 600, color: 'var(--foreground)' }}>
+            <span style={{ fontSize: 18, fontWeight: 500, color: 'var(--foreground)' }}>
               {t.taxRate}
             </span>
           </div>

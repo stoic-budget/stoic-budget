@@ -42,9 +42,9 @@
 
   &__title {
     font-size: 22px;
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1;
-    color: #0f3428;
+    color: $color-foreground;
     margin: 0;
 
     @include dark {
@@ -76,7 +76,7 @@
     transition: background-color 200ms;
 
     &:hover {
-      background-color: #eaf5ee;
+      background-color: $seneca-color-primary-50;
     }
 
     @include dark {
@@ -97,7 +97,7 @@
     align-items: center;
     justify-content: center;
     border-radius: $seneca-radius-sm;
-    color: #9aa39e;
+    color: $seneca-color-slot-text;
     background: none;
     border: none;
     cursor: pointer;
@@ -105,7 +105,7 @@
 
     &:hover {
       background-color: #eef2ee;
-      color: #6f7773;
+      color: $seneca-color-text-muted;
     }
 
     @include dark {
@@ -253,8 +253,8 @@
   &__error-title {
     margin: 0 0 8px;
     font-size: 14px;
-    font-weight: 600;
-    color: #111827;
+    font-weight: 500;
+    color: $color-foreground;
 
     @include dark {
       color: #f1f5f9;
@@ -264,7 +264,7 @@
   &__error-message {
     margin: 0 0 16px;
     font-size: 14px;
-    color: #6b7280;
+    color: $seneca-color-text-muted;
 
     @include dark {
       color: #94a3b8;
@@ -280,7 +280,7 @@
 
   &__btn-primary {
     border-radius: $seneca-radius-md;
-    background-color: #111827;
+    background-color: var(--primary-fill);
     padding: 8px 20px;
     font-size: 14px;
     font-weight: 500;
@@ -291,7 +291,7 @@
     transition: background-color 200ms;
 
     &:hover {
-      background-color: #1f2937;
+      background-color: var(--primary-fill-hover);
     }
 
     &:disabled {
@@ -302,12 +302,12 @@
 
   &__btn-secondary {
     border-radius: $seneca-radius-md;
-    border: 1px solid #e5e7eb;
+    border: 1px solid $seneca-color-hairline;
     background-color: $seneca-color-surface;
     padding: 8px 20px;
     font-size: 14px;
     font-weight: 500;
-    color: #374151;
+    color: $seneca-color-text-muted;
     cursor: pointer;
     transition: background-color 200ms;
 
@@ -386,8 +386,8 @@
 
   &__parse-prompt-title {
     font-size: 16px;
-    font-weight: 600;
-    color: #0f3428;
+    font-weight: 500;
+    color: $color-foreground;
     margin: 0;
 
     @include dark {
@@ -398,7 +398,7 @@
   &__parse-prompt-desc {
     margin: 8px 0 0;
     font-size: 14px;
-    color: #4b5563;
+    color: $seneca-color-text-muted;
 
     @include dark {
       color: #94a3b8;

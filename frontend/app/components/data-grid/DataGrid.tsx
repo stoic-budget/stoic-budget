@@ -2,7 +2,7 @@
 
 import type { Cell, Header, Row, RowData } from '@tanstack/react-table';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useRef, useSyncExternalStore } from 'react';
 import { ArrowDown, ArrowUp } from '@/app/components/icons';
 import { Spinner } from '@/app/components/ui/spinner';
 import type { GridFeatures } from './features';
@@ -43,6 +43,11 @@ export interface DataGridProps<TData extends RowData> {
   /** Rows rendered before the footer, e.g. a "draft" or "add row" line. */
   trailing?: ReactNode;
   className?: string;
+  /**
+   * Fit a phone without sideways scrolling: below 768px the columns share the
+   * width, those marked `hideOnPhone` are left out and `phoneWidth` columns keep their size.
+   */
+  fitPhone?: boolean;
 }
 
 const ariaSort = (dir: false | 'asc' | 'desc'): 'ascending' | 'descending' | 'none' =>
@@ -63,7 +68,7 @@ function HeaderCell<TData extends RowData>({
     <th
       scope="col"
       className={cellClass('seneca-grid__th', meta)}
-      style={cellStyle(header.getSize())}
+      style={cellStyle(header.getSize(), meta)}
       aria-sort={canSort ? ariaSort(sorted) : undefined}
     >
       <span className="seneca-grid__th-inner">
@@ -101,7 +106,10 @@ function BodyCell<TData extends RowData>({
 }) {
   const meta = cell.column.columnDef.meta;
   return (
-    <td className={cellClass('seneca-grid__td', meta)} style={cellStyle(cell.column.getSize())}>
+    <td
+      className={cellClass('seneca-grid__td', meta)}
+      style={cellStyle(cell.column.getSize(), meta)}
+    >
       <table.FlexRender cell={cell} />
     </td>
   );
@@ -152,6 +160,19 @@ const loadingIndicator = (
   return { skeletonRows: skeleton, spinner: loading && skeleton === 0 };
 };
 
+const PHONE_QUERY = '(max-width: 767px)';
+function phoneQuery() {
+  return typeof window.matchMedia === 'function' ? window.matchMedia(PHONE_QUERY) : null;
+}
+function subscribePhone(onChange: () => void) {
+  const query = phoneQuery();
+  query?.addEventListener('change', onChange);
+  return () => query?.removeEventListener('change', onChange);
+}
+function isPhone() {
+  return phoneQuery()?.matches ?? false;
+}
+
 function SpacerRow({ height, colSpan }: { height: number; colSpan: number }) {
   return height > 0 ? (
     <tr aria-hidden className="seneca-grid__spacer">
@@ -188,7 +209,7 @@ function GridFooter<TData extends RowData>({ table }: { table: DataGridTable<TDa
             <td
               key={header.id}
               className={cellClass('seneca-grid__tf', header.column.columnDef.meta)}
-              style={cellStyle(header.getSize())}
+              style={cellStyle(header.getSize(), header.column.columnDef.meta)}
             >
               {header.isPlaceholder ? null : <table.FlexRender footer={header} />}
             </td>
@@ -217,10 +238,18 @@ export function DataGrid<TData extends RowData>({
   showFooter = false,
   trailing,
   className,
+  fitPhone = false,
 }: DataGridProps<TData>) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const rows = table.getRowModel().rows;
-  const colSpan = Math.max(table.getVisibleLeafColumns().length, 1);
+  const onPhone = useSyncExternalStore(subscribePhone, isPhone, () => false);
+  // Phone-hidden columns are display:none, so a spanning row must not count them.
+  const colSpan = Math.max(
+    table
+      .getVisibleLeafColumns()
+      .filter(column => !(fitPhone && onPhone && column.columnDef.meta?.hideOnPhone)).length,
+    1,
+  );
   const virtualizer = useVirtualizer({
     count: virtualization ? rows.length : 0,
     getScrollElement: () => scrollRef.current,
@@ -239,7 +268,9 @@ export function DataGrid<TData extends RowData>({
   const indicator = loadingIndicator(loading, rows.length, skeletonRows);
 
   return (
-    <div className={`seneca-grid${className ? ` ${className}` : ''}`}>
+    <div
+      className={`seneca-grid${fitPhone ? ' seneca-grid--fit-phone' : ''}${className ? ` ${className}` : ''}`}
+    >
       <div
         className="seneca-grid__scroll"
         ref={scrollRef}

@@ -33,6 +33,8 @@ const sampleEvent: AuditEvent = {
 describe('AuditEventDrawer', () => {
   it('wraps drawer content in a scrollable container', async () => {
     const container = document.createElement('div');
+    // getComputedStyle answers only for elements in the document.
+    document.body.appendChild(container);
     const root = createRoot(container);
 
     await act(async () => {
@@ -42,6 +44,8 @@ describe('AuditEventDrawer', () => {
     const scrollContainer = container.querySelector('[data-testid="audit-event-drawer-scroll"]');
     expect(scrollContainer).toBeTruthy();
     expect(getComputedStyle(scrollContainer as Element).overflowY).toBe('auto');
+    act(() => root.unmount());
+    container.remove();
   });
 
   it('shows human-readable description and hides technical diff rows by default', async () => {

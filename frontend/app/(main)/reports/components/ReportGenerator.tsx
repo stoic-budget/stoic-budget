@@ -153,7 +153,7 @@ export function ReportGenerator({
           <Typography
             variant="body1"
             sx={{
-              fontWeight: 600,
+              fontWeight: 500,
               color: 'var(--foreground)',
             }}
           >
@@ -244,7 +244,7 @@ export function ReportGenerator({
                   background: format === opt.value ? 'var(--primary-fill)' : 'var(--card)',
                   color: format === opt.value ? '#fff' : 'var(--muted-foreground)',
                   fontSize: 11,
-                  fontWeight: 600,
+                  fontWeight: 500,
                   cursor: 'pointer',
                   borderRadius: tokens.radius.md,
                   textTransform: 'uppercase',

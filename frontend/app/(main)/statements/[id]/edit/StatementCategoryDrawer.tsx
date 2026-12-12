@@ -151,7 +151,7 @@ export default function StatementCategoryDrawer({
             >
               <ChevronLeft size={20} />
             </button>
-            <span style={{ fontSize: 18, fontWeight: 600 }}>{t.title.value}</span>
+            <span style={{ fontSize: 18, fontWeight: 500 }}>{t.title.value}</span>
           </div>
         }
       >

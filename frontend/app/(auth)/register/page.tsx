@@ -119,7 +119,7 @@ function RegisterPageContent(): React.JSX.Element {
   };
 
   // The logo names the product; the right half says what it does for you.
-  const sideContent = <AuthHero tagline={t.rightTagline} />;
+  const sideContent = <AuthHero />;
   // A too-short password is told under its own field, in place of the hint.
   const passwordError = error !== '' && error === t.passwordHelper.value;
   const formError = error !== '' && !passwordError;

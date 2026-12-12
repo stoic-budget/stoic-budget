@@ -34,14 +34,6 @@ import { VendorIcon } from '@/app/components/VendorIcon';
 import { useIntlayer, useLocale } from '@/app/i18n';
 import apiClient from '@/app/lib/api';
 import { blobOf } from '@/app/lib/blob-of';
-import {
-  AlarmClock,
-  Calendar,
-  Copy,
-  PiggyBank,
-  Repeat,
-  TrendingUp,
-} from '@/app/lib/category-line-icons';
 import { getCategoryDisplayName } from '@/app/lib/statement-categories';
 import { formatStoredDateWithOptions, formatWholeNumber } from '@/app/lib/user-format-store';
 import type {
@@ -304,7 +296,6 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
         {[
           {
             label: t.kpiMonthlyCost.value,
-            icon: Repeat,
             value: (
               <PrivateAmount>
                 {formatAmount(props.summary.totalMonthlyCost, props.workspaceCurrency)}
@@ -313,7 +304,6 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
           },
           {
             label: t.kpiForecast.value,
-            icon: Calendar,
             // The money that leaves first; how many charges that is, under it.
             value: (
               <PrivateAmount>
@@ -331,7 +321,6 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
           },
           {
             label: t.kpiPriceChanges.value,
-            icon: TrendingUp,
             value: String(props.summary.priceChangeCount),
             // What the changes cost over a year, signed, on a quiet line of its own.
             detail: props.summary.priceChangeYearlyEffect ? (
@@ -349,34 +338,24 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
           },
           {
             label: t.kpiDuplicates.value,
-            icon: Copy,
             value: String(props.summary.duplicateCount ?? 0),
             accent: props.summary.duplicateCount ? 'warning.main' : undefined,
           },
           {
             label: t.kpiReviewsOverdue.value,
-            icon: AlarmClock,
             value: String(props.summary.overdueReviewCount),
             accent: props.summary.overdueReviewCount > 0 ? 'error.main' : undefined,
           },
           {
             label: t.realizedAnnualSavings.value,
-            icon: PiggyBank,
             value: (
               <PrivateAmount>
                 {formatAmount(props.summary.realizedAnnualSavings, props.workspaceCurrency)}
               </PrivateAmount>
             ),
           },
-        ].map(({ label, icon: Icon, value, accent, detail }) => (
-          // Its own stacking context, so the icon sits under the text.
-          <Card key={label} variant="outlined" sx={{ position: 'relative', isolation: 'isolate' }}>
-            {/* The dashboard tile's faint icon, smaller: these cards are half as tall. */}
-            <Icon
-              className="seneca-dashboard__stat-icon"
-              aria-hidden="true"
-              style={{ width: 64, height: 64 }}
-            />
+        ].map(({ label, value, accent, detail }) => (
+          <Card key={label} variant="outlined">
             <CardContent sx={{ py: 1.75, '&:last-child': { pb: 1.75 } }}>
               <Typography
                 variant="caption"
@@ -587,7 +566,7 @@ export function SubscriptionsContent(props: SubscriptionsContentProps) {
                         <Box>
                           <Typography
                             sx={{
-                              fontWeight: 600,
+                              fontWeight: 500,
                             }}
                           >
                             {subscription.vendorName}

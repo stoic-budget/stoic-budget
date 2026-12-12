@@ -53,13 +53,9 @@ const CONTENT_TYPES: Record<ReportFileFormat, string> = {
 const EXTENSIONS: Record<ReportFileFormat, string> = { excel: 'xlsx', csv: 'csv', pdf: 'pdf' };
 
 interface PdfMakeLike {
-  vfs?: unknown;
-  createPdf(docDefinition: unknown): { getBuffer(callback: (buffer: Uint8Array) => void): void };
-}
-
-interface PdfFontsLike {
-  pdfMake?: { vfs?: unknown };
-  vfs?: unknown;
+  addVirtualFileSystem(vfs: unknown): void;
+  setUrlAccessPolicy(policy: (url: string) => boolean): void;
+  createPdf(docDefinition: unknown): { getBuffer(): Promise<Uint8Array> };
 }
 
 function unwrapDefault<T>(module: unknown): T {
@@ -73,8 +69,9 @@ function unwrapDefault<T>(module: unknown): T {
 /** Loads pdfmake with its bundled Roboto vfs (which covers Cyrillic). */
 export async function loadPdfMake(): Promise<PdfMakeLike> {
   const pdfMake = unwrapDefault<PdfMakeLike>(await import('pdfmake/build/pdfmake'));
-  const pdfFonts = unwrapDefault<PdfFontsLike>(await import('pdfmake/build/vfs_fonts'));
-  pdfMake.vfs = pdfFonts.pdfMake?.vfs || pdfFonts.vfs;
+  pdfMake.addVirtualFileSystem(unwrapDefault(await import('pdfmake/build/vfs_fonts')));
+  // Documents carry only data URIs: nothing is to be downloaded while one renders.
+  pdfMake.setUrlAccessPolicy(() => false);
   return pdfMake;
 }
 
@@ -266,12 +263,7 @@ async function writePdf(doc: ReportDocument, filePath: string): Promise<void> {
     defaultStyle: { font: 'Roboto', fontSize: 9 },
   };
 
-  await new Promise<void>(resolve => {
-    pdfMake.createPdf(docDefinition).getBuffer((buffer: Uint8Array) => {
-      fs.writeFileSync(filePath, Buffer.from(buffer));
-      resolve();
-    });
-  });
+  fs.writeFileSync(filePath, Buffer.from(await pdfMake.createPdf(docDefinition).getBuffer()));
 }
 
 /**

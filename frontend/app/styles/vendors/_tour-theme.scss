@@ -70,7 +70,7 @@
 /* Title */
 .driver-popover-title {
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 500;
   margin-top: 20px;
   margin-bottom: 12px;
   color: var(--primary);
@@ -144,7 +144,7 @@
   padding: 8px 16px;
   font-weight: 500;
   font-size: 14px;
-  transition: all 0.2s ease;
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s;
   border: none;
   cursor: pointer;
   outline: none;
@@ -162,17 +162,10 @@
 
   &:hover {
     background-color: var(--primary-fill-hover);
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px color-mix(in srgb, var(--primary) 40%, transparent);
 
     @include dark {
       background-color: $color-primary-hover-dk;
-      box-shadow: 0 4px 12px color-mix(in srgb, $color-primary-dk 36%, transparent);
     }
-  }
-
-  &:active {
-    transform: translateY(0);
   }
 
   &:disabled {
@@ -313,7 +306,7 @@
 .driver-active-element {
   position: relative;
   z-index: 10000 !important;
-  box-shadow: 0 0 0 3px #3b82f6, 0 0 0 7px rgba(59, 130, 246, 0.3), 0 0 20px rgba(59, 130, 246, 0.5) !important;
+  box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--primary) !important;
   opacity: 1 !important;
   filter: none !important;
 }

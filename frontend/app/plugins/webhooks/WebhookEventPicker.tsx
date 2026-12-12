@@ -23,7 +23,7 @@ export function WebhookEventPicker({
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
       {groups.map(([group, events]) => (
         <Box key={group} role="group" aria-label={t.groups[group].value}>
-          <Typography sx={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)' }}>
+          <Typography sx={{ fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)' }}>
             {t.groups[group]}
           </Typography>
           {events.map(event => (

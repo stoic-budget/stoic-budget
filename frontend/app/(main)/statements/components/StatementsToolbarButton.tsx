@@ -19,7 +19,7 @@ export const TOOLBAR_BUTTON_STYLE: React.CSSProperties = {
   background: 'var(--card-bg)',
   padding: '8px 14px',
   fontSize: 14,
-  fontWeight: 600,
+  fontWeight: 500,
   lineHeight: 1.4,
   color: 'var(--foreground)',
   cursor: 'pointer',

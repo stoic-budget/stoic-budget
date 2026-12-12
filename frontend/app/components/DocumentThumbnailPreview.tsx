@@ -131,6 +131,10 @@ export function DocumentThumbnailPreview({
         <span
           style={{
             display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            minWidth: THUMBNAIL_SIZE,
+            minHeight: THUMBNAIL_SIZE,
             overflow: 'hidden',
             borderRadius: 6,
             border: `1px solid ${c.ink150}`,

@@ -658,6 +658,16 @@ describe('a workspace snapshot survives collect and restore (real Postgres)', ()
       [bigId, statement, ROWS],
     );
 
+    // Each row points at the one before it, so chunks of the restore hold rows whose
+    // parent comes in a later chunk (primary keys are random, so are the chunks).
+    await sql(
+      `UPDATE transactions t SET duplicate_of_id = p.prev
+         FROM (SELECT id, lag(id) OVER (ORDER BY amount) AS prev
+                 FROM transactions WHERE workspace_id = $1) p
+        WHERE t.id = p.id AND p.prev IS NOT NULL`,
+      [bigId],
+    );
+
     const copy = await roundTrip(bigId, 'Many rows copy');
 
     const [{ rows, total }] = await sql(
@@ -666,6 +676,11 @@ describe('a workspace snapshot survives collect and restore (real Postgres)', ()
     );
     expect(rows).toBe(ROWS);
     expect(total).toBe((ROWS * (ROWS + 1)) / 2);
+    const [{ linked }] = await sql(
+      'SELECT COUNT(duplicate_of_id)::int AS linked FROM transactions WHERE workspace_id = $1',
+      [copy.id],
+    );
+    expect(linked).toBe(ROWS - 1);
   });
 
   it('accounts for every table that has no workspace column', () => {

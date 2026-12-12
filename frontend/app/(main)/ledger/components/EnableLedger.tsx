@@ -37,7 +37,7 @@ export function EnableLedger({
         <Typography
           variant="h6"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {t.enableTitle}

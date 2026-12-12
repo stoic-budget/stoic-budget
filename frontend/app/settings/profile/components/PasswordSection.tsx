@@ -59,7 +59,7 @@ export function PasswordSection({
           htmlFor="password-current"
           variant="body2"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {t.passwordCard.currentPasswordLabel.value}
@@ -83,7 +83,7 @@ export function PasswordSection({
           htmlFor="password-next"
           variant="body2"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {t.passwordCard.newPasswordLabel.value}
@@ -113,7 +113,7 @@ export function PasswordSection({
           htmlFor="password-confirm"
           variant="body2"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {t.passwordCard.confirmPasswordLabel.value}

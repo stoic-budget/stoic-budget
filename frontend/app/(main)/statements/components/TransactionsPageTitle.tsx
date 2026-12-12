@@ -1,6 +1,5 @@
 'use client';
 
-import { Shuffle } from '@/app/components/icons';
 import { PageTitle } from '@/app/components/ui/page-title';
 import { useIntlayer } from '@/app/i18n';
 import { getNestedValue, resolveLabel } from '@/app/lib/side-panel-utils';
@@ -17,9 +16,9 @@ const PATHS: Record<TransactionsPage, string> = {
 };
 
 /**
- * The heading of each page in the sidebar's Transactions group, with the
- * group's icon. Beside it a line says what the list shows right now: the
- * period and every other filter in force.
+ * The heading of each page in the sidebar's Transactions group. Beside it
+ * a line says what the list shows right now: the period and every other filter
+ * in force.
  */
 export function TransactionsPageTitle({
   page,
@@ -41,5 +40,5 @@ export function TransactionsPageTitle({
     extras,
   );
 
-  return <PageTitle path={PATHS[page]} icon={<Shuffle />} summary={summary} />;
+  return <PageTitle path={PATHS[page]} summary={summary} />;
 }

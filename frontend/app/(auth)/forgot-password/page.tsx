@@ -16,7 +16,6 @@ import AuthLayout from '../AuthLayout';
 
 export default function ForgotPasswordPage(): React.JSX.Element {
   const t = useIntlayer('forgotPasswordPage');
-  const tl = useIntlayer('loginPage');
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
@@ -43,7 +42,7 @@ export default function ForgotPasswordPage(): React.JSX.Element {
   };
 
   // The same right half as sign-in: what Seneca is for, not this form's text again.
-  const sideContent = <AuthHero tagline={tl.rightTagline} />;
+  const sideContent = <AuthHero />;
 
   return (
     <AuthLayout sideContent={sideContent} topRightAction={<AuthLanguageSwitcher />}>

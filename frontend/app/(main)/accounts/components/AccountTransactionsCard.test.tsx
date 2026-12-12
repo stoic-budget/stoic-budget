@@ -2,6 +2,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { transactionItem } from '@/app/test/fixtures/contracts';
+import { tokenColor } from '@/app/test/theme-tokens';
 import { AccountTransactionsCard } from './AccountTransactionsCard';
 
 const payee = 'ACME Store - Wireless Buds';
@@ -27,7 +28,7 @@ describe('AccountTransactionsCard', () => {
 
     expect(screen.getAllByText('Pending')).toHaveLength(1);
     expect(screen.getByText('Pending').closest('div')).toHaveTextContent(payee);
-    expect(screen.getByText(payee)).toHaveStyle({ color: 'var(--text-muted)' });
-    expect(screen.getByText('ACME Payroll')).toHaveStyle({ color: 'var(--foreground)' });
+    expect(screen.getByText(payee)).toHaveStyle({ color: tokenColor('--text-muted') });
+    expect(screen.getByText('ACME Payroll')).toHaveStyle({ color: tokenColor('--foreground') });
   });
 });
