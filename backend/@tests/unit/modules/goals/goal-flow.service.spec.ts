@@ -263,6 +263,28 @@ describe('GoalFlowService', () => {
     expect(lookups).toContainEqual(['USD', 'KZT', '2026-05-04', WORKSPACE_ID]);
   });
 
+  it('counts a row with a blank currency code in the workspace currency, not in a currency named ""', async () => {
+    const { service, exchangeRatesService } = createService({
+      goal,
+      budgets: [budget({ currency: 'KZT', limitAmount: 100 })],
+      categories: [{ id: 'category-1', name: 'Home', parentId: null }],
+      rows: {
+        categories: [
+          { categoryId: 'category-1', currency: '', day: '2026-05-04', total: '10' },
+          { categoryId: 'category-1', currency: '  ', day: '2026-05-05', total: '20' },
+        ],
+      },
+      workspaceCurrency: 'KZT',
+      rate: 500,
+    });
+
+    const result = await service.getFlow(GOAL_ID, WORKSPACE_ID, undefined, anchor);
+
+    expect(result.actualTotal).toBe(30);
+    const lookups = exchangeRatesService.getRateOrNull.mock.calls.map(call => call[0]);
+    expect(lookups.filter(code => code.trim() === '')).toEqual([]);
+  });
+
   it('puts a weekly limit on the same monthly axis as a monthly one', async () => {
     const { service } = createService({
       goal,

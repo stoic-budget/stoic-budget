@@ -4,6 +4,7 @@ import { redactPrivate } from '../../common/utils/transaction-privacy.util';
 import type { TaxReturnSnapshotLine } from '../../entities/tax-return.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { ownCurrency } from '../exchange-rates/own-currency';
 import { foreignTarget, rateOrNull } from '../exchange-rates/rate-lookup';
 import { type ReturnGaps, returnGaps } from './awaiting-review';
 import { toDateOnly } from './jurisdictions.service';
@@ -84,7 +85,8 @@ export async function computeReturnTotals(
       continue;
     }
 
-    const from = (transaction.currency || currency).toUpperCase();
+    // No code on the row means the workspace's currency, which is not always the return's.
+    const from = (await ownCurrency(rates, workspaceId, transaction.currency)).toUpperCase();
     // Never a made-up 1: that would put a dollar figure into a tenge return as if it were tenge.
     const rate =
       from === currency

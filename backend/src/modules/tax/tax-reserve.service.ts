@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
-import { currencyCodeOrDefault } from '../../common/utils/currency.util';
+import { currencyCodeOrDefault, currencyOrOwn } from '../../common/utils/currency.util';
 import { fromMinor, roundHalfAwayFromZero, toMinor } from '../../common/utils/money.util';
 import { clockDate } from '../../common/utils/workspace-clock.util';
 import type { MissingRate } from '../../contracts';
@@ -299,7 +299,7 @@ export class TaxReserveService {
   private converter(workspaceId: string, to: string, missing: Map<string, string>): Converter {
     const cache = new Map<string, number | null>();
     return async (amount, from, date) => {
-      const source = (from || to).toUpperCase();
+      const source = currencyOrOwn(from, to);
       if (source === to) {
         return amount;
       }

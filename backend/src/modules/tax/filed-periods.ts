@@ -11,6 +11,7 @@ import { redactPrivate } from '../../common/utils/transaction-privacy.util';
 import { TaxReturn, TaxReturnStatus } from '../../entities/tax-return.entity';
 import type { Transaction } from '../../entities/transaction.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { ownCurrency } from '../exchange-rates/own-currency';
 import { rateOrNull } from '../exchange-rates/rate-lookup';
 import { toDateOnly } from './jurisdictions.service';
 import { ratedInvoiceRows, withRated } from './rated-invoice-rows';
@@ -137,7 +138,7 @@ export interface NotInFiledReturnRow {
  */
 export async function notInFiledReturn(
   transactions: Repository<Transaction>,
-  rates: Pick<ExchangeRatesService, 'getRateOrNull'>,
+  rates: Pick<ExchangeRatesService, 'getRateOrNull' | 'workspaceCurrency'>,
   filed: Pick<
     TaxReturn,
     'workspaceId' | 'periodStart' | 'periodEnd' | 'filedAt' | 'snapshot' | 'currency'
@@ -197,7 +198,7 @@ export async function notInFiledReturn(
 
 /** Why the filed return lacks a row it would count today, or null when nothing says. */
 async function reasonLeftOut(
-  rates: Pick<ExchangeRatesService, 'getRateOrNull'>,
+  rates: Pick<ExchangeRatesService, 'getRateOrNull' | 'workspaceCurrency'>,
   filed: Pick<TaxReturn, 'workspaceId' | 'currency'>,
   row: Transaction,
   filedAt: number,
@@ -208,7 +209,8 @@ async function reasonLeftOut(
   if ((row.returnChangedAt?.getTime() ?? 0) > filedAt) {
     return 'changed_late';
   }
-  const from = (row.currency || filed.currency).toUpperCase();
+  // No code on the row means the workspace's currency, which is not always the return's.
+  const from = (await ownCurrency(rates, filed.workspaceId, row.currency)).toUpperCase();
   if (from === filed.currency.toUpperCase()) {
     return null;
   }
@@ -226,7 +228,7 @@ async function reasonLeftOut(
 export async function withNotInFiledReturn(
   transactions: Repository<Transaction>,
   filed: TaxReturn,
-  rates: Pick<ExchangeRatesService, 'getRateOrNull'>,
+  rates: Pick<ExchangeRatesService, 'getRateOrNull' | 'workspaceCurrency'>,
 ): Promise<TaxReturn & { notInFiledReturn: NotInFiledReturnRow[] }> {
   return { ...filed, notInFiledReturn: await notInFiledReturn(transactions, rates, filed) };
 }

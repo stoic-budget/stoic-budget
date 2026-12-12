@@ -5,6 +5,7 @@ import { redactPrivate } from '../../common/utils/transaction-privacy.util';
 import { isVersionWorkspace } from '../../common/workspaces/version-workspaces';
 import { TaxSource, type Transaction } from '../../entities/transaction.entity';
 import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { ownCurrency } from '../exchange-rates/own-currency';
 import { foreignTarget, rateOrNull } from '../exchange-rates/rate-lookup';
 import { invoicePartsOf } from '../payables/invoice-payment-parts';
 import { toDateOnly } from './jurisdictions.service';
@@ -48,11 +49,12 @@ export async function unratedInvoiceRows(
     // A rate service that fails is no rate, not a failed return page.
     const parts = await invoicePartsOf(transactions.manager, row).catch(() => null);
     const noRate = parts && typeof parts === 'object' && 'noRate' in parts ? parts.noRate : null;
+    // A row with no code is in the workspace currency: no currency is named "" in a missing list.
+    const rowCurrency = (await ownCurrency(figure.rates, workspaceId, row.currency)).toUpperCase();
     const from =
-      noRate ?? (await invoiceCurrencyOf(transactions, workspaceId, row.id, row.currency));
+      noRate ?? (await invoiceCurrencyOf(transactions, workspaceId, row.id, rowCurrency));
     redactPrivate(row, null);
     const date = toDateOnly(row.transactionDate);
-    const rowCurrency = row.currency.toUpperCase();
     const gap = (currency: string, to?: string) =>
       missing.push({
         transactionId: row.id,
