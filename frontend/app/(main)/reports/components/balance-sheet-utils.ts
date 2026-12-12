@@ -1,7 +1,5 @@
 import type { BalanceAccountNode } from './BalanceAccountRow';
 
-export type BalanceLabels = Record<string, { value?: string } | undefined>;
-
 export type BalanceSheetResponse = {
   date: string;
   currency: string;

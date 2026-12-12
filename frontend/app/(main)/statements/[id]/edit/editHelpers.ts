@@ -204,12 +204,3 @@ export const formatLabel = (
 // ---------------------------------------------------------------------------
 // Reconstructed helpers consumed across the Statement Edit page
 // ---------------------------------------------------------------------------
-
-export type MetadataHints = {
-  startDate: string;
-  endDate: string;
-  openingBalance: string;
-  closingBalance: string;
-};
-
-export const countArray = (items?: readonly unknown[] | null): number => items?.length ?? 0;
