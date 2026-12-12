@@ -11,6 +11,7 @@ import Typography from '@mui/material/Typography';
 import type React from 'react';
 import { useState } from 'react';
 import CustomDatePicker from '@/app/components/CustomDatePicker';
+import { CurrencyTextField } from '@/app/components/currency/CurrencyTextField';
 import { X } from '@/app/components/icons';
 import { PrivateAmount } from '@/app/components/ui/private-amount';
 import { useIntlayer } from '@/app/i18n';
@@ -291,13 +292,12 @@ function EntryLineRow({
         slotProps={{ htmlInput: { inputMode: 'decimal' } }}
         sx={{ maxWidth: 160 }}
       />
-      <TextField
-        size="small"
+      <CurrencyTextField
         label={t.currencyLabel.value}
         value={line.currency}
         disabled={Boolean(account?.currency)}
-        onChange={event => onChange({ currency: event.target.value.toUpperCase().slice(0, 3) })}
-        sx={{ maxWidth: 100 }}
+        onChange={currency => onChange({ currency })}
+        sx={{ maxWidth: 130 }}
       />
       <IconButton aria-label={t.removeLine.value} disabled={!removable} onClick={onRemove}>
         <X size={16} />

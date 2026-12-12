@@ -1,5 +1,6 @@
 'use client';
 
+import { useCurrencyField } from '@/app/components/currency/useCurrencyField';
 import { Checkbox } from '@/app/components/ui/checkbox';
 import { ModalFooter, ModalShell } from '@/app/components/ui/modal-shell';
 import { Select } from '@/app/components/ui/select';
@@ -133,6 +134,27 @@ function OptionsEditor({
   );
 }
 
+function ColumnCurrencyField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (code: string) => void;
+}) {
+  const field = useCurrencyField({ value, onChange });
+  return (
+    <>
+      <label className="seneca-ct__field">
+        <span className="seneca-ct__label">{label}</span>
+        <input className="seneca-ct__input" value={field.display} {...field.inputProps} />
+      </label>
+      {field.drawer}
+    </>
+  );
+}
+
 function TypeFields({
   state,
   draft,
@@ -146,15 +168,11 @@ function TypeFields({
   return (
     <>
       {draft.type === 'currency' ? (
-        <label className="seneca-ct__field">
-          <span className="seneca-ct__label">{labels.currency}</span>
-          <input
-            className="seneca-ct__input"
-            value={draft.currency}
-            maxLength={3}
-            onChange={event => patch({ currency: event.target.value.toUpperCase() })}
-          />
-        </label>
+        <ColumnCurrencyField
+          label={labels.currency}
+          value={draft.currency}
+          onChange={currency => patch({ currency })}
+        />
       ) : null}
       {NUMERIC.has(draft.type) ? (
         <label className="seneca-ct__field">
