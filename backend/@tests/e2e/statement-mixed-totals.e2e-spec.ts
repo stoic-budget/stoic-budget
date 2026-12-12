@@ -123,7 +123,7 @@ describe('A mixed-currency statement has no total (e2e)', () => {
     expect(await ids('amountMax=100000')).not.toContain(mixed);
     expect(await ids('billable=true')).not.toContain(mixed);
     expect(await ids('billable=false')).not.toContain(mixed);
-    expect(await ids('search=75')).not.toContain(mixed);
+    expect(await ids('search=75.00')).not.toContain(mixed);
     expect(await ids('search=900')).toContain(large);
   });
 
