@@ -4,10 +4,10 @@ import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
-import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
 import { useState } from 'react';
+import { CurrencyTextField } from '@/app/components/currency/CurrencyTextField';
 import { useIntlayer } from '@/app/i18n';
 import type { LedgerSettings } from '../ledger.types';
 
@@ -47,11 +47,10 @@ export function EnableLedger({
         </Typography>
         {canManage ? (
           <>
-            <TextField
-              size="small"
+            <CurrencyTextField
               label={t.baseCurrencyLabel.value}
               value={currency}
-              onChange={event => setCurrency(event.target.value.toUpperCase().slice(0, 3))}
+              onChange={setCurrency}
               helperText={
                 settings.suggestedBaseCurrency
                   ? `${t.suggestedHint.value}: ${settings.suggestedBaseCurrency}`

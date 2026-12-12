@@ -19,6 +19,7 @@ import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import type React from 'react';
 import { useState } from 'react';
+import { CurrencyTextField } from '@/app/components/currency/CurrencyTextField';
 import { Trash2 } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
 import { getApiErrorMessage } from '@/app/lib/api-error';
@@ -247,10 +248,7 @@ function NewAccountForm({
   const parents = accounts.filter(
     account => !account.isPostable && account.accountType === accountType,
   );
-  const valid =
-    /^[A-Za-z0-9_.-]{1,40}$/.test(code) &&
-    name.trim().length > 0 &&
-    (currency === '' || /^[A-Za-z]{3}$/.test(currency));
+  const valid = /^[A-Za-z0-9_.-]{1,40}$/.test(code) && name.trim().length > 0;
 
   return (
     <Paper variant="outlined" sx={{ p: 2 }}>
@@ -309,11 +307,11 @@ function NewAccountForm({
               </MenuItem>
             ))}
           </TextField>
-          <TextField
-            size="small"
+          <CurrencyTextField
             label={t.currencyOptional.value}
             value={currency}
-            onChange={e => setCurrency(e.target.value.toUpperCase().slice(0, 3))}
+            noneLabel={t.anyCurrency.value}
+            onChange={setCurrency}
             sx={{ maxWidth: 160 }}
           />
           <FormControlLabel
