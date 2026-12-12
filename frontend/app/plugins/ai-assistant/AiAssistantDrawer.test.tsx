@@ -13,6 +13,13 @@ vi.mock('next/navigation', async importOriginal => ({
   usePathname: () => navigation.pathname,
   useSearchParams: () => new URLSearchParams(navigation.search),
 }));
+const auth = vi.hoisted(() => ({ seen: {} as Record<string, number>, mark: vi.fn() }));
+vi.mock('@/app/hooks/useAuth', () => ({
+  useAuth: () => ({ user: { pageHintsSeen: auth.seen } }),
+}));
+vi.mock('@/app/components/page-hints/useMarkPageHintsSeen', () => ({
+  useMarkPageHintsSeen: () => auth.mark,
+}));
 vi.mock('./prompt-templates', () => ({
   promptTemplates: [{ key: 'expense-summary', buildPrompt }],
 }));
@@ -28,6 +35,8 @@ describe('AiAssistantDrawer', () => {
     navigation.pathname = '/dashboard';
     navigation.search = '';
     buildPrompt.mockReset().mockResolvedValue('Short prompt');
+    auth.seen = { aiDisclosure: 1 };
+    auth.mark.mockReset();
     openWindow = vi.fn(() => ({ opener: window }));
     vi.stubGlobal('open', openWindow);
     writeText = vi.fn(async () => undefined);
@@ -37,6 +46,59 @@ describe('AiAssistantDrawer', () => {
     });
     vi.spyOn(toast, 'success');
     vi.spyOn(toast, 'error');
+  });
+
+  it('warns before the first prompt leaves, and sends it after a yes', async () => {
+    auth.seen = {};
+    open();
+
+    clickCard();
+    expect(await screen.findByText('Your data will leave the app')).toBeInTheDocument();
+    expect(buildPrompt).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send to ChatGPT' }));
+
+    expect(auth.mark).toHaveBeenCalledWith('aiDisclosure', 1);
+    await waitFor(() => expect(openWindow).toHaveBeenCalled());
+  });
+
+  it('sends and remembers nothing when the warning is cancelled', async () => {
+    auth.seen = {};
+    open();
+
+    clickCard();
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    expect(auth.mark).not.toHaveBeenCalled();
+    expect(buildPrompt).not.toHaveBeenCalled();
+    expect(openWindow).not.toHaveBeenCalled();
+  });
+
+  it('draws the warning above a panel the catalogue raised over the dialog layer', async () => {
+    auth.seen = {};
+    render(<AiAssistantDrawer isOpen onClose={vi.fn()} zIndex={1400} />);
+
+    clickCard();
+    await screen.findByText('Your data will leave the app');
+
+    const layer = (selector: string) =>
+      Number(getComputedStyle(document.querySelector(selector) as Element).zIndex);
+    expect(layer('.MuiDialog-root')).toBeGreaterThan(layer('.MuiDrawer-root'));
+  });
+
+  it('forgets the waiting prompt when the panel is closed', async () => {
+    auth.seen = {};
+    const onClose = vi.fn();
+    render(<AiAssistantDrawer isOpen onClose={onClose} />);
+    clickCard();
+    await screen.findByText('Your data will leave the app');
+
+    // The dialog covers the panel for a pointer; its backdrop's handler is what is called.
+    fireEvent.click(document.querySelector('.MuiDrawer-root .MuiBackdrop-root') as Element);
+
+    expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByText('Your data will leave the app')).toBeNull());
+    expect(buildPrompt).not.toHaveBeenCalled();
   });
 
   it('offers the goals and subscriptions prompts next to the others', () => {

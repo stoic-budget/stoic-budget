@@ -19,6 +19,7 @@ interface ConfirmModalProps {
   icon?: React.ReactNode;
   /** When true, the modal will not auto-close after confirming; caller manages close. */
   manualClose?: boolean;
+  zIndex?: number;
   /** A second way to go ahead (its own wording), shown between Cancel and the main button. */
   secondaryAction?: { text: string; onClick: () => void };
 }
@@ -35,6 +36,7 @@ export default function ConfirmModal({
   isLoading = false,
   icon,
   manualClose = false,
+  zIndex,
   secondaryAction,
 }: ConfirmModalProps) {
   const t = useIntlayer('confirmModal');
@@ -54,6 +56,7 @@ export default function ConfirmModal({
       isOpen={isOpen}
       onClose={onClose}
       size="sm"
+      zIndex={zIndex}
       showCloseButton={true}
       closeOnBackdropClick={!isLoading}
       closeOnEscape={!isLoading}

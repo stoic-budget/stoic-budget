@@ -25,6 +25,8 @@ export interface ModalShellProps {
   closeOnBackdropClick?: boolean;
   closeOnEscape?: boolean;
   paperSx?: SxProps<Theme>;
+  /** Only for a dialog opened from a panel raised above MUI's own dialog layer. */
+  zIndex?: number;
   contentSx?: SxProps<Theme>;
   className?: string;
   contentClassName?: string;
@@ -149,6 +151,7 @@ export function ModalShell({
   closeOnBackdropClick = true,
   closeOnEscape = true,
   paperSx,
+  zIndex,
   contentSx,
   className,
   contentClassName,
@@ -159,6 +162,7 @@ export function ModalShell({
     <Dialog
       open={isOpen}
       onClose={handleClose}
+      sx={zIndex === undefined ? undefined : { zIndex }}
       maxWidth={sizeToMaxWidth[size]}
       fullWidth
       fullScreen={size === 'full'}
