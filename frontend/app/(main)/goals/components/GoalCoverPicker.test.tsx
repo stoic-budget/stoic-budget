@@ -15,6 +15,8 @@ vi.mock('@/app/components/ui/drawer-shell', () => ({
     ) : null,
 }));
 
+const resetSearch = vi.hoisted(() => vi.fn());
+
 vi.mock('../hooks/useCoverSearch', () => ({
   useCoverSearch: () => ({
     results: [],
@@ -22,6 +24,7 @@ vi.mock('../hooks/useCoverSearch', () => ({
     error: null,
     hasSearched: false,
     runSearch: vi.fn(),
+    reset: resetSearch,
   }),
 }));
 
@@ -125,9 +128,11 @@ describe('GoalCoverPicker', () => {
     rerender(<GoalCoverPicker {...props} open={false} name="Trip to Lisbon" />);
     rerender(<GoalCoverPicker {...props} open name="Trip to Lisbon" />);
     expect(screen.getByPlaceholderText('Search')).toHaveValue('tram');
+    const resets = resetSearch.mock.calls.length;
 
     rerender(<GoalCoverPicker {...props} open={false} name="New bike" />);
     rerender(<GoalCoverPicker {...props} open name="New bike" />);
     expect(screen.getByPlaceholderText('Search')).toHaveValue('New bike');
+    expect(resetSearch).toHaveBeenCalledTimes(resets + 1);
   });
 });

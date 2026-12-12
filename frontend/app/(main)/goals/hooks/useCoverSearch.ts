@@ -22,6 +22,8 @@ interface UseCoverSearchState {
   /** False until the first search runs, which is what tells the hint from "nothing found". */
   hasSearched: boolean;
   runSearch: (term: string) => void;
+  /** Forgets the last search, so its photos do not sit under another term. */
+  reset: () => void;
 }
 
 /**
@@ -62,7 +64,13 @@ export function useCoverSearch(): UseCoverSearchState {
     [mutation.mutate],
   );
 
-  return { results, isPending: mutation.isPending, error, hasSearched, runSearch };
+  const reset = useCallback(() => {
+    setResults([]);
+    setError(null);
+    setHasSearched(false);
+  }, []);
+
+  return { results, isPending: mutation.isPending, error, hasSearched, runSearch, reset };
 }
 
 function messageOf(error: unknown): string {

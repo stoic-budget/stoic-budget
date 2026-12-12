@@ -74,7 +74,7 @@ export function GoalCoverPicker({
   const names = useIntlayer('goalCoverPresets');
   const [tab, setTab] = useState<'presets' | 'photos'>('presets');
   const [term, setTerm] = useState('');
-  const { results, isPending, error, hasSearched, runSearch } = useCoverSearch();
+  const { results, isPending, error, hasSearched, runSearch, reset } = useCoverSearch();
 
   // The picker stays mounted while closed, so the field is filled on opening: once
   // per name, so a term typed over it stays with its results. It only fills the
@@ -83,6 +83,7 @@ export function GoalCoverPicker({
   if (open && name !== filledFrom) {
     setFilledFrom(name);
     setTerm(imageSearchTerm(name));
+    reset();
   }
 
   const submitSearch = (event: React.FormEvent) => {
