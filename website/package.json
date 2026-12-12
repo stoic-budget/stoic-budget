@@ -41,7 +41,7 @@
     ]
   },
   "engines": {
-    "node": ">=18.0"
+    "node": ">=20.19"
   },
   "overrides": {
     "webpack-bundle-analyzer": {
@@ -57,6 +57,7 @@
     "source-map-js": "^1.2.2",
     "postcss-selector-parser": "^7.1.6",
     "uuid": "^11.1.1",
-    "websocket-driver": "^0.8.3"
+    "websocket-driver": "^0.8.3",
+    "css-what": "^8.1.0"
   }
 }
