@@ -68,8 +68,11 @@ const run = (t, manifest, CI = '') => {
   mkdirSync(path.join(root, 'scripts'));
   const script = path.join(root, 'scripts', 'check-licenses.mjs');
   copyFileSync(new URL('./check-licenses.mjs', import.meta.url), script);
-  mkdirSync(path.join(root, 'node_modules', 'acme'), { recursive: true });
-  if (manifest) writeFileSync(path.join(root, 'node_modules', 'acme', 'package.json'), manifest);
+  mkdirSync(path.join(root, 'node_modules'));
+  if (manifest) {
+    mkdirSync(path.join(root, 'node_modules', 'acme'));
+    writeFileSync(path.join(root, 'node_modules', 'acme', 'package.json'), manifest);
+  }
   return spawnSync(process.execPath, [script], { env: { ...process.env, CI } });
 };
 const acme = license => JSON.stringify({ name: 'acme', version: '1.0.0', license });
