@@ -112,7 +112,7 @@ export async function totalHeld(
 ): Promise<CurrencyBalance[]> {
   const [accounts, unassigned, banks] = await Promise.all([
     accountBalances(transactionRepo, exchangeRates, workspaceId, walletTypes),
-    unassignedBalances(transactionRepo, workspaceId),
+    unassignedBalances(transactionRepo, exchangeRates, workspaceId),
     banksWithoutAccount(transactionRepo, workspaceId),
   ]);
   const held = new Map<string, number>();

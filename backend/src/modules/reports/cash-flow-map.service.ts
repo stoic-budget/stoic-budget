@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type Repository } from 'typeorm';
 import { flowAmountSql, onlyFlows } from '../../common/utils/counted-transactions.util';
+import { currencyOrOwn } from '../../common/utils/currency.util';
 import { roundConvertedRow } from '../../common/utils/money.util';
 import {
   applyOwnerFilter,
@@ -17,6 +18,7 @@ import { Transaction, TransactionType } from '../../entities/transaction.entity'
 import { Workspace } from '../../entities/workspace.entity';
 import { CurrencyConverter } from '../exchange-rates/currency-converter';
 import { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { ownCurrency } from '../exchange-rates/own-currency';
 import { markIncomplete, type ShownCategory, withheld } from './cash-flow-incomplete';
 import {
   buildCashFlowMap,
@@ -266,6 +268,7 @@ export class CashFlowMapService {
       counterpartyName: string | null;
       transferPairId: string | null;
     }>();
+    const blank = await ownCurrency(this.exchangeRatesService, workspaceId);
     const rows: RawCashFlowRow[] = [];
     for (const row of raw) {
       const amount = Number.parseFloat(row.amount);
@@ -276,7 +279,7 @@ export class CashFlowMapService {
         categoryId: row.categoryId,
         counterpartyName: row.counterpartyName,
         isTransfer: row.transferPairId !== null,
-        currency: normalizeCurrency(row.currency),
+        currency: normalizeCurrency(currencyOrOwn(row.currency, blank)),
         date: toDateOnly(row.transactionDate),
       });
     }

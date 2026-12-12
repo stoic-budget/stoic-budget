@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { WorkspaceCrudBaseService } from '../../common/services/workspace-crud-base.service';
+import { currencyOrOwn } from '../../common/utils/currency.util';
 import { assertAmountsFitCurrency } from '../../common/utils/currency-amount-fit.util';
 import { roundToScale } from '../../common/utils/money.util';
 import { assertOwnerMemberInWorkspace } from '../../common/utils/transaction-owner.util';
@@ -133,11 +134,11 @@ export class WalletsService extends WorkspaceCrudBaseService<Wallet> {
     // the rows booked to no account, which net worth and the dashboard count as assets too.
     const [banks, unassigned] = await Promise.all([
       banksWithoutAccount(this.transactionRepository, workspaceId),
-      unassignedBalances(this.transactionRepository, workspaceId),
+      unassignedBalances(this.transactionRepository, this.exchangeRates, workspaceId),
     ]);
     const outside: CurrencyAmounts = new Map();
     for (const row of [...banks, ...unassigned]) {
-      const currency = normalizeCurrencyCode(row.currency);
+      const currency = currencyOrOwn(row.currency, target);
       addAmount(assets, currency, Number(row.balance) || 0);
       addAmount(outside, currency, Number(row.balance) || 0);
     }

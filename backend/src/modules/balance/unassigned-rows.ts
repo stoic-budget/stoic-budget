@@ -6,7 +6,10 @@ import {
   type CurrencyAmounts,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
+import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { ownCurrency } from '../exchange-rates/own-currency';
 import { toDateOnly } from '../wallets/wallet-ledger';
+import type { CashSources } from './balance-wallet-series';
 
 /**
  * The counted rows booked to no account, counted as an account counts its rows (`countedSql`,
@@ -40,6 +43,7 @@ export function coveredByClosingSql(alias: string): string {
 /** What the counted rows a closing balance already contains add up to, per currency, up to `date`. */
 export async function coveredRowsBalances(
   transactions: Repository<Transaction>,
+  exchangeRates: Pick<ExchangeRatesService, 'workspaceCurrency'>,
   workspaceId: string,
   date: string,
 ): Promise<CurrencyAmounts> {
@@ -51,9 +55,10 @@ export async function coveredRowsBalances(
       GROUP BY t.currency`,
     [workspaceId, date],
   );
+  const blank = await ownCurrency(exchangeRates, workspaceId);
   const amounts: CurrencyAmounts = new Map();
   for (const row of rows) {
-    addAmount(amounts, normalizeCurrencyCode(row.currency), Number(row.net) || 0);
+    addAmount(amounts, normalizeCurrencyCode(row.currency) || blank, Number(row.net) || 0);
   }
   return amounts;
 }
@@ -61,20 +66,23 @@ export async function coveredRowsBalances(
 /** What the counted rows booked to no account add, per currency (see `unassignedRowsSql`). */
 export async function unassignedBalances(
   transactions: Repository<Transaction>,
+  exchangeRates: Pick<ExchangeRatesService, 'workspaceCurrency'>,
   workspaceId: string,
 ): Promise<Array<{ currency: string; balance: string }>> {
-  return transactions.query(
+  const rows: Array<{ currency: string; balance: string }> = await transactions.query(
     `SELECT t.currency, SUM(COALESCE(t.credit, 0) - COALESCE(t.debit, 0)) AS balance
        FROM transactions t
       WHERE t.workspace_id = $1 AND ${unassignedRowsSql('t')}
       GROUP BY t.currency`,
     [workspaceId],
   );
+  const blank = await ownCurrency(exchangeRates, workspaceId);
+  return rows.map(row => ({ ...row, currency: normalizeCurrencyCode(row.currency) || blank }));
 }
 
 /** What those rows add up to, per currency, to the end of each of `dates` (ascending). */
 export async function unassignedRowsSeries(
-  transactions: Repository<Transaction>,
+  { transactions, exchangeRates }: CashSources,
   workspaceId: string,
   dates: string[],
 ): Promise<Map<string, CurrencyAmounts>> {
@@ -87,12 +95,17 @@ export async function unassignedRowsSeries(
       ORDER BY t.transaction_date`,
     [workspaceId],
   );
+  const blank = await ownCurrency(exchangeRates, workspaceId);
   const series = new Map<string, CurrencyAmounts>();
   const running: CurrencyAmounts = new Map();
   let index = 0;
   for (const date of dates) {
     while (index < rows.length && (toDateOnly(rows[index].date) as string) <= date) {
-      addAmount(running, normalizeCurrencyCode(rows[index].currency), Number(rows[index].net) || 0);
+      addAmount(
+        running,
+        normalizeCurrencyCode(rows[index].currency) || blank,
+        Number(rows[index].net) || 0,
+      );
       index += 1;
     }
     series.set(date, new Map(running));

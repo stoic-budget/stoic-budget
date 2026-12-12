@@ -6,6 +6,8 @@ import {
   type CurrencyAmounts,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
+import type { ExchangeRatesService } from '../exchange-rates/exchange-rates.service';
+import { ownCurrency } from '../exchange-rates/own-currency';
 import { toDateOnly } from '../wallets/wallet-ledger';
 
 /** Cash over time for the balance sheet and net worth: from accounts, and from bank statements. */
@@ -112,6 +114,7 @@ export async function walletsLeftOutOfNetWorth(
 
 export async function statementCashSeries(
   statementRepository: Repository<Statement>,
+  exchangeRates: Pick<ExchangeRatesService, 'workspaceCurrency'>,
   workspaceId: string,
   dates: string[],
 ): Promise<Map<string, CurrencyAmounts>> {
@@ -144,13 +147,14 @@ export async function statementCashSeries(
     }>();
 
   // The latest closing balance per bank account, then summed per currency.
+  const blank = await ownCurrency(exchangeRates, workspaceId);
   const latestByAccount = new Map<string, { currency: string; balance: number }>();
   const series = new Map<string, CurrencyAmounts>();
   let index = 0;
   for (const date of dates) {
     while (index < rows.length && (toDateOnly(rows[index].date) as string) <= date) {
       const row = rows[index];
-      const currency = normalizeCurrencyCode(row.currency);
+      const currency = normalizeCurrencyCode(row.currency) || blank;
       latestByAccount.set(`${row.bankName ?? ''}|${row.accountNumber ?? ''}|${currency}`, {
         currency,
         balance: toNumber(row.balanceEnd),

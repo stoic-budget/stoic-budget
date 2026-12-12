@@ -2,7 +2,6 @@ import type { Repository } from 'typeorm';
 import type { BalanceAccount } from '../../entities/balance-account.entity';
 import { BalanceAccountType } from '../../entities/balance-account.entity';
 import type { Statement } from '../../entities/statement.entity';
-import type { Transaction } from '../../entities/transaction.entity';
 import type { Wallet } from '../../entities/wallet.entity';
 import {
   addAmount,
@@ -10,6 +9,7 @@ import {
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
 import { statementCashSeries } from './balance-cash-series';
+import type { CashSources } from './balance-wallet-series';
 import { coveredRowsBalances } from './unassigned-rows';
 
 export const OPENING_BALANCES_CODE = 'EQUITY_OPENING_BALANCES';
@@ -22,7 +22,7 @@ export const OPENING_BALANCES_CODE = 'EQUITY_OPENING_BALANCES';
 export async function openingBalances(
   walletRepo: Repository<Wallet>,
   statements: Repository<Statement>,
-  transactions: Repository<Transaction>,
+  { transactions, exchangeRates }: CashSources,
   workspaceId: string,
   date: string,
 ): Promise<CurrencyAmounts> {
@@ -31,8 +31,8 @@ export async function openingBalances(
       where: { workspaceId, isActive: true },
       select: { id: true, initialBalance: true, currency: true },
     }),
-    statementCashSeries(statements, workspaceId, [date]),
-    coveredRowsBalances(transactions, workspaceId, date),
+    statementCashSeries(statements, exchangeRates, workspaceId, [date]),
+    coveredRowsBalances(transactions, exchangeRates, workspaceId, date),
   ]);
   const openings: CurrencyAmounts = new Map();
   for (const wallet of wallets) {

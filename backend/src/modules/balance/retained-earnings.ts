@@ -1,15 +1,15 @@
-import type { Repository } from 'typeorm';
 import { onlyCounted } from '../../common/utils/counted-transactions.util';
-import type { Transaction } from '../../entities';
 import {
   addAmount,
   type CurrencyAmounts,
   normalizeCurrencyCode,
 } from '../exchange-rates/currency-converter';
+import { ownCurrency } from '../exchange-rates/own-currency';
+import type { CashSources } from './balance-wallet-series';
 
 /** Income less spending up to `date`, per currency. */
 export async function retainedEarnings(
-  transactions: Repository<Transaction>,
+  { transactions, exchangeRates }: CashSources,
   workspaceId: string,
   date: string,
 ): Promise<CurrencyAmounts> {
@@ -29,11 +29,12 @@ export async function retainedEarnings(
     .groupBy('transaction.currency')
     .getRawMany<{ currency: string; totalCredit: string; totalDebit: string }>();
 
+  const blank = await ownCurrency(exchangeRates, workspaceId);
   const earnings: CurrencyAmounts = new Map();
   for (const row of rows) {
     addAmount(
       earnings,
-      normalizeCurrencyCode(row.currency),
+      normalizeCurrencyCode(row.currency) || blank,
       (Number(row.totalCredit) || 0) - (Number(row.totalDebit) || 0),
     );
   }

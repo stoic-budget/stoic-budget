@@ -24,6 +24,7 @@ function serviceOver(rows: unknown[], rate: (from: string, date?: string) => num
   );
   const exchangeRates = {
     getRateOrNull: vi.fn(async (from: string, _to: string, date?: string) => rate(from, date)),
+    workspaceCurrency: async () => 'EUR',
   };
   const service = new CashFlowMapService(
     { createQueryBuilder: () => qb } as any,
@@ -122,5 +123,14 @@ describe('cash-flow map exchange rates', () => {
     const csv = cashFlowMapToCsv(map, map.currency);
     expect(csv).toContain('"Groceries","",—,—,—');
     expect(csv).toContain('No exchange rate for CHF');
+  });
+
+  it('counts a row with no currency code in the workspace currency, not as another one', async () => {
+    const { service } = serviceOver([spent('40', '')], () => null);
+
+    const map = await service.getMap(WORKSPACE, PERIOD);
+
+    expect(map.expense.total).toBe(40);
+    expect(map.missingRates).toEqual([]);
   });
 });

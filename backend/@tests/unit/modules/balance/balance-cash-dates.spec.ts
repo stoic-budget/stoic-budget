@@ -35,6 +35,7 @@ describe('balance series dates east of UTC', () => {
 
     const series = await statementCashSeries(
       { createQueryBuilder: () => query } as never,
+      { workspaceCurrency: async () => 'EUR' },
       'workspace-1',
       ['2026-01-30', '2026-01-31'],
     );

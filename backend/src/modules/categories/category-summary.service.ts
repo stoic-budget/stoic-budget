@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, type Repository } from 'typeorm';
 import { appError } from '../../common/errors/app-error';
 import { flowAmountSql, onlyFlows, refundSql } from '../../common/utils/counted-transactions.util';
+import { currencyOrOwn } from '../../common/utils/currency.util';
 import { convertedBucket, roundToScale } from '../../common/utils/money.util';
 import {
   PRIVACY_VIEWER_PARAM,
@@ -114,7 +115,7 @@ export class CategorySummaryService {
     const converter = await CurrencyConverter.load(
       this.exchangeRates,
       target,
-      raw.map(row => ({ currency: normalizeCurrencyCode(row.currency), date: row.day })),
+      raw.map(row => ({ currency: currencyOrOwn(row.currency, target), date: row.day })),
       workspaceId,
     );
     const direction = income ? TransactionType.INCOME : TransactionType.EXPENSE;
@@ -125,7 +126,7 @@ export class CategorySummaryService {
     for (const row of raw) {
       const converted = converter.convert(
         Number(row.amount),
-        normalizeCurrencyCode(row.currency),
+        currencyOrOwn(row.currency, target),
         row.day,
       );
       const amount = convertedBucket(converted, Number(row.count), target);

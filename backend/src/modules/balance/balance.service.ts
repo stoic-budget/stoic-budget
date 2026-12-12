@@ -172,7 +172,7 @@ export class BalanceService {
   }
 
   private getRetainedEarnings(workspaceId: string, date: string) {
-    return retainedEarnings(this.transactionRepository, workspaceId, date);
+    return retainedEarnings(this.cashSources, workspaceId, date);
   }
 
   private async getAutoComputedCashBalance(workspaceId: string, date: string, noRate: LeftOutDays) {
@@ -208,8 +208,8 @@ export class BalanceService {
 
     const [walletSeries, statementSeries, unassignedSeries] = await Promise.all([
       walletCashSeries(this.cashSources, workspaceId, wallets, dates, missing),
-      statementCashSeries(this.statementRepository, workspaceId, dates),
-      unassignedRowsSeries(this.transactionRepository, workspaceId, dates),
+      statementCashSeries(this.statementRepository, this.exchangeRatesService, workspaceId, dates),
+      unassignedRowsSeries(this.cashSources, workspaceId, dates),
     ]);
     return sumSeries(dates, sumSeries(dates, walletSeries, statementSeries), unassignedSeries);
   }
@@ -494,7 +494,7 @@ export class BalanceService {
         openingBalances(
           this.walletRepository,
           this.statementRepository,
-          this.transactionRepository,
+          this.cashSources,
           workspaceId,
           snapshotDate,
         ),

@@ -508,5 +508,20 @@ describe('WalletsService', () => {
       expect(summary.assets).toBe(150);
       expect(summary.unconverted).toEqual([]);
     });
+
+    it('counts a bank balance and rows booked to no account that carry no currency in the workspace currency', async () => {
+      const transactions = testingModule.get<any>(getRepositoryToken(Transaction));
+      transactions.query = vi.fn(async () => [{ currency: '', balance: '40' }]);
+      vi.spyOn(service, 'list').mockResolvedValue([item({ balance: 100 })]);
+      const rates = testingModule.get<any>(ExchangeRatesService);
+      rates.workspaceCurrency = vi.fn(async () => 'EUR');
+      vi.spyOn(rates, 'getRateOrNull').mockResolvedValue(null);
+
+      const summary = await service.summary('ws-1');
+
+      expect(summary.unconverted).toEqual([]);
+      expect(summary.outsideAccounts).toBe(80);
+      expect(summary.assets).toBe(180);
+    });
   });
 });

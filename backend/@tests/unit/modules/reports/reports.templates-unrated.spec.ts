@@ -31,17 +31,17 @@ const rows = [
   row('tx-3', 'KZT', TransactionType.INCOME, 'Sales'),
 ];
 
-function preview(templateId: string) {
+function preview(templateId: string, source = rows, rate = (from: string) => (from === 'USD' ? null : 1)) {
   const qb: any = {
     where: vi.fn(() => qb),
     andWhere: vi.fn(() => qb),
     leftJoinAndSelect: vi.fn(() => qb),
-    getMany: vi.fn(async () => rows.map(item => ({ ...item }))),
+    getMany: vi.fn(async () => source.map(item => ({ ...item }))),
   };
   const service = buildReportsService({
     transactionRepository: { createQueryBuilder: vi.fn(() => qb) },
     exchangeRatesService: {
-      getRateOrNull: vi.fn(async (from: string) => (from === 'USD' ? null : 1)),
+      getRateOrNull: vi.fn(async (from: string) => rate(from)),
     },
   });
   return service.previewTemplate(WS_ID, { templateId, ...PERIOD } as any);
@@ -88,5 +88,16 @@ describe('Report templates — a currency without a rate', () => {
     expect(byId.get('tx-2')?.[6]).toBe('100 USD');
     expect(byId.get('tx-1')?.[5]).toBe(-100);
     expect(document.sections[0].total?.[5]).toBe('—');
+  });
+
+  it('counts a row with no currency code in the workspace currency, with no rate named', async () => {
+    const document = await preview(
+      'pnl',
+      [row('tx-4', '', TransactionType.EXPENSE, 'Fuel')],
+      () => null,
+    );
+
+    expect(document.notes ?? []).toEqual([]);
+    expect(totalsOf(document)).not.toContain('—');
   });
 });

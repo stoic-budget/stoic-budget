@@ -175,9 +175,10 @@ export async function rowsJustAfter(
     }>();
 
   const target = normalizeCurrencyCode(scope.wallet.currency);
+  const blank = await ownCurrency(exchangeRates, scope.workspaceId);
   const listed = rows.map(row => ({
     ...row,
-    currency: normalizeCurrencyCode(row.currency),
+    currency: normalizeCurrencyCode(row.currency) || blank,
     date: toDateOnly(row.date) as string,
   }));
   const converter = await CurrencyConverter.load(
