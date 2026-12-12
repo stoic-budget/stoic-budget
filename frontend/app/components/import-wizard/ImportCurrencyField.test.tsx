@@ -22,4 +22,10 @@ describe('ImportCurrencyField', () => {
     expect(onChange).toHaveBeenCalledWith('EUR');
     await waitFor(() => expect(screen.queryByRole('button', { name: /EUR/ })).toBeNull());
   });
+
+  it.each(['Enter', ' '])('opens the drawer on the %j key', async key => {
+    render(<ImportCurrencyField label="Currency" value="USD" onChange={vi.fn()} />);
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Currency' }), { key });
+    expect(await screen.findAllByRole('button', { name: /EUR/ })).not.toHaveLength(0);
+  });
 });
