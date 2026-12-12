@@ -1,7 +1,5 @@
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
   BadRequestException,
-  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -9,7 +7,6 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Cache } from 'cache-manager';
 import { DataSource, type Repository } from 'typeorm';
 import { assertApiKeyScopes, type PermissionSubject } from '../../common/authz/request-permissions';
 import { appError } from '../../common/errors/app-error';
@@ -28,11 +25,7 @@ import { InvestmentTradesService } from '../investments/investment-trades.servic
 import { MetalsService } from '../investments/metals.service';
 import { ensureAppImportPermission } from './apps/app-import-permission';
 import { importCategoryResolver } from './helpers/import-category';
-import {
-  announceImported,
-  categorizeImported,
-  invalidateCategoryCache,
-} from './helpers/import-follow-up';
+import { announceImported, categorizeImported } from './helpers/import-follow-up';
 import { APP_IMPORT_TARGET, removeImportBatch } from './helpers/import-undo';
 import { importPeriod } from './helpers/import-values';
 import { type ImportTargetKind, TARGET_FIELDS } from './target-aliases';
@@ -79,7 +72,6 @@ export class EntityImportService {
     @Optional() private readonly metalsService?: MetalsService,
     @Optional() private readonly eventEmitter?: EventEmitter2,
     @Optional() private readonly tradesService?: InvestmentTradesService,
-    @Optional() @Inject(CACHE_MANAGER) private readonly cache?: Cache,
   ) {}
 
   /** Importing into `target` (and remembering a mapping for it) needs these rights. */
@@ -275,9 +267,6 @@ export class EntityImportService {
       await manager.getRepository(ImportBatch).update(batch.id, { undoneAt: new Date() });
       return { removed: count, holdings };
     });
-    if (batch.target === APP_IMPORT_TARGET && this.cache) {
-      await invalidateCategoryCache(this.cache, workspaceId);
-    }
     await this.audit(
       userId,
       workspaceId,

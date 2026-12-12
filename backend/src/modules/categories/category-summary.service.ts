@@ -78,7 +78,7 @@ export class CategorySummaryService {
       .addSelect('COUNT(*)', 'count')
       // The debit of an expense, the credit of an income, as the reports read them.
       .addSelect(
-        `SUM(ABS(COALESCE(CASE WHEN transaction.transactionType = :income THEN transaction.credit ELSE transaction.debit END, 0)))`,
+        'SUM(ABS(COALESCE(CASE WHEN transaction.transactionType = :income THEN transaction.credit ELSE transaction.debit END, 0)))',
         'amount',
       )
       .where('transaction.workspaceId = :workspaceId', { workspaceId })

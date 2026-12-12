@@ -170,18 +170,13 @@ export class StatementRowHintsService {
     const type = row.transactionType === TransactionType.INCOME ? 'income' : 'expense';
     const scope = { workspaceId: row.workspaceId, userId };
     let parentId: string | undefined;
-    let createdAny = false;
     for (const level of path.split(':')) {
       const found = await categoryByName(repository, scope, level, type, {
         parentId,
         create: true,
       });
       if (!found) return null;
-      createdAny ||= found.created;
       parentId = found.id;
-    }
-    if (createdAny) {
-      await this.classificationService.invalidateWorkspaceCategoriesCache(row.workspaceId);
     }
     return parentId ?? null;
   }

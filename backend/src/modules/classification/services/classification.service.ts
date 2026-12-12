@@ -456,9 +456,6 @@ export class ClassificationService {
         if (!created) throw error;
         return created.id;
       }
-      if (workspaceId) {
-        await this.invalidateWorkspaceCategoriesCache(workspaceId);
-      }
     } else if (!category.color && color) {
       if (workspaceId && category.source !== CategorySource.PARSING) {
         category.source = CategorySource.PARSING;
@@ -471,12 +468,6 @@ export class ClassificationService {
     }
 
     return category?.id;
-  }
-
-  async invalidateWorkspaceCategoriesCache(workspaceId: string): Promise<void> {
-    await this.cacheManager.del(`categories:${workspaceId}:all`);
-    await this.cacheManager.del(`categories:${workspaceId}:${CategoryType.INCOME}`);
-    await this.cacheManager.del(`categories:${workspaceId}:${CategoryType.EXPENSE}`);
   }
 
   /**
