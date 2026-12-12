@@ -7,6 +7,8 @@ import { walletItem } from '@/app/test/fixtures/contracts';
 import { accountToForm, emptyAccountForm } from '../hooks/useAccounts';
 import { AccountFormDrawer } from './AccountFormDrawer';
 
+const phone = vi.hoisted(() => ({ on: false }));
+vi.mock('@/app/hooks/useIsMobile', () => ({ useIsMobile: () => phone.on }));
 vi.mock('@/app/hooks/useWorkspaceId', () => ({ useWorkspaceId: () => 'ws-1' }));
 vi.mock('@/app/components/transactions/hooks/useWorkspaceMembers', () => ({
   useWorkspaceMembers: () => [],
@@ -29,6 +31,7 @@ vi.mock('@/app/i18n', async () => {
     useLocale: () => ({ locale: 'en' }),
     useIntlayer: () =>
       autoDictionary({
+        typeLabel: value('Type'),
         typeChecking: value('Checking'),
         typeCreditCard: value('Credit card'),
         typeLoan: value('Loan'),
@@ -51,25 +54,30 @@ const drawer = (type: WalletType, editing: boolean) =>
     />,
   );
 
+const pickType = (name: string) => {
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Type' }));
+  fireEvent.click(screen.getByRole('option', { name }));
+};
+
 describe('AccountFormDrawer', () => {
   it('warns that a loan turned into an everyday account loses its loan terms', () => {
     drawer('loan', true);
     expect(screen.queryByText('Saving deletes the loan terms')).toBeNull();
 
     // From one debt type to another the terms stay.
-    fireEvent.click(screen.getByRole('radio', { name: 'Credit card' }));
+    pickType('Credit card');
     expect(screen.queryByText('Saving deletes the loan terms')).toBeNull();
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Checking' }));
+    pickType('Checking');
     expect(screen.getByRole('note')).toHaveTextContent('Saving deletes the loan terms');
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Loan' }));
+    pickType('Loan');
     expect(screen.queryByRole('note')).toBeNull();
   });
 
   it('says nothing for a new account or one that never was a debt', () => {
     drawer('loan', false);
-    fireEvent.click(screen.getByRole('radio', { name: 'Checking' }));
+    pickType('Checking');
     expect(screen.queryByRole('note')).toBeNull();
   });
 
@@ -111,5 +119,25 @@ describe('AccountFormDrawer', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(save);
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ openingBalance: '1 500' }));
+  });
+
+  it('draws each type with its icon in the list', () => {
+    drawer('checking', false);
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Type' }));
+
+    const options = screen.getAllByRole('option');
+    expect(options).toHaveLength(7);
+    expect(options.every(option => option.querySelector('svg'))).toBe(true);
+  });
+
+  it('leaves the list to the phone, as plain text', () => {
+    phone.on = true;
+    drawer('checking', false);
+    const select = screen.getByRole('combobox', { name: 'Type' });
+
+    expect(select.tagName).toBe('SELECT');
+    expect(select.querySelectorAll('option')).toHaveLength(7);
+    expect(select.querySelector('option *')).toBeNull();
+    phone.on = false;
   });
 });

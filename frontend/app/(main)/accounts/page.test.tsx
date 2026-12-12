@@ -109,6 +109,11 @@ function serve(
   );
 }
 
+const pickType = (drawer: HTMLElement, name: string) => {
+  fireEvent.mouseDown(within(drawer).getByRole('combobox', { name: /type/i }));
+  fireEvent.click(screen.getByRole('option', { name }));
+};
+
 describe('AccountsPage', () => {
   beforeEach(() => {
     api.get.mockReset();
@@ -290,7 +295,7 @@ describe('AccountsPage', () => {
     fireEvent.change(within(drawer).getByLabelText('Name'), { target: { value: 'ACME Card' } });
     expect(within(drawer).queryByLabelText('Credit limit')).not.toBeInTheDocument();
 
-    fireEvent.click(within(drawer).getByRole('radio', { name: 'Credit card' }));
+    pickType(drawer, 'Credit card');
     const limit = within(drawer).getByLabelText('Credit limit');
     const save = within(drawer).getByRole('button', { name: 'save' });
 
@@ -319,9 +324,9 @@ describe('AccountsPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add account' }));
     const drawer = await screen.findByRole('dialog');
     fireEvent.change(within(drawer).getByLabelText('Name'), { target: { value: 'Everyday' } });
-    fireEvent.click(within(drawer).getByRole('radio', { name: 'Credit card' }));
+    pickType(drawer, 'Credit card');
     fireEvent.change(within(drawer).getByLabelText('Credit limit'), { target: { value: '5000' } });
-    fireEvent.click(within(drawer).getByRole('radio', { name: 'Checking' }));
+    pickType(drawer, 'Checking');
     expect(within(drawer).queryByLabelText('Credit limit')).not.toBeInTheDocument();
 
     fireEvent.click(within(drawer).getByRole('button', { name: 'save' }));
