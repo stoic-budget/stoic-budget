@@ -8,10 +8,10 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "peerDependencies": {
-    "effect": "4.2.0"
+    "effect": "4.2.1"
   },
   "devDependencies": {
-    "effect": "4.2.0",
+    "effect": "4.2.1",
     "typescript": "~6.0.3"
   }
 }
