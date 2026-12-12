@@ -65,7 +65,8 @@ export function AccountRow({
             <>
               {t.balance.value}:{' '}
               <PrivateAmount>
-                {formatStoredNumber(account.balance, minorUnitsOf(account.currency))} {account.currency}
+                {formatStoredNumber(account.balance, minorUnitsOf(account.currency))}{' '}
+                {account.currency}
               </PrivateAmount>
             </>
           ) : (
