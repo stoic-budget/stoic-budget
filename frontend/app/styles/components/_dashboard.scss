@@ -33,40 +33,10 @@
     border: 1px solid $seneca-color-ink-150;
     border-radius: $seneca-radius-lg;
     overflow: hidden;
-    // Its own stacking context, so the background icon sits under the text.
-    isolation: isolate;
 
     @include dark {
       background: $seneca-color-surface-dk;
       border-color: $seneca-color-ink-150-dk;
-    }
-  }
-
-  // What the figure is, drawn large and faint at the card's right, centred on
-  // its height and whole inside the card: a background, not an element. Not in
-  // the middle, where the figure and the sparkline are read. Sage at 15% in
-  // both themes (--cat-tone-1 is lighter in dark), a 1.5px line at any size.
-  &__stat-icon {
-    position: absolute;
-    top: 50%;
-    right: 16px;
-    z-index: -1;
-    width: 120px;
-    height: 120px;
-    transform: translateY(-50%);
-    color: var(--cat-tone-1);
-    opacity: 0.15;
-    pointer-events: none;
-
-    * {
-      stroke-width: 1.5px;
-      vector-effect: non-scaling-stroke;
-    }
-
-    @media (max-width: 640px) {
-      right: 12px;
-      width: 88px;
-      height: 88px;
     }
   }
 
@@ -130,7 +100,7 @@
   }
 
   &__stat-value {
-    font-weight: 600;
+    font-weight: 500;
     color: $seneca-color-figure;
     letter-spacing: -0.015em;
     margin-top: 6px;
@@ -283,6 +253,26 @@
         text-decoration: underline;
       }
     }
+  }
+
+  // The line under the pointer: the box takes the tile's spare height, the dot sits on it.
+  &__stat-hover {
+    position: relative;
+    height: 100%;
+    // The spark box lets the pointer through; with hints this one takes it.
+    pointer-events: auto;
+    // A finger drags along the line; up and down still scrolls the page.
+    touch-action: pan-y;
+  }
+
+  &__stat-mark {
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
   }
 
   &__stat-spark {
@@ -686,11 +676,9 @@
 
     th {
       padding: 0 0 6px 16px;
-      font-size: 11px;
+      font-size: 12px;
       font-weight: 500;
       text-align: right;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
       color: var(--muted-foreground);
     }
 
@@ -735,7 +723,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-weight: 600;
+    font-weight: 500;
   }
 
   /* A chart with the row to itself, and what explains it beside (net worth, cash runway). */
@@ -910,7 +898,7 @@
   &__empty-title {
     margin: 0 0 8px;
     font-size: 20px;
-    font-weight: 700;
+    font-weight: 500;
     color: $seneca-color-ink-900;
 
     @include dark {
@@ -938,7 +926,7 @@
     color: #fff;
     padding: 12px 24px;
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
     border-radius: $seneca-radius-md;
     text-decoration: none;
     transition: background-color 150ms;
@@ -1047,7 +1035,7 @@
     min-width: 44px;
     text-align: center;
     font-size: 13px;
-    font-weight: $seneca-font-weight-semibold;
+    font-weight: $seneca-font-weight-medium;
     font-variant-numeric: tabular-nums;
     color: $seneca-color-ink-900;
 
@@ -1643,7 +1631,7 @@
     padding: 1px 8px;
     border-radius: 999px;
     font-size: 11px;
-    font-weight: $seneca-font-weight-semibold;
+    font-weight: $seneca-font-weight-medium;
     background: $seneca-color-warning-soft;
     color: $seneca-color-warning;
 

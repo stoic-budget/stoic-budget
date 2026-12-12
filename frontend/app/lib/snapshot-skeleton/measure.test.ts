@@ -23,7 +23,9 @@ function place<T extends Element>(el: T, box: Box): T {
 
 function element(tag: string, box: Box, style: Partial<CSSStyleDeclaration> = {}): HTMLElement {
   const el = place(document.createElement(tag), box);
-  Object.assign(el.style, style);
+  // jsdom computes no shadow as "currentcolor none", which would box every
+  // element, and fills buttons grey, as a page without the app's reset would.
+  Object.assign(el.style, { boxShadow: 'none', backgroundColor: 'transparent', ...style });
   return el;
 }
 

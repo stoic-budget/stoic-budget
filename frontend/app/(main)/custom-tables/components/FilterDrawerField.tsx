@@ -119,7 +119,7 @@ export function FilterDrawerField(props: FilterDrawerFieldProps): React.JSX.Elem
               >
                 <ChevronLeft size={20} />
               </button>
-              <span style={{ fontSize: 18, fontWeight: 600 }}>{label}</span>
+              <span style={{ fontSize: 18, fontWeight: 500 }}>{label}</span>
             </div>
           }
         >

@@ -42,12 +42,12 @@ interface McpServerDrawerProps {
 
 const sectionLabelStyle = {
   fontSize: 13,
-  fontWeight: 600,
+  fontWeight: 500,
   color: 'var(--text-secondary)',
   mb: 1.5,
 };
 
-const stepLabelStyle = { fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 };
+const stepLabelStyle = { fontSize: 13, color: 'var(--text-secondary)', fontWeight: 500 };
 
 const codeBlockStyle = {
   background: 'var(--muted)',
@@ -161,7 +161,7 @@ export function McpServerDrawer({ isOpen, onClose, onBack, zIndex }: McpServerDr
                     background: 'var(--primary-fill)',
                     color: tokens.color.primaryContrast,
                     fontSize: 12,
-                    fontWeight: 600,
+                    fontWeight: 500,
                     cursor: 'pointer',
                   }}
                 >
@@ -266,7 +266,7 @@ export function McpServerDrawer({ isOpen, onClose, onBack, zIndex }: McpServerDr
                       background: 'var(--primary-fill)',
                       color: tokens.color.primaryContrast,
                       fontSize: 12,
-                      fontWeight: 600,
+                      fontWeight: 500,
                       cursor: keyName.trim() ? 'pointer' : 'not-allowed',
                       opacity: keyName.trim() ? 1 : 0.5,
                       whiteSpace: 'nowrap',
@@ -321,7 +321,7 @@ export function McpServerDrawer({ isOpen, onClose, onBack, zIndex }: McpServerDr
                     }}
                   >
                     <Box>
-                      <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{key.name}</Typography>
+                      <Typography sx={{ fontSize: 13, fontWeight: 500 }}>{key.name}</Typography>
                       <Typography
                         sx={{
                           fontSize: 11,
@@ -362,7 +362,7 @@ export function McpServerDrawer({ isOpen, onClose, onBack, zIndex }: McpServerDr
 
       {/* New key dialog — shown only once */}
       <Dialog open={Boolean(newKey)} onClose={clearNewKey} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>{t.saveKeyTitle}</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 500 }}>{t.saveKeyTitle}</DialogTitle>
         <DialogContent>
           <Typography sx={{ fontSize: 13, color: 'var(--text-secondary)', mb: 2 }}>
             {t.saveKeyHint}
@@ -394,7 +394,7 @@ export function McpServerDrawer({ isOpen, onClose, onBack, zIndex }: McpServerDr
         maxWidth="xs"
         fullWidth
       >
-        <DialogTitle sx={{ fontWeight: 700 }}>{t.revokeTitle}</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 500 }}>{t.revokeTitle}</DialogTitle>
         <DialogContent>
           <Typography sx={{ fontSize: 13, color: 'var(--text-secondary)' }}>
             {t.revokeHint}

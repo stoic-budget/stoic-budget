@@ -17,7 +17,7 @@ request's "What". If they also hand you the author's conclusions, ignore them an
 
 Follow the **Hard rules** and **How to run things** sections of `.claude/agents/code-reviewer.md`: never
 stash, reset or switch branches in the shared tree; probes are temporary `zz-probe-` files you delete; mutation
-checks restore from your own copy; scratch databases only, never `finflow`, dropped when done. Read the
+checks restore from your own copy; databases only from `check.sh`, never the dev one. Read the
 `.claude/rules/*.md` files for the areas touched (security, database, idempotency, effect).
 
 ## What to attack
@@ -31,7 +31,8 @@ Take each area the change touches; skip one only when the diff truly cannot reac
   (scoped and unscoped), a session of another user. Note what a stolen session alone can do.
 - **Money.** Minor units or exact decimals; rounding at the edges (0.005, negative, zero); other currencies
   and missing rates; transfers and splits counted once; private and excluded rows.
-- **Migrations.** `up` on data of real shape (copy the dev DB into a scratch DB with `pg_dump`), a second `up`
+- **Migrations.** `up` on data of real shape (a demo seed plus the rows the change is about: `check.sh` migrates an
+  empty database first, so chain `seed:demo:dev`, your rows, `migration:revert` and `migration:run:dev` in one `sh -c`), a second `up`
   (idempotent), `down`, defaults and backfills on existing rows, lock time on big tables, and what an upgrade
   of a running instance does to existing data.
 - **Secrets.** Nothing secret in logs, audit rows, error bodies, backups, exports or API responses.
@@ -56,5 +57,4 @@ Verdict: approve | approve with conditions: <conditions> | do not approve: <why>
 ```
 
 Then, below it, the evidence: findings most severe first (file:line, the failure scenario, the command and
-its output, `CONFIRMED` or `PLAUSIBLE`), and the exact commands you ran. Clean up probes and scratch
-databases and confirm `git status` shows nothing you created.
+its output, `CONFIRMED` or `PLAUSIBLE`), and the exact commands you ran. Clean up probes and confirm `git status` shows nothing you created.

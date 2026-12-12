@@ -51,7 +51,7 @@ export function AccountRow({
       }}
     >
       <Box sx={{ minWidth: 0 }}>
-        <Typography sx={{ fontSize: 14, fontWeight: 650, color: 'text.primary' }}>
+        <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'text.primary' }}>
           {account.name}
           {account.org ? (
             <Typography component="span" sx={{ fontSize: 12, color: 'text.secondary', ml: 1 }}>
@@ -77,7 +77,7 @@ export function AccountRow({
         {health ? (
           <Typography
             data-testid={`bank-sync-health-${account.id}`}
-            sx={{ fontSize: 12, color: 'warning.main', fontWeight: 650 }}
+            sx={{ fontSize: 12, color: 'warning.main', fontWeight: 500 }}
           >
             {health === 'stale' ? t.healthStale : null}
             {health === 'incomplete'

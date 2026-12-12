@@ -301,7 +301,7 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
           current={invoice?.invoiceNumber ?? t.detail.newTitle}
           className="seneca-invoice-detail__crumbs"
         />
-        <h1 style={{ fontSize: 22, fontWeight: 600 }}>
+        <h1 style={{ fontSize: 22, fontWeight: 500 }}>
           {invoice?.invoiceNumber ?? t.detail.newTitle}
         </h1>
         {invoice && (
@@ -593,7 +593,7 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
                       display: 'flex',
                       justifyContent: 'space-between',
                       fontSize: 14,
-                      fontWeight: 600,
+                      fontWeight: 500,
                     }}
                   >
                     <span>{t.detail.amountDue.value}</span>
@@ -684,7 +684,7 @@ export function InvoiceDetailView({ invoiceId }: InvoiceDetailViewProps): React.
                     <span style={{ color: 'var(--text-secondary)' }}>
                       {formatInvoiceDate(note.issueDate, locale)}
                     </span>
-                    <span style={{ fontWeight: 600 }}>{note.creditNoteNumber}</span>
+                    <span style={{ fontWeight: 500 }}>{note.creditNoteNumber}</span>
                     <span className={PRIVATE_CLASS}>
                       {formatMoney(
                         Number(

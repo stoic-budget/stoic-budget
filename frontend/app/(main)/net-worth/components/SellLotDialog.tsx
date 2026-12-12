@@ -138,7 +138,7 @@ export function SellLotDialog({
               component="span"
               variant="body2"
               className={PRIVATE_CLASS}
-              sx={{ color: realized >= 0 ? 'success.main' : 'error.main', fontWeight: 600 }}
+              sx={{ color: realized >= 0 ? 'success.main' : 'error.main', fontWeight: 500 }}
             >
               {realized >= 0 ? '+' : '−'}
               {formatMoney(Math.abs(realized), currency, locale)}

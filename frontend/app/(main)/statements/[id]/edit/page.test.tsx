@@ -9,6 +9,7 @@ import {
   receiptRecord,
   transactionItem,
 } from '@/app/test/fixtures/contracts';
+import { tokenColor } from '@/app/test/theme-tokens';
 import EditStatementPage from './page';
 
 const apiGet = vi.hoisted(() => vi.fn());
@@ -532,9 +533,11 @@ describe('EditStatementPage locale', () => {
     ) as HTMLElement | null;
 
     expect(parsingSummary?.textContent).toBe('Parsing details');
-    expect(getComputedStyle(parsingSummary as HTMLElement).color).toBe('var(--primary)');
+    const primary = tokenColor('--primary');
+    const muted = tokenColor('--text-muted');
+    expect(getComputedStyle(parsingSummary as HTMLElement).color).toBe(primary);
     expect(summaryLine?.textContent).toContain('1 transactions · KZT');
-    expect(getComputedStyle(summaryLine as HTMLElement).color).toBe('var(--text-muted)');
+    expect(getComputedStyle(summaryLine as HTMLElement).color).toBe(muted);
   });
 
   it('has no statement-wide category: no header button, nothing to fix for it', async () => {

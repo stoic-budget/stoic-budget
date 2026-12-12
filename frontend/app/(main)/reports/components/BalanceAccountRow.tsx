@@ -130,7 +130,7 @@ function RowLabel({
           textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',
           fontSize: isSection ? 16 : 14,
-          fontWeight: isSection ? 600 : 400,
+          fontWeight: isSection ? 500 : 400,
           color: 'var(--foreground)',
         }}
       >
@@ -171,7 +171,7 @@ function RowAmount({
     );
   }
   return (
-    <span style={{ fontSize: 14, fontWeight: isSection ? 600 : 500, color: 'var(--foreground)' }}>
+    <span style={{ fontSize: 14, fontWeight: isSection ? 500 : 400, color: 'var(--foreground)' }}>
       {formatCurrency(account.amount)}
     </span>
   );

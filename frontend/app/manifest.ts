@@ -17,9 +17,9 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/dashboard',
     display: 'standalone',
     // biome-ignore lint/style/useNamingConvention: key name is fixed by the web app manifest spec
-    background_color: '#ebe7df',
+    background_color: '#f3f2ef',
     // biome-ignore lint/style/useNamingConvention: key name is fixed by the web app manifest spec
-    theme_color: '#ebe7df',
+    theme_color: '#f3f2ef',
     icons: [
       {
         src: '/images/favicon-new.png',

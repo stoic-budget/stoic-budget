@@ -34,7 +34,7 @@ const tabBtnStyle = (active: boolean) => ({
   background: active ? 'var(--primary-fill)' : 'transparent',
   color: active ? tokens.color.primaryContrast : 'var(--text-secondary)',
   fontSize: 13,
-  fontWeight: 600,
+  fontWeight: 500,
   cursor: 'pointer',
   transition: 'background 0.15s, color 0.15s',
 });
@@ -60,7 +60,7 @@ const actionBtnStyle = (variant: 'danger' | 'default' | 'primary') => ({
         ? tokens.color.primaryContrast
         : 'var(--text-secondary)',
   fontSize: 12,
-  fontWeight: 600,
+  fontWeight: 500,
   cursor: 'pointer',
 });
 
@@ -196,7 +196,7 @@ export function WebhooksDrawer({ isOpen, onClose, onBack, zIndex }: WebhooksDraw
                   background: alpha(theme.palette.success.main, 0.06),
                 })}
               >
-                <Typography sx={{ fontSize: 12, fontWeight: 600, color: 'success.main', mb: 1 }}>
+                <Typography sx={{ fontSize: 12, fontWeight: 500, color: 'success.main', mb: 1 }}>
                   {t.tokenOnce}
                 </Typography>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -236,7 +236,7 @@ export function WebhooksDrawer({ isOpen, onClose, onBack, zIndex }: WebhooksDraw
                     ).map(([label, url]) => (
                       <Box key={url}>
                         <Typography
-                          sx={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)' }}
+                          sx={{ fontSize: 11, fontWeight: 500, color: 'var(--text-secondary)' }}
                         >
                           {label}
                         </Typography>
@@ -294,7 +294,7 @@ export function WebhooksDrawer({ isOpen, onClose, onBack, zIndex }: WebhooksDraw
                   >
                     <Box sx={{ flex: 1, minWidth: 0 }}>
                       <Typography
-                        sx={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}
+                        sx={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)' }}
                       >
                         {ep.name}
                       </Typography>
@@ -318,7 +318,7 @@ export function WebhooksDrawer({ isOpen, onClose, onBack, zIndex }: WebhooksDraw
                           : theme.palette.action.hover,
                         color: ep.isActive ? 'success.main' : 'var(--text-secondary)',
                         fontSize: 11,
-                        fontWeight: 600,
+                        fontWeight: 500,
                         cursor: 'pointer',
                       })}
                       onClick={() => void toggleEndpoint(ep.id, ep.isActive)}
@@ -434,7 +434,7 @@ export function WebhooksDrawer({ isOpen, onClose, onBack, zIndex }: WebhooksDraw
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                       <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography
-                          sx={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}
+                          sx={{ fontSize: 13, fontWeight: 500, color: 'var(--text-primary)' }}
                         >
                           {sub.name}
                         </Typography>
@@ -476,7 +476,7 @@ export function WebhooksDrawer({ isOpen, onClose, onBack, zIndex }: WebhooksDraw
                             background: alpha(theme.palette.primary.main, 0.08),
                             color: 'primary.main',
                             fontSize: 11,
-                            fontWeight: 600,
+                            fontWeight: 500,
                           })}
                         >
                           {eventLabel(evt)}
@@ -536,7 +536,7 @@ export function WebhooksDrawer({ isOpen, onClose, onBack, zIndex }: WebhooksDraw
                 />
                 <Box>
                   <Typography
-                    sx={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', mb: 0.5 }}
+                    sx={{ fontSize: 12, fontWeight: 500, color: 'var(--text-secondary)', mb: 0.5 }}
                   >
                     {t.eventsLabel}
                   </Typography>

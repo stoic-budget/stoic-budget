@@ -90,6 +90,7 @@ describe('ReportHistory', () => {
           ],
         },
       })
+      .mockResolvedValueOnce({ data: new Blob(['report']) })
       .mockResolvedValueOnce({ data: new Blob(['report']) });
 
     render(<ReportHistory />);
@@ -99,16 +100,20 @@ describe('ReportHistory', () => {
       expect(screen.getAllByText('Profit & Loss (P&L)')).toHaveLength(2);
     });
 
-    const buttons = screen.getAllByRole('button', { name: 'Re-download Profit & Loss (P&L)' });
+    const name = 'Re-download Profit & Loss (P&L)';
+    // Both layouts hold the button; the media query shows one of them.
+    const buttons = screen.getAllByRole('button', { name, hidden: true });
     expect(buttons).toHaveLength(2);
-    fireEvent.click(buttons[0]);
+    const shown = screen.getByRole('button', { name });
+    const download = ['/reports/history/report-1/download', { responseType: 'blob' }] as const;
 
-    await waitFor(() => {
-      expect(apiGet).toHaveBeenNthCalledWith(2, '/reports/history/report-1/download', {
-        responseType: 'blob',
-      });
-    });
-    expect(clickSpy).toHaveBeenCalled();
+    fireEvent.click(shown);
+    await waitFor(() => expect(clickSpy).toHaveBeenCalledTimes(1));
+    expect(apiGet).toHaveBeenNthCalledWith(2, ...download);
+
+    fireEvent.click(buttons.find(button => button !== shown) as HTMLElement);
+    await waitFor(() => expect(clickSpy).toHaveBeenCalledTimes(2));
+    expect(apiGet).toHaveBeenNthCalledWith(3, ...download);
   });
 
   it('renders localized headers and empty state copy from i18n', async () => {

@@ -197,7 +197,7 @@ export function NotesPanel({ entityType, entityId, showTitle = true }: NotesPane
       {showTitle && (
         <Typography
           component="h3"
-          sx={{ fontSize: 15, fontWeight: 600, color: 'var(--foreground)', m: 0 }}
+          sx={{ fontSize: 15, fontWeight: 500, color: 'var(--foreground)', m: 0 }}
         >
           {t.title.value}
           {notes.length > 0 && (
@@ -337,13 +337,13 @@ export function NotesPanel({ entityType, entityId, showTitle = true }: NotesPane
                 alignItems: 'center',
                 justifyContent: 'center',
                 fontSize: 13,
-                fontWeight: 600,
+                fontWeight: 500,
                 flexShrink: 0,
               }}
             >
               {initialOf(note.author?.name ?? '')}
             </Box>
-            <Typography sx={{ fontSize: 14, fontWeight: 600, color: 'var(--foreground)' }}>
+            <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'var(--foreground)' }}>
               {note.author?.name ?? t.unknownAuthor.value}
             </Typography>
             <Typography sx={{ fontSize: 12, color: 'var(--muted-foreground)', ml: 'auto' }}>
@@ -357,7 +357,7 @@ export function NotesPanel({ entityType, entityId, showTitle = true }: NotesPane
                 component="span"
                 // Сегменты — производная от текста и не переупорядочиваются.
                 key={`${note.id}-${index}`}
-                sx={segment.isMention ? { color: 'var(--primary)', fontWeight: 600 } : undefined}
+                sx={segment.isMention ? { color: 'var(--primary)', fontWeight: 500 } : undefined}
               >
                 {segment.text}
               </Box>
@@ -376,7 +376,7 @@ export function NotesPanel({ entityType, entityId, showTitle = true }: NotesPane
                 background: 'none',
                 p: 0,
                 fontSize: 12,
-                fontWeight: 600,
+                fontWeight: 500,
                 cursor: 'pointer',
                 color: 'var(--primary)',
               }}

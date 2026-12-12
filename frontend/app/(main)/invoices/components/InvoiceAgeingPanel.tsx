@@ -53,7 +53,7 @@ export function InvoiceAgeingPanel(): React.JSX.Element | null {
 
   return (
     <div className="seneca-payable-list" style={{ marginBottom: 24 }}>
-      <div style={{ padding: '12px 16px 0', fontSize: 15, fontWeight: 600 }}>
+      <div style={{ padding: '12px 16px 0', fontSize: 15, fontWeight: 500 }}>
         {t.detail.ageingTitle}
       </div>
 
@@ -96,14 +96,14 @@ export function InvoiceAgeingPanel(): React.JSX.Element | null {
                   ))}
                   <td
                     className={`seneca-payable-list__td ${PRIVATE_CLASS}`}
-                    style={{ textAlign: 'right', fontWeight: 600 }}
+                    style={{ textAlign: 'right', fontWeight: 500 }}
                   >
                     {formatMoney(row.total, row.currency, locale)}
                   </td>
                 </tr>
               ))}
               {report.totals.map(total => (
-                <tr key={`total-${total.currency}`} style={{ fontWeight: 600 }}>
+                <tr key={`total-${total.currency}`} style={{ fontWeight: 500 }}>
                   <td className="seneca-payable-list__td">{total.currency}</td>
                   {buckets.map(bucket => (
                     <td

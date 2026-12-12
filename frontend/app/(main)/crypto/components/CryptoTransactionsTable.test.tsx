@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { tokenColor } from '@/app/test/theme-tokens';
 import type { CryptoTransaction } from '../hooks/useCrypto';
 import { CryptoTransactionsTable } from './CryptoTransactionsTable';
 
@@ -66,7 +67,7 @@ describe('CryptoTransactionsTable', () => {
     // Name and network are both "Tron": said once, not twice.
     expect(screen.getAllByText('Tron')).toHaveLength(1);
     expect(screen.getByText('Oct 7, 2026')).toBeInTheDocument();
-    expect(screen.getByText(/\+12\.5 USDT/)).toHaveStyle({ color: 'var(--money-up)' });
+    expect(screen.getByText(/\+12\.5 USDT/)).toHaveStyle({ color: tokenColor('--money-up') });
     // No frame or title of its own inside another card.
     expect(screen.queryByText('Transactions')).not.toBeInTheDocument();
   });

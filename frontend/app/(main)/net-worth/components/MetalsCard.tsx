@@ -292,7 +292,7 @@ function MetalTotalsRow({
         <Typography
           variant="subtitle1"
           sx={{
-            fontWeight: 600,
+            fontWeight: 500,
           }}
         >
           {t[METAL_KEYS[totals.metal] as 'metalGold']}

@@ -30,7 +30,7 @@ export function ReceiptExportDialog({
   const t = useIntlayer('receiptDocumentPage');
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ fontSize: 22, fontWeight: 600 }}>{t.confirmExportTitle}</DialogTitle>
+      <DialogTitle sx={{ fontSize: 22, fontWeight: 500 }}>{t.confirmExportTitle}</DialogTitle>
       <DialogContent dividers>
         <DemoNotice />
         <Typography style={{ fontSize: 16, lineHeight: 2, color: c.ink800 }}>

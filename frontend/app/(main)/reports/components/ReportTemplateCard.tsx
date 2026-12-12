@@ -79,7 +79,7 @@ export function ReportTemplateCard({
             component={RowButton}
             variant="body2"
             sx={{
-              fontWeight: 600,
+              fontWeight: 500,
               color: 'var(--foreground)',
               lineHeight: 1.3,
             }}
@@ -104,7 +104,7 @@ export function ReportTemplateCard({
               color: 'var(--muted-foreground)',
               px: 1,
               py: 0.25,
-              fontSize: 10,
+              fontSize: 11,
               fontWeight: 500,
               textTransform: 'uppercase',
               borderRadius: tokens.radius.xs,

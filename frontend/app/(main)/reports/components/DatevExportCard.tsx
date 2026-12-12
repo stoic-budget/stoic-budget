@@ -169,7 +169,7 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
         p: { xs: 2, sm: 3 },
       }}
     >
-      <Typography sx={{ fontSize: 14, fontWeight: 600, color: 'text.primary' }}>
+      <Typography sx={{ fontSize: 14, fontWeight: 500, color: 'text.primary' }}>
         {t.title.value}
       </Typography>
       <Typography sx={{ mt: 0.5, mb: 2, fontSize: 13, color: 'text.secondary', maxWidth: 640 }}>
@@ -236,7 +236,7 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
         </Typography>
       ) : null}
 
-      <Typography sx={{ mt: 3, fontSize: 13, fontWeight: 600, color: 'text.primary' }}>
+      <Typography sx={{ mt: 3, fontSize: 13, fontWeight: 500, color: 'text.primary' }}>
         {fill(t.mappingTitle.value, { year })}
       </Typography>
       <Typography sx={{ mt: 0.5, mb: 1, fontSize: 12, color: 'text.secondary', maxWidth: 640 }}>
@@ -291,7 +291,7 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
 
       {(mapping.data?.bankAccounts ?? []).length > 0 ? (
         <Box sx={{ mt: 3 }} data-testid="datev-banks">
-          <Typography sx={{ fontSize: 13, fontWeight: 600, color: 'text.primary' }}>
+          <Typography sx={{ fontSize: 13, fontWeight: 500, color: 'text.primary' }}>
             {t.bankAccountsTitle.value}
           </Typography>
           <Typography sx={{ mt: 0.5, mb: 1, fontSize: 12, color: 'text.secondary', maxWidth: 640 }}>
@@ -348,7 +348,7 @@ export function DatevExportCard({ year }: { year: number }): React.ReactElement 
           startIcon={<Download size={16} />}
           disabled={downloading || numbersMissing || !preview.data?.bookings}
           onClick={() => void download()}
-          sx={{ textTransform: 'none', fontWeight: 600 }}
+          sx={{ textTransform: 'none', fontWeight: 500 }}
         >
           {downloading ? t.preparing.value : t.download.value}
         </Button>

@@ -251,7 +251,7 @@ export function AiAssistantDrawer({ isOpen, onClose, onBack, zIndex }: AiAssista
                 <Typography
                   component={RowButton}
                   sx={{
-                    fontWeight: 600,
+                    fontWeight: 500,
                     fontSize: 13,
                     color: 'var(--text-primary)',
                   }}
@@ -270,7 +270,7 @@ export function AiAssistantDrawer({ isOpen, onClose, onBack, zIndex }: AiAssista
                 <Typography
                   sx={{
                     fontSize: 11,
-                    fontWeight: 600,
+                    fontWeight: 500,
                     color: 'primary.main',
                     mt: 'auto',
                     pt: 0.5,

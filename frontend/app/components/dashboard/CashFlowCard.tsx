@@ -1,9 +1,9 @@
 'use client';
 
-import BarChartOutlined from '@mui/icons-material/BarChartOutlined';
 import type React from 'react';
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { formatMonthLabel, formatNetAmount } from '@/app/components/charts/chart-format';
+import { BarChart3 } from '@/app/components/icons';
 import { PRIVATE_CLASS, PrivateAmount } from '@/app/components/ui/private-amount';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import {
@@ -144,7 +144,7 @@ export function CashFlowCard({
           </div>
           {!hasMoney ? (
             <div className="seneca-chart__box">
-              <CardEmpty icon={BarChartOutlined} fill>
+              <CardEmpty icon={BarChart3} fill>
                 {t.empty}
               </CardEmpty>
             </div>

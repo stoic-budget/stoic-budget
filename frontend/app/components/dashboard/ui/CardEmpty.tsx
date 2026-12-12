@@ -1,10 +1,10 @@
-import type { SvgIconProps } from '@mui/material/SvgIcon';
 import clsx from 'clsx';
 import type React from 'react';
+import type { LucideIcon } from '@/app/components/icons';
 
 export interface CardEmptyProps {
-  /** An MUI icon that says what the card would show, drawn large above the text. */
-  icon: React.ComponentType<SvgIconProps>;
+  /** The icon that says what the card would show, drawn large above the text. */
+  icon: LucideIcon;
   children: React.ReactNode;
   /** Fills the box of a chart, so the card keeps its height with or without data. */
   fill?: boolean;
@@ -27,7 +27,7 @@ export function CardEmpty({
       )}
     >
       <span className="seneca-dashboard__card-empty-icon" aria-hidden="true">
-        <Icon sx={{ fontSize: 32 }} />
+        <Icon size={32} />
       </span>
       <p className="seneca-dashboard__card-empty-text">{children}</p>
     </div>

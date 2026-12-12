@@ -134,7 +134,7 @@ export default function SharedTablePage() {
 
   return (
     <Container sx={{ py: 4 }}>
-      <Typography variant="h5" sx={{ fontWeight: 600, mb: 0.5 }}>
+      <Typography variant="h5" sx={{ fontWeight: 500, mb: 0.5 }}>
         {view.table.name}
       </Typography>
       {view.table.description && (

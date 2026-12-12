@@ -27,7 +27,7 @@ export function FileDownloadButton({
         px: 1.5,
         py: 1,
         fontSize: 14,
-        fontWeight: 600,
+        fontWeight: 500,
         color: 'var(--foreground)',
         cursor: 'pointer',
         '&:hover': { bgcolor: 'var(--muted)' },

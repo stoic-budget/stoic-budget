@@ -1,9 +1,7 @@
-import AccountBalanceOutlinedIcon from '@mui/icons-material/AccountBalanceOutlined';
-import MarkEmailUnreadOutlinedIcon from '@mui/icons-material/MarkEmailUnreadOutlined';
-import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import TelegramIcon from '@mui/icons-material/Telegram';
 import type React from 'react';
 import { useMemo } from 'react';
+import { Landmark, MailDot, ReceiptText } from '@/app/components/icons';
 import { useIntlayer } from '@/app/i18n';
 import type { IntegrationKey } from '@/app/plugins/types';
 import type { ProtocolIntegrationPageProps } from '../open-protocol-page';
@@ -55,7 +53,7 @@ function buildIntegrationCatalog(t: CatalogText, peppol: PeppolText): Integratio
       badge: 'Open protocol',
       category: 'email',
       recommended: true,
-      icon: <MarkEmailUnreadOutlinedIcon sx={{ fontSize: 22 }} aria-hidden="true" />,
+      icon: <MailDot size={22} aria-hidden="true" />,
       statusPath: '/integrations/imap/status',
       docsUrl: 'https://datatracker.ietf.org/doc/html/rfc9051',
       detail: {
@@ -66,7 +64,7 @@ function buildIntegrationCatalog(t: CatalogText, peppol: PeppolText): Integratio
           statusPath: '/integrations/imap/status',
           settingsPath: '/integrations/imap/settings',
           disconnectPath: '/integrations/imap',
-          icon: <MarkEmailUnreadOutlinedIcon sx={{ fontSize: 24 }} aria-hidden="true" />,
+          icon: <MailDot size={24} aria-hidden="true" />,
           syncPath: '/integrations/imap/sync',
           fields: [
             { name: 'host', label: f.host.value, placeholder: 'imap.example.com', required: true },
@@ -96,7 +94,7 @@ function buildIntegrationCatalog(t: CatalogText, peppol: PeppolText): Integratio
       badge: 'Your own provider',
       category: 'bank',
       recommended: false,
-      icon: <AccountBalanceOutlinedIcon sx={{ fontSize: 22 }} aria-hidden="true" />,
+      icon: <Landmark size={22} aria-hidden="true" />,
       statusPath: '/integrations/bank-sync/connections',
       detail: { kind: 'bank-sync' },
     },
@@ -107,7 +105,7 @@ function buildIntegrationCatalog(t: CatalogText, peppol: PeppolText): Integratio
       badge: 'Peppol',
       category: 'messaging',
       recommended: false,
-      icon: <ReceiptLongOutlinedIcon sx={{ fontSize: 22 }} aria-hidden="true" />,
+      icon: <ReceiptText size={22} aria-hidden="true" />,
       statusPath: '/integrations/peppol/status',
       docsUrl: 'https://docs.recommand.eu',
       detail: {
@@ -119,7 +117,7 @@ function buildIntegrationCatalog(t: CatalogText, peppol: PeppolText): Integratio
           settingsPath: '/integrations/peppol/settings',
           disconnectPath: '/integrations/peppol',
           syncPath: '/integrations/peppol/sync',
-          icon: <ReceiptLongOutlinedIcon sx={{ fontSize: 24 }} aria-hidden="true" />,
+          icon: <ReceiptText size={24} aria-hidden="true" />,
           // The form shows the workflow text, not the description: the sign-up steps go first.
           workflow: `${peppol.integrationDetail.value} ${peppol.integrationWorkflow.value}`,
           fields: [

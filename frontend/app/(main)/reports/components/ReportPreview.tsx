@@ -43,11 +43,9 @@ const cellSx = {
 
 const headCellSx = {
   ...cellSx,
-  fontWeight: 600,
+  fontWeight: 500,
   color: 'var(--muted-foreground)',
-  textTransform: 'uppercase' as const,
-  fontSize: 10,
-  letterSpacing: '0.06em',
+  fontSize: 12,
 };
 
 /** A figure (a number, or an amount with its currency like "12.5 EUR") is hidden in privacy mode. */
@@ -133,7 +131,7 @@ export function ReportPreview({
               <Typography
                 variant="caption"
                 sx={{
-                  fontWeight: 600,
+                  fontWeight: 500,
                   color: 'var(--foreground)',
                 }}
               >
@@ -176,7 +174,12 @@ export function ReportPreview({
                       <Box
                         component="td"
                         key={section.columns[cellIndex] ?? cellIndex}
-                        sx={{ ...cellSx, fontWeight: 700, textAlign: alignFor(cellIndex) }}
+                        sx={{
+                          ...cellSx,
+                          borderTop: '1px solid var(--foreground)',
+                          fontWeight: 500,
+                          textAlign: alignFor(cellIndex),
+                        }}
                       >
                         {cellNode(cell)}
                       </Box>
@@ -194,7 +197,7 @@ export function ReportPreview({
           key={String(line[0])}
           variant="body2"
           sx={{
-            fontWeight: 700,
+            fontWeight: 500,
             mt: 1,
             color: 'var(--foreground)',
           }}

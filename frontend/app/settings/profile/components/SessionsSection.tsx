@@ -86,7 +86,7 @@ export function SessionsSection({
       </Box>
 
       <Stack spacing={1.5}>
-        <Typography variant="body2" sx={{ fontWeight: 600, color: 'text.primary' }}>
+        <Typography variant="body2" sx={{ fontWeight: 500, color: 'text.primary' }}>
           {tx(['sessionsCard', 'activeSessionsLabel'])}
         </Typography>
 
@@ -139,7 +139,7 @@ export function SessionsSection({
                         >
                           <Typography
                             variant="body2"
-                            sx={{ fontWeight: 600, color: 'text.primary' }}
+                            sx={{ fontWeight: 500, color: 'text.primary' }}
                           >
                             {`${session.device} · ${session.browser}`}
                           </Typography>

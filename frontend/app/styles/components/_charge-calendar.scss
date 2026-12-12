@@ -40,7 +40,7 @@
     border-top: 0;
     border-bottom: 1px solid var(--border);
     font-size: 12px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--foreground);
   }
 
@@ -59,7 +59,7 @@
     left: 0;
     z-index: 1;
     text-align: left;
-    font-weight: 600;
+    font-weight: 500;
     background: var(--card-bg);
   }
 
@@ -75,12 +75,12 @@
   }
 
   &__peak {
-    font-weight: 700;
+    font-weight: 500;
   }
 
   tfoot th,
   tfoot td {
-    font-weight: 600;
+    font-weight: 500;
   }
 }
 

@@ -56,7 +56,7 @@ describe('TagsPage', () => {
     // Each name carries the tag icon, not a dot.
     for (const name of [trip.name, unused.name]) {
       const cell = screen.getByText(name).parentElement;
-      expect(cell?.querySelector('[data-testid="LocalOfferIcon"]')).not.toBeNull();
+      expect(cell?.querySelector('[data-icon="tag"]')).not.toBeNull();
     }
   });
 

@@ -1,12 +1,12 @@
 'use client';
 
-import AccountBalanceOutlined from '@mui/icons-material/AccountBalanceOutlined';
 import Skeleton from '@mui/material/Skeleton';
 import type React from 'react';
 import { ASSET_CLASS_KEYS } from '@/app/(main)/net-worth/components/InvestmentsCard';
 import { NetWorthChart } from '@/app/(main)/net-worth/components/NetWorthChart';
 import { type NetWorthRange, useNetWorthPreset } from '@/app/(main)/net-worth/hooks/useNetWorth';
 import { formatSignedAmount } from '@/app/components/charts/chart-format';
+import { Landmark } from '@/app/components/icons';
 import { fillTemplateNodes, PrivateAmount } from '@/app/components/ui/private-amount';
 import { TextTabs } from '@/app/components/ui/text-tabs';
 import { useIntlayer, useLocale } from '@/app/i18n';
@@ -208,7 +208,7 @@ export function NetWorthCard({ month, monthLabel }: NetWorthCardProps): React.JS
             formatTick={tick}
           />
         ) : (
-          <CardEmpty icon={AccountBalanceOutlined}>{netWorthText.empty}</CardEmpty>
+          <CardEmpty icon={Landmark}>{netWorthText.empty}</CardEmpty>
         )}
       </div>
     </DashboardCard>
